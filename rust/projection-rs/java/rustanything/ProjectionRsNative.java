@@ -20,7 +20,6 @@ public final class ProjectionRsNative {
 
     // Typed methods: primitives and strings cross JNI directly, without JSON.
     public static native double n_parseAngle(String angleStr, String parameterName, String[] slot);
-    public static native String n_getInit(String code, String[] slot);
     public static native String n_listProjs(String[] slot);
     public static native String n_listEllipsoids(String[] slot);
     public static native String n_listDatums(String[] slot);
@@ -30,17 +29,6 @@ public final class ProjectionRsNative {
         try {
             String[] slot = RustAnythingError.slot();
             double out = n_parseAngle(angleStr, parameterName, slot);
-            RustAnythingError.check(slot);
-            return out;
-        } catch (RustAnythingError e) {
-            throw e.real();
-        }
-    }
-
-    public static String call_getInit(String code) {
-        try {
-            String[] slot = RustAnythingError.slot();
-            String out = n_getInit(code, slot);
             RustAnythingError.check(slot);
             return out;
         } catch (RustAnythingError e) {

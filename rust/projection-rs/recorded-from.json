@@ -1,0 +1,15 @@
+{
+  "unit": "src/org/openstreetmap/josm/data/projection/",
+  "files": 52,
+  "fingerprint": "990af4c0591273d8",
+  "loosened": {
+    "float_tolerance": null,
+    "ignore_key_order": false,
+    "messages": false
+  },
+  "cases": 926,
+  "cases_hash": "5044e2184a1a24c6",
+  "generated": 937,
+  "dropped": 0,
+  "inapplicable": 11
+}

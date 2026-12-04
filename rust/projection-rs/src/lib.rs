@@ -70,6 +70,10 @@ fn dispatch(name: &str, args: &[Value]) -> Result<Value, String> {
             let out = port::parse_parameter_list(arg(args, 0)?, arg(args, 1)?)?;
             Ok(serde_json::to_value(out).map_err(|e| e.to_string())?)
         }
+        "getInit" => {
+            let out = port::get_init(arg(args, 0)?)?;
+            Ok(serde_json::to_value(out).map_err(|e| e.to_string())?)
+        }
         "resolveInits" => {
             let out = port::resolve_inits(arg(args, 0)?, arg(args, 1)?)?;
             Ok(serde_json::to_value(out).map_err(|e| e.to_string())?)
@@ -77,10 +81,6 @@ fn dispatch(name: &str, args: &[Value]) -> Result<Value, String> {
         "parseAngle" => {
             let out = port::parse_angle(arg(args, 0)?, arg(args, 1)?)?;
             Ok(out_num(out))
-        }
-        "getInit" => {
-            let out = port::get_init(arg(args, 0)?)?;
-            Ok(serde_json::to_value(out).map_err(|e| e.to_string())?)
         }
         "getAllProjectionCodes" => {
             let out = port::get_all_projection_codes()?;
@@ -316,27 +316,6 @@ pub extern "system" fn Java_rustanything_ProjectionRsNative_n_1parseAngle<'local
         Err(message) => {
             report(&mut env, &slot, &message);
             0.0
-        }
-    }
-}
-
-/// `org.openstreetmap.josm.data.projection.Projections.getInit(String code)`: typed, no JSON.
-// SAFETY: the JNI symbol of `rustanything.ProjectionRsNative.n_getInit`; nothing else defines it.
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_rustanything_ProjectionRsNative_n_1getInit<'local>(
-    mut env: jni::JNIEnv<'local>,
-    _class: jni::objects::JClass<'local>,
-    code: jni::objects::JString<'local>,
-    slot: jni::objects::JObjectArray<'local>,
-) -> jni::sys::jstring {
-    let Some(code) = string_arg(&mut env, &code) else {
-        return std::ptr::null_mut();
-    };
-    match run(|| port::get_init(code)) {
-        Ok(out) => java_string(&mut env, &out),
-        Err(message) => {
-            report(&mut env, &slot, &message);
-            std::ptr::null_mut()
         }
     }
 }

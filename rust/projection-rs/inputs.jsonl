@@ -1,0 +1,28 @@
+{"fn":"parseParameterList","args":["+proj=merc +a=6378137 +b=6378137",true]}
+{"fn":"parseParameterList","args":["+proj=lonlat +datum=WGS84",true]}
+{"fn":"parseParameterList","args":["+proj=longlat +datum=WGS84",true]}
+{"fn":"parseParameterList","args":["+proj=utm +zone=32 +datum=WGS84",true]}
+{"fn":"parseParameterList","args":["+proj=merc +k=0.9996 +no_defs",true]}
+{"fn":"parseParameterList","args":["+proj=merc +unknown=x",true]}
+{"fn":"parseParameterList","args":["+proj=merc +unknown=x",false]}
+{"fn":"parseParameterList","args":["+proj",true]}
+{"fn":"parseParameterList","args":["+no_defs=5",true]}
+{"fn":"parseParameterList","args":["proj=merc",true]}
+{"fn":"parseParameterList","args":["+proj=stere +lat_0=90 +lat_ts=70 +lon_0=-45 +k=1 +x_0=0 +y_0=0 +a=6378273 +b=6356889.449 +units=m",true]}
+{"fn":"parseAngle","args":["11.232274","lat_0"]}
+{"fn":"parseAngle","args":["50d10'3\"W","lon_0"]}
+{"fn":"parseAngle","args":["50","lat_1"]}
+{"fn":"parseAngle","args":["-1.1","lat_2"]}
+{"fn":"parseAngle","args":["11d13'56.19\"E","lonc"]}
+{"fn":"parseAngle","args":["bad","lat_0"]}
+{"fn":"getInit","args":["epsg:4326"]}
+{"fn":"getInit","args":["EPSG:4326"]}
+{"fn":"getInit","args":["epsg:3857"]}
+{"fn":"getInit","args":["epsg:32632"]}
+{"fn":"getInit","args":["epsg:1"]}
+{"fn":"getInit","args":["foo"]}
+{"fn":"resolveInits","args":[{"init":"epsg:4326"},true]}
+{"fn":"resolveInits","args":[{"init":"epsg:3857"},true]}
+{"fn":"resolveInits","args":[{"proj":"merc","init":"epsg:4326"},true]}
+{"fn":"resolveInits","args":[{"init":"epsg:999999"},true]}
+{"fn":"resolveInits","args":[{"proj":"merc"},true]}

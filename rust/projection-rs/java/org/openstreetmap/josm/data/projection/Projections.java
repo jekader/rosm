@@ -10,7 +10,7 @@ public final class Projections {
     /** The Rust port of `org.openstreetmap.josm.data.projection.Projections.getInit(String code)` (`src/org/openstreetmap/josm/data/projection/Projections.java:286`). */
     @SuppressWarnings("unchecked")
     public static String getInit(String code) {
-        return rustanything.ProjectionRsNative.call_getInit(code);
+        return (String) rustanything.ProjectionRsNative.invoke("getInit", new rustanything.RustAnythingJson.TypeRef<String>() {}.type(), code);
     }
 
     /** The Rust port of `org.openstreetmap.josm.data.projection.Projections.getAllProjectionCodes()` (`src/org/openstreetmap/josm/data/projection/Projections.java:394`). */

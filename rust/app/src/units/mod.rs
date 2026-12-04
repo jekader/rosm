@@ -4,11 +4,27 @@ use std::process::ExitCode;
 
 use clap::ArgMatches;
 
+use crate::help;
+
 mod project;
 
 pub fn dispatch(command: &str, matches: &ArgMatches) -> Option<ExitCode> {
     match command {
         "project" => project::run(matches),
+        crate::cli::ROOT => root(matches),
         _ => None,
     }
+}
+
+/// The root command (`rosm` with no subcommand): `--version` and `--help`.
+fn root(matches: &ArgMatches) -> Option<ExitCode> {
+    if matches.get_count("version") > 0 {
+        print!("{}", help::version());
+        return Some(ExitCode::SUCCESS);
+    }
+    if matches.get_count("help") > 0 {
+        print!("{}", help::help());
+        return Some(ExitCode::SUCCESS);
+    }
+    None
 }

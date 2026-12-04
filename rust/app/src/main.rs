@@ -1,4 +1,5 @@
 mod cli;
+mod help;
 mod original;
 mod proj;
 mod units;

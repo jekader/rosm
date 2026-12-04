@@ -54,7 +54,11 @@ pub fn java_double_to_string(x: f64) -> String {
         return "-Infinity".to_string();
     }
     if x == 0.0 {
-        return if x.is_sign_negative() { "-0.0".to_string() } else { "0.0".to_string() };
+        return if x.is_sign_negative() {
+            "-0.0".to_string()
+        } else {
+            "0.0".to_string()
+        };
     }
     // Rust's `{:e}` gives the shortest round-trip digits (same digits as Java's
     // Double.toString); only the notation differs.
@@ -93,7 +97,11 @@ pub fn java_double_to_string(x: f64) -> String {
         }
     } else {
         // Computerized scientific notation.
-        let frac = if frac_digits.is_empty() { "0" } else { frac_digits };
+        let frac = if frac_digits.is_empty() {
+            "0"
+        } else {
+            frac_digits
+        };
         format!("{sign}{int_digit}.{frac}E{exp}")
     }
 }
@@ -167,7 +175,10 @@ fn parse_part(part: &str) -> Option<(String, Option<String>)> {
 }
 
 /// Parses `pref` into a parameter map. `None` value for a no-value parameter.
-fn parse_parameter_list(pref: &str, ignore_unknown: bool) -> Result<HashMap<String, Option<String>>, String> {
+fn parse_parameter_list(
+    pref: &str,
+    ignore_unknown: bool,
+) -> Result<HashMap<String, Option<String>>, String> {
     let trimmed = pref.trim_matches(|c: char| c <= '\u{20}');
     let mut map = HashMap::new();
     if trimmed.is_empty() {
@@ -226,14 +237,13 @@ fn epsg_inits() -> &'static Vec<(String, String)> {
             if line.is_empty() || line.starts_with('#') {
                 continue;
             }
-            if let Some(rest) = line.strip_prefix('<') {
-                if let Some(body) = rest.strip_suffix("<>") {
-                    if let Some(gt) = body.find('>') {
-                        let code = format!("EPSG:{}", &body[..gt]);
-                        let definition = body[gt + 1..].trim().to_string();
-                        result.push((code, definition));
-                    }
-                }
+            if let Some(rest) = line.strip_prefix('<')
+                && let Some(body) = rest.strip_suffix("<>")
+                && let Some(gt) = body.find('>')
+            {
+                let code = format!("EPSG:{}", &body[..gt]);
+                let definition = body[gt + 1..].trim().to_string();
+                result.push((code, definition));
             }
         }
         result
@@ -281,13 +291,23 @@ impl Ellipsoid {
     fn create_ab(a: f64, b: f64) -> Self {
         let e2 = (a * a - b * b) / (a * a);
         let e = e2.sqrt();
-        Self { a, e2, e, spherical: a == b }
+        Self {
+            a,
+            e2,
+            e,
+            spherical: a == b,
+        }
     }
 
     fn create_arf(a: f64, rf: f64) -> Self {
         let f = 1.0 / rf;
         let e2 = f * (2.0 - f);
-        Self { a, e2, e: e2.sqrt(), spherical: false }
+        Self {
+            a,
+            e2,
+            e: e2.sqrt(),
+            spherical: false,
+        }
     }
 
     fn wgs84() -> Self {
@@ -300,8 +320,14 @@ impl Ellipsoid {
 // ---------------------------------------------------------------------------
 
 enum Proj {
-    LonLat { a: f64 },
-    Mercator { e: f64, spherical: bool, scale_factor: f64 },
+    LonLat {
+        a: f64,
+    },
+    Mercator {
+        e: f64,
+        spherical: bool,
+        scale_factor: f64,
+    },
 }
 
 impl Proj {
@@ -382,9 +408,10 @@ pub struct Projection {
 impl Projection {
     pub fn latlon2east_north(&self, lat: f64, lon: f64) -> (f64, f64) {
         // datum.fromWGS84 is the identity for the recorded datums (WGS84, @null).
-        let (e, n) = self
-            .proj
-            .project(to_radians(lat), to_radians(normalize_lon(lon - self.lon0 - self.pm)));
+        let (e, n) = self.proj.project(
+            to_radians(lat),
+            to_radians(normalize_lon(lon - self.lon0 - self.pm)),
+        );
         (
             (self.ellps_a * self.k0 * e + self.x0) / self.to_meter,
             (self.ellps_a * self.k0 * n + self.y0) / self.to_meter,
@@ -422,8 +449,9 @@ fn parse_double_units(s: &str, name: &str) -> Result<f64, String> {
 }
 
 fn parse_angle(s: &str, name: &str) -> Result<f64, String> {
-    parse_coordinate(s)
-        .map_err(|_| format!("Unable to parse value '{s}' of parameter '{name}' as coordinate value."))
+    parse_coordinate(s).map_err(|_| {
+        format!("Unable to parse value '{s}' of parameter '{name}' as coordinate value.")
+    })
 }
 
 /// The DMS coordinate parser (LatLonParser.parseCoordinate).
@@ -434,7 +462,12 @@ fn parse_coordinate(angle_str: &str) -> Result<f64, ()> {
         return Err(());
     };
     let mut value = 0.0f64;
-    for (name, div) in [("single", 1.0), ("degree", 1.0), ("minutes", 60.0), ("seconds", 3600.0)] {
+    for (name, div) in [
+        ("single", 1.0),
+        ("degree", 1.0),
+        ("minutes", 60.0),
+        ("seconds", 3600.0),
+    ] {
         if let Some(m) = caps.name(name) {
             value += m.as_str().parse::<f64>().map_err(|_| ())? / div;
         }
@@ -457,14 +490,24 @@ pub fn build_projection(pref: &str) -> Result<Projection, String> {
         let a = parse_double_units(&a, "a")?;
         if let Some(es) = parameters.get("es").and_then(|v| v.clone()) {
             let es = parse_double_units(&es, "es")?;
-            Some(Ellipsoid { a, e2: es, e: es.sqrt(), spherical: es == 0.0 })
+            Some(Ellipsoid {
+                a,
+                e2: es,
+                e: es.sqrt(),
+                spherical: es == 0.0,
+            })
         } else if let Some(rf) = parameters.get("rf").and_then(|v| v.clone()) {
             let rf = parse_double_units(&rf, "rf")?;
             Some(Ellipsoid::create_arf(a, rf))
         } else if let Some(f) = parameters.get("f").and_then(|v| v.clone()) {
             let f = parse_double_units(&f, "f")?;
             let e2 = f * (2.0 - f);
-            Some(Ellipsoid { a, e2, e: e2.sqrt(), spherical: f == 0.0 })
+            Some(Ellipsoid {
+                a,
+                e2,
+                e: e2.sqrt(),
+                spherical: f == 0.0,
+            })
         } else if let Some(b) = parameters.get("b").and_then(|v| v.clone()) {
             let b = parse_double_units(&b, "b")?;
             Some(Ellipsoid::create_ab(a, b))
@@ -482,10 +525,10 @@ pub fn build_projection(pref: &str) -> Result<Projection, String> {
 
     // Datum.
     let datum_id = parameters.get("datum").and_then(|v| v.clone());
-    if let Some(id) = &datum_id {
-        if datum_ellipsoid(id).is_none() {
-            return Err(format!("Unknown datum identifier: '{id}'"));
-        }
+    if let Some(id) = &datum_id
+        && datum_ellipsoid(id).is_none()
+    {
+        return Err(format!("Unknown datum identifier: '{id}'"));
     }
     let nadgrids = parameters.get("nadgrids").and_then(|v| v.clone());
     if ellps.is_none() {
@@ -500,7 +543,9 @@ pub fn build_projection(pref: &str) -> Result<Projection, String> {
     if let Some(nad) = &nadgrids {
         let nad = nad.strip_prefix('@').unwrap_or(nad);
         if nad != "null" {
-            return Err(format!("Grid shift file '{nad}' for option +nadgrids not supported."));
+            return Err(format!(
+                "Grid shift file '{nad}' for option +nadgrids not supported."
+            ));
         }
     }
     let ellps = ellps.expect("ellipsoid set");
@@ -529,7 +574,11 @@ pub fn build_projection(pref: &str) -> Result<Projection, String> {
                 let sin_phi = lat0.sin();
                 scale_factor *= lat0.cos() / (1.0 - ellps.e2 * sin_phi * sin_phi).sqrt();
             }
-            Proj::Mercator { e: ellps.e, spherical: ellps.spherical, scale_factor }
+            Proj::Mercator {
+                e: ellps.e,
+                spherical: ellps.spherical,
+                scale_factor,
+            }
         }
         other => return Err(format!("Unknown projection identifier: '{other}'")),
     };
@@ -561,8 +610,7 @@ pub fn build_projection(pref: &str) -> Result<Projection, String> {
     let to_meter = match parameters.get("to_meter").and_then(|v| v.clone()) {
         Some(s) => parse_double_units(&s, "to_meter")?,
         None => match parameters.get("units").and_then(|v| v.clone()) {
-            Some(u) => units_to_meters(&u)
-                .ok_or_else(|| format!("No unit found for: {u}"))?,
+            Some(u) => units_to_meters(&u).ok_or_else(|| format!("No unit found for: {u}"))?,
             None => 1.0,
         },
     };
@@ -616,7 +664,7 @@ fn units_to_meters(u: &str) -> Option<f64> {
         "us-ft" => 0.304_800_609_601_219,
         "us-yd" => 0.914_401_828_803_658,
         "us-ch" => 20.116_840_233_680_47,
-        "us-mi" => 1609.347_218_694_437,
+        "us-mi" => 1_609.347_218_694_437,
         "ind-yd" => 0.914_395_23,
         "ind-ft" => 0.304_798_41,
         "ind-ch" => 20.116_695_06,
@@ -666,7 +714,5 @@ pub fn parse_cli_args(positionals: &[String]) -> Result<CliArgs, String> {
 
 /// Splits a coordinate line into two numbers; `parser` is applied to each.
 pub fn split_two(s: &str) -> Vec<&str> {
-    s.split(|c: char| matches!(c, ';' | ',' | ' '))
-        .filter(|p| !p.is_empty())
-        .collect()
+    s.split([';', ',', ' ']).filter(|p| !p.is_empty()).collect()
 }

@@ -10,6 +10,7 @@ const ROOT: &str = match option_env!("RUST_ANYTHING_REPO") {
 const RUN: &[&str] = &[
     "java",
     "-Djava.awt.headless=true",
+    "-Djosm.cache=cache",
     "-jar",
     "dist/josm-custom.jar",
 ];

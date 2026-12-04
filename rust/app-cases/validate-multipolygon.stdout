@@ -1,0 +1,9 @@
+[..] INFO: Open file: [CWD]/test/data/create_multipolygon.osm (2835 bytes)
+[..] INFO: Finishing task : Rendering data set... ([..])
+[..] INFO: Open file: [CWD]/test/data/create_multipolygon.osm (2835 bytes) completed in [..]
+[..] INFO: Validating test/data/create_multipolygon.osm, saving output to test/data/create_multipolygon.geojson
+[..] INFO: GET https://api.openstreetmap.org/api/capabilities -> HTTP/1.1 200 ([..]; 493 B)
+[..] INFO: OK
+[..] INFO: Finishing task : Updating ignored errors .../ ([..])
+[..] INFO: Validating test/data/create_multipolygon.osm, saving output to test/data/create_multipolygon.geojson completed in [..]
+[..] INFO: Finishing task : Processing files... ([..])

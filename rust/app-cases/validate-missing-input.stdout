@@ -1,0 +1,5 @@
+[..] INFO: java.lang.IllegalArgumentException: Missing argument - input data file (--input|-i)
+java.lang.IllegalArgumentException: Missing argument - input data file (--input|-i)
+	at org.openstreetmap.josm.data.validation.ValidatorCLI.processArguments(ValidatorCLI.java:176)
+	at org.openstreetmap.josm.gui.MainApplication.main(MainApplication.java:758)
+

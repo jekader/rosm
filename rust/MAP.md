@@ -36,6 +36,7 @@ The full unit list and port order come from `rust-anything analyze --whole-app` 
 | `data/projection/proj` | `kept` — only export `locateUtmZone` uses `LatLon` (non-bridgeable) |
 | `data/projection` (`rust/projection-rs`) | `blocked` — non-error cases match (440/926); error cases fail: JOSM's `ProjectionConfigurationException` is a **checked** `Exception`, which the Java bridge cannot raise (it only constructs `RuntimeException` subclasses) |
 | `project` command (manual port, in `rust/app`) | `done` — `app replay` 314/314 at **0% fallback** (incl. `--version`/`--help`) |
+| `validate` command | `recorded` — 3 cases (317 total), stable; not ported yet (falls back) |
 | `project` command math (CustomProjection, Proj) | `manual` — OO, non-bridgeable; needs a hand-written Rust port |
 
 ## Per-unit loop (Java) — how to run it

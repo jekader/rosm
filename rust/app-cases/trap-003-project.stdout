@@ -13,7 +13,7 @@ Options:
 	-s                Switch order of output coordinates (east/north, lon/lat)
 
 <crs>:
-The format for input and output coordinate reference system is similar to that of the PROJ.4 software.
+The format for input and output coordinate reference system is similar to that of the PROJ.[..]oftware.
 
 [file]:
 Reads input data from one or more files listed as positional arguments. When no files are given, or the filename is "-", data is read from standard input.

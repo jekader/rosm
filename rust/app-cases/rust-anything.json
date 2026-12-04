@@ -4,11 +4,33 @@
   "run": [
     "java",
     "-Djava.awt.headless=true",
+    "-Djosm.cache=cache",
     "-jar",
     "dist/josm-custom.jar"
   ],
+  "normalize": [
+    "timestamps"
+  ],
+  "normalizers": {
+    "dur": "[0-9]+(?:\\.[0-9]+)? (?:ms|s)"
+  },
   "timeout_secs": 30,
   "float_tolerance": 1e-9,
+  "effects": {
+    "http": true,
+    "http_responses": [
+      {
+        "method": "GET",
+        "path": "/api/capabilities",
+        "status": 200,
+        "content_type": "application/xml",
+        "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<osm version=\"0.6\" generator=\"OpenStreetMap server\" copyright=\"OpenStreetMap and contributors\" attribution=\"http://www.openstreetmap.org/copyright\" license=\"http://opendatacommons.org/licenses/odbl/1-0/\">\n  <api>\n    <version minimum=\"0.6\" maximum=\"0.6\"/>\n    <area maximum=\"0.25\"/>\n    <note_area maximum=\"25\"/>\n    <tracepoints per_page=\"5000\"/>\n    <waynodes maximum=\"2000\"/>\n    <relationmembers maximum=\"32000\"/>\n    <changesets maximum_elements=\"10000\" default_query_limit=\"100\" maximum_query_limit=\"100\"/>\n    <notes default_query_limit=\"100\" maximum_query_limit=\"10000\"/>\n    <timeout seconds=\"300\"/>\n    <status database=\"online\" api=\"online\" gpx=\"online\"/>\n  </api>\n  <policy>\n    <imagery>\n      <blacklist regex=\".*\\.google(apis)?\\..*/.*\"/>\n      <blacklist regex=\"https?://xdworld\\.vworld\\.kr[/:].*\"/>\n      <blacklist regex=\".*\\.here\\.com[/:].*\"/>\n      <blacklist regex=\".*\\.mapy\\.cz.*\"/>\n      <blacklist regex=\".*\\.api-maps\\.yandex\\.ru/.*\"/>\n      <blacklist regex=\".*\\.maps\\.yandex\\.net/.*\"/>\n      <blacklist regex=\".*\\.maps\\.2gis\\.com/.*\"/>\n    </imagery>\n  </policy>\n</osm>\n"
+      }
+    ]
+  },
+  "fresh": [
+    "test/data"
+  ],
   "recorded": [
     "version",
     "help",
@@ -24,6 +46,9 @@
     "project-bad-crs",
     "project-empty-stdin",
     "project-comment-and-blank-lines",
+    "validate-multipolygon",
+    "validate-orthogonalize",
+    "validate-missing-input",
     "trap-001-version",
     "trap-002-help",
     "trap-003-project",

@@ -1,4 +1,4 @@
-bin.name = "josm"
+bin.name = "rosm"
 args = ["project", "👍🏽 thumbs", "+to", "+proj=merc"]
 status.code = 1
 fs.sandbox = true

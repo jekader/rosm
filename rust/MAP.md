@@ -30,7 +30,17 @@ The full unit list and port order come from `rust-anything analyze --whole-app` 
 | Unit | State |
 |---|---|
 | Wave 0 (recording + front door) | `done` |
-| (all Wave 1+ units) | `open` — none claimed yet |
+| `data/coor` (`rust/coor-rs`) | `done` — gate passed, 358/358 cases (7 functions) |
+| `data/coor/conversion` | `open` — next |
+| `data/projection/datum`, `data/projection/proj`, `data/projection` | `open` |
+
+## Per-unit loop (Java) — how to run it
+Use the **CLI** at `/home/jekader/Downloads/rust-anything` (not the MCP tools), because the MCP server has no `CLASSPATH` and Java `record`/`diff`/`gate` fail without it. Once (after `ant dist`):
+```
+ant test-compile   # compiles test classes into test/build/{unit,functional,performance}
+export CLASSPATH="build:test/build/unit:test/build/functional:test/build/performance:$(find ~/.ivy2/cache -name '*.jar' ! -name '*-sources.jar' ! -name '*-javadoc.jar' | sort | tr '\n' ':')"
+```
+Then per unit: `bridge --end-state scaffold` → `record` → write `src/port.rs` → `build` → `diff` (N/N) → `gate`. App-level steps (`app record/replay/front-door/wire/lift`) can use the MCP tools; `app wire` runs `gate` internally, so run it via the CLI too. `app wire` needs `--command` — a library unit like `coor-rs` is not wired on its own; it is consumed by the unit whose command reaches it.
 
 ## Open questions
 - Which Rust GUI toolkit for the later GUI wave (decided then, not now).

@@ -67,3 +67,22 @@ Status: accepted (2026-12-04)
 Context: This is a whole-app port with a lift at the end.
 Decision: Every unit is bridged with `--end-state scaffold`: bindings are temporary and deleted at the lift, which turns each unit into a plain library of `rust/app`.
 Consequences: No public bindings surface; the lift is the only cut-over.
+
+## ADR-012: Dependency decisions (from research)
+Status: accepted (2026-12-04)  (supersedes the "initial picks" of ADR-006)
+Context: The research reports (`rust/research/*.md`) concluded that JOSM's behavior is specific enough that no off-the-shelf crate reproduces it byte-for-byte; crates serve as infrastructure, not the implementation.
+Decision:
+- Projections (`data/projection`): **hand-port JOSM's own proj.4-style Java** (14 projections, 27 ellipsoids, 9 named datums, NTv2 `.gsb` reader, `custom-epsg` resolution). `proj4rs`/`proj` are oracles only. Float output: a ~40-line `Double.toString` formatter on top of `ryu` (Java uses scientific notation outside [1e-3, 1e7), uppercase `E`, always a fractional digit).
+- OSM XML (`io`): reader `quick-xml`; writer **hand-rolled** (JOSM's `OsmWriter` is a `PrintWriter` + `XmlWriter.encode`, not an XML lib).
+- PBF: `osmpbf` (reader only; JOSM has no PBF writer).
+- Compression: `flate2` + `bzip2` + `xz2`, with **by-extension/MIME** sniffing (not magic bytes) and `MultiBzDecoder`-style concatenated-bzip2 handling.
+- MapCSS/validator: **hand-write the parser** (`pest` or `nom`) + `fancy-regex` for lookaround/backrefs; no MapCSS crate exists.
+- opening_hours: **hand-port the Java grammar** (the `opening-hours` crate is an evaluator, not a validator).
+- JSON (`jakarta.json`, deferred units): `serde_json` when reached.
+Consequences: Faithful translation is the norm; crates reduce plumbing only. `proj4rs` is never the source of truth for projection math.
+
+## ADR-013: App name — ROSM
+Status: accepted (2026-12-04)
+Context: The user named the Rust port "ROSM" (Rust OSM), since JOSM = "Java OSM".
+Decision: The Rust crate and binary are `rosm` (package `rosm`, binary `rosm`, recorded cases use `bin.name = "rosm"`). The Java original stays `josm`/`josm-custom.jar`. CLI output stays byte-for-byte with the original per ADR-004, so `--version` still prints `JOSM/1.5 …` until the user decides to rebrand the output string (which would be a case change requiring their approval).
+Consequences: Binary/package named `rosm`; output text unchanged unless ADR-004 is amended.

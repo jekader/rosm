@@ -1,4 +1,4 @@
-bin.name = "josm"
+bin.name = "rosm"
 args = ["--version"]
 status.code = 0
 fs.sandbox = true

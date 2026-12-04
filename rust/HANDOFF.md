@@ -1,40 +1,36 @@
-# HANDOFF — JOSM → Rust port
+# HANDOFF — JOSM → Rust port (ROSM)
 
 Snapshot for a fresh session. Pointers only; read the files for detail.
 
 ## Where the port stands
-- **Branch/worktree:** `rust-port` at `/home/jekader/code/josm-rust` (ADR-010). `master` is the untouched reference.
-- **Wave 0 (recording + front door) is done.** Not yet started: Wave 1 (coordinates & projections).
-- **Fallback rate:** 1.0 (100%) — 314/314 cases still answered by the Java original; expected at this stage.
-- **Replay:** 314/314 passed against both the original and the scaffolded front door.
-- **Recorded surface:** `josm` subcommand `project` (and `--version`, `--help`). 314 trycmd cases in `rust/app-cases/` (14 hand-written inputs in `rust/inputs-cli.jsonl` + 300 trap cases). Float tolerance 1e-9 saved.
-- **Front door:** `rust/app` (`cargo build` → binary `josm`), clap parser for `project` + `--version`/`--help`; everything else passes through to the original.
+- **Branch/worktree:** `rust-port` at `/home/jekader/code/josm-rust`. `master` is the untouched reference.
+- **App name:** ROSM (Rust OSM) — binary `rosm` (ADR-013 pending in DECISIONS). CLI output stays byte-for-byte with the Java original (`--version` still prints `JOSM/1.5 …`), per ADR-004.
+- **Wave 0 done:** recorded 314 cases (`project` + `--version`/`--help`), front door `rust/app` replays 100% at 100% fallback.
+- **Wave 1 started:** `data/coor` → `rust/coor-rs` is **done** (gate passed, 358/358 cases, 7 functions: `isValidLat/Lon`, `normalizeLon`, `toIntervalLat/Lon`, `roundToOsmPrecision`, `QuadTiling.index`).
+- **Fallback rate:** still 1.0 (no command wired yet — `project` falls back until `data/projection` is ported).
 
-## Not yet recorded / deferred
-- `validate` subcommand: makes a real HTTP call (`GET api.openstreetmap.org/api/capabilities` via `ApiCapabilitiesTest`), logs timestamps/durations, writes a `.geojson` next to the input. Record it with `--effects http` + `--normalize timestamps` when Wave 3/4 reaches validation. Not blocking the front door (it falls back).
-- `--status-report`: nondeterministic (memory/OS). Later.
-- `render`, `runjosm`: GUI wave.
+## The critical operational fact
+Java unit steps **must run through the CLI**, not the MCP tools: the MCP server has no `CLASSPATH`, and `record`/`diff`/`gate` compile the Java source+test tree and fail without it.
 
-## Reference build (original)
-- Built with Ant 1.10.14 (`/tmp/opencode/tools/apache-ant-1.10.14`), Java 21, from the worktree.
-- `dist/josm-custom.jar` (revision 19726). Run headless: `java -Djava.awt.headless=true -jar dist/josm-custom.jar <cmd>`.
-- Rebuild: `ANT_HOME=/tmp/opencode/tools/apache-ant-1.10.14 JAVA_HOME=$(dirname $(dirname $(readlink -f $(which java)))) $ANT_HOME/bin/ant dist`.
-- **For Java unit ports:** set `CLASSPATH=build` (compiled classes + resources + extracted runtime libs) before `record`/`diff`/`bench` (see `docs/languages.md`, Java section).
+```
+cd /home/jekader/code/josm-rust
+export ANT_HOME=/tmp/opencode/tools/apache-ant-1.10.14
+export JAVA_HOME=$(dirname $(dirname $(readlink -f $(which java))))
+$ANT_HOME/bin/ant test-compile   # once, after ant dist
+export CLASSPATH="build:test/build/unit:test/build/functional:test/build/performance:$(find ~/.ivy2/cache -name '*.jar' ! -name '*-sources.jar' ! -name '*-javadoc.jar' | sort | tr '\n' ':')"
+RA=/home/jekader/Downloads/rust-anything
+$RA bridge <repo> <unit> --end-state scaffold   # crate in rust/<name>-rs
+$RA record rust/<crate> && $RA build rust/<crate> && $RA diff rust/<crate> && $RA gate rust/<crate>
+```
 
-## In progress
-- 2 dependency-research subagents still running: `rust/research/projections.md`, `rust/research/mapcss-validator.md`.
-- Done: `rust/research/opening-hours.md` (hand-port the Java grammar — `opening-hours` crate is fit:none), `rust/research/osm-serialization.md` (reader `quick-xml`, hand-rolled XML writer, PBF `osmpbf`, compression `flate2`/`bzip2`/`xz2` with by-extension sniffing).
+## Scale (the obligations registry)
+`rust-anything obligations --check` currently blocks on **1577 exports** (public static methods) + **164 error paths** across 159 units. The Java bridge takes only `public static` methods (scalar/array params); instance methods and class-typed functions stay in Java (e.g. `data/coor` kept `PolarCoor.computeAngle` and `QuadTiling.tile2LatLon` — they use `EastNorth`/`LatLon`). The OO core (DataSet, projection instances) is outside the registry; the app-level `project` command still needs a full Rust port to reach fallback-rate 0 at lift.
 
-## Next (Wave 1 — coordinates & projections)
-Read `rust/research/projections.md` first (it gates Wave 1), then:
-1. `rust-anything rules <repo>` (empty for now).
-2. Claim the first unit in `rust/MAP.md`.
-3. `bridge` + `record` (CLASSPATH=build) + port `src/port.rs` + `build` + `diff` + `gate` with `--end-state scaffold`.
-4. First unit candidate: `src/org/openstreetmap/josm/data/coor/` (LatLon/EastNorth), then `data/coor/conversion`, then `data/projection/*`.
+## Next (Wave 1, in order)
+`data/coor/conversion` (LatLonParser, coordinate formats) → `data/projection/datum` → `data/projection/proj` → `data/projection` → then a manual Rust port of the `project` command, wired with `app wire <repo> <crate> --command project`.
 
 ## Files to read
-- `rust/MAP.md` (plan, claims), `rust/DECISIONS.md` (ADRs), `rust/GLOSSARY.md` (terms), `rust/RULES.md` (user corrections — none yet).
-- `rust/app-cases/replay-report.md` (last replay).
+`rust/MAP.md` (plan + loop recipe), `rust/DECISIONS.md` (ADRs 001–012; ADR-012 = crate decisions from research), `rust/GLOSSARY.md`, `rust/RULES.md` (empty), `rust/research/*.md` (projections, osm-serialization, mapcss-validator, opening-hours), `rust/app-cases/replay-report.md`.
 
 ## Skill to load next
-Whole-app port (rust-anything). Per-unit loop in SKILL.md; Java language traps in `docs/languages.md`.
+Whole-app port (rust-anything); Java traps in `docs/languages.md`; per-unit loop in SKILL.md.

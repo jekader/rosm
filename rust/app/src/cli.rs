@@ -3,7 +3,7 @@ use std::ffi::OsString;
 use clap::{Arg, ArgAction, Command, value_parser};
 
 /// The command `units::dispatch` gets when argv names no subcommand.
-pub const ROOT: &str = "josm";
+pub const ROOT: &str = "rosm";
 
 fn rest() -> Arg {
     Arg::new("args")

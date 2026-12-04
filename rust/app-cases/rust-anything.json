@@ -1,6 +1,6 @@
 {
   "schema": "rust-anything/app-cases@1",
-  "name": "josm",
+  "name": "rosm",
   "run": [
     "java",
     "-Djava.awt.headless=true",

@@ -1,4 +1,4 @@
-bin.name = "josm"
+bin.name = "rosm"
 args = ["project", "+proj=doesnotexist", "+to", "İstanbul"]
 status.code = 1
 fs.sandbox = true

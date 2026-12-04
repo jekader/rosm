@@ -1,0 +1,187 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "src/org/openstreetmap/josm/data/coor/",
+  "language": "java",
+  "kind": "ffi",
+  "crate_name": "coor-rs",
+  "exports": [
+    {
+      "name": "isValidLat",
+      "file": "src/org/openstreetmap/josm/data/coor/LatLon.java",
+      "line": 77,
+      "params": [
+        {
+          "name": "lat",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false,
+          "native_type": "double"
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "boolean",
+      "prototype": "org.openstreetmap.josm.data.coor.LatLon.isValidLat(double lat)"
+    },
+    {
+      "name": "isValidLon",
+      "file": "src/org/openstreetmap/josm/data/coor/LatLon.java",
+      "line": 87,
+      "params": [
+        {
+          "name": "lon",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false,
+          "native_type": "double"
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "boolean",
+      "prototype": "org.openstreetmap.josm.data.coor.LatLon.isValidLon(double lon)"
+    },
+    {
+      "name": "normalizeLon",
+      "file": "src/org/openstreetmap/josm/data/coor/LatLon.java",
+      "line": 97,
+      "params": [
+        {
+          "name": "lon",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false,
+          "native_type": "double"
+        }
+      ],
+      "returns": "number",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "double",
+      "prototype": "org.openstreetmap.josm.data.coor.LatLon.normalizeLon(double lon)"
+    },
+    {
+      "name": "toIntervalLat",
+      "file": "src/org/openstreetmap/josm/data/coor/LatLon.java",
+      "line": 125,
+      "params": [
+        {
+          "name": "value",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false,
+          "native_type": "double"
+        }
+      ],
+      "returns": "number",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "double",
+      "prototype": "org.openstreetmap.josm.data.coor.LatLon.toIntervalLat(double value)"
+    },
+    {
+      "name": "toIntervalLon",
+      "file": "src/org/openstreetmap/josm/data/coor/LatLon.java",
+      "line": 135,
+      "params": [
+        {
+          "name": "value",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false,
+          "native_type": "double"
+        }
+      ],
+      "returns": "number",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "double",
+      "prototype": "org.openstreetmap.josm.data.coor.LatLon.toIntervalLon(double value)"
+    },
+    {
+      "name": "roundToOsmPrecision",
+      "file": "src/org/openstreetmap/josm/data/coor/LatLon.java",
+      "line": 259,
+      "params": [
+        {
+          "name": "value",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false,
+          "native_type": "double"
+        }
+      ],
+      "returns": "number",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "double",
+      "prototype": "org.openstreetmap.josm.data.coor.LatLon.roundToOsmPrecision(double value)"
+    },
+    {
+      "name": "index",
+      "file": "src/org/openstreetmap/josm/data/coor/QuadTiling.java",
+      "line": 109,
+      "params": [
+        {
+          "name": "lat",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false,
+          "native_type": "double"
+        },
+        {
+          "name": "lon",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false,
+          "native_type": "double"
+        },
+        {
+          "name": "level",
+          "ts_type": "int",
+          "optional": false,
+          "rest": false,
+          "native_type": "int"
+        }
+      ],
+      "returns": "int",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "byte",
+      "prototype": "org.openstreetmap.josm.data.coor.QuadTiling.index(double lat, double lon, int level)"
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "computeAngle",
+      "file": "src/org/openstreetmap/josm/data/coor/PolarCoor.java",
+      "line": 74,
+      "reason": "uses the class `EastNorth`"
+    },
+    {
+      "name": "tile2LatLon",
+      "file": "src/org/openstreetmap/josm/data/coor/QuadTiling.java",
+      "line": 55,
+      "reason": "uses the class `LatLon`"
+    }
+  ],
+  "end_state": "scaffold"
+}

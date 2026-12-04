@@ -1,6 +1,6 @@
 {
   "schema": "rust-anything/front-door@1",
-  "name": "josm",
+  "name": "rosm",
   "commands": [
     "project"
   ],

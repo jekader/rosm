@@ -11,5 +11,6 @@ path = "src/main.rs"
 
 [dependencies]
 clap = "4"
+fancy-regex = "0.14"
 
 [workspace]

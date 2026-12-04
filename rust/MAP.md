@@ -33,8 +33,9 @@ The full unit list and port order come from `rust-anything analyze --whole-app` 
 | `data/coor` (`rust/coor-rs`) | `done` — gate passed, 358/358 cases (7 functions) |
 | `data/coor/conversion` (`rust/conversion-rs`) | `done` — gate passed, 310/310 cases (3 functions) |
 | `data/projection/datum` (`rust/datum-rs`) | `done` — gate passed, 453/453 cases (5 functions) |
-| `data/projection/proj` | `open` — next |
-| `data/projection` | `open` |
+| `data/projection/proj` | `kept` — only export `locateUtmZone` uses `LatLon` (non-bridgeable) |
+| `data/projection` (`rust/projection-rs`) | `claimed` — 10 bridgeable functions (parsing/listing); not yet ported |
+| `project` command math (CustomProjection, Proj) | `manual` — OO, non-bridgeable; needs a hand-written Rust port |
 
 ## Per-unit loop (Java) — how to run it
 Use the **CLI** at `/home/jekader/Downloads/rust-anything` (not the MCP tools), because the MCP server has no `CLASSPATH` and Java `record`/`diff`/`gate` fail without it. Once (after `ant dist`):

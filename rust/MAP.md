@@ -31,8 +31,9 @@ The full unit list and port order come from `rust-anything analyze --whole-app` 
 |---|---|
 | Wave 0 (recording + front door) | `done` |
 | `data/coor` (`rust/coor-rs`) | `done` — gate passed, 358/358 cases (7 functions) |
-| `data/coor/conversion` | `open` — next |
-| `data/projection/datum`, `data/projection/proj`, `data/projection` | `open` |
+| `data/coor/conversion` (`rust/conversion-rs`) | `done` — gate passed, 310/310 cases (3 functions) |
+| `data/projection/datum` | `open` — next |
+| `data/projection/proj`, `data/projection` | `open` |
 
 ## Per-unit loop (Java) — how to run it
 Use the **CLI** at `/home/jekader/Downloads/rust-anything` (not the MCP tools), because the MCP server has no `CLASSPATH` and Java `record`/`diff`/`gate` fail without it. Once (after `ant dist`):

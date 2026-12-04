@@ -1,0 +1,37 @@
+{"fn": "parseCoordinate", "args": ["11.232274"]}
+{"fn": "parseCoordinate", "args": ["-1.1"]}
+{"fn": "parseCoordinate", "args": ["50"]}
+{"fn": "parseCoordinate", "args": ["11d13'56.19\"E"]}
+{"fn": "parseCoordinate", "args": ["50d34'6.86\"N"]}
+{"fn": "parseCoordinate", "args": ["50d10'3\"W"]}
+{"fn": "parseCoordinate", "args": ["50d"]}
+{"fn": "parseCoordinate", "args": ["50d10'"]}
+{"fn": "parseCoordinate", "args": ["50d10'3\""]}
+{"fn": "parseCoordinate", "args": ["50d10'3\"E"]}
+{"fn": "parseCoordinate", "args": ["50d10'3\"S"]}
+{"fn": "parseCoordinate", "args": ["-50d10'3\"W"]}
+{"fn": "parseCoordinate", "args": ["49d29'04\""]}
+{"fn": "parseCoordinate", "args": ["49d29'21.5\"E"]}
+{"fn": "parseCoordinate", "args": ["49.29918d"]}
+{"fn": "parseCoordinate", "args": ["0d0'0\"N"]}
+{"fn": "parseCoordinate", "args": ["90dN"]}
+{"fn": "parseCoordinate", "args": ["180dW"]}
+{"fn": "parseCoordinate", "args": ["+50"]}
+{"fn": "parseCoordinate", "args": ["50 " ]}
+{"fn": "parseCoordinate", "args": [" 50"]}
+{"fn": "parseCoordinate", "args": ["5,5"]}
+{"fn": "parseCoordinate", "args": [""]}
+{"fn": "parseCoordinate", "args": ["N"]}
+{"fn": "parseCoordinate", "args": ["50d10'3\"W extra"]}
+{"fn": "parseCoordinate", "args": ["héllo"]}
+{"fn": "degreesMinutesSeconds", "args": [50.5685716]}
+{"fn": "degreesMinutesSeconds", "args": [-1.5]}
+{"fn": "degreesMinutesSeconds", "args": [49.999999999]}
+{"fn": "degreesMinutesSeconds", "args": [180.0]}
+{"fn": "degreesMinutesSeconds", "args": [-180.0]}
+{"fn": "degreesMinutesSeconds", "args": [0.0]}
+{"fn": "degreesMinutes", "args": [50.5685716]}
+{"fn": "degreesMinutes", "args": [-1.5]}
+{"fn": "degreesMinutes", "args": [49.999999999]}
+{"fn": "degreesMinutes", "args": [180.0]}
+{"fn": "degreesMinutes", "args": [0.05]}

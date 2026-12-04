@@ -1,0 +1,310 @@
+{"fn":"degreesMinutesSeconds","args":[100.0],"ok":"100°00'00.0\"","post":true}
+{"fn":"degreesMinutesSeconds","args":[{"$num":"Infinity"}],"ok":"2147483647°2147483647'∞\"","post":true}
+{"fn":"degreesMinutesSeconds","args":[10.0],"ok":"10°00'00.0\"","post":true}
+{"fn":"degreesMinutesSeconds","args":[-1.0],"ok":"1°00'00.0\"","post":true}
+{"fn":"degreesMinutesSeconds","args":[{"$num":"-0"}],"ok":"0°00'00.0\"","post":true}
+{"fn":"degreesMinutesSeconds","args":[42.0],"ok":"42°00'00.0\"","post":true}
+{"fn":"degreesMinutesSeconds","args":[1000.0],"ok":"1000°00'00.0\"","post":true}
+{"fn":"degreesMinutesSeconds","args":[-2.5],"ok":"2°30'00.0\"","post":true}
+{"fn":"degreesMinutesSeconds","args":[2.0],"ok":"2°00'00.0\"","post":true}
+{"fn":"degreesMinutesSeconds","args":[0.0],"ok":"0°00'00.0\"","post":true}
+{"fn":"degreesMinutesSeconds","args":[0.5],"ok":"0°30'00.0\"","post":true}
+{"fn":"degreesMinutesSeconds","args":[{"$num":"-Infinity"}],"ok":"2147483647°2147483647'∞\"","post":true}
+{"fn":"degreesMinutesSeconds","args":[2147483648.0],"ok":"-2147483648°00'00.0\"","post":true}
+{"fn":"degreesMinutesSeconds","args":[{"$num":"NaN"}],"ok":"0°00'NaN\"","post":true}
+{"fn":"degreesMinutesSeconds","args":[3.0],"ok":"3°00'00.0\"","post":true}
+{"fn":"degreesMinutesSeconds","args":[1000000.0],"ok":"1000000°00'00.0\"","post":true}
+{"fn":"degreesMinutesSeconds","args":[9007199254740992.0],"ok":"2147483647°2147483647'32425909457277424000.0\"","post":true}
+{"fn":"degreesMinutesSeconds","args":[1.0],"ok":"1°00'00.0\"","post":true}
+{"fn":"degreesMinutesSeconds","args":[-7.5],"ok":"7°30'00.0\"","post":true}
+{"fn":"degreesMinutesSeconds","args":[0.1],"ok":"0°06'00.0\"","post":true}
+{"fn":"degreesMinutesSeconds","args":[0.30000000000000004],"ok":"0°18'00.0\"","post":true}
+{"fn":"degreesMinutesSeconds","args":[1.0e21],"ok":"2147483647°2147483647'3599999999992140000000000.0\"","post":true}
+{"fn":"degreesMinutesSeconds","args":[1.0e-7],"ok":"0°00'00.0\"","post":true}
+{"fn":"degreesMinutesSeconds","args":[4.9e-324],"ok":"0°00'00.0\"","post":true}
+{"fn":"degreesMinutesSeconds","args":[1.7976931348623157e308],"ok":"2147483647°2147483647'∞\"","post":true}
+{"fn":"parseCoordinate","args":["  padded  "],"error":"Unable to parse as coordinate value: '  padded  '","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["emoji \ud83d\udc4d\ud83c\udffd mix"],"error":"Unable to parse as coordinate value: 'emoji \ud83d\udc4d\ud83c\udffd mix'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["ΣΊΣΥΦΟΣ"],"error":"Unable to parse as coordinate value: 'ΣΊΣΥΦΟΣ'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["a:b:c日本語のテキスト"],"error":"Unable to parse as coordinate value: 'a:b:c日本語のテキスト'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["trailing."],"error":"Unable to parse as coordinate value: 'trailing.'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["ns:key.path"],"error":"Unable to parse as coordinate value: 'ns:key.path'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["a\ud83d\ude00b\ud83d\ude00c"],"error":"Unable to parse as coordinate value: 'a\ud83d\ude00b\ud83d\ude00c'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["ΣΊΣΥΦΟΣΣΊΣΥΦΟΣ"],"error":"Unable to parse as coordinate value: 'ΣΊΣΥΦΟΣΣΊΣΥΦΟΣ'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["ünïcödé"],"error":"Unable to parse as coordinate value: 'ünïcödé'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["ünïcödétab\tseparated"],"error":"Unable to parse as coordinate value: 'ünïcödétab\tseparated'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["tab\tseparated"],"error":"Unable to parse as coordinate value: 'tab\tseparated'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["a:b:c"],"error":"Unable to parse as coordinate value: 'a:b:c'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["hello world"],"error":"Unable to parse as coordinate value: 'hello world'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["./x/**/*.json"],"error":"Unable to parse as coordinate value: './x/**/*.json'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["a:b:csrc/a/b.ts"],"error":"Unable to parse as coordinate value: 'a:b:csrc/a/b.ts'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["Hello World"],"error":"Unable to parse as coordinate value: 'Hello World'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["ab"],"error":"Unable to parse as coordinate value: 'ab'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":[":"],"error":"Unable to parse as coordinate value: ':'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["HELLOΣΊΣΥΦΟΣ"],"error":"Unable to parse as coordinate value: 'HELLOΣΊΣΥΦΟΣ'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["{name} has {count} itemstrailing."],"error":"Unable to parse as coordinate value: '{name} has {count} itemstrailing.'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["key_name-1"],"error":"Unable to parse as coordinate value: 'key_name-1'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["﻿bom"],"error":"Unable to parse as coordinate value: '﻿bom'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["HELLO"],"error":"Unable to parse as coordinate value: 'HELLO'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["abc"],"error":"Unable to parse as coordinate value: 'abc'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":[".leading"],"error":"Unable to parse as coordinate value: '.leading'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["straße"],"error":"Unable to parse as coordinate value: 'straße'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["a..b"],"error":"Unable to parse as coordinate value: 'a..b'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["a"],"error":"Unable to parse as coordinate value: 'a'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["abckey_name-1"],"error":"Unable to parse as coordinate value: 'abckey_name-1'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["﻿boma\ud83d\ude00b\ud83d\ude00c"],"error":"Unable to parse as coordinate value: '﻿boma\ud83d\ude00b\ud83d\ude00c'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["line1\nline2"],"error":"Unable to parse as coordinate value: 'line1\nline2'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["日本語のテキスト"],"error":"Unable to parse as coordinate value: '日本語のテキスト'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["\ud83d\ude00"],"error":"Unable to parse as coordinate value: '\ud83d\ude00'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["src/a/b.ts"],"error":"Unable to parse as coordinate value: 'src/a/b.ts'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":[":İstanbul"],"error":"Unable to parse as coordinate value: ':İstanbul'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["a.b.c"],"error":"Unable to parse as coordinate value: 'a.b.c'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["hello world:"],"error":"Unable to parse as coordinate value: 'hello world:'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["İstanbula"],"error":"Unable to parse as coordinate value: 'İstanbula'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["ns:key.pathhello"],"error":"Unable to parse as coordinate value: 'ns:key.pathhello'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["tab\tseparateda\ud83d\ude00b\ud83d\ude00c"],"error":"Unable to parse as coordinate value: 'tab\tseparateda\ud83d\ude00b\ud83d\ude00c'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":[""],"error":"Unable to parse as coordinate value: ''","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["  padded  a..b"],"error":"Unable to parse as coordinate value: '  padded  a..b'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["a\ud83d\ude00b\ud83d\ude00ca..b"],"error":"Unable to parse as coordinate value: 'a\ud83d\ude00b\ud83d\ude00ca..b'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["{name} has {count} items"],"error":"Unable to parse as coordinate value: '{name} has {count} items'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["hello./x/**/*.json"],"error":"Unable to parse as coordinate value: 'hello./x/**/*.json'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["  padded  src/a/b.ts"],"error":"Unable to parse as coordinate value: '  padded  src/a/b.ts'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["a:b:cemoji \ud83d\udc4d\ud83c\udffd mix"],"error":"Unable to parse as coordinate value: 'a:b:cemoji \ud83d\udc4d\ud83c\udffd mix'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["hello"],"error":"Unable to parse as coordinate value: 'hello'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["Hello Worldhello world"],"error":"Unable to parse as coordinate value: 'Hello Worldhello world'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["Hello Worlda\ud83d\ude00b\ud83d\ude00c"],"error":"Unable to parse as coordinate value: 'Hello Worlda\ud83d\ude00b\ud83d\ude00c'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["İstanbul"],"error":"Unable to parse as coordinate value: 'İstanbul'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["a\ud83d\ude00b\ud83d\ude00ckey_name-1"],"error":"Unable to parse as coordinate value: 'a\ud83d\ude00b\ud83d\ude00ckey_name-1'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["a..bstraße"],"error":"Unable to parse as coordinate value: 'a..bstraße'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":[":{name} has {count} items"],"error":"Unable to parse as coordinate value: ':{name} has {count} items'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["abctab\tseparated"],"error":"Unable to parse as coordinate value: 'abctab\tseparated'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["src/a/b.ts:"],"error":"Unable to parse as coordinate value: 'src/a/b.ts:'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["Hello World:"],"error":"Unable to parse as coordinate value: 'Hello World:'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["a..bkey_name-1"],"error":"Unable to parse as coordinate value: 'a..bkey_name-1'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["é"],"error":"Unable to parse as coordinate value: 'é'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["éhello world"],"error":"Unable to parse as coordinate value: 'éhello world'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["ünïcödéHello World"],"error":"Unable to parse as coordinate value: 'ünïcödéHello World'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["a.b.cab"],"error":"Unable to parse as coordinate value: 'a.b.cab'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":[":a"],"error":"Unable to parse as coordinate value: ':a'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["emoji \ud83d\udc4d\ud83c\udffd mixünïcödé"],"error":"Unable to parse as coordinate value: 'emoji \ud83d\udc4d\ud83c\udffd mixünïcödé'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["line1\nline2  padded  "],"error":"Unable to parse as coordinate value: 'line1\nline2  padded  '","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["éa"],"error":"Unable to parse as coordinate value: 'éa'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["﻿bomİstanbul"],"error":"Unable to parse as coordinate value: '﻿bomİstanbul'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["﻿bom日本語のテキスト"],"error":"Unable to parse as coordinate value: '﻿bom日本語のテキスト'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["İstanbul:"],"error":"Unable to parse as coordinate value: 'İstanbul:'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["日本語のテキストkey_name-1"],"error":"Unable to parse as coordinate value: '日本語のテキストkey_name-1'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["a.b.ctab\tseparated"],"error":"Unable to parse as coordinate value: 'a.b.ctab\tseparated'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["étab\tseparated"],"error":"Unable to parse as coordinate value: 'étab\tseparated'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["ns:key.path{name} has {count} items"],"error":"Unable to parse as coordinate value: 'ns:key.path{name} has {count} items'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["﻿bomtab\tseparated"],"error":"Unable to parse as coordinate value: '﻿bomtab\tseparated'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["İstanbul{name} has {count} items"],"error":"Unable to parse as coordinate value: 'İstanbul{name} has {count} items'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["hello worlda..b"],"error":"Unable to parse as coordinate value: 'hello worlda..b'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["./x/**/*.jsonemoji \ud83d\udc4d\ud83c\udffd mix"],"error":"Unable to parse as coordinate value: './x/**/*.jsonemoji \ud83d\udc4d\ud83c\udffd mix'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["key_name-1.leading"],"error":"Unable to parse as coordinate value: 'key_name-1.leading'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["trailing.{name} has {count} items"],"error":"Unable to parse as coordinate value: 'trailing.{name} has {count} items'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["hello worldline1\nline2"],"error":"Unable to parse as coordinate value: 'hello worldline1\nline2'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["ΣΊΣΥΦΟΣabc"],"error":"Unable to parse as coordinate value: 'ΣΊΣΥΦΟΣabc'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["a:b:ca:b:c"],"error":"Unable to parse as coordinate value: 'a:b:ca:b:c'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["  padded  {name} has {count} items"],"error":"Unable to parse as coordinate value: '  padded  {name} has {count} items'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["ab日本語のテキスト"],"error":"Unable to parse as coordinate value: 'ab日本語のテキスト'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["HELLOünïcödé"],"error":"Unable to parse as coordinate value: 'HELLOünïcödé'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["﻿bomabc"],"error":"Unable to parse as coordinate value: '﻿bomabc'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["HELLOemoji \ud83d\udc4d\ud83c\udffd mix"],"error":"Unable to parse as coordinate value: 'HELLOemoji \ud83d\udc4d\ud83c\udffd mix'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["ns:key.pathhello world"],"error":"Unable to parse as coordinate value: 'ns:key.pathhello world'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["abİstanbul"],"error":"Unable to parse as coordinate value: 'abİstanbul'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["a.b.c.leading"],"error":"Unable to parse as coordinate value: 'a.b.c.leading'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["abcstraße"],"error":"Unable to parse as coordinate value: 'abcstraße'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["line1\nline2Hello World"],"error":"Unable to parse as coordinate value: 'line1\nline2Hello World'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["src/a/b.tstab\tseparated"],"error":"Unable to parse as coordinate value: 'src/a/b.tstab\tseparated'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["./x/**/*.jsonns:key.path"],"error":"Unable to parse as coordinate value: './x/**/*.jsonns:key.path'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["straße.leading"],"error":"Unable to parse as coordinate value: 'straße.leading'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":[":日本語のテキスト"],"error":"Unable to parse as coordinate value: ':日本語のテキスト'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["a.b.c./x/**/*.json"],"error":"Unable to parse as coordinate value: 'a.b.c./x/**/*.json'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["a:b:cabc"],"error":"Unable to parse as coordinate value: 'a:b:cabc'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["ab.leading"],"error":"Unable to parse as coordinate value: 'ab.leading'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["Hello World\ud83d\ude00"],"error":"Unable to parse as coordinate value: 'Hello World\ud83d\ude00'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["HELLOtab\tseparated"],"error":"Unable to parse as coordinate value: 'HELLOtab\tseparated'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["asrc/a/b.ts"],"error":"Unable to parse as coordinate value: 'asrc/a/b.ts'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["src/a/b.tstrailing."],"error":"Unable to parse as coordinate value: 'src/a/b.tstrailing.'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["﻿bom﻿bom"],"error":"Unable to parse as coordinate value: '﻿bom﻿bom'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["日本語のテキストHello World"],"error":"Unable to parse as coordinate value: '日本語のテキストHello World'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["日本語のテキストns:key.path"],"error":"Unable to parse as coordinate value: '日本語のテキストns:key.path'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["emoji \ud83d\udc4d\ud83c\udffd mixa..b"],"error":"Unable to parse as coordinate value: 'emoji \ud83d\udc4d\ud83c\udffd mixa..b'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["  padded  tab\tseparated"],"error":"Unable to parse as coordinate value: '  padded  tab\tseparated'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["./x/**/*.jsona"],"error":"Unable to parse as coordinate value: './x/**/*.jsona'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["Hello Worldé"],"error":"Unable to parse as coordinate value: 'Hello Worldé'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["日本語のテキストtrailing."],"error":"Unable to parse as coordinate value: '日本語のテキストtrailing.'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["İstanbul.leading"],"error":"Unable to parse as coordinate value: 'İstanbul.leading'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["hello world{name} has {count} items"],"error":"Unable to parse as coordinate value: 'hello world{name} has {count} items'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":[".leadingns:key.path"],"error":"Unable to parse as coordinate value: '.leadingns:key.path'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["::"],"error":"Unable to parse as coordinate value: '::'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["HELLOns:key.path"],"error":"Unable to parse as coordinate value: 'HELLOns:key.path'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["a:b:c\ud83d\ude00"],"error":"Unable to parse as coordinate value: 'a:b:c\ud83d\ude00'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["tab\tseparateda.b.c"],"error":"Unable to parse as coordinate value: 'tab\tseparateda.b.c'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":[":hello world"],"error":"Unable to parse as coordinate value: ':hello world'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["ΣΊΣΥΦΟΣa:b:c"],"error":"Unable to parse as coordinate value: 'ΣΊΣΥΦΟΣa:b:c'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["src/a/b.tsa\ud83d\ude00b\ud83d\ude00c"],"error":"Unable to parse as coordinate value: 'src/a/b.tsa\ud83d\ude00b\ud83d\ude00c'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["straßekey_name-1"],"error":"Unable to parse as coordinate value: 'straßekey_name-1'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["日本語のテキスト日本語のテキスト"],"error":"Unable to parse as coordinate value: '日本語のテキスト日本語のテキスト'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["ünïcödéns:key.path"],"error":"Unable to parse as coordinate value: 'ünïcödéns:key.path'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["tab\tseparatedhello world"],"error":"Unable to parse as coordinate value: 'tab\tseparatedhello world'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["Hello Worlda.b.c"],"error":"Unable to parse as coordinate value: 'Hello Worlda.b.c'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":[".leadingab"],"error":"Unable to parse as coordinate value: '.leadingab'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":[":\ud83d\ude00"],"error":"Unable to parse as coordinate value: ':\ud83d\ude00'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["key_name-1a.b.c"],"error":"Unable to parse as coordinate value: 'key_name-1a.b.c'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["abé"],"error":"Unable to parse as coordinate value: 'abé'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":[".leadingHello World"],"error":"Unable to parse as coordinate value: '.leadingHello World'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["key_name-1İstanbul"],"error":"Unable to parse as coordinate value: 'key_name-1İstanbul'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["ünïcödéhello world"],"error":"Unable to parse as coordinate value: 'ünïcödéhello world'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["a\ud83d\ude00b\ud83d\ude00cabc"],"error":"Unable to parse as coordinate value: 'a\ud83d\ude00b\ud83d\ude00cabc'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["Hello World﻿bom"],"error":"Unable to parse as coordinate value: 'Hello World﻿bom'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["aemoji \ud83d\udc4d\ud83c\udffd mix"],"error":"Unable to parse as coordinate value: 'aemoji \ud83d\udc4d\ud83c\udffd mix'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["emoji \ud83d\udc4d\ud83c\udffd mixHello World"],"error":"Unable to parse as coordinate value: 'emoji \ud83d\udc4d\ud83c\udffd mixHello World'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["{name} has {count} itemsé"],"error":"Unable to parse as coordinate value: '{name} has {count} itemsé'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["tab\tseparated﻿bom"],"error":"Unable to parse as coordinate value: 'tab\tseparated﻿bom'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["hellostraße"],"error":"Unable to parse as coordinate value: 'hellostraße'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["hello world  padded  "],"error":"Unable to parse as coordinate value: 'hello world  padded  '","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":[".leadingé"],"error":"Unable to parse as coordinate value: '.leadingé'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["Hello World.leading"],"error":"Unable to parse as coordinate value: 'Hello World.leading'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["src/a/b.tsab"],"error":"Unable to parse as coordinate value: 'src/a/b.tsab'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["{name} has {count} itemshello world"],"error":"Unable to parse as coordinate value: '{name} has {count} itemshello world'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["a:b:c﻿bom"],"error":"Unable to parse as coordinate value: 'a:b:c﻿bom'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["ΣΊΣΥΦΟΣab"],"error":"Unable to parse as coordinate value: 'ΣΊΣΥΦΟΣab'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["trailing.日本語のテキスト"],"error":"Unable to parse as coordinate value: 'trailing.日本語のテキスト'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["./x/**/*.jsonhello world"],"error":"Unable to parse as coordinate value: './x/**/*.jsonhello world'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["\ud83d\ude00Hello World"],"error":"Unable to parse as coordinate value: '\ud83d\ude00Hello World'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["ünïcödéhello"],"error":"Unable to parse as coordinate value: 'ünïcödéhello'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["  padded  key_name-1"],"error":"Unable to parse as coordinate value: '  padded  key_name-1'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["hello worldkey_name-1"],"error":"Unable to parse as coordinate value: 'hello worldkey_name-1'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["aa\ud83d\ude00b\ud83d\ude00c"],"error":"Unable to parse as coordinate value: 'aa\ud83d\ude00b\ud83d\ude00c'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["trailing.a..b"],"error":"Unable to parse as coordinate value: 'trailing.a..b'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["HELLOa..b"],"error":"Unable to parse as coordinate value: 'HELLOa..b'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["﻿bomé"],"error":"Unable to parse as coordinate value: '﻿bomé'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":[":straße"],"error":"Unable to parse as coordinate value: ':straße'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["helloa\ud83d\ude00b\ud83d\ude00c"],"error":"Unable to parse as coordinate value: 'helloa\ud83d\ude00b\ud83d\ude00c'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":[":ns:key.path"],"error":"Unable to parse as coordinate value: ':ns:key.path'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["a{name} has {count} items"],"error":"Unable to parse as coordinate value: 'a{name} has {count} items'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["key_name-1ünïcödé"],"error":"Unable to parse as coordinate value: 'key_name-1ünïcödé'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["abstraße"],"error":"Unable to parse as coordinate value: 'abstraße'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["ΣΊΣΥΦΟΣa\ud83d\ude00b\ud83d\ude00c"],"error":"Unable to parse as coordinate value: 'ΣΊΣΥΦΟΣa\ud83d\ude00b\ud83d\ude00c'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":[":hello"],"error":"Unable to parse as coordinate value: ':hello'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["key_name-1hello world"],"error":"Unable to parse as coordinate value: 'key_name-1hello world'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["Hello Worldİstanbul"],"error":"Unable to parse as coordinate value: 'Hello Worldİstanbul'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["hello worldemoji \ud83d\udc4d\ud83c\udffd mix"],"error":"Unable to parse as coordinate value: 'hello worldemoji \ud83d\udc4d\ud83c\udffd mix'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["helloHELLO"],"error":"Unable to parse as coordinate value: 'helloHELLO'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["\ud83d\ude00\ud83d\ude00"],"error":"Unable to parse as coordinate value: '\ud83d\ude00\ud83d\ude00'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["./x/**/*.json{name} has {count} items"],"error":"Unable to parse as coordinate value: './x/**/*.json{name} has {count} items'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["trailing.line1\nline2"],"error":"Unable to parse as coordinate value: 'trailing.line1\nline2'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["key_name-1日本語のテキスト"],"error":"Unable to parse as coordinate value: 'key_name-1日本語のテキスト'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["hello worldhello"],"error":"Unable to parse as coordinate value: 'hello worldhello'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["hello﻿bom"],"error":"Unable to parse as coordinate value: 'hello﻿bom'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["ΣΊΣΥΦΟΣtrailing."],"error":"Unable to parse as coordinate value: 'ΣΊΣΥΦΟΣtrailing.'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["src/a/b.tsa:b:c"],"error":"Unable to parse as coordinate value: 'src/a/b.tsa:b:c'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["src/a/b.ts\ud83d\ude00"],"error":"Unable to parse as coordinate value: 'src/a/b.ts\ud83d\ude00'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["ékey_name-1"],"error":"Unable to parse as coordinate value: 'ékey_name-1'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["İstanbulkey_name-1"],"error":"Unable to parse as coordinate value: 'İstanbulkey_name-1'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["﻿bomHELLO"],"error":"Unable to parse as coordinate value: '﻿bomHELLO'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["hellohello"],"error":"Unable to parse as coordinate value: 'hellohello'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["src/a/b.tsa..b"],"error":"Unable to parse as coordinate value: 'src/a/b.tsa..b'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["key_name-1./x/**/*.json"],"error":"Unable to parse as coordinate value: 'key_name-1./x/**/*.json'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["ΣΊΣΥΦΟΣHELLO"],"error":"Unable to parse as coordinate value: 'ΣΊΣΥΦΟΣHELLO'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["hello{name} has {count} items"],"error":"Unable to parse as coordinate value: 'hello{name} has {count} items'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":[":a:b:c"],"error":"Unable to parse as coordinate value: ':a:b:c'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["ΣΊΣΥΦΟΣ日本語のテキスト"],"error":"Unable to parse as coordinate value: 'ΣΊΣΥΦΟΣ日本語のテキスト'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":[".leading日本語のテキスト"],"error":"Unable to parse as coordinate value: '.leading日本語のテキスト'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["abcHELLO"],"error":"Unable to parse as coordinate value: 'abcHELLO'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["hello world﻿bom"],"error":"Unable to parse as coordinate value: 'hello world﻿bom'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["日本語のテキスト{name} has {count} items"],"error":"Unable to parse as coordinate value: '日本語のテキスト{name} has {count} items'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["helloa.b.c"],"error":"Unable to parse as coordinate value: 'helloa.b.c'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["line1\nline2\ud83d\ude00"],"error":"Unable to parse as coordinate value: 'line1\nline2\ud83d\ude00'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["a:b:cab"],"error":"Unable to parse as coordinate value: 'a:b:cab'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["\ud83d\ude00a..b"],"error":"Unable to parse as coordinate value: '\ud83d\ude00a..b'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["emoji \ud83d\udc4d\ud83c\udffd mix./x/**/*.json"],"error":"Unable to parse as coordinate value: 'emoji \ud83d\udc4d\ud83c\udffd mix./x/**/*.json'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["İstanbulünïcödé"],"error":"Unable to parse as coordinate value: 'İstanbulünïcödé'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["key_name-1key_name-1"],"error":"Unable to parse as coordinate value: 'key_name-1key_name-1'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["hello world\ud83d\ude00"],"error":"Unable to parse as coordinate value: 'hello world\ud83d\ude00'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["héllo wörld"],"error":"Unable to parse as coordinate value: 'héllo wörld'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["\ud83d\udc4d\ud83c\udffd thumbs"],"error":"Unable to parse as coordinate value: '\ud83d\udc4d\ud83c\udffd thumbs'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["日本語"],"error":"Unable to parse as coordinate value: '日本語'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["ılık ırmak"],"error":"Unable to parse as coordinate value: 'ılık ırmak'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["\ud83d\udc68‍\ud83d\udc69‍\ud83d\udc67 family"],"error":"Unable to parse as coordinate value: '\ud83d\udc68‍\ud83d\udc69‍\ud83d\udc67 family'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["a b"],"error":"Unable to parse as coordinate value: 'a b'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["a\ud83d\ude00b"],"error":"Unable to parse as coordinate value: 'a\ud83d\ude00b'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["a²b x½ y①"],"error":"Unable to parse as coordinate value: 'a²b x½ y①'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["aⅠb Ⅻ"],"error":"Unable to parse as coordinate value: 'aⅠb Ⅻ'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["a\ud801\udc00b \ud835\udc00bc"],"error":"Unable to parse as coordinate value: 'a\ud801\udc00b \ud835\udc00bc'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["कि ٣٤"],"error":"Unable to parse as coordinate value: 'कि ٣٤'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["Iı İi"],"error":"Unable to parse as coordinate value: 'Iı İi'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["K K k"],"error":"Unable to parse as coordinate value: 'K K k'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["ſ s S"],"error":"Unable to parse as coordinate value: 'ſ s S'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["x‍y \ud83d\udc68‍\ud83d\udc69‍\ud83d\udc67"],"error":"Unable to parse as coordinate value: 'x‍y \ud83d\udc68‍\ud83d\udc69‍\ud83d\udc67'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["a b c　d"],"error":"Unable to parse as coordinate value: 'a b c　d'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["١٢٣ ٤٥"],"error":"Unable to parse as coordinate value: '١٢٣ ٤٥'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["\ud835\udfd8\ud835\udfd9 ²³"],"error":"Unable to parse as coordinate value: '\ud835\udfd8\ud835\udfd9 ²³'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["snake_case foo-bar o'neil"],"error":"Unable to parse as coordinate value: 'snake_case foo-bar o'neil'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["ǅungla Ǆ"],"error":"Unable to parse as coordinate value: 'ǅungla Ǆ'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["one\r\ntwo threefour"],"error":"Unable to parse as coordinate value: 'one\r\ntwo threefour'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["café café"],"error":"Unable to parse as coordinate value: 'café café'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["ΣΑΣ σας ς"],"error":"Unable to parse as coordinate value: 'ΣΑΣ σας ς'","error_type":"IllegalArgumentException","post":true}
+{"fn":"degreesMinutes","args":[3.0],"ok":"3°00.000'","post":true}
+{"fn":"degreesMinutes","args":[10.0],"ok":"10°00.000'","post":true}
+{"fn":"degreesMinutes","args":[2147483648.0],"ok":"-2147483648°00.000'","post":true}
+{"fn":"degreesMinutes","args":[{"$num":"Infinity"}],"ok":"2147483647°∞'","post":true}
+{"fn":"degreesMinutes","args":[9007199254740992.0],"ok":"2147483647°540431826435440700.000'","post":true}
+{"fn":"degreesMinutes","args":[1.0],"ok":"1°00.000'","post":true}
+{"fn":"degreesMinutes","args":[{"$num":"-Infinity"}],"ok":"2147483647°∞'","post":true}
+{"fn":"degreesMinutes","args":[42.0],"ok":"42°00.000'","post":true}
+{"fn":"degreesMinutes","args":[2.0],"ok":"2°00.000'","post":true}
+{"fn":"degreesMinutes","args":[0.5],"ok":"0°30.000'","post":true}
+{"fn":"degreesMinutes","args":[{"$num":"-0"}],"ok":"0°00.000'","post":true}
+{"fn":"degreesMinutes","args":[0.0],"ok":"0°00.000'","post":true}
+{"fn":"degreesMinutes","args":[{"$num":"NaN"}],"ok":"0°NaN'","post":true}
+{"fn":"degreesMinutes","args":[1000000.0],"ok":"1000000°00.000'","post":true}
+{"fn":"degreesMinutes","args":[1000.0],"ok":"1000°00.000'","post":true}
+{"fn":"degreesMinutes","args":[-1.0],"ok":"1°00.000'","post":true}
+{"fn":"degreesMinutes","args":[100.0],"ok":"100°00.000'","post":true}
+{"fn":"degreesMinutes","args":[-2.5],"ok":"2°30.000'","post":true}
+{"fn":"degreesMinutes","args":[-7.5],"ok":"7°30.000'","post":true}
+{"fn":"degreesMinutes","args":[0.1],"ok":"0°06.000'","post":true}
+{"fn":"degreesMinutes","args":[0.30000000000000004],"ok":"0°18.000'","post":true}
+{"fn":"degreesMinutes","args":[1.0e21],"ok":"2147483647°59999999999871150000000.000'","post":true}
+{"fn":"degreesMinutes","args":[1.0e-7],"ok":"0°00.000'","post":true}
+{"fn":"degreesMinutes","args":[4.9e-324],"ok":"0°00.000'","post":true}
+{"fn":"degreesMinutes","args":[1.7976931348623157e308],"ok":"2147483647°∞'","post":true}
+{"fn":"parseCoordinate","args":["11.232274"],"ok":11.232274,"post":true}
+{"fn":"parseCoordinate","args":["-1.1"],"ok":-1.1,"post":true}
+{"fn":"parseCoordinate","args":["50"],"ok":50.0,"post":true}
+{"fn":"parseCoordinate","args":["11d13'56.19\"E"],"ok":11.232275,"post":true}
+{"fn":"parseCoordinate","args":["50d34'6.86\"N"],"ok":50.56857222222222,"post":true}
+{"fn":"parseCoordinate","args":["50d10'3\"W"],"ok":-50.1675,"post":true}
+{"fn":"parseCoordinate","args":["50d"],"ok":50.0,"post":true}
+{"fn":"parseCoordinate","args":["50d10'"],"ok":50.166666666666664,"post":true}
+{"fn":"parseCoordinate","args":["50d10'3\""],"ok":50.1675,"post":true}
+{"fn":"parseCoordinate","args":["50d10'3\"E"],"ok":50.1675,"post":true}
+{"fn":"parseCoordinate","args":["50d10'3\"S"],"ok":-50.1675,"post":true}
+{"fn":"parseCoordinate","args":["-50d10'3\"W"],"ok":50.1675,"post":true}
+{"fn":"parseCoordinate","args":["49d29'04\""],"ok":49.48444444444444,"post":true}
+{"fn":"parseCoordinate","args":["49d29'21.5\"E"],"ok":49.48930555555555,"post":true}
+{"fn":"parseCoordinate","args":["49.29918d"],"ok":49.29918,"post":true}
+{"fn":"parseCoordinate","args":["0d0'0\"N"],"ok":0.0,"post":true}
+{"fn":"parseCoordinate","args":["90dN"],"ok":90.0,"post":true}
+{"fn":"parseCoordinate","args":["180dW"],"ok":-180.0,"post":true}
+{"fn":"parseCoordinate","args":["+50"],"error":"Unable to parse as coordinate value: '+50'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["50 "],"error":"Unable to parse as coordinate value: '50 '","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":[" 50"],"error":"Unable to parse as coordinate value: ' 50'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["5,5"],"error":"Unable to parse as coordinate value: '5,5'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":[""],"error":"Unable to parse as coordinate value: ''","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["N"],"error":"Unable to parse as coordinate value: 'N'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["50d10'3\"W extra"],"error":"Unable to parse as coordinate value: '50d10'3\"W extra'","error_type":"IllegalArgumentException","post":true}
+{"fn":"parseCoordinate","args":["héllo"],"error":"Unable to parse as coordinate value: 'héllo'","error_type":"IllegalArgumentException","post":true}
+{"fn":"degreesMinutesSeconds","args":[50.5685716],"ok":"50°34'06.9\"","post":true}
+{"fn":"degreesMinutesSeconds","args":[-1.5],"ok":"1°30'00.0\"","post":true}
+{"fn":"degreesMinutesSeconds","args":[49.999999999],"ok":"50°00'00.0\"","post":true}
+{"fn":"degreesMinutesSeconds","args":[180.0],"ok":"180°00'00.0\"","post":true}
+{"fn":"degreesMinutesSeconds","args":[-180.0],"ok":"180°00'00.0\"","post":true}
+{"fn":"degreesMinutesSeconds","args":[0.0],"ok":"0°00'00.0\"","post":true}
+{"fn":"degreesMinutes","args":[50.5685716],"ok":"50°34.114'","post":true}
+{"fn":"degreesMinutes","args":[-1.5],"ok":"1°30.000'","post":true}
+{"fn":"degreesMinutes","args":[49.999999999],"ok":"50°00.000'","post":true}
+{"fn":"degreesMinutes","args":[180.0],"ok":"180°00.000'","post":true}
+{"fn":"degreesMinutes","args":[0.05],"ok":"0°03.000'","post":true}

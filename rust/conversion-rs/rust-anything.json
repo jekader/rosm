@@ -1,0 +1,119 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "src/org/openstreetmap/josm/data/coor/conversion/",
+  "language": "java",
+  "kind": "ffi",
+  "crate_name": "conversion-rs",
+  "exports": [
+    {
+      "name": "degreesMinutesSeconds",
+      "file": "src/org/openstreetmap/josm/data/coor/conversion/DMSCoordinateFormat.java",
+      "line": 48,
+      "params": [
+        {
+          "name": "pCoordinate",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false,
+          "native_type": "double"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "String",
+      "prototype": "org.openstreetmap.josm.data.coor.conversion.DMSCoordinateFormat.degreesMinutesSeconds(double pCoordinate)"
+    },
+    {
+      "name": "parseCoordinate",
+      "file": "src/org/openstreetmap/josm/data/coor/conversion/LatLonParser.java",
+      "line": 210,
+      "params": [
+        {
+          "name": "angleStr",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        }
+      ],
+      "returns": "number",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "double",
+      "prototype": "org.openstreetmap.josm.data.coor.conversion.LatLonParser.parseCoordinate(String angleStr)"
+    },
+    {
+      "name": "degreesMinutes",
+      "file": "src/org/openstreetmap/josm/data/coor/conversion/NauticalCoordinateFormat.java",
+      "line": 46,
+      "params": [
+        {
+          "name": "pCoordinate",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false,
+          "native_type": "double"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "String",
+      "prototype": "org.openstreetmap.josm.data.coor.conversion.NauticalCoordinateFormat.degreesMinutes(double pCoordinate)"
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "newUnlocalizedDecimalFormat",
+      "file": "src/org/openstreetmap/josm/data/coor/conversion/AbstractCoordinateFormat.java",
+      "line": 43,
+      "reason": "uses the class `DecimalFormat`"
+    },
+    {
+      "name": "registerCoordinateFormat",
+      "file": "src/org/openstreetmap/josm/data/coor/conversion/CoordinateFormatManager.java",
+      "line": 35,
+      "reason": "uses the class `ICoordinateFormat`"
+    },
+    {
+      "name": "getCoordinateFormats",
+      "file": "src/org/openstreetmap/josm/data/coor/conversion/CoordinateFormatManager.java",
+      "line": 43,
+      "reason": "uses the class `ICoordinateFormat`"
+    },
+    {
+      "name": "getDefaultFormat",
+      "file": "src/org/openstreetmap/josm/data/coor/conversion/CoordinateFormatManager.java",
+      "line": 54,
+      "reason": "uses the class `ICoordinateFormat`"
+    },
+    {
+      "name": "setCoordinateFormat",
+      "file": "src/org/openstreetmap/josm/data/coor/conversion/CoordinateFormatManager.java",
+      "line": 63,
+      "reason": "uses the class `ICoordinateFormat`"
+    },
+    {
+      "name": "getCoordinateFormat",
+      "file": "src/org/openstreetmap/josm/data/coor/conversion/CoordinateFormatManager.java",
+      "line": 76,
+      "reason": "uses the class `ICoordinateFormat`"
+    },
+    {
+      "name": "parse",
+      "file": "src/org/openstreetmap/josm/data/coor/conversion/LatLonParser.java",
+      "line": 78,
+      "reason": "uses the class `LatLon`"
+    }
+  ],
+  "end_state": "scaffold"
+}

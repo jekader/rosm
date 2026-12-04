@@ -1,0 +1,31 @@
+JOSM projection command line interface
+
+Usage:
+	java -jar josm.jar project <options> <crs> +to <crs> [file]
+
+Description:
+Converts coordinates from one coordinate reference system to another.
+
+Options:
+	--help|-h         Show this help
+	-I                Switch input and output crs
+	-r                Switch order of input coordinates (east/north, lon/lat)
+	-s                Switch order of output coordinates (east/north, lon/lat)
+
+<crs>:
+The format for input and output coordinate reference system is similar to that of the PROJ.4 software.
+
+[file]:
+Reads input data from one or more files listed as positional arguments. When no files are given, or the filename is "-", data is read from standard input.
+
+Examples:
+    java -jar josm.jar project +init=epsg:4326 +to +init=epsg:3857 <<<"11.232274 50.5685716"
+       => 1250371.1334500168 6545331.055189664
+
+    java -jar josm.jar project +proj=lonlat +datum=WGS84 +to +proj=merc +a=6378137 +b=6378137 +nadgrids=@null <<EOF
+    11d13'56.19"E 50d34'6.86"N
+    118d39'30.42"W 37d20'18.76"N
+    EOF
+       => 1250371.1334500168 6545331.055189664
+          -1.3208998232319113E7 4486401.160664663
+

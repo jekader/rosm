@@ -1,0 +1,69 @@
+# DECISIONS — JOSM → Rust port
+
+Architecture decision records. Numbered in order, never renumbered. A changed decision gets a new ADR that supersedes the old one.
+
+## ADR-001: Port shape — headless engine first, GUI later
+Status: accepted (2026-12-04)
+Context: JOSM is a desktop Swing application (899 GUI files, ~175k LOC) plus a headless engine (~923 files). The analyzer mislabelled it "cli" only because `main()` methods exist. A full Swing→Rust GUI rewrite is a separate, years-long effort.
+Decision: Port the headless engine first as a pure-Rust CLI + library. The Swing GUI is a later wave, done with a Rust GUI toolkit (toolkit chosen then), still a pure-Rust app.
+Consequences: The core is verifiable with recorded cases now. No Swing/AWT code is ported in the core waves.
+
+## ADR-002: Core scope
+Status: accepted (2026-12-04)
+Context: 159 units total. The headless CLI (`project`, `validate`) defines the natural end-to-end surface.
+Decision: Core waves port, in dependency order: `data/projection` (+`datum`, `proj`), `data/coor` (+`conversion`), `data/osm` (+`event`, `history`, `search`, `visitor`, `pbf`), `io` (OSM XML/PBF readers+writers, Compression), `data/validation` (+`routines`, `tests`, `util`), `data/tagging` (+`ac`), `cli`, and the `tools` utilities these need. Editing-geometry algorithms in `actions/` (simplify, orthogonalize, align, split, combine, join-areas) are pulled out and ported as headless algorithms in a later core wave.
+Consequences: Deferred until later waves: `command` (undo), `gpx`, `conflict`, `preferences`, `render`/`runjosm`, and all `gui/**`. Plugins are dropped for now (ADR-005).
+
+## ADR-003: Entry point — `josm` binary mirrors the headless CLI
+Status: accepted (2026-12-04)
+Context: JOSM already ships a real headless CLI: `project` (CRS conversion), `validate` (data validation), `render` (image), `runjosm` (GUI), plus `--version`, `--status-report`, `--help`. Reference build is `dist/josm-custom.jar` (revision 19726), run with `-Djava.awt.headless=true`.
+Decision: The Rust binary is `josm` (built as `josm-rs`), a clap front door mirroring `project`, `validate`, `--version`, `--status-report`, `--help`. `render` and `runjosm` defer to the original until the GUI wave. `app record` runs the Java jar on those commands; per-unit `record` (generated + `--inputs`) carries the library-unit proof, with inputs drawn from the 625 JUnit tests.
+Consequences: The front door owns the entry point; unported commands fall back to the original with identical argv/stdin/env and pass-through output/exit code.
+
+## ADR-004: Equivalence bar
+Status: accepted (2026-12-04)
+Context: Projection math, serialization, and validation output are the observable behavior. Float math is not bit-identical across languages in general.
+Decision: Byte-for-byte against the Java original for deterministic output (projected coordinates, written files, CLI stdout, exit codes). Normalize only genuine noise: timestamps, durations, generated ids, map order (each `order`/`lines` noise case still reviewed with the user). `1e-9` float tolerance for projection math (`--float-tolerance 1e-9`), never widened to hide a bug. Separately verify emitted OSM XML/PBF parse and round-trip against the upstream OSM spec/tools.
+Consequences: A mismatch is a port bug, not a case edit. Case edits need user approval and an ADR.
+
+## ADR-005: Compatibility surfaces
+Status: accepted (2026-12-04)
+Context: The user requires on-disk formats compatible with the upstream OSM spec.
+Decision: Keep identical: on-disk formats (OSM XML, PBF, and the others the core touches), CLI flags/exit codes, config paths. Drop: the Java plugin API, Swing/AWT APIs, and Java-specific extension points (plugins deferred indefinitely).
+Consequences: The Rust app is format/CLI compatible; it is not a drop-in for Java plugins.
+
+## ADR-006: Dependency crates — researched, then chosen
+Status: accepted (2026-12-04)
+Context: Most external deps are JOSM-internal packages or test libs. The real choices are the format/math crates.
+Decision: Research each dependency against primary sources (docs.rs, crate repos, specs) into `rust/research/*.md` before porting what uses it; flag any `fit: none/unknown`. Initial picks: XML `quick-xml`, JSON `serde_json`, PBF `prost`, projections `proj4rs` (with JOSM's own proj4 port as the ground truth — ADR note), compression `xz2`/`flate2`/`bzip2`, geometry `geo` (or hand-rolled to match JOSM), regex `fancy-regex`, time `jiff`.
+Consequences: Final crate per dependency is decided from research; no hand-rolling a missing crate silently.
+
+## ADR-007: Targets
+Status: accepted (2026-12-04)
+Context: User targets Linux only for now.
+Decision: Linux x86_64, current stable Rust, one self-contained binary. Windows/macOS packaging later. No size/speed target beyond "not slower than the Java original on recorded workloads".
+Consequences: CI/test only needs Linux; packaging for other platforms is deferred.
+
+## ADR-008: Checkpoints — stop after each wave
+Status: accepted (2026-12-04)
+Context: The port spans many units/waves.
+Decision: Stop for the user's go-ahead after each port wave; write `rust/HANDOFF.md` at each checkpoint and keep `rust/MAP.md` current.
+Consequences: A fresh session can resume from `MAP.md` + `HANDOFF.md`.
+
+## ADR-009: Cutover
+Status: accepted (2026-12-04)
+Context: No production deployment is in scope.
+Decision: Keep the Java original in place as reference for the whole port; no production switch, no retiring JOSM. `rust/cutover.sh` is written at the end as documentation of what a human would do, never run automatically.
+Consequences: The original stays until the user says otherwise.
+
+## ADR-010: Worktree / branch
+Status: accepted (2026-12-04)
+Context: The user asked to develop on a separate branch/worktree.
+Decision: All port work happens on branch `rust-port` in worktree `/home/jekader/code/josm-rust`; `master` stays untouched as reference.
+Consequences: The reference and the port never collide.
+
+## ADR-011: Unit end state — scaffold
+Status: accepted (2026-12-04)
+Context: This is a whole-app port with a lift at the end.
+Decision: Every unit is bridged with `--end-state scaffold`: bindings are temporary and deleted at the lift, which turns each unit into a plain library of `rust/app`.
+Consequences: No public bindings surface; the lift is the only cut-over.

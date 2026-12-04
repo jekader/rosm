@@ -1,0 +1,4 @@
+bin.name = "josm"
+args = ["project", "-s", "+init=epsg:4326", "+to", "héllo wörld"]
+status.code = 1
+fs.sandbox = true

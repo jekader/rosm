@@ -1,0 +1,3 @@
+Exception in thread "main" java.lang.IllegalArgumentException: non-empty argument expected
+	at org.openstreetmap.josm.data.projection.ProjectionCLI.processArguments(ProjectionCLI.java:62)
+	at org.openstreetmap.josm.gui.MainApplication.main(MainApplication.java:758)

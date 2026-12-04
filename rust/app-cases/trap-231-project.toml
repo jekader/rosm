@@ -1,0 +1,4 @@
+bin.name = "josm"
+args = ["project", "+proj=merc", "+a=6378137", "日本語", "+nadgrids=@null", "+to", "+proj=longlat", "+datum=WGS84", "+no_defs"]
+status.code = 1
+fs.sandbox = true

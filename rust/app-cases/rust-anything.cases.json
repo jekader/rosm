@@ -1345,6 +1345,14 @@
       "digest": "00e0a2a3cb88a6b16876bfd4ce8ead1dd18b7c516589578d5cdc33e9b086b2c0",
       "wild": []
     },
+    "validate-missing-tag-nodes": {
+      "digest": "f4671ceeffb9a0c6ee32f8b14afa22309540a1c1cd15edc6b2bc016e1851b809",
+      "wild": []
+    },
+    "validate-missing-tag-ways": {
+      "digest": "84e6680914e34dbbe97b23a1b5d2f4af13b5ad62356cb11b9cc71753c6d34144",
+      "wild": []
+    },
     "validate-multipolygon": {
       "digest": "f26703595d69959661876e10a23c2c38892c48d98b337d5e3f2ae5b1a854dc63",
       "wild": []

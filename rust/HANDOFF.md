@@ -5,10 +5,10 @@ Snapshot for a fresh session. Pointers only; read the files for detail.
 ## Where the port stands
 - **Branch/worktree:** `rust-port` at `/home/jekader/code/josm-rust`. `master` is the untouched reference.
 - **App name:** ROSM (Rust OSM) — binary `rosm` (ADR-013). CLI output stays byte-for-byte with the Java original (`--version` still prints `JOSM/1.5 …`), per ADR-004.
-- **App replay:** **354/354 at 0% fallback** (original and `--build rust/app/target/debug/rosm`); the whole recorded CLI is answered by Rust.
+- **App replay:** **356/356 at 0% fallback** (original and `--build rust/app/target/debug/rosm`); the whole recorded CLI is answered by Rust.
 - **Gated bridge units (`app lift` targets):** `coor-rs`, `conversion-rs`, `datum-rs`, `date-rs` — all gate-passed. `projection-rs` (checked exceptions) and `sources-rs` (CLDR data table) are **blocked by the bridge/gate**; see ADR-014.
 - **`project` command:** pure Rust in `rust/app` (`proj.rs`), 0% fallback.
-- **`validate` command:** pure Rust in `rust/app` (`osm.rs`, `validate/`, `geojson.rs`, `units/validate.rs`). Tests ported: BarriersEntrances, ConditionalKeys, CrossingWays (Boundaries + SelfCrossing + Ways), DirectionNodes, DuplicateNode, DuplicateWay, DuplicatedWayNodes, Highways, Lanes, LongSegment, MapCSSTagChecker (combinations subset), MultipolygonTest (roles/repeated, style/closedness, nesting, shared/equal rings), NameMismatch, SelfIntersectingWay, SharpAngles, TagChecker (multipolygon tags), UnclosedWays, UntaggedNode, UntaggedWay, WayConnectedToArea. OSM XML reader + model, MapRoulette GeoJSON writer, CLI/log lines, missing-input stack trace.
+- **`validate` command:** pure Rust in `rust/app` (`osm.rs`, `validate/`, `geojson.rs`, `units/validate.rs`). Tests ported: BarriersEntrances, ConditionalKeys, CrossingWays (Boundaries + SelfCrossing + Ways), DirectionNodes, DuplicateNode, DuplicateWay, DuplicatedWayNodes, Highways, Lanes, LongSegment, MapCSSTagChecker (combinations: incomplete + without blocks), MultipolygonTest (roles/repeated, style/closedness, nesting, shared/equal rings), NameMismatch, SelfIntersectingWay, SharpAngles, TagChecker (multipolygon tags), UnclosedWays, UntaggedNode, UntaggedWay, WayConnectedToArea. OSM XML reader + model, MapRoulette GeoJSON writer, CLI/log lines, missing-input stack trace.
 - **Remaining in Wave 4:** the full MapCSS engine, the rest of the validator tests, and the remaining I/O/session units.
 
 ## How `validate` is verified (important)

@@ -52,3 +52,5 @@
 {"name":"validate-multipolygon-inner-outside","args":["validate","--input=test/data/rust-port/multipolygon_inner_outside.osm"]}
 {"name":"validate-multipolygon-inner-inside","args":["validate","--input=test/data/rust-port/multipolygon_inner_inside.osm"]}
 {"name":"validate-multipolygon-equal-rings","args":["validate","--input=test/data/rust-port/multipolygon_equal_rings.osm"]}
+{"name":"validate-missing-tag-ways","args":["validate","--input=test/data/rust-port/missing_tag_ways.osm"]}
+{"name":"validate-missing-tag-nodes","args":["validate","--input=test/data/rust-port/missing_tag_nodes.osm"]}

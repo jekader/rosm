@@ -16,7 +16,7 @@ ADR-001 shape (headless first, GUI later) · ADR-002 scope · ADR-003 entry poin
 ## Waves (plan)
 Wave order is dependency-driven, lowest first. Each unit: `open` → `claimed by <session> <date>` → `done` (gate + replay recorded).
 
-- **Wave 0 — recording & front door** (no unit ports): `app record` the headless CLI; `app front-door`; `app replay` 100% at 100% fallback. — **done** (354 cases: `project`, `validate`, `--version`/`--help`; front door `rust/app` replays 100% at 0% fallback).
+- **Wave 0 — recording & front door** (no unit ports): `app record` the headless CLI; `app front-door`; `app replay` 100% at 100% fallback. — **done** (356 cases: `project`, `validate`, `--version`/`--help`; front door `rust/app` replays 100% at 0% fallback).
 - **Wave 1 — coordinates & projections**: `data/coor`, `data/coor/conversion`, `data/projection/datum`, `data/projection/proj`, `data/projection`, `data/projection` CLI (`project` command).
 - **Wave 2 — OSM data model**: `data/osm` (model, event, history, search, visitor, pbf), `data/protobuf`.
 - **Wave 3 — I/O**: `io` (readers/writers: OSM XML, PBF, Compression), `io/session` (session file).
@@ -37,8 +37,8 @@ The full unit list and port order come from `rust-anything analyze --whole-app` 
 | `data/projection/datum` (`rust/datum-rs`) | `done` — gate passed, 453/453 cases (5 functions) |
 | `data/projection/proj` | `kept` — only export `locateUtmZone` uses `LatLon` (non-bridgeable) |
 | `data/projection` (`rust/projection-rs`) | `blocked` — non-error cases match (440/926); error cases fail: JOSM's `ProjectionConfigurationException` is a **checked** `Exception`, which the Java bridge cannot raise (it only constructs `RuntimeException` subclasses) |
-| `project` command (manual port, in `rust/app`) | `done` — `app replay` 354/354 at **0% fallback** (incl. `--version`/`--help`, `validate`) |
-| `validate` command (manual port, in `rust/app`) | `done` — all 354 cases replay at **0% fallback**; reads OSM XML; tests: BarriersEntrances, ConditionalKeys, CrossingWays (Boundaries + SelfCrossing + Ways), DirectionNodes, DuplicateNode, DuplicateWay, DuplicatedWayNodes, Highways, Lanes, LongSegment, MapCSSTagChecker (combinations subset), MultipolygonTest (roles/repeated, style/closedness, nesting, shared/equal rings), NameMismatch, SelfIntersectingWay, SharpAngles, TagChecker (multipolygon tags), UnclosedWays, UntaggedNode, UntaggedWay, WayConnectedToArea; writes MapRoulette GeoJSON |
+| `project` command (manual port, in `rust/app`) | `done` — `app replay` 356/356 at **0% fallback** (incl. `--version`/`--help`, `validate`) |
+| `validate` command (manual port, in `rust/app`) | `done` — all 356 cases replay at **0% fallback**; reads OSM XML; tests: BarriersEntrances, ConditionalKeys, CrossingWays (Boundaries + SelfCrossing + Ways), DirectionNodes, DuplicateNode, DuplicateWay, DuplicatedWayNodes, Highways, Lanes, LongSegment, MapCSSTagChecker (combinations: incomplete + without blocks), MultipolygonTest (roles/repeated, style/closedness, nesting, shared/equal rings), NameMismatch, SelfIntersectingWay, SharpAngles, TagChecker (multipolygon tags), UnclosedWays, UntaggedNode, UntaggedWay, WayConnectedToArea; writes MapRoulette GeoJSON |
 | OSM data model + OSM XML reader (`rust/app/src/osm.rs`) | `done` (first slice) — flat `node`/`way`/`relation` reader, ordered tags, geometry |
 | `validate` remaining tests, full MapCSS engine | `open` — later Wave 4 work; other validation tests not yet ported (they produce no errors on the recorded inputs) |
 | `project` command math (CustomProjection, Proj) | `manual` — OO, non-bridgeable; needs a hand-written Rust port |

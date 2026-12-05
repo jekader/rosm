@@ -36,37 +36,114 @@ struct WithoutRule {
     also_missing: &'static [&'static str],
     /// A key namespace that must be absent entirely (`[!/^ns:?/]`).
     absent_namespace: Option<&'static str>,
+    /// Conditions of the form `[key!=value]`: none may match.
+    not_equal: &'static [(&'static str, &'static str)],
+    /// `area[..][/^(building|building:part)$/]`: require one of those keys.
+    area_building_only: bool,
     /// Extra text appended after the missing key in the description.
     extra: Option<&'static str>,
+    severity: Severity,
 }
 
 /// The `{tag} without {key}` rules of `combinations.mapcss`, in source order.
 const WITHOUT_RULES: &[WithoutRule] = &[
-    WithoutRule { base: Base::Way, key: "railway", value: Some("construction"), missing: "construction", also_missing: &["construction:railway"], absent_namespace: None, extra: None },
-    WithoutRule { base: Base::Way, key: "highway", value: Some("construction"), missing: "construction", also_missing: &["construction:highway"], absent_namespace: None, extra: None },
-    WithoutRule { base: Base::Area, key: "building", value: Some("construction"), missing: "construction", also_missing: &["construction:building"], absent_namespace: None, extra: None },
-    WithoutRule { base: Base::Area, key: "landuse", value: Some("construction"), missing: "construction", also_missing: &["construction:landuse"], absent_namespace: None, extra: None },
-    WithoutRule { base: Base::Node, key: "traffic_sign", value: Some("maxspeed"), missing: "maxspeed", also_missing: &[], absent_namespace: Some("maxspeed"), extra: None },
-    WithoutRule { base: Base::Any, key: "actuator", value: Some("manual"), missing: "handle", also_missing: &[], absent_namespace: None, extra: None },
-    WithoutRule { base: Base::Any, key: "mechanical_driver", value: Some("manual"), missing: "handle", also_missing: &[], absent_namespace: None, extra: None },
-    WithoutRule { base: Base::Node, key: "emergency", value: Some("fire_hydrant"), missing: "fire_hydrant:type", also_missing: &[], absent_namespace: None, extra: None },
-    WithoutRule { base: Base::Way, key: "boundary", value: Some("administrative"), missing: "admin_level", also_missing: &[], absent_namespace: None, extra: None },
-    WithoutRule { base: Base::Relation, key: "boundary", value: Some("administrative"), missing: "admin_level", also_missing: &[], absent_namespace: None, extra: None },
-    WithoutRule { base: Base::Relation, key: "route", value: Some("bicycle"), missing: "network", also_missing: &["type"], absent_namespace: None, extra: None },
-    WithoutRule { base: Base::Relation, key: "route", value: Some("hiking"), missing: "network", also_missing: &["type"], absent_namespace: None, extra: None },
-    WithoutRule { base: Base::Relation, key: "route", value: Some("foot"), missing: "network", also_missing: &["type"], absent_namespace: None, extra: None },
-    WithoutRule { base: Base::Relation, key: "route", value: Some("horse"), missing: "network", also_missing: &["type"], absent_namespace: None, extra: None },
-    WithoutRule { base: Base::Relation, key: "route", value: Some("piste"), missing: "piste:type", also_missing: &["type"], absent_namespace: None, extra: None },
-    WithoutRule { base: Base::Relation, key: "route", value: Some("ski"), missing: "piste:type", also_missing: &["type"], absent_namespace: None, extra: None },
-    WithoutRule { base: Base::Any, key: "tourism", value: Some("information"), missing: "information", also_missing: &[], absent_namespace: None, extra: None },
-    WithoutRule { base: Base::Any, key: "leisure", value: Some("pitch"), missing: "sport", also_missing: &[], absent_namespace: None, extra: None },
-    WithoutRule { base: Base::Any, key: "aeroway", value: Some("terminal"), missing: "building", also_missing: &[], absent_namespace: None, extra: None },
-    WithoutRule { base: Base::Any, key: "office", value: Some("government"), missing: "government", also_missing: &[], absent_namespace: None, extra: None },
-    WithoutRule { base: Base::Any, key: "power", value: Some("generator"), missing: "generator:source", also_missing: &[], absent_namespace: None, extra: None },
-    WithoutRule { base: Base::Any, key: "amenity", value: Some("social_facility"), missing: "social_facility", also_missing: &[], absent_namespace: None, extra: None },
-    WithoutRule { base: Base::Any, key: "amenity", value: Some("place_of_worship"), missing: "religion", also_missing: &[], absent_namespace: None, extra: None },
-    WithoutRule { base: Base::Any, key: "man_made", value: Some("tower"), missing: "tower:type", also_missing: &[], absent_namespace: None, extra: None },
-    WithoutRule { base: Base::Any, key: "source:maxspeed", value: None, missing: "maxspeed", also_missing: &[], absent_namespace: Some("maxspeed"), extra: Some(" or maxspeed:*") },
+    WithoutRule { base: Base::Way, key: "railway", value: Some("construction"), missing: "construction", also_missing: &["construction:railway"], absent_namespace: None, extra: None , not_equal: &[], area_building_only: false, severity: Severity::Warning },
+    WithoutRule { base: Base::Way, key: "highway", value: Some("construction"), missing: "construction", also_missing: &["construction:highway"], absent_namespace: None, extra: None , not_equal: &[], area_building_only: false, severity: Severity::Warning },
+    WithoutRule { base: Base::Area, key: "building", value: Some("construction"), missing: "construction", also_missing: &["construction:building"], absent_namespace: None, extra: None , not_equal: &[], area_building_only: false, severity: Severity::Warning },
+    WithoutRule { base: Base::Area, key: "landuse", value: Some("construction"), missing: "construction", also_missing: &["construction:landuse"], absent_namespace: None, extra: None , not_equal: &[], area_building_only: false, severity: Severity::Warning },
+    WithoutRule { base: Base::Node, key: "traffic_sign", value: Some("maxspeed"), missing: "maxspeed", also_missing: &[], absent_namespace: Some("maxspeed"), extra: None , not_equal: &[], area_building_only: false, severity: Severity::Warning },
+    WithoutRule { base: Base::Any, key: "actuator", value: Some("manual"), missing: "handle", also_missing: &[], absent_namespace: None, extra: None , not_equal: &[], area_building_only: false, severity: Severity::Warning },
+    WithoutRule { base: Base::Any, key: "mechanical_driver", value: Some("manual"), missing: "handle", also_missing: &[], absent_namespace: None, extra: None , not_equal: &[], area_building_only: false, severity: Severity::Warning },
+    WithoutRule { base: Base::Node, key: "emergency", value: Some("fire_hydrant"), missing: "fire_hydrant:type", also_missing: &[], absent_namespace: None, extra: None , not_equal: &[], area_building_only: false, severity: Severity::Warning },
+    WithoutRule { base: Base::Way, key: "boundary", value: Some("administrative"), missing: "admin_level", also_missing: &[], absent_namespace: None, extra: None , not_equal: &[], area_building_only: false, severity: Severity::Warning },
+    WithoutRule { base: Base::Relation, key: "boundary", value: Some("administrative"), missing: "admin_level", also_missing: &[], absent_namespace: None, extra: None , not_equal: &[], area_building_only: false, severity: Severity::Warning },
+    WithoutRule { base: Base::Relation, key: "route", value: Some("bicycle"), missing: "network", also_missing: &["type"], absent_namespace: None, extra: None , not_equal: &[], area_building_only: false, severity: Severity::Warning },
+    WithoutRule { base: Base::Relation, key: "route", value: Some("hiking"), missing: "network", also_missing: &["type"], absent_namespace: None, extra: None , not_equal: &[], area_building_only: false, severity: Severity::Warning },
+    WithoutRule { base: Base::Relation, key: "route", value: Some("foot"), missing: "network", also_missing: &["type"], absent_namespace: None, extra: None , not_equal: &[], area_building_only: false, severity: Severity::Warning },
+    WithoutRule { base: Base::Relation, key: "route", value: Some("horse"), missing: "network", also_missing: &["type"], absent_namespace: None, extra: None , not_equal: &[], area_building_only: false, severity: Severity::Warning },
+    WithoutRule { base: Base::Relation, key: "route", value: Some("piste"), missing: "piste:type", also_missing: &["type"], absent_namespace: None, extra: None , not_equal: &[], area_building_only: false, severity: Severity::Warning },
+    WithoutRule { base: Base::Relation, key: "route", value: Some("ski"), missing: "piste:type", also_missing: &["type"], absent_namespace: None, extra: None , not_equal: &[], area_building_only: false, severity: Severity::Warning },
+    WithoutRule { base: Base::Any, key: "tourism", value: Some("information"), missing: "information", also_missing: &[], absent_namespace: None, extra: None , not_equal: &[], area_building_only: false, severity: Severity::Warning },
+    WithoutRule { base: Base::Any, key: "leisure", value: Some("pitch"), missing: "sport", also_missing: &[], absent_namespace: None, extra: None , not_equal: &[], area_building_only: false, severity: Severity::Warning },
+    WithoutRule { base: Base::Any, key: "aeroway", value: Some("terminal"), missing: "building", also_missing: &[], absent_namespace: None, extra: None , not_equal: &[], area_building_only: false, severity: Severity::Warning },
+    WithoutRule { base: Base::Any, key: "office", value: Some("government"), missing: "government", also_missing: &[], absent_namespace: None, extra: None , not_equal: &[], area_building_only: false, severity: Severity::Warning },
+    WithoutRule { base: Base::Any, key: "power", value: Some("generator"), missing: "generator:source", also_missing: &[], absent_namespace: None, extra: None , not_equal: &[], area_building_only: false, severity: Severity::Warning },
+    WithoutRule { base: Base::Any, key: "amenity", value: Some("social_facility"), missing: "social_facility", also_missing: &[], absent_namespace: None, extra: None , not_equal: &[], area_building_only: false, severity: Severity::Warning },
+    WithoutRule { base: Base::Any, key: "amenity", value: Some("place_of_worship"), missing: "religion", also_missing: &[], absent_namespace: None, extra: None , not_equal: &[], area_building_only: false, severity: Severity::Warning },
+    WithoutRule { base: Base::Any, key: "man_made", value: Some("tower"), missing: "tower:type", also_missing: &[], absent_namespace: None, extra: None , not_equal: &[], area_building_only: false, severity: Severity::Warning },
+    WithoutRule { base: Base::Any, key: "source:maxspeed", value: None, missing: "maxspeed", also_missing: &[], absent_namespace: Some("maxspeed"), extra: Some(" or maxspeed:*") , not_equal: &[], area_building_only: false, severity: Severity::Warning },
+    WithoutRule { base: Base::Node, key: "voltage:primary", value: None, missing: "transformer", also_missing: &[], not_equal: &[], absent_namespace: None, area_building_only: false, extra: None, severity: Severity::Warning },
+    WithoutRule { base: Base::Node, key: "voltage:secondary", value: None, missing: "transformer", also_missing: &[], not_equal: &[], absent_namespace: None, area_building_only: false, extra: None, severity: Severity::Warning },
+    WithoutRule { base: Base::Node, key: "voltage:tertiary", value: None, missing: "transformer", also_missing: &[], not_equal: &[], absent_namespace: None, area_building_only: false, extra: None, severity: Severity::Warning },
+    WithoutRule { base: Base::Way, key: "junction", value: None, missing: "highway", also_missing: &["area:highway"], not_equal: &[("junction", "yes")], absent_namespace: None, area_building_only: false, extra: None, severity: Severity::Warning },
+    WithoutRule { base: Base::Way, key: "living_street", value: None, missing: "highway", also_missing: &[], not_equal: &[], absent_namespace: None, area_building_only: false, extra: None, severity: Severity::Warning },
+    WithoutRule { base: Base::Way, key: "maintenance", value: None, missing: "highway", also_missing: &[], not_equal: &[], absent_namespace: None, area_building_only: false, extra: None, severity: Severity::Warning },
+    WithoutRule { base: Base::Way, key: "median", value: None, missing: "highway", also_missing: &[], not_equal: &[], absent_namespace: None, area_building_only: false, extra: None, severity: Severity::Warning },
+    WithoutRule { base: Base::Way, key: "motorroad", value: None, missing: "highway", also_missing: &[], not_equal: &[], absent_namespace: None, area_building_only: false, extra: None, severity: Severity::Warning },
+    WithoutRule { base: Base::Node, key: "ntd_id", value: None, missing: "highway", also_missing: &[], not_equal: &[], absent_namespace: None, area_building_only: false, extra: None, severity: Severity::Warning },
+    WithoutRule { base: Base::Way, key: "sac_scale", value: None, missing: "highway", also_missing: &[], not_equal: &[], absent_namespace: None, area_building_only: false, extra: None, severity: Severity::Warning },
+    WithoutRule { base: Base::Way, key: "sidewalk", value: None, missing: "highway", also_missing: &[], not_equal: &[], absent_namespace: None, area_building_only: false, extra: None, severity: Severity::Warning },
+    WithoutRule { base: Base::Way, key: "step_count", value: None, missing: "highway", also_missing: &[], not_equal: &[("man_made", "tower")], absent_namespace: None, area_building_only: false, extra: None, severity: Severity::Warning },
+    WithoutRule { base: Base::Way, key: "tracktype", value: None, missing: "highway", also_missing: &[], not_equal: &[], absent_namespace: None, area_building_only: false, extra: None, severity: Severity::Warning },
+    WithoutRule { base: Base::Way, key: "trail_visibility", value: None, missing: "highway", also_missing: &[], not_equal: &[], absent_namespace: None, area_building_only: false, extra: None, severity: Severity::Warning },
+    WithoutRule { base: Base::Way, key: "trolley_wire", value: None, missing: "highway", also_missing: &[], not_equal: &[], absent_namespace: None, area_building_only: false, extra: None, severity: Severity::Warning },
+    WithoutRule { base: Base::Way, key: "zip_left", value: None, missing: "highway", also_missing: &[], not_equal: &[], absent_namespace: None, area_building_only: false, extra: None, severity: Severity::Warning },
+    WithoutRule { base: Base::Way, key: "zip_right", value: None, missing: "highway", also_missing: &[], not_equal: &[], absent_namespace: None, area_building_only: false, extra: None, severity: Severity::Warning },
+    WithoutRule { base: Base::Way, key: "detail", value: None, missing: "railway", also_missing: &[], not_equal: &[("route", "railway")], absent_namespace: None, area_building_only: false, extra: None, severity: Severity::Warning },
+    WithoutRule { base: Base::Way, key: "eddy_current_brake", value: None, missing: "railway", also_missing: &[], not_equal: &[("route", "railway")], absent_namespace: None, area_building_only: false, extra: None, severity: Severity::Warning },
+    WithoutRule { base: Base::Way, key: "electrified", value: None, missing: "railway", also_missing: &["highway"], not_equal: &[("route", "railway")], absent_namespace: None, area_building_only: false, extra: None, severity: Severity::Warning },
+    WithoutRule { base: Base::Way, key: "etcs", value: None, missing: "railway", also_missing: &[], not_equal: &[("route", "railway")], absent_namespace: None, area_building_only: false, extra: None, severity: Severity::Warning },
+    WithoutRule { base: Base::Way, key: "gauge", value: None, missing: "railway", also_missing: &[], not_equal: &[("route", "railway")], absent_namespace: None, area_building_only: false, extra: None, severity: Severity::Warning },
+    WithoutRule { base: Base::Way, key: "grade_of_track", value: None, missing: "railway", also_missing: &[], not_equal: &[("route", "railway")], absent_namespace: None, area_building_only: false, extra: None, severity: Severity::Warning },
+    WithoutRule { base: Base::Way, key: "kursbuchstrecke", value: None, missing: "railway", also_missing: &[], not_equal: &[("route", "railway")], absent_namespace: None, area_building_only: false, extra: None, severity: Severity::Warning },
+    WithoutRule { base: Base::Way, key: "lzb", value: None, missing: "railway", also_missing: &[], not_equal: &[("route", "railway")], absent_namespace: None, area_building_only: false, extra: None, severity: Severity::Warning },
+    WithoutRule { base: Base::Way, key: "old_railway_operator", value: None, missing: "railway", also_missing: &[], not_equal: &[("route", "railway")], absent_namespace: None, area_building_only: false, extra: None, severity: Severity::Warning },
+    WithoutRule { base: Base::Way, key: "operating_procedure", value: None, missing: "railway", also_missing: &[], not_equal: &[("route", "railway")], absent_namespace: None, area_building_only: false, extra: None, severity: Severity::Warning },
+    WithoutRule { base: Base::Way, key: "pzb", value: None, missing: "railway", also_missing: &[], not_equal: &[("route", "railway")], absent_namespace: None, area_building_only: false, extra: None, severity: Severity::Warning },
+    WithoutRule { base: Base::Way, key: "structure_gauge", value: None, missing: "railway", also_missing: &[], not_equal: &[("route", "railway")], absent_namespace: None, area_building_only: false, extra: None, severity: Severity::Warning },
+    WithoutRule { base: Base::Way, key: "tilting_technology", value: None, missing: "railway", also_missing: &[], not_equal: &[("route", "railway")], absent_namespace: None, area_building_only: false, extra: None, severity: Severity::Warning },
+    WithoutRule { base: Base::Way, key: "track_class", value: None, missing: "railway", also_missing: &[], not_equal: &[("route", "railway")], absent_namespace: None, area_building_only: false, extra: None, severity: Severity::Warning },
+    WithoutRule { base: Base::Way, key: "tracks", value: None, missing: "railway", also_missing: &[], not_equal: &[("route", "railway")], absent_namespace: None, area_building_only: false, extra: None, severity: Severity::Warning },
+    WithoutRule { base: Base::Way, key: "traffic_mode", value: None, missing: "railway", also_missing: &[], not_equal: &[("route", "railway")], absent_namespace: None, area_building_only: false, extra: None, severity: Severity::Warning },
+    WithoutRule { base: Base::Way, key: "workrules", value: None, missing: "railway", also_missing: &[], not_equal: &[("route", "railway")], absent_namespace: None, area_building_only: false, extra: None, severity: Severity::Warning },
+    WithoutRule { base: Base::Way, key: "length_unit", value: None, missing: "waterway", also_missing: &[], not_equal: &[], absent_namespace: None, area_building_only: false, extra: None, severity: Severity::Warning },
+    WithoutRule { base: Base::Way, key: "canal", value: None, missing: "waterway", also_missing: &[], not_equal: &[], absent_namespace: None, area_building_only: false, extra: None, severity: Severity::Warning },
+    WithoutRule { base: Base::Way, key: "have_riverbank", value: None, missing: "waterway", also_missing: &[], not_equal: &[], absent_namespace: None, area_building_only: false, extra: None, severity: Severity::Warning },
+    WithoutRule { base: Base::Area, key: "min_height", value: None, missing: "height", also_missing: &[], not_equal: &[], absent_namespace: None, area_building_only: true, extra: None, severity: Severity::Warning },
+    WithoutRule { base: Base::Area, key: "building:min_level", value: None, missing: "building:levels", also_missing: &[], not_equal: &[], absent_namespace: None, area_building_only: true, extra: None, severity: Severity::Warning },
+    WithoutRule { base: Base::Any, key: "border_type", value: None, missing: "boundary", also_missing: &[], not_equal: &[], absent_namespace: None, area_building_only: false, extra: None, severity: Severity::Warning },
+    WithoutRule { base: Base::Any, key: "piste:difficulty", value: None, missing: "piste:type", also_missing: &[], not_equal: &[], absent_namespace: None, area_building_only: false, extra: None, severity: Severity::Warning },
+    WithoutRule { base: Base::Any, key: "place", value: None, missing: "name", also_missing: &[], not_equal: &[("place", "islet"), ("place", "plot"), ("noname", "yes")], absent_namespace: None, area_building_only: false, extra: None, severity: Severity::Warning },
+    WithoutRule { base: Base::Any, key: "transformer", value: None, missing: "power", also_missing: &[], not_equal: &[], absent_namespace: None, area_building_only: false, extra: None, severity: Severity::Warning },
+    WithoutRule { base: Base::Any, key: "source:date", value: None, missing: "source", also_missing: &[], not_equal: &[], absent_namespace: None, area_building_only: false, extra: None, severity: Severity::Warning },
+    WithoutRule { base: Base::Any, key: "source:name", value: None, missing: "name", also_missing: &[], not_equal: &[("noname", "yes")], absent_namespace: None, area_building_only: false, extra: None, severity: Severity::Warning },
+    WithoutRule { base: Base::Any, key: "source:maxspeed:forward", value: None, missing: "maxspeed:forward", also_missing: &["maxspeed"], not_equal: &[], absent_namespace: None, area_building_only: false, extra: None, severity: Severity::Warning },
+    WithoutRule { base: Base::Any, key: "source:maxspeed:backward", value: None, missing: "maxspeed:backward", also_missing: &["maxspeed"], not_equal: &[], absent_namespace: None, area_building_only: false, extra: None, severity: Severity::Warning },
+    WithoutRule { base: Base::Any, key: "source:building", value: None, missing: "building", also_missing: &[], not_equal: &[], absent_namespace: None, area_building_only: false, extra: None, severity: Severity::Warning },
+    WithoutRule { base: Base::Any, key: "source:ref", value: None, missing: "ref", also_missing: &[], not_equal: &[("noref", "yes")], absent_namespace: None, area_building_only: false, extra: None, severity: Severity::Warning },
+    WithoutRule { base: Base::Any, key: "source:population", value: None, missing: "population", also_missing: &[], not_equal: &[], absent_namespace: None, area_building_only: false, extra: None, severity: Severity::Warning },
+    WithoutRule { base: Base::Any, key: "source:postal_code", value: None, missing: "postal_code", also_missing: &[], not_equal: &[], absent_namespace: None, area_building_only: false, extra: None, severity: Severity::Warning },
+    WithoutRule { base: Base::Any, key: "source:ele", value: None, missing: "ele", also_missing: &[], not_equal: &[], absent_namespace: None, area_building_only: false, extra: None, severity: Severity::Warning },
+    WithoutRule { base: Base::Any, key: "source:ref:INSEE", value: None, missing: "ref:INSEE", also_missing: &[], not_equal: &[], absent_namespace: None, area_building_only: false, extra: None, severity: Severity::Warning },
+    WithoutRule { base: Base::Any, key: "source:lit", value: None, missing: "lit", also_missing: &[], not_equal: &[], absent_namespace: None, area_building_only: false, extra: None, severity: Severity::Warning },
+    WithoutRule { base: Base::Any, key: "source:hgv", value: None, missing: "hgv", also_missing: &[], not_equal: &[], absent_namespace: None, area_building_only: false, extra: None, severity: Severity::Warning },
+    WithoutRule { base: Base::Any, key: "source:highway", value: None, missing: "highway", also_missing: &[], not_equal: &[], absent_namespace: None, area_building_only: false, extra: None, severity: Severity::Warning },
+    WithoutRule { base: Base::Any, key: "source:maxaxleload", value: None, missing: "maxaxleload", also_missing: &[], not_equal: &[], absent_namespace: None, area_building_only: false, extra: None, severity: Severity::Warning },
+    WithoutRule { base: Base::Any, key: "source:surface", value: None, missing: "surface", also_missing: &[], not_equal: &[], absent_namespace: None, area_building_only: false, extra: None, severity: Severity::Warning },
+    WithoutRule { base: Base::Any, key: "source:bridge", value: None, missing: "bridge", also_missing: &[], not_equal: &[], absent_namespace: None, area_building_only: false, extra: None, severity: Severity::Warning },
+    WithoutRule { base: Base::Any, key: "source:old_name", value: None, missing: "old_name", also_missing: &[], not_equal: &[], absent_namespace: None, area_building_only: false, extra: None, severity: Severity::Warning },
+    WithoutRule { base: Base::Any, key: "source:bicycle", value: None, missing: "bicycle", also_missing: &[], not_equal: &[], absent_namespace: None, area_building_only: false, extra: None, severity: Severity::Warning },
+    WithoutRule { base: Base::Any, key: "source:designation", value: None, missing: "designation", also_missing: &[], not_equal: &[], absent_namespace: None, area_building_only: false, extra: None, severity: Severity::Warning },
+    WithoutRule { base: Base::Any, key: "source:height", value: None, missing: "height", also_missing: &[], not_equal: &[], absent_namespace: None, area_building_only: false, extra: None, severity: Severity::Warning },
+    WithoutRule { base: Base::Any, key: "source:lanes", value: None, missing: "lanes", also_missing: &[], not_equal: &[], absent_namespace: None, area_building_only: false, extra: None, severity: Severity::Warning },
+    WithoutRule { base: Base::Any, key: "source:postcode", value: None, missing: "addr:postcode", also_missing: &[], not_equal: &[], absent_namespace: None, area_building_only: false, extra: None, severity: Severity::Warning },
+    WithoutRule { base: Base::Any, key: "source:housenumber", value: None, missing: "addr:housenumber", also_missing: &[], not_equal: &[], absent_namespace: None, area_building_only: false, extra: None, severity: Severity::Warning },
+    WithoutRule { base: Base::Any, key: "source:addr:postcode", value: None, missing: "addr:postcode", also_missing: &[], not_equal: &[], absent_namespace: None, area_building_only: false, extra: None, severity: Severity::Warning },
+    WithoutRule { base: Base::Any, key: "source:addr:housenumber", value: None, missing: "addr:housenumber", also_missing: &[], not_equal: &[], absent_namespace: None, area_building_only: false, extra: None, severity: Severity::Warning },
+    WithoutRule { base: Base::Any, key: "leaf_type", value: None, missing: "leaf_cycle", also_missing: &[], not_equal: &[], absent_namespace: None, area_building_only: false, extra: None, severity: Severity::Other },
+    WithoutRule { base: Base::Any, key: "leaf_cycle", value: None, missing: "leaf_type", also_missing: &[], not_equal: &[], absent_namespace: None, area_building_only: false, extra: None, severity: Severity::Other },
+    WithoutRule { base: Base::Way, key: "lanes:forward", value: None, missing: "lanes:backward", also_missing: &[], not_equal: &[("oneway", "yes"), ("oneway", "-1")], absent_namespace: None, area_building_only: false, extra: None, severity: Severity::Other },
+    WithoutRule { base: Base::Way, key: "lanes:backward", value: None, missing: "lanes:forward", also_missing: &[], not_equal: &[("oneway", "yes"), ("oneway", "-1")], absent_namespace: None, area_building_only: false, extra: None, severity: Severity::Other },
 ];
 
 fn base_matches(base: &Base, kind: Kind) -> bool {
@@ -91,27 +168,32 @@ fn single_tag_rule(kind: Kind, key: &str) -> bool {
 pub fn run(ds: &DataSet) -> Vec<TestError> {
     let mut errors = Vec::new();
     for node in &ds.nodes {
-        for description in descriptions(Kind::Node, &node.tags) {
-            errors.push(error(Prim::Node(node.id), description));
+        for (description, severity) in descriptions(Kind::Node, &node.tags) {
+            errors.push(error(Prim::Node(node.id), description, severity));
         }
     }
     for way in &ds.ways {
-        for description in descriptions(Kind::Way, &way.tags) {
-            errors.push(error(Prim::Way(way.id), description));
+        for (description, severity) in descriptions(Kind::Way, &way.tags) {
+            errors.push(error(Prim::Way(way.id), description, severity));
         }
     }
     for relation in &ds.relations {
         let multipolygon = relation.tags.get("type") == Some("multipolygon");
-        for description in descriptions(Kind::Relation { multipolygon }, &relation.tags) {
-            errors.push(error(Prim::Relation(relation.id), description));
+        for (description, severity) in descriptions(Kind::Relation { multipolygon }, &relation.tags) {
+            errors.push(error(Prim::Relation(relation.id), description, severity));
         }
     }
     errors
 }
 
-fn descriptions(kind: Kind, tags: &Tags) -> Vec<String> {
+fn descriptions(kind: Kind, tags: &Tags) -> Vec<(String, Severity)> {
     let mut descriptions = Vec::new();
     for rule in WITHOUT_RULES {
+        // `MapCSSTagChecker` asks for Other-severity errors only when `validator.other` is on
+        // (default false).
+        if rule.severity == Severity::Other {
+            continue;
+        }
         if !base_matches(&rule.base, kind) {
             continue;
         }
@@ -129,6 +211,18 @@ fn descriptions(kind: Kind, tags: &Tags) -> Vec<String> {
         if rule.also_missing.iter().any(|key| tags.contains_key(key)) {
             continue;
         }
+        if rule
+            .not_equal
+            .iter()
+            .any(|(key, value)| tags.get(key) == Some(*value))
+        {
+            continue;
+        }
+        if rule.area_building_only
+            && !(tags.contains_key("building") || tags.contains_key("building:part"))
+        {
+            continue;
+        }
         if let Some(namespace) = rule.absent_namespace {
             let prefix = format!("{namespace}:");
             if tags
@@ -142,15 +236,13 @@ fn descriptions(kind: Kind, tags: &Tags) -> Vec<String> {
             Some(value) => format!("{}={}", rule.key, value),
             None => rule.key.to_string(),
         };
-        descriptions.push(format!(
-            "{} without {}{}",
-            tag,
-            rule.missing,
-            rule.extra.unwrap_or("")
+        descriptions.push((
+            format!("{} without {}{}", tag, rule.missing, rule.extra.unwrap_or("")),
+            rule.severity,
         ));
     }
     if let Some(description) = incomplete(kind, tags) {
-        descriptions.push(description);
+        descriptions.push((description, Severity::Warning));
     }
     descriptions
 }
@@ -183,13 +275,13 @@ fn incomplete(kind: Kind, tags: &Tags) -> Option<String> {
     }
 }
 
-fn error(primitive: Prim, description: String) -> TestError {
+fn error(primitive: Prim, description: String, severity: Severity) -> TestError {
     TestError {
         message: "missing tag".to_string(),
         description: Some(description),
         code: java_string_hash(TEST_CLASS),
         fixable: false,
-        severity: Severity::Warning,
+        severity,
         test: TEST_NAME,
         primitives: vec![primitive],
         highlighted: vec![primitive],

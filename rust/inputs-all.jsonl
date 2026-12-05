@@ -26,3 +26,6 @@
 {"name":"validate-lanes","args":["validate","--input=test/data/rust-port/lanes.osm"]}
 {"name":"validate-name-mismatch","args":["validate","--input=test/data/rust-port/name_mismatch.osm"]}
 {"name":"validate-direction-nodes","args":["validate","--input=test/data/rust-port/direction_nodes.osm"]}
+{"name":"validate-duplicate-node-tags","args":["validate","--input=test/data/rust-port/duplicate_node_tags.osm"]}
+{"name":"validate-duplicate-node-position","args":["validate","--input=test/data/rust-port/duplicate_node_position.osm"]}
+{"name":"validate-duplicate-node-ele","args":["validate","--input=test/data/rust-port/duplicate_node_ele.osm"]}

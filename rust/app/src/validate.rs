@@ -9,6 +9,7 @@
 use crate::osm::DataSet;
 pub mod barriers_entrances;
 pub mod direction_nodes;
+pub mod duplicate_node;
 pub mod duplicated_way_nodes;
 pub mod lanes;
 pub mod long_segment;
@@ -85,6 +86,7 @@ pub fn run_all(ds: &DataSet) -> Vec<TestError> {
     // `OsmValidator.getEnabledTests(false)` returns a TreeMap keyed by class name.
     errors.extend(barriers_entrances::run(ds));
     errors.extend(direction_nodes::run(ds));
+    errors.extend(duplicate_node::run(ds));
     errors.extend(duplicated_way_nodes::run(ds));
     errors.extend(lanes::run(ds));
     errors.extend(long_segment::run(ds));

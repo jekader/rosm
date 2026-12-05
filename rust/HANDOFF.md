@@ -5,10 +5,10 @@ Snapshot for a fresh session. Pointers only; read the files for detail.
 ## Where the port stands
 - **Branch/worktree:** `rust-port` at `/home/jekader/code/josm-rust`. `master` is the untouched reference.
 - **App name:** ROSM (Rust OSM) — binary `rosm` (ADR-013). CLI output stays byte-for-byte with the Java original (`--version` still prints `JOSM/1.5 …`), per ADR-004.
-- **App replay:** **328/328 at 0% fallback** (original and `--build rust/app/target/debug/rosm`); the whole recorded CLI is answered by Rust.
+- **App replay:** **331/331 at 0% fallback** (original and `--build rust/app/target/debug/rosm`); the whole recorded CLI is answered by Rust.
 - **Gated bridge units (`app lift` targets):** `coor-rs`, `conversion-rs`, `datum-rs`, `date-rs` — all gate-passed. `projection-rs` (checked exceptions) and `sources-rs` (CLDR data table) are **blocked by the bridge/gate**; see ADR-014.
 - **`project` command:** pure Rust in `rust/app` (`proj.rs`), 0% fallback.
-- **`validate` command:** pure Rust in `rust/app` (`osm.rs`, `validate/`, `geojson.rs`, `units/validate.rs`). Tests ported: BarriersEntrances, DirectionNodes, DuplicatedWayNodes, Lanes, LongSegment, MapCSSTagChecker (combinations subset), NameMismatch, SelfIntersectingWay, UnclosedWays, UntaggedNode, UntaggedWay. OSM XML reader + model, MapRoulette GeoJSON writer, CLI/log lines, missing-input stack trace.
+- **`validate` command:** pure Rust in `rust/app` (`osm.rs`, `validate/`, `geojson.rs`, `units/validate.rs`). Tests ported: BarriersEntrances, DirectionNodes, DuplicateNode, DuplicatedWayNodes, Lanes, LongSegment, MapCSSTagChecker (combinations subset), NameMismatch, SelfIntersectingWay, UnclosedWays, UntaggedNode, UntaggedWay. OSM XML reader + model, MapRoulette GeoJSON writer, CLI/log lines, missing-input stack trace.
 - **Remaining in Wave 4:** the full MapCSS engine, the rest of the validator tests, and the remaining I/O/session units.
 
 ## How `validate` is verified (important)
@@ -32,7 +32,7 @@ $RA record rust/<crate> && $RA build rust/<crate> && $RA diff rust/<crate> && $R
 `rust-anything obligations --check` currently blocks on **1577 exports** (public static methods) + **164 error paths** across 159 units. The Java bridge takes only `public static` methods (scalar/array params); instance methods and class-typed functions stay in Java (e.g. `data/coor` kept `PolarCoor.computeAngle` and `QuadTiling.tile2LatLon` — they use `EastNorth`/`LatLon`). The OO core (DataSet, projection instances) is outside the registry; the app-level `project` command still needs a full Rust port to reach fallback-rate 0 at lift.
 
 ## Next (Wave 4, in order)
-1. More `data/validation/tests` (e.g. DuplicateNode, CrossingWays, MultipolygonTest, RelationChecker) with fixtures recorded the same way.
+1. More `data/validation/tests` (e.g. CrossingWays, MultipolygonTest, RelationChecker, SharpAngles) with fixtures recorded the same way.
 2. Hand-write the MapCSS parser/evaluator per `rust/research/mapcss-validator.md` to replace the combinations subset and unlock the rest of `MapCSSTagChecker`.
 3. OSM I/O writer/session (Wave 3) and headless editing geometry (Wave 5) later.
 

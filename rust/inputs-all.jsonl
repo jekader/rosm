@@ -32,3 +32,5 @@
 {"name":"validate-self-crossing","args":["validate","--input=test/data/rust-port/self_crossing.osm"]}
 {"name":"validate-crossing-highways","args":["validate","--input=test/data/rust-port/crossing_highways.osm"]}
 {"name":"validate-crossing-building-highway","args":["validate","--input=test/data/rust-port/crossing_building_highway.osm"]}
+{"name":"validate-sharp-angles","args":["validate","--input=test/data/rust-port/sharp_angles.osm"]}
+{"name":"validate-way-connected-to-area","args":["validate","--input=test/data/rust-port/way_connected_to_area.osm"]}

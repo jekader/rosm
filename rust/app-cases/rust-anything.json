@@ -66,6 +66,8 @@
     "validate-self-crossing",
     "validate-crossing-highways",
     "validate-crossing-building-highway",
+    "validate-sharp-angles",
+    "validate-way-connected-to-area",
     "trap-001-version",
     "trap-002-help",
     "trap-003-project",

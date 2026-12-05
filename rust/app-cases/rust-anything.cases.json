@@ -1329,8 +1329,16 @@
       "digest": "6ff25dc5da676aeebf5e360a0c4402876d3ded1058ee933119efcb302e83931e",
       "wild": []
     },
+    "validate-sharp-angles": {
+      "digest": "820e7d18cdc53812d4c5d21d9626601541ef0285621c52363b9f3a03c27e3d34",
+      "wild": []
+    },
     "validate-untagged-node": {
       "digest": "aeccb72cdbdd381578fd95df0669336061b305d6ad05ff4e213398903c1e3065",
+      "wild": []
+    },
+    "validate-way-connected-to-area": {
+      "digest": "990ccda15499067606564b86b98a61f643af804f0b684f78456dcd822dcac434",
       "wild": []
     },
     "version": {

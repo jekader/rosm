@@ -17,9 +17,11 @@ pub mod long_segment;
 pub mod mapcss_tag_checker;
 pub mod name_mismatch;
 pub mod self_intersecting_way;
+pub mod sharp_angles;
 pub mod unclosed_ways;
 pub mod untagged_node;
 pub mod untagged_way;
+pub mod way_connected_to_area;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Severity {
@@ -97,9 +99,11 @@ pub fn run_all(ds: &DataSet) -> Vec<TestError> {
     errors.extend(mapcss_tag_checker::run(ds));
     errors.extend(name_mismatch::run(ds));
     errors.extend(self_intersecting_way::run(ds));
+    errors.extend(sharp_angles::run(ds));
     errors.extend(unclosed_ways::run(ds));
     errors.extend(untagged_node::run(ds));
     errors.extend(untagged_way::run(ds));
+    errors.extend(way_connected_to_area::run(ds));
     errors
 }
 

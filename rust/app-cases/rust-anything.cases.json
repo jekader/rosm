@@ -1277,6 +1277,14 @@
       "digest": "6d1eea385acb86822adb78ff816b6d3f0aaac177245dd3fd10000dd28d410d71",
       "wild": []
     },
+    "validate-deprecated-fence": {
+      "digest": "ac64465b85bce59a71323eabee4e402986b693a022dfe1ab77ed0cb9fff2a983",
+      "wild": []
+    },
+    "validate-deprecated-stile": {
+      "digest": "10189eca4455b7029a8dd15c9a5cf1850c06028c80e046cc9ca9a7ed49c56c3f",
+      "wild": []
+    },
     "validate-different-layers": {
       "digest": "f5f003c9df2459ad39272b799b07abd9a00258b08e7e8c3cf6e34ce97f5268c1",
       "wild": []
@@ -1323,6 +1331,14 @@
     },
     "validate-lanes": {
       "digest": "3061a9faf79072ca704c248d870f9b83343812c8c803d5dcc722088fbf98b0df",
+      "wild": []
+    },
+    "validate-layer-plus": {
+      "digest": "c43481d5aa54b254ee0a5aec89d0584c0c5f5321167ee575c9f6b3f8b04df229",
+      "wild": []
+    },
+    "validate-layer-range": {
+      "digest": "da3345a9201888ca58da44cecc7fa548c2fd3f73d8609f9c4511f0a4bda4524d",
       "wild": []
     },
     "validate-long-segment": {
@@ -1395,6 +1411,14 @@
     },
     "validate-natural": {
       "digest": "e6c02a3febd5befe23c007e32af3703daca3f26776bd62cac538e75f6539deee",
+      "wild": []
+    },
+    "validate-negative-levels": {
+      "digest": "c207e0aae953a860a4c3ff2f3441fa30533af1bf02997d1fe1e4e7a1beb9f48c",
+      "wild": []
+    },
+    "validate-numeric-key": {
+      "digest": "a3f2d6e25eedb2cf3f4c67b617c3c582a80028df75e5abee99eea4988853d8f5",
       "wild": []
     },
     "validate-orthogonalize": {

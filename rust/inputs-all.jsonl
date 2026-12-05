@@ -67,3 +67,9 @@
 {"name":"validate-together2-segregated","args":["validate","--input=test/data/rust-port/together2_segregated.osm"]}
 {"name":"validate-together2-pipeline","args":["validate","--input=test/data/rust-port/together2_pipeline.osm"]}
 {"name":"validate-together2-construction","args":["validate","--input=test/data/rust-port/together2_construction.osm"]}
+{"name":"validate-numeric-key","args":["validate","--input=test/data/rust-port/numeric_key.osm"]}
+{"name":"validate-layer-plus","args":["validate","--input=test/data/rust-port/layer_plus.osm"]}
+{"name":"validate-layer-range","args":["validate","--input=test/data/rust-port/layer_range.osm"]}
+{"name":"validate-negative-levels","args":["validate","--input=test/data/rust-port/negative_levels.osm"]}
+{"name":"validate-deprecated-fence","args":["validate","--input=test/data/rust-port/deprecated_fence.osm"]}
+{"name":"validate-deprecated-stile","args":["validate","--input=test/data/rust-port/deprecated_stile.osm"]}

@@ -172,6 +172,8 @@ const WITHOUT_RULES: &[WithoutRule] = &[
     WithoutRule { base: Base::Way, key: "waterway", value: Some("pressurised"), missing: "tunnel=flooded or man_made=pipeline", also_missing: &[], not_equal: &[("tunnel", "flooded"), ("man_made", "pipeline")], absent_namespace: None, area_building_only: false, missing_is_tag: true, use_key_only: true, extra: None, severity: Severity::Warning },
     WithoutRule { base: Base::Way, key: "bridge:structure", value: None, missing: "bridge", also_missing: &[], not_equal: &[("man_made", "bridge")], absent_namespace: None, area_building_only: false, missing_is_tag: false, use_key_only: false, extra: Some(" or man_made=bridge"), severity: Severity::Warning },
     WithoutRule { base: Base::Any, key: "segregated", value: None, missing: "highway", also_missing: &[], not_equal: &[("railway", "crossing")], absent_namespace: None, area_building_only: false, missing_is_tag: false, use_key_only: false, extra: Some(" or railway=crossing"), severity: Severity::Warning },
+    WithoutRule { base: Base::Any, key: "building:levels", value: None, missing: "building", also_missing: &["building:part"], not_equal: &[], absent_namespace: None, area_building_only: false, missing_is_tag: false, use_key_only: false, extra: Some(" or building:part"), severity: Severity::Warning },
+    WithoutRule { base: Base::Way, key: "usage", value: None, missing: "railway", also_missing: &["waterway", "aerialway"], not_equal: &[("route", "railway"), ("man_made", "pipeline")], absent_namespace: None, area_building_only: false, missing_is_tag: false, use_key_only: false, extra: Some(" or waterway"), severity: Severity::Warning },
 ];
 
 fn base_matches(base: &Base, kind: Kind) -> bool {
@@ -276,6 +278,8 @@ fn descriptions(kind: Kind, tags: &Tags) -> Vec<(String, Option<String>, Severit
     if let Some(description) = incomplete(kind, tags) {
         descriptions.push(("missing tag".to_string(), Some(description), Severity::Warning, false));
     }
+    descriptions.extend(numeric(tags));
+    descriptions.extend(deprecated(kind, tags));
     descriptions
 }
 
@@ -305,6 +309,135 @@ fn incomplete(kind: Kind, tags: &Tags) -> Option<String> {
         }
         _ => None,
     }
+}
+
+
+/// Simple `numeric.mapcss` rules.
+fn numeric(tags: &Tags) -> Vec<(String, Option<String>, Severity, bool)> {
+    let mut result = Vec::new();
+    if tags
+        .iter()
+        .any(|(key, _)| !key.is_empty() && key.chars().all(|c| c.is_ascii_digit()))
+    {
+        result.push(("numerical key".to_string(), None, Severity::Warning, false));
+    }
+    if let Some(layer) = tags.get("layer") {
+        if layer.as_bytes().first() == Some(&b'+') && layer.as_bytes().get(1).is_some_and(u8::is_ascii_digit) {
+            result.push(("layer value with + sign".to_string(), None, Severity::Warning, true));
+        }
+        let valid = layer == "0"
+            || (layer.len() == 1 && layer.as_bytes()[0].is_ascii_digit() && (b'1'..=b'5').contains(&layer.as_bytes()[0]))
+            || (layer.len() == 2
+                && matches!(layer.as_bytes()[0], b'-' | b'+')
+                && (b'1'..=b'5').contains(&layer.as_bytes()[1]));
+        if !valid {
+            result.push((
+                "layer should be an integer value between -5 and 5".to_string(),
+                None,
+                Severity::Warning,
+                false,
+            ));
+        }
+    }
+    if let Some(levels) = tags.get("building:levels") {
+        if levels.starts_with('-') {
+            result.push(("negative building:levels value".to_string(), None, Severity::Error, false));
+        } else if !valid_building_levels(levels) {
+            result.push((
+                "building:levels should have numbers only with optional .5 increments".to_string(),
+                None,
+                Severity::Warning,
+                false,
+            ));
+        }
+    }
+    result
+}
+
+fn valid_building_levels(value: &str) -> bool {
+    if value.is_empty() {
+        return false;
+    }
+    let (whole, frac) = match value.split_once('.') {
+        Some((whole, "5")) => (whole, true),
+        Some(_) => return false,
+        None => (value, false),
+    };
+    let _ = frac;
+    if whole.is_empty() || !whole.chars().all(|c| c.is_ascii_digit()) {
+        return false;
+    }
+    if whole.len() > 1 && whole.starts_with('0') {
+        return false;
+    }
+    true
+}
+
+/// Simple `deprecated.mapcss` rules.
+fn deprecated(kind: Kind, tags: &Tags) -> Vec<(String, Option<String>, Severity, bool)> {
+    let mut result = Vec::new();
+    let add = |result: &mut Vec<(String, Option<String>, Severity, bool)>,
+               description: String,
+               suggestion: &str,
+               fixable: bool| {
+        result.push((
+            "deprecated tagging".to_string(),
+            Some(format!("{description}, use {suggestion} instead")),
+            Severity::Warning,
+            fixable,
+        ));
+    };
+    match tags.get("barrier") {
+        Some("wire_fence") => add(
+            &mut result,
+            "barrier=wire_fence is deprecated".to_string(),
+            "barrier=fence + fence_type=chain_link",
+            true,
+        ),
+        Some("wood_fence") => add(
+            &mut result,
+            "barrier=wood_fence is deprecated".to_string(),
+            "barrier=fence + fence_type=wood",
+            true,
+        ),
+        _ => {}
+    }
+    if tags.get("highway") == Some("ford") {
+        if kind == Kind::Node {
+            add(
+                &mut result,
+                "highway=ford is deprecated".to_string(),
+                "ford=yes",
+                true,
+            );
+        } else {
+            add(
+                &mut result,
+                "highway=ford is deprecated".to_string(),
+                "highway=* + ford=yes",
+                false,
+            );
+        }
+    }
+    if kind == Kind::Way && tags.contains_key("class") {
+        add(&mut result, "class is deprecated".to_string(), "highway", false);
+    }
+    for (value, suggestion, fixable) in [
+        ("stile", "barrier=stile", true),
+        ("incline", "incline", false),
+        ("incline_steep", "incline", false),
+        ("unsurfaced", "highway=* + surface=unpaved", true),
+    ] {
+        if tags.get("highway") == Some(value) {
+            add(
+                &mut result,
+                format!("highway={value} is deprecated"),
+                suggestion,
+                fixable,
+            );
+        }
+    }
+    result
 }
 
 /// Simple `suspicious tag combination` rules from `combinations.mapcss`.

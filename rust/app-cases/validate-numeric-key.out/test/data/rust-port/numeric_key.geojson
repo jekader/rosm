@@ -1,0 +1,1 @@
+{"type":"FeatureCollection","features":[{"type":"Feature","properties":{"123":"foo","@id":"[..]","message":"numerical key","code":-985497517,"fixable":false,"severity":"Warnings","severityInteger":2,"test":"Tag checker (MapCSS based)"},"geometry":{"type":"LineString","coordinates":[[20.00000000000,10.00000000000],[20.00000000000,10.00100000000]]}}]}

@@ -63,6 +63,15 @@ pub enum Prim {
     Relation(i64),
 }
 
+/// A reference to a way segment to highlight. `WaySegment.toWay()` renders it as a synthetic
+/// two-node way, so the owning way and its position matter for deduplication.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SegmentRef {
+    pub way: i64,
+    pub first: i64,
+    pub second: i64,
+}
+
 #[derive(Clone, Debug)]
 pub struct TestError {
     pub message: String,
@@ -77,7 +86,7 @@ pub struct TestError {
     pub highlighted: Vec<Prim>,
     /// Way segments to highlight: each becomes a synthetic two-node way feature, as
     /// `WaySegment.toWay()` does in the original.
-    pub highlighted_segments: Vec<(i64, i64)>,
+    pub highlighted_segments: Vec<SegmentRef>,
 }
 
 /// Java's `String.hashCode()`.

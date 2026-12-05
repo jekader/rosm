@@ -1353,6 +1353,10 @@
       "digest": "e9a40169ab64ab8b628b2352fca8248e97aba8bcf8deee3fd89ebd317a78701b",
       "wild": []
     },
+    "validate-multipolygon-equal-rings": {
+      "digest": "a7fba1212774f768bb57fdad4e39ac44708cac7c73796737591eb609c4d6d89f",
+      "wild": []
+    },
     "validate-multipolygon-inner-inside": {
       "digest": "968ea9bf6e5e840cb8dc768f207b5ed24a08c42263dff310278770399941cc44",
       "wild": []

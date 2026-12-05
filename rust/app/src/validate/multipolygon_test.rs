@@ -98,7 +98,7 @@ fn check_geometry(ds: &DataSet, relation: &Relation, errors: &mut Vec<TestError>
         return;
     }
     let mut open_nodes = Vec::new();
-    for way in way_members {
+    for way in &way_members {
         if !way.is_closed() {
             if let Some(first) = way.nodes.first() {
                 open_nodes.push(*first);
@@ -114,7 +114,18 @@ fn check_geometry(ds: &DataSet, relation: &Relation, errors: &mut Vec<TestError>
         errors.push(not_closed_error(relation.id, &open_nodes));
         return;
     }
-    check_nesting(ds, relation, errors);
+
+    let rings = build_rings(ds, relation);
+    if rings.is_empty() {
+        return;
+    }
+    let (crossing_pairs, blocking) = check_ring_segments(ds, relation, &rings, errors);
+    let shared_nodes = shared_nodes(ds, relation);
+    if !shared_nodes.is_empty() {
+        check_shared_nodes(ds, relation, &rings, &shared_nodes, &crossing_pairs, errors);
+    } else if !blocking {
+        check_nesting(ds, relation, errors);
+    }
 }
 
 struct Ring {
@@ -122,6 +133,286 @@ struct Ring {
     inner: bool,
     coords: Vec<(f64, f64)>,
     node_ids: Vec<i64>,
+}
+
+fn build_rings(ds: &DataSet, relation: &Relation) -> Vec<Ring> {
+    let projection = crate::proj::build_projection("+init=epsg:3857").expect("EPSG:3857");
+    let mut outer = Vec::new();
+    let mut inner = Vec::new();
+    for (kind, id, role) in &relation.members {
+        if kind != "way" || !matches!(role.as_str(), "outer" | "inner" | "") {
+            continue;
+        }
+        let Some(way) = ds.way(*id) else {
+            continue;
+        };
+        if !way.is_closed() {
+            continue;
+        }
+        let mut coords = Vec::with_capacity(way.nodes.len());
+        let mut ok = true;
+        for node_id in &way.nodes {
+            let Some(node) = ds.node(*node_id) else {
+                ok = false;
+                break;
+            };
+            coords.push(projection.latlon2east_north(node.lat, node.lon));
+        }
+        if !ok {
+            continue;
+        }
+        let ring = Ring {
+            way: *id,
+            inner: role == "inner",
+            coords,
+            node_ids: way.nodes[..way.nodes.len() - 1].to_vec(),
+        };
+        if ring.inner {
+            inner.push(ring);
+        } else {
+            outer.push(ring);
+        }
+    }
+    let mut rings = outer;
+    rings.extend(inner);
+    rings
+}
+
+fn segments_similar(a: &crate::validate::crossing_ways::Segment, b: &crate::validate::crossing_ways::Segment) -> bool {
+    (a.first == b.first && a.second == b.second) || (a.first == b.second && a.second == b.first)
+}
+
+/// `findIntersectingWays`: segment crossings and shared segments between member ways.
+/// Returns the ring pairs already reported as crossings, and whether any error was added.
+fn check_ring_segments(
+    ds: &DataSet,
+    relation: &Relation,
+    rings: &[Ring],
+    errors: &mut Vec<TestError>,
+) -> (HashSet<(usize, usize)>, bool) {
+    use crate::validate::crossing_ways;
+    use crate::validate::SegmentRef;
+
+    let projection = crossing_ways::projection();
+    let way_ring = |way: i64| rings.iter().position(|ring| ring.way == way);
+    let mut processed: Vec<crossing_ways::Segment> = Vec::new();
+    let mut crossings: Vec<(Vec<i64>, Vec<SegmentRef>)> = Vec::new();
+    let mut shared: Vec<(Vec<i64>, Vec<SegmentRef>)> = Vec::new();
+
+    for (kind, id, _) in &relation.members {
+        if kind != "way" {
+            continue;
+        }
+        let Some(way) = ds.way(*id) else {
+            continue;
+        };
+        for segment in crossing_ways::segments(way) {
+            for other in &processed {
+                if segment.way == other.way {
+                    continue;
+                }
+                let ours = SegmentRef {
+                    way: segment.way,
+                    first: segment.first,
+                    second: segment.second,
+                };
+                let theirs = SegmentRef {
+                    way: other.way,
+                    first: other.first,
+                    second: other.second,
+                };
+                if crossing_ways::intersects(ds, &projection, &segment, other) {
+                    let key = vec![segment.way, other.way];
+                    if let Some((_, list)) = crossings.iter_mut().find(|(k, _)| *k == key) {
+                        list.push(ours);
+                        list.push(theirs);
+                    } else {
+                        crossings.push((key, vec![ours, theirs]));
+                    }
+                } else if segments_similar(&segment, other) {
+                    let key = vec![segment.way, other.way];
+                    if let Some((_, list)) = shared.iter_mut().find(|(k, _)| *k == key) {
+                        list.push(ours);
+                        list.push(theirs);
+                    } else {
+                        shared.push((key, vec![ours, theirs]));
+                    }
+                }
+            }
+            processed.push(segment);
+        }
+    }
+
+    let mut crossing_pairs = HashSet::new();
+    let mut blocking = false;
+    for (ways, segments) in &crossings {
+        if ways.len() == 2 {
+            if let (Some(a), Some(b)) = (way_ring(ways[0]), way_ring(ways[1])) {
+                crossing_pairs.insert((a.min(b), a.max(b)));
+            }
+        }
+        errors.push(ring_segment_error(
+            relation.id,
+            ways,
+            segments,
+            "Intersection between multipolygon ways",
+        ));
+        blocking = true;
+    }
+    for (ways, segments) in &shared {
+        let all_inner = ways.iter().all(|way| {
+            way_ring(*way)
+                .and_then(|index| rings.get(index))
+                .is_some_and(|ring| ring.inner)
+        });
+        if !all_inner {
+            errors.push(ring_segment_error(
+                relation.id,
+                ways,
+                segments,
+                "Multipolygon outer way shares segment with other ring",
+            ));
+            blocking = true;
+        }
+    }
+    (crossing_pairs, blocking)
+}
+
+fn ring_segment_error(
+    relation: i64,
+    ways: &[i64],
+    segments: &[crate::validate::SegmentRef],
+    message: &str,
+) -> TestError {
+    let mut primitives = vec![Prim::Relation(relation)];
+    primitives.extend(ways.iter().map(|way| Prim::Way(*way)));
+    TestError {
+        message: message.to_string(),
+        description: None,
+        code: java_string_hash(TEST_CLASS),
+        fixable: false,
+        severity: Severity::Error,
+        test: TEST_NAME,
+        primitives,
+        highlighted: Vec::new(),
+        highlighted_segments: segments.to_vec(),
+    }
+}
+
+/// `findIntersectionNodes`: nodes used by two member ways at a non-end position. Occurrences
+/// include the closing node of a closed way, as in the original loop over all node indices.
+fn shared_nodes(ds: &DataSet, relation: &Relation) -> HashSet<i64> {
+    use std::collections::HashMap;
+    let mut occurrences: HashMap<i64, Vec<(i64, usize, usize)>> = HashMap::new();
+    for (kind, id, _) in &relation.members {
+        if kind != "way" {
+            continue;
+        }
+        let Some(way) = ds.way(*id) else {
+            continue;
+        };
+        let count = way.nodes.len();
+        for (index, node) in way.nodes.iter().enumerate() {
+            occurrences
+                .entry(*node)
+                .or_default()
+                .push((*id, index, count));
+        }
+    }
+    let mut result = HashSet::new();
+    for (node, list) in occurrences {
+        let referrers = ds.ways.iter().filter(|way| way.nodes.contains(&node)).count();
+        if referrers <= 1 {
+            continue;
+        }
+        let interior = list
+            .iter()
+            .any(|(_, index, count)| *index != 0 && index + 1 != *count);
+        if list.len() > 2 || (list.len() == 2 && interior) {
+            result.insert(node);
+        }
+    }
+    result
+}
+
+fn check_shared_nodes(
+    ds: &DataSet,
+    relation: &Relation,
+    rings: &[Ring],
+    shared_nodes: &HashSet<i64>,
+    crossing_pairs: &HashSet<(usize, usize)>,
+    errors: &mut Vec<TestError>,
+) {
+    for i in 0..rings.len() {
+        for j in (i + 1)..rings.len() {
+            if crossing_pairs.contains(&(i, j)) {
+                continue;
+            }
+            let shared: Vec<i64> = rings[i]
+                .node_ids
+                .iter()
+                .filter(|node| rings[j].node_ids.contains(node) && shared_nodes.contains(node))
+                .copied()
+                .collect();
+            if shared.is_empty() {
+                continue;
+            }
+            let equal = rings[i].node_ids == rings[j].node_ids
+                || rings[i].node_ids.iter().rev().eq(rings[j].node_ids.iter());
+            let crossing = ring_segments_cross(ds, &rings[i], &rings[j]);
+            let (message, severity) = if equal {
+                ("Multipolygon rings are equal", Severity::Warning)
+            } else if crossing {
+                ("Intersection between multipolygon ways", Severity::Warning)
+            } else {
+                ("Multipolygon rings share node", Severity::Other)
+            };
+            errors.push(TestError {
+                message: message.to_string(),
+                description: None,
+                code: java_string_hash(TEST_CLASS),
+                fixable: false,
+                severity,
+                test: TEST_NAME,
+                primitives: vec![
+                    Prim::Relation(relation.id),
+                    Prim::Way(rings[i].way),
+                    Prim::Way(rings[j].way),
+                ],
+                highlighted: shared.iter().map(|id| Prim::Node(*id)).collect(),
+                highlighted_segments: Vec::new(),
+            });
+        }
+    }
+}
+
+fn ring_segments_cross(ds: &DataSet, a: &Ring, b: &Ring) -> bool {
+    use crate::validate::crossing_ways::Segment;
+    let projection = crate::validate::crossing_ways::projection();
+    let mut firsts = Vec::with_capacity(a.node_ids.len());
+    for index in 0..a.node_ids.len() {
+        firsts.push(Segment {
+            way: a.way,
+            first: a.node_ids[index],
+            second: a.node_ids[(index + 1) % a.node_ids.len()],
+        });
+    }
+    let mut seconds = Vec::with_capacity(b.node_ids.len());
+    for index in 0..b.node_ids.len() {
+        seconds.push(Segment {
+            way: b.way,
+            first: b.node_ids[index],
+            second: b.node_ids[(index + 1) % b.node_ids.len()],
+        });
+    }
+    for first in &firsts {
+        for second in &seconds {
+            if crate::validate::crossing_ways::intersects(ds, &projection, first, second) {
+                return true;
+            }
+        }
+    }
+    false
 }
 
 /// `checkOrSetRoles` for the simple case of closed single-way rings that do not share nodes:

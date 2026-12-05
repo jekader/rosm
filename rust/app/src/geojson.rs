@@ -9,7 +9,7 @@ use std::collections::HashSet;
 use std::io::{self, Write};
 
 use crate::osm::{DataSet, Tags, Way};
-use crate::validate::{Prim, TestError};
+use crate::validate::{Prim, SegmentRef, TestError};
 
 /// `BigDecimal.valueOf(x).setScale(11, HALF_UP)` as written by JSON-P.
 pub fn coordinate(x: f64) -> String {
@@ -185,6 +185,8 @@ fn relation_geometry(ds: &DataSet, relation: &crate::osm::Relation) -> Option<St
 
     let mut outer: Vec<Vec<i64>> = Vec::new();
     let mut inner: Vec<Vec<i64>> = Vec::new();
+    let mut seen_outer: HashSet<i64> = HashSet::new();
+    let mut seen_inner: HashSet<i64> = HashSet::new();
     let mut fallback_to_lines = false;
     for (kind, id, role) in &relation.members {
         if kind != "way" || !matches!(role.as_str(), "outer" | "inner" | "") {
@@ -196,8 +198,12 @@ fn relation_geometry(ds: &DataSet, relation: &crate::osm::Relation) -> Option<St
             continue;
         }
         let open: Vec<i64> = way.nodes[..way.nodes.len() - 1].to_vec();
-        let target = if role == "inner" { &mut inner } else { &mut outer };
-        if !target.contains(&open) {
+        let (target, seen) = if role == "inner" {
+            (&mut inner, &mut seen_inner)
+        } else {
+            (&mut outer, &mut seen_outer)
+        };
+        if seen.insert(*id) {
             target.push(open);
         }
     }
@@ -445,7 +451,7 @@ fn features(error: &TestError) -> Vec<Prim> {
 fn write_segment_feature(
     out: &mut String,
     ds: &DataSet,
-    segment: (i64, i64),
+    segment: SegmentRef,
     synthetic_id: i64,
     error: Option<&TestError>,
 ) {
@@ -472,7 +478,7 @@ fn write_segment_feature(
     }
     out.push_str("},\"geometry\":{\"type\":\"LineString\",\"coordinates\":[");
     let mut first = true;
-    for id in [segment.0, segment.1] {
+    for id in [segment.first, segment.second] {
         let Some(node) = ds.node(id) else {
             continue;
         };
@@ -516,7 +522,7 @@ pub fn write_errors(out: &mut impl Write, ds: &DataSet, errors: &[TestError]) ->
                 emitted_any = true;
             }
         }
-        let mut emitted_segments: Vec<(i64, i64)> = Vec::new();
+        let mut emitted_segments: Vec<SegmentRef> = Vec::new();
         for (index, segment) in error.highlighted_segments.iter().enumerate() {
             if emitted_segments.contains(segment) {
                 continue;

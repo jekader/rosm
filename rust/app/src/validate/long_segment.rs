@@ -1,7 +1,7 @@
 //! Port of `org.openstreetmap.josm.data.validation.tests.LongSegment`.
 
 use crate::osm::DataSet;
-use crate::validate::{java_string_hash, Prim, Severity, TestError};
+use crate::validate::{java_string_hash, Prim, SegmentRef, Severity, TestError};
 
 const TEST_CLASS: &str = "org.openstreetmap.josm.data.validation.tests.LongSegment";
 const TEST_NAME: &str = "Long segments";
@@ -33,7 +33,7 @@ pub fn run(ds: &DataSet) -> Vec<TestError> {
                     test: TEST_NAME,
                     primitives: vec![Prim::Way(way.id)],
                     highlighted: Vec::new(),
-                    highlighted_segments: vec![(way.nodes[index], way.nodes[index + 1])],
+                    highlighted_segments: vec![SegmentRef { way: way.id, first: way.nodes[index], second: way.nodes[index + 1] }],
                 });
             }
         }

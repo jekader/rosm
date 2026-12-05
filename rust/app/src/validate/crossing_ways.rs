@@ -7,7 +7,7 @@
 use std::collections::HashMap;
 
 use crate::osm::{DataSet, Tags, Way};
-use crate::validate::{java_string_hash, Prim, Severity, TestError};
+use crate::validate::{java_string_hash, Prim, SegmentRef, Severity, TestError};
 
 const SELF_CLASS: &str =
     "org.openstreetmap.josm.data.validation.tests.CrossingWays$SelfCrossing";
@@ -17,10 +17,10 @@ const BOUNDARIES_CLASS: &str =
     "org.openstreetmap.josm.data.validation.tests.CrossingWays$Boundaries";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-struct Segment {
-    way: i64,
-    first: i64,
-    second: i64,
+pub(crate) struct Segment {
+    pub way: i64,
+    pub first: i64,
+    pub second: i64,
 }
 
 pub fn run_boundaries(ds: &DataSet) -> Vec<TestError> {
@@ -59,10 +59,10 @@ pub fn run_boundaries(ds: &DataSet) -> Vec<TestError> {
                 if let Some(index) = seen.get(&primitives.to_vec()) {
                     errors[*index]
                         .highlighted_segments
-                        .push((segment.first, segment.second));
+                        .push(SegmentRef { way: segment.way, first: segment.first, second: segment.second });
                     errors[*index]
                         .highlighted_segments
-                        .push((other.first, other.second));
+                        .push(SegmentRef { way: other.way, first: other.first, second: other.second });
                 } else {
                     seen.insert(primitives.to_vec(), errors.len());
                     errors.push(TestError {
@@ -75,8 +75,8 @@ pub fn run_boundaries(ds: &DataSet) -> Vec<TestError> {
                         primitives: vec![Prim::Way(segment.way), Prim::Way(other.way)],
                         highlighted: Vec::new(),
                         highlighted_segments: vec![
-                            (segment.first, segment.second),
-                            (other.first, other.second),
+                            SegmentRef { way: segment.way, first: segment.first, second: segment.second },
+                            SegmentRef { way: other.way, first: other.first, second: other.second },
                         ],
                     });
                 }
@@ -126,7 +126,7 @@ pub fn run_self_crossing(ds: &DataSet) -> Vec<TestError> {
     let mut errors = Vec::new();
     for way in &ds.ways {
         let mut processed: Vec<Segment> = Vec::new();
-        let mut highlights: Vec<(i64, i64)> = Vec::new();
+        let mut highlights: Vec<SegmentRef> = Vec::new();
         let mut found = false;
         for segment in segments(way) {
             for other in &processed {
@@ -136,8 +136,8 @@ pub fn run_self_crossing(ds: &DataSet) -> Vec<TestError> {
                 if !found {
                     found = true;
                 }
-                highlights.push((segment.first, segment.second));
-                highlights.push((other.first, other.second));
+                highlights.push(SegmentRef { way: segment.way, first: segment.first, second: segment.second });
+                highlights.push(SegmentRef { way: other.way, first: other.first, second: other.second });
             }
             processed.push(segment);
         }
@@ -176,10 +176,10 @@ pub fn run_ways(ds: &DataSet) -> Vec<TestError> {
                 if let Some(index) = seen.get(&primitives.to_vec()) {
                     errors[*index]
                         .highlighted_segments
-                        .push((segment.first, segment.second));
+                        .push(SegmentRef { way: segment.way, first: segment.first, second: segment.second });
                     errors[*index]
                         .highlighted_segments
-                        .push((other.first, other.second));
+                        .push(SegmentRef { way: other.way, first: other.first, second: other.second });
                 } else {
                     let (message, code) = create_message(ds, segment.way, other.way);
                     seen.insert(primitives.to_vec(), errors.len());
@@ -193,8 +193,8 @@ pub fn run_ways(ds: &DataSet) -> Vec<TestError> {
                         primitives: vec![Prim::Way(segment.way), Prim::Way(other.way)],
                         highlighted: Vec::new(),
                         highlighted_segments: vec![
-                            (segment.first, segment.second),
-                            (other.first, other.second),
+                            SegmentRef { way: segment.way, first: segment.first, second: segment.second },
+                            SegmentRef { way: other.way, first: other.first, second: other.second },
                         ],
                     });
                 }
@@ -205,11 +205,11 @@ pub fn run_ways(ds: &DataSet) -> Vec<TestError> {
     errors
 }
 
-fn projection() -> crate::proj::Projection {
+pub(crate) fn projection() -> crate::proj::Projection {
     crate::proj::build_projection("+init=epsg:3857").expect("EPSG:3857 projection")
 }
 
-fn segments(way: &Way) -> impl Iterator<Item = Segment> + '_ {
+pub(crate) fn segments(way: &Way) -> impl Iterator<Item = Segment> + '_ {
     way.nodes.windows(2).map(|pair| Segment {
         way: way.id,
         first: pair[0],
@@ -226,7 +226,7 @@ fn east_north(
     Some(projection.latlon2east_north(node.lat, node.lon))
 }
 
-fn intersects(
+pub(crate) fn intersects(
     ds: &DataSet,
     projection: &crate::proj::Projection,
     a: &Segment,

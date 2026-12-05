@@ -85,6 +85,7 @@
     "validate-multipolygon-no-style",
     "validate-multipolygon-inner-outside",
     "validate-multipolygon-inner-inside",
+    "validate-multipolygon-equal-rings",
     "trap-001-version",
     "trap-002-help",
     "trap-003-project",

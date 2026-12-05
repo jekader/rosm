@@ -1281,6 +1281,18 @@
       "digest": "3169e5a19e9ff039eed6998a031a7d76b844f479b7a3bd63b3ffbb890bc5b8a2",
       "wild": []
     },
+    "validate-duplicate-way-position": {
+      "digest": "b6cbfa2e7738d8303c29841ee85103ed57bde3cde7390d3c3fe1810d77751e37",
+      "wild": []
+    },
+    "validate-duplicate-way-reversed": {
+      "digest": "651b372b98639e8020f8ebc5f3e055f1ab7297e912dd86ee65853bdeb258c152",
+      "wild": []
+    },
+    "validate-duplicate-way-same": {
+      "digest": "1bf9f813f6ab017cc35414e2f9e8831be347d43834fc355df46bd0daaa6c1c8e",
+      "wild": []
+    },
     "validate-duplicated-node": {
       "digest": "97a689552f90ad5c1cae41fb892d524be50ea5d87b23473c43e716980ffbb108",
       "wild": []

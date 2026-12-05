@@ -11,6 +11,7 @@ pub mod barriers_entrances;
 pub mod crossing_ways;
 pub mod direction_nodes;
 pub mod duplicate_node;
+pub mod duplicate_way;
 pub mod duplicated_way_nodes;
 pub mod lanes;
 pub mod long_segment;
@@ -93,6 +94,7 @@ pub fn run_all(ds: &DataSet) -> Vec<TestError> {
     errors.extend(crossing_ways::run_ways(ds));
     errors.extend(direction_nodes::run(ds));
     errors.extend(duplicate_node::run(ds));
+    errors.extend(duplicate_way::run(ds));
     errors.extend(duplicated_way_nodes::run(ds));
     errors.extend(lanes::run(ds));
     errors.extend(long_segment::run(ds));

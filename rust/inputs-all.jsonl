@@ -34,3 +34,6 @@
 {"name":"validate-crossing-building-highway","args":["validate","--input=test/data/rust-port/crossing_building_highway.osm"]}
 {"name":"validate-sharp-angles","args":["validate","--input=test/data/rust-port/sharp_angles.osm"]}
 {"name":"validate-way-connected-to-area","args":["validate","--input=test/data/rust-port/way_connected_to_area.osm"]}
+{"name":"validate-duplicate-way-same","args":["validate","--input=test/data/rust-port/duplicate_way_same.osm"]}
+{"name":"validate-duplicate-way-position","args":["validate","--input=test/data/rust-port/duplicate_way_position.osm"]}
+{"name":"validate-duplicate-way-reversed","args":["validate","--input=test/data/rust-port/duplicate_way_reversed.osm"]}

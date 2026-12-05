@@ -1,0 +1,486 @@
+//! A small MapCSS parser and evaluator for the JOSM validator rule subset.
+//!
+//! It supports the selector forms used by the simple rules in `deprecated.mapcss`,
+//! `unnecessary.mapcss` and parts of `combinations.mapcss`: a base (`*`, `node`, `way`,
+//! `relation`, `area`), key conditions (`[k]`, `[!k]`, `[k=v]`, `[k!=v]`) and the common
+//! `throwWarning`/`throwError`/`throwOther`, `group`, `suggestAlternative` and fix declarations.
+//! Child selectors, classes, pseudoclasses and regex/expression conditions are skipped (the
+//! rule is not evaluated) rather than misinterpreted.
+
+use crate::osm::Tags;
+use crate::validate::Severity;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Base {
+    Any,
+    Node,
+    Way,
+    Relation,
+    Area,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Cond {
+    Present(String),
+    Absent(String),
+    Eq(String, String),
+    Ne(String, String),
+}
+
+#[derive(Clone, Debug)]
+pub struct Selector {
+    pub base: Base,
+    pub conditions: Vec<Cond>,
+}
+
+#[derive(Clone, Debug)]
+pub struct Declaration {
+    pub severity: Severity,
+    pub text: String,
+    pub group: Option<String>,
+    pub suggestions: Vec<String>,
+    pub fixable: bool,
+}
+
+#[derive(Clone, Debug)]
+pub struct Rule {
+    pub selectors: Vec<Selector>,
+    pub declaration: Declaration,
+}
+
+impl Selector {
+    pub fn matches(&self, kind: Kind, tags: &Tags) -> bool {
+        if !base_matches(self.base, kind) {
+            return false;
+        }
+        self.conditions.iter().all(|cond| match cond {
+            Cond::Present(key) => tags.contains_key(key),
+            Cond::Absent(key) => !tags.contains_key(key),
+            Cond::Eq(key, value) => tags.get(key) == Some(value),
+            Cond::Ne(key, value) => tags.get(key) != Some(value),
+        })
+    }
+
+    /// Resolves `{n.key}` / `{n.tag}` against this selector's conditions.
+    fn resolve(&self, template: &str, tags: &Tags) -> String {
+        let mut out = String::with_capacity(template.len());
+        let mut rest = template;
+        while let Some(start) = rest.find('{') {
+            out.push_str(&rest[..start]);
+            let Some(end) = rest[start..].find('}') else {
+                out.push_str(&rest[start..]);
+                return out;
+            };
+            let placeholder = &rest[start + 1..start + end];
+            let mut resolved = None;
+            if let Some((index, form)) = placeholder.split_once('.') {
+                if let Ok(index) = index.parse::<usize>() {
+                    if let Some(cond) = self.conditions.get(index) {
+                        resolved = Some(match form {
+                            "key" => cond_key(cond).to_string(),
+                            "tag" => cond_tag(cond, tags),
+                            _ => String::new(),
+                        });
+                    }
+                }
+            }
+            match resolved {
+                Some(value) => out.push_str(&value),
+                None => {
+                    out.push('{');
+                    out.push_str(placeholder);
+                    out.push('}');
+                }
+            }
+            rest = &rest[start + end + 1..];
+        }
+        out.push_str(rest);
+        out
+    }
+}
+
+fn cond_key(cond: &Cond) -> &str {
+    match cond {
+        Cond::Present(key) | Cond::Absent(key) | Cond::Eq(key, _) | Cond::Ne(key, _) => key,
+    }
+}
+
+fn cond_tag(cond: &Cond, tags: &Tags) -> String {
+    match cond {
+        Cond::Eq(key, value) => format!("{key}={value}"),
+        Cond::Present(key) => format!("{key}={}", tags.get(key).unwrap_or("")),
+        Cond::Ne(key, _) => format!("{key}={}", tags.get(key).unwrap_or("")),
+        Cond::Absent(key) => key.to_string(),
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    Node,
+    Way,
+    Relation { multipolygon: bool },
+}
+
+fn base_matches(base: Base, kind: Kind) -> bool {
+    match base {
+        Base::Any => true,
+        Base::Node => kind == Kind::Node,
+        Base::Way => kind == Kind::Way,
+        Base::Relation => matches!(kind, Kind::Relation { .. }),
+        Base::Area => kind == Kind::Way || matches!(kind, Kind::Relation { multipolygon: true }),
+    }
+}
+
+impl Rule {
+    /// The `(message, description, severity, fixable)` the rule yields for a primitive.
+    pub fn evaluate(&self, kind: Kind, tags: &Tags) -> Option<(String, Option<String>, Severity, bool)> {
+        let selector = self.selectors.iter().find(|selector| selector.matches(kind, tags))?;
+        let text = selector.resolve(&self.declaration.text, tags);
+        let mut description = text;
+        if !self.declaration.suggestions.is_empty() {
+            description.push_str(", use ");
+            description.push_str(&self.declaration.suggestions.join(" or "));
+            description.push_str(" instead");
+        }
+        match &self.declaration.group {
+            Some(group) => Some((
+                group.clone(),
+                Some(description),
+                self.declaration.severity,
+                self.declaration.fixable,
+            )),
+            None => Some((
+                description,
+                None,
+                self.declaration.severity,
+                self.declaration.fixable,
+            )),
+        }
+    }
+}
+
+/// Parses a stylesheet, skipping rules with unsupported selectors/declarations.
+pub fn parse_stylesheet(text: &str) -> Vec<Rule> {
+    let text = strip_comments(text);
+    let mut rules = Vec::new();
+    let mut position = 0;
+    while let Some(open) = text[position..].find('{') {
+        let open = position + open;
+        let selector_text = text[position..open].trim();
+        let Some(close) = matching_brace(&text, open) else {
+            break;
+        };
+        let block = &text[open + 1..close];
+        position = close + 1;
+        let Some(declaration) = parse_declaration(block) else {
+            continue;
+        };
+        let selectors: Vec<Selector> = selector_text
+            .split(',')
+            .filter_map(|selector| parse_selector(selector.trim()))
+            .collect();
+        if selectors.is_empty() {
+            continue;
+        }
+        rules.push(Rule {
+            selectors,
+            declaration,
+        });
+    }
+    rules
+}
+
+fn strip_comments(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let bytes = text.as_bytes();
+    let mut index = 0;
+    while index < bytes.len() {
+        if bytes[index] == b'/' && bytes.get(index + 1) == Some(&b'*') {
+            index += 2;
+            while index + 1 < bytes.len() && !(bytes[index] == b'*' && bytes[index + 1] == b'/') {
+                index += 1;
+            }
+            index += 2;
+        } else {
+            out.push(bytes[index] as char);
+            index += 1;
+        }
+    }
+    out
+}
+
+fn matching_brace(text: &str, open: usize) -> Option<usize> {
+    let bytes = text.as_bytes();
+    let mut depth = 0;
+    let mut index = open;
+    while index < bytes.len() {
+        match bytes[index] {
+            b'{' => depth += 1,
+            b'}' => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(index);
+                }
+            }
+            _ => {}
+        }
+        index += 1;
+    }
+    None
+}
+
+fn parse_selector(text: &str) -> Option<Selector> {
+    let mut chars = text.char_indices();
+    let (_, first) = chars.next()?;
+    let base = match first {
+        '*' => Base::Any,
+        _ => {
+            let name_end = text
+                .find(['[', ' ', '\t', '\n'])
+                .unwrap_or(text.len());
+            let base = match &text[..name_end] {
+                "node" => Base::Node,
+                "way" => Base::Way,
+                "relation" => Base::Relation,
+                "area" => Base::Area,
+                _ => return None,
+            };
+            let rest = &text[name_end..];
+            return parse_conditions(base, rest);
+        }
+    };
+    parse_conditions(base, &text[first.len_utf8()..])
+}
+
+fn parse_conditions(base: Base, rest: &str) -> Option<Selector> {
+    let mut conditions = Vec::new();
+    let mut index = 0;
+    while index < rest.len() {
+        let remainder = rest[index..].trim_start();
+        index = rest.len() - remainder.len();
+        if remainder.is_empty() {
+            break;
+        }
+        if !remainder.starts_with('[') {
+            return None;
+        }
+        let end = remainder.find(']')?;
+        let content = remainder[1..end].trim();
+        let condition = parse_condition(content)?;
+        conditions.push(condition);
+        index += end + 1;
+    }
+    Some(Selector { base, conditions })
+}
+
+fn parse_condition(content: &str) -> Option<Cond> {
+    if content.is_empty() || content.contains(['/', '~', '*', '?', '(', ')', ' ']) {
+        return None;
+    }
+    if let Some(key) = content.strip_prefix('!') {
+        return Some(Cond::Absent(key.to_string()));
+    }
+    if let Some((key, value)) = content.split_once("!=") {
+        return Some(Cond::Ne(key.to_string(), unquote(value)));
+    }
+    if let Some((key, value)) = content.split_once('=') {
+        return Some(Cond::Eq(key.to_string(), unquote(value)));
+    }
+    Some(Cond::Present(content.to_string()))
+}
+
+fn unquote(value: &str) -> String {
+    value.trim_matches('"').trim_matches('\'').to_string()
+}
+
+fn parse_declaration(block: &str) -> Option<Declaration> {
+    let mut severity = None;
+    let mut text = None;
+    let mut group = None;
+    let mut suggestions = Vec::new();
+    let mut fixable = false;
+    for statement in split_statements(block) {
+        let statement = statement.trim();
+        if let Some(rest) = statement.strip_prefix("throwWarning:") {
+            severity = Some(Severity::Warning);
+            text = Some(parse_tr(rest)?);
+        } else if let Some(rest) = statement.strip_prefix("throwError:") {
+            severity = Some(Severity::Error);
+            text = Some(parse_tr(rest)?);
+        } else if let Some(rest) = statement.strip_prefix("throwOther:") {
+            severity = Some(Severity::Other);
+            text = Some(parse_tr(rest)?);
+        } else if let Some(rest) = statement.strip_prefix("group:") {
+            group = parse_tr(rest);
+        } else if let Some(rest) = statement.strip_prefix("suggestAlternative:") {
+            if let Some(value) = parse_tr(rest) {
+                suggestions.push(value);
+            }
+        } else if statement.starts_with("fixAdd:")
+            || statement.starts_with("fixRemove:")
+            || statement.starts_with("fixChangeKey:")
+        {
+            fixable = true;
+        }
+    }
+    Some(Declaration {
+        severity: severity?,
+        text: text?,
+        group,
+        suggestions,
+        fixable,
+    })
+}
+
+fn split_args(text: &str) -> Vec<String> {
+    let mut result = Vec::new();
+    let mut current = String::new();
+    let mut quote: Option<char> = None;
+    let mut depth = 0;
+    for c in text.chars() {
+        match quote {
+            Some(q) => {
+                current.push(c);
+                if c == q {
+                    quote = None;
+                }
+            }
+            None => match c {
+                '"' | '\'' => {
+                    quote = Some(c);
+                    current.push(c);
+                }
+                '(' => {
+                    depth += 1;
+                    current.push(c);
+                }
+                ')' => {
+                    depth -= 1;
+                    current.push(c);
+                }
+                ',' if depth == 0 => result.push(std::mem::take(&mut current)),
+                _ => current.push(c),
+            },
+        }
+    }
+    result.push(current);
+    result
+}
+
+fn split_statements(block: &str) -> Vec<String> {
+    let mut result = Vec::new();
+    let mut current = String::new();
+    let mut quote: Option<char> = None;
+    let mut depth = 0;
+    for c in block.chars() {
+        match quote {
+            Some(q) => {
+                current.push(c);
+                if c == q {
+                    quote = None;
+                }
+            }
+            None => match c {
+                '"' | '\'' => {
+                    quote = Some(c);
+                    current.push(c);
+                }
+                '(' => {
+                    depth += 1;
+                    current.push(c);
+                }
+                ')' => {
+                    depth -= 1;
+                    current.push(c);
+                }
+                ';' if depth == 0 => {
+                    result.push(std::mem::take(&mut current));
+                }
+                _ => current.push(c),
+            },
+        }
+    }
+    if !current.trim().is_empty() {
+        result.push(current);
+    }
+    result
+}
+
+/// Parses `tr("...", "...")` / `"..."` into the formatted text (Java MessageFormat applied).
+fn parse_tr(text: &str) -> Option<String> {
+    let text = text.trim().trim_end_matches(';').trim();
+    let inner = if let Some(rest) = text.strip_prefix("tr(") {
+        rest.strip_suffix(')')?
+    } else if let Some(rest) = text.strip_prefix('"') {
+        rest.strip_suffix('"')?
+    } else {
+        return None;
+    };
+    let args = split_args(inner)
+        .into_iter()
+        .map(|arg| arg.trim().trim_matches('"').to_string())
+        .collect::<Vec<_>>();
+    let template = args.first()?.clone();
+    let mut out = template;
+    for (index, arg) in args.iter().skip(1).enumerate() {
+        out = out.replace(&format!("{{{index}}}"), arg);
+    }
+    Some(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_and_evaluates_deprecated_rule() {
+        let rules = parse_stylesheet(
+            r#"*[barrier=wire_fence] {
+                throwWarning: tr("{0} is deprecated", "{0.tag}");
+                group: tr("deprecated tagging");
+                suggestAlternative: "barrier=fence + fence_type=chain_link";
+                fixAdd: "barrier=fence";
+            }"#,
+        );
+        assert_eq!(rules.len(), 1);
+        let mut tags = Tags::new();
+        tags.put("barrier", "wire_fence");
+        let (message, description, severity, fixable) =
+            rules[0].evaluate(Kind::Way, &tags).unwrap();
+        assert_eq!(message, "deprecated tagging");
+        assert_eq!(
+            description.as_deref(),
+            Some("barrier=wire_fence is deprecated, use barrier=fence + fence_type=chain_link instead")
+        );
+        assert_eq!(severity, Severity::Warning);
+        assert!(fixable);
+    }
+
+    #[test]
+    fn parses_multi_condition_and_key_form() {
+        let rules = parse_stylesheet(
+            r#"*[color][!colour] {
+                throwWarning: tr("{0} is deprecated", "{0.key}");
+                group: tr("deprecated tagging");
+            }"#,
+        );
+        let mut tags = Tags::new();
+        tags.put("color", "red");
+        let (_, description, _, _) = rules[0].evaluate(Kind::Node, &tags).unwrap();
+        assert_eq!(description.as_deref(), Some("color is deprecated"));
+        tags.put("colour", "red");
+        assert!(rules[0].evaluate(Kind::Node, &tags).is_none());
+    }
+
+    #[test]
+    fn parses_validator_stylesheets() {
+        let deprecated = parse_stylesheet(include_str!(
+            "../../../../resources/data/validator/deprecated.mapcss"
+        ));
+        assert!(deprecated.len() > 150, "parsed {} deprecated rules", deprecated.len());
+        let unnecessary = parse_stylesheet(include_str!(
+            "../../../../resources/data/validator/unnecessary.mapcss"
+        ));
+        assert!(!unnecessary.is_empty());
+    }
+}

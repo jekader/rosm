@@ -17,6 +17,7 @@ pub mod duplicated_way_nodes;
 pub mod highways;
 pub mod lanes;
 pub mod long_segment;
+pub mod mapcss;
 pub mod mapcss_tag_checker;
 pub mod multipolygon_test;
 pub mod name_mismatch;

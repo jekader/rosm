@@ -1,8 +1,5 @@
 {
   "schema": "rust-anything-cases/1",
-  "original": {
-    "runtime": "java openjdk version \"21.0.13.1\" 2026-11-17"
-  },
   "cases": {
     "help": {
       "digest": "b1b6947cb71fd377f1d5748556fb91d87b21eea71f2eb10d3b115097137596b0",
@@ -1261,11 +1258,11 @@
       "wild": []
     },
     "validate-multipolygon": {
-      "digest": "ce3cd48139fff33ae3549cee79d2736d91bc0e642250a45ff2784369b6331df7",
+      "digest": "8d5d2a6a167afc28483f33d25985fe4400514f02130349d04125ca1453a200d1",
       "wild": []
     },
     "validate-orthogonalize": {
-      "digest": "75eb5f98ad212bae25bc5cb231db1b9dc75061807cdc839530d9b4f1a1555019",
+      "digest": "11707291422c25019d458f980a1cf6c6bddd637554df022e4891696fa5dae115",
       "wild": []
     },
     "version": {

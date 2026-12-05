@@ -7,13 +7,11 @@ const ROOT: &str = match option_env!("RUST_ANYTHING_REPO") {
     Some(root) => root,
     None => concat!(env!("CARGO_MANIFEST_DIR"), "/../.."),
 };
-const RUN: &[&str] = &[
-    "java",
-    "-Djava.awt.headless=true",
-    "-Djosm.cache=cache",
-    "-jar",
-    "dist/josm-custom.jar",
-];
+/// The jar the original runs from (path relative to the repository).
+const ORIGINAL_JAR: &str = "dist/josm-custom.jar";
+/// A per-run, out-of-sandbox cache directory so JOSM's cache never races on its lock and is never
+/// captured as a written file (it is an internal detail, not app behavior).
+const ORIGINAL_CACHE: &str = "/tmp/opencode/josm-cache-$$";
 const FALLBACK_LOG: &str = "RUST_ANYTHING_FALLBACK_LOG";
 const ORIGINAL_BASE: &str = "RUST_ANYTHING_ORIGINAL_BASE";
 
@@ -96,26 +94,17 @@ fn run_with(args: &[OsString], input: Option<&[u8]>) -> ExitCode {
 }
 
 fn run_original(args: &[OsString], input: Option<&[u8]>) -> u8 {
-    let Some((program, rest)) = RUN.split_first() else {
-        return 127;
-    };
-    let mut command = Command::new(resolve(program));
-    command.args(rest.iter().map(|w| resolve(w))).args(args);
+    // Run the original through `sh -c` so each run gets a unique, out-of-sandbox cache directory:
+    // JOSM's disk cache then never races on its lock, and it is not captured as a written file (it
+    // is an internal detail, not app behavior).
+    let jar = resolve(ORIGINAL_JAR).to_string_lossy().into_owned();
+    let script = format!(
+        "exec java -Djava.awt.headless=true -Djosm.cache=\"{ORIGINAL_CACHE}\" -jar \"{jar}\" \"$@\""
+    );
+    let mut command = Command::new("sh");
+    command.arg("-c").arg(&script).arg("sh").args(args);
     // The original never sees the variable the front door consumed: it could journal into the same file.
     command.env_remove(journal::ENV);
-    #[cfg(windows)]
-    if Path::new(program)
-        .file_stem()
-        .and_then(|name| name.to_str())
-        .is_some_and(|name| {
-            ["python", "python3", "py"]
-                .iter()
-                .any(|candidate| name.eq_ignore_ascii_case(candidate))
-        })
-        && std::env::var_os("PYTHONIOENCODING").is_none()
-    {
-        command.env("PYTHONIOENCODING", "utf-8");
-    }
     let status = match input {
         None => command.status(),
         Some(input) => command
@@ -131,10 +120,7 @@ fn run_original(args: &[OsString], input: Option<&[u8]>) -> u8 {
     match status {
         Ok(status) => exit_code(status),
         Err(e) => {
-            eprintln!(
-                "front door: cannot run the original `{}`: {e}",
-                RUN.join(" ")
-            );
+            eprintln!("front door: cannot run the original `{jar}`: {e}");
             127
         }
     }

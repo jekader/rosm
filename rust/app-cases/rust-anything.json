@@ -2,11 +2,10 @@
   "schema": "rust-anything/app-cases@1",
   "name": "rosm",
   "run": [
-    "java",
-    "-Djava.awt.headless=true",
-    "-Djosm.cache=cache",
-    "-jar",
-    "dist/josm-custom.jar"
+    "sh",
+    "-c",
+    "exec java -Djava.awt.headless=true -Djosm.cache=\"/tmp/opencode/josm-cache-$$\" -jar /home/jekader/code/josm-rust/dist/josm-custom.jar \"$@\"",
+    "sh"
   ],
   "normalize": [
     "timestamps"

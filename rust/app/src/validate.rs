@@ -8,6 +8,7 @@
 
 use crate::osm::DataSet;
 pub mod barriers_entrances;
+pub mod crossing_ways;
 pub mod direction_nodes;
 pub mod duplicate_node;
 pub mod duplicated_way_nodes;
@@ -85,6 +86,9 @@ pub fn run_all(ds: &DataSet) -> Vec<TestError> {
     let mut errors = Vec::new();
     // `OsmValidator.getEnabledTests(false)` returns a TreeMap keyed by class name.
     errors.extend(barriers_entrances::run(ds));
+    // `CrossingWays$Boundaries` sorts before `$SelfCrossing`; Boundaries is not ported yet.
+    errors.extend(crossing_ways::run_self_crossing(ds));
+    errors.extend(crossing_ways::run_ways(ds));
     errors.extend(direction_nodes::run(ds));
     errors.extend(duplicate_node::run(ds));
     errors.extend(duplicated_way_nodes::run(ds));

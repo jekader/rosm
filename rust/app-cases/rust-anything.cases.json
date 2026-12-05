@@ -1257,6 +1257,14 @@
       "digest": "c53c742a6703b8623141f70e83ac667be3d9855397afd3ec5d840d80e82deed9",
       "wild": []
     },
+    "validate-crossing-building-highway": {
+      "digest": "3c45ef050e57f24b2e45aeb355df6614269b4debd97ac466e9574305470438d3",
+      "wild": []
+    },
+    "validate-crossing-highways": {
+      "digest": "6d1eea385acb86822adb78ff816b6d3f0aaac177245dd3fd10000dd28d410d71",
+      "wild": []
+    },
     "validate-direction-nodes": {
       "digest": "ab96b26b8e164a12bb9f3eab8d0e5a333670fb65f4aa65d0fbab729b7b276163",
       "wild": []
@@ -1315,6 +1323,10 @@
     },
     "validate-orthogonalize": {
       "digest": "9f42b3064e23141c252f320a4a9d9b394d26d53d2bd1bc0c4258611d702debc7",
+      "wild": []
+    },
+    "validate-self-crossing": {
+      "digest": "6ff25dc5da676aeebf5e360a0c4402876d3ded1058ee933119efcb302e83931e",
       "wild": []
     },
     "validate-untagged-node": {

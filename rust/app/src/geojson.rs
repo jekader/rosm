@@ -300,7 +300,12 @@ pub fn write_errors(out: &mut impl Write, ds: &DataSet, errors: &[TestError]) ->
             write_feature(&mut line, ds, *primitive, if is_first { Some(error) } else { None });
             is_first = false;
         }
+        let mut emitted: Vec<(i64, i64)> = Vec::new();
         for (index, segment) in error.highlighted_segments.iter().enumerate() {
+            if emitted.contains(segment) {
+                continue;
+            }
+            emitted.push(*segment);
             if !is_first {
                 line.push(',');
             }

@@ -29,3 +29,6 @@
 {"name":"validate-duplicate-node-tags","args":["validate","--input=test/data/rust-port/duplicate_node_tags.osm"]}
 {"name":"validate-duplicate-node-position","args":["validate","--input=test/data/rust-port/duplicate_node_position.osm"]}
 {"name":"validate-duplicate-node-ele","args":["validate","--input=test/data/rust-port/duplicate_node_ele.osm"]}
+{"name":"validate-self-crossing","args":["validate","--input=test/data/rust-port/self_crossing.osm"]}
+{"name":"validate-crossing-highways","args":["validate","--input=test/data/rust-port/crossing_highways.osm"]}
+{"name":"validate-crossing-building-highway","args":["validate","--input=test/data/rust-port/crossing_building_highway.osm"]}

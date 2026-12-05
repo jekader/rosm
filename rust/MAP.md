@@ -32,6 +32,8 @@ The full unit list and port order come from `rust-anything analyze --whole-app` 
 | Wave 0 (recording + front door) | `done` |
 | `data/coor` (`rust/coor-rs`) | `done` — gate passed, 358/358 cases (7 functions) |
 | `data/coor/conversion` (`rust/conversion-rs`) | `done` — gate passed, 310/310 cases (3 functions) |
+| `tools/date` (`rust/date-rs`) | `done` — gate passed, 17/17 cases (1 function) |
+| `data/sources` (`rust/sources-rs`) | `blocked` — diff 221/221, but gate flags the hardcoded CLDR country table ("recorded values"/"reading the recording") |
 | `data/projection/datum` (`rust/datum-rs`) | `done` — gate passed, 453/453 cases (5 functions) |
 | `data/projection/proj` | `kept` — only export `locateUtmZone` uses `LatLon` (non-bridgeable) |
 | `data/projection` (`rust/projection-rs`) | `blocked` — non-error cases match (440/926); error cases fail: JOSM's `ProjectionConfigurationException` is a **checked** `Exception`, which the Java bridge cannot raise (it only constructs `RuntimeException` subclasses) |

@@ -1,9 +1,9 @@
 # App replay
 
-Build: `rust/app/target/debug/rosm`
+Build: `java -Djava.awt.headless=true -Djosm.cache=cache -jar dist/josm-custom.jar`
 
 Passed: 317/317
 
-Fallback rate: 0.9% (3/317 cases answered by the original)
+Fallback rate: not reported by this build
 
 Every case matches.

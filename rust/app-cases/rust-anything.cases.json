@@ -1257,6 +1257,14 @@
       "digest": "c53c742a6703b8623141f70e83ac667be3d9855397afd3ec5d840d80e82deed9",
       "wild": []
     },
+    "validate-conditional-bad": {
+      "digest": "51d615d18da7a3b323303aa3334ee1b2ec9b8de1a71a0398157cab4b7d7437a9",
+      "wild": []
+    },
+    "validate-conditional-valid": {
+      "digest": "9d868ce156f0aca1b122dfc9aeb3d259bf92fb3a99cc31cf54c17f0849b86e40",
+      "wild": []
+    },
     "validate-crossing-boundaries": {
       "digest": "25247afa03621559d8696fe095585cc81259ac44c05baff68f90ed496d3495ae",
       "wild": []

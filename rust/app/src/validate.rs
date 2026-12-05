@@ -8,10 +8,12 @@
 
 use crate::osm::DataSet;
 pub mod barriers_entrances;
+pub mod direction_nodes;
 pub mod duplicated_way_nodes;
 pub mod lanes;
 pub mod long_segment;
 pub mod mapcss_tag_checker;
+pub mod name_mismatch;
 pub mod self_intersecting_way;
 pub mod unclosed_ways;
 pub mod untagged_node;
@@ -49,6 +51,7 @@ impl Severity {
 pub enum Prim {
     Node(i64),
     Way(i64),
+    Relation(i64),
 }
 
 #[derive(Clone, Debug)]
@@ -81,10 +84,12 @@ pub fn run_all(ds: &DataSet) -> Vec<TestError> {
     let mut errors = Vec::new();
     // `OsmValidator.getEnabledTests(false)` returns a TreeMap keyed by class name.
     errors.extend(barriers_entrances::run(ds));
+    errors.extend(direction_nodes::run(ds));
     errors.extend(duplicated_way_nodes::run(ds));
     errors.extend(lanes::run(ds));
     errors.extend(long_segment::run(ds));
     errors.extend(mapcss_tag_checker::run(ds));
+    errors.extend(name_mismatch::run(ds));
     errors.extend(self_intersecting_way::run(ds));
     errors.extend(unclosed_ways::run(ds));
     errors.extend(untagged_node::run(ds));

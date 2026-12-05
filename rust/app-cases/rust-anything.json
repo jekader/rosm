@@ -58,6 +58,8 @@
     "validate-untagged-node",
     "validate-long-segment",
     "validate-lanes",
+    "validate-name-mismatch",
+    "validate-direction-nodes",
     "trap-001-version",
     "trap-002-help",
     "trap-003-project",

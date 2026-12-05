@@ -163,6 +163,7 @@ fn write_geometry(out: &mut String, ds: &DataSet, primitive: Prim) {
             }
             out.push('}');
         }
+        Prim::Relation(_) => out.push_str("null"),
     }
 }
 
@@ -208,6 +209,17 @@ fn write_feature(out: &mut String, ds: &DataSet, primitive: Prim, error: Option<
                 }
             }
             out.push_str("\"@id\":\"way/");
+            out.push_str(&id.to_string());
+            out.push('"');
+        }
+        Prim::Relation(id) => {
+            if let Some(relation) = ds.relation(id) {
+                write_tags(out, &relation.tags);
+                if !relation.tags.is_empty() {
+                    out.push(',');
+                }
+            }
+            out.push_str("\"@id\":\"relation/");
             out.push_str(&id.to_string());
             out.push('"');
         }

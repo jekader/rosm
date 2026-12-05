@@ -24,3 +24,5 @@
 {"name":"validate-untagged-node","args":["validate","--input=test/data/rust-port/untagged_node.osm"]}
 {"name":"validate-long-segment","args":["validate","--input=test/data/rust-port/long_segment.osm"]}
 {"name":"validate-lanes","args":["validate","--input=test/data/rust-port/lanes.osm"]}
+{"name":"validate-name-mismatch","args":["validate","--input=test/data/rust-port/name_mismatch.osm"]}
+{"name":"validate-direction-nodes","args":["validate","--input=test/data/rust-port/direction_nodes.osm"]}

@@ -1257,6 +1257,10 @@
       "digest": "c53c742a6703b8623141f70e83ac667be3d9855397afd3ec5d840d80e82deed9",
       "wild": []
     },
+    "validate-direction-nodes": {
+      "digest": "ab96b26b8e164a12bb9f3eab8d0e5a333670fb65f4aa65d0fbab729b7b276163",
+      "wild": []
+    },
     "validate-duplicated-node": {
       "digest": "97a689552f90ad5c1cae41fb892d524be50ea5d87b23473c43e716980ffbb108",
       "wild": []
@@ -1287,6 +1291,10 @@
     },
     "validate-multipolygon": {
       "digest": "f26703595d69959661876e10a23c2c38892c48d98b337d5e3f2ae5b1a854dc63",
+      "wild": []
+    },
+    "validate-name-mismatch": {
+      "digest": "678121b26baad4c9dce723d0ef1c536bf01f98dc7dc4f09f31837eba4fb6e49b",
       "wild": []
     },
     "validate-natural": {

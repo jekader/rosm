@@ -1,0 +1,4 @@
+bin.name = "rosm"
+args = ["validate", "--input=test/data/rust-port/name_mismatch.osm"]
+status.code = 0
+fs.sandbox = true

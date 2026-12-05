@@ -98,6 +98,10 @@ impl DataSet {
     pub fn way(&self, id: i64) -> Option<&Way> {
         self.ways.iter().find(|w| w.id == id)
     }
+
+    pub fn relation(&self, id: i64) -> Option<&Relation> {
+        self.relations.iter().find(|r| r.id == id)
+    }
 }
 
 impl Way {

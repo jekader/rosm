@@ -1413,6 +1413,14 @@
       "digest": "db2bf71c91efd0d2a6a2c12b998f91c56c2ca65069da172f7e2d54862c4d280a",
       "wild": []
     },
+    "validate-tag-without-node": {
+      "digest": "f4438ead00728bb2def47811d3259579207442b054707968729d8dfdf2656fc5",
+      "wild": []
+    },
+    "validate-tag-without-way": {
+      "digest": "877d0aa8d02675148fad4cb0fa6424303f9378f54b74799698346d5425e93f48",
+      "wild": []
+    },
     "validate-untagged-node": {
       "digest": "aeccb72cdbdd381578fd95df0669336061b305d6ad05ff4e213398903c1e3065",
       "wild": []

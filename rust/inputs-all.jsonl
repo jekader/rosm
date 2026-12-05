@@ -54,3 +54,5 @@
 {"name":"validate-multipolygon-equal-rings","args":["validate","--input=test/data/rust-port/multipolygon_equal_rings.osm"]}
 {"name":"validate-missing-tag-ways","args":["validate","--input=test/data/rust-port/missing_tag_ways.osm"]}
 {"name":"validate-missing-tag-nodes","args":["validate","--input=test/data/rust-port/missing_tag_nodes.osm"]}
+{"name":"validate-tag-without-node","args":["validate","--input=test/data/rust-port/tag_without_node.osm"]}
+{"name":"validate-tag-without-way","args":["validate","--input=test/data/rust-port/tag_without_way.osm"]}

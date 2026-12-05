@@ -88,6 +88,8 @@
     "validate-multipolygon-equal-rings",
     "validate-missing-tag-ways",
     "validate-missing-tag-nodes",
+    "validate-tag-without-node",
+    "validate-tag-without-way",
     "trap-001-version",
     "trap-002-help",
     "trap-003-project",

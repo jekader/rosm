@@ -1,0 +1,1 @@
+{"type":"FeatureCollection","features":[{"type":"Feature","properties":{"railway:switch":"double","@id":"[..]","message":"missing tag","description":"railway:switch without railway=switch","code":-985497517,"fixable":false,"severity":"Warnings","severityInteger":2,"test":"Tag checker (MapCSS based)"},"geometry":{"type":"Point","coordinates":[20.00000000000,10.00000000000]}}]}

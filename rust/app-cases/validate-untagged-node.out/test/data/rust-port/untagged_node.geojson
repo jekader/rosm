@@ -1,0 +1,1 @@
+{"type":"FeatureCollection","features":[{"type":"Feature","properties":{"@id":"[..]","message":"Unconnected nodes without physical tags","description":"No tags","code":1726805739,"fixable":true,"severity":"Warnings","severityInteger":2,"test":"Untagged and unconnected nodes"},"geometry":{"type":"Point","coordinates":[20.00000000000,10.00000000000]}}]}

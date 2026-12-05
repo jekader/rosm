@@ -19,3 +19,8 @@
 {"name":"validate-natural","args":["validate","--input=test/data/rust-port/natural.osm"]}
 {"name":"validate-mapcss-ways","args":["validate","--input=test/data/rust-port/mapcss_ways.osm"]}
 {"name":"validate-mapcss-node","args":["validate","--input=test/data/rust-port/mapcss_node.osm"]}
+{"name":"validate-duplicated-node","args":["validate","--input=test/data/rust-port/duplicated_node.osm"]}
+{"name":"validate-barrier-entrance","args":["validate","--input=test/data/rust-port/barrier_entrance.osm"]}
+{"name":"validate-untagged-node","args":["validate","--input=test/data/rust-port/untagged_node.osm"]}
+{"name":"validate-long-segment","args":["validate","--input=test/data/rust-port/long_segment.osm"]}
+{"name":"validate-lanes","args":["validate","--input=test/data/rust-port/lanes.osm"]}

@@ -81,5 +81,6 @@ fn error(primitive: Prim, description: String) -> TestError {
         test: TEST_NAME,
         primitives: vec![primitive],
         highlighted: vec![primitive],
+        highlighted_segments: Vec::new(),
     }
 }

@@ -151,6 +151,7 @@ fn check_error(way: &Way, check: &Check) -> Option<TestError> {
         test: TEST_NAME,
         primitives: vec![Prim::Way(way.id)],
         highlighted: highlight,
+        highlighted_segments: Vec::new(),
     })
 }
 

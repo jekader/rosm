@@ -245,19 +245,55 @@ fn features(error: &TestError) -> Vec<Prim> {
     result
 }
 
+fn write_segment_feature(
+    out: &mut String,
+    ds: &DataSet,
+    segment: (i64, i64),
+    synthetic_id: i64,
+) {
+    out.push_str("{\"type\":\"Feature\",\"properties\":{\"@id\":\"way/");
+    out.push_str(&synthetic_id.to_string());
+    out.push_str("\"},\"geometry\":{\"type\":\"LineString\",\"coordinates\":[");
+    let mut first = true;
+    for id in [segment.0, segment.1] {
+        let Some(node) = ds.node(id) else {
+            continue;
+        };
+        if !first {
+            out.push(',');
+        }
+        first = false;
+        out.push('[');
+        out.push_str(&coordinate(node.lon));
+        out.push(',');
+        out.push_str(&coordinate(node.lat));
+        out.push(']');
+    }
+    out.push_str("]}}");
+}
+
 /// Writes `errors` as record-separated GeoJSON lines, as `ValidatorCLI.writeErrors` does.
 pub fn write_errors(out: &mut impl Write, ds: &DataSet, errors: &[TestError]) -> io::Result<()> {
     for error in errors {
         let primitives = features(error);
-        if primitives.is_empty() {
+        if primitives.is_empty() && error.highlighted_segments.is_empty() {
             continue;
         }
         let mut line = String::from("{\"type\":\"FeatureCollection\",\"features\":[");
-        for (index, primitive) in primitives.iter().enumerate() {
-            if index > 0 {
+        let mut is_first = true;
+        for primitive in &primitives {
+            if !is_first {
                 line.push(',');
             }
-            write_feature(&mut line, ds, *primitive, if index == 0 { Some(error) } else { None });
+            write_feature(&mut line, ds, *primitive, if is_first { Some(error) } else { None });
+            is_first = false;
+        }
+        for (index, segment) in error.highlighted_segments.iter().enumerate() {
+            if !is_first {
+                line.push(',');
+            }
+            write_segment_feature(&mut line, ds, *segment, -1_000_000 - index as i64);
+            is_first = false;
         }
         line.push_str("]}");
         out.write_all(&[0x1e])?;

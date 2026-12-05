@@ -7,13 +7,21 @@
 //! severity, and the primitives to show and highlight.
 
 use crate::osm::DataSet;
+pub mod barriers_entrances;
+pub mod duplicated_way_nodes;
+pub mod lanes;
+pub mod long_segment;
 pub mod mapcss_tag_checker;
+pub mod self_intersecting_way;
 pub mod unclosed_ways;
+pub mod untagged_node;
+pub mod untagged_way;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Severity {
     Error,
     Warning,
+    Other,
 }
 
 impl Severity {
@@ -22,6 +30,7 @@ impl Severity {
         match self {
             Severity::Error => "Errors",
             Severity::Warning => "Warnings",
+            Severity::Other => "Other",
         }
     }
 
@@ -30,6 +39,7 @@ impl Severity {
         match self {
             Severity::Error => 1,
             Severity::Warning => 2,
+            Severity::Other => 3,
         }
     }
 }
@@ -53,6 +63,9 @@ pub struct TestError {
     pub test: &'static str,
     pub primitives: Vec<Prim>,
     pub highlighted: Vec<Prim>,
+    /// Way segments to highlight: each becomes a synthetic two-node way feature, as
+    /// `WaySegment.toWay()` does in the original.
+    pub highlighted_segments: Vec<(i64, i64)>,
 }
 
 /// Java's `String.hashCode()`.
@@ -66,9 +79,49 @@ pub fn java_string_hash(text: &str) -> i32 {
 /// (a `TreeMap` keyed by class name: `MapCSSTagChecker` before `UnclosedWays`).
 pub fn run_all(ds: &DataSet) -> Vec<TestError> {
     let mut errors = Vec::new();
+    // `OsmValidator.getEnabledTests(false)` returns a TreeMap keyed by class name.
+    errors.extend(barriers_entrances::run(ds));
+    errors.extend(duplicated_way_nodes::run(ds));
+    errors.extend(lanes::run(ds));
+    errors.extend(long_segment::run(ds));
     errors.extend(mapcss_tag_checker::run(ds));
+    errors.extend(self_intersecting_way::run(ds));
     errors.extend(unclosed_ways::run(ds));
+    errors.extend(untagged_node::run(ds));
+    errors.extend(untagged_way::run(ds));
     errors
+}
+
+/// The node ids referenced by at least one way.
+pub fn referrer_nodes(ds: &DataSet) -> std::collections::HashSet<i64> {
+    let mut nodes = std::collections::HashSet::new();
+    for way in &ds.ways {
+        for id in &way.nodes {
+            nodes.insert(*id);
+        }
+    }
+    nodes
+}
+
+/// `OsmPrimitive.isTagged()`: has at least one "interesting" key.
+pub fn is_tagged(tags: &crate::osm::Tags) -> bool {
+    tags.iter().any(|(key, _)| !is_uninteresting_key(key))
+}
+
+fn is_uninteresting_key(key: &str) -> bool {
+    let uninteresting: &[&str] = &[
+        "source", "source_ref", "source:", "comment", "import", "watch", "watch:", "description",
+        "attribution", "gpx:", "note", "fixme", "FIXME",
+    ];
+    if uninteresting.contains(&key) {
+        return true;
+    }
+    if let Some(position) = key.find(':') {
+        if position > 0 {
+            return uninteresting.contains(&&key[..=position]);
+        }
+    }
+    false
 }
 
 /// `OsmUtils.getOsmBoolean`: `Some(true)`/`Some(false)` for the usual OSM boolean spellings,

@@ -1,0 +1,1 @@
+{"type":"FeatureCollection","features":[{"type":"Feature","properties":{"barrier":"entrance","@id":"[..]","message":"Barrier entrance not set on a barrier","code":-1172245315,"fixable":false,"severity":"Warnings","severityInteger":2,"test":"Barriers and entrances"},"geometry":{"type":"Point","coordinates":[20.00000000000,10.00000000000]}}]}

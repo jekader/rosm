@@ -1253,8 +1253,24 @@
       "digest": "8e64c5acf74a7c4d1f6a5ac3a26cbd6aa72de301bab72c8234c5af0a29f34018",
       "wild": []
     },
+    "validate-barrier-entrance": {
+      "digest": "c53c742a6703b8623141f70e83ac667be3d9855397afd3ec5d840d80e82deed9",
+      "wild": []
+    },
+    "validate-duplicated-node": {
+      "digest": "97a689552f90ad5c1cae41fb892d524be50ea5d87b23473c43e716980ffbb108",
+      "wild": []
+    },
     "validate-landuse": {
       "digest": "c1841e86f4ce1154dd585334408663f41615cfcfafead088de831dd5f7094ca1",
+      "wild": []
+    },
+    "validate-lanes": {
+      "digest": "3061a9faf79072ca704c248d870f9b83343812c8c803d5dcc722088fbf98b0df",
+      "wild": []
+    },
+    "validate-long-segment": {
+      "digest": "3e62ceab2975d3e690a4aac8f7305a65a0e9762fad39bfa03c0d73c114871296",
       "wild": []
     },
     "validate-mapcss-node": {
@@ -1279,6 +1295,10 @@
     },
     "validate-orthogonalize": {
       "digest": "9f42b3064e23141c252f320a4a9d9b394d26d53d2bd1bc0c4258611d702debc7",
+      "wild": []
+    },
+    "validate-untagged-node": {
+      "digest": "aeccb72cdbdd381578fd95df0669336061b305d6ad05ff4e213398903c1e3065",
       "wild": []
     },
     "version": {

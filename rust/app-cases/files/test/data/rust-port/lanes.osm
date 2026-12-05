@@ -1,0 +1,11 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<osm version='0.6' upload='never' generator='JOSM'>
+  <node id='-1' lat='10.000' lon='20.000' /><node id='-2' lat='10.000' lon='20.001' />
+  <node id='-3' lat='10.010' lon='20.000' /><node id='-4' lat='10.010' lon='20.001' />
+  <node id='-5' lat='10.020' lon='20.000' /><node id='-6' lat='10.020' lon='20.001' />
+  <node id='-7' lat='10.030' lon='20.000' /><node id='-8' lat='10.030' lon='20.001' />
+  <way id='-9' action='modify' visible='true'><nd ref='-1' /><nd ref='-2' /><tag k='highway' v='residential' /><tag k='name' v='A' /><tag k='lanes' v='3' /><tag k='lanes:forward' v='1' /></way>
+  <way id='-10' action='modify' visible='true'><nd ref='-3' /><nd ref='-4' /><tag k='highway' v='residential' /><tag k='name' v='B' /><tag k='lanes' v='1' /><tag k='lanes:forward' v='1' /><tag k='lanes:backward' v='1' /></way>
+  <way id='-11' action='modify' visible='true'><nd ref='-5' /><nd ref='-6' /><tag k='highway' v='residential' /><tag k='name' v='C' /><tag k='lanes' v='2' /><tag k='turn:lanes' v='left|right' /><tag k='width:lanes' v='1|2|3' /></way>
+  <way id='-12' action='modify' visible='true'><nd ref='-7' /><nd ref='-8' /><tag k='highway' v='residential' /><tag k='name' v='D' /><tag k='lanes' v='2' /><tag k='lanes:forward' v='1' /><tag k='lanes:backward' v='1' /></way>
+</osm>

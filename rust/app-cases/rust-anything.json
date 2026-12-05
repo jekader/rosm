@@ -71,6 +71,7 @@
     "validate-duplicate-way-same",
     "validate-duplicate-way-position",
     "validate-duplicate-way-reversed",
+    "validate-crossing-boundaries",
     "trap-001-version",
     "trap-002-help",
     "trap-003-project",

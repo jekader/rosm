@@ -2,7 +2,7 @@
 
 Build: `sh -c 'exec java -Djava.awt.headless=true -Djosm.cache="$TMPDIR/opencode/josm-cache-$$" -jar /home/jekader/code/josm-rust/dist/josm-custom.jar "$@"' sh`
 
-Passed: 339/339
+Passed: 340/340
 
 Fallback rate: not reported by this build
 

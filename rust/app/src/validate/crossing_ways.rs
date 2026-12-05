@@ -13,12 +13,112 @@ const SELF_CLASS: &str =
     "org.openstreetmap.josm.data.validation.tests.CrossingWays$SelfCrossing";
 const WAYS_CLASS: &str =
     "org.openstreetmap.josm.data.validation.tests.CrossingWays$Ways";
+const BOUNDARIES_CLASS: &str =
+    "org.openstreetmap.josm.data.validation.tests.CrossingWays$Boundaries";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct Segment {
     way: i64,
     first: i64,
     second: i64,
+}
+
+pub fn run_boundaries(ds: &DataSet) -> Vec<TestError> {
+    let projection = projection();
+    let mut candidates: Vec<i64> = Vec::new();
+    for way in &ds.ways {
+        if is_boundary_usable(way) {
+            candidates.push(way.id);
+        }
+    }
+    // `Boundaries.visit(Relation)` feeds every member way of every relation.
+    for relation in &ds.relations {
+        for (kind, id, _) in &relation.members {
+            if kind == "way" && ds.way(*id).is_some() && !candidates.contains(id) {
+                candidates.push(*id);
+            }
+        }
+    }
+
+    let mut errors: Vec<TestError> = Vec::new();
+    let mut seen: HashMap<Vec<i64>, usize> = HashMap::new();
+    let mut processed: Vec<Segment> = Vec::new();
+    for id in candidates {
+        let Some(way) = ds.way(id) else {
+            continue;
+        };
+        for segment in segments(way) {
+            for other in &processed {
+                if !intersects(ds, &projection, &segment, other) {
+                    continue;
+                }
+                if !share_boundary_tags(ds, segment.way, other.way) {
+                    continue;
+                }
+                let primitives = [segment.way, other.way];
+                if let Some(index) = seen.get(&primitives.to_vec()) {
+                    errors[*index]
+                        .highlighted_segments
+                        .push((segment.first, segment.second));
+                    errors[*index]
+                        .highlighted_segments
+                        .push((other.first, other.second));
+                } else {
+                    seen.insert(primitives.to_vec(), errors.len());
+                    errors.push(TestError {
+                        message: "Crossing boundaries".to_string(),
+                        description: None,
+                        code: java_string_hash(BOUNDARIES_CLASS),
+                        fixable: false,
+                        severity: Severity::Warning,
+                        test: "Crossing boundaries",
+                        primitives: vec![Prim::Way(segment.way), Prim::Way(other.way)],
+                        highlighted: Vec::new(),
+                        highlighted_segments: vec![
+                            (segment.first, segment.second),
+                            (other.first, other.second),
+                        ],
+                    });
+                }
+            }
+            processed.push(segment);
+        }
+    }
+    errors
+}
+
+fn is_boundary_usable(way: &Way) -> bool {
+    way.tags
+        .get("boundary")
+        .is_some_and(|value| value != "protected_area")
+}
+
+fn share_boundary_tags(ds: &DataSet, w1: i64, w2: i64) -> bool {
+    let a = boundary_tags(ds, w1);
+    let b = boundary_tags(ds, w2);
+    a.iter().any(|value| b.contains(value))
+}
+
+fn boundary_tags(ds: &DataSet, way_id: i64) -> Vec<String> {
+    let mut types = Vec::new();
+    if let Some(way) = ds.way(way_id) {
+        if let Some(value) = way.tags.get("boundary") {
+            types.push(value.to_string());
+        }
+    }
+    for relation in &ds.relations {
+        if relation.tags.get("type") != Some("multipolygon") {
+            continue;
+        }
+        if !relation.members.iter().any(|(kind, id, _)| kind == "way" && *id == way_id) {
+            continue;
+        }
+        if let Some(value) = relation.tags.get("boundary") {
+            types.push(value.to_string());
+        }
+    }
+    types.retain(|value| value != "protected_area");
+    types
 }
 
 pub fn run_self_crossing(ds: &DataSet) -> Vec<TestError> {

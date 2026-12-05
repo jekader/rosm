@@ -37,3 +37,4 @@
 {"name":"validate-duplicate-way-same","args":["validate","--input=test/data/rust-port/duplicate_way_same.osm"]}
 {"name":"validate-duplicate-way-position","args":["validate","--input=test/data/rust-port/duplicate_way_position.osm"]}
 {"name":"validate-duplicate-way-reversed","args":["validate","--input=test/data/rust-port/duplicate_way_reversed.osm"]}
+{"name":"validate-crossing-boundaries","args":["validate","--input=test/data/rust-port/crossing_boundaries.osm"]}

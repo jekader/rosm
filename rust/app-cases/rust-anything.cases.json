@@ -1421,6 +1421,22 @@
       "digest": "877d0aa8d02675148fad4cb0fa6424303f9378f54b74799698346d5425e93f48",
       "wild": []
     },
+    "validate-together-highway-barrier": {
+      "digest": "85831adf02f7dcffb2d9c5208bb4b94d81c5ace23d7752301dec0d1e531c491e",
+      "wild": []
+    },
+    "validate-together-highway-waterway": {
+      "digest": "ad87b72f761fc5df23cfa12319d15ec7562d0522e8dcc192bdfe354d09df388f",
+      "wild": []
+    },
+    "validate-together-landuse-building": {
+      "digest": "44251f2c34d6148618d881c089fc875f7227dd8b1cd14243c4166273c471d81b",
+      "wild": []
+    },
+    "validate-together-natural-water": {
+      "digest": "f71fabd394dace11bb8b743407a04b4aaf173d7641f0ae6683307de2fedb8d71",
+      "wild": []
+    },
     "validate-unnecessary-building": {
       "digest": "841c3e077ecda74e4e1214b972ddd060c8527f24f7d2a64d21395c6d5b3a8eb9",
       "wild": []

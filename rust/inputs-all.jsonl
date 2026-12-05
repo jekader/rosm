@@ -58,3 +58,7 @@
 {"name":"validate-tag-without-way","args":["validate","--input=test/data/rust-port/tag_without_way.osm"]}
 {"name":"validate-unnecessary-layer","args":["validate","--input=test/data/rust-port/unnecessary_layer.osm"]}
 {"name":"validate-unnecessary-building","args":["validate","--input=test/data/rust-port/unnecessary_building.osm"]}
+{"name":"validate-together-highway-barrier","args":["validate","--input=test/data/rust-port/together_highway_barrier.osm"]}
+{"name":"validate-together-highway-waterway","args":["validate","--input=test/data/rust-port/together_highway_waterway.osm"]}
+{"name":"validate-together-landuse-building","args":["validate","--input=test/data/rust-port/together_landuse_building.osm"]}
+{"name":"validate-together-natural-water","args":["validate","--input=test/data/rust-port/together_natural_water.osm"]}

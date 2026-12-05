@@ -1,0 +1,9 @@
+[..] INFO: Open file: [CWD]/test/data/rust-port/together_highway_barrier.osm (354 bytes)
+[..] INFO: Finishing task : Rendering data set... ([..])
+[..] INFO: Open file: [CWD]/test/data/rust-port/together_highway_barrier.osm (354 bytes) completed in [..]
+[..] INFO: Validating test/data/rust-port/together_highway_barrier.osm, saving output to test/data/rust-port/together_highway_barrier.geojson
+[..] INFO: GET https://api.openstreetmap.org/api/capabilities -> HTTP/1.1 200 ([..]; 493 B)
+[..] INFO: OK
+[..] INFO: Finishing task : Updating ignored errors .../ ([..])
+[..] INFO: Validating test/data/rust-port/together_highway_barrier.osm, saving output to test/data/rust-port/together_highway_barrier.geojson completed in [..]
+[..] INFO: Finishing task : Processing files... ([..])

@@ -212,7 +212,7 @@ pub fn run(ds: &DataSet) -> Vec<TestError> {
     errors
 }
 
-fn descriptions(kind: Kind, tags: &Tags) -> Vec<(String, String, Severity, bool)> {
+fn descriptions(kind: Kind, tags: &Tags) -> Vec<(String, Option<String>, Severity, bool)> {
     let mut descriptions = Vec::new();
     for rule in WITHOUT_RULES {
         // `MapCSSTagChecker` asks for Other-severity errors only when `validator.other` is on
@@ -264,14 +264,15 @@ fn descriptions(kind: Kind, tags: &Tags) -> Vec<(String, String, Severity, bool)
         };
         descriptions.push((
             "missing tag".to_string(),
-            format!("{} without {}{}", tag, rule.missing, rule.extra.unwrap_or("")),
+            Some(format!("{} without {}{}", tag, rule.missing, rule.extra.unwrap_or(""))),
             rule.severity,
             false,
         ));
     }
     descriptions.extend(unnecessary(tags));
+    descriptions.extend(together(kind, tags));
     if let Some(description) = incomplete(kind, tags) {
-        descriptions.push(("missing tag".to_string(), description, Severity::Warning, false));
+        descriptions.push(("missing tag".to_string(), Some(description), Severity::Warning, false));
     }
     descriptions
 }
@@ -304,11 +305,58 @@ fn incomplete(kind: Kind, tags: &Tags) -> Option<String> {
     }
 }
 
+/// Simple `suspicious tag combination` rules from `combinations.mapcss`.
+fn together(kind: Kind, tags: &Tags) -> Vec<(String, Option<String>, Severity, bool)> {
+    let mut result = Vec::new();
+    let has = |key: &str| tags.contains_key(key);
+    if kind == Kind::Way && has("highway") && has("barrier") {
+        result.push((
+            "suspicious tag combination".to_string(),
+            Some("highway together with barrier".to_string()),
+            Severity::Warning,
+            false,
+        ));
+    }
+    if has("highway") && has("waterway") && !matches!(tags.get("waterway"), Some("dam") | Some("weir")) {
+        result.push((
+            "suspicious tag combination".to_string(),
+            Some("highway together with waterway".to_string()),
+            Severity::Warning,
+            false,
+        ));
+    }
+    if kind == Kind::Way && has("highway") && has("natural") && tags.get("natural") != Some("ridge") {
+        result.push((
+            "suspicious tag combination".to_string(),
+            Some("highway together with natural".to_string()),
+            Severity::Warning,
+            false,
+        ));
+    }
+    if has("landuse") && has("building") && tags.get("landuse") != Some("retail") {
+        result.push((
+            "suspicious tag combination".to_string(),
+            Some("landuse together with building".to_string()),
+            Severity::Warning,
+            false,
+        ));
+    }
+    if tags.get("natural") == Some("water") && tags.get("leisure") == Some("swimming_pool") {
+        result.push((
+            "suspicious tag combination".to_string(),
+            Some("natural water used for swimming pool".to_string()),
+            Severity::Warning,
+            true,
+        ));
+    }
+    result
+}
+
 /// `unnecessary.mapcss`: tags that are meaningless when a companion tag/value is present.
-fn unnecessary(tags: &Tags) -> Vec<(String, String, Severity, bool)> {
+fn unnecessary(tags: &Tags) -> Vec<(String, Option<String>, Severity, bool)> {
     let mut result = Vec::new();
     if tags.contains_key("access") && tags.get("highway") == Some("proposed") {
-        result.push(("unnecessary tag".to_string(), "access is unnecessary".to_string(), Severity::Warning, true));
+        result.push(("unnecessary tag".to_string(), Some("access is unnecessary".to_string()), Severity::Warning, true));
     }
     for (key, value, description) in [
         ("bridge", "no", "bridge=no is unnecessary"),
@@ -317,16 +365,16 @@ fn unnecessary(tags: &Tags) -> Vec<(String, String, Severity, bool)> {
         ("layer", "0", "layer=0 is unnecessary"),
     ] {
         if tags.get(key) == Some(value) {
-            result.push(("unnecessary tag".to_string(), description.to_string(), Severity::Warning, true));
+            result.push(("unnecessary tag".to_string(), Some(description.to_string()), Severity::Warning, true));
         }
     }
     result
 }
 
-fn error(primitive: Prim, message: String, description: String, severity: Severity, fixable: bool) -> TestError {
+fn error(primitive: Prim, message: String, description: Option<String>, severity: Severity, fixable: bool) -> TestError {
     TestError {
         message,
-        description: Some(description),
+        description,
         code: java_string_hash(TEST_CLASS),
         fixable,
         severity,

@@ -1353,6 +1353,10 @@
       "digest": "e9a40169ab64ab8b628b2352fca8248e97aba8bcf8deee3fd89ebd317a78701b",
       "wild": []
     },
+    "validate-multipolygon-no-style": {
+      "digest": "ef8048fb66db0101f12847e009ec1fe5601a22faf27d35228a01045dcdee1994",
+      "wild": []
+    },
     "validate-multipolygon-non-way": {
       "digest": "c1f084634b365139d5b3aadec4f5fd9d28cd93f3ee517a50e2e9419851c7f287",
       "wild": []

@@ -48,3 +48,4 @@
 {"name":"validate-highway-link","args":["validate","--input=test/data/rust-port/highway_link.osm"]}
 {"name":"validate-different-layers","args":["validate","--input=test/data/rust-port/different_layers.osm"]}
 {"name":"validate-missing-crossing","args":["validate","--input=test/data/rust-port/missing_crossing.osm"]}
+{"name":"validate-multipolygon-no-style","args":["validate","--input=test/data/rust-port/multipolygon_no_style.osm"]}

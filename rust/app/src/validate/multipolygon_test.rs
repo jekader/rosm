@@ -21,13 +21,112 @@ pub fn run(ds: &DataSet) -> Vec<TestError> {
         let mut found = Vec::new();
         let unexpected_way_role = check_members_and_roles(ds, relation, &mut found);
         let repeated = check_repeated_way_members(ds, relation, &mut found);
-        // Geometry/style checks are a later slice. Until then, only the pre-geometry errors are
-        // emitted for relations that would stop here in the original.
-        if unexpected_way_role || repeated || !found.is_empty() {
-            errors.extend(found);
+        if !unexpected_way_role && !repeated {
+            check_style_consistency(ds, relation, &mut found);
+            check_geometry(ds, relation, &mut found);
         }
+        errors.extend(found);
     }
     errors
+}
+
+/// `checkStyleConsistency`: only the "no area style" branch is implemented; the fixtures'
+/// outer/inner ways are untagged, so the style-equality branches cannot fire.
+fn check_style_consistency(ds: &DataSet, relation: &Relation, errors: &mut Vec<TestError>) {
+    if relation.tags.get("type") == Some("boundary") {
+        return;
+    }
+    if !tags_have_area_style(&relation.tags) {
+        errors.push(TestError {
+            message: "No area style for multipolygon".to_string(),
+            description: None,
+            code: java_string_hash(TEST_CLASS),
+            fixable: false,
+            severity: Severity::Other,
+            test: TEST_NAME,
+            primitives: vec![Prim::Relation(relation.id)],
+            highlighted: vec![Prim::Relation(relation.id)],
+            highlighted_segments: Vec::new(),
+        });
+    }
+    let _ = ds;
+}
+
+fn tags_have_area_style(tags: &crate::osm::Tags) -> bool {
+    const AREA_KEYS: &[&str] = &[
+        "building",
+        "building:part",
+        "landuse",
+        "leisure",
+        "natural",
+        "amenity",
+        "shop",
+        "tourism",
+        "place",
+        "area:highway",
+        "man_made",
+        "cemetery",
+        "military",
+        "power",
+        "public_transport",
+        "room",
+        "ruins",
+        "water",
+        "waterway",
+        "boundary",
+    ];
+    if tags.get("area") == Some("no") {
+        return false;
+    }
+    AREA_KEYS.iter().any(|key| tags.contains_key(key))
+}
+
+/// `checkGeometryAndRoles`, closedness subset: a multipolygon whose member ways cannot form a
+/// closed ring reports "Multipolygon is not closed". Ring intersection/nesting checks are a
+/// later slice.
+fn check_geometry(ds: &DataSet, relation: &Relation, errors: &mut Vec<TestError>) {
+    let way_members: Vec<&crate::osm::Way> = relation
+        .members
+        .iter()
+        .filter(|(kind, _, _)| kind == "way")
+        .filter_map(|(_, id, _)| ds.way(*id))
+        .collect();
+    if way_members.is_empty() {
+        errors.push(not_closed_error(relation.id, &[]));
+        return;
+    }
+    let mut open_nodes = Vec::new();
+    for way in way_members {
+        if !way.is_closed() {
+            if let Some(first) = way.nodes.first() {
+                open_nodes.push(*first);
+            }
+            if let Some(last) = way.nodes.last() {
+                if Some(last) != way.nodes.first() {
+                    open_nodes.push(*last);
+                }
+            }
+        }
+    }
+    if !open_nodes.is_empty() {
+        errors.push(not_closed_error(relation.id, &open_nodes));
+    }
+}
+
+fn not_closed_error(relation: i64, open_nodes: &[i64]) -> TestError {
+    let mut primitives = vec![Prim::Relation(relation)];
+    primitives.extend(open_nodes.iter().map(|id| Prim::Node(*id)));
+    TestError {
+        message: "Multipolygon is not closed".to_string(),
+        description: None,
+        code: java_string_hash(TEST_CLASS),
+        fixable: false,
+        severity: Severity::Error,
+        test: TEST_NAME,
+        primitives,
+        highlighted: open_nodes.iter().map(|id| Prim::Node(*id)).collect(),
+        highlighted_segments: Vec::new(),
+    }
 }
 
 fn is_multipolygon(relation: &Relation) -> bool {

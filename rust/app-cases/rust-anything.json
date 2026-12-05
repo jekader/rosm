@@ -82,6 +82,7 @@
     "validate-highway-link",
     "validate-different-layers",
     "validate-missing-crossing",
+    "validate-multipolygon-no-style",
     "trap-001-version",
     "trap-002-help",
     "trap-003-project",

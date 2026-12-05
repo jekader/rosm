@@ -185,20 +185,55 @@ fn relation_geometry(ds: &DataSet, relation: &crate::osm::Relation) -> Option<St
 
     let mut outer: Vec<Vec<i64>> = Vec::new();
     let mut inner: Vec<Vec<i64>> = Vec::new();
+    let mut fallback_to_lines = false;
     for (kind, id, role) in &relation.members {
         if kind != "way" || !matches!(role.as_str(), "outer" | "inner" | "") {
             continue;
         }
         let way = ds.way(*id)?;
         if !way.is_closed() {
-            // Joining open ways into rings is not ported yet.
-            return None;
+            fallback_to_lines = true;
+            continue;
         }
         let open: Vec<i64> = way.nodes[..way.nodes.len() - 1].to_vec();
         let target = if role == "inner" { &mut inner } else { &mut outer };
         if !target.contains(&open) {
             target.push(open);
         }
+    }
+
+    if fallback_to_lines {
+        // `MultipolygonBuilder.joinWays` failed: the writer falls back to a MultiLineString when
+        // every member is a way.
+        if !relation.members.iter().all(|(kind, _, _)| kind == "way") {
+            return None;
+        }
+        let mut out = String::from("{\"type\":\"MultiLineString\",\"coordinates\":[");
+        for (index, (_, id, _)) in relation.members.iter().enumerate() {
+            if index > 0 {
+                out.push(',');
+            }
+            let way = ds.way(*id)?;
+            out.push('[');
+            let mut first = true;
+            for node_id in way.nodes.iter().chain(way.nodes.first()) {
+                let Some(node) = ds.node(*node_id) else {
+                    continue;
+                };
+                if !first {
+                    out.push(',');
+                }
+                first = false;
+                out.push('[');
+                out.push_str(&coordinate(node.lon));
+                out.push(',');
+                out.push_str(&coordinate(node.lat));
+                out.push(']');
+            }
+            out.push(']');
+        }
+        out.push_str("]}");
+        return Some(out);
     }
 
     let mut rings: Vec<Vec<i64>> = Vec::new();

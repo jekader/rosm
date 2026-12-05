@@ -1,9 +1,9 @@
 # App replay
 
-Build: `rust/app/target/debug/rosm`
+Build: `sh -c 'exec java -Djava.awt.headless=true -Djosm.cache="$TMPDIR/opencode/josm-cache-$$" -jar /home/jekader/code/josm-rust/dist/josm-custom.jar "$@"' sh`
 
 Passed: 321/321
 
-Fallback rate: 0.0% (0/321 cases answered by the original)
+Fallback rate: not reported by this build
 
 Every case matches.

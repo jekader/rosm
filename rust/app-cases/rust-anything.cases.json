@@ -1421,6 +1421,14 @@
       "digest": "877d0aa8d02675148fad4cb0fa6424303f9378f54b74799698346d5425e93f48",
       "wild": []
     },
+    "validate-unnecessary-building": {
+      "digest": "841c3e077ecda74e4e1214b972ddd060c8527f24f7d2a64d21395c6d5b3a8eb9",
+      "wild": []
+    },
+    "validate-unnecessary-layer": {
+      "digest": "8b55ce3ad915e06639f9b16eca3e90e21cb56951cd1c11dccecba37d7fdde747",
+      "wild": []
+    },
     "validate-untagged-node": {
       "digest": "aeccb72cdbdd381578fd95df0669336061b305d6ad05ff4e213398903c1e3065",
       "wild": []

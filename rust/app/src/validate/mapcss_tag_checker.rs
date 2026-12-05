@@ -194,25 +194,25 @@ fn single_tag_rule(kind: Kind, key: &str) -> bool {
 pub fn run(ds: &DataSet) -> Vec<TestError> {
     let mut errors = Vec::new();
     for node in &ds.nodes {
-        for (description, severity) in descriptions(Kind::Node, &node.tags) {
-            errors.push(error(Prim::Node(node.id), description, severity));
+        for (message, description, severity, fixable) in descriptions(Kind::Node, &node.tags) {
+            errors.push(error(Prim::Node(node.id), message, description, severity, fixable));
         }
     }
     for way in &ds.ways {
-        for (description, severity) in descriptions(Kind::Way, &way.tags) {
-            errors.push(error(Prim::Way(way.id), description, severity));
+        for (message, description, severity, fixable) in descriptions(Kind::Way, &way.tags) {
+            errors.push(error(Prim::Way(way.id), message, description, severity, fixable));
         }
     }
     for relation in &ds.relations {
         let multipolygon = relation.tags.get("type") == Some("multipolygon");
-        for (description, severity) in descriptions(Kind::Relation { multipolygon }, &relation.tags) {
-            errors.push(error(Prim::Relation(relation.id), description, severity));
+        for (message, description, severity, fixable) in descriptions(Kind::Relation { multipolygon }, &relation.tags) {
+            errors.push(error(Prim::Relation(relation.id), message, description, severity, fixable));
         }
     }
     errors
 }
 
-fn descriptions(kind: Kind, tags: &Tags) -> Vec<(String, Severity)> {
+fn descriptions(kind: Kind, tags: &Tags) -> Vec<(String, String, Severity, bool)> {
     let mut descriptions = Vec::new();
     for rule in WITHOUT_RULES {
         // `MapCSSTagChecker` asks for Other-severity errors only when `validator.other` is on
@@ -263,12 +263,15 @@ fn descriptions(kind: Kind, tags: &Tags) -> Vec<(String, Severity)> {
             _ => rule.key.to_string(),
         };
         descriptions.push((
+            "missing tag".to_string(),
             format!("{} without {}{}", tag, rule.missing, rule.extra.unwrap_or("")),
             rule.severity,
+            false,
         ));
     }
+    descriptions.extend(unnecessary(tags));
     if let Some(description) = incomplete(kind, tags) {
-        descriptions.push((description, Severity::Warning));
+        descriptions.push(("missing tag".to_string(), description, Severity::Warning, false));
     }
     descriptions
 }
@@ -301,12 +304,31 @@ fn incomplete(kind: Kind, tags: &Tags) -> Option<String> {
     }
 }
 
-fn error(primitive: Prim, description: String, severity: Severity) -> TestError {
+/// `unnecessary.mapcss`: tags that are meaningless when a companion tag/value is present.
+fn unnecessary(tags: &Tags) -> Vec<(String, String, Severity, bool)> {
+    let mut result = Vec::new();
+    if tags.contains_key("access") && tags.get("highway") == Some("proposed") {
+        result.push(("unnecessary tag".to_string(), "access is unnecessary".to_string(), Severity::Warning, true));
+    }
+    for (key, value, description) in [
+        ("bridge", "no", "bridge=no is unnecessary"),
+        ("building", "no", "building=no is unnecessary"),
+        ("elevation", "0", "elevation=0 is unnecessary"),
+        ("layer", "0", "layer=0 is unnecessary"),
+    ] {
+        if tags.get(key) == Some(value) {
+            result.push(("unnecessary tag".to_string(), description.to_string(), Severity::Warning, true));
+        }
+    }
+    result
+}
+
+fn error(primitive: Prim, message: String, description: String, severity: Severity, fixable: bool) -> TestError {
     TestError {
-        message: "missing tag".to_string(),
+        message,
         description: Some(description),
         code: java_string_hash(TEST_CLASS),
-        fixable: false,
+        fixable,
         severity,
         test: TEST_NAME,
         primitives: vec![primitive],

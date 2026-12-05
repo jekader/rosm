@@ -90,6 +90,8 @@
     "validate-missing-tag-nodes",
     "validate-tag-without-node",
     "validate-tag-without-way",
+    "validate-unnecessary-layer",
+    "validate-unnecessary-building",
     "trap-001-version",
     "trap-002-help",
     "trap-003-project",

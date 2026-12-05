@@ -56,3 +56,5 @@
 {"name":"validate-missing-tag-nodes","args":["validate","--input=test/data/rust-port/missing_tag_nodes.osm"]}
 {"name":"validate-tag-without-node","args":["validate","--input=test/data/rust-port/tag_without_node.osm"]}
 {"name":"validate-tag-without-way","args":["validate","--input=test/data/rust-port/tag_without_way.osm"]}
+{"name":"validate-unnecessary-layer","args":["validate","--input=test/data/rust-port/unnecessary_layer.osm"]}
+{"name":"validate-unnecessary-building","args":["validate","--input=test/data/rust-port/unnecessary_building.osm"]}

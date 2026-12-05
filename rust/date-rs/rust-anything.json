@@ -1,0 +1,131 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "src/org/openstreetmap/josm/tools/date/",
+  "language": "java",
+  "kind": "ffi",
+  "crate_name": "date-rs",
+  "exports": [
+    {
+      "name": "fromTimestampInMillis",
+      "file": "src/org/openstreetmap/josm/tools/date/DateUtils.java",
+      "line": 180,
+      "params": [
+        {
+          "name": "timestamp",
+          "ts_type": "int",
+          "optional": false,
+          "rest": false,
+          "native_type": "long"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "String",
+      "prototype": "org.openstreetmap.josm.tools.date.DateUtils.fromTimestampInMillis(long timestamp)"
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "fromString",
+      "file": "src/org/openstreetmap/josm/tools/date/DateUtils.java",
+      "line": 59,
+      "reason": "uses the class `Date`"
+    },
+    {
+      "name": "parseInstant",
+      "file": "src/org/openstreetmap/josm/tools/date/DateUtils.java",
+      "line": 80,
+      "reason": "uses the class `Instant`"
+    },
+    {
+      "name": "fromTimestamp",
+      "file": "src/org/openstreetmap/josm/tools/date/DateUtils.java",
+      "line": 170,
+      "reason": "overloaded: one name, several signatures"
+    },
+    {
+      "name": "fromDate",
+      "file": "src/org/openstreetmap/josm/tools/date/DateUtils.java",
+      "line": 199,
+      "reason": "uses the class `Date`"
+    },
+    {
+      "name": "cloneDate",
+      "file": "src/org/openstreetmap/josm/tools/date/DateUtils.java",
+      "line": 210,
+      "reason": "uses the class `Date`"
+    },
+    {
+      "name": "newIsoDateFormat",
+      "file": "src/org/openstreetmap/josm/tools/date/DateUtils.java",
+      "line": 264,
+      "reason": "uses the class `SimpleDateFormat`"
+    },
+    {
+      "name": "getDateFormat",
+      "file": "src/org/openstreetmap/josm/tools/date/DateUtils.java",
+      "line": 274,
+      "reason": "uses the class `DateFormat`"
+    },
+    {
+      "name": "getDateFormatter",
+      "file": "src/org/openstreetmap/josm/tools/date/DateUtils.java",
+      "line": 287,
+      "reason": "uses the class `FormatStyle`"
+    },
+    {
+      "name": "formatDate",
+      "file": "src/org/openstreetmap/josm/tools/date/DateUtils.java",
+      "line": 301,
+      "reason": "uses the class `Date`"
+    },
+    {
+      "name": "getTimeFormat",
+      "file": "src/org/openstreetmap/josm/tools/date/DateUtils.java",
+      "line": 312,
+      "reason": "uses the class `DateFormat`"
+    },
+    {
+      "name": "getTimeFormatter",
+      "file": "src/org/openstreetmap/josm/tools/date/DateUtils.java",
+      "line": 326,
+      "reason": "uses the class `FormatStyle`"
+    },
+    {
+      "name": "formatTime",
+      "file": "src/org/openstreetmap/josm/tools/date/DateUtils.java",
+      "line": 340,
+      "reason": "uses the class `Date`"
+    },
+    {
+      "name": "getDateTimeFormat",
+      "file": "src/org/openstreetmap/josm/tools/date/DateUtils.java",
+      "line": 352,
+      "reason": "uses the class `DateFormat`"
+    },
+    {
+      "name": "getDateTimeFormatter",
+      "file": "src/org/openstreetmap/josm/tools/date/DateUtils.java",
+      "line": 378,
+      "reason": "uses the class `FormatStyle`"
+    },
+    {
+      "name": "formatDateTime",
+      "file": "src/org/openstreetmap/josm/tools/date/DateUtils.java",
+      "line": 393,
+      "reason": "uses the class `Date`"
+    },
+    {
+      "name": "tsFromString",
+      "file": "src/org/openstreetmap/josm/tools/date/DateUtils.java",
+      "line": 70,
+      "reason": "calls `DateUtils.parseInstant`, which uses the class `Instant`"
+    }
+  ],
+  "end_state": "scaffold"
+}

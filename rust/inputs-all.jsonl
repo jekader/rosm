@@ -75,3 +75,7 @@
 {"name":"validate-deprecated-stile","args":["validate","--input=test/data/rust-port/deprecated_stile.osm"]}
 {"name":"validate-deprecated-unsurfaced","args":["validate","--input=test/data/rust-port/deprecated_unsurfaced.osm"]}
 {"name":"validate-deprecated-organic","args":["validate","--input=test/data/rust-port/deprecated_organic.osm"]}
+{"name":"validate-deprecated-color","args":["validate","--input=test/data/rust-port/deprecated_color.osm"]}
+{"name":"validate-overlapping-highways","args":["validate","--input=test/data/rust-port/overlapping_highways.osm"]}
+{"name":"validate-duplicate-segment","args":["validate","--input=test/data/rust-port/duplicate_segment.osm"]}
+{"name":"validate-highway-linear-overlap","args":["validate","--input=test/data/rust-port/highway_linear_overlap.osm"]}

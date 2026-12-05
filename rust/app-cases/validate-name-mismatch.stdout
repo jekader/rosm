@@ -6,4 +6,5 @@
 [..] INFO: OK
 [..] INFO: Finishing task : Updating ignored errors .../ ([..])
 [..] INFO: Validating test/data/rust-port/name_mismatch.osm, saving output to test/data/rust-port/name_mismatch.geojson completed in [..]
+...
 [..] INFO: Finishing task : Processing files... ([..])

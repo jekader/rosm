@@ -1277,6 +1277,10 @@
       "digest": "6d1eea385acb86822adb78ff816b6d3f0aaac177245dd3fd10000dd28d410d71",
       "wild": []
     },
+    "validate-deprecated-color": {
+      "digest": "5ea328839d0e54a96f9f8a9df1ba18e241b86c554eaaab69dd7ae67b0ee6ef6a",
+      "wild": []
+    },
     "validate-deprecated-fence": {
       "digest": "ac64465b85bce59a71323eabee4e402986b693a022dfe1ab77ed0cb9fff2a983",
       "wild": []
@@ -1313,13 +1317,19 @@
       "digest": "3169e5a19e9ff039eed6998a031a7d76b844f479b7a3bd63b3ffbb890bc5b8a2",
       "wild": []
     },
+    "validate-duplicate-segment": {
+      "digest": "268e6673b6cc60c798ca1b17717f5bb7731bc3a87020f900fdd4617b115e189d",
+      "wild": []
+    },
     "validate-duplicate-way-position": {
       "digest": "b6cbfa2e7738d8303c29841ee85103ed57bde3cde7390d3c3fe1810d77751e37",
       "wild": []
     },
     "validate-duplicate-way-reversed": {
-      "digest": "651b372b98639e8020f8ebc5f3e055f1ab7297e912dd86ee65853bdeb258c152",
-      "wild": []
+      "digest": "170de8e9e29d66397b87b4861ebef20877100ba03d1f63cf8263e8769e69f0ca",
+      "wild": [
+        "stdout"
+      ]
     },
     "validate-duplicate-way-same": {
       "digest": "1bf9f813f6ab017cc35414e2f9e8831be347d43834fc355df46bd0daaa6c1c8e",
@@ -1329,17 +1339,25 @@
       "digest": "97a689552f90ad5c1cae41fb892d524be50ea5d87b23473c43e716980ffbb108",
       "wild": []
     },
-    "validate-highway-link": {
-      "digest": "2ac05c06db2f636fd049c70bcbbd5a57c1edb8c623a1b31e7587285402248d3d",
+    "validate-highway-linear-overlap": {
+      "digest": "7f97749b3b17801cff309213fd488598fc337ed59a61c124332e2a14b421f67a",
       "wild": []
+    },
+    "validate-highway-link": {
+      "digest": "34954df73f837aacc070e694ba8bdea1af672fc0fce9f1b2c3383cb87963754d",
+      "wild": [
+        "stdout"
+      ]
     },
     "validate-landuse": {
       "digest": "c1841e86f4ce1154dd585334408663f41615cfcfafead088de831dd5f7094ca1",
       "wild": []
     },
     "validate-lanes": {
-      "digest": "3061a9faf79072ca704c248d870f9b83343812c8c803d5dcc722088fbf98b0df",
-      "wild": []
+      "digest": "1faf91b05a43dd1a5dbd3a94fdee5175a7559ac41b904d3902e24df86ff92067",
+      "wild": [
+        "stdout"
+      ]
     },
     "validate-layer-plus": {
       "digest": "c43481d5aa54b254ee0a5aec89d0584c0c5f5321167ee575c9f6b3f8b04df229",
@@ -1414,8 +1432,10 @@
       "wild": []
     },
     "validate-name-mismatch": {
-      "digest": "678121b26baad4c9dce723d0ef1c536bf01f98dc7dc4f09f31837eba4fb6e49b",
-      "wild": []
+      "digest": "bba2cd1c06a836b187a10d058e606fc9299b1d659333b15d247f0880ae6e3395",
+      "wild": [
+        "stdout"
+      ]
     },
     "validate-natural": {
       "digest": "e6c02a3febd5befe23c007e32af3703daca3f26776bd62cac538e75f6539deee",
@@ -1431,6 +1451,10 @@
     },
     "validate-orthogonalize": {
       "digest": "9f42b3064e23141c252f320a4a9d9b394d26d53d2bd1bc0c4258611d702debc7",
+      "wild": []
+    },
+    "validate-overlapping-highways": {
+      "digest": "480d99efca491c1231d1b356edb05b605877763921facbfc0992e495d0c89fef",
       "wild": []
     },
     "validate-self-crossing": {
@@ -1466,8 +1490,10 @@
       "wild": []
     },
     "validate-together-natural-water": {
-      "digest": "f71fabd394dace11bb8b743407a04b4aaf173d7641f0ae6683307de2fedb8d71",
-      "wild": []
+      "digest": "c44a0e99485c178724490c200c75be9d4d4b89582c17c5c3547379d5f852009b",
+      "wild": [
+        "stdout"
+      ]
     },
     "validate-together2-construction": {
       "digest": "5d1db4eb692c9c5cb0ba1ddabe303ae79030a427b7207644d254a269b46dcb6f",

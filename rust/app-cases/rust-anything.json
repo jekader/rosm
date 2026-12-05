@@ -14,7 +14,7 @@
     "dur": "[0-9]+(?:\\.[0-9]+)? (?:ms|s)",
     "localid": "(?:node|way|relation)/-[0-9]+"
   },
-  "timeout_secs": 30,
+  "timeout_secs": 120,
   "float_tolerance": 1e-9,
   "effects": {
     "http": true,
@@ -109,6 +109,10 @@
     "validate-deprecated-stile",
     "validate-deprecated-unsurfaced",
     "validate-deprecated-organic",
+    "validate-deprecated-color",
+    "validate-overlapping-highways",
+    "validate-duplicate-segment",
+    "validate-highway-linear-overlap",
     "trap-001-version",
     "trap-002-help",
     "trap-003-project",

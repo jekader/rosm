@@ -1437,6 +1437,26 @@
       "digest": "f71fabd394dace11bb8b743407a04b4aaf173d7641f0ae6683307de2fedb8d71",
       "wild": []
     },
+    "validate-together2-construction": {
+      "digest": "5d1db4eb692c9c5cb0ba1ddabe303ae79030a427b7207644d254a269b46dcb6f",
+      "wild": []
+    },
+    "validate-together2-crossing": {
+      "digest": "18a30eed7f4a35071765be16ee9f9f4c66e0e1f9fc71d504acce901371276bcc",
+      "wild": []
+    },
+    "validate-together2-kerb": {
+      "digest": "6c1ac45bb9bb5964fa269341e903f73d205a1abedbe5cff699192e185521c793",
+      "wild": []
+    },
+    "validate-together2-pipeline": {
+      "digest": "3329b81a7baac95343a80ec6dd0900cb78f05ca6ee593e5127b4ba7501932aeb",
+      "wild": []
+    },
+    "validate-together2-segregated": {
+      "digest": "84b03919a7a9bb1bd1a9eb22736663602dc48cdd7f5daab26301d87baa8e11b5",
+      "wild": []
+    },
     "validate-unnecessary-building": {
       "digest": "841c3e077ecda74e4e1214b972ddd060c8527f24f7d2a64d21395c6d5b3a8eb9",
       "wild": []

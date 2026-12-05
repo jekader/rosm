@@ -2,8 +2,8 @@
 
 Build: `rust/app/target/debug/rosm`
 
-Passed: 364/364
+Passed: 369/369
 
-Fallback rate: 0.0% (0/364 cases answered by the original)
+Fallback rate: 0.0% (0/369 cases answered by the original)
 
 Every case matches.

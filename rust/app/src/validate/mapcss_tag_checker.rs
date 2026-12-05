@@ -170,6 +170,8 @@ const WITHOUT_RULES: &[WithoutRule] = &[
     WithoutRule { base: Base::Any, key: "bridge:movable", value: None, missing: "bridge=movable or man_made=bridge", also_missing: &[], not_equal: &[("bridge", "movable"), ("man_made", "bridge")], absent_namespace: None, area_building_only: false, missing_is_tag: true, use_key_only: true, extra: None, severity: Severity::Warning },
     WithoutRule { base: Base::Any, key: "reservoir_type", value: None, missing: "landuse=reservoir or water=reservoir", also_missing: &[], not_equal: &[("landuse", "reservoir"), ("water", "reservoir")], absent_namespace: None, area_building_only: false, missing_is_tag: true, use_key_only: true, extra: None, severity: Severity::Warning },
     WithoutRule { base: Base::Way, key: "waterway", value: Some("pressurised"), missing: "tunnel=flooded or man_made=pipeline", also_missing: &[], not_equal: &[("tunnel", "flooded"), ("man_made", "pipeline")], absent_namespace: None, area_building_only: false, missing_is_tag: true, use_key_only: true, extra: None, severity: Severity::Warning },
+    WithoutRule { base: Base::Way, key: "bridge:structure", value: None, missing: "bridge", also_missing: &[], not_equal: &[("man_made", "bridge")], absent_namespace: None, area_building_only: false, missing_is_tag: false, use_key_only: false, extra: Some(" or man_made=bridge"), severity: Severity::Warning },
+    WithoutRule { base: Base::Any, key: "segregated", value: None, missing: "highway", also_missing: &[], not_equal: &[("railway", "crossing")], absent_namespace: None, area_building_only: false, missing_is_tag: false, use_key_only: false, extra: Some(" or railway=crossing"), severity: Severity::Warning },
 ];
 
 fn base_matches(base: &Base, kind: Kind) -> bool {
@@ -349,7 +351,125 @@ fn together(kind: Kind, tags: &Tags) -> Vec<(String, Option<String>, Severity, b
             true,
         ));
     }
+    if tags.get("barrier") == Some("kerb") && tags.get("kerb") == Some("no") {
+        push_suspicious(&mut result, "barrier=kerb together with kerb=no".to_string());
+    }
+    if tags.get("man_made") == Some("bridge") && tags.get("bridge") == Some("yes") {
+        push_suspicious(&mut result, "man_made=bridge together with bridge=yes".to_string());
+    }
+    if tags.get("man_made") == Some("tunnel") && tags.get("tunnel") == Some("yes") {
+        push_suspicious(&mut result, "man_made=tunnel together with tunnel=yes".to_string());
+    }
+    if tags.get("amenity") == Some("police") && tags.contains_key("police") {
+        push_suspicious(&mut result, "amenity=police together with police".to_string());
+    }
+    if kind == Kind::Node
+        && tags.get("highway") == Some("crossing")
+        && tags.get("crossing") == Some("no")
+    {
+        push_suspicious(&mut result, "highway=crossing together with crossing=no".to_string());
+    }
+    if kind == Kind::Node
+        && tags.get("railway") == Some("crossing")
+        && tags.get("crossing") == Some("no")
+    {
+        push_suspicious(&mut result, "railway=crossing together with crossing=no".to_string());
+    }
+    if kind == Kind::Way && tags.get("junction") == Some("yes") && tags.contains_key("highway") {
+        push_suspicious(&mut result, "junction=yes together with highway".to_string());
+    }
+    if kind == Kind::Way && tags.contains_key("segregated") && tags.get("bicycle") == Some("no") {
+        let value = tags.get("segregated").unwrap_or("");
+        push_suspicious(
+            &mut result,
+            format!("segregated={value} together with bicycle=no"),
+        );
+    }
+    if kind == Kind::Way && tags.contains_key("segregated") && tags.get("foot") == Some("no") {
+        let value = tags.get("segregated").unwrap_or("");
+        push_suspicious(
+            &mut result,
+            format!("segregated={value} together with foot=no"),
+        );
+    }
+    if kind == Kind::Way
+        && tags.get("man_made") == Some("pipeline")
+        && tags.get("tunnel") == Some("flooded")
+    {
+        push_suspicious(&mut result, "man_made=pipeline together with tunnel=flooded".to_string());
+    }
+    if tags.get("line_management") == Some("termination")
+        && tags.get("location:transition") == Some("yes")
+    {
+        push_suspicious(&mut result, "line_management=termination together with location:transition=yes".to_string());
+    }
+    if matches!(kind, Kind::Relation { .. })
+        && tags.get("type") == Some("multipolygon")
+        && tags.get("area") == Some("no")
+    {
+        result.push((
+            "suspicious tag combination".to_string(),
+            Some("type=multipolygon together with area=no".to_string()),
+            Severity::Error,
+            false,
+        ));
+    }
+    if kind == Kind::Node && tags.contains_key("transformer") && tags.contains_key("voltage") {
+        push_suspicious(&mut result, "transformer together with voltage".to_string());
+    }
+    if kind == Kind::Node && tags.contains_key("marker") && tags.contains_key("cover") {
+        push_suspicious(&mut result, "marker together with cover".to_string());
+    }
+    if tags.contains_key("building:part") && tags.contains_key("building") {
+        push_suspicious(&mut result, "building:part together with building".to_string());
+    }
+    if kind == Kind::Way
+        && tags.contains_key("waterway")
+        && tags.get("bridge") == Some("yes")
+        && tags.get("waterway") != Some("weir")
+    {
+        push_suspicious(&mut result, "waterway together with bridge=yes".to_string());
+    }
+    if kind == Kind::Way
+        && tags.get("waterway") == Some("weir")
+        && tags.get("bridge") == Some("yes")
+        && tags.contains_key("highway")
+    {
+        push_suspicious(&mut result, "waterway=weir together with bridge=yes".to_string());
+    }
+    if let Some(construction) = tags.get("construction") {
+        if ["yes", "minor", "no"].contains(&construction) {
+            let desc = |tag: &str| format!("{tag}=construction together with construction={construction}");
+            let construction_key = tags.get("highway").is_some_and(|v| v == "construction")
+                || tags.get("railway").is_some_and(|v| v == "construction")
+                || tags.get("building").is_some_and(|v| v == "construction")
+                || tags.get("landuse").is_some_and(|v| v == "construction");
+            if construction_key {
+                if kind == Kind::Way && tags.get("highway") == Some("construction") {
+                    push_suspicious(&mut result, desc("highway"));
+                } else if kind == Kind::Way && tags.get("railway") == Some("construction") {
+                    push_suspicious(&mut result, desc("railway"));
+                } else if tags.get("building") == Some("construction") {
+                    push_suspicious(&mut result, desc("building"));
+                } else if tags.get("landuse") == Some("construction") {
+                    push_suspicious(&mut result, desc("landuse"));
+                }
+            }
+        }
+    }
     result
+}
+
+fn push_suspicious(
+    result: &mut Vec<(String, Option<String>, Severity, bool)>,
+    description: String,
+) {
+    result.push((
+        "suspicious tag combination".to_string(),
+        Some(description),
+        Severity::Warning,
+        false,
+    ));
 }
 
 /// `unnecessary.mapcss`: tags that are meaningless when a companion tag/value is present.

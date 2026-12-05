@@ -62,3 +62,8 @@
 {"name":"validate-together-highway-waterway","args":["validate","--input=test/data/rust-port/together_highway_waterway.osm"]}
 {"name":"validate-together-landuse-building","args":["validate","--input=test/data/rust-port/together_landuse_building.osm"]}
 {"name":"validate-together-natural-water","args":["validate","--input=test/data/rust-port/together_natural_water.osm"]}
+{"name":"validate-together2-kerb","args":["validate","--input=test/data/rust-port/together2_kerb.osm"]}
+{"name":"validate-together2-crossing","args":["validate","--input=test/data/rust-port/together2_crossing.osm"]}
+{"name":"validate-together2-segregated","args":["validate","--input=test/data/rust-port/together2_segregated.osm"]}
+{"name":"validate-together2-pipeline","args":["validate","--input=test/data/rust-port/together2_pipeline.osm"]}
+{"name":"validate-together2-construction","args":["validate","--input=test/data/rust-port/together2_construction.osm"]}

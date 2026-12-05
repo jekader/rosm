@@ -25,6 +25,13 @@ pub enum Cond {
     Absent(String),
     Eq(String, String),
     Ne(String, String),
+    Begin(String, String),
+    End(String, String),
+    Contains(String, String),
+    OneOf(String, Vec<String>),
+    ValueRegex { key: String, pattern: String, negated: bool },
+    KeyRegex { pattern: String, negated: bool },
+    TagCountEq(usize),
 }
 
 #[derive(Clone, Debug)]
@@ -53,12 +60,7 @@ impl Selector {
         if !base_matches(self.base, kind) {
             return false;
         }
-        self.conditions.iter().all(|cond| match cond {
-            Cond::Present(key) => tags.contains_key(key),
-            Cond::Absent(key) => !tags.contains_key(key),
-            Cond::Eq(key, value) => tags.get(key) == Some(value),
-            Cond::Ne(key, value) => tags.get(key) != Some(value),
-        })
+        self.conditions.iter().all(|cond| cond_matches(cond, tags))
     }
 
     /// Resolves `{n.key}` / `{n.tag}` against this selector's conditions.
@@ -101,16 +103,63 @@ impl Selector {
 
 fn cond_key(cond: &Cond) -> &str {
     match cond {
-        Cond::Present(key) | Cond::Absent(key) | Cond::Eq(key, _) | Cond::Ne(key, _) => key,
+        Cond::Present(key)
+        | Cond::Absent(key)
+        | Cond::Eq(key, _)
+        | Cond::Ne(key, _)
+        | Cond::Begin(key, _)
+        | Cond::End(key, _)
+        | Cond::Contains(key, _)
+        | Cond::OneOf(key, _)
+        | Cond::ValueRegex { key, .. } => key,
+        Cond::KeyRegex { .. } | Cond::TagCountEq(_) => "",
+    }
+}
+
+fn cond_matches(cond: &Cond, tags: &Tags) -> bool {
+    match cond {
+        Cond::Present(key) => tags.contains_key(key),
+        Cond::Absent(key) => !tags.contains_key(key),
+        Cond::Eq(key, value) => tags.get(key) == Some(value),
+        Cond::Ne(key, value) => tags.get(key) != Some(value),
+        Cond::Begin(key, value) => tags.get(key).is_some_and(|tag| tag.starts_with(value)),
+        Cond::End(key, value) => tags.get(key).is_some_and(|tag| tag.ends_with(value)),
+        Cond::Contains(key, value) => tags.get(key).is_some_and(|tag| tag.contains(value)),
+        Cond::OneOf(key, values) => tags
+            .get(key)
+            .is_some_and(|tag| values.iter().any(|value| value == tag)),
+        Cond::ValueRegex { key, pattern, negated } => {
+            let matches = tags.get(key).is_some_and(|value| {
+                fancy_regex::Regex::new(pattern)
+                    .map(|regex| regex.is_match(value).unwrap_or(false))
+                    .unwrap_or(false)
+            });
+            matches != *negated
+        }
+        Cond::KeyRegex { pattern, negated } => {
+            let regex = fancy_regex::Regex::new(pattern).ok();
+            let matches = regex.is_some_and(|regex| {
+                tags.iter()
+                    .any(|(key, _)| regex.is_match(key).unwrap_or(false))
+            });
+            matches != *negated
+        }
+        Cond::TagCountEq(count) => tags.len() == *count,
     }
 }
 
 fn cond_tag(cond: &Cond, tags: &Tags) -> String {
     match cond {
         Cond::Eq(key, value) => format!("{key}={value}"),
-        Cond::Present(key) => format!("{key}={}", tags.get(key).unwrap_or("")),
-        Cond::Ne(key, _) => format!("{key}={}", tags.get(key).unwrap_or("")),
+        Cond::Ne(key, value) => format!("{key}={value}"),
+        Cond::Present(key)
+        | Cond::Begin(key, _)
+        | Cond::End(key, _)
+        | Cond::Contains(key, _)
+        | Cond::OneOf(key, _)
+        | Cond::ValueRegex { key, .. } => format!("{key}={}", tags.get(key).unwrap_or("")),
         Cond::Absent(key) => key.to_string(),
+        Cond::KeyRegex { .. } | Cond::TagCountEq(_) => String::new(),
     }
 }
 
@@ -132,30 +181,51 @@ fn base_matches(base: Base, kind: Kind) -> bool {
 }
 
 impl Rule {
-    /// The `(message, description, severity, fixable)` the rule yields for a primitive.
-    pub fn evaluate(&self, kind: Kind, tags: &Tags) -> Option<(String, Option<String>, Severity, bool)> {
-        let selector = self.selectors.iter().find(|selector| selector.matches(kind, tags))?;
-        let text = selector.resolve(&self.declaration.text, tags);
-        let mut description = text;
-        if !self.declaration.suggestions.is_empty() {
-            description.push_str(", use ");
-            description.push_str(&self.declaration.suggestions.join(" or "));
-            description.push_str(" instead");
-        }
-        match &self.declaration.group {
-            Some(group) => Some((
-                group.clone(),
-                Some(description),
-                self.declaration.severity,
-                self.declaration.fixable,
-            )),
-            None => Some((
-                description,
-                None,
-                self.declaration.severity,
-                self.declaration.fixable,
-            )),
-        }
+    /// The `(message, description, severity, fixable)` the rule yields for a primitive, one per
+    /// matching selector (a rule with an OR list of selectors fires for each matching one, as in
+    /// `MapCSSTagChecker`).
+    pub fn evaluate_all(
+        &self,
+        kind: Kind,
+        tags: &Tags,
+    ) -> Vec<(String, Option<String>, Severity, bool)> {
+        self.selectors
+            .iter()
+            .filter(|selector| selector.matches(kind, tags))
+            .map(|selector| {
+                let text = selector.resolve(&self.declaration.text, tags);
+                let mut description = text;
+                if !self.declaration.suggestions.is_empty() {
+                    description.push_str(", use ");
+                    description.push_str(&self.declaration.suggestions.join(" or "));
+                    description.push_str(" instead");
+                }
+                match &self.declaration.group {
+                    Some(group) => (
+                        group.clone(),
+                        Some(description),
+                        self.declaration.severity,
+                        self.declaration.fixable,
+                    ),
+                    None => (
+                        description,
+                        None,
+                        self.declaration.severity,
+                        self.declaration.fixable,
+                    ),
+                }
+            })
+            .collect()
+    }
+
+    /// First matching selector, for tests and single-selector rules.
+    #[allow(dead_code)]
+    pub fn evaluate(
+        &self,
+        kind: Kind,
+        tags: &Tags,
+    ) -> Option<(String, Option<String>, Severity, bool)> {
+        self.evaluate_all(kind, tags).into_iter().next()
     }
 }
 
@@ -264,7 +334,7 @@ fn parse_conditions(base: Base, rest: &str) -> Option<Selector> {
         if !remainder.starts_with('[') {
             return None;
         }
-        let end = remainder.find(']')?;
+        let end = condition_end(remainder)?;
         let content = remainder[1..end].trim();
         let condition = parse_condition(content)?;
         conditions.push(condition);
@@ -273,20 +343,127 @@ fn parse_conditions(base: Base, rest: &str) -> Option<Selector> {
     Some(Selector { base, conditions })
 }
 
+fn condition_end(text: &str) -> Option<usize> {
+    let bytes = text.as_bytes();
+    let mut in_regex = false;
+    let mut escaped = false;
+    let mut index = 1;
+    while index < bytes.len() {
+        let c = bytes[index];
+        if in_regex {
+            if escaped {
+                escaped = false;
+            } else if c == b'\\' {
+                escaped = true;
+            } else if c == b'/' {
+                in_regex = false;
+            }
+        } else if c == b']' {
+            return Some(index);
+        } else if c == b'/' {
+            let mut previous_index = index - 1;
+            while previous_index > 0 && bytes[previous_index].is_ascii_whitespace() {
+                previous_index -= 1;
+            }
+            let previous = bytes[previous_index];
+            if matches!(previous, b'[' | b'=' | b'~' | b'!') {
+                in_regex = true;
+            }
+        }
+        index += 1;
+    }
+    None
+}
+
 fn parse_condition(content: &str) -> Option<Cond> {
-    if content.is_empty() || content.contains(['/', '~', '*', '?', '(', ')', ' ']) {
+    let content = content.trim();
+    if content.is_empty() {
         return None;
     }
-    if let Some(key) = content.strip_prefix('!') {
-        return Some(Cond::Absent(key.to_string()));
+    let normalized = content.replace(' ', "");
+    if let Some(rest) = normalized.strip_prefix("eval(number_of_tags())=") {
+        return rest.parse::<usize>().ok().map(Cond::TagCountEq);
     }
-    if let Some((key, value)) = content.split_once("!=") {
+    if normalized.starts_with('/') && normalized.ends_with('/') && normalized.len() > 2 {
+        return Some(Cond::KeyRegex {
+            pattern: regex_body(&normalized),
+            negated: false,
+        });
+    }
+    if let Some(rest) = normalized.strip_prefix("!/") {
+        if let Some(body) = rest.strip_suffix('/') {
+            return Some(Cond::KeyRegex {
+                pattern: body.replace("\\/", "/"),
+                negated: true,
+            });
+        }
+    }
+    if let Some((key, value)) = normalized.split_once("=~") {
+        if value.len() > 2 && value.starts_with('/') && value.ends_with('/') {
+            return Some(Cond::ValueRegex {
+                key: key.to_string(),
+                pattern: regex_body(value),
+                negated: false,
+            });
+        }
+        return None;
+    }
+    if let Some((key, value)) = normalized.split_once("!~") {
+        if value.len() > 2 && value.starts_with('/') && value.ends_with('/') {
+            return Some(Cond::ValueRegex {
+                key: key.to_string(),
+                pattern: regex_body(value),
+                negated: true,
+            });
+        }
+        return None;
+    }
+    if let Some((key, value)) = normalized.split_once("!=") {
+        if key.contains(['?', '*']) || value.is_empty() || value.starts_with('*') {
+            return None;
+        }
         return Some(Cond::Ne(key.to_string(), unquote(value)));
     }
-    if let Some((key, value)) = content.split_once('=') {
+    if let Some(key) = normalized.strip_prefix('!') {
+        if !key.contains('=') && !key.contains(['?', '*']) {
+            return Some(Cond::Absent(key.to_string()));
+        }
+        return None;
+    }
+    for (operator, kind) in [("^=", 0u8), ("$=", 1), ("*=", 2), ("~=", 3)] {
+        if let Some((key, value)) = normalized.split_once(operator) {
+            if key.contains(['?', '*']) || value.is_empty() {
+                return None;
+            }
+            let value = unquote(value);
+            return Some(match kind {
+                0 => Cond::Begin(key.to_string(), value),
+                1 => Cond::End(key.to_string(), value),
+                2 => Cond::Contains(key.to_string(), value),
+                _ => Cond::OneOf(
+                    key.to_string(),
+                    value.split(';').map(|part| part.trim().to_string()).collect(),
+                ),
+            });
+        }
+    }
+    if let Some((key, value)) = normalized.split_once('=') {
+        if key.contains(['?', '*']) || value.is_empty() || value.starts_with('*') {
+            return None;
+        }
         return Some(Cond::Eq(key.to_string(), unquote(value)));
     }
-    Some(Cond::Present(content.to_string()))
+    if normalized.contains(['?', '*', '~', '/', '(', ')']) {
+        return None;
+    }
+    Some(Cond::Present(normalized.to_string()))
+}
+
+fn regex_body(value: &str) -> String {
+    value
+        .trim_start_matches('/')
+        .trim_end_matches('/')
+        .replace("\\/", "/")
 }
 
 fn unquote(value: &str) -> String {
@@ -484,3 +661,4 @@ mod tests {
         assert!(!unnecessary.is_empty());
     }
 }
+

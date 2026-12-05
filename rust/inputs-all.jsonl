@@ -49,3 +49,5 @@
 {"name":"validate-different-layers","args":["validate","--input=test/data/rust-port/different_layers.osm"]}
 {"name":"validate-missing-crossing","args":["validate","--input=test/data/rust-port/missing_crossing.osm"]}
 {"name":"validate-multipolygon-no-style","args":["validate","--input=test/data/rust-port/multipolygon_no_style.osm"]}
+{"name":"validate-multipolygon-inner-outside","args":["validate","--input=test/data/rust-port/multipolygon_inner_outside.osm"]}
+{"name":"validate-multipolygon-inner-inside","args":["validate","--input=test/data/rust-port/multipolygon_inner_inside.osm"]}

@@ -4,6 +4,8 @@
 //! members. When the original would proceed to geometry/style checks this port currently emits
 //! nothing extra (that part is a later slice), so it is safe on the recorded fixtures.
 
+use std::collections::HashSet;
+
 use crate::osm::{DataSet, Relation};
 use crate::validate::{java_string_hash, Prim, Severity, TestError};
 
@@ -110,7 +112,153 @@ fn check_geometry(ds: &DataSet, relation: &Relation, errors: &mut Vec<TestError>
     }
     if !open_nodes.is_empty() {
         errors.push(not_closed_error(relation.id, &open_nodes));
+        return;
     }
+    check_nesting(ds, relation, errors);
+}
+
+struct Ring {
+    way: i64,
+    inner: bool,
+    coords: Vec<(f64, f64)>,
+    node_ids: Vec<i64>,
+}
+
+/// `checkOrSetRoles` for the simple case of closed single-way rings that do not share nodes:
+/// nesting level determines the expected role.
+fn check_nesting(ds: &DataSet, relation: &Relation, errors: &mut Vec<TestError>) {
+    let projection = crate::proj::build_projection("+init=epsg:3857").expect("EPSG:3857");
+    let mut rings: Vec<Ring> = Vec::new();
+    let mut outer = Vec::new();
+    let mut inner = Vec::new();
+    for (kind, id, role) in &relation.members {
+        if kind != "way" || !matches!(role.as_str(), "outer" | "inner" | "") {
+            continue;
+        }
+        let Some(way) = ds.way(*id) else {
+            return;
+        };
+        if !way.is_closed() {
+            return;
+        }
+        let mut coords = Vec::with_capacity(way.nodes.len());
+        for node_id in &way.nodes {
+            let Some(node) = ds.node(*node_id) else {
+                return;
+            };
+            coords.push(projection.latlon2east_north(node.lat, node.lon));
+        }
+        let node_ids: Vec<i64> = way.nodes[..way.nodes.len() - 1].to_vec();
+        let ring = Ring {
+            way: *id,
+            inner: role == "inner",
+            coords,
+            node_ids,
+        };
+        if ring.inner {
+            inner.push(ring);
+        } else {
+            outer.push(ring);
+        }
+    }
+    rings.extend(outer);
+    rings.extend(inner);
+    if rings.len() < 2 {
+        return;
+    }
+
+    // Shared nodes switch to the unported crossing/shared-node algorithm.
+    let mut seen: HashSet<i64> = HashSet::new();
+    for ring in &rings {
+        for id in &ring.node_ids {
+            if !seen.insert(*id) {
+                return;
+            }
+        }
+    }
+
+    for (index, ring) in rings.iter().enumerate() {
+        let point = ring.coords[0];
+        let level = rings
+            .iter()
+            .enumerate()
+            .filter(|(other, _)| *other != index)
+            .filter(|(_, other)| point_in_ring(point, &other.coords))
+            .count();
+        let expected = if level % 2 == 0 { "outer" } else { "inner" };
+        let actual = if ring.inner { "inner" } else { "outer" };
+        if actual != expected {
+            let Some(way) = ds.way(ring.way) else {
+                return;
+            };
+            let description = format!(
+                "Role for '{}' should be '{}'",
+                way_display_name(way),
+                expected
+            );
+            errors.push(TestError {
+                message: "Role verification problem".to_string(),
+                description: Some(description),
+                code: java_string_hash(TEST_CLASS),
+                fixable: false,
+                severity: Severity::Error,
+                test: TEST_NAME,
+                primitives: vec![Prim::Relation(relation.id), Prim::Way(ring.way)],
+                highlighted: vec![Prim::Way(ring.way)],
+                highlighted_segments: Vec::new(),
+            });
+            if level == 0 && actual == "inner" {
+                errors.push(TestError {
+                    message: "Multipolygon inner way is outside".to_string(),
+                    description: None,
+                    code: java_string_hash(TEST_CLASS),
+                    fixable: false,
+                    severity: Severity::Error,
+                    test: TEST_NAME,
+                    primitives: vec![Prim::Relation(relation.id), Prim::Way(ring.way)],
+                    highlighted: vec![Prim::Way(ring.way)],
+                    highlighted_segments: Vec::new(),
+                });
+            }
+        }
+    }
+}
+
+fn point_in_ring(point: (f64, f64), ring: &[(f64, f64)]) -> bool {
+    let (px, py) = point;
+    let mut inside = false;
+    for index in 0..ring.len().saturating_sub(1) {
+        let (x1, y1) = ring[index];
+        let (x2, y2) = ring[index + 1];
+        if (y1 > py) != (y2 > py) {
+            let x = (x2 - x1) * (py - y1) / (y2 - y1) + x1;
+            if px < x {
+                inside = !inside;
+            }
+        }
+    }
+    inside
+}
+
+/// `DefaultNameFormatter.format(Way)`: LTR mark, name/ref/type, nodes count, and a trailing ZWNJ.
+fn way_display_name(way: &crate::osm::Way) -> String {
+    let name = way
+        .tags
+        .get("name")
+        .or_else(|| way.tags.get("ref"))
+        .map(str::to_string)
+        .or_else(|| {
+            ["highway", "railway", "waterway", "landuse", "building"]
+                .iter()
+                .find_map(|key| way.tags.get(key).map(str::to_string))
+        })
+        .unwrap_or_else(|| way.id.to_string());
+    let real_nodes = if way.is_closed() {
+        way.nodes.len().saturating_sub(1)
+    } else {
+        way.nodes.len()
+    };
+    format!("\u{200E}{name}\u{200E} ({real_nodes} nodes)\u{200C}")
 }
 
 fn not_closed_error(relation: i64, open_nodes: &[i64]) -> TestError {

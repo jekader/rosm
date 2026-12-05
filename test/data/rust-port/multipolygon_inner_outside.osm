@@ -1,0 +1,8 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<osm version='0.6' upload='never' generator='JOSM'>
+  <node id='-2' lat='10.000' lon='20.000' /><node id='-3' lat='10.000' lon='20.002' /><node id='-4' lat='10.002' lon='20.002' /><node id='-5' lat='10.002' lon='20.000' />
+  <node id='-6' lat='11.000' lon='20.000' /><node id='-7' lat='11.000' lon='20.001' /><node id='-8' lat='11.001' lon='20.001' /><node id='-9' lat='11.001' lon='20.000' />
+  <way id='-10' action='modify' visible='true'><nd ref='-2' /><nd ref='-3' /><nd ref='-4' /><nd ref='-5' /><nd ref='-2' /></way>
+  <way id='-11' action='modify' visible='true'><nd ref='-6' /><nd ref='-7' /><nd ref='-8' /><nd ref='-9' /><nd ref='-6' /><tag k='name' v='Inner' /></way>
+  <relation id='-1' action='modify' visible='true'><member type='way' ref='-10' role='outer' /><member type='way' ref='-11' role='inner' /><tag k='type' v='multipolygon' /><tag k='building' v='yes' /></relation>
+</osm>

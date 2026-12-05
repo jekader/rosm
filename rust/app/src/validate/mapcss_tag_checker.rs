@@ -61,6 +61,14 @@ fn descriptions(kind: Kind, tags: &Tags) -> Vec<(String, Option<String>, Severit
     descriptions.extend(evaluate(combinations_rules(), kind, tags));
     descriptions.extend(evaluate(numeric_rules(), kind, tags));
     descriptions.extend(evaluate(deprecated_rules(), kind, tags));
+    descriptions.extend(evaluate(addresses_rules(), kind, tags));
+    descriptions.extend(evaluate(geometry_rules(), kind, tags));
+    descriptions.extend(evaluate(highway_rules(), kind, tags));
+    descriptions.extend(evaluate(multiple_rules(), kind, tags));
+    descriptions.extend(evaluate(relation_rules(), kind, tags));
+    descriptions.extend(evaluate(religion_rules(), kind, tags));
+    descriptions.extend(evaluate(territories_rules(), kind, tags));
+    descriptions.extend(evaluate(wikipedia_rules(), kind, tags));
     descriptions
 }
 
@@ -85,41 +93,32 @@ fn map_kind(kind: Kind) -> mapcss::Kind {
     }
 }
 
-fn combinations_rules() -> &'static [Rule] {
-    static RULES: OnceLock<Vec<Rule>> = OnceLock::new();
-    RULES.get_or_init(|| {
-        mapcss::parse_stylesheet(include_str!(
-            "../../../../resources/data/validator/combinations.mapcss"
-        ))
-    })
+macro_rules! stylesheet_rules {
+    ($name:ident, $file:literal) => {
+        fn $name() -> &'static [Rule] {
+            static RULES: OnceLock<Vec<Rule>> = OnceLock::new();
+            RULES.get_or_init(|| {
+                mapcss::parse_stylesheet(include_str!(concat!(
+                    "../../../../resources/data/validator/",
+                    $file
+                )))
+            })
+        }
+    };
 }
 
-fn unnecessary_rules() -> &'static [Rule] {
-    static RULES: OnceLock<Vec<Rule>> = OnceLock::new();
-    RULES.get_or_init(|| {
-        mapcss::parse_stylesheet(include_str!(
-            "../../../../resources/data/validator/unnecessary.mapcss"
-        ))
-    })
-}
-
-fn numeric_rules() -> &'static [Rule] {
-    static RULES: OnceLock<Vec<Rule>> = OnceLock::new();
-    RULES.get_or_init(|| {
-        mapcss::parse_stylesheet(include_str!(
-            "../../../../resources/data/validator/numeric.mapcss"
-        ))
-    })
-}
-
-fn deprecated_rules() -> &'static [Rule] {
-    static RULES: OnceLock<Vec<Rule>> = OnceLock::new();
-    RULES.get_or_init(|| {
-        mapcss::parse_stylesheet(include_str!(
-            "../../../../resources/data/validator/deprecated.mapcss"
-        ))
-    })
-}
+stylesheet_rules!(combinations_rules, "combinations.mapcss");
+stylesheet_rules!(unnecessary_rules, "unnecessary.mapcss");
+stylesheet_rules!(numeric_rules, "numeric.mapcss");
+stylesheet_rules!(deprecated_rules, "deprecated.mapcss");
+stylesheet_rules!(addresses_rules, "addresses.mapcss");
+stylesheet_rules!(geometry_rules, "geometry.mapcss");
+stylesheet_rules!(highway_rules, "highway.mapcss");
+stylesheet_rules!(multiple_rules, "multiple.mapcss");
+stylesheet_rules!(relation_rules, "relation.mapcss");
+stylesheet_rules!(religion_rules, "religion.mapcss");
+stylesheet_rules!(territories_rules, "territories.mapcss");
+stylesheet_rules!(wikipedia_rules, "wikipedia.mapcss");
 
 fn error(
     primitive: Prim,

@@ -655,10 +655,20 @@ mod tests {
             "../../../../resources/data/validator/deprecated.mapcss"
         ));
         assert!(deprecated.len() > 150, "parsed {} deprecated rules", deprecated.len());
-        let unnecessary = parse_stylesheet(include_str!(
-            "../../../../resources/data/validator/unnecessary.mapcss"
-        ));
-        assert!(!unnecessary.is_empty());
+        for (name, source) in [
+            ("unnecessary", include_str!("../../../../resources/data/validator/unnecessary.mapcss")),
+            ("numeric", include_str!("../../../../resources/data/validator/numeric.mapcss")),
+            ("combinations", include_str!("../../../../resources/data/validator/combinations.mapcss")),
+            ("addresses", include_str!("../../../../resources/data/validator/addresses.mapcss")),
+            ("geometry", include_str!("../../../../resources/data/validator/geometry.mapcss")),
+            ("highway", include_str!("../../../../resources/data/validator/highway.mapcss")),
+            ("multiple", include_str!("../../../../resources/data/validator/multiple.mapcss")),
+            ("relation", include_str!("../../../../resources/data/validator/relation.mapcss")),
+            ("religion", include_str!("../../../../resources/data/validator/religion.mapcss")),
+            ("wikipedia", include_str!("../../../../resources/data/validator/wikipedia.mapcss")),
+        ] {
+            assert!(!parse_stylesheet(source).is_empty(), "{name} parsed no rules");
+        }
     }
 }
 

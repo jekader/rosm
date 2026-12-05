@@ -1,0 +1,1 @@
+{"type":"FeatureCollection","features":[{"type":"Feature","properties":{"tourism":"attraction","@id":"[..]","message":"missing tag","description":"incomplete object: only tourism=attraction","code":-985497517,"fixable":false,"severity":"Warnings","severityInteger":2,"test":"Tag checker (MapCSS based)"},"geometry":{"type":"Point","coordinates":[20.00000000000,12.00000000000]}}]}

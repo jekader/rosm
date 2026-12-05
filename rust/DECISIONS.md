@@ -97,4 +97,4 @@ Decision:
   - the capabilities request's duration is covered by `dur=…`; its 493-byte response size is the live server's gzip length (the port logs the same request line against the standard API).
 - The first manual command is `validate` (ValidatorCLI): OSM XML reader + model, `MapCSSTagChecker` combinations subset, `UnclosedWays`, MapRoulette GeoJSON writer. The full MapCSS engine and the remaining validator tests stay open Wave 4 units.
 - Amend ADR-012's XML reader note: the first reader slice is a small hand-written scanner (no new crate), because OSM XML is a flat element stream and the build must not depend on fetching crates; revisit `quick-xml` when the I/O wave needs the writer/compression stack.
-Consequences: `app replay` is 317/317 at 0% fallback. `validate` is real code, not a recording; TODO: a real HTTP client for capabilities, the full MapCSS engine, and the rest of the validator.
+Consequences: `app replay` is 321/321 at 0% fallback. `validate` is real code, not a recording; TODO: a real HTTP client for capabilities, the full MapCSS engine, and the rest of the validator.

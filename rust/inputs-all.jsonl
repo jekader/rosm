@@ -15,3 +15,7 @@
 {"name":"validate-multipolygon","args":["validate","--input=test/data/create_multipolygon.osm"]}
 {"name":"validate-orthogonalize","args":["validate","--input=test/data/orthogonalize.osm"]}
 {"name":"validate-missing-input","args":["validate"]}
+{"name":"validate-landuse","args":["validate","--input=test/data/rust-port/landuse.osm"]}
+{"name":"validate-natural","args":["validate","--input=test/data/rust-port/natural.osm"]}
+{"name":"validate-mapcss-ways","args":["validate","--input=test/data/rust-port/mapcss_ways.osm"]}
+{"name":"validate-mapcss-node","args":["validate","--input=test/data/rust-port/mapcss_node.osm"]}

@@ -1253,12 +1253,28 @@
       "digest": "8e64c5acf74a7c4d1f6a5ac3a26cbd6aa72de301bab72c8234c5af0a29f34018",
       "wild": []
     },
+    "validate-landuse": {
+      "digest": "c1841e86f4ce1154dd585334408663f41615cfcfafead088de831dd5f7094ca1",
+      "wild": []
+    },
+    "validate-mapcss-node": {
+      "digest": "806371bd056452c1a39ecdd419ec047912a8a307b3ecab8dc57921676219c8fb",
+      "wild": []
+    },
+    "validate-mapcss-ways": {
+      "digest": "d908583cbb57c92e990ed6426f74c2c95e0b0583921ff900b841d9cd81cbfb58",
+      "wild": []
+    },
     "validate-missing-input": {
       "digest": "00e0a2a3cb88a6b16876bfd4ce8ead1dd18b7c516589578d5cdc33e9b086b2c0",
       "wild": []
     },
     "validate-multipolygon": {
       "digest": "f26703595d69959661876e10a23c2c38892c48d98b337d5e3f2ae5b1a854dc63",
+      "wild": []
+    },
+    "validate-natural": {
+      "digest": "e6c02a3febd5befe23c007e32af3703daca3f26776bd62cac538e75f6539deee",
       "wild": []
     },
     "validate-orthogonalize": {

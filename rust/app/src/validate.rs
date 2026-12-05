@@ -17,9 +17,11 @@ pub mod duplicated_way_nodes;
 pub mod lanes;
 pub mod long_segment;
 pub mod mapcss_tag_checker;
+pub mod multipolygon_test;
 pub mod name_mismatch;
 pub mod self_intersecting_way;
 pub mod sharp_angles;
+pub mod tag_checker;
 pub mod unclosed_ways;
 pub mod untagged_node;
 pub mod untagged_way;
@@ -101,9 +103,11 @@ pub fn run_all(ds: &DataSet) -> Vec<TestError> {
     errors.extend(lanes::run(ds));
     errors.extend(long_segment::run(ds));
     errors.extend(mapcss_tag_checker::run(ds));
+    errors.extend(multipolygon_test::run(ds));
     errors.extend(name_mismatch::run(ds));
     errors.extend(self_intersecting_way::run(ds));
     errors.extend(sharp_angles::run(ds));
+    errors.extend(tag_checker::run(ds));
     errors.extend(unclosed_ways::run(ds));
     errors.extend(untagged_node::run(ds));
     errors.extend(untagged_way::run(ds));
@@ -119,6 +123,13 @@ pub fn referrer_nodes(ds: &DataSet) -> std::collections::HashSet<i64> {
             nodes.insert(*id);
         }
     }
+    for relation in &ds.relations {
+        for (kind, id, _) in &relation.members {
+            if kind == "node" {
+                nodes.insert(*id);
+            }
+        }
+    }
     nodes
 }
 
@@ -127,7 +138,8 @@ pub fn is_tagged(tags: &crate::osm::Tags) -> bool {
     tags.iter().any(|(key, _)| !is_uninteresting_key(key))
 }
 
-fn is_uninteresting_key(key: &str) -> bool {
+/// `AbstractPrimitive.isUninterestingKey`.
+pub fn is_uninteresting_key(key: &str) -> bool {
     let uninteresting: &[&str] = &[
         "source", "source_ref", "source:", "comment", "import", "watch", "watch:", "description",
         "attribution", "gpx:", "note", "fixme", "FIXME",

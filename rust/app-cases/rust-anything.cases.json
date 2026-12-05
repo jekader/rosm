@@ -1337,6 +1337,22 @@
       "digest": "f26703595d69959661876e10a23c2c38892c48d98b337d5e3f2ae5b1a854dc63",
       "wild": []
     },
+    "validate-multipolygon-bad-role": {
+      "digest": "e9a40169ab64ab8b628b2352fca8248e97aba8bcf8deee3fd89ebd317a78701b",
+      "wild": []
+    },
+    "validate-multipolygon-non-way": {
+      "digest": "c1f084634b365139d5b3aadec4f5fd9d28cd93f3ee517a50e2e9419851c7f287",
+      "wild": []
+    },
+    "validate-multipolygon-repeated-diff": {
+      "digest": "5ba5ed03b145b7f6f0a125435bd32cd5ed7961890d0ea6f9ab3dea23d6c37da2",
+      "wild": []
+    },
+    "validate-multipolygon-repeated-same": {
+      "digest": "eace7febf8a2f2f49e16a7f6973062c970c9f255ab4a9358a135ab664ab068e5",
+      "wild": []
+    },
     "validate-name-mismatch": {
       "digest": "678121b26baad4c9dce723d0ef1c536bf01f98dc7dc4f09f31837eba4fb6e49b",
       "wild": []

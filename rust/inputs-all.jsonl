@@ -40,3 +40,7 @@
 {"name":"validate-crossing-boundaries","args":["validate","--input=test/data/rust-port/crossing_boundaries.osm"]}
 {"name":"validate-conditional-valid","args":["validate","--input=test/data/rust-port/conditional_valid.osm"]}
 {"name":"validate-conditional-bad","args":["validate","--input=test/data/rust-port/conditional_bad.osm"]}
+{"name":"validate-multipolygon-bad-role","args":["validate","--input=test/data/rust-port/multipolygon_bad_role.osm"]}
+{"name":"validate-multipolygon-repeated-same","args":["validate","--input=test/data/rust-port/multipolygon_repeated_same.osm"]}
+{"name":"validate-multipolygon-repeated-diff","args":["validate","--input=test/data/rust-port/multipolygon_repeated_diff.osm"]}
+{"name":"validate-multipolygon-non-way","args":["validate","--input=test/data/rust-port/multipolygon_non_way.osm"]}

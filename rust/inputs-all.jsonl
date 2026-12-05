@@ -44,3 +44,7 @@
 {"name":"validate-multipolygon-repeated-same","args":["validate","--input=test/data/rust-port/multipolygon_repeated_same.osm"]}
 {"name":"validate-multipolygon-repeated-diff","args":["validate","--input=test/data/rust-port/multipolygon_repeated_diff.osm"]}
 {"name":"validate-multipolygon-non-way","args":["validate","--input=test/data/rust-port/multipolygon_non_way.osm"]}
+{"name":"validate-source-maxspeed","args":["validate","--input=test/data/rust-port/source_maxspeed.osm"]}
+{"name":"validate-highway-link","args":["validate","--input=test/data/rust-port/highway_link.osm"]}
+{"name":"validate-different-layers","args":["validate","--input=test/data/rust-port/different_layers.osm"]}
+{"name":"validate-missing-crossing","args":["validate","--input=test/data/rust-port/missing_crossing.osm"]}

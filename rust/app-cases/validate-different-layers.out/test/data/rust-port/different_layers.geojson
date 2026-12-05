@@ -1,0 +1,1 @@
+{"type":"FeatureCollection","features":[{"type":"Feature","properties":{"@id":"[..]","message":"Node connects highways on different layers","code":1455949834,"fixable":false,"severity":"Warnings","severityInteger":2,"test":"Highways"},"geometry":{"type":"Point","coordinates":[20.00100000000,10.00100000000]}}]}

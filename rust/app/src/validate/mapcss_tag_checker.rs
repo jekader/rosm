@@ -31,37 +31,42 @@ enum Base {
 struct WithoutRule {
     base: Base,
     key: &'static str,
-    value: &'static str,
+    value: Option<&'static str>,
     missing: &'static str,
     also_missing: &'static [&'static str],
+    /// A key namespace that must be absent entirely (`[!/^ns:?/]`).
+    absent_namespace: Option<&'static str>,
+    /// Extra text appended after the missing key in the description.
+    extra: Option<&'static str>,
 }
 
-/// The `{tag} without {key}` block of `combinations.mapcss`, in source order.
+/// The `{tag} without {key}` rules of `combinations.mapcss`, in source order.
 const WITHOUT_RULES: &[WithoutRule] = &[
-    WithoutRule { base: Base::Way, key: "railway", value: "construction", missing: "construction", also_missing: &["construction:railway"] },
-    WithoutRule { base: Base::Way, key: "highway", value: "construction", missing: "construction", also_missing: &["construction:highway"] },
-    WithoutRule { base: Base::Area, key: "building", value: "construction", missing: "construction", also_missing: &["construction:building"] },
-    WithoutRule { base: Base::Area, key: "landuse", value: "construction", missing: "construction", also_missing: &["construction:landuse"] },
-    WithoutRule { base: Base::Node, key: "traffic_sign", value: "maxspeed", missing: "maxspeed", also_missing: &[] },
-    WithoutRule { base: Base::Any, key: "actuator", value: "manual", missing: "handle", also_missing: &[] },
-    WithoutRule { base: Base::Any, key: "mechanical_driver", value: "manual", missing: "handle", also_missing: &[] },
-    WithoutRule { base: Base::Node, key: "emergency", value: "fire_hydrant", missing: "fire_hydrant:type", also_missing: &[] },
-    WithoutRule { base: Base::Way, key: "boundary", value: "administrative", missing: "admin_level", also_missing: &[] },
-    WithoutRule { base: Base::Relation, key: "boundary", value: "administrative", missing: "admin_level", also_missing: &[] },
-    WithoutRule { base: Base::Relation, key: "route", value: "bicycle", missing: "network", also_missing: &["type"] },
-    WithoutRule { base: Base::Relation, key: "route", value: "hiking", missing: "network", also_missing: &["type"] },
-    WithoutRule { base: Base::Relation, key: "route", value: "foot", missing: "network", also_missing: &["type"] },
-    WithoutRule { base: Base::Relation, key: "route", value: "horse", missing: "network", also_missing: &["type"] },
-    WithoutRule { base: Base::Relation, key: "route", value: "piste", missing: "piste:type", also_missing: &["type"] },
-    WithoutRule { base: Base::Relation, key: "route", value: "ski", missing: "piste:type", also_missing: &["type"] },
-    WithoutRule { base: Base::Any, key: "tourism", value: "information", missing: "information", also_missing: &[] },
-    WithoutRule { base: Base::Any, key: "leisure", value: "pitch", missing: "sport", also_missing: &[] },
-    WithoutRule { base: Base::Any, key: "aeroway", value: "terminal", missing: "building", also_missing: &[] },
-    WithoutRule { base: Base::Any, key: "office", value: "government", missing: "government", also_missing: &[] },
-    WithoutRule { base: Base::Any, key: "power", value: "generator", missing: "generator:source", also_missing: &[] },
-    WithoutRule { base: Base::Any, key: "amenity", value: "social_facility", missing: "social_facility", also_missing: &[] },
-    WithoutRule { base: Base::Any, key: "amenity", value: "place_of_worship", missing: "religion", also_missing: &[] },
-    WithoutRule { base: Base::Any, key: "man_made", value: "tower", missing: "tower:type", also_missing: &[] },
+    WithoutRule { base: Base::Way, key: "railway", value: Some("construction"), missing: "construction", also_missing: &["construction:railway"], absent_namespace: None, extra: None },
+    WithoutRule { base: Base::Way, key: "highway", value: Some("construction"), missing: "construction", also_missing: &["construction:highway"], absent_namespace: None, extra: None },
+    WithoutRule { base: Base::Area, key: "building", value: Some("construction"), missing: "construction", also_missing: &["construction:building"], absent_namespace: None, extra: None },
+    WithoutRule { base: Base::Area, key: "landuse", value: Some("construction"), missing: "construction", also_missing: &["construction:landuse"], absent_namespace: None, extra: None },
+    WithoutRule { base: Base::Node, key: "traffic_sign", value: Some("maxspeed"), missing: "maxspeed", also_missing: &[], absent_namespace: Some("maxspeed"), extra: None },
+    WithoutRule { base: Base::Any, key: "actuator", value: Some("manual"), missing: "handle", also_missing: &[], absent_namespace: None, extra: None },
+    WithoutRule { base: Base::Any, key: "mechanical_driver", value: Some("manual"), missing: "handle", also_missing: &[], absent_namespace: None, extra: None },
+    WithoutRule { base: Base::Node, key: "emergency", value: Some("fire_hydrant"), missing: "fire_hydrant:type", also_missing: &[], absent_namespace: None, extra: None },
+    WithoutRule { base: Base::Way, key: "boundary", value: Some("administrative"), missing: "admin_level", also_missing: &[], absent_namespace: None, extra: None },
+    WithoutRule { base: Base::Relation, key: "boundary", value: Some("administrative"), missing: "admin_level", also_missing: &[], absent_namespace: None, extra: None },
+    WithoutRule { base: Base::Relation, key: "route", value: Some("bicycle"), missing: "network", also_missing: &["type"], absent_namespace: None, extra: None },
+    WithoutRule { base: Base::Relation, key: "route", value: Some("hiking"), missing: "network", also_missing: &["type"], absent_namespace: None, extra: None },
+    WithoutRule { base: Base::Relation, key: "route", value: Some("foot"), missing: "network", also_missing: &["type"], absent_namespace: None, extra: None },
+    WithoutRule { base: Base::Relation, key: "route", value: Some("horse"), missing: "network", also_missing: &["type"], absent_namespace: None, extra: None },
+    WithoutRule { base: Base::Relation, key: "route", value: Some("piste"), missing: "piste:type", also_missing: &["type"], absent_namespace: None, extra: None },
+    WithoutRule { base: Base::Relation, key: "route", value: Some("ski"), missing: "piste:type", also_missing: &["type"], absent_namespace: None, extra: None },
+    WithoutRule { base: Base::Any, key: "tourism", value: Some("information"), missing: "information", also_missing: &[], absent_namespace: None, extra: None },
+    WithoutRule { base: Base::Any, key: "leisure", value: Some("pitch"), missing: "sport", also_missing: &[], absent_namespace: None, extra: None },
+    WithoutRule { base: Base::Any, key: "aeroway", value: Some("terminal"), missing: "building", also_missing: &[], absent_namespace: None, extra: None },
+    WithoutRule { base: Base::Any, key: "office", value: Some("government"), missing: "government", also_missing: &[], absent_namespace: None, extra: None },
+    WithoutRule { base: Base::Any, key: "power", value: Some("generator"), missing: "generator:source", also_missing: &[], absent_namespace: None, extra: None },
+    WithoutRule { base: Base::Any, key: "amenity", value: Some("social_facility"), missing: "social_facility", also_missing: &[], absent_namespace: None, extra: None },
+    WithoutRule { base: Base::Any, key: "amenity", value: Some("place_of_worship"), missing: "religion", also_missing: &[], absent_namespace: None, extra: None },
+    WithoutRule { base: Base::Any, key: "man_made", value: Some("tower"), missing: "tower:type", also_missing: &[], absent_namespace: None, extra: None },
+    WithoutRule { base: Base::Any, key: "source:maxspeed", value: None, missing: "maxspeed", also_missing: &[], absent_namespace: Some("maxspeed"), extra: Some(" or maxspeed:*") },
 ];
 
 fn base_matches(base: &Base, kind: Kind) -> bool {
@@ -110,23 +115,38 @@ fn descriptions(kind: Kind, tags: &Tags) -> Vec<String> {
         if !base_matches(&rule.base, kind) {
             continue;
         }
-        if tags.get(rule.key) != Some(rule.value) || tags.contains_key(rule.missing) {
+        if !tags.contains_key(rule.key) {
+            continue;
+        }
+        if let Some(value) = rule.value {
+            if tags.get(rule.key) != Some(value) {
+                continue;
+            }
+        }
+        if tags.contains_key(rule.missing) {
             continue;
         }
         if rule.also_missing.iter().any(|key| tags.contains_key(key)) {
             continue;
         }
-        // `node[traffic_sign=maxspeed][!maxspeed][!/^maxspeed:.+/]`
-        if rule.missing == "maxspeed"
-            && tags
+        if let Some(namespace) = rule.absent_namespace {
+            let prefix = format!("{namespace}:");
+            if tags
                 .iter()
-                .any(|(key, _)| key.starts_with("maxspeed:") && key.len() > "maxspeed:".len())
-        {
-            continue;
+                .any(|(key, _)| key == namespace || key.starts_with(&prefix))
+            {
+                continue;
+            }
         }
+        let tag = match rule.value {
+            Some(value) => format!("{}={}", rule.key, value),
+            None => rule.key.to_string(),
+        };
         descriptions.push(format!(
-            "{}={} without {}",
-            rule.key, rule.value, rule.missing
+            "{} without {}{}",
+            tag,
+            rule.missing,
+            rule.extra.unwrap_or("")
         ));
     }
     if let Some(description) = incomplete(kind, tags) {

@@ -1277,6 +1277,10 @@
       "digest": "6d1eea385acb86822adb78ff816b6d3f0aaac177245dd3fd10000dd28d410d71",
       "wild": []
     },
+    "validate-different-layers": {
+      "digest": "f5f003c9df2459ad39272b799b07abd9a00258b08e7e8c3cf6e34ce97f5268c1",
+      "wild": []
+    },
     "validate-direction-nodes": {
       "digest": "ab96b26b8e164a12bb9f3eab8d0e5a333670fb65f4aa65d0fbab729b7b276163",
       "wild": []
@@ -1309,6 +1313,10 @@
       "digest": "97a689552f90ad5c1cae41fb892d524be50ea5d87b23473c43e716980ffbb108",
       "wild": []
     },
+    "validate-highway-link": {
+      "digest": "2ac05c06db2f636fd049c70bcbbd5a57c1edb8c623a1b31e7587285402248d3d",
+      "wild": []
+    },
     "validate-landuse": {
       "digest": "c1841e86f4ce1154dd585334408663f41615cfcfafead088de831dd5f7094ca1",
       "wild": []
@@ -1327,6 +1335,10 @@
     },
     "validate-mapcss-ways": {
       "digest": "d908583cbb57c92e990ed6426f74c2c95e0b0583921ff900b841d9cd81cbfb58",
+      "wild": []
+    },
+    "validate-missing-crossing": {
+      "digest": "fe244999492a69e5e8167fd1c39990f14975b742ea88ddb1f28f5f4dbc47ea24",
       "wild": []
     },
     "validate-missing-input": {
@@ -1371,6 +1383,10 @@
     },
     "validate-sharp-angles": {
       "digest": "820e7d18cdc53812d4c5d21d9626601541ef0285621c52363b9f3a03c27e3d34",
+      "wild": []
+    },
+    "validate-source-maxspeed": {
+      "digest": "db2bf71c91efd0d2a6a2c12b998f91c56c2ca65069da172f7e2d54862c4d280a",
       "wild": []
     },
     "validate-untagged-node": {

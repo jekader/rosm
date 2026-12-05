@@ -1,0 +1,1 @@
+{"type":"FeatureCollection","features":[{"type":"Feature","properties":{"@id":"[..]","message":"Incomplete pedestrian crossing tagging. Required tags are highway=crossing|traffic_signals and crossing=*.","code":1455949834,"fixable":false,"severity":"Other","severityInteger":3,"test":"Highways"},"geometry":{"type":"Point","coordinates":[20.00100000000,10.00100000000]}}]}

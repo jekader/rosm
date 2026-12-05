@@ -113,6 +113,8 @@
     "validate-overlapping-highways",
     "validate-duplicate-segment",
     "validate-highway-linear-overlap",
+    "validate-duplicate-relation-same",
+    "validate-duplicate-relation-tags",
     "trap-001-version",
     "trap-002-help",
     "trap-003-project",

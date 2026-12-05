@@ -6,5 +6,4 @@
 [..] INFO: OK
 [..] INFO: Finishing task : Updating ignored errors .../ ([..])
 [..] INFO: Validating test/data/rust-port/duplicate_way_reversed.osm, saving output to test/data/rust-port/duplicate_way_reversed.geojson completed in [..]
-...
 [..] INFO: Finishing task : Processing files... ([..])

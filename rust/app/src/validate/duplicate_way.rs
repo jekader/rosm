@@ -15,7 +15,7 @@ const TEST_CLASS: &str = "org.openstreetmap.josm.data.validation.tests.Duplicate
 const TEST_NAME: &str = "Duplicated ways";
 
 /// `AbstractPrimitive.getDiscardableKeys()` defaults.
-const DISCARDABLE: &[&str] = &[
+pub(crate) const DISCARDABLE: &[&str] = &[
     "created_by",
     "current_id",
     "geobase:datasetName",

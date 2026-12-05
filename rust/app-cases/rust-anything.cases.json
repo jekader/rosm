@@ -1317,6 +1317,14 @@
       "digest": "3169e5a19e9ff039eed6998a031a7d76b844f479b7a3bd63b3ffbb890bc5b8a2",
       "wild": []
     },
+    "validate-duplicate-relation-same": {
+      "digest": "d92ac120d33beb56fe59ed2b91026bb04a98f044881c41f31e50f361bf233103",
+      "wild": []
+    },
+    "validate-duplicate-relation-tags": {
+      "digest": "10c269f4971e05775afe2c74581443feea63f4442bb5a17d63df304c60490061",
+      "wild": []
+    },
     "validate-duplicate-segment": {
       "digest": "268e6673b6cc60c798ca1b17717f5bb7731bc3a87020f900fdd4617b115e189d",
       "wild": []
@@ -1326,10 +1334,8 @@
       "wild": []
     },
     "validate-duplicate-way-reversed": {
-      "digest": "170de8e9e29d66397b87b4861ebef20877100ba03d1f63cf8263e8769e69f0ca",
-      "wild": [
-        "stdout"
-      ]
+      "digest": "651b372b98639e8020f8ebc5f3e055f1ab7297e912dd86ee65853bdeb258c152",
+      "wild": []
     },
     "validate-duplicate-way-same": {
       "digest": "1bf9f813f6ab017cc35414e2f9e8831be347d43834fc355df46bd0daaa6c1c8e",
@@ -1344,20 +1350,16 @@
       "wild": []
     },
     "validate-highway-link": {
-      "digest": "34954df73f837aacc070e694ba8bdea1af672fc0fce9f1b2c3383cb87963754d",
-      "wild": [
-        "stdout"
-      ]
+      "digest": "2ac05c06db2f636fd049c70bcbbd5a57c1edb8c623a1b31e7587285402248d3d",
+      "wild": []
     },
     "validate-landuse": {
       "digest": "c1841e86f4ce1154dd585334408663f41615cfcfafead088de831dd5f7094ca1",
       "wild": []
     },
     "validate-lanes": {
-      "digest": "1faf91b05a43dd1a5dbd3a94fdee5175a7559ac41b904d3902e24df86ff92067",
-      "wild": [
-        "stdout"
-      ]
+      "digest": "3061a9faf79072ca704c248d870f9b83343812c8c803d5dcc722088fbf98b0df",
+      "wild": []
     },
     "validate-layer-plus": {
       "digest": "c43481d5aa54b254ee0a5aec89d0584c0c5f5321167ee575c9f6b3f8b04df229",
@@ -1424,18 +1426,18 @@
       "wild": []
     },
     "validate-multipolygon-repeated-diff": {
-      "digest": "5ba5ed03b145b7f6f0a125435bd32cd5ed7961890d0ea6f9ab3dea23d6c37da2",
-      "wild": []
+      "digest": "4d7ccff6fa560de7225a536e57a1817d9b082f7602713795db79baf0a8fd653e",
+      "wild": [
+        "stdout"
+      ]
     },
     "validate-multipolygon-repeated-same": {
       "digest": "eace7febf8a2f2f49e16a7f6973062c970c9f255ab4a9358a135ab664ab068e5",
       "wild": []
     },
     "validate-name-mismatch": {
-      "digest": "bba2cd1c06a836b187a10d058e606fc9299b1d659333b15d247f0880ae6e3395",
-      "wild": [
-        "stdout"
-      ]
+      "digest": "678121b26baad4c9dce723d0ef1c536bf01f98dc7dc4f09f31837eba4fb6e49b",
+      "wild": []
     },
     "validate-natural": {
       "digest": "e6c02a3febd5befe23c007e32af3703daca3f26776bd62cac538e75f6539deee",
@@ -1490,10 +1492,8 @@
       "wild": []
     },
     "validate-together-natural-water": {
-      "digest": "c44a0e99485c178724490c200c75be9d4d4b89582c17c5c3547379d5f852009b",
-      "wild": [
-        "stdout"
-      ]
+      "digest": "f71fabd394dace11bb8b743407a04b4aaf173d7641f0ae6683307de2fedb8d71",
+      "wild": []
     },
     "validate-together2-construction": {
       "digest": "5d1db4eb692c9c5cb0ba1ddabe303ae79030a427b7207644d254a269b46dcb6f",

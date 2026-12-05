@@ -1,0 +1,9 @@
+[..] INFO: Open file: [CWD]/test/data/rust-port/duplicate_relation_same.osm (735 bytes)
+[..] INFO: Finishing task : Rendering data set... ([..])
+[..] INFO: Open file: [CWD]/test/data/rust-port/duplicate_relation_same.osm (735 bytes) completed in [..]
+[..] INFO: Validating test/data/rust-port/duplicate_relation_same.osm, saving output to test/data/rust-port/duplicate_relation_same.geojson
+[..] INFO: GET https://api.openstreetmap.org/api/capabilities -> HTTP/1.1 200 ([..]; 493 B)
+[..] INFO: OK
+[..] INFO: Finishing task : Updating ignored errors .../ ([..])
+[..] INFO: Validating test/data/rust-port/duplicate_relation_same.osm, saving output to test/data/rust-port/duplicate_relation_same.geojson completed in [..]
+[..] INFO: Finishing task : Processing files... ([..])

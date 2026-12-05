@@ -33,4 +33,11 @@ pub fn command() -> Command {
                 .arg(Arg::new("short-s").short('s').action(ArgAction::Count))
                 .arg(rest()),
         )
+        .subcommand(
+            Command::new("validate")
+                .disable_help_flag(true)
+                .arg(Arg::new("help").long("help").action(ArgAction::Count))
+                .arg(Arg::new("short-h").short('h').action(ArgAction::Count))
+                .arg(rest()),
+        )
 }

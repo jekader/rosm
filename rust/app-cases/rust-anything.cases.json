@@ -1258,11 +1258,11 @@
       "wild": []
     },
     "validate-multipolygon": {
-      "digest": "8d5d2a6a167afc28483f33d25985fe4400514f02130349d04125ca1453a200d1",
+      "digest": "f26703595d69959661876e10a23c2c38892c48d98b337d5e3f2ae5b1a854dc63",
       "wild": []
     },
     "validate-orthogonalize": {
-      "digest": "11707291422c25019d458f980a1cf6c6bddd637554df022e4891696fa5dae115",
+      "digest": "9f42b3064e23141c252f320a4a9d9b394d26d53d2bd1bc0c4258611d702debc7",
       "wild": []
     },
     "version": {

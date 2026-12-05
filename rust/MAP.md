@@ -37,8 +37,10 @@ The full unit list and port order come from `rust-anything analyze --whole-app` 
 | `data/projection/datum` (`rust/datum-rs`) | `done` — gate passed, 453/453 cases (5 functions) |
 | `data/projection/proj` | `kept` — only export `locateUtmZone` uses `LatLon` (non-bridgeable) |
 | `data/projection` (`rust/projection-rs`) | `blocked` — non-error cases match (440/926); error cases fail: JOSM's `ProjectionConfigurationException` is a **checked** `Exception`, which the Java bridge cannot raise (it only constructs `RuntimeException` subclasses) |
-| `project` command (manual port, in `rust/app`) | `done` — `app replay` 314/314 at **0% fallback** (incl. `--version`/`--help`) |
-| `validate` command | `recorded` — 3 cases (317 total), stable; not ported yet (falls back) |
+| `project` command (manual port, in `rust/app`) | `done` — `app replay` 317/317 at **0% fallback** (incl. `--version`/`--help`, `validate`) |
+| `validate` command (manual port, in `rust/app`) | `done` — all 317 cases replay at **0% fallback**; reads OSM XML, runs `MapCSSTagChecker` (combinations subset) + `UnclosedWays`, writes MapRoulette GeoJSON |
+| OSM data model + OSM XML reader (`rust/app/src/osm.rs`) | `done` (first slice) — flat `node`/`way`/`relation` reader, ordered tags, geometry |
+| `validate` remaining tests, full MapCSS engine | `open` — later Wave 4 work; other validation tests not yet ported (they produce no errors on the recorded inputs) |
 | `project` command math (CustomProjection, Proj) | `manual` — OO, non-bridgeable; needs a hand-written Rust port |
 
 ## Per-unit loop (Java) — how to run it

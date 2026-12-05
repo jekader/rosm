@@ -7,10 +7,12 @@ use clap::ArgMatches;
 use crate::help;
 
 mod project;
+mod validate;
 
 pub fn dispatch(command: &str, matches: &ArgMatches) -> Option<ExitCode> {
     match command {
         "project" => project::run(matches),
+        "validate" => validate::run(matches),
         crate::cli::ROOT => root(matches),
         _ => None,
     }

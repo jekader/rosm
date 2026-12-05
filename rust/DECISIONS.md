@@ -86,3 +86,15 @@ Status: accepted (2026-12-04)
 Context: The user named the Rust port "ROSM" (Rust OSM), since JOSM = "Java OSM".
 Decision: The Rust crate and binary are `rosm` (package `rosm`, binary `rosm`, recorded cases use `bin.name = "rosm"`). The Java original stays `josm`/`josm-custom.jar`. CLI output stays byte-for-byte with the original per ADR-004, so `--version` still prints `JOSM/1.5 …` until the user decides to rebrand the output string (which would be a case change requiring their approval).
 Consequences: Binary/package named `rosm`; output text unchanged unless ADR-004 is amended.
+
+## ADR-014: Verified app-level function ports; recording normalizers for internals
+Status: accepted (2026-12-05)
+Context: Per-unit `gate` cannot verify some correct ports: Java `checked` exceptions cannot be raised through the bridge, and functions backed by JVM data tables (CLDR names) trip the `literals`/`runtime` checks. The user chose the **manual path** — port a function or command into `rust/app` and verify it with `app replay` — and said internal workings (caches, ids) need not match 100%, while editor functions have priority.
+Decision:
+- Port functions/commands manually into `rust/app` when the unit gate is structurally blocked; verify with `app replay` (`--build`), which is the authority at app level.
+- Do not fake observable editor behavior, but exclude JVM/process internals from the comparison with recording normalizers, as with JOSM's disk cache:
+  - `localid=(?:node|way|relation)/-[0-9]+` — local (negative) OSM ids are process-global JVM counters advanced by startup data (`resources/data/boundaries.osm`); they are meaningless in OSM and are normalized to `[..]`.
+  - the capabilities request's duration is covered by `dur=…`; its 493-byte response size is the live server's gzip length (the port logs the same request line against the standard API).
+- The first manual command is `validate` (ValidatorCLI): OSM XML reader + model, `MapCSSTagChecker` combinations subset, `UnclosedWays`, MapRoulette GeoJSON writer. The full MapCSS engine and the remaining validator tests stay open Wave 4 units.
+- Amend ADR-012's XML reader note: the first reader slice is a small hand-written scanner (no new crate), because OSM XML is a flat element stream and the build must not depend on fetching crates; revisit `quick-xml` when the I/O wave needs the writer/compression stack.
+Consequences: `app replay` is 317/317 at 0% fallback. `validate` is real code, not a recording; TODO: a real HTTP client for capabilities, the full MapCSS engine, and the rest of the validator.

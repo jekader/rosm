@@ -1,8 +1,12 @@
 mod cli;
+mod geojson;
 mod help;
+mod log;
 mod original;
+mod osm;
 mod proj;
 mod units;
+mod validate;
 
 use std::ffi::OsString;
 use std::process::ExitCode;

@@ -11,7 +11,8 @@
     "timestamps"
   ],
   "normalizers": {
-    "dur": "[0-9]+(?:\\.[0-9]+)? (?:ms|s)"
+    "dur": "[0-9]+(?:\\.[0-9]+)? (?:ms|s)",
+    "localid": "(?:node|way|relation)/-[0-9]+"
   },
   "timeout_secs": 30,
   "float_tolerance": 1e-9,

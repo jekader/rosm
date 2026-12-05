@@ -107,6 +107,8 @@
     "validate-negative-levels",
     "validate-deprecated-fence",
     "validate-deprecated-stile",
+    "validate-deprecated-unsurfaced",
+    "validate-deprecated-organic",
     "trap-001-version",
     "trap-002-help",
     "trap-003-project",

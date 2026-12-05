@@ -373,69 +373,231 @@ fn valid_building_levels(value: &str) -> bool {
     true
 }
 
+struct DeprecatedRule {
+    base: Base,
+    key: &'static str,
+    value: Option<&'static str>,
+    key_form: bool,
+    suggestions: &'static [&'static str],
+    fixable: bool,
+}
+
+/// Simple single-tag `deprecated.mapcss` rules.
+const DEPRECATED_RULES: &[DeprecatedRule] = &[
+    DeprecatedRule { base: Base::Any, key: "barrier", value: Some("wire_fence"), key_form: false, suggestions: &["barrier=fence + fence_type=chain_link"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "barrier", value: Some("wood_fence"), key_form: false, suggestions: &["barrier=fence + fence_type=wood"], fixable: true },
+    DeprecatedRule { base: Base::Node, key: "highway", value: Some("ford"), key_form: false, suggestions: &["ford=yes"], fixable: true },
+    DeprecatedRule { base: Base::Way, key: "highway", value: Some("ford"), key_form: false, suggestions: &["highway=* + ford=yes"], fixable: false },
+    DeprecatedRule { base: Base::Way, key: "class", value: None, key_form: true, suggestions: &["highway"], fixable: false },
+    DeprecatedRule { base: Base::Any, key: "highway", value: Some("stile"), key_form: false, suggestions: &["barrier=stile"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "highway", value: Some("incline"), key_form: false, suggestions: &["incline"], fixable: false },
+    DeprecatedRule { base: Base::Any, key: "highway", value: Some("incline_steep"), key_form: false, suggestions: &["incline"], fixable: false },
+    DeprecatedRule { base: Base::Any, key: "highway", value: Some("unsurfaced"), key_form: false, suggestions: &["highway=* + surface=unpaved"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "landuse", value: Some("wood"), key_form: false, suggestions: &["landuse=forest", "natural=wood"], fixable: false },
+    DeprecatedRule { base: Base::Any, key: "natural", value: Some("marsh"), key_form: false, suggestions: &["natural=wetland + wetland=marsh"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "highway", value: Some("byway"), key_form: false, suggestions: &[], fixable: false },
+    DeprecatedRule { base: Base::Any, key: "power_source", value: None, key_form: true, suggestions: &["generator:source"], fixable: false },
+    DeprecatedRule { base: Base::Any, key: "power_rating", value: None, key_form: true, suggestions: &["generator:output"], fixable: false },
+    DeprecatedRule { base: Base::Any, key: "shop", value: Some("antique"), key_form: false, suggestions: &["shop=antiques"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "shop", value: Some("bags"), key_form: false, suggestions: &["shop=bag"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "shop", value: Some("fashion"), key_form: false, suggestions: &["shop=clothes"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "shop", value: Some("organic"), key_form: false, suggestions: &["shop=* + organic=yes", "shop=* + organic=only"], fixable: false },
+    DeprecatedRule { base: Base::Any, key: "shop", value: Some("pets"), key_form: false, suggestions: &["shop=pet"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "shop", value: Some("pharmacy"), key_form: false, suggestions: &["amenity=pharmacy"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "bicycle_parking", value: Some("sheffield"), key_form: false, suggestions: &["bicycle_parking=stands"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "amenity", value: Some("emergency_phone"), key_form: false, suggestions: &["emergency=phone"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "sport", value: Some("gaelic_football"), key_form: false, suggestions: &["sport=gaelic_games"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "power", value: Some("station"), key_form: false, suggestions: &["power=plant", "power=substation"], fixable: false },
+    DeprecatedRule { base: Base::Any, key: "power", value: Some("sub_station"), key_form: false, suggestions: &["power=substation"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "location", value: Some("rooftop"), key_form: false, suggestions: &["location=roof"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "generator:location", value: None, key_form: true, suggestions: &["location"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "generator:method", value: Some("dam"), key_form: false, suggestions: &["generator:method=water-storage"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "generator:method", value: Some("pumped-storage"), key_form: false, suggestions: &["generator:method=water-pumped-storage"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "generator:method", value: Some("pumping"), key_form: false, suggestions: &["generator:method=water-pumped-storage"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "fence_type", value: Some("chain"), key_form: false, suggestions: &["barrier=chain", "barrier=fence + fence_type=chain_link"], fixable: false },
+    DeprecatedRule { base: Base::Any, key: "building", value: Some("entrance"), key_form: false, suggestions: &["entrance"], fixable: false },
+    DeprecatedRule { base: Base::Any, key: "board_type", value: Some("board"), key_form: false, suggestions: &[], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "man_made", value: Some("measurement_station"), key_form: false, suggestions: &["man_made=monitoring_station"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "measurement", value: Some("water_level"), key_form: false, suggestions: &["monitoring:water_level=yes"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "measurement", value: Some("weather"), key_form: false, suggestions: &["monitoring:weather=yes"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "measurement", value: Some("seismic"), key_form: false, suggestions: &["monitoring:seismic_activity=yes"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "monitoring:river_level", value: None, key_form: true, suggestions: &["monitoring:water_level"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "stay", value: None, key_form: true, suggestions: &["maxstay"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "emergency", value: Some("aed"), key_form: false, suggestions: &["emergency=defibrillator"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "wood", value: Some("mixed"), key_form: false, suggestions: &["leaf_type=mixed"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "natural", value: Some("land"), key_form: false, suggestions: &[], fixable: false },
+    DeprecatedRule { base: Base::Any, key: "bridge", value: Some("causeway"), key_form: false, suggestions: &["ford=yes", "bridge=low_water_crossing", "embankment=yes"], fixable: false },
+    DeprecatedRule { base: Base::Any, key: "bridge", value: Some("swing"), key_form: false, suggestions: &["bridge:movable=swing", "bridge:structure=simple-suspension"], fixable: false },
+    DeprecatedRule { base: Base::Any, key: "bridge", value: Some("suspension"), key_form: false, suggestions: &["bridge=yes + bridge:structure=suspension"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "bridge", value: Some("pontoon"), key_form: false, suggestions: &["bridge=yes + bridge:structure=floating"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "sport", value: Some("diving"), key_form: false, suggestions: &["sport=scuba_diving", "sport=cliff_diving"], fixable: false },
+    DeprecatedRule { base: Base::Any, key: "parking", value: Some("park_and_ride"), key_form: false, suggestions: &["amenity=parking + park_ride=yes"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "waterway", value: Some("water_point"), key_form: false, suggestions: &["amenity=water_point"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "waterway", value: Some("waste_disposal"), key_form: false, suggestions: &["amenity=waste_disposal"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "waterway", value: Some("mooring"), key_form: false, suggestions: &["mooring=yes"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "protected_class", value: None, key_form: true, suggestions: &["protect_class"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "sport", value: Some("skiing"), key_form: false, suggestions: &["{0} + {1} + {2}\", \"piste:type=*\", \"piste:difficulty=*\", \"piste:grooming=*"], fixable: false },
+    DeprecatedRule { base: Base::Any, key: "waterway", value: Some("wadi"), key_form: false, suggestions: &["{0.key}=* + intermittent=yes", "natural=valley"], fixable: false },
+    DeprecatedRule { base: Base::Way, key: "oneway", value: Some("1"), key_form: false, suggestions: &["oneway=yes"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "drinkable", value: None, key_form: true, suggestions: &["drinking_water"], fixable: false },
+    DeprecatedRule { base: Base::Any, key: "sport", value: Some("hockey"), key_form: false, suggestions: &["sport=field_hockey", "sport=ice_hockey"], fixable: false },
+    DeprecatedRule { base: Base::Any, key: "postcode", value: None, key_form: true, suggestions: &["addr:postcode", "postal_code"], fixable: false },
+    DeprecatedRule { base: Base::Any, key: "water", value: Some("intermittent"), key_form: false, suggestions: &["intermittent=yes"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "landuse", value: Some("farm"), key_form: false, suggestions: &["landuse=farmland", "landuse=farmyard"], fixable: false },
+    DeprecatedRule { base: Base::Any, key: "landuse", value: Some("conservation"), key_form: false, suggestions: &["boundary=protected_area"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "amenity", value: Some("kiosk"), key_form: false, suggestions: &["shop=kiosk"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "amenity", value: Some("shop"), key_form: false, suggestions: &["shop=*"], fixable: false },
+    DeprecatedRule { base: Base::Any, key: "shop", value: Some("fishmonger"), key_form: false, suggestions: &["shop=seafood"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "shop", value: Some("fish"), key_form: false, suggestions: &["shop=seafood", "shop=pet", "shop=fishing"], fixable: false },
+    DeprecatedRule { base: Base::Any, key: "shop", value: Some("betting"), key_form: false, suggestions: &["shop=bookmaker", "shop=lottery", "amenity=casino", "leisure=amusement_arcade", "leisure=adult_gaming_centre", "amenity=gambling"], fixable: false },
+    DeprecatedRule { base: Base::Any, key: "shop", value: Some("perfume"), key_form: false, suggestions: &["shop=perfumery"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "amenity", value: Some("exercise_point"), key_form: false, suggestions: &["leisure=fitness_station"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "shop", value: Some("auto_parts"), key_form: false, suggestions: &["shop=car_parts"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "amenity", value: Some("car_repair"), key_form: false, suggestions: &["shop=car_repair"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "power", value: Some("cable_distribution_cabinet"), key_form: false, suggestions: &["man_made=street_cabinet + utility=power"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "man_made", value: Some("well"), key_form: false, suggestions: &["man_made=water_well", "man_made=petroleum_well"], fixable: false },
+    DeprecatedRule { base: Base::Any, key: "amenity", value: Some("artwork"), key_form: false, suggestions: &["tourism=artwork"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "amenity", value: Some("community_center"), key_form: false, suggestions: &["amenity=community_centre"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "man_made", value: Some("cut_line"), key_form: false, suggestions: &["man_made=cutline"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "amenity", value: Some("park"), key_form: false, suggestions: &["leisure=park"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "amenity", value: Some("hotel"), key_form: false, suggestions: &["tourism=hotel"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "amenity", value: Some("education"), key_form: false, suggestions: &["amenity=college", "amenity=school", "amenity=university", "landuse=education"], fixable: false },
+    DeprecatedRule { base: Base::Any, key: "shop", value: Some("gallery"), key_form: false, suggestions: &["shop=art"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "shop", value: Some("glass"), key_form: false, suggestions: &["shop=glaziery", "craft=glaziery"], fixable: false },
+    DeprecatedRule { base: Base::Any, key: "amenity", value: Some("swimming_pool"), key_form: false, suggestions: &["leisure=swimming_pool"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "amenity", value: Some("sauna"), key_form: false, suggestions: &["leisure=sauna"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "sport", value: Some("skating"), key_form: false, suggestions: &["sport=ice_skating", "sport=roller_skating"], fixable: false },
+    DeprecatedRule { base: Base::Any, key: "amenity", value: Some("public_building"), key_form: false, suggestions: &["amenity=townhall", "amenity=community_centre", "amenity=hospital", "leisure=sports_centre", "office=government", "building=hospital", "building=public", "..."], fixable: false },
+    DeprecatedRule { base: Base::Any, key: "office", value: Some("administrative"), key_form: false, suggestions: &["office=government"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "vending", value: Some("news_papers"), key_form: false, suggestions: &["vending=newspapers"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "service", value: Some("drive_through"), key_form: false, suggestions: &["service=drive-through"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "name:botanical", value: None, key_form: true, suggestions: &["species"], fixable: false },
+    DeprecatedRule { base: Base::Area, key: "landuse", value: Some("pond"), key_form: false, suggestions: &["natural=water + water=pond"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "vending", value: Some("animal_food"), key_form: false, suggestions: &["vending=animal_feed"], fixable: true },
+    DeprecatedRule { base: Base::Way, key: "water", value: Some("tidal"), key_form: false, suggestions: &["tidal=yes"], fixable: true },
+    DeprecatedRule { base: Base::Way, key: "power", value: Some("busbar"), key_form: false, suggestions: &["power=line + line=busbar"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "building", value: Some("central_office"), key_form: false, suggestions: &["telecom=exchange"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "telecom", value: Some("central_office"), key_form: false, suggestions: &["telecom=exchange"], fixable: true },
+    DeprecatedRule { base: Base::Node, key: "amenity", value: Some("fire_hydrant"), key_form: false, suggestions: &["emergency=fire_hydrant"], fixable: true },
+    DeprecatedRule { base: Base::Node, key: "fire_hydrant:type", value: Some("pond"), key_form: false, suggestions: &["water_source=pond"], fixable: true },
+    DeprecatedRule { base: Base::Node, key: "fire_hydrant:flow_capacity", value: None, key_form: true, suggestions: &["flow_rate"], fixable: false },
+    DeprecatedRule { base: Base::Node, key: "fire_hydrant:water_source", value: None, key_form: true, suggestions: &["water_source"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "natural", value: Some("waterfall"), key_form: false, suggestions: &["waterway=waterfall"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "religion", value: Some("unitarian"), key_form: false, suggestions: &["religion=unitarian_universalist"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "shop", value: Some("shopping_centre"), key_form: false, suggestions: &["shop=mall"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "sport", value: Some("football"), key_form: false, suggestions: &["sport=soccer", "sport=american_football", "sport=australian_football", "sport=canadian_football", "sport=rugby_league", "sport=rugby_union", "sport=gaelic_games"], fixable: false },
+    DeprecatedRule { base: Base::Any, key: "leisure", value: Some("common"), key_form: false, suggestions: &["landuse=*", "leisure=*", "designation=common"], fixable: false },
+    DeprecatedRule { base: Base::Any, key: "kitchen_hours", value: None, key_form: true, suggestions: &["opening_hours:kitchen"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "shop", value: Some("money_transfer"), key_form: false, suggestions: &["amenity=money_transfer"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "contact:google_plus", value: None, key_form: true, suggestions: &[], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "amenity", value: Some("youth_centre"), key_form: false, suggestions: &["amenity=community_centre + community_centre=youth_centre"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "escalator", value: None, key_form: true, suggestions: &["highway=steps + conveying=*"], fixable: false },
+    DeprecatedRule { base: Base::Any, key: "landuse", value: Some("field"), key_form: false, suggestions: &["landuse=farmland"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "leisure", value: Some("beach"), key_form: false, suggestions: &["natural=beach", "leisure=beach_resort"], fixable: false },
+    DeprecatedRule { base: Base::Any, key: "leisure", value: Some("club"), key_form: false, suggestions: &["club=*"], fixable: false },
+    DeprecatedRule { base: Base::Any, key: "leisure", value: Some("video_arcade"), key_form: false, suggestions: &["leisure=amusement_arcade", "leisure=adult_gaming_centre"], fixable: false },
+    DeprecatedRule { base: Base::Any, key: "man_made", value: Some("jetty"), key_form: false, suggestions: &["man_made=pier"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "man_made", value: Some("village_pump"), key_form: false, suggestions: &["man_made=water_well"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "man_made", value: Some("water_tank"), key_form: false, suggestions: &["man_made=storage_tank + content=water"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "natural", value: Some("moor"), key_form: false, suggestions: &["natural=heath", "natural=scrub", "natural=grassland", "natural=wetland", "natural=fell", "natural=tundra", "landuse=meadow + meadow=agricultural"], fixable: false },
+    DeprecatedRule { base: Base::Any, key: "shop", value: Some("dive"), key_form: false, suggestions: &["shop=scuba_diving"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "shop", value: Some("furnace"), key_form: false, suggestions: &["shop=fireplace", "craft=plumber"], fixable: false },
+    DeprecatedRule { base: Base::Any, key: "sport", value: Some("paragliding"), key_form: false, suggestions: &["sport=free_flying"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "tourism", value: Some("bed_and_breakfast"), key_form: false, suggestions: &["tourism=guest_house + guest_house=bed_and_breakfast"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "diaper", value: Some("room"), key_form: false, suggestions: &["changing_table=room", "changing_table=dedicated_room"], fixable: false },
+    DeprecatedRule { base: Base::Any, key: "diaper:male", value: Some("yes"), key_form: false, suggestions: &["changing_table:location=male_toilet"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "diaper:female", value: Some("yes"), key_form: false, suggestions: &["changing_table:location=female_toilet"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "diaper:unisex", value: Some("yes"), key_form: false, suggestions: &["changing_table:location=unisex_toilet"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "roof:shape", value: Some("half_hipped"), key_form: false, suggestions: &["roof:shape=half-hipped"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "bridge_name", value: None, key_form: true, suggestions: &["bridge:name"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "access", value: Some("public"), key_form: false, suggestions: &["access=yes"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "crossing", value: Some("island"), key_form: false, suggestions: &["crossing:island=yes"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "recycling:metal", value: None, key_form: true, suggestions: &["recycling:scrap_metal"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "shop", value: Some("dog_grooming"), key_form: false, suggestions: &["shop=pet_grooming"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "tower:type", value: Some("termination"), key_form: false, suggestions: &["line_management=termination"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "tower:type", value: Some("transition"), key_form: false, suggestions: &["location:transition=yes"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "tower:type", value: Some("transposing"), key_form: false, suggestions: &["line_management=transpose"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "tower:type", value: Some("crossing"), key_form: false, suggestions: &["height=* + design=*"], fixable: false },
+    DeprecatedRule { base: Base::Node, key: "pole:type", value: Some("termination"), key_form: false, suggestions: &["line_management=termination"], fixable: true },
+    DeprecatedRule { base: Base::Node, key: "pole:type", value: Some("transition"), key_form: false, suggestions: &["location:transition=yes"], fixable: true },
+    DeprecatedRule { base: Base::Way, key: "barrier", value: Some("embankment"), key_form: false, suggestions: &["man_made=embankment", "embankment=yes"], fixable: false },
+    DeprecatedRule { base: Base::Way, key: "landuse", value: Some("churchyard"), key_form: false, suggestions: &["landuse=religious", "amenity=graveyard"], fixable: false },
+    DeprecatedRule { base: Base::Any, key: "unnamed", value: Some("yes"), key_form: false, suggestions: &["noname=yes"], fixable: true },
+    DeprecatedRule { base: Base::Way, key: "bicycle:oneway", value: None, key_form: true, suggestions: &["oneway:bicycle"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "building:height", value: None, key_form: true, suggestions: &["height"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "building:min_height", value: None, key_form: true, suggestions: &["min_height"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "car", value: None, key_form: true, suggestions: &["motorcar"], fixable: true },
+    DeprecatedRule { base: Base::Node, key: "exit_to", value: None, key_form: true, suggestions: &["destination"], fixable: false },
+    DeprecatedRule { base: Base::Way, key: "stream", value: Some("intermittent"), key_form: false, suggestions: &["intermittent=yes", "seasonal=yes"], fixable: false },
+    DeprecatedRule { base: Base::Any, key: "shop", value: Some("lamps"), key_form: false, suggestions: &["shop=lighting"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "access", value: Some("customer"), key_form: false, suggestions: &["access=customers"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "addr:inclusion", value: Some("estimated"), key_form: false, suggestions: &["addr:inclusion=estimate"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "building", value: Some("apartment"), key_form: false, suggestions: &["building=apartments"], fixable: true },
+    DeprecatedRule { base: Base::Node, key: "lamp_mount", value: Some("bent mast"), key_form: false, suggestions: &["lamp_mount=bent_mast"], fixable: true },
+    DeprecatedRule { base: Base::Node, key: "lamp_mount", value: Some("straight mast"), key_form: false, suggestions: &["lamp_mount=straight_mast"], fixable: true },
+    DeprecatedRule { base: Base::Node, key: "lamp_type", value: Some("electrical"), key_form: false, suggestions: &["lamp_type=electric"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "generator:type", value: Some("solar_photovoltaic_panels"), key_form: false, suggestions: &["generator:type=solar_photovoltaic_panel"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "building", value: Some("part"), key_form: false, suggestions: &["building:part=yes"], fixable: false },
+    DeprecatedRule { base: Base::Any, key: "natural", value: Some("sink_hole"), key_form: false, suggestions: &["natural=sinkhole"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "climbing:grade:UIAA:min", value: None, key_form: true, suggestions: &["climbing:grade:uiaa:min"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "climbing:grade:UIAA:max", value: None, key_form: true, suggestions: &["climbing:grade:uiaa:max"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "climbing:grade:UIAA:mean", value: None, key_form: true, suggestions: &["climbing:grade:uiaa:mean"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "climbing:grade:UIAA", value: None, key_form: true, suggestions: &["climbing:grade:uiaa"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "Fixme", value: None, key_form: true, suggestions: &["fixme"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "amenity", value: Some("embassy"), key_form: false, suggestions: &["office=diplomatic + diplomatic=embassy"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "service:bicycle:chaintool", value: None, key_form: true, suggestions: &["service:bicycle:chain_tool"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "transformer", value: Some("minor_distribution"), key_form: false, suggestions: &["transformer=distribution"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "transformer", value: Some("traction"), key_form: false, suggestions: &["transformer=main"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "transformer", value: Some("auto"), key_form: false, suggestions: &["transformer=* + windings:auto=yes"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "building:roof:shape", value: None, key_form: true, suggestions: &["roof:shape"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "substance", value: Some("heat"), key_form: false, suggestions: &["substance=hot_water", "substance=steam"], fixable: false },
+    DeprecatedRule { base: Base::Any, key: "landuse", value: Some("school"), key_form: false, suggestions: &["amenity=college", "amenity=school", "amenity=university", "landuse=education"], fixable: false },
+    DeprecatedRule { base: Base::Any, key: "surface", value: Some("decoturf"), key_form: false, suggestions: &["surface=acrylic"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "school", value: Some("entrance"), key_form: false, suggestions: &["entrance=yes", "entrance=main"], fixable: false },
+    DeprecatedRule { base: Base::Any, key: "type", value: Some("turnlanes:turns"), key_form: false, suggestions: &["type=connectivity"], fixable: false },
+    DeprecatedRule { base: Base::Any, key: "street_cabinet", value: Some("power"), key_form: false, suggestions: &["utility=power"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "street_cabinet", value: Some("telecom"), key_form: false, suggestions: &["utility=telecom"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "street_cabinet", value: Some("gas"), key_form: false, suggestions: &["utility=gas"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "street_cabinet", value: Some("street_lighting"), key_form: false, suggestions: &["utility=street_lighting"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "street_cabinet", value: Some("water"), key_form: false, suggestions: &["utility=water"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "street_cabinet", value: Some("water_management"), key_form: false, suggestions: &["utility=water"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "industrial", value: Some("gas"), key_form: false, suggestions: &["utility=gas"], fixable: true },
+    DeprecatedRule { base: Base::Any, key: "residential", value: Some("condominium"), key_form: false, suggestions: &["residential=apartments + condo=*"], fixable: false },
+    DeprecatedRule { base: Base::Relation, key: "route", value: Some("power"), key_form: false, suggestions: &["type=power + power=circuit"], fixable: false },
+    DeprecatedRule { base: Base::Relation, key: "power", value: Some("branch"), key_form: false, suggestions: &["type=power + power=line_section"], fixable: false },
+];
+
 /// Simple `deprecated.mapcss` rules.
 fn deprecated(kind: Kind, tags: &Tags) -> Vec<(String, Option<String>, Severity, bool)> {
     let mut result = Vec::new();
-    let add = |result: &mut Vec<(String, Option<String>, Severity, bool)>,
-               description: String,
-               suggestion: &str,
-               fixable: bool| {
+    for rule in DEPRECATED_RULES {
+        if !base_matches(&rule.base, kind) || !tags.contains_key(rule.key) {
+            continue;
+        }
+        if let Some(value) = rule.value {
+            if tags.get(rule.key) != Some(value) {
+                continue;
+            }
+        }
+        let object = if rule.key_form {
+            rule.key.to_string()
+        } else if let Some(value) = rule.value {
+            format!("{}={}", rule.key, value)
+        } else {
+            format!("{}={}", rule.key, tags.get(rule.key).unwrap_or(""))
+        };
+        let mut description = format!("{object} is deprecated");
+        if !rule.suggestions.is_empty() {
+            description.push_str(", use ");
+            description.push_str(&rule.suggestions.join(" or "));
+            description.push_str(" instead");
+        }
         result.push((
             "deprecated tagging".to_string(),
-            Some(format!("{description}, use {suggestion} instead")),
+            Some(description),
             Severity::Warning,
-            fixable,
+            rule.fixable,
         ));
-    };
-    match tags.get("barrier") {
-        Some("wire_fence") => add(
-            &mut result,
-            "barrier=wire_fence is deprecated".to_string(),
-            "barrier=fence + fence_type=chain_link",
-            true,
-        ),
-        Some("wood_fence") => add(
-            &mut result,
-            "barrier=wood_fence is deprecated".to_string(),
-            "barrier=fence + fence_type=wood",
-            true,
-        ),
-        _ => {}
-    }
-    if tags.get("highway") == Some("ford") {
-        if kind == Kind::Node {
-            add(
-                &mut result,
-                "highway=ford is deprecated".to_string(),
-                "ford=yes",
-                true,
-            );
-        } else {
-            add(
-                &mut result,
-                "highway=ford is deprecated".to_string(),
-                "highway=* + ford=yes",
-                false,
-            );
-        }
-    }
-    if kind == Kind::Way && tags.contains_key("class") {
-        add(&mut result, "class is deprecated".to_string(), "highway", false);
-    }
-    for (value, suggestion, fixable) in [
-        ("stile", "barrier=stile", true),
-        ("incline", "incline", false),
-        ("incline_steep", "incline", false),
-        ("unsurfaced", "highway=* + surface=unpaved", true),
-    ] {
-        if tags.get("highway") == Some(value) {
-            add(
-                &mut result,
-                format!("highway={value} is deprecated"),
-                suggestion,
-                fixable,
-            );
-        }
     }
     result
 }

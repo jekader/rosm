@@ -1281,8 +1281,16 @@
       "digest": "ac64465b85bce59a71323eabee4e402986b693a022dfe1ab77ed0cb9fff2a983",
       "wild": []
     },
+    "validate-deprecated-organic": {
+      "digest": "2346f354d93fe88bf6f5f7557a7e3459a73e269c69f6c346fd2c240a58cf8a65",
+      "wild": []
+    },
     "validate-deprecated-stile": {
       "digest": "10189eca4455b7029a8dd15c9a5cf1850c06028c80e046cc9ca9a7ed49c56c3f",
+      "wild": []
+    },
+    "validate-deprecated-unsurfaced": {
+      "digest": "4ff350040c7720eac3cb0bcd854d877aba8e573b3f7a69260139d8cf6f35d467",
       "wild": []
     },
     "validate-different-layers": {

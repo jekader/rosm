@@ -73,3 +73,5 @@
 {"name":"validate-negative-levels","args":["validate","--input=test/data/rust-port/negative_levels.osm"]}
 {"name":"validate-deprecated-fence","args":["validate","--input=test/data/rust-port/deprecated_fence.osm"]}
 {"name":"validate-deprecated-stile","args":["validate","--input=test/data/rust-port/deprecated_stile.osm"]}
+{"name":"validate-deprecated-unsurfaced","args":["validate","--input=test/data/rust-port/deprecated_unsurfaced.osm"]}
+{"name":"validate-deprecated-organic","args":["validate","--input=test/data/rust-port/deprecated_organic.osm"]}

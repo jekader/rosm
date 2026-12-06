@@ -3,8 +3,9 @@
 //! Implements the `osmformat.proto`/`fileformat.proto` subset used by OSM extracts:
 //! `OSMHeader` and `OSMData` blobs, string tables, dense and non-dense nodes, ways and
 //! relations, with zlib-compressed blobs on read and raw or stored-zlib blobs on write.
-//! Metadata is limited to version/visible for now; timestamps, users and changesets are
-//! preserved by the XML reader instead.
+//! Metadata covers version, visible, timestamp, user/uid and changeset. Nodes without any
+//! metadata are written as one DenseNodes block; nodes that carry metadata stay individual
+//! Node messages so absent metadata does not come back as epoch 0.
 
 use std::collections::HashMap;
 use std::io;
@@ -188,16 +189,24 @@ fn encode_primitive_block(data: &DataSet) -> Vec<u8> {
         .filter(|node| !node.deleted || node.id > 0)
         .collect();
     nodes.sort_by(|a, b| crate::model::by_id(*a, *b));
+    let mut plain = Vec::new();
     for node in nodes {
-        let mut message = Vec::new();
-        encode_zigzag_field(&mut message, 1, node.id);
-        let (keys, values) = intern_tags(&mut table, &node.tags);
-        encode_packed_field(&mut message, 2, &keys);
-        encode_packed_field(&mut message, 3, &values);
-        encode_info_field(&mut message, node.id, &node.meta, node.deleted);
-        encode_zigzag_field(&mut message, 8, coord_to_raw(node.lat));
-        encode_zigzag_field(&mut message, 9, coord_to_raw(node.lon));
-        encode_bytes_field(&mut group, 1, &message);
+        if has_metadata(&node.meta, node.deleted) {
+            let mut message = Vec::new();
+            encode_zigzag_field(&mut message, 1, node.id);
+            let (keys, values) = intern_tags(&mut table, &node.tags);
+            encode_packed_field(&mut message, 2, &keys);
+            encode_packed_field(&mut message, 3, &values);
+            encode_info_field(&mut message, node.id, &node.meta, node.deleted, &mut table);
+            encode_zigzag_field(&mut message, 8, coord_to_raw(node.lat));
+            encode_zigzag_field(&mut message, 9, coord_to_raw(node.lon));
+            encode_bytes_field(&mut group, 1, &message);
+        } else {
+            plain.push(node);
+        }
+    }
+    if !plain.is_empty() {
+        encode_dense_nodes(&plain, &mut table, &mut group);
     }
 
     let mut ways: Vec<&Way> = data
@@ -212,7 +221,7 @@ fn encode_primitive_block(data: &DataSet) -> Vec<u8> {
         let (keys, values) = intern_tags(&mut table, &way.tags);
         encode_packed_field(&mut message, 2, &keys);
         encode_packed_field(&mut message, 3, &values);
-        encode_info_field(&mut message, way.id, &way.meta, way.deleted);
+        encode_info_field(&mut message, way.id, &way.meta, way.deleted, &mut table);
         let mut delta = Vec::new();
         encode_delta_refs(&mut delta, &way.nodes);
         encode_bytes_field(&mut message, 8, &delta);
@@ -231,7 +240,7 @@ fn encode_primitive_block(data: &DataSet) -> Vec<u8> {
         let (keys, values) = intern_tags(&mut table, &relation.tags);
         encode_packed_field(&mut message, 2, &keys);
         encode_packed_field(&mut message, 3, &values);
-        encode_info_field(&mut message, relation.id, &relation.meta, relation.deleted);
+        encode_info_field(&mut message, relation.id, &relation.meta, relation.deleted, &mut table);
 
         let mut roles = Vec::new();
         let mut member_ids = Vec::new();
@@ -293,13 +302,72 @@ fn encode_signed_delta(out: &mut Vec<u8>, value: i64, last: &mut i64) {
     *last = value;
 }
 
-fn encode_info_field(out: &mut Vec<u8>, id: i64, meta: &OsmMeta, deleted: bool) {
-    if id <= 0 && meta.version == 0 && meta.visible && !deleted {
+fn encode_dense_nodes(nodes: &[&Node], table: &mut StringTable, group: &mut Vec<u8>) {
+    let mut ids = Vec::new();
+    let mut lats = Vec::new();
+    let mut lons = Vec::new();
+    let mut keys_values = Vec::new();
+    let mut last_id = 0i64;
+    let mut last_lat = 0i64;
+    let mut last_lon = 0i64;
+    let mut any_tags = false;
+    for node in nodes {
+        encode_signed_delta(&mut ids, node.id, &mut last_id);
+        encode_signed_delta(&mut lats, coord_to_raw(node.lat), &mut last_lat);
+        encode_signed_delta(&mut lons, coord_to_raw(node.lon), &mut last_lon);
+        for (key, value) in node.tags.iter() {
+            encode_varint(&mut keys_values, u64::from(table.intern(key)));
+            encode_varint(&mut keys_values, u64::from(table.intern(value)));
+            any_tags = true;
+        }
+        // 0 terminates this node's tag list.
+        keys_values.push(0);
+    }
+    let mut dense = Vec::new();
+    encode_bytes_field(&mut dense, 1, &ids);
+    encode_bytes_field(&mut dense, 8, &lats);
+    encode_bytes_field(&mut dense, 9, &lons);
+    if any_tags {
+        encode_bytes_field(&mut dense, 10, &keys_values);
+    }
+    encode_bytes_field(group, 2, &dense);
+}
+
+fn has_metadata(meta: &OsmMeta, deleted: bool) -> bool {
+    meta.version > 0
+        || !meta.visible
+        || deleted
+        || meta.timestamp.is_some()
+        || meta.user.is_some()
+        || meta.uid.is_some()
+        || meta.changeset.is_some()
+}
+
+fn encode_info_field(
+    out: &mut Vec<u8>,
+    id: i64,
+    meta: &OsmMeta,
+    deleted: bool,
+    table: &mut StringTable,
+) {
+    if id <= 0 && !has_metadata(meta, deleted) {
         return;
     }
     let mut info = Vec::new();
     if meta.version > 0 {
         encode_varint_field(&mut info, 1, u64::from(meta.version));
+    }
+    if let Some(seconds) = meta.timestamp.as_deref().and_then(parse_epoch) {
+        encode_varint_field(&mut info, 2, seconds as u64);
+    }
+    if let Some(changeset) = meta.changeset {
+        encode_varint_field(&mut info, 3, changeset as u64);
+    }
+    if let Some(uid) = meta.uid {
+        encode_varint_field(&mut info, 4, uid as u64);
+    }
+    if let Some(user) = &meta.user {
+        encode_varint_field(&mut info, 5, u64::from(table.intern(user)));
     }
     if deleted || !meta.visible {
         encode_varint_field(&mut info, 6, 0);
@@ -678,6 +746,38 @@ fn civil_from_days(days: i64) -> (i64, u32, u32) {
     (year, month as u32, day as u32)
 }
 
+fn days_from_civil(year: i64, month: u32, day: u32) -> i64 {
+    let y = if month <= 2 { year - 1 } else { year };
+    let era = if y >= 0 { y } else { y - 399 } / 400;
+    let yoe = y - era * 400;
+    let mp = i64::from(if month > 2 { month - 3 } else { month + 9 });
+    let doy = (153 * mp + 2) / 5 + i64::from(day) - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146_097 + doe - 719_468
+}
+
+/// Parses an OSM XML timestamp (`YYYY-MM-DDThh:mm:ssZ`) back to Unix seconds.
+fn parse_epoch(text: &str) -> Option<i64> {
+    if !text.is_ascii() || text.len() < 10 {
+        return None;
+    }
+    let bytes = text.as_bytes();
+    if bytes[4] != b'-' || bytes[7] != b'-' {
+        return None;
+    }
+    let year: i64 = text[0..4].parse().ok()?;
+    let month: u32 = text[5..7].parse().ok()?;
+    let day: u32 = text[8..10].parse().ok()?;
+    let mut seconds = days_from_civil(year, month, day) * 86_400;
+    if bytes.len() >= 19 && bytes[10] == b'T' && bytes[13] == b':' && bytes[16] == b':' {
+        let hour: i64 = text[11..13].parse().ok()?;
+        let minute: i64 = text[14..16].parse().ok()?;
+        let second: i64 = text[17..19].parse().ok()?;
+        seconds += hour * 3600 + minute * 60 + second;
+    }
+    Some(seconds)
+}
+
 fn tags_from(strings: &[String], keys: &[u64], values: &[u64]) -> Tags {
     let mut tags = Tags::new();
     for index in 0..keys.len().min(values.len()) {
@@ -875,6 +975,96 @@ mod tests {
         let data = sample();
         let bytes = write_bytes(&data);
         let reparsed = read_bytes(&bytes).unwrap();
+        assert_eq!(dump_data(&data), dump_data(&reparsed));
+    }
+
+    #[test]
+    fn pbf_round_trips_metadata() {
+        let mut data = sample();
+        {
+            let node = data.node_mut(1).unwrap();
+            node.meta.timestamp = Some("2020-02-03T04:05:06Z".to_string());
+            node.meta.user = Some("alice".to_string());
+            node.meta.uid = Some(42);
+            node.meta.changeset = Some(1234);
+            node.meta.visible = true;
+        }
+        {
+            let way = data.way_mut(10).unwrap();
+            way.meta.timestamp = Some("2021-12-31T23:59:59Z".to_string());
+            way.meta.user = Some("bob".to_string());
+            way.meta.uid = Some(7);
+            way.meta.changeset = Some(99);
+        }
+        let bytes = write_bytes(&data);
+        let reparsed = read_bytes(&bytes).unwrap();
+        assert_eq!(reparsed.node(1).unwrap().meta, data.node(1).unwrap().meta);
+        assert_eq!(reparsed.way(10).unwrap().meta, data.way(10).unwrap().meta);
+        assert_eq!(
+            reparsed.relation(20).unwrap().meta,
+            data.relation(20).unwrap().meta
+        );
+    }
+
+    /// Returns the PrimitiveGroup bytes of the single OSMData blob.
+    fn primitive_group(data: &DataSet) -> Vec<u8> {
+        let bytes = write_bytes(data);
+        let mut position = 0usize;
+        while position < bytes.len() {
+            let header_length =
+                u32::from_be_bytes(bytes[position..position + 4].try_into().unwrap()) as usize;
+            position += 4;
+            let header = &bytes[position..position + header_length];
+            position += header_length;
+            let mut cursor = Cursor::new(header);
+            let mut kind = String::new();
+            let mut data_size = 0usize;
+            while !cursor.done() {
+                let (field, wire) = cursor.key().unwrap();
+                match (field, wire) {
+                    (1, 2) => kind = String::from_utf8_lossy(cursor.bytes().unwrap()).into_owned(),
+                    (3, 0) => data_size = cursor.varint().unwrap() as usize,
+                    _ => cursor.skip(wire).unwrap(),
+                }
+            }
+            let blob = &bytes[position..position + data_size];
+            position += data_size;
+            if kind == "OSMData" {
+                let block = decode_blob(blob).unwrap();
+                let mut cursor = Cursor::new(&block);
+                while !cursor.done() {
+                    let (field, wire) = cursor.key().unwrap();
+                    if field == 2 && wire == 2 {
+                        return cursor.bytes().unwrap().to_vec();
+                    }
+                    cursor.skip(wire).unwrap();
+                }
+            }
+        }
+        panic!("no OSMData primitive group");
+    }
+
+    fn group_fields(group: &[u8]) -> Vec<u32> {
+        let mut cursor = Cursor::new(group);
+        let mut fields = Vec::new();
+        while !cursor.done() {
+            let (field, wire) = cursor.key().unwrap();
+            fields.push(field);
+            cursor.skip(wire).unwrap();
+        }
+        fields
+    }
+
+    #[test]
+    fn writes_plain_nodes_as_dense_nodes() {
+        let mut data = DataSet::default();
+        let mut first = Node::new(1, 1.0, 2.0);
+        first.tags.put("amenity", "bench");
+        data.insert_node(first);
+        data.insert_node(Node::new(2, 3.0, 4.0));
+        let group = primitive_group(&data);
+        assert_eq!(group_fields(&group), vec![2]);
+        let reparsed = read_bytes(&write_bytes(&data)).unwrap();
         assert_eq!(dump_data(&data), dump_data(&reparsed));
     }
 

@@ -58,13 +58,13 @@ The full unit list and port order come from `rust-anything analyze --whole-app` 
 |---|---|
 | OSM data model + id generator (`rust/rosm-core/src/model.rs`) | `done` (M1) — ordered tags, OSM metadata, deleted/modified flags, JOSM id ordering, per-type negative id generator |
 | OSM XML read/write (`src/xml.rs`) | `done` (M1) — JOSM `OsmWriter` layout; byte-identical save for the recorded workflow case; reads `action`/`visible`/version metadata |
-| OSM PBF read/write (`src/pbf.rs`, `src/inflate.rs`) | `done` (M1 first slice) — header/data blobs, string table, dense and non-dense nodes, ways, relations; zlib decode (stored/fixed/dynamic Huffman), raw + stored-zlib write; JOSM reads the written PBF |
+| OSM PBF read/write (`src/pbf.rs`, `src/inflate.rs`) | `done` (M1) — header/data blobs, string table, dense and non-dense nodes (plain nodes written dense), ways, relations; full Info metadata write (version/visible/timestamp/changeset/uid/user); zlib decode (stored/fixed/dynamic Huffman), raw + stored-zlib write; JOSM cross-reads the written PBF |
 | Undo/redo command stack (`src/editor.rs`) | `done` (M1) — snapshot-based, exact composite undo/redo, ids never reused |
 | Edit commands | `done` (M1) — add/move/delete node, draw/extend way, split, combine, reverse, merge nodes, tag set/remove |
 | Workflow oracle (`rust/workflow-cases`) | `done` (M1) — Java harness through JOSM commands, 22 recorded cases, `cargo test` diffs dumps and saved XML |
 | Relations in edit commands | `done` (M1) — split rewrites members around the retained chunk (direction-aware), combine/merge resolve member decisions like `CombinePrimitiveResolverDialog`; 8 relation workflow cases |
 | Reverse directional tag correction | `done` (M1) — JOSM `ReverseWayTagCorrector` ported (oneway/incline/direction, left/right, forward/backward, node tags, relation roles); oracle keeps `tag-correction.reverse-way=true` |
-| Full metadata in PBF (timestamp/user/changeset on write) | `open` — read side handles Info/DenseInfo; write side writes version/visible only |
+| Full metadata in PBF (timestamp/user/changeset on write) | `done` (M1) — Info written for nodes/ways/relations; nodes without metadata go to DenseNodes |
 | App/GUI wiring to `rosm-core` | `open` — core is a standalone crate; `rust/gui` and `rust/app` can path-depend on it |
 
 ## Per-unit loop (Java) — how to run it

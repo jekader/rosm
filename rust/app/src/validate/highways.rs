@@ -244,7 +244,12 @@ fn test_different_layers(ds: &DataSet, node: &Node, errors: &mut Vec<TestError>)
 }
 
 fn is_special_area(way: &Way) -> bool {
-    way.has_area_style() && way.tags.get("layer").is_some_and(|value| value != "0")
+    // `OsmUtils.getLayer` treats a missing layer and "0" alike.
+    way.has_area_tags()
+        && way
+            .tags
+            .get("layer")
+            .is_some_and(|value| value != "0")
 }
 
 fn check_layer(connection: i64, ways: &[&Way]) -> bool {

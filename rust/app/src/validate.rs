@@ -10,6 +10,7 @@ use crate::osm::DataSet;
 pub mod barriers_entrances;
 pub mod conditional_keys;
 pub mod crossing_ways;
+pub mod cycle_detector;
 pub mod direction_nodes;
 pub mod duplicate_node;
 pub mod duplicate_relation;
@@ -102,6 +103,34 @@ pub fn java_string_hash(text: &str) -> i32 {
     })
 }
 
+/// Java's `HashMap`/`HashSet` iteration order (JDK 8+): the final table capacity, then
+/// bucket ascending by the spread hash, each bucket in insertion order. `items` carries
+/// each key's `hashCode` in insertion order.
+pub fn java_hash_order<K: Clone + Eq>(items: &[(K, i32)], initial_capacity: usize) -> Vec<K> {
+    let mut capacity = initial_capacity.max(1).next_power_of_two();
+    while items.len() > capacity * 3 / 4 {
+        capacity *= 2;
+    }
+    let mut indexed: Vec<(usize, usize)> = items
+        .iter()
+        .enumerate()
+        .map(|(index, (_, hash))| {
+            let spread = *hash ^ ((*hash as u32) >> 16) as i32;
+            ((spread as usize) & (capacity - 1), index)
+        })
+        .collect();
+    indexed.sort_by_key(|(bucket, index)| (*bucket, *index));
+    indexed
+        .into_iter()
+        .map(|(_, index)| items[index].0.clone())
+        .collect()
+}
+
+/// Java's `Long.hashCode`.
+pub fn java_long_hash(value: i64) -> i32 {
+    (value as i32) ^ ((value >> 32) as i32)
+}
+
 /// The enabled tests, in the order `OsmValidator.getEnabledTests(false)` returns them
 /// (a `TreeMap` keyed by class name: `MapCSSTagChecker` before `UnclosedWays`).
 pub fn run_all(ds: &DataSet) -> Vec<TestError> {
@@ -112,6 +141,7 @@ pub fn run_all(ds: &DataSet) -> Vec<TestError> {
     errors.extend(crossing_ways::run_boundaries(ds));
     errors.extend(crossing_ways::run_self_crossing(ds));
     errors.extend(crossing_ways::run_ways(ds));
+    errors.extend(cycle_detector::run(ds));
     errors.extend(direction_nodes::run(ds));
     errors.extend(duplicate_node::run(ds));
     errors.extend(duplicate_relation::run(ds));

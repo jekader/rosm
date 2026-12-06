@@ -15,7 +15,7 @@
     "localid": "(?:node|way|relation)/-[0-9]+"
   },
   "timeout_secs": 120,
-  "float_tolerance": 1e-9,
+  "float_tolerance": 1e-09,
   "effects": {
     "http": true,
     "http_responses": [
@@ -422,6 +422,8 @@
     "trap-297-project",
     "trap-298-project",
     "trap-299-project",
-    "trap-300-project"
+    "trap-300-project",
+    "validate-different-layers-area",
+    "validate-cycle-detector"
   ]
 }

@@ -149,13 +149,55 @@ impl Way {
             "room",
             "ruins",
             "water",
-            "waterway",
             "boundary",
         ];
         if self.tags.get("area").is_some_and(|v| v == "no") {
             return false;
         }
+        // The default style only paints these waterway values as areas.
+        let waterway_area = matches!(
+            self.tags.get("waterway"),
+            Some("boatyard") | Some("dam") | Some("dock") | Some("fuel") | Some("riverbank")
+        );
+        AREA_KEYS.iter().any(|key| self.tags.contains_key(key)) || waterway_area
+    }
+
+    /// `OsmPrimitive.hasAreaTags()`: the primitive semantically concerns an area.
+    pub fn has_area_tags(&self) -> bool {
+        const AREA_KEYS: &[&str] = &[
+            "building",
+            "landuse",
+            "amenity",
+            "shop",
+            "building:part",
+            "boundary",
+            "historic",
+            "place",
+            "area:highway",
+        ];
+        const NATURAL_AREA_VALUES: &[&str] = &[
+            "water", "wood", "scrub", "wetland", "grassland", "heath", "rock", "bare_rock", "sand",
+            "beach", "scree", "bay", "glacier", "shingle", "fell", "reef", "stone", "mud",
+            "landslide", "sinkhole", "crevasse", "desert",
+        ];
+        const LEISURE_NON_AREA_VALUES: &[&str] = &["picnic_table", "slipway", "firepit"];
         AREA_KEYS.iter().any(|key| self.tags.contains_key(key))
+            || self.tags.get("area") == Some("yes")
+            || self.tags.get("waterway") == Some("riverbank")
+            || matches!(
+                self.tags.get("highway"),
+                Some("rest_area") | Some("services") | Some("platform")
+            )
+            || self.tags.get("railway") == Some("platform")
+            || self
+                .tags
+                .get("leisure")
+                .is_some_and(|value| !LEISURE_NON_AREA_VALUES.contains(&value))
+            || self
+                .tags
+                .get("natural")
+                .is_some_and(|value| NATURAL_AREA_VALUES.contains(&value))
+            || self.tags.get("aeroway") == Some("aerodrome")
     }
 }
 

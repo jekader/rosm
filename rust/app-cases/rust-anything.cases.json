@@ -1277,6 +1277,10 @@
       "digest": "b53cd232abd8c231b8e7724894670790307076e739073ada1d94a629d7f7438d",
       "wild": []
     },
+    "validate-cycle-detector": {
+      "digest": "8c69349205c048e2f8b042c8e940e00d377024a1f8124eb334cfb66a83369549",
+      "wild": []
+    },
     "validate-deprecated-color": {
       "digest": "9fefb47d5c7a3f0d1b1c7f6231df4d9ecd86a7dd218fdc9b699cd860a5e9ef5f",
       "wild": []
@@ -1301,6 +1305,10 @@
     },
     "validate-different-layers": {
       "digest": "f75e2bbb0e5f4280ca55d427a695191baa5aa42ec69bc5a5ebb647ea24e066cd",
+      "wild": []
+    },
+    "validate-different-layers-area": {
+      "digest": "8d4dd2b800f97fa58641639559792eeba2f03bc1c694264cebc0ada9ceabbc50",
       "wild": []
     },
     "validate-direction-nodes": {

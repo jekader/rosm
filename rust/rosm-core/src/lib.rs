@@ -8,8 +8,10 @@ pub mod editor;
 pub mod inflate;
 pub mod model;
 pub mod pbf;
+pub mod search;
 pub mod workflow;
 pub mod xml;
 
 pub use editor::{Clipboard, DeleteReport, EditError, Editor, Primitive};
+pub use search::SearchQuery;
 pub use model::{DataSet, IdGenerator};

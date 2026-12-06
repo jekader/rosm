@@ -68,6 +68,10 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
   to add or remove, Esc clears. `Ctrl+A` selects all, `Ctrl+Shift+A` inverts.
   The inspector follows the selection; with several primitives selected it
   shows a summary.
+- **Search**: `Ctrl+F` opens the JOSM-syntax search dialog (`type:`, `key=value`,
+  `key~text`, `key`, `-key`, `id:`, `selected`, `modified`, `untagged`, `user:`,
+  `uid:`, `role:`, with `and`/`or`/`-`/parentheses). Select or add the results, or
+  click one result.
 - **Lasso**: pick the Lasso tool and drag a polygon; nodes inside and ways
   fully inside are selected (Shift adds).
 - **Move node**: drag a selected node. The ways follow the pointer as a preview
@@ -120,6 +124,7 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
 | `N`      | Move node onto nearest way    |
 | `G`      | Unglue node                   |
 | `Alt+J`  | Disconnect node from way      |
+| `Ctrl+F` | Search the data set           |
 | `F`      | Fit map to data               |
 | `Enter`  | Finish the way being drawn    |
 | `Esc`    | Cancel drawing / clear selection / close dialog |
@@ -139,13 +144,15 @@ cargo run -- --screenshot docs/selection.png --select way:-103749 fixtures/cross
 cargo run -- --screenshot docs/editing.png --script fixtures/editing.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/ways.png --script fixtures/ways.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/lasso.png --script fixtures/lasso.script fixtures/crossingWays.osm
+cargo run -- --screenshot docs/search.png --script fixtures/search.script fixtures/crossingWays.osm
 ```
 
 `--size WxH` overrides the default 1280×800. `docs/map.png`,
-`docs/selection.png`, `docs/editing.png`, `docs/ways.png` and `docs/lasso.png`
-are the committed results; the last three show a way drawn from an existing
-node, tagged in the inspector, with a node moved; a way extended, inserted into
-and split; and a selection lasso in progress.
+`docs/selection.png`, `docs/editing.png`, `docs/ways.png`, `docs/lasso.png` and
+`docs/search.png` are the committed results; the last four show a way drawn from
+an existing node, tagged in the inspector, with a node moved; a way extended,
+inserted into and split; a selection lasso in progress; and the search dialog
+with its results selected.
 
 ## Tests
 
@@ -154,7 +161,7 @@ cargo build
 cargo test
 ```
 
-`cargo test` runs 84 tests: the map viewport and hit-testing (node, way and
+`cargo test` runs 86 tests: the map viewport and hit-testing (node, way and
 segment), geometry helpers (closest point, lasso polygon), the tool state
 machines (selection, draw draft with way extension, lasso, move drag), the
 tag-editor logic, the scripted-edit language, shell/theme/shortcut tests, plus
@@ -167,6 +174,7 @@ lavapipe) is enough, no display is required.
 
 - `src/osm.rs` – re-exports the `rosm-core` model and adds the GUI
   `PrimitiveRef` selection type plus read-only helpers (live counts, tags).
+  Search parsing and matching live in `rosm-core/src/search.rs`.
 - `src/map.rs` – `MapView`: centre, zoom, layer toggles, projection,
   pan/zoom/fit math, painting (selection, move preview, draw draft) and
   hit-testing.
@@ -188,6 +196,6 @@ The full JOSM inventory, with status and priorities, is in
   multi-selection tag editing.
 - Geometry helpers: extrude, parallel way, simplify, orthogonalize, align in
   line/circle.
-- Search/filter, select connected, the undo/redo command list.
+- Select connected and the undo/redo command list.
 - Multiple layers and imagery backgrounds.
 - Upload to the OSM API with conflict resolution and changeset management.

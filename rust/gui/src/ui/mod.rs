@@ -12,6 +12,7 @@ pub mod status;
 pub mod theme;
 pub mod toolbar;
 
+use crate::osm::PrimitiveRef;
 use crate::tools::Selection;
 
 /// Which of the two tuned themes the shell uses.
@@ -102,6 +103,11 @@ pub struct Shell {
     pub move_dialog: bool,
     pub move_lat: String,
     pub move_lon: String,
+    /// JOSM-style search dialog.
+    pub search_dialog: bool,
+    pub search_query: String,
+    pub search_results: Vec<PrimitiveRef>,
+    pub search_error: Option<String>,
 }
 
 impl Default for Shell {
@@ -122,6 +128,10 @@ impl Default for Shell {
             move_dialog: false,
             move_lat: String::new(),
             move_lon: String::new(),
+            search_dialog: false,
+            search_query: String::new(),
+            search_results: Vec::new(),
+            search_error: None,
         }
     }
 }

@@ -88,6 +88,10 @@ fn edit_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
             app.clear_selection();
             ui.close();
         }
+        if item(ui, "Search…", Command::Search).clicked() {
+            app.run_command(Command::Search, ui.ctx());
+            ui.close();
+        }
         ui.separator();
         for (label, command) in [
             ("Copy", Command::Copy),
@@ -303,6 +307,84 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
             });
         if !open {
             app.shell.move_dialog = false;
+        }
+    }
+
+    if app.shell.search_dialog {
+        let mut open = true;
+        egui::Window::new("Search")
+            .collapsible(false)
+            .resizable(true)
+            .default_width(430.0)
+            .open(&mut open)
+            .show(&ctx, |ui| {
+                let response = ui.add(
+                    egui::TextEdit::singleline(&mut app.shell.search_query)
+                        .desired_width(410.0)
+                        .hint_text("highway=residential type:way")
+                        .font(egui::TextStyle::Monospace),
+                );
+                if response.changed() {
+                    app.refresh_search();
+                }
+                if let Some(error) = &app.shell.search_error {
+                    ui.label(RichText::new(error).color(ui.visuals().error_fg_color));
+                } else if !app.shell.search_query.trim().is_empty() {
+                    ui.label(
+                        RichText::new(format!(
+                            "{} result(s)",
+                            app.shell.search_results.len()
+                        ))
+                        .weak(),
+                    );
+                }
+                ui.horizontal(|ui| {
+                    let found = !app.shell.search_results.is_empty();
+                    if ui
+                        .add_enabled(found, Button::new("Select"))
+                        .on_hover_text("Replace the selection with the results")
+                        .clicked()
+                    {
+                        app.select_search_results(false);
+                    }
+                    if ui
+                        .add_enabled(found, Button::new("Add to selection"))
+                        .clicked()
+                    {
+                        app.select_search_results(true);
+                    }
+                    if ui.button("Close").clicked() {
+                        app.shell.search_dialog = false;
+                    }
+                });
+                ui.separator();
+                egui::ScrollArea::vertical()
+                    .max_height(220.0)
+                    .auto_shrink([false, true])
+                    .show(ui, |ui| {
+                        for primitive in app.shell.search_results.clone() {
+                            let selected = app.shell.selection.contains(primitive);
+                            if ui
+                                .selectable_label(selected, primitive.label())
+                                .clicked()
+                            {
+                                app.select_primitive(primitive);
+                            }
+                        }
+                    });
+                ui.add_space(4.0);
+                ui.label(
+                    RichText::new(
+                        "Terms: type:node|way|relation, key=value, key~text, key, -key, \
+                         id:N, selected, modified, untagged, user:name, uid:N, role:outer. \
+                         Combine with spaces (and), or, - and parentheses.",
+                    )
+                    .weak()
+                    .size(11.5),
+                );
+            });
+        if !open {
+            app.shell.search_dialog = false;
         }
     }
 

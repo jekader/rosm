@@ -94,6 +94,12 @@ style.
   primitives are not pickable. Shift-click adds or removes. Esc clears.
 - **Select all / invert / unselect**: `Ctrl+A` selects every live primitive,
   `Ctrl+Shift+A` inverts the selection, Edit → Unselect all (or Esc) clears it.
+- **Search**: `Ctrl+F` (or Edit → Search…) opens the JOSM-syntax search dialog.
+  Terms: `type:node|way|relation`, `key=value`, `key~text` (contains), `key`,
+  `-key`, `id:N`, `selected`, `modified`, `untagged`, `user:name`, `uid:N`,
+  `role:outer`; combine with spaces (and), `or`, `-` and parentheses. Enter or
+  the buttons select the results (or add them to the selection); clicking one
+  result selects it.
 - **Lasso**: pick the Lasso tool and drag a polygon around the primitives.
   Nodes inside the polygon and ways whose nodes are all inside are selected;
   Shift adds the result to the current selection.
@@ -172,7 +178,7 @@ value never triggers the other commands.
 - OSM XML loading and saving through `rosm-core`, with a dirty indicator in the
   status bar, layer list and window title.
 - Selection (single and shift-click multi), from canvas or data tree, plus
-  select all / invert / unselect.
+  select all / invert / unselect, lasso and JOSM-syntax search (`Ctrl+F`).
 - Moving a selected node by dragging, as one undoable command per drag, and
   moving the whole selection or entering exact coordinates.
 - Drawing nodes and ways, with snapping to existing nodes and a live preview,
@@ -199,7 +205,7 @@ slices are:
   `actions/SimplifyWayAction`, `OrthogonalizeAction`, `AlignInCircleAction`):
   extrude, parallel way, simplify, orthogonalize, align in line/circle.
 - **More selection and history** (`SelectionManager`, `CommandStackDialog`):
-  search/filter, select connected, and the undo/redo command list.
+  select connected, and the undo/redo command list.
 - **Layers/data**: multiple data layers, GPX and imagery layers, merge layers.
 - **Upload**: OSM API upload, conflict resolution and changesets.
 - **Validator**: JOSM's validator warnings with fixes.

@@ -213,6 +213,11 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
         "copy" => app.copy_selection(),
         "paste" => app.paste_clipboard(),
         "duplicate" => app.duplicate_selection(),
+        "search" => {
+            app.shell.search_query = rest.to_owned();
+            app.open_search();
+        }
+        "search-select" => app.select_search_results(rest.trim() == "add"),
         other => return Err(format!("unknown command {other}")),
     }
     Ok(())
@@ -381,6 +386,15 @@ mod tests {
         )
         .unwrap();
         assert_eq!(app.data().way(10).unwrap().nodes.len(), 4);
+        assert_eq!(app.shell.selection.single(), Some(PrimitiveRef::Way(10)));
+    }
+
+    #[test]
+    fn search_script_opens_the_dialog_and_selects() {
+        let mut app = app();
+        run_script(&mut app, "search type:way\nsearch-select\n").unwrap();
+        assert!(app.shell.search_dialog);
+        assert_eq!(app.shell.search_results.len(), 1);
         assert_eq!(app.shell.selection.single(), Some(PrimitiveRef::Way(10)));
     }
 

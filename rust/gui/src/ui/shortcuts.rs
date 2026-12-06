@@ -31,13 +31,14 @@ pub enum Command {
     MoveNodeOntoWay,
     UnglueNode,
     UnjoinNodeFromWay,
+    Search,
     Fit,
     Finish,
     Escape,
 }
 
 impl Command {
-    pub const ALL: [Self; 23] = [
+    pub const ALL: [Self; 24] = [
         Self::Open,
         Self::Save,
         Self::Quit,
@@ -58,6 +59,7 @@ impl Command {
         Self::MoveNodeOntoWay,
         Self::UnglueNode,
         Self::UnjoinNodeFromWay,
+        Self::Search,
         Self::Fit,
         Self::Finish,
         Self::Escape,
@@ -98,6 +100,7 @@ impl Command {
                 },
                 Key::J,
             ),
+            Self::Search => KeyboardShortcut::new(Modifiers::CTRL, Key::F),
             Self::Fit => KeyboardShortcut::new(Modifiers::NONE, Key::F),
             Self::Finish => KeyboardShortcut::new(Modifiers::NONE, Key::Enter),
             Self::Escape => KeyboardShortcut::new(Modifiers::NONE, Key::Escape),
@@ -126,6 +129,7 @@ impl Command {
             Self::MoveNodeOntoWay => "N",
             Self::UnglueNode => "G",
             Self::UnjoinNodeFromWay => "Alt+J",
+            Self::Search => "Ctrl+F",
             Self::Fit => "F",
             Self::Finish => "Enter",
             Self::Escape => "Esc",
@@ -155,6 +159,7 @@ impl Command {
             Self::MoveNodeOntoWay => "Move node onto nearest way",
             Self::UnglueNode => "Unglue node from the ways sharing it",
             Self::UnjoinNodeFromWay => "Disconnect node from way",
+            Self::Search => "Search the data set",
             Self::Fit => "Fit map to data",
             Self::Finish => "Finish drawing a way",
             Self::Escape => "Cancel drawing / clear selection",

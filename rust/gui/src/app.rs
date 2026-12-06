@@ -171,6 +171,72 @@ impl RosmApp {
         ));
     }
 
+    // ------------------------------------------------------------------
+    // Search
+    // ------------------------------------------------------------------
+
+    /// Opens the JOSM-style search dialog (Ctrl+F).
+    pub fn open_search(&mut self) {
+        self.shell.search_dialog = true;
+        self.refresh_search();
+        self.shell.set_status(
+            "Search with JOSM syntax, e.g. highway=residential type:way",
+        );
+    }
+
+    /// Re-runs the current query against the data set and the selection.
+    pub fn refresh_search(&mut self) {
+        if self.shell.search_query.trim().is_empty() {
+            self.shell.search_results.clear();
+            self.shell.search_error = None;
+            return;
+        }
+        let selected: Vec<rosm_core::Primitive> = self
+            .shell
+            .selection
+            .items()
+            .iter()
+            .map(|primitive| (*primitive).into())
+            .collect();
+        match rosm_core::SearchQuery::parse(&self.shell.search_query) {
+            Ok(query) => {
+                self.shell.search_results = query
+                    .select(&self.editor.data, &selected)
+                    .into_iter()
+                    .map(PrimitiveRef::from)
+                    .collect();
+                self.shell.search_error = None;
+            }
+            Err(error) => {
+                self.shell.search_results.clear();
+                self.shell.search_error = Some(error);
+            }
+        }
+    }
+
+    /// Applies the search results to the selection (JOSM's SearchDialog
+    /// "Select" / "Add to selection" buttons).
+    pub fn select_search_results(&mut self, additive: bool) {
+        let results = self.shell.search_results.clone();
+        if results.is_empty() {
+            self.shell.set_status("The search found nothing");
+            return;
+        }
+        let count = results.len();
+        if additive {
+            for primitive in results {
+                self.shell.selection.click(Some(primitive), true);
+            }
+        } else {
+            self.shell.selection.set_many(results);
+        }
+        self.ensure_tags();
+        self.shell.set_status(format!(
+            "{} {count} search result(s)",
+            if additive { "Added" } else { "Selected" }
+        ));
+    }
+
     pub fn request_fit(&mut self) {
         self.needs_fit = true;
     }
@@ -1264,6 +1330,7 @@ impl RosmApp {
             Command::MoveNodeOntoWay => self.join_selected_node_to_way(true),
             Command::UnglueNode => self.unglue_selected_node(),
             Command::UnjoinNodeFromWay => self.unjoin_selected_nodes(),
+            Command::Search => self.open_search(),
             Command::Fit => self.request_fit(),
             Command::Finish => {
                 if self.shell.tool == crate::ui::Tool::DrawWay {
@@ -1290,6 +1357,7 @@ impl RosmApp {
     fn close_dialog(&mut self) -> bool {
         let shell = &mut self.shell;
         for open in [
+            &mut shell.search_dialog,
             &mut shell.open_dialog,
             &mut shell.save_dialog,
             &mut shell.move_dialog,
@@ -1809,6 +1877,28 @@ mod tests {
         assert!(app.shell.status.contains("segment"), "{}", app.shell.status);
         app.undo();
         assert_eq!(app.data().way(10).unwrap().nodes, vec![1, 2, 3]);
+    }
+
+    #[test]
+    fn search_runs_josm_syntax_and_selects_the_results() {
+        let mut app = app();
+        app.shell.search_query = "type:node name=A".to_owned();
+        app.open_search();
+        assert_eq!(app.shell.search_results, vec![PrimitiveRef::Node(1)]);
+        assert!(app.shell.search_error.is_none());
+
+        app.select_search_results(false);
+        assert_eq!(app.shell.selection.single(), Some(PrimitiveRef::Node(1)));
+
+        app.shell.search_query = "type:way".to_owned();
+        app.refresh_search();
+        app.select_search_results(true);
+        assert_eq!(app.shell.selection.len(), 2);
+
+        app.shell.search_query = "type:area".to_owned();
+        app.refresh_search();
+        assert!(app.shell.search_error.is_some());
+        assert!(app.shell.search_results.is_empty());
     }
 
     #[test]

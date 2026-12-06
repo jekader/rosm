@@ -50,6 +50,10 @@ fn file_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
             app.open_changeset_manager();
             ui.close();
         }
+        if ui.button("Notes…").clicked() {
+            app.open_notes_dialog();
+            ui.close();
+        }
         ui.separator();
         if item(ui, "Quit", Command::Quit).clicked() {
             app.run_command(Command::Quit, ui.ctx());

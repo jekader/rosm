@@ -10,6 +10,101 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
     upload_window(app, ui);
     conflict_window(app, ui);
     changeset_window(app, ui);
+    notes_window(app, ui);
+}
+
+fn notes_window(app: &mut RosmApp, ui: &mut egui::Ui) {
+    if !app.services.notes.open {
+        return;
+    }
+    let mut open = true;
+    egui::Window::new("Notes")
+        .collapsible(false)
+        .resizable(true)
+        .default_width(440.0)
+        .open(&mut open)
+        .show(ui.ctx(), |ui| {
+            ui.horizontal(|ui| {
+                if ui
+                    .button("Download notes in view")
+                    .on_hover_text("Fetch the OSM notes of the visible map")
+                    .clicked()
+                {
+                    app.download_notes();
+                }
+                ui.checkbox(&mut app.services.notes.visible, "Show on map");
+                if ui.button("Clear").clicked() {
+                    app.services.notes.notes.clear();
+                    app.services.notes.selected = None;
+                }
+            });
+            if let Some(error) = &app.services.notes.error {
+                ui.add_space(4.0);
+                ui.label(RichText::new(error).color(ui.visuals().error_fg_color));
+            }
+            ui.separator();
+            if app.services.notes.notes.is_empty() {
+                ui.label(RichText::new("No notes loaded yet.").weak());
+                return;
+            }
+            let mut clicked = None;
+            egui::ScrollArea::vertical()
+                .max_height(260.0)
+                .auto_shrink([false, true])
+                .show(ui, |ui| {
+                    for note in &app.services.notes.notes {
+                        let state = if note.is_open() { "open" } else { "closed" };
+                        let text = truncate(note.first_text(), 60);
+                        let label = format!(
+                            "note {} ({state}, {} comment(s)): {text}",
+                            note.id,
+                            note.comments.len()
+                        );
+                        if ui
+                            .selectable_label(
+                                app.services.notes.selected == Some(note.id),
+                                label,
+                            )
+                            .clicked()
+                        {
+                            clicked = Some(note.id);
+                        }
+                    }
+                });
+            if let Some(id) = clicked {
+                app.select_note(id);
+            }
+            if let Some(note) = app
+                .services
+                .notes
+                .notes
+                .iter()
+                .find(|note| Some(note.id) == app.services.notes.selected)
+                .cloned()
+            {
+                ui.separator();
+                ui.label(RichText::new(format!("Note {}", note.id)).strong());
+                for comment in &note.comments {
+                    let who = comment.user.as_deref().unwrap_or("anonymous");
+                    let when = comment.timestamp.as_deref().unwrap_or("");
+                    ui.label(
+                        RichText::new(format!("{who} {when} [{}]: {}", comment.action, comment.text))
+                            .weak(),
+                    );
+                }
+            }
+        });
+    if !open {
+        app.services.notes.open = false;
+    }
+}
+
+fn truncate(text: &str, max: usize) -> String {
+    if text.chars().count() <= max {
+        text.to_owned()
+    } else {
+        format!("{}…", text.chars().take(max).collect::<String>())
+    }
 }
 
 fn changeset_window(app: &mut RosmApp, ui: &mut egui::Ui) {

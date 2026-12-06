@@ -4,7 +4,7 @@
 //! [`RosmApp`] call the `rosm_core::api` client and apply the result through
 //! the core editor, so a download or upload is undoable like any other edit.
 
-use rosm_core::api::{ApiError, Bounds, Changeset, PrimitiveKind, UploadConflict};
+use rosm_core::api::{ApiError, Bounds, Changeset, Note, PrimitiveKind, UploadConflict};
 use rosm_core::model::DataSet;
 
 use crate::app::RosmApp;
@@ -183,6 +183,17 @@ impl ChangesetManager {
     }
 }
 
+/// The notes list and the notes map layer.
+#[derive(Default)]
+pub struct NotesState {
+    pub open: bool,
+    /// Whether note markers are drawn on the map.
+    pub visible: bool,
+    pub notes: Vec<Note>,
+    pub selected: Option<i64>,
+    pub error: Option<String>,
+}
+
 /// Download/upload dialog state.
 #[derive(Default)]
 pub struct Services {
@@ -190,6 +201,7 @@ pub struct Services {
     pub upload: UploadDialog,
     pub conflicts: ConflictDialog,
     pub changesets: ChangesetManager,
+    pub notes: NotesState,
 }
 
 impl RosmApp {
@@ -384,6 +396,55 @@ impl RosmApp {
             ApiError::Conflict(conflict) => self.open_conflict_dialog(conflict),
             error => self.services.upload.error = Some(error.to_string()),
         }
+    }
+
+    // ------------------------------------------------------------------
+    // Notes
+    // ------------------------------------------------------------------
+
+    /// Opens the notes window and turns the notes layer on.
+    pub fn open_notes_dialog(&mut self) {
+        self.services.notes.open = true;
+        self.services.notes.visible = true;
+        self.shell
+            .set_status("Notes: download them for the current view");
+    }
+
+    /// Downloads the notes of the current view (or of the loaded data).
+    pub fn download_notes(&mut self) {
+        let Some(bounds) = self.view_bounds().or_else(|| self.data_bounds()) else {
+            self.services.notes.error = Some("The map view is not known yet".to_owned());
+            return;
+        };
+        match self.api.notes(bounds.padded(0.01)) {
+            Ok(notes) => {
+                let count = notes.len();
+                self.services.notes.notes = notes;
+                self.services.notes.error = None;
+                self.services.notes.visible = true;
+                self.shell.set_status(format!("Downloaded {count} note(s)"));
+            }
+            Err(error) => self.services.notes.error = Some(error.to_string()),
+        }
+    }
+
+    /// Selects a note and centres the map on it.
+    pub fn select_note(&mut self, id: i64) {
+        let Some(note) = self
+            .services
+            .notes
+            .notes
+            .iter()
+            .find(|note| note.id == id)
+            .cloned()
+        else {
+            return;
+        };
+        self.services.notes.selected = Some(id);
+        self.map.center_lat = note.lat;
+        self.map.center_lon = note.lon;
+        self.shell
+            .set_status(format!("Note {id}: {}", note.last_text()));
     }
 
     // ------------------------------------------------------------------
@@ -845,6 +906,21 @@ mod tests {
                 .unwrap()
                 .contains("Choose")
         );
+    }
+
+    #[test]
+    fn notes_download_into_the_layer_and_can_be_selected() {
+        let (mut app, _) = app_with(vec![HttpResponse::ok(
+            "<osm><note id='7' lat='52.9' lon='8.4' status='open'>\
+               <comment action='opened'><text>Hello</text></comment></note></osm>",
+        )]);
+        app.download_notes();
+        assert_eq!(app.services.notes.notes.len(), 1);
+        assert!(app.services.notes.visible);
+        assert_eq!(app.services.notes.notes[0].first_text(), "Hello");
+        app.select_note(7);
+        assert_eq!(app.services.notes.selected, Some(7));
+        assert_eq!(app.map.center_lat, 52.9);
     }
 
     #[test]

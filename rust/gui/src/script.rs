@@ -333,6 +333,49 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
         }
         "download-dialog" => app.open_download_dialog(),
         "upload-dialog" => app.open_upload_dialog(),
+        "notes-demo" => {
+            use rosm_core::api::{Note, NoteComment};
+            let comment = |action: &str, text: &str, user: &str, when: &str| NoteComment {
+                action: action.to_owned(),
+                text: text.to_owned(),
+                user: Some(user.to_owned()),
+                timestamp: Some(when.to_owned()),
+            };
+            app.services.notes.open = true;
+            app.services.notes.visible = true;
+            app.services.notes.selected = Some(101);
+            app.services.notes.notes = vec![
+                Note {
+                    id: 101,
+                    lat: 52.9008,
+                    lon: 8.4056,
+                    status: "open".to_owned(),
+                    comments: vec![comment(
+                        "opened",
+                        "This building has no name",
+                        "mapper",
+                        "2026-12-01",
+                    )],
+                },
+                Note {
+                    id: 102,
+                    lat: 52.9004,
+                    lon: 8.4060,
+                    status: "open".to_owned(),
+                    comments: vec![
+                        comment("opened", "Highway continues north", "surveyor", "2026-12-02"),
+                        comment("commented", "Checked, it ends here", "mapper", "2026-12-03"),
+                    ],
+                },
+                Note {
+                    id: 103,
+                    lat: 52.9012,
+                    lon: 8.4052,
+                    status: "closed".to_owned(),
+                    comments: vec![comment("closed", "Fixed the tag", "mapper", "2026-12-04")],
+                },
+            ];
+        }
         "changeset-demo" => {
             // A read-only changeset manager state for screenshots: a plausible
             // changeset whose contents are the first way and its nodes.

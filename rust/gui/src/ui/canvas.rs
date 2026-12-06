@@ -39,6 +39,11 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
             preview.as_ref(),
             hovered,
         );
+        if app.services.notes.visible {
+            let notes = app.services.notes.notes.clone();
+            app.map
+                .paint_notes(&painter, rect, &notes, app.services.notes.selected);
+        }
 
         if response.drag_started() {
             let (shift, alt) = ui.input(|input| (input.modifiers.shift, input.modifiers.alt));

@@ -156,6 +156,10 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
   the primitive with the server copy (or removes it when the server deleted
   it). Both go through the undo stack, then the upload retries in the same
   changeset.
+- **Notes**: File → Notes… downloads the OSM notes in view and lists them;
+  open notes are amber markers on the map, closed ones grey. Clicking a note
+  centres the map on it and shows its comments. Read-only: creating notes or
+  commenting is not ported.
 - **Changeset manager**: File → Changeset manager… loads a changeset by id
   (prefilled after an upload) and shows its tags, open state and the primitives
   it contains; clicking one selects it. Read-only.
@@ -239,6 +243,7 @@ cargo run -- --screenshot docs/download.png --script fixtures/download.script fi
 ROSM_OSM_TOKEN=demo cargo run -- --screenshot docs/upload.png --script fixtures/upload.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/conflicts.png --script fixtures/conflict.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/changeset-manager.png --script fixtures/changeset.script fixtures/crossingWays.osm
+cargo run -- --screenshot docs/notes.png --script fixtures/notes.script fixtures/crossingWays.osm
 ```
 
 `--size WxH` overrides the default 1280×800.
@@ -265,9 +270,9 @@ detail (see [DESIGN.md](DESIGN.md#rendering-and-large-data-sets)).
 `docs/align-circle.png`, `docs/create-circle.png`, `docs/orthogonalize.png`,
 `docs/multipolygon.png`, `docs/join-areas.png`, `docs/history.png`,
 `docs/simplify.png`, `docs/distribute.png`, `docs/mirror.png`,
-`docs/download.png`, `docs/upload.png`, `docs/conflicts.png` and
-`docs/changeset-manager.png` are the committed results. The editing
-screenshots show
+`docs/download.png`, `docs/upload.png`, `docs/conflicts.png`,
+`docs/changeset-manager.png` and `docs/notes.png` are the committed results.
+The editing screenshots show
 a way drawn from an existing node, tagged in the inspector, with a node moved;
 a way extended, inserted into and split; a selection lasso in progress; the
 search dialog with its results selected; the relation editor; the relation
@@ -278,7 +283,7 @@ on a circle; a way turned into a circle; a slanted area squared up; a
 multipolygon relation created from a closed way; two adjacent buildings joined
 into one outline; the command history window; the simplify dialog; three nodes
 distributed evenly; a mirrored way; the download dialog; the upload dialog;
-the conflict window; and the changeset manager.
+the conflict window; the changeset manager; and the notes layer.
 
 ## Tests
 
@@ -287,7 +292,7 @@ cargo build
 cargo test
 ```
 
-`cargo test` runs 144 tests: the map viewport and hit-testing (node, way and
+`cargo test` runs 145 tests: the map viewport and hit-testing (node, way and
 segment), the spatial index (grid queries, way de-duplication, cache
 invalidation by revision), viewport culling, the node level of detail (bounded
 at country zoom, selected/hovered nodes kept), the frame benchmark, geometry

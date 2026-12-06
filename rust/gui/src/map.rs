@@ -6,7 +6,7 @@
 
 use std::cell::{Cell, RefCell};
 
-use egui::{Color32, Painter, Pos2, Rect, Stroke, Vec2};
+use egui::{Align2, Color32, FontId, Painter, Pos2, Rect, Stroke, Vec2};
 
 use crate::osm::{DataSet, PrimitiveRef};
 use crate::spatial::{
@@ -26,6 +26,10 @@ pub const SELECTION_COLOR: Color32 = Color32::from_rgb(255, 150, 64);
 pub const DRAFT_COLOR: Color32 = Color32::from_rgb(120, 235, 160);
 /// Ring around an existing node the draw tool would snap to.
 pub const SNAP_COLOR: Color32 = Color32::from_rgb(235, 255, 240);
+/// An open OSM note.
+pub const NOTE_OPEN_COLOR: Color32 = Color32::from_rgb(255, 210, 90);
+/// A resolved (closed) OSM note.
+pub const NOTE_CLOSED_COLOR: Color32 = Color32::from_rgb(150, 158, 170);
 /// Click radius (in points) for picking a node.
 pub const NODE_HIT_RADIUS: f32 = 8.0;
 /// Click radius (in points) for picking a way.
@@ -665,6 +669,40 @@ impl MapView {
         self.stats.get()
     }
 
+    /// Draws OSM notes as markers, open notes amber and closed ones grey. The
+    /// selected note gets a ring and its newest comment.
+    pub fn paint_notes(
+        &self,
+        painter: &Painter,
+        rect: Rect,
+        notes: &[rosm_core::api::Note],
+        selected: Option<i64>,
+    ) {
+        for note in notes {
+            let pos = self.screen_pos(rect, note.lat, note.lon);
+            if !rect.contains(pos) {
+                continue;
+            }
+            let color = if note.is_open() {
+                NOTE_OPEN_COLOR
+            } else {
+                NOTE_CLOSED_COLOR
+            };
+            painter.circle_filled(pos, 6.0, color);
+            painter.circle_stroke(pos, 6.0, Stroke::new(1.5, Color32::from_black_alpha(180)));
+            if selected == Some(note.id) {
+                painter.circle_stroke(pos, 10.0, Stroke::new(2.0, SELECTION_COLOR));
+                painter.text(
+                    pos + Vec2::new(12.0, -10.0),
+                    Align2::LEFT_BOTTOM,
+                    truncate(note.last_text(), 48),
+                    FontId::proportional(12.0),
+                    Color32::WHITE,
+                );
+            }
+        }
+    }
+
     /// Draws the in-progress way: its nodes, the rubber band to the pointer and
     /// a ring around a node the next click would snap to.
     pub fn paint_draft(
@@ -715,6 +753,15 @@ fn node_pos(
     match preview {
         Some(preview) => pos + preview.offset(node.id),
         _ => pos,
+    }
+}
+
+/// Clips a label to `max` characters with an ellipsis.
+fn truncate(text: &str, max: usize) -> String {
+    if text.chars().count() <= max {
+        text.to_owned()
+    } else {
+        format!("{}…", text.chars().take(max).collect::<String>())
     }
 }
 

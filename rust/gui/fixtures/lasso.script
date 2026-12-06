@@ -1,0 +1,7 @@
+# Scripted edit state for docs/lasso.png:
+# leave a hand-drawn selection polygon in progress over the left cluster.
+tool lasso
+lasso 52.8995 8.4045
+lasso 52.8995 8.4070
+lasso 52.9020 8.4070
+lasso 52.9020 8.4045

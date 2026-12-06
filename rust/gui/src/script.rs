@@ -74,6 +74,20 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
         }
         "draw-end" => app.finish_way(),
         "draw-cancel" => app.cancel_draw(),
+        "lasso" => {
+            // lasso LAT LON LAT LON ...
+            let mut parts = rest.split_whitespace();
+            loop {
+                let Some(lat) = parts.next() else { break };
+                let lat: f64 = lat
+                    .parse()
+                    .map_err(|_| "lasso latitude is not a number".to_owned())?;
+                let lon = parse_f64(parts.next(), "longitude")?;
+                app.lasso_add(lat, lon);
+            }
+        }
+        "lasso-end" => app.lasso_finish(rest.trim() == "add"),
+        "lasso-cancel" => app.lasso_cancel(),
         "insert" => {
             // insert way:ID SEGMENT LAT LON
             let mut parts = rest.split_whitespace();
@@ -240,6 +254,7 @@ fn parse_tool(text: &str) -> Result<Tool, String> {
         "draw-node" | "node" => Ok(Tool::DrawNode),
         "draw-way" | "way" => Ok(Tool::DrawWay),
         "insert" => Ok(Tool::Insert),
+        "lasso" => Ok(Tool::Lasso),
         "delete" => Ok(Tool::Delete),
         other => Err(format!("unknown tool {other}")),
     }

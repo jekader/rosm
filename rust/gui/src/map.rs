@@ -287,6 +287,40 @@ impl MapView {
         best.map(|(_, way, index, closest)| (way, index, closest))
     }
 
+    /// JOSM's lasso selection: nodes inside the polygon and ways whose nodes are
+    /// all inside, in dataset order. The polygon is geographic.
+    pub fn lasso_selection(
+        &self,
+        data: &DataSet,
+        polygon: &[(f64, f64)],
+    ) -> Vec<PrimitiveRef> {
+        let projected: Vec<(f64, f64)> = polygon
+            .iter()
+            .map(|(lat, lon)| project(*lat, *lon))
+            .collect();
+        let inside = |lat: f64, lon: f64| point_in_polygon(project(lat, lon), &projected);
+
+        let mut selection = Vec::new();
+        for node in data.nodes.values().filter(|node| !node.deleted) {
+            if inside(node.lat, node.lon) {
+                selection.push(PrimitiveRef::Node(node.id));
+            }
+        }
+        for way in data.ways.values().filter(|way| !way.deleted) {
+            if way.nodes.is_empty() {
+                continue;
+            }
+            let all_in = way.nodes.iter().all(|id| {
+                data.node(*id)
+                    .is_some_and(|node| inside(node.lat, node.lon))
+            });
+            if all_in {
+                selection.push(PrimitiveRef::Way(way.id));
+            }
+        }
+        selection
+    }
+
     fn way_points(
         &self,
         rect: Rect,
@@ -422,6 +456,27 @@ fn dist_point_segment(point: Pos2, a: Pos2, b: Pos2) -> f32 {
     point.distance(a + ab * t)
 }
 
+/// Even-odd point-in-polygon test on plain coordinates.
+pub fn point_in_polygon(point: (f64, f64), polygon: &[(f64, f64)]) -> bool {
+    if polygon.len() < 3 {
+        return false;
+    }
+    let (px, py) = point;
+    let mut inside = false;
+    let mut j = polygon.len() - 1;
+    for i in 0..polygon.len() {
+        let (xi, yi) = polygon[i];
+        let (xj, yj) = polygon[j];
+        if (yi > py) != (yj > py)
+            && px < (xj - xi) * (py - yi) / (yj - yi) + xi
+        {
+            inside = !inside;
+        }
+        j = i;
+    }
+    inside
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -539,6 +594,42 @@ mod tests {
         let outside = closest_point_on_segment(a, b, (2.0, 40.0));
         assert!((outside.0 - 0.0).abs() < 1e-9, "{outside:?}");
         assert!((outside.1 - 10.0).abs() < 1e-9, "{outside:?}");
+    }
+
+    #[test]
+    fn lasso_selects_nodes_inside_and_ways_fully_inside() {
+        let data = parse_str(
+            r#"<osm version='0.6'>
+              <node id='1' lat='52.90' lon='8.40'/>
+              <node id='2' lat='52.91' lon='8.41'/>
+              <node id='3' lat='52.905' lon='8.405'/>
+              <node id='4' lat='52.93' lon='8.43'/>
+              <way id='10'><nd ref='1'/><nd ref='3'/></way>
+              <way id='11'><nd ref='1'/><nd ref='4'/></way>
+            </osm>"#,
+        );
+        let view = MapView::default();
+        let polygon = [
+            (52.895, 8.395),
+            (52.895, 8.415),
+            (52.915, 8.415),
+            (52.915, 8.395),
+        ];
+        assert!(point_in_polygon((52.905, 8.405), &polygon));
+        assert!(!point_in_polygon((52.93, 8.43), &polygon));
+
+        let selection = view.lasso_selection(&data, &polygon);
+        assert_eq!(
+            selection,
+            vec![
+                PrimitiveRef::Node(1),
+                PrimitiveRef::Node(2),
+                PrimitiveRef::Node(3),
+                PrimitiveRef::Way(10)
+            ],
+            "way 11 leaves the polygon through node 4"
+        );
+        assert!(view.lasso_selection(&data, &polygon[..2]).is_empty());
     }
 
     #[test]

@@ -33,7 +33,25 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
         if response.drag_started() {
             start_drag(app, rect, &response);
         }
-        if response.dragged() {
+        if app.shell.tool == Tool::Lasso {
+            if response.drag_started() {
+                app.lasso.cancel();
+                if let Some(pos) = response.interact_pointer_pos() {
+                    let (lat, lon) = app.map.lat_lon_at(rect, pos);
+                    app.lasso_add(lat, lon);
+                }
+            }
+            if response.dragged() {
+                if let Some(pos) = response.interact_pointer_pos() {
+                    let (lat, lon) = app.map.lat_lon_at(rect, pos);
+                    app.lasso_add(lat, lon);
+                }
+            }
+            if response.drag_stopped() {
+                let shift = ui.input(|input| input.modifiers.shift);
+                app.lasso_finish(shift);
+            }
+        } else if response.dragged() {
             match &mut app.drag {
                 Some(drag) => {
                     if let Some(pos) = response.interact_pointer_pos() {
@@ -70,6 +88,7 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
             app.map
                 .paint_draft(&painter, rect, app.data(), &app.draft, Some(pos), snap);
         }
+        paint_lasso(app, &painter, rect);
 
         if response.double_clicked() {
             if app.shell.tool == Tool::DrawWay {
@@ -117,9 +136,29 @@ fn set_cursor(app: &RosmApp, ctx: &Context, response: &egui::Response) {
             }
         }
         Tool::Delete => egui::CursorIcon::NotAllowed,
-        Tool::DrawNode | Tool::DrawWay | Tool::Insert => egui::CursorIcon::Crosshair,
+        Tool::DrawNode | Tool::DrawWay | Tool::Insert | Tool::Lasso => egui::CursorIcon::Crosshair,
     };
     ctx.set_cursor_icon(icon);
+}
+
+/// Draws the in-progress selection polygon.
+fn paint_lasso(app: &RosmApp, painter: &egui::Painter, rect: Rect) {
+    let points: Vec<egui::Pos2> = app
+        .lasso
+        .points()
+        .iter()
+        .map(|(lat, lon)| app.map.screen_pos(rect, *lat, *lon))
+        .collect();
+    if points.len() < 2 {
+        return;
+    }
+    painter.add(egui::Shape::closed_line(
+        points.clone(),
+        egui::Stroke::new(2.0, crate::map::DRAFT_COLOR),
+    ));
+    for point in points {
+        painter.circle_filled(point, 2.0, crate::map::DRAFT_COLOR);
+    }
 }
 
 /// Zoom in / out / fit buttons floating over the top-right of the canvas.

@@ -125,6 +125,52 @@ pub struct WayExtension {
     pub at_start: bool,
 }
 
+/// A hand-drawn selection polygon, stored in geographic coordinates so it is
+/// independent of the viewport (pan/zoom) and scriptable.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Lasso {
+    points: Vec<(f64, f64)>,
+}
+
+impl Lasso {
+    /// Points closer than this (in degrees) are ignored while dragging.
+    const MIN_STEP: f64 = 1e-7;
+
+    pub fn is_active(&self) -> bool {
+        !self.points.is_empty()
+    }
+
+    pub fn points(&self) -> &[(f64, f64)] {
+        &self.points
+    }
+
+    /// Adds one point; returns false for a repeated point.
+    pub fn push(&mut self, point: (f64, f64)) -> bool {
+        if let Some(last) = self.points.last() {
+            if (last.0 - point.0).abs() < Self::MIN_STEP
+                && (last.1 - point.1).abs() < Self::MIN_STEP
+            {
+                return false;
+            }
+        }
+        self.points.push(point);
+        true
+    }
+
+    /// Takes the polygon when it can enclose an area (at least three points).
+    pub fn finish(&mut self) -> Option<Vec<(f64, f64)>> {
+        if self.points.len() < 3 {
+            return None;
+        }
+        Some(std::mem::take(&mut self.points))
+    }
+
+    /// Abandons the polygon and returns its points.
+    pub fn cancel(&mut self) -> Vec<(f64, f64)> {
+        std::mem::take(&mut self.points)
+    }
+}
+
 /// The in-progress way of the draw tool.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct DrawState {
@@ -353,6 +399,25 @@ mod tests {
         assert!(draft.push(2));
         assert_eq!(draft.finish(), Some(vec![1, 2]));
         assert!(!draft.is_active());
+    }
+
+    #[test]
+    fn lasso_collects_points_and_needs_three() {
+        let mut lasso = Lasso::default();
+        assert!(!lasso.is_active());
+        assert!(lasso.finish().is_none());
+        assert!(lasso.push((1.0, 1.0)));
+        assert!(!lasso.push((1.0, 1.0)), "a repeated point is ignored");
+        assert!(lasso.push((1.0, 2.0)));
+        assert!(lasso.finish().is_none(), "two points are not a polygon");
+        assert!(lasso.is_active(), "the points are kept");
+        assert!(lasso.push((2.0, 2.0)));
+        assert_eq!(lasso.finish(), Some(vec![(1.0, 1.0), (1.0, 2.0), (2.0, 2.0)]));
+        assert!(!lasso.is_active());
+
+        lasso.push((1.0, 1.0));
+        assert_eq!(lasso.cancel(), vec![(1.0, 1.0)]);
+        assert!(!lasso.is_active());
     }
 
     #[test]

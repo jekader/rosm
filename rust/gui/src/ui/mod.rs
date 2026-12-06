@@ -53,6 +53,7 @@ pub enum Tool {
     DrawNode,
     DrawWay,
     Insert,
+    Lasso,
     Delete,
 }
 
@@ -63,6 +64,7 @@ impl Tool {
             Self::DrawNode => "Node",
             Self::DrawWay => "Way",
             Self::Insert => "Insert",
+            Self::Lasso => "Lasso",
             Self::Delete => "Delete",
         }
     }
@@ -73,6 +75,7 @@ impl Tool {
             Self::DrawNode => "Click the map to add a node",
             Self::DrawWay => "Click to add way nodes, Enter or double-click finishes, Esc cancels",
             Self::Insert => "Click a way segment to insert a node into it",
+            Self::Lasso => "Drag around primitives to select them (Shift adds)",
             Self::Delete => "Click a primitive to delete it",
         }
     }

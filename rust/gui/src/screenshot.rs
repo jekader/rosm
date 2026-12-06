@@ -259,4 +259,14 @@ mod tests {
         assert!(app.shell.selection.len() >= 2, "split selects the chunks");
         render_and_check(&mut app, "ways.png");
     }
+
+    #[test]
+    fn renders_an_in_progress_lasso() {
+        let mut app = RosmApp::open(&fixture()).expect("fixture parses");
+        crate::script::run_script(&mut app, include_str!("../fixtures/lasso.script"))
+            .expect("lasso script runs");
+        assert_eq!(app.shell.tool, crate::ui::Tool::Lasso);
+        assert_eq!(app.lasso.points().len(), 4);
+        render_and_check(&mut app, "lasso.png");
+    }
 }

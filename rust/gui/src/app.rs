@@ -8,7 +8,7 @@ use rosm_core::Editor;
 use crate::map::{MapView, data_bounds};
 use crate::osm::{self, DataSet, PrimitiveRef};
 use crate::tags::{TagEdit, TagEditor, TagOp};
-use crate::tools::{DrawState, MoveDrag};
+use crate::tools::{DrawState, Lasso, MoveDrag};
 use crate::ui::shortcuts::{self, Command};
 use crate::ui::{Shell, ThemeMode, canvas, docks, menu, status, theme, toolbar};
 
@@ -27,6 +27,8 @@ pub struct RosmApp {
     pub tags: TagEditor,
     /// The way being drawn.
     pub draft: DrawState,
+    /// The selection polygon being drawn.
+    pub lasso: Lasso,
     /// The node being dragged, if any.
     pub drag: Option<MoveDrag>,
     /// Copied primitives, ready to paste.
@@ -48,6 +50,7 @@ impl RosmApp {
             shell: Shell::default(),
             tags: TagEditor::default(),
             draft: DrawState::default(),
+            lasso: Lasso::default(),
             drag: None,
             clipboard: rosm_core::Clipboard::default(),
             dirty: false,
@@ -1077,6 +1080,45 @@ impl RosmApp {
         }
     }
 
+    /// Adds one point to the selection polygon.
+    pub fn lasso_add(&mut self, lat: f64, lon: f64) {
+        self.lasso.push((lat, lon));
+    }
+
+    /// Closes the polygon and selects every primitive inside it (JOSM's lasso
+    /// mode of `SelectAction`); with `additive` the result is added to the
+    /// current selection.
+    pub fn lasso_finish(&mut self, additive: bool) {
+        let Some(polygon) = self.lasso.finish() else {
+            self.lasso.cancel();
+            self.shell
+                .set_status("The lasso needs at least three points");
+            return;
+        };
+        let found = self.map.lasso_selection(&self.editor.data, &polygon);
+        if !additive {
+            self.shell.selection.clear();
+        }
+        for primitive in &found {
+            if !self.shell.selection.contains(*primitive) {
+                self.shell.selection.click(Some(*primitive), true);
+            }
+        }
+        self.ensure_tags();
+        self.shell.set_status(format!(
+            "Lasso selected {} primitive(s)",
+            found.len()
+        ));
+    }
+
+    /// Abandons the polygon.
+    pub fn lasso_cancel(&mut self) {
+        if self.lasso.is_active() {
+            self.lasso.cancel();
+            self.shell.set_status("Lasso cancelled");
+        }
+    }
+
     /// One click of the draw-node tool.
     pub fn draw_node_at(&mut self, lat: f64, lon: f64) {
         match self.editor.add_node(lat, lon) {
@@ -1144,6 +1186,10 @@ impl RosmApp {
                         .set_status("Click a way segment to insert a node"),
                 }
             }
+            crate::ui::Tool::Lasso => {
+                self.shell
+                    .set_status("Drag around primitives to select them");
+            }
             crate::ui::Tool::Delete => {
                 let hit = self.map.hit_test(rect, pos, &self.editor.data);
                 match hit {
@@ -1202,7 +1248,9 @@ impl RosmApp {
             }
             Command::Escape => {
                 if !self.close_dialog() {
-                    if self.shell.tool == crate::ui::Tool::DrawWay {
+                    if self.lasso.is_active() {
+                        self.lasso_cancel();
+                    } else if self.shell.tool == crate::ui::Tool::DrawWay {
                         self.cancel_draw();
                     } else if self.shell.selection.is_empty() {
                         self.shell.set_status("Ready");
@@ -1686,6 +1734,42 @@ mod tests {
         let node = app.data().node(pasted).unwrap();
         assert!((node.lat - 53.0).abs() < 1e-12);
         assert!((node.lon - 9.0).abs() < 1e-12);
+    }
+
+    #[test]
+    fn lasso_selects_and_can_add_to_the_selection() {
+        let mut app = way_app();
+        for (lat, lon) in [
+            (52.895, 8.395),
+            (52.895, 8.425),
+            (52.925, 8.425),
+            (52.925, 8.395),
+        ] {
+            app.lasso_add(lat, lon);
+        }
+        app.lasso_finish(false);
+        assert_eq!(
+            app.shell.selection.items(),
+            &[
+                PrimitiveRef::Node(1),
+                PrimitiveRef::Node(2),
+                PrimitiveRef::Node(3),
+                PrimitiveRef::Way(10)
+            ]
+        );
+
+        // A second lasso around node 4 adds it with Shift.
+        for (lat, lon) in [
+            (52.928, 8.428),
+            (52.928, 8.432),
+            (52.932, 8.432),
+            (52.932, 8.428),
+        ] {
+            app.lasso_add(lat, lon);
+        }
+        app.lasso_finish(true);
+        assert!(app.shell.selection.contains(PrimitiveRef::Node(4)));
+        assert_eq!(app.shell.selection.len(), 5);
     }
 
     #[test]

@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<osm version='0.6' upload='never' generator='JOSM'>
+  <node id='-1' lat='10.0000' lon='20.0000' /><node id='-2' lat='10.0002' lon='20.0000' />
+  <node id='-3' lat='10.0000' lon='20.0002' /><node id='-4' lat='10.0002' lon='20.0002' />
+  <way id='-5' action='modify' visible='true'><nd ref='-1' /><nd ref='-2' /><tag k='highway' v='residential' /><tag k='name' v='Main Street' /></way>
+  <way id='-6' action='modify' visible='true'><nd ref='-3' /><nd ref='-4' /><tag k='highway' v='residential' /><tag k='name' v='Main Streex' /></way>
+</osm>

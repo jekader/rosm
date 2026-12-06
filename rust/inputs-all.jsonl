@@ -81,3 +81,5 @@
 {"name":"validate-highway-linear-overlap","args":["validate","--input=test/data/rust-port/highway_linear_overlap.osm"]}
 {"name":"validate-duplicate-relation-same","args":["validate","--input=test/data/rust-port/duplicate_relation_same.osm"]}
 {"name":"validate-duplicate-relation-tags","args":["validate","--input=test/data/rust-port/duplicate_relation_tags.osm"]}
+{"name":"validate-similar-named-ways","args":["validate","--input=test/data/rust-port/similar_named_ways.osm"]}
+{"name":"validate-similar-named-far","args":["validate","--input=test/data/rust-port/similar_named_far.osm"]}

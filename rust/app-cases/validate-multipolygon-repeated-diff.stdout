@@ -6,5 +6,4 @@
 [..] INFO: OK
 [..] INFO: Finishing task : Updating ignored errors .../ ([..])
 [..] INFO: Validating test/data/rust-port/multipolygon_repeated_diff.osm, saving output to test/data/rust-port/multipolygon_repeated_diff.geojson completed in [..]
-...
 [..] INFO: Finishing task : Processing files... ([..])

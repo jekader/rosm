@@ -1426,10 +1426,8 @@
       "wild": []
     },
     "validate-multipolygon-repeated-diff": {
-      "digest": "4d7ccff6fa560de7225a536e57a1817d9b082f7602713795db79baf0a8fd653e",
-      "wild": [
-        "stdout"
-      ]
+      "digest": "5ba5ed03b145b7f6f0a125435bd32cd5ed7961890d0ea6f9ab3dea23d6c37da2",
+      "wild": []
     },
     "validate-multipolygon-repeated-same": {
       "digest": "eace7febf8a2f2f49e16a7f6973062c970c9f255ab4a9358a135ab664ab068e5",
@@ -1465,6 +1463,14 @@
     },
     "validate-sharp-angles": {
       "digest": "820e7d18cdc53812d4c5d21d9626601541ef0285621c52363b9f3a03c27e3d34",
+      "wild": []
+    },
+    "validate-similar-named-far": {
+      "digest": "1a1da1f0c6129f38ee59b1548d23aa1ff5ec2ee71ba1c24550c959f340586b30",
+      "wild": []
+    },
+    "validate-similar-named-ways": {
+      "digest": "82afcc3cb64df555858113622b0a6e6ecca6e454617f195741d39015f0626f13",
       "wild": []
     },
     "validate-source-maxspeed": {

@@ -25,6 +25,7 @@ pub mod name_mismatch;
 pub mod overlapping_ways;
 pub mod self_intersecting_way;
 pub mod sharp_angles;
+pub mod similar_named_ways;
 pub mod tag_checker;
 pub mod unclosed_ways;
 pub mod untagged_node;
@@ -123,6 +124,7 @@ pub fn run_all(ds: &DataSet) -> Vec<TestError> {
     errors.extend(overlapping_ways::run(ds));
     errors.extend(self_intersecting_way::run(ds));
     errors.extend(sharp_angles::run(ds));
+    errors.extend(similar_named_ways::run(ds));
     errors.extend(tag_checker::run(ds));
     errors.extend(unclosed_ways::run(ds));
     errors.extend(untagged_node::run(ds));

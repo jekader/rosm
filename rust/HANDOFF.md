@@ -10,6 +10,10 @@ Snapshot for a fresh session. Pointers only; read the files for detail.
 - **`project` command:** pure Rust in `rust/app` (`proj.rs`), 0% fallback.
 - **`validate` command:** pure Rust in `rust/app` (`osm.rs`, `validate/`, `geojson.rs`, `units/validate.rs`). Tests ported: BarriersEntrances, ConditionalKeys, CrossingWays (Boundaries + SelfCrossing + Ways), DirectionNodes, DuplicateNode, DuplicateRelation, DuplicateWay, DuplicatedWayNodes, Highways, Lanes, LongSegment, MapCSSTagChecker (parser-driven validator stylesheets), MultipolygonTest (roles/repeated, style/closedness, nesting, shared/equal rings), NameMismatch, OverlappingWays, PublicTransportRouteTest, SelfIntersectingWay, SharpAngles, SimilarNamedWays, TagChecker (multipolygon tags), UnclosedWays, UnconnectedWays (highways/railways/waterways/natural/power), UntaggedNode, UntaggedWay, WayConnectedToArea. OSM XML reader + model, MapRoulette GeoJSON writer, CLI/log lines, missing-input stack trace.
 - **Remaining in Wave 4:** the full MapCSS engine, the rest of the validator tests, and the remaining I/O/session units.
+- **Track B / M1 (new, 2026-12-06):** editor core in **`rust/rosm-core`** — data model, OSM XML read/write, OSM PBF read/write (zlib/DEFLATE decode, stored-zlib/raw write), snapshot undo/redo, and add/move/delete/draw/extend/split/combine/reverse/merge/tag commands. Verified by `rust/workflow-cases`: a Java harness runs each script through JOSM's command classes and `cargo test` diffs the canonical dump; XML save is byte-identical for the recorded case, and JOSM reads the Rust-written PBF. 11 workflow cases pass. See ADR-019.
+
+## M1 workflow verification (important)
+`rust/workflow-cases/record.sh` re-records oracle dumps with `dist/josm-custom.jar` + ivy jars. `rust/rosm-core/tests/workflow_cases.rs` runs `rosm-workflow` for every case and diffs `expected.dump` (and `expected.osm` for save). `cargo test` in `rust/rosm-core` covers XML/PBF round-trips, inflate (stored/fixed/dynamic), and the recorded edit workflows. `./target/debug/rosm-pbf in.osm out.pbf` converts formats for manual JOSM cross-checks.
 
 ## How `validate` is verified (important)
 Recorded cases live in `rust/app-cases/`; fixtures in `test/data/rust-port/`, inputs in `rust/inputs-all.jsonl`. Two normalizers make JVM internals ignorable (ADR-014): local negative OSM ids (`localid`) and durations (`dur`); JOSM's disk cache is kept out of the sandbox (`/tmp/opencode/josm-cache-$$`). Re-record with `app record` using `rust/app-cases/rust-anything.json`'s run/effects/fresh settings, then `app replay --build rust/app/target/debug/rosm`.
@@ -31,13 +35,15 @@ $RA record rust/<crate> && $RA build rust/<crate> && $RA diff rust/<crate> && $R
 ## Scale (the obligations registry)
 `rust-anything obligations --check` currently blocks on **1577 exports** (public static methods) + **164 error paths** across 159 units. The Java bridge takes only `public static` methods (scalar/array params); instance methods and class-typed functions stay in Java (e.g. `data/coor` kept `PolarCoor.computeAngle` and `QuadTiling.tile2LatLon` — they use `EastNorth`/`LatLon`). The OO core (DataSet, projection instances) is outside the registry; the app-level `project` command still needs a full Rust port to reach fallback-rate 0 at lift.
 
-## Next (Wave 4, in order)
-1. More `data/validation/tests` (e.g. MultipolygonTest ring intersections/shared nodes, RelationChecker) with fixtures recorded the same way.
-2. Hand-write the MapCSS parser/evaluator per `rust/research/mapcss-validator.md` to replace the combinations subset and unlock the rest of `MapCSSTagChecker`.
-3. OSM I/O writer/session (Wave 3) and headless editing geometry (Wave 5) later.
+## Next (Track B, M1 finishing slices)
+1. Update relation membership when split/combine/merge touches ways/nodes (the Java oracle already covers the simple way cases; add relation fixtures).
+2. Port JOSM's reverse directional tag correction (oneway, incline, etc.) and stop disabling `tag-correction.reverse-way` in the oracle.
+3. PBF write-side metadata (timestamp/user/changeset) and dense-node writing for smaller files.
+4. Wire `rust/app`/`rust/gui` to `rosm-core` (path dependency) and use the core for open/save/edits.
+5. Then M2 (download-upload) as scoped in MAP.md; Track A validator work stays low-intensity.
 
 ## Files to read
-`rust/MAP.md` (plan + loop recipe), `rust/DECISIONS.md` (ADRs 001–014; ADR-012 = crate decisions, ADR-014 = manual ports + recording normalizers), `rust/GLOSSARY.md`, `rust/RULES.md` (empty), `rust/research/*.md` (projections, osm-serialization, mapcss-validator, opening-hours), `rust/app-cases/replay-report.md`.
+`rust/MAP.md` (plan + loop recipe + Track B state), `rust/DECISIONS.md` (ADRs 001–019; ADR-012 = crate decisions, ADR-014 = manual ports + recording normalizers, ADR-015–018 = two tracks/milestones, ADR-019 = M1 core), `rust/workflow-cases/README.md`, `rust/GLOSSARY.md`, `rust/RULES.md` (empty), `rust/research/*.md` (projections, osm-serialization, mapcss-validator, opening-hours), `rust/app-cases/replay-report.md`.
 
 ## Skill to load next
 Whole-app port (rust-anything); Java traps in `docs/languages.md`; per-unit loop in SKILL.md.

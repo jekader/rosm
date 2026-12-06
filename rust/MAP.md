@@ -11,12 +11,12 @@ Goal: a standalone pure-Rust `josm` app that does what the Java original does (h
 - `rust/PORT_MAP.md` — generated measured state (`rust-anything map --write`); this file is the plan and the claims.
 
 ## ADR index
-ADR-001 shape (headless first, GUI later) · ADR-002 scope · ADR-003 entry point · ADR-004 equivalence · ADR-005 compatibility · ADR-006 dependencies · ADR-007 targets (Linux) · ADR-008 checkpoints · ADR-009 cutover · ADR-010 worktree · ADR-011 end-state scaffold · ADR-012 dependency decisions · ADR-013 app name ROSM · ADR-014 manual ports + normalizers · ADR-015 two-track process · ADR-016 GUI toolkit · ADR-017 extensions · ADR-018 editor done bar.
+ADR-001 shape (headless first, GUI later) · ADR-002 scope · ADR-003 entry point · ADR-004 equivalence · ADR-005 compatibility · ADR-006 dependencies · ADR-007 targets (Linux) · ADR-008 checkpoints · ADR-009 cutover · ADR-010 worktree · ADR-011 end-state scaffold · ADR-012 dependency decisions · ADR-013 app name ROSM · ADR-014 manual ports + normalizers · ADR-015 two-track process · ADR-016 GUI toolkit · ADR-017 extensions · ADR-018 editor done bar · ADR-019 M1 editor core.
 
 ## Process (ADR-015, 2026-12-06): two tracks
 - **Track A — bridge/parity**: rust-anything unit ports where Java behavior is subtle and static. The dependency-ordered waves below are Track A's backlog.
 - **Track B — editor core**: hand-ported OO core, verified against a Java oracle harness (scripted edit commands through JOSM classes, results diffed) and format round-trips. Milestones:
-  - **M1 open-edit-save**: OSM XML/PBF read+write, data model, undo/redo, draw/move/delete/tag, save.
+  - **M1 open-edit-save**: OSM XML/PBF read+write, data model, undo/redo, draw/move/delete/tag, save. — **done (first slice, 2026-12-06)**: `rust/rosm-core`; 11 workflow cases replay against the JOSM oracle, XML save is byte-identical, PBF read/write round-trips and JOSM reads the written PBF.
   - **M2 download-upload**: OSM API 0.6, changesets, conflict resolution, OAuth.
   - **M3 map GUI**: viewport, layers, selection, drawing tools, tag panel (first usable editor).
   - **M4 depth**: relations, presets, imagery, search/filters, styles, validators.
@@ -52,6 +52,20 @@ The full unit list and port order come from `rust-anything analyze --whole-app` 
 | OSM data model + OSM XML reader (`rust/app/src/osm.rs`) | `done` (first slice) — flat `node`/`way`/`relation` reader, ordered tags, geometry |
 | `validate` remaining tests, full MapCSS engine | `open` — later Wave 4 work; other validation tests not yet ported (they produce no errors on the recorded inputs) |
 | `project` command math (CustomProjection, Proj) | `manual` — OO, non-bridgeable; needs a hand-written Rust port |
+
+### Track B state (editor core)
+| Unit | State |
+|---|---|
+| OSM data model + id generator (`rust/rosm-core/src/model.rs`) | `done` (M1) — ordered tags, OSM metadata, deleted/modified flags, JOSM id ordering, per-type negative id generator |
+| OSM XML read/write (`src/xml.rs`) | `done` (M1) — JOSM `OsmWriter` layout; byte-identical save for the recorded workflow case; reads `action`/`visible`/version metadata |
+| OSM PBF read/write (`src/pbf.rs`, `src/inflate.rs`) | `done` (M1 first slice) — header/data blobs, string table, dense and non-dense nodes, ways, relations; zlib decode (stored/fixed/dynamic Huffman), raw + stored-zlib write; JOSM reads the written PBF |
+| Undo/redo command stack (`src/editor.rs`) | `done` (M1) — snapshot-based, exact composite undo/redo, ids never reused |
+| Edit commands | `done` (M1) — add/move/delete node, draw/extend way, split, combine, reverse, merge nodes, tag set/remove |
+| Workflow oracle (`rust/workflow-cases`) | `done` (M1) — Java harness through JOSM commands, 11 recorded cases, `cargo test` diffs dumps and saved XML |
+| Relations in edit commands | `open` — split/combine/merge currently update ways/nodes but not relation membership; next M1 slice |
+| Reverse directional tag correction | `open` — oracle disables JOSM's `tag-correction.reverse-way`; port the corrector next |
+| Full metadata in PBF (timestamp/user/changeset on write) | `open` — read side handles Info/DenseInfo; write side writes version/visible only |
+| App/GUI wiring to `rosm-core` | `open` — core is a standalone crate; `rust/gui` and `rust/app` can path-depend on it |
 
 ## Per-unit loop (Java) — how to run it
 Use the **CLI** at `/home/jekader/Downloads/rust-anything` (not the MCP tools), because the MCP server has no `CLASSPATH` and Java `record`/`diff`/`gate` fail without it. Once (after `ant dist`):

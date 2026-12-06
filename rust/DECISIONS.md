@@ -127,3 +127,16 @@ Status: accepted (2026-12-06)
 Context: Byte-for-byte CLI equivalence (ADR-004) cannot judge an editor workflow.
 Decision: Editor behavior is proved at three levels: (1) unit `gate` for Track A; (2) app replay for CLI and file formats (byte-for-byte where the Java original prints/writes, per ADR-004); (3) workflow replay for edit operations (the Java oracle harness of ADR-015) and round-trip tests against the OSM spec. A workflow difference is a port bug, not a case edit. The obligations registry is closed at the end with the owner reviewing each waiver/attestation; no agent waives on its own.
 Consequences: "Done" for the editor means the agreed M1–M4 workflows replay and the formats round-trip; the registry review is a separate, owner-decided close-out.
+
+## ADR-019: M1 editor core — separate crate, snapshot undo, oracle workflow cases
+Status: accepted (2026-12-06)
+Context: M1 needs a data model, XML/PBF I/O, an undo stack and edit commands. JOSM's `DataSet`/`Command` classes are object-oriented and cannot be bridged; the GUI will also need a testable core (ADR-016).
+Decision:
+- Put the editor core in its own crate, `rust/rosm-core` (`lib` + `rosm-workflow`/`rosm-pbf` binaries). `rust/app` keeps its existing validate-oriented model for now; the GUI and app can path-depend on the core next. This avoids destabilising the 391/391 CLI replay.
+- Implement undo/redo for M1 by snapshotting the data set before and after each command. Primitive ids are not rewound, matching JOSM's per-type `UniqueIdGenerator` (-1, -2, ...). Diff-based commands can replace the snapshots later without changing the public API.
+- Store reference ids (not object pointers) in ways/relations, resolve them in commands; this keeps snapshots and serialisation trivial.
+- XML writer follows JOSM `OsmWriter` (`<osm version='0.6' generator='JOSM'>`, nodes/ways/relations sorted by JOSM's id comparator, sorted tags, `action='modify'/'delete'`, `###0.0##########` coordinates). The recorded save case is byte-identical to JOSM.
+- PBF keeps no compression dependency: read side implements zlib/DEFLATE (stored, fixed and dynamic Huffman); write side emits valid zlib stored blocks or raw blobs. PBF metadata is version/visible (read also handles Info/DenseInfo timestamps/users); full write-side metadata is a later slice.
+- Workflow oracle: a Java harness (`rust/workflow-cases/java/WorkflowOracle.java`) loads a fixture, runs a line script through JOSM's `AddCommand`, `MoveCommand`, `DeleteCommand`, `ChangePropertyCommand`, `ChangeNodesCommand`, `SplitWayCommand`, `CombineWayAction`, `ReverseWayAction`, `MergeNodesAction` and `UndoRedoHandler`, and prints a canonical dump. `rosm-workflow` prints the same dump; `cargo test` diffs every case. The harness runs headless with expert mode on and disables reverse tag correction; both are documented in `rust/workflow-cases/README.md`.
+- A workflow difference is fixed in the port, not in the recorded case (ADR-018).
+Consequences: M1 has 11 recorded workflow cases passing, plus PBF/XML round-trip tests and a JOSM cross-read of the Rust-written PBF. Known M1 gaps are relation membership updates in split/combine/merge, reverse directional tag correction, and write-side PBF metadata; they are listed in `rust/MAP.md`.

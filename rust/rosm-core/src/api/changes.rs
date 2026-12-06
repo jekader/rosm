@@ -254,8 +254,9 @@ enum Mode {
 
 /// Builds the osmChange document for every changed primitive in `data`:
 /// negative live ids are creates, positive modified ids are modifies and deleted
-/// positive ids are deletes. Untouched primitives are skipped.
-pub fn osm_change(data: &DataSet) -> Result<String, ApiError> {
+/// positive ids are deletes. Untouched primitives are skipped. Every element carries
+/// the changeset id, as the OSM API requires (`OsmWriter.setChangeset` in JOSM).
+pub fn osm_change(data: &DataSet, changeset_id: i64) -> Result<String, ApiError> {
     let mut create_nodes = Vec::new();
     let mut create_ways = Vec::new();
     let mut create_relations = Vec::new();
@@ -320,13 +321,13 @@ pub fn osm_change(data: &DataSet) -> Result<String, ApiError> {
     if !create_nodes.is_empty() || !create_ways.is_empty() || !create_relations.is_empty() {
         out.push_str("  <create>\n");
         for node in create_nodes {
-            write_node(&mut out, node, Mode::Create)?;
+            write_node(&mut out, node, Mode::Create, changeset_id)?;
         }
         for way in create_ways {
-            write_way(&mut out, way, Mode::Create)?;
+            write_way(&mut out, way, Mode::Create, changeset_id)?;
         }
         for relation in create_relations {
-            write_relation(&mut out, relation, Mode::Create)?;
+            write_relation(&mut out, relation, Mode::Create, changeset_id)?;
         }
         out.push_str("  </create>\n");
     }
@@ -334,13 +335,13 @@ pub fn osm_change(data: &DataSet) -> Result<String, ApiError> {
     if !modify_nodes.is_empty() || !modify_ways.is_empty() || !modify_relations.is_empty() {
         out.push_str("  <modify>\n");
         for node in modify_nodes {
-            write_node(&mut out, node, Mode::Modify)?;
+            write_node(&mut out, node, Mode::Modify, changeset_id)?;
         }
         for way in modify_ways {
-            write_way(&mut out, way, Mode::Modify)?;
+            write_way(&mut out, way, Mode::Modify, changeset_id)?;
         }
         for relation in modify_relations {
-            write_relation(&mut out, relation, Mode::Modify)?;
+            write_relation(&mut out, relation, Mode::Modify, changeset_id)?;
         }
         out.push_str("  </modify>\n");
     }
@@ -348,13 +349,13 @@ pub fn osm_change(data: &DataSet) -> Result<String, ApiError> {
     if !delete_nodes.is_empty() || !delete_ways.is_empty() || !delete_relations.is_empty() {
         out.push_str("  <delete>\n");
         for relation in delete_relations {
-            write_relation(&mut out, relation, Mode::Delete)?;
+            write_relation(&mut out, relation, Mode::Delete, changeset_id)?;
         }
         for way in delete_ways {
-            write_way(&mut out, way, Mode::Delete)?;
+            write_way(&mut out, way, Mode::Delete, changeset_id)?;
         }
         for node in delete_nodes {
-            write_node(&mut out, node, Mode::Delete)?;
+            write_node(&mut out, node, Mode::Delete, changeset_id)?;
         }
         out.push_str("  </delete>\n");
     }
@@ -372,7 +373,15 @@ fn require_version(kind: &str, id: i64, version: u32) -> Result<(), ApiError> {
     Ok(())
 }
 
-fn write_common(out: &mut String, indent: &str, kind: &str, id: i64, version: u32, mode: Mode) {
+fn write_common(
+    out: &mut String,
+    indent: &str,
+    kind: &str,
+    id: i64,
+    version: u32,
+    mode: Mode,
+    changeset_id: i64,
+) {
     out.push_str(indent);
     out.push('<');
     out.push_str(kind);
@@ -384,6 +393,9 @@ fn write_common(out: &mut String, indent: &str, kind: &str, id: i64, version: u3
         out.push_str(&version.to_string());
         out.push('\'');
     }
+    out.push_str(" changeset='");
+    out.push_str(&changeset_id.to_string());
+    out.push('\'');
 }
 
 fn write_tags(out: &mut String, indent: &str, tags: &Tags) {
@@ -397,11 +409,24 @@ fn write_tags(out: &mut String, indent: &str, tags: &Tags) {
     }
 }
 
-fn write_node(out: &mut String, node: &Node, mode: Mode) -> Result<(), ApiError> {
+fn write_node(
+    out: &mut String,
+    node: &Node,
+    mode: Mode,
+    changeset_id: i64,
+) -> Result<(), ApiError> {
     if mode != Mode::Create {
         require_version("node", node.id, node.meta.version)?;
     }
-    write_common(out, "    ", "node", node.id, node.meta.version, mode);
+    write_common(
+        out,
+        "    ",
+        "node",
+        node.id,
+        node.meta.version,
+        mode,
+        changeset_id,
+    );
     if mode == Mode::Delete {
         out.push_str(" />\n");
         return Ok(());
@@ -421,11 +446,19 @@ fn write_node(out: &mut String, node: &Node, mode: Mode) -> Result<(), ApiError>
     Ok(())
 }
 
-fn write_way(out: &mut String, way: &Way, mode: Mode) -> Result<(), ApiError> {
+fn write_way(out: &mut String, way: &Way, mode: Mode, changeset_id: i64) -> Result<(), ApiError> {
     if mode != Mode::Create {
         require_version("way", way.id, way.meta.version)?;
     }
-    write_common(out, "    ", "way", way.id, way.meta.version, mode);
+    write_common(
+        out,
+        "    ",
+        "way",
+        way.id,
+        way.meta.version,
+        mode,
+        changeset_id,
+    );
     if mode == Mode::Delete {
         out.push_str(" />\n");
         return Ok(());
@@ -445,7 +478,12 @@ fn write_way(out: &mut String, way: &Way, mode: Mode) -> Result<(), ApiError> {
     Ok(())
 }
 
-fn write_relation(out: &mut String, relation: &Relation, mode: Mode) -> Result<(), ApiError> {
+fn write_relation(
+    out: &mut String,
+    relation: &Relation,
+    mode: Mode,
+    changeset_id: i64,
+) -> Result<(), ApiError> {
     if mode != Mode::Create {
         require_version("relation", relation.id, relation.meta.version)?;
     }
@@ -456,6 +494,7 @@ fn write_relation(out: &mut String, relation: &Relation, mode: Mode) -> Result<(
         relation.id,
         relation.meta.version,
         mode,
+        changeset_id,
     );
     if mode == Mode::Delete {
         out.push_str(" />\n");
@@ -510,15 +549,15 @@ mod tests {
         deleted.deleted = true;
         data.insert_node(deleted);
 
-        let xml = osm_change(&data).unwrap();
+        let xml = osm_change(&data, 12345).unwrap();
         let create = xml.find("<create>").unwrap();
         let modify = xml.find("<modify>").unwrap();
         let delete = xml.find("<delete>").unwrap();
         assert!(create < modify && modify < delete);
-        assert!(xml.contains("<node id='-1' lat='1.0' lon='2.0'>"));
+        assert!(xml.contains("<node id='-1' changeset='12345' lat='1.0' lon='2.0'>"));
         assert!(xml.contains("<nd ref='-1' />"));
-        assert!(xml.contains("<node id='5' version='2' lat='1.0' lon='2.0' />"));
-        assert!(xml.contains("<node id='6' version='3' />"));
+        assert!(xml.contains("<node id='5' version='2' changeset='12345' lat='1.0' lon='2.0' />"));
+        assert!(xml.contains("<node id='6' version='3' changeset='12345' />"));
     }
 
     #[test]
@@ -527,7 +566,7 @@ mod tests {
         let mut node = Node::new(5, 1.0, 2.0);
         node.modified = true;
         data.insert_node(node);
-        let error = osm_change(&data).unwrap_err();
+        let error = osm_change(&data, 12345).unwrap_err();
         assert!(matches!(error, ApiError::InvalidArgument(_)));
     }
 

@@ -9,8 +9,9 @@ use std::path::PathBuf;
 
 use super::ApiError;
 
-/// Default API root. The owner uses the OSM development API.
-pub const DEFAULT_BASE_URL: &str = "https://apis.dev.openstreetmap.org/api";
+/// Default API root: the OSM development server JOSM uses. (`apis.dev.openstreetmap.org`
+/// is only the directory of dev instances and returns 404 for API paths.)
+pub const DEFAULT_BASE_URL: &str = "https://master.apis.dev.openstreetmap.org/api";
 pub const TOKEN_ENV: &str = "ROSM_OSM_TOKEN";
 pub const TOKEN_FILE_ENV: &str = "ROSM_OSM_TOKEN_FILE";
 /// Optional override of the API root (tests, other OSM instances).

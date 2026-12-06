@@ -271,7 +271,7 @@ fn creates_and_closes_a_changeset() {
 
     let requests = server.requests();
     assert_eq!(requests.len(), 2);
-    assert_eq!(requests[0].method, "POST");
+    assert_eq!(requests[0].method, "PUT");
     assert_eq!(requests[0].path, "/api/0.6/changeset/create");
     assert_eq!(
         requests[0].header("authorization"),
@@ -329,9 +329,9 @@ fn uploads_a_diff_and_applies_the_diff_result() {
     assert!(
         request
             .body
-            .contains("<node id='-1' lat='1.0' lon='2.0' />")
+            .contains("<node id='-1' changeset='12345' lat='1.0' lon='2.0' />")
     );
-    assert!(request.body.contains("<way id='-2'>"));
+    assert!(request.body.contains("<way id='-2' changeset='12345'>"));
     assert!(request.body.contains("<nd ref='-1' />"));
 
     result.apply(&mut data);
@@ -433,15 +433,22 @@ fn server_errors_keep_the_status_and_message() {
     }
 }
 
-/// Real dev-API check. Skipped (passes) unless a token is provided; never prints it.
+fn real_token_is_configured() -> bool {
+    ["ROSM_OSM_TOKEN", "ROSM_OSM_TOKEN_FILE"]
+        .iter()
+        .any(|name| {
+            std::env::var(name)
+                .map(|value| !value.trim().is_empty())
+                .unwrap_or(false)
+        })
+}
+
+/// Real dev-API read-only check. Skipped (passes) unless a token is configured;
+/// the token itself is never printed.
 #[test]
-fn real_dev_api_capabilities_when_a_token_is_set() {
-    let Ok(token) = std::env::var("ROSM_OSM_TOKEN") else {
-        eprintln!("skipping real dev-API test: ROSM_OSM_TOKEN is not set");
-        return;
-    };
-    if token.trim().is_empty() {
-        eprintln!("skipping real dev-API test: ROSM_OSM_TOKEN is empty");
+fn real_dev_api_read_only_when_a_token_is_set() {
+    if !real_token_is_configured() {
+        eprintln!("skipping real dev-API test: ROSM_OSM_TOKEN / ROSM_OSM_TOKEN_FILE is not set");
         return;
     }
     let api = OsmApi::from_env().expect("API config from the environment");
@@ -450,4 +457,57 @@ fn real_dev_api_capabilities_when_a_token_is_set() {
         capabilities.maximum_api_version.is_some(),
         "dev API did not report an API version"
     );
+    // Empty ocean bbox: exercises the real map endpoint without loading a city.
+    let data = api
+        .download_map(-0.001, -30.001, 0.001, -29.999)
+        .expect("small dev API download");
+    assert!(data.nodes.len() < 1000, "unexpectedly large download");
+}
+
+/// Real dev-API changeset create/upload/close cycle. Opt in with
+/// `ROSM_OSM_WRITE_TEST=1` (plus a token) so a normal test run never writes.
+#[test]
+fn real_dev_api_disposable_changeset_cycle() {
+    let write_enabled = std::env::var("ROSM_OSM_WRITE_TEST")
+        .map(|value| value == "1")
+        .unwrap_or(false);
+    if !real_token_is_configured() || !write_enabled {
+        eprintln!("skipping real dev-API write test: set ROSM_OSM_WRITE_TEST=1 and a token");
+        return;
+    }
+    let api = OsmApi::from_env().expect("API config from the environment");
+    let mut tags = Tags::new();
+    tags.put("comment", "ROSM M2 disposable API client test");
+    tags.put("created_by", "ROSM test");
+    let changeset = api.create_changeset(&tags).expect("create changeset");
+
+    let outcome = (|| -> Result<(i64, u32), ApiError> {
+        let mut data = DataSet::default();
+        let mut node = Node::new(-1, -0.0005, -30.0);
+        node.tags.put("name", "ROSM M2 disposable test");
+        data.insert_node(node);
+        let diff = api.upload_diff(changeset, &data)?;
+        diff.apply(&mut data);
+
+        let id =
+            *data.nodes.keys().next().ok_or_else(|| {
+                ApiError::InvalidArgument("no uploaded node in the data set".into())
+            })?;
+        let node = data
+            .node_mut(id)
+            .ok_or_else(|| ApiError::InvalidArgument("uploaded node missing".into()))?;
+        node.tags.put("note", "second upload in the same changeset");
+        node.modified = true;
+
+        let diff = api.upload_diff(changeset, &data)?;
+        diff.apply(&mut data);
+        let version = data.node(id).map(|node| node.meta.version).unwrap_or(0);
+        Ok((id, version))
+    })();
+    let closed = api.close_changeset(changeset);
+
+    let (id, version) = outcome.expect("disposable changeset upload cycle");
+    closed.expect("close disposable changeset");
+    assert!(id > 0);
+    assert_eq!(version, 2);
 }

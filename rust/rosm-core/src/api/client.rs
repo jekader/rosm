@@ -1,8 +1,8 @@
 //! Blocking OSM API 0.6 client.
 //!
 //! Endpoints (relative to the configured API root, normally
-//! `https://apis.dev.openstreetmap.org/api`):
-//! `GET /0.6/capabilities`, `GET /0.6/map?bbox=...`, `POST /0.6/changeset/create`,
+//! `https://master.apis.dev.openstreetmap.org/api`):
+//! `GET /0.6/capabilities`, `GET /0.6/map?bbox=...`, `PUT /0.6/changeset/create`,
 //! `PUT /0.6/changeset/{id}/close`, `POST /0.6/changeset/{id}/upload`.
 //!
 //! HTTP is [`ureq`] (blocking, rustls TLS), so the core needs no async runtime.
@@ -84,10 +84,10 @@ impl OsmApi {
         Ok(xml::parse_str(&body))
     }
 
-    /// `POST /0.6/changeset/create`; returns the new changeset id.
+    /// `PUT /0.6/changeset/create`; returns the new changeset id.
     pub fn create_changeset(&self, tags: &Tags) -> Result<i64, ApiError> {
         let body = changeset_xml(tags);
-        let text = self.request("POST", "/0.6/changeset/create", Some(&body), true)?;
+        let text = self.request("PUT", "/0.6/changeset/create", Some(&body), true)?;
         text.trim().parse().map_err(|_| {
             ApiError::Parse(format!(
                 "changeset create returned {:?}, expected an id",
@@ -103,7 +103,14 @@ impl OsmApi {
                 "changeset id must be positive, got {id}"
             )));
         }
-        self.request("PUT", &format!("/0.6/changeset/{id}/close"), None, true)?;
+        // JOSM sends a CRLF body on close; the API accepts it and it keeps some
+        // proxies from turning the PUT into a bodyless request.
+        self.request(
+            "PUT",
+            &format!("/0.6/changeset/{id}/close"),
+            Some("\r\n"),
+            true,
+        )?;
         Ok(())
     }
 
@@ -122,7 +129,7 @@ impl OsmApi {
                 "changeset id must be positive, got {changeset_id}"
             )));
         }
-        let body = osm_change(changes)?;
+        let body = osm_change(changes, changeset_id)?;
         let text = self.request(
             "POST",
             &format!("/0.6/changeset/{changeset_id}/upload"),

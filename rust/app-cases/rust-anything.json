@@ -2,10 +2,10 @@
   "schema": "rust-anything/app-cases@1",
   "name": "rosm",
   "run": [
-    "sh",
+    "bash",
     "-c",
-    "exec java -Djava.awt.headless=true -Djosm.cache=\"/tmp/opencode/josm-cache-$$\" -jar /home/jekader/code/josm-rust/dist/josm-custom.jar \"$@\"",
-    "sh"
+    "out=$(mktemp /tmp/opencode/ra-out-XXXXXX); err=$(mktemp /tmp/opencode/ra-err-XXXXXX); trap 'rm -f \"$out\" \"$err\"' EXIT; java -Djava.awt.headless=true -Djosm.cache=\"/tmp/opencode/josm-cache-$$\" -jar /home/jekader/code/josm-rust/dist/josm-custom.jar \"$@\" >\"$out\" 2>\"$err\"; code=$?; grep -vx '\\.\\.\\.' \"$out\" || true; grep -vx '\\.\\.\\.' \"$err\" >&2 || true; exit $code",
+    "bash"
   ],
   "normalize": [
     "timestamps"
@@ -117,6 +117,7 @@
     "validate-duplicate-relation-tags",
     "validate-similar-named-ways",
     "validate-similar-named-far",
+    "validate-unconnected-highways",
     "trap-001-version",
     "trap-002-help",
     "trap-003-project",

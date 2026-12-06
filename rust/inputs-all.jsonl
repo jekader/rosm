@@ -83,3 +83,4 @@
 {"name":"validate-duplicate-relation-tags","args":["validate","--input=test/data/rust-port/duplicate_relation_tags.osm"]}
 {"name":"validate-similar-named-ways","args":["validate","--input=test/data/rust-port/similar_named_ways.osm"]}
 {"name":"validate-similar-named-far","args":["validate","--input=test/data/rust-port/similar_named_far.osm"]}
+{"name":"validate-unconnected-highways","args":["validate","--input=test/data/rust-port/unconnected_highways.osm"]}

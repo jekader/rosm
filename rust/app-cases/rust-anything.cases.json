@@ -1521,6 +1521,10 @@
       "digest": "84b03919a7a9bb1bd1a9eb22736663602dc48cdd7f5daab26301d87baa8e11b5",
       "wild": []
     },
+    "validate-unconnected-highways": {
+      "digest": "e602e301034b952ecc1c9a436ae348805028b3c88cd5a1fd91058799df369d2e",
+      "wild": []
+    },
     "validate-unnecessary-building": {
       "digest": "841c3e077ecda74e4e1214b972ddd060c8527f24f7d2a64d21395c6d5b3a8eb9",
       "wild": []

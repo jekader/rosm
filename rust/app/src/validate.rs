@@ -28,6 +28,7 @@ pub mod sharp_angles;
 pub mod similar_named_ways;
 pub mod tag_checker;
 pub mod unclosed_ways;
+pub mod unconnected_ways;
 pub mod untagged_node;
 pub mod untagged_way;
 pub mod way_connected_to_area;
@@ -127,6 +128,7 @@ pub fn run_all(ds: &DataSet) -> Vec<TestError> {
     errors.extend(similar_named_ways::run(ds));
     errors.extend(tag_checker::run(ds));
     errors.extend(unclosed_ways::run(ds));
+    errors.extend(unconnected_ways::run(ds));
     errors.extend(untagged_node::run(ds));
     errors.extend(untagged_way::run(ds));
     errors.extend(way_connected_to_area::run(ds));

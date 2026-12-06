@@ -1,0 +1,25 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<osm version='0.6' upload='never' generator='ROSM'>
+  <node id='1' lat='52.9000' lon='8.4000' />
+  <node id='2' lat='52.9000' lon='8.4020' />
+  <node id='3' lat='52.9020' lon='8.4020' />
+  <node id='4' lat='52.9020' lon='8.4000' />
+  <node id='5' lat='52.9000' lon='8.4040' />
+  <node id='6' lat='52.9020' lon='8.4040' />
+  <way id='10'>
+    <nd ref='1' />
+    <nd ref='2' />
+    <nd ref='3' />
+    <nd ref='4' />
+    <nd ref='1' />
+    <tag k='building' v='yes' />
+  </way>
+  <way id='11'>
+    <nd ref='2' />
+    <nd ref='5' />
+    <nd ref='6' />
+    <nd ref='3' />
+    <nd ref='2' />
+    <tag k='building' v='yes' />
+  </way>
+</osm>

@@ -60,7 +60,7 @@ the editing core is complete, **P4** long term.
 | Mirror / rotate / scale | `actions/MirrorAction.java`, `RotateCommand.java`, `ScaleCommand.java` | needs core | P3 | Transform commands over a selection. |
 | Distribute nodes | `actions/DistributeAction.java` | needs core | P3 | Even spacing along a line. |
 | Create multipolygon | `actions/CreateMultipolygonAction.java` | ported | P3 | Ctrl+B turns the selected closed ways into one `type=multipolygon` relation: roles by ring nesting, outer-way tags move to the relation (conflicting and linear tags stay). |
-| Join areas | `actions/JoinAreasAction.java` | needs core | P3 | Multipolygon joining workflow. |
+| Join areas | `actions/JoinAreasAction.java` | ported | P3 | Shift+J joins the selected closed ways/multipolygons into their union: shared segments cancel, rings are assembled and nested into outer/inner members. Ways must share whole segments or nodes; crossings are not split yet. |
 | Split / join way at node | `actions/JoinNodeWayAction.java`, `mapmode/SplitMode.java` | needs core | P3 | Dedicated split mode on top of `split_way`. |
 | History dialog | `gui/dialogs/CommandStackDialog.java` | needs core | P3 | List of undoable commands; core keeps labels already. |
 | Multiple data layers | `gui/dialogs/layer/LayerListDialog.java`, `actions/MergeLayerAction.java` | needs core | P4 | One document per window today. |
@@ -109,6 +109,8 @@ the GUI has no second model:
 - `orthogonalize_way` - `OrthogonalizeAction`'s square-up.
 - `create_multipolygon` - `CreateMultipolygonAction`'s relation, role guessing
   and tag move.
+- `join_areas` - `JoinAreasAction`'s union of closed ways: segment
+  cancellation, ring assembly and nesting.
 - `rosm_core::search` - the JOSM search syntax parser and matcher.
 - `rosm_core::preset` - the built-in tagging preset catalog and search.
 
@@ -117,6 +119,6 @@ the GUI has no second model:
 P1, P2 and most of P3 are ported. What remains, in order:
 
 1. **P3 leftovers**: simplify way, distribute nodes, mirror/rotate/scale,
-   split/join a way at a node, join areas, and the history/command-list dialog.
+   split/join a way at a node, and the history/command-list dialog.
 2. **P4 - OSM services**: download/upload, conflict resolution, validator,
    notes, imagery/GPX layers, multiple layers, sessions, changeset manager.

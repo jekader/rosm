@@ -139,6 +139,7 @@ fn edit_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
             ("Create circle", Command::CreateCircle),
             ("Orthogonalize shape", Command::Orthogonalize),
             ("Create multipolygon", Command::CreateMultipolygon),
+            ("Join areas", Command::JoinAreas),
             ("Split way", Command::SplitWay),
             ("Combine ways", Command::CombineWays),
             ("Reverse ways", Command::ReverseWay),

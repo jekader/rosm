@@ -86,6 +86,7 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
         "orthogonalize" => app.orthogonalize_selected_ways(),
         "align-circle" => app.align_selected_nodes(false),
         "multipolygon" => app.create_multipolygon_from_selection(),
+        "join-areas" => app.join_areas_from_selection(),
         "draw-cancel" => app.cancel_draw(),
         "lasso" => {
             // lasso LAT LON LAT LON ...

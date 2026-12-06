@@ -807,6 +807,18 @@ impl RosmApp {
             .collect()
     }
 
+    fn selected_relations(&self) -> Vec<i64> {
+        self.shell
+            .selection
+            .items()
+            .iter()
+            .filter_map(|primitive| match primitive {
+                PrimitiveRef::Relation(id) => Some(*id),
+                _ => None,
+            })
+            .collect()
+    }
+
     /// Splits the selected way at the selected nodes (JOSM `SplitWayAction`).
     /// End nodes are ignored, as in JOSM.
     pub fn split_selected_way(&mut self) {
@@ -1246,6 +1258,40 @@ impl RosmApp {
                     .unwrap_or(0);
                 self.shell.set_status(format!(
                     "Created multipolygon relation {id} with {members} member(s)"
+                ));
+            }
+            Err(error) => self.shell.set_status(error.to_string()),
+        }
+    }
+
+    /// Joins the selected closed ways and multipolygons into their union
+    /// (JOSM `JoinAreasAction`, Shift+J).
+    pub fn join_areas_from_selection(&mut self) {
+        let ways = self.selected_ways();
+        let relations = self.selected_relations();
+        if ways.is_empty() && relations.is_empty() {
+            self.shell
+                .set_status("Select closed ways or multipolygons to join");
+            return;
+        }
+        match self.editor.join_areas(&ways, &relations) {
+            Ok(report) => {
+                self.dirty = true;
+                self.shell.selection.set_many(
+                    report
+                        .ways
+                        .iter()
+                        .map(|id| PrimitiveRef::Way(*id))
+                        .collect::<Vec<_>>(),
+                );
+                self.reload_tags();
+                let relation = report
+                    .relation
+                    .map(|id| format!(" (multipolygon {id})"))
+                    .unwrap_or_default();
+                self.shell.set_status(format!(
+                    "Joined areas into {} way(s){relation}",
+                    report.ways.len()
                 ));
             }
             Err(error) => self.shell.set_status(error.to_string()),
@@ -2087,6 +2133,7 @@ impl RosmApp {
             Command::CreateCircle => self.create_circle_from_selection(),
             Command::Orthogonalize => self.orthogonalize_selected_ways(),
             Command::CreateMultipolygon => self.create_multipolygon_from_selection(),
+            Command::JoinAreas => self.join_areas_from_selection(),
             Command::Presets => self.open_presets(),
             Command::Fit => self.request_fit(),
             Command::Finish => {
@@ -2990,6 +3037,46 @@ mod tests {
         app.clear_selection();
         app.create_multipolygon_from_selection();
         assert!(app.shell.status.contains("Select at least one closed way"));
+    }
+
+    #[test]
+    fn joining_areas_from_the_app_builds_a_multipolygon() {
+        let mut app = RosmApp::new(rosm_core::xml::parse_str(
+            r#"<osm version='0.6'>
+              <node id='1' lat='0.000' lon='0.000'/>
+              <node id='2' lat='0.000' lon='0.004'/>
+              <node id='3' lat='0.004' lon='0.004'/>
+              <node id='4' lat='0.004' lon='0.000'/>
+              <way id='10'><nd ref='1'/><nd ref='2'/><nd ref='3'/><nd ref='4'/><nd ref='1'/><tag k='building' v='yes'/></way>
+              <node id='5' lat='0.001' lon='0.001'/>
+              <node id='6' lat='0.001' lon='0.003'/>
+              <node id='7' lat='0.003' lon='0.003'/>
+              <node id='8' lat='0.003' lon='0.001'/>
+              <way id='11'><nd ref='5'/><nd ref='6'/><nd ref='7'/><nd ref='8'/><nd ref='5'/></way>
+            </osm>"#,
+        ));
+        app.shell
+            .selection
+            .set_many([PrimitiveRef::Way(10), PrimitiveRef::Way(11)]);
+        app.join_areas_from_selection();
+        let relation = app
+            .data()
+            .relations
+            .values()
+            .find(|relation| !relation.deleted)
+            .expect("a multipolygon relation");
+        assert_eq!(relation.tags.get("type"), Some("multipolygon"));
+        assert_eq!(relation.tags.get("building"), Some("yes"));
+        assert_eq!(relation.members.len(), 2);
+        assert_eq!(relation.members[0].role, "outer");
+        assert_eq!(relation.members[1].role, "inner");
+        let relation_id = relation.id;
+        assert_eq!(app.shell.selection.len(), 2, "the result ways are selected");
+        assert!(app.shell.status.contains("Joined areas"), "{}", app.shell.status);
+
+        app.undo();
+        assert!(app.data().relation(relation_id).is_none());
+        assert_eq!(app.data().way(10).unwrap().tags.get("building"), Some("yes"));
     }
 
     #[test]

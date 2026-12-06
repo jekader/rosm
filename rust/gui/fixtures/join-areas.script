@@ -1,0 +1,5 @@
+# Scripted edit state for docs/join-areas.png:
+# join two adjacent buildings sharing an edge into one outline.
+select way:10
+select-add way:11
+join-areas

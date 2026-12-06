@@ -17,19 +17,21 @@ pub enum Command {
     Undo,
     Redo,
     Delete,
+    DeleteWithReferences,
     Fit,
     Finish,
     Escape,
 }
 
 impl Command {
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 10] = [
         Self::Open,
         Self::Save,
         Self::Quit,
         Self::Undo,
         Self::Redo,
         Self::Delete,
+        Self::DeleteWithReferences,
         Self::Fit,
         Self::Finish,
         Self::Escape,
@@ -43,6 +45,7 @@ impl Command {
             Self::Undo => KeyboardShortcut::new(Modifiers::CTRL, Key::Z),
             Self::Redo => KeyboardShortcut::new(Modifiers::CTRL, Key::Y),
             Self::Delete => KeyboardShortcut::new(Modifiers::NONE, Key::Delete),
+            Self::DeleteWithReferences => KeyboardShortcut::new(Modifiers::CTRL, Key::Delete),
             Self::Fit => KeyboardShortcut::new(Modifiers::NONE, Key::F),
             Self::Finish => KeyboardShortcut::new(Modifiers::NONE, Key::Enter),
             Self::Escape => KeyboardShortcut::new(Modifiers::NONE, Key::Escape),
@@ -57,6 +60,7 @@ impl Command {
             Self::Undo => "Ctrl+Z",
             Self::Redo => "Ctrl+Y",
             Self::Delete => "Del",
+            Self::DeleteWithReferences => "Ctrl+Del",
             Self::Fit => "F",
             Self::Finish => "Enter",
             Self::Escape => "Esc",
@@ -72,6 +76,7 @@ impl Command {
             Self::Undo => "Undo",
             Self::Redo => "Redo",
             Self::Delete => "Delete selection",
+            Self::DeleteWithReferences => "Delete selection and its referrers",
             Self::Fit => "Fit map to data",
             Self::Finish => "Finish drawing a way",
             Self::Escape => "Cancel drawing / clear selection",
@@ -115,6 +120,14 @@ mod tests {
         assert_eq!(
             Command::Redo.shortcut(),
             KeyboardShortcut::new(Modifiers::CTRL, Key::Y)
+        );
+        assert_eq!(
+            Command::Delete.shortcut(),
+            KeyboardShortcut::new(Modifiers::NONE, Key::Delete)
+        );
+        assert_eq!(
+            Command::DeleteWithReferences.shortcut(),
+            KeyboardShortcut::new(Modifiers::CTRL, Key::Delete)
         );
         assert_eq!(
             Command::Fit.shortcut(),

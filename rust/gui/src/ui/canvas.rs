@@ -71,8 +71,8 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
             }
         } else if response.clicked() {
             if let Some(pos) = response.interact_pointer_pos() {
-                let shift = ui.input(|input| input.modifiers.shift);
-                app.canvas_click(rect, pos, shift);
+                let (shift, ctrl) = ui.input(|input| (input.modifiers.shift, input.modifiers.ctrl));
+                app.canvas_click(rect, pos, shift, ctrl);
             }
         }
 

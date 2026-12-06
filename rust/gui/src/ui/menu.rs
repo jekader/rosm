@@ -80,6 +80,16 @@ fn edit_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
             app.run_command(Command::Delete, ui.ctx());
             ui.close();
         }
+        if item(
+            ui,
+            "Delete selection with references",
+            Command::DeleteWithReferences,
+        )
+        .clicked()
+        {
+            app.run_command(Command::DeleteWithReferences, ui.ctx());
+            ui.close();
+        }
     });
 }
 

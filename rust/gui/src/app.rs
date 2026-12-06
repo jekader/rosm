@@ -235,46 +235,84 @@ impl RosmApp {
     // Editing
     // ------------------------------------------------------------------
 
-    /// Deletes every selected primitive (one core command each).
+    /// Deletes every selected primitive (one core command for the whole selection).
     pub fn delete_selection(&mut self) {
-        let items = self.shell.selection.items().to_vec();
+        self.delete_items(false);
+    }
+
+    /// Deletes the selection and every primitive that references it (Ctrl+Delete).
+    pub fn delete_selection_with_references(&mut self) {
+        self.delete_items(true);
+    }
+
+    fn delete_items(&mut self, with_references: bool) {
+        let items: Vec<rosm_core::Primitive> = self
+            .shell
+            .selection
+            .items()
+            .iter()
+            .map(|primitive| (*primitive).into())
+            .collect();
         if items.is_empty() {
             self.shell.set_status("Nothing selected to delete");
             return;
         }
-        let mut deleted = 0;
-        let mut error = None;
-        for primitive in items {
-            match self.editor.delete(primitive.into()) {
-                Ok(()) => deleted += 1,
-                Err(err) => error = Some(err.to_string()),
+        let result = if with_references {
+            self.editor.delete_with_references(&items)
+        } else {
+            self.editor.delete_detaching(&items, true)
+        };
+        match result {
+            Ok(report) => {
+                self.dirty = true;
+                self.shell.selection.retain_existing(&self.editor.data);
+                self.reload_tags();
+                let mut message = format!("Deleted {} primitive(s)", report.deleted.len());
+                if !report.changed_ways.is_empty() {
+                    message.push_str(&format!(
+                        ", updated {} way(s)",
+                        report.changed_ways.len()
+                    ));
+                }
+                if !report.changed_relations.is_empty() {
+                    message.push_str(&format!(
+                        ", updated {} relation(s)",
+                        report.changed_relations.len()
+                    ));
+                }
+                self.shell.set_status(message);
             }
-        }
-        if deleted > 0 {
-            self.dirty = true;
-            self.shell.selection.retain_existing(&self.editor.data);
-            self.reload_tags();
-        }
-        match error {
-            Some(error) if deleted == 0 => self.shell.set_status(error),
-            Some(error) => self
-                .shell
-                .set_status(format!("Deleted {deleted} primitive(s); {error}")),
-            None => self
-                .shell
-                .set_status(format!("Deleted {deleted} primitive(s)")),
+            Err(error) => self.shell.set_status(error.to_string()),
         }
     }
 
     /// Deletes one primitive, used by the delete tool.
     pub fn delete_primitive(&mut self, primitive: PrimitiveRef) {
-        match self.editor.delete(primitive.into()) {
-            Ok(()) => {
+        self.delete_one(primitive, false);
+    }
+
+    /// Deletes one primitive and its referrers, used by Ctrl+click of the delete tool.
+    pub fn delete_primitive_with_references(&mut self, primitive: PrimitiveRef) {
+        self.delete_one(primitive, true);
+    }
+
+    fn delete_one(&mut self, primitive: PrimitiveRef, with_references: bool) {
+        let core: rosm_core::Primitive = primitive.into();
+        let result = if with_references {
+            self.editor.delete_with_references(&[core])
+        } else {
+            self.editor.delete_detaching(&[core], true)
+        };
+        match result {
+            Ok(report) => {
                 self.dirty = true;
                 self.shell.selection.retain_existing(&self.editor.data);
                 self.reload_tags();
-                self.shell
-                    .set_status(format!("Deleted {}", primitive.label()));
+                self.shell.set_status(format!(
+                    "Deleted {} primitive(s) starting at {}",
+                    report.deleted.len(),
+                    primitive.label()
+                ));
             }
             Err(error) => self.shell.set_status(error.to_string()),
         }
@@ -393,7 +431,13 @@ impl RosmApp {
     }
 
     /// Dispatches a canvas click to the active tool.
-    pub fn canvas_click(&mut self, rect: egui::Rect, pos: egui::Pos2, shift: bool) {
+    pub fn canvas_click(
+        &mut self,
+        rect: egui::Rect,
+        pos: egui::Pos2,
+        shift: bool,
+        ctrl: bool,
+    ) {
         match self.shell.tool {
             crate::ui::Tool::Select => {
                 let hit = self.map.hit_test(rect, pos, &self.editor.data);
@@ -429,6 +473,9 @@ impl RosmApp {
             crate::ui::Tool::Delete => {
                 let hit = self.map.hit_test(rect, pos, &self.editor.data);
                 match hit {
+                    Some(primitive) if ctrl => {
+                        self.delete_primitive_with_references(primitive)
+                    }
                     Some(primitive) => self.delete_primitive(primitive),
                     None => self.shell.set_status("Nothing under the cursor"),
                 }
@@ -459,6 +506,7 @@ impl RosmApp {
             Command::Undo => self.undo(),
             Command::Redo => self.redo(),
             Command::Delete => self.delete_selection(),
+            Command::DeleteWithReferences => self.delete_selection_with_references(),
             Command::Fit => self.request_fit(),
             Command::Finish => {
                 if self.shell.tool == crate::ui::Tool::DrawWay {
@@ -588,6 +636,49 @@ mod tests {
     }
 
     #[test]
+    fn deleting_a_node_updates_its_ways() {
+        let mut app = app();
+        app.select_primitive(PrimitiveRef::Node(1));
+        app.delete_selection();
+        assert!(app.data().node(1).unwrap().deleted);
+        assert!(
+            app.data().way(10).unwrap().deleted,
+            "a way with one remaining node is deleted too"
+        );
+        assert!(app.shell.selection.is_empty());
+        app.undo();
+        assert!(!app.data().way(10).unwrap().deleted);
+        assert_eq!(app.data().way(10).unwrap().nodes.len(), 2);
+    }
+
+    #[test]
+    fn reference_delete_cascades_to_ways_and_relations() {
+        let mut app = RosmApp::new(rosm_core::xml::parse_str(
+            r#"<osm version='0.6'>
+              <node id='1' lat='52.90' lon='8.40'/>
+              <node id='2' lat='52.91' lon='8.41'/>
+              <node id='3' lat='52.92' lon='8.42'/>
+              <way id='10'><nd ref='1'/><nd ref='2'/><nd ref='3'/></way>
+              <relation id='20'>
+                <member type='way' ref='10' role='outer'/>
+                <member type='node' ref='1' role=''/>
+              </relation>
+            </osm>"#,
+        ));
+        app.select_primitive(PrimitiveRef::Node(1));
+        app.delete_selection();
+        assert!(!app.data().way(10).unwrap().deleted);
+        assert_eq!(app.data().way(10).unwrap().nodes, vec![2, 3]);
+        assert_eq!(app.data().relation(20).unwrap().members.len(), 1);
+
+        app.undo();
+        app.select_primitive(PrimitiveRef::Node(1));
+        app.delete_selection_with_references();
+        assert!(app.data().way(10).unwrap().deleted);
+        assert!(app.data().relation(20).unwrap().deleted);
+    }
+
+    #[test]
     fn saving_writes_the_core_xml() {
         let dir = std::env::temp_dir().join("rosm-gui-save-test");
         std::fs::create_dir_all(&dir).unwrap();
@@ -614,9 +705,9 @@ mod tests {
         let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(800.0, 600.0));
         app.fit_if_needed(rect);
         let pos = app.map.screen_pos(rect, 52.90, 8.40);
-        app.canvas_click(rect, pos, false);
+        app.canvas_click(rect, pos, false, false);
         assert_eq!(app.shell.selection.single(), Some(PrimitiveRef::Node(1)));
-        app.canvas_click(rect, egui::Pos2::new(1.0, 1.0), false);
+        app.canvas_click(rect, egui::Pos2::new(1.0, 1.0), false, false);
         assert!(app.shell.selection.is_empty());
     }
 
@@ -627,7 +718,7 @@ mod tests {
         let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(800.0, 600.0));
         app.fit_if_needed(rect);
         let pos = app.map.screen_pos(rect, 52.905, 8.405);
-        app.canvas_click(rect, pos, false);
+        app.canvas_click(rect, pos, false, false);
         assert_eq!(app.data().way(10).unwrap().nodes.len(), 3);
         assert!(matches!(
             app.shell.selection.single(),

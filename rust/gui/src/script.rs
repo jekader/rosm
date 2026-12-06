@@ -108,6 +108,10 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
             let primitive = parse_primitive(rest)?;
             app.delete_primitive(primitive);
         }
+        "delete-refs" => {
+            let primitive = parse_primitive(rest)?;
+            app.delete_primitive_with_references(primitive);
+        }
         "undo" => app.undo(),
         "redo" => app.redo(),
         other => return Err(format!("unknown command {other}")),

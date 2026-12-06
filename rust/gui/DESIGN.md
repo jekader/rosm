@@ -135,8 +135,11 @@ style.
   cursor when it is over the canvas), `Ctrl+D` duplicates without touching the
   clipboard.
 - **Tags**: each row is a draft; Enter or losing focus commits one core command,
-  `×` removes, the last row adds a new tag. An empty value removes the tag. With
-  several primitives selected the inspector shows a summary instead.
+  `×` removes, the last row adds a new tag. An empty value removes the tag.
+  While a key or value field has focus, matching suggestions from the data set
+  and the recent tags are offered under the table; "Recent:" chips apply a
+  remembered tag to the selection. With several primitives selected the
+  inspector shows a summary instead.
 - **Relations**: Edit → Relations… opens the relation list: every relation
   with its tags and member count, a filter, "New relation from selection" and
   a click to open the editor. The member table lets you tick rows, edit roles

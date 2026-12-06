@@ -7,7 +7,7 @@ use egui::{CollapsingHeader, Margin, RichText, ScrollArea, TextEdit};
 use super::theme;
 use crate::app::RosmApp;
 use crate::osm::{self, Node, PrimitiveRef, Relation, Tags, Way};
-use crate::tags::TagEdit;
+use crate::tags::{TagEdit, TagField, TagSuggestions};
 use crate::tools::Selection;
 
 pub fn show_left(app: &mut RosmApp, ui: &mut egui::Ui) {
@@ -329,7 +329,11 @@ fn show_primitive(app: &mut RosmApp, ui: &mut egui::Ui, primitive: PrimitiveRef)
 
 fn tag_editor(app: &mut RosmApp, ui: &mut egui::Ui) {
     ui.label(RichText::new("Tags").strong());
+    let data_keys = TagSuggestions::data_keys(app.data());
+    let data_pairs = crate::tags::data_tag_pairs(app.data());
     let mut edit: Option<TagEdit> = None;
+    // Which text field is focused while the table is drawn.
+    let mut focus: Option<(usize, TagField, String, String)> = None;
     {
         let editor = &mut app.tags;
         egui::Grid::new("tag_edit_grid")
@@ -339,30 +343,38 @@ fn tag_editor(app: &mut RosmApp, ui: &mut egui::Ui) {
             .show(ui, |ui| {
                 for index in 0..editor.rows.len() {
                     let row = &mut editor.rows[index];
-                    ui.add(
+                    let key_response = ui.add(
                         TextEdit::singleline(&mut row.key)
                             .desired_width(88.0)
                             .font(egui::TextStyle::Monospace),
                     );
-                    let value = ui.add(TextEdit::singleline(&mut row.value).desired_width(116.0));
+                    let value_response =
+                        ui.add(TextEdit::singleline(&mut row.value).desired_width(116.0));
                     let remove = ui
                         .small_button("×")
                         .on_hover_text("Remove this tag")
                         .clicked();
                     ui.end_row();
 
-                    let enter =
-                        value.has_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
+                    if key_response.has_focus() {
+                        focus = Some((index, TagField::Key, String::new(), row.key.clone()));
+                    }
+                    if value_response.has_focus() {
+                        focus = Some((index, TagField::Value, row.key.clone(), row.value.clone()));
+                    }
+                    let enter = value_response.has_focus()
+                        && ui.input(|input| input.key_pressed(egui::Key::Enter));
                     if remove {
                         edit = editor.remove_row(index);
-                    } else if enter || value.lost_focus() {
+                    } else if enter || value_response.lost_focus() {
                         if let Some(committed) = editor.commit_row(index) {
                             edit = Some(committed);
                         }
                     }
                 }
 
-                ui.add(
+                let new_index = editor.rows.len();
+                let key_response = ui.add(
                     TextEdit::singleline(&mut editor.new_key)
                         .hint_text("key")
                         .desired_width(88.0)
@@ -381,11 +393,84 @@ fn tag_editor(app: &mut RosmApp, ui: &mut egui::Ui) {
                     }
                 }
                 ui.end_row();
+                if key_response.has_focus() {
+                    focus = Some((
+                        new_index,
+                        TagField::Key,
+                        String::new(),
+                        editor.new_key.clone(),
+                    ));
+                }
+                if new_value.has_focus() {
+                    focus = Some((
+                        new_index,
+                        TagField::Value,
+                        editor.new_key.clone(),
+                        editor.new_value.clone(),
+                    ));
+                }
             });
         if editor.rows.is_empty() {
             ui.label(RichText::new("No tags on this primitive.").weak());
         }
     }
+
+    // Completion for the focused field: click a suggestion to fill it in.
+    if let Some((index, field, key, text)) = focus {
+        let suggestions = &app.tag_suggestions;
+        let candidates = match field {
+            TagField::Key => suggestions.key_candidates(&text, &data_keys),
+            TagField::Value => {
+                let values: Vec<String> = data_pairs
+                    .iter()
+                    .filter(|(pair_key, _)| *pair_key == key)
+                    .map(|(_, value)| value.clone())
+                    .collect();
+                suggestions.value_candidates(&key, &text, &values)
+            }
+        };
+        if !candidates.is_empty() {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(RichText::new("Suggest:").weak().size(11.5));
+                for candidate in candidates {
+                    if ui.small_button(&candidate).clicked() {
+                        let row = if index < app.tags.rows.len() {
+                            Some(&mut app.tags.rows[index])
+                        } else {
+                            None
+                        };
+                        match (field, row) {
+                            (TagField::Key, Some(row)) => row.key = candidate,
+                            (TagField::Value, Some(row)) => row.value = candidate,
+                            (TagField::Key, None) => app.tags.new_key = candidate,
+                            (TagField::Value, None) => app.tags.new_value = candidate,
+                        }
+                    }
+                }
+            });
+        }
+    }
+
+    // Recent tags: click to apply one to the selection.
+    let recent = app.tag_suggestions.recent.clone();
+    if !recent.is_empty() {
+        ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new("Recent:").weak().size(11.5));
+            for (key, value) in &recent {
+                if ui
+                    .small_button(format!("{key}={value}"))
+                    .on_hover_text("Apply to the selection")
+                    .clicked()
+                {
+                    app.apply_recent_tag(key, value);
+                }
+            }
+            if ui.small_button("clear").clicked() {
+                app.clear_recent_tags();
+            }
+        });
+    }
+
     if let Some(edit) = edit {
         app.apply_tag_edit(edit);
     }

@@ -4,7 +4,7 @@
 //! when it is finished (Enter or focus lost) or removed explicitly, so typing a
 //! value never creates one undo entry per keystroke.
 
-use crate::osm::{PrimitiveRef, Tags};
+use crate::osm::{DataSet, PrimitiveRef, Tags};
 
 /// One primitive-level change to apply through `rosm_core::Editor`.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -34,6 +34,137 @@ pub struct TagEditor {
     pub rows: Vec<TagRow>,
     pub new_key: String,
     pub new_value: String,
+}
+
+/// Which field of a tag row is focused, for the suggestion list.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TagField {
+    Key,
+    Value,
+}
+
+/// Recently used tags plus the key/value completion offered while editing.
+///
+/// Completion sources, in priority order: the recent tags, then every tag of
+/// the current data set (keys, or the values of the edited key). The list is
+/// prefix-filtered and capped, like JOSM's `TagEditHelper` popup.
+#[derive(Clone, Debug, Default)]
+pub struct TagSuggestions {
+    /// Most recently used first, capped at [`Self::MAX_RECENT`].
+    pub recent: Vec<(String, String)>,
+}
+
+impl TagSuggestions {
+    pub const MAX_RECENT: usize = 24;
+    pub const MAX_CANDIDATES: usize = 8;
+
+    /// Remembers one key/value pair (moving it to the front).
+    pub fn record(&mut self, key: &str, value: &str) {
+        if key.trim().is_empty() || value.is_empty() {
+            return;
+        }
+        let entry = (key.to_owned(), value.to_owned());
+        self.recent.retain(|item| *item != entry);
+        self.recent.insert(0, entry);
+        self.recent.truncate(Self::MAX_RECENT);
+    }
+
+    /// Remembers every set tag of a committed edit.
+    pub fn record_edit(&mut self, edit: &TagEdit) {
+        for op in &edit.ops {
+            if let TagOp::Set { key, value } = op {
+                self.record(key, value);
+            }
+        }
+    }
+
+    /// Every distinct key of the data set, sorted.
+    pub fn data_keys(data: &DataSet) -> Vec<String> {
+        let mut keys: Vec<String> = Vec::new();
+        for (key, _) in data_tag_pairs(data) {
+            if !keys.contains(&key) {
+                keys.push(key);
+            }
+        }
+        keys.sort();
+        keys
+    }
+
+    /// Completion for a key field: recent keys first, then the data keys,
+    /// matching `prefix` case-insensitively.
+    pub fn key_candidates(&self, prefix: &str, data_keys: &[String]) -> Vec<String> {
+        let mut source: Vec<String> = self.recent.iter().map(|(key, _)| key.clone()).collect();
+        source.extend(data_keys.iter().cloned());
+        filtered(source, prefix, Self::MAX_CANDIDATES)
+    }
+
+    /// Completion for a value field: recent values of that key first, then
+    /// the data values of the key.
+    pub fn value_candidates(
+        &self,
+        key: &str,
+        prefix: &str,
+        data_values: &[String],
+    ) -> Vec<String> {
+        let mut source: Vec<String> = self
+            .recent
+            .iter()
+            .filter(|(recent_key, _)| recent_key == key)
+            .map(|(_, value)| value.clone())
+            .collect();
+        source.extend(data_values.iter().cloned());
+        filtered(source, prefix, Self::MAX_CANDIDATES)
+    }
+}
+
+/// Every key/value pair of the live primitives, in data order.
+pub fn data_tag_pairs(data: &DataSet) -> Vec<(String, String)> {
+    all_tags(data)
+        .flat_map(|tags| tags.iter())
+        .map(|(key, value)| (key.to_owned(), value.to_owned()))
+        .collect()
+}
+
+/// Keeps the source order, drops duplicates, keeps prefix matches, caps.
+fn filtered(source: Vec<String>, prefix: &str, cap: usize) -> Vec<String> {
+    let prefix = prefix.trim().to_ascii_lowercase();
+    let mut result: Vec<String> = Vec::new();
+    for item in source {
+        if item.eq_ignore_ascii_case(prefix.as_str()) {
+            continue;
+        }
+        if !prefix.is_empty() && !item.to_ascii_lowercase().starts_with(&prefix) {
+            continue;
+        }
+        if result.iter().any(|kept| kept == &item) {
+            continue;
+        }
+        result.push(item);
+        if result.len() == cap {
+            break;
+        }
+    }
+    result
+}
+
+/// Every tag map in the data set (live primitives only).
+fn all_tags(data: &DataSet) -> impl Iterator<Item = &Tags> {
+    data.nodes
+        .values()
+        .filter(|node| !node.deleted)
+        .map(|node| &node.tags)
+        .chain(
+            data.ways
+                .values()
+                .filter(|way| !way.deleted)
+                .map(|way| &way.tags),
+        )
+        .chain(
+            data.relations
+                .values()
+                .filter(|relation| !relation.deleted)
+                .map(|relation| &relation.tags),
+        )
 }
 
 impl TagEditor {
@@ -259,5 +390,101 @@ mod tests {
         assert_eq!(editor.rows[0].value, "typing");
         editor.ensure(Some(PrimitiveRef::Node(2)), Some(&tags(&[("name", "Z")])));
         assert_eq!(editor.rows[0].value, "Z");
+    }
+
+    fn data() -> DataSet {
+        rosm_core::xml::parse_str(
+            r#"<osm version='0.6'>
+              <node id='1' lat='1' lon='2'><tag k='highway' v='crossing'/><tag k='name' v='A'/></node>
+              <node id='2' lat='3' lon='4'><tag k='amenity' v='bench'/></node>
+              <way id='10'><nd ref='1'/><nd ref='2'/><tag k='highway' v='residential'/></way>
+            </osm>"#,
+        )
+    }
+
+    #[test]
+    fn recent_tags_are_deduplicated_and_capped() {
+        let mut suggestions = TagSuggestions::default();
+        suggestions.record("highway", "residential");
+        suggestions.record("name", "A");
+        suggestions.record("highway", "residential");
+        assert_eq!(
+            suggestions.recent,
+            vec![
+                ("highway".to_owned(), "residential".to_owned()),
+                ("name".to_owned(), "A".to_owned())
+            ]
+        );
+        for index in 0..40 {
+            suggestions.record(&format!("k{index}"), "v");
+        }
+        assert_eq!(suggestions.recent.len(), TagSuggestions::MAX_RECENT);
+        suggestions.record("empty", "");
+        assert_eq!(suggestions.recent.len(), TagSuggestions::MAX_RECENT);
+    }
+
+    #[test]
+    fn key_and_value_completion_merge_recent_and_data() {
+        let data = data();
+        let mut suggestions = TagSuggestions::default();
+        suggestions.record("surface", "gravel");
+
+        let data_keys = TagSuggestions::data_keys(&data);
+        let keys = suggestions.key_candidates("", &data_keys);
+        assert_eq!(keys.first().map(String::as_str), Some("surface"));
+        assert!(keys.contains(&"highway".to_owned()));
+        assert!(keys.contains(&"amenity".to_owned()));
+
+        let h_keys = suggestions.key_candidates("H", &data_keys);
+        assert_eq!(h_keys, vec!["highway".to_owned()]);
+
+        let highway_values: Vec<String> = data_tag_pairs(&data)
+            .into_iter()
+            .filter(|(key, _)| key == "highway")
+            .map(|(_, value)| value)
+            .collect();
+        let highway_values = suggestions.value_candidates("highway", "", &highway_values);
+        assert_eq!(
+            highway_values,
+            vec!["crossing".to_owned(), "residential".to_owned()]
+        );
+        assert_eq!(
+            suggestions.value_candidates("highway", "res", &highway_values_source(&data)),
+            vec!["residential".to_owned()]
+        );
+
+        // An exact match is not offered again.
+        assert!(!suggestions
+            .value_candidates("highway", "crossing", &highway_values_source(&data))
+            .contains(&"crossing".to_owned()));
+    }
+
+    fn highway_values_source(data: &DataSet) -> Vec<String> {
+        data_tag_pairs(data)
+            .into_iter()
+            .filter(|(key, _)| key == "highway")
+            .map(|(_, value)| value)
+            .collect()
+    }
+
+    #[test]
+    fn recording_an_edit_keeps_only_set_tags() {
+        let mut suggestions = TagSuggestions::default();
+        suggestions.record_edit(&TagEdit {
+            primitive: PrimitiveRef::Node(1),
+            ops: vec![
+                TagOp::Set {
+                    key: "highway".to_owned(),
+                    value: "path".to_owned(),
+                },
+                TagOp::Remove {
+                    key: "name".to_owned(),
+                },
+            ],
+        });
+        assert_eq!(
+            suggestions.recent,
+            vec![("highway".to_owned(), "path".to_owned())]
+        );
     }
 }

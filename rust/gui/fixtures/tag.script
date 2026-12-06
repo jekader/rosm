@@ -1,0 +1,5 @@
+# Scripted state for docs/tags.png: the inspector after tagging, with recent tags.
+select way:-103749
+tag highway residential
+tag name Market Street
+select node:-128338

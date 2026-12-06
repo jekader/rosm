@@ -7,7 +7,7 @@ use rosm_core::Editor;
 
 use crate::map::{MapView, data_bounds};
 use crate::osm::{self, DataSet, PrimitiveRef};
-use crate::tags::{TagEdit, TagEditor, TagOp};
+use crate::tags::{TagEdit, TagEditor, TagOp, TagSuggestions};
 use crate::tools::{DrawState, Lasso, MoveDrag};
 use crate::ui::shortcuts::{self, Command};
 use crate::ui::{Shell, ThemeMode, canvas, docks, menu, presets, relations, status, theme, toolbar};
@@ -25,6 +25,8 @@ pub struct RosmApp {
     pub shell: Shell,
     /// Draft rows of the tag inspector.
     pub tags: TagEditor,
+    /// Recent tags and key/value completion for the inspector.
+    pub tag_suggestions: TagSuggestions,
     /// The way being drawn.
     pub draft: DrawState,
     /// The selection polygon being drawn.
@@ -49,6 +51,7 @@ impl RosmApp {
             source: None,
             shell: Shell::default(),
             tags: TagEditor::default(),
+            tag_suggestions: TagSuggestions::default(),
             draft: DrawState::default(),
             lasso: Lasso::default(),
             drag: None,
@@ -449,6 +452,9 @@ impl RosmApp {
         if applied > 0 {
             self.dirty = true;
             self.reload_tags();
+            for (key, value) in preset.tags {
+                self.tag_suggestions.record(key, value);
+            }
         }
         match error {
             Some(error) => self.shell.set_status(error),
@@ -498,10 +504,10 @@ impl RosmApp {
         let primitive = edit.primitive.into();
         let mut error: Option<String> = None;
         let mut applied = false;
-        for op in edit.ops {
+        for op in &edit.ops {
             let result = match op {
-                TagOp::Set { key, value } => self.editor.set_tag(primitive, &key, Some(&value)),
-                TagOp::Remove { key } => self.editor.set_tag(primitive, &key, None),
+                TagOp::Set { key, value } => self.editor.set_tag(primitive, key, Some(value)),
+                TagOp::Remove { key } => self.editor.set_tag(primitive, key, None),
             };
             match result {
                 Ok(()) => applied = true,
@@ -510,12 +516,51 @@ impl RosmApp {
         }
         if applied {
             self.dirty = true;
+            self.tag_suggestions.record_edit(&edit);
         }
         self.reload_tags();
         match error {
             Some(error) => self.shell.set_status(error),
             None => self.shell.set_status("Tags updated"),
         }
+    }
+
+    /// Applies one remembered tag to every selected primitive (a recent-tag
+    /// chip), as one undoable command each.
+    pub fn apply_recent_tag(&mut self, key: &str, value: &str) {
+        let mut tags = rosm_core::model::Tags::new();
+        tags.put(key, value);
+        let items: Vec<rosm_core::Primitive> = self
+            .shell
+            .selection
+            .items()
+            .iter()
+            .map(|primitive| (*primitive).into())
+            .collect();
+        if items.is_empty() {
+            self.shell
+                .set_status("Select the primitive(s) to tag first");
+            return;
+        }
+        let mut applied = 0;
+        for primitive in items {
+            if self.editor.set_tags(primitive, &tags).is_ok() {
+                applied += 1;
+            }
+        }
+        if applied > 0 {
+            self.dirty = true;
+            self.tag_suggestions.record(key, value);
+            self.reload_tags();
+        }
+        self.shell
+            .set_status(format!("Tagged {applied} primitive(s) with {key}={value}"));
+    }
+
+    /// Forgets every remembered tag.
+    pub fn clear_recent_tags(&mut self) {
+        self.tag_suggestions.recent.clear();
+        self.shell.set_status("Cleared the recent tags");
     }
 
     // ------------------------------------------------------------------

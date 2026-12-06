@@ -99,7 +99,11 @@ pub fn upload(
             return Err(error);
         }
     };
-    editor.apply_undoable("Upload changes", |data| diff.apply(data));
+    editor.apply_undoable("Upload changes", |data| {
+        diff.apply(data);
+        // `OsmDataLayer.cleanupAfterUpload`: uploaded tombstones are really deleted.
+        data.purge_deleted();
+    });
     let close_error = api.close_changeset(changeset_id).err();
     Ok(UploadOutcome {
         changeset_id,

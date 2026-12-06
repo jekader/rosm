@@ -235,6 +235,13 @@ impl DataSet {
         self.relations.keys().copied()
     }
 
+    /// `DataSet.cleanupDeletedPrimitives`: drop deleted primitives (tombstones) for good.
+    pub fn purge_deleted(&mut self) {
+        self.nodes.retain(|_, node| !node.deleted);
+        self.ways.retain(|_, way| !way.deleted);
+        self.relations.retain(|_, relation| !relation.deleted);
+    }
+
     /// Ways that still reference a node, including deleted ways.
     pub fn parent_ways(&self, node: i64) -> Vec<i64> {
         self.ways

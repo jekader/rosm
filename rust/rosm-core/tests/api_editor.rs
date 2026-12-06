@@ -107,6 +107,39 @@ fn upload_applies_the_diff_result_as_one_undo_step() {
 }
 
 #[test]
+fn upload_purges_uploaded_tombstones() {
+    let diff = r#"<diffResult version="0.6" generator="openstreetmap-website">
+  <node old_id="5" new_version="2"/>
+</diffResult>"#;
+    let server = MockServer::start(vec![
+        MockResponse::ok("12345"),
+        MockResponse::xml(diff),
+        MockResponse::ok(""),
+    ]);
+
+    let mut data = DataSet::default();
+    let mut node = Node::new(5, 1.0, 2.0);
+    node.meta.version = 1;
+    node.deleted = true;
+    node.modified = true;
+    data.insert_node(node);
+    let mut editor = Editor::from_data(data);
+    let outcome = upload(
+        &mut editor,
+        &authenticated(&server),
+        &ChangesetTags::from_editor_state("mock upload"),
+    )
+    .unwrap();
+    assert_eq!(outcome.diff.entries.len(), 1);
+    // The uploaded tombstone is gone from the data set ...
+    assert!(editor.data.node(5).is_none());
+    // ... and the whole upload is still one undoable step that restores it.
+    assert_eq!(editor.undo_len(), 1);
+    assert!(editor.undo());
+    assert!(editor.data.node(5).unwrap().deleted);
+}
+
+#[test]
 fn conflict_keeps_the_typed_error_and_changes_nothing() {
     let body = r#"<diffResult version="0.6" generator="openstreetmap-website">
   <node old_id="5" new_version="2"/>

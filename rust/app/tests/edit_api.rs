@@ -95,6 +95,33 @@ fn download_url_fetches_a_full_map_url() {
 }
 
 #[test]
+fn download_url_fetches_an_object_url() {
+    let object = r#"<?xml version="1.0" encoding="UTF-8"?>
+<osm version="0.6" generator="openstreetmap-website">
+  <node id="1" version="3" lat="1.1" lon="2.1"><tag k="name" v="A"/></node>
+</osm>"#;
+    let server = MockServer::start(vec![MockResponse::xml(object)]);
+    let dir = temp_dir("download-object");
+    let output = dir.join("out.osm");
+    let url = format!("{}/0.6/node/1", server.url());
+    let result = edit(
+        &[
+            "edit",
+            "--download-url",
+            &url,
+            "--output",
+            output.to_str().unwrap(),
+        ],
+        &[("ROSM_OSM_API_URL", server.url())],
+    );
+    assert!(result.status.success(), "stderr: {}", stderr(&result));
+    let text = std::fs::read_to_string(&output).unwrap();
+    assert!(text.contains("<node id='1'"), "{text}");
+    assert_eq!(server.requests()[0].path, "/api/0.6/node/1");
+    std::fs::remove_dir_all(dir).ok();
+}
+
+#[test]
 fn upload_applies_the_server_answer_and_saves_it() {
     let diff = r#"<diffResult version="0.6" generator="openstreetmap-website">
   <node old_id="-1" new_id="101" new_version="1"/>

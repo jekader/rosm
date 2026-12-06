@@ -67,7 +67,7 @@ the editing core is complete, **P4** long term.
 | GPX / imagery layers | `actions/AddImageryLayerAction.java`, `data/gpx` | later | P4 | Needs tile/imagery and track rendering. |
 | Download from OSM | `actions/DownloadAction.java`, `DownloadOsmInViewAction.java` | ported | P4 | File → Download from OSM…: bounding-box dialog prefilled from the current view or the loaded data, merges the result into the document as one undoable step; anonymous downloads work, a token is sent when configured. |
 | Upload to OSM | `actions/upload/UploadAction.java` | ported | P4 | File → Upload changes…: changeset comment/source tags, an osmChange diff of creates/modifies/deletes, and the diffResult applied as one undoable step (new ids remapped). Needs `ROSM_OSM_TOKEN`/`ROSM_OSM_TOKEN_FILE`; a missing token is a dialog message. |
-| Conflict resolution | `gui/conflict/*`, `gui/dialogs/ConflictDialog.java` | later | P4 | Only meaningful together with download/upload. |
+| Conflict resolution | `gui/conflict/*`, `gui/dialogs/ConflictDialog.java` | ported | P4 | A 409 keeps the changeset open and opens a window with every conflicting primitive, the server version and its tags; keep mine adopts the server version, keep theirs replaces the primitive with the server copy (or removes it when the server deleted it), both through the undo stack, then the upload retries. |
 | Validator | `actions/ValidateAction.java`, `data/validation/*`, `gui/dialogs/validator` | later | P4 | JOSM validation rules and fixes. |
 | Notes | `actions/DownloadNotesInViewAction.java`, `gui/dialogs/NotesDialog.java` | later | P4 | OSM notes layer. |
 | Changeset manager | `actions/ChangesetManagerToggleAction.java`, `gui/dialogs/changeset` | later | P4 | Needs the API. |

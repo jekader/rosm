@@ -4,9 +4,11 @@
 //! [`RosmApp`] call the `rosm_core::api` client and apply the result through
 //! the core editor, so a download or upload is undoable like any other edit.
 
-use rosm_core::api::{ApiError, Bounds};
+use rosm_core::api::{ApiError, Bounds, PrimitiveKind, UploadConflict};
+use rosm_core::model::DataSet;
 
 use crate::app::RosmApp;
+use crate::osm::PrimitiveRef;
 
 /// The bounding-box download dialog.
 #[derive(Clone, Debug, Default)]
@@ -55,11 +57,116 @@ pub struct UploadDialog {
     pub error: Option<String>,
 }
 
+/// What the user chose for one conflicting primitive.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ConflictChoice {
+    KeepMine,
+    KeepTheirs,
+}
+
+impl ConflictChoice {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::KeepMine => "Keep mine",
+            Self::KeepTheirs => "Keep theirs",
+        }
+    }
+}
+
+/// One primitive the server disagreed about.
+#[derive(Clone, Debug)]
+pub struct ConflictItem {
+    pub primitive: PrimitiveRef,
+    /// The server's version of the primitive, when it still exists there.
+    pub server: Option<DataSet>,
+    /// The version the server has (or had, when it is deleted).
+    pub server_version: u32,
+    /// The local version that was uploaded.
+    pub my_version: u32,
+    pub choice: Option<ConflictChoice>,
+}
+
+impl ConflictItem {
+    /// A short description of the server's side.
+    pub fn server_summary(&self) -> String {
+        match &self.server {
+            Some(server) => match primitive_data(server, self.primitive) {
+                Some(summary) => summary,
+                None => "not in the server response".to_owned(),
+            },
+            None => "deleted on the server".to_owned(),
+        }
+    }
+}
+
+/// The version and a tag/coordinate summary of one primitive in a data set.
+fn primitive_data(data: &DataSet, primitive: PrimitiveRef) -> Option<String> {
+    let (version, tags) = match primitive {
+        PrimitiveRef::Node(id) => {
+            let node = data.node(id)?;
+            (
+                node.meta.version,
+                format!(
+                    "{:.7}, {:.7}  {}",
+                    node.lat,
+                    node.lon,
+                    tag_summary(&node.tags)
+                ),
+            )
+        }
+        PrimitiveRef::Way(id) => {
+            let way = data.way(id)?;
+            (
+                way.meta.version,
+                format!("{} nodes  {}", way.nodes.len(), tag_summary(&way.tags)),
+            )
+        }
+        PrimitiveRef::Relation(id) => {
+            let relation = data.relation(id)?;
+            (
+                relation.meta.version,
+                format!(
+                    "{} members  {}",
+                    relation.members.len(),
+                    tag_summary(&relation.tags)
+                ),
+            )
+        }
+    };
+    Some(format!("version {version}: {tags}"))
+}
+
+fn tag_summary(tags: &rosm_core::model::Tags) -> String {
+    let text = tags
+        .sorted()
+        .iter()
+        .take(4)
+        .map(|(key, value)| format!("{key}={value}"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    if tags.len() > 4 {
+        format!("{text}, ...")
+    } else {
+        text
+    }
+}
+
+/// The conflict resolution window.
+#[derive(Default)]
+pub struct ConflictDialog {
+    pub open: bool,
+    /// The changeset kept open for the retry.
+    pub changeset: Option<i64>,
+    pub items: Vec<ConflictItem>,
+    pub error: Option<String>,
+}
+
 /// Download/upload dialog state.
 #[derive(Default)]
 pub struct Services {
     pub download: DownloadDialog,
     pub upload: UploadDialog,
+    pub conflicts: ConflictDialog,
 }
 
 impl RosmApp {
@@ -250,16 +357,177 @@ impl RosmApp {
 
     fn upload_failed(&mut self, error: ApiError) {
         match error {
-            ApiError::Conflict(conflict) => {
-                self.services.upload.error = Some(format!(
-                    "Upload conflict in {} primitive(s): resolve it in the conflict window",
-                    conflict.errors.len()
-                ));
-                // The conflict window is filled in by the conflict slice.
-                let _ = conflict;
-            }
+            ApiError::Conflict(conflict) => self.open_conflict_dialog(conflict),
             error => self.services.upload.error = Some(error.to_string()),
         }
+    }
+
+    // ------------------------------------------------------------------
+    // Conflict resolution
+    // ------------------------------------------------------------------
+
+    /// Fills the conflict window from a 409: every conflicting primitive is
+    /// fetched from the server so both versions can be shown.
+    pub fn open_conflict_dialog(&mut self, conflict: UploadConflict) {
+        self.services.upload.open = false;
+        let mut items = Vec::new();
+        let mut fetch_error = None;
+        for (kind, id) in conflict.primitives() {
+            let primitive = primitive_ref(kind, id);
+            let error_version = conflict
+                .errors
+                .iter()
+                .find(|error| error.primitive() == Some((kind, id)))
+                .and_then(|error| error.server_version);
+            let (server, server_version) = match self.api.primitive(kind, id) {
+                Ok(data) => {
+                    let version = primitive_version(&data, primitive)
+                        .or(error_version)
+                        .unwrap_or(0);
+                    let live = crate::osm::is_live(&data, primitive);
+                    (live.then_some(data), version)
+                }
+                Err(error) => {
+                    fetch_error = Some(error.to_string());
+                    (None, error_version.unwrap_or(0))
+                }
+            };
+            items.push(ConflictItem {
+                primitive,
+                server,
+                server_version,
+                my_version: self.local_version(primitive),
+                choice: None,
+            });
+        }
+        if items.is_empty() {
+            self.services.upload.error = Some(
+                "The upload was rejected as a conflict but named no primitive".to_owned(),
+            );
+            return;
+        }
+        self.services.conflicts = ConflictDialog {
+            open: true,
+            changeset: conflict.changeset,
+            items,
+            error: fetch_error,
+        };
+        self.shell
+            .set_status("Upload conflict: choose keep mine or keep theirs for each primitive");
+    }
+
+    fn local_version(&self, primitive: PrimitiveRef) -> u32 {
+        match primitive {
+            PrimitiveRef::Node(id) => self.editor.data.node(id).map(|node| node.meta.version),
+            PrimitiveRef::Way(id) => self.editor.data.way(id).map(|way| way.meta.version),
+            PrimitiveRef::Relation(id) => {
+                self.editor.data.relation(id).map(|relation| relation.meta.version)
+            }
+        }
+        .unwrap_or(0)
+    }
+
+    pub fn set_conflict_choice(&mut self, index: usize, choice: ConflictChoice) {
+        if let Some(item) = self.services.conflicts.items.get_mut(index) {
+            item.choice = Some(choice);
+        }
+    }
+
+    pub fn choose_all_conflicts(&mut self, choice: ConflictChoice) {
+        for item in &mut self.services.conflicts.items {
+            item.choice = Some(choice);
+        }
+    }
+
+    pub fn conflicts_chosen(&self) -> bool {
+        !self.services.conflicts.items.is_empty()
+            && self
+                .services
+                .conflicts
+                .items
+                .iter()
+                .all(|item| item.choice.is_some())
+    }
+
+    /// Applies every chosen resolution through the undo stack (keep mine
+    /// adopts the server version, keep theirs replaces the primitive) and
+    /// retries the upload in the same changeset.
+    pub fn resolve_conflicts(&mut self) {
+        let items = self.services.conflicts.items.clone();
+        if let Some(item) = items.iter().find(|item| item.choice.is_none()) {
+            self.services.conflicts.error = Some(format!(
+                "Choose keep mine or keep theirs for {}",
+                item.primitive.label()
+            ));
+            return;
+        }
+        for item in &items {
+            let result = match item.choice {
+                Some(ConflictChoice::KeepMine) => {
+                    if item.server_version == 0 {
+                        Err("the server version is unknown".to_owned())
+                    } else {
+                        self.editor
+                            .adopt_server_version(item.primitive.into(), item.server_version)
+                            .map_err(|error| error.to_string())
+                    }
+                }
+                Some(ConflictChoice::KeepTheirs) => self
+                    .editor
+                    .replace_with_server(
+                        item.primitive.into(),
+                        item.server.as_ref().unwrap_or(&DataSet::default()),
+                    )
+                    .map_err(|error| error.to_string()),
+                None => Err("no choice".to_owned()),
+            };
+            if let Err(error) = result {
+                self.services.conflicts.error =
+                    Some(format!("{}: {error}", item.primitive.label()));
+                return;
+            }
+        }
+        self.invalidate_caches();
+        let changeset = self.services.conflicts.changeset;
+        self.services.conflicts.open = false;
+        if self.pending_upload_count() == 0 {
+            if let Some(changeset) = changeset {
+                let _ = self.api.close_changeset(changeset);
+            }
+            self.shell
+                .set_status("Conflicts resolved: nothing left to upload");
+            return;
+        }
+        match changeset {
+            Some(changeset) => {
+                let change = rosm_core::api::build_osm_change(&self.editor.data);
+                match self.api.upload_diff(changeset, &change) {
+                    Ok(diff) => {
+                        let _ = self.api.close_changeset(changeset);
+                        self.finish_upload(changeset, &diff);
+                    }
+                    Err(ApiError::Conflict(conflict)) => self.open_conflict_dialog(conflict),
+                    Err(error) => self.services.conflicts.error = Some(error.to_string()),
+                }
+            }
+            None => self.upload_changes(),
+        }
+    }
+}
+
+fn primitive_ref(kind: PrimitiveKind, id: i64) -> PrimitiveRef {
+    match kind {
+        PrimitiveKind::Node => PrimitiveRef::Node(id),
+        PrimitiveKind::Way => PrimitiveRef::Way(id),
+        PrimitiveKind::Relation => PrimitiveRef::Relation(id),
+    }
+}
+
+fn primitive_version(data: &DataSet, primitive: PrimitiveRef) -> Option<u32> {
+    match primitive {
+        PrimitiveRef::Node(id) => data.node(id).map(|node| node.meta.version),
+        PrimitiveRef::Way(id) => data.way(id).map(|way| way.meta.version),
+        PrimitiveRef::Relation(id) => data.relation(id).map(|relation| relation.meta.version),
     }
 }
 
@@ -392,6 +660,120 @@ mod tests {
         assert!(!app.dirty);
         assert!(app.data().node(100).is_some());
         assert_eq!(transport.requests.borrow().len(), 3);
+    }
+
+    fn conflict_app(responses: Vec<HttpResponse>) -> (RosmApp, Rc<MockTransport>) {
+        let mut app = RosmApp::new(rosm_core::xml::parse_str(
+            "<osm version='0.6'><node id='1' version='1' lat='1' lon='2'>\
+             <tag k='name' v='mine'/></node></osm>",
+        ));
+        app.move_node_to(1, 1.5, 2.5);
+        let transport = Rc::new(MockTransport {
+            requests: RefCell::new(Vec::new()),
+            responses: RefCell::new(responses),
+        });
+        app.api = OsmApi::offline(
+            ApiConfig::new("https://example.test/api/0.6", Some("token".to_owned())),
+            Box::new(Shared(transport.clone())),
+        );
+        app.services.upload.comment = "Edit".to_owned();
+        (app, transport)
+    }
+
+    fn conflict_409() -> HttpResponse {
+        HttpResponse::status(
+            409,
+            "<diffResult><node old_id='1' new_id='1' new_version='3'>\
+               <error>Version mismatch: Provided 1, server had: 3 of Node 1</error>\
+             </node></diffResult>",
+        )
+    }
+
+    #[test]
+    fn a_409_opens_the_conflict_window_with_both_versions() {
+        let (mut app, _) = conflict_app(vec![
+            HttpResponse::ok("42"),
+            conflict_409(),
+            HttpResponse::ok(
+                "<osm><node id='1' version='3' lat='9' lon='9'>\
+                   <tag k='name' v='theirs'/></node></osm>",
+            ),
+        ]);
+        app.upload_changes();
+        assert!(app.services.conflicts.open);
+        assert_eq!(app.services.conflicts.changeset, Some(42));
+        assert_eq!(app.services.conflicts.items.len(), 1);
+        let item = &app.services.conflicts.items[0];
+        assert_eq!(item.server_version, 3);
+        assert_eq!(item.my_version, 1);
+        assert!(item.server_summary().contains("theirs"));
+    }
+
+    #[test]
+    fn keep_mine_adopts_the_server_version_and_retries_the_upload() {
+        let (mut app, transport) = conflict_app(vec![
+            HttpResponse::ok("42"),
+            conflict_409(),
+            HttpResponse::ok(
+                "<osm><node id='1' version='3' lat='9' lon='9'>\
+                   <tag k='name' v='theirs'/></node></osm>",
+            ),
+            HttpResponse::ok(
+                "<diffResult><node old_id='1' new_id='1' new_version='4'/></diffResult>",
+            ),
+            HttpResponse::ok(""),
+        ]);
+        app.upload_changes();
+        app.set_conflict_choice(0, ConflictChoice::KeepMine);
+        app.resolve_conflicts();
+        assert!(!app.services.conflicts.open);
+        let node = app.data().node(1).unwrap();
+        assert_eq!(node.meta.version, 4);
+        assert_eq!(node.tags.get("name"), Some("mine"));
+        assert_eq!(transport.requests.borrow().len(), 5);
+        assert!(transport.requests.borrow()[3].url.ends_with("/changeset/42/upload"));
+    }
+
+    #[test]
+    fn keep_theirs_replaces_the_primitive_and_closes_the_changeset() {
+        let (mut app, transport) = conflict_app(vec![
+            HttpResponse::ok("42"),
+            conflict_409(),
+            HttpResponse::ok(
+                "<osm><node id='1' version='3' lat='9' lon='9'>\
+                   <tag k='name' v='theirs'/></node></osm>",
+            ),
+            HttpResponse::ok(""),
+        ]);
+        app.upload_changes();
+        app.set_conflict_choice(0, ConflictChoice::KeepTheirs);
+        app.resolve_conflicts();
+        let node = app.data().node(1).unwrap();
+        assert_eq!(node.meta.version, 3);
+        assert_eq!(node.lat, 9.0);
+        assert_eq!(node.tags.get("name"), Some("theirs"));
+        // Nothing left to upload: the changeset is closed without a second upload.
+        assert!(transport.requests.borrow()[3].url.ends_with("/changeset/42/close"));
+    }
+
+    #[test]
+    fn resolving_needs_a_choice_for_every_conflict() {
+        let (mut app, _) = conflict_app(vec![
+            HttpResponse::ok("42"),
+            conflict_409(),
+            HttpResponse::ok("<osm><node id='1' version='3' lat='9' lon='9'/></osm>"),
+        ]);
+        app.upload_changes();
+        app.resolve_conflicts();
+        assert!(app.services.conflicts.open);
+        assert!(
+            app.services
+                .conflicts
+                .error
+                .as_deref()
+                .unwrap()
+                .contains("Choose")
+        );
     }
 
     #[test]

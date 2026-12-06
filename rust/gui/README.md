@@ -150,6 +150,12 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
   as one osmChange diff. On success the server's `diffResult` is applied: new
   primitives get their server ids (way and relation references are remapped),
   versions are updated and deleted primitives are purged.
+- **Conflicts**: a 409 upload answer opens the conflict window, one entry per
+  primitive with the server version, its tags and the local version. Keep mine
+  keeps the local content and adopts the server version; keep theirs replaces
+  the primitive with the server copy (or removes it when the server deleted
+  it). Both go through the undo stack, then the upload retries in the same
+  changeset.
 - **Authentication**: `ROSM_OSM_TOKEN` (an OAuth2 bearer token) or
   `ROSM_OSM_TOKEN_FILE` (a file containing it); `ROSM_OSM_API_URL` changes the
   server (default `https://api.openstreetmap.org/api/0.6`). Without a token the
@@ -228,6 +234,7 @@ cargo run -- --screenshot docs/distribute.png --script fixtures/distribute.scrip
 cargo run -- --screenshot docs/mirror.png --script fixtures/mirror.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/download.png --script fixtures/download.script fixtures/crossingWays.osm
 ROSM_OSM_TOKEN=demo cargo run -- --screenshot docs/upload.png --script fixtures/upload.script fixtures/crossingWays.osm
+cargo run -- --screenshot docs/conflicts.png --script fixtures/conflict.script fixtures/crossingWays.osm
 ```
 
 `--size WxH` overrides the default 1280×800.
@@ -254,7 +261,7 @@ detail (see [DESIGN.md](DESIGN.md#rendering-and-large-data-sets)).
 `docs/align-circle.png`, `docs/create-circle.png`, `docs/orthogonalize.png`,
 `docs/multipolygon.png`, `docs/join-areas.png`, `docs/history.png`,
 `docs/simplify.png`, `docs/distribute.png`, `docs/mirror.png`,
-`docs/download.png` and `docs/upload.png` are the
+`docs/download.png`, `docs/upload.png` and `docs/conflicts.png` are the
 committed results. The editing screenshots show
 a way drawn from an existing node, tagged in the inspector, with a node moved;
 a way extended, inserted into and split; a selection lasso in progress; the
@@ -265,7 +272,8 @@ copy of a way; a draft following an existing way; a building's nodes aligned
 on a circle; a way turned into a circle; a slanted area squared up; a
 multipolygon relation created from a closed way; two adjacent buildings joined
 into one outline; the command history window; the simplify dialog; three nodes
-distributed evenly; a mirrored way; the download dialog; and the upload dialog.
+distributed evenly; a mirrored way; the download dialog; the upload dialog;
+and the conflict window.
 
 ## Tests
 
@@ -274,7 +282,7 @@ cargo build
 cargo test
 ```
 
-`cargo test` runs 138 tests: the map viewport and hit-testing (node, way and
+`cargo test` runs 142 tests: the map viewport and hit-testing (node, way and
 segment), the spatial index (grid queries, way de-duplication, cache
 invalidation by revision), viewport culling, the node level of detail (bounded
 at country zoom, selected/hovered nodes kept), the frame benchmark, geometry

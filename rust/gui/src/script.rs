@@ -333,6 +333,24 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
         }
         "download-dialog" => app.open_download_dialog(),
         "upload-dialog" => app.open_upload_dialog(),
+        "conflict-add" => {
+            // conflict-add PRIMITIVE SERVER_VERSION [KEY=VALUE ...]
+            let mut parts = rest.split_whitespace();
+            let primitive = parse_primitive(parts.next().unwrap_or_default())?;
+            let version: u32 = parts
+                .next()
+                .ok_or_else(|| "missing server version".to_owned())?
+                .parse()
+                .map_err(|_| "server version is not a number".to_owned())?;
+            let mut tags = Vec::new();
+            for pair in parts {
+                let (key, value) = pair
+                    .split_once('=')
+                    .ok_or_else(|| format!("expected KEY=VALUE, got {pair:?}"))?;
+                tags.push((key.to_owned(), value.to_owned()));
+            }
+            add_demo_conflict(app, primitive, version, &tags);
+        }
         "relation-list" => app.open_relation_list(),
         "relation-new" => app.create_relation_from_selection(),
         "relation-add" => {
@@ -378,6 +396,60 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
         other => return Err(format!("unknown command {other}")),
     }
     Ok(())
+}
+
+/// Fills a conflict item for the screenshot/test state: the server copy is
+/// the local primitive with a newer version and optional extra tags.
+fn add_demo_conflict(
+    app: &mut RosmApp,
+    primitive: PrimitiveRef,
+    version: u32,
+    tags: &[(String, String)],
+) {
+    let mut server = crate::osm::DataSet::default();
+    let my_version = match primitive {
+        PrimitiveRef::Node(id) => app.data().node(id).map(|node| {
+            let my_version = node.meta.version;
+            let mut node = node.clone();
+            node.meta.version = version;
+            for (key, value) in tags {
+                node.tags.put(key.clone(), value.clone());
+            }
+            server.insert_node(node);
+            my_version
+        }),
+        PrimitiveRef::Way(id) => app.data().way(id).map(|way| {
+            let my_version = way.meta.version;
+            let mut way = way.clone();
+            way.meta.version = version;
+            for (key, value) in tags {
+                way.tags.put(key.clone(), value.clone());
+            }
+            server.insert_way(way);
+            my_version
+        }),
+        PrimitiveRef::Relation(id) => app.data().relation(id).map(|relation| {
+            let my_version = relation.meta.version;
+            let mut relation = relation.clone();
+            relation.meta.version = version;
+            for (key, value) in tags {
+                relation.tags.put(key.clone(), value.clone());
+            }
+            server.insert_relation(relation);
+            my_version
+        }),
+    };
+    let Some(my_version) = my_version else {
+        return;
+    };
+    app.services.conflicts.open = true;
+    app.services.conflicts.items.push(crate::services::ConflictItem {
+        primitive,
+        server: Some(server),
+        server_version: version,
+        my_version,
+        choice: None,
+    });
 }
 
 fn selected(app: &RosmApp) -> Result<PrimitiveRef, String> {

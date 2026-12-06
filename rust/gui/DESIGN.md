@@ -72,8 +72,10 @@ a server.
   are remapped (with way/relation references), versions updated, modified flags
   cleared and deleted primitives purged.
 - A **409** keeps the changeset open and carries the server's per-primitive
-  errors; the conflict window fetches each server primitive and resolves it
-  through the undo stack before retrying.
+  errors; the conflict window fetches each server primitive (`/node/1`,
+  `/way/1/full`) and shows both versions. Keep mine is an undoable command that
+  adopts the server version; keep theirs is one that replaces the primitive
+  with the server copy. The upload then retries in the same changeset.
 - A missing token is a message inside the dialog; the client returns
   `ApiError::MissingToken` instead of panicking.
 

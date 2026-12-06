@@ -1,0 +1,4 @@
+# Show the conflict window with two primitives the server disagrees about.
+select way:-103749
+conflict-add node:-128338 7 name=server-copy
+conflict-add way:-103749 4 highway=server

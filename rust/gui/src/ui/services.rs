@@ -3,10 +3,104 @@
 use egui::{Button, RichText};
 
 use crate::app::RosmApp;
+use crate::services::ConflictChoice;
 
 pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
     download_window(app, ui);
     upload_window(app, ui);
+    conflict_window(app, ui);
+}
+
+fn conflict_window(app: &mut RosmApp, ui: &mut egui::Ui) {
+    if !app.services.conflicts.open {
+        return;
+    }
+    let mut open = true;
+    egui::Window::new("Resolve upload conflicts")
+        .collapsible(false)
+        .resizable(true)
+        .default_width(560.0)
+        .open(&mut open)
+        .show(ui.ctx(), |ui| {
+            ui.label(
+                "The server has newer versions of these primitives. Choose what to keep \
+                 for each one; the resolution goes through the undo stack.",
+            );
+            if let Some(changeset) = app.services.conflicts.changeset {
+                ui.label(RichText::new(format!("Changeset {changeset} stays open for the retry.")).weak());
+            }
+            ui.separator();
+            egui::ScrollArea::vertical()
+                .max_height(320.0)
+                .auto_shrink([false, true])
+                .show(ui, |ui| {
+                    for index in 0..app.services.conflicts.items.len() {
+                        let (primitive, my_version, server_version, server_summary, choice) = {
+                            let item = &app.services.conflicts.items[index];
+                            (
+                                item.primitive,
+                                item.my_version,
+                                item.server_version,
+                                item.server_summary(),
+                                item.choice,
+                            )
+                        };
+                        egui::Frame::group(ui.style()).show(ui, |ui| {
+                            ui.horizontal(|ui| {
+                                ui.label(RichText::new(primitive.label()).strong());
+                                ui.label(
+                                    RichText::new(format!(
+                                        "mine v{my_version} / server v{server_version}"
+                                    ))
+                                    .weak(),
+                                );
+                            });
+                            ui.label(RichText::new(format!("Server: {server_summary}")).weak());
+                            let mut new_choice = None;
+                            ui.horizontal(|ui| {
+                                for option in
+                                    [ConflictChoice::KeepMine, ConflictChoice::KeepTheirs]
+                                {
+                                    if ui.radio(choice == Some(option), option.label()).clicked() {
+                                        new_choice = Some(option);
+                                    }
+                                }
+                            });
+                            if let Some(choice) = new_choice {
+                                app.set_conflict_choice(index, choice);
+                            }
+                        });
+                    }
+                });
+            ui.separator();
+            ui.horizontal(|ui| {
+                if ui.button("Keep mine for all").clicked() {
+                    app.choose_all_conflicts(ConflictChoice::KeepMine);
+                }
+                if ui.button("Keep theirs for all").clicked() {
+                    app.choose_all_conflicts(ConflictChoice::KeepTheirs);
+                }
+                if ui
+                    .add_enabled(
+                        app.conflicts_chosen(),
+                        Button::new("Apply and retry upload"),
+                    )
+                    .clicked()
+                {
+                    app.resolve_conflicts();
+                }
+                if ui.button("Cancel").clicked() {
+                    app.services.conflicts.open = false;
+                }
+            });
+            if let Some(error) = &app.services.conflicts.error {
+                ui.add_space(4.0);
+                ui.label(RichText::new(error).color(ui.visuals().error_fg_color));
+            }
+        });
+    if !open {
+        app.services.conflicts.open = false;
+    }
 }
 
 fn download_window(app: &mut RosmApp, ui: &mut egui::Ui) {

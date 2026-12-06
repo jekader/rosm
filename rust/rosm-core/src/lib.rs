@@ -6,6 +6,7 @@
 pub mod api;
 pub mod dump;
 pub mod editor;
+pub mod gpx;
 pub mod inflate;
 pub mod model;
 pub mod pbf;

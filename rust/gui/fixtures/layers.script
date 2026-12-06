@@ -1,0 +1,3 @@
+# A GPX track over the data plus an imagery layer in the layer list.
+gpx fixtures/track.gpx
+imagery https://tile.openstreetmap.org/{z}/{x}/{y}.png

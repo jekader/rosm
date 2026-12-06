@@ -30,6 +30,8 @@ pub const SNAP_COLOR: Color32 = Color32::from_rgb(235, 255, 240);
 pub const NOTE_OPEN_COLOR: Color32 = Color32::from_rgb(255, 210, 90);
 /// A resolved (closed) OSM note.
 pub const NOTE_CLOSED_COLOR: Color32 = Color32::from_rgb(150, 158, 170);
+/// GPX tracks, routes and waypoints.
+pub const GPX_COLOR: Color32 = Color32::from_rgb(110, 235, 150);
 /// Click radius (in points) for picking a node.
 pub const NODE_HIT_RADIUS: f32 = 8.0;
 /// Click radius (in points) for picking a way.
@@ -528,6 +530,21 @@ impl MapView {
         preview: Option<&MovePreview>,
         hovered: Option<i64>,
     ) {
+        self.paint_with(painter, rect, data, selection, preview, hovered, |_, _, _| {});
+    }
+
+    /// [`MapView::paint`] with a hook that draws between the background and
+    /// the OSM data, for imagery layers (which belong under the map).
+    pub fn paint_with(
+        &self,
+        painter: &Painter,
+        rect: Rect,
+        data: &DataSet,
+        selection: &Selection,
+        preview: Option<&MovePreview>,
+        hovered: Option<i64>,
+        before_data: impl FnOnce(&Painter, Rect, &Self),
+    ) {
         painter.rect_filled(rect, 0.0, MAP_BACKGROUND);
         let mut stats = PaintStats::default();
         let center = self.center_projection();
@@ -544,6 +561,8 @@ impl MapView {
 
         let mut cache = self.cache.borrow_mut();
         cache.ensure(data);
+
+        before_data(painter, rect, self);
 
         if self.show_ways {
             stats.ways = cache.way_count();
@@ -696,6 +715,49 @@ impl MapView {
                     pos + Vec2::new(12.0, -10.0),
                     Align2::LEFT_BOTTOM,
                     truncate(note.last_text(), 48),
+                    FontId::proportional(12.0),
+                    Color32::WHITE,
+                );
+            }
+        }
+    }
+
+    /// Draws a GPX layer: every track segment and route as a polyline, and
+    /// waypoints as dots with their name.
+    pub fn paint_gpx(&self, painter: &Painter, rect: Rect, gpx: &rosm_core::gpx::Gpx) {
+        let stroke = Stroke::new(2.0, GPX_COLOR);
+        for track in &gpx.tracks {
+            for segment in &track.segments {
+                let points: Vec<Pos2> = segment
+                    .iter()
+                    .map(|point| self.screen_pos(rect, point.lat, point.lon))
+                    .collect();
+                if points.len() >= 2 {
+                    painter.add(egui::Shape::line(points, stroke));
+                }
+            }
+        }
+        for route in &gpx.routes {
+            let points: Vec<Pos2> = route
+                .points
+                .iter()
+                .map(|point| self.screen_pos(rect, point.lat, point.lon))
+                .collect();
+            if points.len() >= 2 {
+                painter.add(egui::Shape::line(points, stroke));
+            }
+        }
+        for waypoint in &gpx.waypoints {
+            let pos = self.screen_pos(rect, waypoint.lat, waypoint.lon);
+            if !rect.contains(pos) {
+                continue;
+            }
+            painter.circle_filled(pos, 3.5, GPX_COLOR);
+            if let Some(name) = &waypoint.name {
+                painter.text(
+                    pos + Vec2::new(6.0, -6.0),
+                    Align2::LEFT_BOTTOM,
+                    name,
                     FontId::proportional(12.0),
                     Color32::WHITE,
                 );

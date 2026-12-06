@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use rosm_core::Editor;
 use rosm_core::api::OsmApi;
 
+use crate::layers::Layers;
 use crate::map::{MapView, data_bounds};
 use crate::services::Services;
 use crate::osm::{self, DataSet, PrimitiveRef};
@@ -57,6 +58,8 @@ pub struct RosmApp {
     pub api: OsmApi,
     /// Download/upload dialogs and the conflict state.
     pub services: Services,
+    /// Imagery and GPX layers shown over the OSM data.
+    pub layers: Layers,
     /// The map canvas rectangle of the last frame, for "download the current view".
     pub last_map_rect: Option<egui::Rect>,
     /// True when there are edits that have not been saved.
@@ -89,6 +92,7 @@ impl RosmApp {
             clipboard: rosm_core::Clipboard::default(),
             api: OsmApi::from_env(),
             services: Services::default(),
+            layers: Layers::default(),
             last_map_rect: None,
             dirty: false,
             needs_fit: true,
@@ -2649,6 +2653,7 @@ impl RosmApp {
         canvas::show(self, ui);
         menu::windows(self, ui);
         services::windows(self, ui);
+        crate::ui::layers::windows(self, ui);
         relations::windows(self, ui);
         presets::windows(self, ui);
     }

@@ -6,6 +6,7 @@
 
 pub mod canvas;
 pub mod docks;
+pub mod layers;
 pub mod menu;
 pub mod presets;
 pub mod relations;

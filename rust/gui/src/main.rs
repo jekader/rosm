@@ -6,6 +6,7 @@
 //!   rosm-gui --bench-frames N [--size WxH] <file.osm>
 
 mod app;
+mod layers;
 mod map;
 mod osm;
 mod relations;

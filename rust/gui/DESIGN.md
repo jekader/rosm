@@ -252,6 +252,11 @@ style.
 - **Presets**: `F3` (or Edit → Presets…) searches the built-in preset catalog
   by name, group or tag; clicking one (or Enter on the first match) applies its
   tags to every selected primitive as one undoable command each.
+- **Layers**: the Layers dock holds the OSM data layer plus imagery and GPX
+  view layers. Imagery is a `{z}/{x}/{y}` URL template: tiles are chosen at the
+  zoom where one tile is about 256 px, fetched at most four per frame, decoded
+  into textures and drawn between the map background and the OSM data. GPX
+  files are parsed by `rosm_core::gpx` and drawn over the data.
 - **Download / upload**: File → Download from OSM… fills the bounding box from
   the current view (`Use current view`) and merges the result into the
   document; File → Upload changes… sends the pending edits with a changeset
@@ -343,6 +348,7 @@ src/tools.rs       Selection, DrawState, MoveDrag (window-free tool state)
 src/tags.rs        TagEditor: draft rows -> committed TagEdits
 src/relations.rs   RelationEditor: member table drafts, role edits, row order
 src/services.rs    OSM API operations and download/upload dialog state
+src/layers.rs      imagery/GPX layers, tile math and texture cache
 src/script.rs      scripted edit language for screenshots and tests
 src/screenshot.rs  headless egui-wgpu one-frame renderer to PNG
 src/ui/mod.rs      Shell state: theme mode, tool, selection, docks, status

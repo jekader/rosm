@@ -114,6 +114,7 @@ fn layer_list(app: &mut RosmApp, ui: &mut egui::Ui) {
                 .size(12.0),
         );
     });
+    extra_layers(app, ui);
     if ui
         .button("Fit to data")
         .on_hover_text("Frame all loaded data (F)")
@@ -121,6 +122,52 @@ fn layer_list(app: &mut RosmApp, ui: &mut egui::Ui) {
     {
         app.request_fit();
     }
+}
+
+/// The imagery/GPX layers under the OSM data layer, with their toggles and
+/// remove buttons plus the add-layer shortcuts.
+fn extra_layers(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let mut remove = None;
+    for (index, layer) in app.layers.items.iter_mut().enumerate() {
+        ui.horizontal(|ui| {
+            let mut visible = layer.visible();
+            if ui
+                .checkbox(&mut visible, layer.name())
+                .on_hover_text(format!("{} layer: {}", layer.kind_label(), layer.detail()))
+                .changed()
+            {
+                layer.set_visible(visible);
+            }
+            if ui
+                .small_button("×")
+                .on_hover_text("Remove this layer")
+                .clicked()
+            {
+                remove = Some(index);
+            }
+        });
+    }
+    if let Some(index) = remove {
+        app.layers.remove(index);
+    }
+    ui.horizontal(|ui| {
+        if ui
+            .small_button("+ Imagery")
+            .on_hover_text("Add a tile background")
+            .clicked()
+        {
+            app.layers.imagery_dialog = true;
+            app.layers.error = None;
+        }
+        if ui
+            .small_button("+ GPX")
+            .on_hover_text("Import a GPX track")
+            .clicked()
+        {
+            app.layers.gpx_dialog = true;
+            app.layers.error = None;
+        }
+    });
 }
 
 fn data_tree(app: &mut RosmApp, ui: &mut egui::Ui) {

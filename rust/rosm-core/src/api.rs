@@ -256,6 +256,24 @@ impl Transport for UreqTransport {
     }
 }
 
+/// Fetches a URL and returns the raw body, for imagery tiles that are images
+/// rather than text. Uses the same `ureq` stack as [`UreqTransport`] with
+/// short timeouts so a dead tile server cannot stall the caller for long.
+pub fn http_get_bytes(url: &str) -> Result<Vec<u8>, String> {
+    use std::io::Read;
+    let agent = ureq::AgentBuilder::new()
+        .timeout_connect(std::time::Duration::from_secs(5))
+        .timeout_read(std::time::Duration::from_secs(10))
+        .build();
+    let response = agent.get(url).call().map_err(|error| error.to_string())?;
+    let mut bytes = Vec::new();
+    response
+        .into_reader()
+        .read_to_end(&mut bytes)
+        .map_err(|error| error.to_string())?;
+    Ok(bytes)
+}
+
 /// Everything that can go wrong talking to the OSM API.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ApiError {

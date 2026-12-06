@@ -331,6 +331,21 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
                 .ok_or_else(|| format!("no preset matches {rest:?}"))?;
             app.apply_preset(preset);
         }
+        "gpx" => {
+            app.layers.import_gpx(std::path::Path::new(rest.trim()))?;
+        }
+        "imagery" => {
+            app.layers
+                .add_imagery_with(rest.trim(), std::rc::Rc::new(NoTileFetcher));
+        }
+        "gpx-dialog" => {
+            app.layers.gpx_dialog = true;
+            app.layers.error = None;
+        }
+        "imagery-dialog" => {
+            app.layers.imagery_dialog = true;
+            app.layers.error = None;
+        }
         "download-dialog" => app.open_download_dialog(),
         "upload-dialog" => app.open_upload_dialog(),
         "notes-demo" => {
@@ -522,6 +537,16 @@ fn add_demo_conflict(
         my_version,
         choice: None,
     });
+}
+
+/// Scripted imagery never touches the network: a screenshot stays offline
+/// and deterministic, and the failed tiles are remembered like real ones.
+struct NoTileFetcher;
+
+impl crate::layers::TileFetcher for NoTileFetcher {
+    fn fetch(&self, _url: &str) -> Result<Vec<u8>, String> {
+        Err("offline script".to_owned())
+    }
 }
 
 fn selected(app: &RosmApp) -> Result<PrimitiveRef, String> {

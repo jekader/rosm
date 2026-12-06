@@ -31,14 +31,25 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
         // The node under the pointer: the draw tool snaps to it, and it stays
         // visible when the node level of detail hides the rest.
         let hovered = hover_pos.and_then(|pos| app.map.hit_test_node(rect, pos, app.data()));
-        app.map.paint(
-            &painter,
-            rect,
-            app.data(),
-            &app.shell.selection,
-            preview.as_ref(),
-            hovered,
-        );
+        {
+            let RosmApp {
+                map,
+                editor,
+                shell,
+                layers,
+                ..
+            } = app;
+            map.paint_with(
+                &painter,
+                rect,
+                &editor.data,
+                &shell.selection,
+                preview.as_ref(),
+                hovered,
+                |painter, rect, map| layers.paint_background(ui.ctx(), painter, rect, map),
+            );
+            layers.paint_foreground(&painter, rect, map);
+        }
         if app.services.notes.visible {
             let notes = app.services.notes.notes.clone();
             app.map

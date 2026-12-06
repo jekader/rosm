@@ -63,8 +63,8 @@ the editing core is complete, **P4** long term.
 | Join areas | `actions/JoinAreasAction.java` | ported | P3 | Shift+J joins the selected closed ways/multipolygons into their union: shared segments cancel, rings are assembled and nested into outer/inner members. Ways must share whole segments or nodes; crossings are not split yet. |
 | Split / join way at node | `actions/JoinNodeWayAction.java`, `mapmode/SplitMode.java` | ported | P3 | Split tool: click a node in the middle of an open way, or click a segment to insert a node and split there; a selected way wins when several use the node, closed ways are refused like JOSM. Joining is the `J`/`N` actions. |
 | History dialog | `gui/dialogs/CommandStackDialog.java` | ported | P3 | Alt+Shift+O lists every command; clicking one undoes it and everything after it, or redoes it and everything before it. |
-| Multiple data layers | `gui/dialogs/layer/LayerListDialog.java`, `actions/MergeLayerAction.java` | needs core | P4 | One document per window today. |
-| GPX / imagery layers | `actions/AddImageryLayerAction.java`, `data/gpx` | later | P4 | Needs tile/imagery and track rendering. |
+| Multiple data layers | `gui/dialogs/layer/LayerListDialog.java`, `actions/MergeLayerAction.java` | needs core | P4 | One OSM document per window; the layer list now holds imagery and GPX view layers next to it. |
+| GPX / imagery layers | `actions/AddImageryLayerAction.java`, `data/gpx` | ported | P4 | Layers dock lists imagery and GPX layers with visibility toggles and remove. Imagery is a configurable `{z}/{x}/{y}` tile URL fetched on demand (4 per frame) and cached as textures under the data; GPX import (`rosm_core::gpx`) draws tracks, routes and waypoints over it. |
 | Download from OSM | `actions/DownloadAction.java`, `DownloadOsmInViewAction.java` | ported | P4 | File → Download from OSM…: bounding-box dialog prefilled from the current view or the loaded data, merges the result into the document as one undoable step; anonymous downloads work, a token is sent when configured. |
 | Upload to OSM | `actions/upload/UploadAction.java` | ported | P4 | File → Upload changes…: changeset comment/source tags, an osmChange diff of creates/modifies/deletes, and the diffResult applied as one undoable step (new ids remapped). Needs `ROSM_OSM_TOKEN`/`ROSM_OSM_TOKEN_FILE`; a missing token is a dialog message. |
 | Conflict resolution | `gui/conflict/*`, `gui/dialogs/ConflictDialog.java` | ported | P4 | A 409 keeps the changeset open and opens a window with every conflicting primitive, the server version and its tags; keep mine adopts the server version, keep theirs replaces the primitive with the server copy (or removes it when the server deleted it), both through the undo stack, then the upload retries. |
@@ -126,6 +126,7 @@ the GUI has no second model:
   generation, diffResult parsing, changeset create/upload/close/read/download,
   notes) behind a `Transport` trait, plus `merge_download` / `apply_upload` in
   the editor.
+- `rosm_core::gpx` - the GPX track/route/waypoint parser used by the GPX layer.
 
 ## Next slices (priority order)
 

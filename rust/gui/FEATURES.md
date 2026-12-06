@@ -42,7 +42,7 @@ the editing core is complete, **P4** long term.
 | Duplicate selection | `actions/DuplicateAction.java` | ported | P2 | Ctrl+D pastes a copy of the selection without touching the clipboard. |
 | Copy / paste | `actions/CopyAction.java`, `PasteAction.java`, `PasteTagsAction.java` | ported | P2 | Ctrl+C / Ctrl+V with a clipboard that carries referenced nodes and members and remaps ids on paste; tag-only paste is still missing. |
 | Select all / invert / none | `actions/SelectAllAction.java`, `InvertSelectionAction.java`, `UnselectAllAction.java` | ported | P2 | Ctrl+A selects every live primitive, Ctrl+Shift+A inverts, Edit → Unselect all (or Esc) clears. |
-| Lasso selection | `actions/mapmode/SelectLassoAction.java` | ported | P2 | Lasso tool: drag a polygon; nodes inside and ways fully inside are selected (Shift adds). |
+| Lasso selection | `actions/mapmode/SelectLassoAction.java` | ported | P2 | Lasso tool: drag a polygon; nodes inside and ways fully inside are selected (Shift adds), testing only the polygon's bounding box through the spatial index. |
 | Search / filter | `actions/search/SearchAction.java`, `gui/dialogs/SearchDialog.java` | ported | P3 | Ctrl+F dialog over `rosm_core::search`: `type:`, `key=value`, `key~text`, `key`, `-key`, `id:`, `selected`, `modified`, `untagged`, `user:`, `uid:`, `role:`, with `and`/`or`/`-`/parentheses; results are selected or added. |
 | Relation editor | `gui/dialogs/relation/GenericRelationEditor.java` | ported | P3 | Member table with add/remove/reorder/roles; every action is one core command. |
 | Relation list | `actions/relation/*`, `gui/dialogs/RelationListDialog.java` | ported | P3 | Edit → Relations… lists every relation with a filter, creates one from the selection and opens the editor. |

@@ -168,6 +168,19 @@ impl Grid {
         }
     }
 
+    /// The region covered by the grid, empty when it has no cells.
+    fn bounds(&self) -> WorldBounds {
+        if self.cols == 0 || self.rows == 0 {
+            return WorldBounds::empty();
+        }
+        WorldBounds {
+            min_x: self.min_x,
+            min_y: self.min_y,
+            max_x: self.min_x + self.cols as f64 * self.cell,
+            max_y: self.min_y + self.rows as f64 * self.cell,
+        }
+    }
+
     fn count_in(&self, bounds: &WorldBounds) -> usize {
         let Some((col0, col1, row0, row1)) = self.range(bounds) else {
             return 0;
@@ -218,6 +231,9 @@ pub struct MapCache {
     /// De-duplicates ways that span several grid cells during a query.
     way_stamp: Vec<u32>,
     generation: u32,
+    /// Size of the last way query, so tests can prove the grid narrows a search.
+    #[cfg(test)]
+    last_way_query: std::cell::Cell<usize>,
 }
 
 impl MapCache {
@@ -374,6 +390,23 @@ impl MapCache {
                 out.push(index);
             }
         });
+        #[cfg(test)]
+        self.last_way_query.set(out.len());
+    }
+
+    /// The projected extent of the cached geometry, empty when there is none.
+    pub fn bounds(&self) -> WorldBounds {
+        if self.ways.is_empty() {
+            self.node_grid.bounds()
+        } else {
+            self.way_grid.bounds()
+        }
+    }
+
+    /// Size of the last way query (tests only).
+    #[cfg(test)]
+    pub fn last_way_query(&self) -> usize {
+        self.last_way_query.get()
     }
 }
 

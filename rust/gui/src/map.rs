@@ -331,6 +331,10 @@ impl MapView {
     /// The way segment closest to a geographic point, with the closest point on
     /// it. Used by join-node-to-way; `only_way` restricts the search and
     /// `exclude_node` skips segments that already end at that node.
+    ///
+    /// The search grows a box around the point through the way grid instead of
+    /// scanning every way: once the best segment is closer than the box, no
+    /// segment outside it can win.
     pub fn nearest_segment_to(
         &self,
         point: (f64, f64),
@@ -339,65 +343,122 @@ impl MapView {
         exclude_node: Option<i64>,
     ) -> Option<(i64, usize, (f64, f64))> {
         let (px, py) = project(point.0, point.1);
-        let mut best: Option<(f64, i64, usize, (f64, f64))> = None;
-        for way in data.ways.values().filter(|way| !way.deleted) {
-            if only_way.is_some_and(|only| only != way.id) || way.nodes.len() < 2 {
-                continue;
-            }
-            for index in 0..way.nodes.len() - 1 {
-                let (Some(first), Some(second)) =
-                    (data.node(way.nodes[index]), data.node(way.nodes[index + 1]))
-                else {
+        let mut cache = self.cache.borrow_mut();
+        cache.ensure(data);
+        let world = cache.bounds();
+        if world.is_empty() {
+            return None;
+        }
+        let span = (world.max_x - world.min_x)
+            .max(world.max_y - world.min_y)
+            .max(1e-9);
+        let mut radius = span / 1024.0;
+        let mut candidates = Vec::new();
+        loop {
+            let area = WorldBounds {
+                min_x: px - radius,
+                min_y: py - radius,
+                max_x: px + radius,
+                max_y: py + radius,
+            };
+            cache.query_ways(&area, &mut candidates);
+            let mut best: Option<(f64, i64, usize, (f64, f64))> = None;
+            for index in &candidates {
+                let way_id = cache.way(*index).id;
+                if only_way.is_some_and(|only| only != way_id) {
+                    continue;
+                }
+                let Some(way) = data.way(way_id).filter(|way| !way.deleted) else {
                     continue;
                 };
-                if exclude_node
-                    .is_some_and(|node| node == first.id || node == second.id)
-                {
+                if way.nodes.len() < 2 {
                     continue;
                 }
-                let closest = closest_point_on_segment(
-                    (first.lat, first.lon),
-                    (second.lat, second.lon),
-                    point,
-                );
-                let (cx, cy) = project(closest.0, closest.1);
-                let distance = ((cx - px).powi(2) + (cy - py).powi(2)).sqrt();
-                if best.is_none_or(|(best, _, _, _)| distance < best) {
-                    best = Some((distance, way.id, index, closest));
+                for segment in 0..way.nodes.len() - 1 {
+                    let (Some(first), Some(second)) =
+                        (data.node(way.nodes[segment]), data.node(way.nodes[segment + 1]))
+                    else {
+                        continue;
+                    };
+                    if exclude_node
+                        .is_some_and(|node| node == first.id || node == second.id)
+                    {
+                        continue;
+                    }
+                    let closest = closest_point_on_segment(
+                        (first.lat, first.lon),
+                        (second.lat, second.lon),
+                        point,
+                    );
+                    let (cx, cy) = project(closest.0, closest.1);
+                    let distance = ((cx - px).powi(2) + (cy - py).powi(2)).sqrt();
+                    if best.is_none_or(|(best, _, _, _)| distance < best) {
+                        best = Some((distance, way_id, segment, closest));
+                    }
                 }
             }
+            let covered = area.min_x <= world.min_x
+                && area.min_y <= world.min_y
+                && area.max_x >= world.max_x
+                && area.max_y >= world.max_y;
+            match best {
+                Some((distance, _, _, _)) if distance <= radius || covered => {
+                    return best.map(|(_, way, index, closest)| (way, index, closest));
+                }
+                _ if covered => return None,
+                _ => radius *= 4.0,
+            }
         }
-        best.map(|(_, way, index, closest)| (way, index, closest))
     }
 
     /// JOSM's lasso selection: nodes inside the polygon and ways whose nodes are
     /// all inside, in dataset order. The polygon is geographic.
+    ///
+    /// Only the primitives in the polygon's bounding box are tested, through
+    /// the spatial index; a way fully inside the polygon has all its bounds
+    /// inside that box too.
     pub fn lasso_selection(
         &self,
         data: &DataSet,
         polygon: &[(f64, f64)],
     ) -> Vec<PrimitiveRef> {
+        if polygon.len() < 3 {
+            return Vec::new();
+        }
         let projected: Vec<(f64, f64)> = polygon
             .iter()
             .map(|(lat, lon)| project(*lat, *lon))
             .collect();
-        let inside = |lat: f64, lon: f64| point_in_polygon(project(lat, lon), &projected);
+        let mut bounds = WorldBounds::empty();
+        for (x, y) in &projected {
+            bounds.extend(*x, *y);
+        }
+        let inside = |point: (f64, f64)| point_in_polygon(point, &projected);
 
+        let mut cache = self.cache.borrow_mut();
+        cache.ensure(data);
         let mut selection = Vec::new();
-        for node in data.nodes.values().filter(|node| !node.deleted) {
-            if inside(node.lat, node.lon) {
+        let mut indices = Vec::new();
+        cache.query_nodes(&bounds, &mut indices);
+        indices.sort_unstable();
+        for index in &indices {
+            let node = cache.node(*index);
+            if inside((node.x, node.y)) {
                 selection.push(PrimitiveRef::Node(node.id));
             }
         }
-        for way in data.ways.values().filter(|way| !way.deleted) {
-            if way.nodes.is_empty() {
+        cache.query_ways(&bounds, &mut indices);
+        indices.sort_unstable();
+        for index in indices {
+            let way = cache.way(index);
+            let Some(original) = data.way(way.id).filter(|way| !way.deleted) else {
+                continue;
+            };
+            if original.nodes.is_empty() || way.points.len() != original.nodes.len() {
+                // A missing node is never inside the polygon.
                 continue;
             }
-            let all_in = way.nodes.iter().all(|id| {
-                data.node(*id)
-                    .is_some_and(|node| inside(node.lat, node.lon))
-            });
-            if all_in {
+            if way.points.iter().all(|point| inside((point.x, point.y))) {
                 selection.push(PrimitiveRef::Way(way.id));
             }
         }
@@ -872,6 +933,88 @@ mod tests {
             .nearest_segment_to((52.91, 8.40), &data, None, Some(2))
             .unwrap();
         assert_eq!(way, 11);
+    }
+
+    #[test]
+    fn nearest_segment_grows_its_search_and_finds_far_ways() {
+        // Many short ways spread over a wide area; the target is far from the
+        // first grid cell around the queried point.
+        let mut text = String::from("<osm version='0.6'>");
+        for index in 0..400 {
+            let lat = 47.0 + index as f64 * 0.01;
+            text.push_str(&format!(
+                "<node id='{}' lat='{lat}' lon='9.0'/><node id='{}' lat='{lat}' lon='9.001'/>",
+                index * 2 + 1,
+                index * 2 + 2
+            ));
+            text.push_str(&format!(
+                "<way id='{}'><nd ref='{}'/><nd ref='{}'/></way>",
+                1000 + index,
+                index * 2 + 1,
+                index * 2 + 2
+            ));
+        }
+        text.push_str("</osm>");
+        let data = parse_str(&text);
+        let view = MapView::default();
+        // Exactly on way 300's segment.
+        let (way, segment, _) = view
+            .nearest_segment_to((47.0 + 300.0 * 0.01, 9.0005), &data, None, None)
+            .unwrap();
+        assert_eq!((way, segment), (1300, 0));
+        let cache = view.cache.borrow();
+        assert!(
+            cache.last_way_query() < cache.way_count(),
+            "the grid narrowed the search to {} of {} ways",
+            cache.last_way_query(),
+            cache.way_count()
+        );
+    }
+
+    #[test]
+    fn lasso_queries_only_the_polygon_bounding_box() {
+        // 200 short ways a hundredth of a degree apart; the lasso hugs one.
+        let mut text = String::from("<osm version='0.6'>");
+        for index in 0..200 {
+            let lat = 47.0 + index as f64 * 0.01;
+            text.push_str(&format!(
+                "<node id='{}' lat='{lat}' lon='9.0'/><node id='{}' lat='{lat}' lon='9.001'/>",
+                index * 2 + 1,
+                index * 2 + 2
+            ));
+            text.push_str(&format!(
+                "<way id='{}'><nd ref='{}'/><nd ref='{}'/></way>",
+                1000 + index,
+                index * 2 + 1,
+                index * 2 + 2
+            ));
+        }
+        text.push_str("</osm>");
+        let data = parse_str(&text);
+        let view = MapView::default();
+        let lat = 47.0 + 150.0 * 0.01;
+        let polygon = [
+            (lat - 0.002, 8.999),
+            (lat - 0.002, 9.002),
+            (lat + 0.002, 9.002),
+            (lat + 0.002, 8.999),
+        ];
+        let selection = view.lasso_selection(&data, &polygon);
+        assert_eq!(
+            selection,
+            vec![
+                PrimitiveRef::Node(301),
+                PrimitiveRef::Node(302),
+                PrimitiveRef::Way(1150)
+            ]
+        );
+        let cache = view.cache.borrow();
+        assert!(
+            cache.last_way_query() < cache.way_count(),
+            "the lasso queried {} of {} ways",
+            cache.last_way_query(),
+            cache.way_count()
+        );
     }
 
     #[test]

@@ -70,7 +70,10 @@ country extract (Liechtenstein: 357k nodes, 42k ways) cost seconds per frame.
 - **Viewport culling.** `MapView::paint` asks the way grid for the ways in the
   visible rectangle and skips ways whose whole screen bounding box is under a
   pixel. Hit-testing a node or a way queries the grid around the pointer
-  instead of scanning the document.
+  instead of scanning the document. The lasso tests only the primitives in the
+  polygon's bounding box, and the nearest-segment search (join node to way,
+  accuracy snapping) grows a box around the point through the way grid until
+  the best segment is closer than the box or the whole document is covered.
 - **Node level of detail.** At most `NODE_DRAW_CAP` (10k) node circles are
   drawn; above that (JOSM hides nodes at low zoom too) only the selection and
   the node under the pointer are drawn. The cell count is an upper bound, so a

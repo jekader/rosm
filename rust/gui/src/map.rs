@@ -4,11 +4,14 @@
 //! here can be exercised in a unit test with a bare [`egui::Rect`]; only the
 //! paint methods need an egui painter, and egui itself needs no window.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 
 use egui::{Color32, Painter, Pos2, Rect, Stroke, Vec2};
 
-use crate::osm::{DataSet, PrimitiveRef, Way};
+use crate::osm::{DataSet, PrimitiveRef};
+use crate::spatial::{
+    CachedWay, MapCache, NODE_DRAW_CAP, WAY_MIN_SCREEN_SIZE, WAY_POINT_MIN_DISTANCE, WorldBounds,
+};
 use crate::tools::{DrawState, MovePreview, Selection};
 
 /// The map background.
@@ -95,7 +98,8 @@ pub struct PaintStats {
     pub way_points: usize,
     /// Live nodes in the data set.
     pub nodes: usize,
-    /// Nodes whose position is inside the viewport.
+    /// Nodes whose position is inside the viewport; an upper bound when
+    /// `node_lod` is set (the grid cells are counted, not every node).
     pub nodes_visible: usize,
     /// Node circles handed to egui.
     pub nodes_drawn: usize,
@@ -112,6 +116,8 @@ pub struct MapView {
     pub zoom: f64,
     pub show_nodes: bool,
     pub show_ways: bool,
+    /// Projected geometry and spatial index, rebuilt when the document changes.
+    cache: RefCell<MapCache>,
     stats: Cell<PaintStats>,
 }
 
@@ -123,6 +129,7 @@ impl Default for MapView {
             zoom: 200.0,
             show_nodes: true,
             show_ways: true,
+            cache: RefCell::new(MapCache::default()),
             stats: Cell::new(PaintStats::default()),
         }
     }
@@ -132,15 +139,58 @@ impl MapView {
     pub const MIN_ZOOM: f64 = 1e-3;
     pub const MAX_ZOOM: f64 = 1e9;
 
+    /// Drops the cached projected geometry after the document changed.
+    pub fn invalidate(&self) {
+        self.cache.borrow_mut().reset(0);
+    }
+
+    /// Keeps the geometry cache in step with the editor revision.
+    pub fn sync_revision(&self, revision: u64) {
+        self.cache.borrow_mut().set_revision(revision);
+    }
+
     /// Screen position of a geographic point inside `rect`.
     pub fn screen_pos(&self, rect: Rect, lat: f64, lon: f64) -> Pos2 {
         let (x, y) = project(lat, lon);
-        let (cx, cy) = project(self.center_lat, self.center_lon);
+        self.screen_from_world(rect, self.center_projection(), x, y)
+    }
+
+    fn center_projection(&self) -> (f64, f64) {
+        project(self.center_lat, self.center_lon)
+    }
+
+    /// Screen position of a projected point; the centre projection is hoisted
+    /// out so a frame projects the view centre once, not once per primitive.
+    fn screen_from_world(&self, rect: Rect, center: (f64, f64), x: f64, y: f64) -> Pos2 {
+        let (cx, cy) = center;
         rect.center()
-            + Vec2::new(
-                ((x - cx) * self.zoom) as f32,
-                (-(y - cy) * self.zoom) as f32,
-            )
+            + Vec2::new(((x - cx) * self.zoom) as f32, (-(y - cy) * self.zoom) as f32)
+    }
+
+    /// The projected region covered by `rect`.
+    fn world_bounds_at(&self, rect: Rect, center: (f64, f64)) -> WorldBounds {
+        let half_w = rect.width() as f64 / 2.0 / self.zoom;
+        let half_h = rect.height() as f64 / 2.0 / self.zoom;
+        WorldBounds {
+            min_x: center.0 - half_w,
+            min_y: center.1 - half_h,
+            max_x: center.0 + half_w,
+            max_y: center.1 + half_h,
+        }
+    }
+
+    /// The projected region within `radius` screen points of `pos`.
+    fn world_around(&self, rect: Rect, pos: Pos2, radius: f32) -> WorldBounds {
+        let (cx, cy) = self.center_projection();
+        let x = cx + (pos.x - rect.center().x) as f64 / self.zoom;
+        let y = cy - (pos.y - rect.center().y) as f64 / self.zoom;
+        let radius = radius as f64 / self.zoom;
+        WorldBounds {
+            min_x: x - radius,
+            min_y: y - radius,
+            max_x: x + radius,
+            max_y: y + radius,
+        }
     }
 
     /// Geographic position under a screen point.
@@ -213,20 +263,8 @@ impl MapView {
         if let Some(node) = self.hit_test_node(rect, pos, data) {
             return Some(PrimitiveRef::Node(node));
         }
-        if !self.show_ways {
-            return None;
-        }
-        let mut best_way: Option<(f32, i64)> = None;
-        for way in data.ways.values().filter(|way| !way.deleted) {
-            let points = self.way_points(rect, way, data, None);
-            for pair in points.windows(2) {
-                let distance = dist_point_segment(pos, pair[0], pair[1]);
-                if distance <= WAY_HIT_RADIUS && best_way.is_none_or(|(best, _)| distance < best) {
-                    best_way = Some((distance, way.id));
-                }
-            }
-        }
-        best_way.map(|(_, id)| PrimitiveRef::Way(id))
+        self.hit_test_segment(rect, pos, data)
+            .map(|(way, _)| PrimitiveRef::Way(way))
     }
 
     /// Picks only a node, the snap target of the draw tool.
@@ -234,9 +272,18 @@ impl MapView {
         if !self.show_nodes {
             return None;
         }
+        let mut cache = self.cache.borrow_mut();
+        cache.ensure(data);
+        let area = self.world_around(rect, pos, NODE_HIT_RADIUS);
+        let mut candidates = Vec::new();
+        cache.query_nodes(&area, &mut candidates);
+        let center = self.center_projection();
         let mut best: Option<(f32, i64)> = None;
-        for node in data.nodes.values().filter(|node| !node.deleted) {
-            let distance = self.screen_pos(rect, node.lat, node.lon).distance(pos);
+        for index in candidates {
+            let node = cache.node(index);
+            let distance = self
+                .screen_from_world(rect, center, node.x, node.y)
+                .distance(pos);
             if distance <= NODE_HIT_RADIUS && best.is_none_or(|(best, _)| distance < best) {
                 best = Some((distance, node.id));
             }
@@ -255,19 +302,30 @@ impl MapView {
         if !self.show_ways {
             return None;
         }
+        let mut cache = self.cache.borrow_mut();
+        cache.ensure(data);
+        let area = self.world_around(rect, pos, WAY_HIT_RADIUS);
+        let mut candidates = Vec::new();
+        cache.query_ways(&area, &mut candidates);
+        let center = self.center_projection();
         let mut best: Option<(f32, i64, usize)> = None;
-        for way in data.ways.values().filter(|way| !way.deleted) {
-            let points = self.way_points(rect, way, data, None);
-            for (index, pair) in points.windows(2).enumerate() {
+        for index in candidates {
+            let way = cache.way(index);
+            let points: Vec<Pos2> = way
+                .points
+                .iter()
+                .map(|point| self.screen_from_world(rect, center, point.x, point.y))
+                .collect();
+            for (segment, pair) in points.windows(2).enumerate() {
                 let distance = dist_point_segment(pos, pair[0], pair[1]);
                 if distance <= WAY_HIT_RADIUS
                     && best.is_none_or(|(best, _, _)| distance < best)
                 {
-                    best = Some((distance, way.id, index));
+                    best = Some((distance, way.id, segment));
                 }
             }
         }
-        best.map(|(_, way, index)| (way, index))
+        best.map(|(_, way, segment)| (way, segment))
     }
 
     /// The way segment closest to a geographic point, with the closest point on
@@ -346,10 +404,11 @@ impl MapView {
         selection
     }
 
+    #[cfg(test)]
     fn way_points(
         &self,
         rect: Rect,
-        way: &Way,
+        way: &crate::osm::Way,
         data: &DataSet,
         preview: Option<&MovePreview>,
     ) -> Vec<Pos2> {
@@ -360,9 +419,41 @@ impl MapView {
             .collect()
     }
 
+    /// Projects one cached way into screen space, optionally merging points
+    /// that land on the same pixel.
+    fn screen_way(
+        &self,
+        rect: Rect,
+        center: (f64, f64),
+        way: &CachedWay,
+        preview: Option<&MovePreview>,
+        simplify: bool,
+    ) -> Vec<Pos2> {
+        let mut points = Vec::with_capacity(way.points.len());
+        let last = way.points.len().saturating_sub(1);
+        for (index, point) in way.points.iter().enumerate() {
+            let mut pos = self.screen_from_world(rect, center, point.x, point.y);
+            if let Some(preview) = preview {
+                pos += preview.offset(point.node);
+            }
+            if simplify
+                && index > 0
+                && index < last
+                && points.last().is_some_and(|previous: &Pos2| {
+                    previous.distance(pos) < WAY_POINT_MIN_DISTANCE
+                })
+            {
+                continue;
+            }
+            points.push(pos);
+        }
+        points
+    }
+
     /// Draws the background, ways and nodes into `rect`, highlighting the
     /// selection. `preview` offsets the node of an in-progress drag so its ways
-    /// follow the pointer before the move is committed.
+    /// follow the pointer before the move is committed. `hovered` is the node
+    /// under the pointer, which stays visible when the node LOD hides the rest.
     pub fn paint(
         &self,
         painter: &Painter,
@@ -370,32 +461,61 @@ impl MapView {
         data: &DataSet,
         selection: &Selection,
         preview: Option<&MovePreview>,
+        hovered: Option<i64>,
     ) {
         painter.rect_filled(rect, 0.0, MAP_BACKGROUND);
         let mut stats = PaintStats::default();
+        let center = self.center_projection();
+        let mut world = self.world_bounds_at(rect, center);
+        if let Some(preview) = preview {
+            // A dragged node can move geometry into the viewport from outside.
+            let max_offset = preview
+                .offsets
+                .iter()
+                .map(|(_, offset)| offset.length())
+                .fold(0.0, f32::max);
+            world = world.expanded(max_offset as f64 / self.zoom);
+        }
+
+        let mut cache = self.cache.borrow_mut();
+        cache.ensure(data);
 
         if self.show_ways {
+            stats.ways = cache.way_count();
+            let mut visible = Vec::new();
+            cache.query_ways(&world, &mut visible);
+            // The grid reports ways in cell order; draw them in id order like
+            // the old full iteration so overlapping ways keep their stacking.
+            visible.sort_unstable();
+            stats.ways_visible = visible.len();
             let stroke = Stroke::new(1.5, WAY_COLOR);
-            let selected_stroke = Stroke::new(3.0, SELECTION_COLOR);
-            for way in data.ways.values().filter(|way| !way.deleted) {
-                stats.ways += 1;
-                stats.ways_visible += 1;
+            for &index in &visible {
+                let way = cache.way(index);
                 if selection.contains(PrimitiveRef::Way(way.id)) {
                     continue;
                 }
-                let points = self.way_points(rect, way, data, preview);
+                let screen_w = ((way.bounds.max_x - way.bounds.min_x) * self.zoom) as f32;
+                let screen_h = ((way.bounds.max_y - way.bounds.min_y) * self.zoom) as f32;
+                if screen_w.max(screen_h) < WAY_MIN_SCREEN_SIZE {
+                    continue;
+                }
+                let points = self.screen_way(rect, center, way, preview, true);
                 if points.len() >= 2 {
                     stats.ways_drawn += 1;
                     stats.way_points += points.len();
                     painter.add(egui::Shape::line(points, stroke));
                 }
             }
-            // Selected ways go on top of their neighbours.
-            for way in data.ways.values().filter(|way| !way.deleted) {
-                if !selection.contains(PrimitiveRef::Way(way.id)) {
+            // Selected ways go on top of their neighbours, at full detail.
+            let selected_stroke = Stroke::new(3.0, SELECTION_COLOR);
+            for primitive in selection.items() {
+                let PrimitiveRef::Way(id) = *primitive else {
                     continue;
-                }
-                let points = self.way_points(rect, way, data, preview);
+                };
+                let Some(way) = cache.way_by_id(id) else {
+                    continue;
+                };
+                let points = self.screen_way(rect, center, way, preview, false);
                 if points.len() >= 2 {
                     stats.ways_drawn += 1;
                     stats.way_points += points.len();
@@ -405,28 +525,76 @@ impl MapView {
         }
 
         if self.show_nodes {
-            for node in data.nodes.values().filter(|node| !node.deleted) {
-                stats.nodes += 1;
-                if selection.contains(PrimitiveRef::Node(node.id)) {
-                    continue;
+            stats.nodes = cache.node_count();
+            // Cell counts are an upper bound; only pay for exact positions when
+            // the viewport could plausibly be under the cap.
+            let approximate = cache.count_nodes_in(&world);
+            let mut lod = approximate > NODE_DRAW_CAP * 2;
+            if lod {
+                stats.nodes_visible = approximate;
+            } else {
+                let mut candidates = Vec::new();
+                cache.query_nodes(&world, &mut candidates);
+                candidates.sort_unstable();
+                let mut visible = Vec::with_capacity(candidates.len());
+                for index in candidates {
+                    let node = cache.node(index);
+                    if selection.contains(PrimitiveRef::Node(node.id)) {
+                        continue;
+                    }
+                    let mut pos = self.screen_from_world(rect, center, node.x, node.y);
+                    if let Some(preview) = preview {
+                        pos += preview.offset(node.id);
+                    }
+                    if rect.contains(pos) {
+                        visible.push(pos);
+                    }
                 }
-                let pos = node_pos(self, rect, node, preview);
-                if rect.contains(pos) {
-                    stats.nodes_visible += 1;
-                    stats.nodes_drawn += 1;
-                    painter.circle_filled(pos, 2.5, NODE_COLOR);
+                stats.nodes_visible = visible.len();
+                if visible.len() > NODE_DRAW_CAP {
+                    lod = true;
+                } else {
+                    for pos in &visible {
+                        painter.circle_filled(*pos, 2.5, NODE_COLOR);
+                    }
+                    stats.nodes_drawn += visible.len();
                 }
             }
-            for node in data.nodes.values().filter(|node| !node.deleted) {
-                if !selection.contains(PrimitiveRef::Node(node.id)) {
+            stats.node_lod = lod;
+
+            // Selected nodes are always drawn, even when the LOD hides the rest.
+            for primitive in selection.items() {
+                let PrimitiveRef::Node(id) = *primitive else {
                     continue;
+                };
+                let Some(node) = cache.node_by_id(id) else {
+                    continue;
+                };
+                let mut pos = self.screen_from_world(rect, center, node.x, node.y);
+                if let Some(preview) = preview {
+                    pos += preview.offset(id);
                 }
-                let pos = node_pos(self, rect, node, preview);
                 painter.circle_filled(pos, 4.0, NODE_COLOR);
                 painter.circle_stroke(pos, 7.0, Stroke::new(2.0, SELECTION_COLOR));
+                stats.nodes_drawn += 1;
+            }
+            // The hovered node is highlighted only when the LOD hid the regular
+            // dots; otherwise it is already drawn.
+            if lod
+                && let Some(id) = hovered
+                && !selection.contains(PrimitiveRef::Node(id))
+                && let Some(node) = cache.node_by_id(id)
+            {
+                let mut pos = self.screen_from_world(rect, center, node.x, node.y);
+                if let Some(preview) = preview {
+                    pos += preview.offset(id);
+                }
+                painter.circle_filled(pos, 3.0, NODE_COLOR);
+                painter.circle_stroke(pos, 6.0, Stroke::new(1.5, SNAP_COLOR));
+                stats.nodes_drawn += 1;
             }
         } else {
-            stats.nodes = data.nodes.values().filter(|node| !node.deleted).count();
+            stats.nodes = cache.node_count();
         }
         self.stats.set(stats);
     }
@@ -475,6 +643,7 @@ impl MapView {
     }
 }
 
+#[cfg(test)]
 fn node_pos(
     view: &MapView,
     rect: Rect,

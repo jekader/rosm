@@ -181,7 +181,23 @@ cargo run -- --screenshot docs/create-circle.png --script fixtures/create-circle
 cargo run -- --screenshot docs/orthogonalize.png --script fixtures/orthogonalize.script fixtures/crossingWays.osm
 ```
 
-`--size WxH` overrides the default 1280×800. `docs/map.png`,
+`--size WxH` overrides the default 1280×800.
+
+Frame times are reproducible headlessly with `--bench-frames N`: it renders N
+frames after a warm-up frame and prints the average UI, tessellation and GPU
+time plus the paint statistics (visible and drawn ways/nodes, node LOD) of the
+last frame.
+
+```sh
+cargo run --release -- --bench-frames 10 /path/to/file.osm
+```
+
+On the 68 MB Liechtenstein extract (`l.osm`, 357k nodes, 42k ways) the debug
+build went from 2867 ms per frame to 176 ms, and from 6.3 s to 3.4 s for one
+`--screenshot`, after adding the spatial index, culling and node level of
+detail (see [DESIGN.md](DESIGN.md#rendering-and-large-data-sets)).
+
+`docs/map.png`,
 `docs/selection.png`, `docs/editing.png`, `docs/ways.png`, `docs/lasso.png`,
 `docs/search.png`, `docs/relations.png`, `docs/relation-list.png`,
 `docs/presets.png`, `docs/tags.png`, `docs/multi-tags.png`, `docs/extrude.png`,
@@ -203,8 +219,11 @@ cargo build
 cargo test
 ```
 
-`cargo test` runs 109 tests: the map viewport and hit-testing (node, way and
-segment), geometry helpers (closest point, lasso polygon), the tool state
+`cargo test` runs 118 tests: the map viewport and hit-testing (node, way and
+segment), the spatial index (grid queries, way de-duplication, cache
+invalidation by revision), viewport culling, the node level of detail (bounded
+at country zoom, selected/hovered nodes kept), the frame benchmark, geometry
+helpers (closest point, lasso polygon), the tool state
 machines (selection, draw draft with way extension, lasso, move drag), the
 tag-editor logic, the scripted-edit language, shell/theme/shortcut tests, plus
 headless render tests for the plain map, the scripted editing state, the way
@@ -219,6 +238,9 @@ lavapipe) is enough, no display is required.
   Search parsing and matching live in `rosm-core/src/search.rs`.
 - `src/map.rs` – `MapView`: centre, zoom, layer toggles, projection,
   pan/zoom/fit math, painting (selection, move preview, draw draft) and
+  hit-testing.
+- `src/spatial.rs` – `MapCache`: projected node/way geometry with uniform-grid
+  indices, viewport queries and the node-draw cap used by the renderer and
   hit-testing.
 - `src/tools.rs` – window-free tool state: `Selection`, `DrawState`, `MoveDrag`.
 - `src/tags.rs` – `TagEditor`: draft tag rows and the committed `TagEdit`s.

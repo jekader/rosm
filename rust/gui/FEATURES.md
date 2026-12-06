@@ -20,6 +20,7 @@ the editing core is complete, **P4** long term.
 | Open OSM file | `actions/OpenFileAction.java` | ported | - | OSM XML via `rosm_core::xml`; PBF exists in the core but is not wired to the GUI dialog. |
 | Save OSM file | `actions/SaveAction.java`, `SaveAsAction.java` | ported | - | Writes JOSM-compatible OSM XML through the core writer. |
 | Undo / redo | `actions/UndoAction.java`, `RedoAction.java`, `gui/CommandStackDialog` | ported | - | Snapshot history in `rosm_core::Editor`; no command-list dialog yet. |
+| Render large data sets | `gui/MapView.java`, `gui/layer/OsmDataLayer.java` | ported | - | Projected-geometry cache, uniform-grid index, viewport culling and node level of detail; `--bench-frames` measures it. |
 | Selection (click, shift) | `actions/mapmode/SelectAction.java`, `gui/SelectionManager.java` | ported | - | Node/way picking from canvas and data browser; shift adds/toggles. |
 | Move node (drag) | `actions/MoveNodeAction.java`, `actions/mapmode/MoveAction.java` | ported | - | One undoable move per drag, live preview. |
 | Draw node | `actions/mapmode/DrawAction.java`, `actions/AddNodeAction.java` | ported | - | Click adds a standalone node. |

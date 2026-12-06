@@ -4,7 +4,6 @@ use egui::{Margin, RichText};
 
 use super::theme;
 use crate::app::RosmApp;
-use crate::osm;
 
 pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
     egui::Panel::bottom("status_bar")
@@ -15,7 +14,7 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
         )
         .show(ui, |ui| {
             ui.horizontal(|ui| {
-                let (nodes, ways, relations) = osm::live_counts(app.data());
+                let (nodes, ways, relations) = app.live_counts();
                 ui.label(format!(
                     "{nodes} nodes · {ways} ways · {relations} relations"
                 ));

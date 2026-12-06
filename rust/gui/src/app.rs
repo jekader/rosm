@@ -1,5 +1,6 @@
 //! The eframe application: editor state around the OSM data and map viewport.
 
+use std::cell::Cell;
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -46,6 +47,8 @@ pub struct RosmApp {
     /// True when there are edits that have not been saved.
     pub dirty: bool,
     needs_fit: bool,
+    /// Live primitive counts, cached per editor revision.
+    counts: Cell<(u64, usize, usize, usize)>,
     applied_theme: Option<ThemeMode>,
     applied_title: Option<String>,
 }
@@ -70,6 +73,7 @@ impl RosmApp {
             clipboard: rosm_core::Clipboard::default(),
             dirty: false,
             needs_fit: true,
+            counts: Cell::new((u64::MAX, 0, 0, 0)),
             applied_theme: None,
             applied_title: None,
         }
@@ -77,6 +81,19 @@ impl RosmApp {
 
     pub fn data(&self) -> &DataSet {
         &self.editor.data
+    }
+
+    /// Live node/way/relation counts, cached per editor revision so the docks
+    /// and status bar do not walk a country extract on every frame.
+    pub fn live_counts(&self) -> (usize, usize, usize) {
+        let revision = self.editor.revision();
+        let (cached_revision, nodes, ways, relations) = self.counts.get();
+        if cached_revision == revision {
+            return (nodes, ways, relations);
+        }
+        let counts = osm::live_counts(&self.editor.data);
+        self.counts.set((revision, counts.0, counts.1, counts.2));
+        counts
     }
 
     /// Reads an OSM XML file through `rosm-core` and prepares an app for it.
@@ -99,6 +116,8 @@ impl RosmApp {
     pub fn open_path(&mut self, path: &Path) -> io::Result<()> {
         let data = rosm_core::xml::read_file(path)?;
         self.editor = Editor::from_data(data);
+        self.map.invalidate();
+        self.counts.set((u64::MAX, 0, 0, 0));
         self.set_source(path);
         self.shell.selection.clear();
         self.draft.cancel();

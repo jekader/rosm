@@ -6,7 +6,7 @@ use egui::{CollapsingHeader, Margin, RichText, ScrollArea, TextEdit};
 
 use super::theme;
 use crate::app::RosmApp;
-use crate::osm::{self, Node, PrimitiveRef, Relation, Tags, Way};
+use crate::osm::{Node, PrimitiveRef, Relation, Tags, Way};
 use crate::tags::{TagEdit, TagField, TagSuggestions};
 use crate::tools::Selection;
 
@@ -77,7 +77,7 @@ fn left_contents(app: &mut RosmApp, ui: &mut egui::Ui) {
 }
 
 fn layer_list(app: &mut RosmApp, ui: &mut egui::Ui) {
-    let (nodes, ways, relations) = osm::live_counts(app.data());
+    let (nodes, ways, relations) = app.live_counts();
     let name = app
         .source
         .as_deref()
@@ -124,6 +124,7 @@ fn layer_list(app: &mut RosmApp, ui: &mut egui::Ui) {
 }
 
 fn data_tree(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let (nodes, ways, relations) = app.live_counts();
     let RosmApp { editor, shell, .. } = app;
     let data = &editor.data;
     let selection = &mut shell.selection;
@@ -132,13 +133,7 @@ fn data_tree(app: &mut RosmApp, ui: &mut egui::Ui) {
     ScrollArea::vertical()
         .auto_shrink([false, false])
         .show(ui, |ui| {
-            let total = data.nodes.values().filter(|node| !node.deleted).count()
-                + data.ways.values().filter(|way| !way.deleted).count()
-                + data
-                    .relations
-                    .values()
-                    .filter(|relation| !relation.deleted)
-                    .count();
+            let total = nodes + ways + relations;
             CollapsingHeader::new(RichText::new(format!("OSM data ({total} primitives)")).strong())
                 .id_salt("osm_data_tree")
                 .default_open(true)
@@ -146,7 +141,7 @@ fn data_tree(app: &mut RosmApp, ui: &mut egui::Ui) {
                     primitive_section(
                         ui,
                         "Nodes",
-                        data.nodes.values().filter(|node| !node.deleted).count(),
+                        nodes,
                         selection,
                         status,
                         data.nodes
@@ -157,7 +152,7 @@ fn data_tree(app: &mut RosmApp, ui: &mut egui::Ui) {
                     primitive_section(
                         ui,
                         "Ways",
-                        data.ways.values().filter(|way| !way.deleted).count(),
+                        ways,
                         selection,
                         status,
                         data.ways
@@ -168,10 +163,7 @@ fn data_tree(app: &mut RosmApp, ui: &mut egui::Ui) {
                     primitive_section(
                         ui,
                         "Relations",
-                        data.relations
-                            .values()
-                            .filter(|relation| !relation.deleted)
-                            .count(),
+                        relations,
                         selection,
                         status,
                         data.relations

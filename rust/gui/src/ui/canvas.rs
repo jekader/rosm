@@ -15,6 +15,7 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
             return;
         }
         app.fit_if_needed(rect);
+        app.map.sync_revision(app.editor.revision());
 
         let response = ui.allocate_rect(rect, egui::Sense::click_and_drag());
         let painter = ui.painter().with_clip_rect(rect);
@@ -22,12 +23,17 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
             .drag
             .as_ref()
             .map(|drag| drag.preview(&app.shell.selection));
+        let hover_pos = response.hover_pos();
+        // The node under the pointer: the draw tool snaps to it, and it stays
+        // visible when the node level of detail hides the rest.
+        let hovered = hover_pos.and_then(|pos| app.map.hit_test_node(rect, pos, app.data()));
         app.map.paint(
             &painter,
             rect,
             app.data(),
             &app.shell.selection,
             preview.as_ref(),
+            hovered,
         );
 
         if response.drag_started() {
@@ -89,7 +95,6 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
         paint_accuracy(app, &painter, rect);
         paint_parallel(app, &painter, rect);
 
-        let hover_pos = response.hover_pos();
         if let Some(pos) = hover_pos {
             app.cursor = Some(app.map.lat_lon_at(rect, pos));
             let scroll = ui.input(|input| input.smooth_scroll_delta.y);
@@ -104,7 +109,7 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
 
         if let Some(pos) = hover_pos {
             let snap = if app.shell.tool == Tool::DrawWay {
-                app.map.hit_test_node(rect, pos, app.data())
+                hovered
             } else {
                 None
             };

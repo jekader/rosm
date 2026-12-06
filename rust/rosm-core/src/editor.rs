@@ -256,6 +256,7 @@ pub struct Editor {
     pub ids: IdGenerator,
     undo: Vec<UndoEntry>,
     redo: Vec<UndoEntry>,
+    revision: u64,
 }
 
 impl Editor {
@@ -265,7 +266,14 @@ impl Editor {
             ids,
             undo: Vec::new(),
             redo: Vec::new(),
+            revision: 0,
         }
+    }
+
+    /// Monotonic counter bumped by every edit, undo and redo. Views cache
+    /// derived geometry against it instead of re-reading the whole data set.
+    pub fn revision(&self) -> u64 {
+        self.revision
     }
 
     pub fn from_data(data: DataSet) -> Self {
@@ -312,6 +320,7 @@ impl Editor {
         };
         self.data = entry.before.clone();
         self.redo.insert(0, entry);
+        self.revision += 1;
         true
     }
 
@@ -322,6 +331,7 @@ impl Editor {
         self.redo.remove(0);
         self.data = entry.after.clone();
         self.undo.push(entry);
+        self.revision += 1;
         true
     }
 
@@ -340,6 +350,7 @@ impl Editor {
             after,
         });
         self.redo.clear();
+        self.revision += 1;
         Ok(result)
     }
 

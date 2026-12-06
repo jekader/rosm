@@ -51,6 +51,40 @@ The OSM model, the OSM XML reader/writer and the undoable edit commands live in
   writes the same JOSM-compatible XML as the headless tools.
 - The GUI crate stays its own Cargo workspace (`[workspace]` in its
   `Cargo.toml`); the path dependency does not pull in the other Rust crates.
+- `Editor` carries a monotonic revision bumped by every edit, undo and redo.
+  Views cache derived geometry against it instead of re-reading the document.
+
+## Rendering and large data sets
+
+The map used to project and draw every node and every way on every frame, so a
+country extract (Liechtenstein: 357k nodes, 42k ways) cost seconds per frame.
+`spatial.rs` now owns the render-side cache:
+
+- **Projected geometry.** `MapCache` projects each live node once (Mercator x/y)
+  and stores each live way's polyline of projected points with its bounding
+  box. Panning and zooming only change the view transform, so they do not
+  invalidate it; an edit, undo or redo does, through the editor revision.
+- **Uniform grids.** Nodes are bucketed in a fine grid and ways in a coarser
+  one (a way is inserted in every cell its bounds touch, de-duplicated per
+  query). Viewport and click queries only visit the cells they overlap.
+- **Viewport culling.** `MapView::paint` asks the way grid for the ways in the
+  visible rectangle and skips ways whose whole screen bounding box is under a
+  pixel. Hit-testing a node or a way queries the grid around the pointer
+  instead of scanning the document.
+- **Node level of detail.** At most `NODE_DRAW_CAP` (10k) node circles are
+  drawn; above that (JOSM hides nodes at low zoom too) only the selection and
+  the node under the pointer are drawn. The cell count is an upper bound, so a
+  dense viewport is rejected before projecting every node.
+- **Batched shapes.** Ways go to egui as one `Shape::line` each, in id order;
+  consecutive way points closer than a pixel are merged when zoomed out.
+
+`--bench-frames N` renders N frames headlessly (same `RosmApp::show` code as
+the window) after a warm-up and prints average UI, tessellation and GPU times
+plus the paint statistics. On `l.osm` at 1280x800 in the debug build: 2867 ms
+per frame before (42k way polylines and 357k node circles), 176 ms after (6k
+way polylines, no node circles at country zoom, node LOD on). Parsing the XML
+got faster too (2.2 s to 1.8 s) by borrowing attribute names and values from the
+input instead of allocating a `String` per attribute.
 
 ## Theme
 
@@ -223,7 +257,10 @@ value never triggers the other commands.
   split/combine/reverse/merge ways, join/unglue nodes, copy/paste/duplicate,
   open and save wired to toolbar, menus and shortcuts.
 - Headless `--screenshot` rendering of the whole shell, including scripted edit
-  states (`--script`).
+  states (`--script`), and `--bench-frames` for repeatable frame timings.
+- Culled, indexed map rendering that stays interactive on country-sized
+  extracts: projected-geometry cache, uniform grids for nodes and ways, node
+  level of detail and pixel-merged way polylines.
 - A JOSM feature inventory in [FEATURES.md](FEATURES.md).
 
 ## Next from JOSM
@@ -249,6 +286,7 @@ slices are:
 src/main.rs        CLI parsing, window/viewport setup
 src/app.rs         RosmApp: core Editor + map + shell state, commands, frame wiring
 src/map.rs         MapView: projection, pan/zoom/fit, painting, hit-testing
+src/spatial.rs     MapCache: projected geometry, uniform-grid indices, viewport queries
 src/osm.rs         re-export of the rosm-core model + PrimitiveRef + read helpers
 src/tools.rs       Selection, DrawState, MoveDrag (window-free tool state)
 src/tags.rs        TagEditor: draft rows -> committed TagEdits

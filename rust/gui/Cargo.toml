@@ -1,0 +1,28 @@
+[package]
+name = "rosm-gui"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "ROSM GUI: an egui/wgpu map viewer and editor for OpenStreetMap data"
+
+[[bin]]
+name = "rosm-gui"
+path = "src/main.rs"
+
+[dependencies]
+eframe = { version = "0.38", default-features = false, features = ["wgpu", "x11", "default_fonts"] }
+egui = "0.38"
+egui-wgpu = { version = "0.38", default-features = false }
+wgpu = "30"
+pollster = "1"
+image = { version = "0.25", default-features = false, features = ["png"] }
+
+# Keep the first slice cheap to build: no debug info for dependencies and a
+# smaller self footprint means the wgpu/naga stack links in modest memory.
+[profile.dev]
+debug = 0
+
+[profile.test]
+debug = 0
+
+[workspace]

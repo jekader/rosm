@@ -88,3 +88,4 @@
 {"name":"validate-unconnected-waterways","args":["validate","--input=test/data/rust-port/unconnected_waterways.osm"]}
 {"name":"validate-unconnected-natural","args":["validate","--input=test/data/rust-port/unconnected_natural.osm"]}
 {"name":"validate-unconnected-power","args":["validate","--input=test/data/rust-port/unconnected_power.osm"]}
+{"name":"validate-public-transport-route","args":["validate","--input=test/data/rust-port/public_transport_route.osm"]}

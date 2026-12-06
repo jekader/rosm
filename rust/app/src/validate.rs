@@ -23,6 +23,7 @@ pub mod mapcss_tag_checker;
 pub mod multipolygon_test;
 pub mod name_mismatch;
 pub mod overlapping_ways;
+pub mod public_transport_route;
 pub mod self_intersecting_way;
 pub mod sharp_angles;
 pub mod similar_named_ways;
@@ -123,6 +124,7 @@ pub fn run_all(ds: &DataSet) -> Vec<TestError> {
     errors.extend(multipolygon_test::run(ds));
     errors.extend(name_mismatch::run(ds));
     errors.extend(overlapping_ways::run(ds));
+    errors.extend(public_transport_route::run(ds));
     errors.extend(self_intersecting_way::run(ds));
     errors.extend(sharp_angles::run(ds));
     errors.extend(similar_named_ways::run(ds));

@@ -1,0 +1,8 @@
+[..] INFO: Open file: [CWD]/test/data/rust-port/public_transport_route.osm (742 bytes)
+[..] INFO: Finishing task : Rendering data set... ([..])
+[..] INFO: Open file: [CWD]/test/data/rust-port/public_transport_route.osm (742 bytes) completed in [..]
+[..] INFO: Validating test/data/rust-port/public_transport_route.osm, saving output to test/data/rust-port/public_transport_route.geojson
+[..] INFO: Finishing task : Updating ignored errors .../ ([..])
+[..] INFO: Validating test/data/rust-port/public_transport_route.osm, saving output to test/data/rust-port/public_transport_route.geojson completed in [..]
+...
+[..] INFO: Finishing task : Processing files... ([..])

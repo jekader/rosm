@@ -4,4 +4,5 @@
 [..] INFO: Validating test/data/rust-port/deprecated_fence.osm, saving output to test/data/rust-port/deprecated_fence.geojson
 [..] INFO: Finishing task : Updating ignored errors .../ ([..])
 [..] INFO: Validating test/data/rust-port/deprecated_fence.osm, saving output to test/data/rust-port/deprecated_fence.geojson completed in [..]
+...
 [..] INFO: Finishing task : Processing files... ([..])

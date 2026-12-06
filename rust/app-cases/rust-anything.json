@@ -122,6 +122,7 @@
     "validate-unconnected-waterways",
     "validate-unconnected-natural",
     "validate-unconnected-power",
+    "validate-public-transport-route",
     "trap-001-version",
     "trap-002-help",
     "trap-003-project",

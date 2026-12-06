@@ -1,0 +1,15 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<osm version='0.6' upload='never' generator='JOSM'>
+  <node id='-1' lat='10.000' lon='20.000' />
+  <node id='-2' lat='10.001' lon='20.000' />
+  <node id='-3' lat='10.002' lon='20.000' />
+  <node id='-4' lat='11.000' lon='20.000' />
+  <way id='-5' action='modify' visible='true'><nd ref='-1' /><nd ref='-2' /></way>
+  <way id='-6' action='modify' visible='true'><nd ref='-2' /><nd ref='-3' /></way>
+  <relation id='-7' action='modify' visible='true'>
+    <member type='way' ref='-5' role='' />
+    <member type='way' ref='-6' role='' />
+    <member type='node' ref='-4' role='stop' />
+    <tag k='type' v='route' /><tag k='route' v='bus' /><tag k='public_transport:version' v='2' />
+  </relation>
+</osm>

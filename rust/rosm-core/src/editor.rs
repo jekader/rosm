@@ -424,6 +424,42 @@ impl Editor {
         })
     }
 
+    /// JOSM's `JoinNodeWayAction`: inserts an existing node into a way segment,
+    /// optionally moving it onto the segment first (`position`), as one command.
+    pub fn join_node_to_way(
+        &mut self,
+        node: i64,
+        way: i64,
+        index: usize,
+        position: Option<(f64, f64)>,
+    ) -> Result<(), EditError> {
+        self.apply("Join node to way", |data, _| {
+            match data.node(node) {
+                Some(candidate) if !candidate.deleted => {}
+                Some(_) => return err(format!("node {node} is deleted")),
+                None => return err(format!("node {node} does not exist")),
+            }
+            let position_after = insert_position(data, way, index)?;
+            if let Some(nodes) = data.way(way).map(|target| &target.nodes) {
+                let first = nodes.get(index).copied();
+                let second = nodes.get(index + 1).copied().or_else(|| nodes.first().copied());
+                if first == Some(node) || second == Some(node) {
+                    return err(format!("way {way} already contains node {node} here"));
+                }
+            }
+            if let Some((lat, lon)) = position {
+                let moved = data.node_mut(node).expect("node checked above");
+                moved.lat = lat;
+                moved.lon = lon;
+                moved.modified = true;
+            }
+            let target = data.way_mut(way).expect("way checked by insert_position");
+            target.nodes.insert(position_after, node);
+            target.modified = true;
+            Ok(())
+        })
+    }
+
     /// Inserts an existing node into the segment that starts at `index` (JOSM's
     /// `DrawAction.insertNodeIntoAllNearbySegments`). For a closed way the wrap-around
     /// segment (`index == len - 1`) inserts before the repeated first node.
@@ -1903,6 +1939,36 @@ mod tests {
             assert!(report.deleted.contains(&primitive), "{primitive:?}");
         }
         assert!(editor.data.node(b).map_or(true, |node| !node.deleted));
+    }
+
+    #[test]
+    fn join_node_to_way_inserts_and_moves_as_one_command() {
+        let mut editor = three_node_way();
+        let way = editor.data.way_ids().next().unwrap();
+        let nodes = editor.data.way(way).unwrap().nodes.clone();
+        let extra = editor.add_node(5.0, 5.0).unwrap();
+        let undo_before = editor.undo_len();
+
+        editor
+            .join_node_to_way(extra, way, 0, Some((0.5, 0.5)))
+            .unwrap();
+        assert_eq!(editor.undo_len(), undo_before + 1);
+        assert_eq!(
+            editor.data.way(way).unwrap().nodes,
+            vec![nodes[0], extra, nodes[1], nodes[2]]
+        );
+        let joined = editor.data.node(extra).unwrap();
+        assert_eq!((joined.lat, joined.lon), (0.5, 0.5));
+
+        // The node already sits on that segment now.
+        assert!(editor.join_node_to_way(extra, way, 0, None).is_err());
+        assert!(editor.join_node_to_way(999, way, 0, None).is_err());
+        assert!(editor.join_node_to_way(extra, 999, 0, None).is_err());
+        assert!(editor.join_node_to_way(extra, way, 9, None).is_err());
+
+        assert!(editor.undo());
+        assert_eq!(editor.data.way(way).unwrap().nodes, nodes);
+        assert_eq!(editor.data.node(extra).unwrap().lat, 5.0);
     }
 
     #[test]

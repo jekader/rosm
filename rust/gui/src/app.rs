@@ -806,6 +806,72 @@ impl RosmApp {
         }
     }
 
+    /// Joins the selected node to the nearest way segment (JOSM
+    /// `JoinNodeWayAction`); with `move_node` the node is moved onto the segment
+    /// first (JOSM's "Move Node onto Way"). A selected way restricts the search.
+    pub fn join_selected_node_to_way(&mut self, move_node: bool) {
+        let nodes = self.selected_nodes();
+        if nodes.len() != 1 {
+            self.shell
+                .set_status("Select exactly one node to join to a way");
+            return;
+        }
+        let node = nodes[0];
+        let Some(position) = self
+            .editor
+            .data
+            .node(node)
+            .map(|candidate| (candidate.lat, candidate.lon))
+        else {
+            self.shell.set_status(format!("Node {node} is not in the data"));
+            return;
+        };
+        let only_way = self.selected_ways().first().copied();
+        let Some((way, segment, _)) = self.map.nearest_segment_to(
+            position,
+            &self.editor.data,
+            only_way,
+            Some(node),
+        ) else {
+            self.shell
+                .set_status("No way segment near the node (select the way to restrict)");
+            return;
+        };
+        self.join_node_to_way_at(node, way, segment, move_node);
+    }
+
+    /// Joins one node to a way segment, optionally moving it onto the segment.
+    pub fn join_node_to_way_at(&mut self, node: i64, way: i64, segment: usize, move_node: bool) {
+        let position = if move_node {
+            let endpoints = self.editor.data.way(way).and_then(|target| {
+                let first = target.nodes.get(segment)?;
+                let second = target.nodes.get(segment + 1).or_else(|| target.nodes.first())?;
+                let a = self.editor.data.node(*first)?;
+                let b = self.editor.data.node(*second)?;
+                let p = self.editor.data.node(node)?;
+                Some((
+                    (a.lat, a.lon),
+                    (b.lat, b.lon),
+                    (p.lat, p.lon),
+                ))
+            });
+            endpoints.map(|(a, b, p)| crate::map::closest_point_on_segment(a, b, p))
+        } else {
+            None
+        };
+        match self.editor.join_node_to_way(node, way, segment, position) {
+            Ok(()) => {
+                self.dirty = true;
+                self.reload_tags();
+                self.shell.set_status(format!(
+                    "Joined node {node} to way {way}{}",
+                    if move_node { " (moved onto it)" } else { "" }
+                ));
+            }
+            Err(error) => self.shell.set_status(error.to_string()),
+        }
+    }
+
     /// One click of the draw-node tool.
     pub fn draw_node_at(&mut self, lat: f64, lon: f64) {
         match self.editor.add_node(lat, lon) {
@@ -916,6 +982,8 @@ impl RosmApp {
             Command::CombineWays => self.combine_selected_ways(),
             Command::ReverseWay => self.reverse_selected_ways(),
             Command::MergeNodes => self.merge_selected_nodes(),
+            Command::JoinNodeToWay => self.join_selected_node_to_way(false),
+            Command::MoveNodeOntoWay => self.join_selected_node_to_way(true),
             Command::Fit => self.request_fit(),
             Command::Finish => {
                 if self.shell.tool == crate::ui::Tool::DrawWay {
@@ -1295,6 +1363,30 @@ mod tests {
             (app.data().node(2).unwrap().lon - (9.0 + offset.1)).abs() < 1e-12
         );
         assert_eq!(app.editor.undo_len(), 1);
+    }
+
+    #[test]
+    fn join_node_to_way_inserts_it() {
+        let mut app = way_app();
+        // Node 4 is the end of way 11; join it into way 10's last segment.
+        app.join_node_to_way_at(4, 10, 1, false);
+        assert_eq!(app.data().way(10).unwrap().nodes, vec![1, 2, 4, 3]);
+        assert_eq!(app.data().way(11).unwrap().nodes, vec![3, 4]);
+        app.undo();
+        assert_eq!(app.data().way(10).unwrap().nodes, vec![1, 2, 3]);
+    }
+
+    #[test]
+    fn move_node_onto_way_moves_it_to_the_segment() {
+        let mut app = way_app();
+        let before = (app.data().node(4).unwrap().lat, app.data().node(4).unwrap().lon);
+        app.join_node_to_way_at(4, 10, 1, true);
+        assert_eq!(app.data().way(10).unwrap().nodes, vec![1, 2, 4, 3]);
+        let node = app.data().node(4).unwrap();
+        assert!(
+            (node.lat - before.0).abs() > 1e-9 || (node.lon - before.1).abs() > 1e-9,
+            "the node moved onto the segment"
+        );
     }
 
     #[test]

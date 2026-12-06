@@ -142,6 +142,22 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
         "combine" => app.combine_selected_ways(),
         "reverse" => app.reverse_selected_ways(),
         "merge-nodes" => app.merge_selected_nodes(),
+        "join-node" => {
+            // join-node node:ID way:ID SEGMENT [move]
+            let mut parts = rest.split_whitespace();
+            let node = parse_node(parts.next().unwrap_or_default())?;
+            let primitive = parse_primitive(parts.next().unwrap_or_default())?;
+            let PrimitiveRef::Way(way) = primitive else {
+                return Err(format!("{} is not a way", primitive.label()));
+            };
+            let segment = parts
+                .next()
+                .ok_or_else(|| "missing segment index".to_owned())?
+                .parse()
+                .map_err(|_| "segment index is not a number".to_owned())?;
+            let move_node = matches!(parts.next(), Some("move"));
+            app.join_node_to_way_at(node, way, segment, move_node);
+        }
         "undo" => app.undo(),
         "redo" => app.redo(),
         other => return Err(format!("unknown command {other}")),

@@ -36,7 +36,7 @@ the editing core is complete, **P4** long term.
 | Move whole selection | `actions/MoveAction.java`, `actions/MoveNodeAction.java` | ported | P2 | Dragging a selected node moves every selected node in one undoable `Move nodes` command. |
 | Enter exact coordinates | `actions/MoveNodeAction.java`, `gui/dialogs/LatLonDialog.java` | ported | P2 | Edit → Move selection to coordinates: the first node lands exactly there, the rest keep their offset. |
 | Delete way segment | `command/DeleteCommand.java` (`deleteWaySegment`) | needs core | P2 | Splits the way around the segment or shortens it. |
-| Join node to way | `actions/JoinNodeWayAction.java` | needs core | P2 | Move a node onto a segment and insert it there. |
+| Join node to way | `actions/JoinNodeWayAction.java` | ported | P2 | `J` joins the selected node to the nearest segment, `N` moves it onto the segment first; a selected way restricts the search. |
 | Unglue / unjoin node | `actions/UnGlueAction.java`, `UnJoinNodeWayAction.java` | needs core | P2 | Duplicate a shared node and reconnect selected ways. |
 | Duplicate selection | `actions/DuplicateAction.java` | needs core | P2 | Copy primitives, tags and references with fresh negative ids. |
 | Copy / paste | `actions/CopyAction.java`, `PasteAction.java`, `PasteTagsAction.java` | needs core | P2 | Needs a clipboard model and id remapping. |

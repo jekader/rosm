@@ -24,13 +24,15 @@ pub enum Command {
     CombineWays,
     ReverseWay,
     MergeNodes,
+    JoinNodeToWay,
+    MoveNodeOntoWay,
     Fit,
     Finish,
     Escape,
 }
 
 impl Command {
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 18] = [
         Self::Open,
         Self::Save,
         Self::Quit,
@@ -44,6 +46,8 @@ impl Command {
         Self::CombineWays,
         Self::ReverseWay,
         Self::MergeNodes,
+        Self::JoinNodeToWay,
+        Self::MoveNodeOntoWay,
         Self::Fit,
         Self::Finish,
         Self::Escape,
@@ -71,6 +75,8 @@ impl Command {
             Self::CombineWays => KeyboardShortcut::new(Modifiers::NONE, Key::C),
             Self::ReverseWay => KeyboardShortcut::new(Modifiers::NONE, Key::R),
             Self::MergeNodes => KeyboardShortcut::new(Modifiers::NONE, Key::M),
+            Self::JoinNodeToWay => KeyboardShortcut::new(Modifiers::NONE, Key::J),
+            Self::MoveNodeOntoWay => KeyboardShortcut::new(Modifiers::NONE, Key::N),
             Self::Fit => KeyboardShortcut::new(Modifiers::NONE, Key::F),
             Self::Finish => KeyboardShortcut::new(Modifiers::NONE, Key::Enter),
             Self::Escape => KeyboardShortcut::new(Modifiers::NONE, Key::Escape),
@@ -92,6 +98,8 @@ impl Command {
             Self::CombineWays => "C",
             Self::ReverseWay => "R",
             Self::MergeNodes => "M",
+            Self::JoinNodeToWay => "J",
+            Self::MoveNodeOntoWay => "N",
             Self::Fit => "F",
             Self::Finish => "Enter",
             Self::Escape => "Esc",
@@ -114,6 +122,8 @@ impl Command {
             Self::CombineWays => "Combine selected ways",
             Self::ReverseWay => "Reverse selected ways",
             Self::MergeNodes => "Merge selected nodes",
+            Self::JoinNodeToWay => "Join node to nearest way",
+            Self::MoveNodeOntoWay => "Move node onto nearest way",
             Self::Fit => "Fit map to data",
             Self::Finish => "Finish drawing a way",
             Self::Escape => "Cancel drawing / clear selection",

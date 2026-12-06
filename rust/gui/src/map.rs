@@ -44,6 +44,26 @@ pub fn unproject(x: f64, y: f64) -> (f64, f64) {
     (lat, x)
 }
 
+/// Closest point on the segment `a`-`b` to `p`, all as lat/lon, computed in
+/// the projected plane. Returns the lat/lon of that point.
+pub fn closest_point_on_segment(
+    a: (f64, f64),
+    b: (f64, f64),
+    p: (f64, f64),
+) -> (f64, f64) {
+    let (ax, ay) = project(a.0, a.1);
+    let (bx, by) = project(b.0, b.1);
+    let (px, py) = project(p.0, p.1);
+    let (abx, aby) = (bx - ax, by - ay);
+    let len_sq = abx * abx + aby * aby;
+    let t = if len_sq <= f64::EPSILON {
+        0.0
+    } else {
+        (((px - ax) * abx + (py - ay) * aby) / len_sq).clamp(0.0, 1.0)
+    };
+    unproject(ax + abx * t, ay + aby * t)
+}
+
 /// Bounding box of the live nodes of a data set in
 /// (min_lat, min_lon, max_lat, max_lon) order.
 pub fn data_bounds(data: &DataSet) -> Option<(f64, f64, f64, f64)> {
@@ -223,6 +243,48 @@ impl MapView {
             }
         }
         best.map(|(_, way, index)| (way, index))
+    }
+
+    /// The way segment closest to a geographic point, with the closest point on
+    /// it. Used by join-node-to-way; `only_way` restricts the search and
+    /// `exclude_node` skips segments that already end at that node.
+    pub fn nearest_segment_to(
+        &self,
+        point: (f64, f64),
+        data: &DataSet,
+        only_way: Option<i64>,
+        exclude_node: Option<i64>,
+    ) -> Option<(i64, usize, (f64, f64))> {
+        let (px, py) = project(point.0, point.1);
+        let mut best: Option<(f64, i64, usize, (f64, f64))> = None;
+        for way in data.ways.values().filter(|way| !way.deleted) {
+            if only_way.is_some_and(|only| only != way.id) || way.nodes.len() < 2 {
+                continue;
+            }
+            for index in 0..way.nodes.len() - 1 {
+                let (Some(first), Some(second)) =
+                    (data.node(way.nodes[index]), data.node(way.nodes[index + 1]))
+                else {
+                    continue;
+                };
+                if exclude_node
+                    .is_some_and(|node| node == first.id || node == second.id)
+                {
+                    continue;
+                }
+                let closest = closest_point_on_segment(
+                    (first.lat, first.lon),
+                    (second.lat, second.lon),
+                    point,
+                );
+                let (cx, cy) = project(closest.0, closest.1);
+                let distance = ((cx - px).powi(2) + (cy - py).powi(2)).sqrt();
+                if best.is_none_or(|(best, _, _, _)| distance < best) {
+                    best = Some((distance, way.id, index, closest));
+                }
+            }
+        }
+        best.map(|(_, way, index, closest)| (way, index, closest))
     }
 
     fn way_points(
@@ -464,6 +526,49 @@ mod tests {
         assert!((dist_point_segment(Pos2::new(5.0, 3.0), a, b) - 3.0).abs() < 1e-6);
         assert!((dist_point_segment(Pos2::new(-2.0, 0.0), a, b) - 2.0).abs() < 1e-6);
         assert!((dist_point_segment(a, a, b)).abs() < 1e-6);
+    }
+
+    #[test]
+    fn closest_point_on_segment_clamps_to_the_endpoints() {
+        // Segment along latitude 0 from longitude 0 to 10.
+        let a = (0.0, 0.0);
+        let b = (0.0, 10.0);
+        let mid = closest_point_on_segment(a, b, (2.0, 4.0));
+        assert!((mid.0 - 0.0).abs() < 1e-9, "{mid:?}");
+        assert!((mid.1 - 4.0).abs() < 1e-9, "{mid:?}");
+        let outside = closest_point_on_segment(a, b, (2.0, 40.0));
+        assert!((outside.0 - 0.0).abs() < 1e-9, "{outside:?}");
+        assert!((outside.1 - 10.0).abs() < 1e-9, "{outside:?}");
+    }
+
+    #[test]
+    fn nearest_segment_can_be_restricted_and_skips_a_node() {
+        let data = parse_str(
+            r#"<osm version='0.6'>
+              <node id='1' lat='52.90' lon='8.40'/>
+              <node id='2' lat='52.91' lon='8.40'/>
+              <node id='3' lat='52.905' lon='8.44'/>
+              <node id='4' lat='52.92' lon='8.44'/>
+              <way id='10'><nd ref='1'/><nd ref='2'/></way>
+              <way id='11'><nd ref='3'/><nd ref='4'/></way>
+            </osm>"#,
+        );
+        let view = MapView::default();
+        // Right next to the middle of way 10's only segment.
+        let point = (52.905, 8.4005);
+        let (way, index, _) = view.nearest_segment_to(point, &data, None, None).unwrap();
+        assert_eq!((way, index), (10, 0));
+
+        let (way, _, _) = view
+            .nearest_segment_to(point, &data, Some(11), None)
+            .unwrap();
+        assert_eq!(way, 11, "restricted to the selected way");
+
+        // Way 10's segment ends at node 2, so excluding node 2 skips it.
+        let (way, _, _) = view
+            .nearest_segment_to((52.91, 8.40), &data, None, Some(2))
+            .unwrap();
+        assert_eq!(way, 11);
     }
 
     #[test]

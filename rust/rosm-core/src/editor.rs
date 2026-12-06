@@ -1225,6 +1225,100 @@ impl Editor {
         })
     }
 
+    /// JOSM's `CreateMultipolygonAction`: turns the selected closed ways into
+    /// one `type=multipolygon` relation. The roles are guessed by nesting (a
+    /// ring inside an odd number of other rings is `inner`), and the tags of
+    /// the outer ways move to the relation unless they conflict or are linear
+    /// tags. Returns the new relation id.
+    pub fn create_multipolygon(&mut self, ways: &[i64]) -> Result<i64, EditError> {
+        self.apply("Create multipolygon", |data, ids| {
+            if ways.is_empty() {
+                return err("select at least one way");
+            }
+            let mut input: Vec<Way> = Vec::new();
+            for id in ways {
+                match data.way(*id) {
+                    Some(way) if !way.deleted => {
+                        if !way.is_closed() {
+                            return err(format!("way {id} is not closed"));
+                        }
+                        if !input.iter().any(|known| known.id == way.id) {
+                            input.push(way.clone());
+                        }
+                    }
+                    Some(_) => return err(format!("way {id} is deleted")),
+                    None => return err(format!("way {id} does not exist")),
+                }
+            }
+            for way in &input {
+                if data.relations.values().any(|relation| {
+                    !relation.deleted
+                        && relation.tags.get("type") == Some("multipolygon")
+                        && relation
+                            .members
+                            .iter()
+                            .any(|member| member.kind == "way" && member.id == way.id)
+                }) {
+                    return err(format!(
+                        "way {} is already a member of a multipolygon relation",
+                        way.id
+                    ));
+                }
+            }
+
+            // Biggest ring first, then inner/outer by how many rings contain it.
+            input.sort_by(|a, b| {
+                ring_area(data, b)
+                    .total_cmp(&ring_area(data, a))
+                    .then(a.id.cmp(&b.id))
+            });
+            let mut members = Vec::with_capacity(input.len());
+            for (index, way) in input.iter().enumerate() {
+                let point = ring_sample_point(data, way)?;
+                let depth = input
+                    .iter()
+                    .enumerate()
+                    .filter(|(other, ring)| *other != index && ring_contains(data, ring, point))
+                    .count();
+                members.push(Member {
+                    kind: "way".to_owned(),
+                    id: way.id,
+                    role: if depth % 2 == 0 { "outer" } else { "inner" }.to_owned(),
+                });
+            }
+
+            let relation_id = ids.new_relation();
+            let outer_ids: Vec<i64> = members
+                .iter()
+                .filter(|member| member.role == "outer")
+                .map(|member| member.id)
+                .collect();
+            let outer_ways: Vec<Way> = input
+                .iter()
+                .filter(|way| outer_ids.contains(&way.id))
+                .cloned()
+                .collect();
+            let tags = multipolygon_tags(&outer_ways);
+            for (key, _) in tags.iter() {
+                if key == "type" {
+                    continue;
+                }
+                for id in &outer_ids {
+                    if let Some(way) = data.way_mut(*id) {
+                        way.tags.remove(key);
+                        way.modified = true;
+                    }
+                }
+            }
+            let mut relation = Relation::new(relation_id);
+            relation.tags = tags;
+            relation.members = members;
+            relation.modified = true;
+            data.insert_relation(relation);
+            Ok(relation_id)
+        })
+    }
+
     pub fn extend_way(&mut self, way: i64, node: i64, at_start: bool) -> Result<(), EditError> {
         self.extend_way_nodes(way, &[node], at_start)
     }
@@ -2189,6 +2283,122 @@ fn join_ways(ways: &[Way]) -> Result<Vec<i64>, EditError> {
         }
     }
     Ok(path)
+}
+
+/// Shoelace area of a way's ring in a local plane, longitude scaled by the
+/// mean latitude so rings at any latitude compare fairly.
+fn ring_area(data: &DataSet, way: &Way) -> f64 {
+    let coords: Vec<(f64, f64)> = way
+        .nodes
+        .iter()
+        .filter_map(|id| data.node(*id))
+        .map(|node| (node.lon, node.lat))
+        .collect();
+    if coords.len() < 3 {
+        return 0.0;
+    }
+    let mean_lat = coords.iter().map(|(_, lat)| *lat).sum::<f64>() / coords.len() as f64;
+    let scale = mean_lat.to_radians().cos().max(1e-6);
+    let mut area = 0.0;
+    for index in 0..coords.len() {
+        let (x1, y1) = (coords[index].0 * scale, coords[index].1);
+        let (x2, y2) = (
+            coords[(index + 1) % coords.len()].0 * scale,
+            coords[(index + 1) % coords.len()].1,
+        );
+        area += x1 * y2 - x2 * y1;
+    }
+    (area / 2.0).abs()
+}
+
+/// A point of a ring used to test whether another ring contains it: the
+/// midpoint of its first segment (strictly off the vertices).
+fn ring_sample_point(data: &DataSet, way: &Way) -> Result<(f64, f64), EditError> {
+    let first = way
+        .nodes
+        .first()
+        .and_then(|id| data.node(*id))
+        .ok_or_else(|| EditError(format!("way {} has no usable nodes", way.id)))?;
+    let second = way
+        .nodes
+        .get(1)
+        .and_then(|id| data.node(*id))
+        .ok_or_else(|| EditError(format!("way {} has no usable nodes", way.id)))?;
+    Ok(((first.lon + second.lon) / 2.0, (first.lat + second.lat) / 2.0))
+}
+
+fn ring_contains(data: &DataSet, ring: &Way, point: (f64, f64)) -> bool {
+    let coords: Vec<(f64, f64)> = ring
+        .nodes
+        .iter()
+        .filter_map(|id| data.node(*id))
+        .map(|node| (node.lon, node.lat))
+        .collect();
+    point_in_ring(point, &coords)
+}
+
+/// Even-odd point-in-polygon test on (x, y) pairs.
+fn point_in_ring((px, py): (f64, f64), ring: &[(f64, f64)]) -> bool {
+    if ring.len() < 3 {
+        return false;
+    }
+    let mut inside = false;
+    let mut j = ring.len() - 1;
+    for i in 0..ring.len() {
+        let (xi, yi) = ring[i];
+        let (xj, yj) = ring[j];
+        if (yi > py) != (yj > py) && px < (xj - xi) * (py - yi) / (yj - yi) + xi {
+            inside = !inside;
+        }
+        j = i;
+    }
+    inside
+}
+
+/// The tags a new multipolygon relation gets from its outer ways, following
+/// `CreateMultipolygonAction.removeTagsFromWaysIfNeeded`: conflicting values
+/// stay on the ways, linear tags are never moved, and the relation keeps
+/// `type=multipolygon`.
+fn multipolygon_tags(outer: &[Way]) -> Tags {
+    let mut values = Tags::new();
+    values.put("type", "multipolygon");
+    let mut conflicts: Vec<String> = Vec::new();
+    for way in outer {
+        for (key, value) in way.tags.iter() {
+            match values.get(key) {
+                None => values.put(key, value),
+                Some(current) if current != value => {
+                    if !conflicts.iter().any(|known| known == key) {
+                        conflicts.push(key.to_owned());
+                    }
+                }
+                Some(_) => {}
+            }
+        }
+    }
+    // A key only some outer ways carry would be lost from the others: keep it
+    // where it is (JOSM's second pass when multipoly.alltags is off).
+    let keys: Vec<String> = values.iter().map(|(key, _)| key.to_owned()).collect();
+    for key in keys {
+        if key == "type" {
+            continue;
+        }
+        if outer.iter().any(|way| !way.tags.contains_key(&key))
+            && !conflicts.iter().any(|known| *known == key)
+        {
+            conflicts.push(key);
+        }
+    }
+    for key in conflicts {
+        values.remove(&key);
+    }
+    for linear in ["barrier", "fence_type", "source"] {
+        values.remove(linear);
+    }
+    if values.get("natural") == Some("coastline") {
+        values.remove("natural");
+    }
+    values
 }
 
 fn union_tags(ways: &[Way]) -> Vec<(&str, &str)> {
@@ -3686,6 +3896,68 @@ mod tests {
 
         editor.extend_way_nodes(way, &[x], true).unwrap();
         assert_eq!(editor.data.way(way).unwrap().nodes.first(), Some(&x));
+    }
+
+    #[test]
+    fn create_multipolygon_guesses_roles_and_moves_outer_tags() {
+        let mut editor = Editor::default();
+        let o1 = editor.add_node(0.0, 0.0).unwrap();
+        let o2 = editor.add_node(0.0, 0.004).unwrap();
+        let o3 = editor.add_node(0.004, 0.004).unwrap();
+        let o4 = editor.add_node(0.004, 0.0).unwrap();
+        let outer = editor.add_way(&[o1, o2, o3, o4, o1]).unwrap();
+        editor
+            .set_tags(
+                Primitive::Way(outer),
+                &{
+                    let mut tags = Tags::new();
+                    tags.put("building", "yes");
+                    tags.put("name", "Block");
+                    tags.put("source", "survey");
+                    tags
+                },
+            )
+            .unwrap();
+        let i1 = editor.add_node(0.001, 0.001).unwrap();
+        let i2 = editor.add_node(0.001, 0.002).unwrap();
+        let i3 = editor.add_node(0.002, 0.002).unwrap();
+        let i4 = editor.add_node(0.002, 0.001).unwrap();
+        let inner = editor.add_way(&[i1, i2, i3, i4, i1]).unwrap();
+
+        let relation = editor.create_multipolygon(&[inner, outer]).unwrap();
+        let relation_data = editor.data.relation(relation).unwrap();
+        assert_eq!(relation_data.tags.get("type"), Some("multipolygon"));
+        assert_eq!(relation_data.tags.get("building"), Some("yes"));
+        assert_eq!(relation_data.tags.get("name"), Some("Block"));
+        assert_eq!(relation_data.tags.get("source"), None, "linear tags stay on the way");
+        assert_eq!(
+            relation_data.members,
+            vec![
+                Member { kind: "way".to_owned(), id: outer, role: "outer".to_owned() },
+                Member { kind: "way".to_owned(), id: inner, role: "inner".to_owned() },
+            ]
+        );
+        assert_eq!(editor.data.way(outer).unwrap().tags.get("building"), None);
+        assert_eq!(editor.data.way(outer).unwrap().tags.get("source"), Some("survey"));
+
+        assert!(editor.undo());
+        assert_eq!(editor.data.way(outer).unwrap().tags.get("building"), Some("yes"));
+        assert!(editor.data.relation(relation).is_none());
+    }
+
+    #[test]
+    fn create_multipolygon_rejects_open_or_member_ways() {
+        let mut editor = Editor::default();
+        let a = editor.add_node(0.0, 0.0).unwrap();
+        let b = editor.add_node(0.0, 0.001).unwrap();
+        let open = editor.add_way(&[a, b]).unwrap();
+        assert!(editor.create_multipolygon(&[open]).is_err());
+
+        let c = editor.add_node(0.001, 0.001).unwrap();
+        let closed = editor.add_way(&[a, b, c, a]).unwrap();
+        editor.create_multipolygon(&[closed]).unwrap();
+        let error = editor.create_multipolygon(&[closed]).unwrap_err();
+        assert!(error.to_string().contains("already"), "{error}");
     }
 
     /// Mirrors JOSM's `ReverseWayTagCorrectorTest.testTagSwitch`.

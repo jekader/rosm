@@ -38,13 +38,14 @@ pub enum Command {
     AlignInCircle,
     CreateCircle,
     Orthogonalize,
+    CreateMultipolygon,
     Fit,
     Finish,
     Escape,
 }
 
 impl Command {
-    pub const ALL: [Self; 30] = [
+    pub const ALL: [Self; 31] = [
         Self::Open,
         Self::Save,
         Self::Quit,
@@ -72,6 +73,7 @@ impl Command {
         Self::AlignInCircle,
         Self::CreateCircle,
         Self::Orthogonalize,
+        Self::CreateMultipolygon,
         Self::Fit,
         Self::Finish,
         Self::Escape,
@@ -137,6 +139,7 @@ impl Command {
                 Key::O,
             ),
             Self::Orthogonalize => KeyboardShortcut::new(Modifiers::NONE, Key::Q),
+            Self::CreateMultipolygon => KeyboardShortcut::new(Modifiers::CTRL, Key::B),
             Self::Fit => KeyboardShortcut::new(Modifiers::NONE, Key::F),
             Self::Finish => KeyboardShortcut::new(Modifiers::NONE, Key::Enter),
             Self::Escape => KeyboardShortcut::new(Modifiers::NONE, Key::Escape),
@@ -172,6 +175,7 @@ impl Command {
             Self::AlignInCircle => "Shift+L",
             Self::CreateCircle => "Shift+O",
             Self::Orthogonalize => "Q",
+            Self::CreateMultipolygon => "Ctrl+B",
             Self::Fit => "F",
             Self::Finish => "Enter",
             Self::Escape => "Esc",
@@ -208,6 +212,7 @@ impl Command {
             Self::AlignInCircle => "Align selected nodes in a circle",
             Self::CreateCircle => "Create a circle through the selection",
             Self::Orthogonalize => "Square up the selected ways",
+            Self::CreateMultipolygon => "Create a multipolygon from the selected ways",
             Self::Fit => "Fit map to data",
             Self::Finish => "Finish drawing a way",
             Self::Escape => "Cancel drawing / clear selection",

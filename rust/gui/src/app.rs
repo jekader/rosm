@@ -1224,6 +1224,34 @@ impl RosmApp {
         }
     }
 
+    /// Turns the selected closed ways into a multipolygon relation (JOSM
+    /// `CreateMultipolygonAction`, Ctrl+B).
+    pub fn create_multipolygon_from_selection(&mut self) {
+        let ways = self.selected_ways();
+        if ways.is_empty() {
+            self.shell
+                .set_status("Select at least one closed way to create a multipolygon");
+            return;
+        }
+        match self.editor.create_multipolygon(&ways) {
+            Ok(id) => {
+                self.dirty = true;
+                self.shell.selection.set(PrimitiveRef::Relation(id));
+                self.reload_tags();
+                let members = self
+                    .editor
+                    .data
+                    .relation(id)
+                    .map(|relation| relation.members.len())
+                    .unwrap_or(0);
+                self.shell.set_status(format!(
+                    "Created multipolygon relation {id} with {members} member(s)"
+                ));
+            }
+            Err(error) => self.shell.set_status(error.to_string()),
+        }
+    }
+
     /// Squares up every selected way (JOSM `OrthogonalizeAction`, Q).
     pub fn orthogonalize_selected_ways(&mut self) {
         let ways = self.selected_ways();
@@ -2058,6 +2086,7 @@ impl RosmApp {
             Command::AlignInCircle => self.align_selected_nodes(false),
             Command::CreateCircle => self.create_circle_from_selection(),
             Command::Orthogonalize => self.orthogonalize_selected_ways(),
+            Command::CreateMultipolygon => self.create_multipolygon_from_selection(),
             Command::Presets => self.open_presets(),
             Command::Fit => self.request_fit(),
             Command::Finish => {
@@ -2921,6 +2950,46 @@ mod tests {
         app.clear_selection();
         app.orthogonalize_selected_ways();
         assert!(app.shell.status.contains("Select at least one way"));
+    }
+
+    #[test]
+    fn creating_a_multipolygon_selects_the_relation() {
+        let mut app = RosmApp::new(rosm_core::xml::parse_str(
+            r#"<osm version='0.6'>
+              <node id='1' lat='0.000' lon='0.000'/>
+              <node id='2' lat='0.000' lon='0.004'/>
+              <node id='3' lat='0.004' lon='0.004'/>
+              <node id='4' lat='0.004' lon='0.000'/>
+              <way id='10'><nd ref='1'/><nd ref='2'/><nd ref='3'/><nd ref='4'/><nd ref='1'/><tag k='building' v='yes'/></way>
+              <node id='5' lat='0.001' lon='0.001'/>
+              <node id='6' lat='0.001' lon='0.002'/>
+              <node id='7' lat='0.002' lon='0.002'/>
+              <node id='8' lat='0.002' lon='0.001'/>
+              <way id='11'><nd ref='5'/><nd ref='6'/><nd ref='7'/><nd ref='8'/><nd ref='5'/></way>
+            </osm>"#,
+        ));
+        app.shell
+            .selection
+            .set_many([PrimitiveRef::Way(10), PrimitiveRef::Way(11)]);
+        app.create_multipolygon_from_selection();
+        let Some(PrimitiveRef::Relation(id)) = app.shell.selection.single() else {
+            panic!("the new relation is selected");
+        };
+        let relation = app.data().relation(id).unwrap();
+        assert_eq!(relation.tags.get("type"), Some("multipolygon"));
+        assert_eq!(relation.tags.get("building"), Some("yes"));
+        assert_eq!(relation.members[0].role, "outer");
+        assert_eq!(relation.members[1].role, "inner");
+        assert_eq!(app.data().way(10).unwrap().tags.get("building"), None);
+        assert!(app.shell.status.contains("multipolygon relation"), "{}", app.shell.status);
+
+        app.undo();
+        assert!(app.data().relation(id).is_none());
+        assert_eq!(app.data().way(10).unwrap().tags.get("building"), Some("yes"));
+
+        app.clear_selection();
+        app.create_multipolygon_from_selection();
+        assert!(app.shell.status.contains("Select at least one closed way"));
     }
 
     #[test]

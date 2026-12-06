@@ -113,8 +113,9 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
   `R`, Merge nodes `M`, Join node to way `J`, Move node onto way `N`, Unglue
   node `G` and Disconnect node from way `Alt+J`, from the Edit menu or the
   keyboard. `L` aligns the selected nodes in a line, `Shift+L` on a circle,
-  `Shift+O` builds a circle through two or three nodes (or replaces a way) and
-  `Q` squares up the selected ways.
+  `Shift+O` builds a circle through two or three nodes (or replaces a way),
+  `Q` squares up the selected ways and `Ctrl+B` turns the selected closed ways
+  into a multipolygon relation (roles by nesting, outer tags moved to it).
 - **Copy / paste / duplicate**: `Ctrl+C`, `Ctrl+V`, `Ctrl+D`, with id remapping
   of the referenced nodes and relation members.
 - **Undo/redo** (`Ctrl+Z` / `Ctrl+Y`, toolbar and Edit menu), **delete**
@@ -146,6 +147,7 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
 | `N`      | Move node onto nearest way    |
 | `G`      | Unglue node                   |
 | `Alt+J`  | Disconnect node from way      |
+| `Ctrl+B` | Create multipolygon           |
 | `Ctrl+F` | Search the data set           |
 | `F3`     | Search tagging presets        |
 | `F`      | Fit map to data               |
@@ -180,6 +182,7 @@ cargo run -- --screenshot docs/follow.png --script fixtures/follow.script fixtur
 cargo run -- --screenshot docs/align-circle.png --script fixtures/align-circle.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/create-circle.png --script fixtures/create-circle.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/orthogonalize.png --script fixtures/orthogonalize.script fixtures/crossingWays.osm
+cargo run -- --screenshot docs/multipolygon.png --script fixtures/multipolygon.script fixtures/crossingWays.osm
 ```
 
 `--size WxH` overrides the default 1280×800.
@@ -203,15 +206,16 @@ detail (see [DESIGN.md](DESIGN.md#rendering-and-large-data-sets)).
 `docs/search.png`, `docs/relations.png`, `docs/relation-list.png`,
 `docs/presets.png`, `docs/tags.png`, `docs/multi-tags.png`, `docs/extrude.png`,
 `docs/accuracy.png`, `docs/parallel.png`, `docs/follow.png`,
-`docs/align-circle.png`, `docs/create-circle.png` and `docs/orthogonalize.png`
-are the committed results; the last sixteen show a way drawn from an existing
-node, tagged in the inspector, with a node moved; a way extended, inserted into
-and split; a selection lasso in progress; the search dialog with its results
-selected; the relation editor; the relation list; the preset search; the
-inspector with recent tags; the multi-selection tag table; an extruded segment;
-a node snapped onto another one; a parallel copy of a way; a draft following an
-existing way; a building's nodes aligned on a circle; a way turned into a
-circle; and a slanted area squared up.
+`docs/align-circle.png`, `docs/create-circle.png`, `docs/orthogonalize.png`
+and `docs/multipolygon.png` are the committed results; the last seventeen show
+a way drawn from an existing node, tagged in the inspector, with a node moved;
+a way extended, inserted into and split; a selection lasso in progress; the
+search dialog with its results selected; the relation editor; the relation
+list; the preset search; the inspector with recent tags; the multi-selection
+tag table; an extruded segment; a node snapped onto another one; a parallel
+copy of a way; a draft following an existing way; a building's nodes aligned
+on a circle; a way turned into a circle; a slanted area squared up; and a
+multipolygon relation created from a closed way.
 
 ## Tests
 

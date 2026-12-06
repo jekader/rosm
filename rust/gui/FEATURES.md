@@ -59,7 +59,7 @@ the editing core is complete, **P4** long term.
 | Simplify way | `actions/SimplifyWayAction.java` | needs core | P3 | Douglas-Peucker simplification. |
 | Mirror / rotate / scale | `actions/MirrorAction.java`, `RotateCommand.java`, `ScaleCommand.java` | needs core | P3 | Transform commands over a selection. |
 | Distribute nodes | `actions/DistributeAction.java` | needs core | P3 | Even spacing along a line. |
-| Create multipolygon | `actions/CreateMultipolygonAction.java` | needs core | P3 | Turn a tagged closed way into a multipolygon relation. |
+| Create multipolygon | `actions/CreateMultipolygonAction.java` | ported | P3 | Ctrl+B turns the selected closed ways into one `type=multipolygon` relation: roles by ring nesting, outer-way tags move to the relation (conflicting and linear tags stay). |
 | Join areas | `actions/JoinAreasAction.java` | needs core | P3 | Multipolygon joining workflow. |
 | Split / join way at node | `actions/JoinNodeWayAction.java`, `mapmode/SplitMode.java` | needs core | P3 | Dedicated split mode on top of `split_way`. |
 | History dialog | `gui/dialogs/CommandStackDialog.java` | needs core | P3 | List of undoable commands; core keeps labels already. |
@@ -107,6 +107,8 @@ the GUI has no second model:
   `AlignInLineAction` / `AlignInCircleAction`.
 - `create_circle` - `CreateCircleAction` (two nodes, three nodes or one way).
 - `orthogonalize_way` - `OrthogonalizeAction`'s square-up.
+- `create_multipolygon` - `CreateMultipolygonAction`'s relation, role guessing
+  and tag move.
 - `rosm_core::search` - the JOSM search syntax parser and matcher.
 - `rosm_core::preset` - the built-in tagging preset catalog and search.
 
@@ -115,19 +117,6 @@ the GUI has no second model:
 P1, P2 and most of P3 are ported. What remains, in order:
 
 1. **P3 leftovers**: simplify way, distribute nodes, mirror/rotate/scale,
-   split/join a way at a node, create multipolygon, join areas, and the
-   history/command-list dialog.
-2. **P4 - OSM services**: download/upload, conflict resolution, validator,
-   notes, imagery/GPX layers, multiple layers, sessions, changeset manager.
-
-## Next slices (priority order)
-
-P1 and the whole P2 list below are ported. What remains, in order:
-
-1. **P3 - relations, tags and geometry helpers**: relation editor and list,
-   tag presets, autocompletion, recent tags, multi-select tag editing, the
-   history/command-list dialog, extrude, parallel way, improve way accuracy,
-   simplify, orthogonalize, align in line/circle, create circle, distribute,
-   mirror/rotate/scale, join areas, multipolygon creation.
+   split/join a way at a node, join areas, and the history/command-list dialog.
 2. **P4 - OSM services**: download/upload, conflict resolution, validator,
    notes, imagery/GPX layers, multiple layers, sessions, changeset manager.

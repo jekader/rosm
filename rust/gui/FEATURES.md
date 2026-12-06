@@ -68,7 +68,7 @@ the editing core is complete, **P4** long term.
 | Download from OSM | `actions/DownloadAction.java`, `DownloadOsmInViewAction.java` | ported | P4 | File → Download from OSM…: bounding-box dialog prefilled from the current view or the loaded data, merges the result into the document as one undoable step; anonymous downloads work, a token is sent when configured. |
 | Upload to OSM | `actions/upload/UploadAction.java` | ported | P4 | File → Upload changes…: changeset comment/source tags, an osmChange diff of creates/modifies/deletes, and the diffResult applied as one undoable step (new ids remapped). Needs `ROSM_OSM_TOKEN`/`ROSM_OSM_TOKEN_FILE`; a missing token is a dialog message. |
 | Conflict resolution | `gui/conflict/*`, `gui/dialogs/ConflictDialog.java` | ported | P4 | A 409 keeps the changeset open and opens a window with every conflicting primitive, the server version and its tags; keep mine adopts the server version, keep theirs replaces the primitive with the server copy (or removes it when the server deleted it), both through the undo stack, then the upload retries. |
-| Validator | `actions/ValidateAction.java`, `data/validation/*`, `gui/dialogs/validator` | later | P4 | JOSM validation rules and fixes. |
+| Validator | `actions/ValidateAction.java`, `data/validation/*`, `gui/dialogs/validator` | ported | P4 | Edit → Validator… runs `rosm_core::validation` over the data: untagged/unconnected nodes, untagged/empty/one-node ways, unclosed ways and duplicated nodes (ported from the checks in `rust/app/src/validate`). The list shows severity and test; clicking an entry selects its primitive. Fixes are not ported and the full JOSM rule set is not either. |
 | Notes | `actions/DownloadNotesInViewAction.java`, `gui/dialogs/NotesDialog.java` | ported | P4 | File → Notes…: downloads the OSM notes of the view as a read-only list; markers (open amber, closed grey) are drawn on the map layer, clicking a note centres on it and shows its comments. Creating or commenting on notes is not ported. |
 | Changeset manager | `actions/ChangesetManagerToggleAction.java`, `gui/dialogs/changeset` | ported | P4 | File → Changeset manager…: load a changeset by id, read its tags/open state/change count and list the primitives it contains; clicking one selects it in the editor. Read-only. |
 | Session save / load | `actions/SessionSaveAction.java`, `SessionLoadAction.java` | ported | P4 | File → Session…: a small text file with the open OSM file, map centre/zoom, theme, layer visibility, GPX layer paths and imagery URLs; loading reopens the file and restores all of it. The undo history and unsaved edits are not part of a session. |
@@ -127,6 +127,9 @@ the GUI has no second model:
   notes) behind a `Transport` trait, plus `merge_download` / `apply_upload` in
   the editor.
 - `rosm_core::gpx` - the GPX track/route/waypoint parser used by the GPX layer.
+- `rosm_core::validation` - the validator checks ported from
+  `rust/app/src/validate` (unconnected nodes, untagged ways, unclosed ways,
+  duplicated nodes) with JOSM's severity levels.
 
 ## Next slices (priority order)
 

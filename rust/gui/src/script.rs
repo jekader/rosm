@@ -346,6 +346,7 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
             app.layers.imagery_dialog = true;
             app.layers.error = None;
         }
+        "validate" => app.open_validator(),
         "session-dialog" => {
             app.session.dialog = true;
             app.session.error = None;

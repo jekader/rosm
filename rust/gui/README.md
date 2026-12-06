@@ -165,6 +165,10 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
   open notes are amber markers on the map, closed ones grey. Clicking a note
   centres the map on it and shows its comments. Read-only: creating notes or
   commenting is not ported.
+- **Validator**: Edit → Validator… runs the checks on the current data and
+  lists errors and warnings (unconnected nodes, untagged/empty ways, unclosed
+  ways, duplicated nodes); clicking an entry selects the primitive it is
+  about. The checks are a ported subset of JOSM's validator, no fixes yet.
 - **Sessions**: File → Session… saves the open file, map centre/zoom, theme,
   layer visibility, GPX layers and imagery URLs to a small text file, and loads
   them back (reopening the OSM file). Unsaved edits and the undo history are
@@ -255,6 +259,7 @@ cargo run -- --screenshot docs/changeset-manager.png --script fixtures/changeset
 cargo run -- --screenshot docs/notes.png --script fixtures/notes.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/layers.png --script fixtures/layers.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/session.png --script fixtures/session.script fixtures/crossingWays.osm
+cargo run -- --screenshot docs/validator.png --script fixtures/validate.script fixtures/validation.osm
 ```
 
 `--size WxH` overrides the default 1280×800.
@@ -282,8 +287,9 @@ detail (see [DESIGN.md](DESIGN.md#rendering-and-large-data-sets)).
 `docs/multipolygon.png`, `docs/join-areas.png`, `docs/history.png`,
 `docs/simplify.png`, `docs/distribute.png`, `docs/mirror.png`,
 `docs/download.png`, `docs/upload.png`, `docs/conflicts.png`,
-`docs/changeset-manager.png`, `docs/notes.png`, `docs/layers.png` and
-`docs/session.png` are the committed results. The editing screenshots show
+`docs/changeset-manager.png`, `docs/notes.png`, `docs/layers.png`,
+`docs/session.png` and `docs/validator.png` are the committed results. The
+editing screenshots show
 a way drawn from an existing node, tagged in the inspector, with a node moved;
 a way extended, inserted into and split; a selection lasso in progress; the
 search dialog with its results selected; the relation editor; the relation
@@ -295,7 +301,8 @@ multipolygon relation created from a closed way; two adjacent buildings joined
 into one outline; the command history window; the simplify dialog; three nodes
 distributed evenly; a mirrored way; the download dialog; the upload dialog;
 the conflict window; the changeset manager; the notes layer; a GPX track with
-an imagery layer in the layer list; and the session dialog.
+an imagery layer in the layer list; the session dialog; and the validator with
+its problem list.
 
 ## Tests
 
@@ -304,7 +311,7 @@ cargo build
 cargo test
 ```
 
-`cargo test` runs 157 tests: the map viewport and hit-testing (node, way and
+`cargo test` runs 159 tests: the map viewport and hit-testing (node, way and
 segment), the spatial index (grid queries, way de-duplication, cache
 invalidation by revision), viewport culling, the node level of detail (bounded
 at country zoom, selected/hovered nodes kept), the frame benchmark, geometry

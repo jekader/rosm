@@ -334,7 +334,7 @@ slices are:
   select connected, and the undo/redo command list.
 - **Layers/data**: multiple data layers, GPX and imagery layers, merge layers.
 - **Upload**: OSM API upload, conflict resolution and changesets.
-- **Validator**: JOSM's validator warnings with fixes.
+- **Validator**: more of JOSM's rules and the automatic fixes.
 
 ## Module structure
 
@@ -350,6 +350,7 @@ src/relations.rs   RelationEditor: member table drafts, role edits, row order
 src/services.rs    OSM API operations and download/upload dialog state
 src/layers.rs      imagery/GPX layers, tile math and texture cache
 src/session.rs     session file format and save/load
+src/validator.rs   validator panel state, run and select
 src/script.rs      scripted edit language for screenshots and tests
 src/screenshot.rs  headless egui-wgpu one-frame renderer to PNG
 src/ui/mod.rs      Shell state: theme mode, tool, selection, docks, status

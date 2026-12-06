@@ -127,6 +127,10 @@ fn edit_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
             app.run_command(Command::Presets, ui.ctx());
             ui.close();
         }
+        if ui.button("Validator…").clicked() {
+            app.open_validator();
+            ui.close();
+        }
         ui.separator();
         for (label, command) in [
             ("Copy", Command::Copy),

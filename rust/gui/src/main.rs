@@ -18,6 +18,7 @@ mod spatial;
 mod tags;
 mod tools;
 mod ui;
+mod validator;
 
 use std::io;
 use std::path::PathBuf;

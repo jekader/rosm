@@ -16,6 +16,7 @@ pub mod shortcuts;
 pub mod status;
 pub mod theme;
 pub mod toolbar;
+pub mod validator;
 
 use crate::osm::PrimitiveRef;
 use crate::relations::RelationEditor;

@@ -1254,135 +1254,135 @@
       "wild": []
     },
     "validate-barrier-entrance": {
-      "digest": "c53c742a6703b8623141f70e83ac667be3d9855397afd3ec5d840d80e82deed9",
+      "digest": "b3b98788d8a8dae1e78e62aed01b8fc03d95a491d2c9a8f9ea015eb2b651f9ee",
       "wild": []
     },
     "validate-conditional-bad": {
-      "digest": "51d615d18da7a3b323303aa3334ee1b2ec9b8de1a71a0398157cab4b7d7437a9",
+      "digest": "c6c45dcfed47330e6f5da44ed02447ebfb642cf79a93b85acf3aab636a29f611",
       "wild": []
     },
     "validate-conditional-valid": {
-      "digest": "9d868ce156f0aca1b122dfc9aeb3d259bf92fb3a99cc31cf54c17f0849b86e40",
+      "digest": "4142c2216daf1e4a7c20cd5499c297efcabb962eb6c4e29c0a072414aa0a5ea2",
       "wild": []
     },
     "validate-crossing-boundaries": {
-      "digest": "25247afa03621559d8696fe095585cc81259ac44c05baff68f90ed496d3495ae",
+      "digest": "d1fc572945afab636e77baf31d99cd6ac96b1cdd60f6ff1562bce8b52620c631",
       "wild": []
     },
     "validate-crossing-building-highway": {
-      "digest": "3c45ef050e57f24b2e45aeb355df6614269b4debd97ac466e9574305470438d3",
+      "digest": "2c4bdf9d064612e3a3fbdefa3fa22caf8952e867f474181b94f2c6cd81d8c22b",
       "wild": []
     },
     "validate-crossing-highways": {
-      "digest": "6d1eea385acb86822adb78ff816b6d3f0aaac177245dd3fd10000dd28d410d71",
+      "digest": "b53cd232abd8c231b8e7724894670790307076e739073ada1d94a629d7f7438d",
       "wild": []
     },
     "validate-deprecated-color": {
-      "digest": "5ea328839d0e54a96f9f8a9df1ba18e241b86c554eaaab69dd7ae67b0ee6ef6a",
+      "digest": "9fefb47d5c7a3f0d1b1c7f6231df4d9ecd86a7dd218fdc9b699cd860a5e9ef5f",
       "wild": []
     },
     "validate-deprecated-fence": {
-      "digest": "ac64465b85bce59a71323eabee4e402986b693a022dfe1ab77ed0cb9fff2a983",
+      "digest": "aa1106989126ec0254e31eca1f254fc32db7a648302c7d91d7fd8ebf169b1cc9",
       "wild": []
     },
     "validate-deprecated-organic": {
-      "digest": "2346f354d93fe88bf6f5f7557a7e3459a73e269c69f6c346fd2c240a58cf8a65",
+      "digest": "226cb562684f0e56ef7685e3160e3680c81c5f9ad677a2b4e5ea4af04052da32",
       "wild": []
     },
     "validate-deprecated-stile": {
-      "digest": "10189eca4455b7029a8dd15c9a5cf1850c06028c80e046cc9ca9a7ed49c56c3f",
+      "digest": "0d1ab20a7ad0be9b95d1c585671de4303d680fa9b4dcb319cafc48b57b24ba96",
       "wild": []
     },
     "validate-deprecated-unsurfaced": {
-      "digest": "4ff350040c7720eac3cb0bcd854d877aba8e573b3f7a69260139d8cf6f35d467",
+      "digest": "5d0315ea9e65463f35bf454b26e6faa63ea47ee4f2542cfbeb9da39b6128a87a",
       "wild": []
     },
     "validate-different-layers": {
-      "digest": "f5f003c9df2459ad39272b799b07abd9a00258b08e7e8c3cf6e34ce97f5268c1",
+      "digest": "f75e2bbb0e5f4280ca55d427a695191baa5aa42ec69bc5a5ebb647ea24e066cd",
       "wild": []
     },
     "validate-direction-nodes": {
-      "digest": "ab96b26b8e164a12bb9f3eab8d0e5a333670fb65f4aa65d0fbab729b7b276163",
+      "digest": "5646e3ae4b72e317145f00af056f1b7122005ce854113e1bef7fe9676709e309",
       "wild": []
     },
     "validate-duplicate-node-ele": {
-      "digest": "c748cf39734bb576922fca7615cccd6ae1b7899bb06f9f301adb30638b8454f0",
+      "digest": "871c917e4a33dd09550e9c4b511430511bb4f0a92a62e03616b1b0c6e439762f",
       "wild": []
     },
     "validate-duplicate-node-position": {
-      "digest": "8afe36d73b09320e61fedd045ade4a00e8797877431a91b0303fa4a6f16aeb8f",
+      "digest": "28f9d200d7f9455c18e445d3a240b85a23e79bee622a32f6eabb240bbf92c45f",
       "wild": []
     },
     "validate-duplicate-node-tags": {
-      "digest": "3169e5a19e9ff039eed6998a031a7d76b844f479b7a3bd63b3ffbb890bc5b8a2",
+      "digest": "e72f7e2019ccc33eeedaeedc13b3572bee5f26b458240b6eb0ffb8ce920850c4",
       "wild": []
     },
     "validate-duplicate-relation-same": {
-      "digest": "d92ac120d33beb56fe59ed2b91026bb04a98f044881c41f31e50f361bf233103",
+      "digest": "81b6343f52907495b2ed06e24d025ab275a1028cbbdaa0b0185f53b2c23acc31",
       "wild": []
     },
     "validate-duplicate-relation-tags": {
-      "digest": "10c269f4971e05775afe2c74581443feea63f4442bb5a17d63df304c60490061",
+      "digest": "676c2e170d73eb1e52337246776d20a32691ca6d33cafc006792bc3750ce9bd7",
       "wild": []
     },
     "validate-duplicate-segment": {
-      "digest": "268e6673b6cc60c798ca1b17717f5bb7731bc3a87020f900fdd4617b115e189d",
+      "digest": "e8cc108f24e2ed3a208981c5c6d69552bb171179dcd0389393d2b810eb0d9346",
       "wild": []
     },
     "validate-duplicate-way-position": {
-      "digest": "b6cbfa2e7738d8303c29841ee85103ed57bde3cde7390d3c3fe1810d77751e37",
+      "digest": "d1f2171bab7b333344e8cd39791919725bba73df28ba9e8fa9ff444a09be0563",
       "wild": []
     },
     "validate-duplicate-way-reversed": {
-      "digest": "651b372b98639e8020f8ebc5f3e055f1ab7297e912dd86ee65853bdeb258c152",
+      "digest": "e57ffe711199af7b870e5e179b34a359c2e6cab37e593d500f2d486d9d5192b2",
       "wild": []
     },
     "validate-duplicate-way-same": {
-      "digest": "1bf9f813f6ab017cc35414e2f9e8831be347d43834fc355df46bd0daaa6c1c8e",
+      "digest": "91e909f145560665f436100f1c66979f020edea72837d471bb1c07cbf81779fb",
       "wild": []
     },
     "validate-duplicated-node": {
-      "digest": "97a689552f90ad5c1cae41fb892d524be50ea5d87b23473c43e716980ffbb108",
+      "digest": "5839175475cf3c4c4a226a937610d896518e3842776e9a2dfa08b255688a17a7",
       "wild": []
     },
     "validate-highway-linear-overlap": {
-      "digest": "7f97749b3b17801cff309213fd488598fc337ed59a61c124332e2a14b421f67a",
+      "digest": "fc25223848b1360964a03cd9ca1dbb9334df00181f795b4864fe9ce26ab4e0a4",
       "wild": []
     },
     "validate-highway-link": {
-      "digest": "2ac05c06db2f636fd049c70bcbbd5a57c1edb8c623a1b31e7587285402248d3d",
+      "digest": "540e99f0d09ce4134d90d0cb15950ffc10462247827f1ebe406fcdc2983bffb6",
       "wild": []
     },
     "validate-landuse": {
-      "digest": "c1841e86f4ce1154dd585334408663f41615cfcfafead088de831dd5f7094ca1",
+      "digest": "103b4b9b05403b39134236e1263f07d5fe0c38544b967484d04d15908bf475f0",
       "wild": []
     },
     "validate-lanes": {
-      "digest": "3061a9faf79072ca704c248d870f9b83343812c8c803d5dcc722088fbf98b0df",
+      "digest": "9fc5b46d04870336bd48a84e2590b179bb382cacf7f9e23eba1b0b724aedf0ff",
       "wild": []
     },
     "validate-layer-plus": {
-      "digest": "c43481d5aa54b254ee0a5aec89d0584c0c5f5321167ee575c9f6b3f8b04df229",
+      "digest": "a2cce6c4c708c1e6c81d01d24487ff52f1242614550b061ecd5b21f6e7f4f32b",
       "wild": []
     },
     "validate-layer-range": {
-      "digest": "da3345a9201888ca58da44cecc7fa548c2fd3f73d8609f9c4511f0a4bda4524d",
+      "digest": "07429867a3c8fc4fef193f8ef0e66177b77103892660cee1b38d71201932429b",
       "wild": []
     },
     "validate-long-segment": {
-      "digest": "3e62ceab2975d3e690a4aac8f7305a65a0e9762fad39bfa03c0d73c114871296",
+      "digest": "43b5f74599a91bed2028c73c7d8325736b878c2debf9d63fdc54706e34222104",
       "wild": []
     },
     "validate-mapcss-node": {
-      "digest": "806371bd056452c1a39ecdd419ec047912a8a307b3ecab8dc57921676219c8fb",
+      "digest": "6cee244a9eab8f8c0ce4bba13ef4d5c25b71c130a5b3fce095bf853d15eb911b",
       "wild": []
     },
     "validate-mapcss-ways": {
-      "digest": "d908583cbb57c92e990ed6426f74c2c95e0b0583921ff900b841d9cd81cbfb58",
+      "digest": "f97a3d907db1623aff8e079ac8609cc241a4a964cf54c5c4e94a37385497f640",
       "wild": []
     },
     "validate-missing-crossing": {
-      "digest": "fe244999492a69e5e8167fd1c39990f14975b742ea88ddb1f28f5f4dbc47ea24",
+      "digest": "f9f7d74c369c6f2e7ed54dc2280b97b02afd85bad8cfab27529eaefe0672f72f",
       "wild": []
     },
     "validate-missing-input": {
@@ -1390,155 +1390,171 @@
       "wild": []
     },
     "validate-missing-tag-nodes": {
-      "digest": "f4671ceeffb9a0c6ee32f8b14afa22309540a1c1cd15edc6b2bc016e1851b809",
+      "digest": "3bdad09fdf9945ba329cb1f89f53529badb3b66b5dc42487016d121a300747c3",
       "wild": []
     },
     "validate-missing-tag-ways": {
-      "digest": "84e6680914e34dbbe97b23a1b5d2f4af13b5ad62356cb11b9cc71753c6d34144",
+      "digest": "fdefbf9f75655c5eab6d88d62566d5292c478c1748b2da719115cbcc4451dc65",
       "wild": []
     },
     "validate-multipolygon": {
-      "digest": "f26703595d69959661876e10a23c2c38892c48d98b337d5e3f2ae5b1a854dc63",
+      "digest": "ccd47bdb980ff6e77b4c1ee66c8de14bfd874fdc469fb4909afbfc57b78143ca",
       "wild": []
     },
     "validate-multipolygon-bad-role": {
-      "digest": "e9a40169ab64ab8b628b2352fca8248e97aba8bcf8deee3fd89ebd317a78701b",
+      "digest": "a44127ee2c116106a47d21d86c51b83ed01b2284f9a6d39faa578eb5749b4c61",
       "wild": []
     },
     "validate-multipolygon-equal-rings": {
-      "digest": "a7fba1212774f768bb57fdad4e39ac44708cac7c73796737591eb609c4d6d89f",
+      "digest": "491270346b081901fe32ddb4b3ad1016e58aecb47eb6b0cfc0da8b5c53b89f1e",
       "wild": []
     },
     "validate-multipolygon-inner-inside": {
-      "digest": "968ea9bf6e5e840cb8dc768f207b5ed24a08c42263dff310278770399941cc44",
+      "digest": "0028d31c3a19462b481410d91526249dc8dc31e24f6fc04eaeb03eb9896f3cbf",
       "wild": []
     },
     "validate-multipolygon-inner-outside": {
-      "digest": "243bbe1e7f958768674783653570272e10572492278627a192e7cd48322761fa",
+      "digest": "6193aca54707c23b2b0fc91597dc5f5c8dbeb734fac72bf95da1b52eef2b8867",
       "wild": []
     },
     "validate-multipolygon-no-style": {
-      "digest": "ef8048fb66db0101f12847e009ec1fe5601a22faf27d35228a01045dcdee1994",
+      "digest": "f1c77a5270e7c575b6e51680aa9fcc2f041d988c0c20b49587de853c9db7a610",
       "wild": []
     },
     "validate-multipolygon-non-way": {
-      "digest": "c1f084634b365139d5b3aadec4f5fd9d28cd93f3ee517a50e2e9419851c7f287",
+      "digest": "43b8c3fb208ab82710aa89eed64d635a1695614b1ced98933e93ef09b191d5d0",
       "wild": []
     },
     "validate-multipolygon-repeated-diff": {
-      "digest": "5ba5ed03b145b7f6f0a125435bd32cd5ed7961890d0ea6f9ab3dea23d6c37da2",
+      "digest": "5b058a0f3bd314756770d0bf5ee7c376969b3275d238cd92fcc71d0857af8b91",
       "wild": []
     },
     "validate-multipolygon-repeated-same": {
-      "digest": "eace7febf8a2f2f49e16a7f6973062c970c9f255ab4a9358a135ab664ab068e5",
+      "digest": "ebd249cb345cdf1f685fb6b7394b2c9616e9f5cff92988f2c9420b4b61e04243",
       "wild": []
     },
     "validate-name-mismatch": {
-      "digest": "678121b26baad4c9dce723d0ef1c536bf01f98dc7dc4f09f31837eba4fb6e49b",
+      "digest": "65032855613548aebdb90aa04c2ef0958befe7c348a1b3eb87b22f6f7bc2a728",
       "wild": []
     },
     "validate-natural": {
-      "digest": "e6c02a3febd5befe23c007e32af3703daca3f26776bd62cac538e75f6539deee",
+      "digest": "03c2abfcae18adcc9f7c9543ab0a0d0832c7ad7dab35134d7348964a01363c93",
       "wild": []
     },
     "validate-negative-levels": {
-      "digest": "c207e0aae953a860a4c3ff2f3441fa30533af1bf02997d1fe1e4e7a1beb9f48c",
+      "digest": "13e2a920a21c0a7f384a095d3d613634a79b80f4d2908fe185f42cad77eb5065",
       "wild": []
     },
     "validate-numeric-key": {
-      "digest": "a3f2d6e25eedb2cf3f4c67b617c3c582a80028df75e5abee99eea4988853d8f5",
+      "digest": "5b60bec6a185340395880e11e533ba41dbedaac825299dec495540764e61f8df",
       "wild": []
     },
     "validate-orthogonalize": {
-      "digest": "9f42b3064e23141c252f320a4a9d9b394d26d53d2bd1bc0c4258611d702debc7",
+      "digest": "181dc8bd86f5acd96b1321b0fea29ce03099c83886bd6ea2d89dc368b98561a9",
       "wild": []
     },
     "validate-overlapping-highways": {
-      "digest": "480d99efca491c1231d1b356edb05b605877763921facbfc0992e495d0c89fef",
+      "digest": "b5ec54dad33f3f60a54e5e6301234bd4f538cbc5acb0ea0c6e5cee2c436acde3",
       "wild": []
     },
     "validate-self-crossing": {
-      "digest": "6ff25dc5da676aeebf5e360a0c4402876d3ded1058ee933119efcb302e83931e",
+      "digest": "b6ad6377d94382d4f3e321d6db4de5114422fbc3e1d7c4fbf34c576950426189",
       "wild": []
     },
     "validate-sharp-angles": {
-      "digest": "820e7d18cdc53812d4c5d21d9626601541ef0285621c52363b9f3a03c27e3d34",
+      "digest": "bc8e94bdeae789e333e8ec56005cc1829ea7e7630901c2e11866252a28a8b846",
       "wild": []
     },
     "validate-similar-named-far": {
-      "digest": "1a1da1f0c6129f38ee59b1548d23aa1ff5ec2ee71ba1c24550c959f340586b30",
+      "digest": "f39dad1a887c421f59fd87a850c44ec5f7d9fce61514d11fd61cdc2c91559eb6",
       "wild": []
     },
     "validate-similar-named-ways": {
-      "digest": "82afcc3cb64df555858113622b0a6e6ecca6e454617f195741d39015f0626f13",
+      "digest": "0c27b5b75fcfc6153ab02b230af1f91d0e678f22372bc1fe7156e79b119e3df4",
       "wild": []
     },
     "validate-source-maxspeed": {
-      "digest": "db2bf71c91efd0d2a6a2c12b998f91c56c2ca65069da172f7e2d54862c4d280a",
+      "digest": "ad0be30043e19fdbd847b7481289b0d1c98c58fd8f9bd197569e2be6a6e5083b",
       "wild": []
     },
     "validate-tag-without-node": {
-      "digest": "f4438ead00728bb2def47811d3259579207442b054707968729d8dfdf2656fc5",
+      "digest": "2b2e9751c26bc9824f41eaf5f5e13b72bf79bf9d75fc3a5a335f8b4aec56b0d8",
       "wild": []
     },
     "validate-tag-without-way": {
-      "digest": "877d0aa8d02675148fad4cb0fa6424303f9378f54b74799698346d5425e93f48",
+      "digest": "73a23e7fbf5bf1e0d9ad3317fed262a1d0a351a9169aef068282d9bb3b7fe207",
       "wild": []
     },
     "validate-together-highway-barrier": {
-      "digest": "85831adf02f7dcffb2d9c5208bb4b94d81c5ace23d7752301dec0d1e531c491e",
+      "digest": "913e5eba89f328b84265afcbdb0cbe2b2d63d319211945ea78fd70643caa9fac",
       "wild": []
     },
     "validate-together-highway-waterway": {
-      "digest": "ad87b72f761fc5df23cfa12319d15ec7562d0522e8dcc192bdfe354d09df388f",
+      "digest": "2ae05903baa185316f5c0fca7fd1375fb2c87b53e66f285bb39805c5ebf561fa",
       "wild": []
     },
     "validate-together-landuse-building": {
-      "digest": "44251f2c34d6148618d881c089fc875f7227dd8b1cd14243c4166273c471d81b",
+      "digest": "78cf309c499288aa651f892adb1043d49965fa9ed0536a81575e9b741456ff10",
       "wild": []
     },
     "validate-together-natural-water": {
-      "digest": "f71fabd394dace11bb8b743407a04b4aaf173d7641f0ae6683307de2fedb8d71",
+      "digest": "5390c1838c0be8205944d923747e00e35b22f11a8025954ed0952c601b4f0d13",
       "wild": []
     },
     "validate-together2-construction": {
-      "digest": "5d1db4eb692c9c5cb0ba1ddabe303ae79030a427b7207644d254a269b46dcb6f",
+      "digest": "978edf110cf4ff4ea6a92b8371249959191d7a580b9fc19b2b3735828f387ad7",
       "wild": []
     },
     "validate-together2-crossing": {
-      "digest": "18a30eed7f4a35071765be16ee9f9f4c66e0e1f9fc71d504acce901371276bcc",
+      "digest": "80f83f19d32b98c8c1af05dde777befaaea6fdaaa5eb1e6412490cadb217d241",
       "wild": []
     },
     "validate-together2-kerb": {
-      "digest": "6c1ac45bb9bb5964fa269341e903f73d205a1abedbe5cff699192e185521c793",
+      "digest": "8810c655a1b0f7306ced83f9e968ce47f5914b641e0a4f9195cc2424e152d358",
       "wild": []
     },
     "validate-together2-pipeline": {
-      "digest": "3329b81a7baac95343a80ec6dd0900cb78f05ca6ee593e5127b4ba7501932aeb",
+      "digest": "bdaf58f70bd8609549fafd3ac1d5d67e2f31a895e6ae8da569632d3503989e9b",
       "wild": []
     },
     "validate-together2-segregated": {
-      "digest": "84b03919a7a9bb1bd1a9eb22736663602dc48cdd7f5daab26301d87baa8e11b5",
+      "digest": "8dba0cc6798336c53636f7338b83165ca5a14efa9df1cbb862ef8b4089a4938b",
       "wild": []
     },
     "validate-unconnected-highways": {
-      "digest": "e602e301034b952ecc1c9a436ae348805028b3c88cd5a1fd91058799df369d2e",
+      "digest": "4a76e9c627f8b5803a57f2ddb2e549e3c881bc300e391f75a355f6992ba73d2e",
+      "wild": []
+    },
+    "validate-unconnected-natural": {
+      "digest": "196374d42a2d9e2729bf59a5540695b4cbc0b52ae0718bafa407abd1d718f185",
+      "wild": []
+    },
+    "validate-unconnected-power": {
+      "digest": "a2dcd3029f049f2e49af7d120680a0d951c3ac41fda9adcfc808609eea641b46",
+      "wild": []
+    },
+    "validate-unconnected-railways": {
+      "digest": "952fc432b0e92792ce29bf013b7ff31c693deeffb0bcca861ffec3e578aecdc8",
+      "wild": []
+    },
+    "validate-unconnected-waterways": {
+      "digest": "1685ff24ace47a607b23845f4c276388db17578fa2d6aff891c2bc04e3df9fc4",
       "wild": []
     },
     "validate-unnecessary-building": {
-      "digest": "841c3e077ecda74e4e1214b972ddd060c8527f24f7d2a64d21395c6d5b3a8eb9",
+      "digest": "698cdbe9dae89e89700772e6f2a3255817119d50f70407054380708f7ab409b4",
       "wild": []
     },
     "validate-unnecessary-layer": {
-      "digest": "8b55ce3ad915e06639f9b16eca3e90e21cb56951cd1c11dccecba37d7fdde747",
+      "digest": "9eff80ea72b8d062671a40ffbf897dd584f6455ff6868ba5565f1c43428ec97e",
       "wild": []
     },
     "validate-untagged-node": {
-      "digest": "aeccb72cdbdd381578fd95df0669336061b305d6ad05ff4e213398903c1e3065",
+      "digest": "e25c89f8eebc79e89201d31a5c85c3cda769cd18c041624fa5b39d55a2da5f9c",
       "wild": []
     },
     "validate-way-connected-to-area": {
-      "digest": "990ccda15499067606564b86b98a61f643af804f0b684f78456dcd822dcac434",
+      "digest": "516c4bfbf6423c70aade96565b2c1f97f39fe5066cf8173f9288963e59e7e7c9",
       "wild": []
     },
     "version": {

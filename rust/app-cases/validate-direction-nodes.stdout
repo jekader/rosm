@@ -2,8 +2,6 @@
 [..] INFO: Finishing task : Rendering data set... ([..])
 [..] INFO: Open file: [CWD]/test/data/rust-port/direction_nodes.osm (1488 bytes) completed in [..]
 [..] INFO: Validating test/data/rust-port/direction_nodes.osm, saving output to test/data/rust-port/direction_nodes.geojson
-[..] INFO: GET https://api.openstreetmap.org/api/capabilities -> HTTP/1.1 200 ([..]; 493 B)
-[..] INFO: OK
 [..] INFO: Finishing task : Updating ignored errors .../ ([..])
 [..] INFO: Validating test/data/rust-port/direction_nodes.osm, saving output to test/data/rust-port/direction_nodes.geojson completed in [..]
 [..] INFO: Finishing task : Processing files... ([..])

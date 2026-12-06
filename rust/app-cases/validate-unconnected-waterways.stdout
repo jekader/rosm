@@ -1,0 +1,7 @@
+[..] INFO: Open file: [CWD]/test/data/rust-port/unconnected_waterways.osm (502 bytes)
+[..] INFO: Finishing task : Rendering data set... ([..])
+[..] INFO: Open file: [CWD]/test/data/rust-port/unconnected_waterways.osm (502 bytes) completed in [..]
+[..] INFO: Validating test/data/rust-port/unconnected_waterways.osm, saving output to test/data/rust-port/unconnected_waterways.geojson
+[..] INFO: Finishing task : Updating ignored errors .../ ([..])
+[..] INFO: Validating test/data/rust-port/unconnected_waterways.osm, saving output to test/data/rust-port/unconnected_waterways.geojson completed in [..]
+[..] INFO: Finishing task : Processing files... ([..])

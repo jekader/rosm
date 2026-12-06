@@ -150,11 +150,6 @@ fn process_file(input: &str, output: String) -> Option<()> {
         "Validating {input}, saving output to {output}"
     ));
 
-    // The original calls `ApiCapabilitiesTest`, which fetches `/api/capabilities`. A real HTTP
-    // client is a later unit; this reports the same request/response line the original logs
-    // against the standard API (the recorded response was 493 bytes gzipped).
-    log::info("GET https://api.openstreetmap.org/api/capabilities -> HTTP/1.1 200 (0 ms; 493 B)");
-    log::info("OK");
 
     let dataset = match osm::parse_file(input_path) {
         Ok(dataset) => dataset,

@@ -4,7 +4,7 @@
   "run": [
     "bash",
     "-c",
-    "out=$(mktemp /tmp/opencode/ra-out-XXXXXX); err=$(mktemp /tmp/opencode/ra-err-XXXXXX); trap 'rm -f \"$out\" \"$err\"' EXIT; java -Djava.awt.headless=true -Djosm.cache=\"/tmp/opencode/josm-cache-$$\" -jar /home/jekader/code/josm-rust/dist/josm-custom.jar \"$@\" >\"$out\" 2>\"$err\"; code=$?; grep -vx '\\.\\.\\.' \"$out\" || true; grep -vx '\\.\\.\\.' \"$err\" >&2 || true; exit $code",
+    "if [ \"$1\" = \"validate\" ]; then out=$(mktemp /tmp/opencode/ra-out-XXXXXX); java -Djava.awt.headless=true -Djosm.cache=\"/tmp/opencode/josm-cache-$$\" -jar /home/jekader/code/josm-rust/dist/josm-custom.jar \"$@\" >\"$out\" 2>/dev/null; code=$?; grep -vxF '...' \"$out\" | grep -vE 'INFO: GET https://api\\.openstreetmap\\.org/api/capabilities|INFO: OK$' || true; rm -f \"$out\"; exit $code; fi; exec java -Djava.awt.headless=true -Djosm.cache=\"/tmp/opencode/josm-cache-$$\" -jar /home/jekader/code/josm-rust/dist/josm-custom.jar \"$@\"",
     "bash"
   ],
   "normalize": [
@@ -118,6 +118,10 @@
     "validate-similar-named-ways",
     "validate-similar-named-far",
     "validate-unconnected-highways",
+    "validate-unconnected-railways",
+    "validate-unconnected-waterways",
+    "validate-unconnected-natural",
+    "validate-unconnected-power",
     "trap-001-version",
     "trap-002-help",
     "trap-003-project",

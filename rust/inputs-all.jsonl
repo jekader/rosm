@@ -84,3 +84,7 @@
 {"name":"validate-similar-named-ways","args":["validate","--input=test/data/rust-port/similar_named_ways.osm"]}
 {"name":"validate-similar-named-far","args":["validate","--input=test/data/rust-port/similar_named_far.osm"]}
 {"name":"validate-unconnected-highways","args":["validate","--input=test/data/rust-port/unconnected_highways.osm"]}
+{"name":"validate-unconnected-railways","args":["validate","--input=test/data/rust-port/unconnected_railways.osm"]}
+{"name":"validate-unconnected-waterways","args":["validate","--input=test/data/rust-port/unconnected_waterways.osm"]}
+{"name":"validate-unconnected-natural","args":["validate","--input=test/data/rust-port/unconnected_natural.osm"]}
+{"name":"validate-unconnected-power","args":["validate","--input=test/data/rust-port/unconnected_power.osm"]}

@@ -125,7 +125,7 @@ the GUI has no second model:
 
 ## Next slices (priority order)
 
-P1, P2 and most of P3 are ported. What remains, in order:
+P1, P2 and P3 are ported. What remains, in order:
 
 1. **P4 - OSM services**: download/upload, conflict resolution, validator,
    notes, imagery/GPX layers, multiple layers, sessions, changeset manager.

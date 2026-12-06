@@ -133,7 +133,16 @@ the GUI has no second model:
 
 ## Next slices (priority order)
 
-P1, P2 and P3 are ported. What remains, in order:
+P1, P2, P3 and the P4 OSM services are ported in a usable, reduced form. What
+remains:
 
-1. **P4 - OSM services**: download/upload, conflict resolution, validator,
-   notes, imagery/GPX layers, multiple layers, sessions, changeset manager.
+1. **Multiple OSM data layers per window** (`LayerListDialog`,
+   `MergeLayerAction`): the layer list holds imagery and GPX view layers, but
+   there is still one editable OSM document.
+2. **Deeper OSM API work**: per-primitive conflict version choices beyond
+   keep mine/theirs, changeset comments, note editing (create/comment/close),
+   OAuth instead of a bearer token.
+3. **The full validator** (`data/validation`): the rest of JOSM's rules and
+   the automatic fixes.
+4. **PBF in the GUI open dialog**: the core reads PBF, the file dialog only
+   wires OSM XML.

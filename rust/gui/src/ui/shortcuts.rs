@@ -1,0 +1,140 @@
+//! Keyboard shortcuts and the command they run.
+//!
+//! The mapping is plain data so it can be tested without a window, and the
+//! menus show the same labels through [`Command::shortcut_label`].
+
+use egui::{Context, Key, KeyboardShortcut, Modifiers};
+
+use crate::app::RosmApp;
+
+/// A user-level action, whether it comes from a menu, the toolbar, a shortcut
+/// or (later) a command palette.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Command {
+    Open,
+    Save,
+    Quit,
+    Undo,
+    Redo,
+    Delete,
+    Fit,
+}
+
+impl Command {
+    pub const ALL: [Self; 7] = [
+        Self::Open,
+        Self::Save,
+        Self::Quit,
+        Self::Undo,
+        Self::Redo,
+        Self::Delete,
+        Self::Fit,
+    ];
+
+    pub fn shortcut(self) -> KeyboardShortcut {
+        match self {
+            Self::Open => KeyboardShortcut::new(Modifiers::CTRL, Key::O),
+            Self::Save => KeyboardShortcut::new(Modifiers::CTRL, Key::S),
+            Self::Quit => KeyboardShortcut::new(Modifiers::CTRL, Key::Q),
+            Self::Undo => KeyboardShortcut::new(Modifiers::CTRL, Key::Z),
+            Self::Redo => KeyboardShortcut::new(Modifiers::CTRL, Key::Y),
+            Self::Delete => KeyboardShortcut::new(Modifiers::NONE, Key::Delete),
+            Self::Fit => KeyboardShortcut::new(Modifiers::NONE, Key::F),
+        }
+    }
+
+    pub fn shortcut_label(self) -> &'static str {
+        match self {
+            Self::Open => "Ctrl+O",
+            Self::Save => "Ctrl+S",
+            Self::Quit => "Ctrl+Q",
+            Self::Undo => "Ctrl+Z",
+            Self::Redo => "Ctrl+Y",
+            Self::Delete => "Del",
+            Self::Fit => "F",
+        }
+    }
+
+    /// Long name for the shortcut window and command palette.
+    pub fn title(self) -> &'static str {
+        match self {
+            Self::Open => "Open file",
+            Self::Save => "Save file",
+            Self::Quit => "Quit ROSM",
+            Self::Undo => "Undo",
+            Self::Redo => "Redo",
+            Self::Delete => "Delete selection",
+            Self::Fit => "Fit map to data",
+        }
+    }
+}
+
+/// Runs every shortcut pressed this frame. While a text field has focus only
+/// Quit is honoured, so typing a path never triggers Open or Delete.
+pub fn handle(app: &mut RosmApp, ctx: &Context) {
+    let typing = ctx.egui_wants_keyboard_input();
+    for command in Command::ALL {
+        if typing && command != Command::Quit {
+            continue;
+        }
+        if ctx.input_mut(|input| input.consume_shortcut(&command.shortcut())) {
+            app.run_command(command, ctx);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::HashSet;
+
+    #[test]
+    fn maps_commands_to_the_documented_keys() {
+        assert_eq!(
+            Command::Open.shortcut(),
+            KeyboardShortcut::new(Modifiers::CTRL, Key::O)
+        );
+        assert_eq!(
+            Command::Quit.shortcut(),
+            KeyboardShortcut::new(Modifiers::CTRL, Key::Q)
+        );
+        assert_eq!(
+            Command::Undo.shortcut(),
+            KeyboardShortcut::new(Modifiers::CTRL, Key::Z)
+        );
+        assert_eq!(
+            Command::Redo.shortcut(),
+            KeyboardShortcut::new(Modifiers::CTRL, Key::Y)
+        );
+        assert_eq!(
+            Command::Fit.shortcut(),
+            KeyboardShortcut::new(Modifiers::NONE, Key::F)
+        );
+    }
+
+    #[test]
+    fn every_command_has_a_unique_shortcut_and_label() {
+        let shortcuts: HashSet<_> = Command::ALL.iter().map(|c| c.shortcut()).collect();
+        let labels: HashSet<_> = Command::ALL.iter().map(|c| c.shortcut_label()).collect();
+        assert_eq!(shortcuts.len(), Command::ALL.len());
+        assert_eq!(labels.len(), Command::ALL.len());
+    }
+
+    #[test]
+    fn ctrl_o_opens_the_open_dialog_through_egui() {
+        let ctx = egui::Context::default();
+        let mut app = crate::app::RosmApp::new(crate::osm::DataSet::default());
+        let mut input = egui::RawInput::default();
+        input.events.push(egui::Event::Key {
+            key: Key::O,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::CTRL,
+        });
+        let mut output = ctx.run_ui(input, |ui| handle(&mut app, ui.ctx()));
+        output.textures_delta.clear();
+        assert!(app.shell.open_dialog);
+        assert_eq!(app.shell.status, "Enter a path to an OSM file");
+    }
+}

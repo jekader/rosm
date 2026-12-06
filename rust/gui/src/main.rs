@@ -1,33 +1,38 @@
-//! `rosm-gui` — an egui/wgpu map viewer for OpenStreetMap data.
+//! `rosm-gui` — an egui/wgpu OpenStreetMap editor shell.
 //!
 //! Usage:
 //!   rosm-gui <file.osm>
-//!   rosm-gui --screenshot <out.png> [--size WxH] <file.osm>
+//!   rosm-gui --screenshot <out.png> [--size WxH] [--select KIND:ID] <file.osm>
 
 mod app;
 mod map;
 mod osm;
 mod screenshot;
+mod ui;
 
 use std::io;
 use std::path::PathBuf;
 
+use osm::PrimitiveRef;
+
 const USAGE: &str = "\
-rosm-gui - a ROSM OpenStreetMap viewer
+ROSM - a pure-Rust OpenStreetMap editor
 
 USAGE:
     rosm-gui <file.osm>
-    rosm-gui --screenshot <out.png> [--size WxH] <file.osm>
+    rosm-gui --screenshot <out.png> [--size WxH] [--select KIND:ID] <file.osm>
 
 OPTIONS:
     --screenshot <out.png>  Render one frame headlessly and save it as a PNG.
-    --size <WxH>            Screenshot size in pixels (default 900x600).
+    --size <WxH>            Screenshot size in pixels (default 1280x800).
+    --select <KIND:ID>      Preselect a primitive, e.g. way:-103749.
     -h, --help              Print this help.";
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut file: Option<PathBuf> = None;
     let mut screenshot: Option<PathBuf> = None;
-    let mut size = (900u32, 600u32);
+    let mut size = (1280u32, 800u32);
+    let mut selection: Option<PrimitiveRef> = None;
 
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
@@ -59,6 +64,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     })?,
                 );
             }
+            "--select" => {
+                let value = args.next().ok_or_else(|| {
+                    io::Error::new(io::ErrorKind::InvalidInput, "--select needs KIND:ID")
+                })?;
+                selection = Some(PrimitiveRef::parse(&value).ok_or_else(|| {
+                    io::Error::new(
+                        io::ErrorKind::InvalidInput,
+                        format!("--select expects node:ID, way:ID or relation:ID, got {value}"),
+                    )
+                })?);
+            }
             "-h" | "--help" => {
                 println!("{USAGE}");
                 return Ok(());
@@ -89,6 +105,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         )
     })?;
     let mut app = app::RosmApp::open(&file)?;
+    if let Some(primitive) = selection {
+        if !app.select_primitive(primitive) {
+            eprintln!(
+                "warning: {} is not in {}",
+                primitive.label(),
+                file.display()
+            );
+        }
+    }
 
     if let Some(out) = screenshot {
         screenshot::render_frame(&mut app, size.0, size.1, &out)?;
@@ -99,12 +124,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let options = eframe::NativeOptions {
         renderer: eframe::Renderer::Wgpu,
         viewport: egui::ViewportBuilder::default()
-            .with_inner_size([1000.0, 700.0])
-            .with_title(format!("rosm-gui – {}", file.display())),
+            .with_inner_size([1280.0, 800.0])
+            .with_min_inner_size([900.0, 600.0])
+            .with_title("ROSM"),
         ..Default::default()
     };
     eframe::run_native(
-        "rosm-gui",
+        "ROSM",
         options,
         Box::new(move |_cc| Ok(Box::new(app) as Box<dyn eframe::App>)),
     )?;

@@ -95,6 +95,53 @@ pub struct DataSet {
     pub relations: Vec<Relation>,
 }
 
+/// A reference to one OSM primitive, used for selection and the inspector.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum PrimitiveRef {
+    Node(i64),
+    Way(i64),
+    Relation(i64),
+}
+
+impl PrimitiveRef {
+    /// Lower-case primitive kind, as used in OSM XML and the CLI.
+    pub fn kind(self) -> &'static str {
+        match self {
+            Self::Node(_) => "node",
+            Self::Way(_) => "way",
+            Self::Relation(_) => "relation",
+        }
+    }
+
+    pub fn id(self) -> i64 {
+        match self {
+            Self::Node(id) | Self::Way(id) | Self::Relation(id) => id,
+        }
+    }
+
+    /// Human-readable name, e.g. `Way -103749`.
+    pub fn label(self) -> String {
+        let kind = match self {
+            Self::Node(_) => "Node",
+            Self::Way(_) => "Way",
+            Self::Relation(_) => "Relation",
+        };
+        format!("{kind} {}", self.id())
+    }
+
+    /// Parses `node:-1`, `way/-1` or `relation:2` (kind is case-insensitive).
+    pub fn parse(text: &str) -> Option<Self> {
+        let (kind, id) = text.trim().split_once([':', '/'])?;
+        let id: i64 = id.trim().parse().ok()?;
+        match kind.trim().to_ascii_lowercase().as_str() {
+            "node" => Some(Self::Node(id)),
+            "way" => Some(Self::Way(id)),
+            "relation" => Some(Self::Relation(id)),
+            _ => None,
+        }
+    }
+}
+
 impl DataSet {
     pub fn node(&self, id: i64) -> Option<&Node> {
         self.nodes.iter().find(|n| n.id == id)
@@ -491,5 +538,23 @@ mod tests {
     #[test]
     fn decodes_entities() {
         assert_eq!(unescape("a&amp;b&#65;&#x42;"), "a&bAB");
+    }
+
+    #[test]
+    fn primitive_refs_parse_and_label() {
+        assert_eq!(PrimitiveRef::parse("node:-1"), Some(PrimitiveRef::Node(-1)));
+        assert_eq!(
+            PrimitiveRef::parse("WAY/-103749"),
+            Some(PrimitiveRef::Way(-103749))
+        );
+        assert_eq!(
+            PrimitiveRef::parse(" relation:7 "),
+            Some(PrimitiveRef::Relation(7))
+        );
+        assert_eq!(PrimitiveRef::parse("area:1"), None);
+        assert_eq!(PrimitiveRef::parse("node:not-an-id"), None);
+        assert_eq!(PrimitiveRef::Way(5).label(), "Way 5");
+        assert_eq!(PrimitiveRef::Node(5).kind(), "node");
+        assert_eq!(PrimitiveRef::Relation(5).id(), 5);
     }
 }

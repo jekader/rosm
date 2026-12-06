@@ -1,0 +1,169 @@
+//! The application shell: theme, menus, toolbar, docks, status bar and canvas.
+//!
+//! The modules here are free functions over [`crate::app::RosmApp`] so that the
+//! shell state ([`Shell`]) and the OSM data can be borrowed together without a
+//! giant `impl` block. Everything that is not a widget is pure and unit-tested.
+
+pub mod canvas;
+pub mod docks;
+pub mod menu;
+pub mod shortcuts;
+pub mod status;
+pub mod theme;
+pub mod toolbar;
+
+use crate::osm::PrimitiveRef;
+
+/// Which of the two tuned themes the shell uses.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ThemeMode {
+    #[default]
+    Dark,
+    Light,
+}
+
+impl ThemeMode {
+    pub fn egui(self) -> egui::Theme {
+        match self {
+            Self::Dark => egui::Theme::Dark,
+            Self::Light => egui::Theme::Light,
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Dark => "Dark",
+            Self::Light => "Light",
+        }
+    }
+
+    pub fn toggled(self) -> Self {
+        match self {
+            Self::Dark => Self::Light,
+            Self::Light => Self::Dark,
+        }
+    }
+}
+
+/// The active map tool. Only selection works in this slice; the editing tools
+/// are listed so the toolbar can show them as disabled instead of pretending.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Tool {
+    #[default]
+    Select,
+    DrawNode,
+    DrawWay,
+    Delete,
+}
+
+impl Tool {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Select => "Select",
+            Self::DrawNode => "Node",
+            Self::DrawWay => "Way",
+            Self::Delete => "Delete",
+        }
+    }
+
+    pub fn hint(self) -> &'static str {
+        match self {
+            Self::Select => "Select and inspect a primitive",
+            Self::DrawNode => "Draw node",
+            Self::DrawWay => "Draw way",
+            Self::Delete => "Delete the selection",
+        }
+    }
+
+    /// Editing is not implemented yet, so only selection is clickable.
+    pub fn is_available(self) -> bool {
+        matches!(self, Self::Select)
+    }
+}
+
+/// Shell state that is not OSM data and not the map viewport.
+pub struct Shell {
+    pub theme: ThemeMode,
+    pub tool: Tool,
+    pub selection: Option<PrimitiveRef>,
+    pub left_dock_open: bool,
+    pub right_dock_open: bool,
+    /// Short message shown at the right of the status bar.
+    pub status: String,
+    pub open_dialog: bool,
+    pub path_input: String,
+    pub about_dialog: bool,
+    pub shortcuts_dialog: bool,
+}
+
+impl Default for Shell {
+    fn default() -> Self {
+        Self {
+            theme: ThemeMode::Dark,
+            tool: Tool::Select,
+            selection: None,
+            left_dock_open: true,
+            right_dock_open: true,
+            status: "Ready".to_owned(),
+            open_dialog: false,
+            path_input: String::new(),
+            about_dialog: false,
+            shortcuts_dialog: false,
+        }
+    }
+}
+
+impl Shell {
+    pub fn set_status(&mut self, message: impl Into<String>) {
+        self.status = message.into();
+    }
+
+    pub fn toggle_left_dock(&mut self) {
+        self.left_dock_open = !self.left_dock_open;
+    }
+
+    pub fn toggle_right_dock(&mut self) {
+        self.right_dock_open = !self.right_dock_open;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn default_shell_is_dark_with_both_docks() {
+        let shell = Shell::default();
+        assert_eq!(shell.theme, ThemeMode::Dark);
+        assert!(shell.left_dock_open);
+        assert!(shell.right_dock_open);
+        assert_eq!(shell.tool, Tool::Select);
+        assert_eq!(shell.selection, None);
+    }
+
+    #[test]
+    fn docks_toggle() {
+        let mut shell = Shell::default();
+        shell.toggle_left_dock();
+        shell.toggle_right_dock();
+        assert!(!shell.left_dock_open);
+        assert!(!shell.right_dock_open);
+        shell.toggle_left_dock();
+        assert!(shell.left_dock_open);
+    }
+
+    #[test]
+    fn only_selection_is_available() {
+        assert!(Tool::Select.is_available());
+        assert!(!Tool::DrawNode.is_available());
+        assert!(!Tool::DrawWay.is_available());
+        assert!(!Tool::Delete.is_available());
+    }
+
+    #[test]
+    fn theme_toggles_back() {
+        assert_eq!(ThemeMode::Dark.toggled(), ThemeMode::Light);
+        assert_eq!(ThemeMode::Dark.toggled().toggled(), ThemeMode::Dark);
+        assert_eq!(ThemeMode::Dark.egui(), egui::Theme::Dark);
+    }
+}

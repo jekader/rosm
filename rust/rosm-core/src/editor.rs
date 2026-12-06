@@ -4132,6 +4132,13 @@ impl Editor {
                                 }
                             }
                         }
+                        for relation in data.relations.values_mut() {
+                            for member in &mut relation.members {
+                                if member.kind == "node" && member.id == old {
+                                    member.id = new;
+                                }
+                            }
+                        }
                     }
                     PrimitiveKind::Way => {
                         for relation in data.relations.values_mut() {
@@ -4211,25 +4218,35 @@ impl Editor {
         server: &DataSet,
     ) -> Result<(), EditError> {
         self.apply("Keep server version", |data, _| {
+            // Only a primitive the server no longer has is detached from its
+            // referrers; a replaced one keeps the same id.
             match primitive {
                 Primitive::Node(id) => {
-                    data.nodes.remove(&id);
-                    for way in data.ways.values_mut() {
-                        way.nodes.retain(|node| *node != id);
+                    if !server.node(id).is_some_and(|node| !node.deleted) {
+                        data.nodes.remove(&id);
+                        for way in data.ways.values_mut() {
+                            way.nodes.retain(|node| *node != id);
+                        }
                     }
                 }
                 Primitive::Way(id) => {
-                    data.ways.remove(&id);
-                    for relation in data.relations.values_mut() {
-                        relation.members.retain(|member| member.id != id || member.kind != "way");
+                    if !server.way(id).is_some_and(|way| !way.deleted) {
+                        data.ways.remove(&id);
+                        for relation in data.relations.values_mut() {
+                            relation
+                                .members
+                                .retain(|member| member.id != id || member.kind != "way");
+                        }
                     }
                 }
                 Primitive::Relation(id) => {
-                    data.relations.remove(&id);
-                    for relation in data.relations.values_mut() {
-                        relation
-                            .members
-                            .retain(|member| member.id != id || member.kind != "relation");
+                    if !server.relation(id).is_some_and(|relation| !relation.deleted) {
+                        data.relations.remove(&id);
+                        for relation in data.relations.values_mut() {
+                            relation
+                                .members
+                                .retain(|member| member.id != id || member.kind != "relation");
+                        }
                     }
                 }
             }
@@ -5538,6 +5555,7 @@ mod tests {
     fn keeping_theirs_replaces_or_removes_the_local_primitive() {
         let mut editor = Editor::default();
         let node = editor.add_node(1.0, 2.0).unwrap();
+        let way = editor.add_way(&[node, node]).unwrap();
         let mut server = DataSet::default();
         let mut server_node = Node::new(node, 3.0, 4.0);
         server_node.meta.version = 5;
@@ -5548,6 +5566,8 @@ mod tests {
             .unwrap();
         assert_eq!(editor.data.node(node).unwrap().lat, 3.0);
         assert_eq!(editor.data.node(node).unwrap().meta.version, 5);
+        // The way still references the node: it was replaced, not removed.
+        assert_eq!(editor.data.way(way).unwrap().nodes, vec![node, node]);
 
         // The server deleted it: the local primitive goes away.
         editor

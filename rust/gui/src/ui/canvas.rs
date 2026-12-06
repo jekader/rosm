@@ -6,7 +6,7 @@ use egui::{Button, Context, CornerRadius, Frame, Margin, Rect};
 use super::{Tool, theme};
 use crate::app::RosmApp;
 use crate::osm::PrimitiveRef;
-use crate::tools::{ExtrudeDrag, MoveDrag};
+use crate::tools::{AccuracyDrag, ExtrudeDrag, MoveDrag};
 
 pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
     egui::CentralPanel::no_frame().show(ui, |ui| {
@@ -52,7 +52,12 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
                 app.lasso_finish(shift);
             }
         } else if response.dragged() {
-            if let Some(extrude) = &mut app.extrude {
+            if let Some(accuracy) = &mut app.accuracy {
+                if let Some(pos) = response.interact_pointer_pos() {
+                    accuracy.update(pos);
+                }
+                ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+            } else if let Some(extrude) = &mut app.extrude {
                 if let Some(pos) = response.interact_pointer_pos() {
                     extrude.update(pos);
                 }
@@ -72,8 +77,10 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
         if response.drag_stopped() {
             app.commit_drag(rect);
             app.commit_extrude(rect);
+            app.commit_accuracy(rect);
         }
         paint_extrude(app, &painter, rect);
+        paint_accuracy(app, &painter, rect);
 
         let hover_pos = response.hover_pos();
         if let Some(pos) = hover_pos {
@@ -118,6 +125,16 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
 }
 
 fn start_drag(app: &mut RosmApp, rect: Rect, response: &egui::Response) {
+    if app.shell.tool == Tool::Accuracy {
+        let Some(pos) = response.interact_pointer_pos() else {
+            return;
+        };
+        let Some(PrimitiveRef::Node(id)) = app.map.hit_test(rect, pos, app.data()) else {
+            return;
+        };
+        app.accuracy = Some(AccuracyDrag::new(id, pos));
+        return;
+    }
     if app.shell.tool == Tool::Extrude {
         let Some(pos) = response.interact_pointer_pos() else {
             return;
@@ -154,9 +171,12 @@ fn set_cursor(app: &RosmApp, ctx: &Context, response: &egui::Response) {
             }
         }
         Tool::Delete => egui::CursorIcon::NotAllowed,
-        Tool::DrawNode | Tool::DrawWay | Tool::Insert | Tool::Lasso | Tool::Extrude => {
-            egui::CursorIcon::Crosshair
-        }
+        Tool::DrawNode
+        | Tool::DrawWay
+        | Tool::Insert
+        | Tool::Lasso
+        | Tool::Extrude
+        | Tool::Accuracy => egui::CursorIcon::Crosshair,
     };
     ctx.set_cursor_icon(icon);
 }
@@ -189,6 +209,30 @@ fn paint_extrude(app: &RosmApp, painter: &egui::Painter, rect: Rect) {
     }
     for point in [a1, b1] {
         painter.circle_filled(point, 3.0, crate::map::DRAFT_COLOR);
+    }
+}
+
+/// Draws the accuracy preview: a line to the pointer and a ring where the
+/// node will land after snapping.
+fn paint_accuracy(app: &RosmApp, painter: &egui::Painter, rect: Rect) {
+    let Some(drag) = &app.accuracy else {
+        return;
+    };
+    let Some(node) = app.data().node(drag.node) else {
+        return;
+    };
+    let from = app.map.screen_pos(rect, node.lat, node.lon);
+    let (lat, lon) = app.map.lat_lon_at(rect, drag.current);
+    let tolerance = app.screen_tolerance(rect, drag.current, 12.0);
+    let (slat, slon, snapped) = app.snap_position(drag.node, lat, lon, tolerance);
+    let to = app.map.screen_pos(rect, slat, slon);
+    painter.line_segment(
+        [from, to],
+        egui::Stroke::new(1.0, crate::map::DRAFT_COLOR),
+    );
+    painter.circle_stroke(to, 6.0, egui::Stroke::new(2.0, crate::map::DRAFT_COLOR));
+    if snapped.is_some() {
+        painter.circle_filled(to, 2.5, crate::map::DRAFT_COLOR);
     }
 }
 

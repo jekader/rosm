@@ -104,6 +104,17 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
             let dlon = parse_f64(parts.next(), "longitude delta")?;
             app.extrude_segment_at(way, segment, dlat, dlon);
         }
+        "accuracy" => {
+            // accuracy node:ID LAT LON (snaps to a nearby node or segment)
+            let mut parts = rest.split_whitespace();
+            let primitive = parse_primitive(parts.next().unwrap_or_default())?;
+            let PrimitiveRef::Node(node) = primitive else {
+                return Err(format!("{} is not a node", primitive.label()));
+            };
+            let lat = parse_f64(parts.next(), "latitude")?;
+            let lon = parse_f64(parts.next(), "longitude")?;
+            app.accuracy_move_node(node, lat, lon);
+        }
         "insert" => {
             // insert way:ID SEGMENT LAT LON
             let mut parts = rest.split_whitespace();
@@ -361,6 +372,7 @@ fn parse_tool(text: &str) -> Result<Tool, String> {
         "insert" => Ok(Tool::Insert),
         "lasso" => Ok(Tool::Lasso),
         "extrude" => Ok(Tool::Extrude),
+        "accuracy" => Ok(Tool::Accuracy),
         "delete" => Ok(Tool::Delete),
         other => Err(format!("unknown tool {other}")),
     }

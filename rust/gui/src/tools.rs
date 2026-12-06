@@ -285,6 +285,33 @@ impl MoveDrag {
     }
 }
 
+/// A way node being placed precisely by the Accuracy tool: the pointer
+/// position is snapped to nearby nodes and segments before committing.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct AccuracyDrag {
+    pub node: i64,
+    pub start: Pos2,
+    pub current: Pos2,
+}
+
+impl AccuracyDrag {
+    pub fn new(node: i64, start: Pos2) -> Self {
+        Self {
+            node,
+            start,
+            current: start,
+        }
+    }
+
+    pub fn update(&mut self, pos: Pos2) {
+        self.current = pos;
+    }
+
+    pub fn delta(&self) -> Vec2 {
+        self.current - self.start
+    }
+}
+
 /// Paint-time offsets for the nodes being dragged.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct MovePreview {
@@ -336,6 +363,14 @@ impl MovePreview {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn accuracy_drag_tracks_the_pointer() {
+        let mut drag = AccuracyDrag::new(7, Pos2::new(1.0, 1.0));
+        drag.update(Pos2::new(4.0, 5.0));
+        assert_eq!(drag.node, 7);
+        assert_eq!(drag.delta(), Vec2::new(3.0, 4.0));
+    }
 
     #[test]
     fn extrude_drag_tracks_the_pointer() {

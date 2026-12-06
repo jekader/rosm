@@ -123,6 +123,10 @@ style.
 - **Extrude segment**: pick the Extrude tool and drag a way segment. The drag
   offset projects two new nodes into the way, turning a line into a rectangle;
   a two-node way becomes a closed area. One undoable `Extrude segment` command.
+- **Accuracy**: pick the Accuracy tool and drag a way node. The node lands
+  exactly under the pointer, snapped to a nearby node (ring) or onto the
+  nearest segment when close enough; clicking a segment inserts a node at that
+  exact position.
 - **Delete**: `Del` or the Delete tool detaches the primitive from its parents:
   a deleted node leaves its ways (a way that would keep fewer than two nodes is
   deleted), a deleted way leaves its relations (an empty relation is deleted),

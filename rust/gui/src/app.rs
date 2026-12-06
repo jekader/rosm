@@ -8,7 +8,7 @@ use rosm_core::Editor;
 use crate::map::{MapView, data_bounds};
 use crate::osm::{self, DataSet, PrimitiveRef};
 use crate::tags::{MultiTagEditor, MultiTagEdit, TagEdit, TagEditor, TagOp, TagSuggestions};
-use crate::tools::{DrawState, ExtrudeDrag, Lasso, MoveDrag};
+use crate::tools::{AccuracyDrag, DrawState, ExtrudeDrag, Lasso, MoveDrag};
 use crate::ui::shortcuts::{self, Command};
 use crate::ui::{Shell, ThemeMode, canvas, docks, menu, presets, relations, status, theme, toolbar};
 
@@ -37,6 +37,8 @@ pub struct RosmApp {
     pub drag: Option<MoveDrag>,
     /// The way segment being extruded, if any.
     pub extrude: Option<ExtrudeDrag>,
+    /// The way node being placed precisely, if any.
+    pub accuracy: Option<AccuracyDrag>,
     /// Copied primitives, ready to paste.
     pub clipboard: rosm_core::Clipboard,
     /// True when there are edits that have not been saved.
@@ -61,6 +63,7 @@ impl RosmApp {
             lasso: Lasso::default(),
             drag: None,
             extrude: None,
+            accuracy: None,
             clipboard: rosm_core::Clipboard::default(),
             dirty: false,
             needs_fit: true,
@@ -98,6 +101,7 @@ impl RosmApp {
         self.draft.cancel();
         self.drag = None;
         self.extrude = None;
+        self.accuracy = None;
         self.tags.reload(None, None);
         self.dirty = false;
         self.map.show_nodes = true;
@@ -641,6 +645,7 @@ impl RosmApp {
         self.draft.cancel();
         self.drag = None;
         self.extrude = None;
+        self.accuracy = None;
         if let Some(id) = self.shell.relation_editor.target {
             match self.editor.data.relation(id) {
                 Some(relation) => self.shell.relation_editor.reset(relation),
@@ -912,6 +917,81 @@ impl RosmApp {
             moves.push((drag.node, lat, lon));
         }
         self.move_nodes_to(&moves);
+    }
+
+    /// Snaps a position for the Accuracy tool: a nearby node wins, then the
+    /// nearest way segment, otherwise the raw position.
+    pub fn snap_position(
+        &self,
+        node: i64,
+        lat: f64,
+        lon: f64,
+        tolerance: f64,
+    ) -> (f64, f64, Option<PrimitiveRef>) {
+        let mut best_node: Option<(f64, i64, f64, f64)> = None;
+        for candidate in self.editor.data.nodes.values().filter(|node| !node.deleted) {
+            if candidate.id == node {
+                continue;
+            }
+            let distance = ((candidate.lat - lat).powi(2) + (candidate.lon - lon).powi(2)).sqrt();
+            if distance <= tolerance
+                && best_node.is_none_or(|(best, _, _, _)| distance < best)
+            {
+                best_node = Some((distance, candidate.id, candidate.lat, candidate.lon));
+            }
+        }
+        if let Some((_, id, lat, lon)) = best_node {
+            return (lat, lon, Some(PrimitiveRef::Node(id)));
+        }
+        if let Some((way, _, (slat, slon))) = self.map.nearest_segment_to(
+            (lat, lon),
+            &self.editor.data,
+            None,
+            Some(node),
+        ) {
+            let distance = ((slat - lat).powi(2) + (slon - lon).powi(2)).sqrt();
+            if distance <= tolerance {
+                return (slat, slon, Some(PrimitiveRef::Way(way)));
+            }
+        }
+        (lat, lon, None)
+    }
+
+    /// One finished accuracy drag: place the node at the snapped position.
+    pub fn commit_accuracy(&mut self, rect: egui::Rect) {
+        let Some(drag) = self.accuracy.take() else {
+            return;
+        };
+        if drag.delta().length() < 2.0 {
+            self.shell.set_status("Drag a way node to place it precisely");
+            return;
+        }
+        let (lat, lon) = self.map.lat_lon_at(rect, drag.current);
+        let tolerance = self.screen_tolerance(rect, drag.current, 12.0);
+        let (lat, lon, snapped) = self.snap_position(drag.node, lat, lon, tolerance);
+        self.move_node_to(drag.node, lat, lon);
+        if let Some(snapped) = snapped {
+            self.shell
+                .set_status(format!("Placed node {} on {}", drag.node, snapped.label()));
+        }
+    }
+
+    /// A screen distance in pixels as a tolerance in degrees.
+    pub fn screen_tolerance(&self, rect: egui::Rect, pos: egui::Pos2, pixels: f32) -> f64 {
+        let (lat0, lon0) = self.map.lat_lon_at(rect, pos);
+        let (lat1, lon1) = self.map.lat_lon_at(rect, pos + egui::vec2(pixels, 0.0));
+        (lat1 - lat0).abs().max((lon1 - lon0).abs())
+    }
+
+    /// Moves a node to the snapped position around `lat`/`lon` (script and
+    /// tests; the accuracy tool uses the same snapping with a screen tolerance).
+    pub fn accuracy_move_node(&mut self, node: i64, lat: f64, lon: f64) {
+        let (lat, lon, snapped) = self.snap_position(node, lat, lon, 2e-5);
+        self.move_node_to(node, lat, lon);
+        if let Some(snapped) = snapped {
+            self.shell
+                .set_status(format!("Placed node {node} on {}", snapped.label()));
+        }
     }
 
     /// One finished extrude drag: the geographic offset of the segment.
@@ -1620,6 +1700,17 @@ impl RosmApp {
             crate::ui::Tool::Extrude => {
                 self.shell
                     .set_status("Drag a way segment to extrude it into a rectangle");
+            }
+            crate::ui::Tool::Accuracy => {
+                match self.map.hit_test_segment(rect, pos, &self.editor.data) {
+                    Some((way, segment)) => {
+                        let (lat, lon) = self.map.lat_lon_at(rect, pos);
+                        self.insert_node_into_segment(way, segment, lat, lon);
+                    }
+                    None => self
+                        .shell
+                        .set_status("Drag a way node to place it precisely"),
+                }
             }
             crate::ui::Tool::Delete => {
                 if shift {
@@ -2347,6 +2438,34 @@ mod tests {
         assert_eq!(app.shell.selection.single(), Some(PrimitiveRef::Way(10)));
         app.undo();
         assert_eq!(app.data().way(10).unwrap().nodes.len(), 3);
+    }
+
+    #[test]
+    fn accuracy_snaps_to_nodes_and_segments() {
+        let mut app = way_app();
+        // Within the tolerance of node 4 (52.93, 8.43): snaps onto it.
+        app.accuracy_move_node(1, 52.930001, 8.430001);
+        let node = app.data().node(1).unwrap();
+        assert!((node.lat - 52.93).abs() < 1e-12);
+        assert!((node.lon - 8.43).abs() < 1e-12);
+        assert!(app.shell.status.contains("Node 4"), "{}", app.shell.status);
+        app.undo();
+
+        // Near the middle of way 10's first segment: lands on the segment.
+        app.accuracy_move_node(4, 52.9051, 8.4051);
+        let node = app.data().node(4).unwrap();
+        let expected = crate::map::closest_point_on_segment(
+            (52.90, 8.40),
+            (52.91, 8.41),
+            (52.9051, 8.4051),
+        );
+        assert!((node.lat - expected.0).abs() < 1e-12);
+        assert!((node.lon - expected.1).abs() < 1e-12);
+        app.undo();
+
+        // Far from anything: the raw position is used.
+        app.accuracy_move_node(4, 53.5, 9.5);
+        assert_eq!(app.data().node(4).unwrap().lat, 53.5);
     }
 
     #[test]

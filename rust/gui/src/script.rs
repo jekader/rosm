@@ -43,6 +43,12 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
                 return Err(format!("{} is not in the data", primitive.label()));
             }
         }
+        "select-add" => {
+            let primitive = parse_primitive(rest)?;
+            if !app.add_to_selection(primitive) {
+                return Err(format!("{} is not in the data", primitive.label()));
+            }
+        }
         "clear" => app.clear_selection(),
         "tool" => app.shell.tool = parse_tool(rest)?,
         "draw-begin" => {

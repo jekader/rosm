@@ -1,0 +1,11 @@
+# Scripted edit state for docs/ways.png:
+# extend a way, insert a node into it, then split it at a node.
+select way:-103785
+draw-from way:-103785
+draw-at 52.90080 8.40695
+draw-at 52.90072 8.40705
+draw-end
+insert way:-103785 1 52.90083 8.40701
+select way:-103785
+select-add node:-128397
+split

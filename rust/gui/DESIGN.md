@@ -99,8 +99,20 @@ style.
   snap to it (white ring), Enter or double-click finishes, Esc cancels the
   draft. The finished way is selected so the inspector can tag it. Nodes already
   created stay in the data if the draft is cancelled, matching JOSM's
-  one-command-per-click model.
+  one-command-per-click model. With a way selected the draft extends it: clicks
+  append to the end (or the start when the way's first node is clicked), and
+  Enter commits the extension as one command.
 - **Draw node**: click the map to add a standalone node, selected afterwards.
+- **Insert node**: with the Insert tool, click a way segment to add a node
+  between its two nodes (one undoable command; closed ways stay closed).
+- **Delete**: `Del` or the Delete tool detaches the primitive from its parents:
+  a deleted node leaves its ways (a way that would keep fewer than two nodes is
+  deleted), a deleted way leaves its relations (an empty relation is deleted),
+  and untagged nodes used only by deleted ways go too. `Ctrl+Del` (or Ctrl-click
+  with the Delete tool) deletes the referrers as well.
+- **Way operations** (Edit menu): Split way `P` (at the selected nodes),
+  Combine ways `C`, Reverse ways `R` (with JOSM's directional tag corrections),
+  Merge nodes `M`.
 - **Tags**: each row is a draft; Enter or losing focus commits one core command,
   `×` removes, the last row adds a new tag. An empty value removes the tag. With
   several primitives selected the inspector shows a summary instead.
@@ -119,6 +131,11 @@ Keyboard shortcuts (also shown in the menus and Help → Keyboard shortcuts):
 | `Ctrl+Z` | Undo                            |
 | `Ctrl+Y` | Redo                            |
 | `Delete` | Delete selection                |
+| `Ctrl+Delete` | Delete selection and its referrers |
+| `P`      | Split way at selected nodes     |
+| `C`      | Combine selected ways           |
+| `R`      | Reverse selected ways           |
+| `M`      | Merge selected nodes            |
 | `F`      | Fit map to data                 |
 | `Enter`  | Finish drawing a way            |
 | `Esc`    | Cancel drawing / clear / close dialog |
@@ -132,32 +149,29 @@ value never triggers the other commands.
   status bar, layer list and window title.
 - Selection (single and shift-click multi), from canvas or data tree.
 - Moving a selected node by dragging, as one undoable command per drag.
-- Drawing nodes and ways, with snapping to existing nodes and a live preview.
+- Drawing nodes and ways, with snapping to existing nodes and a live preview,
+  plus extending a selected way and inserting nodes into segments.
 - Tag editing (add/change/remove) through the core, one command per commit.
-- Undo/redo, delete, open and save wired to toolbar, menus and shortcuts.
+- Undo/redo, reference-aware delete, split/combine/reverse/merge ways, open and
+  save wired to toolbar, menus and shortcuts.
 - Headless `--screenshot` rendering of the whole shell, including scripted edit
   states (`--script`).
+- A JOSM feature inventory in [FEATURES.md](FEATURES.md).
 
 ## Next from JOSM
 
-The original JOSM sources were used for behaviour, not structure. Features that
-belong in the next slices:
+The original JOSM sources were used for behaviour, not structure. The full
+inventory and its priority list live in [FEATURES.md](FEATURES.md); the next
+slices are:
 
-- **Drawing** (`actions/mapmode/DrawAction`): extend an existing way while
-  drawing, insert a node into a nearby way segment, snapping to segments and
-  intersections, angle snapping, and the Alt/Shift/Ctrl modifiers.
-- **Moving** (`actions/MoveNodeAction`, `actions/mapmode/MoveAction`): move the
-  whole selection with one command, enter exact coordinates, and extrude or
-  improve segments.
-- **Deleting** (`actions/DeleteAction`, `actions/mapmode/DeleteAction`): handle
-  references (a node used by ways), keep nodes when deleting a way, and the
-  Ctrl variants.
-- **Way operations**: split, combine, reverse, merge nodes, join/unglue,
-  parallel way, align in circle, create circle - several already exist in the
-  core and only need GUI actions.
+- **Moving and selecting** (`actions/MoveAction`, `actions/mapmode/SelectAction`):
+  move the whole selection with one command, enter exact coordinates, select
+  all/invert, lasso selection.
+- **More editing commands** (`actions/JoinNodeWayAction`, `UnGlueAction`,
+  `DuplicateAction`): join a node to a way, unglue shared nodes, duplicate,
+  delete a way segment, copy/paste.
 - **Tags** (`gui/dialogs/properties`, `gui/tagging`): presets, autocompletion,
   recent tags, copy/paste, multi-selection editing and conflict handling.
-- **Selection**: lasso, select by list, search/filter, select connected.
 - **Relations**: the relation editor with members, roles and ordering.
 - **Layers/data**: multiple data layers, GPX and imagery layers, merge layers.
 - **History**: an undo/redo command list dialog.

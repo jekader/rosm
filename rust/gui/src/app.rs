@@ -127,6 +127,18 @@ impl RosmApp {
         true
     }
 
+    /// Adds a primitive to the selection (shift-click); returns whether it exists.
+    pub fn add_to_selection(&mut self, primitive: PrimitiveRef) -> bool {
+        if !osm::is_live(&self.editor.data, primitive) {
+            return false;
+        }
+        self.shell.selection.click(Some(primitive), true);
+        self.ensure_tags();
+        self.shell
+            .set_status(format!("Toggled {}", primitive.label()));
+        true
+    }
+
     pub fn clear_selection(&mut self) {
         self.shell.selection.clear();
         self.reload_tags();

@@ -72,14 +72,20 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
   per pixel).
 - **Draw way**: pick the Way tool, click empty canvas to create a node or click
   an existing node to snap to it, Enter or double-click finishes (and selects the
-  new way so tags can be set immediately), Esc cancels the draft.
+  new way so tags can be set immediately), Esc cancels the draft. With a way
+  selected the draft extends it from the end (or the start when its first node
+  is clicked).
 - **Draw node**: click the map to add a standalone node.
+- **Insert node**: pick the Insert tool and click a way segment to add a node
+  between its two nodes.
 - **Tags**: edit a row and press Enter or leave the field to commit it; `×`
   removes a tag; the bottom row adds a new key/value. Each commit is one core
   command and can be undone.
+- **Way operations**: Split way `P`, Combine ways `C`, Reverse ways `R` and
+  Merge nodes `M`, from the Edit menu or the keyboard.
 - **Undo/redo** (`Ctrl+Z` / `Ctrl+Y`, toolbar and Edit menu), **delete**
-  (`Del` or the Delete tool), **save** (`Ctrl+S`, writes with the core XML
-  writer), **open** (`Ctrl+O`).
+  (`Del`, or `Ctrl+Del` to delete the referrers too, or the Delete tool),
+  **save** (`Ctrl+S`, writes with the core XML writer), **open** (`Ctrl+O`).
 
 ## Keyboard shortcuts
 
@@ -91,6 +97,11 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
 | `Ctrl+Z` | Undo                          |
 | `Ctrl+Y` | Redo                          |
 | `Delete` | Delete selection              |
+| `Ctrl+Delete` | Delete selection and its referrers |
+| `P`      | Split way at selected nodes   |
+| `C`      | Combine selected ways         |
+| `R`      | Reverse selected ways         |
+| `M`      | Merge selected nodes          |
 | `F`      | Fit map to data               |
 | `Enter`  | Finish the way being drawn    |
 | `Esc`    | Cancel drawing / clear selection / close dialog |
@@ -108,12 +119,13 @@ the whole shell.
 cargo run -- --screenshot docs/map.png fixtures/crossingWays.osm
 cargo run -- --screenshot docs/selection.png --select way:-103749 fixtures/crossingWays.osm
 cargo run -- --screenshot docs/editing.png --script fixtures/editing.script fixtures/crossingWays.osm
+cargo run -- --screenshot docs/ways.png --script fixtures/ways.script fixtures/crossingWays.osm
 ```
 
 `--size WxH` overrides the default 1280×800. `docs/map.png`,
-`docs/selection.png` and `docs/editing.png` are the committed results; the last
-one shows a way drawn from an existing node, tagged in the inspector, with a
-node moved.
+`docs/selection.png`, `docs/editing.png` and `docs/ways.png` are the committed
+results; the last two show a way drawn from an existing node, tagged in the
+inspector, with a node moved, and a way extended, inserted into and split.
 
 ## Tests
 
@@ -122,12 +134,13 @@ cargo build
 cargo test
 ```
 
-`cargo test` runs 51 tests: the map viewport and hit-testing, the tool state
-machines (selection, draw draft, move drag), the tag-editor logic, the
-scripted-edit language, shell/theme/shortcut tests, plus headless render tests
-for the plain map and the scripted editing state that check the PNGs are
-non-blank and contain map colours. The render tests need a wgpu adapter; a
-software Vulkan driver (Mesa lavapipe) is enough, no display is required.
+`cargo test` runs 66 tests: the map viewport and hit-testing (node, way and
+segment), the tool state machines (selection, draw draft with way extension,
+move drag), the tag-editor logic, the scripted-edit language, shell/theme/
+shortcut tests, plus headless render tests for the plain map, the scripted
+editing state and the way operations that check the PNGs are non-blank and
+contain map colours. The render tests need a wgpu adapter; a software Vulkan
+driver (Mesa lavapipe) is enough, no display is required.
 
 ## Layout
 
@@ -147,19 +160,13 @@ software Vulkan driver (Mesa lavapipe) is enough, no display is required.
 
 ## What is next
 
-From the original JOSM editing actions, the next slice is:
+The full JOSM inventory, with status and priorities, is in
+[FEATURES.md](FEATURES.md). The next slices:
 
-- Extending an existing way while drawing, inserting a new node into a way
-  segment, and snapping to segments/intersections (JOSM `DrawAction`).
-- Moving the whole selection at once (one command for many nodes), and
-  entering exact coordinates (`MoveNodeAction`).
-- Delete semantics with references: deleting a node that is used by ways,
-  keeping nodes when deleting a way, and the Ctrl variants
-  (`actions/DeleteAction`, `mapmode/DeleteAction`).
-- Split/combine/reverse ways and merge nodes from the GUI (the core already
-  has the commands), plus join/unglue and improve-way-accuracy modes.
-- Tag presets, key/value autocompletion, recent tags, copy/paste tags and
-  multi-selection tag editing (JOSM `gui/dialogs/properties`, `gui/tagging`).
-- A relation editor, lasso selection, search/filter, multiple layers and
-  imagery backgrounds.
+- Move the whole selection at once (one command for many nodes), exact
+  coordinates, select all/invert, lasso selection.
+- Join node to way, unglue, duplicate, delete a way segment, copy/paste.
+- Tag presets, key/value autocompletion, recent tags, multi-selection tag
+  editing (JOSM `gui/dialogs/properties`, `gui/tagging`).
+- A relation editor, search/filter, multiple layers and imagery backgrounds.
 - Upload to the OSM API with conflict resolution and changeset management.

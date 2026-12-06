@@ -249,4 +249,14 @@ mod tests {
         assert!(app.dirty);
         render_and_check(&mut app, "editing.png");
     }
+
+    #[test]
+    fn renders_way_operations() {
+        let mut app = RosmApp::open(&fixture()).expect("fixture parses");
+        crate::script::run_script(&mut app, include_str!("../fixtures/ways.script"))
+            .expect("way operations script runs");
+        assert!(app.dirty);
+        assert!(app.shell.selection.len() >= 2, "split selects the chunks");
+        render_and_check(&mut app, "ways.png");
+    }
 }

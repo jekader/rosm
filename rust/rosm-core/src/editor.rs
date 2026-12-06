@@ -408,14 +408,14 @@ impl Editor {
             let mut all = vec![target];
             all.extend(sources.iter().copied().filter(|id| *id != target));
 
-            let mut tags = Tags::new();
+            let mut tags = match data.node(target) {
+                Some(node) => node.tags.clone(),
+                None => return err(format!("node {target} does not exist")),
+            };
             let mut nodes = Vec::new();
             for id in &all {
                 match data.node(*id) {
-                    Some(node) if !node.deleted => {
-                        tags = node.tags.clone();
-                        nodes.push(node.tags.clone());
-                    }
+                    Some(node) if !node.deleted => nodes.push(node.tags.clone()),
                     Some(_) => return err(format!("node {id} is deleted")),
                     None => return err(format!("node {id} does not exist")),
                 }
@@ -595,7 +595,10 @@ fn union_tags_generic(tags: &[Tags]) -> Vec<(&str, &str)> {
     union_tags_refs(&refs)
 }
 
-/// Keys whose values agree across every tag set that contains the key.
+/// Keys whose values agree across every tag set that contains the key. JOSM's
+/// `CombinePrimitiveResolverDialog.launchIfNecessary` only builds tag commands when the whole
+/// tag model is resolved; in headless runs a single conflicting key means no tag changes at
+/// all, so the target keeps its own tags and no unique keys are copied.
 fn union_tags_refs<'a>(tags: &[&'a Tags]) -> Vec<(&'a str, &'a str)> {
     let mut keys: Vec<&str> = Vec::new();
     for set in tags {
@@ -608,20 +611,16 @@ fn union_tags_refs<'a>(tags: &[&'a Tags]) -> Vec<(&'a str, &'a str)> {
     let mut out = Vec::new();
     for key in keys {
         let mut value: Option<&str> = None;
-        let mut conflict = false;
         for set in tags {
             if let Some(candidate) = set.get(key) {
                 match value {
                     None => value = Some(candidate),
-                    Some(current) if current != candidate => {
-                        conflict = true;
-                        break;
-                    }
+                    Some(current) if current != candidate => return Vec::new(),
                     Some(_) => {}
                 }
             }
         }
-        if !conflict && let Some(value) = value {
+        if let Some(value) = value {
             out.push((key, value));
         }
     }

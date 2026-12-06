@@ -16,7 +16,7 @@ ADR-001 shape (headless first, GUI later) · ADR-002 scope · ADR-003 entry poin
 ## Process (ADR-015, 2026-12-06): two tracks
 - **Track A — bridge/parity**: rust-anything unit ports where Java behavior is subtle and static. The dependency-ordered waves below are Track A's backlog.
 - **Track B — editor core**: hand-ported OO core, verified against a Java oracle harness (scripted edit commands through JOSM classes, results diffed) and format round-trips. Milestones:
-  - **M1 open-edit-save**: OSM XML/PBF read+write, data model, undo/redo, draw/move/delete/tag, save. — **done (first slice, 2026-12-06)**: `rust/rosm-core`; 11 workflow cases replay against the JOSM oracle, XML save is byte-identical, PBF read/write round-trips and JOSM reads the written PBF.
+  - **M1 open-edit-save**: OSM XML/PBF read+write, data model, undo/redo, draw/move/delete/tag, save. — **done (first slice, 2026-12-06)**: `rust/rosm-core`; 13 workflow cases replay against the JOSM oracle, XML save is byte-identical, PBF read/write round-trips and JOSM reads the written PBF.
   - **M2 download-upload**: OSM API 0.6, changesets, conflict resolution, OAuth.
   - **M3 map GUI**: viewport, layers, selection, drawing tools, tag panel (first usable editor).
   - **M4 depth**: relations, presets, imagery, search/filters, styles, validators.
@@ -61,7 +61,7 @@ The full unit list and port order come from `rust-anything analyze --whole-app` 
 | OSM PBF read/write (`src/pbf.rs`, `src/inflate.rs`) | `done` (M1 first slice) — header/data blobs, string table, dense and non-dense nodes, ways, relations; zlib decode (stored/fixed/dynamic Huffman), raw + stored-zlib write; JOSM reads the written PBF |
 | Undo/redo command stack (`src/editor.rs`) | `done` (M1) — snapshot-based, exact composite undo/redo, ids never reused |
 | Edit commands | `done` (M1) — add/move/delete node, draw/extend way, split, combine, reverse, merge nodes, tag set/remove |
-| Workflow oracle (`rust/workflow-cases`) | `done` (M1) — Java harness through JOSM commands, 11 recorded cases, `cargo test` diffs dumps and saved XML |
+| Workflow oracle (`rust/workflow-cases`) | `done` (M1) — Java harness through JOSM commands, 13 recorded cases, `cargo test` diffs dumps and saved XML |
 | Relations in edit commands | `open` — split/combine/merge currently update ways/nodes but not relation membership; next M1 slice |
 | Reverse directional tag correction | `open` — oracle disables JOSM's `tag-correction.reverse-way`; port the corrector next |
 | Full metadata in PBF (timestamp/user/changeset on write) | `open` — read side handles Info/DenseInfo; write side writes version/visible only |

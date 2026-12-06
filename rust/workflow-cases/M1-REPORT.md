@@ -25,7 +25,7 @@ Status: **first slice delivered** on branch `rust-port`, crate `rust/rosm-core`.
 | Check | Result |
 |---|---|
 | `cargo test` in `rust/rosm-core` | 16 unit tests + 1 integration test, all pass |
-| Workflow cases (`rust/workflow-cases`) | 11/11 match the JOSM oracle dump |
+| Workflow cases (`rust/workflow-cases`) | 13/13 match the JOSM oracle dump |
 | XML save case | byte-identical to JOSM's `OsmWriter` output (`expected.osm`) |
 | PBF write → JOSM `OsmPbfReader` | reads the Rust-written file and produces the same dump |
 | CLI replay (`app replay --build rust/app/target/debug/rosm`) | **391/391, 0% fallback** |

@@ -99,3 +99,31 @@ Decision:
 - The first manual command is `validate` (ValidatorCLI): OSM XML reader + model, `MapCSSTagChecker` via the MapCSS parser (all parseable validator stylesheets), `TagChecker` (multipolygon tags), `MultipolygonTest` (roles/repeated, style/closedness, nesting, shared/equal rings), plus the `BarriersEntrances`, `ConditionalKeys`, `CrossingWays` (Boundaries + SelfCrossing + Ways), `DirectionNodes`, `DuplicateNode`, `DuplicateRelation`, `DuplicateWay`, `DuplicatedWayNodes`, `Highways`, `Lanes`, `LongSegment`, `NameMismatch`, `OverlappingWays`, `PublicTransportRouteTest`, `SelfIntersectingWay`, `SharpAngles`, `SimilarNamedWays`, `UnclosedWays`, `UnconnectedWays` (highways/railways/waterways/natural/power), `UntaggedNode`, `UntaggedWay` and `WayConnectedToArea` tests, and the MapRoulette GeoJSON writer. The full MapCSS engine and the remaining validator tests stay open Wave 4 units.
 - Amend ADR-012's XML reader note: the first reader slice is a small hand-written scanner (no new crate), because OSM XML is a flat element stream and the build must not depend on fetching crates; revisit `quick-xml` when the I/O wave needs the writer/compression stack.
 Consequences: `app replay` is 391/391 at 0% fallback. `validate` is real code, not a recording; TODO: a real HTTP client for capabilities (the user points at https://apis.dev.openstreetmap.org/ and its test API keys for real-communication tests), the full MapCSS engine, and the rest of the validator.
+
+## ADR-015: Go-forward process — two tracks, editor milestones
+Status: accepted (2026-12-06). Amends the wave order of ADR-002; ADR-001 (headless first) stays for M1–M2.
+Context: The obligations registry covers only bridgeable `public static` Java methods (1577 exports + 164 error paths). The editor's heart — `DataSet`, `Command`/undo, the OSM API client, conflict resolution, the GUI — is object-oriented and cannot cross the Java bridge; it must be hand-written. The dependency-ordered waves therefore reach a usable editor last and can never empty the registry by bridging alone.
+Decision: Run two tracks in parallel.
+- Track A (bridge/parity): keep rust-anything unit ports where Java behavior is subtle and static (projections, serialization helpers, parsing, validators), verified by `gate` and `app replay`.
+- Track B (editor core): hand-port the OO core in Rust, verified against JOSM as an oracle. A small Java harness loads a fixture `.osm`, applies a scripted list of edit commands through JOSM's own classes, and dumps the resulting dataset/file; the Rust port runs the same script and diffs. JOSM's own tests and fixtures are the scenario library.
+- Milestones, each a working slice: **M1 open-edit-save** (OSM XML/PBF read+write, data model, undo/redo, draw/move/delete/tag, save); **M2 download-upload** (OSM API 0.6, changesets, conflict resolution, OAuth); **M3 map GUI** (viewport, layers, selection, drawing tools, tag panel — first usable editor); **M4 depth** (relations, presets, imagery, search/filters, styles, validators); **M5 extensions** (plugin mechanism).
+- Parallel work uses separate worktrees/branches and disjoint files (GUI is its own crate), coordinated through `MAP.md` claims.
+Consequences: Waves from ADR-002 continue only where they serve a milestone. M1 starts now; validator work continues at low intensity in Track A. The obligations registry governs Track A; editor behavior is judged by workflow replay and format round-trips (ADR-018).
+
+## ADR-016: GUI toolkit — egui with a wgpu map canvas
+Status: accepted (2026-12-06)
+Context: The Java GUI is Swing/AWT (899 files, ~175k LOC) and is not ported; a new GUI is written in Rust (ADR-001). The owner allows inner workings to differ as long as edit workflows and formats stay similar.
+Decision: Use `egui` (immediate mode, pure Rust) with a wgpu-backed custom map canvas, in its own crate `rust/gui`, thin over a testable editor core. No Swing-style architecture is reproduced.
+Consequences: Fast iteration and easy debug overlays; the map rendering is ours either way. Revisit only if the toolkit blocks a required desktop workflow.
+
+## ADR-017: Extension mechanism — trait modules now, WASM later
+Status: accepted (2026-12-06)
+Context: The Java plugin API is dropped (ADR-005); the owner says plugin mechanisms may differ.
+Decision: Build extension points as compiled-in Rust trait modules first (validators, styles, imagery, import/export). A WASM component host for third-party plugins is an M5 option, not a prerequisite.
+Consequences: No dynamic Java plugins; core features are modules from the start.
+
+## ADR-018: Editor done bar
+Status: accepted (2026-12-06)
+Context: Byte-for-byte CLI equivalence (ADR-004) cannot judge an editor workflow.
+Decision: Editor behavior is proved at three levels: (1) unit `gate` for Track A; (2) app replay for CLI and file formats (byte-for-byte where the Java original prints/writes, per ADR-004); (3) workflow replay for edit operations (the Java oracle harness of ADR-015) and round-trip tests against the OSM spec. A workflow difference is a port bug, not a case edit. The obligations registry is closed at the end with the owner reviewing each waiver/attestation; no agent waives on its own.
+Consequences: "Done" for the editor means the agreed M1–M4 workflows replay and the formats round-trip; the registry review is a separate, owner-decided close-out.

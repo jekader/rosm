@@ -11,9 +11,19 @@ Goal: a standalone pure-Rust `josm` app that does what the Java original does (h
 - `rust/PORT_MAP.md` — generated measured state (`rust-anything map --write`); this file is the plan and the claims.
 
 ## ADR index
-ADR-001 shape (headless first, GUI later) · ADR-002 scope · ADR-003 entry point · ADR-004 equivalence · ADR-005 compatibility · ADR-006 dependencies · ADR-007 targets (Linux) · ADR-008 checkpoints · ADR-009 cutover · ADR-010 worktree · ADR-011 end-state scaffold.
+ADR-001 shape (headless first, GUI later) · ADR-002 scope · ADR-003 entry point · ADR-004 equivalence · ADR-005 compatibility · ADR-006 dependencies · ADR-007 targets (Linux) · ADR-008 checkpoints · ADR-009 cutover · ADR-010 worktree · ADR-011 end-state scaffold · ADR-012 dependency decisions · ADR-013 app name ROSM · ADR-014 manual ports + normalizers · ADR-015 two-track process · ADR-016 GUI toolkit · ADR-017 extensions · ADR-018 editor done bar.
 
-## Waves (plan)
+## Process (ADR-015, 2026-12-06): two tracks
+- **Track A — bridge/parity**: rust-anything unit ports where Java behavior is subtle and static. The dependency-ordered waves below are Track A's backlog.
+- **Track B — editor core**: hand-ported OO core, verified against a Java oracle harness (scripted edit commands through JOSM classes, results diffed) and format round-trips. Milestones:
+  - **M1 open-edit-save**: OSM XML/PBF read+write, data model, undo/redo, draw/move/delete/tag, save.
+  - **M2 download-upload**: OSM API 0.6, changesets, conflict resolution, OAuth.
+  - **M3 map GUI**: viewport, layers, selection, drawing tools, tag panel (first usable editor).
+  - **M4 depth**: relations, presets, imagery, search/filters, styles, validators.
+  - **M5 extensions**: plugin mechanism (traits now, WASM later).
+- Parallel tracks run in separate worktrees/branches with disjoint files (GUI is its own crate `rust/gui`); claim units here before starting.
+
+## Track A waves (reference backlog)
 Wave order is dependency-driven, lowest first. Each unit: `open` → `claimed by <session> <date>` → `done` (gate + replay recorded).
 
 - **Wave 0 — recording & front door** (no unit ports): `app record` the headless CLI; `app front-door`; `app replay` 100% at 100% fallback. — **done** (391 cases: `project`, `validate`, `--version`/`--help`; front door `rust/app` replays 100% at 0% fallback).

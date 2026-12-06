@@ -149,6 +149,7 @@ fn edit_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
             ("Mirror", Command::Mirror),
             ("Split way", Command::SplitWay),
             ("Combine ways", Command::CombineWays),
+            ("Close way", Command::CloseWay),
             ("Reverse ways", Command::ReverseWay),
             ("Merge nodes", Command::MergeNodes),
             ("Join node to way", Command::JoinNodeToWay),

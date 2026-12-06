@@ -67,6 +67,46 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
                 ] {
                     tool_button(app, ui, tool);
                 }
+                ui.separator();
+
+                // Edit actions whose enabled state follows the selection.
+                let actions = [
+                    (
+                        "Split",
+                        Command::SplitWay,
+                        app.can_split_way(),
+                        "Split the selected way at the selected nodes (P)",
+                    ),
+                    (
+                        "Combine",
+                        Command::CombineWays,
+                        app.can_combine_ways(),
+                        "Combine the selected ways (C)",
+                    ),
+                    (
+                        "Close",
+                        Command::CloseWay,
+                        app.can_close_way(),
+                        "Close the selected open way (Shift+C)",
+                    ),
+                    (
+                        "Reverse",
+                        Command::ReverseWay,
+                        app.can_reverse_ways(),
+                        "Reverse the selected ways (R)",
+                    ),
+                    (
+                        "Mirror",
+                        Command::Mirror,
+                        app.can_mirror_selection(),
+                        "Mirror the selection east-west (Shift+M)",
+                    ),
+                ];
+                for (label, command, enabled, tooltip) in actions {
+                    if action_enabled(ui, label, label, enabled, tooltip) {
+                        app.run_command(command, ui.ctx());
+                    }
+                }
 
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let theme_label = app.shell.theme.label();

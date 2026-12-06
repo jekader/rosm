@@ -1216,6 +1216,29 @@ impl Editor {
         })
     }
 
+    /// Closes an open way by repeating its first node at the end (JOSM's draw
+    /// mode close, also offered as a direct action). One undoable command.
+    pub fn close_way(&mut self, way: i64) -> Result<(), EditError> {
+        self.apply("Close way", |data, _| {
+            let Some(target) = data.way_mut(way) else {
+                return err(format!("way {way} does not exist"));
+            };
+            if target.deleted {
+                return err(format!("way {way} is deleted"));
+            }
+            if target.is_closed() {
+                return err(format!("way {way} is already closed"));
+            }
+            if target.nodes.len() < 3 {
+                return err("a way needs at least three nodes to close");
+            }
+            let first = target.nodes[0];
+            target.nodes.push(first);
+            target.modified = true;
+            Ok(())
+        })
+    }
+
     /// JOSM's `MirrorAction`: mirrors the nodes east-west around the middle of
     /// their bounding box. One undoable command.
     pub fn mirror_nodes(&mut self, nodes: &[i64]) -> Result<usize, EditError> {
@@ -4006,6 +4029,24 @@ mod tests {
         assert!(editor.can_redo());
         assert!(editor.redo());
         assert_eq!(editor.data.way(way).unwrap().nodes, original);
+    }
+
+    #[test]
+    fn close_way_appends_the_first_node() {
+        let mut editor = three_node_way();
+        let way = editor.data.way_ids().next().unwrap();
+        editor.close_way(way).unwrap();
+        let closed = editor.data.way(way).unwrap();
+        assert!(closed.is_closed());
+        assert_eq!(closed.nodes.len(), 4);
+        assert!(editor.close_way(way).is_err(), "already closed");
+        assert!(editor.undo());
+        assert_eq!(editor.data.way(way).unwrap().nodes.len(), 3);
+
+        let a = editor.add_node(1.0, 1.0).unwrap();
+        let b = editor.add_node(2.0, 2.0).unwrap();
+        let short = editor.add_way(&[a, b]).unwrap();
+        assert!(editor.close_way(short).is_err(), "two nodes cannot close");
     }
 
     #[test]

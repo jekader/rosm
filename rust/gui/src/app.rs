@@ -1603,6 +1603,64 @@ impl RosmApp {
         }
     }
 
+    /// Closes the selected open way by repeating its first node (JOSM's draw
+    /// mode close, offered as a direct action too).
+    pub fn close_selected_way(&mut self) {
+        let ways = self.selected_ways();
+        let [way] = ways.as_slice() else {
+            self.shell
+                .set_status("Select exactly one open way to close");
+            return;
+        };
+        match self.editor.close_way(*way) {
+            Ok(()) => {
+                self.dirty = true;
+                self.reload_tags();
+                self.shell.set_status(format!("Closed way {way}"));
+            }
+            Err(error) => self.shell.set_status(error.to_string()),
+        }
+    }
+
+    /// Whether the toolbar's Close action can run.
+    pub fn can_close_way(&self) -> bool {
+        let ways = self.selected_ways();
+        ways.len() == 1
+            && self
+                .editor
+                .data
+                .way(ways[0])
+                .is_some_and(|way| !way.is_closed() && way.nodes.len() >= 3)
+    }
+
+    /// Whether the toolbar's Split action can run.
+    pub fn can_split_way(&self) -> bool {
+        let ways = self.selected_ways();
+        let [way] = ways.as_slice() else {
+            return false;
+        };
+        let Some(target) = self.editor.data.way(*way) else {
+            return false;
+        };
+        self.selected_nodes().iter().any(|node| {
+            target.nodes.contains(node)
+                && target.nodes.first() != Some(node)
+                && target.nodes.last() != Some(node)
+        })
+    }
+
+    pub fn can_combine_ways(&self) -> bool {
+        self.selected_ways().len() >= 2
+    }
+
+    pub fn can_reverse_ways(&self) -> bool {
+        !self.selected_ways().is_empty()
+    }
+
+    pub fn can_mirror_selection(&self) -> bool {
+        !self.transform_nodes().is_empty()
+    }
+
     /// Joins the selected closed ways and multipolygons into their union
     /// (JOSM `JoinAreasAction`, Shift+J).
     pub fn join_areas_from_selection(&mut self) {
@@ -2490,6 +2548,7 @@ impl RosmApp {
             Command::DistributeNodes => self.distribute_selection(),
             Command::Mirror => self.mirror_selection(),
             Command::History => self.open_history(),
+            Command::CloseWay => self.close_selected_way(),
             Command::Presets => self.open_presets(),
             Command::Fit => self.request_fit(),
             Command::Finish => {
@@ -3113,6 +3172,32 @@ mod tests {
         app.canvas_click(rect, pos, true, false);
         assert_eq!(app.data().way(10).unwrap().nodes, vec![1, 2]);
         assert!(app.shell.status.contains("segment"), "{}", app.shell.status);
+        app.undo();
+        assert_eq!(app.data().way(10).unwrap().nodes, vec![1, 2, 3]);
+    }
+
+    #[test]
+    fn close_way_action_and_toolbar_states() {
+        let mut app = way_app();
+        app.shell
+            .selection
+            .set_many([PrimitiveRef::Way(10), PrimitiveRef::Node(2)]);
+        assert!(app.can_split_way());
+        assert!(!app.can_combine_ways());
+        assert!(app.can_reverse_ways());
+        assert!(app.can_mirror_selection());
+
+        app.shell
+            .selection
+            .set_many([PrimitiveRef::Way(10), PrimitiveRef::Way(11)]);
+        assert!(app.can_combine_ways());
+
+        app.shell.selection.set(PrimitiveRef::Way(10));
+        assert!(app.can_close_way());
+        app.close_selected_way();
+        assert!(app.data().way(10).unwrap().is_closed());
+        assert!(!app.can_close_way());
+        assert!(app.shell.status.contains("Closed way 10"), "{}", app.shell.status);
         app.undo();
         assert_eq!(app.data().way(10).unwrap().nodes, vec![1, 2, 3]);
     }

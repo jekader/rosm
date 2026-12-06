@@ -46,9 +46,11 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
   spacing, 14.5 px body text), with a light theme toggle in View or the toolbar.
 - **Menu bar**: File (Open, Save, Quit), Edit (Undo, Redo, Delete), View
   (docks, fit, theme), Help (shortcuts, about).
-- **Toolbar**: open, save, undo, redo, select, draw node, draw way, delete, plus
-  dock and theme toggles. Undo/redo disable when the history is empty and show
-  the next command's name.
+- **Toolbar**: open, save, undo, redo, the map tools (select, node, way,
+  insert, split, lasso, extrude, accuracy, parallel, delete), and Split /
+  Combine / Close / Reverse / Mirror edit actions that enable with the
+  selection, plus dock and theme toggles. Undo/redo disable when the history is
+  empty and show the next command's name.
 - **Left dock**: layer list with node/way visibility toggles and a data browser
   tree with live primitive counts and the current selection.
 - **Right dock**: properties/tag inspector for the selected primitive, with
@@ -112,7 +114,8 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
   selection with a role. Each change is one undoable core command.
 - **Presets**: `F3` opens the preset search (name, group or tag) and applies a
   preset's tags to the selection as one undoable command per primitive.
-- **Way and node operations**: Split way `P`, Combine ways `C`, Reverse ways
+- **Way and node operations**: Split way `P`, Combine ways `C`, Close way
+  `Shift+C` (repeats the first node), Reverse ways
   `R`, Merge nodes `M`, Join node to way `J`, Move node onto way `N`, Unglue
   node `G` and Disconnect node from way `Alt+J`, from the Edit menu or the
   keyboard. `L` aligns the selected nodes in a line, `Shift+L` on a circle,
@@ -152,6 +155,7 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
 | `Ctrl+Delete` | Delete selection and its referrers |
 | `P`      | Split way at selected nodes   |
 | `C`      | Combine selected ways         |
+| `Shift+C` | Close the selected open way |
 | `R`      | Reverse selected ways         |
 | `M`      | Merge selected nodes          |
 | `J`      | Join node to nearest way      |

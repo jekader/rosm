@@ -248,6 +248,7 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
         }
         "split" => app.split_selected_way(),
         "combine" => app.combine_selected_ways(),
+        "close-way" => app.close_selected_way(),
         "reverse" => app.reverse_selected_ways(),
         "merge-nodes" => app.merge_selected_nodes(),
         "join-node" => {

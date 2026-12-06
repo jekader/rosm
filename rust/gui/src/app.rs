@@ -8,7 +8,7 @@ use rosm_core::Editor;
 use crate::map::{MapView, data_bounds};
 use crate::osm::{self, DataSet, PrimitiveRef};
 use crate::tags::{MultiTagEditor, MultiTagEdit, TagEdit, TagEditor, TagOp, TagSuggestions};
-use crate::tools::{AccuracyDrag, DrawState, ExtrudeDrag, Lasso, MoveDrag};
+use crate::tools::{AccuracyDrag, DrawState, ExtrudeDrag, Lasso, MoveDrag, ParallelDrag};
 use crate::ui::shortcuts::{self, Command};
 use crate::ui::{Shell, ThemeMode, canvas, docks, menu, presets, relations, status, theme, toolbar};
 
@@ -39,6 +39,8 @@ pub struct RosmApp {
     pub extrude: Option<ExtrudeDrag>,
     /// The way node being placed precisely, if any.
     pub accuracy: Option<AccuracyDrag>,
+    /// The way being offset into a parallel copy, if any.
+    pub parallel: Option<ParallelDrag>,
     /// Copied primitives, ready to paste.
     pub clipboard: rosm_core::Clipboard,
     /// True when there are edits that have not been saved.
@@ -64,6 +66,7 @@ impl RosmApp {
             drag: None,
             extrude: None,
             accuracy: None,
+            parallel: None,
             clipboard: rosm_core::Clipboard::default(),
             dirty: false,
             needs_fit: true,
@@ -102,6 +105,7 @@ impl RosmApp {
         self.drag = None;
         self.extrude = None;
         self.accuracy = None;
+        self.parallel = None;
         self.tags.reload(None, None);
         self.dirty = false;
         self.map.show_nodes = true;
@@ -646,6 +650,7 @@ impl RosmApp {
         self.drag = None;
         self.extrude = None;
         self.accuracy = None;
+        self.parallel = None;
         if let Some(id) = self.shell.relation_editor.target {
             match self.editor.data.relation(id) {
                 Some(relation) => self.shell.relation_editor.reset(relation),
@@ -991,6 +996,34 @@ impl RosmApp {
         if let Some(snapped) = snapped {
             self.shell
                 .set_status(format!("Placed node {node} on {}", snapped.label()));
+        }
+    }
+
+    /// One finished parallel drag: offset the way by the drag distance.
+    pub fn commit_parallel(&mut self, rect: egui::Rect) {
+        let Some(drag) = self.parallel.take() else {
+            return;
+        };
+        if drag.delta().length() < 2.0 {
+            self.shell.set_status("Drag a way sideways to create a parallel copy");
+            return;
+        }
+        let (lat0, lon0) = self.map.lat_lon_at(rect, drag.start);
+        let (lat1, lon1) = self.map.lat_lon_at(rect, drag.current);
+        self.parallel_way_at(drag.way, lat1 - lat0, lon1 - lon0);
+    }
+
+    /// Creates a parallel copy of a way as one undoable command.
+    pub fn parallel_way_at(&mut self, way: i64, dlat: f64, dlon: f64) {
+        match self.editor.parallel_way(way, dlat, dlon) {
+            Ok(id) => {
+                self.dirty = true;
+                self.shell.selection.set(PrimitiveRef::Way(id));
+                self.reload_tags();
+                self.shell
+                    .set_status(format!("Created parallel way {id} of way {way}"));
+            }
+            Err(error) => self.shell.set_status(error.to_string()),
         }
     }
 
@@ -1700,6 +1733,10 @@ impl RosmApp {
             crate::ui::Tool::Extrude => {
                 self.shell
                     .set_status("Drag a way segment to extrude it into a rectangle");
+            }
+            crate::ui::Tool::Parallel => {
+                self.shell
+                    .set_status("Drag a way sideways to create a parallel copy");
             }
             crate::ui::Tool::Accuracy => {
                 match self.map.hit_test_segment(rect, pos, &self.editor.data) {

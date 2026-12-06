@@ -6,7 +6,7 @@ use egui::{Button, Context, CornerRadius, Frame, Margin, Rect};
 use super::{Tool, theme};
 use crate::app::RosmApp;
 use crate::osm::PrimitiveRef;
-use crate::tools::{AccuracyDrag, ExtrudeDrag, MoveDrag};
+use crate::tools::{AccuracyDrag, ExtrudeDrag, MoveDrag, ParallelDrag};
 
 pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
     egui::CentralPanel::no_frame().show(ui, |ui| {
@@ -52,7 +52,12 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
                 app.lasso_finish(shift);
             }
         } else if response.dragged() {
-            if let Some(accuracy) = &mut app.accuracy {
+            if let Some(parallel) = &mut app.parallel {
+                if let Some(pos) = response.interact_pointer_pos() {
+                    parallel.update(pos);
+                }
+                ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+            } else if let Some(accuracy) = &mut app.accuracy {
                 if let Some(pos) = response.interact_pointer_pos() {
                     accuracy.update(pos);
                 }
@@ -78,9 +83,11 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
             app.commit_drag(rect);
             app.commit_extrude(rect);
             app.commit_accuracy(rect);
+            app.commit_parallel(rect);
         }
         paint_extrude(app, &painter, rect);
         paint_accuracy(app, &painter, rect);
+        paint_parallel(app, &painter, rect);
 
         let hover_pos = response.hover_pos();
         if let Some(pos) = hover_pos {
@@ -125,6 +132,15 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
 }
 
 fn start_drag(app: &mut RosmApp, rect: Rect, response: &egui::Response) {
+    if app.shell.tool == Tool::Parallel {
+        let Some(pos) = response.interact_pointer_pos() else {
+            return;
+        };
+        if let Some((way, _)) = app.map.hit_test_segment(rect, pos, app.data()) {
+            app.parallel = Some(ParallelDrag::new(way, pos));
+        }
+        return;
+    }
     if app.shell.tool == Tool::Accuracy {
         let Some(pos) = response.interact_pointer_pos() else {
             return;
@@ -176,7 +192,8 @@ fn set_cursor(app: &RosmApp, ctx: &Context, response: &egui::Response) {
         | Tool::Insert
         | Tool::Lasso
         | Tool::Extrude
-        | Tool::Accuracy => egui::CursorIcon::Crosshair,
+        | Tool::Accuracy
+        | Tool::Parallel => egui::CursorIcon::Crosshair,
     };
     ctx.set_cursor_icon(icon);
 }
@@ -210,6 +227,30 @@ fn paint_extrude(app: &RosmApp, painter: &egui::Painter, rect: Rect) {
     for point in [a1, b1] {
         painter.circle_filled(point, 3.0, crate::map::DRAFT_COLOR);
     }
+}
+
+/// Draws the offset copy of the way while a parallel drag is in progress.
+fn paint_parallel(app: &RosmApp, painter: &egui::Painter, rect: Rect) {
+    let Some(drag) = &app.parallel else {
+        return;
+    };
+    let Some(way) = app.data().way(drag.way) else {
+        return;
+    };
+    let delta = drag.delta();
+    let points: Vec<egui::Pos2> = way
+        .nodes
+        .iter()
+        .filter_map(|id| app.data().node(*id))
+        .map(|node| app.map.screen_pos(rect, node.lat, node.lon) + delta)
+        .collect();
+    if points.len() < 2 {
+        return;
+    }
+    painter.add(egui::Shape::line(
+        points,
+        egui::Stroke::new(2.0, crate::map::DRAFT_COLOR),
+    ));
 }
 
 /// Draws the accuracy preview: a line to the pointer and a ring where the

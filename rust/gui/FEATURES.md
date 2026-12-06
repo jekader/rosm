@@ -50,7 +50,7 @@ the editing core is complete, **P4** long term.
 | Multi-selection tag editing | `gui/dialogs/properties/PropertiesDialog.java` | ported | P3 | Union of keys across the selection, intersection shown as a common value; each edit is one core command. |
 | Extrude segment | `actions/mapmode/ExtrudeAction.java` | ported | P3 | Extrude tool: drag a way segment to insert two offset nodes, turning a line into a rectangle (a single segment becomes a closed area). |
 | Improve way accuracy | `actions/mapmode/ImproveWayAccuracyAction.java` | ported | P3 | Accuracy tool: drag a way node to place it exactly, snapping to nearby nodes and segments; clicking a segment inserts a node there. |
-| Parallel way | `actions/mapmode/ParallelWayAction.java` | needs core | P3 | Offset a way by a distance. |
+| Parallel way | `actions/mapmode/ParallelWayAction.java` | ported | P3 | Parallel tool: drag a way sideways to create an offset copy with cloned nodes and the same tags. |
 | Follow line | `actions/FollowLineAction.java` | needs core | P3 | Orthogonal drawing helper. |
 | Align in line / circle | `actions/AlignInLineAction.java`, `AlignInCircleAction.java` | needs core | P3 | Geometric node arrangement. |
 | Create circle | `actions/CreateCircleAction.java` | needs core | P3 | Three-node circle construction. |

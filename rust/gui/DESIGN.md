@@ -123,6 +123,9 @@ style.
 - **Extrude segment**: pick the Extrude tool and drag a way segment. The drag
   offset projects two new nodes into the way, turning a line into a rectangle;
   a two-node way becomes a closed area. One undoable `Extrude segment` command.
+- **Parallel way**: pick the Parallel tool and drag a way sideways; the
+  offset line is previewed and released as a new way with cloned nodes and the
+  same tags, as one undoable command.
 - **Accuracy**: pick the Accuracy tool and drag a way node. The node lands
   exactly under the pointer, snapped to a nearby node (ring) or onto the
   nearest segment when close enough; clicking a segment inserts a node at that

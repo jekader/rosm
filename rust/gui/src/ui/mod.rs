@@ -60,6 +60,7 @@ pub enum Tool {
     Lasso,
     Extrude,
     Accuracy,
+    Parallel,
     Delete,
 }
 
@@ -73,6 +74,7 @@ impl Tool {
             Self::Lasso => "Lasso",
             Self::Extrude => "Extrude",
             Self::Accuracy => "Accuracy",
+            Self::Parallel => "Parallel",
             Self::Delete => "Delete",
         }
     }
@@ -86,6 +88,7 @@ impl Tool {
             Self::Lasso => "Drag around primitives to select them (Shift adds)",
             Self::Extrude => "Drag a way segment to extrude it into a rectangle",
             Self::Accuracy => "Drag a way node to place it precisely (snaps to nodes and segments)",
+            Self::Parallel => "Drag a way sideways to create a parallel copy",
             Self::Delete => {
                 "Click a primitive to delete it; Shift-click a segment, Ctrl-click deletes referrers"
             }
@@ -206,6 +209,7 @@ mod tests {
             Tool::Lasso,
             Tool::Extrude,
             Tool::Accuracy,
+            Tool::Parallel,
             Tool::Delete,
         ] {
             assert!(!tool.label().is_empty());

@@ -88,6 +88,17 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
         }
         "lasso-end" => app.lasso_finish(rest.trim() == "add"),
         "lasso-cancel" => app.lasso_cancel(),
+        "parallel-way" => {
+            // parallel-way way:ID DLAT DLON
+            let mut parts = rest.split_whitespace();
+            let primitive = parse_primitive(parts.next().unwrap_or_default())?;
+            let PrimitiveRef::Way(way) = primitive else {
+                return Err(format!("{} is not a way", primitive.label()));
+            };
+            let dlat = parse_f64(parts.next(), "latitude delta")?;
+            let dlon = parse_f64(parts.next(), "longitude delta")?;
+            app.parallel_way_at(way, dlat, dlon);
+        }
         "extrude" => {
             // extrude way:ID SEGMENT DLAT DLON
             let mut parts = rest.split_whitespace();
@@ -373,6 +384,7 @@ fn parse_tool(text: &str) -> Result<Tool, String> {
         "lasso" => Ok(Tool::Lasso),
         "extrude" => Ok(Tool::Extrude),
         "accuracy" => Ok(Tool::Accuracy),
+        "parallel" => Ok(Tool::Parallel),
         "delete" => Ok(Tool::Delete),
         other => Err(format!("unknown tool {other}")),
     }

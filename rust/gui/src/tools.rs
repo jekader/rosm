@@ -312,6 +312,32 @@ impl AccuracyDrag {
     }
 }
 
+/// A way being offset into a parallel copy by dragging to one side.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ParallelDrag {
+    pub way: i64,
+    pub start: Pos2,
+    pub current: Pos2,
+}
+
+impl ParallelDrag {
+    pub fn new(way: i64, start: Pos2) -> Self {
+        Self {
+            way,
+            start,
+            current: start,
+        }
+    }
+
+    pub fn update(&mut self, pos: Pos2) {
+        self.current = pos;
+    }
+
+    pub fn delta(&self) -> Vec2 {
+        self.current - self.start
+    }
+}
+
 /// Paint-time offsets for the nodes being dragged.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct MovePreview {
@@ -363,6 +389,14 @@ impl MovePreview {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parallel_drag_tracks_the_pointer() {
+        let mut drag = ParallelDrag::new(10, Pos2::new(0.0, 0.0));
+        drag.update(Pos2::new(-4.0, 6.0));
+        assert_eq!(drag.delta(), Vec2::new(-4.0, 6.0));
+        assert_eq!(drag.way, 10);
+    }
 
     #[test]
     fn accuracy_drag_tracks_the_pointer() {

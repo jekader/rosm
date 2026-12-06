@@ -719,6 +719,50 @@ impl Editor {
         })
     }
 
+    /// Creates a parallel copy of a way, offset by a geographic delta (JOSM
+    /// `ParallelWayAction`). Nodes are cloned with their tags; a closed way
+    /// stays closed. Returns the new way id.
+    pub fn parallel_way(&mut self, way: i64, dlat: f64, dlon: f64) -> Result<i64, EditError> {
+        self.apply("Parallel way", |data, ids| {
+            if dlat == 0.0 && dlon == 0.0 {
+                return err("the parallel way has no offset");
+            }
+            let Some(original) = data.way(way) else {
+                return err(format!("way {way} does not exist"));
+            };
+            if original.deleted {
+                return err(format!("way {way} is deleted"));
+            }
+            let nodes = original.nodes.clone();
+            let tags = original.tags.clone();
+            let mut mapping: Vec<(i64, i64)> = Vec::new();
+            let mut new_nodes: Vec<i64> = Vec::new();
+            for node in &nodes {
+                if let Some((_, mapped)) = mapping.iter().find(|(old, _)| old == node) {
+                    new_nodes.push(*mapped);
+                    continue;
+                }
+                let Some(source) = data.node(*node) else {
+                    return err(format!("node {node} does not exist"));
+                };
+                let id = ids.new_node();
+                let mut clone = Node::new(id, source.lat + dlat, source.lon + dlon);
+                clone.tags = source.tags.clone();
+                clone.modified = true;
+                data.insert_node(clone);
+                mapping.push((*node, id));
+                new_nodes.push(id);
+            }
+            let id = ids.new_way();
+            let mut parallel = Way::new(id);
+            parallel.nodes = new_nodes;
+            parallel.tags = tags;
+            parallel.modified = true;
+            data.insert_way(parallel);
+            Ok(id)
+        })
+    }
+
     /// Extrudes one way segment by a geographic delta (JOSM `ExtrudeAction`):
     /// two new nodes are inserted between the segment's endpoints, which turns
     /// a line into a rectangle and a single-segment way into a closed area.
@@ -2931,6 +2975,44 @@ mod tests {
                 None,
             )
             .is_err());
+    }
+
+    #[test]
+    fn parallel_way_copies_nodes_and_tags() {
+        let mut editor = three_node_way();
+        let way = editor.data.way_ids().next().unwrap();
+        editor
+            .set_tag(Primitive::Way(way), "highway", Some("residential"))
+            .unwrap();
+        let original = editor.data.way(way).unwrap().nodes.clone();
+        let undo_before = editor.undo_len();
+        let parallel = editor.parallel_way(way, 0.001, 0.002).unwrap();
+        assert_eq!(editor.undo_len(), undo_before + 1);
+        let copy = editor.data.way(parallel).unwrap();
+        assert_eq!(copy.tags.get("highway"), Some("residential"));
+        assert_eq!(copy.nodes.len(), original.len());
+        for (old, new) in original.iter().zip(&copy.nodes) {
+            let old = editor.data.node(*old).unwrap();
+            let new = editor.data.node(*new).unwrap();
+            assert!((new.lat - old.lat - 0.001).abs() < 1e-12);
+            assert!((new.lon - old.lon - 0.002).abs() < 1e-12);
+        }
+        assert!(editor.undo());
+        assert!(editor.data.way(parallel).is_none());
+        assert!(editor.parallel_way(way, 0.0, 0.0).is_err());
+    }
+
+    #[test]
+    fn parallel_closed_way_reuses_the_repeated_node() {
+        let mut editor = three_node_way();
+        let way = editor.data.way_ids().next().unwrap();
+        let first = editor.data.way(way).unwrap().nodes[0];
+        editor.extend_way_nodes(way, &[first], false).unwrap();
+        assert!(editor.data.way(way).unwrap().is_closed());
+        let parallel = editor.parallel_way(way, 0.001, 0.0).unwrap();
+        let copy = editor.data.way(parallel).unwrap();
+        assert!(copy.is_closed());
+        assert_eq!(copy.nodes.len(), editor.data.way(way).unwrap().nodes.len());
     }
 
     #[test]

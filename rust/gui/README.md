@@ -90,6 +90,8 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
   rectangle (a two-node way becomes a closed area).
 - **Accuracy**: with the Accuracy tool, drag a way node to place it exactly,
   snapping to nearby nodes and segments; click a segment to insert a node.
+- **Parallel way**: pick the Parallel tool and drag a way sideways to create an
+  offset copy that keeps its tags.
 - **Tags**: edit a row and press Enter or leave the field to commit it; `×`
   removes a tag; the bottom row adds a new key/value. Each commit is one core
   command and can be undone. While a field has focus, suggestions from the data
@@ -167,19 +169,20 @@ cargo run -- --screenshot docs/tags.png --script fixtures/tag.script fixtures/cr
 cargo run -- --screenshot docs/multi-tags.png --script fixtures/multi-tags.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/extrude.png --script fixtures/extrude.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/accuracy.png --script fixtures/accuracy.script fixtures/crossingWays.osm
+cargo run -- --screenshot docs/parallel.png --script fixtures/parallel.script fixtures/crossingWays.osm
 ```
 
 `--size WxH` overrides the default 1280×800. `docs/map.png`,
 `docs/selection.png`, `docs/editing.png`, `docs/ways.png`, `docs/lasso.png`,
 `docs/search.png`, `docs/relations.png`, `docs/relation-list.png`,
-`docs/presets.png`, `docs/tags.png`, `docs/multi-tags.png`, `docs/extrude.png`
-and `docs/accuracy.png` are the committed results; the last eleven show a way
-drawn from an existing node, tagged in the inspector, with a node moved; a way
-extended, inserted into and split; a selection lasso in progress; the search
-dialog with its results selected; the relation editor; the relation list; the
-preset search; the inspector with recent tags; the multi-selection tag table;
-an extruded segment; and a node snapped onto another one with the Accuracy
-tool.
+`docs/presets.png`, `docs/tags.png`, `docs/multi-tags.png`, `docs/extrude.png`,
+`docs/accuracy.png` and `docs/parallel.png` are the committed results; the last
+twelve show a way drawn from an existing node, tagged in the inspector, with a
+node moved; a way extended, inserted into and split; a selection lasso in
+progress; the search dialog with its results selected; the relation editor; the
+relation list; the preset search; the inspector with recent tags; the
+multi-selection tag table; an extruded segment; a node snapped onto another one
+with the Accuracy tool; and a parallel copy of a way.
 
 ## Tests
 
@@ -188,7 +191,7 @@ cargo build
 cargo test
 ```
 
-`cargo test` runs 102 tests: the map viewport and hit-testing (node, way and
+`cargo test` runs 104 tests: the map viewport and hit-testing (node, way and
 segment), geometry helpers (closest point, lasso polygon), the tool state
 machines (selection, draw draft with way extension, lasso, move drag), the
 tag-editor logic, the scripted-edit language, shell/theme/shortcut tests, plus

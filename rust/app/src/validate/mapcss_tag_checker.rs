@@ -1,96 +1,102 @@
 //! `MapCSSTagChecker` backed by the MapCSS parser.
 //!
-//! The validator rules used by the recorded cases live in `combinations.mapcss`,
-//! `unnecessary.mapcss`, `numeric.mapcss` and `deprecated.mapcss`. They are parsed once at
-//! first use and evaluated per primitive. Rules using syntax the parser does not support
-//! (child selectors, classes, unrestricted `eval` expressions, …) are skipped by the parser
-//! rather than misinterpreted.
+//! The validator rules live in `resources/data/validator/*.mapcss`; each stylesheet is
+//! parsed once at first use and evaluated per primitive. Rules may set MapCSS classes
+//! (`set foo;`) that later rules of the same stylesheet test (`.foo` / `!.foo`), and child
+//! selectors (`way[...] > node[...]`) attach the matched parent to the error, as JOSM's
+//! `Environment` does.
 
+use std::collections::HashSet;
 use std::sync::OnceLock;
 
-use crate::osm::{DataSet, Tags};
-use crate::validate::mapcss::{self, Rule};
+use crate::osm::DataSet;
+use crate::validate::mapcss::{self, Match, Rule};
 use crate::validate::{java_string_hash, Prim, Severity, TestError};
 
 const TEST_CLASS: &str =
     "org.openstreetmap.josm.data.validation.tests.MapCSSTagChecker$MapCSSTagCheckerAndRule";
 const TEST_NAME: &str = "Tag checker (MapCSS based)";
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Kind {
-    Node,
-    Way,
-    Relation { multipolygon: bool },
-}
-
 pub fn run(ds: &DataSet) -> Vec<TestError> {
     let mut errors = Vec::new();
-    for node in &ds.nodes {
-        for (message, description, severity, fixable) in descriptions(Kind::Node, &node.tags) {
-            errors.push(error(Prim::Node(node.id), message, description, severity, fixable));
-        }
-    }
-    for way in &ds.ways {
-        for (message, description, severity, fixable) in descriptions(Kind::Way, &way.tags) {
-            errors.push(error(Prim::Way(way.id), message, description, severity, fixable));
-        }
-    }
-    for relation in &ds.relations {
-        let multipolygon = relation.tags.get("type") == Some("multipolygon");
-        for (message, description, severity, fixable) in
-            descriptions(Kind::Relation { multipolygon }, &relation.tags)
-        {
-            errors.push(error(
-                Prim::Relation(relation.id),
-                message,
-                description,
-                severity,
-                fixable,
-            ));
+    let primitives: Vec<Prim> = ds
+        .nodes
+        .iter()
+        .map(|node| Prim::Node(node.id))
+        .chain(ds.ways.iter().map(|way| Prim::Way(way.id)))
+        .chain(ds.relations.iter().map(|relation| Prim::Relation(relation.id)))
+        .collect();
+    // JOSM visits one stylesheet at a time (`MapCSSTagChecker.visit` loops the sources
+    // outside the primitives), so classes set by one stylesheet never leak into another.
+    for rules in all_rules() {
+        for prim in &primitives {
+            let mut classes = HashSet::new();
+            for rule in rules {
+                for found in rule.evaluate_all(ds, *prim, &mut classes) {
+                    if found.severity == Severity::Other {
+                        // `ValidationTask.finish` drops info-level errors when the
+                        // `validator.other` preference is off (the CLI default).
+                        continue;
+                    }
+                    add_if_not_similar(to_error(&found), &mut errors);
+                }
+            }
         }
     }
     errors
 }
 
-fn descriptions(kind: Kind, tags: &Tags) -> Vec<(String, Option<String>, Severity, bool)> {
-    let mut descriptions = Vec::new();
-    // Order matters where the original produced several errors for one primitive:
-    // `unnecessary.mapcss` before the `combinations` incomplete check, `combinations` before
-    // `numeric`/`deprecated`.
-    descriptions.extend(evaluate(unnecessary_rules(), kind, tags));
-    descriptions.extend(evaluate(combinations_rules(), kind, tags));
-    descriptions.extend(evaluate(numeric_rules(), kind, tags));
-    descriptions.extend(evaluate(deprecated_rules(), kind, tags));
-    descriptions.extend(evaluate(addresses_rules(), kind, tags));
-    descriptions.extend(evaluate(geometry_rules(), kind, tags));
-    descriptions.extend(evaluate(highway_rules(), kind, tags));
-    descriptions.extend(evaluate(multiple_rules(), kind, tags));
-    descriptions.extend(evaluate(relation_rules(), kind, tags));
-    descriptions.extend(evaluate(religion_rules(), kind, tags));
-    descriptions.extend(evaluate(territories_rules(), kind, tags));
-    descriptions.extend(evaluate(wikipedia_rules(), kind, tags));
-    descriptions
-}
-
-fn evaluate(
-    rules: &'static [Rule],
-    kind: Kind,
-    tags: &Tags,
-) -> Vec<(String, Option<String>, Severity, bool)> {
-    let map_kind = map_kind(kind);
-    rules
-        .iter()
-        .flat_map(|rule| rule.evaluate_all(map_kind, tags))
-        .filter(|(_, _, severity, _)| *severity != Severity::Other)
-        .collect()
-}
-
-fn map_kind(kind: Kind) -> mapcss::Kind {
-    match kind {
-        Kind::Node => mapcss::Kind::Node,
-        Kind::Way => mapcss::Kind::Way,
-        Kind::Relation { multipolygon } => mapcss::Kind::Relation { multipolygon },
+/// `MapCSSTagChecker.addIfNotSimilar`: errors spanning several primitives are deduplicated
+/// when code, description, primitives and highlighted objects all match.
+fn add_if_not_similar(error: TestError, errors: &mut Vec<TestError>) {
+    let duplicate = error.primitives.len() >= 2
+        && errors.iter().any(|existing| similar(existing, &error));
+    if !duplicate {
+        errors.push(error);
     }
+}
+
+fn similar(a: &TestError, b: &TestError) -> bool {
+    a.code == b.code
+        && a.message == b.message
+        && a.description == b.description
+        && same_set(&a.primitives, &b.primitives)
+        && same_set(&a.highlighted, &b.highlighted)
+}
+
+fn same_set<T: PartialEq>(a: &[T], b: &[T]) -> bool {
+    a.len() == b.len() && a.iter().all(|item| b.contains(item))
+}
+
+fn to_error(found: &Match) -> TestError {
+    TestError {
+        message: found.message.clone(),
+        description: found.description.clone(),
+        code: java_string_hash(TEST_CLASS),
+        fixable: found.fixable,
+        severity: found.severity,
+        test: TEST_NAME,
+        primitives: found.primitives.clone(),
+        highlighted: found.highlighted.clone(),
+        highlighted_segments: Vec::new(),
+    }
+}
+
+fn all_rules() -> Vec<&'static [Rule]> {
+    vec![
+        unnecessary_rules(),
+        combinations_rules(),
+        numeric_rules(),
+        deprecated_rules(),
+        addresses_rules(),
+        geometry_rules(),
+        highway_rules(),
+        multiple_rules(),
+        relation_rules(),
+        religion_rules(),
+        territories_rules(),
+        wikipedia_rules(),
+    ]
 }
 
 macro_rules! stylesheet_rules {
@@ -119,23 +125,3 @@ stylesheet_rules!(relation_rules, "relation.mapcss");
 stylesheet_rules!(religion_rules, "religion.mapcss");
 stylesheet_rules!(territories_rules, "territories.mapcss");
 stylesheet_rules!(wikipedia_rules, "wikipedia.mapcss");
-
-fn error(
-    primitive: Prim,
-    message: String,
-    description: Option<String>,
-    severity: Severity,
-    fixable: bool,
-) -> TestError {
-    TestError {
-        message,
-        description,
-        code: java_string_hash(TEST_CLASS),
-        fixable,
-        severity,
-        test: TEST_NAME,
-        primitives: vec![primitive],
-        highlighted: vec![primitive],
-        highlighted_segments: Vec::new(),
-    }
-}

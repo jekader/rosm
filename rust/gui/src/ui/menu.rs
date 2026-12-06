@@ -89,6 +89,11 @@ fn edit_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
             ui.close();
         }
         ui.separator();
+        if ui.button("Move selection to coordinates…").clicked() {
+            app.open_move_dialog();
+            ui.close();
+        }
+        ui.separator();
         if item(ui, "Delete selection", Command::Delete).clicked() {
             app.run_command(Command::Delete, ui.ctx());
             ui.close();
@@ -240,6 +245,49 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
         }
         if !open {
             app.shell.save_dialog = false;
+        }
+    }
+
+    if app.shell.move_dialog {
+        let mut open = true;
+        egui::Window::new("Move selection")
+            .collapsible(false)
+            .resizable(false)
+            .open(&mut open)
+            .show(&ctx, |ui| {
+                ui.label("Latitude and longitude of the first selected node:");
+                ui.horizontal(|ui| {
+                    ui.label("Lat");
+                    ui.add(
+                        egui::TextEdit::singleline(&mut app.shell.move_lat)
+                            .desired_width(110.0)
+                            .hint_text("52.9003523"),
+                    );
+                    ui.label("Lon");
+                    ui.add(
+                        egui::TextEdit::singleline(&mut app.shell.move_lon)
+                            .desired_width(110.0)
+                            .hint_text("8.4055171"),
+                    );
+                });
+                ui.horizontal(|ui| {
+                    if ui.button("Move").clicked() {
+                        app.apply_move_dialog();
+                    }
+                    if ui.button("Cancel").clicked() {
+                        app.shell.move_dialog = false;
+                    }
+                });
+                ui.add_space(4.0);
+                ui.label(
+                    RichText::new(
+                        "Every other selected node keeps its offset to the first one.",
+                    )
+                    .weak(),
+                );
+            });
+        if !open {
+            app.shell.move_dialog = false;
         }
     }
 

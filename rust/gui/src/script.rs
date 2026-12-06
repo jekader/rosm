@@ -120,6 +120,16 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
             let lon = parse_f64(parts.next(), "longitude")?;
             app.move_node_to(id, lat, lon);
         }
+        "move-selection" => {
+            let mut parts = rest.split_whitespace();
+            let dlat = parse_f64(parts.next(), "latitude delta")?;
+            let dlon = parse_f64(parts.next(), "longitude delta")?;
+            app.move_selection_by(dlat, dlon);
+        }
+        "set-coords" => {
+            let (lat, lon) = parse_lat_lon(rest)?;
+            app.set_selection_coordinates(lat, lon);
+        }
         "delete" => {
             let primitive = parse_primitive(rest)?;
             app.delete_primitive(primitive);

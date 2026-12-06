@@ -93,6 +93,10 @@ pub struct Shell {
     pub save_path_input: String,
     pub about_dialog: bool,
     pub shortcuts_dialog: bool,
+    /// Exact-coordinate entry for the selection.
+    pub move_dialog: bool,
+    pub move_lat: String,
+    pub move_lon: String,
 }
 
 impl Default for Shell {
@@ -110,6 +114,9 @@ impl Default for Shell {
             save_path_input: String::new(),
             about_dialog: false,
             shortcuts_dialog: false,
+            move_dialog: false,
+            move_lat: String::new(),
+            move_lon: String::new(),
         }
     }
 }

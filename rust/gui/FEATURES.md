@@ -33,8 +33,8 @@ the editing core is complete, **P4** long term.
 | Combine ways | `actions/CombineWayAction.java` | ported | P1 | `C` joins the selected ways, merges non-conflicting tags and resolves relations. |
 | Reverse way | `actions/ReverseWayAction.java` | ported | P1 | `R` reverses every selected way and applies JOSM's directional tag corrections. |
 | Merge nodes | `actions/MergeNodesAction.java` | ported | P1 | `M` merges the selected nodes into the first one, rewriting way references and relation members. |
-| Move whole selection | `actions/MoveAction.java`, `actions/MoveNodeAction.java` | needs core | P2 | One command for many nodes instead of one drag per node. |
-| Enter exact coordinates | `actions/MoveNodeAction.java`, `gui/dialogs/LatLonDialog.java` | needs core | P2 | Small dialog on top of `move_node`. |
+| Move whole selection | `actions/MoveAction.java`, `actions/MoveNodeAction.java` | ported | P2 | Dragging a selected node moves every selected node in one undoable `Move nodes` command. |
+| Enter exact coordinates | `actions/MoveNodeAction.java`, `gui/dialogs/LatLonDialog.java` | ported | P2 | Edit → Move selection to coordinates: the first node lands exactly there, the rest keep their offset. |
 | Delete way segment | `command/DeleteCommand.java` (`deleteWaySegment`) | needs core | P2 | Splits the way around the segment or shortens it. |
 | Join node to way | `actions/JoinNodeWayAction.java` | needs core | P2 | Move a node onto a segment and insert it there. |
 | Unglue / unjoin node | `actions/UnGlueAction.java`, `UnJoinNodeWayAction.java` | needs core | P2 | Duplicate a shared node and reconnect selected ways. |

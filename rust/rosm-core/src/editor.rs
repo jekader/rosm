@@ -326,6 +326,30 @@ impl Editor {
         })
     }
 
+    /// JOSM's `MoveCommand` for a collection of nodes: moves every listed node
+    /// as one undoable command.
+    pub fn move_nodes(&mut self, moves: &[(i64, f64, f64)]) -> Result<(), EditError> {
+        self.apply("Move nodes", |data, _| {
+            if moves.is_empty() {
+                return err("no nodes to move");
+            }
+            for (id, _, _) in moves {
+                match data.node(*id) {
+                    Some(node) if !node.deleted => {}
+                    Some(_) => return err(format!("node {id} is deleted")),
+                    None => return err(format!("node {id} does not exist")),
+                }
+            }
+            for (id, lat, lon) in moves {
+                let node = data.node_mut(*id).expect("nodes checked above");
+                node.lat = *lat;
+                node.lon = *lon;
+                node.modified = true;
+            }
+            Ok(())
+        })
+    }
+
     pub fn set_tag(
         &mut self,
         primitive: Primitive,
@@ -1879,6 +1903,26 @@ mod tests {
             assert!(report.deleted.contains(&primitive), "{primitive:?}");
         }
         assert!(editor.data.node(b).map_or(true, |node| !node.deleted));
+    }
+
+    #[test]
+    fn move_nodes_is_one_undo_step_and_validates_input() {
+        let mut editor = three_node_way();
+        let way = editor.data.way_ids().next().unwrap();
+        let nodes = editor.data.way(way).unwrap().nodes.clone();
+        let undo_before = editor.undo_len();
+        editor
+            .move_nodes(&[(nodes[0], 10.0, 20.0), (nodes[1], 11.0, 21.0)])
+            .unwrap();
+        assert_eq!(editor.undo_len(), undo_before + 1);
+        assert_eq!(editor.data.node(nodes[0]).unwrap().lat, 10.0);
+        assert_eq!(editor.data.node(nodes[1]).unwrap().lon, 21.0);
+
+        assert!(editor.undo());
+        assert_eq!(editor.data.node(nodes[0]).unwrap().lat, 0.0);
+
+        assert!(editor.move_nodes(&[]).is_err());
+        assert!(editor.move_nodes(&[(999, 1.0, 1.0)]).is_err());
     }
 
     #[test]

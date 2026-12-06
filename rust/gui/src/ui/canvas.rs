@@ -18,9 +18,17 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
 
         let response = ui.allocate_rect(rect, egui::Sense::click_and_drag());
         let painter = ui.painter().with_clip_rect(rect);
-        let preview = app.drag.as_ref().map(MoveDrag::preview);
-        app.map
-            .paint(&painter, rect, app.data(), &app.shell.selection, preview);
+        let preview = app
+            .drag
+            .as_ref()
+            .map(|drag| drag.preview(&app.shell.selection));
+        app.map.paint(
+            &painter,
+            rect,
+            app.data(),
+            &app.shell.selection,
+            preview.as_ref(),
+        );
 
         if response.drag_started() {
             start_drag(app, rect, &response);

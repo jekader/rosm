@@ -223,20 +223,37 @@ impl MoveDrag {
     }
 
     /// The visual offset applied to the dragged node (and its ways) while the
-    /// pointer is down, before the single undoable move is committed.
-    pub fn preview(&self) -> MovePreview {
-        MovePreview {
-            node: self.node,
-            delta: self.delta(),
+    /// pointer is down, before the single undoable move is committed. Every
+    /// selected node moves with the dragged one.
+    pub fn preview(&self, selection: &Selection) -> MovePreview {
+        let delta = self.delta();
+        let mut offsets = vec![(self.node, delta)];
+        for primitive in selection.items() {
+            if let PrimitiveRef::Node(id) = primitive {
+                if *id != self.node {
+                    offsets.push((*id, delta));
+                }
+            }
         }
+        MovePreview { offsets }
     }
 }
 
-/// Paint-time offset for the node being dragged.
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// Paint-time offsets for the nodes being dragged.
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct MovePreview {
-    pub node: i64,
-    pub delta: Vec2,
+    pub offsets: Vec<(i64, Vec2)>,
+}
+
+impl MovePreview {
+    /// The offset for one node, zero when it is not being moved.
+    pub fn offset(&self, node: i64) -> Vec2 {
+        self.offsets
+            .iter()
+            .find(|(id, _)| *id == node)
+            .map(|(_, delta)| *delta)
+            .unwrap_or(Vec2::ZERO)
+    }
 }
 
 #[cfg(test)]
@@ -390,12 +407,11 @@ mod tests {
         assert_eq!(drag.delta(), Vec2::ZERO);
         drag.update(Pos2::new(16.0, 12.0));
         assert_eq!(drag.delta(), Vec2::new(6.0, -8.0));
-        assert_eq!(
-            drag.preview(),
-            MovePreview {
-                node: 7,
-                delta: Vec2::new(6.0, -8.0)
-            }
-        );
+        let mut selection = Selection::default();
+        selection.set_many([PrimitiveRef::Node(7), PrimitiveRef::Node(9)]);
+        let preview = drag.preview(&selection);
+        assert_eq!(preview.offset(7), Vec2::new(6.0, -8.0));
+        assert_eq!(preview.offset(9), Vec2::new(6.0, -8.0));
+        assert_eq!(preview.offset(3), Vec2::ZERO);
     }
 }

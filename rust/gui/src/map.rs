@@ -230,7 +230,7 @@ impl MapView {
         rect: Rect,
         way: &Way,
         data: &DataSet,
-        preview: Option<MovePreview>,
+        preview: Option<&MovePreview>,
     ) -> Vec<Pos2> {
         way.nodes
             .iter()
@@ -248,7 +248,7 @@ impl MapView {
         rect: Rect,
         data: &DataSet,
         selection: &Selection,
-        preview: Option<MovePreview>,
+        preview: Option<&MovePreview>,
     ) {
         painter.rect_filled(rect, 0.0, MAP_BACKGROUND);
 
@@ -340,11 +340,11 @@ fn node_pos(
     view: &MapView,
     rect: Rect,
     node: &crate::osm::Node,
-    preview: Option<MovePreview>,
+    preview: Option<&MovePreview>,
 ) -> Pos2 {
     let pos = view.screen_pos(rect, node.lat, node.lon);
     match preview {
-        Some(preview) if preview.node == node.id => pos + preview.delta,
+        Some(preview) => pos + preview.offset(node.id),
         _ => pos,
     }
 }
@@ -553,15 +553,14 @@ mod tests {
         view.fit_bounds(r, min_lat, min_lon, max_lat, max_lon);
         let before = view.screen_pos(r, 52.90, 8.40);
         let preview = MovePreview {
-            node: 1,
-            delta: Vec2::new(12.0, -5.0),
+            offsets: vec![(1, Vec2::new(12.0, -5.0))],
         };
         let node = data.node(1).unwrap();
         assert_eq!(
-            node_pos(&view, r, node, Some(preview)),
+            node_pos(&view, r, node, Some(&preview)),
             before + Vec2::new(12.0, -5.0)
         );
-        let way = view.way_points(r, data.way(10).unwrap(), &data, Some(preview));
+        let way = view.way_points(r, data.way(10).unwrap(), &data, Some(&preview));
         assert_eq!(way[0], before + Vec2::new(12.0, -5.0));
     }
 }

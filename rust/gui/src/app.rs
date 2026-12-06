@@ -481,7 +481,8 @@ impl RosmApp {
         }
     }
 
-    /// One undoable move command for a finished node drag.
+    /// One undoable move command for a finished node drag. Every selected node
+    /// follows the dragged one by the same geographic delta (JOSM `MoveAction`).
     pub fn commit_drag(&mut self, rect: egui::Rect) {
         let Some(drag) = self.drag.take() else {
             return;
@@ -491,7 +492,22 @@ impl RosmApp {
             return;
         }
         let (lat, lon) = self.map.lat_lon_at(rect, drag.current);
-        self.move_node_to(drag.node, lat, lon);
+        let Some(dragged) = self.editor.data.node(drag.node) else {
+            return;
+        };
+        let (dlat, dlon) = (lat - dragged.lat, lon - dragged.lon);
+        let mut moves = Vec::new();
+        for primitive in self.shell.selection.items() {
+            if let PrimitiveRef::Node(id) = primitive {
+                if let Some(node) = self.editor.data.node(*id) {
+                    moves.push((*id, node.lat + dlat, node.lon + dlon));
+                }
+            }
+        }
+        if moves.is_empty() {
+            moves.push((drag.node, lat, lon));
+        }
+        self.move_nodes_to(&moves);
     }
 
     pub fn move_node_to(&mut self, id: i64, lat: f64, lon: f64) {
@@ -502,6 +518,78 @@ impl RosmApp {
             }
             Err(error) => self.shell.set_status(error.to_string()),
         }
+    }
+
+    /// Moves several nodes as one undoable command (JOSM `MoveCommand`).
+    pub fn move_nodes_to(&mut self, moves: &[(i64, f64, f64)]) {
+        match self.editor.move_nodes(moves) {
+            Ok(()) => {
+                self.dirty = true;
+                self.shell
+                    .set_status(format!("Moved {} node(s)", moves.len()));
+            }
+            Err(error) => self.shell.set_status(error.to_string()),
+        }
+    }
+
+    /// Moves every selected node by the same geographic delta.
+    pub fn move_selection_by(&mut self, dlat: f64, dlon: f64) {
+        let moves: Vec<(i64, f64, f64)> = self
+            .shell
+            .selection
+            .items()
+            .iter()
+            .filter_map(|primitive| match primitive {
+                PrimitiveRef::Node(id) => self
+                    .editor
+                    .data
+                    .node(*id)
+                    .map(|node| (*id, node.lat + dlat, node.lon + dlon)),
+                _ => None,
+            })
+            .collect();
+        if moves.is_empty() {
+            self.shell.set_status("Select at least one node to move");
+            return;
+        }
+        self.move_nodes_to(&moves);
+    }
+
+    /// Moves the selected nodes so the first one lands exactly on `lat`/`lon`
+    /// (JOSM `MoveNodeAction` with `LatLonDialog`); the rest keep their offset.
+    pub fn set_selection_coordinates(&mut self, lat: f64, lon: f64) {
+        if !(-90.0..=90.0).contains(&lat) || !(-180.0..=180.0).contains(&lon) {
+            self.shell
+                .set_status("Latitude must be -90..90 and longitude -180..180");
+            return;
+        }
+        let Some(first) = self.shell.selection.items().iter().find_map(|primitive| match primitive {
+            PrimitiveRef::Node(id) => Some(*id),
+            _ => None,
+        }) else {
+            self.shell.set_status("Select at least one node to move");
+            return;
+        };
+        let Some(node) = self.editor.data.node(first) else {
+            self.shell.set_status(format!("Node {first} is not in the data"));
+            return;
+        };
+        let (dlat, dlon) = (lat - node.lat, lon - node.lon);
+        let moves: Vec<(i64, f64, f64)> = self
+            .shell
+            .selection
+            .items()
+            .iter()
+            .filter_map(|primitive| match primitive {
+                PrimitiveRef::Node(id) => self
+                    .editor
+                    .data
+                    .node(*id)
+                    .map(|node| (*id, node.lat + dlat, node.lon + dlon)),
+                _ => None,
+            })
+            .collect();
+        self.move_nodes_to(&moves);
     }
 
     /// Starts extending a way explicitly (script and tests); cancels any draft.
@@ -674,6 +762,50 @@ impl RosmApp {
             .set_status("Drawing cancelled - nodes already created stay in the data");
     }
 
+    /// Opens the exact-coordinate dialog for the selection, prefilled with the
+    /// first selected node (JOSM `MoveNodeAction`).
+    pub fn open_move_dialog(&mut self) {
+        let first = self
+            .shell
+            .selection
+            .items()
+            .iter()
+            .find_map(|primitive| match primitive {
+                PrimitiveRef::Node(id) => self.editor.data.node(*id),
+                _ => None,
+            });
+        match first {
+            Some(node) => {
+                self.shell.move_lat = format!("{:.7}", node.lat);
+                self.shell.move_lon = format!("{:.7}", node.lon);
+                self.shell.move_dialog = true;
+                self.shell
+                    .set_status("Enter the coordinates of the first selected node");
+            }
+            None => self
+                .shell
+                .set_status("Select at least one node to move"),
+        }
+    }
+
+    /// Applies the coordinate dialog's fields to the selection.
+    pub fn apply_move_dialog(&mut self) {
+        match (
+            self.shell.move_lat.trim().parse::<f64>(),
+            self.shell.move_lon.trim().parse::<f64>(),
+        ) {
+            (Ok(lat), Ok(lon)) => {
+                self.set_selection_coordinates(lat, lon);
+                if !self.shell.status.contains("is not") {
+                    self.shell.move_dialog = false;
+                }
+            }
+            _ => self
+                .shell
+                .set_status("Latitude and longitude must be numbers"),
+        }
+    }
+
     /// One click of the draw-node tool.
     pub fn draw_node_at(&mut self, lat: f64, lon: f64) {
         match self.editor.add_node(lat, lon) {
@@ -810,6 +942,7 @@ impl RosmApp {
         for open in [
             &mut shell.open_dialog,
             &mut shell.save_dialog,
+            &mut shell.move_dialog,
             &mut shell.about_dialog,
             &mut shell.shortcuts_dialog,
         ] {
@@ -1113,6 +1246,55 @@ mod tests {
         );
         app.clear_selection();
         assert!(app.shell.selection.is_empty());
+    }
+
+    #[test]
+    fn dragging_a_selected_node_moves_the_whole_selection_once() {
+        let mut app = app();
+        let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(800.0, 600.0));
+        app.fit_if_needed(rect);
+        app.shell
+            .selection
+            .set_many([PrimitiveRef::Node(1), PrimitiveRef::Node(2)]);
+        let start = app.map.screen_pos(rect, 52.90, 8.40);
+        let mut drag = crate::tools::MoveDrag::new(1, start);
+        drag.update(start + egui::vec2(30.0, 0.0));
+        app.drag = Some(drag);
+        let before = (app.data().node(1).unwrap().clone(), app.data().node(2).unwrap().clone());
+        let undo_before = app.editor.undo_len();
+        app.commit_drag(rect);
+
+        let after1 = app.data().node(1).unwrap();
+        let after2 = app.data().node(2).unwrap();
+        assert!(after1.lon > before.0.lon);
+        assert!((after2.lat - before.1.lat - (after1.lat - before.0.lat)).abs() < 1e-12);
+        assert!((after2.lon - before.1.lon - (after1.lon - before.0.lon)).abs() < 1e-12);
+        assert_eq!(app.editor.undo_len(), undo_before + 1);
+        app.undo();
+        assert_eq!(app.data().node(1).unwrap().lat, before.0.lat);
+        assert_eq!(app.data().node(2).unwrap().lat, before.1.lat);
+    }
+
+    #[test]
+    fn exact_coordinates_move_the_first_node_and_keep_offsets() {
+        let mut app = app();
+        app.shell
+            .selection
+            .set_many([PrimitiveRef::Node(1), PrimitiveRef::Node(2)]);
+        let offset = (
+            app.data().node(2).unwrap().lat - app.data().node(1).unwrap().lat,
+            app.data().node(2).unwrap().lon - app.data().node(1).unwrap().lon,
+        );
+        app.set_selection_coordinates(53.0, 9.0);
+        assert!((app.data().node(1).unwrap().lat - 53.0).abs() < 1e-12);
+        assert!((app.data().node(1).unwrap().lon - 9.0).abs() < 1e-12);
+        assert!(
+            (app.data().node(2).unwrap().lat - (53.0 + offset.0)).abs() < 1e-12
+        );
+        assert!(
+            (app.data().node(2).unwrap().lon - (9.0 + offset.1)).abs() < 1e-12
+        );
+        assert_eq!(app.editor.undo_len(), 1);
     }
 
     #[test]

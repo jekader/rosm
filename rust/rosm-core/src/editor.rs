@@ -25,6 +25,97 @@ fn err<T>(message: impl Into<String>) -> Result<T, EditError> {
     Err(EditError(message.into()))
 }
 
+#[derive(Clone, Debug, Default)]
+pub struct Clipboard {
+    pub nodes: Vec<Node>,
+    pub ways: Vec<Way>,
+    pub relations: Vec<Relation>,
+}
+
+impl Clipboard {
+    /// Copies the primitives and everything they reference (JOSM's
+    /// `PrimitiveTransferData.getDataWithReferences`): a way brings its nodes,
+    /// a relation brings its members recursively. Deleted primitives are skipped.
+    pub fn copy(data: &DataSet, primitives: &[Primitive]) -> Result<Self, EditError> {
+        let mut nodes: Vec<i64> = Vec::new();
+        let mut ways: Vec<i64> = Vec::new();
+        let mut relations: Vec<i64> = Vec::new();
+        let mut queue: Vec<Primitive> = primitives.to_vec();
+        while let Some(primitive) = queue.pop() {
+            match primitive {
+                Primitive::Node(id) => {
+                    if data.node(id).is_some_and(|node| !node.deleted) && !nodes.contains(&id) {
+                        nodes.push(id);
+                    }
+                }
+                Primitive::Way(id) => {
+                    if let Some(way) = data.way(id).filter(|way| !way.deleted) {
+                        if !ways.contains(&id) {
+                            ways.push(id);
+                            queue.extend(way.nodes.iter().map(|node| Primitive::Node(*node)));
+                        }
+                    }
+                }
+                Primitive::Relation(id) => {
+                    if let Some(relation) = data.relation(id).filter(|relation| !relation.deleted)
+                    {
+                        if !relations.contains(&id) {
+                            relations.push(id);
+                            for member in &relation.members {
+                                queue.push(match member.kind.as_str() {
+                                    "way" => Primitive::Way(member.id),
+                                    "relation" => Primitive::Relation(member.id),
+                                    _ => Primitive::Node(member.id),
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if nodes.is_empty() && ways.is_empty() && relations.is_empty() {
+            return err("nothing to copy");
+        }
+        // Deterministic order, like JOSM's dataset order.
+        nodes.sort_unstable();
+        ways.sort_unstable();
+        relations.sort_unstable();
+        Ok(Self {
+            nodes: nodes
+                .into_iter()
+                .filter_map(|id| data.node(id).cloned())
+                .collect(),
+            ways: ways.into_iter().filter_map(|id| data.way(id).cloned()).collect(),
+            relations: relations
+                .into_iter()
+                .filter_map(|id| data.relation(id).cloned())
+                .collect(),
+        })
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.nodes.is_empty() && self.ways.is_empty() && self.relations.is_empty()
+    }
+
+    pub fn len(&self) -> usize {
+        self.nodes.len() + self.ways.len() + self.relations.len()
+    }
+
+    /// Centre of the copied nodes' bounding box, for paste-at-pointer.
+    pub fn center(&self) -> Option<(f64, f64)> {
+        let first = self.nodes.first()?;
+        let (mut min_lat, mut min_lon) = (first.lat, first.lon);
+        let (mut max_lat, mut max_lon) = (first.lat, first.lon);
+        for node in &self.nodes {
+            min_lat = min_lat.min(node.lat);
+            min_lon = min_lon.min(node.lon);
+            max_lat = max_lat.max(node.lat);
+            max_lon = max_lon.max(node.lon);
+        }
+        Some(((min_lat + max_lat) / 2.0, (min_lon + max_lon) / 2.0))
+    }
+}
+
 /// What a reference-aware delete changed, for the GUI status line and tests.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct DeleteReport {
@@ -1098,6 +1189,87 @@ impl Editor {
         })
     }
 
+    /// JOSM's paste of copied primitives (`AddPrimitivesCommand`): inserts the
+    /// clipboard with fresh ids, remapping internal references and moving the
+    /// nodes by `offset` (lat/lon delta). One undoable command. Returns the new
+    /// primitives in node, way, relation order.
+    pub fn paste(
+        &mut self,
+        clipboard: &Clipboard,
+        offset: (f64, f64),
+    ) -> Result<Vec<Primitive>, EditError> {
+        if clipboard.is_empty() {
+            return err("the clipboard is empty");
+        }
+        self.apply("Paste", |data, ids| {
+            let mut pasted = Vec::with_capacity(clipboard.len());
+            let mut node_map: Vec<(i64, i64)> = Vec::new();
+            for node in &clipboard.nodes {
+                let id = ids.new_node();
+                node_map.push((node.id, id));
+                let mut copy = node.clone();
+                copy.id = id;
+                copy.lat += offset.0;
+                copy.lon += offset.1;
+                copy.meta = crate::model::OsmMeta::default();
+                copy.deleted = false;
+                copy.modified = true;
+                data.insert_node(copy);
+                pasted.push(Primitive::Node(id));
+            }
+            let mut way_map: Vec<(i64, i64)> = Vec::new();
+            for way in &clipboard.ways {
+                let id = ids.new_way();
+                way_map.push((way.id, id));
+                let mut nodes = Vec::with_capacity(way.nodes.len());
+                for node in &way.nodes {
+                    match node_map.iter().find(|(old, _)| old == node) {
+                        Some((_, new)) => nodes.push(*new),
+                        None => {
+                            return err(format!(
+                                "the clipboard is incomplete: way {} misses node {node}",
+                                way.id
+                            ));
+                        }
+                    }
+                }
+                let mut copy = way.clone();
+                copy.id = id;
+                copy.nodes = nodes;
+                copy.meta = crate::model::OsmMeta::default();
+                copy.deleted = false;
+                copy.modified = true;
+                data.insert_way(copy);
+                pasted.push(Primitive::Way(id));
+            }
+            for relation in &clipboard.relations {
+                let id = ids.new_relation();
+                let mut members = Vec::with_capacity(relation.members.len());
+                for member in &relation.members {
+                    let mapped = match member.kind.as_str() {
+                        "way" => way_map.iter().find(|(old, _)| *old == member.id),
+                        "relation" => None,
+                        _ => node_map.iter().find(|(old, _)| *old == member.id),
+                    };
+                    let mut copy = member.clone();
+                    if let Some((_, new)) = mapped {
+                        copy.id = *new;
+                    }
+                    members.push(copy);
+                }
+                let mut copy = relation.clone();
+                copy.id = id;
+                copy.members = members;
+                copy.meta = crate::model::OsmMeta::default();
+                copy.deleted = false;
+                copy.modified = true;
+                data.insert_relation(copy);
+                pasted.push(Primitive::Relation(id));
+            }
+            Ok(pasted)
+        })
+    }
+
     pub fn delete(&mut self, primitive: Primitive) -> Result<(), EditError> {
         self.apply("Delete", |data, _| match primitive {
             Primitive::Node(id) => {
@@ -2160,6 +2332,84 @@ mod tests {
         assert!(editor.remove_nodes_from_way(way, &[nodes[1]]).is_err());
         assert!(editor.undo());
         assert_eq!(editor.data.way(way).unwrap().nodes, nodes);
+    }
+
+    #[test]
+    fn copying_a_way_brings_its_nodes_and_paste_remaps_them() {
+        let mut editor = three_node_way();
+        let way = editor.data.way_ids().next().unwrap();
+        let clipboard =
+            Clipboard::copy(&editor.data, &[Primitive::Way(way)]).unwrap();
+        assert_eq!(clipboard.nodes.len(), 3);
+        assert_eq!(clipboard.ways.len(), 1);
+        assert!(!clipboard.is_empty());
+        assert_eq!(clipboard.len(), 4);
+
+        let offset = (1.0, 2.0);
+        let center = clipboard.center().unwrap();
+        assert_eq!(center, (0.0, 1.0), "bbox centre of the three nodes");
+        let undo_before = editor.undo_len();
+        let pasted = editor.paste(&clipboard, offset).unwrap();
+        assert_eq!(editor.undo_len(), undo_before + 1);
+        assert_eq!(pasted.len(), 4);
+        let Primitive::Way(new_way) = pasted[3] else {
+            panic!("the way is pasted last");
+        };
+        assert_ne!(new_way, way);
+        let copy = editor.data.way(new_way).unwrap();
+        assert_eq!(copy.nodes.len(), 3);
+        for node in &copy.nodes {
+            let node = editor.data.node(*node).unwrap();
+            assert!(node.id < 0);
+        }
+        let first = editor.data.node(copy.nodes[0]).unwrap();
+        assert!((first.lat - offset.0).abs() < 1e-9);
+        assert!((first.lon - offset.1).abs() < 1e-9);
+        // The original way is untouched.
+        assert_eq!(editor.data.way(way).unwrap().nodes.len(), 3);
+
+        assert!(editor.undo());
+        assert!(editor.data.way(new_way).is_none_or(|way| way.deleted || way.nodes.is_empty()));
+    }
+
+    #[test]
+    fn copying_a_relation_brings_members_and_paste_remaps_them() {
+        let mut editor = three_node_way();
+        let way = editor.data.way_ids().next().unwrap();
+        let relation = editor
+            .add_relation(
+                &[Member {
+                    kind: "way".to_string(),
+                    id: way,
+                    role: "outer".to_string(),
+                }],
+                &Tags::new(),
+            )
+            .unwrap();
+        let clipboard =
+            Clipboard::copy(&editor.data, &[Primitive::Relation(relation)]).unwrap();
+        assert_eq!(clipboard.ways.len(), 1);
+        assert_eq!(clipboard.nodes.len(), 3);
+
+        let pasted = editor.paste(&clipboard, (0.0, 0.0)).unwrap();
+        let Primitive::Relation(new_relation) = pasted[4] else {
+            panic!("the relation is pasted last: {pasted:?}");
+        };
+        let pasted_relation = editor.data.relation(new_relation).unwrap();
+        assert_eq!(pasted_relation.members.len(), 1);
+        assert_ne!(pasted_relation.members[0].id, way, "the member is remapped");
+        assert!(editor.data.way(pasted_relation.members[0].id).is_some());
+        assert_eq!(pasted_relation.tags.get("type"), None);
+    }
+
+    #[test]
+    fn copying_nothing_or_pasting_nothing_is_an_error() {
+        let mut editor = three_node_way();
+        assert!(Clipboard::copy(&editor.data, &[]).is_err());
+        assert!(Clipboard::copy(&editor.data, &[Primitive::Node(999)]).is_err());
+        let empty = Clipboard::default();
+        assert!(empty.is_empty());
+        assert!(editor.paste(&empty, (0.0, 0.0)).is_err());
     }
 
     #[test]

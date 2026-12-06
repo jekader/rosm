@@ -182,6 +182,9 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
         }
         "undo" => app.undo(),
         "redo" => app.redo(),
+        "copy" => app.copy_selection(),
+        "paste" => app.paste_clipboard(),
+        "duplicate" => app.duplicate_selection(),
         other => return Err(format!("unknown command {other}")),
     }
     Ok(())

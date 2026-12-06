@@ -29,6 +29,8 @@ pub struct RosmApp {
     pub draft: DrawState,
     /// The node being dragged, if any.
     pub drag: Option<MoveDrag>,
+    /// Copied primitives, ready to paste.
+    pub clipboard: rosm_core::Clipboard,
     /// True when there are edits that have not been saved.
     pub dirty: bool,
     needs_fit: bool,
@@ -47,6 +49,7 @@ impl RosmApp {
             tags: TagEditor::default(),
             draft: DrawState::default(),
             drag: None,
+            clipboard: rosm_core::Clipboard::default(),
             dirty: false,
             needs_fit: true,
             applied_theme: None,
@@ -992,6 +995,88 @@ impl RosmApp {
         }
     }
 
+    /// Copies the selection (with referenced nodes and members) into the
+    /// clipboard (JOSM `CopyAction`, Ctrl+C).
+    pub fn copy_selection(&mut self) {
+        let items: Vec<rosm_core::Primitive> = self
+            .shell
+            .selection
+            .items()
+            .iter()
+            .map(|primitive| (*primitive).into())
+            .collect();
+        if items.is_empty() {
+            self.shell.set_status("Nothing selected to copy");
+            return;
+        }
+        match rosm_core::Clipboard::copy(&self.editor.data, &items) {
+            Ok(clipboard) => {
+                let count = clipboard.len();
+                self.clipboard = clipboard;
+                self.shell
+                    .set_status(format!("Copied {count} primitive(s)"));
+            }
+            Err(error) => self.shell.set_status(error.to_string()),
+        }
+    }
+
+    /// The paste offset: the clipboard centre under the map cursor, or none.
+    fn paste_offset(&self, clipboard: &rosm_core::Clipboard) -> (f64, f64) {
+        match (self.cursor, clipboard.center()) {
+            (Some((lat, lon)), Some((center_lat, center_lon))) => {
+                (lat - center_lat, lon - center_lon)
+            }
+            _ => (0.0, 0.0),
+        }
+    }
+
+    /// Pastes the clipboard as new primitives with fresh ids (JOSM
+    /// `PasteAction`, Ctrl+V), selecting what was pasted.
+    pub fn paste_clipboard(&mut self) {
+        let clipboard = self.clipboard.clone();
+        self.paste_from(&clipboard);
+    }
+
+    /// Pastes a copy of the selection without touching the clipboard (JOSM
+    /// `DuplicateAction`, Ctrl+D).
+    pub fn duplicate_selection(&mut self) {
+        let items: Vec<rosm_core::Primitive> = self
+            .shell
+            .selection
+            .items()
+            .iter()
+            .map(|primitive| (*primitive).into())
+            .collect();
+        if items.is_empty() {
+            self.shell.set_status("Nothing selected to duplicate");
+            return;
+        }
+        match rosm_core::Clipboard::copy(&self.editor.data, &items) {
+            Ok(clipboard) => self.paste_from(&clipboard),
+            Err(error) => self.shell.set_status(error.to_string()),
+        }
+    }
+
+    fn paste_from(&mut self, clipboard: &rosm_core::Clipboard) {
+        let offset = self.paste_offset(clipboard);
+        match self.editor.paste(clipboard, offset) {
+            Ok(pasted) => {
+                self.dirty = true;
+                self.shell.selection.set_many(pasted.iter().map(|primitive| {
+                    match primitive {
+                        rosm_core::Primitive::Node(id) => PrimitiveRef::Node(*id),
+                        rosm_core::Primitive::Way(id) => PrimitiveRef::Way(*id),
+                        rosm_core::Primitive::Relation(id) => PrimitiveRef::Relation(*id),
+                    }
+                }));
+                self.reload_tags();
+                self.shell
+                    .set_status(format!("Pasted {} primitive(s)", pasted.len()));
+            }
+            Err(error) => self.shell.set_status(error.to_string()),
+        }
+    }
+
     /// One click of the draw-node tool.
     pub fn draw_node_at(&mut self, lat: f64, lon: f64) {
         match self.editor.add_node(lat, lon) {
@@ -1096,6 +1181,9 @@ impl RosmApp {
             Command::Redo => self.redo(),
             Command::SelectAll => self.select_all(),
             Command::InvertSelection => self.invert_selection(),
+            Command::Copy => self.copy_selection(),
+            Command::Paste => self.paste_clipboard(),
+            Command::Duplicate => self.duplicate_selection(),
             Command::Delete => self.delete_selection(),
             Command::DeleteWithReferences => self.delete_selection_with_references(),
             Command::SplitWay => self.split_selected_way(),
@@ -1548,6 +1636,56 @@ mod tests {
             app.shell.status
         );
         assert_eq!(app.data().way(10).unwrap().nodes, vec![1, 3]);
+    }
+
+    #[test]
+    fn copy_paste_and_duplicate_make_fresh_ids() {
+        let mut app = way_app();
+        app.select_primitive(PrimitiveRef::Way(10));
+        app.copy_selection();
+        assert_eq!(app.clipboard.ways.len(), 1);
+        assert_eq!(app.clipboard.nodes.len(), 3);
+
+        app.paste_clipboard();
+        assert_eq!(app.shell.selection.len(), 4, "three nodes and the way");
+        let Some(PrimitiveRef::Way(pasted)) = app
+            .shell
+            .selection
+            .items()
+            .iter()
+            .find(|primitive| matches!(primitive, PrimitiveRef::Way(_)))
+            .copied()
+        else {
+            panic!("the pasted way is selected");
+        };
+        assert_ne!(pasted, 10);
+        assert_eq!(app.data().way(pasted).unwrap().nodes.len(), 3);
+        for node in &app.data().way(pasted).unwrap().nodes {
+            assert!(app.data().node(*node).is_some());
+        }
+        app.undo();
+        assert!(app.data().way(pasted).is_none());
+
+        // Duplicate does not replace the clipboard.
+        app.select_primitive(PrimitiveRef::Node(1));
+        app.duplicate_selection();
+        assert_eq!(app.clipboard.ways.len(), 1);
+        assert_eq!(app.clipboard.nodes.len(), 3);
+    }
+
+    #[test]
+    fn pasting_lands_under_the_map_cursor() {
+        let mut app = way_app();
+        app.select_primitive(PrimitiveRef::Node(1));
+        app.copy_selection();
+        app.cursor = Some((53.0, 9.0));
+        app.paste_clipboard();
+        let Some(PrimitiveRef::Node(pasted)) = app.shell.selection.single() else {
+            panic!("the pasted node is selected");
+        };
+        let node = app.data().node(pasted).unwrap();
+        assert!((node.lat - 53.0).abs() < 1e-12);
+        assert!((node.lon - 9.0).abs() < 1e-12);
     }
 
     #[test]

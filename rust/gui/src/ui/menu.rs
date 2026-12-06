@@ -89,6 +89,17 @@ fn edit_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
             ui.close();
         }
         ui.separator();
+        for (label, command) in [
+            ("Copy", Command::Copy),
+            ("Paste", Command::Paste),
+            ("Duplicate", Command::Duplicate),
+        ] {
+            if item(ui, label, command).clicked() {
+                app.run_command(command, ui.ctx());
+                ui.close();
+            }
+        }
+        ui.separator();
         if ui.button("Move selection to coordinates…").clicked() {
             app.open_move_dialog();
             ui.close();

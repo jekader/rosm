@@ -18,6 +18,9 @@ pub enum Command {
     Redo,
     SelectAll,
     InvertSelection,
+    Copy,
+    Paste,
+    Duplicate,
     Delete,
     DeleteWithReferences,
     SplitWay,
@@ -34,7 +37,7 @@ pub enum Command {
 }
 
 impl Command {
-    pub const ALL: [Self; 20] = [
+    pub const ALL: [Self; 23] = [
         Self::Open,
         Self::Save,
         Self::Quit,
@@ -42,6 +45,9 @@ impl Command {
         Self::Redo,
         Self::SelectAll,
         Self::InvertSelection,
+        Self::Copy,
+        Self::Paste,
+        Self::Duplicate,
         Self::Delete,
         Self::DeleteWithReferences,
         Self::SplitWay,
@@ -73,6 +79,9 @@ impl Command {
                 },
                 Key::A,
             ),
+            Self::Copy => KeyboardShortcut::new(Modifiers::CTRL, Key::C),
+            Self::Paste => KeyboardShortcut::new(Modifiers::CTRL, Key::V),
+            Self::Duplicate => KeyboardShortcut::new(Modifiers::CTRL, Key::D),
             Self::Delete => KeyboardShortcut::new(Modifiers::NONE, Key::Delete),
             Self::DeleteWithReferences => KeyboardShortcut::new(Modifiers::CTRL, Key::Delete),
             Self::SplitWay => KeyboardShortcut::new(Modifiers::NONE, Key::P),
@@ -104,6 +113,9 @@ impl Command {
             Self::Redo => "Ctrl+Y",
             Self::SelectAll => "Ctrl+A",
             Self::InvertSelection => "Ctrl+Shift+A",
+            Self::Copy => "Ctrl+C",
+            Self::Paste => "Ctrl+V",
+            Self::Duplicate => "Ctrl+D",
             Self::Delete => "Del",
             Self::DeleteWithReferences => "Ctrl+Del",
             Self::SplitWay => "P",
@@ -130,6 +142,9 @@ impl Command {
             Self::Redo => "Redo",
             Self::SelectAll => "Select all",
             Self::InvertSelection => "Invert selection",
+            Self::Copy => "Copy selection",
+            Self::Paste => "Paste",
+            Self::Duplicate => "Duplicate selection",
             Self::Delete => "Delete selection",
             Self::DeleteWithReferences => "Delete selection and its referrers",
             Self::SplitWay => "Split way at selected nodes",

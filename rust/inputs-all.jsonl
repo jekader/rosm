@@ -94,3 +94,4 @@
 {"name":"validate-addresses","args":["validate","--input=test/data/rust-port/addresses.osm"]}
 {"name":"validate-addresses-duplicate","args":["validate","--input=test/data/rust-port/addresses_duplicate.osm"]}
 {"name":"validate-addresses-associated-street","args":["validate","--input=test/data/rust-port/addresses_associated_street.osm"]}
+{"name":"validate-mapcss-shop","args":["validate","--input=test/data/rust-port/mapcss_shop.osm"]}

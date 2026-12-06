@@ -427,6 +427,7 @@
     "validate-cycle-detector",
     "validate-addresses",
     "validate-addresses-duplicate",
-    "validate-addresses-associated-street"
+    "validate-addresses-associated-street",
+    "validate-mapcss-shop"
   ]
 }

@@ -80,6 +80,7 @@ impl Selector {
                     if let Some(cond) = self.conditions.get(index) {
                         resolved = Some(match form {
                             "key" => cond_key(cond).to_string(),
+                            "value" => cond_value(cond, tags),
                             "tag" => cond_tag(cond, tags),
                             _ => String::new(),
                         });
@@ -148,6 +149,21 @@ fn cond_matches(cond: &Cond, tags: &Tags) -> bool {
     }
 }
 
+/// `{n.value}`: the condition's tag value (`TagCondition.asTag`).
+fn cond_value(cond: &Cond, tags: &Tags) -> String {
+    match cond {
+        Cond::Eq(_, value) | Cond::Ne(_, value) => value.clone(),
+        Cond::Present(key)
+        | Cond::Absent(key)
+        | Cond::Begin(key, _)
+        | Cond::End(key, _)
+        | Cond::Contains(key, _)
+        | Cond::OneOf(key, _)
+        | Cond::ValueRegex { key, .. } => tags.get(key).unwrap_or("").to_string(),
+        Cond::KeyRegex { .. } | Cond::TagCountEq(_) => String::new(),
+    }
+}
+
 fn cond_tag(cond: &Cond, tags: &Tags) -> String {
     match cond {
         Cond::Eq(key, value) => format!("{key}={value}"),
@@ -193,11 +209,19 @@ impl Rule {
             .iter()
             .filter(|selector| selector.matches(kind, tags))
             .map(|selector| {
-                let text = selector.resolve(&self.declaration.text, tags);
+                let text = message_format_quotes(&selector.resolve(&self.declaration.text, tags));
                 let mut description = text;
                 if !self.declaration.suggestions.is_empty() {
                     description.push_str(", use ");
-                    description.push_str(&self.declaration.suggestions.join(" or "));
+                    let suggestions: Vec<String> = self
+                        .declaration
+                        .suggestions
+                        .iter()
+                        .map(|suggestion| {
+                            message_format_quotes(&selector.resolve(suggestion, tags))
+                        })
+                        .collect();
+                    description.push_str(&suggestions.join(" or "));
                     description.push_str(" instead");
                 }
                 match &self.declaration.group {
@@ -583,6 +607,42 @@ fn split_statements(block: &str) -> Vec<String> {
     result
 }
 
+/// Java `MessageFormat` quoting: `''` is one literal quote, a lone `'` starts a quoted
+/// section that ends at the next lone `'` (an unterminated one quotes to the end).
+fn message_format_quotes(text: &str) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    let mut out = String::with_capacity(text.len());
+    let mut i = 0;
+    while i < chars.len() {
+        if chars[i] == '\'' {
+            if i + 1 < chars.len() && chars[i + 1] == '\'' {
+                out.push('\'');
+                i += 2;
+            } else {
+                i += 1;
+                while i < chars.len() {
+                    if chars[i] == '\'' {
+                        if i + 1 < chars.len() && chars[i + 1] == '\'' {
+                            out.push('\'');
+                            i += 2;
+                        } else {
+                            i += 1;
+                            break;
+                        }
+                    } else {
+                        out.push(chars[i]);
+                        i += 1;
+                    }
+                }
+            }
+        } else {
+            out.push(chars[i]);
+            i += 1;
+        }
+    }
+    out
+}
+
 /// Parses `tr("...", "...")` / `"..."` into the formatted text (Java MessageFormat applied).
 fn parse_tr(text: &str) -> Option<String> {
     let text = text.trim().trim_end_matches(';').trim();
@@ -631,6 +691,23 @@ mod tests {
         );
         assert_eq!(severity, Severity::Warning);
         assert!(fixable);
+    }
+
+    #[test]
+    fn resolves_value_placeholder_and_message_format_quotes() {
+        let rules = parse_stylesheet(
+            r#"*[shop=yes] {
+                throwWarning: tr("{0}={1} is unspecific. Please replace ''{1}'' by a specific value.", "{0.key}", "{0.value}");
+            }"#,
+        );
+        let mut tags = Tags::new();
+        tags.put("shop", "yes");
+        let (text, _, severity, _) = rules[0].evaluate(Kind::Node, &tags).unwrap();
+        assert_eq!(
+            text,
+            "shop=yes is unspecific. Please replace 'yes' by a specific value."
+        );
+        assert_eq!(severity, Severity::Warning);
     }
 
     #[test]

@@ -1,0 +1,7 @@
+[..] INFO: Open file: [CWD]/test/data/rust-port/mapcss_shop.osm (172 bytes)
+[..] INFO: Finishing task : Rendering data set... ([..])
+[..] INFO: Open file: [CWD]/test/data/rust-port/mapcss_shop.osm (172 bytes) completed in [..]
+[..] INFO: Validating test/data/rust-port/mapcss_shop.osm, saving output to test/data/rust-port/mapcss_shop.geojson
+[..] INFO: Finishing task : Updating ignored errors .../ ([..])
+[..] INFO: Validating test/data/rust-port/mapcss_shop.osm, saving output to test/data/rust-port/mapcss_shop.geojson completed in [..]
+[..] INFO: Finishing task : Processing files... ([..])

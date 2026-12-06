@@ -1,0 +1,1 @@
+{"type":"FeatureCollection","features":[{"type":"Feature","properties":{"shop":"yes","@id":"[..]","message":"shop=yes is unspecific. Please replace 'yes' by a specific value.","code":-985497517,"fixable":false,"severity":"Warnings","severityInteger":2,"test":"Tag checker (MapCSS based)"},"geometry":{"type":"Point","coordinates":[20.00000000000,10.00000000000]}}]}

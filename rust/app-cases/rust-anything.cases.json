@@ -1401,6 +1401,10 @@
       "digest": "6cee244a9eab8f8c0ce4bba13ef4d5c25b71c130a5b3fce095bf853d15eb911b",
       "wild": []
     },
+    "validate-mapcss-shop": {
+      "digest": "077dc23955845e08f68e409bb9acde10113944b2e93e1bed24b7a17e40981760",
+      "wild": []
+    },
     "validate-mapcss-ways": {
       "digest": "f97a3d907db1623aff8e079ac8609cc241a4a964cf54c5c4e94a37385497f640",
       "wild": []

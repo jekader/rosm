@@ -5,7 +5,9 @@
 
 pub mod dump;
 pub mod editor;
+pub mod inflate;
 pub mod model;
+pub mod pbf;
 pub mod workflow;
 pub mod xml;
 

@@ -33,13 +33,14 @@ pub enum Command {
     UnjoinNodeFromWay,
     Search,
     Presets,
+    FollowLine,
     Fit,
     Finish,
     Escape,
 }
 
 impl Command {
-    pub const ALL: [Self; 25] = [
+    pub const ALL: [Self; 26] = [
         Self::Open,
         Self::Save,
         Self::Quit,
@@ -62,6 +63,7 @@ impl Command {
         Self::UnjoinNodeFromWay,
         Self::Search,
         Self::Presets,
+        Self::FollowLine,
         Self::Fit,
         Self::Finish,
         Self::Escape,
@@ -104,6 +106,13 @@ impl Command {
             ),
             Self::Search => KeyboardShortcut::new(Modifiers::CTRL, Key::F),
             Self::Presets => KeyboardShortcut::new(Modifiers::NONE, Key::F3),
+            Self::FollowLine => KeyboardShortcut::new(
+                Modifiers {
+                    shift: true,
+                    ..Modifiers::NONE
+                },
+                Key::F,
+            ),
             Self::Fit => KeyboardShortcut::new(Modifiers::NONE, Key::F),
             Self::Finish => KeyboardShortcut::new(Modifiers::NONE, Key::Enter),
             Self::Escape => KeyboardShortcut::new(Modifiers::NONE, Key::Escape),
@@ -134,6 +143,7 @@ impl Command {
             Self::UnjoinNodeFromWay => "Alt+J",
             Self::Search => "Ctrl+F",
             Self::Presets => "F3",
+            Self::FollowLine => "Shift+F",
             Self::Fit => "F",
             Self::Finish => "Enter",
             Self::Escape => "Esc",
@@ -165,6 +175,7 @@ impl Command {
             Self::UnjoinNodeFromWay => "Disconnect node from way",
             Self::Search => "Search the data set",
             Self::Presets => "Search tagging presets",
+            Self::FollowLine => "Continue the draft along a selected way",
             Self::Fit => "Fit map to data",
             Self::Finish => "Finish drawing a way",
             Self::Escape => "Cancel drawing / clear selection",

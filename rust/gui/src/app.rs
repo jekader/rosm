@@ -1138,6 +1138,52 @@ impl RosmApp {
         self.move_nodes_to(&moves);
     }
 
+    /// Continues the draft along the selected way (JOSM `FollowLineAction`,
+    /// Shift+F): the way must be open and the draft must end on one of its
+    /// endpoints; its nodes are appended in that direction.
+    pub fn follow_line(&mut self) {
+        let Some(last) = self.draft.nodes.last().copied() else {
+            self.shell
+                .set_status("Start drawing before following a line");
+            return;
+        };
+        let ways = self.selected_ways();
+        let [way] = ways.as_slice() else {
+            self.shell
+                .set_status("Select exactly one way to follow");
+            return;
+        };
+        let Some(target) = self.editor.data.way(*way).filter(|way| !way.deleted) else {
+            self.shell.set_status(format!("Way {way} is not in the data"));
+            return;
+        };
+        if target.is_closed() {
+            self.shell
+                .set_status("A closed way cannot be followed");
+            return;
+        }
+        let nodes = target.nodes.clone();
+        let sequence: Vec<i64> = if nodes.first() == Some(&last) {
+            nodes[1..].to_vec()
+        } else if nodes.last() == Some(&last) {
+            nodes[..nodes.len() - 1].iter().rev().copied().collect()
+        } else {
+            self.shell.set_status(
+                "The draft must end on the first or last node of the way to follow",
+            );
+            return;
+        };
+        let mut added = 0;
+        for node in sequence {
+            if self.draft.push(node) {
+                added += 1;
+            }
+        }
+        self.shell.set_status(format!(
+            "Followed way {way} with {added} node(s) - Enter finishes, Esc cancels"
+        ));
+    }
+
     /// Starts extending a way explicitly (script and tests); cancels any draft.
     pub fn start_way_extension(&mut self, way: i64, at_start: bool) {
         self.draft.cancel();
@@ -1807,6 +1853,7 @@ impl RosmApp {
             Command::UnglueNode => self.unglue_selected_node(),
             Command::UnjoinNodeFromWay => self.unjoin_selected_nodes(),
             Command::Search => self.open_search(),
+            Command::FollowLine => self.follow_line(),
             Command::Presets => self.open_presets(),
             Command::Fit => self.request_fit(),
             Command::Finish => {
@@ -2503,6 +2550,44 @@ mod tests {
         // Far from anything: the raw position is used.
         app.accuracy_move_node(4, 53.5, 9.5);
         assert_eq!(app.data().node(4).unwrap().lat, 53.5);
+    }
+
+    #[test]
+    fn follow_line_appends_the_selected_way_to_the_draft() {
+        let mut app = way_app();
+        app.clear_selection();
+        app.draft.cancel();
+        app.draw_way_add(0.0, 0.0, Some(1));
+        app.select_primitive(PrimitiveRef::Way(10));
+        app.follow_line();
+        assert_eq!(app.draft.nodes, vec![1, 2, 3]);
+        assert!(app.shell.status.contains("Followed way 10"), "{}", app.shell.status);
+
+        // The new end node 3 is the start of way 11, so it can follow on.
+        app.select_primitive(PrimitiveRef::Way(11));
+        app.follow_line();
+        assert_eq!(app.draft.nodes, vec![1, 2, 3, 4]);
+        app.draft.cancel();
+    }
+
+    #[test]
+    fn follow_line_needs_an_open_way_at_the_draft_end() {
+        let mut app = way_app();
+        app.clear_selection();
+        app.draft.cancel();
+        app.draw_way_add(0.0, 0.0, Some(1));
+        // No way selected.
+        app.follow_line();
+        assert!(app.shell.status.contains("exactly one way"));
+        // Way 10 does not end on node 1? It starts there, so node 2 is not accepted.
+        app.select_primitive(PrimitiveRef::Node(2));
+        app.follow_line();
+        assert!(app.shell.status.contains("exactly one way"));
+        app.select_primitive(PrimitiveRef::Way(10));
+        app.draft.nodes = vec![2];
+        app.follow_line();
+        assert!(app.shell.status.contains("first or last node"), "{}", app.shell.status);
+        app.draft.cancel();
     }
 
     #[test]

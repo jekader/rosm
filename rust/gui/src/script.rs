@@ -73,6 +73,7 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
             app.draw_way_add(lat, lon, None);
         }
         "draw-end" => app.finish_way(),
+        "follow" => app.follow_line(),
         "draw-cancel" => app.cancel_draw(),
         "lasso" => {
             // lasso LAT LON LAT LON ...

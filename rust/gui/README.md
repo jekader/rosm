@@ -84,6 +84,9 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
   selected the draft extends it from the end (or the start when its first node
   is clicked).
 - **Draw node**: click the map to add a standalone node.
+- **Follow line**: while drawing, select one open way that shares the draft's
+  last node and press `Shift+F`; its nodes are appended so the new line follows
+  the existing one.
 - **Insert node**: pick the Insert tool and click a way segment to add a node
   between its two nodes.
 - **Extrude**: pick the Extrude tool and drag a way segment to pull it into a
@@ -170,19 +173,21 @@ cargo run -- --screenshot docs/multi-tags.png --script fixtures/multi-tags.scrip
 cargo run -- --screenshot docs/extrude.png --script fixtures/extrude.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/accuracy.png --script fixtures/accuracy.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/parallel.png --script fixtures/parallel.script fixtures/crossingWays.osm
+cargo run -- --screenshot docs/follow.png --script fixtures/follow.script fixtures/crossingWays.osm
 ```
 
 `--size WxH` overrides the default 1280×800. `docs/map.png`,
 `docs/selection.png`, `docs/editing.png`, `docs/ways.png`, `docs/lasso.png`,
 `docs/search.png`, `docs/relations.png`, `docs/relation-list.png`,
 `docs/presets.png`, `docs/tags.png`, `docs/multi-tags.png`, `docs/extrude.png`,
-`docs/accuracy.png` and `docs/parallel.png` are the committed results; the last
-twelve show a way drawn from an existing node, tagged in the inspector, with a
-node moved; a way extended, inserted into and split; a selection lasso in
-progress; the search dialog with its results selected; the relation editor; the
-relation list; the preset search; the inspector with recent tags; the
-multi-selection tag table; an extruded segment; a node snapped onto another one
-with the Accuracy tool; and a parallel copy of a way.
+`docs/accuracy.png`, `docs/parallel.png` and `docs/follow.png` are the committed
+results; the last thirteen show a way drawn from an existing node, tagged in
+the inspector, with a node moved; a way extended, inserted into and split; a
+selection lasso in progress; the search dialog with its results selected; the
+relation editor; the relation list; the preset search; the inspector with
+recent tags; the multi-selection tag table; an extruded segment; a node snapped
+onto another one; a parallel copy of a way; and a draft following an existing
+way.
 
 ## Tests
 
@@ -191,7 +196,7 @@ cargo build
 cargo test
 ```
 
-`cargo test` runs 104 tests: the map viewport and hit-testing (node, way and
+`cargo test` runs 106 tests: the map viewport and hit-testing (node, way and
 segment), geometry helpers (closest point, lasso polygon), the tool state
 machines (selection, draw draft with way extension, lasso, move drag), the
 tag-editor logic, the scripted-edit language, shell/theme/shortcut tests, plus

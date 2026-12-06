@@ -137,6 +137,10 @@ style.
 - **Tags**: each row is a draft; Enter or losing focus commits one core command,
   `×` removes, the last row adds a new tag. An empty value removes the tag. With
   several primitives selected the inspector shows a summary instead.
+- **Relations**: select a relation and click "Edit relation…" in the inspector.
+  The member table lets you tick rows, edit roles in place, reorder with
+  `↑`/`↓`, remove with `×`, and append the current selection with a draft role.
+  Every change is one undoable core command; `Esc` closes the window.
 - **Docks**: drag the inner separator to resize; `×`, toolbar toggles or the
   View menu to show/hide.
 - **Theme**: View → Dark theme, or the theme button on the right of the
@@ -219,6 +223,7 @@ src/map.rs         MapView: projection, pan/zoom/fit, painting, hit-testing
 src/osm.rs         re-export of the rosm-core model + PrimitiveRef + read helpers
 src/tools.rs       Selection, DrawState, MoveDrag (window-free tool state)
 src/tags.rs        TagEditor: draft rows -> committed TagEdits
+src/relations.rs   RelationEditor: member table drafts, role edits, row order
 src/script.rs      scripted edit language for screenshots and tests
 src/screenshot.rs  headless egui-wgpu one-frame renderer to PNG
 src/ui/mod.rs      Shell state: theme mode, tool, selection, docks, status

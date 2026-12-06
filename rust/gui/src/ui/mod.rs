@@ -7,12 +7,14 @@
 pub mod canvas;
 pub mod docks;
 pub mod menu;
+pub mod relations;
 pub mod shortcuts;
 pub mod status;
 pub mod theme;
 pub mod toolbar;
 
 use crate::osm::PrimitiveRef;
+use crate::relations::RelationEditor;
 use crate::tools::Selection;
 
 /// Which of the two tuned themes the shell uses.
@@ -108,6 +110,8 @@ pub struct Shell {
     pub search_query: String,
     pub search_results: Vec<PrimitiveRef>,
     pub search_error: Option<String>,
+    /// Relation editor state.
+    pub relation_editor: RelationEditor,
 }
 
 impl Default for Shell {
@@ -132,6 +136,7 @@ impl Default for Shell {
             search_query: String::new(),
             search_results: Vec::new(),
             search_error: None,
+            relation_editor: RelationEditor::default(),
         }
     }
 }

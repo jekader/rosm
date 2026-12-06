@@ -5,7 +5,7 @@
 //! for selection, plus a few read-only helpers over the core data set.
 
 use rosm_core::editor::Primitive;
-pub use rosm_core::model::{DataSet, Node, Relation, Tags, Way};
+pub use rosm_core::model::{DataSet, Member, Node, Relation, Tags, Way};
 
 /// A reference to one OSM primitive, used for selection and the inspector.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]

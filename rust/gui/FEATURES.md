@@ -43,7 +43,7 @@ the editing core is complete, **P4** long term.
 | Select all / invert / none | `actions/SelectAllAction.java`, `InvertSelectionAction.java`, `UnselectAllAction.java` | ported | P2 | Ctrl+A selects every live primitive, Ctrl+Shift+A inverts, Edit → Unselect all (or Esc) clears. |
 | Lasso selection | `actions/mapmode/SelectLassoAction.java` | ported | P2 | Lasso tool: drag a polygon; nodes inside and ways fully inside are selected (Shift adds). |
 | Search / filter | `actions/search/SearchAction.java`, `gui/dialogs/SearchDialog.java` | ported | P3 | Ctrl+F dialog over `rosm_core::search`: `type:`, `key=value`, `key~text`, `key`, `-key`, `id:`, `selected`, `modified`, `untagged`, `user:`, `uid:`, `role:`, with `and`/`or`/`-`/parentheses; results are selected or added. |
-| Relation editor | `gui/dialogs/relation/GenericRelationEditor.java` | needs core | P3 | Member table with add/remove/reorder/roles. |
+| Relation editor | `gui/dialogs/relation/GenericRelationEditor.java` | ported | P3 | Member table with add/remove/reorder/roles; every action is one core command. |
 | Relation list | `actions/relation/*`, `gui/dialogs/RelationListDialog.java` | needs core | P3 | Browse and edit relation membership. |
 | Tag presets | `actions/TaggingPresetSearchAction.java`, `gui/tagging` | needs core | P3 | Preset definitions, search and apply. |
 | Tag autocompletion / recent tags | `gui/dialogs/properties/RecentTagCollection.java`, `TagEditHelper.java` | needs core | P3 | Key/value completion from the data and recent tags. |

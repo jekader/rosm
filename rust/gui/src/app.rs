@@ -10,7 +10,7 @@ use crate::osm::{self, DataSet, PrimitiveRef};
 use crate::tags::{TagEdit, TagEditor, TagOp};
 use crate::tools::{DrawState, Lasso, MoveDrag};
 use crate::ui::shortcuts::{self, Command};
-use crate::ui::{Shell, ThemeMode, canvas, docks, menu, status, theme, toolbar};
+use crate::ui::{Shell, ThemeMode, canvas, docks, menu, relations, status, theme, toolbar};
 
 /// The whole GUI state. Everything except [`RosmApp::show`] is window-free.
 pub struct RosmApp {
@@ -237,6 +237,174 @@ impl RosmApp {
         ));
     }
 
+    // ------------------------------------------------------------------
+    // Relations
+    // ------------------------------------------------------------------
+
+    fn selection_members(&self, role: &str) -> Vec<rosm_core::model::Member> {
+        self.shell
+            .selection
+            .items()
+            .iter()
+            .map(|primitive| rosm_core::model::Member {
+                kind: primitive.kind().to_owned(),
+                id: primitive.id(),
+                role: role.to_owned(),
+            })
+            .collect()
+    }
+
+    /// Opens the relation editor on one relation (JOSM `GenericRelationEditor`).
+    pub fn open_relation_editor(&mut self, id: i64) {
+        let Some(relation) = self
+            .editor
+            .data
+            .relation(id)
+            .filter(|relation| !relation.deleted)
+            .cloned()
+        else {
+            self.shell
+                .set_status(format!("Relation {id} is not in the data"));
+            return;
+        };
+        self.shell.selection.set(PrimitiveRef::Relation(id));
+        self.shell.relation_editor.open(id, &relation);
+        self.reload_tags();
+        self.shell.set_status(format!("Editing relation {id}"));
+    }
+
+    /// Creates a relation from the selected primitives and opens it.
+    pub fn create_relation_from_selection(&mut self) {
+        let members = self.selection_members("");
+        if members.is_empty() {
+            self.shell
+                .set_status("Select the primitives to put in the relation first");
+            return;
+        }
+        match self
+            .editor
+            .add_relation(&members, &rosm_core::model::Tags::new())
+        {
+            Ok(id) => {
+                self.dirty = true;
+                let relation = self
+                    .editor
+                    .data
+                    .relation(id)
+                    .cloned()
+                    .expect("the relation was just added");
+                self.shell.selection.set(PrimitiveRef::Relation(id));
+                self.shell.relation_editor.open(id, &relation);
+                self.reload_tags();
+                self.shell.set_status(format!(
+                    "Created relation {id} with {} member(s)",
+                    members.len()
+                ));
+            }
+            Err(error) => self.shell.set_status(error.to_string()),
+        }
+    }
+
+    /// Adds the selected primitives to the edited relation with the draft role.
+    pub fn add_selection_to_relation(&mut self) {
+        let Some(id) = self.shell.relation_editor.target else {
+            self.shell.set_status("Open a relation first");
+            return;
+        };
+        let role = self.shell.relation_editor.new_role.clone();
+        let mut members = self.selection_members(&role);
+        // A relation must not contain itself.
+        members.retain(|member| !(member.kind == "relation" && member.id == id));
+        if members.is_empty() {
+            self.shell
+                .set_status("Select primitives (other than the relation) to add");
+            return;
+        }
+        let count = members.len();
+        match self.editor.add_relation_members(id, &members, None) {
+            Ok(()) => {
+                self.dirty = true;
+                let total = self
+                    .editor
+                    .data
+                    .relation(id)
+                    .map(|relation| relation.members.len())
+                    .unwrap_or(count);
+                self.shell
+                    .relation_editor
+                    .after_add(total - count, count, &role);
+                if let Some(relation) = self.editor.data.relation(id) {
+                    self.shell.relation_editor.sync(relation);
+                }
+                self.reload_tags();
+                self.shell
+                    .set_status(format!("Added {count} member(s) to relation {id}"));
+            }
+            Err(error) => self.shell.set_status(error.to_string()),
+        }
+    }
+
+    /// Removes member rows from the edited relation.
+    pub fn remove_relation_members(&mut self, indices: &[usize]) {
+        let Some(id) = self.shell.relation_editor.target else {
+            self.shell.set_status("Open a relation first");
+            return;
+        };
+        if indices.is_empty() {
+            self.shell.set_status("Tick the member rows to remove");
+            return;
+        }
+        match self.editor.remove_relation_members(id, indices) {
+            Ok(()) => {
+                self.dirty = true;
+                self.shell.relation_editor.after_remove(indices);
+                if let Some(relation) = self.editor.data.relation(id) {
+                    self.shell.relation_editor.sync(relation);
+                }
+                self.reload_tags();
+                self.shell
+                    .set_status(format!("Removed {} member(s) from relation {id}", indices.len()));
+            }
+            Err(error) => self.shell.set_status(error.to_string()),
+        }
+    }
+
+    /// Moves one member row up or down in the edited relation.
+    pub fn move_relation_member(&mut self, from: usize, to: usize) {
+        let Some(id) = self.shell.relation_editor.target else {
+            self.shell.set_status("Open a relation first");
+            return;
+        };
+        match self.editor.move_relation_member(id, from, to) {
+            Ok(()) => {
+                self.dirty = true;
+                self.shell.relation_editor.after_move(from, to);
+                self.shell
+                    .set_status(format!("Moved member {} to position {}", from + 1, to + 1));
+            }
+            Err(error) => self.shell.set_status(error.to_string()),
+        }
+    }
+
+    /// Commits one member role.
+    pub fn set_relation_member_role(&mut self, index: usize, role: &str) {
+        let Some(id) = self.shell.relation_editor.target else {
+            self.shell.set_status("Open a relation first");
+            return;
+        };
+        match self.editor.set_relation_member_role(id, index, role) {
+            Ok(()) => {
+                self.dirty = true;
+                if let Some(relation) = self.editor.data.relation(id) {
+                    self.shell.relation_editor.sync(relation);
+                }
+                self.shell
+                    .set_status(format!("Member {} role is now '{role}'", index + 1));
+            }
+            Err(error) => self.shell.set_status(error.to_string()),
+        }
+    }
+
     pub fn request_fit(&mut self) {
         self.needs_fit = true;
     }
@@ -332,6 +500,12 @@ impl RosmApp {
         self.shell.selection.retain_existing(&self.editor.data);
         self.draft.cancel();
         self.drag = None;
+        if let Some(id) = self.shell.relation_editor.target {
+            match self.editor.data.relation(id) {
+                Some(relation) => self.shell.relation_editor.reset(relation),
+                None => self.shell.relation_editor.close(),
+            }
+        }
         self.reload_tags();
     }
 
@@ -1356,6 +1530,10 @@ impl RosmApp {
     /// Closes the top-most shell dialog; returns whether one was open.
     fn close_dialog(&mut self) -> bool {
         let shell = &mut self.shell;
+        if shell.relation_editor.is_open() {
+            shell.relation_editor.close();
+            return true;
+        }
         for open in [
             &mut shell.search_dialog,
             &mut shell.open_dialog,
@@ -1396,6 +1574,7 @@ impl RosmApp {
         docks::show_right(self, ui);
         canvas::show(self, ui);
         menu::windows(self, ui);
+        relations::windows(self, ui);
     }
 }
 
@@ -1899,6 +2078,40 @@ mod tests {
         app.refresh_search();
         assert!(app.shell.search_error.is_some());
         assert!(app.shell.search_results.is_empty());
+    }
+
+    #[test]
+    fn relation_editor_adds_moves_roles_and_removes_members() {
+        let mut app = app();
+        app.shell
+            .selection
+            .set_many([PrimitiveRef::Node(1), PrimitiveRef::Node(2)]);
+        app.create_relation_from_selection();
+        let Some(PrimitiveRef::Relation(id)) = app.shell.selection.single() else {
+            panic!("the new relation is selected");
+        };
+        assert_eq!(app.data().relation(id).unwrap().members.len(), 2);
+        assert!(app.shell.relation_editor.is_open());
+
+        app.shell.selection.set(PrimitiveRef::Way(10));
+        app.shell.relation_editor.new_role = "outer".to_owned();
+        app.add_selection_to_relation();
+        let relation = app.data().relation(id).unwrap();
+        assert_eq!(relation.members.len(), 3);
+        assert_eq!(relation.members[2].role, "outer");
+
+        app.set_relation_member_role(0, "label");
+        assert_eq!(app.data().relation(id).unwrap().members[0].role, "label");
+
+        app.move_relation_member(2, 0);
+        assert_eq!(app.data().relation(id).unwrap().members[0].kind, "way");
+
+        app.remove_relation_members(&[0]);
+        assert_eq!(app.data().relation(id).unwrap().members.len(), 2);
+
+        app.undo();
+        assert_eq!(app.data().relation(id).unwrap().members.len(), 3);
+        assert_eq!(app.shell.relation_editor.roles.len(), 3);
     }
 
     #[test]

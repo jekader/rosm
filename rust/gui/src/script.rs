@@ -218,6 +218,54 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
             app.open_search();
         }
         "search-select" => app.select_search_results(rest.trim() == "add"),
+        "relation-edit" => {
+            let primitive = parse_primitive(rest)?;
+            let PrimitiveRef::Relation(id) = primitive else {
+                return Err(format!("{} is not a relation", primitive.label()));
+            };
+            app.open_relation_editor(id);
+        }
+        "relation-new" => app.create_relation_from_selection(),
+        "relation-add" => {
+            app.shell.relation_editor.new_role = rest.trim().to_owned();
+            app.add_selection_to_relation();
+        }
+        "relation-role" => {
+            // relation-role INDEX ROLE
+            let mut parts = rest.splitn(2, char::is_whitespace);
+            let index: usize = parts
+                .next()
+                .unwrap_or_default()
+                .parse()
+                .map_err(|_| "member index is not a number".to_owned())?;
+            let role = parts.next().unwrap_or_default().trim();
+            app.set_relation_member_role(index, role);
+        }
+        "relation-move" => {
+            let mut parts = rest.split_whitespace();
+            let from: usize = parts
+                .next()
+                .ok_or_else(|| "missing from index".to_owned())?
+                .parse()
+                .map_err(|_| "from index is not a number".to_owned())?;
+            let to: usize = parts
+                .next()
+                .ok_or_else(|| "missing to index".to_owned())?
+                .parse()
+                .map_err(|_| "to index is not a number".to_owned())?;
+            app.move_relation_member(from, to);
+        }
+        "relation-remove" => {
+            let indices: Result<Vec<usize>, String> = rest
+                .split_whitespace()
+                .map(|index| {
+                    index
+                        .parse()
+                        .map_err(|_| "member index is not a number".to_owned())
+                })
+                .collect();
+            app.remove_relation_members(&indices?);
+        }
         other => return Err(format!("unknown command {other}")),
     }
     Ok(())

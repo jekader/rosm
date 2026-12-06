@@ -414,6 +414,141 @@ impl Editor {
         })
     }
 
+    /// Adds members to a relation at `index` (end when `None`), as one undoable
+    /// command (JOSM `RelationMemberAddCommand`).
+    pub fn add_relation_members(
+        &mut self,
+        relation: i64,
+        members: &[Member],
+        index: Option<usize>,
+    ) -> Result<(), EditError> {
+        self.apply("Add relation member", |data, _| {
+            for member in members {
+                let exists = match member.kind.as_str() {
+                    "node" => data.node(member.id).is_some_and(|node| !node.deleted),
+                    "way" => data.way(member.id).is_some_and(|way| !way.deleted),
+                    "relation" => data
+                        .relation(member.id)
+                        .is_some_and(|relation| !relation.deleted),
+                    other => return err(format!("unknown member type '{other}'")),
+                };
+                if !exists {
+                    return err(format!(
+                        "{} {} does not exist",
+                        member.kind, member.id
+                    ));
+                }
+            }
+            let Some(target) = data.relation_mut(relation) else {
+                return err(format!("relation {relation} does not exist"));
+            };
+            if target.deleted {
+                return err(format!("relation {relation} is deleted"));
+            }
+            let at = index.unwrap_or(target.members.len());
+            if at > target.members.len() {
+                return err(format!(
+                    "member index {at} is past the end of relation {relation}"
+                ));
+            }
+            target.members.splice(at..at, members.iter().cloned());
+            target.modified = true;
+            Ok(())
+        })
+    }
+
+    /// Removes relation members by index, as one undoable command (JOSM
+    /// `RelationMemberDeleteCommand`).
+    pub fn remove_relation_members(
+        &mut self,
+        relation: i64,
+        indices: &[usize],
+    ) -> Result<(), EditError> {
+        self.apply("Delete relation member", |data, _| {
+            let Some(target) = data.relation_mut(relation) else {
+                return err(format!("relation {relation} does not exist"));
+            };
+            if target.deleted {
+                return err(format!("relation {relation} is deleted"));
+            }
+            let mut sorted: Vec<usize> = indices.to_vec();
+            sorted.sort_unstable();
+            sorted.dedup();
+            if sorted.is_empty() {
+                return err("no members to remove");
+            }
+            if let Some(last) = sorted.last() {
+                if *last >= target.members.len() {
+                    return err(format!(
+                        "member index {last} is past the end of relation {relation}"
+                    ));
+                }
+            }
+            for index in sorted.into_iter().rev() {
+                target.members.remove(index);
+            }
+            target.modified = true;
+            Ok(())
+        })
+    }
+
+    /// Moves one relation member, as one undoable command (JOSM
+    /// `RelationMemberMoveCommand`).
+    pub fn move_relation_member(
+        &mut self,
+        relation: i64,
+        from: usize,
+        to: usize,
+    ) -> Result<(), EditError> {
+        self.apply("Move relation member", |data, _| {
+            let Some(target) = data.relation_mut(relation) else {
+                return err(format!("relation {relation} does not exist"));
+            };
+            if target.deleted {
+                return err(format!("relation {relation} is deleted"));
+            }
+            if from >= target.members.len() || to >= target.members.len() {
+                return err(format!(
+                    "member index is past the end of relation {relation}"
+                ));
+            }
+            if from != to {
+                let member = target.members.remove(from);
+                target.members.insert(to, member);
+                target.modified = true;
+            }
+            Ok(())
+        })
+    }
+
+    /// Changes the role of one relation member (JOSM
+    /// `RelationMemberRoleChangeCommand`).
+    pub fn set_relation_member_role(
+        &mut self,
+        relation: i64,
+        index: usize,
+        role: &str,
+    ) -> Result<(), EditError> {
+        self.apply("Change relation member role", |data, _| {
+            let Some(target) = data.relation_mut(relation) else {
+                return err(format!("relation {relation} does not exist"));
+            };
+            if target.deleted {
+                return err(format!("relation {relation} is deleted"));
+            }
+            let Some(member) = target.members.get_mut(index) else {
+                return err(format!(
+                    "member index {index} is past the end of relation {relation}"
+                ));
+            };
+            if member.role != role {
+                member.role = role.to_owned();
+                target.modified = true;
+            }
+            Ok(())
+        })
+    }
+
     pub fn move_node(&mut self, id: i64, lat: f64, lon: f64) -> Result<(), EditError> {
         self.apply("Move node", |data, _| {
             let Some(node) = data.node_mut(id) else {
@@ -2532,6 +2667,54 @@ mod tests {
         assert!(editor.data.way(lone).unwrap().deleted);
         assert!(!editor.data.node(a).unwrap().deleted);
         assert!(editor.delete_way_segment(way, 9).is_err());
+    }
+
+    #[test]
+    fn relation_member_commands_are_undoable() {
+        let mut editor = three_node_way();
+        let way = editor.data.way_ids().next().unwrap();
+        let node = editor.data.way(way).unwrap().nodes[0];
+        let relation = editor
+            .add_relation(&[Member { kind: "way".into(), id: way, role: "outer".into() }], &Tags::new())
+            .unwrap();
+
+        editor
+            .add_relation_members(
+                relation,
+                &[Member { kind: "node".into(), id: node, role: String::new() }],
+                Some(0),
+            )
+            .unwrap();
+        assert_eq!(editor.data.relation(relation).unwrap().members.len(), 2);
+        assert_eq!(editor.data.relation(relation).unwrap().members[0].kind, "node");
+
+        editor.set_relation_member_role(relation, 0, "label").unwrap();
+        assert_eq!(editor.data.relation(relation).unwrap().members[0].role, "label");
+
+        editor.move_relation_member(relation, 0, 1).unwrap();
+        assert_eq!(editor.data.relation(relation).unwrap().members[1].kind, "node");
+
+        editor.remove_relation_members(relation, &[1]).unwrap();
+        assert_eq!(editor.data.relation(relation).unwrap().members.len(), 1);
+
+        assert!(editor.undo());
+        assert_eq!(editor.data.relation(relation).unwrap().members.len(), 2);
+        assert!(editor.undo());
+        assert_eq!(editor.data.relation(relation).unwrap().members[0].kind, "node");
+        assert!(editor.undo());
+        assert_eq!(editor.data.relation(relation).unwrap().members[0].role, "");
+
+        // Validation.
+        assert!(editor.remove_relation_members(relation, &[9]).is_err());
+        assert!(editor.move_relation_member(relation, 0, 9).is_err());
+        assert!(editor.set_relation_member_role(relation, 9, "x").is_err());
+        assert!(editor
+            .add_relation_members(
+                relation,
+                &[Member { kind: "way".into(), id: 999, role: String::new() }],
+                None,
+            )
+            .is_err());
     }
 
     #[test]

@@ -7,6 +7,7 @@
 mod app;
 mod map;
 mod osm;
+mod relations;
 mod screenshot;
 mod script;
 mod tags;

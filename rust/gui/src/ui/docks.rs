@@ -310,7 +310,15 @@ fn show_primitive(app: &mut RosmApp, ui: &mut egui::Ui, primitive: PrimitiveRef)
         },
         PrimitiveRef::Relation(id) => match app.data().relation(id) {
             Some(relation) => {
-                ui.label(format!("{} members", relation.members.len()));
+                let count = relation.members.len();
+                ui.label(format!("{count} members"));
+                if ui
+                    .button("Edit relation…")
+                    .on_hover_text("Open the member table")
+                    .clicked()
+                {
+                    app.open_relation_editor(id);
+                }
             }
             None => missing(ui, primitive),
         },

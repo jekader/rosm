@@ -378,6 +378,20 @@ impl RosmApp {
         }
     }
 
+    /// Inserts a new node into a way segment, as one undoable core command.
+    pub fn insert_node_into_segment(&mut self, way: i64, segment: usize, lat: f64, lon: f64) {
+        match self.editor.add_node_into_way(way, segment, lat, lon) {
+            Ok(id) => {
+                self.dirty = true;
+                self.shell.selection.set(PrimitiveRef::Node(id));
+                self.reload_tags();
+                self.shell
+                    .set_status(format!("Inserted node {id} into way {way}"));
+            }
+            Err(error) => self.shell.set_status(error.to_string()),
+        }
+    }
+
     /// Dispatches a canvas click to the active tool.
     pub fn canvas_click(&mut self, rect: egui::Rect, pos: egui::Pos2, shift: bool) {
         match self.shell.tool {
@@ -400,6 +414,17 @@ impl RosmApp {
             crate::ui::Tool::DrawNode => {
                 let (lat, lon) = self.map.lat_lon_at(rect, pos);
                 self.draw_node_at(lat, lon);
+            }
+            crate::ui::Tool::Insert => {
+                let (lat, lon) = self.map.lat_lon_at(rect, pos);
+                match self.map.hit_test_segment(rect, pos, &self.editor.data) {
+                    Some((way, segment)) => {
+                        self.insert_node_into_segment(way, segment, lat, lon)
+                    }
+                    None => self
+                        .shell
+                        .set_status("Click a way segment to insert a node"),
+                }
             }
             crate::ui::Tool::Delete => {
                 let hit = self.map.hit_test(rect, pos, &self.editor.data);
@@ -593,5 +618,22 @@ mod tests {
         assert_eq!(app.shell.selection.single(), Some(PrimitiveRef::Node(1)));
         app.canvas_click(rect, egui::Pos2::new(1.0, 1.0), false);
         assert!(app.shell.selection.is_empty());
+    }
+
+    #[test]
+    fn insert_tool_adds_a_node_to_a_segment() {
+        let mut app = app();
+        app.shell.tool = crate::ui::Tool::Insert;
+        let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(800.0, 600.0));
+        app.fit_if_needed(rect);
+        let pos = app.map.screen_pos(rect, 52.905, 8.405);
+        app.canvas_click(rect, pos, false);
+        assert_eq!(app.data().way(10).unwrap().nodes.len(), 3);
+        assert!(matches!(
+            app.shell.selection.single(),
+            Some(PrimitiveRef::Node(_))
+        ));
+        app.undo();
+        assert_eq!(app.data().way(10).unwrap().nodes.len(), 2);
     }
 }

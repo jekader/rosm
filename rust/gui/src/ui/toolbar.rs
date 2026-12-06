@@ -53,7 +53,13 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
                 }
                 ui.separator();
 
-                for tool in [Tool::Select, Tool::DrawNode, Tool::DrawWay, Tool::Delete] {
+                for tool in [
+                    Tool::Select,
+                    Tool::DrawNode,
+                    Tool::DrawWay,
+                    Tool::Insert,
+                    Tool::Delete,
+                ] {
                     tool_button(app, ui, tool);
                 }
 

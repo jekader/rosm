@@ -28,7 +28,7 @@ the editing core is complete, **P4** long term.
 | Delete primitive | `actions/DeleteAction.java`, `actions/mapmode/DeleteAction.java`, `command/DeleteCommand.java` | ported | - | Basic delete; reference-aware semantics are the next slice. |
 | Reference-aware delete | `command/DeleteCommand.java` (`delete`, `deleteWithReferences`) | needs core | P1 | Deleting a node must detach it from ways, a way from relations, and drop ways below two nodes; Ctrl deletes referrers too. |
 | Extend way while drawing | `actions/mapmode/DrawAction.java` (`findNodeToContinueFrom`) | needs core | P1 | With a way selected the draw tool continues from its first/last node and appends nodes to it. |
-| Insert node into segment | `actions/mapmode/DrawAction.java` (`insertNodeIntoAllNearbySegments`) | needs core | P1 | Insert a node into the clicked way segment (JOSM does it on every draw click; ROSM gets a dedicated tool). |
+| Insert node into segment | `actions/mapmode/DrawAction.java` (`insertNodeIntoAllNearbySegments`) | ported | P1 | Insert tool: click a way segment to add a node (closed ways keep their closure). |
 | Split way | `actions/SplitWayAction.java`, `command/SplitWayCommand.java` | core-ready | P1 | `rosm_core::Editor::split_way` handles chunks, longest-chunk retention and relation members. |
 | Combine ways | `actions/CombineWayAction.java` | core-ready | P1 | `combine_ways` joins paths, merges non-conflicting tags and resolves relations. |
 | Reverse way | `actions/ReverseWayAction.java` | core-ready | P1 | `reverse_way` also applies JOSM's directional tag corrections. |

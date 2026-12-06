@@ -52,6 +52,7 @@ pub enum Tool {
     Select,
     DrawNode,
     DrawWay,
+    Insert,
     Delete,
 }
 
@@ -61,6 +62,7 @@ impl Tool {
             Self::Select => "Select",
             Self::DrawNode => "Node",
             Self::DrawWay => "Way",
+            Self::Insert => "Insert",
             Self::Delete => "Delete",
         }
     }
@@ -70,6 +72,7 @@ impl Tool {
             Self::Select => "Select a primitive; drag a selected node to move it",
             Self::DrawNode => "Click the map to add a node",
             Self::DrawWay => "Click to add way nodes, Enter or double-click finishes, Esc cancels",
+            Self::Insert => "Click a way segment to insert a node into it",
             Self::Delete => "Click a primitive to delete it",
         }
     }
@@ -152,7 +155,13 @@ mod tests {
 
     #[test]
     fn every_tool_has_a_label_and_hint() {
-        for tool in [Tool::Select, Tool::DrawNode, Tool::DrawWay, Tool::Delete] {
+        for tool in [
+            Tool::Select,
+            Tool::DrawNode,
+            Tool::DrawWay,
+            Tool::Insert,
+            Tool::Delete,
+        ] {
             assert!(!tool.label().is_empty());
             assert!(!tool.hint().is_empty());
         }

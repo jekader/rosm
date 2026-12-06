@@ -109,7 +109,7 @@ fn set_cursor(app: &RosmApp, ctx: &Context, response: &egui::Response) {
             }
         }
         Tool::Delete => egui::CursorIcon::NotAllowed,
-        Tool::DrawNode | Tool::DrawWay => egui::CursorIcon::Crosshair,
+        Tool::DrawNode | Tool::DrawWay | Tool::Insert => egui::CursorIcon::Crosshair,
     };
     ctx.set_cursor_icon(icon);
 }

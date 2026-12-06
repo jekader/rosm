@@ -199,6 +199,32 @@ impl MapView {
         best.map(|(_, id)| id)
     }
 
+    /// Picks the closest way segment under `pos`, returning the way id and the
+    /// lower node index of the segment (JOSM's `WaySegment`).
+    pub fn hit_test_segment(
+        &self,
+        rect: Rect,
+        pos: Pos2,
+        data: &DataSet,
+    ) -> Option<(i64, usize)> {
+        if !self.show_ways {
+            return None;
+        }
+        let mut best: Option<(f32, i64, usize)> = None;
+        for way in data.ways.values().filter(|way| !way.deleted) {
+            let points = self.way_points(rect, way, data, None);
+            for (index, pair) in points.windows(2).enumerate() {
+                let distance = dist_point_segment(pos, pair[0], pair[1]);
+                if distance <= WAY_HIT_RADIUS
+                    && best.is_none_or(|(best, _, _)| distance < best)
+                {
+                    best = Some((distance, way.id, index));
+                }
+            }
+        }
+        best.map(|(_, way, index)| (way, index))
+    }
+
     fn way_points(
         &self,
         rect: Rect,
@@ -465,6 +491,7 @@ mod tests {
         let mid = view.screen_pos(r, 52.905, 8.405);
         assert_eq!(view.hit_test(r, mid, &data), Some(PrimitiveRef::Way(10)));
         assert_eq!(view.hit_test_node(r, mid, &data), None);
+        assert_eq!(view.hit_test_segment(r, mid, &data), Some((10, 0)));
 
         // Hidden layers are not pickable.
         view.show_nodes = false;

@@ -58,6 +58,22 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
         }
         "draw-end" => app.finish_way(),
         "draw-cancel" => app.cancel_draw(),
+        "insert" => {
+            // insert way:ID SEGMENT LAT LON
+            let mut parts = rest.split_whitespace();
+            let primitive = parse_primitive(parts.next().unwrap_or_default())?;
+            let PrimitiveRef::Way(way) = primitive else {
+                return Err(format!("{} is not a way", primitive.label()));
+            };
+            let segment = parts
+                .next()
+                .ok_or_else(|| "missing segment index".to_owned())?
+                .parse()
+                .map_err(|_| "segment index is not a number".to_owned())?;
+            let lat = parse_f64(parts.next(), "latitude")?;
+            let lon = parse_f64(parts.next(), "longitude")?;
+            app.insert_node_into_segment(way, segment, lat, lon);
+        }
         "tag" => {
             let (key, value) = split_key_value(rest)?;
             let primitive = selected(app)?;
@@ -148,6 +164,7 @@ fn parse_tool(text: &str) -> Result<Tool, String> {
         "select" => Ok(Tool::Select),
         "draw-node" | "node" => Ok(Tool::DrawNode),
         "draw-way" | "way" => Ok(Tool::DrawWay),
+        "insert" => Ok(Tool::Insert),
         "delete" => Ok(Tool::Delete),
         other => Err(format!("unknown tool {other}")),
     }
@@ -240,5 +257,14 @@ mod tests {
         run_script(&mut app, "draw-begin\ndraw-node node:999\n").unwrap();
         assert!(!app.draft.is_active());
         assert!(app.shell.status.contains("not in the data"));
+    }
+
+    #[test]
+    fn inserting_a_node_into_a_way_segment() {
+        let mut app = app();
+        run_script(&mut app, "insert way:10 0 52.905 8.405\n").unwrap();
+        assert_eq!(app.data().way(10).unwrap().nodes.len(), 3);
+        run_script(&mut app, "undo\n").unwrap();
+        assert_eq!(app.data().way(10).unwrap().nodes.len(), 2);
     }
 }

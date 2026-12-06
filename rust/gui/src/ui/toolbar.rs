@@ -1,4 +1,4 @@
-//! The toolbar row: file actions, map tools and dock/theme toggles.
+//! The toolbar row: file actions, editing history, map tools and dock/theme toggles.
 
 use egui::{Button, Margin, RichText};
 
@@ -19,14 +19,36 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
                 if action(ui, "Open", "Open an OSM file (Ctrl+O)") {
                     app.run_command(Command::Open, ui.ctx());
                 }
-                if action(ui, "Save", "Save is coming in M1 (Ctrl+S)") {
+                let save_label = if app.dirty { "Save •" } else { "Save" };
+                if action(ui, save_label, "Save the OSM file (Ctrl+S)") {
                     app.run_command(Command::Save, ui.ctx());
                 }
                 ui.separator();
-                if action(ui, "Undo", "Undo is coming in M1 (Ctrl+Z)") {
+
+                let undo_label = match app.editor.undo_label() {
+                    Some(label) => format!("Undo {label}"),
+                    None => "Undo".to_owned(),
+                };
+                if action_enabled(
+                    ui,
+                    "Undo",
+                    &undo_label,
+                    app.editor.can_undo(),
+                    "Undo the last edit (Ctrl+Z)",
+                ) {
                     app.run_command(Command::Undo, ui.ctx());
                 }
-                if action(ui, "Redo", "Redo is coming in M1 (Ctrl+Y)") {
+                let redo_label = match app.editor.redo_label() {
+                    Some(label) => format!("Redo {label}"),
+                    None => "Redo".to_owned(),
+                };
+                if action_enabled(
+                    ui,
+                    "Redo",
+                    &redo_label,
+                    app.editor.can_redo(),
+                    "Redo the last undone edit (Ctrl+Y)",
+                ) {
                     app.run_command(Command::Redo, ui.ctx());
                 }
                 ui.separator();
@@ -65,7 +87,18 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
 }
 
 fn action(ui: &mut egui::Ui, label: &str, tooltip: &str) -> bool {
-    ui.add(
+    action_enabled(ui, label, label, true, tooltip)
+}
+
+fn action_enabled(
+    ui: &mut egui::Ui,
+    label: &str,
+    _tooltip_title: &str,
+    enabled: bool,
+    tooltip: &str,
+) -> bool {
+    ui.add_enabled(
+        enabled,
         Button::new(RichText::new(label).size(13.0))
             .min_size(egui::vec2(0.0, 22.0))
             .frame(false),
@@ -75,18 +108,13 @@ fn action(ui: &mut egui::Ui, label: &str, tooltip: &str) -> bool {
 }
 
 fn tool_button(app: &mut RosmApp, ui: &mut egui::Ui, tool: Tool) {
-    if tool.is_available() {
-        if ui
-            .selectable_label(app.shell.tool == tool, tool.label())
-            .on_hover_text(tool.hint())
-            .clicked()
-        {
-            app.shell.tool = tool;
-            app.shell
-                .set_status(format!("{} tool active", tool.label()));
-        }
-    } else {
-        ui.add_enabled(false, Button::new(tool.label()))
-            .on_disabled_hover_text(format!("{} - coming in M1", tool.hint()));
+    if ui
+        .selectable_label(app.shell.tool == tool, tool.label())
+        .on_hover_text(tool.hint())
+        .clicked()
+    {
+        app.shell.tool = tool;
+        app.shell
+            .set_status(format!("{} tool active", tool.label()));
     }
 }

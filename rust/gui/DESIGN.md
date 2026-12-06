@@ -3,8 +3,8 @@
 `rosm-gui` is the desktop shell of ROSM, a pure-Rust OpenStreetMap editor. The
 direction from the project owner is a **modern desktop tool**, closer to the
 feel of Blender or Solidcraft than to a JOSM Swing clone: keep the OSM editing
-workflows, drop the old layout. This document describes the shell as it exists
-in the first slice.
+workflows, drop the old layout. This document describes the shell and the first
+editing slice.
 
 ## Layout
 
@@ -19,8 +19,8 @@ The window is a classic docked-tool layout:
 │ Layers        │                                  │ Properties    │
 │  [x] file.osm │                                  │               │
 │   [x] Nodes   │            map canvas            │  selected     │
-│   [x] Ways    │      (ways, nodes, selection)    │  primitive    │
-│               │                                  │  + tag table  │
+│   [x] Ways    │   (ways, nodes, selection,        │  primitive    │
+│               │    draw draft, move preview)      │  + tag table  │
 │ Data browser  │                                  │               │
 │ ▾ OSM data    │                                  │  or a hint    │
 │   Nodes (n)   │                                  │  when nothing │
@@ -35,8 +35,22 @@ The window is a classic docked-tool layout:
 - The left dock is the layers/data browser, the right dock is the
   properties/tag inspector. Both are resizable by dragging their inner edge,
   and collapsible from their `×` button, the toolbar toggle, or the View menu.
-- The map canvas is the central panel and keeps the existing `MapView`
-  projection, pan, zoom and fit behaviour.
+- The map canvas is the central panel and owns the `MapView` projection, pan,
+  zoom and fit behaviour.
+
+## Core integration
+
+The OSM model, the OSM XML reader/writer and the undoable edit commands live in
+`rosm-core` (`../rosm-core`, a path dependency). The GUI has no second model:
+
+- `osm.rs` re-exports the core model and adds only the GUI-level `PrimitiveRef`
+  (selection) and read-only helpers.
+- `RosmApp` owns a `rosm_core::Editor`. Every edit (draw, move, tag, delete) is
+  an `Editor` command; undo/redo restores exact snapshots from the core.
+- Opening and saving use `rosm_core::xml::read_file` / `write_file`, so the GUI
+  writes the same JOSM-compatible XML as the headless tools.
+- The GUI crate stays its own Cargo workspace (`[workspace]` in its
+  `Cargo.toml`); the path dependency does not pull in the other Rust crates.
 
 ## Theme
 
@@ -63,20 +77,33 @@ Shared tuning: 6 px corner radius on widgets, 10 px on windows, 8 px on menus;
 13.5 px, headings 19 px, small text 11.5 px; short 0.12 s animations.
 
 The map canvas keeps its own dark cartography colours (`#181C24` background,
-blue ways, amber nodes, orange selection) in both themes, like most mapping
-tools that keep a neutral map under a light chrome. The light theme is a full
-alternative for the surrounding shell, not a separate map style.
+blue ways, amber nodes, orange selection, green draw draft) in both themes,
+like most mapping tools that keep a neutral map under a light chrome. The light
+theme is a full alternative for the surrounding shell, not a separate map
+style.
 
 ## Interaction conventions
 
-- **Pan**: drag anywhere on the canvas.
+- **Pan**: drag empty canvas.
 - **Zoom**: mouse wheel, anchored at the cursor; or the `+` / `-` buttons in the
   floating control stack at the top-right of the canvas.
 - **Fit**: `F`, the `F` button, the View menu, the Layers dock button, or a
-  double-click on the canvas.
+  double-click on the canvas in Select mode.
 - **Select**: click a node or way on the canvas, or a row in the data browser.
-  Nodes win over ways within their hit radius; hidden layers are not pickable.
-  Clicking empty space clears the selection.
+  Nodes win over ways within their hit radius; hidden layers and deleted
+  primitives are not pickable. Shift-click adds or removes. Esc clears.
+- **Move node**: press on a selected node and drag. The node, its ways and the
+  node dot follow the pointer as a preview; releasing commits exactly one
+  `Move node` command (a drag under 2 px does nothing).
+- **Draw way**: click empty canvas to create a node, click an existing node to
+  snap to it (white ring), Enter or double-click finishes, Esc cancels the
+  draft. The finished way is selected so the inspector can tag it. Nodes already
+  created stay in the data if the draft is cancelled, matching JOSM's
+  one-command-per-click model.
+- **Draw node**: click the map to add a standalone node, selected afterwards.
+- **Tags**: each row is a draft; Enter or losing focus commits one core command,
+  `×` removes, the last row adds a new tag. An empty value removes the tag. With
+  several primitives selected the inspector shows a summary instead.
 - **Docks**: drag the inner separator to resize; `×`, toolbar toggles or the
   View menu to show/hide.
 - **Theme**: View → Dark theme, or the theme button on the right of the
@@ -84,52 +111,73 @@ alternative for the surrounding shell, not a separate map style.
 
 Keyboard shortcuts (also shown in the menus and Help → Keyboard shortcuts):
 
-| Shortcut | Action                |
-| -------- | --------------------- |
-| `Ctrl+O` | Open file             |
-| `Ctrl+S` | Save (stub)           |
-| `Ctrl+Q` | Quit                  |
-| `Ctrl+Z` | Undo (stub)           |
-| `Ctrl+Y` | Redo (stub)           |
-| `Delete` | Delete selection (stub) |
-| `F`      | Fit map to data       |
+| Shortcut | Action                          |
+| -------- | ------------------------------- |
+| `Ctrl+O` | Open file                       |
+| `Ctrl+S` | Save file                       |
+| `Ctrl+Q` | Quit                            |
+| `Ctrl+Z` | Undo                            |
+| `Ctrl+Y` | Redo                            |
+| `Delete` | Delete selection                |
+| `F`      | Fit map to data                 |
+| `Enter`  | Finish drawing a way            |
+| `Esc`    | Cancel drawing / clear / close dialog |
 
-While a text field has focus only `Ctrl+Q` is handled, so typing a path never
-triggers the other commands.
+While a text field has focus only `Ctrl+Q` is handled, so typing a path or a tag
+value never triggers the other commands.
 
-## What is real and what is stubbed
+## What is real in this slice
 
-Real in this slice:
+- OSM XML loading and saving through `rosm-core`, with a dirty indicator in the
+  status bar, layer list and window title.
+- Selection (single and shift-click multi), from canvas or data tree.
+- Moving a selected node by dragging, as one undoable command per drag.
+- Drawing nodes and ways, with snapping to existing nodes and a live preview.
+- Tag editing (add/change/remove) through the core, one command per commit.
+- Undo/redo, delete, open and save wired to toolbar, menus and shortcuts.
+- Headless `--screenshot` rendering of the whole shell, including scripted edit
+  states (`--script`).
 
-- OSM XML loading, the layer list with node/way visibility, and the data tree
-  with primitive counts.
-- Map rendering with pan, zoom and fit.
-- Hit-testing and selection from the canvas or the tree.
-- The tag inspector for the selected node, way or relation.
-- Opening another file from the Open dialog (a path field; no native file
-  picker yet).
-- Dark/light theme switching, dock resizing/collapsing, status messages.
-- The headless `--screenshot` path, which renders the whole shell.
+## Next from JOSM
 
-Stubbed on purpose, and labelled as such in the UI:
+The original JOSM sources were used for behaviour, not structure. Features that
+belong in the next slices:
 
-- **Save** (`Ctrl+S`): nothing is written yet.
-- **Undo / Redo** (`Ctrl+Z` / `Ctrl+Y`): there are no edits to undo.
-- **Delete**: editing is not enabled.
-- **Draw node / Draw way**: disabled toolbar buttons with "coming in M1"
-  tooltips. No fake edits are made.
+- **Drawing** (`actions/mapmode/DrawAction`): extend an existing way while
+  drawing, insert a node into a nearby way segment, snapping to segments and
+  intersections, angle snapping, and the Alt/Shift/Ctrl modifiers.
+- **Moving** (`actions/MoveNodeAction`, `actions/mapmode/MoveAction`): move the
+  whole selection with one command, enter exact coordinates, and extrude or
+  improve segments.
+- **Deleting** (`actions/DeleteAction`, `actions/mapmode/DeleteAction`): handle
+  references (a node used by ways), keep nodes when deleting a way, and the
+  Ctrl variants.
+- **Way operations**: split, combine, reverse, merge nodes, join/unglue,
+  parallel way, align in circle, create circle - several already exist in the
+  core and only need GUI actions.
+- **Tags** (`gui/dialogs/properties`, `gui/tagging`): presets, autocompletion,
+  recent tags, copy/paste, multi-selection editing and conflict handling.
+- **Selection**: lasso, select by list, search/filter, select connected.
+- **Relations**: the relation editor with members, roles and ordering.
+- **Layers/data**: multiple data layers, GPX and imagery layers, merge layers.
+- **History**: an undo/redo command list dialog.
+- **Upload**: OSM API upload, conflict resolution and changesets.
+- **Validator**: JOSM's validator warnings with fixes.
 
 ## Module structure
 
 ```
 src/main.rs        CLI parsing, window/viewport setup
-src/app.rs         RosmApp: data + map + shell state, commands, frame wiring
+src/app.rs         RosmApp: core Editor + map + shell state, commands, frame wiring
 src/map.rs         MapView: projection, pan/zoom/fit, painting, hit-testing
-src/osm.rs         OSM model, XML reader, PrimitiveRef (selection)
+src/osm.rs         re-export of the rosm-core model + PrimitiveRef + read helpers
+src/tools.rs       Selection, DrawState, MoveDrag (window-free tool state)
+src/tags.rs        TagEditor: draft rows -> committed TagEdits
+src/script.rs      scripted edit language for screenshots and tests
 src/screenshot.rs  headless egui-wgpu one-frame renderer to PNG
 src/ui/mod.rs      Shell state: theme mode, tool, selection, docks, status
 src/ui/theme.rs    palette and tuned dark/light egui styles
-src/ui/menu.rs     menu bar and the open/about/shortcuts windows
+src/ui/menu.rs     menu bar and the open/save/about/shortcuts windows
 src/ui/toolbar.rs  toolbar row and dock/theme toggles
 src/ui/docks.rs    layers/data browser (left) and tag inspector (right)
 src/ui/status.rs   status bar
@@ -138,18 +186,21 @@ src/ui/shortcuts.rs command enum and keyboard mapping
 ```
 
 Everything that is not a widget is pure and unit-tested: projection and
-viewport math, hit-testing, zoom level, `PrimitiveRef` parsing, theme
-construction, shell toggles and shortcut mapping.
+viewport math, hit-testing, the tool state machines, tag-editor commits, the
+script runner, `PrimitiveRef` parsing, theme construction, shell toggles and
+shortcut mapping.
 
 ## Screenshots
 
-Both are generated headlessly through the same `RosmApp::show` code the window
+All are generated headlessly through the same `RosmApp::show` code the window
 runs, so they show the full shell:
 
 ```sh
 cargo run -- --screenshot docs/map.png fixtures/crossingWays.osm
 cargo run -- --screenshot docs/selection.png --select way:-103749 fixtures/crossingWays.osm
+cargo run -- --screenshot docs/editing.png --script fixtures/editing.script fixtures/crossingWays.osm
 ```
 
 `--select KIND:ID` is also handy interactively: it preselects a primitive on
-startup.
+startup. `--script FILE` replays a small edit script (draw, tag, move, delete,
+undo, redo, select) through the same app methods the canvas uses.

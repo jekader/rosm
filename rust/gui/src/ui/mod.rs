@@ -12,7 +12,7 @@ pub mod status;
 pub mod theme;
 pub mod toolbar;
 
-use crate::osm::PrimitiveRef;
+use crate::tools::Selection;
 
 /// Which of the two tuned themes the shell uses.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -45,8 +45,7 @@ impl ThemeMode {
     }
 }
 
-/// The active map tool. Only selection works in this slice; the editing tools
-/// are listed so the toolbar can show them as disabled instead of pretending.
+/// The active map tool.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Tool {
     #[default]
@@ -68,16 +67,11 @@ impl Tool {
 
     pub fn hint(self) -> &'static str {
         match self {
-            Self::Select => "Select and inspect a primitive",
-            Self::DrawNode => "Draw node",
-            Self::DrawWay => "Draw way",
-            Self::Delete => "Delete the selection",
+            Self::Select => "Select a primitive; drag a selected node to move it",
+            Self::DrawNode => "Click the map to add a node",
+            Self::DrawWay => "Click to add way nodes, Enter or double-click finishes, Esc cancels",
+            Self::Delete => "Click a primitive to delete it",
         }
-    }
-
-    /// Editing is not implemented yet, so only selection is clickable.
-    pub fn is_available(self) -> bool {
-        matches!(self, Self::Select)
     }
 }
 
@@ -85,13 +79,15 @@ impl Tool {
 pub struct Shell {
     pub theme: ThemeMode,
     pub tool: Tool,
-    pub selection: Option<PrimitiveRef>,
+    pub selection: Selection,
     pub left_dock_open: bool,
     pub right_dock_open: bool,
     /// Short message shown at the right of the status bar.
     pub status: String,
     pub open_dialog: bool,
+    pub save_dialog: bool,
     pub path_input: String,
+    pub save_path_input: String,
     pub about_dialog: bool,
     pub shortcuts_dialog: bool,
 }
@@ -101,12 +97,14 @@ impl Default for Shell {
         Self {
             theme: ThemeMode::Dark,
             tool: Tool::Select,
-            selection: None,
+            selection: Selection::default(),
             left_dock_open: true,
             right_dock_open: true,
             status: "Ready".to_owned(),
             open_dialog: false,
+            save_dialog: false,
             path_input: String::new(),
+            save_path_input: String::new(),
             about_dialog: false,
             shortcuts_dialog: false,
         }
@@ -138,7 +136,7 @@ mod tests {
         assert!(shell.left_dock_open);
         assert!(shell.right_dock_open);
         assert_eq!(shell.tool, Tool::Select);
-        assert_eq!(shell.selection, None);
+        assert!(shell.selection.is_empty());
     }
 
     #[test]
@@ -153,11 +151,11 @@ mod tests {
     }
 
     #[test]
-    fn only_selection_is_available() {
-        assert!(Tool::Select.is_available());
-        assert!(!Tool::DrawNode.is_available());
-        assert!(!Tool::DrawWay.is_available());
-        assert!(!Tool::Delete.is_available());
+    fn every_tool_has_a_label_and_hint() {
+        for tool in [Tool::Select, Tool::DrawNode, Tool::DrawWay, Tool::Delete] {
+            assert!(!tool.label().is_empty());
+            assert!(!tool.hint().is_empty());
+        }
     }
 
     #[test]

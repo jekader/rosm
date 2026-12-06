@@ -18,10 +18,12 @@ pub enum Command {
     Redo,
     Delete,
     Fit,
+    Finish,
+    Escape,
 }
 
 impl Command {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 9] = [
         Self::Open,
         Self::Save,
         Self::Quit,
@@ -29,6 +31,8 @@ impl Command {
         Self::Redo,
         Self::Delete,
         Self::Fit,
+        Self::Finish,
+        Self::Escape,
     ];
 
     pub fn shortcut(self) -> KeyboardShortcut {
@@ -40,6 +44,8 @@ impl Command {
             Self::Redo => KeyboardShortcut::new(Modifiers::CTRL, Key::Y),
             Self::Delete => KeyboardShortcut::new(Modifiers::NONE, Key::Delete),
             Self::Fit => KeyboardShortcut::new(Modifiers::NONE, Key::F),
+            Self::Finish => KeyboardShortcut::new(Modifiers::NONE, Key::Enter),
+            Self::Escape => KeyboardShortcut::new(Modifiers::NONE, Key::Escape),
         }
     }
 
@@ -52,6 +58,8 @@ impl Command {
             Self::Redo => "Ctrl+Y",
             Self::Delete => "Del",
             Self::Fit => "F",
+            Self::Finish => "Enter",
+            Self::Escape => "Esc",
         }
     }
 
@@ -65,6 +73,8 @@ impl Command {
             Self::Redo => "Redo",
             Self::Delete => "Delete selection",
             Self::Fit => "Fit map to data",
+            Self::Finish => "Finish drawing a way",
+            Self::Escape => "Cancel drawing / clear selection",
         }
     }
 }
@@ -109,6 +119,14 @@ mod tests {
         assert_eq!(
             Command::Fit.shortcut(),
             KeyboardShortcut::new(Modifiers::NONE, Key::F)
+        );
+        assert_eq!(
+            Command::Finish.shortcut(),
+            KeyboardShortcut::new(Modifiers::NONE, Key::Enter)
+        );
+        assert_eq!(
+            Command::Escape.shortcut(),
+            KeyboardShortcut::new(Modifiers::NONE, Key::Escape)
         );
     }
 

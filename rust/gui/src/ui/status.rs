@@ -1,9 +1,10 @@
-//! Bottom status bar: primitive counts, cursor, zoom and the latest message.
+//! Bottom status bar: primitive counts, cursor, zoom, tool and the latest message.
 
 use egui::{Margin, RichText};
 
 use super::theme;
 use crate::app::RosmApp;
+use crate::osm;
 
 pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
     egui::Panel::bottom("status_bar")
@@ -14,11 +15,9 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
         )
         .show(ui, |ui| {
             ui.horizontal(|ui| {
+                let (nodes, ways, relations) = osm::live_counts(app.data());
                 ui.label(format!(
-                    "{} nodes · {} ways · {} relations",
-                    app.data.nodes.len(),
-                    app.data.ways.len(),
-                    app.data.relations.len()
+                    "{nodes} nodes · {ways} ways · {relations} relations"
                 ));
                 ui.separator();
                 match app.cursor {
@@ -32,6 +31,12 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
                 ui.separator();
                 ui.label(format!("zoom {:.1}", app.map.zoom_level()));
                 ui.separator();
+                ui.label(RichText::new(app.shell.tool.label()).weak());
+                ui.separator();
+                if app.dirty {
+                    ui.label(RichText::new("● unsaved changes").strong());
+                    ui.separator();
+                }
                 ui.add(
                     egui::Label::new(
                         RichText::new(&app.shell.status).color(ui.visuals().weak_text_color()),

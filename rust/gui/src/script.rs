@@ -1,0 +1,244 @@
+//! A tiny scripted-edit language.
+//!
+//! It drives the same `RosmApp` methods the canvas and inspector use, so a
+//! headless screenshot (or a unit test) can reach a real editing state without
+//! synthesising pointer events. One command per line; `#` starts a comment.
+//!
+//! ```text
+//! draw-begin
+//! draw-node node:-128338          # snap to an existing node
+//! draw-at 52.8999 8.4050          # create a node at lat/lon
+//! draw-end                       # create the way and select it
+//! tag highway residential
+//! move-node node:-128339 52.9016 8.4059
+//! ```
+
+use crate::app::RosmApp;
+use crate::osm::PrimitiveRef;
+use crate::tags::{TagEdit, TagOp};
+use crate::ui::Tool;
+
+/// Runs every command in `script`, stopping at the first error.
+pub fn run_script(app: &mut RosmApp, script: &str) -> Result<(), String> {
+    for (number, line) in script.lines().enumerate() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let (command, rest) = match line.split_once(char::is_whitespace) {
+            Some((command, rest)) => (command, rest.trim()),
+            None => (line, ""),
+        };
+        run_command(app, command, rest)
+            .map_err(|error| format!("script line {}: {error}", number + 1))?;
+    }
+    Ok(())
+}
+
+fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), String> {
+    match command {
+        "select" => {
+            let primitive = parse_primitive(rest)?;
+            if !app.select_primitive(primitive) {
+                return Err(format!("{} is not in the data", primitive.label()));
+            }
+        }
+        "clear" => app.clear_selection(),
+        "tool" => app.shell.tool = parse_tool(rest)?,
+        "draw-begin" => {
+            app.draft.cancel();
+        }
+        "draw-node" => {
+            let id = parse_node(rest)?;
+            app.draw_way_add(0.0, 0.0, Some(id));
+        }
+        "draw-at" => {
+            let (lat, lon) = parse_lat_lon(rest)?;
+            app.draw_way_add(lat, lon, None);
+        }
+        "draw-end" => app.finish_way(),
+        "draw-cancel" => app.cancel_draw(),
+        "tag" => {
+            let (key, value) = split_key_value(rest)?;
+            let primitive = selected(app)?;
+            app.apply_tag_edit(TagEdit {
+                primitive,
+                ops: vec![TagOp::Set {
+                    key: key.to_owned(),
+                    value: value.to_owned(),
+                }],
+            });
+        }
+        "untag" => {
+            let primitive = selected(app)?;
+            app.apply_tag_edit(TagEdit {
+                primitive,
+                ops: vec![TagOp::Remove {
+                    key: rest.to_owned(),
+                }],
+            });
+        }
+        "move-node" => {
+            let mut parts = rest.split_whitespace();
+            let primitive = parse_primitive(parts.next().unwrap_or_default())?;
+            let PrimitiveRef::Node(id) = primitive else {
+                return Err(format!("{} is not a node", primitive.label()));
+            };
+            let lat = parse_f64(parts.next(), "latitude")?;
+            let lon = parse_f64(parts.next(), "longitude")?;
+            app.move_node_to(id, lat, lon);
+        }
+        "delete" => {
+            let primitive = parse_primitive(rest)?;
+            app.delete_primitive(primitive);
+        }
+        "undo" => app.undo(),
+        "redo" => app.redo(),
+        other => return Err(format!("unknown command {other}")),
+    }
+    Ok(())
+}
+
+fn selected(app: &RosmApp) -> Result<PrimitiveRef, String> {
+    app.shell
+        .selection
+        .single()
+        .ok_or_else(|| "select exactly one primitive first".to_owned())
+}
+
+fn split_key_value(text: &str) -> Result<(&str, &str), String> {
+    let (key, value) = text
+        .split_once(char::is_whitespace)
+        .ok_or_else(|| format!("expected KEY VALUE, got {text:?}"))?;
+    let key = key.trim();
+    let value = value.trim();
+    if key.is_empty() {
+        return Err("the tag key is empty".to_owned());
+    }
+    Ok((key, value))
+}
+
+fn parse_primitive(text: &str) -> Result<PrimitiveRef, String> {
+    PrimitiveRef::parse(text)
+        .ok_or_else(|| format!("expected node:ID, way:ID or relation:ID, got {text:?}"))
+}
+
+fn parse_node(text: &str) -> Result<i64, String> {
+    match parse_primitive(text)? {
+        PrimitiveRef::Node(id) => Ok(id),
+        primitive => Err(format!("{} is not a node", primitive.label())),
+    }
+}
+
+fn parse_lat_lon(text: &str) -> Result<(f64, f64), String> {
+    let mut parts = text.split_whitespace();
+    let lat = parse_f64(parts.next(), "latitude")?;
+    let lon = parse_f64(parts.next(), "longitude")?;
+    Ok((lat, lon))
+}
+
+fn parse_f64(text: Option<&str>, what: &str) -> Result<f64, String> {
+    text.ok_or_else(|| format!("missing {what}"))?
+        .parse()
+        .map_err(|_| format!("{what} is not a number"))
+}
+
+fn parse_tool(text: &str) -> Result<Tool, String> {
+    match text {
+        "select" => Ok(Tool::Select),
+        "draw-node" | "node" => Ok(Tool::DrawNode),
+        "draw-way" | "way" => Ok(Tool::DrawWay),
+        "delete" => Ok(Tool::Delete),
+        other => Err(format!("unknown tool {other}")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn fixture() -> String {
+        r#"<osm version='0.6'>
+          <node id='1' lat='52.90' lon='8.40'/>
+          <node id='2' lat='52.91' lon='8.41'/>
+          <way id='10'><nd ref='1'/><nd ref='2'/></way>
+        </osm>"#
+            .to_owned()
+    }
+
+    fn app() -> RosmApp {
+        RosmApp::new(rosm_core::xml::parse_str(&fixture()))
+    }
+
+    #[test]
+    fn draws_tags_and_moves_through_the_app() {
+        let mut app = app();
+        run_script(
+            &mut app,
+            r#"
+            # draw a new way from node 2, then tag it
+            draw-begin
+            draw-node node:2
+            draw-at 52.92 8.42
+            draw-at 52.93 8.43
+            draw-end
+            tag highway residential
+            tag name Demo road
+            move-node node:1 52.95 8.45
+            "#,
+        )
+        .unwrap();
+
+        let PrimitiveRef::Way(id) = app.shell.selection.single().unwrap() else {
+            panic!("the new way is selected");
+        };
+        let way = app.data().way(id).unwrap();
+        assert_eq!(way.tags.get("highway"), Some("residential"));
+        assert_eq!(way.tags.get("name"), Some("Demo road"));
+        assert_eq!(app.data().node(1).unwrap().lat, 52.95);
+
+        app.undo(); // the move
+        assert_eq!(app.data().node(1).unwrap().lat, 52.90);
+    }
+
+    #[test]
+    fn delete_then_undo_restores_the_primitive() {
+        let mut app = app();
+        run_script(&mut app, "delete way:10\nundo\n").unwrap();
+        assert!(!app.data().way(10).unwrap().deleted);
+    }
+
+    #[test]
+    fn errors_name_the_line() {
+        let mut app = app();
+        let error = run_script(&mut app, "select node:1\nbogus\n").unwrap_err();
+        assert!(error.starts_with("script line 2:"), "{error}");
+        assert!(error.contains("unknown command"), "{error}");
+    }
+
+    #[test]
+    fn tagging_needs_one_selection() {
+        let mut app = app();
+        let error = run_script(&mut app, "tag name X\n").unwrap_err();
+        assert!(error.contains("select exactly one"), "{error}");
+    }
+
+    #[test]
+    fn drawing_can_snap_to_an_existing_node() {
+        let mut app = app();
+        run_script(
+            &mut app,
+            "draw-begin\ndraw-node node:2\ndraw-at 52.92 8.42\ndraw-end\n",
+        )
+        .unwrap();
+        assert!(app.data().ways.values().any(|way| way.nodes.len() == 2));
+    }
+
+    #[test]
+    fn snapping_to_a_missing_node_leaves_the_draft_alone() {
+        let mut app = app();
+        run_script(&mut app, "draw-begin\ndraw-node node:999\n").unwrap();
+        assert!(!app.draft.is_active());
+        assert!(app.shell.status.contains("not in the data"));
+    }
+}

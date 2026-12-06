@@ -190,19 +190,25 @@ pub fn render_frame(
 mod tests {
     use super::*;
     use std::collections::HashSet;
+    use std::sync::Mutex;
+
+    /// The software GPU adapter is shared by the tests in this binary; render
+    /// one frame at a time so two wgpu devices do not fight over memory.
+    static RENDER_LOCK: Mutex<()> = Mutex::new(());
 
     fn fixture() -> std::path::PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/crossingWays.osm")
     }
 
-    #[test]
-    fn renders_the_fixture_to_a_non_blank_png() {
-        let mut app = RosmApp::open(&fixture()).expect("fixture parses");
+    fn render_and_check(app: &mut RosmApp, name: &str) -> image::RgbaImage {
+        let _guard = RENDER_LOCK
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner());
         let dir = std::env::temp_dir().join("rosm-gui-screenshot-test");
         std::fs::create_dir_all(&dir).expect("temp dir");
-        let path = dir.join("map.png");
+        let path = dir.join(name);
 
-        render_frame(&mut app, 640, 480, &path).expect("headless render");
+        render_frame(app, 640, 480, &path).expect("headless render");
 
         let image = image::open(&path).expect("png decodes").to_rgba8();
         assert_eq!(image.dimensions(), (640, 480));
@@ -222,5 +228,25 @@ mod tests {
             non_background > 1000,
             "expected ways and nodes, only {non_background} non-background pixels"
         );
+        image
+    }
+
+    #[test]
+    fn renders_the_fixture_to_a_non_blank_png() {
+        let mut app = RosmApp::open(&fixture()).expect("fixture parses");
+        render_and_check(&mut app, "map.png");
+    }
+
+    #[test]
+    fn renders_a_scripted_edit_state() {
+        let mut app = RosmApp::open(&fixture()).expect("fixture parses");
+        crate::script::run_script(&mut app, include_str!("../fixtures/editing.script"))
+            .expect("editing script runs");
+        let Some(crate::osm::PrimitiveRef::Way(id)) = app.shell.selection.single() else {
+            panic!("the drawn way is selected");
+        };
+        assert!(app.data().way(id).unwrap().tags.get("highway").is_some());
+        assert!(app.dirty);
+        render_and_check(&mut app, "editing.png");
     }
 }

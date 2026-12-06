@@ -1,0 +1,242 @@
+//! Window-free tool state machines: selection, way drawing and node dragging.
+//!
+//! Everything here is plain data with small methods, so the behaviour of the
+//! editing tools can be unit-tested without an egui context or a window.
+
+use egui::{Pos2, Vec2};
+
+use crate::osm::{self, DataSet, PrimitiveRef};
+
+/// The set of selected primitives. The last clicked primitive is the primary
+/// one shown in the inspector when exactly one is selected.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Selection {
+    items: Vec<PrimitiveRef>,
+}
+
+impl Selection {
+    pub fn items(&self) -> &[PrimitiveRef] {
+        &self.items
+    }
+
+    pub fn len(&self) -> usize {
+        self.items.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.items.is_empty()
+    }
+
+    pub fn contains(&self, primitive: PrimitiveRef) -> bool {
+        self.items.contains(&primitive)
+    }
+
+    /// The selected primitive when exactly one is selected.
+    pub fn single(&self) -> Option<PrimitiveRef> {
+        match self.items.as_slice() {
+            [primitive] => Some(*primitive),
+            _ => None,
+        }
+    }
+
+    pub fn clear(&mut self) {
+        self.items.clear();
+    }
+
+    /// Replaces the selection with one primitive.
+    pub fn set(&mut self, primitive: PrimitiveRef) {
+        self.items = vec![primitive];
+    }
+
+    /// Applies one click on `hit`. A plain click replaces the selection;
+    /// shift-click (additive) toggles the clicked primitive.
+    pub fn click(&mut self, hit: Option<PrimitiveRef>, additive: bool) {
+        match (hit, additive) {
+            (Some(primitive), true) => {
+                if let Some(index) = self.items.iter().position(|item| *item == primitive) {
+                    self.items.remove(index);
+                } else {
+                    self.items.push(primitive);
+                }
+            }
+            (Some(primitive), false) => self.items = vec![primitive],
+            (None, false) => self.items.clear(),
+            (None, true) => {}
+        }
+    }
+
+    /// Drops primitives that were deleted or no longer exist (after undo/redo
+    /// or a delete).
+    pub fn retain_existing(&mut self, data: &DataSet) {
+        self.items
+            .retain(|primitive| osm::is_live(data, *primitive));
+    }
+}
+
+/// The in-progress way of the draw tool.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct DrawState {
+    pub nodes: Vec<i64>,
+}
+
+impl DrawState {
+    pub fn is_active(&self) -> bool {
+        !self.nodes.is_empty()
+    }
+
+    /// Appends a node, ignoring a repeated click on the same node.
+    pub fn push(&mut self, node: i64) -> bool {
+        if self.nodes.last() == Some(&node) {
+            return false;
+        }
+        self.nodes.push(node);
+        true
+    }
+
+    /// Takes the way's node list when it can become a way (at least two
+    /// nodes). With fewer nodes the draft is left alone.
+    pub fn finish(&mut self) -> Option<Vec<i64>> {
+        if self.nodes.len() < 2 {
+            return None;
+        }
+        Some(std::mem::take(&mut self.nodes))
+    }
+
+    /// Abandons the draft and returns the nodes it referenced.
+    pub fn cancel(&mut self) -> Vec<i64> {
+        std::mem::take(&mut self.nodes)
+    }
+}
+
+/// A node being dragged on the map. Screen-space only; the app converts the
+/// final position back to a coordinate and issues one move command.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MoveDrag {
+    pub node: i64,
+    pub start: Pos2,
+    pub current: Pos2,
+}
+
+impl MoveDrag {
+    pub fn new(node: i64, start: Pos2) -> Self {
+        Self {
+            node,
+            start,
+            current: start,
+        }
+    }
+
+    pub fn update(&mut self, pos: Pos2) {
+        self.current = pos;
+    }
+
+    /// Total pointer movement since the drag started.
+    pub fn delta(&self) -> Vec2 {
+        self.current - self.start
+    }
+
+    /// The visual offset applied to the dragged node (and its ways) while the
+    /// pointer is down, before the single undoable move is committed.
+    pub fn preview(&self) -> MovePreview {
+        MovePreview {
+            node: self.node,
+            delta: self.delta(),
+        }
+    }
+}
+
+/// Paint-time offset for the node being dragged.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MovePreview {
+    pub node: i64,
+    pub delta: Vec2,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn plain_clicks_replace_and_shift_clicks_toggle() {
+        let mut selection = Selection::default();
+        selection.click(Some(PrimitiveRef::Node(1)), false);
+        assert_eq!(selection.single(), Some(PrimitiveRef::Node(1)));
+
+        selection.click(Some(PrimitiveRef::Way(2)), false);
+        assert_eq!(selection.single(), Some(PrimitiveRef::Way(2)));
+
+        selection.click(Some(PrimitiveRef::Node(1)), true);
+        assert_eq!(selection.len(), 2);
+        assert!(selection.contains(PrimitiveRef::Node(1)));
+
+        selection.click(Some(PrimitiveRef::Node(1)), true);
+        assert_eq!(selection.items(), &[PrimitiveRef::Way(2)]);
+
+        selection.click(None, false);
+        assert!(selection.is_empty());
+    }
+
+    #[test]
+    fn selection_drops_missing_or_deleted_primitives() {
+        let mut data = rosm_core::xml::parse_str(
+            r#"<osm version='0.6'>
+              <node id='1' lat='1' lon='2'/>
+              <node id='2' lat='3' lon='4'/>
+              <way id='10'><nd ref='1'/></way>
+            </osm>"#,
+        );
+        let mut selection = Selection::default();
+        selection.click(Some(PrimitiveRef::Node(1)), false);
+        selection.click(Some(PrimitiveRef::Node(2)), true);
+        selection.click(Some(PrimitiveRef::Way(10)), true);
+        assert_eq!(selection.len(), 3);
+
+        data.nodes.get_mut(&2).unwrap().deleted = true;
+        selection.retain_existing(&data);
+        assert_eq!(selection.len(), 2);
+        assert!(!selection.contains(PrimitiveRef::Node(2)));
+    }
+
+    #[test]
+    fn draw_state_rejects_repeats_and_needs_two_nodes() {
+        let mut draft = DrawState::default();
+        assert!(!draft.is_active());
+        assert!(draft.finish().is_none());
+
+        assert!(draft.push(1));
+        assert!(
+            !draft.push(1),
+            "a repeated click on the same node is ignored"
+        );
+        assert!(draft.finish().is_none(), "one node is not a way");
+        assert!(draft.is_active(), "the draft is kept");
+
+        assert!(draft.push(2));
+        assert_eq!(draft.finish(), Some(vec![1, 2]));
+        assert!(!draft.is_active());
+    }
+
+    #[test]
+    fn cancelling_a_draft_returns_its_nodes() {
+        let mut draft = DrawState::default();
+        draft.push(1);
+        draft.push(2);
+        assert_eq!(draft.cancel(), vec![1, 2]);
+        assert!(!draft.is_active());
+    }
+
+    #[test]
+    fn move_drag_tracks_the_pointer_offset() {
+        let mut drag = MoveDrag::new(7, Pos2::new(10.0, 20.0));
+        assert_eq!(drag.delta(), Vec2::ZERO);
+        drag.update(Pos2::new(16.0, 12.0));
+        assert_eq!(drag.delta(), Vec2::new(6.0, -8.0));
+        assert_eq!(
+            drag.preview(),
+            MovePreview {
+                node: 7,
+                delta: Vec2::new(6.0, -8.0)
+            }
+        );
+    }
+}

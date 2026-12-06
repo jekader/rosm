@@ -1,0 +1,10 @@
+# Scripted edit state for docs/editing.png:
+# draw a way from an existing node, tag it, then move a node.
+draw-begin
+draw-node node:-128338
+draw-at 52.8999 8.4050
+draw-at 52.8995 8.4059
+draw-end
+tag highway residential
+tag name Demo Street
+move-node node:-128339 52.9016 8.4059

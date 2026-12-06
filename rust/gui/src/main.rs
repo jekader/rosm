@@ -2,12 +2,15 @@
 //!
 //! Usage:
 //!   rosm-gui <file.osm>
-//!   rosm-gui --screenshot <out.png> [--size WxH] [--select KIND:ID] <file.osm>
+//!   rosm-gui --screenshot <out.png> [--size WxH] [--select KIND:ID] [--script FILE] <file.osm>
 
 mod app;
 mod map;
 mod osm;
 mod screenshot;
+mod script;
+mod tags;
+mod tools;
 mod ui;
 
 use std::io;
@@ -20,17 +23,19 @@ ROSM - a pure-Rust OpenStreetMap editor
 
 USAGE:
     rosm-gui <file.osm>
-    rosm-gui --screenshot <out.png> [--size WxH] [--select KIND:ID] <file.osm>
+    rosm-gui --screenshot <out.png> [--size WxH] [--select KIND:ID] [--script FILE] <file.osm>
 
 OPTIONS:
     --screenshot <out.png>  Render one frame headlessly and save it as a PNG.
     --size <WxH>            Screenshot size in pixels (default 1280x800).
     --select <KIND:ID>      Preselect a primitive, e.g. way:-103749.
+    --script <FILE>         Run a scripted edit state before the window/screenshot.
     -h, --help              Print this help.";
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut file: Option<PathBuf> = None;
     let mut screenshot: Option<PathBuf> = None;
+    let mut script: Option<PathBuf> = None;
     let mut size = (1280u32, 800u32);
     let mut selection: Option<PrimitiveRef> = None;
 
@@ -75,6 +80,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     )
                 })?);
             }
+            "--script" => {
+                script = Some(PathBuf::from(args.next().ok_or_else(|| {
+                    io::Error::new(io::ErrorKind::InvalidInput, "--script needs a file")
+                })?));
+            }
             "-h" | "--help" => {
                 println!("{USAGE}");
                 return Ok(());
@@ -113,6 +123,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 file.display()
             );
         }
+    }
+    if let Some(script_path) = script {
+        let text = std::fs::read_to_string(&script_path)?;
+        script::run_script(&mut app, &text).map_err(|error| {
+            io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!("{}: {error}", script_path.display()),
+            )
+        })?;
     }
 
     if let Some(out) = screenshot {

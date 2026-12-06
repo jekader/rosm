@@ -1,4 +1,6 @@
-//! Top menu bar and the small shell dialogs (open file, about, shortcuts).
+//! Top menu bar and the small shell dialogs (open file, save file, about, shortcuts).
+
+use std::path::PathBuf;
 
 use egui::{Button, Margin, RichText};
 
@@ -45,11 +47,31 @@ fn file_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
 
 fn edit_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
     ui.menu_button("Edit", |ui| {
-        if item(ui, "Undo", Command::Undo).clicked() {
+        let undo = match app.editor.undo_label() {
+            Some(label) => format!("Undo {label}"),
+            None => "Undo".to_owned(),
+        };
+        if ui
+            .add_enabled(
+                app.editor.can_undo(),
+                Button::new(undo).shortcut_text(Command::Undo.shortcut_label()),
+            )
+            .clicked()
+        {
             app.run_command(Command::Undo, ui.ctx());
             ui.close();
         }
-        if item(ui, "Redo", Command::Redo).clicked() {
+        let redo = match app.editor.redo_label() {
+            Some(label) => format!("Redo {label}"),
+            None => "Redo".to_owned(),
+        };
+        if ui
+            .add_enabled(
+                app.editor.can_redo(),
+                Button::new(redo).shortcut_text(Command::Redo.shortcut_label()),
+            )
+            .clicked()
+        {
             app.run_command(Command::Redo, ui.ctx());
             ui.close();
         }
@@ -99,7 +121,7 @@ fn item(ui: &mut egui::Ui, text: &str, command: Command) -> egui::Response {
     ui.add(Button::new(text).shortcut_text(command.shortcut_label()))
 }
 
-/// The open-file, about and shortcut windows, drawn after the panels.
+/// The open/save/about/shortcut windows, drawn after the panels.
 pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
     let ctx = ui.ctx().clone();
 
@@ -128,11 +150,61 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
                 });
                 if let Some(source) = &app.source {
                     ui.add_space(4.0);
-                    ui.label(RichText::new(format!("Currently open: {source}")).weak());
+                    ui.label(RichText::new(format!("Currently open: {}", source.display())).weak());
                 }
             });
         if !open {
             app.shell.open_dialog = false;
+        }
+    }
+
+    if app.shell.save_dialog {
+        let mut open = true;
+        let mut confirm = false;
+        egui::Window::new("Save OSM file")
+            .collapsible(false)
+            .resizable(false)
+            .open(&mut open)
+            .show(&ctx, |ui| {
+                ui.label("Path to save the OSM XML file:");
+                let response = ui.add(
+                    egui::TextEdit::singleline(&mut app.shell.save_path_input)
+                        .desired_width(380.0)
+                        .hint_text("/path/to/file.osm"),
+                );
+                let submitted =
+                    response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                ui.horizontal(|ui| {
+                    if ui.button("Save").clicked() || submitted {
+                        confirm = true;
+                    }
+                    if ui.button("Cancel").clicked() {
+                        app.shell.save_dialog = false;
+                    }
+                });
+                if let Some(source) = &app.source {
+                    ui.add_space(4.0);
+                    ui.label(RichText::new(format!("Currently open: {}", source.display())).weak());
+                }
+            });
+        if confirm {
+            let input = app.shell.save_path_input.trim();
+            let path = if input.is_empty() {
+                app.source.clone()
+            } else {
+                Some(PathBuf::from(input))
+            };
+            match path {
+                Some(path) => {
+                    if let Err(error) = app.save_as(&path) {
+                        app.shell.set_status(error);
+                    }
+                }
+                None => app.shell.set_status("Enter a path to save the OSM file"),
+            }
+        }
+        if !open {
+            app.shell.save_dialog = false;
         }
     }
 
@@ -173,7 +245,13 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
                         }
                     });
                 ui.add_space(4.0);
-                ui.label(RichText::new("Pan: drag · Zoom: mouse wheel · Select: click").weak());
+                ui.label(
+                    RichText::new(
+                        "Pan: drag · Zoom: mouse wheel · Select: click · \
+                         Shift-click adds · Move: drag a selected node",
+                    )
+                    .weak(),
+                );
             });
         if !open {
             app.shell.shortcuts_dialog = false;
@@ -182,7 +260,7 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
 }
 
 fn open_path(app: &mut RosmApp) {
-    let path = std::path::PathBuf::from(app.shell.path_input.trim());
+    let path = PathBuf::from(app.shell.path_input.trim());
     if path.as_os_str().is_empty() {
         app.shell.set_status("Enter a path to an OSM file");
         return;

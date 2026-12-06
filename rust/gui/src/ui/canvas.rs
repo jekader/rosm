@@ -1,10 +1,12 @@
-//! The central map canvas: MapView rendering plus pan, zoom, select and the
-//! floating zoom controls.
+//! The central map canvas: MapView rendering plus pan, zoom, selection, node
+//! dragging, way drawing and the floating zoom controls.
 
-use egui::{Button, Context, CornerRadius, Frame, Margin, Pos2, Rect};
+use egui::{Button, Context, CornerRadius, Frame, Margin, Rect};
 
 use super::{Tool, theme};
 use crate::app::RosmApp;
+use crate::osm::PrimitiveRef;
+use crate::tools::MoveDrag;
 
 pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
     egui::CentralPanel::no_frame().show(ui, |ui| {
@@ -16,17 +18,30 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
 
         let response = ui.allocate_rect(rect, egui::Sense::click_and_drag());
         let painter = ui.painter().with_clip_rect(rect);
+        let preview = app.drag.as_ref().map(MoveDrag::preview);
         app.map
-            .paint(&painter, rect, &app.data, app.shell.selection);
+            .paint(&painter, rect, app.data(), &app.shell.selection, preview);
 
+        if response.drag_started() {
+            start_drag(app, rect, &response);
+        }
         if response.dragged() {
-            app.map.pan(response.drag_delta());
-            ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
-        } else if response.hovered() {
-            ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
+            match &mut app.drag {
+                Some(drag) => {
+                    if let Some(pos) = response.interact_pointer_pos() {
+                        drag.update(pos);
+                    }
+                    ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+                }
+                None => app.map.pan(response.drag_delta()),
+            }
+        }
+        if response.drag_stopped() {
+            app.commit_drag(rect);
         }
 
-        if let Some(pos) = response.hover_pos() {
+        let hover_pos = response.hover_pos();
+        if let Some(pos) = hover_pos {
             app.cursor = Some(app.map.lat_lon_at(rect, pos));
             let scroll = ui.input(|input| input.smooth_scroll_delta.y);
             if scroll != 0.0 {
@@ -36,14 +51,29 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
         } else {
             app.cursor = None;
         }
+        set_cursor(app, ui.ctx(), &response);
 
-        if response.clicked() {
-            if let Some(pos) = response.interact_pointer_pos() {
-                handle_click(app, rect, pos);
-            }
+        if let Some(pos) = hover_pos {
+            let snap = if app.shell.tool == Tool::DrawWay {
+                app.map.hit_test_node(rect, pos, app.data())
+            } else {
+                None
+            };
+            app.map
+                .paint_draft(&painter, rect, app.data(), &app.draft, Some(pos), snap);
         }
+
         if response.double_clicked() {
-            app.request_fit();
+            if app.shell.tool == Tool::DrawWay {
+                app.finish_way();
+            } else if app.shell.tool == Tool::Select {
+                app.request_fit();
+            }
+        } else if response.clicked() {
+            if let Some(pos) = response.interact_pointer_pos() {
+                let shift = ui.input(|input| input.modifiers.shift);
+                app.canvas_click(rect, pos, shift);
+            }
         }
 
         let ctx = ui.ctx().clone();
@@ -51,20 +81,37 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
     });
 }
 
-fn handle_click(app: &mut RosmApp, rect: Rect, pos: Pos2) {
+fn start_drag(app: &mut RosmApp, rect: Rect, response: &egui::Response) {
     if app.shell.tool != Tool::Select {
-        app.shell.set_status(format!(
-            "{} is coming in M1 - no edits are made yet",
-            app.shell.tool.label()
-        ));
         return;
     }
-    let hit = app.map.hit_test(rect, pos, &app.data);
-    app.shell.selection = hit;
-    app.shell.set_status(match hit {
-        Some(primitive) => format!("Selected {}", primitive.label()),
-        None => "Selection cleared".to_owned(),
-    });
+    let Some(pos) = response.interact_pointer_pos() else {
+        return;
+    };
+    let Some(PrimitiveRef::Node(id)) = app.map.hit_test(rect, pos, app.data()) else {
+        return;
+    };
+    if app.shell.selection.contains(PrimitiveRef::Node(id)) {
+        app.drag = Some(MoveDrag::new(id, pos));
+    }
+}
+
+fn set_cursor(app: &RosmApp, ctx: &Context, response: &egui::Response) {
+    if !response.hovered() {
+        return;
+    }
+    let icon = match app.shell.tool {
+        Tool::Select => {
+            if app.drag.is_some() {
+                egui::CursorIcon::Grabbing
+            } else {
+                egui::CursorIcon::Grab
+            }
+        }
+        Tool::Delete => egui::CursorIcon::NotAllowed,
+        Tool::DrawNode | Tool::DrawWay => egui::CursorIcon::Crosshair,
+    };
+    ctx.set_cursor_icon(icon);
 }
 
 /// Zoom in / out / fit buttons floating over the top-right of the canvas.

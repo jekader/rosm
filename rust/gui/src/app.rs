@@ -1,43 +1,66 @@
-//! The eframe application: shell state around the OSM data and map viewport.
+//! The eframe application: editor state around the OSM data and map viewport.
 
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+
+use rosm_core::Editor;
 
 use crate::map::{MapView, data_bounds};
-use crate::osm::{DataSet, PrimitiveRef, parse_file};
+use crate::osm::{self, DataSet, PrimitiveRef};
+use crate::tags::{TagEdit, TagEditor, TagOp};
+use crate::tools::{DrawState, MoveDrag};
 use crate::ui::shortcuts::{self, Command};
 use crate::ui::{Shell, ThemeMode, canvas, docks, menu, status, theme, toolbar};
 
 /// The whole GUI state. Everything except [`RosmApp::show`] is window-free.
 pub struct RosmApp {
-    pub data: DataSet,
+    /// The document: OSM data plus the undo/redo history.
+    pub editor: Editor,
     pub map: MapView,
     /// Last cursor position over the map, in degrees.
     pub cursor: Option<(f64, f64)>,
     /// File the data came from, shown in the layer list.
-    pub source: Option<String>,
+    pub source: Option<PathBuf>,
     /// Menus, docks, selection and status message.
     pub shell: Shell,
+    /// Draft rows of the tag inspector.
+    pub tags: TagEditor,
+    /// The way being drawn.
+    pub draft: DrawState,
+    /// The node being dragged, if any.
+    pub drag: Option<MoveDrag>,
+    /// True when there are edits that have not been saved.
+    pub dirty: bool,
     needs_fit: bool,
     applied_theme: Option<ThemeMode>,
+    applied_title: Option<String>,
 }
 
 impl RosmApp {
     pub fn new(data: DataSet) -> Self {
         Self {
-            data,
+            editor: Editor::from_data(data),
             map: MapView::default(),
             cursor: None,
             source: None,
             shell: Shell::default(),
+            tags: TagEditor::default(),
+            draft: DrawState::default(),
+            drag: None,
+            dirty: false,
             needs_fit: true,
             applied_theme: None,
+            applied_title: None,
         }
     }
 
-    /// Reads an OSM XML file and prepares an app for it.
+    pub fn data(&self) -> &DataSet {
+        &self.editor.data
+    }
+
+    /// Reads an OSM XML file through `rosm-core` and prepares an app for it.
     pub fn open(path: &Path) -> io::Result<Self> {
-        let data = parse_file(path)?;
+        let data = rosm_core::xml::read_file(path)?;
         let mut app = Self::new(data);
         app.set_source(path);
         Ok(app)
@@ -46,15 +69,21 @@ impl RosmApp {
     fn set_source(&mut self, path: &Path) {
         let source = path.display().to_string();
         self.shell.path_input = source.clone();
-        self.source = Some(source);
+        self.shell.save_path_input = source;
+        self.source = Some(path.to_path_buf());
     }
 
-    /// Replaces the current data with another OSM XML file.
+    /// Replaces the current document with another OSM XML file. The current
+    /// document is kept untouched when the file cannot be read.
     pub fn open_path(&mut self, path: &Path) -> io::Result<()> {
-        let data = parse_file(path)?;
-        self.data = data;
+        let data = rosm_core::xml::read_file(path)?;
+        self.editor = Editor::from_data(data);
         self.set_source(path);
-        self.shell.selection = None;
+        self.shell.selection.clear();
+        self.draft.cancel();
+        self.drag = None;
+        self.tags.reload(None, None);
+        self.dirty = false;
         self.map.show_nodes = true;
         self.map.show_ways = true;
         self.request_fit();
@@ -62,19 +91,46 @@ impl RosmApp {
         Ok(())
     }
 
+    /// Writes the document to its source file through the core XML writer.
+    pub fn save(&mut self) -> Result<(), String> {
+        let Some(path) = self.source.clone() else {
+            self.shell.save_dialog = true;
+            self.shell.set_status("Choose where to save the OSM file");
+            return Ok(());
+        };
+        self.save_as(&path)
+    }
+
+    /// Writes the document to `path` and makes it the new source.
+    pub fn save_as(&mut self, path: &Path) -> Result<(), String> {
+        rosm_core::xml::write_file(path, &self.editor.data).map_err(|error| {
+            let message = format!("Could not save {}: {error}", path.display());
+            self.shell.set_status(message.clone());
+            message
+        })?;
+        self.set_source(path);
+        self.dirty = false;
+        self.shell.save_dialog = false;
+        self.shell.set_status(format!("Saved {}", path.display()));
+        Ok(())
+    }
+
     /// Selects a primitive if it exists; returns whether it did.
     pub fn select_primitive(&mut self, primitive: PrimitiveRef) -> bool {
-        let exists = match primitive {
-            PrimitiveRef::Node(id) => self.data.node(id).is_some(),
-            PrimitiveRef::Way(id) => self.data.way(id).is_some(),
-            PrimitiveRef::Relation(id) => self.data.relation(id).is_some(),
-        };
-        if exists {
-            self.shell.selection = Some(primitive);
-            self.shell
-                .set_status(format!("Selected {}", primitive.label()));
+        if !osm::is_live(&self.editor.data, primitive) {
+            return false;
         }
-        exists
+        self.shell.selection.set(primitive);
+        self.ensure_tags();
+        self.shell
+            .set_status(format!("Selected {}", primitive.label()));
+        true
+    }
+
+    pub fn clear_selection(&mut self) {
+        self.shell.selection.clear();
+        self.reload_tags();
+        self.shell.set_status("Selection cleared");
     }
 
     pub fn request_fit(&mut self) {
@@ -86,40 +142,333 @@ impl RosmApp {
         if !self.needs_fit {
             return;
         }
-        if let Some((min_lat, min_lon, max_lat, max_lon)) = data_bounds(&self.data) {
+        if let Some((min_lat, min_lon, max_lat, max_lon)) = data_bounds(&self.editor.data) {
             self.map
                 .fit_bounds(rect, min_lat, min_lon, max_lat, max_lon);
         }
         self.needs_fit = false;
     }
 
-    /// Runs a menu/toolbar/shortcut command. Editing commands are honest stubs.
+    // ------------------------------------------------------------------
+    // Tag inspector
+    // ------------------------------------------------------------------
+
+    /// Reloads the tag rows only when the inspector moved to another primitive.
+    pub fn ensure_tags(&mut self) {
+        let target = self.shell.selection.single();
+        let tags = target.and_then(|primitive| osm::tags_of(&self.editor.data, primitive));
+        self.tags.ensure(target, tags);
+    }
+
+    /// Reloads the tag rows from the document (after an edit or undo/redo).
+    pub fn reload_tags(&mut self) {
+        let target = self.shell.selection.single();
+        let tags = target.and_then(|primitive| osm::tags_of(&self.editor.data, primitive));
+        self.tags.reload(target, tags);
+    }
+
+    /// Applies a committed tag edit through the core, one command per op.
+    pub fn apply_tag_edit(&mut self, edit: TagEdit) {
+        let primitive = edit.primitive.into();
+        let mut error: Option<String> = None;
+        let mut applied = false;
+        for op in edit.ops {
+            let result = match op {
+                TagOp::Set { key, value } => self.editor.set_tag(primitive, &key, Some(&value)),
+                TagOp::Remove { key } => self.editor.set_tag(primitive, &key, None),
+            };
+            match result {
+                Ok(()) => applied = true,
+                Err(err) => error = Some(err.to_string()),
+            }
+        }
+        if applied {
+            self.dirty = true;
+        }
+        self.reload_tags();
+        match error {
+            Some(error) => self.shell.set_status(error),
+            None => self.shell.set_status("Tags updated"),
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // History
+    // ------------------------------------------------------------------
+
+    pub fn undo(&mut self) {
+        let label = self.editor.undo_label().map(str::to_owned);
+        if self.editor.undo() {
+            self.after_history_change();
+            self.dirty = true;
+            self.shell.set_status(match label {
+                Some(label) => format!("Undid {label}"),
+                None => "Undo".to_owned(),
+            });
+        } else {
+            self.shell.set_status("Nothing to undo");
+        }
+    }
+
+    pub fn redo(&mut self) {
+        let label = self.editor.redo_label().map(str::to_owned);
+        if self.editor.redo() {
+            self.after_history_change();
+            self.dirty = true;
+            self.shell.set_status(match label {
+                Some(label) => format!("Redid {label}"),
+                None => "Redo".to_owned(),
+            });
+        } else {
+            self.shell.set_status("Nothing to redo");
+        }
+    }
+
+    fn after_history_change(&mut self) {
+        self.shell.selection.retain_existing(&self.editor.data);
+        self.draft.cancel();
+        self.drag = None;
+        self.reload_tags();
+    }
+
+    // ------------------------------------------------------------------
+    // Editing
+    // ------------------------------------------------------------------
+
+    /// Deletes every selected primitive (one core command each).
+    pub fn delete_selection(&mut self) {
+        let items = self.shell.selection.items().to_vec();
+        if items.is_empty() {
+            self.shell.set_status("Nothing selected to delete");
+            return;
+        }
+        let mut deleted = 0;
+        let mut error = None;
+        for primitive in items {
+            match self.editor.delete(primitive.into()) {
+                Ok(()) => deleted += 1,
+                Err(err) => error = Some(err.to_string()),
+            }
+        }
+        if deleted > 0 {
+            self.dirty = true;
+            self.shell.selection.retain_existing(&self.editor.data);
+            self.reload_tags();
+        }
+        match error {
+            Some(error) if deleted == 0 => self.shell.set_status(error),
+            Some(error) => self
+                .shell
+                .set_status(format!("Deleted {deleted} primitive(s); {error}")),
+            None => self
+                .shell
+                .set_status(format!("Deleted {deleted} primitive(s)")),
+        }
+    }
+
+    /// Deletes one primitive, used by the delete tool.
+    pub fn delete_primitive(&mut self, primitive: PrimitiveRef) {
+        match self.editor.delete(primitive.into()) {
+            Ok(()) => {
+                self.dirty = true;
+                self.shell.selection.retain_existing(&self.editor.data);
+                self.reload_tags();
+                self.shell
+                    .set_status(format!("Deleted {}", primitive.label()));
+            }
+            Err(error) => self.shell.set_status(error.to_string()),
+        }
+    }
+
+    /// One undoable move command for a finished node drag.
+    pub fn commit_drag(&mut self, rect: egui::Rect) {
+        let Some(drag) = self.drag.take() else {
+            return;
+        };
+        if drag.delta().length() < 2.0 {
+            self.shell.set_status("Drag a selected node to move it");
+            return;
+        }
+        let (lat, lon) = self.map.lat_lon_at(rect, drag.current);
+        self.move_node_to(drag.node, lat, lon);
+    }
+
+    pub fn move_node_to(&mut self, id: i64, lat: f64, lon: f64) {
+        match self.editor.move_node(id, lat, lon) {
+            Ok(()) => {
+                self.dirty = true;
+                self.shell.set_status(format!("Moved node {id}"));
+            }
+            Err(error) => self.shell.set_status(error.to_string()),
+        }
+    }
+
+    /// One click of the draw-way tool: snap to `snap` or create a node.
+    pub fn draw_way_add(&mut self, lat: f64, lon: f64, snap: Option<i64>) {
+        let node = match snap {
+            Some(id) => {
+                if self.editor.data.node(id).is_none_or(|node| node.deleted) {
+                    self.shell
+                        .set_status(format!("Node {id} is not in the data"));
+                    return;
+                }
+                self.draft.push(id);
+                self.shell.set_status(format!(
+                    "Snapped to node {id} - Enter finishes, Esc cancels"
+                ));
+                return;
+            }
+            None => match self.editor.add_node(lat, lon) {
+                Ok(id) => {
+                    self.dirty = true;
+                    id
+                }
+                Err(error) => {
+                    self.shell.set_status(error.to_string());
+                    return;
+                }
+            },
+        };
+        self.draft.push(node);
+        self.shell
+            .set_status(format!("Added node {node} - Enter finishes, Esc cancels"));
+    }
+
+    /// Finishes the draft way and selects it so tags can be set right away.
+    pub fn finish_way(&mut self) {
+        let Some(nodes) = self.draft.finish() else {
+            self.shell
+                .set_status("A way needs at least two nodes (Esc cancels)");
+            return;
+        };
+        match self.editor.add_way(&nodes) {
+            Ok(id) => {
+                self.dirty = true;
+                self.shell.selection.set(PrimitiveRef::Way(id));
+                self.reload_tags();
+                self.shell.set_status(format!(
+                    "Created way {id} with {} nodes - set its tags",
+                    nodes.len()
+                ));
+            }
+            Err(error) => self.shell.set_status(error.to_string()),
+        }
+    }
+
+    pub fn cancel_draw(&mut self) {
+        if !self.draft.is_active() {
+            self.shell.set_status("Nothing to cancel");
+            return;
+        }
+        self.draft.cancel();
+        self.shell
+            .set_status("Drawing cancelled - nodes already created stay in the data");
+    }
+
+    /// One click of the draw-node tool.
+    pub fn draw_node_at(&mut self, lat: f64, lon: f64) {
+        match self.editor.add_node(lat, lon) {
+            Ok(id) => {
+                self.dirty = true;
+                self.shell.selection.set(PrimitiveRef::Node(id));
+                self.reload_tags();
+                self.shell.set_status(format!("Added node {id}"));
+            }
+            Err(error) => self.shell.set_status(error.to_string()),
+        }
+    }
+
+    /// Dispatches a canvas click to the active tool.
+    pub fn canvas_click(&mut self, rect: egui::Rect, pos: egui::Pos2, shift: bool) {
+        match self.shell.tool {
+            crate::ui::Tool::Select => {
+                let hit = self.map.hit_test(rect, pos, &self.editor.data);
+                self.shell.selection.click(hit, shift);
+                self.ensure_tags();
+                let status = match self.shell.selection.items() {
+                    [] => "Selection cleared".to_owned(),
+                    [primitive] => format!("Selected {}", primitive.label()),
+                    items => format!("{} primitives selected", items.len()),
+                };
+                self.shell.set_status(status);
+            }
+            crate::ui::Tool::DrawWay => {
+                let snap = self.map.hit_test_node(rect, pos, &self.editor.data);
+                let (lat, lon) = self.map.lat_lon_at(rect, pos);
+                self.draw_way_add(lat, lon, snap);
+            }
+            crate::ui::Tool::DrawNode => {
+                let (lat, lon) = self.map.lat_lon_at(rect, pos);
+                self.draw_node_at(lat, lon);
+            }
+            crate::ui::Tool::Delete => {
+                let hit = self.map.hit_test(rect, pos, &self.editor.data);
+                match hit {
+                    Some(primitive) => self.delete_primitive(primitive),
+                    None => self.shell.set_status("Nothing under the cursor"),
+                }
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Commands
+    // ------------------------------------------------------------------
+
+    /// Runs a menu/toolbar/shortcut command.
     pub fn run_command(&mut self, command: Command, ctx: &egui::Context) {
         match command {
             Command::Open => {
                 self.shell.open_dialog = true;
                 if self.shell.path_input.is_empty() {
                     if let Some(source) = &self.source {
-                        self.shell.path_input = source.clone();
+                        self.shell.path_input = source.display().to_string();
                     }
                 }
                 self.shell.set_status("Enter a path to an OSM file");
             }
-            Command::Save => self
-                .shell
-                .set_status("Save is coming in M1 - no file is written yet"),
+            Command::Save => {
+                let _ = self.save();
+            }
             Command::Quit => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
-            Command::Undo => self
-                .shell
-                .set_status("Undo is coming in M1 - there are no edits yet"),
-            Command::Redo => self
-                .shell
-                .set_status("Redo is coming in M1 - there are no edits yet"),
-            Command::Delete => self
-                .shell
-                .set_status("Delete is coming in M1 - editing is not enabled"),
+            Command::Undo => self.undo(),
+            Command::Redo => self.redo(),
+            Command::Delete => self.delete_selection(),
             Command::Fit => self.request_fit(),
+            Command::Finish => {
+                if self.shell.tool == crate::ui::Tool::DrawWay {
+                    self.finish_way();
+                }
+            }
+            Command::Escape => {
+                if !self.close_dialog() {
+                    if self.shell.tool == crate::ui::Tool::DrawWay {
+                        self.cancel_draw();
+                    } else if self.shell.selection.is_empty() {
+                        self.shell.set_status("Ready");
+                    } else {
+                        self.clear_selection();
+                    }
+                }
+            }
         }
+    }
+
+    /// Closes the top-most shell dialog; returns whether one was open.
+    fn close_dialog(&mut self) -> bool {
+        let shell = &mut self.shell;
+        for open in [
+            &mut shell.open_dialog,
+            &mut shell.save_dialog,
+            &mut shell.about_dialog,
+            &mut shell.shortcuts_dialog,
+        ] {
+            if *open {
+                *open = false;
+                return true;
+            }
+        }
+        false
     }
 
     /// Draws one frame of the whole shell.
@@ -127,6 +476,16 @@ impl RosmApp {
         if self.applied_theme != Some(self.shell.theme) {
             theme::apply(ui.ctx(), self.shell.theme);
             self.applied_theme = Some(self.shell.theme);
+        }
+        let title = if self.dirty {
+            "ROSM • unsaved changes"
+        } else {
+            "ROSM"
+        };
+        if self.applied_title.as_deref() != Some(title) {
+            ui.ctx()
+                .send_viewport_cmd(egui::ViewportCommand::Title(title.to_owned()));
+            self.applied_title = Some(title.to_owned());
         }
         shortcuts::handle(self, ui.ctx());
         menu::show(self, ui);
@@ -142,5 +501,97 @@ impl RosmApp {
 impl eframe::App for RosmApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.show(ui);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn app() -> RosmApp {
+        RosmApp::new(rosm_core::xml::parse_str(
+            r#"<osm version='0.6'>
+              <node id='1' lat='52.90' lon='8.40'><tag k='name' v='A'/></node>
+              <node id='2' lat='52.91' lon='8.41'/>
+              <way id='10'><nd ref='1'/><nd ref='2'/></way>
+            </osm>"#,
+        ))
+    }
+
+    #[test]
+    fn tag_edits_are_undoable() {
+        let mut app = app();
+        app.select_primitive(PrimitiveRef::Node(1));
+        app.apply_tag_edit(TagEdit {
+            primitive: PrimitiveRef::Node(1),
+            ops: vec![TagOp::Set {
+                key: "name".to_owned(),
+                value: "B".to_owned(),
+            }],
+        });
+        assert_eq!(app.data().node(1).unwrap().tags.get("name"), Some("B"));
+        assert!(app.dirty);
+        assert!(app.editor.can_undo());
+        app.undo();
+        assert_eq!(app.data().node(1).unwrap().tags.get("name"), Some("A"));
+    }
+
+    #[test]
+    fn draw_way_creates_nodes_and_a_selected_way() {
+        let mut app = app();
+        app.shell.tool = crate::ui::Tool::DrawWay;
+        app.draw_way_add(52.92, 8.42, Some(2));
+        app.draw_way_add(52.93, 8.43, None);
+        app.draw_way_add(52.94, 8.44, None);
+        app.finish_way();
+        let Some(PrimitiveRef::Way(id)) = app.shell.selection.single() else {
+            panic!("the new way is selected: {:?}", app.shell.selection);
+        };
+        assert_eq!(app.data().way(id).unwrap().nodes.len(), 3);
+        assert!(app.dirty);
+    }
+
+    #[test]
+    fn deleting_a_selection_is_undoable() {
+        let mut app = app();
+        app.select_primitive(PrimitiveRef::Way(10));
+        app.delete_selection();
+        assert!(app.data().way(10).unwrap().deleted);
+        assert!(app.shell.selection.is_empty());
+        app.undo();
+        assert!(!app.data().way(10).unwrap().deleted);
+    }
+
+    #[test]
+    fn saving_writes_the_core_xml() {
+        let dir = std::env::temp_dir().join("rosm-gui-save-test");
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("saved.osm");
+        let mut app = app();
+        app.select_primitive(PrimitiveRef::Node(1));
+        app.apply_tag_edit(TagEdit {
+            primitive: PrimitiveRef::Node(1),
+            ops: vec![TagOp::Set {
+                key: "amenity".to_owned(),
+                value: "bench".to_owned(),
+            }],
+        });
+        app.save_as(&path).unwrap();
+        assert!(!app.dirty);
+        let reopened = rosm_core::xml::read_file(&path).unwrap();
+        assert_eq!(reopened.node(1).unwrap().tags.get("amenity"), Some("bench"));
+    }
+
+    #[test]
+    fn selection_click_and_escape() {
+        let mut app = app();
+        app.shell.tool = crate::ui::Tool::Select;
+        let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(800.0, 600.0));
+        app.fit_if_needed(rect);
+        let pos = app.map.screen_pos(rect, 52.90, 8.40);
+        app.canvas_click(rect, pos, false);
+        assert_eq!(app.shell.selection.single(), Some(PrimitiveRef::Node(1)));
+        app.canvas_click(rect, egui::Pos2::new(1.0, 1.0), false);
+        assert!(app.shell.selection.is_empty());
     }
 }

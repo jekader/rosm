@@ -1,14 +1,13 @@
 //! Map viewport and painting, independent of any window.
 //!
-//! [`MapView`] is a plain value: centre, zoom, layer toggles (and, later, the
-//! selection). Everything here can be exercised in a unit test with a bare
-//! [`egui::Rect`]; only [`MapView::paint`] needs an egui painter, and egui itself
-//! needs no window.
+//! [`MapView`] is a plain value: centre, zoom and layer toggles. Everything
+//! here can be exercised in a unit test with a bare [`egui::Rect`]; only the
+//! paint methods need an egui painter, and egui itself needs no window.
 
 use egui::{Color32, Painter, Pos2, Rect, Stroke, Vec2};
-use std::collections::HashMap;
 
-use crate::osm::{DataSet, PrimitiveRef, Way, node_index};
+use crate::osm::{DataSet, PrimitiveRef, Way};
+use crate::tools::{DrawState, MovePreview, Selection};
 
 /// The map background.
 pub const MAP_BACKGROUND: Color32 = Color32::from_rgb(24, 28, 36);
@@ -16,8 +15,12 @@ pub const MAP_BACKGROUND: Color32 = Color32::from_rgb(24, 28, 36);
 pub const WAY_COLOR: Color32 = Color32::from_rgb(120, 190, 255);
 /// Node dots.
 pub const NODE_COLOR: Color32 = Color32::from_rgb(255, 190, 80);
-/// Highlight for the selected primitive.
+/// Highlight for selected primitives.
 pub const SELECTION_COLOR: Color32 = Color32::from_rgb(255, 150, 64);
+/// The way being drawn and its rubber-band line.
+pub const DRAFT_COLOR: Color32 = Color32::from_rgb(120, 235, 160);
+/// Ring around an existing node the draw tool would snap to.
+pub const SNAP_COLOR: Color32 = Color32::from_rgb(235, 255, 240);
 /// Click radius (in points) for picking a node.
 pub const NODE_HIT_RADIUS: f32 = 8.0;
 /// Click radius (in points) for picking a way.
@@ -41,9 +44,10 @@ pub fn unproject(x: f64, y: f64) -> (f64, f64) {
     (lat, x)
 }
 
-/// Bounding box of a data set in (min_lat, min_lon, max_lat, max_lon) order.
+/// Bounding box of the live nodes of a data set in
+/// (min_lat, min_lon, max_lat, max_lon) order.
 pub fn data_bounds(data: &DataSet) -> Option<(f64, f64, f64, f64)> {
-    let mut iter = data.nodes.iter();
+    let mut iter = data.nodes.values().filter(|node| !node.deleted);
     let first = iter.next()?;
     let (mut min_lat, mut min_lon, mut max_lat, mut max_lon) =
         (first.lat, first.lon, first.lat, first.lon);
@@ -159,29 +163,17 @@ impl MapView {
     }
 
     /// Picks the primitive under `pos`: a node first, then the closest way.
-    /// Hidden layers are not pickable.
+    /// Hidden layers and deleted primitives are not pickable.
     pub fn hit_test(&self, rect: Rect, pos: Pos2, data: &DataSet) -> Option<PrimitiveRef> {
-        let mut best_node: Option<(f32, i64)> = None;
-        if self.show_nodes {
-            for node in &data.nodes {
-                let distance = self.screen_pos(rect, node.lat, node.lon).distance(pos);
-                if distance <= NODE_HIT_RADIUS && best_node.is_none_or(|(best, _)| distance < best)
-                {
-                    best_node = Some((distance, node.id));
-                }
-            }
+        if let Some(node) = self.hit_test_node(rect, pos, data) {
+            return Some(PrimitiveRef::Node(node));
         }
-        if let Some((_, id)) = best_node {
-            return Some(PrimitiveRef::Node(id));
-        }
-
         if !self.show_ways {
             return None;
         }
-        let index = node_index(data);
         let mut best_way: Option<(f32, i64)> = None;
-        for way in &data.ways {
-            let points = self.way_points(rect, way, &index, data);
+        for way in data.ways.values().filter(|way| !way.deleted) {
+            let points = self.way_points(rect, way, data, None);
             for pair in points.windows(2) {
                 let distance = dist_point_segment(pos, pair[0], pair[1]);
                 if distance <= WAY_HIT_RADIUS && best_way.is_none_or(|(best, _)| distance < best) {
@@ -192,72 +184,142 @@ impl MapView {
         best_way.map(|(_, id)| PrimitiveRef::Way(id))
     }
 
+    /// Picks only a node, the snap target of the draw tool.
+    pub fn hit_test_node(&self, rect: Rect, pos: Pos2, data: &DataSet) -> Option<i64> {
+        if !self.show_nodes {
+            return None;
+        }
+        let mut best: Option<(f32, i64)> = None;
+        for node in data.nodes.values().filter(|node| !node.deleted) {
+            let distance = self.screen_pos(rect, node.lat, node.lon).distance(pos);
+            if distance <= NODE_HIT_RADIUS && best.is_none_or(|(best, _)| distance < best) {
+                best = Some((distance, node.id));
+            }
+        }
+        best.map(|(_, id)| id)
+    }
+
     fn way_points(
         &self,
         rect: Rect,
         way: &Way,
-        index: &HashMap<i64, usize>,
         data: &DataSet,
+        preview: Option<MovePreview>,
     ) -> Vec<Pos2> {
         way.nodes
             .iter()
-            .filter_map(|id| index.get(id).map(|&i| &data.nodes[i]))
-            .map(|node| self.screen_pos(rect, node.lat, node.lon))
+            .filter_map(|id| data.node(*id))
+            .map(|node| node_pos(self, rect, node, preview))
             .collect()
     }
 
-    /// Draws the background, ways and nodes into `rect`, highlighting `selection`.
+    /// Draws the background, ways and nodes into `rect`, highlighting the
+    /// selection. `preview` offsets the node of an in-progress drag so its ways
+    /// follow the pointer before the move is committed.
     pub fn paint(
         &self,
         painter: &Painter,
         rect: Rect,
         data: &DataSet,
-        selection: Option<PrimitiveRef>,
+        selection: &Selection,
+        preview: Option<MovePreview>,
     ) {
         painter.rect_filled(rect, 0.0, MAP_BACKGROUND);
-        let index = node_index(data);
 
         if self.show_ways {
             let stroke = Stroke::new(1.5, WAY_COLOR);
             let selected_stroke = Stroke::new(3.0, SELECTION_COLOR);
-            for way in &data.ways {
-                if selection == Some(PrimitiveRef::Way(way.id)) {
+            for way in data.ways.values().filter(|way| !way.deleted) {
+                if selection.contains(PrimitiveRef::Way(way.id)) {
                     continue;
                 }
-                let points = self.way_points(rect, way, &index, data);
+                let points = self.way_points(rect, way, data, preview);
                 if points.len() >= 2 {
                     painter.add(egui::Shape::line(points, stroke));
                 }
             }
-            // The selected way goes on top of its neighbours.
-            if let Some(PrimitiveRef::Way(id)) = selection {
-                if let Some(way) = data.way(id) {
-                    let points = self.way_points(rect, way, &index, data);
-                    if points.len() >= 2 {
-                        painter.add(egui::Shape::line(points, selected_stroke));
-                    }
+            // Selected ways go on top of their neighbours.
+            for way in data.ways.values().filter(|way| !way.deleted) {
+                if !selection.contains(PrimitiveRef::Way(way.id)) {
+                    continue;
+                }
+                let points = self.way_points(rect, way, data, preview);
+                if points.len() >= 2 {
+                    painter.add(egui::Shape::line(points, selected_stroke));
                 }
             }
         }
 
         if self.show_nodes {
-            for node in &data.nodes {
-                if selection == Some(PrimitiveRef::Node(node.id)) {
+            for node in data.nodes.values().filter(|node| !node.deleted) {
+                if selection.contains(PrimitiveRef::Node(node.id)) {
                     continue;
                 }
-                let pos = self.screen_pos(rect, node.lat, node.lon);
+                let pos = node_pos(self, rect, node, preview);
                 if rect.contains(pos) {
                     painter.circle_filled(pos, 2.5, NODE_COLOR);
                 }
             }
-            if let Some(PrimitiveRef::Node(id)) = selection {
-                if let Some(node) = data.node(id) {
-                    let pos = self.screen_pos(rect, node.lat, node.lon);
-                    painter.circle_filled(pos, 4.0, NODE_COLOR);
-                    painter.circle_stroke(pos, 7.0, Stroke::new(2.0, SELECTION_COLOR));
+            for node in data.nodes.values().filter(|node| !node.deleted) {
+                if !selection.contains(PrimitiveRef::Node(node.id)) {
+                    continue;
                 }
+                let pos = node_pos(self, rect, node, preview);
+                painter.circle_filled(pos, 4.0, NODE_COLOR);
+                painter.circle_stroke(pos, 7.0, Stroke::new(2.0, SELECTION_COLOR));
             }
         }
+    }
+
+    /// Draws the in-progress way: its nodes, the rubber band to the pointer and
+    /// a ring around a node the next click would snap to.
+    pub fn paint_draft(
+        &self,
+        painter: &Painter,
+        rect: Rect,
+        data: &DataSet,
+        draft: &DrawState,
+        pointer: Option<Pos2>,
+        snap_node: Option<i64>,
+    ) {
+        let points: Vec<Pos2> = draft
+            .nodes
+            .iter()
+            .filter_map(|id| data.node(*id))
+            .map(|node| self.screen_pos(rect, node.lat, node.lon))
+            .collect();
+        if points.is_empty() {
+            return;
+        }
+        painter.add(egui::Shape::line(
+            points.clone(),
+            Stroke::new(2.5, DRAFT_COLOR),
+        ));
+        for point in &points {
+            painter.circle_filled(*point, 3.0, DRAFT_COLOR);
+        }
+        if let (Some(last), Some(pointer)) = (points.last(), pointer) {
+            painter.line_segment([*last, pointer], Stroke::new(1.5, DRAFT_COLOR));
+        }
+        if let Some(id) = snap_node {
+            if let Some(node) = data.node(id) {
+                let pos = self.screen_pos(rect, node.lat, node.lon);
+                painter.circle_stroke(pos, 9.0, Stroke::new(2.0, SNAP_COLOR));
+            }
+        }
+    }
+}
+
+fn node_pos(
+    view: &MapView,
+    rect: Rect,
+    node: &crate::osm::Node,
+    preview: Option<MovePreview>,
+) -> Pos2 {
+    let pos = view.screen_pos(rect, node.lat, node.lon);
+    match preview {
+        Some(preview) if preview.node == node.id => pos + preview.delta,
+        _ => pos,
     }
 }
 
@@ -275,7 +337,7 @@ fn dist_point_segment(point: Pos2, a: Pos2, b: Pos2) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::osm::parse_str;
+    use rosm_core::xml::parse_str;
 
     fn rect() -> Rect {
         Rect::from_min_size(Pos2::new(0.0, 0.0), Vec2::new(800.0, 600.0))
@@ -344,7 +406,7 @@ mod tests {
         let r = rect();
         let mut view = MapView::default();
         view.fit_bounds(r, min_lat, min_lon, max_lat, max_lon);
-        for node in &data.nodes {
+        for node in data.nodes.values() {
             let pos = view.screen_pos(r, node.lat, node.lon);
             assert!(r.contains(pos), "{pos:?} escaped {r:?}");
         }
@@ -397,10 +459,12 @@ mod tests {
             view.hit_test(r, node_pos, &data),
             Some(PrimitiveRef::Node(1))
         );
+        assert_eq!(view.hit_test_node(r, node_pos, &data), Some(1));
 
         // Mid-way between the two nodes, on the way segment but away from both.
         let mid = view.screen_pos(r, 52.905, 8.405);
         assert_eq!(view.hit_test(r, mid, &data), Some(PrimitiveRef::Way(10)));
+        assert_eq!(view.hit_test_node(r, mid, &data), None);
 
         // Hidden layers are not pickable.
         view.show_nodes = false;
@@ -413,5 +477,64 @@ mod tests {
 
         // Far outside the data.
         assert_eq!(view.hit_test(r, Pos2::new(1.0, 1.0), &data), None);
+    }
+
+    #[test]
+    fn hit_test_ignores_deleted_primitives() {
+        let mut data = parse_str(
+            r#"<osm version='0.6'>
+              <node id='1' lat='52.90' lon='8.40'/>
+              <node id='2' lat='52.91' lon='8.41'/>
+              <way id='10'><nd ref='1'/><nd ref='2'/></way>
+            </osm>"#,
+        );
+        data.nodes.get_mut(&1).unwrap().deleted = true;
+        data.ways.get_mut(&10).unwrap().deleted = true;
+        let r = rect();
+        let mut view = MapView::default();
+        let (min_lat, min_lon, max_lat, max_lon) = data_bounds(&data).unwrap();
+        view.fit_bounds(r, min_lat, min_lon, max_lat, max_lon);
+        let node_pos = view.screen_pos(r, 52.90, 8.40);
+        assert_eq!(view.hit_test(r, node_pos, &data), None);
+        assert_eq!(view.hit_test_node(r, node_pos, &data), None);
+    }
+
+    #[test]
+    fn data_bounds_skips_deleted_nodes() {
+        let mut data = parse_str(
+            r#"<osm version='0.6'>
+              <node id='1' lat='10' lon='10'/>
+              <node id='2' lat='20' lon='20'/>
+            </osm>"#,
+        );
+        data.nodes.get_mut(&2).unwrap().deleted = true;
+        assert_eq!(data_bounds(&data), Some((10.0, 10.0, 10.0, 10.0)));
+    }
+
+    #[test]
+    fn move_preview_offsets_the_dragged_node_and_its_ways() {
+        let data = parse_str(
+            r#"<osm version='0.6'>
+              <node id='1' lat='52.90' lon='8.40'/>
+              <node id='2' lat='52.91' lon='8.41'/>
+              <way id='10'><nd ref='1'/><nd ref='2'/></way>
+            </osm>"#,
+        );
+        let r = rect();
+        let mut view = MapView::default();
+        let (min_lat, min_lon, max_lat, max_lon) = data_bounds(&data).unwrap();
+        view.fit_bounds(r, min_lat, min_lon, max_lat, max_lon);
+        let before = view.screen_pos(r, 52.90, 8.40);
+        let preview = MovePreview {
+            node: 1,
+            delta: Vec2::new(12.0, -5.0),
+        };
+        let node = data.node(1).unwrap();
+        assert_eq!(
+            node_pos(&view, r, node, Some(preview)),
+            before + Vec2::new(12.0, -5.0)
+        );
+        let way = view.way_points(r, data.way(10).unwrap(), &data, Some(preview));
+        assert_eq!(way[0], before + Vec2::new(12.0, -5.0));
     }
 }

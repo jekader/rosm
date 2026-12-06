@@ -53,7 +53,7 @@ the editing core is complete, **P4** long term.
 | Parallel way | `actions/mapmode/ParallelWayAction.java` | ported | P3 | Parallel tool: drag a way sideways to create an offset copy with cloned nodes and the same tags. |
 | Follow line | `actions/FollowLineAction.java` | ported | P3 | Shift+F while drawing: the selected open way is appended to the draft from the shared endpoint, so a line can share another line's nodes. |
 | Align in line / circle | `actions/AlignInLineAction.java`, `AlignInCircleAction.java` | ported | P3 | Nodes-only case: `L` puts the selected nodes on the line through the two most distant ones, `Shift+L` spreads them evenly on a circle around their centroid. |
-| Create circle | `actions/CreateCircleAction.java` | needs core | P3 | Three-node circle construction. |
+| Create circle | `actions/CreateCircleAction.java` | ported | P3 | Shift+O: two nodes give a diameter circle, three a circumcircle; the nodes stay and new nodes fill the arcs (replaces the way's nodes when one way is selected). |
 | Orthogonalize shape | `actions/OrthogonalizeAction.java` | needs core | P3 | Square up a way. |
 | Simplify way | `actions/SimplifyWayAction.java` | needs core | P3 | Douglas-Peucker simplification. |
 | Mirror / rotate / scale | `actions/MirrorAction.java`, `RotateCommand.java`, `ScaleCommand.java` | needs core | P3 | Transform commands over a selection. |

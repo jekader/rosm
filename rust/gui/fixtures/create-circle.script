@@ -1,0 +1,3 @@
+# Scripted state for docs/create-circle.png: a small way turned into a circle.
+select way:-105310
+create-circle

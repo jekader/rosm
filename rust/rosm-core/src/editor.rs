@@ -882,6 +882,160 @@ impl Editor {
         })
     }
 
+    /// Creates a circle through two or three selected nodes (JOSM
+    /// `CreateCircleAction`): the nodes stay where they are and new nodes fill
+    /// the arcs evenly. With `replace_way` the way's node list is replaced,
+    /// otherwise a new closed way is created. Returns the way id.
+    pub fn create_circle(
+        &mut self,
+        nodes: &[i64],
+        replace_way: Option<i64>,
+    ) -> Result<i64, EditError> {
+        self.apply("Create circle", |data, ids| {
+            let mut unique: Vec<i64> = Vec::new();
+            for node in nodes {
+                if !unique.contains(node) {
+                    unique.push(*node);
+                }
+            }
+            if unique.len() < 2 || unique.len() > 3 {
+                return err("select exactly two or three nodes (or one way with them)");
+            }
+            let mut points: Vec<(i64, f64, f64)> = Vec::new();
+            for node in &unique {
+                let Some(target) = data.node(*node) else {
+                    return err(format!("node {node} does not exist"));
+                };
+                if target.deleted {
+                    return err(format!("node {node} is deleted"));
+                }
+                points.push((*node, target.lat, target.lon));
+            }
+            let scale = points
+                .iter()
+                .map(|(_, lat, _)| lat.to_radians().cos())
+                .sum::<f64>()
+                / points.len() as f64;
+            let scale = scale.max(1e-6);
+            // Local planar frame: y = lat, x = lon * scale.
+            let (center_y, center_x) = if points.len() == 2 {
+                (
+                    (points[0].1 + points[1].1) / 2.0,
+                    (points[0].2 + points[1].2) / 2.0 * scale,
+                )
+            } else {
+                let (ax, ay) = (points[0].2 * scale, points[0].1);
+                let (bx, by) = (points[1].2 * scale, points[1].1);
+                let (cx, cy) = (points[2].2 * scale, points[2].1);
+                let d = 2.0 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by));
+                if d.abs() < 1e-15 {
+                    return err("the three nodes are on one line");
+                }
+                let a2 = ax * ax + ay * ay;
+                let b2 = bx * bx + by * by;
+                let c2 = cx * cx + cy * cy;
+                (
+                    (a2 * (cx - bx) + b2 * (ax - cx) + c2 * (bx - ax)) / d,
+                    (a2 * (by - cy) + b2 * (cy - ay) + c2 * (ay - by)) / d,
+                )
+            };
+            let center_lat = center_y;
+            let center_lon = center_x / scale;
+            let radius = ((points[0].1 - center_lat).powi(2)
+                + ((points[0].2 - center_lon) * scale).powi(2))
+            .sqrt();
+            if radius <= 1e-12 {
+                return err("the nodes are all at the same position");
+            }
+            let radius_m = radius * 111_320.0;
+            let mut count = (6.0 * radius_m.sqrt()).ceil() as usize;
+            if count % 2 != 0 {
+                count += 1;
+            }
+            count = count.clamp(6, 1000);
+
+            // Original nodes ordered by angle around the center.
+            let mut polar: Vec<(f64, i64)> = points
+                .iter()
+                .map(|(id, lat, lon)| {
+                    let (y, x) = (lat - center_lat, (lon - center_lon) * scale);
+                    (x.atan2(y), *id)
+                })
+                .collect();
+            polar.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+
+            // Distribute the extra nodes over the arcs (largest remainder).
+            let extra = count.saturating_sub(polar.len());
+            let mut widths = Vec::new();
+            let mut counts = vec![0usize; polar.len()];
+            let mut remainders = Vec::new();
+            for index in 0..polar.len() {
+                let mut width = polar[(index + 1) % polar.len()].0 - polar[index].0;
+                if width < 0.0 {
+                    width += std::f64::consts::TAU;
+                }
+                widths.push(width);
+                let part = width / std::f64::consts::TAU * extra as f64;
+                counts[index] = part.floor() as usize;
+                remainders.push(part - part.floor());
+            }
+            let mut assigned: usize = counts.iter().sum();
+            while assigned < extra {
+                let mut best = 0;
+                for index in 1..remainders.len() {
+                    if remainders[index] > remainders[best] {
+                        best = index;
+                    }
+                }
+                counts[best] += 1;
+                remainders[best] = -1.0;
+                assigned += 1;
+            }
+
+            let mut way_nodes: Vec<i64> = Vec::new();
+            for (index, (angle, id)) in polar.iter().enumerate() {
+                way_nodes.push(*id);
+                let width = widths[index];
+                for step in 0..counts[index] {
+                    let alpha = angle + width * (step + 1) as f64 / (counts[index] + 1) as f64;
+                    let id = ids.new_node();
+                    let mut node = Node::new(
+                        id,
+                        center_lat + radius * alpha.cos(),
+                        center_lon + radius * alpha.sin() / scale,
+                    );
+                    node.modified = true;
+                    data.insert_node(node);
+                    way_nodes.push(id);
+                }
+            }
+            let first = way_nodes[0];
+            way_nodes.push(first);
+
+            match replace_way {
+                Some(way) => {
+                    let Some(target) = data.way_mut(way) else {
+                        return err(format!("way {way} does not exist"));
+                    };
+                    if target.deleted {
+                        return err(format!("way {way} is deleted"));
+                    }
+                    target.nodes = way_nodes;
+                    target.modified = true;
+                    Ok(way)
+                }
+                None => {
+                    let id = ids.new_way();
+                    let mut way = Way::new(id);
+                    way.nodes = way_nodes;
+                    way.modified = true;
+                    data.insert_way(way);
+                    Ok(id)
+                }
+            }
+        })
+    }
+
     /// Extrudes one way segment by a geographic delta (JOSM `ExtrudeAction`):
     /// two new nodes are inserted between the segment's endpoints, which turns
     /// a line into a rectangle and a single-segment way into a closed area.
@@ -3094,6 +3248,91 @@ mod tests {
                 None,
             )
             .is_err());
+    }
+
+    #[test]
+    fn create_circle_from_two_nodes_uses_them_as_diameter() {
+        let mut editor = Editor::default();
+        let a = editor.add_node(0.0, 0.0).unwrap();
+        let b = editor.add_node(0.0, 0.002).unwrap();
+        let undo_before = editor.undo_len();
+        let way = editor.create_circle(&[a, b], None).unwrap();
+        assert_eq!(editor.undo_len(), undo_before + 1);
+        let circle = editor.data.way(way).unwrap();
+        assert!(circle.is_closed());
+        assert!(circle.nodes.len() >= 7, "at least six nodes plus the closure");
+        let center: (f64, f64) = (0.0, 0.001);
+        let radius = 0.001;
+        for id in &circle.nodes {
+            let n = editor.data.node(*id).unwrap();
+            let scale = center.0.to_radians().cos();
+            let distance = ((n.lat - center.0).powi(2) + ((n.lon - center.1) * scale).powi(2)).sqrt();
+            assert!((distance - radius).abs() < 1e-9, "{distance} vs {radius}");
+        }
+        assert!(circle.nodes.contains(&a));
+        assert!(circle.nodes.contains(&b));
+    }
+
+    #[test]
+    fn create_circle_through_three_nodes_is_their_circumcircle() {
+        let mut editor = Editor::default();
+        let input = [(0.0, 0.0), (0.0, 0.002), (0.002, 0.001)];
+        let ids: Vec<i64> = input
+            .iter()
+            .map(|(lat, lon)| editor.add_node(*lat, *lon).unwrap())
+            .collect();
+        let way = editor.create_circle(&ids, None).unwrap();
+        let circle = editor.data.way(way).unwrap();
+        for id in &ids {
+            assert!(circle.nodes.contains(id));
+        }
+        // Center of the circumcircle in the same local planar frame.
+        let scale = (input.iter().map(|(lat, _)| lat.to_radians().cos()).sum::<f64>()
+            / input.len() as f64)
+            .max(1e-6);
+        let (ax, ay) = (input[0].1 * scale, input[0].0);
+        let (bx, by) = (input[1].1 * scale, input[1].0);
+        let (cx, cy) = (input[2].1 * scale, input[2].0);
+        let d = 2.0 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by));
+        let a2 = ax * ax + ay * ay;
+        let b2 = bx * bx + by * by;
+        let c2 = cx * cx + cy * cy;
+        let center = (
+            (a2 * (cx - bx) + b2 * (ax - cx) + c2 * (bx - ax)) / d,
+            (a2 * (by - cy) + b2 * (cy - ay) + c2 * (ay - by)) / d,
+        );
+        let radius = {
+            let n = editor.data.node(circle.nodes[0]).unwrap();
+            ((n.lat - center.0).powi(2) + ((n.lon * scale) - center.1).powi(2)).sqrt()
+        };
+        for id in &circle.nodes {
+            let n = editor.data.node(*id).unwrap();
+            let distance =
+                ((n.lat - center.0).powi(2) + ((n.lon * scale) - center.1).powi(2)).sqrt();
+            assert!((distance - radius).abs() < 1e-9);
+        }
+    }
+
+    #[test]
+    fn create_circle_can_replace_a_way_and_validates() {
+        let mut editor = Editor::default();
+        let a = editor.add_node(0.0, 0.0).unwrap();
+        let b = editor.add_node(0.0, 0.002).unwrap();
+        let c = editor.add_node(0.001, 0.001).unwrap();
+        let way = editor.add_way(&[a, b, c]).unwrap();
+        editor
+            .set_tag(Primitive::Way(way), "building", Some("yes"))
+            .unwrap();
+        let nodes = editor.data.way(way).unwrap().nodes.clone();
+        let replaced = editor.create_circle(&nodes, Some(way)).unwrap();
+        assert_eq!(replaced, way);
+        let target = editor.data.way(way).unwrap();
+        assert_eq!(target.tags.get("building"), Some("yes"));
+        assert!(target.is_closed());
+        assert!(target.nodes.len() > 3);
+        assert!(editor.undo());
+        assert_eq!(editor.data.way(way).unwrap().nodes, nodes);
+        assert!(editor.create_circle(&[nodes[0]], None).is_err());
     }
 
     #[test]

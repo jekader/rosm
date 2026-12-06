@@ -1167,6 +1167,44 @@ impl RosmApp {
         }
     }
 
+    /// Creates a circle through two or three selected nodes, or replaces the
+    /// nodes of one selected way (JOSM `CreateCircleAction`, Shift+O).
+    pub fn create_circle_from_selection(&mut self) {
+        let nodes = self.selected_nodes();
+        let ways = self.selected_ways();
+        let (circle_nodes, replace) = if nodes.is_empty() && ways.len() == 1 {
+            let way = ways[0];
+            let Some(target) = self.editor.data.way(way) else {
+                self.shell.set_status(format!("Way {way} is not in the data"));
+                return;
+            };
+            (target.nodes.clone(), Some(way))
+        } else if ways.is_empty() && (2..=3).contains(&nodes.len()) {
+            (nodes, None)
+        } else {
+            self.shell.set_status(
+                "Select exactly two or three nodes, or one way with two or three nodes",
+            );
+            return;
+        };
+        match self.editor.create_circle(&circle_nodes, replace) {
+            Ok(id) => {
+                self.dirty = true;
+                self.shell.selection.set(PrimitiveRef::Way(id));
+                self.reload_tags();
+                let count = self
+                    .editor
+                    .data
+                    .way(id)
+                    .map(|way| way.nodes.len().saturating_sub(1))
+                    .unwrap_or(0);
+                self.shell
+                    .set_status(format!("Created circle way {id} with {count} nodes"));
+            }
+            Err(error) => self.shell.set_status(error.to_string()),
+        }
+    }
+
     /// Selects every live node of a way (script and tests helper).
     pub fn select_way_nodes(&mut self, way: i64) {
         let Some(target) = self.editor.data.way(way).filter(|way| !way.deleted) else {
@@ -1904,6 +1942,7 @@ impl RosmApp {
             Command::FollowLine => self.follow_line(),
             Command::AlignInLine => self.align_selected_nodes(true),
             Command::AlignInCircle => self.align_selected_nodes(false),
+            Command::CreateCircle => self.create_circle_from_selection(),
             Command::Presets => self.open_presets(),
             Command::Fit => self.request_fit(),
             Command::Finish => {
@@ -2667,6 +2706,36 @@ mod tests {
         app.shell.selection.set(PrimitiveRef::Node(1));
         app.align_selected_nodes(true);
         assert!(app.shell.status.contains("three nodes"));
+    }
+
+    #[test]
+    fn create_circle_from_the_app_selects_the_new_way() {
+        let mut app = RosmApp::new(rosm_core::xml::parse_str(
+            r#"<osm version='0.6'>
+              <node id='1' lat='0.000' lon='0.000'/>
+              <node id='2' lat='0.000' lon='0.002'/>
+              <node id='3' lat='0.002' lon='0.001'/>
+            </osm>"#,
+        ));
+        app.shell.selection.set_many([
+            PrimitiveRef::Node(1),
+            PrimitiveRef::Node(2),
+            PrimitiveRef::Node(3),
+        ]);
+        app.create_circle_from_selection();
+        let Some(PrimitiveRef::Way(id)) = app.shell.selection.single() else {
+            panic!("the circle way is selected");
+        };
+        let way = app.data().way(id).unwrap();
+        assert!(way.is_closed());
+        assert!(way.nodes.len() >= 7);
+        assert!(app.shell.status.contains("circle way"), "{}", app.shell.status);
+        app.undo();
+        assert!(app.data().way(id).is_none());
+
+        app.shell.selection.set(PrimitiveRef::Node(1));
+        app.create_circle_from_selection();
+        assert!(app.shell.status.contains("two or three"));
     }
 
     #[test]

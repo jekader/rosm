@@ -346,6 +346,17 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
             app.layers.imagery_dialog = true;
             app.layers.error = None;
         }
+        "session-dialog" => {
+            app.session.dialog = true;
+            app.session.error = None;
+        }
+        "session-path" => app.session.path_input = rest.trim().to_owned(),
+        "session-save" => {
+            app.save_session(std::path::Path::new(rest.trim()))?;
+        }
+        "session-load" => {
+            app.load_session(std::path::Path::new(rest.trim()))?;
+        }
         "download-dialog" => app.open_download_dialog(),
         "upload-dialog" => app.open_upload_dialog(),
         "notes-demo" => {

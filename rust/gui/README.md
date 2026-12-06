@@ -165,6 +165,10 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
   open notes are amber markers on the map, closed ones grey. Clicking a note
   centres the map on it and shows its comments. Read-only: creating notes or
   commenting is not ported.
+- **Sessions**: File → Session… saves the open file, map centre/zoom, theme,
+  layer visibility, GPX layers and imagery URLs to a small text file, and loads
+  them back (reopening the OSM file). Unsaved edits and the undo history are
+  not part of a session.
 - **Changeset manager**: File → Changeset manager… loads a changeset by id
   (prefilled after an upload) and shows its tags, open state and the primitives
   it contains; clicking one selects it. Read-only.
@@ -250,6 +254,7 @@ cargo run -- --screenshot docs/conflicts.png --script fixtures/conflict.script f
 cargo run -- --screenshot docs/changeset-manager.png --script fixtures/changeset.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/notes.png --script fixtures/notes.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/layers.png --script fixtures/layers.script fixtures/crossingWays.osm
+cargo run -- --screenshot docs/session.png --script fixtures/session.script fixtures/crossingWays.osm
 ```
 
 `--size WxH` overrides the default 1280×800.
@@ -277,8 +282,8 @@ detail (see [DESIGN.md](DESIGN.md#rendering-and-large-data-sets)).
 `docs/multipolygon.png`, `docs/join-areas.png`, `docs/history.png`,
 `docs/simplify.png`, `docs/distribute.png`, `docs/mirror.png`,
 `docs/download.png`, `docs/upload.png`, `docs/conflicts.png`,
-`docs/changeset-manager.png`, `docs/notes.png` and `docs/layers.png` are the
-committed results. The editing screenshots show
+`docs/changeset-manager.png`, `docs/notes.png`, `docs/layers.png` and
+`docs/session.png` are the committed results. The editing screenshots show
 a way drawn from an existing node, tagged in the inspector, with a node moved;
 a way extended, inserted into and split; a selection lasso in progress; the
 search dialog with its results selected; the relation editor; the relation
@@ -289,8 +294,8 @@ on a circle; a way turned into a circle; a slanted area squared up; a
 multipolygon relation created from a closed way; two adjacent buildings joined
 into one outline; the command history window; the simplify dialog; three nodes
 distributed evenly; a mirrored way; the download dialog; the upload dialog;
-the conflict window; the changeset manager; the notes layer; and a GPX track
-with an imagery layer in the layer list.
+the conflict window; the changeset manager; the notes layer; a GPX track with
+an imagery layer in the layer list; and the session dialog.
 
 ## Tests
 
@@ -299,7 +304,7 @@ cargo build
 cargo test
 ```
 
-`cargo test` runs 153 tests: the map viewport and hit-testing (node, way and
+`cargo test` runs 157 tests: the map viewport and hit-testing (node, way and
 segment), the spatial index (grid queries, way de-duplication, cache
 invalidation by revision), viewport culling, the node level of detail (bounded
 at country zoom, selected/hovered nodes kept), the frame benchmark, geometry
@@ -331,6 +336,7 @@ lavapipe) is enough, no display is required.
   `RosmApp` operations that call `rosm_core::api` and apply the results
   through the editor.
 - `src/layers.rs` – the imagery/GPX layer list, tile math and texture cache.
+- `src/session.rs` – the session file format and the save/load operations.
 - `src/script.rs` – the small scripted-edit language used by screenshots/tests.
 - `src/app.rs` – `RosmApp`: the core `Editor`, map, shell state and command
   handling.

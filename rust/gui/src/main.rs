@@ -12,6 +12,7 @@ mod osm;
 mod relations;
 mod screenshot;
 mod services;
+mod session;
 mod script;
 mod spatial;
 mod tags;

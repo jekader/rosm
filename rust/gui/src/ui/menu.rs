@@ -55,6 +55,12 @@ fn file_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
             ui.close();
         }
         ui.separator();
+        if ui.button("Session…").clicked() {
+            app.session.dialog = true;
+            app.session.error = None;
+            ui.close();
+        }
+        ui.separator();
         if item(ui, "Quit", Command::Quit).clicked() {
             app.run_command(Command::Quit, ui.ctx());
             ui.close();

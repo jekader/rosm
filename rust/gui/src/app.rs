@@ -10,6 +10,7 @@ use rosm_core::api::OsmApi;
 use crate::layers::Layers;
 use crate::map::{MapView, data_bounds};
 use crate::services::Services;
+use crate::session::SessionState;
 use crate::osm::{self, DataSet, PrimitiveRef};
 use crate::tags::{MultiTagEditor, MultiTagEdit, TagEdit, TagEditor, TagOp, TagSuggestions};
 use crate::tools::{
@@ -58,6 +59,8 @@ pub struct RosmApp {
     pub api: OsmApi,
     /// Download/upload dialogs and the conflict state.
     pub services: Services,
+    /// The save/load session dialog.
+    pub session: SessionState,
     /// Imagery and GPX layers shown over the OSM data.
     pub layers: Layers,
     /// The map canvas rectangle of the last frame, for "download the current view".
@@ -92,6 +95,7 @@ impl RosmApp {
             clipboard: rosm_core::Clipboard::default(),
             api: OsmApi::from_env(),
             services: Services::default(),
+            session: SessionState::default(),
             layers: Layers::default(),
             last_map_rect: None,
             dirty: false,
@@ -2604,6 +2608,7 @@ impl RosmApp {
         }
         let shell = &mut self.shell;
         let services = &mut self.services;
+        let session = &mut self.session;
         for open in [
             &mut shell.presets_dialog,
             &mut shell.search_dialog,
@@ -2612,6 +2617,7 @@ impl RosmApp {
             &mut services.notes.open,
             &mut services.changesets.open,
             &mut services.conflicts.open,
+            &mut session.dialog,
             &mut shell.open_dialog,
             &mut shell.save_dialog,
             &mut shell.move_dialog,
@@ -2654,6 +2660,7 @@ impl RosmApp {
         menu::windows(self, ui);
         services::windows(self, ui);
         crate::ui::layers::windows(self, ui);
+        crate::ui::session::windows(self, ui);
         relations::windows(self, ui);
         presets::windows(self, ui);
     }

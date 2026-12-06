@@ -71,7 +71,7 @@ the editing core is complete, **P4** long term.
 | Validator | `actions/ValidateAction.java`, `data/validation/*`, `gui/dialogs/validator` | later | P4 | JOSM validation rules and fixes. |
 | Notes | `actions/DownloadNotesInViewAction.java`, `gui/dialogs/NotesDialog.java` | ported | P4 | File → Notes…: downloads the OSM notes of the view as a read-only list; markers (open amber, closed grey) are drawn on the map layer, clicking a note centres on it and shows its comments. Creating or commenting on notes is not ported. |
 | Changeset manager | `actions/ChangesetManagerToggleAction.java`, `gui/dialogs/changeset` | ported | P4 | File → Changeset manager…: load a changeset by id, read its tags/open state/change count and list the primitives it contains; clicking one selects it in the editor. Read-only. |
-| Session save / load | `actions/SessionSaveAction.java`, `SessionLoadAction.java` | later | P4 | Multiple layers and viewport state. |
+| Session save / load | `actions/SessionSaveAction.java`, `SessionLoadAction.java` | ported | P4 | File → Session…: a small text file with the open OSM file, map centre/zoom, theme, layer visibility, GPX layer paths and imagery URLs; loading reopens the file and restores all of it. The undo history and unsaved edits are not part of a session. |
 
 ## Commands added to the core for the GUI
 

@@ -1,14 +1,12 @@
 //! Port of `org.openstreetmap.josm.data.validation.tests.LongSegment`.
 
 use crate::osm::DataSet;
-use crate::validate::{java_string_hash, Prim, SegmentRef, Severity, TestError};
+use crate::validate::{great_circle_distance, java_string_hash, Prim, SegmentRef, Severity, TestError};
 
 const TEST_CLASS: &str = "org.openstreetmap.josm.data.validation.tests.LongSegment";
 const TEST_NAME: &str = "Long segments";
 /// `validator.maximum.segment.length` default, in metres.
 const MAX_LENGTH: f64 = 15_000.0;
-/// `WGS84.a`, the semi-major axis used by `ILatLon.greatCircleDistance`.
-const WGS84_A: f64 = 6_378_137.0;
 
 pub fn run(ds: &DataSet) -> Vec<TestError> {
     let mut errors = Vec::new();
@@ -48,19 +46,3 @@ fn ignore_way(way: &crate::osm::Way) -> bool {
         || way.tags.get("natural") == Some("strait")
 }
 
-/// `ILatLon.greatCircleDistance`: Haversine on `WGS84.a`.
-fn great_circle_distance(lat1: f64, lon1: f64, lat2: f64, lon2: f64) -> f64 {
-    let sin_half_lat = ((lat2 - lat1).to_radians() / 2.0).sin();
-    let sin_half_lon = ((lon2 - lon1).to_radians() / 2.0).sin();
-    let d = 2.0
-        * WGS84_A
-        * (sin_half_lat * sin_half_lat
-            + lat1.to_radians().cos() * lat2.to_radians().cos() * sin_half_lon * sin_half_lon)
-            .sqrt()
-            .asin();
-    if d.is_nan() {
-        std::f64::consts::PI * WGS84_A
-    } else {
-        d
-    }
-}

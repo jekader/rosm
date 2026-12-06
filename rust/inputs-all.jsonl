@@ -91,3 +91,6 @@
 {"name":"validate-public-transport-route","args":["validate","--input=test/data/rust-port/public_transport_route.osm"]}
 {"name":"validate-different-layers-area","args":["validate","--input=test/data/rust-port/different_layers_area.osm"]}
 {"name":"validate-cycle-detector","args":["validate","--input=test/data/rust-port/cycle_detector.osm"]}
+{"name":"validate-addresses","args":["validate","--input=test/data/rust-port/addresses.osm"]}
+{"name":"validate-addresses-duplicate","args":["validate","--input=test/data/rust-port/addresses_duplicate.osm"]}
+{"name":"validate-addresses-associated-street","args":["validate","--input=test/data/rust-port/addresses_associated_street.osm"]}

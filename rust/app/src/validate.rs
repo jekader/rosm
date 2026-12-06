@@ -7,6 +7,7 @@
 //! severity, and the primitives to show and highlight.
 
 use crate::osm::DataSet;
+pub mod addresses;
 pub mod barriers_entrances;
 pub mod conditional_keys;
 pub mod crossing_ways;
@@ -126,6 +127,26 @@ pub fn java_hash_order<K: Clone + Eq>(items: &[(K, i32)], initial_capacity: usiz
         .collect()
 }
 
+/// `WGS84.a`, the semi-major axis used by `ILatLon.greatCircleDistance`.
+pub const WGS84_A: f64 = 6_378_137.0;
+
+/// `ILatLon.greatCircleDistance`: Haversine on `WGS84.a`.
+pub fn great_circle_distance(lat1: f64, lon1: f64, lat2: f64, lon2: f64) -> f64 {
+    let sin_half_lat = ((lat2 - lat1).to_radians() / 2.0).sin();
+    let sin_half_lon = ((lon2 - lon1).to_radians() / 2.0).sin();
+    let d = 2.0
+        * WGS84_A
+        * (sin_half_lat * sin_half_lat
+            + lat1.to_radians().cos() * lat2.to_radians().cos() * sin_half_lon * sin_half_lon)
+            .sqrt()
+            .asin();
+    if d.is_nan() {
+        std::f64::consts::PI * WGS84_A
+    } else {
+        d
+    }
+}
+
 /// Java's `Long.hashCode`.
 pub fn java_long_hash(value: i64) -> i32 {
     (value as i32) ^ ((value >> 32) as i32)
@@ -136,6 +157,7 @@ pub fn java_long_hash(value: i64) -> i32 {
 pub fn run_all(ds: &DataSet) -> Vec<TestError> {
     let mut errors = Vec::new();
     // `OsmValidator.getEnabledTests(false)` returns a TreeMap keyed by class name.
+    errors.extend(addresses::run(ds));
     errors.extend(barriers_entrances::run(ds));
     errors.extend(conditional_keys::run(ds));
     errors.extend(crossing_ways::run_boundaries(ds));

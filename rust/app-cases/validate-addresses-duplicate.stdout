@@ -1,0 +1,7 @@
+[..] INFO: Open file: [CWD]/test/data/rust-port/addresses_duplicate.osm (328 bytes)
+[..] INFO: Finishing task : Rendering data set... ([..])
+[..] INFO: Open file: [CWD]/test/data/rust-port/addresses_duplicate.osm (328 bytes) completed in [..]
+[..] INFO: Validating test/data/rust-port/addresses_duplicate.osm, saving output to test/data/rust-port/addresses_duplicate.geojson
+[..] INFO: Finishing task : Updating ignored errors .../ ([..])
+[..] INFO: Validating test/data/rust-port/addresses_duplicate.osm, saving output to test/data/rust-port/addresses_duplicate.geojson completed in [..]
+[..] INFO: Finishing task : Processing files... ([..])

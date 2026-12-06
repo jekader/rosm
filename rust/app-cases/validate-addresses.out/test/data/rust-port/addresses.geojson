@@ -1,0 +1,1 @@
+{"type":"FeatureCollection","features":[{"type":"Feature","properties":{"addr:housenumber":"1","@id":"[..]","message":"House number without street","code":-564378594,"fixable":false,"severity":"Warnings","severityInteger":2,"test":"Addresses"},"geometry":{"type":"Point","coordinates":[20.00000000000,10.00000000000]}}]}

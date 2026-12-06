@@ -1253,6 +1253,18 @@
       "digest": "8e64c5acf74a7c4d1f6a5ac3a26cbd6aa72de301bab72c8234c5af0a29f34018",
       "wild": []
     },
+    "validate-addresses": {
+      "digest": "915c85e5da4acf27f86b01b8feade7f3d96a31e1e1ade565910cb20a9b50d20a",
+      "wild": []
+    },
+    "validate-addresses-associated-street": {
+      "digest": "96a9614ef0f93c1e2d18fb4d8cb0639303438a9d56bd914972391f0aa4f0d6d6",
+      "wild": []
+    },
+    "validate-addresses-duplicate": {
+      "digest": "8433a27ce62dd949dc86036d6d68b9dbf34f0c5407fbc2d93b90aa6fa8c32eea",
+      "wild": []
+    },
     "validate-barrier-entrance": {
       "digest": "b3b98788d8a8dae1e78e62aed01b8fc03d95a491d2c9a8f9ea015eb2b651f9ee",
       "wild": []

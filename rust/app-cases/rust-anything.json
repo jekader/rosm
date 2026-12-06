@@ -424,6 +424,9 @@
     "trap-299-project",
     "trap-300-project",
     "validate-different-layers-area",
-    "validate-cycle-detector"
+    "validate-cycle-detector",
+    "validate-addresses",
+    "validate-addresses-duplicate",
+    "validate-addresses-associated-street"
   ]
 }

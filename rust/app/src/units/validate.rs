@@ -151,7 +151,7 @@ fn process_file(input: &str, output: String) -> Option<()> {
     ));
 
 
-    let dataset = match osm::parse_file(input_path) {
+    let dataset = match osm::open_file(input_path) {
         Ok(dataset) => dataset,
         Err(error) => {
             log::info(&format!("Could not load input file: {input}: {error}"));

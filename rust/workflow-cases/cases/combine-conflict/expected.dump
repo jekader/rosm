@@ -1,0 +1,11 @@
+dataset
+node 100 10.0000000 20.0000000
+node 101 10.0010000 20.0010000
+node 102 10.0020000 20.0020000
+node 103 10.0030000 20.0030000
+node 104 10.0040000 20.0040000
+node 105 10.0050000 20.0050000
+way 200 100,101,102,103 [highway=residential,name=Alpha]
+way 201  [highway=residential,name=Bravo,surface=asphalt] deleted
+undo 1
+redo 0

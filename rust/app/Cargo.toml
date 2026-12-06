@@ -12,5 +12,6 @@ path = "src/main.rs"
 [dependencies]
 clap = "4"
 fancy-regex = "0.14"
+rosm-core = { path = "../rosm-core" }
 
 [workspace]

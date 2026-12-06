@@ -40,4 +40,27 @@ pub fn command() -> Command {
                 .arg(Arg::new("short-h").short('h').action(ArgAction::Count))
                 .arg(rest()),
         )
+        .subcommand(
+            Command::new("edit")
+                .disable_help_flag(true)
+                .arg(Arg::new("help").long("help").action(ArgAction::Count))
+                .arg(
+                    Arg::new("input")
+                        .long("input")
+                        .short('i')
+                        .value_parser(value_parser!(OsString)),
+                )
+                .arg(
+                    Arg::new("script")
+                        .long("script")
+                        .short('s')
+                        .value_parser(value_parser!(OsString)),
+                )
+                .arg(
+                    Arg::new("output")
+                        .long("output")
+                        .short('o')
+                        .value_parser(value_parser!(OsString)),
+                ),
+        )
 }

@@ -1,0 +1,11 @@
+dataset
+node 100 10.0000000 20.0000000
+node 101 10.0010000 20.0010000
+node 102 10.0020000 20.0020000
+node 103 10.0030000 20.0030000
+way -2 101,102 [highway=residential]
+way 200 100,101 [highway=residential]
+way 201 102,103 [highway=residential]
+relation 300 way:200:forward way:-2:forward way:201:forward [route=road,type=route]
+undo 1
+redo 0

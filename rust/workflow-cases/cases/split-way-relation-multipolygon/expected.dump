@@ -1,0 +1,10 @@
+dataset
+node 100 10.0000000 20.0000000
+node 101 10.0010000 20.0010000
+node 102 10.0020000 20.0020000
+node 103 10.0030000 20.0030000
+way -2 102,103 [natural=water]
+way 200 100,101,102 [natural=water]
+relation 300 way:200:outer way:-2:outer [natural=water,type=multipolygon]
+undo 1
+redo 0

@@ -1,0 +1,5 @@
+add_node a 11.0 21.0
+tag_set a amenity bench
+tag_set a name Cafe
+move_node a 11.0001 21.0002
+delete n105

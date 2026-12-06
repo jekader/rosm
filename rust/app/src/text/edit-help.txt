@@ -1,0 +1,15 @@
+ROSM edit command line interface
+
+Usage:
+	rosm edit --input <file> --script <file> --output <file>
+
+Description:
+	Opens an OSM XML file with the rosm-core editor, runs a workflow script
+	(see rust/rosm-core/src/workflow.rs for the commands) and saves the result.
+	This is a ROSM utility command; it has no JOSM CLI counterpart.
+
+Options:
+	--help            Show this help
+	--input|-i <file>  Input OSM XML file. Required.
+	--script|-s <file> Workflow script with one edit command per line. Required.
+	--output|-o <file> Output OSM XML file. Required.

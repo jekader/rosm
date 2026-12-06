@@ -1,0 +1,1387 @@
+//! Undoable edit commands for the headless editor core.
+//!
+//! A command is expressed as a mutation of the [`DataSet`] plus the id generator. The editor
+//! records a snapshot before and after each command; undo restores the "before" snapshot and
+//! redo the "after" one. That gives exact undo/redo for composite operations (split, combine,
+//! merge) without reimplementing JOSM's command tree. The primitive ids are never rewound, so
+//! ids stay unique across undo/redo, matching JOSM's per-type `UniqueIdGenerator`.
+
+use std::fmt;
+
+use crate::model::{DataSet, IdGenerator, Member, Node, Relation, Tags, Way};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EditError(pub String);
+
+impl fmt::Display for EditError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for EditError {}
+
+fn err<T>(message: impl Into<String>) -> Result<T, EditError> {
+    Err(EditError(message.into()))
+}
+
+/// A primitive reference used by tag edits and deletes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Primitive {
+    Node(i64),
+    Way(i64),
+    Relation(i64),
+}
+
+impl Primitive {
+    pub fn id(self) -> i64 {
+        match self {
+            Primitive::Node(id) | Primitive::Way(id) | Primitive::Relation(id) => id,
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+struct UndoEntry {
+    label: String,
+    before: DataSet,
+    after: DataSet,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Editor {
+    pub data: DataSet,
+    pub ids: IdGenerator,
+    undo: Vec<UndoEntry>,
+    redo: Vec<UndoEntry>,
+}
+
+impl Editor {
+    pub fn new(data: DataSet, ids: IdGenerator) -> Self {
+        Self {
+            data,
+            ids,
+            undo: Vec::new(),
+            redo: Vec::new(),
+        }
+    }
+
+    pub fn from_data(data: DataSet) -> Self {
+        let mut ids = IdGenerator::default();
+        if let Some(id) = data.min_node_id() {
+            ids.observe_node(id);
+        }
+        if let Some(id) = data.min_way_id() {
+            ids.observe_way(id);
+        }
+        if let Some(id) = data.min_relation_id() {
+            ids.observe_relation(id);
+        }
+        Self::new(data, ids)
+    }
+
+    pub fn can_undo(&self) -> bool {
+        !self.undo.is_empty()
+    }
+
+    pub fn can_redo(&self) -> bool {
+        !self.redo.is_empty()
+    }
+
+    pub fn undo_len(&self) -> usize {
+        self.undo.len()
+    }
+
+    pub fn redo_len(&self) -> usize {
+        self.redo.len()
+    }
+
+    pub fn undo_label(&self) -> Option<&str> {
+        self.undo.last().map(|entry| entry.label.as_str())
+    }
+
+    pub fn redo_label(&self) -> Option<&str> {
+        self.redo.first().map(|entry| entry.label.as_str())
+    }
+
+    pub fn undo(&mut self) -> bool {
+        let Some(entry) = self.undo.pop() else {
+            return false;
+        };
+        self.data = entry.before.clone();
+        self.redo.insert(0, entry);
+        true
+    }
+
+    pub fn redo(&mut self) -> bool {
+        let Some(entry) = self.redo.first().cloned() else {
+            return false;
+        };
+        self.redo.remove(0);
+        self.data = entry.after.clone();
+        self.undo.push(entry);
+        true
+    }
+
+    /// Runs a mutation as one undoable command.
+    fn apply<T>(
+        &mut self,
+        label: &str,
+        mutate: impl FnOnce(&mut DataSet, &mut IdGenerator) -> Result<T, EditError>,
+    ) -> Result<T, EditError> {
+        let before = self.data.clone();
+        let result = mutate(&mut self.data, &mut self.ids)?;
+        let after = self.data.clone();
+        self.undo.push(UndoEntry {
+            label: label.to_string(),
+            before,
+            after,
+        });
+        self.redo.clear();
+        Ok(result)
+    }
+
+    pub fn require_node(&self, id: i64) -> Result<&Node, EditError> {
+        match self.data.node(id) {
+            Some(node) if !node.deleted => Ok(node),
+            Some(_) => err(format!("node {id} is deleted")),
+            None => err(format!("node {id} does not exist")),
+        }
+    }
+
+    pub fn require_way(&self, id: i64) -> Result<&Way, EditError> {
+        match self.data.way(id) {
+            Some(way) if !way.deleted => Ok(way),
+            Some(_) => err(format!("way {id} is deleted")),
+            None => err(format!("way {id} does not exist")),
+        }
+    }
+
+    pub fn add_node(&mut self, lat: f64, lon: f64) -> Result<i64, EditError> {
+        self.apply("Add node", |data, ids| {
+            let id = ids.new_node();
+            let mut node = Node::new(id, lat, lon);
+            node.modified = true;
+            data.insert_node(node);
+            Ok(id)
+        })
+    }
+
+    pub fn add_node_with_tags(
+        &mut self,
+        lat: f64,
+        lon: f64,
+        tags: &Tags,
+    ) -> Result<i64, EditError> {
+        self.apply("Add node", |data, ids| {
+            let id = ids.new_node();
+            let mut node = Node::new(id, lat, lon);
+            node.tags = tags.clone();
+            node.modified = true;
+            data.insert_node(node);
+            Ok(id)
+        })
+    }
+
+    /// Adds a way with the given node references (JOSM's `AddCommand` + `Way.setNodes`).
+    pub fn add_way(&mut self, nodes: &[i64]) -> Result<i64, EditError> {
+        self.apply("Add way", |data, ids| {
+            for node in nodes {
+                if data.node(*node).is_none() {
+                    return err(format!("node {node} does not exist"));
+                }
+            }
+            let id = ids.new_way();
+            let mut way = Way::new(id);
+            way.nodes = nodes.to_vec();
+            way.modified = true;
+            data.insert_way(way);
+            Ok(id)
+        })
+    }
+
+    pub fn add_relation(&mut self, members: &[Member], tags: &Tags) -> Result<i64, EditError> {
+        self.apply("Add relation", |data, ids| {
+            let id = ids.new_relation();
+            let mut relation = Relation::new(id);
+            relation.members = members.to_vec();
+            relation.tags = tags.clone();
+            relation.modified = true;
+            data.insert_relation(relation);
+            Ok(id)
+        })
+    }
+
+    pub fn move_node(&mut self, id: i64, lat: f64, lon: f64) -> Result<(), EditError> {
+        self.apply("Move node", |data, _| {
+            let Some(node) = data.node_mut(id) else {
+                return err(format!("node {id} does not exist"));
+            };
+            if node.deleted {
+                return err(format!("node {id} is deleted"));
+            }
+            node.lat = lat;
+            node.lon = lon;
+            node.modified = true;
+            Ok(())
+        })
+    }
+
+    pub fn set_tag(
+        &mut self,
+        primitive: Primitive,
+        key: &str,
+        value: Option<&str>,
+    ) -> Result<(), EditError> {
+        self.apply("Change tags", |data, _| {
+            let tags = match primitive {
+                Primitive::Node(id) => data
+                    .node_mut(id)
+                    .filter(|node| !node.deleted)
+                    .map(|node| (&mut node.tags, &mut node.modified)),
+                Primitive::Way(id) => data
+                    .way_mut(id)
+                    .filter(|way| !way.deleted)
+                    .map(|way| (&mut way.tags, &mut way.modified)),
+                Primitive::Relation(id) => data
+                    .relation_mut(id)
+                    .filter(|relation| !relation.deleted)
+                    .map(|relation| (&mut relation.tags, &mut relation.modified)),
+            };
+            let Some((tags, modified)) = tags else {
+                return err(format!(
+                    "primitive {} does not exist or is deleted",
+                    primitive.id()
+                ));
+            };
+            match value {
+                Some(value) => tags.put(key, value),
+                None => {
+                    tags.remove(key);
+                }
+            }
+            *modified = true;
+            Ok(())
+        })
+    }
+
+    pub fn extend_way(&mut self, way: i64, node: i64, at_start: bool) -> Result<(), EditError> {
+        self.apply("Extend way", |data, _| {
+            if data.node(node).is_none() {
+                return err(format!("node {node} does not exist"));
+            }
+            let Some(target) = data.way_mut(way) else {
+                return err(format!("way {way} does not exist"));
+            };
+            if target.deleted {
+                return err(format!("way {way} is deleted"));
+            }
+            if at_start {
+                target.nodes.insert(0, node);
+            } else {
+                target.nodes.push(node);
+            }
+            target.modified = true;
+            Ok(())
+        })
+    }
+
+    /// JOSM's `SplitWayCommand.split(way, atNodes, selection)` with `keepLongestChunk`.
+    /// Returns the ids of the newly created ways (the original keeps its id).
+    pub fn split_way(&mut self, way: i64, at_nodes: &[i64]) -> Result<Vec<i64>, EditError> {
+        self.apply("Split way", |data, ids| {
+            let original = match data.way(way) {
+                Some(way) if !way.deleted => way.clone(),
+                Some(_) => return err(format!("way {way} is deleted")),
+                None => return err(format!("way {way} does not exist")),
+            };
+            let chunks = build_split_chunks(&original.nodes, at_nodes)?;
+            if chunks.len() < 2 {
+                return err("the way cannot be split at the selected nodes");
+            }
+
+            // JOSM creates a Way object for every chunk first, then lets the retained chunk
+            // reuse the original id. The other new ids stay allocated.
+            let mut allocated: Vec<(i64, Vec<i64>)> = Vec::with_capacity(chunks.len());
+            for chunk in &chunks {
+                allocated.push((ids.new_way(), chunk.clone()));
+            }
+            let mut keep = 0;
+            for (index, (_, nodes)) in allocated.iter().enumerate() {
+                if nodes.len() > allocated[keep].1.len() {
+                    keep = index;
+                }
+            }
+            let chunk_ids: Vec<i64> = allocated
+                .iter()
+                .enumerate()
+                .map(|(index, (id, _))| if index == keep { way } else { *id })
+                .collect();
+            let relation_updates =
+                split_relation_updates(data, way, &original.nodes, &chunk_ids, keep);
+
+            let mut new_ids = Vec::new();
+            for (index, (id, nodes)) in allocated.into_iter().enumerate() {
+                if index == keep {
+                    let target = data.way_mut(way).expect("way checked above");
+                    target.nodes = nodes;
+                    target.modified = true;
+                } else {
+                    let mut chunk = Way::new(id);
+                    chunk.nodes = nodes;
+                    chunk.tags = original.tags.clone();
+                    chunk.modified = true;
+                    data.insert_way(chunk);
+                    new_ids.push(id);
+                }
+            }
+            for (id, members) in relation_updates {
+                if let Some(relation) = data.relation_mut(id) {
+                    relation.members = members;
+                    relation.modified = true;
+                }
+            }
+            Ok(new_ids)
+        })
+    }
+
+    /// JOSM's `CombineWayAction.combineWaysWorker`: joins the ways into one path, keeps the
+    /// first existing way as target, copies tags that do not conflict and deletes the rest.
+    pub fn combine_ways(&mut self, ways: &[i64]) -> Result<i64, EditError> {
+        self.apply("Combine ways", |data, _| {
+            if ways.len() < 2 {
+                return err("at least two ways are required");
+            }
+            let mut input = Vec::with_capacity(ways.len());
+            for id in ways {
+                match data.way(*id) {
+                    Some(way) if !way.deleted => input.push(way.clone()),
+                    Some(_) => return err(format!("way {id} is deleted")),
+                    None => return err(format!("way {id} does not exist")),
+                }
+            }
+
+            let path = join_ways(&input)?;
+            let target_index = input
+                .iter()
+                .position(|way| way.id > 0)
+                .unwrap_or(input.len() - 1);
+            let target_id = input[target_index].id;
+
+            // Tag union: a key is copied only when every way that has it agrees on the value.
+            let mut merged = input[target_index].tags.clone();
+            for (key, value) in union_tags(&input) {
+                if merged.get(key).is_none() {
+                    merged.put(key, value);
+                }
+            }
+
+            {
+                let target = data.way_mut(target_id).expect("target checked above");
+                target.nodes = path;
+                target.tags = merged;
+                target.modified = true;
+            }
+            for way in &input {
+                if way.id == target_id {
+                    continue;
+                }
+                let target = data.way_mut(way.id).expect("way checked above");
+                target.deleted = true;
+                target.nodes.clear();
+                target.modified = true;
+            }
+            // CombinePrimitiveResolverDialog resolves relation membership in headless mode
+            // only when every decision is resolved; otherwise no relation is touched.
+            let way_ids: Vec<i64> = input.iter().map(|way| way.id).collect();
+            let way_tags: Vec<&Tags> = input.iter().map(|way| &way.tags).collect();
+            let tags_resolved = !tags_conflict(&way_tags);
+            for (id, members) in relation_updates(
+                data,
+                "way",
+                &way_ids,
+                target_id,
+                false,
+                tags_resolved,
+            ) {
+                if let Some(relation) = data.relation_mut(id) {
+                    relation.members = members;
+                    relation.modified = true;
+                }
+            }
+            Ok(target_id)
+        })
+    }
+
+    /// Reverses a way's node order and applies JOSM's directional tag corrections
+    /// (`ReverseWayTagCorrector`): oneway/incline/direction values, left/right and
+    /// forward/backward keys, node tags and relation member roles.
+    pub fn reverse_way(&mut self, way: i64) -> Result<(), EditError> {
+        self.apply("Reverse way", |data, _| {
+            let Some(target) = data.way(way) else {
+                return err(format!("way {way} does not exist"));
+            };
+            if target.deleted {
+                return err(format!("way {way} is deleted"));
+            }
+            let nodes = target.nodes.clone();
+            let way_corrections = tag_corrections(&target.tags);
+            let mut node_corrections = Vec::new();
+            for id in &nodes {
+                if let Some(node) = data.node(*id) {
+                    let corrections = tag_corrections(&node.tags);
+                    if !corrections.is_empty() {
+                        node_corrections.push((*id, corrections));
+                    }
+                }
+            }
+            let mut role_corrections = Vec::new();
+            for relation in data.relations.values() {
+                if relation.deleted {
+                    continue;
+                }
+                for (position, member) in relation.members.iter().enumerate() {
+                    if member.kind == "way" && member.id == way && !member.role.is_empty() {
+                        let new_role = combined_switchers(&member.role);
+                        if new_role != member.role {
+                            role_corrections.push((relation.id, position, new_role));
+                        }
+                    }
+                }
+            }
+
+            if let Some(target) = data.way_mut(way) {
+                apply_tag_corrections(&mut target.tags, &way_corrections);
+                target.nodes.reverse();
+                target.modified = true;
+            }
+            for (id, corrections) in node_corrections {
+                if let Some(node) = data.node_mut(id) {
+                    apply_tag_corrections(&mut node.tags, &corrections);
+                    node.modified = true;
+                }
+            }
+            for (relation_id, position, role) in role_corrections {
+                if let Some(relation) = data.relation_mut(relation_id) {
+                    if let Some(member) = relation.members.get_mut(position) {
+                        member.role = role;
+                    }
+                    relation.modified = true;
+                }
+            }
+            Ok(())
+        })
+    }
+
+    /// JOSM's `MergeNodesAction.mergeNodes(nodes, target, target)`: target keeps its
+    /// location, sources are replaced in ways and deleted.
+    pub fn merge_nodes(&mut self, target: i64, sources: &[i64]) -> Result<(), EditError> {
+        self.apply("Merge nodes", |data, _| {
+            if data.node(target).is_none() {
+                return err(format!("node {target} does not exist"));
+            }
+            let mut all = vec![target];
+            all.extend(sources.iter().copied().filter(|id| *id != target));
+
+            let mut tags = match data.node(target) {
+                Some(node) => node.tags.clone(),
+                None => return err(format!("node {target} does not exist")),
+            };
+            let mut nodes = Vec::new();
+            for id in &all {
+                match data.node(*id) {
+                    Some(node) if !node.deleted => nodes.push(node.tags.clone()),
+                    Some(_) => return err(format!("node {id} is deleted")),
+                    None => return err(format!("node {id} does not exist")),
+                }
+            }
+            // Union of non-conflicting tags, in target order.
+            for (key, value) in union_tags_generic(&nodes) {
+                if tags.get(key).is_none() {
+                    tags.put(key, value);
+                }
+            }
+
+            let mut ways_to_delete = Vec::new();
+            for way in data.ways.values_mut() {
+                let mut changed = false;
+                let mut collapsed: Vec<i64> = Vec::with_capacity(way.nodes.len());
+                for node in &way.nodes {
+                    let replacement = if all.contains(node) { target } else { *node };
+                    if replacement != *node {
+                        changed = true;
+                    }
+                    // `fixParentWays`: collapse a run of merged nodes to one target occurrence.
+                    if replacement == target && collapsed.last() == Some(&target) {
+                        continue;
+                    }
+                    collapsed.push(replacement);
+                }
+                if !changed {
+                    continue;
+                }
+                if collapsed.len() < 2 {
+                    ways_to_delete.push(way.id);
+                } else {
+                    way.nodes = collapsed;
+                    way.modified = true;
+                }
+            }
+            for id in ways_to_delete {
+                if let Some(way) = data.way_mut(id) {
+                    way.deleted = true;
+                    way.nodes.clear();
+                    way.modified = true;
+                }
+            }
+            // Relation membership is resolved before the source nodes are deleted. As with
+            // combine, a single undecided member conflict means no relation is changed.
+            let node_tags: Vec<&Tags> = nodes.iter().collect();
+            let tags_resolved = !tags_conflict(&node_tags);
+            for (id, members) in relation_updates(
+                data,
+                "node",
+                &all,
+                target,
+                true,
+                tags_resolved,
+            ) {
+                if let Some(relation) = data.relation_mut(id) {
+                    relation.members = members;
+                    relation.modified = true;
+                }
+            }
+
+            {
+                let node = data.node_mut(target).expect("target checked above");
+                node.tags = tags;
+                node.modified = true;
+            }
+            for source in all.iter().filter(|id| **id != target) {
+                let node = data.node_mut(*source).expect("checked above");
+                node.deleted = true;
+                node.modified = true;
+            }
+            Ok(())
+        })
+    }
+
+    pub fn delete(&mut self, primitive: Primitive) -> Result<(), EditError> {
+        self.apply("Delete", |data, _| match primitive {
+            Primitive::Node(id) => {
+                let Some(node) = data.node_mut(id) else {
+                    return err(format!("node {id} does not exist"));
+                };
+                node.deleted = true;
+                Ok(())
+            }
+            Primitive::Way(id) => {
+                let Some(way) = data.way_mut(id) else {
+                    return err(format!("way {id} does not exist"));
+                };
+                way.deleted = true;
+                way.nodes.clear();
+                Ok(())
+            }
+            Primitive::Relation(id) => {
+                let Some(relation) = data.relation_mut(id) else {
+                    return err(format!("relation {id} does not exist"));
+                };
+                relation.deleted = true;
+                relation.members.clear();
+                Ok(())
+            }
+        })
+    }
+}
+
+fn build_split_chunks(nodes: &[i64], at_nodes: &[i64]) -> Result<Vec<Vec<i64>>, EditError> {
+    if nodes.is_empty() {
+        return err("empty way");
+    }
+    let mut chunks: Vec<Vec<i64>> = Vec::new();
+    let mut current: Vec<i64> = Vec::new();
+    for (index, node) in nodes.iter().enumerate() {
+        let at_end = current.is_empty() || index + 1 == nodes.len();
+        current.push(*node);
+        if at_nodes.contains(node) && !at_end {
+            chunks.push(current);
+            current = vec![*node];
+        }
+    }
+    chunks.push(current);
+
+    // Circular ways: merge the last chunk into the first unless the shared end node was
+    // itself selected (JOSM's `buildSplitChunks` special case).
+    if chunks.len() >= 2
+        && chunks[0].first() == chunks.last().and_then(|chunk| chunk.last())
+        && !at_nodes.contains(&chunks[0][0])
+    {
+        if chunks.len() == 2 {
+            return err("you must select two or more nodes to split a circular way");
+        }
+        let mut last = chunks.pop().expect("at least two chunks");
+        last.pop();
+        last.extend(chunks[0].iter().copied());
+        chunks[0] = last;
+    }
+    Ok(chunks)
+}
+
+/// Joins ways into a single node path, reversing as needed. Mirrors the observable result of
+/// `Multipolygon.joinWays` for the simple connected ways used by edit workflows.
+fn join_ways(ways: &[Way]) -> Result<Vec<i64>, EditError> {
+    let mut ordered: Vec<Way> = ways.to_vec();
+    // JOSM sorts old unclosed first, then old closed, new unclosed, new closed.
+    ordered.sort_by_key(|way| (way.id < 0, way.is_closed()));
+
+    let mut path = ordered[0].nodes.clone();
+    let mut remaining: Vec<Way> = ordered.into_iter().skip(1).collect();
+    while !remaining.is_empty() {
+        let first = *path.first().expect("non-empty path");
+        let last = *path.last().expect("non-empty path");
+        let mut attached = false;
+        let mut index = 0;
+        while index < remaining.len() {
+            let nodes = &remaining[index].nodes;
+            if nodes.is_empty() {
+                index += 1;
+                continue;
+            }
+            let start = *nodes.first().expect("non-empty way");
+            let end = *nodes.last().expect("non-empty way");
+            if start == last {
+                path.extend(nodes.iter().skip(1).copied());
+            } else if end == last {
+                path.extend(nodes.iter().rev().skip(1).copied());
+            } else if end == first {
+                let mut prefix: Vec<i64> = nodes.iter().rev().skip(1).copied().collect();
+                prefix.extend(path);
+                path = prefix;
+            } else if start == first {
+                let mut prefix: Vec<i64> = nodes.iter().skip(1).rev().copied().collect();
+                prefix.extend(path);
+                path = prefix;
+            } else {
+                index += 1;
+                continue;
+            }
+            remaining.remove(index);
+            attached = true;
+            break;
+        }
+        if !attached {
+            return err("ways cannot be combined into a single line");
+        }
+    }
+    Ok(path)
+}
+
+fn union_tags(ways: &[Way]) -> Vec<(&str, &str)> {
+    let tags: Vec<&Tags> = ways.iter().map(|way| &way.tags).collect();
+    union_tags_refs(&tags)
+}
+
+/// True when a key has different values in the tag sets that contain it. JOSM's combine/merge
+/// resolver only builds commands when the whole tag model is resolved; in headless runs an
+/// unresolved tag conflict means no tag *and no relation* commands.
+fn tags_conflict(tags: &[&Tags]) -> bool {
+    let mut keys: Vec<&str> = Vec::new();
+    for set in tags {
+        for (key, _) in set.iter() {
+            if !keys.contains(&key) {
+                keys.push(key);
+            }
+        }
+    }
+    for key in keys {
+        let mut value: Option<&str> = None;
+        for set in tags {
+            if let Some(candidate) = set.get(key) {
+                match value {
+                    None => value = Some(candidate),
+                    Some(current) if current != candidate => return true,
+                    Some(_) => {}
+                }
+            }
+        }
+    }
+    false
+}
+
+// ---------------------------------------------------------------------------
+// Reverse-way tag correction (JOSM ReverseWayTagCorrector)
+// ---------------------------------------------------------------------------
+
+struct TagCorrection {
+    old_key: String,
+    new_key: String,
+    new_value: String,
+}
+
+fn tag_corrections(tags: &Tags) -> Vec<TagCorrection> {
+    let mut corrections = Vec::new();
+    for (key, value) in tags.iter() {
+        let (new_key, new_value) = switch_tag(key, value);
+        let mut needs_correction = key != new_key;
+        // A correction that would only duplicate an existing tag is skipped.
+        if let Some(existing) = tags.get(&new_key) {
+            if existing == new_value {
+                needs_correction = false;
+            }
+        }
+        if value != new_value {
+            needs_correction = true;
+        }
+        if needs_correction {
+            corrections.push(TagCorrection {
+                old_key: key.to_string(),
+                new_key,
+                new_value,
+            });
+        }
+    }
+    corrections
+}
+
+fn apply_tag_corrections(tags: &mut Tags, corrections: &[TagCorrection]) {
+    let mut keys_changed: Vec<String> = Vec::new();
+    let mut tag_map: Vec<(String, Option<String>)> = Vec::new();
+    for correction in corrections {
+        if correction.old_key != correction.new_key
+            && !keys_changed.contains(&correction.old_key)
+        {
+            tag_map.push((correction.old_key.clone(), None));
+        }
+        tag_map.push((
+            correction.new_key.clone(),
+            Some(correction.new_value.clone()),
+        ));
+        keys_changed.push(correction.new_key.clone());
+    }
+    for (key, value) in tag_map {
+        match value {
+            Some(value) => tags.put(key, value),
+            None => {
+                tags.remove(&key);
+            }
+        }
+    }
+}
+
+/// JOSM's `TagSwitcher.apply`: the corrected `(key, value)` for one tag.
+fn switch_tag(key: &str, value: &str) -> (String, String) {
+    let mut new_key = key.to_string();
+    let mut new_value = value.to_string();
+    if key.starts_with("oneway") || key.ends_with("oneway") {
+        if is_reversed_value(value) {
+            new_value = "yes".to_string();
+        } else if is_true_value(value) {
+            new_value = "-1".to_string();
+        }
+        new_key = combined_switchers(key);
+    } else if key.starts_with("incline") || key.ends_with("incline") {
+        new_value = string_switcher(value, "up", "down");
+        if new_value == value {
+            new_value = invert_number(value);
+        }
+    } else if key.starts_with("direction") || key.ends_with("direction") {
+        new_value = combined_switchers(value);
+    } else if key.ends_with(":forward") || key.ends_with(":backward") {
+        new_key = string_switcher(key, "forward", "backward");
+    } else if !ignored_key(key) {
+        new_key = combined_switchers(key);
+        new_value = combined_switchers(value);
+    }
+    (new_key, new_value)
+}
+
+fn is_reversed_value(value: &str) -> bool {
+    matches!(value, "reverse" | "-1")
+}
+
+fn is_true_value(value: &str) -> bool {
+    matches!(value, "true" | "yes" | "1" | "on")
+}
+
+/// JOSM's `StringSwitcher`: swaps `a`/`b` in a separator-delimited token, case-insensitively,
+/// keeping the rest of the text.
+fn string_switcher(text: &str, a: &str, b: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut best: Option<(usize, usize, bool)> = None;
+    for start in 0..=bytes.len() {
+        if !text.is_char_boundary(start) {
+            continue;
+        }
+        for (token, matched_a) in [(a, true), (b, false)] {
+            let end = start + token.len();
+            if end > bytes.len()
+                || !text.is_char_boundary(end)
+                || !text[start..end].eq_ignore_ascii_case(token)
+            {
+                continue;
+            }
+            let before_ok = start == 0 || matches!(bytes[start - 1], b':' | b'_');
+            let after_ok = end == bytes.len() || matches!(bytes[end], b':' | b'_');
+            if before_ok && after_ok {
+                best = Some((start, end, matched_a));
+            }
+        }
+    }
+    match best {
+        Some((start, end, matched_a)) => {
+            let replacement = if matched_a { b } else { a };
+            format!("{}{}{}", &text[..start], replacement, &text[end..])
+        }
+        None => text.to_string(),
+    }
+}
+
+/// JOSM's `COMBINED_SWITCHERS`: the first switcher that changes the text wins.
+fn combined_switchers(text: &str) -> String {
+    for (a, b) in [
+        ("left", "right"),
+        ("forwards", "backwards"),
+        ("forward", "backward"),
+        ("up", "down"),
+    ] {
+        let switched = string_switcher(text, a, b);
+        if switched != text {
+            return switched;
+        }
+    }
+    text.to_string()
+}
+
+/// JOSM's `invertNumber`: flips the sign of a numeric prefix and keeps the unit suffix.
+fn invert_number(value: &str) -> String {
+    let bytes = value.as_bytes();
+    let mut index = 0;
+    let mut sign = "";
+    if index < bytes.len() && (bytes[index] == b'+' || bytes[index] == b'-') {
+        sign = &value[index..index + 1];
+        index += 1;
+    }
+    let number_start = index;
+    let mut seen_separator = false;
+    while index < bytes.len() {
+        match bytes[index] {
+            b'0'..=b'9' => index += 1,
+            b',' | b'.' if !seen_separator => {
+                seen_separator = true;
+                index += 1;
+            }
+            _ => break,
+        }
+    }
+    let number = &value[number_start..index];
+    let symbol = &value[index..];
+    if number.is_empty() || !number.bytes().any(|b| b.is_ascii_digit()) {
+        return value.to_string();
+    }
+    let fixed = number.replace(',', ".");
+    let mut parse_text = fixed.clone();
+    if parse_text.starts_with('.') {
+        parse_text.insert(0, '0');
+    }
+    if parse_text.ends_with('.') {
+        parse_text.push('0');
+    }
+    let Ok(parsed) = parse_text.parse::<f64>() else {
+        return value.to_string();
+    };
+    let flipped = if sign == "-" { "" } else { "-" };
+    if parsed != 0.0 {
+        format!("{flipped}{fixed}{symbol}")
+    } else {
+        format!("{fixed}{symbol}")
+    }
+}
+
+/// Keys whose values are metadata rather than direction-dependent semantics. Mirrors
+/// `ReverseWayTagCorrector.IGNORED_KEYS` (the uninteresting/discardable tag sets plus names).
+fn ignored_key(key: &str) -> bool {
+    const EXACT: &[&str] = &["tiger:county", "turn:lanes", "change:lanes", "placement"];
+    let lower = key.to_ascii_lowercase();
+    if EXACT.contains(&lower.as_str()) {
+        return true;
+    }
+    const TOKENS: &[&str] = &[
+        "source",
+        "comment",
+        "import",
+        "watch",
+        "description",
+        "attribution",
+        "gpx",
+        "created_by",
+        "current_id",
+        "fid",
+        "odbl",
+        "note",
+        "fixme",
+        "name",
+        "ref",
+        "tiger:county",
+        "tiger:source",
+        "tiger:separated",
+        "tiger:tlid",
+        "tiger:upload_uuid",
+        "import_uuid",
+    ];
+    let tokens: Vec<&str> = lower.split([':', '_']).collect();
+    TOKENS.iter().any(|ignored| {
+        let ignored = ignored.to_ascii_lowercase();
+        lower == ignored || tokens.contains(&ignored.as_str())
+    })
+}
+
+// ---------------------------------------------------------------------------
+// Relation membership resolution (split / combine / merge)
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Direction {
+    Forwards,
+    Backwards,
+    Unknown,
+    Irrelevant,
+}
+
+impl Direction {
+    fn merge(self, other: Direction) -> Direction {
+        if self == other {
+            return self;
+        }
+        if self == Direction::Irrelevant
+            || other == Direction::Irrelevant
+            || (self == Direction::Forwards && other == Direction::Backwards)
+            || (other == Direction::Forwards && self == Direction::Backwards)
+        {
+            return Direction::Irrelevant;
+        }
+        if self == Direction::Unknown {
+            return other;
+        }
+        if other == Direction::Unknown {
+            return self;
+        }
+        Direction::Unknown
+    }
+}
+
+fn way_endpoints(data: &DataSet, member: &Member) -> Option<(i64, i64)> {
+    if member.kind != "way" {
+        return None;
+    }
+    let way = data.way(member.id)?;
+    if way.deleted || way.nodes.is_empty() {
+        return None;
+    }
+    Some((*way.nodes.first()?, *way.nodes.last()?))
+}
+
+fn is_ordered_relation(relation: &Relation) -> bool {
+    matches!(
+        relation.tags.get("type"),
+        Some("route") | Some("multipolygon") | Some("boundary")
+    )
+}
+
+/// JOSM's `SplitWayCommand` direction detection for one occurrence of the split way.
+fn split_direction(
+    data: &DataSet,
+    relation: &Relation,
+    index: usize,
+    way_first: i64,
+    way_last: i64,
+    ordered: bool,
+) -> Direction {
+    if way_first == way_last {
+        return Direction::Irrelevant;
+    }
+    let mut direction = Direction::Unknown;
+    if ordered {
+        if index > 0 {
+            if let Some((first, last)) = way_endpoints(data, &relation.members[index - 1]) {
+                if last == way_first || first == way_first {
+                    direction = direction.merge(Direction::Forwards);
+                } else if first == way_last || last == way_last {
+                    direction = direction.merge(Direction::Backwards);
+                }
+            }
+        }
+        if index + 1 < relation.members.len() {
+            if let Some((first, last)) = way_endpoints(data, &relation.members[index + 1]) {
+                if last == way_first || first == way_first {
+                    direction = direction.merge(Direction::Backwards);
+                } else if first == way_last || last == way_last {
+                    direction = direction.merge(Direction::Forwards);
+                }
+            }
+        }
+        if direction == Direction::Unknown {
+            // No neighbour told us the order and no member is missing: order is irrelevant.
+            direction = Direction::Irrelevant;
+        }
+    } else {
+        let mut k = 1;
+        while index >= k || index + k < relation.members.len() {
+            if index >= k {
+                if let Some((first, last)) = way_endpoints(data, &relation.members[index - k]) {
+                    if last == way_first || first == way_first {
+                        direction = direction.merge(Direction::Forwards);
+                    } else if first == way_last || last == way_last {
+                        direction = direction.merge(Direction::Backwards);
+                    }
+                    break;
+                }
+            }
+            if index + k < relation.members.len() {
+                if let Some((first, last)) = way_endpoints(data, &relation.members[index + k]) {
+                    if last == way_first || first == way_first {
+                        direction = direction.merge(Direction::Backwards);
+                    } else if first == way_last || last == way_last {
+                        direction = direction.merge(Direction::Forwards);
+                    }
+                    break;
+                }
+            }
+            k += 1;
+        }
+    }
+    direction
+}
+
+/// Rewrites relation members around a split way, mirroring `SplitWayCommand.addSortedWays`:
+/// the chunks before the retained one are inserted before it (after it when the relation
+/// runs backwards), the chunks after it after it (before it when backwards).
+fn split_relation_updates(
+    data: &DataSet,
+    way: i64,
+    way_nodes: &[i64],
+    chunk_ids: &[i64],
+    keep: usize,
+) -> Vec<(i64, Vec<Member>)> {
+    let (Some(&first), Some(&last)) = (way_nodes.first(), way_nodes.last()) else {
+        return Vec::new();
+    };
+    let mut updates = Vec::new();
+    for relation in data.relations.values() {
+        if relation.deleted || !relation.members.iter().any(|m| m.kind == "way" && m.id == way) {
+            continue;
+        }
+        let ordered = is_ordered_relation(relation);
+        let mut members = relation.members.clone();
+        let mut changed = false;
+        for (index, member) in relation.members.iter().enumerate() {
+            if member.kind != "way" || member.id != way {
+                continue;
+            }
+            let direction = split_direction(data, relation, index, first, last, ordered);
+            if direction == Direction::Unknown {
+                // JOSM would try to download missing relation members; no fixture needs that.
+                continue;
+            }
+            let reverse = direction == Direction::Backwards;
+            let mut j = index;
+            for id in &chunk_ids[..keep] {
+                let inserted = Member {
+                    kind: "way".to_string(),
+                    id: *id,
+                    role: member.role.clone(),
+                };
+                j += 1;
+                if reverse {
+                    members.insert(index + 1, inserted);
+                } else {
+                    members.insert(j - 1, inserted);
+                }
+            }
+            for id in &chunk_ids[keep + 1..] {
+                let inserted = Member {
+                    kind: "way".to_string(),
+                    id: *id,
+                    role: member.role.clone(),
+                };
+                j += 1;
+                if reverse {
+                    members.insert(index, inserted);
+                } else {
+                    members.insert(j, inserted);
+                }
+            }
+            changed = true;
+        }
+        if changed && members != relation.members {
+            updates.push((relation.id, members));
+        }
+    }
+    updates
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Decision {
+    Keep,
+    Remove,
+    Undecided,
+}
+
+struct RelationDecisions {
+    relation: i64,
+    /// (member index, original primitive id, role, decision)
+    decisions: Vec<(usize, i64, String, Decision)>,
+}
+
+/// JOSM's `CombinePrimitiveResolverDialog` relation membership resolution for combine/merge.
+///
+/// `node_special` covers its merge-specific shortcut: when only one of the merged nodes is
+/// referenced anywhere, every member is kept. A single undecided decision leaves the whole
+/// relation model unresolved, and headless JOSM then applies no relation command at all.
+fn relation_updates(
+    data: &DataSet,
+    kind: &str,
+    primitive_ids: &[i64],
+    target: i64,
+    node_special: bool,
+    tags_resolved: bool,
+) -> Vec<(i64, Vec<Member>)> {
+    if !tags_resolved {
+        return Vec::new();
+    }
+    let mut primitives: Vec<i64> = Vec::new();
+    for id in primitive_ids {
+        if !primitives.contains(id) {
+            primitives.push(*id);
+        }
+    }
+    let mut relations: Vec<RelationDecisions> = Vec::new();
+    for relation in data.relations.values() {
+        if relation.deleted {
+            continue;
+        }
+        let mut decisions = Vec::new();
+        for (index, member) in relation.members.iter().enumerate() {
+            if member.kind == kind && primitives.contains(&member.id) {
+                decisions.push((index, member.id, member.role.clone(), Decision::Undecided));
+            }
+        }
+        if !decisions.is_empty() {
+            relations.push(RelationDecisions {
+                relation: relation.id,
+                decisions,
+            });
+        }
+    }
+    if relations.is_empty() {
+        return Vec::new();
+    }
+
+    let mut referenced: Vec<i64> = Vec::new();
+    for relation in &relations {
+        for decision in &relation.decisions {
+            if !referenced.contains(&decision.1) {
+                referenced.push(decision.1);
+            }
+        }
+    }
+    if node_special && referenced.len() == 1 {
+        for relation in &mut relations {
+            for decision in &mut relation.decisions {
+                decision.3 = Decision::Keep;
+            }
+        }
+    } else {
+        for relation in &mut relations {
+            // Decisions grouped by primitive in first-appearance order.
+            let mut groups: Vec<(i64, Vec<usize>)> = Vec::new();
+            for (index, decision) in relation.decisions.iter().enumerate() {
+                match groups.iter_mut().find(|(id, _)| *id == decision.1) {
+                    Some((_, list)) => list.push(index),
+                    None => groups.push((decision.1, vec![index])),
+                }
+            }
+            if !primitives
+                .iter()
+                .all(|id| groups.iter().any(|(group_id, _)| group_id == id))
+            {
+                continue;
+            }
+            let mut round = 0;
+            while groups.iter().all(|(_, list)| round < list.len()) {
+                let picked: Vec<usize> = groups.iter().map(|(_, list)| list[round]).collect();
+                let role = relation.decisions[picked[0]].2.clone();
+                let same_role = picked
+                    .iter()
+                    .all(|index| relation.decisions[*index].2 == role);
+                let mut positions: Vec<usize> = picked
+                    .iter()
+                    .map(|index| relation.decisions[*index].0)
+                    .collect();
+                positions.sort_unstable();
+                let consecutive = positions.windows(2).all(|pair| pair[0] + 1 == pair[1]);
+                if same_role && consecutive {
+                    relation.decisions[picked[0]].3 = Decision::Keep;
+                    for index in &picked[1..] {
+                        relation.decisions[*index].3 = Decision::Remove;
+                    }
+                }
+                round += 1;
+            }
+        }
+    }
+
+    if relations
+        .iter()
+        .any(|relation| relation.decisions.iter().any(|d| d.3 == Decision::Undecided))
+    {
+        return Vec::new();
+    }
+
+    let mut updates = Vec::new();
+    for relation in relations {
+        let Some(original) = data.relation(relation.relation) else {
+            continue;
+        };
+        let mut members = Vec::new();
+        let mut changed = false;
+        for (index, member) in original.members.iter().enumerate() {
+            match relation.decisions.iter().find(|decision| decision.0 == index) {
+                None => members.push(member.clone()),
+                Some((_, _, role, Decision::Keep)) => {
+                    let replacement = Member {
+                        kind: kind.to_string(),
+                        id: target,
+                        role: role.clone(),
+                    };
+                    if replacement != *member {
+                        changed = true;
+                    }
+                    members.push(replacement);
+                }
+                Some((_, _, _, Decision::Remove)) => changed = true,
+                Some(_) => {}
+            }
+        }
+        if changed {
+            updates.push((relation.relation, members));
+        }
+    }
+    updates
+}
+
+fn union_tags_generic(tags: &[Tags]) -> Vec<(&str, &str)> {
+    let refs: Vec<&Tags> = tags.iter().collect();
+    union_tags_refs(&refs)
+}
+
+/// Keys whose values agree across every tag set that contains the key. JOSM's
+/// `CombinePrimitiveResolverDialog.launchIfNecessary` only builds tag commands when the whole
+/// tag model is resolved; in headless runs a single conflicting key means no tag changes at
+/// all, so the target keeps its own tags and no unique keys are copied.
+fn union_tags_refs<'a>(tags: &[&'a Tags]) -> Vec<(&'a str, &'a str)> {
+    let mut keys: Vec<&str> = Vec::new();
+    for set in tags {
+        for (key, _) in set.iter() {
+            if !keys.contains(&key) {
+                keys.push(key);
+            }
+        }
+    }
+    let mut out = Vec::new();
+    for key in keys {
+        let mut value: Option<&str> = None;
+        for set in tags {
+            if let Some(candidate) = set.get(key) {
+                match value {
+                    None => value = Some(candidate),
+                    Some(current) if current != candidate => return Vec::new(),
+                    Some(_) => {}
+                }
+            }
+        }
+        if let Some(value) = value {
+            out.push((key, value));
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn three_node_way() -> Editor {
+        let mut editor = Editor::from_data(DataSet::default());
+        let a = editor.add_node(0.0, 0.0).unwrap();
+        let b = editor.add_node(0.0, 1.0).unwrap();
+        let c = editor.add_node(0.0, 2.0).unwrap();
+        editor.add_way(&[a, b, c]).unwrap();
+        editor
+    }
+
+    #[test]
+    fn undo_and_redo_restore_whole_data_sets() {
+        let mut editor = three_node_way();
+        let way = editor.data.way_ids().next().unwrap();
+        editor.reverse_way(way).unwrap();
+        assert_eq!(editor.data.way(way).unwrap().nodes.len(), 3);
+        let original = editor.data.way(way).unwrap().nodes.clone();
+        assert!(editor.undo());
+        assert!(editor.can_redo());
+        assert!(editor.redo());
+        assert_eq!(editor.data.way(way).unwrap().nodes, original);
+    }
+
+    #[test]
+    fn split_keeps_first_longest_chunk_on_ties() {
+        let mut editor = three_node_way();
+        let way = editor.data.way_ids().next().unwrap();
+        let middle = editor.data.way(way).unwrap().nodes[1];
+        let new_ways = editor.split_way(way, &[middle]).unwrap();
+        assert_eq!(new_ways.len(), 1);
+        assert_eq!(editor.data.way(way).unwrap().nodes.len(), 2);
+        assert_eq!(editor.data.way(new_ways[0]).unwrap().nodes.len(), 2);
+    }
+
+    #[test]
+    fn merge_nodes_replaces_references_in_ways() {
+        let mut editor = three_node_way();
+        let way = editor.data.way_ids().next().unwrap();
+        let nodes = editor.data.way(way).unwrap().nodes.clone();
+        editor.merge_nodes(nodes[0], &[nodes[1]]).unwrap();
+        assert_eq!(
+            editor.data.way(way).unwrap().nodes,
+            vec![nodes[0], nodes[2]]
+        );
+        assert!(editor.data.node(nodes[1]).unwrap().deleted);
+    }
+
+    /// Mirrors JOSM's `ReverseWayTagCorrectorTest.testTagSwitch`.
+    #[test]
+    fn switches_directional_tags_like_josm() {
+        let check = |key: &str, value: &str, expected: (&str, &str)| {
+            assert_eq!(switch_tag(key, value), (expected.0.to_string(), expected.1.to_string()));
+        };
+        check("oneway", "yes", ("oneway", "-1"));
+        check("oneway", "true", ("oneway", "-1"));
+        check("oneway", "-1", ("oneway", "yes"));
+        check("oneway", "no", ("oneway", "no"));
+        check("incline", "up", ("incline", "down"));
+        check("incline", "down", ("incline", "up"));
+        check("incline", "+0%", ("incline", "0%"));
+        check("incline", ".1%", ("incline", "-.1%"));
+        check("incline", "-10.0%", ("incline", "10.0%"));
+        check("incline", "0,6°", ("incline", "-0.6°"));
+        check("direction", "forward", ("direction", "backward"));
+        check("cycleway:left:oneway", "-1", ("cycleway:right:oneway", "yes"));
+        check("turn:forward", "right", ("turn:backward", "right"));
+        check("change:forward", "not_right", ("change:backward", "not_right"));
+        check("turn:lanes:forward", "left|right", ("turn:lanes:backward", "left|right"));
+        check("forward", "something", ("backward", "something"));
+        check("something", "up:suffix", ("something", "down:suffix"));
+        check("type", "drawdown", ("type", "drawdown"));
+        check("name", "left", ("name", "left"));
+        check("name:left", "x", ("name:left", "x"));
+    }
+}

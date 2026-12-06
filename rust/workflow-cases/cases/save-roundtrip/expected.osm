@@ -1,0 +1,29 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<osm version='0.6' generator='JOSM'>
+  <node id='-1' action='modify' lat='11.0' lon='21.0'>
+    <tag k='amenity' v='bench' />
+  </node>
+  <node id='100' version='1' lat='10.0' lon='20.0' />
+  <node id='101' version='1' lat='10.001' lon='20.001' />
+  <node id='102' version='1' lat='10.002' lon='20.002' />
+  <node id='103' version='1' lat='10.003' lon='20.003' />
+  <node id='104' version='1' lat='10.004' lon='20.004' />
+  <node id='105' action='delete' version='1' lat='10.005' lon='20.005' />
+  <way id='-1' action='modify'>
+    <nd ref='105' />
+    <nd ref='100' />
+  </way>
+  <way id='200' action='modify' version='1'>
+    <nd ref='100' />
+    <nd ref='101' />
+    <nd ref='102' />
+    <tag k='highway' v='residential' />
+    <tag k='name' v='Alpha' />
+  </way>
+  <way id='201' action='modify' version='1'>
+    <nd ref='102' />
+    <nd ref='103' />
+    <tag k='highway' v='residential' />
+    <tag k='name' v='Bravo' />
+  </way>
+</osm>

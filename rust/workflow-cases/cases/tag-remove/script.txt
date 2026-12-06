@@ -1,0 +1,4 @@
+tag_remove w200 name
+tag_remove w200 highway
+tag_set n100 amenity bench
+tag_remove n100 amenity

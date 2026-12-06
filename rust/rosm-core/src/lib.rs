@@ -1,0 +1,15 @@
+//! ROSM headless editor core.
+//!
+//! M1 "open-edit-save": an OSM data model with undoable edit commands, OSM XML read/write,
+//! and a workflow runner used to diff behavior against the Java JOSM oracle.
+
+pub mod dump;
+pub mod editor;
+pub mod inflate;
+pub mod model;
+pub mod pbf;
+pub mod workflow;
+pub mod xml;
+
+pub use editor::{EditError, Editor, Primitive};
+pub use model::{DataSet, IdGenerator};

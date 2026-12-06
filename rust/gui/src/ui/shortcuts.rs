@@ -16,6 +16,8 @@ pub enum Command {
     Quit,
     Undo,
     Redo,
+    SelectAll,
+    InvertSelection,
     Delete,
     DeleteWithReferences,
     SplitWay,
@@ -28,12 +30,14 @@ pub enum Command {
 }
 
 impl Command {
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 16] = [
         Self::Open,
         Self::Save,
         Self::Quit,
         Self::Undo,
         Self::Redo,
+        Self::SelectAll,
+        Self::InvertSelection,
         Self::Delete,
         Self::DeleteWithReferences,
         Self::SplitWay,
@@ -52,6 +56,15 @@ impl Command {
             Self::Quit => KeyboardShortcut::new(Modifiers::CTRL, Key::Q),
             Self::Undo => KeyboardShortcut::new(Modifiers::CTRL, Key::Z),
             Self::Redo => KeyboardShortcut::new(Modifiers::CTRL, Key::Y),
+            Self::SelectAll => KeyboardShortcut::new(Modifiers::CTRL, Key::A),
+            Self::InvertSelection => KeyboardShortcut::new(
+                Modifiers {
+                    ctrl: true,
+                    shift: true,
+                    ..Modifiers::NONE
+                },
+                Key::A,
+            ),
             Self::Delete => KeyboardShortcut::new(Modifiers::NONE, Key::Delete),
             Self::DeleteWithReferences => KeyboardShortcut::new(Modifiers::CTRL, Key::Delete),
             Self::SplitWay => KeyboardShortcut::new(Modifiers::NONE, Key::P),
@@ -71,6 +84,8 @@ impl Command {
             Self::Quit => "Ctrl+Q",
             Self::Undo => "Ctrl+Z",
             Self::Redo => "Ctrl+Y",
+            Self::SelectAll => "Ctrl+A",
+            Self::InvertSelection => "Ctrl+Shift+A",
             Self::Delete => "Del",
             Self::DeleteWithReferences => "Ctrl+Del",
             Self::SplitWay => "P",
@@ -91,6 +106,8 @@ impl Command {
             Self::Quit => "Quit ROSM",
             Self::Undo => "Undo",
             Self::Redo => "Redo",
+            Self::SelectAll => "Select all",
+            Self::InvertSelection => "Invert selection",
             Self::Delete => "Delete selection",
             Self::DeleteWithReferences => "Delete selection and its referrers",
             Self::SplitWay => "Split way at selected nodes",
@@ -187,5 +204,28 @@ mod tests {
         output.textures_delta.clear();
         assert!(app.shell.open_dialog);
         assert_eq!(app.shell.status, "Enter a path to an OSM file");
+    }
+
+    #[test]
+    fn ctrl_a_selects_all_through_egui() {
+        let ctx = egui::Context::default();
+        let mut app = crate::app::RosmApp::new(rosm_core::xml::parse_str(
+            r#"<osm version='0.6'>
+              <node id='1' lat='1' lon='2'/>
+              <node id='2' lat='3' lon='4'/>
+              <way id='10'><nd ref='1'/><nd ref='2'/></way>
+            </osm>"#,
+        ));
+        let mut input = egui::RawInput::default();
+        input.events.push(egui::Event::Key {
+            key: Key::A,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::CTRL,
+        });
+        let mut output = ctx.run_ui(input, |ui| handle(&mut app, ui.ctx()));
+        output.textures_delta.clear();
+        assert_eq!(app.shell.selection.len(), 3);
     }
 }

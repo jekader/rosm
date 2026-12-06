@@ -40,7 +40,7 @@ the editing core is complete, **P4** long term.
 | Unglue / unjoin node | `actions/UnGlueAction.java`, `UnJoinNodeWayAction.java` | needs core | P2 | Duplicate a shared node and reconnect selected ways. |
 | Duplicate selection | `actions/DuplicateAction.java` | needs core | P2 | Copy primitives, tags and references with fresh negative ids. |
 | Copy / paste | `actions/CopyAction.java`, `PasteAction.java`, `PasteTagsAction.java` | needs core | P2 | Needs a clipboard model and id remapping. |
-| Select all / invert / none | `actions/SelectAllAction.java`, `InvertSelectionAction.java`, `UnselectAllAction.java` | needs core | P2 | Pure `Selection` helpers; no core change. |
+| Select all / invert / none | `actions/SelectAllAction.java`, `InvertSelectionAction.java`, `UnselectAllAction.java` | ported | P2 | Ctrl+A selects every live primitive, Ctrl+Shift+A inverts, Edit → Unselect all (or Esc) clears. |
 | Lasso selection | `actions/mapmode/SelectLassoAction.java` | needs core | P2 | Polygon hit-testing on top of `MapView`. |
 | Search / filter | `actions/search/SearchAction.java`, `gui/dialogs/SearchDialog.java` | needs core | P3 | JOSM search syntax over the data set. |
 | Relation editor | `gui/dialogs/relation/GenericRelationEditor.java` | needs core | P3 | Member table with add/remove/reorder/roles. |

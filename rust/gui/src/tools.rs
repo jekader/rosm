@@ -81,6 +81,41 @@ impl Selection {
         self.items
             .retain(|primitive| osm::is_live(data, *primitive));
     }
+
+    /// Selects every live primitive of the data set in JOSM's dataset order
+    /// (nodes, ways, relations, each by id). JOSM's `SelectAllAction`.
+    pub fn select_all(&mut self, data: &DataSet) {
+        self.items.clear();
+        self.items.extend(live_primitives(data));
+    }
+
+    /// Selects exactly the live primitives that are not selected. JOSM's
+    /// `InvertSelectionAction`.
+    pub fn invert(&mut self, data: &DataSet) {
+        self.items = live_primitives(data)
+            .filter(|primitive| !self.items.contains(primitive))
+            .collect();
+    }
+}
+
+/// Every live primitive in JOSM's dataset order.
+fn live_primitives(data: &DataSet) -> impl Iterator<Item = PrimitiveRef> + '_ {
+    data.nodes
+        .values()
+        .filter(|node| !node.deleted)
+        .map(|node| PrimitiveRef::Node(node.id))
+        .chain(
+            data.ways
+                .values()
+                .filter(|way| !way.deleted)
+                .map(|way| PrimitiveRef::Way(way.id)),
+        )
+        .chain(
+            data.relations
+                .values()
+                .filter(|relation| !relation.deleted)
+                .map(|relation| PrimitiveRef::Relation(relation.id)),
+        )
 }
 
 /// The way a draw draft is extending, and which end it grows from.
@@ -250,6 +285,38 @@ mod tests {
         selection.retain_existing(&data);
         assert_eq!(selection.len(), 2);
         assert!(!selection.contains(PrimitiveRef::Node(2)));
+    }
+
+    #[test]
+    fn select_all_takes_live_primitives_and_invert_flips_them() {
+        let mut data = rosm_core::xml::parse_str(
+            r#"<osm version='0.6'>
+              <node id='2' lat='1' lon='2'/>
+              <node id='1' lat='3' lon='4'/>
+              <way id='10'><nd ref='1'/></way>
+              <relation id='20'><member type='way' ref='10' role=''/></relation>
+            </osm>"#,
+        );
+        data.nodes.get_mut(&1).unwrap().deleted = true;
+        let mut selection = Selection::default();
+        selection.select_all(&data);
+        assert_eq!(
+            selection.items(),
+            &[
+                PrimitiveRef::Node(2),
+                PrimitiveRef::Way(10),
+                PrimitiveRef::Relation(20)
+            ]
+        );
+
+        selection.set(PrimitiveRef::Way(10));
+        selection.invert(&data);
+        assert_eq!(
+            selection.items(),
+            &[PrimitiveRef::Node(2), PrimitiveRef::Relation(20)]
+        );
+        selection.invert(&data);
+        assert_eq!(selection.items(), &[PrimitiveRef::Way(10)]);
     }
 
     #[test]

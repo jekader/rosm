@@ -145,6 +145,26 @@ impl RosmApp {
         self.shell.set_status("Selection cleared");
     }
 
+    /// Selects every live primitive (JOSM `SelectAllAction`, Ctrl+A).
+    pub fn select_all(&mut self) {
+        self.shell.selection.select_all(&self.editor.data);
+        self.ensure_tags();
+        let count = self.shell.selection.len();
+        self.shell
+            .set_status(format!("Selected all {count} primitive(s)"));
+    }
+
+    /// Selects exactly the live primitives that were not selected (JOSM
+    /// `InvertSelectionAction`).
+    pub fn invert_selection(&mut self) {
+        self.shell.selection.invert(&self.editor.data);
+        self.ensure_tags();
+        let count = self.shell.selection.len();
+        self.shell.set_status(format!(
+            "Inverted selection: {count} primitive(s) selected"
+        ));
+    }
+
     pub fn request_fit(&mut self) {
         self.needs_fit = true;
     }
@@ -756,6 +776,8 @@ impl RosmApp {
             Command::Quit => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
             Command::Undo => self.undo(),
             Command::Redo => self.redo(),
+            Command::SelectAll => self.select_all(),
+            Command::InvertSelection => self.invert_selection(),
             Command::Delete => self.delete_selection(),
             Command::DeleteWithReferences => self.delete_selection_with_references(),
             Command::SplitWay => self.split_selected_way(),
@@ -1073,6 +1095,23 @@ mod tests {
         app.canvas_click(rect, pos, false, false);
         assert_eq!(app.shell.selection.single(), Some(PrimitiveRef::Node(1)));
         app.canvas_click(rect, egui::Pos2::new(1.0, 1.0), false, false);
+        assert!(app.shell.selection.is_empty());
+    }
+
+    #[test]
+    fn select_all_and_invert_round_trip() {
+        let mut app = app();
+        app.select_all();
+        assert_eq!(app.shell.selection.len(), 3, "two nodes and one way");
+        app.invert_selection();
+        assert!(app.shell.selection.is_empty());
+        app.select_primitive(PrimitiveRef::Way(10));
+        app.invert_selection();
+        assert_eq!(
+            app.shell.selection.items(),
+            &[PrimitiveRef::Node(1), PrimitiveRef::Node(2)]
+        );
+        app.clear_selection();
         assert!(app.shell.selection.is_empty());
     }
 

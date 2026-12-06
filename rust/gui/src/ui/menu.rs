@@ -76,6 +76,19 @@ fn edit_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
             ui.close();
         }
         ui.separator();
+        if item(ui, "Select all", Command::SelectAll).clicked() {
+            app.run_command(Command::SelectAll, ui.ctx());
+            ui.close();
+        }
+        if item(ui, "Invert selection", Command::InvertSelection).clicked() {
+            app.run_command(Command::InvertSelection, ui.ctx());
+            ui.close();
+        }
+        if ui.button("Unselect all").clicked() {
+            app.clear_selection();
+            ui.close();
+        }
+        ui.separator();
         if item(ui, "Delete selection", Command::Delete).clicked() {
             app.run_command(Command::Delete, ui.ctx());
             ui.close();

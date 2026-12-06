@@ -50,6 +50,8 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
             }
         }
         "clear" => app.clear_selection(),
+        "select-all" => app.select_all(),
+        "invert-selection" => app.invert_selection(),
         "tool" => app.shell.tool = parse_tool(rest)?,
         "draw-begin" => {
             app.draft.cancel();

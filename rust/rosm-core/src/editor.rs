@@ -763,6 +763,125 @@ impl Editor {
         })
     }
 
+    /// Aligns the given nodes on the line through the two most distant ones
+    /// (JOSM `AlignInLineAction`, the only-nodes case). Returns the number of
+    /// nodes moved, as one undoable command.
+    pub fn align_in_line(&mut self, nodes: &[i64]) -> Result<usize, EditError> {
+        let mut unique: Vec<i64> = Vec::new();
+        for node in nodes {
+            if !unique.contains(node) {
+                unique.push(*node);
+            }
+        }
+        if unique.len() < 3 {
+            return err("select at least three nodes to align");
+        }
+        self.apply("Align nodes in line", |data, _| {
+            let mut points: Vec<(i64, f64, f64)> = Vec::new();
+            for node in &unique {
+                let Some(target) = data.node(*node) else {
+                    return err(format!("node {node} does not exist"));
+                };
+                if target.deleted {
+                    return err(format!("node {node} is deleted"));
+                }
+                points.push((*node, target.lat, target.lon));
+            }
+            let (mut a, mut b, mut best) = (points[0], points[1], -1.0);
+            for i in 0..points.len() {
+                for j in i + 1..points.len() {
+                    let distance = (points[i].1 - points[j].1).powi(2)
+                        + (points[i].2 - points[j].2).powi(2);
+                    if distance > best {
+                        best = distance;
+                        a = points[i];
+                        b = points[j];
+                    }
+                }
+            }
+            if best <= 0.0 {
+                return err("the selected nodes are all at the same position");
+            }
+            let (ay, ax) = (a.1, a.2);
+            let (by, bx) = (b.1, b.2);
+            let (dy, dx) = (by - ay, bx - ax);
+            let len_sq = dy * dy + dx * dx;
+            let mut moved = 0;
+            for (id, lat, lon) in &points {
+                let t = ((lat - ay) * dy + (lon - ax) * dx) / len_sq;
+                let (new_lat, new_lon) = (ay + t * dy, ax + t * dx);
+                if (new_lat - lat).abs() > 1e-12 || (new_lon - lon).abs() > 1e-12 {
+                    let target = data.node_mut(*id).expect("nodes checked above");
+                    target.lat = new_lat;
+                    target.lon = new_lon;
+                    target.modified = true;
+                    moved += 1;
+                }
+            }
+            Ok(moved)
+        })
+    }
+
+    /// Arranges the given nodes evenly on a circle around their centroid,
+    /// keeping the mean radius (JOSM `AlignInCircleAction`, nodes-only case).
+    /// Angles are distributed uniformly starting at the first node's angle.
+    pub fn align_in_circle(&mut self, nodes: &[i64]) -> Result<usize, EditError> {
+        let mut unique: Vec<i64> = Vec::new();
+        for node in nodes {
+            if !unique.contains(node) {
+                unique.push(*node);
+            }
+        }
+        if unique.len() < 3 {
+            return err("select at least three nodes to align");
+        }
+        self.apply("Align nodes in circle", |data, _| {
+            let mut points: Vec<(i64, f64, f64)> = Vec::new();
+            for node in &unique {
+                let Some(target) = data.node(*node) else {
+                    return err(format!("node {node} does not exist"));
+                };
+                if target.deleted {
+                    return err(format!("node {node} is deleted"));
+                }
+                points.push((*node, target.lat, target.lon));
+            }
+            let count = points.len() as f64;
+            let center_lat = points.iter().map(|(_, lat, _)| lat).sum::<f64>() / count;
+            let center_lon = points.iter().map(|(_, _, lon)| lon).sum::<f64>() / count;
+            // Work in a local planar frame so the circle is round at this latitude.
+            let scale = center_lat.to_radians().cos().max(1e-6);
+            let mut polar: Vec<(f64, f64, i64)> = points
+                .iter()
+                .map(|(id, lat, lon)| {
+                    let (y, x) = (lat - center_lat, (lon - center_lon) * scale);
+                    (x.atan2(y), (x * x + y * y).sqrt(), *id)
+                })
+                .collect();
+            let radius = polar.iter().map(|(_, r, _)| r).sum::<f64>() / count;
+            if radius <= 1e-12 {
+                return err("the selected nodes are all at the same position");
+            }
+            polar.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+            let start = polar[0].0;
+            let step = std::f64::consts::TAU / count;
+            let mut moved = 0;
+            for (index, (_, _, id)) in polar.iter().enumerate() {
+                let angle = start + step * index as f64;
+                let lat = center_lat + radius * angle.cos();
+                let lon = center_lon + radius * angle.sin() / scale;
+                let target = data.node_mut(*id).expect("nodes checked above");
+                if (target.lat - lat).abs() > 1e-12 || (target.lon - lon).abs() > 1e-12 {
+                    target.lat = lat;
+                    target.lon = lon;
+                    target.modified = true;
+                    moved += 1;
+                }
+            }
+            Ok(moved)
+        })
+    }
+
     /// Extrudes one way segment by a geographic delta (JOSM `ExtrudeAction`):
     /// two new nodes are inserted between the segment's endpoints, which turns
     /// a line into a rectangle and a single-segment way into a closed area.
@@ -2975,6 +3094,67 @@ mod tests {
                 None,
             )
             .is_err());
+    }
+
+    #[test]
+    fn align_in_line_puts_nodes_on_the_longest_axis() {
+        let mut editor = Editor::default();
+        let a = editor.add_node(0.0, 0.0).unwrap();
+        let b = editor.add_node(0.002, 0.001).unwrap();
+        let c = editor.add_node(0.001, 0.003).unwrap();
+        let d = editor.add_node(0.004, 0.004).unwrap();
+        let undo_before = editor.undo_len();
+        let moved = editor.align_in_line(&[a, b, c, d]).unwrap();
+        assert!(moved >= 2, "the off-line nodes move");
+        assert_eq!(editor.undo_len(), undo_before + 1);
+        let (ay, ax) = {
+            let n = editor.data.node(a).unwrap();
+            (n.lat, n.lon)
+        };
+        let (by, bx) = {
+            let n = editor.data.node(d).unwrap();
+            (n.lat, n.lon)
+        };
+        for node in [b, c] {
+            let n = editor.data.node(node).unwrap();
+            let cross = (by - ay) * (n.lon - ax) - (bx - ax) * (n.lat - ay);
+            assert!(cross.abs() < 1e-9, "node {node} is on the line: {cross}");
+        }
+        assert!(editor.undo());
+        assert_eq!(editor.data.node(c).unwrap().lon, 0.003);
+        assert!(editor.align_in_line(&[a, b]).is_err());
+    }
+
+    #[test]
+    fn align_in_circle_distributes_nodes_evenly() {
+        let mut editor = Editor::default();
+        let ids: Vec<i64> = [(0.0, 0.0), (0.002, 0.0), (0.002, 0.001), (0.001, 0.002)]
+            .iter()
+            .map(|(lat, lon)| editor.add_node(*lat, *lon).unwrap())
+            .collect();
+        let undo_before = editor.undo_len();
+        let moved = editor.align_in_circle(&ids).unwrap();
+        assert!(moved > 0);
+        assert_eq!(editor.undo_len(), undo_before + 1);
+        let center = (
+            ids.iter().map(|id| editor.data.node(*id).unwrap().lat).sum::<f64>() / 4.0,
+            ids.iter().map(|id| editor.data.node(*id).unwrap().lon).sum::<f64>() / 4.0,
+        );
+        let radii: Vec<f64> = ids
+            .iter()
+            .map(|id| {
+                let n = editor.data.node(*id).unwrap();
+                let scale = center.0.to_radians().cos();
+                (((n.lat - center.0).powi(2)
+                    + ((n.lon - center.1) * scale).powi(2))
+                .sqrt())
+            })
+            .collect();
+        let mean = radii.iter().sum::<f64>() / 4.0;
+        for radius in &radii {
+            assert!((radius - mean).abs() < 1e-6, "all on one circle: {radius} vs {mean}");
+        }
+        assert!(editor.align_in_circle(&ids[..2]).is_err());
     }
 
     #[test]

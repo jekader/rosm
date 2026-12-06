@@ -52,7 +52,7 @@ the editing core is complete, **P4** long term.
 | Improve way accuracy | `actions/mapmode/ImproveWayAccuracyAction.java` | ported | P3 | Accuracy tool: drag a way node to place it exactly, snapping to nearby nodes and segments; clicking a segment inserts a node there. |
 | Parallel way | `actions/mapmode/ParallelWayAction.java` | ported | P3 | Parallel tool: drag a way sideways to create an offset copy with cloned nodes and the same tags. |
 | Follow line | `actions/FollowLineAction.java` | ported | P3 | Shift+F while drawing: the selected open way is appended to the draft from the shared endpoint, so a line can share another line's nodes. |
-| Align in line / circle | `actions/AlignInLineAction.java`, `AlignInCircleAction.java` | needs core | P3 | Geometric node arrangement. |
+| Align in line / circle | `actions/AlignInLineAction.java`, `AlignInCircleAction.java` | ported | P3 | Nodes-only case: `L` puts the selected nodes on the line through the two most distant ones, `Shift+L` spreads them evenly on a circle around their centroid. |
 | Create circle | `actions/CreateCircleAction.java` | needs core | P3 | Three-node circle construction. |
 | Orthogonalize shape | `actions/OrthogonalizeAction.java` | needs core | P3 | Square up a way. |
 | Simplify way | `actions/SimplifyWayAction.java` | needs core | P3 | Douglas-Peucker simplification. |

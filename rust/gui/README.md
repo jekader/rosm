@@ -111,7 +111,7 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
 - **Way and node operations**: Split way `P`, Combine ways `C`, Reverse ways
   `R`, Merge nodes `M`, Join node to way `J`, Move node onto way `N`, Unglue
   node `G` and Disconnect node from way `Alt+J`, from the Edit menu or the
-  keyboard.
+  keyboard. `L` aligns the selected nodes in a line, `Shift+L` on a circle.
 - **Copy / paste / duplicate**: `Ctrl+C`, `Ctrl+V`, `Ctrl+D`, with id remapping
   of the referenced nodes and relation members.
 - **Undo/redo** (`Ctrl+Z` / `Ctrl+Y`, toolbar and Edit menu), **delete**
@@ -174,20 +174,22 @@ cargo run -- --screenshot docs/extrude.png --script fixtures/extrude.script fixt
 cargo run -- --screenshot docs/accuracy.png --script fixtures/accuracy.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/parallel.png --script fixtures/parallel.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/follow.png --script fixtures/follow.script fixtures/crossingWays.osm
+cargo run -- --screenshot docs/align-circle.png --script fixtures/align-circle.script fixtures/crossingWays.osm
 ```
 
 `--size WxH` overrides the default 1280×800. `docs/map.png`,
 `docs/selection.png`, `docs/editing.png`, `docs/ways.png`, `docs/lasso.png`,
 `docs/search.png`, `docs/relations.png`, `docs/relation-list.png`,
 `docs/presets.png`, `docs/tags.png`, `docs/multi-tags.png`, `docs/extrude.png`,
-`docs/accuracy.png`, `docs/parallel.png` and `docs/follow.png` are the committed
-results; the last thirteen show a way drawn from an existing node, tagged in
-the inspector, with a node moved; a way extended, inserted into and split; a
-selection lasso in progress; the search dialog with its results selected; the
-relation editor; the relation list; the preset search; the inspector with
-recent tags; the multi-selection tag table; an extruded segment; a node snapped
-onto another one; a parallel copy of a way; and a draft following an existing
-way.
+`docs/accuracy.png`, `docs/parallel.png`, `docs/follow.png` and
+`docs/align-circle.png` are the committed results; the last fourteen show a way
+drawn from an existing node, tagged in the inspector, with a node moved; a way
+extended, inserted into and split; a selection lasso in progress; the search
+dialog with its results selected; the relation editor; the relation list; the
+preset search; the inspector with recent tags; the multi-selection tag table;
+an extruded segment; a node snapped onto another one; a parallel copy of a way;
+a draft following an existing way; and a building's nodes aligned on a
+circle.
 
 ## Tests
 
@@ -196,7 +198,7 @@ cargo build
 cargo test
 ```
 
-`cargo test` runs 106 tests: the map viewport and hit-testing (node, way and
+`cargo test` runs 107 tests: the map viewport and hit-testing (node, way and
 segment), geometry helpers (closest point, lasso polygon), the tool state
 machines (selection, draw draft with way extension, lasso, move drag), the
 tag-editor logic, the scripted-edit language, shell/theme/shortcut tests, plus

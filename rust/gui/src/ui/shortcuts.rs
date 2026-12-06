@@ -34,13 +34,15 @@ pub enum Command {
     Search,
     Presets,
     FollowLine,
+    AlignInLine,
+    AlignInCircle,
     Fit,
     Finish,
     Escape,
 }
 
 impl Command {
-    pub const ALL: [Self; 26] = [
+    pub const ALL: [Self; 28] = [
         Self::Open,
         Self::Save,
         Self::Quit,
@@ -64,6 +66,8 @@ impl Command {
         Self::Search,
         Self::Presets,
         Self::FollowLine,
+        Self::AlignInLine,
+        Self::AlignInCircle,
         Self::Fit,
         Self::Finish,
         Self::Escape,
@@ -113,6 +117,14 @@ impl Command {
                 },
                 Key::F,
             ),
+            Self::AlignInLine => KeyboardShortcut::new(Modifiers::NONE, Key::L),
+            Self::AlignInCircle => KeyboardShortcut::new(
+                Modifiers {
+                    shift: true,
+                    ..Modifiers::NONE
+                },
+                Key::L,
+            ),
             Self::Fit => KeyboardShortcut::new(Modifiers::NONE, Key::F),
             Self::Finish => KeyboardShortcut::new(Modifiers::NONE, Key::Enter),
             Self::Escape => KeyboardShortcut::new(Modifiers::NONE, Key::Escape),
@@ -144,6 +156,8 @@ impl Command {
             Self::Search => "Ctrl+F",
             Self::Presets => "F3",
             Self::FollowLine => "Shift+F",
+            Self::AlignInLine => "L",
+            Self::AlignInCircle => "Shift+L",
             Self::Fit => "F",
             Self::Finish => "Enter",
             Self::Escape => "Esc",
@@ -176,6 +190,8 @@ impl Command {
             Self::Search => "Search the data set",
             Self::Presets => "Search tagging presets",
             Self::FollowLine => "Continue the draft along a selected way",
+            Self::AlignInLine => "Align selected nodes in a line",
+            Self::AlignInCircle => "Align selected nodes in a circle",
             Self::Fit => "Fit map to data",
             Self::Finish => "Finish drawing a way",
             Self::Escape => "Cancel drawing / clear selection",

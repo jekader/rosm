@@ -134,6 +134,8 @@ fn edit_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
         ui.separator();
         for (label, command) in [
             ("Follow line", Command::FollowLine),
+            ("Align nodes in line", Command::AlignInLine),
+            ("Align nodes in circle", Command::AlignInCircle),
             ("Split way", Command::SplitWay),
             ("Combine ways", Command::CombineWays),
             ("Reverse ways", Command::ReverseWay),

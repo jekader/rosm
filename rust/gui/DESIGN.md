@@ -136,6 +136,9 @@ style.
   and untagged nodes used only by deleted ways go too. `Ctrl+Del` (or Ctrl-click
   with the Delete tool) deletes the referrers as well; Shift-click with the
   Delete tool removes just the clicked way segment.
+- **Align nodes**: `L` aligns the selected nodes (three or more) on the line
+  through the two most distant ones; `Shift+L` arranges them evenly on a
+  circle around their centroid. Each is one undoable command.
 - **Way operations** (Edit menu): Split way `P` (at the selected nodes),
   Combine ways `C`, Reverse ways `R` (with JOSM's directional tag corrections),
   Merge nodes `M`, Join node to way `J`, Move node onto way `N`, Unglue node `G`,

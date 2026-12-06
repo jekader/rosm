@@ -1138,6 +1138,54 @@ impl RosmApp {
         self.move_nodes_to(&moves);
     }
 
+    /// Aligns the selected nodes in a line (`in_line`) or on a circle, as one
+    /// undoable command (JOSM `AlignInLineAction` / `AlignInCircleAction`).
+    pub fn align_selected_nodes(&mut self, in_line: bool) {
+        let nodes = self.selected_nodes();
+        if nodes.len() < 3 {
+            self.shell
+                .set_status("Select at least three nodes to align");
+            return;
+        }
+        let result = if in_line {
+            self.editor.align_in_line(&nodes)
+        } else {
+            self.editor.align_in_circle(&nodes)
+        };
+        match result {
+            Ok(moved) => {
+                self.dirty = true;
+                self.reload_tags();
+                self.shell.set_status(format!(
+                    "{} {} node(s) in {}",
+                    if moved > 0 { "Aligned" } else { "Checked" },
+                    nodes.len(),
+                    if in_line { "a line" } else { "a circle" }
+                ));
+            }
+            Err(error) => self.shell.set_status(error.to_string()),
+        }
+    }
+
+    /// Selects every live node of a way (script and tests helper).
+    pub fn select_way_nodes(&mut self, way: i64) {
+        let Some(target) = self.editor.data.way(way).filter(|way| !way.deleted) else {
+            self.shell.set_status(format!("Way {way} is not in the data"));
+            return;
+        };
+        let nodes: Vec<PrimitiveRef> = target
+            .nodes
+            .iter()
+            .filter(|node| self.editor.data.node(**node).is_some_and(|n| !n.deleted))
+            .map(|node| PrimitiveRef::Node(*node))
+            .collect();
+        let count = nodes.len();
+        self.shell.selection.set_many(nodes);
+        self.reload_tags();
+        self.shell
+            .set_status(format!("Selected {count} node(s) of way {way}"));
+    }
+
     /// Continues the draft along the selected way (JOSM `FollowLineAction`,
     /// Shift+F): the way must be open and the draft must end on one of its
     /// endpoints; its nodes are appended in that direction.
@@ -1854,6 +1902,8 @@ impl RosmApp {
             Command::UnjoinNodeFromWay => self.unjoin_selected_nodes(),
             Command::Search => self.open_search(),
             Command::FollowLine => self.follow_line(),
+            Command::AlignInLine => self.align_selected_nodes(true),
+            Command::AlignInCircle => self.align_selected_nodes(false),
             Command::Presets => self.open_presets(),
             Command::Fit => self.request_fit(),
             Command::Finish => {
@@ -2588,6 +2638,35 @@ mod tests {
         app.follow_line();
         assert!(app.shell.status.contains("first or last node"), "{}", app.shell.status);
         app.draft.cancel();
+    }
+
+    #[test]
+    fn aligning_selected_nodes_in_line_and_circle() {
+        let mut app = RosmApp::new(rosm_core::xml::parse_str(
+            r#"<osm version='0.6'>
+              <node id='1' lat='0.000' lon='0.000'/>
+              <node id='2' lat='0.002' lon='0.001'/>
+              <node id='3' lat='0.001' lon='0.003'/>
+              <node id='4' lat='0.004' lon='0.004'/>
+              <way id='10'><nd ref='1'/><nd ref='2'/><nd ref='3'/><nd ref='4'/></way>
+            </osm>"#,
+        ));
+        app.select_way_nodes(10);
+        assert_eq!(app.shell.selection.len(), 4);
+        app.align_selected_nodes(true);
+        assert!(app.shell.status.contains("a line"), "{}", app.shell.status);
+        assert_eq!(app.editor.undo_len(), 1);
+        app.undo();
+        assert_eq!(app.data().node(3).unwrap().lon, 0.003);
+
+        app.select_way_nodes(10);
+        app.align_selected_nodes(false);
+        assert!(app.shell.status.contains("a circle"), "{}", app.shell.status);
+        app.undo();
+
+        app.shell.selection.set(PrimitiveRef::Node(1));
+        app.align_selected_nodes(true);
+        assert!(app.shell.status.contains("three nodes"));
     }
 
     #[test]

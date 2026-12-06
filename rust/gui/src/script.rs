@@ -74,6 +74,15 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
         }
         "draw-end" => app.finish_way(),
         "follow" => app.follow_line(),
+        "select-way-nodes" => {
+            let primitive = parse_primitive(rest)?;
+            let PrimitiveRef::Way(way) = primitive else {
+                return Err(format!("{} is not a way", primitive.label()));
+            };
+            app.select_way_nodes(way);
+        }
+        "align-line" => app.align_selected_nodes(true),
+        "align-circle" => app.align_selected_nodes(false),
         "draw-cancel" => app.cancel_draw(),
         "lasso" => {
             // lasso LAT LON LAT LON ...

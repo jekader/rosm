@@ -140,6 +140,7 @@ fn edit_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
             ("Orthogonalize shape", Command::Orthogonalize),
             ("Create multipolygon", Command::CreateMultipolygon),
             ("Join areas", Command::JoinAreas),
+            ("Simplify way…", Command::SimplifyWay),
             ("Split way", Command::SplitWay),
             ("Combine ways", Command::CombineWays),
             ("Reverse ways", Command::ReverseWay),
@@ -322,6 +323,44 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
             });
         if !open {
             app.shell.move_dialog = false;
+        }
+    }
+
+    if app.shell.simplify_dialog {
+        let mut open = true;
+        egui::Window::new("Simplify way")
+            .collapsible(false)
+            .resizable(false)
+            .open(&mut open)
+            .show(&ctx, |ui| {
+                ui.label("Maximum error in meters (larger removes more nodes):");
+                ui.horizontal(|ui| {
+                    ui.add(
+                        egui::TextEdit::singleline(&mut app.shell.simplify_error)
+                            .desired_width(90.0)
+                            .hint_text("3.0"),
+                    );
+                    ui.label("m");
+                });
+                ui.horizontal(|ui| {
+                    if ui.button("Simplify").clicked() {
+                        app.apply_simplify_dialog();
+                    }
+                    if ui.button("Cancel").clicked() {
+                        app.shell.simplify_dialog = false;
+                    }
+                });
+                ui.add_space(4.0);
+                ui.label(
+                    RichText::new(
+                        "Douglas-Peucker over the selected ways; tagged nodes, shared nodes \
+                         and repeated nodes are kept.",
+                    )
+                    .weak(),
+                );
+            });
+        if !open {
+            app.shell.simplify_dialog = false;
         }
     }
 

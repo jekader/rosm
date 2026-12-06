@@ -1342,6 +1342,67 @@ impl RosmApp {
         }
     }
 
+    /// Opens the Simplify way dialog for the selected ways (JOSM
+    /// `SimplifyWayAction`, Shift+Y, which asks for the maximum error).
+    pub fn open_simplify_dialog(&mut self) {
+        if self.selected_ways().is_empty() {
+            self.shell
+                .set_status("Select at least one way to simplify");
+            return;
+        }
+        self.shell.simplify_dialog = true;
+        self.shell
+            .set_status("Enter the maximum error in meters and simplify");
+    }
+
+    /// Applies the Simplify way dialog's threshold.
+    pub fn apply_simplify_dialog(&mut self) {
+        match self.shell.simplify_error.trim().parse::<f64>() {
+            Ok(threshold) if threshold > 0.0 => {
+                self.simplify_selected_ways(threshold);
+                self.shell.simplify_dialog = false;
+            }
+            _ => self
+                .shell
+                .set_status("The maximum error must be a positive number"),
+        }
+    }
+
+    /// Simplifies every selected way with Douglas-Peucker (JOSM
+    /// `SimplifyWayAction`), one undoable command per way.
+    pub fn simplify_selected_ways(&mut self, threshold: f64) {
+        let ways = self.selected_ways();
+        if ways.is_empty() {
+            self.shell
+                .set_status("Select at least one way to simplify");
+            return;
+        }
+        let mut removed = 0;
+        let mut changed = 0;
+        let mut error = None;
+        for way in &ways {
+            match self.editor.simplify_way(*way, threshold) {
+                Ok(count) => {
+                    removed += count;
+                    if count > 0 {
+                        changed += 1;
+                    }
+                }
+                Err(err) => error = Some(err.to_string()),
+            }
+        }
+        if changed > 0 {
+            self.dirty = true;
+            self.reload_tags();
+        }
+        match error {
+            Some(error) => self.shell.set_status(error),
+            None => self.shell.set_status(format!(
+                "Simplified {changed} way(s), removed {removed} node(s)"
+            )),
+        }
+    }
+
     /// Turns the selected closed ways into a multipolygon relation (JOSM
     /// `CreateMultipolygonAction`, Ctrl+B).
     pub fn create_multipolygon_from_selection(&mut self) {
@@ -2253,6 +2314,7 @@ impl RosmApp {
             Command::Orthogonalize => self.orthogonalize_selected_ways(),
             Command::CreateMultipolygon => self.create_multipolygon_from_selection(),
             Command::JoinAreas => self.join_areas_from_selection(),
+            Command::SimplifyWay => self.open_simplify_dialog(),
             Command::Presets => self.open_presets(),
             Command::Fit => self.request_fit(),
             Command::Finish => {
@@ -2289,6 +2351,7 @@ impl RosmApp {
             &mut shell.open_dialog,
             &mut shell.save_dialog,
             &mut shell.move_dialog,
+            &mut shell.simplify_dialog,
             &mut shell.about_dialog,
             &mut shell.shortcuts_dialog,
         ] {
@@ -3149,6 +3212,38 @@ mod tests {
 
         app.clear_selection();
         app.orthogonalize_selected_ways();
+        assert!(app.shell.status.contains("Select at least one way"));
+    }
+
+    #[test]
+    fn simplify_dialog_drives_the_core_command() {
+        let mut app = RosmApp::new(rosm_core::xml::parse_str(
+            r#"<osm version='0.6'>
+              <node id='1' lat='0.00000' lon='0.000'/>
+              <node id='2' lat='0.00001' lon='0.001'/>
+              <node id='3' lat='0.00000' lon='0.002'/>
+              <way id='10'><nd ref='1'/><nd ref='2'/><nd ref='3'/></way>
+            </osm>"#,
+        ));
+        app.select_primitive(PrimitiveRef::Way(10));
+        app.open_simplify_dialog();
+        assert!(app.shell.simplify_dialog);
+        app.shell.simplify_error = "0".to_owned();
+        app.apply_simplify_dialog();
+        assert!(app.shell.simplify_dialog, "an invalid threshold keeps the dialog");
+        assert!(app.shell.status.contains("positive"), "{}", app.shell.status);
+
+        app.shell.simplify_error = "5.0".to_owned();
+        app.apply_simplify_dialog();
+        assert!(!app.shell.simplify_dialog);
+        assert_eq!(app.data().way(10).unwrap().nodes, vec![1, 3]);
+        assert!(app.shell.status.contains("Simplified 1 way"), "{}", app.shell.status);
+        app.undo();
+        assert_eq!(app.data().way(10).unwrap().nodes, vec![1, 2, 3]);
+
+        app.clear_selection();
+        app.open_simplify_dialog();
+        assert!(!app.shell.simplify_dialog);
         assert!(app.shell.status.contains("Select at least one way"));
     }
 

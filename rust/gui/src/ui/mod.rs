@@ -118,6 +118,9 @@ pub struct Shell {
     pub move_dialog: bool,
     pub move_lat: String,
     pub move_lon: String,
+    /// Maximum error for the Simplify way action, in meters.
+    pub simplify_dialog: bool,
+    pub simplify_error: String,
     /// JOSM-style search dialog.
     pub search_dialog: bool,
     pub search_query: String,
@@ -150,6 +153,8 @@ impl Default for Shell {
             move_dialog: false,
             move_lat: String::new(),
             move_lon: String::new(),
+            simplify_dialog: false,
+            simplify_error: "3.0".to_owned(),
             search_dialog: false,
             search_query: String::new(),
             search_results: Vec::new(),

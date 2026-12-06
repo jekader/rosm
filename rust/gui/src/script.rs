@@ -87,6 +87,15 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
         "align-circle" => app.align_selected_nodes(false),
         "multipolygon" => app.create_multipolygon_from_selection(),
         "join-areas" => app.join_areas_from_selection(),
+        "simplify" => {
+            if rest.is_empty() {
+                app.open_simplify_dialog();
+            } else {
+                let threshold = parse_f64(Some(rest), "maximum error")?;
+                app.simplify_selected_ways(threshold);
+            }
+        }
+        "simplify-apply" => app.apply_simplify_dialog(),
         "draw-cancel" => app.cancel_draw(),
         "lasso" => {
             // lasso LAT LON LAT LON ...

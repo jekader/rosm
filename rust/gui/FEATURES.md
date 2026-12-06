@@ -56,7 +56,7 @@ the editing core is complete, **P4** long term.
 | Align in line / circle | `actions/AlignInLineAction.java`, `AlignInCircleAction.java` | ported | P3 | Nodes-only case: `L` puts the selected nodes on the line through the two most distant ones, `Shift+L` spreads them evenly on a circle around their centroid. |
 | Create circle | `actions/CreateCircleAction.java` | ported | P3 | Shift+O: two nodes give a diameter circle, three a circumcircle; the nodes stay and new nodes fill the arcs (replaces the way's nodes when one way is selected). |
 | Orthogonalize shape | `actions/OrthogonalizeAction.java` | ported | P3 | `Q`: squares the selected ways on a local orthogonal frame, keeping the first node and closing closed ways; one undoable command per way. |
-| Simplify way | `actions/SimplifyWayAction.java` | needs core | P3 | Douglas-Peucker simplification. |
+| Simplify way | `actions/SimplifyWayAction.java` | ported | P3 | Shift+Y opens the maximum-error dialog; Douglas-Peucker keeps tagged, shared and repeated nodes and deletes the nodes it drops. |
 | Mirror / rotate / scale | `actions/MirrorAction.java`, `RotateCommand.java`, `ScaleCommand.java` | needs core | P3 | Transform commands over a selection. |
 | Distribute nodes | `actions/DistributeAction.java` | needs core | P3 | Even spacing along a line. |
 | Create multipolygon | `actions/CreateMultipolygonAction.java` | ported | P3 | Ctrl+B turns the selected closed ways into one `type=multipolygon` relation: roles by ring nesting, outer-way tags move to the relation (conflicting and linear tags stay). |
@@ -112,6 +112,8 @@ the GUI has no second model:
 - `join_areas` - `JoinAreasAction`'s union of closed ways: segment
   cancellation, ring assembly and nesting.
 - `split_way_at_segment` - `SplitMode`'s insert-then-split as one command.
+- `simplify_way` - `SimplifyWayAction`'s Douglas-Peucker with required-node
+  protection.
 - `rosm_core::search` - the JOSM search syntax parser and matcher.
 - `rosm_core::preset` - the built-in tagging preset catalog and search.
 
@@ -119,7 +121,7 @@ the GUI has no second model:
 
 P1, P2 and most of P3 are ported. What remains, in order:
 
-1. **P3 leftovers**: simplify way, distribute nodes, mirror/rotate/scale, and
-   the history/command-list dialog.
+1. **P3 leftovers**: distribute nodes, mirror/rotate/scale, and the
+   history/command-list dialog.
 2. **P4 - OSM services**: download/upload, conflict resolution, validator,
    notes, imagery/GPX layers, multiple layers, sessions, changeset manager.

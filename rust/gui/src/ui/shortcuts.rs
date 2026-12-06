@@ -40,13 +40,14 @@ pub enum Command {
     Orthogonalize,
     CreateMultipolygon,
     JoinAreas,
+    SimplifyWay,
     Fit,
     Finish,
     Escape,
 }
 
 impl Command {
-    pub const ALL: [Self; 32] = [
+    pub const ALL: [Self; 33] = [
         Self::Open,
         Self::Save,
         Self::Quit,
@@ -76,6 +77,7 @@ impl Command {
         Self::Orthogonalize,
         Self::CreateMultipolygon,
         Self::JoinAreas,
+        Self::SimplifyWay,
         Self::Fit,
         Self::Finish,
         Self::Escape,
@@ -149,6 +151,13 @@ impl Command {
                 },
                 Key::J,
             ),
+            Self::SimplifyWay => KeyboardShortcut::new(
+                Modifiers {
+                    shift: true,
+                    ..Modifiers::NONE
+                },
+                Key::Y,
+            ),
             Self::Fit => KeyboardShortcut::new(Modifiers::NONE, Key::F),
             Self::Finish => KeyboardShortcut::new(Modifiers::NONE, Key::Enter),
             Self::Escape => KeyboardShortcut::new(Modifiers::NONE, Key::Escape),
@@ -186,6 +195,7 @@ impl Command {
             Self::Orthogonalize => "Q",
             Self::CreateMultipolygon => "Ctrl+B",
             Self::JoinAreas => "Shift+J",
+            Self::SimplifyWay => "Shift+Y",
             Self::Fit => "F",
             Self::Finish => "Enter",
             Self::Escape => "Esc",
@@ -224,6 +234,7 @@ impl Command {
             Self::Orthogonalize => "Square up the selected ways",
             Self::CreateMultipolygon => "Create a multipolygon from the selected ways",
             Self::JoinAreas => "Join the selected areas into their union",
+            Self::SimplifyWay => "Simplify the selected ways",
             Self::Fit => "Fit map to data",
             Self::Finish => "Finish drawing a way",
             Self::Escape => "Cancel drawing / clear selection",

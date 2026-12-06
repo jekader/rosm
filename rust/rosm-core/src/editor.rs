@@ -1173,6 +1173,54 @@ impl Editor {
         })
     }
 
+    /// JOSM's `SimplifyWayAction`: removes the unnecessary nodes of a way with
+    /// Douglas-Peucker, keeping tagged nodes, nodes shared with other ways or
+    /// relations, and nodes used more than once. `threshold` is the maximum
+    /// error in meters. Returns how many nodes were removed.
+    pub fn simplify_way(&mut self, way: i64, threshold: f64) -> Result<usize, EditError> {
+        if !(threshold > 0.0) {
+            return err("the maximum error must be positive");
+        }
+        let target = self.require_way(way)?.clone();
+        let simplified = simplify_nodes(&self.data, &target, threshold);
+        if simplified == target.nodes {
+            return Ok(0);
+        }
+        let removed: Vec<i64> = {
+            let mut removed = target.nodes.clone();
+            removed.retain(|node| !simplified.contains(node));
+            removed.sort_unstable();
+            removed.dedup();
+            removed
+        };
+        let count = removed.len();
+        self.apply("Simplify way", |data, _| {
+            let Some(target) = data.way_mut(way) else {
+                return err(format!("way {way} does not exist"));
+            };
+            target.nodes = simplified.clone();
+            target.modified = true;
+            for node in &removed {
+                let still_used = data.ways.values().any(|candidate| {
+                    !candidate.deleted && candidate.id != way && candidate.nodes.contains(node)
+                }) || data.relations.values().any(|relation| {
+                    !relation.deleted
+                        && relation
+                            .members
+                            .iter()
+                            .any(|member| member.kind == "node" && member.id == *node)
+                });
+                if !still_used {
+                    if let Some(candidate) = data.node_mut(*node) {
+                        candidate.deleted = true;
+                        candidate.modified = true;
+                    }
+                }
+            }
+            Ok(count)
+        })
+    }
+
     /// Extrudes one way segment by a geographic delta (JOSM `ExtrudeAction`):
     /// two new nodes are inserted between the segment's endpoints, which turns
     /// a line into a rectangle and a single-segment way into a closed area.
@@ -2744,6 +2792,178 @@ fn multipolygon_tags(outer: &[Way]) -> Tags {
     values
 }
 
+const EARTH_RADIUS_M: f64 = 6_378_137.0;
+
+/// Great-circle distance in meters.
+fn haversine_m(a: (f64, f64), b: (f64, f64)) -> f64 {
+    let (lat1, lon1) = (a.0.to_radians(), a.1.to_radians());
+    let (lat2, lon2) = (b.0.to_radians(), b.1.to_radians());
+    let dlat = lat2 - lat1;
+    let dlon = lon2 - lon1;
+    let h = (dlat / 2.0).sin().powi(2)
+        + lat1.cos() * lat2.cos() * (dlon / 2.0).sin().powi(2);
+    2.0 * EARTH_RADIUS_M * h.sqrt().asin()
+}
+
+fn bearing(a: (f64, f64), b: (f64, f64)) -> f64 {
+    let lat1 = a.0.to_radians();
+    let lat2 = b.0.to_radians();
+    let dlon = (b.1 - a.1).to_radians();
+    (dlon.sin() * lat2.cos())
+        .atan2(lat1.cos() * lat2.sin() - lat1.sin() * lat2.cos() * dlon.cos())
+}
+
+/// Distance in meters from `p` to the great-circle segment `a`-`b`
+/// (JOSM's `xtd`/`dist` split of `SimplifyWayAction`).
+fn point_segment_distance_m(a: (f64, f64), b: (f64, f64), p: (f64, f64)) -> f64 {
+    let d13 = haversine_m(a, p) / EARTH_RADIUS_M;
+    let d12 = haversine_m(a, b) / EARTH_RADIUS_M;
+    if d12 < 1e-15 {
+        return d13 * EARTH_RADIUS_M;
+    }
+    let theta13 = bearing(a, p);
+    let theta12 = bearing(a, b);
+    let dxt = (d13.sin() * (theta13 - theta12).sin()).asin();
+    let dat = (d13.cos() / dxt.cos()).acos();
+    if dat < 0.0 {
+        d13 * EARTH_RADIUS_M
+    } else if dat > d12 {
+        haversine_m(b, p)
+    } else {
+        dxt.abs() * EARTH_RADIUS_M
+    }
+}
+
+/// One way's simplified node list (JOSM `SimplifyWayAction.createSimplifyCommand`).
+fn simplify_nodes(data: &DataSet, way: &Way, threshold: f64) -> Vec<i64> {
+    let multiple: Vec<i64> = {
+        let mut seen = Vec::new();
+        let mut repeated = Vec::new();
+        for node in &way.nodes {
+            if seen.contains(node) {
+                if !repeated.contains(node) {
+                    repeated.push(*node);
+                }
+            } else {
+                seen.push(*node);
+            }
+        }
+        repeated
+    };
+    let required = |node: i64| -> bool {
+        if data.node(node).is_some_and(|candidate| !candidate.tags.is_empty()) {
+            return true;
+        }
+        if multiple.contains(&node) {
+            let mut frequency = way.nodes.iter().filter(|id| **id == node).count();
+            if way.nodes.first() == Some(&node) && way.nodes.last() == Some(&node) {
+                frequency -= 1;
+            }
+            if frequency > 1 {
+                return true;
+            }
+        }
+        data.ways.values().any(|parent| {
+            !parent.deleted && parent.id != way.id && parent.nodes.contains(&node)
+        }) || data.relations.values().any(|relation| {
+            !relation.deleted
+                && relation
+                    .members
+                    .iter()
+                    .any(|member| member.kind == "node" && member.id == node)
+        })
+    };
+
+    let mut simplified = Vec::with_capacity(way.nodes.len());
+    let mut lower = 0;
+    let mut index = 0;
+    while index < way.nodes.len() {
+        if required(way.nodes[index]) {
+            simplified.push(way.nodes[index]);
+            index += 1;
+            lower += 1;
+            continue;
+        }
+        index += 1;
+        while index < way.nodes.len() && !required(way.nodes[index]) {
+            index += 1;
+        }
+        douglas_peucker(
+            data,
+            &way.nodes,
+            lower,
+            (index).min(way.nodes.len() - 1),
+            threshold,
+            &mut simplified,
+        );
+        lower = index;
+        index += 1;
+    }
+
+    // A closed way's first node is also its last: simplify it like any node.
+    if simplified.len() > 3
+        && simplified.first() == simplified.last()
+        && !required(simplified[0])
+    {
+        let triangle = [
+            simplified[simplified.len() - 2],
+            simplified[0],
+            simplified[1],
+        ];
+        let mut kept = Vec::new();
+        douglas_peucker(data, &triangle, 0, 2, threshold, &mut kept);
+        if !kept.contains(&triangle[1]) {
+            simplified.remove(0);
+            let first = simplified[0];
+            let last = simplified.len() - 1;
+            simplified[last] = first;
+        }
+    }
+    simplified
+}
+
+fn douglas_peucker(
+    data: &DataSet,
+    nodes: &[i64],
+    from: usize,
+    to: usize,
+    threshold: f64,
+    out: &mut Vec<i64>,
+) {
+    let (Some(from_node), Some(to_node)) = (data.node(nodes[from]), data.node(nodes[to]))
+    else {
+        return;
+    };
+    let a = (from_node.lat, from_node.lon);
+    let b = (to_node.lat, to_node.lon);
+    let mut farthest = None;
+    let mut max_distance = 0.0;
+    for index in from + 1..to {
+        let Some(node) = data.node(nodes[index]) else {
+            continue;
+        };
+        let distance = point_segment_distance_m(a, b, (node.lat, node.lon));
+        if distance > max_distance {
+            max_distance = distance;
+            farthest = Some(index);
+        }
+    }
+    match farthest {
+        Some(index) if max_distance >= threshold => {
+            douglas_peucker(data, nodes, from, index, threshold, out);
+            douglas_peucker(data, nodes, index, to, threshold, out);
+        }
+        _ => {
+            if out.last() != Some(&nodes[from]) {
+                out.push(nodes[from]);
+            }
+            if from != to && out.last() != Some(&nodes[to]) {
+                out.push(nodes[to]);
+            }
+        }
+    }
+}
+
 /// One assembled ring of a join-areas result.
 struct RingResult {
     way: i64,
@@ -3483,6 +3703,55 @@ mod tests {
         assert_eq!(new_ways.len(), 1);
         assert_eq!(editor.data.way(way).unwrap().nodes.len(), 2);
         assert_eq!(editor.data.way(new_ways[0]).unwrap().nodes.len(), 2);
+    }
+
+    #[test]
+    fn simplify_removes_flat_nodes_and_keeps_required_ones() {
+        let mut editor = Editor::default();
+        let a = editor.add_node(0.0, 0.0).unwrap();
+        let flat = editor.add_node(0.00001, 0.001).unwrap();
+        let c = editor.add_node(0.0, 0.002).unwrap();
+        let way = editor.add_way(&[a, flat, c]).unwrap();
+        let undo_before = editor.undo_len();
+        assert_eq!(editor.simplify_way(way, 5.0).unwrap(), 1);
+        assert_eq!(editor.data.way(way).unwrap().nodes, vec![a, c]);
+        assert!(editor.data.node(flat).unwrap().deleted);
+        assert_eq!(editor.undo_len(), undo_before + 1);
+        assert!(editor.undo());
+        assert!(!editor.data.node(flat).unwrap().deleted);
+        assert_eq!(editor.data.way(way).unwrap().nodes, vec![a, flat, c]);
+
+        // A small threshold keeps the node.
+        assert_eq!(editor.simplify_way(way, 0.5).unwrap(), 0);
+
+        // A tagged node and a node shared with another way are required.
+        editor
+            .set_tag(Primitive::Node(flat), "name", Some("corner"))
+            .unwrap();
+        assert_eq!(editor.simplify_way(way, 100.0).unwrap(), 0);
+        editor
+            .set_tag(Primitive::Node(flat), "name", None)
+            .unwrap();
+        let d = editor.add_node(0.001, 0.001).unwrap();
+        editor.add_way(&[flat, d]).unwrap();
+        assert_eq!(editor.simplify_way(way, 100.0).unwrap(), 0);
+        assert!(editor.simplify_way(way, 0.0).is_err());
+    }
+
+    #[test]
+    fn simplify_keeps_a_closed_way_closed() {
+        let mut editor = Editor::default();
+        let a = editor.add_node(0.0, 0.0).unwrap();
+        let mid = editor.add_node(0.0, 0.001).unwrap();
+        let b = editor.add_node(0.0, 0.002).unwrap();
+        let c = editor.add_node(0.002, 0.002).unwrap();
+        let d = editor.add_node(0.002, 0.0).unwrap();
+        let way = editor.add_way(&[a, mid, b, c, d, a]).unwrap();
+        assert_eq!(editor.simplify_way(way, 5.0).unwrap(), 1);
+        let nodes = editor.data.way(way).unwrap().nodes.clone();
+        assert!(editor.data.way(way).unwrap().is_closed());
+        assert_eq!(nodes.first(), nodes.last());
+        assert!(!nodes.contains(&mid));
     }
 
     #[test]

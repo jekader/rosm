@@ -20,3 +20,7 @@ pub fn project_help() -> &'static str {
 pub fn validate_help() -> &'static str {
     include_str!("text/validate-help.txt")
 }
+
+pub fn edit_help() -> &'static str {
+    include_str!("text/edit-help.txt")
+}

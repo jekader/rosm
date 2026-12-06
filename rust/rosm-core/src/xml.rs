@@ -13,10 +13,24 @@ use crate::model::{DataSet, Member, Node, OsmMeta, Relation, Tags, Way, by_id, f
 
 /// Parses an OSM XML file.
 pub fn read_file(path: &Path) -> io::Result<DataSet> {
+    Ok(read_file_ordered(path)?.0)
+}
+
+/// A primitive reference in the order it appeared in the file.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PrimitiveRef {
+    Node(i64),
+    Way(i64),
+    Relation(i64),
+}
+
+/// Parses an OSM XML file and keeps the document order of its primitives, for callers whose
+/// model is order-sensitive (the app's validator visits primitives in file order).
+pub fn read_file_ordered(path: &Path) -> io::Result<(DataSet, Vec<PrimitiveRef>)> {
     let bytes = std::fs::read(path)?;
     let text = String::from_utf8(bytes)
         .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
-    Ok(parse_str(&text))
+    Ok(parse_str_ordered(&text))
 }
 
 /// Writes an OSM XML file using JOSM's writer conventions.
@@ -191,7 +205,13 @@ fn write_tags(out: &mut String, name: &str, tags: &Tags, tag_open: bool) {
 
 /// Parses OSM XML held in a string.
 pub fn parse_str(text: &str) -> DataSet {
+    parse_str_ordered(text).0
+}
+
+/// Parses OSM XML and records the document order of nodes, ways and relations.
+pub fn parse_str_ordered(text: &str) -> (DataSet, Vec<PrimitiveRef>) {
     let mut data = DataSet::default();
+    let mut order = Vec::new();
     let mut current: Option<Current> = None;
     let mut scanner = Scanner {
         bytes: text.as_bytes(),
@@ -200,9 +220,18 @@ pub fn parse_str(text: &str) -> DataSet {
     while let Some(element) = scanner.next_element() {
         if element.closing {
             match (&element.name[..], current.take()) {
-                ("node", Some(Current::Node(node))) => data.insert_node(node),
-                ("way", Some(Current::Way(way))) => data.insert_way(way),
-                ("relation", Some(Current::Relation(relation))) => data.insert_relation(relation),
+                ("node", Some(Current::Node(node))) => {
+                    order.push(PrimitiveRef::Node(node.id));
+                    data.insert_node(node);
+                }
+                ("way", Some(Current::Way(way))) => {
+                    order.push(PrimitiveRef::Way(way.id));
+                    data.insert_way(way);
+                }
+                ("relation", Some(Current::Relation(relation))) => {
+                    order.push(PrimitiveRef::Relation(relation.id));
+                    data.insert_relation(relation);
+                }
                 (_, other) => current = other,
             }
             continue;
@@ -211,6 +240,7 @@ pub fn parse_str(text: &str) -> DataSet {
             "node" => {
                 if let Some(node) = node_from(&element) {
                     if element.self_closing {
+                        order.push(PrimitiveRef::Node(node.id));
                         data.insert_node(node);
                     } else {
                         current = Some(Current::Node(node));
@@ -227,6 +257,7 @@ pub fn parse_str(text: &str) -> DataSet {
                     modified: attr(&element, "action") == Some("modify"),
                 };
                 if element.self_closing {
+                    order.push(PrimitiveRef::Way(way.id));
                     data.insert_way(way);
                 } else {
                     current = Some(Current::Way(way));
@@ -242,6 +273,7 @@ pub fn parse_str(text: &str) -> DataSet {
                     modified: attr(&element, "action") == Some("modify"),
                 };
                 if element.self_closing {
+                    order.push(PrimitiveRef::Relation(relation.id));
                     data.insert_relation(relation);
                 } else {
                     current = Some(Current::Relation(relation));
@@ -278,7 +310,7 @@ pub fn parse_str(text: &str) -> DataSet {
             _ => {}
         }
     }
-    data
+    (data, order)
 }
 
 enum Current {
@@ -543,6 +575,20 @@ mod tests {
             crate::dump::dump_data(&reparsed)
         );
         assert!(written.contains("<tag k='name' v='A &amp; B' />"));
+    }
+
+    #[test]
+    fn keeps_document_order() {
+        let (_, order) = parse_str_ordered(SAMPLE);
+        assert_eq!(
+            order,
+            vec![
+                PrimitiveRef::Node(100),
+                PrimitiveRef::Node(101),
+                PrimitiveRef::Way(200),
+                PrimitiveRef::Relation(300),
+            ]
+        );
     }
 
     #[test]

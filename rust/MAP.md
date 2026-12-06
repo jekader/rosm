@@ -65,7 +65,7 @@ The full unit list and port order come from `rust-anything analyze --whole-app` 
 | Relations in edit commands | `done` (M1) — split rewrites members around the retained chunk (direction-aware), combine/merge resolve member decisions like `CombinePrimitiveResolverDialog`; 8 relation workflow cases |
 | Reverse directional tag correction | `done` (M1) — JOSM `ReverseWayTagCorrector` ported (oneway/incline/direction, left/right, forward/backward, node tags, relation roles); oracle keeps `tag-correction.reverse-way=true` |
 | Full metadata in PBF (timestamp/user/changeset on write) | `done` (M1) — Info written for nodes/ways/relations; nodes without metadata go to DenseNodes |
-| App/GUI wiring to `rosm-core` | `open` — core is a standalone crate; `rust/gui` and `rust/app` can path-depend on it |
+| App/GUI wiring to `rosm-core` | `app done` (M1) — `rust/app` path-depends on the core: `validate` opens OSM XML through the core reader (document order kept), new `rosm edit` command runs a workflow script and saves through the core. `rust/gui` wiring follows its branch merge |
 
 ## Per-unit loop (Java) — how to run it
 Use the **CLI** at `/home/jekader/Downloads/rust-anything` (not the MCP tools), because the MCP server has no `CLASSPATH` and Java `record`/`diff`/`gate` fail without it. Once (after `ant dist`):

@@ -1,14 +1,10 @@
-//! A small OSM data model and OSM XML reader.
+//! The OSM data model used by the headless `validate` command, and its bridge to the
+//! `rosm-core` OSM XML reader.
 //!
-//! This is the first slice of Wave 2/3: enough of the model for the headless `validate`
-//! command to read an `.osm` file, run tests over it, and write the MapRoulette GeoJSON.
-//! It deliberately mirrors the parts of JOSM's model the observable behaviour depends on:
-//! ordered tags, local (negative) ids, and ways that keep their node order.
-//!
-//! The reader is a hand-written scanner rather than a full XML stack: OSM XML is a flat
-//! element stream of `node`/`way`/`relation` with `nd`/`tag`/`member` children, and the
-//! original (StAX) reader only looks at those elements too. Keeping it dependency-free also
-//! keeps the port buildable without network access.
+//! The model mirrors the parts of JOSM's model the observable behaviour depends on: ordered
+//! tags, local (negative) ids, and ways that keep their node order. Files are opened with
+//! `rosm_core::xml`, which preserves document order; `validate` visits primitives in that
+//! order, so the conversion keeps it instead of sorting by id.
 
 use std::io;
 use std::path::Path;
@@ -163,280 +159,63 @@ impl Way {
     }
 }
 
-/// Parses an OSM XML file.
-pub fn parse_file(path: &Path) -> io::Result<DataSet> {
-    let bytes = std::fs::read(path)?;
-    let text = String::from_utf8(bytes).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
-    Ok(parse_str(&text))
+/// Opens an OSM XML file through the `rosm-core` reader (`rosm_core::xml`), keeping the
+/// document order of primitives because the validator visits them in file order.
+pub fn open_file(path: &Path) -> io::Result<DataSet> {
+    let (data, order) = rosm_core::xml::read_file_ordered(path)?;
+    Ok(from_core(&data, &order))
 }
 
-enum Current {
-    Node(Node),
-    Way(Way),
-    Relation(Relation),
-}
-
-/// Parses OSM XML held in a string.
-pub fn parse_str(text: &str) -> DataSet {
-    let mut ds = DataSet::default();
-    let mut current: Option<Current> = None;
-    let mut scanner = Scanner { bytes: text.as_bytes(), pos: 0 };
-    while let Some(element) = scanner.next_element() {
-        if element.closing {
-            match (&element.name[..], current.take()) {
-                ("node", Some(Current::Node(node))) => ds.nodes.push(node),
-                ("way", Some(Current::Way(way))) => ds.ways.push(way),
-                ("relation", Some(Current::Relation(relation))) => ds.relations.push(relation),
-                (_, other) => current = other,
-            }
-            continue;
-        }
-        match element.name.as_str() {
-            "node" => {
-                if let Some(node) = node_from(&element) {
-                    if element.self_closing {
-                        ds.nodes.push(node);
-                    } else {
-                        current = Some(Current::Node(node));
-                    }
+fn from_core(
+    data: &rosm_core::model::DataSet,
+    order: &[rosm_core::xml::PrimitiveRef],
+) -> DataSet {
+    use rosm_core::xml::PrimitiveRef;
+    let mut out = DataSet::default();
+    for reference in order {
+        match *reference {
+            PrimitiveRef::Node(id) => {
+                if let Some(node) = data.node(id) {
+                    out.nodes.push(Node {
+                        id,
+                        lon: node.lon,
+                        lat: node.lat,
+                        tags: tags_from_core(&node.tags),
+                    });
                 }
             }
-            "way" => {
-                let way = Way {
-                    id: attr_i64(&element, "id").unwrap_or(0),
-                    nodes: Vec::new(),
-                    tags: Tags::new(),
-                };
-                if element.self_closing {
-                    ds.ways.push(way);
-                } else {
-                    current = Some(Current::Way(way));
+            PrimitiveRef::Way(id) => {
+                if let Some(way) = data.way(id) {
+                    out.ways.push(Way {
+                        id,
+                        nodes: way.nodes.clone(),
+                        tags: tags_from_core(&way.tags),
+                    });
                 }
             }
-            "relation" => {
-                let relation = Relation {
-                    id: attr_i64(&element, "id").unwrap_or(0),
-                    members: Vec::new(),
-                    tags: Tags::new(),
-                };
-                if element.self_closing {
-                    ds.relations.push(relation);
-                } else {
-                    current = Some(Current::Relation(relation));
+            PrimitiveRef::Relation(id) => {
+                if let Some(relation) = data.relation(id) {
+                    out.relations.push(Relation {
+                        id,
+                        members: relation
+                            .members
+                            .iter()
+                            .map(|member| (member.kind.clone(), member.id, member.role.clone()))
+                            .collect(),
+                        tags: tags_from_core(&relation.tags),
+                    });
                 }
             }
-            "tag" => {
-                let (Some(k), Some(v)) = (attr(&element, "k"), attr(&element, "v")) else {
-                    continue;
-                };
-                let tags = match current.as_mut() {
-                    Some(Current::Node(n)) => &mut n.tags,
-                    Some(Current::Way(w)) => &mut w.tags,
-                    Some(Current::Relation(r)) => &mut r.tags,
-                    None => continue,
-                };
-                tags.put(unescape(k), unescape(v));
-            }
-            "nd" => {
-                if let (Some(Current::Way(w)), Some(reference)) = (current.as_mut(), attr_i64(&element, "ref")) {
-                    w.nodes.push(reference);
-                }
-            }
-            "member" => {
-                if let Some(Current::Relation(r)) = current.as_mut() {
-                    let kind = attr(&element, "type").unwrap_or("").to_string();
-                    let id = attr_i64(&element, "ref").unwrap_or(0);
-                    let role = attr(&element, "role").unwrap_or("").to_string();
-                    r.members.push((kind, id, role));
-                }
-            }
-            _ => {}
         }
     }
-    ds
+    out
 }
 
-fn node_from(element: &Element) -> Option<Node> {
-    Some(Node {
-        id: attr_i64(element, "id")?,
-        lon: attr(element, "lon")?.parse().ok()?,
-        lat: attr(element, "lat")?.parse().ok()?,
-        tags: Tags::new(),
-    })
-}
-
-fn attr<'a>(element: &'a Element, name: &str) -> Option<&'a str> {
-    element
-        .attrs
-        .iter()
-        .find(|(k, _)| k == name)
-        .map(|(_, v)| v.as_str())
-}
-
-fn attr_i64(element: &Element, name: &str) -> Option<i64> {
-    attr(element, name)?.parse().ok()
-}
-
-struct Element {
-    name: String,
-    attrs: Vec<(String, String)>,
-    closing: bool,
-    self_closing: bool,
-}
-
-struct Scanner<'a> {
-    bytes: &'a [u8],
-    pos: usize,
-}
-
-impl<'a> Scanner<'a> {
-    fn next_element(&mut self) -> Option<Element> {
-        loop {
-            while self.pos < self.bytes.len() && self.bytes[self.pos] != b'<' {
-                self.pos += 1;
-            }
-            if self.pos >= self.bytes.len() {
-                return None;
-            }
-            self.pos += 1; // '<'
-            if self.starts_with(b"?") {
-                self.skip_past(b"?>");
-                continue;
-            }
-            if self.starts_with(b"!") {
-                if self.starts_with(b"!--") {
-                    self.skip_past(b"-->");
-                } else {
-                    self.skip_past(b">");
-                }
-                continue;
-            }
-            break;
-        }
-        let closing = self.starts_with(b"/");
-        if closing {
-            self.pos += 1;
-        }
-        let name = self.read_name();
-        let mut attrs = Vec::new();
-        let mut self_closing = false;
-        loop {
-            self.skip_space();
-            if self.pos >= self.bytes.len() {
-                break;
-            }
-            if self.bytes[self.pos] == b'>' {
-                self.pos += 1;
-                break;
-            }
-            if self.bytes[self.pos] == b'/' && self.bytes.get(self.pos + 1) == Some(&b'>') {
-                self.pos += 2;
-                self_closing = true;
-                break;
-            }
-            let key = self.read_name();
-            self.skip_space();
-            if self.bytes.get(self.pos) != Some(&b'=') {
-                continue;
-            }
-            self.pos += 1;
-            self.skip_space();
-            let quote = match self.bytes.get(self.pos) {
-                Some(&q) if q == b'"' || q == b'\'' => {
-                    self.pos += 1;
-                    q
-                }
-                _ => continue,
-            };
-            let start = self.pos;
-            while self.pos < self.bytes.len() && self.bytes[self.pos] != quote {
-                self.pos += 1;
-            }
-            let value = String::from_utf8_lossy(&self.bytes[start..self.pos]).into_owned();
-            if self.pos < self.bytes.len() {
-                self.pos += 1;
-            }
-            attrs.push((key, value));
-        }
-        Some(Element { name, attrs, closing, self_closing })
+fn tags_from_core(tags: &rosm_core::model::Tags) -> Tags {
+    let mut out = Tags::new();
+    for (key, value) in tags.iter() {
+        out.put(key, value);
     }
-
-    fn starts_with(&self, needle: &[u8]) -> bool {
-        self.bytes[self.pos..].starts_with(needle)
-    }
-
-    fn skip_past(&mut self, needle: &[u8]) {
-        while self.pos < self.bytes.len() {
-            if self.bytes[self.pos..].starts_with(needle) {
-                self.pos += needle.len();
-                return;
-            }
-            self.pos += 1;
-        }
-    }
-
-    fn skip_space(&mut self) {
-        while self.pos < self.bytes.len() && self.bytes[self.pos].is_ascii_whitespace() {
-            self.pos += 1;
-        }
-    }
-
-    fn read_name(&mut self) -> String {
-        let start = self.pos;
-        while self.pos < self.bytes.len()
-            && !self.bytes[self.pos].is_ascii_whitespace()
-            && !matches!(self.bytes[self.pos], b'=' | b'>' | b'/')
-        {
-            self.pos += 1;
-        }
-        String::from_utf8_lossy(&self.bytes[start..self.pos]).into_owned()
-    }
-}
-
-/// Decodes the XML entities used in OSM files.
-fn unescape(value: &str) -> String {
-    if !value.contains('&') {
-        return value.to_string();
-    }
-    let mut out = String::with_capacity(value.len());
-    let mut rest = value;
-    while let Some(index) = rest.find('&') {
-        out.push_str(&rest[..index]);
-        rest = &rest[index..];
-        let Some(end) = rest.find(';') else {
-            out.push_str(rest);
-            return out;
-        };
-        let entity = &rest[1..end];
-        match entity {
-            "amp" => out.push('&'),
-            "lt" => out.push('<'),
-            "gt" => out.push('>'),
-            "quot" => out.push('"'),
-            "apos" => out.push('\''),
-            _ if entity.starts_with("#x") || entity.starts_with("#X") => {
-                if let Ok(code) = u32::from_str_radix(&entity[2..], 16) {
-                    if let Some(c) = char::from_u32(code) {
-                        out.push(c);
-                    }
-                }
-            }
-            _ if entity.starts_with('#') => {
-                if let Ok(code) = entity[1..].parse::<u32>() {
-                    if let Some(c) = char::from_u32(code) {
-                        out.push(c);
-                    }
-                }
-            }
-            _ => {
-                out.push('&');
-                out.push_str(entity);
-                out.push(';');
-            }
-        }
-        rest = &rest[end + 1..];
-    }
-    out.push_str(rest);
     out
 }
 
@@ -454,8 +233,13 @@ pub fn node_index(ds: &DataSet) -> std::collections::HashMap<i64, usize> {
 mod tests {
     use super::*;
 
+    fn parse_str(text: &str) -> DataSet {
+        let (data, order) = rosm_core::xml::parse_str_ordered(text);
+        from_core(&data, &order)
+    }
+
     #[test]
-    fn parses_nodes_ways_and_tags_in_order() {
+    fn converts_nodes_ways_and_tags_in_order() {
         let ds = parse_str(
             r#"<?xml version='1.0'?><osm version='0.6'>
               <node id='-1' lat='1.5' lon='2.5'><tag k='name' v='a'/><tag k='ref' v='b'/></node>
@@ -470,7 +254,8 @@ mod tests {
     }
 
     #[test]
-    fn decodes_entities() {
-        assert_eq!(unescape("a&amp;b&#65;&#x42;"), "a&bAB");
+    fn decodes_entities_through_the_core_reader() {
+        let ds = parse_str("<osm><node id='1' lat='1' lon='2'><tag k='name' v='a&amp;b&#65;&#x42;'/></node></osm>");
+        assert_eq!(ds.nodes[0].tags.get("name"), Some("a&bAB"));
     }
 }

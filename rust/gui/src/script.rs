@@ -158,6 +158,28 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
             let move_node = matches!(parts.next(), Some("move"));
             app.join_node_to_way_at(node, way, segment, move_node);
         }
+        "unglue" => {
+            let way = if rest.is_empty() {
+                None
+            } else {
+                let primitive = parse_primitive(rest)?;
+                let PrimitiveRef::Way(way) = primitive else {
+                    return Err(format!("{} is not a way", primitive.label()));
+                };
+                Some(way)
+            };
+            match way {
+                Some(way) => app.unglue_node_from_way(way),
+                None => app.unglue_selected_node(),
+            }
+        }
+        "unjoin" => {
+            let primitive = parse_primitive(rest)?;
+            let PrimitiveRef::Way(way) = primitive else {
+                return Err(format!("{} is not a way", primitive.label()));
+            };
+            app.unjoin_nodes_from_way(way);
+        }
         "undo" => app.undo(),
         "redo" => app.redo(),
         other => return Err(format!("unknown command {other}")),

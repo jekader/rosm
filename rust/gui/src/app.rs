@@ -872,6 +872,126 @@ impl RosmApp {
         }
     }
 
+    /// Duplicates the selected node so each way (or each repeat in one way) gets
+    /// its own copy (JOSM `UnGlueAction`, G). A selected way restricts it.
+    pub fn unglue_selected_node(&mut self) {
+        self.unglue_selected_node_restricted(None);
+    }
+
+    /// Unglue with an explicit way instead of the selected one.
+    pub fn unglue_node_from_way(&mut self, way: i64) {
+        self.unglue_selected_node_restricted(Some(way));
+    }
+
+    fn unglue_selected_node_restricted(&mut self, way: Option<i64>) {
+        let nodes = self.selected_nodes();
+        if nodes.len() != 1 {
+            self.shell
+                .set_status("Select exactly one node to unglue");
+            return;
+        }
+        let way = way.or_else(|| self.selected_ways().first().copied());
+        match self.editor.unglue_node(nodes[0], way) {
+            Ok(clones) => {
+                self.dirty = true;
+                self.shell.selection.set(PrimitiveRef::Node(clones[0]));
+                self.reload_tags();
+                self.shell.set_status(format!(
+                    "Unglued node {} into {} node(s)",
+                    nodes[0],
+                    clones.len() + 1
+                ));
+            }
+            Err(error) => self.shell.set_status(error.to_string()),
+        }
+    }
+
+    /// Removes the selected nodes from their way without deleting them (JOSM
+    /// `UnJoinNodeWayAction`, Alt+J).
+    pub fn unjoin_selected_nodes(&mut self) {
+        self.unjoin_nodes(None);
+    }
+
+    /// Disconnect with an explicit way instead of the selected/inferred one.
+    pub fn unjoin_nodes_from_way(&mut self, way: i64) {
+        self.unjoin_nodes(Some(way));
+    }
+
+    fn unjoin_nodes(&mut self, only_way: Option<i64>) {
+        let nodes = self.selected_nodes();
+        if nodes.is_empty() {
+            self.shell
+                .set_status("Select at least one node to disconnect");
+            return;
+        }
+        let ways = self.selected_ways();
+        let way = match only_way {
+            Some(way) => way,
+            None => match ways.as_slice() {
+                [way] => *way,
+                [] => {
+                    let mut containing = self
+                        .editor
+                        .data
+                        .ways
+                        .values()
+                        .filter(|way| {
+                            !way.deleted && nodes.iter().all(|node| way.nodes.contains(node))
+                        })
+                        .map(|way| way.id);
+                    match (containing.next(), containing.next()) {
+                        (Some(way), None) => way,
+                        _ => {
+                            self.shell.set_status(
+                                "The nodes are in no way or in more than one: select the way",
+                            );
+                            return;
+                        }
+                    }
+                }
+                _ => {
+                    self.shell.set_status("Select one way at most");
+                    return;
+                }
+            },
+        };
+        let Some(target) = self.editor.data.way(way) else {
+            self.shell.set_status(format!("Way {way} is not in the data"));
+            return;
+        };
+        let real = if target.is_closed() {
+            target.nodes.len().saturating_sub(1)
+        } else {
+            target.nodes.len()
+        };
+        let selected_in_way = nodes
+            .iter()
+            .filter(|node| target.nodes.contains(node))
+            .count();
+        if selected_in_way == 0 {
+            self.shell
+                .set_status(format!("Way {way} does not use the selected nodes"));
+            return;
+        }
+        if real < selected_in_way + 2 {
+            self.shell.set_status(
+                "The way would be left with fewer than two nodes; delete it instead",
+            );
+            return;
+        }
+        match self.editor.remove_nodes_from_way(way, &nodes) {
+            Ok(()) => {
+                self.dirty = true;
+                self.reload_tags();
+                self.shell.set_status(format!(
+                    "Disconnected {} node(s) from way {way}",
+                    selected_in_way
+                ));
+            }
+            Err(error) => self.shell.set_status(error.to_string()),
+        }
+    }
+
     /// One click of the draw-node tool.
     pub fn draw_node_at(&mut self, lat: f64, lon: f64) {
         match self.editor.add_node(lat, lon) {
@@ -984,6 +1104,8 @@ impl RosmApp {
             Command::MergeNodes => self.merge_selected_nodes(),
             Command::JoinNodeToWay => self.join_selected_node_to_way(false),
             Command::MoveNodeOntoWay => self.join_selected_node_to_way(true),
+            Command::UnglueNode => self.unglue_selected_node(),
+            Command::UnjoinNodeFromWay => self.unjoin_selected_nodes(),
             Command::Fit => self.request_fit(),
             Command::Finish => {
                 if self.shell.tool == crate::ui::Tool::DrawWay {
@@ -1387,6 +1509,45 @@ mod tests {
             (node.lat - before.0).abs() > 1e-9 || (node.lon - before.1).abs() > 1e-9,
             "the node moved onto the segment"
         );
+    }
+
+    #[test]
+    fn ungluing_a_shared_node_gives_each_way_its_own() {
+        let mut app = way_app();
+        app.select_primitive(PrimitiveRef::Node(3));
+        app.unglue_selected_node();
+        let kept = app.data().way(10).unwrap().nodes.clone();
+        let other = app.data().way(11).unwrap().nodes.clone();
+        assert_eq!(kept, vec![1, 2, 3], "the preferred way keeps the node");
+        assert_ne!(other[0], 3);
+        assert_eq!(
+            app.shell.selection.single(),
+            Some(PrimitiveRef::Node(other[0]))
+        );
+        app.undo();
+        assert_eq!(app.data().way(11).unwrap().nodes, vec![3, 4]);
+    }
+
+    #[test]
+    fn disconnecting_a_node_from_its_way() {
+        let mut app = way_app();
+        app.shell
+            .selection
+            .set_many([PrimitiveRef::Way(10), PrimitiveRef::Node(2)]);
+        app.unjoin_selected_nodes();
+        assert_eq!(app.data().way(10).unwrap().nodes, vec![1, 3]);
+        assert!(!app.data().node(2).unwrap().deleted);
+
+        app.shell
+            .selection
+            .set_many([PrimitiveRef::Way(10), PrimitiveRef::Node(1)]);
+        app.unjoin_selected_nodes();
+        assert!(
+            app.shell.status.contains("fewer than two"),
+            "{}",
+            app.shell.status
+        );
+        assert_eq!(app.data().way(10).unwrap().nodes, vec![1, 3]);
     }
 
     #[test]

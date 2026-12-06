@@ -26,13 +26,15 @@ pub enum Command {
     MergeNodes,
     JoinNodeToWay,
     MoveNodeOntoWay,
+    UnglueNode,
+    UnjoinNodeFromWay,
     Fit,
     Finish,
     Escape,
 }
 
 impl Command {
-    pub const ALL: [Self; 18] = [
+    pub const ALL: [Self; 20] = [
         Self::Open,
         Self::Save,
         Self::Quit,
@@ -48,6 +50,8 @@ impl Command {
         Self::MergeNodes,
         Self::JoinNodeToWay,
         Self::MoveNodeOntoWay,
+        Self::UnglueNode,
+        Self::UnjoinNodeFromWay,
         Self::Fit,
         Self::Finish,
         Self::Escape,
@@ -77,6 +81,14 @@ impl Command {
             Self::MergeNodes => KeyboardShortcut::new(Modifiers::NONE, Key::M),
             Self::JoinNodeToWay => KeyboardShortcut::new(Modifiers::NONE, Key::J),
             Self::MoveNodeOntoWay => KeyboardShortcut::new(Modifiers::NONE, Key::N),
+            Self::UnglueNode => KeyboardShortcut::new(Modifiers::NONE, Key::G),
+            Self::UnjoinNodeFromWay => KeyboardShortcut::new(
+                Modifiers {
+                    alt: true,
+                    ..Modifiers::NONE
+                },
+                Key::J,
+            ),
             Self::Fit => KeyboardShortcut::new(Modifiers::NONE, Key::F),
             Self::Finish => KeyboardShortcut::new(Modifiers::NONE, Key::Enter),
             Self::Escape => KeyboardShortcut::new(Modifiers::NONE, Key::Escape),
@@ -100,6 +112,8 @@ impl Command {
             Self::MergeNodes => "M",
             Self::JoinNodeToWay => "J",
             Self::MoveNodeOntoWay => "N",
+            Self::UnglueNode => "G",
+            Self::UnjoinNodeFromWay => "Alt+J",
             Self::Fit => "F",
             Self::Finish => "Enter",
             Self::Escape => "Esc",
@@ -124,6 +138,8 @@ impl Command {
             Self::MergeNodes => "Merge selected nodes",
             Self::JoinNodeToWay => "Join node to nearest way",
             Self::MoveNodeOntoWay => "Move node onto nearest way",
+            Self::UnglueNode => "Unglue node from the ways sharing it",
+            Self::UnjoinNodeFromWay => "Disconnect node from way",
             Self::Fit => "Fit map to data",
             Self::Finish => "Finish drawing a way",
             Self::Escape => "Cancel drawing / clear selection",

@@ -116,6 +116,8 @@ fn edit_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
             ("Merge nodes", Command::MergeNodes),
             ("Join node to way", Command::JoinNodeToWay),
             ("Move node onto way", Command::MoveNodeOntoWay),
+            ("Unglue node", Command::UnglueNode),
+            ("Disconnect node from way", Command::UnjoinNodeFromWay),
         ] {
             if item(ui, label, command).clicked() {
                 app.run_command(command, ui.ctx());

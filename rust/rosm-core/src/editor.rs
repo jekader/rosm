@@ -101,6 +101,18 @@ fn mark_deleted(data: &mut DataSet, primitive: Primitive) {
     }
 }
 
+/// A fresh node at the same place with the same tags, like JOSM's
+/// `new Node(originalNode, true)` inside `UnGlueAction`.
+fn clone_node(data: &mut DataSet, ids: &mut IdGenerator, node: i64) -> i64 {
+    let original = data.node(node).expect("node checked by the caller").clone();
+    let id = ids.new_node();
+    let mut clone = Node::new(id, original.lat, original.lon);
+    clone.tags = original.tags;
+    clone.modified = true;
+    data.insert_node(clone);
+    id
+}
+
 /// The insertion position for a node added between `nodes[index]` and `nodes[index + 1]`.
 /// A closed way's wrap-around segment inserts before the repeated first node so the way
 /// stays closed.
@@ -980,6 +992,109 @@ impl Editor {
                 node.modified = true;
             }
             Ok(())
+        })
+    }
+
+    /// JOSM's `RemoveNodesCommand`: removes nodes from a way's node list, so the
+    /// way connects their neighbours directly (the nodes themselves stay).
+    pub fn remove_nodes_from_way(&mut self, way: i64, nodes: &[i64]) -> Result<(), EditError> {
+        self.apply("Remove nodes from way", |data, _| {
+            let Some(target) = data.way_mut(way) else {
+                return err(format!("way {way} does not exist"));
+            };
+            if target.deleted {
+                return err(format!("way {way} is deleted"));
+            }
+            let before = target.nodes.len();
+            target.nodes.retain(|node| !nodes.contains(node));
+            if target.nodes.len() == before {
+                return err(format!("way {way} does not contain any of the nodes"));
+            }
+            target.modified = true;
+            Ok(())
+        })
+    }
+
+    /// JOSM's `UnGlueAction`: duplicates a node shared by several ways (or used
+    /// several times by one way) so each reference gets its own node. The
+    /// original keeps its id, tags and relation memberships; clones copy its
+    /// coordinates and tags but are new nodes. `way` restricts the operation to
+    /// one way. Returns the new node ids.
+    pub fn unglue_node(&mut self, node: i64, way: Option<i64>) -> Result<Vec<i64>, EditError> {
+        self.apply("Unglue node", |data, ids| {
+            match data.node(node) {
+                Some(candidate) if !candidate.deleted => {}
+                Some(_) => return err(format!("node {node} is deleted")),
+                None => return err(format!("node {node} does not exist")),
+            }
+            let mut targets: Vec<Way> = data
+                .ways
+                .values()
+                .filter(|way| !way.deleted && way.nodes.contains(&node))
+                .cloned()
+                .collect();
+            if let Some(only) = way {
+                targets.retain(|way| way.id == only);
+                if targets.is_empty() {
+                    return err(format!("way {only} does not use node {node}"));
+                }
+            } else {
+                // JOSM keeps the preferred way unchanged: existing unmodified ways
+                // first, then ways with more referrers, then non-endpoint uses.
+                targets.sort_by_key(|way| {
+                    let referrers = data
+                        .relations
+                        .values()
+                        .filter(|relation| {
+                            !relation.deleted
+                                && relation
+                                    .members
+                                    .iter()
+                                    .any(|member| member.kind == "way" && member.id == way.id)
+                        })
+                        .count();
+                    let endpoint =
+                        way.nodes.first() == Some(&node) || way.nodes.last() == Some(&node);
+                    (!(way.id > 0 && !way.modified), std::cmp::Reverse(referrers), endpoint)
+                });
+            }
+
+            let mut clones = Vec::new();
+            for (index, target) in targets.iter().enumerate() {
+                let positions: Vec<usize> = target
+                    .nodes
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, id)| **id == node)
+                    .map(|(position, _)| position)
+                    .collect();
+                let mut nodes = target.nodes.clone();
+                if index == 0 {
+                    // The first way keeps the first occurrence; closed or
+                    // self-crossing ways get a clone for every later one.
+                    for position in positions.iter().skip(1).rev() {
+                        let clone = clone_node(data, ids, node);
+                        nodes[*position] = clone;
+                        clones.push(clone);
+                    }
+                    if nodes == target.nodes {
+                        continue;
+                    }
+                } else {
+                    let clone = clone_node(data, ids, node);
+                    for position in &positions {
+                        nodes[*position] = clone;
+                    }
+                    clones.push(clone);
+                }
+                let changed = data.way_mut(target.id).expect("target checked above");
+                changed.nodes = nodes;
+                changed.modified = true;
+            }
+            if clones.is_empty() {
+                return err("this node is not glued to anything else");
+            }
+            Ok(clones)
         })
     }
 
@@ -1969,6 +2084,82 @@ mod tests {
         assert!(editor.undo());
         assert_eq!(editor.data.way(way).unwrap().nodes, nodes);
         assert_eq!(editor.data.node(extra).unwrap().lat, 5.0);
+    }
+
+    #[test]
+    fn unglue_duplicates_a_node_per_way_and_keeps_relations() {
+        let mut editor = Editor::from_data(DataSet::default());
+        let shared = editor.add_node(1.0, 2.0).unwrap();
+        let a = editor.add_node(0.0, 0.0).unwrap();
+        let b = editor.add_node(0.0, 3.0).unwrap();
+        let way1 = editor.add_way(&[a, shared, b]).unwrap();
+        let way2 = editor.add_way(&[shared, a]).unwrap();
+        editor.set_tag(Primitive::Node(shared), "name", Some("crossing")).unwrap();
+        let relation = editor
+            .add_relation(
+                &[Member {
+                    kind: "node".to_string(),
+                    id: shared,
+                    role: String::new(),
+                }],
+                &Tags::new(),
+            )
+            .unwrap();
+        let undo_before = editor.undo_len();
+
+        let clones = editor.unglue_node(shared, None).unwrap();
+        assert_eq!(undo_before + 1, editor.undo_len());
+        assert_eq!(clones.len(), 1);
+        let clone = clones[0];
+        assert_ne!(clone, shared);
+        // The preferred way is the first by id; it keeps the original node.
+        assert_eq!(editor.data.way(way1).unwrap().nodes, vec![a, shared, b]);
+        assert_eq!(editor.data.way(way2).unwrap().nodes, vec![clone, a]);
+        let copied = editor.data.node(clone).unwrap();
+        assert_eq!((copied.lat, copied.lon), (1.0, 2.0));
+        assert_eq!(copied.tags.get("name"), Some("crossing"));
+        // Relation membership stays on the original node.
+        assert_eq!(editor.data.relation(relation).unwrap().members.len(), 1);
+        assert_eq!(editor.data.relation(relation).unwrap().members[0].id, shared);
+
+        assert!(editor.undo());
+        assert_eq!(editor.data.way(way2).unwrap().nodes, vec![shared, a]);
+        assert!(editor.data.node(clone).is_none_or(|node| node.deleted));
+    }
+
+    #[test]
+    fn unglue_opens_a_self_crossing_way_and_needs_a_real_glue() {
+        let mut editor = Editor::from_data(DataSet::default());
+        let a = editor.add_node(0.0, 0.0).unwrap();
+        let b = editor.add_node(1.0, 0.0).unwrap();
+        let c = editor.add_node(1.0, 1.0).unwrap();
+        let way = editor.add_way(&[a, b, a, c]).unwrap();
+
+        let clones = editor.unglue_node(a, Some(way)).unwrap();
+        assert_eq!(clones.len(), 1);
+        let nodes = editor.data.way(way).unwrap().nodes.clone();
+        assert_eq!(nodes[0], a);
+        assert_eq!(nodes[2], clones[0]);
+
+        // A node used once by one way is not glued to anything.
+        assert!(editor.unglue_node(b, None).is_err());
+        assert!(editor.unglue_node(999, None).is_err());
+        assert!(editor.unglue_node(c, Some(999)).is_err());
+    }
+
+    #[test]
+    fn removing_nodes_from_a_way_reconnects_the_neighbours() {
+        let mut editor = three_node_way();
+        let way = editor.data.way_ids().next().unwrap();
+        let nodes = editor.data.way(way).unwrap().nodes.clone();
+        editor
+            .remove_nodes_from_way(way, &[nodes[1]])
+            .unwrap();
+        assert_eq!(editor.data.way(way).unwrap().nodes, vec![nodes[0], nodes[2]]);
+        assert!(!editor.data.node(nodes[1]).unwrap().deleted);
+        assert!(editor.remove_nodes_from_way(way, &[nodes[1]]).is_err());
+        assert!(editor.undo());
+        assert_eq!(editor.data.way(way).unwrap().nodes, nodes);
     }
 
     #[test]

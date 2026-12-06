@@ -46,6 +46,10 @@ fn file_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
             app.open_upload_dialog();
             ui.close();
         }
+        if ui.button("Changeset manager…").clicked() {
+            app.open_changeset_manager();
+            ui.close();
+        }
         ui.separator();
         if item(ui, "Quit", Command::Quit).clicked() {
             app.run_command(Command::Quit, ui.ctx());

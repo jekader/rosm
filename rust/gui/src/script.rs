@@ -333,6 +333,35 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
         }
         "download-dialog" => app.open_download_dialog(),
         "upload-dialog" => app.open_upload_dialog(),
+        "changeset-demo" => {
+            // A read-only changeset manager state for screenshots: a plausible
+            // changeset whose contents are the first way and its nodes.
+            app.services.changesets.open = true;
+            app.services.changesets.id_input = "1234567".to_owned();
+            app.services.changesets.info = Some(rosm_core::api::Changeset {
+                id: 1234567,
+                open: true,
+                tags: vec![
+                    ("comment".to_owned(), "Demo changeset".to_owned()),
+                    ("source".to_owned(), "survey".to_owned()),
+                    ("created_by".to_owned(), "ROSM".to_owned()),
+                ],
+                user: Some("rosm".to_owned()),
+                created_at: Some("2026-12-06 10:00".to_owned()),
+                changes_count: Some(3),
+                comments_count: Some(0),
+            });
+            let mut contents = crate::osm::DataSet::default();
+            if let Some(way) = app.data().ways.values().next().cloned() {
+                for node in &way.nodes {
+                    if let Some(node) = app.data().node(*node) {
+                        contents.insert_node(node.clone());
+                    }
+                }
+                contents.insert_way(way);
+            }
+            app.services.changesets.contents = Some(contents);
+        }
         "conflict-add" => {
             // conflict-add PRIMITIVE SERVER_VERSION [KEY=VALUE ...]
             let mut parts = rest.split_whitespace();

@@ -70,7 +70,7 @@ the editing core is complete, **P4** long term.
 | Conflict resolution | `gui/conflict/*`, `gui/dialogs/ConflictDialog.java` | ported | P4 | A 409 keeps the changeset open and opens a window with every conflicting primitive, the server version and its tags; keep mine adopts the server version, keep theirs replaces the primitive with the server copy (or removes it when the server deleted it), both through the undo stack, then the upload retries. |
 | Validator | `actions/ValidateAction.java`, `data/validation/*`, `gui/dialogs/validator` | later | P4 | JOSM validation rules and fixes. |
 | Notes | `actions/DownloadNotesInViewAction.java`, `gui/dialogs/NotesDialog.java` | later | P4 | OSM notes layer. |
-| Changeset manager | `actions/ChangesetManagerToggleAction.java`, `gui/dialogs/changeset` | later | P4 | Needs the API. |
+| Changeset manager | `actions/ChangesetManagerToggleAction.java`, `gui/dialogs/changeset` | ported | P4 | File → Changeset manager…: load a changeset by id, read its tags/open state/change count and list the primitives it contains; clicking one selects it in the editor. Read-only. |
 | Session save / load | `actions/SessionSaveAction.java`, `SessionLoadAction.java` | later | P4 | Multiple layers and viewport state. |
 
 ## Commands added to the core for the GUI

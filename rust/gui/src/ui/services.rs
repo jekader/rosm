@@ -9,6 +9,120 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
     download_window(app, ui);
     upload_window(app, ui);
     conflict_window(app, ui);
+    changeset_window(app, ui);
+}
+
+fn changeset_window(app: &mut RosmApp, ui: &mut egui::Ui) {
+    if !app.services.changesets.open {
+        return;
+    }
+    let mut open = true;
+    egui::Window::new("Changeset manager")
+        .collapsible(false)
+        .resizable(true)
+        .default_width(420.0)
+        .open(&mut open)
+        .show(ui.ctx(), |ui| {
+            ui.horizontal(|ui| {
+                ui.label("Changeset");
+                let response = ui.add(
+                    egui::TextEdit::singleline(&mut app.services.changesets.id_input)
+                        .desired_width(110.0)
+                        .hint_text("id"),
+                );
+                let submitted =
+                    response.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
+                if ui.button("Load").clicked() || submitted {
+                    app.load_changeset();
+                }
+            });
+            if let Some(error) = &app.services.changesets.error {
+                ui.add_space(4.0);
+                ui.label(RichText::new(error).color(ui.visuals().error_fg_color));
+            }
+            if let Some(info) = &app.services.changesets.info {
+                ui.separator();
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new(format!("Changeset {}", info.id)).strong());
+                    ui.label(
+                        RichText::new(if info.open { "open" } else { "closed" }).weak(),
+                    );
+                    if let Some(user) = &info.user {
+                        ui.label(RichText::new(format!("by {user}")).weak());
+                    }
+                });
+                if let Some(created) = &info.created_at {
+                    ui.label(RichText::new(format!("Created {created}")).weak());
+                }
+                if let Some(count) = info.changes_count {
+                    ui.label(format!("{count} primitive(s) changed"));
+                }
+                if info.tags.is_empty() {
+                    ui.label(RichText::new("No tags").weak());
+                } else {
+                    egui::Grid::new("changeset_tags")
+                        .num_columns(2)
+                        .striped(true)
+                        .spacing([12.0, 3.0])
+                        .show(ui, |ui| {
+                            for (key, value) in &info.tags {
+                                ui.label(RichText::new(key).monospace());
+                                ui.label(value);
+                                ui.end_row();
+                            }
+                        });
+                }
+            }
+            if let Some(contents) = app.services.changesets.contents.clone() {
+                ui.separator();
+                let total =
+                    contents.nodes.len() + contents.ways.len() + contents.relations.len();
+                egui::CollapsingHeader::new(format!("Uploaded contents ({total} primitives)"))
+                    .default_open(true)
+                    .show(ui, |ui| {
+                        let mut clicked = None;
+                        egui::ScrollArea::vertical()
+                            .max_height(240.0)
+                            .auto_shrink([false, true])
+                            .show(ui, |ui| {
+                                for node in contents.nodes.values() {
+                                    let label = format!(
+                                        "node {}  {:.7}, {:.7}",
+                                        node.id, node.lat, node.lon
+                                    );
+                                    if ui.selectable_label(false, label).clicked() {
+                                        clicked = Some(crate::osm::PrimitiveRef::Node(node.id));
+                                    }
+                                }
+                                for way in contents.ways.values() {
+                                    let label =
+                                        format!("way {}  {} nodes", way.id, way.nodes.len());
+                                    if ui.selectable_label(false, label).clicked() {
+                                        clicked = Some(crate::osm::PrimitiveRef::Way(way.id));
+                                    }
+                                }
+                                for relation in contents.relations.values() {
+                                    let label = format!(
+                                        "relation {}  {} members",
+                                        relation.id,
+                                        relation.members.len()
+                                    );
+                                    if ui.selectable_label(false, label).clicked() {
+                                        clicked = Some(crate::osm::PrimitiveRef::Relation(
+                                            relation.id,
+                                        ));
+                                    }
+                                }
+                            });
+                        if let Some(primitive) = clicked {
+                            app.select_primitive(primitive);
+                        }
+                    });
+            }
+        });
+    if !open {
+        app.services.changesets.open = false;
+    }
 }
 
 fn conflict_window(app: &mut RosmApp, ui: &mut egui::Ui) {

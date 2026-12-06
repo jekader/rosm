@@ -4,7 +4,7 @@
 //! [`RosmApp`] call the `rosm_core::api` client and apply the result through
 //! the core editor, so a download or upload is undoable like any other edit.
 
-use rosm_core::api::{ApiError, Bounds, PrimitiveKind, UploadConflict};
+use rosm_core::api::{ApiError, Bounds, Changeset, PrimitiveKind, UploadConflict};
 use rosm_core::model::DataSet;
 
 use crate::app::RosmApp;
@@ -161,12 +161,35 @@ pub struct ConflictDialog {
     pub error: Option<String>,
 }
 
+/// The read-only changeset manager window.
+#[derive(Default)]
+pub struct ChangesetManager {
+    pub open: bool,
+    /// The id field; prefilled with the last uploaded changeset.
+    pub id_input: String,
+    pub info: Option<Changeset>,
+    /// The primitives the changeset contains, as the server returns them.
+    pub contents: Option<DataSet>,
+    pub error: Option<String>,
+}
+
+impl ChangesetManager {
+    /// The id typed in the field.
+    pub fn id(&self) -> Result<i64, String> {
+        self.id_input
+            .trim()
+            .parse()
+            .map_err(|_| "The changeset id is not a number".to_owned())
+    }
+}
+
 /// Download/upload dialog state.
 #[derive(Default)]
 pub struct Services {
     pub download: DownloadDialog,
     pub upload: UploadDialog,
     pub conflicts: ConflictDialog,
+    pub changesets: ChangesetManager,
 }
 
 impl RosmApp {
@@ -344,6 +367,7 @@ impl RosmApp {
                 self.dirty = false;
                 self.services.upload.open = false;
                 self.services.upload.error = None;
+                self.services.changesets.id_input = changeset.to_string();
                 self.shell.set_status(format!(
                     "Uploaded {count} primitive(s) in changeset {changeset}"
                 ));
@@ -359,6 +383,53 @@ impl RosmApp {
         match error {
             ApiError::Conflict(conflict) => self.open_conflict_dialog(conflict),
             error => self.services.upload.error = Some(error.to_string()),
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Changeset manager
+    // ------------------------------------------------------------------
+
+    /// Opens the read-only changeset manager.
+    pub fn open_changeset_manager(&mut self) {
+        self.services.changesets.open = true;
+        self.services.changesets.error = None;
+        if self.services.changesets.id_input.is_empty()
+            && let Some(changeset) = self.services.conflicts.changeset
+        {
+            self.services.changesets.id_input = changeset.to_string();
+        }
+        self.shell
+            .set_status("Changeset manager: load a changeset by id");
+    }
+
+    /// Fetches the changeset's metadata and its uploaded contents.
+    pub fn load_changeset(&mut self) {
+        let id = match self.services.changesets.id() {
+            Ok(id) => id,
+            Err(error) => {
+                self.services.changesets.error = Some(error);
+                return;
+            }
+        };
+        match self.api.changeset(id) {
+            Ok(info) => {
+                self.services.changesets.info = Some(info);
+                self.services.changesets.error = None;
+            }
+            Err(error) => {
+                self.services.changesets.info = None;
+                self.services.changesets.contents = None;
+                self.services.changesets.error = Some(error.to_string());
+                return;
+            }
+        }
+        match self.api.changeset_download(id) {
+            Ok(contents) => self.services.changesets.contents = Some(contents),
+            Err(error) => {
+                self.services.changesets.contents = None;
+                self.services.changesets.error = Some(error.to_string());
+            }
         }
     }
 
@@ -773,6 +844,46 @@ mod tests {
                 .as_deref()
                 .unwrap()
                 .contains("Choose")
+        );
+    }
+
+    #[test]
+    fn changeset_manager_loads_metadata_and_contents() {
+        let (mut app, _) = app_with(vec![
+            HttpResponse::ok(
+                "<osm><changeset id='9' open='true' user='me'>\
+                   <tag k='comment' v='Hi'/></changeset></osm>",
+            ),
+            HttpResponse::ok("<osm><node id='1' version='2' lat='1' lon='2'/></osm>"),
+        ]);
+        app.services.changesets.id_input = "9".to_owned();
+        app.load_changeset();
+        let info = app.services.changesets.info.as_ref().unwrap();
+        assert_eq!(info.tag("comment"), Some("Hi"));
+        assert!(info.open);
+        assert!(
+            app.services
+                .changesets
+                .contents
+                .as_ref()
+                .unwrap()
+                .node(1)
+                .is_some()
+        );
+    }
+
+    #[test]
+    fn changeset_manager_needs_a_numeric_id() {
+        let (mut app, _) = app_with(Vec::new());
+        app.services.changesets.id_input = "abc".to_owned();
+        app.load_changeset();
+        assert!(
+            app.services
+                .changesets
+                .error
+                .as_deref()
+                .unwrap()
+                .contains("not a number")
         );
     }
 

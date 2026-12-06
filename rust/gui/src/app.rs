@@ -134,9 +134,9 @@ impl RosmApp {
         counts
     }
 
-    /// Reads an OSM XML file through `rosm-core` and prepares an app for it.
+    /// Reads an OSM file through `rosm-core` and prepares an app for it.
     pub fn open(path: &Path) -> io::Result<Self> {
-        let data = rosm_core::xml::read_file(path)?;
+        let data = read_osm_file(path)?;
         let mut app = Self::new(data);
         app.set_source(path);
         Ok(app)
@@ -149,10 +149,10 @@ impl RosmApp {
         self.source = Some(path.to_path_buf());
     }
 
-    /// Replaces the current document with another OSM XML file. The current
+    /// Replaces the current document with another OSM file. The current
     /// document is kept untouched when the file cannot be read.
     pub fn open_path(&mut self, path: &Path) -> io::Result<()> {
-        let data = rosm_core::xml::read_file(path)?;
+        let data = read_osm_file(path)?;
         self.editor = Editor::from_data(data);
         self.map.invalidate();
         self.counts.set((u64::MAX, 0, 0, 0));
@@ -184,7 +184,7 @@ impl RosmApp {
 
     /// Writes the document to `path` and makes it the new source.
     pub fn save_as(&mut self, path: &Path) -> Result<(), String> {
-        rosm_core::xml::write_file(path, &self.editor.data).map_err(|error| {
+        write_osm_file(path, &self.editor.data).map_err(|error| {
             let message = format!("Could not save {}: {error}", path.display());
             self.shell.set_status(message.clone());
             message
@@ -2679,6 +2679,33 @@ impl eframe::App for RosmApp {
     }
 }
 
+/// True when `path` names an OSM PBF file (case-insensitive extension).
+pub fn is_pbf_path(path: &Path) -> bool {
+    path.extension()
+        .and_then(|extension| extension.to_str())
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("pbf"))
+}
+
+/// Reads an OSM file, dispatching on the extension: `.pbf` goes through the
+/// core's PBF reader, everything else through the OSM XML reader.
+pub fn read_osm_file(path: &Path) -> io::Result<DataSet> {
+    if is_pbf_path(path) {
+        rosm_core::pbf::read_file(path)
+    } else {
+        rosm_core::xml::read_file(path)
+    }
+}
+
+/// Writes an OSM file, choosing the format from the extension like
+/// [`read_osm_file`], so saving an opened `.pbf` keeps it a PBF.
+pub fn write_osm_file(path: &Path, data: &DataSet) -> io::Result<()> {
+    if is_pbf_path(path) {
+        rosm_core::pbf::write_file(path, data)
+    } else {
+        rosm_core::xml::write_file(path, data)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2977,6 +3004,41 @@ mod tests {
         assert!(!app.dirty);
         let reopened = rosm_core::xml::read_file(&path).unwrap();
         assert_eq!(reopened.node(1).unwrap().tags.get("amenity"), Some("bench"));
+    }
+
+    #[test]
+    fn pbf_paths_are_recognised_case_insensitively() {
+        assert!(is_pbf_path(Path::new("berlin.osm.pbf")));
+        assert!(is_pbf_path(Path::new("BERLIN.PBF")));
+        assert!(!is_pbf_path(Path::new("berlin.osm")));
+        assert!(!is_pbf_path(Path::new("berlin.pbf.osm")));
+        assert!(!is_pbf_path(Path::new("pbf")));
+    }
+
+    #[test]
+    fn opens_and_saves_pbf_files() {
+        let dir = std::env::temp_dir().join("rosm-gui-pbf-test");
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("roundtrip.osm.pbf");
+        let original = app();
+        rosm_core::pbf::write_file(&path, original.data()).unwrap();
+
+        // The startup path and the open dialog both dispatch on the extension.
+        let opened = RosmApp::open(&path).unwrap();
+        assert_eq!(opened.data().node(1).unwrap().tags.get("name"), Some("A"));
+        assert_eq!(opened.source.as_deref(), Some(path.as_path()));
+
+        let mut app = app();
+        app.open_path(&path).unwrap();
+        assert_eq!(app.data().way(10).unwrap().nodes, vec![1, 2]);
+        assert!(app.shell.status.contains("Opened"), "{}", app.shell.status);
+
+        // Saving back to a .pbf keeps it a PBF, readable by the core reader.
+        app.move_node_to(1, 52.5, 8.5);
+        app.save_as(&path).unwrap();
+        let reread = rosm_core::pbf::read_file(&path).unwrap();
+        assert_eq!(reread.node(1).unwrap().lat, 52.5);
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

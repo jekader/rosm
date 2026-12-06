@@ -241,11 +241,11 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
             .resizable(false)
             .open(&mut open)
             .show(&ctx, |ui| {
-                ui.label("Path to an OSM XML file:");
+                ui.label("Path to an OSM XML or PBF file:");
                 let response = ui.add(
                     egui::TextEdit::singleline(&mut app.shell.path_input)
                         .desired_width(380.0)
-                        .hint_text("/path/to/file.osm"),
+                        .hint_text("/path/to/file.osm or /path/to/file.osm.pbf"),
                 );
                 let submitted =
                     response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));

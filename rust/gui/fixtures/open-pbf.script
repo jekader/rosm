@@ -1,0 +1,2 @@
+# The open dialog accepts OSM XML and PBF files.
+open-dialog /data/berlin.osm.pbf

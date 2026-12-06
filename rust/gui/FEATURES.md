@@ -17,7 +17,7 @@ the editing core is complete, **P4** long term.
 
 | Feature | JOSM source | Status | Priority | Note |
 | --- | --- | --- | --- | --- |
-| Open OSM file | `actions/OpenFileAction.java` | ported | - | OSM XML via `rosm_core::xml`; PBF exists in the core but is not wired to the GUI dialog. |
+| Open OSM file | `actions/OpenFileAction.java` | ported | - | OSM XML via `rosm_core::xml`, PBF via `rosm_core::pbf`, chosen by extension in the open dialog; saving keeps the format of the path. |
 | Save OSM file | `actions/SaveAction.java`, `SaveAsAction.java` | ported | - | Writes JOSM-compatible OSM XML through the core writer. |
 | Undo / redo | `actions/UndoAction.java`, `RedoAction.java`, `gui/CommandStackDialog` | ported | - | Snapshot history in `rosm_core::Editor`; no command-list dialog yet. |
 | Render large data sets | `gui/MapView.java`, `gui/layer/OsmDataLayer.java` | ported | - | Projected-geometry cache, uniform-grid index, viewport culling and node level of detail; `--bench-frames` measures it. |

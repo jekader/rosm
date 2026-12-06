@@ -47,8 +47,10 @@ The OSM model, the OSM XML reader/writer and the undoable edit commands live in
   (selection) and read-only helpers.
 - `RosmApp` owns a `rosm_core::Editor`. Every edit (draw, move, tag, delete) is
   an `Editor` command; undo/redo restores exact snapshots from the core.
-- Opening and saving use `rosm_core::xml::read_file` / `write_file`, so the GUI
-  writes the same JOSM-compatible XML as the headless tools.
+- Opening and saving dispatch on the extension through `app::read_osm_file` /
+  `app::write_osm_file`: `.pbf` goes to `rosm_core::pbf`, everything else to
+  `rosm_core::xml`, so the GUI reads and writes the same formats as the
+  headless tools.
 - The GUI crate stays its own Cargo workspace (`[workspace]` in its
   `Cargo.toml`); the path dependency does not pull in the other Rust crates.
 - `Editor` carries a monotonic revision bumped by every edit, undo and redo.

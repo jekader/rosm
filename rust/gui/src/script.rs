@@ -338,6 +338,10 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
             app.layers
                 .add_imagery_with(rest.trim(), std::rc::Rc::new(NoTileFetcher));
         }
+        "open-dialog" => {
+            app.shell.open_dialog = true;
+            app.shell.path_input = rest.trim().to_owned();
+        }
         "gpx-dialog" => {
             app.layers.gpx_dialog = true;
             app.layers.error = None;

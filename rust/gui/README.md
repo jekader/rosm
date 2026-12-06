@@ -20,10 +20,11 @@ From `rust/gui`:
 cargo run -- fixtures/crossingWays.osm
 ```
 
-Or open any OSM XML file:
+Or open any OSM XML or PBF file:
 
 ```sh
 cargo run -- /path/to/file.osm
+cargo run -- /path/to/file.osm.pbf
 ```
 
 You can preselect a primitive on startup:

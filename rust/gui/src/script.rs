@@ -225,6 +225,7 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
             };
             app.open_relation_editor(id);
         }
+        "relation-list" => app.open_relation_list(),
         "relation-new" => app.create_relation_from_selection(),
         "relation-add" => {
             app.shell.relation_editor.new_role = rest.trim().to_owned();

@@ -110,8 +110,10 @@ pub struct Shell {
     pub search_query: String,
     pub search_results: Vec<PrimitiveRef>,
     pub search_error: Option<String>,
-    /// Relation editor state.
+    /// Relation editor and the relation list window.
     pub relation_editor: RelationEditor,
+    pub relation_list: bool,
+    pub relation_filter: String,
 }
 
 impl Default for Shell {
@@ -137,6 +139,8 @@ impl Default for Shell {
             search_results: Vec::new(),
             search_error: None,
             relation_editor: RelationEditor::default(),
+            relation_list: false,
+            relation_filter: String::new(),
         }
     }
 }

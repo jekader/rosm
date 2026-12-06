@@ -391,7 +391,7 @@ fn tag_editor(app: &mut RosmApp, ui: &mut egui::Ui) {
     }
 }
 
-fn multi_inspector(app: &RosmApp, ui: &mut egui::Ui) {
+fn multi_inspector(app: &mut RosmApp, ui: &mut egui::Ui) {
     ui.add_space(4.0);
     ui.label(RichText::new(format!("{} primitives selected", app.shell.selection.len())).strong());
     ui.add_space(4.0);
@@ -399,6 +399,14 @@ fn multi_inspector(app: &RosmApp, ui: &mut egui::Ui) {
         ui.label(RichText::new(primitive.label()).monospace());
     }
     ui.add_space(8.0);
+    if ui
+        .button("Create relation from selection")
+        .on_hover_text("Put every selected primitive in a new relation")
+        .clicked()
+    {
+        app.create_relation_from_selection();
+    }
+    ui.add_space(4.0);
     ui.label(
         RichText::new(
             "Delete removes all of them. Click a single primitive (or shift-click to \

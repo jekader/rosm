@@ -92,6 +92,10 @@ fn edit_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
             app.run_command(Command::Search, ui.ctx());
             ui.close();
         }
+        if ui.button("Relations…").clicked() {
+            app.open_relation_list();
+            ui.close();
+        }
         ui.separator();
         for (label, command) in [
             ("Copy", Command::Copy),

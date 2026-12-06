@@ -89,10 +89,10 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
 - **Tags**: edit a row and press Enter or leave the field to commit it; `×`
   removes a tag; the bottom row adds a new key/value. Each commit is one core
   command and can be undone.
-- **Relations**: select a relation and click "Edit relation…" in the inspector
-  to edit its member table: tick rows to remove, edit roles in place, reorder
-  with `↑`/`↓`, append the current selection with a role. Each change is one
-  undoable core command.
+- **Relations**: Edit → Relations… lists every relation (with a filter),
+  creates one from the selection, and opens the member table: tick rows to
+  remove, edit roles in place, reorder with `↑`/`↓`, append the current
+  selection with a role. Each change is one undoable core command.
 - **Way and node operations**: Split way `P`, Combine ways `C`, Reverse ways
   `R`, Merge nodes `M`, Join node to way `J`, Move node onto way `N`, Unglue
   node `G` and Disconnect node from way `Alt+J`, from the Edit menu or the
@@ -150,14 +150,16 @@ cargo run -- --screenshot docs/ways.png --script fixtures/ways.script fixtures/c
 cargo run -- --screenshot docs/lasso.png --script fixtures/lasso.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/search.png --script fixtures/search.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/relations.png --script fixtures/relation.script fixtures/crossingWays.osm
+cargo run -- --screenshot docs/relation-list.png --script fixtures/relation-list.script fixtures/crossingWays.osm
 ```
 
 `--size WxH` overrides the default 1280×800. `docs/map.png`,
 `docs/selection.png`, `docs/editing.png`, `docs/ways.png`, `docs/lasso.png`,
-`docs/search.png` and `docs/relations.png` are the committed results; the last
-five show a way drawn from an existing node, tagged in the inspector, with a
-node moved; a way extended, inserted into and split; a selection lasso in
-progress; the search dialog with its results selected; and the relation editor.
+`docs/search.png`, `docs/relations.png` and `docs/relation-list.png` are the
+committed results; the last six show a way drawn from an existing node, tagged
+in the inspector, with a node moved; a way extended, inserted into and split; a
+selection lasso in progress; the search dialog with its results selected; the
+relation editor; and the relation list.
 
 ## Tests
 

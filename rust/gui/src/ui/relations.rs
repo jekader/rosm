@@ -1,17 +1,88 @@
-//! The relation editor window.
+//! The relation list and relation editor windows.
 //!
-//! It is a plain egui window over [`RosmApp`]: one relation's member table with
-//! add / remove / reorder / role editing. Every table action goes through a
-//! core command, so each is one undo step.
+//! Both are plain egui windows over [`RosmApp`]: the list browses every live
+//! relation, the editor shows one relation's member table with add / remove /
+//! reorder / role editing. Every table action goes through a core command, so
+//! each is one undo step.
 
-use egui::{Button, RichText, TextEdit};
+use egui::{Button, RichText, ScrollArea, TextEdit};
 
 use crate::app::RosmApp;
-use crate::osm::Member;
+use crate::osm::{Member, Relation, Tags};
 
 /// Draws both relation windows; call from the shell after the docks.
 pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
     editor_window(app, ui);
+    list_window(app, ui);
+}
+
+fn list_window(app: &mut RosmApp, ui: &mut egui::Ui) {
+    if !app.shell.relation_list {
+        return;
+    }
+    let ctx = ui.ctx().clone();
+    let mut open = true;
+    egui::Window::new("Relations")
+        .open(&mut open)
+        .default_width(360.0)
+        .resizable(true)
+        .show(&ctx, |ui| {
+            ui.horizontal(|ui| {
+                if ui
+                    .button("New relation from selection")
+                    .on_hover_text("Put the selected primitives in a new relation")
+                    .clicked()
+                {
+                    app.create_relation_from_selection();
+                }
+                ui.add(
+                    TextEdit::singleline(&mut app.shell.relation_filter)
+                        .desired_width(150.0)
+                        .hint_text("filter"),
+                );
+            });
+            ui.separator();
+            let filter = app.shell.relation_filter.trim().to_ascii_lowercase();
+            let rows: Vec<(i64, String, bool)> = app
+                .data()
+                .relations
+                .values()
+                .filter(|relation| !relation.deleted)
+                .map(|relation| {
+                    (
+                        relation.id,
+                        relation_label(relation),
+                        app.shell.relation_editor.target == Some(relation.id),
+                    )
+                })
+                .filter(|(id, label, _)| {
+                    filter.is_empty()
+                        || label.to_ascii_lowercase().contains(&filter)
+                        || id.to_string().contains(&filter)
+                })
+                .collect();
+            if rows.is_empty() {
+                ui.label(RichText::new("No matching relations in the data.").weak());
+            }
+            ScrollArea::vertical()
+                .max_height(320.0)
+                .auto_shrink([false, true])
+                .show(ui, |ui| {
+                    for (id, label, editing) in rows {
+                        ui.horizontal(|ui| {
+                            if ui.selectable_label(editing, label).clicked() {
+                                app.open_relation_editor(id);
+                            }
+                            if ui.small_button("Edit").clicked() {
+                                app.open_relation_editor(id);
+                            }
+                        });
+                    }
+                });
+        });
+    if !open {
+        app.shell.relation_list = false;
+    }
 }
 
 fn editor_window(app: &mut RosmApp, ui: &mut egui::Ui) {
@@ -171,4 +242,25 @@ fn editor_window(app: &mut RosmApp, ui: &mut egui::Ui) {
 
 fn member_label(member: &Member) -> String {
     format!("{} {}", member.kind, member.id)
+}
+
+fn relation_label(relation: &Relation) -> String {
+    let tags = tag_summary(&relation.tags);
+    if tags.is_empty() {
+        format!("Relation {} ({} members)", relation.id, relation.members.len())
+    } else {
+        format!(
+            "Relation {} ({} members)  {tags}",
+            relation.id,
+            relation.members.len()
+        )
+    }
+}
+
+fn tag_summary(tags: &Tags) -> String {
+    tags.iter()
+        .take(2)
+        .map(|(key, value)| format!("{key}={value}"))
+        .collect::<Vec<_>>()
+        .join(", ")
 }

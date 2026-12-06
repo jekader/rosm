@@ -137,10 +137,12 @@ style.
 - **Tags**: each row is a draft; Enter or losing focus commits one core command,
   `×` removes, the last row adds a new tag. An empty value removes the tag. With
   several primitives selected the inspector shows a summary instead.
-- **Relations**: select a relation and click "Edit relation…" in the inspector.
-  The member table lets you tick rows, edit roles in place, reorder with
-  `↑`/`↓`, remove with `×`, and append the current selection with a draft role.
-  Every change is one undoable core command; `Esc` closes the window.
+- **Relations**: Edit → Relations… opens the relation list: every relation
+  with its tags and member count, a filter, "New relation from selection" and
+  a click to open the editor. The member table lets you tick rows, edit roles
+  in place, reorder with `↑`/`↓`, remove with `×`, and append the current
+  selection with a draft role. Every change is one undoable core command;
+  `Esc` closes the editor, then the list.
 - **Docks**: drag the inner separator to resize; `×`, toolbar toggles or the
   View menu to show/hide.
 - **Theme**: View → Dark theme, or the theme button on the right of the

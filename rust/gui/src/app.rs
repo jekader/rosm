@@ -241,6 +241,13 @@ impl RosmApp {
     // Relations
     // ------------------------------------------------------------------
 
+    /// Opens the relation list window.
+    pub fn open_relation_list(&mut self) {
+        self.shell.relation_list = true;
+        self.shell
+            .set_status("Relations - edit one or create a relation from the selection");
+    }
+
     fn selection_members(&self, role: &str) -> Vec<rosm_core::model::Member> {
         self.shell
             .selection

@@ -4,6 +4,8 @@
 //! here can be exercised in a unit test with a bare [`egui::Rect`]; only the
 //! paint methods need an egui painter, and egui itself needs no window.
 
+use std::cell::Cell;
+
 use egui::{Color32, Painter, Pos2, Rect, Stroke, Vec2};
 
 use crate::osm::{DataSet, PrimitiveRef, Way};
@@ -80,6 +82,27 @@ pub fn data_bounds(data: &DataSet) -> Option<(f64, f64, f64, f64)> {
     Some((min_lat, min_lon, max_lat, max_lon))
 }
 
+/// What the last [`MapView::paint`] drew, for the benchmark and tests.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct PaintStats {
+    /// Live ways in the data set.
+    pub ways: usize,
+    /// Ways whose bounds intersect the viewport.
+    pub ways_visible: usize,
+    /// Ways whose polyline was handed to egui.
+    pub ways_drawn: usize,
+    /// Screen points in the drawn way polylines.
+    pub way_points: usize,
+    /// Live nodes in the data set.
+    pub nodes: usize,
+    /// Nodes whose position is inside the viewport.
+    pub nodes_visible: usize,
+    /// Node circles handed to egui.
+    pub nodes_drawn: usize,
+    /// True when the node level of detail hid unselected nodes.
+    pub node_lod: bool,
+}
+
 /// Viewport state: where the map looks and how far in.
 #[derive(Clone, Debug)]
 pub struct MapView {
@@ -89,6 +112,7 @@ pub struct MapView {
     pub zoom: f64,
     pub show_nodes: bool,
     pub show_ways: bool,
+    stats: Cell<PaintStats>,
 }
 
 impl Default for MapView {
@@ -99,6 +123,7 @@ impl Default for MapView {
             zoom: 200.0,
             show_nodes: true,
             show_ways: true,
+            stats: Cell::new(PaintStats::default()),
         }
     }
 }
@@ -347,16 +372,21 @@ impl MapView {
         preview: Option<&MovePreview>,
     ) {
         painter.rect_filled(rect, 0.0, MAP_BACKGROUND);
+        let mut stats = PaintStats::default();
 
         if self.show_ways {
             let stroke = Stroke::new(1.5, WAY_COLOR);
             let selected_stroke = Stroke::new(3.0, SELECTION_COLOR);
             for way in data.ways.values().filter(|way| !way.deleted) {
+                stats.ways += 1;
+                stats.ways_visible += 1;
                 if selection.contains(PrimitiveRef::Way(way.id)) {
                     continue;
                 }
                 let points = self.way_points(rect, way, data, preview);
                 if points.len() >= 2 {
+                    stats.ways_drawn += 1;
+                    stats.way_points += points.len();
                     painter.add(egui::Shape::line(points, stroke));
                 }
             }
@@ -367,6 +397,8 @@ impl MapView {
                 }
                 let points = self.way_points(rect, way, data, preview);
                 if points.len() >= 2 {
+                    stats.ways_drawn += 1;
+                    stats.way_points += points.len();
                     painter.add(egui::Shape::line(points, selected_stroke));
                 }
             }
@@ -374,11 +406,14 @@ impl MapView {
 
         if self.show_nodes {
             for node in data.nodes.values().filter(|node| !node.deleted) {
+                stats.nodes += 1;
                 if selection.contains(PrimitiveRef::Node(node.id)) {
                     continue;
                 }
                 let pos = node_pos(self, rect, node, preview);
                 if rect.contains(pos) {
+                    stats.nodes_visible += 1;
+                    stats.nodes_drawn += 1;
                     painter.circle_filled(pos, 2.5, NODE_COLOR);
                 }
             }
@@ -390,7 +425,15 @@ impl MapView {
                 painter.circle_filled(pos, 4.0, NODE_COLOR);
                 painter.circle_stroke(pos, 7.0, Stroke::new(2.0, SELECTION_COLOR));
             }
+        } else {
+            stats.nodes = data.nodes.values().filter(|node| !node.deleted).count();
         }
+        self.stats.set(stats);
+    }
+
+    /// What the last [`MapView::paint`] drew.
+    pub fn last_stats(&self) -> PaintStats {
+        self.stats.get()
     }
 
     /// Draws the in-progress way: its nodes, the rubber band to the pointer and

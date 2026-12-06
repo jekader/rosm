@@ -3,6 +3,7 @@
 //! Usage:
 //!   rosm-gui <file.osm>
 //!   rosm-gui --screenshot <out.png> [--size WxH] [--select KIND:ID] [--script FILE] <file.osm>
+//!   rosm-gui --bench-frames N [--size WxH] <file.osm>
 
 mod app;
 mod map;
@@ -25,10 +26,12 @@ ROSM - a pure-Rust OpenStreetMap editor
 USAGE:
     rosm-gui <file.osm>
     rosm-gui --screenshot <out.png> [--size WxH] [--select KIND:ID] [--script FILE] <file.osm>
+    rosm-gui --bench-frames N [--size WxH] <file.osm>
 
 OPTIONS:
     --screenshot <out.png>  Render one frame headlessly and save it as a PNG.
-    --size <WxH>            Screenshot size in pixels (default 1280x800).
+    --bench-frames <N>      Render N frames headlessly and print the average phase times.
+    --size <WxH>            Screenshot/bench size in pixels (default 1280x800).
     --select <KIND:ID>      Preselect a primitive, e.g. way:-103749.
     --script <FILE>         Run a scripted edit state before the window/screenshot.
     -h, --help              Print this help.";
@@ -36,6 +39,7 @@ OPTIONS:
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut file: Option<PathBuf> = None;
     let mut screenshot: Option<PathBuf> = None;
+    let mut bench: Option<usize> = None;
     let mut script: Option<PathBuf> = None;
     let mut size = (1280u32, 800u32);
     let mut selection: Option<PrimitiveRef> = None;
@@ -50,6 +54,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         "--screenshot needs an output path",
                     )
                 })?));
+            }
+            "--bench-frames" => {
+                let value = args.next().ok_or_else(|| {
+                    io::Error::new(io::ErrorKind::InvalidInput, "--bench-frames needs a count")
+                })?;
+                bench = Some(value.parse().map_err(|_| {
+                    io::Error::new(io::ErrorKind::InvalidInput, "bad frame count")
+                })?);
             }
             "--size" => {
                 let value = args.next().ok_or_else(|| {
@@ -115,7 +127,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             format!("missing OSM file\n\n{USAGE}"),
         )
     })?;
+    let parse_start = std::time::Instant::now();
     let mut app = app::RosmApp::open(&file)?;
+    let parse_time = parse_start.elapsed();
     if let Some(primitive) = selection {
         if !app.select_primitive(primitive) {
             eprintln!(
@@ -138,6 +152,39 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if let Some(out) = screenshot {
         screenshot::render_frame(&mut app, size.0, size.1, &out)?;
         println!("wrote {}", out.display());
+        return Ok(());
+    }
+
+    if let Some(frames) = bench {
+        let report = screenshot::bench_frames(&mut app, size.0, size.1, frames)?;
+        let average = report.average();
+        let stats = report.stats;
+        println!(
+            "parse {:.1} ms",
+            parse_time.as_secs_f64() * 1000.0
+        );
+        println!(
+            "bench {} frames at {}x{}: avg {:.1} ms (ui {:.1}, tessellate {:.1}, gpu {:.1})",
+            report.frames.len(),
+            size.0,
+            size.1,
+            average.total().as_secs_f64() * 1000.0,
+            average.ui.as_secs_f64() * 1000.0,
+            average.tessellate.as_secs_f64() * 1000.0,
+            average.gpu.as_secs_f64() * 1000.0,
+        );
+        println!(
+            "paint: ways {} total / {} visible / {} drawn ({} points); nodes {} total / {} visible / {} drawn; node LOD {}; {} egui shapes",
+            stats.ways,
+            stats.ways_visible,
+            stats.ways_drawn,
+            stats.way_points,
+            stats.nodes,
+            stats.nodes_visible,
+            stats.nodes_drawn,
+            stats.node_lod,
+            report.shapes,
+        );
         return Ok(());
     }
 

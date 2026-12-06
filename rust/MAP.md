@@ -65,6 +65,7 @@ The full unit list and port order come from `rust-anything analyze --whole-app` 
 | Relations in edit commands | `done` (M1) — split rewrites members around the retained chunk (direction-aware), combine/merge resolve member decisions like `CombinePrimitiveResolverDialog`; 8 relation workflow cases |
 | Reverse directional tag correction | `done` (M1) — JOSM `ReverseWayTagCorrector` ported (oneway/incline/direction, left/right, forward/backward, node tags, relation roles); oracle keeps `tag-correction.reverse-way=true` |
 | Full metadata in PBF (timestamp/user/changeset on write) | `done` (M1) — Info written for nodes/ways/relations; nodes without metadata go to DenseNodes |
+| OSM API 0.6 client (`rust/rosm-core/src/api`) | `done` (M2 first slice) — capabilities, bbox map download, object-id downloads (`/0.6/node/1`), changeset create/close, diff upload, typed 409 conflicts; upload purges uploaded tombstones; OAuth authorization/refresh stays open (bearer token only) |
 | App/GUI wiring to `rosm-core` | `app done` (M1) — `rust/app` path-depends on the core: `validate` opens OSM XML through the core reader (document order kept), new `rosm edit` command runs a workflow script and saves through the core. `rust/gui` wiring follows its branch merge |
 
 ## Per-unit loop (Java) — how to run it

@@ -245,6 +245,25 @@ impl ChangesetTags {
     }
 }
 
+/// True when [`osm_change`] would emit at least one primitive: a live negative id (create), a
+/// live modified positive id (modify) or a deleted positive id (delete).
+pub fn has_changes(data: &DataSet) -> bool {
+    fn changed(id: i64, deleted: bool, modified: bool) -> bool {
+        if deleted { id > 0 } else { id < 0 || modified }
+    }
+    data.nodes
+        .values()
+        .any(|node| changed(node.id, node.deleted, node.modified))
+        || data
+            .ways
+            .values()
+            .any(|way| changed(way.id, way.deleted, way.modified))
+        || data
+            .relations
+            .values()
+            .any(|relation| changed(relation.id, relation.deleted, relation.modified))
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Mode {
     Create,

@@ -1,13 +1,28 @@
-//! The `edit` command: open an OSM file, apply a workflow script with `rosm-core`, save it.
+//! The `edit` command: open/download OSM data, edit it, upload changes, save it.
 //!
-//! This is a ROSM utility command (no JOSM CLI counterpart): it wires the app front door to
-//! the editor core's XML reader, workflow runner and XML writer.
+//! Three modes:
+//! - script: `--input <file> --script <file> --output <file>` (the original utility mode);
+//! - download: `--download <minlat,minlon,maxlat,maxlon>` or `--download-url <url>`, plus
+//!   `--output <file>`;
+//! - upload: `--upload --input <file> [--output <file>] [--changeset-tag k=v]...`.
+//!
+//! This is a ROSM utility command (no JOSM CLI counterpart): it wires the app front door to the
+//! editor core and the OSM API client.
 
 use std::ffi::OsString;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::ArgMatches;
+use rosm_core::api::{self as osm_api, ApiError, Bbox, ChangesetTags, ConflictSummary, OsmApi};
+use rosm_core::editor::Editor;
+
+/// Bad command line.
+const USAGE: u8 = 2;
+/// I/O or API error.
+const FAILED: u8 = 1;
+/// Upload conflict: nothing was applied.
+const CONFLICT: u8 = 3;
 
 pub fn run(matches: &ArgMatches) -> Option<ExitCode> {
     // Kill switch: send this unit back to the original.
@@ -18,29 +33,188 @@ pub fn run(matches: &ArgMatches) -> Option<ExitCode> {
         print!("{}", crate::help::edit_help());
         return Some(ExitCode::SUCCESS);
     }
-    let path = |name: &str| -> Option<PathBuf> {
-        matches
-            .get_one::<OsString>(name)
-            .map(|value| PathBuf::from(value.as_os_str()))
+
+    let download = matches.get_one::<String>("download");
+    let download_url = matches.get_one::<String>("download-url");
+    let upload = matches.get_flag("upload");
+
+    if (download.is_some() || download_url.is_some()) && upload {
+        return Some(usage("--download and --upload cannot be combined"));
+    }
+    if download.is_some() && download_url.is_some() {
+        return Some(usage("use either --download or --download-url"));
+    }
+    if download.is_some() || download_url.is_some() {
+        return Some(run_download(matches, download, download_url));
+    }
+    if upload {
+        return Some(run_upload(matches));
+    }
+    Some(run_script(matches))
+}
+
+fn path(matches: &ArgMatches, name: &str) -> Option<PathBuf> {
+    matches
+        .get_one::<OsString>(name)
+        .map(|value| PathBuf::from(value.as_os_str()))
+}
+
+fn api_from_env() -> Result<OsmApi, ExitCode> {
+    OsmApi::from_env().map_err(|error| fail(&error))
+}
+
+/// `--download <bbox>` / `--download-url <url>`: fetch map data and write it to `--output`.
+fn run_download(matches: &ArgMatches, bbox: Option<&String>, url: Option<&String>) -> ExitCode {
+    let Some(output) = path(matches, "output") else {
+        return usage("download needs --output <file>");
     };
-    let (Some(input), Some(script), Some(output)) =
-        (path("input"), path("script"), path("output"))
-    else {
-        eprintln!("edit: --input, --script and --output are required");
-        return Some(ExitCode::from(2));
+    if path(matches, "input").is_some() || path(matches, "script").is_some() {
+        return usage("--input/--script cannot be combined with --download");
+    }
+    if matches.get_many::<String>("changeset-tag").is_some() {
+        return usage("--changeset-tag is only valid with --upload");
+    }
+    let api = match api_from_env() {
+        Ok(api) => api,
+        Err(code) => return code,
+    };
+    let data = match (bbox, url) {
+        (Some(text), None) => Bbox::parse(text).and_then(|bbox| osm_api::download(&api, bbox)),
+        (None, Some(url)) => api.download_url(url),
+        _ => return usage("download needs exactly one of --download or --download-url"),
+    };
+    let data = match data {
+        Ok(data) => data,
+        Err(error) => return fail(&error),
+    };
+    // Put the download into the editor core (empty undo history) and save it.
+    let editor = Editor::from_data(data);
+    if let Err(error) = rosm_core::xml::write_file(&output, &editor.data) {
+        eprintln!("edit error: could not write {}: {error}", output.display());
+        return ExitCode::from(FAILED);
+    }
+    eprintln!(
+        "downloaded {} nodes, {} ways, {} relations to {}",
+        editor.data.nodes.len(),
+        editor.data.ways.len(),
+        editor.data.relations.len(),
+        output.display()
+    );
+    ExitCode::SUCCESS
+}
+
+/// `--upload`: send the input file's changes in a changeset and apply the server's answer
+/// through the undo stack as one step.
+fn run_upload(matches: &ArgMatches) -> ExitCode {
+    let Some(input) = path(matches, "input") else {
+        return usage("upload needs --input <file>");
+    };
+    if path(matches, "script").is_some() {
+        return usage("--script cannot be combined with --upload");
+    }
+    let tags = match changeset_tags(matches) {
+        Ok(tags) => tags,
+        Err(message) => return usage(&message),
+    };
+    let api = match api_from_env() {
+        Ok(api) => api,
+        Err(code) => return code,
+    };
+    // A missing token is a clear error before anything is read or sent; never a panic.
+    if api.config().token().is_none() {
+        return fail(&ApiError::MissingToken);
+    }
+    let data = match rosm_core::xml::read_file(&input) {
+        Ok(data) => data,
+        Err(error) => {
+            eprintln!("edit error: could not read {}: {error}", input.display());
+            return ExitCode::from(FAILED);
+        }
+    };
+    let mut editor = Editor::from_data(data);
+    match osm_api::upload(&mut editor, &api, &tags) {
+        Ok(outcome) => {
+            if let Some(error) = &outcome.close_error {
+                eprintln!(
+                    "edit warning: uploaded to changeset {} but closing it failed: {error}",
+                    outcome.changeset_id
+                );
+            }
+            if let Some(output) = path(matches, "output") {
+                if let Err(error) = rosm_core::xml::write_file(&output, &editor.data) {
+                    eprintln!("edit error: could not write {}: {error}", output.display());
+                    return ExitCode::from(FAILED);
+                }
+            }
+            eprintln!(
+                "uploaded changeset {}: {} primitives acknowledged by the server",
+                outcome.changeset_id,
+                outcome.diff.entries.len()
+            );
+            ExitCode::SUCCESS
+        }
+        Err(error) => match ConflictSummary::from_error(&error, &editor.data) {
+            Some(summary) => {
+                eprintln!("{summary}");
+                ExitCode::from(CONFLICT)
+            }
+            None => fail(&error),
+        },
+    }
+}
+
+/// The original utility mode: run a workflow script over an input file and save the result.
+fn run_script(matches: &ArgMatches) -> ExitCode {
+    if matches.get_many::<String>("changeset-tag").is_some() {
+        return usage("--changeset-tag is only valid with --upload");
+    }
+    let (Some(input), Some(script), Some(output)) = (
+        path(matches, "input"),
+        path(matches, "script"),
+        path(matches, "output"),
+    ) else {
+        return usage("--input, --script and --output are required (or use --download/--upload)");
     };
     let editor = match rosm_core::workflow::run_file(&input, &script) {
         Ok(editor) => editor,
         Err(error) => {
             eprintln!("edit error: {error}");
-            return Some(ExitCode::from(1));
+            return ExitCode::from(FAILED);
         }
     };
     if let Err(error) = rosm_core::xml::write_file(&output, &editor.data) {
         eprintln!("edit error: could not write {}: {error}", output.display());
-        return Some(ExitCode::from(1));
+        return ExitCode::from(FAILED);
     }
-    Some(ExitCode::SUCCESS)
+    ExitCode::SUCCESS
+}
+
+fn changeset_tags(matches: &ArgMatches) -> Result<ChangesetTags, String> {
+    let mut tags = ChangesetTags::from_editor_state("ROSM upload");
+    if let Some(values) = matches.get_many::<String>("changeset-tag") {
+        for raw in values {
+            let Some((key, value)) = raw.split_once('=') else {
+                return Err(format!("--changeset-tag expects k=v, got '{raw}'"));
+            };
+            let key = key.trim();
+            if key.is_empty() {
+                return Err(format!("--changeset-tag has an empty key: '{raw}'"));
+            }
+            tags.extra.push((key.to_string(), value.trim().to_string()));
+        }
+    }
+    Ok(tags)
+}
+
+fn usage(message: &str) -> ExitCode {
+    eprintln!("edit: {message}");
+    eprintln!("try 'rosm edit --help'");
+    ExitCode::from(USAGE)
+}
+
+fn fail(error: &ApiError) -> ExitCode {
+    eprintln!("edit error: {error}");
+    ExitCode::from(FAILED)
 }
 
 #[cfg(test)]
@@ -73,5 +247,39 @@ mod tests {
         let text = std::fs::read_to_string(&output).unwrap();
         assert!(text.contains("lat='3.0' lon='4.0'"), "{text}");
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn changeset_tags_parse_repeated_kv_pairs() {
+        let matches = crate::cli::command()
+            .try_get_matches_from([
+                "rosm",
+                "edit",
+                "--upload",
+                "-i",
+                "in.osm",
+                "--changeset-tag",
+                "comment=survey",
+                "--changeset-tag",
+                "source=GPS",
+            ])
+            .unwrap();
+        let (_, sub) = matches.subcommand().unwrap();
+        let tags = changeset_tags(sub).unwrap();
+        assert_eq!(tags.comment.as_deref(), Some("ROSM upload"));
+        assert!(tags.extra.contains(&("comment".into(), "survey".into())));
+        assert!(tags.extra.contains(&("source".into(), "GPS".into())));
+        let wire = tags.to_tags();
+        assert_eq!(wire.get("comment"), Some("survey"));
+        assert_eq!(wire.get("source"), Some("GPS"));
+    }
+
+    #[test]
+    fn malformed_changeset_tag_is_rejected() {
+        let matches = crate::cli::command()
+            .try_get_matches_from(["rosm", "edit", "--upload", "--changeset-tag", "nope"])
+            .unwrap();
+        let (_, sub) = matches.subcommand().unwrap();
+        assert!(changeset_tags(sub).is_err());
     }
 }

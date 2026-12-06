@@ -76,12 +76,32 @@ impl OsmApi {
         validate_bbox(minlat, minlon, maxlat, maxlon)?;
         let path = format!("/0.6/map?bbox={minlon},{minlat},{maxlon},{maxlat}");
         let body = self.request("GET", &path, None, false)?;
-        if !body.contains("<osm") {
-            return Err(ApiError::Parse(
-                "map response is not OSM XML (missing <osm>)".into(),
-            ));
+        parse_map_body(&body)
+    }
+
+    /// `GET <url>` for a map URL. Accepts a full URL on the configured API server or an API
+    /// path such as `/0.6/map?bbox=...`; the token is attached like any other request.
+    pub fn download_url(&self, url: &str) -> Result<DataSet, ApiError> {
+        let url = url.trim();
+        let path = if let Some(path) = url.strip_prefix(self.config.base_url()) {
+            path
+        } else if url.starts_with("/0.6/") {
+            url
+        } else {
+            return Err(ApiError::InvalidArgument(format!(
+                "download URL must start with {} (or be an /0.6/ path): {}",
+                self.config.base_url(),
+                truncate(url, 200)
+            )));
+        };
+        if !path.starts_with("/0.6/") {
+            return Err(ApiError::InvalidArgument(format!(
+                "download URL has no /0.6/ API path: {}",
+                truncate(url, 200)
+            )));
         }
-        Ok(xml::parse_str(&body))
+        let body = self.request("GET", path, None, false)?;
+        parse_map_body(&body)
     }
 
     /// `PUT /0.6/changeset/create`; returns the new changeset id.
@@ -181,6 +201,15 @@ impl OsmApi {
             Err(ureq::Error::Transport(error)) => Err(ApiError::Network(error.to_string())),
         }
     }
+}
+
+fn parse_map_body(body: &str) -> Result<DataSet, ApiError> {
+    if !body.contains("<osm") {
+        return Err(ApiError::Parse(
+            "map response is not OSM XML (missing <osm>)".into(),
+        ));
+    }
+    Ok(xml::parse_str(body))
 }
 
 fn validate_bbox(minlat: f64, minlon: f64, maxlat: f64, maxlon: f64) -> Result<(), ApiError> {

@@ -61,6 +61,25 @@ pub fn command() -> Command {
                         .long("output")
                         .short('o')
                         .value_parser(value_parser!(OsString)),
+                )
+                .arg(
+                    Arg::new("download")
+                        .long("download")
+                        .value_name("minlat,minlon,maxlat,maxlon")
+                        .allow_hyphen_values(true),
+                )
+                .arg(
+                    Arg::new("download-url")
+                        .long("download-url")
+                        .value_name("URL")
+                        .allow_hyphen_values(true),
+                )
+                .arg(Arg::new("upload").long("upload").action(ArgAction::SetTrue))
+                .arg(
+                    Arg::new("changeset-tag")
+                        .long("changeset-tag")
+                        .value_name("k=v")
+                        .action(ArgAction::Append),
                 ),
         )
 }

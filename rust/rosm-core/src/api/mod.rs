@@ -12,8 +12,12 @@ mod changes;
 mod client;
 mod config;
 mod error;
+mod session;
 
-pub use changes::{ChangesetTags, DiffEntry, DiffResult, PrimitiveKind, osm_change};
+pub use changes::{ChangesetTags, DiffEntry, DiffResult, PrimitiveKind, has_changes, osm_change};
 pub use client::{Capabilities, OsmApi};
 pub use config::{ApiConfig, BASE_URL_ENV, DEFAULT_BASE_URL, TOKEN_ENV, TOKEN_FILE_ENV};
 pub use error::ApiError;
+pub use session::{
+    Bbox, ConflictItem, ConflictKind, ConflictSummary, UploadOutcome, download, upload,
+};

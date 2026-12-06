@@ -2,14 +2,32 @@ ROSM edit command line interface
 
 Usage:
 	rosm edit --input <file> --script <file> --output <file>
+	rosm edit --download <minlat,minlon,maxlat,maxlon> --output <file>
+	rosm edit --download-url <url> --output <file>
+	rosm edit --upload --input <file> [--output <file>] [--changeset-tag k=v]...
 
 Description:
 	Opens an OSM XML file with the rosm-core editor, runs a workflow script
 	(see rust/rosm-core/src/workflow.rs for the commands) and saves the result.
+	With --download it fetches map data from the OSM API instead; with --upload
+	it sends the file's changes in a changeset and applies the server's answer
+	(new ids and versions) through the undo stack as one undoable step.
 	This is a ROSM utility command; it has no JOSM CLI counterpart.
 
 Options:
-	--help            Show this help
-	--input|-i <file>  Input OSM XML file. Required.
-	--script|-s <file> Workflow script with one edit command per line. Required.
-	--output|-o <file> Output OSM XML file. Required.
+	--help                    Show this help
+	--input|-i <file>         Input OSM XML file (script and upload modes)
+	--script|-s <file>        Workflow script with one edit command per line
+	--output|-o <file>        Output OSM XML file (required for script and download)
+	--download <bbox>         Download minlat,minlon,maxlat,maxlon
+	--download-url <url>      Download a map URL on the configured API server
+	--upload                  Upload the input file's changes
+	--changeset-tag <k=v>     Changeset tag, repeatable (e.g. comment=survey)
+
+Environment:
+	ROSM_OSM_API_URL          API base URL (default https://master.apis.dev.openstreetmap.org/api)
+	ROSM_OSM_TOKEN            OAuth2 bearer token
+	ROSM_OSM_TOKEN_FILE       File holding the token when ROSM_OSM_TOKEN is unset
+
+Exit codes:
+	0 success, 1 error, 2 usage, 3 upload conflict (nothing was applied)

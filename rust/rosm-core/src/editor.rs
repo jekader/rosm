@@ -123,6 +123,20 @@ impl Editor {
         true
     }
 
+    /// Runs a non-failing mutation as one undoable command, with the same snapshot
+    /// semantics as the edit commands. Used for bulk updates such as applying an upload's
+    /// diffResult: undo restores the exact data set from before, redo the one after.
+    pub fn apply_undoable(&mut self, label: impl Into<String>, mutate: impl FnOnce(&mut DataSet)) {
+        let before = self.data.clone();
+        mutate(&mut self.data);
+        self.undo.push(UndoEntry {
+            label: label.into(),
+            before,
+            after: self.data.clone(),
+        });
+        self.redo.clear();
+    }
+
     /// Runs a mutation as one undoable command.
     fn apply<T>(
         &mut self,

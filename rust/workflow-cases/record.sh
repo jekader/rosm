@@ -21,7 +21,7 @@ classpath="$jar:$ivy"
 classes="$here/java/classes"
 mkdir -p "$classes"
 
-javac -cp "$classpath" -d "$classes" "$here/java/WorkflowOracle.java"
+javac -cp "$classpath" -d "$classes" $(find "$here/java" -name '*.java' | sort)
 
 for case in "$here"/cases/*/; do
     name="$(basename "$case")"

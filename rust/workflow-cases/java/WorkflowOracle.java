@@ -6,7 +6,7 @@ import java.util.*;
 import org.openstreetmap.josm.actions.CombineWayAction;
 import org.openstreetmap.josm.actions.ExpertToggleAction;
 import org.openstreetmap.josm.actions.MergeNodesAction;
-import org.openstreetmap.josm.actions.ReverseWayAction;
+import org.openstreetmap.josm.actions.corrector.HeadlessReverseWay;
 import org.openstreetmap.josm.command.*;
 import org.openstreetmap.josm.data.UndoRedoHandler;
 import org.openstreetmap.josm.data.coor.LatLon;
@@ -43,7 +43,6 @@ public final class WorkflowOracle {
         Config.setPreferencesInstance(new MemoryPreferences());
         Config.setBaseDirectoriesProvider(JosmBaseDirectories.getInstance());
         Config.setUrlsProvider(JosmUrls.getInstance());
-        Config.getPref().putBoolean("tag-correction.reverse-way", false);
         ProjectionRegistry.setProjection(Projections.getProjectionByCode("EPSG:3857"));
         ExpertToggleAction.getInstance().setExpert(true);
 
@@ -146,8 +145,14 @@ public final class WorkflowOracle {
         }
         case "reverse_way": {
             Way w = way(t[1]);
-            Command cmd = ReverseWayAction.reverseWay(w).getAsSequenceCommand();
-            execute(cmd);
+            // ReverseWayAction.reverseWay shows a correction dialog when there is anything to
+            // correct; headless runs cannot show it, so apply the same corrections directly
+            // (the preference tag-correction.reverse-way stays at its JOSM default, true).
+            Collection<Command> commands = new ArrayList<>(HeadlessReverseWay.corrections(w));
+            List<Node> nodesCopy = w.getNodes();
+            Collections.reverse(nodesCopy);
+            commands.add(new ChangeNodesCommand(w, new ArrayList<>(nodesCopy)));
+            execute(new SequenceCommand("Reverse way", commands));
             break;
         }
         case "merge_nodes": {

@@ -413,18 +413,62 @@ impl Editor {
         })
     }
 
-    /// Reverses a way's node order. JOSM's optional directional tag correction is a later
-    /// slice; the workflow oracle disables it (`tag-correction.reverse-way=false`).
+    /// Reverses a way's node order and applies JOSM's directional tag corrections
+    /// (`ReverseWayTagCorrector`): oneway/incline/direction values, left/right and
+    /// forward/backward keys, node tags and relation member roles.
     pub fn reverse_way(&mut self, way: i64) -> Result<(), EditError> {
         self.apply("Reverse way", |data, _| {
-            let Some(target) = data.way_mut(way) else {
+            let Some(target) = data.way(way) else {
                 return err(format!("way {way} does not exist"));
             };
             if target.deleted {
                 return err(format!("way {way} is deleted"));
             }
-            target.nodes.reverse();
-            target.modified = true;
+            let nodes = target.nodes.clone();
+            let way_corrections = tag_corrections(&target.tags);
+            let mut node_corrections = Vec::new();
+            for id in &nodes {
+                if let Some(node) = data.node(*id) {
+                    let corrections = tag_corrections(&node.tags);
+                    if !corrections.is_empty() {
+                        node_corrections.push((*id, corrections));
+                    }
+                }
+            }
+            let mut role_corrections = Vec::new();
+            for relation in data.relations.values() {
+                if relation.deleted {
+                    continue;
+                }
+                for (position, member) in relation.members.iter().enumerate() {
+                    if member.kind == "way" && member.id == way && !member.role.is_empty() {
+                        let new_role = combined_switchers(&member.role);
+                        if new_role != member.role {
+                            role_corrections.push((relation.id, position, new_role));
+                        }
+                    }
+                }
+            }
+
+            if let Some(target) = data.way_mut(way) {
+                apply_tag_corrections(&mut target.tags, &way_corrections);
+                target.nodes.reverse();
+                target.modified = true;
+            }
+            for (id, corrections) in node_corrections {
+                if let Some(node) = data.node_mut(id) {
+                    apply_tag_corrections(&mut node.tags, &corrections);
+                    node.modified = true;
+                }
+            }
+            for (relation_id, position, role) in role_corrections {
+                if let Some(relation) = data.relation_mut(relation_id) {
+                    if let Some(member) = relation.members.get_mut(position) {
+                        member.role = role;
+                    }
+                    relation.modified = true;
+                }
+            }
             Ok(())
         })
     }
@@ -663,6 +707,233 @@ fn tags_conflict(tags: &[&Tags]) -> bool {
         }
     }
     false
+}
+
+// ---------------------------------------------------------------------------
+// Reverse-way tag correction (JOSM ReverseWayTagCorrector)
+// ---------------------------------------------------------------------------
+
+struct TagCorrection {
+    old_key: String,
+    new_key: String,
+    new_value: String,
+}
+
+fn tag_corrections(tags: &Tags) -> Vec<TagCorrection> {
+    let mut corrections = Vec::new();
+    for (key, value) in tags.iter() {
+        let (new_key, new_value) = switch_tag(key, value);
+        let mut needs_correction = key != new_key;
+        // A correction that would only duplicate an existing tag is skipped.
+        if let Some(existing) = tags.get(&new_key) {
+            if existing == new_value {
+                needs_correction = false;
+            }
+        }
+        if value != new_value {
+            needs_correction = true;
+        }
+        if needs_correction {
+            corrections.push(TagCorrection {
+                old_key: key.to_string(),
+                new_key,
+                new_value,
+            });
+        }
+    }
+    corrections
+}
+
+fn apply_tag_corrections(tags: &mut Tags, corrections: &[TagCorrection]) {
+    let mut keys_changed: Vec<String> = Vec::new();
+    let mut tag_map: Vec<(String, Option<String>)> = Vec::new();
+    for correction in corrections {
+        if correction.old_key != correction.new_key
+            && !keys_changed.contains(&correction.old_key)
+        {
+            tag_map.push((correction.old_key.clone(), None));
+        }
+        tag_map.push((
+            correction.new_key.clone(),
+            Some(correction.new_value.clone()),
+        ));
+        keys_changed.push(correction.new_key.clone());
+    }
+    for (key, value) in tag_map {
+        match value {
+            Some(value) => tags.put(key, value),
+            None => {
+                tags.remove(&key);
+            }
+        }
+    }
+}
+
+/// JOSM's `TagSwitcher.apply`: the corrected `(key, value)` for one tag.
+fn switch_tag(key: &str, value: &str) -> (String, String) {
+    let mut new_key = key.to_string();
+    let mut new_value = value.to_string();
+    if key.starts_with("oneway") || key.ends_with("oneway") {
+        if is_reversed_value(value) {
+            new_value = "yes".to_string();
+        } else if is_true_value(value) {
+            new_value = "-1".to_string();
+        }
+        new_key = combined_switchers(key);
+    } else if key.starts_with("incline") || key.ends_with("incline") {
+        new_value = string_switcher(value, "up", "down");
+        if new_value == value {
+            new_value = invert_number(value);
+        }
+    } else if key.starts_with("direction") || key.ends_with("direction") {
+        new_value = combined_switchers(value);
+    } else if key.ends_with(":forward") || key.ends_with(":backward") {
+        new_key = string_switcher(key, "forward", "backward");
+    } else if !ignored_key(key) {
+        new_key = combined_switchers(key);
+        new_value = combined_switchers(value);
+    }
+    (new_key, new_value)
+}
+
+fn is_reversed_value(value: &str) -> bool {
+    matches!(value, "reverse" | "-1")
+}
+
+fn is_true_value(value: &str) -> bool {
+    matches!(value, "true" | "yes" | "1" | "on")
+}
+
+/// JOSM's `StringSwitcher`: swaps `a`/`b` in a separator-delimited token, case-insensitively,
+/// keeping the rest of the text.
+fn string_switcher(text: &str, a: &str, b: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut best: Option<(usize, usize, bool)> = None;
+    for start in 0..=bytes.len() {
+        if !text.is_char_boundary(start) {
+            continue;
+        }
+        for (token, matched_a) in [(a, true), (b, false)] {
+            let end = start + token.len();
+            if end > bytes.len()
+                || !text.is_char_boundary(end)
+                || !text[start..end].eq_ignore_ascii_case(token)
+            {
+                continue;
+            }
+            let before_ok = start == 0 || matches!(bytes[start - 1], b':' | b'_');
+            let after_ok = end == bytes.len() || matches!(bytes[end], b':' | b'_');
+            if before_ok && after_ok {
+                best = Some((start, end, matched_a));
+            }
+        }
+    }
+    match best {
+        Some((start, end, matched_a)) => {
+            let replacement = if matched_a { b } else { a };
+            format!("{}{}{}", &text[..start], replacement, &text[end..])
+        }
+        None => text.to_string(),
+    }
+}
+
+/// JOSM's `COMBINED_SWITCHERS`: the first switcher that changes the text wins.
+fn combined_switchers(text: &str) -> String {
+    for (a, b) in [
+        ("left", "right"),
+        ("forwards", "backwards"),
+        ("forward", "backward"),
+        ("up", "down"),
+    ] {
+        let switched = string_switcher(text, a, b);
+        if switched != text {
+            return switched;
+        }
+    }
+    text.to_string()
+}
+
+/// JOSM's `invertNumber`: flips the sign of a numeric prefix and keeps the unit suffix.
+fn invert_number(value: &str) -> String {
+    let bytes = value.as_bytes();
+    let mut index = 0;
+    let mut sign = "";
+    if index < bytes.len() && (bytes[index] == b'+' || bytes[index] == b'-') {
+        sign = &value[index..index + 1];
+        index += 1;
+    }
+    let number_start = index;
+    let mut seen_separator = false;
+    while index < bytes.len() {
+        match bytes[index] {
+            b'0'..=b'9' => index += 1,
+            b',' | b'.' if !seen_separator => {
+                seen_separator = true;
+                index += 1;
+            }
+            _ => break,
+        }
+    }
+    let number = &value[number_start..index];
+    let symbol = &value[index..];
+    if number.is_empty() || !number.bytes().any(|b| b.is_ascii_digit()) {
+        return value.to_string();
+    }
+    let fixed = number.replace(',', ".");
+    let mut parse_text = fixed.clone();
+    if parse_text.starts_with('.') {
+        parse_text.insert(0, '0');
+    }
+    if parse_text.ends_with('.') {
+        parse_text.push('0');
+    }
+    let Ok(parsed) = parse_text.parse::<f64>() else {
+        return value.to_string();
+    };
+    let flipped = if sign == "-" { "" } else { "-" };
+    if parsed != 0.0 {
+        format!("{flipped}{fixed}{symbol}")
+    } else {
+        format!("{fixed}{symbol}")
+    }
+}
+
+/// Keys whose values are metadata rather than direction-dependent semantics. Mirrors
+/// `ReverseWayTagCorrector.IGNORED_KEYS` (the uninteresting/discardable tag sets plus names).
+fn ignored_key(key: &str) -> bool {
+    const EXACT: &[&str] = &["tiger:county", "turn:lanes", "change:lanes", "placement"];
+    let lower = key.to_ascii_lowercase();
+    if EXACT.contains(&lower.as_str()) {
+        return true;
+    }
+    const TOKENS: &[&str] = &[
+        "source",
+        "comment",
+        "import",
+        "watch",
+        "description",
+        "attribution",
+        "gpx",
+        "created_by",
+        "current_id",
+        "fid",
+        "odbl",
+        "note",
+        "fixme",
+        "name",
+        "ref",
+        "tiger:county",
+        "tiger:source",
+        "tiger:separated",
+        "tiger:tlid",
+        "tiger:upload_uuid",
+        "import_uuid",
+    ];
+    let tokens: Vec<&str> = lower.split([':', '_']).collect();
+    TOKENS.iter().any(|ignored| {
+        let ignored = ignored.to_ascii_lowercase();
+        lower == ignored || tokens.contains(&ignored.as_str())
+    })
 }
 
 // ---------------------------------------------------------------------------
@@ -1084,5 +1355,33 @@ mod tests {
             vec![nodes[0], nodes[2]]
         );
         assert!(editor.data.node(nodes[1]).unwrap().deleted);
+    }
+
+    /// Mirrors JOSM's `ReverseWayTagCorrectorTest.testTagSwitch`.
+    #[test]
+    fn switches_directional_tags_like_josm() {
+        let check = |key: &str, value: &str, expected: (&str, &str)| {
+            assert_eq!(switch_tag(key, value), (expected.0.to_string(), expected.1.to_string()));
+        };
+        check("oneway", "yes", ("oneway", "-1"));
+        check("oneway", "true", ("oneway", "-1"));
+        check("oneway", "-1", ("oneway", "yes"));
+        check("oneway", "no", ("oneway", "no"));
+        check("incline", "up", ("incline", "down"));
+        check("incline", "down", ("incline", "up"));
+        check("incline", "+0%", ("incline", "0%"));
+        check("incline", ".1%", ("incline", "-.1%"));
+        check("incline", "-10.0%", ("incline", "10.0%"));
+        check("incline", "0,6°", ("incline", "-0.6°"));
+        check("direction", "forward", ("direction", "backward"));
+        check("cycleway:left:oneway", "-1", ("cycleway:right:oneway", "yes"));
+        check("turn:forward", "right", ("turn:backward", "right"));
+        check("change:forward", "not_right", ("change:backward", "not_right"));
+        check("turn:lanes:forward", "left|right", ("turn:lanes:backward", "left|right"));
+        check("forward", "something", ("backward", "something"));
+        check("something", "up:suffix", ("something", "down:suffix"));
+        check("type", "drawdown", ("type", "drawdown"));
+        check("name", "left", ("name", "left"));
+        check("name:left", "x", ("name:left", "x"));
     }
 }

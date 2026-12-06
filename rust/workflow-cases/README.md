@@ -25,7 +25,11 @@ rust/workflow-cases/record.sh
 The script needs `dist/josm-custom.jar` and the ivy jars used by the JOSM build. Override with
 `JOSM_JAR` / `JOSM_CLASSPATH`.
 
-Scope: the oracle harness disables JOSM's optional reverse tag correction
-(`tag-correction.reverse-way=false`) so the M1 reverse command is a pure node-order reversal;
-directional tag correction is a later slice. The harness runs in headless mode with expert
-mode on, so combine/merge tag-conflict dialogs do not block.
+Scope: the oracle harness runs JOSM headless with expert mode on, so its optional dialogs cannot
+be shown. Where a dialog would appear, the harness applies the same default answer a user gives
+(accept all tag corrections, keep the first relation member), still using JOSM's own resolver and
+corrector classes: `HeadlessReverseWay` (package
+`org.openstreetmap.josm.actions.corrector`) for reverse-way tag/role corrections. The
+`tag-correction.reverse-way` preference stays at its JOSM default (`true`); combine/merge relation
+decisions follow `CombinePrimitiveResolverDialog`'s headless behaviour (one undecided conflict
+means no relation command at all).

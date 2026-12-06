@@ -1,0 +1,8 @@
+dataset
+node 100 10.0000000 20.0000000
+node 101 10.0010000 20.0010000 [direction=backward]
+node 102 10.0020000 20.0020000
+way 200 102,101,100 [cycleway:right:oneway=yes,highway=residential,incline=-10%,name=Alpha,oneway=-1,turn:lanes:backward=left|right]
+relation 300 way:200:backward [route=road,type=route]
+undo 1
+redo 0

@@ -11,5 +11,5 @@ pub mod pbf;
 pub mod workflow;
 pub mod xml;
 
-pub use editor::{EditError, Editor, Primitive};
+pub use editor::{DeleteReport, EditError, Editor, Primitive};
 pub use model::{DataSet, IdGenerator};

@@ -25,6 +25,105 @@ fn err<T>(message: impl Into<String>) -> Result<T, EditError> {
     Err(EditError(message.into()))
 }
 
+/// What a reference-aware delete changed, for the GUI status line and tests.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct DeleteReport {
+    /// Every primitive that was marked deleted, in the order it was collected.
+    pub deleted: Vec<Primitive>,
+    /// Ways that lost node references but stayed alive.
+    pub changed_ways: Vec<i64>,
+    /// Relations that lost member references but stayed alive.
+    pub changed_relations: Vec<i64>,
+}
+
+fn member_primitive(member: &Member) -> Primitive {
+    match member.kind.as_str() {
+        "way" => Primitive::Way(member.id),
+        "relation" => Primitive::Relation(member.id),
+        _ => Primitive::Node(member.id),
+    }
+}
+
+/// The validated, de-duplicated input of a delete command. Already deleted primitives
+/// are an error, like JOSM's `DeleteCommand` consistency check.
+fn unique_live(data: &DataSet, primitives: &[Primitive]) -> Result<Vec<Primitive>, EditError> {
+    let mut out: Vec<Primitive> = Vec::new();
+    for primitive in primitives {
+        if out.contains(primitive) {
+            continue;
+        }
+        let live = match *primitive {
+            Primitive::Node(id) => data.node(id).is_some_and(|node| !node.deleted),
+            Primitive::Way(id) => data.way(id).is_some_and(|way| !way.deleted),
+            Primitive::Relation(id) => data.relation(id).is_some_and(|relation| !relation.deleted),
+        };
+        if !live {
+            return err(format!(
+                "{} {} does not exist or is already deleted",
+                match primitive {
+                    Primitive::Node(_) => "node",
+                    Primitive::Way(_) => "way",
+                    Primitive::Relation(_) => "relation",
+                },
+                primitive.id()
+            ));
+        }
+        out.push(*primitive);
+    }
+    if out.is_empty() {
+        return err("nothing to delete");
+    }
+    Ok(out)
+}
+
+fn mark_deleted(data: &mut DataSet, primitive: Primitive) {
+    match primitive {
+        Primitive::Node(id) => {
+            if let Some(node) = data.node_mut(id) {
+                node.deleted = true;
+                node.modified = true;
+            }
+        }
+        Primitive::Way(id) => {
+            if let Some(way) = data.way_mut(id) {
+                way.deleted = true;
+                way.nodes.clear();
+                way.modified = true;
+            }
+        }
+        Primitive::Relation(id) => {
+            if let Some(relation) = data.relation_mut(id) {
+                relation.deleted = true;
+                relation.members.clear();
+                relation.modified = true;
+            }
+        }
+    }
+}
+
+/// The insertion position for a node added between `nodes[index]` and `nodes[index + 1]`.
+/// A closed way's wrap-around segment inserts before the repeated first node so the way
+/// stays closed.
+fn insert_position(data: &DataSet, way: i64, index: usize) -> Result<usize, EditError> {
+    let Some(target) = data.way(way) else {
+        return err(format!("way {way} does not exist"));
+    };
+    if target.deleted {
+        return err(format!("way {way} is deleted"));
+    }
+    let len = target.nodes.len();
+    if len < 2 {
+        return err(format!("way {way} has no segments"));
+    }
+    if index + 1 < len {
+        return Ok(index + 1);
+    }
+    if index == len - 1 && target.is_closed() {
+        return Ok(len - 1);
+    }
+    err(format!("segment {index} is not part of way {way}"))
+}
+
 /// A primitive reference used by tag edits and deletes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Primitive {
@@ -266,9 +365,22 @@ impl Editor {
     }
 
     pub fn extend_way(&mut self, way: i64, node: i64, at_start: bool) -> Result<(), EditError> {
+        self.extend_way_nodes(way, &[node], at_start)
+    }
+
+    /// Appends (or prepends) several nodes to a way as one undoable command. This is the
+    /// draw tool's "extend an existing way" click sequence.
+    pub fn extend_way_nodes(
+        &mut self,
+        way: i64,
+        nodes: &[i64],
+        at_start: bool,
+    ) -> Result<(), EditError> {
         self.apply("Extend way", |data, _| {
-            if data.node(node).is_none() {
-                return err(format!("node {node} does not exist"));
+            for node in nodes {
+                if data.node(*node).is_none() {
+                    return err(format!("node {node} does not exist"));
+                }
             }
             let Some(target) = data.way_mut(way) else {
                 return err(format!("way {way} does not exist"));
@@ -277,12 +389,257 @@ impl Editor {
                 return err(format!("way {way} is deleted"));
             }
             if at_start {
-                target.nodes.insert(0, node);
+                for node in nodes.iter().rev() {
+                    target.nodes.insert(0, *node);
+                }
             } else {
-                target.nodes.push(node);
+                target.nodes.extend(nodes.iter().copied());
             }
             target.modified = true;
             Ok(())
+        })
+    }
+
+    /// Inserts an existing node into the segment that starts at `index` (JOSM's
+    /// `DrawAction.insertNodeIntoAllNearbySegments`). For a closed way the wrap-around
+    /// segment (`index == len - 1`) inserts before the repeated first node.
+    pub fn insert_node_into_way(
+        &mut self,
+        way: i64,
+        index: usize,
+        node: i64,
+    ) -> Result<(), EditError> {
+        self.apply("Insert node into way", |data, _| {
+            if data.node(node).is_none_or(|node| node.deleted) {
+                return err(format!("node {node} does not exist"));
+            }
+            let position = insert_position(data, way, index)?;
+            let target = data.way_mut(way).expect("way checked by insert_position");
+            target.nodes.insert(position, node);
+            target.modified = true;
+            Ok(())
+        })
+    }
+
+    /// Creates a node at `lat`/`lon` and inserts it into a way segment as one command
+    /// (JOSM's `AddCommand` + `ChangeNodesCommand` sequence for "Add node into way").
+    pub fn add_node_into_way(
+        &mut self,
+        way: i64,
+        index: usize,
+        lat: f64,
+        lon: f64,
+    ) -> Result<i64, EditError> {
+        self.apply("Add node into way", |data, ids| {
+            let position = insert_position(data, way, index)?;
+            let id = ids.new_node();
+            let mut node = Node::new(id, lat, lon);
+            node.modified = true;
+            data.insert_node(node);
+            let target = data.way_mut(way).expect("way checked by insert_position");
+            target.nodes.insert(position, id);
+            target.modified = true;
+            Ok(id)
+        })
+    }
+
+    /// JOSM's `DeleteCommand.delete`: deletes the primitives, detaches them from their
+    /// parent ways and relations, deletes ways that would drop below two nodes and
+    /// relations that would become empty. With `also_delete_nodes_in_way` untagged nodes
+    /// that are only used by the deleted ways are deleted too (JOSM's default for ways).
+    pub fn delete_detaching(
+        &mut self,
+        primitives: &[Primitive],
+        also_delete_nodes_in_way: bool,
+    ) -> Result<DeleteReport, EditError> {
+        self.apply("Delete", |data, _| {
+            let mut to_delete = unique_live(data, primitives)?;
+
+            if also_delete_nodes_in_way {
+                let ways: Vec<i64> = to_delete
+                    .iter()
+                    .filter_map(|primitive| match primitive {
+                        Primitive::Way(id) => Some(*id),
+                        _ => None,
+                    })
+                    .collect();
+                for way in ways {
+                    let nodes = match data.way(way) {
+                        Some(way) => way.nodes.clone(),
+                        None => continue,
+                    };
+                    for node in nodes {
+                        if to_delete.contains(&Primitive::Node(node)) {
+                            continue;
+                        }
+                        let Some(candidate) = data.node(node) else {
+                            continue;
+                        };
+                        if candidate.deleted || !candidate.tags.is_empty() {
+                            continue;
+                        }
+                        let used_outside = data.ways.values().any(|parent| {
+                            !parent.deleted
+                                && !to_delete.contains(&Primitive::Way(parent.id))
+                                && parent.nodes.contains(&node)
+                        }) || data.relations.values().any(|relation| {
+                            !relation.deleted
+                                && relation.members.iter().any(|member| {
+                                    member.kind == "node" && member.id == node
+                                })
+                        });
+                        if !used_outside {
+                            to_delete.push(Primitive::Node(node));
+                        }
+                    }
+                }
+            }
+
+            // Ways that lose nodes and would keep fewer than two are deleted as a whole.
+            let nodes_to_remove: Vec<i64> = to_delete
+                .iter()
+                .filter_map(|primitive| match primitive {
+                    Primitive::Node(id) => Some(*id),
+                    _ => None,
+                })
+                .collect();
+            let ways_to_check: Vec<i64> = data
+                .ways
+                .values()
+                .filter(|way| {
+                    !way.deleted
+                        && !to_delete.contains(&Primitive::Way(way.id))
+                        && way.nodes.iter().any(|node| nodes_to_remove.contains(node))
+                })
+                .map(|way| way.id)
+                .collect();
+            for way in ways_to_check {
+                let remaining = data
+                    .way(way)
+                    .map(|way| {
+                        way.nodes
+                            .iter()
+                            .filter(|node| !nodes_to_remove.contains(node))
+                            .count()
+                    })
+                    .unwrap_or(0);
+                if remaining < 2 {
+                    to_delete.push(Primitive::Way(way));
+                }
+            }
+
+            // Relations that lose every member are deleted with them.
+            let relations_to_check: Vec<i64> = data
+                .relations
+                .values()
+                .filter(|relation| {
+                    !relation.deleted
+                        && !to_delete.contains(&Primitive::Relation(relation.id))
+                        && relation.members.iter().any(|member| {
+                            to_delete.contains(&member_primitive(member))
+                        })
+                })
+                .map(|relation| relation.id)
+                .collect();
+            for relation in relations_to_check {
+                let remaining = data
+                    .relation(relation)
+                    .map(|relation| {
+                        relation
+                            .members
+                            .iter()
+                            .filter(|member| !to_delete.contains(&member_primitive(member)))
+                            .count()
+                    })
+                    .unwrap_or(0);
+                if remaining == 0 {
+                    to_delete.push(Primitive::Relation(relation));
+                }
+            }
+
+            let mut report = DeleteReport::default();
+            for way in data.ways.values_mut() {
+                if way.deleted || to_delete.contains(&Primitive::Way(way.id)) {
+                    continue;
+                }
+                let before = way.nodes.clone();
+                way.nodes.retain(|node| !nodes_to_remove.contains(node));
+                if way.nodes != before {
+                    way.modified = true;
+                    report.changed_ways.push(way.id);
+                }
+            }
+            for relation in data.relations.values_mut() {
+                if relation.deleted || to_delete.contains(&Primitive::Relation(relation.id)) {
+                    continue;
+                }
+                let before = relation.members.len();
+                relation
+                    .members
+                    .retain(|member| !to_delete.contains(&member_primitive(member)));
+                if relation.members.len() != before {
+                    relation.modified = true;
+                    report.changed_relations.push(relation.id);
+                }
+            }
+            for primitive in &to_delete {
+                mark_deleted(data, *primitive);
+            }
+            report.deleted = to_delete;
+            Ok(report)
+        })
+    }
+
+    /// JOSM's `DeleteCommand.deleteWithReferences`: deletes the primitives and every
+    /// primitive that references them (nodes -> ways -> relations, ways -> relations).
+    pub fn delete_with_references(
+        &mut self,
+        primitives: &[Primitive],
+    ) -> Result<DeleteReport, EditError> {
+        self.apply("Delete with references", |data, _| {
+            let mut to_delete = unique_live(data, primitives)?;
+            loop {
+                let mut added = false;
+                for way in data.ways.values() {
+                    if way.deleted || to_delete.contains(&Primitive::Way(way.id)) {
+                        continue;
+                    }
+                    if way
+                        .nodes
+                        .iter()
+                        .any(|node| to_delete.contains(&Primitive::Node(*node)))
+                    {
+                        to_delete.push(Primitive::Way(way.id));
+                        added = true;
+                    }
+                }
+                for relation in data.relations.values() {
+                    if relation.deleted
+                        || to_delete.contains(&Primitive::Relation(relation.id))
+                    {
+                        continue;
+                    }
+                    if relation
+                        .members
+                        .iter()
+                        .any(|member| to_delete.contains(&member_primitive(member)))
+                    {
+                        to_delete.push(Primitive::Relation(relation.id));
+                        added = true;
+                    }
+                }
+                if !added {
+                    break;
+                }
+            }
+            for primitive in &to_delete {
+                mark_deleted(data, *primitive);
+            }
+            Ok(DeleteReport {
+                deleted: to_delete,
+                changed_ways: Vec::new(),
+                changed_relations: Vec::new(),
+            })
         })
     }
 
@@ -1355,6 +1712,193 @@ mod tests {
             vec![nodes[0], nodes[2]]
         );
         assert!(editor.data.node(nodes[1]).unwrap().deleted);
+    }
+
+    #[test]
+    fn inserts_a_node_into_a_segment() {
+        let mut editor = three_node_way();
+        let way = editor.data.way_ids().next().unwrap();
+        let nodes = editor.data.way(way).unwrap().nodes.clone();
+        let new = editor.add_node(1.0, 1.0).unwrap();
+
+        editor.insert_node_into_way(way, 0, new).unwrap();
+        assert_eq!(
+            editor.data.way(way).unwrap().nodes,
+            vec![nodes[0], new, nodes[1], nodes[2]]
+        );
+        assert!(editor.insert_node_into_way(way, 9, new).is_err());
+
+        assert!(editor.undo());
+        assert_eq!(editor.data.way(way).unwrap().nodes, nodes);
+    }
+
+    #[test]
+    fn insert_into_a_closed_way_keeps_it_closed() {
+        let mut editor = Editor::from_data(DataSet::default());
+        let a = editor.add_node(0.0, 0.0).unwrap();
+        let b = editor.add_node(1.0, 0.0).unwrap();
+        let c = editor.add_node(1.0, 1.0).unwrap();
+        let way = editor.add_way(&[a, b, c, a]).unwrap();
+        let x = editor.add_node(0.5, 0.5).unwrap();
+
+        // Segment c -> a is the wrap-around segment of the closed way.
+        editor.insert_node_into_way(way, 2, x).unwrap();
+        assert_eq!(editor.data.way(way).unwrap().nodes, vec![a, b, c, x, a]);
+        assert!(editor.data.way(way).unwrap().is_closed());
+    }
+
+    #[test]
+    fn add_node_into_way_is_one_command() {
+        let mut editor = three_node_way();
+        let way = editor.data.way_ids().next().unwrap();
+        let nodes = editor.data.way(way).unwrap().nodes.clone();
+        let undo_before = editor.undo_len();
+
+        let id = editor.add_node_into_way(way, 1, 2.0, 2.0).unwrap();
+        assert_eq!(editor.undo_len(), undo_before + 1);
+        assert!(editor.data.node(id).is_some());
+        assert_eq!(
+            editor.data.way(way).unwrap().nodes,
+            vec![nodes[0], nodes[1], id, nodes[2]]
+        );
+    }
+
+    #[test]
+    fn deleting_a_node_detaches_it_and_drops_short_ways() {
+        let mut editor = three_node_way();
+        let way = editor.data.way_ids().next().unwrap();
+        let nodes = editor.data.way(way).unwrap().nodes.clone();
+
+        let report = editor
+            .delete_detaching(&[Primitive::Node(nodes[1])], false)
+            .unwrap();
+        assert_eq!(
+            editor.data.way(way).unwrap().nodes,
+            vec![nodes[0], nodes[2]]
+        );
+        assert_eq!(report.changed_ways, vec![way]);
+        assert!(!editor.data.way(way).unwrap().deleted);
+
+        // The way would keep a single node, so JOSM deletes the way as well.
+        let report = editor
+            .delete_detaching(&[Primitive::Node(nodes[0])], false)
+            .unwrap();
+        assert!(editor.data.way(way).unwrap().deleted);
+        assert!(report.deleted.contains(&Primitive::Way(way)));
+    }
+
+    #[test]
+    fn deleting_a_way_removes_only_unused_untagged_nodes() {
+        let mut editor = Editor::from_data(DataSet::default());
+        let a = editor.add_node(0.0, 0.0).unwrap();
+        let b = editor.add_node(1.0, 0.0).unwrap();
+        let c = editor.add_node(2.0, 0.0).unwrap();
+        let d = editor.add_node(3.0, 0.0).unwrap();
+        editor.set_tag(Primitive::Node(b), "name", Some("kept")).unwrap();
+        let way = editor.add_way(&[a, b, c]).unwrap();
+        let other = editor.add_way(&[c, d]).unwrap();
+
+        let report = editor.delete_detaching(&[Primitive::Way(way)], true).unwrap();
+        assert!(editor.data.node(a).unwrap().deleted);
+        assert!(!editor.data.node(b).unwrap().deleted, "tagged node stays");
+        assert!(
+            !editor.data.node(c).unwrap().deleted,
+            "node used by another way stays"
+        );
+        assert_eq!(report.deleted.len(), 2, "way and node a");
+        assert!(!editor.data.way(other).unwrap().deleted);
+
+        // Without the option the nodes are kept.
+        editor.undo();
+        let report = editor
+            .delete_detaching(&[Primitive::Way(way)], false)
+            .unwrap();
+        assert_eq!(report.deleted, vec![Primitive::Way(way)]);
+        assert!(!editor.data.node(a).unwrap().deleted);
+    }
+
+    #[test]
+    fn deleting_from_a_relation_cleans_members_and_empty_relations() {
+        let mut editor = Editor::from_data(DataSet::default());
+        let a = editor.add_node(0.0, 0.0).unwrap();
+        let b = editor.add_node(1.0, 0.0).unwrap();
+        let c = editor.add_node(2.0, 0.0).unwrap();
+        let way = editor.add_way(&[a, b, c]).unwrap();
+        let member = |kind: &str, id: i64| Member {
+            kind: kind.to_string(),
+            id,
+            role: String::new(),
+        };
+        let relation = editor
+            .add_relation(
+                &[member("way", way), member("node", a)],
+                &Tags::new(),
+            )
+            .unwrap();
+
+        let report = editor
+            .delete_detaching(&[Primitive::Node(a)], false)
+            .unwrap();
+        assert_eq!(report.changed_relations, vec![relation]);
+        assert_eq!(editor.data.relation(relation).unwrap().members.len(), 1);
+
+        let report = editor
+            .delete_detaching(&[Primitive::Way(way)], false)
+            .unwrap();
+        assert!(editor.data.relation(relation).unwrap().deleted);
+        assert!(report.deleted.contains(&Primitive::Relation(relation)));
+    }
+
+    #[test]
+    fn delete_with_references_cascades_through_ways_and_relations() {
+        let mut editor = Editor::from_data(DataSet::default());
+        let a = editor.add_node(0.0, 0.0).unwrap();
+        let b = editor.add_node(1.0, 0.0).unwrap();
+        let way = editor.add_way(&[a, b]).unwrap();
+        let member = |kind: &str, id: i64| Member {
+            kind: kind.to_string(),
+            id,
+            role: String::new(),
+        };
+        let relation = editor
+            .add_relation(&[member("way", way)], &Tags::new())
+            .unwrap();
+        let parent = editor
+            .add_relation(&[member("relation", relation)], &Tags::new())
+            .unwrap();
+
+        let report = editor
+            .delete_with_references(&[Primitive::Node(a)])
+            .unwrap();
+        for primitive in [
+            Primitive::Node(a),
+            Primitive::Way(way),
+            Primitive::Relation(relation),
+            Primitive::Relation(parent),
+        ] {
+            assert!(report.deleted.contains(&primitive), "{primitive:?}");
+        }
+        assert!(editor.data.node(b).map_or(true, |node| !node.deleted));
+    }
+
+    #[test]
+    fn extending_with_many_nodes_is_one_undo_step() {
+        let mut editor = three_node_way();
+        let way = editor.data.way_ids().next().unwrap();
+        let before = editor.data.way(way).unwrap().nodes.clone();
+        let x = editor.add_node(3.0, 3.0).unwrap();
+        let y = editor.add_node(4.0, 4.0).unwrap();
+        let undo_before = editor.undo_len();
+
+        editor.extend_way_nodes(way, &[x, y], false).unwrap();
+        assert_eq!(editor.undo_len(), undo_before + 1);
+        assert_eq!(
+            editor.data.way(way).unwrap().nodes,
+            [before, vec![x, y]].concat()
+        );
+
+        editor.extend_way_nodes(way, &[x], true).unwrap();
+        assert_eq!(editor.data.way(way).unwrap().nodes.first(), Some(&x));
     }
 
     /// Mirrors JOSM's `ReverseWayTagCorrectorTest.testTagSwitch`.

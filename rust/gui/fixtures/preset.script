@@ -1,0 +1,5 @@
+# Scripted state for docs/presets.png: the preset search with a selection.
+select way:-103749
+preset footway
+preset-apply footway
+preset footway

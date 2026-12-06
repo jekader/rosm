@@ -593,8 +593,7 @@ impl Editor {
         primitive: Primitive,
         key: &str,
         value: Option<&str>,
-    ) -> Result<(), EditError> {
-        self.apply("Change tags", |data, _| {
+    ) -> Result<(), EditError> {        self.apply("Change tags", |data, _| {
             let tags = match primitive {
                 Primitive::Node(id) => data
                     .node_mut(id)
@@ -620,6 +619,41 @@ impl Editor {
                 None => {
                     tags.remove(key);
                 }
+            }
+            *modified = true;
+            Ok(())
+        })
+    }
+
+    /// Applies several tags as one undoable command (a tagging preset). Every
+    /// tag is set; existing keys keep their position and other tags stay.
+    pub fn set_tags(&mut self, primitive: Primitive, tags: &Tags) -> Result<(), EditError> {
+        self.apply("Apply preset", |data, _| {
+            if tags.is_empty() {
+                return err("the preset has no tags");
+            }
+            let target = match primitive {
+                Primitive::Node(id) => data
+                    .node_mut(id)
+                    .filter(|node| !node.deleted)
+                    .map(|node| (&mut node.tags, &mut node.modified)),
+                Primitive::Way(id) => data
+                    .way_mut(id)
+                    .filter(|way| !way.deleted)
+                    .map(|way| (&mut way.tags, &mut way.modified)),
+                Primitive::Relation(id) => data
+                    .relation_mut(id)
+                    .filter(|relation| !relation.deleted)
+                    .map(|relation| (&mut relation.tags, &mut relation.modified)),
+            };
+            let Some((target_tags, modified)) = target else {
+                return err(format!(
+                    "primitive {} does not exist or is deleted",
+                    primitive.id()
+                ));
+            };
+            for (key, value) in tags.iter() {
+                target_tags.put(key, value);
             }
             *modified = true;
             Ok(())
@@ -2667,6 +2701,33 @@ mod tests {
         assert!(editor.data.way(lone).unwrap().deleted);
         assert!(!editor.data.node(a).unwrap().deleted);
         assert!(editor.delete_way_segment(way, 9).is_err());
+    }
+
+    #[test]
+    fn set_tags_applies_a_preset_as_one_undo_step() {
+        let mut editor = three_node_way();
+        let way = editor.data.way_ids().next().unwrap();
+        editor
+            .set_tag(Primitive::Way(way), "name", Some("Main"))
+            .unwrap();
+        let undo_before = editor.undo_len();
+        let mut tags = Tags::new();
+        tags.put("highway", "residential");
+        tags.put("name", "Road");
+        editor.set_tags(Primitive::Way(way), &tags).unwrap();
+        assert_eq!(editor.undo_len(), undo_before + 1);
+        let way_tags = &editor.data.way(way).unwrap().tags;
+        assert_eq!(way_tags.get("highway"), Some("residential"));
+        assert_eq!(way_tags.get("name"), Some("Road"));
+
+        assert!(editor.undo());
+        let way_tags = &editor.data.way(way).unwrap().tags;
+        assert_eq!(way_tags.get("highway"), None);
+        assert_eq!(way_tags.get("name"), Some("Main"));
+        assert!(editor.set_tags(Primitive::Way(999), &tags).is_err());
+        assert!(editor
+            .set_tags(Primitive::Way(way), &Tags::new())
+            .is_err());
     }
 
     #[test]

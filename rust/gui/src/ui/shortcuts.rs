@@ -32,13 +32,14 @@ pub enum Command {
     UnglueNode,
     UnjoinNodeFromWay,
     Search,
+    Presets,
     Fit,
     Finish,
     Escape,
 }
 
 impl Command {
-    pub const ALL: [Self; 24] = [
+    pub const ALL: [Self; 25] = [
         Self::Open,
         Self::Save,
         Self::Quit,
@@ -60,6 +61,7 @@ impl Command {
         Self::UnglueNode,
         Self::UnjoinNodeFromWay,
         Self::Search,
+        Self::Presets,
         Self::Fit,
         Self::Finish,
         Self::Escape,
@@ -101,6 +103,7 @@ impl Command {
                 Key::J,
             ),
             Self::Search => KeyboardShortcut::new(Modifiers::CTRL, Key::F),
+            Self::Presets => KeyboardShortcut::new(Modifiers::NONE, Key::F3),
             Self::Fit => KeyboardShortcut::new(Modifiers::NONE, Key::F),
             Self::Finish => KeyboardShortcut::new(Modifiers::NONE, Key::Enter),
             Self::Escape => KeyboardShortcut::new(Modifiers::NONE, Key::Escape),
@@ -130,6 +133,7 @@ impl Command {
             Self::UnglueNode => "G",
             Self::UnjoinNodeFromWay => "Alt+J",
             Self::Search => "Ctrl+F",
+            Self::Presets => "F3",
             Self::Fit => "F",
             Self::Finish => "Enter",
             Self::Escape => "Esc",
@@ -160,6 +164,7 @@ impl Command {
             Self::UnglueNode => "Unglue node from the ways sharing it",
             Self::UnjoinNodeFromWay => "Disconnect node from way",
             Self::Search => "Search the data set",
+            Self::Presets => "Search tagging presets",
             Self::Fit => "Fit map to data",
             Self::Finish => "Finish drawing a way",
             Self::Escape => "Cancel drawing / clear selection",

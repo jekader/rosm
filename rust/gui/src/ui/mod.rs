@@ -7,6 +7,7 @@
 pub mod canvas;
 pub mod docks;
 pub mod menu;
+pub mod presets;
 pub mod relations;
 pub mod shortcuts;
 pub mod status;
@@ -114,6 +115,9 @@ pub struct Shell {
     pub relation_editor: RelationEditor,
     pub relation_list: bool,
     pub relation_filter: String,
+    /// Tagging preset search dialog.
+    pub presets_dialog: bool,
+    pub preset_query: String,
 }
 
 impl Default for Shell {
@@ -141,6 +145,8 @@ impl Default for Shell {
             relation_editor: RelationEditor::default(),
             relation_list: false,
             relation_filter: String::new(),
+            presets_dialog: false,
+            preset_query: String::new(),
         }
     }
 }

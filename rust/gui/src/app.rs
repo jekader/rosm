@@ -10,7 +10,7 @@ use crate::osm::{self, DataSet, PrimitiveRef};
 use crate::tags::{TagEdit, TagEditor, TagOp};
 use crate::tools::{DrawState, Lasso, MoveDrag};
 use crate::ui::shortcuts::{self, Command};
-use crate::ui::{Shell, ThemeMode, canvas, docks, menu, relations, status, theme, toolbar};
+use crate::ui::{Shell, ThemeMode, canvas, docks, menu, presets, relations, status, theme, toolbar};
 
 /// The whole GUI state. Everything except [`RosmApp::show`] is window-free.
 pub struct RosmApp {
@@ -409,6 +409,53 @@ impl RosmApp {
                     .set_status(format!("Member {} role is now '{role}'", index + 1));
             }
             Err(error) => self.shell.set_status(error.to_string()),
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Presets
+    // ------------------------------------------------------------------
+
+    /// Opens the preset search window (F3), JOSM's `TaggingPresetSearchAction`.
+    pub fn open_presets(&mut self) {
+        self.shell.presets_dialog = true;
+        self.shell
+            .set_status("Search a preset and click it to tag the selection");
+    }
+
+    /// Applies a preset to every selected primitive, one command each.
+    pub fn apply_preset(&mut self, preset: rosm_core::Preset) {
+        let tags = preset.tag_map();
+        let items: Vec<rosm_core::Primitive> = self
+            .shell
+            .selection
+            .items()
+            .iter()
+            .map(|primitive| (*primitive).into())
+            .collect();
+        if items.is_empty() {
+            self.shell
+                .set_status("Select the primitive(s) to tag with the preset");
+            return;
+        }
+        let mut applied = 0;
+        let mut error = None;
+        for primitive in items {
+            match self.editor.set_tags(primitive, &tags) {
+                Ok(()) => applied += 1,
+                Err(err) => error = Some(err.to_string()),
+            }
+        }
+        if applied > 0 {
+            self.dirty = true;
+            self.reload_tags();
+        }
+        match error {
+            Some(error) => self.shell.set_status(error),
+            None => self.shell.set_status(format!(
+                "Applied preset {} to {applied} primitive(s)",
+                preset.name
+            )),
         }
     }
 
@@ -1512,6 +1559,7 @@ impl RosmApp {
             Command::UnglueNode => self.unglue_selected_node(),
             Command::UnjoinNodeFromWay => self.unjoin_selected_nodes(),
             Command::Search => self.open_search(),
+            Command::Presets => self.open_presets(),
             Command::Fit => self.request_fit(),
             Command::Finish => {
                 if self.shell.tool == crate::ui::Tool::DrawWay {
@@ -1542,6 +1590,7 @@ impl RosmApp {
             return true;
         }
         for open in [
+            &mut shell.presets_dialog,
             &mut shell.search_dialog,
             &mut shell.open_dialog,
             &mut shell.save_dialog,
@@ -1582,6 +1631,7 @@ impl RosmApp {
         canvas::show(self, ui);
         menu::windows(self, ui);
         relations::windows(self, ui);
+        presets::windows(self, ui);
     }
 }
 
@@ -2119,6 +2169,26 @@ mod tests {
         app.undo();
         assert_eq!(app.data().relation(id).unwrap().members.len(), 3);
         assert_eq!(app.shell.relation_editor.roles.len(), 3);
+    }
+
+    #[test]
+    fn applying_a_preset_tags_the_selection_once() {
+        let mut app = app();
+        app.select_primitive(PrimitiveRef::Way(10));
+        let preset = rosm_core::preset::search("Residential")
+            .into_iter()
+            .find(|preset| preset.group == "Highway")
+            .copied()
+            .unwrap();
+        app.apply_preset(preset);
+        assert_eq!(app.data().way(10).unwrap().tags.get("highway"), Some("residential"));
+        assert_eq!(app.editor.undo_len(), 1);
+        app.undo();
+        assert_eq!(app.data().way(10).unwrap().tags.get("highway"), None);
+
+        app.shell.selection.clear();
+        app.apply_preset(preset);
+        assert!(app.shell.status.contains("Select"));
     }
 
     #[test]

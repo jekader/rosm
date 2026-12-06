@@ -96,6 +96,10 @@ fn edit_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
             app.open_relation_list();
             ui.close();
         }
+        if item(ui, "Presets…", Command::Presets).clicked() {
+            app.run_command(Command::Presets, ui.ctx());
+            ui.close();
+        }
         ui.separator();
         for (label, command) in [
             ("Copy", Command::Copy),

@@ -143,6 +143,9 @@ style.
   in place, reorder with `↑`/`↓`, remove with `×`, and append the current
   selection with a draft role. Every change is one undoable core command;
   `Esc` closes the editor, then the list.
+- **Presets**: `F3` (or Edit → Presets…) searches the built-in preset catalog
+  by name, group or tag; clicking one (or Enter on the first match) applies its
+  tags to every selected primitive as one undoable command each.
 - **Docks**: drag the inner separator to resize; `×`, toolbar toggles or the
   View menu to show/hide.
 - **Theme**: View → Dark theme, or the theme button on the right of the

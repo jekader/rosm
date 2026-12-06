@@ -225,6 +225,18 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
             };
             app.open_relation_editor(id);
         }
+        "preset" => {
+            app.shell.preset_query = rest.to_owned();
+            app.open_presets();
+        }
+        "preset-apply" => {
+            let preset = rosm_core::preset::search(rest)
+                .first()
+                .copied()
+                .copied()
+                .ok_or_else(|| format!("no preset matches {rest:?}"))?;
+            app.apply_preset(preset);
+        }
         "relation-list" => app.open_relation_list(),
         "relation-new" => app.create_relation_from_selection(),
         "relation-add" => {

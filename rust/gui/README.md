@@ -93,6 +93,8 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
   creates one from the selection, and opens the member table: tick rows to
   remove, edit roles in place, reorder with `↑`/`↓`, append the current
   selection with a role. Each change is one undoable core command.
+- **Presets**: `F3` opens the preset search (name, group or tag) and applies a
+  preset's tags to the selection as one undoable command per primitive.
 - **Way and node operations**: Split way `P`, Combine ways `C`, Reverse ways
   `R`, Merge nodes `M`, Join node to way `J`, Move node onto way `N`, Unglue
   node `G` and Disconnect node from way `Alt+J`, from the Edit menu or the
@@ -129,6 +131,7 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
 | `G`      | Unglue node                   |
 | `Alt+J`  | Disconnect node from way      |
 | `Ctrl+F` | Search the data set           |
+| `F3`     | Search tagging presets        |
 | `F`      | Fit map to data               |
 | `Enter`  | Finish the way being drawn    |
 | `Esc`    | Cancel drawing / clear selection / close dialog |
@@ -151,15 +154,17 @@ cargo run -- --screenshot docs/lasso.png --script fixtures/lasso.script fixtures
 cargo run -- --screenshot docs/search.png --script fixtures/search.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/relations.png --script fixtures/relation.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/relation-list.png --script fixtures/relation-list.script fixtures/crossingWays.osm
+cargo run -- --screenshot docs/presets.png --script fixtures/preset.script fixtures/crossingWays.osm
 ```
 
 `--size WxH` overrides the default 1280×800. `docs/map.png`,
 `docs/selection.png`, `docs/editing.png`, `docs/ways.png`, `docs/lasso.png`,
-`docs/search.png`, `docs/relations.png` and `docs/relation-list.png` are the
-committed results; the last six show a way drawn from an existing node, tagged
-in the inspector, with a node moved; a way extended, inserted into and split; a
-selection lasso in progress; the search dialog with its results selected; the
-relation editor; and the relation list.
+`docs/search.png`, `docs/relations.png`, `docs/relation-list.png` and
+`docs/presets.png` are the committed results; the last seven show a way drawn
+from an existing node, tagged in the inspector, with a node moved; a way
+extended, inserted into and split; a selection lasso in progress; the search
+dialog with its results selected; the relation editor; the relation list; and
+the preset search.
 
 ## Tests
 
@@ -168,7 +173,7 @@ cargo build
 cargo test
 ```
 
-`cargo test` runs 91 tests: the map viewport and hit-testing (node, way and
+`cargo test` runs 92 tests: the map viewport and hit-testing (node, way and
 segment), geometry helpers (closest point, lasso polygon), the tool state
 machines (selection, draw draft with way extension, lasso, move drag), the
 tag-editor logic, the scripted-edit language, shell/theme/shortcut tests, plus
@@ -188,6 +193,7 @@ lavapipe) is enough, no display is required.
 - `src/tools.rs` – window-free tool state: `Selection`, `DrawState`, `MoveDrag`.
 - `src/tags.rs` – `TagEditor`: draft tag rows and the committed `TagEdit`s.
 - `src/relations.rs` – `RelationEditor`: member table drafts, role edits, order.
+- `src/ui/presets.rs` – the preset search window over `rosm_core::preset`.
 - `src/script.rs` – the small scripted-edit language used by screenshots/tests.
 - `src/app.rs` – `RosmApp`: the core `Editor`, map, shell state and command
   handling.

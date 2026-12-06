@@ -14,7 +14,7 @@ The window is a classic docked-tool layout:
 ┌──────────────────────────────────────────────────────────────────┐
 │ File  Edit  View  Help                                           │  menu bar
 ├──────────────────────────────────────────────────────────────────┤
-│ Open Save │ Undo Redo │ Select Node Way Delete │ Layers Inspector │  toolbar
+│ Open Save │ Undo Redo │ Select Node Way Insert Split Lasso Extrude … │ Layers Inspector │  toolbar
 ├───────────────┬──────────────────────────────────┬───────────────┤
 │ Layers        │                                  │ Properties    │
 │  [x] file.osm │                                  │               │
@@ -151,12 +151,18 @@ style.
   snap to it (white ring), Enter or double-click finishes, Esc cancels the
   draft. The finished way is selected so the inspector can tag it. Nodes already
   created stay in the data if the draft is cancelled, matching JOSM's
-  one-command-per-click model. With a way selected the draft extends it: clicks
-  append to the end (or the start when the way's first node is clicked), and
-  Enter commits the extension as one command.
+  one-command-per-click model. Clicking a way segment inserts a node there and
+  continues from it; clicking the first node closes the way. With a way
+  selected the draft extends it: clicks append to the end (or the start when
+  the way's first node is clicked), and Enter commits the extension as one
+  command. `Shift+C` closes a single selected open way directly.
 - **Draw node**: click the map to add a standalone node, selected afterwards.
 - **Insert node**: with the Insert tool, click a way segment to add a node
   between its two nodes (one undoable command; closed ways stay closed).
+- **Split**: with the Split tool, click a node in the middle of an open way or
+  click a segment (a node is inserted first); both chunks are selected. A
+  selected way wins when several ways use the node, closed ways are refused
+  like JOSM's SplitMode.
 - **Extrude segment**: pick the Extrude tool and drag a way segment. The drag
   offset projects two new nodes into the way, turning a line into a rectangle;
   a two-node way becomes a closed area. One undoable `Extrude segment` command.
@@ -183,10 +189,23 @@ style.
 - **Orthogonalize**: `Q` squares up every selected way: the first node stays,
   each following node keeps its distance along the nearest axis of the way's
   frame, and a closed way is closed again by intersecting its last axes.
+- **Transform**: `Shift+M` mirrors the selection east-west. With the Select
+  tool, Shift-drag rotates the selection around its centre and Alt-drag scales
+  it; the preview follows the pointer and releasing commits one command.
+- **Simplify / distribute**: `Shift+Y` opens the maximum-error dialog and
+  simplifies the selected ways with Douglas-Peucker, keeping tagged, shared
+  and repeated nodes. `Shift+B` spreads the selected nodes evenly between the
+  two furthest ones, or one way's nodes along the way.
+- **Multipolygon / join areas**: `Ctrl+B` turns the selected closed ways into a
+  `type=multipolygon` relation (roles by nesting, outer tags moved). `Shift+J`
+  joins the selected areas into their union: shared segments cancel, the
+  remaining edges are assembled into rings and nested into outer/inner members.
 - **Way operations** (Edit menu): Split way `P` (at the selected nodes),
-  Combine ways `C`, Reverse ways `R` (with JOSM's directional tag corrections),
-  Merge nodes `M`, Join node to way `J`, Move node onto way `N`, Unglue node `G`,
-  Disconnect node from way `Alt+J`.
+  Combine ways `C`, Close way `Shift+C`, Reverse ways `R` (with JOSM's
+  directional tag corrections), Merge nodes `M`, Join node to way `J`, Move node
+  onto way `N`, Unglue node `G`, Disconnect node from way `Alt+J`.
+- **History**: `Alt+Shift+O` lists every command; clicking one undoes it and
+  everything after it, or redoes it and everything before it.
 - **Copy / paste / duplicate**: `Ctrl+C` copies the selection with its referenced
   nodes and relation members, `Ctrl+V` pastes it with fresh ids (at the map
   cursor when it is over the canvas), `Ctrl+D` duplicates without touching the

@@ -719,6 +719,68 @@ impl Editor {
         })
     }
 
+    /// Extrudes one way segment by a geographic delta (JOSM `ExtrudeAction`):
+    /// two new nodes are inserted between the segment's endpoints, which turns
+    /// a line into a rectangle and a single-segment way into a closed area.
+    /// Returns the ids of the two new nodes.
+    pub fn extrude_segment(
+        &mut self,
+        way: i64,
+        segment: usize,
+        dlat: f64,
+        dlon: f64,
+    ) -> Result<(i64, i64), EditError> {
+        self.apply("Extrude segment", |data, ids| {
+            if dlat == 0.0 && dlon == 0.0 {
+                return err("the extrusion has no offset");
+            }
+            let Some(target) = data.way(way) else {
+                return err(format!("way {way} does not exist"));
+            };
+            if target.deleted {
+                return err(format!("way {way} is deleted"));
+            }
+            let nodes = target.nodes.clone();
+            let len = nodes.len();
+            if len < 2 {
+                return err(format!("way {way} has no segments"));
+            }
+            let closed = target.is_closed();
+            let wraps = segment == len - 1 && closed;
+            if segment >= len - 1 && !wraps {
+                return err(format!("segment {segment} is not part of way {way}"));
+            }
+            let first = nodes[segment];
+            let second = if wraps { nodes[0] } else { nodes[segment + 1] };
+            let (Some(a), Some(b)) = (data.node(first), data.node(second)) else {
+                return err("the segment's nodes do not exist");
+            };
+            let (a_lat, a_lon, b_lat, b_lon) = (a.lat, a.lon, b.lat, b.lon);
+
+            let new_first = ids.new_node();
+            let new_second = ids.new_node();
+            for (id, lat, lon) in [
+                (new_first, a_lat + dlat, a_lon + dlon),
+                (new_second, b_lat + dlat, b_lon + dlon),
+            ] {
+                let mut node = Node::new(id, lat, lon);
+                node.modified = true;
+                data.insert_node(node);
+            }
+            let Some(target) = data.way_mut(way) else {
+                return err(format!("way {way} does not exist"));
+            };
+            let insert_at = segment + 1;
+            target.nodes.splice(insert_at..insert_at, [new_first, new_second]);
+            if len == 2 && !closed {
+                let first = target.nodes[0];
+                target.nodes.push(first);
+            }
+            target.modified = true;
+            Ok((new_first, new_second))
+        })
+    }
+
     pub fn extend_way(&mut self, way: i64, node: i64, at_start: bool) -> Result<(), EditError> {
         self.extend_way_nodes(way, &[node], at_start)
     }
@@ -2869,6 +2931,56 @@ mod tests {
                 None,
             )
             .is_err());
+    }
+
+    #[test]
+    fn extruding_a_segment_turns_a_line_into_a_rectangle() {
+        let mut editor = three_node_way();
+        let way = editor.data.way_ids().next().unwrap();
+        let before = editor.data.way(way).unwrap().nodes.clone();
+        let undo_before = editor.undo_len();
+        let (first, second) = editor.extrude_segment(way, 0, 0.001, 0.002).unwrap();
+        assert_eq!(editor.undo_len(), undo_before + 1);
+        assert_eq!(
+            editor.data.way(way).unwrap().nodes,
+            vec![before[0], first, second, before[1], before[2]]
+        );
+        assert!((editor.data.node(first).unwrap().lat - 0.001).abs() < 1e-12);
+        assert!((editor.data.node(first).unwrap().lon - 0.002).abs() < 1e-12);
+
+        assert!(editor.undo());
+        assert_eq!(editor.data.way(way).unwrap().nodes, before);
+
+        assert!(editor.extrude_segment(way, 9, 0.1, 0.1).is_err());
+        assert!(editor.extrude_segment(way, 0, 0.0, 0.0).is_err());
+    }
+
+    #[test]
+    fn extruding_the_only_segment_closes_the_way() {
+        let mut editor = Editor::default();
+        let a = editor.add_node(0.0, 0.0).unwrap();
+        let b = editor.add_node(0.0, 1.0).unwrap();
+        let way = editor.add_way(&[a, b]).unwrap();
+        let (first, second) = editor.extrude_segment(way, 0, 0.001, 0.0).unwrap();
+        let nodes = editor.data.way(way).unwrap().nodes.clone();
+        assert_eq!(nodes, vec![a, first, second, b, a]);
+        assert!(editor.data.way(way).unwrap().is_closed());
+    }
+
+    #[test]
+    fn extruding_a_closed_way_wrap_segment_keeps_it_closed() {
+        let mut editor = three_node_way();
+        let way = editor.data.way_ids().next().unwrap();
+        let nodes = editor.data.way(way).unwrap().nodes.clone();
+        editor.extend_way_nodes(way, &[nodes[0]], false).unwrap();
+        let closed = editor.data.way(way).unwrap().nodes.clone();
+        assert!(editor.data.way(way).unwrap().is_closed());
+        let last_segment = closed.len() - 2;
+        let (first, second) = editor.extrude_segment(way, last_segment, 0.001, 0.001).unwrap();
+        let after = editor.data.way(way).unwrap().nodes.clone();
+        assert_eq!(after[after.len() - 3], first);
+        assert_eq!(after[after.len() - 2], second);
+        assert_eq!(after.last(), after.first());
     }
 
     #[test]

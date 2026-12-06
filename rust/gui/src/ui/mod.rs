@@ -58,6 +58,7 @@ pub enum Tool {
     DrawWay,
     Insert,
     Lasso,
+    Extrude,
     Delete,
 }
 
@@ -69,6 +70,7 @@ impl Tool {
             Self::DrawWay => "Way",
             Self::Insert => "Insert",
             Self::Lasso => "Lasso",
+            Self::Extrude => "Extrude",
             Self::Delete => "Delete",
         }
     }
@@ -80,6 +82,7 @@ impl Tool {
             Self::DrawWay => "Click to add way nodes, Enter or double-click finishes, Esc cancels",
             Self::Insert => "Click a way segment to insert a node into it",
             Self::Lasso => "Drag around primitives to select them (Shift adds)",
+            Self::Extrude => "Drag a way segment to extrude it into a rectangle",
             Self::Delete => {
                 "Click a primitive to delete it; Shift-click a segment, Ctrl-click deletes referrers"
             }
@@ -197,6 +200,8 @@ mod tests {
             Tool::DrawNode,
             Tool::DrawWay,
             Tool::Insert,
+            Tool::Lasso,
+            Tool::Extrude,
             Tool::Delete,
         ] {
             assert!(!tool.label().is_empty());

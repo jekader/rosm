@@ -88,6 +88,22 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
         }
         "lasso-end" => app.lasso_finish(rest.trim() == "add"),
         "lasso-cancel" => app.lasso_cancel(),
+        "extrude" => {
+            // extrude way:ID SEGMENT DLAT DLON
+            let mut parts = rest.split_whitespace();
+            let primitive = parse_primitive(parts.next().unwrap_or_default())?;
+            let PrimitiveRef::Way(way) = primitive else {
+                return Err(format!("{} is not a way", primitive.label()));
+            };
+            let segment = parts
+                .next()
+                .ok_or_else(|| "missing segment index".to_owned())?
+                .parse()
+                .map_err(|_| "segment index is not a number".to_owned())?;
+            let dlat = parse_f64(parts.next(), "latitude delta")?;
+            let dlon = parse_f64(parts.next(), "longitude delta")?;
+            app.extrude_segment_at(way, segment, dlat, dlon);
+        }
         "insert" => {
             // insert way:ID SEGMENT LAT LON
             let mut parts = rest.split_whitespace();
@@ -344,6 +360,7 @@ fn parse_tool(text: &str) -> Result<Tool, String> {
         "draw-way" | "way" => Ok(Tool::DrawWay),
         "insert" => Ok(Tool::Insert),
         "lasso" => Ok(Tool::Lasso),
+        "extrude" => Ok(Tool::Extrude),
         "delete" => Ok(Tool::Delete),
         other => Err(format!("unknown tool {other}")),
     }

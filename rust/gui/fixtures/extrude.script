@@ -1,0 +1,3 @@
+# Scripted state for docs/extrude.png: a segment extruded into a rectangle.
+select way:-103785
+extrude way:-103785 1 0.00010 0.00012

@@ -8,7 +8,7 @@ use rosm_core::Editor;
 use crate::map::{MapView, data_bounds};
 use crate::osm::{self, DataSet, PrimitiveRef};
 use crate::tags::{MultiTagEditor, MultiTagEdit, TagEdit, TagEditor, TagOp, TagSuggestions};
-use crate::tools::{DrawState, Lasso, MoveDrag};
+use crate::tools::{DrawState, ExtrudeDrag, Lasso, MoveDrag};
 use crate::ui::shortcuts::{self, Command};
 use crate::ui::{Shell, ThemeMode, canvas, docks, menu, presets, relations, status, theme, toolbar};
 
@@ -35,6 +35,8 @@ pub struct RosmApp {
     pub lasso: Lasso,
     /// The node being dragged, if any.
     pub drag: Option<MoveDrag>,
+    /// The way segment being extruded, if any.
+    pub extrude: Option<ExtrudeDrag>,
     /// Copied primitives, ready to paste.
     pub clipboard: rosm_core::Clipboard,
     /// True when there are edits that have not been saved.
@@ -58,6 +60,7 @@ impl RosmApp {
             draft: DrawState::default(),
             lasso: Lasso::default(),
             drag: None,
+            extrude: None,
             clipboard: rosm_core::Clipboard::default(),
             dirty: false,
             needs_fit: true,
@@ -94,6 +97,7 @@ impl RosmApp {
         self.shell.selection.clear();
         self.draft.cancel();
         self.drag = None;
+        self.extrude = None;
         self.tags.reload(None, None);
         self.dirty = false;
         self.map.show_nodes = true;
@@ -636,6 +640,7 @@ impl RosmApp {
         self.shell.selection.retain_existing(&self.editor.data);
         self.draft.cancel();
         self.drag = None;
+        self.extrude = None;
         if let Some(id) = self.shell.relation_editor.target {
             match self.editor.data.relation(id) {
                 Some(relation) => self.shell.relation_editor.reset(relation),
@@ -907,6 +912,35 @@ impl RosmApp {
             moves.push((drag.node, lat, lon));
         }
         self.move_nodes_to(&moves);
+    }
+
+    /// One finished extrude drag: the geographic offset of the segment.
+    pub fn commit_extrude(&mut self, rect: egui::Rect) {
+        let Some(drag) = self.extrude.take() else {
+            return;
+        };
+        if drag.delta().length() < 2.0 {
+            self.shell.set_status("Drag a way segment to extrude it");
+            return;
+        }
+        let (lat0, lon0) = self.map.lat_lon_at(rect, drag.start);
+        let (lat1, lon1) = self.map.lat_lon_at(rect, drag.current);
+        self.extrude_segment_at(drag.way, drag.segment, lat1 - lat0, lon1 - lon0);
+    }
+
+    /// Extrudes one segment by a geographic delta as one undoable command.
+    pub fn extrude_segment_at(&mut self, way: i64, segment: usize, dlat: f64, dlon: f64) {
+        match self.editor.extrude_segment(way, segment, dlat, dlon) {
+            Ok((first, second)) => {
+                self.dirty = true;
+                self.shell.selection.set(PrimitiveRef::Way(way));
+                self.reload_tags();
+                self.shell.set_status(format!(
+                    "Extruded segment {segment} of way {way} (new nodes {first}, {second})"
+                ));
+            }
+            Err(error) => self.shell.set_status(error.to_string()),
+        }
     }
 
     pub fn move_node_to(&mut self, id: i64, lat: f64, lon: f64) {
@@ -1582,6 +1616,10 @@ impl RosmApp {
             crate::ui::Tool::Lasso => {
                 self.shell
                     .set_status("Drag around primitives to select them");
+            }
+            crate::ui::Tool::Extrude => {
+                self.shell
+                    .set_status("Drag a way segment to extrude it into a rectangle");
             }
             crate::ui::Tool::Delete => {
                 if shift {
@@ -2297,6 +2335,18 @@ mod tests {
         assert_eq!(app.editor.undo_len(), 1);
         app.undo();
         assert_eq!(app.data().way(10).unwrap().tags.get("surface"), None);
+    }
+
+    #[test]
+    fn extruding_a_segment_from_the_app_is_one_command() {
+        let mut app = way_app();
+        app.extrude_segment_at(10, 0, 0.001, 0.001);
+        let nodes = app.data().way(10).unwrap().nodes.clone();
+        assert_eq!(nodes.len(), 5, "two nodes inserted");
+        assert!((app.data().node(nodes[1]).unwrap().lat - 52.901).abs() < 1e-9);
+        assert_eq!(app.shell.selection.single(), Some(PrimitiveRef::Way(10)));
+        app.undo();
+        assert_eq!(app.data().way(10).unwrap().nodes.len(), 3);
     }
 
     #[test]

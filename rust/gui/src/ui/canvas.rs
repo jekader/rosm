@@ -6,7 +6,7 @@ use egui::{Button, Context, CornerRadius, Frame, Margin, Rect};
 use super::{Tool, theme};
 use crate::app::RosmApp;
 use crate::osm::PrimitiveRef;
-use crate::tools::MoveDrag;
+use crate::tools::{ExtrudeDrag, MoveDrag};
 
 pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
     egui::CentralPanel::no_frame().show(ui, |ui| {
@@ -52,19 +52,28 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
                 app.lasso_finish(shift);
             }
         } else if response.dragged() {
-            match &mut app.drag {
-                Some(drag) => {
-                    if let Some(pos) = response.interact_pointer_pos() {
-                        drag.update(pos);
-                    }
-                    ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+            if let Some(extrude) = &mut app.extrude {
+                if let Some(pos) = response.interact_pointer_pos() {
+                    extrude.update(pos);
                 }
-                None => app.map.pan(response.drag_delta()),
+                ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+            } else {
+                match &mut app.drag {
+                    Some(drag) => {
+                        if let Some(pos) = response.interact_pointer_pos() {
+                            drag.update(pos);
+                        }
+                        ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+                    }
+                    None => app.map.pan(response.drag_delta()),
+                }
             }
         }
         if response.drag_stopped() {
             app.commit_drag(rect);
+            app.commit_extrude(rect);
         }
+        paint_extrude(app, &painter, rect);
 
         let hover_pos = response.hover_pos();
         if let Some(pos) = hover_pos {
@@ -109,6 +118,15 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
 }
 
 fn start_drag(app: &mut RosmApp, rect: Rect, response: &egui::Response) {
+    if app.shell.tool == Tool::Extrude {
+        let Some(pos) = response.interact_pointer_pos() else {
+            return;
+        };
+        if let Some((way, segment)) = app.map.hit_test_segment(rect, pos, app.data()) {
+            app.extrude = Some(ExtrudeDrag::new(way, segment, pos));
+        }
+        return;
+    }
     if app.shell.tool != Tool::Select {
         return;
     }
@@ -136,9 +154,42 @@ fn set_cursor(app: &RosmApp, ctx: &Context, response: &egui::Response) {
             }
         }
         Tool::Delete => egui::CursorIcon::NotAllowed,
-        Tool::DrawNode | Tool::DrawWay | Tool::Insert | Tool::Lasso => egui::CursorIcon::Crosshair,
+        Tool::DrawNode | Tool::DrawWay | Tool::Insert | Tool::Lasso | Tool::Extrude => {
+            egui::CursorIcon::Crosshair
+        }
     };
     ctx.set_cursor_icon(icon);
+}
+
+/// Draws the rectangle preview of the segment being extruded.
+fn paint_extrude(app: &RosmApp, painter: &egui::Painter, rect: Rect) {
+    let Some(drag) = &app.extrude else {
+        return;
+    };
+    let Some(way) = app.data().way(drag.way) else {
+        return;
+    };
+    let len = way.nodes.len();
+    if len < 2 || drag.segment >= len {
+        return;
+    }
+    let first = way.nodes[drag.segment];
+    let second = way.nodes.get(drag.segment + 1).copied().unwrap_or(way.nodes[0]);
+    let (Some(a), Some(b)) = (app.data().node(first), app.data().node(second)) else {
+        return;
+    };
+    let delta = drag.delta();
+    let a0 = app.map.screen_pos(rect, a.lat, a.lon);
+    let b0 = app.map.screen_pos(rect, b.lat, b.lon);
+    let a1 = a0 + delta;
+    let b1 = b0 + delta;
+    let stroke = egui::Stroke::new(2.0, crate::map::DRAFT_COLOR);
+    for (from, to) in [(a0, a1), (a1, b1), (b1, b0)] {
+        painter.line_segment([from, to], stroke);
+    }
+    for point in [a1, b1] {
+        painter.circle_filled(point, 3.0, crate::map::DRAFT_COLOR);
+    }
 }
 
 /// Draws the in-progress selection polygon.

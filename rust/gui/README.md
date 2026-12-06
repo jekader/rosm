@@ -86,6 +86,8 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
 - **Draw node**: click the map to add a standalone node.
 - **Insert node**: pick the Insert tool and click a way segment to add a node
   between its two nodes.
+- **Extrude**: pick the Extrude tool and drag a way segment to pull it into a
+  rectangle (a two-node way becomes a closed area).
 - **Tags**: edit a row and press Enter or leave the field to commit it; `×`
   removes a tag; the bottom row adds a new key/value. Each commit is one core
   command and can be undone. While a field has focus, suggestions from the data
@@ -161,17 +163,19 @@ cargo run -- --screenshot docs/relation-list.png --script fixtures/relation-list
 cargo run -- --screenshot docs/presets.png --script fixtures/preset.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/tags.png --script fixtures/tag.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/multi-tags.png --script fixtures/multi-tags.script fixtures/crossingWays.osm
+cargo run -- --screenshot docs/extrude.png --script fixtures/extrude.script fixtures/crossingWays.osm
 ```
 
 `--size WxH` overrides the default 1280×800. `docs/map.png`,
 `docs/selection.png`, `docs/editing.png`, `docs/ways.png`, `docs/lasso.png`,
 `docs/search.png`, `docs/relations.png`, `docs/relation-list.png`,
-`docs/presets.png`, `docs/tags.png` and `docs/multi-tags.png` are the committed
-results; the last nine show a way drawn from an existing node, tagged in the
-inspector, with a node moved; a way extended, inserted into and split; a
-selection lasso in progress; the search dialog with its results selected; the
-relation editor; the relation list; the preset search; the inspector with
-recent tags; and the multi-selection tag table.
+`docs/presets.png`, `docs/tags.png`, `docs/multi-tags.png` and `docs/extrude.png`
+are the committed results; the last ten show a way drawn from an existing node,
+tagged in the inspector, with a node moved; a way extended, inserted into and
+split; a selection lasso in progress; the search dialog with its results
+selected; the relation editor; the relation list; the preset search; the
+inspector with recent tags; the multi-selection tag table; and an extruded
+segment.
 
 ## Tests
 
@@ -180,7 +184,7 @@ cargo build
 cargo test
 ```
 
-`cargo test` runs 99 tests: the map viewport and hit-testing (node, way and
+`cargo test` runs 101 tests: the map viewport and hit-testing (node, way and
 segment), geometry helpers (closest point, lasso polygon), the tool state
 machines (selection, draw draft with way extension, lasso, move drag), the
 tag-editor logic, the scripted-edit language, shell/theme/shortcut tests, plus

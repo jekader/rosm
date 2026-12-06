@@ -59,6 +59,7 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
                     Tool::DrawWay,
                     Tool::Insert,
                     Tool::Lasso,
+                    Tool::Extrude,
                     Tool::Delete,
                 ] {
                     tool_button(app, ui, tool);

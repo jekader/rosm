@@ -291,6 +291,37 @@ pub struct MovePreview {
     pub offsets: Vec<(i64, Vec2)>,
 }
 
+/// A way segment being extruded by dragging it. Screen-space only; the app
+/// converts the final offset back to a geographic delta and issues one
+/// `Extrude segment` command.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ExtrudeDrag {
+    pub way: i64,
+    pub segment: usize,
+    pub start: Pos2,
+    pub current: Pos2,
+}
+
+impl ExtrudeDrag {
+    pub fn new(way: i64, segment: usize, start: Pos2) -> Self {
+        Self {
+            way,
+            segment,
+            start,
+            current: start,
+        }
+    }
+
+    pub fn update(&mut self, pos: Pos2) {
+        self.current = pos;
+    }
+
+    /// Total pointer movement since the drag started.
+    pub fn delta(&self) -> Vec2 {
+        self.current - self.start
+    }
+}
+
 impl MovePreview {
     /// The offset for one node, zero when it is not being moved.
     pub fn offset(&self, node: i64) -> Vec2 {
@@ -305,6 +336,16 @@ impl MovePreview {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn extrude_drag_tracks_the_pointer() {
+        let mut drag = ExtrudeDrag::new(10, 1, Pos2::new(5.0, 5.0));
+        assert_eq!(drag.delta(), Vec2::ZERO);
+        drag.update(Pos2::new(15.0, 2.0));
+        assert_eq!(drag.delta(), Vec2::new(10.0, -3.0));
+        assert_eq!(drag.way, 10);
+        assert_eq!(drag.segment, 1);
+    }
 
     #[test]
     fn plain_clicks_replace_and_shift_clicks_toggle() {

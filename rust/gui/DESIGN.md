@@ -120,6 +120,9 @@ style.
 - **Draw node**: click the map to add a standalone node, selected afterwards.
 - **Insert node**: with the Insert tool, click a way segment to add a node
   between its two nodes (one undoable command; closed ways stay closed).
+- **Extrude segment**: pick the Extrude tool and drag a way segment. The drag
+  offset projects two new nodes into the way, turning a line into a rectangle;
+  a two-node way becomes a closed area. One undoable `Extrude segment` command.
 - **Delete**: `Del` or the Delete tool detaches the primitive from its parents:
   a deleted node leaves its ways (a way that would keep fewer than two nodes is
   deleted), a deleted way leaves its relations (an empty relation is deleted),

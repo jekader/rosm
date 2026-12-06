@@ -1342,6 +1342,34 @@ impl RosmApp {
         }
     }
 
+    /// Distributes the selected nodes evenly along a line, or along one
+    /// selected way (JOSM `DistributeAction`, Shift+B).
+    pub fn distribute_selection(&mut self) {
+        let nodes = self.selected_nodes();
+        let ways = self.selected_ways();
+        let result = if ways.len() == 1 && nodes.len() <= 2 {
+            self.editor.distribute_along_way(ways[0], &nodes)
+        } else if ways.is_empty() && nodes.len() >= 3 {
+            self.editor.distribute_nodes(&nodes)
+        } else {
+            self.shell.set_status(
+                "Select three nodes, or one way with at most two of its nodes",
+            );
+            return;
+        };
+        match result {
+            Ok(moved) => {
+                if moved > 0 {
+                    self.dirty = true;
+                    self.reload_tags();
+                }
+                self.shell
+                    .set_status(format!("Distributed {moved} node(s) evenly"));
+            }
+            Err(error) => self.shell.set_status(error.to_string()),
+        }
+    }
+
     /// Opens the Simplify way dialog for the selected ways (JOSM
     /// `SimplifyWayAction`, Shift+Y, which asks for the maximum error).
     pub fn open_simplify_dialog(&mut self) {
@@ -2315,6 +2343,7 @@ impl RosmApp {
             Command::CreateMultipolygon => self.create_multipolygon_from_selection(),
             Command::JoinAreas => self.join_areas_from_selection(),
             Command::SimplifyWay => self.open_simplify_dialog(),
+            Command::DistributeNodes => self.distribute_selection(),
             Command::Presets => self.open_presets(),
             Command::Fit => self.request_fit(),
             Command::Finish => {
@@ -3213,6 +3242,33 @@ mod tests {
         app.clear_selection();
         app.orthogonalize_selected_ways();
         assert!(app.shell.status.contains("Select at least one way"));
+    }
+
+    #[test]
+    fn distributing_three_nodes_moves_the_middle_one() {
+        let mut app = RosmApp::new(rosm_core::xml::parse_str(
+            r#"<osm version='0.6'>
+              <node id='1' lat='0.000' lon='0.000'/>
+              <node id='2' lat='0.002' lon='0.001'/>
+              <node id='3' lat='0.010' lon='0.010'/>
+            </osm>"#,
+        ));
+        app.shell.selection.set_many([
+            PrimitiveRef::Node(1),
+            PrimitiveRef::Node(2),
+            PrimitiveRef::Node(3),
+        ]);
+        app.distribute_selection();
+        let node = app.data().node(2).unwrap();
+        assert!((node.lat - 0.005).abs() < 1e-6, "{}", node.lat);
+        assert!((node.lon - 0.005).abs() < 1e-6, "{}", node.lon);
+        assert!(app.shell.status.contains("Distributed 1 node"), "{}", app.shell.status);
+        app.undo();
+        assert_eq!(app.data().node(2).unwrap().lat, 0.002);
+
+        app.clear_selection();
+        app.distribute_selection();
+        assert!(app.shell.status.contains("Select three nodes"));
     }
 
     #[test]

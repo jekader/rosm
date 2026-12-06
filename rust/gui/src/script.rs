@@ -96,6 +96,7 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
             }
         }
         "simplify-apply" => app.apply_simplify_dialog(),
+        "distribute" => app.distribute_selection(),
         "draw-cancel" => app.cancel_draw(),
         "lasso" => {
             // lasso LAT LON LAT LON ...

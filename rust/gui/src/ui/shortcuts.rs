@@ -41,13 +41,14 @@ pub enum Command {
     CreateMultipolygon,
     JoinAreas,
     SimplifyWay,
+    DistributeNodes,
     Fit,
     Finish,
     Escape,
 }
 
 impl Command {
-    pub const ALL: [Self; 33] = [
+    pub const ALL: [Self; 34] = [
         Self::Open,
         Self::Save,
         Self::Quit,
@@ -78,6 +79,7 @@ impl Command {
         Self::CreateMultipolygon,
         Self::JoinAreas,
         Self::SimplifyWay,
+        Self::DistributeNodes,
         Self::Fit,
         Self::Finish,
         Self::Escape,
@@ -158,6 +160,13 @@ impl Command {
                 },
                 Key::Y,
             ),
+            Self::DistributeNodes => KeyboardShortcut::new(
+                Modifiers {
+                    shift: true,
+                    ..Modifiers::NONE
+                },
+                Key::B,
+            ),
             Self::Fit => KeyboardShortcut::new(Modifiers::NONE, Key::F),
             Self::Finish => KeyboardShortcut::new(Modifiers::NONE, Key::Enter),
             Self::Escape => KeyboardShortcut::new(Modifiers::NONE, Key::Escape),
@@ -196,6 +205,7 @@ impl Command {
             Self::CreateMultipolygon => "Ctrl+B",
             Self::JoinAreas => "Shift+J",
             Self::SimplifyWay => "Shift+Y",
+            Self::DistributeNodes => "Shift+B",
             Self::Fit => "F",
             Self::Finish => "Enter",
             Self::Escape => "Esc",
@@ -235,6 +245,7 @@ impl Command {
             Self::CreateMultipolygon => "Create a multipolygon from the selected ways",
             Self::JoinAreas => "Join the selected areas into their union",
             Self::SimplifyWay => "Simplify the selected ways",
+            Self::DistributeNodes => "Distribute the selected nodes evenly",
             Self::Fit => "Fit map to data",
             Self::Finish => "Finish drawing a way",
             Self::Escape => "Cancel drawing / clear selection",

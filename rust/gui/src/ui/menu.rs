@@ -141,6 +141,7 @@ fn edit_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
             ("Create multipolygon", Command::CreateMultipolygon),
             ("Join areas", Command::JoinAreas),
             ("Simplify way…", Command::SimplifyWay),
+            ("Distribute nodes", Command::DistributeNodes),
             ("Split way", Command::SplitWay),
             ("Combine ways", Command::CombineWays),
             ("Reverse ways", Command::ReverseWay),

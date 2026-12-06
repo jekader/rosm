@@ -1173,6 +1173,164 @@ impl Editor {
         })
     }
 
+    /// JOSM's `DistributeAction` for three or more selected nodes: the two
+    /// furthest apart are the anchors and every other node is spread evenly
+    /// along the line between them, keeping its order. One undoable command.
+    pub fn distribute_nodes(&mut self, nodes: &[i64]) -> Result<usize, EditError> {
+        if nodes.len() < 3 {
+            return err("select at least three nodes to distribute");
+        }
+        let coords: Vec<(i64, (f64, f64))> = nodes
+            .iter()
+            .filter_map(|id| self.data.node(*id).map(|node| (*id, planar(node.lat, node.lon))))
+            .collect();
+        if coords.len() < 3 {
+            return err("the nodes do not exist");
+        }
+        let mut best = (f64::NEG_INFINITY, coords[0], coords[1]);
+        for (index, first) in coords.iter().enumerate() {
+            for second in coords.iter().skip(index + 1) {
+                let distance = ((first.1.0 - second.1.0).powi(2)
+                    + (first.1.1 - second.1.1).powi(2))
+                .sqrt();
+                if distance > best.0 {
+                    best = (distance, *first, *second);
+                }
+            }
+        }
+        let (_, anchor_a, anchor_b) = best;
+        let mut rest: Vec<(i64, (f64, f64))> = coords
+            .iter()
+            .copied()
+            .filter(|(id, _)| *id != anchor_a.0 && *id != anchor_b.0)
+            .collect();
+        // Closest to A first: furthest from B goes next.
+        rest.sort_by(|a, b| {
+            let da = ((a.1.0 - anchor_b.1.0).powi(2) + (a.1.1 - anchor_b.1.1).powi(2)).sqrt();
+            let db = ((b.1.0 - anchor_b.1.0).powi(2) + (b.1.1 - anchor_b.1.1).powi(2)).sqrt();
+            db.total_cmp(&da).then(a.0.cmp(&b.0))
+        });
+        let count = rest.len() + 1;
+        let mut moves = Vec::new();
+        for (position, (id, _)) in rest.into_iter().enumerate() {
+            let t = (position + 1) as f64 / count as f64;
+            let x = anchor_a.1.0 + (anchor_b.1.0 - anchor_a.1.0) * t;
+            let y = anchor_a.1.1 + (anchor_b.1.1 - anchor_a.1.1) * t;
+            let (lat, lon) = from_planar(x, y);
+            moves.push((id, lat, lon));
+        }
+        let moved = moves.len();
+        if moved == 0 {
+            return Ok(0);
+        }
+        self.move_nodes(&moves)?;
+        Ok(moved)
+    }
+
+    /// JOSM's `DistributeAction` way case: one non-self-crossing way with at
+    /// most two of its nodes selected; all its nodes are spread evenly along
+    /// the line between the first and last (or between the selected anchors).
+    pub fn distribute_along_way(
+        &mut self,
+        way: i64,
+        keep: &[i64],
+    ) -> Result<usize, EditError> {
+        let target = self.require_way(way)?.clone();
+        if target.nodes.len() <= 2 {
+            return Ok(0);
+        }
+        if target.nodes.iter().enumerate().any(|(index, node)| {
+            target.nodes[..index].contains(node)
+        }) {
+            return err("the way crosses itself; cannot distribute along it");
+        }
+        if keep.len() > 2 || keep.iter().any(|node| !target.nodes.contains(node)) {
+            return err("select at most two nodes of the way");
+        }
+        let positions: Vec<(usize, (f64, f64))> = target
+            .nodes
+            .iter()
+            .enumerate()
+            .filter_map(|(index, id)| {
+                self.data
+                    .node(*id)
+                    .map(|node| (index, planar(node.lat, node.lon)))
+            })
+            .collect();
+        if positions.len() != target.nodes.len() {
+            return err("the way has missing nodes");
+        }
+        let count = target.nodes.len();
+        let (mut xa, mut dx) = {
+            let first = positions[0].1;
+            let last = positions[count - 1].1;
+            (first.0, (last.0 - first.0) / (count - 1) as f64)
+        };
+        let mut ya = positions[0].1 .1;
+        let dy = (positions[count - 1].1 .1 - ya) / (count - 1) as f64;
+        match keep {
+            [] => {}
+            [one] => {
+                let index = target.nodes.iter().position(|id| id == one).unwrap_or(0);
+                let point = positions[index].1;
+                xa = point.0 - dx * index as f64;
+                ya = point.1 - dy * index as f64;
+            }
+            [one, two] => {
+                let first = target.nodes.iter().position(|id| id == one).unwrap_or(0);
+                let second = target.nodes.iter().position(|id| id == two).unwrap_or(0);
+                let (first, second) = (first.min(second), first.max(second));
+                if first == second {
+                    return err("the two anchor nodes are the same");
+                }
+                let a = positions[first].1;
+                let b = positions[second].1;
+                dx = (b.0 - a.0) / (second - first) as f64;
+                let dy2 = (b.1 - a.1) / (second - first) as f64;
+                xa = a.0 - dx * first as f64;
+                ya = a.1 - dy2 * first as f64;
+                // The second anchor's y uses its own slope.
+                let mut moves = Vec::new();
+                for (index, id) in target.nodes.iter().enumerate() {
+                    if keep.contains(id) {
+                        continue;
+                    }
+                    let (lat, lon) = from_planar(xa + dx * index as f64, ya + dy2 * index as f64);
+                    if let Some(node) = self.data.node(*id) {
+                        if (node.lat - lat).abs() > 1e-12 || (node.lon - lon).abs() > 1e-12 {
+                            moves.push((*id, lat, lon));
+                        }
+                    }
+                }
+                let moved = moves.len();
+                if moved == 0 {
+                    return Ok(0);
+                }
+                self.move_nodes(&moves)?;
+                return Ok(moved);
+            }
+            _ => return err("select at most two nodes of the way"),
+        }
+        let mut moves = Vec::new();
+        for (index, id) in target.nodes.iter().enumerate() {
+            if keep.contains(id) {
+                continue;
+            }
+            let (lat, lon) = from_planar(xa + dx * index as f64, ya + dy * index as f64);
+            if let Some(node) = self.data.node(*id) {
+                if (node.lat - lat).abs() > 1e-12 || (node.lon - lon).abs() > 1e-12 {
+                    moves.push((*id, lat, lon));
+                }
+            }
+        }
+        let moved = moves.len();
+        if moved == 0 {
+            return Ok(0);
+        }
+        self.move_nodes(&moves)?;
+        Ok(moved)
+    }
+
     /// JOSM's `SimplifyWayAction`: removes the unnecessary nodes of a way with
     /// Douglas-Peucker, keeping tagged nodes, nodes shared with other ways or
     /// relations, and nodes used more than once. `threshold` is the maximum
@@ -2792,6 +2950,16 @@ fn multipolygon_tags(outer: &[Way]) -> Tags {
     values
 }
 
+/// A local equirectangular plane for even-spacing math: x is longitude scaled
+/// by the cosine of the latitude, y is latitude. Exactly invertible per point.
+fn planar(lat: f64, lon: f64) -> (f64, f64) {
+    (lon * lat.to_radians().cos().max(1e-6), lat)
+}
+
+fn from_planar(x: f64, y: f64) -> (f64, f64) {
+    (y, x / y.to_radians().cos().max(1e-6))
+}
+
 const EARTH_RADIUS_M: f64 = 6_378_137.0;
 
 /// Great-circle distance in meters.
@@ -3703,6 +3871,48 @@ mod tests {
         assert_eq!(new_ways.len(), 1);
         assert_eq!(editor.data.way(way).unwrap().nodes.len(), 2);
         assert_eq!(editor.data.way(new_ways[0]).unwrap().nodes.len(), 2);
+    }
+
+    #[test]
+    fn distribute_nodes_spaces_them_between_the_furthest_pair() {
+        let mut editor = Editor::default();
+        let a = editor.add_node(0.0, 0.0).unwrap();
+        let b = editor.add_node(0.004, 0.001).unwrap();
+        let c = editor.add_node(0.01, 0.01).unwrap();
+        let undo_before = editor.undo_len();
+        assert_eq!(editor.distribute_nodes(&[b, a, c]).unwrap(), 1);
+        assert_eq!(editor.undo_len(), undo_before + 1);
+        let node = editor.data.node(b).unwrap();
+        assert!((node.lat - 0.005).abs() < 1e-6, "{}", node.lat);
+        assert!((node.lon - 0.005).abs() < 1e-6, "{}", node.lon);
+        assert!(editor.undo());
+        assert_eq!(editor.data.node(b).unwrap().lat, 0.004);
+        assert!(editor.distribute_nodes(&[a, b]).is_err());
+    }
+
+    #[test]
+    fn distribute_along_a_way_spaces_its_nodes_evenly() {
+        let mut editor = Editor::default();
+        let a = editor.add_node(0.0, 0.0).unwrap();
+        let b = editor.add_node(0.001, 0.002).unwrap();
+        let c = editor.add_node(0.0, 0.004).unwrap();
+        let d = editor.add_node(0.0, 0.01).unwrap();
+        let way = editor.add_way(&[a, b, c, d]).unwrap();
+        assert_eq!(editor.distribute_along_way(way, &[]).unwrap(), 2);
+        assert!((editor.data.node(b).unwrap().lon - 0.01 / 3.0).abs() < 1e-9);
+        assert!((editor.data.node(c).unwrap().lon - 0.02 / 3.0).abs() < 1e-9);
+
+        // One kept node stays exactly where it is.
+        let before = (
+            editor.data.node(b).unwrap().lat,
+            editor.data.node(b).unwrap().lon,
+        );
+        editor.distribute_along_way(way, &[b]).unwrap();
+        assert_eq!(
+            (editor.data.node(b).unwrap().lat, editor.data.node(b).unwrap().lon),
+            before
+        );
+        assert!(editor.distribute_along_way(way, &[a, b, c]).is_err());
     }
 
     #[test]

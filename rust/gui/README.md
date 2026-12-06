@@ -120,8 +120,9 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
   `Q` squares up the selected ways, `Ctrl+B` turns the selected closed ways
   into a multipolygon relation (roles by nesting, outer tags moved to it) and
   `Shift+J` joins areas into their union (shared edges removed, inner rings
-  nested into the relation) and `Shift+Y` simplifies the selected ways with a
-  maximum-error dialog.
+  nested into the relation), `Shift+Y` simplifies the selected ways with a
+  maximum-error dialog and `Shift+B` distributes the selected nodes evenly
+  along a line (or one way's nodes along the way).
 - **Copy / paste / duplicate**: `Ctrl+C`, `Ctrl+V`, `Ctrl+D`, with id remapping
   of the referenced nodes and relation members.
 - **Undo/redo** (`Ctrl+Z` / `Ctrl+Y`, toolbar and Edit menu), **delete**
@@ -156,6 +157,7 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
 | `Ctrl+B` | Create multipolygon           |
 | `Shift+J` | Join areas                   |
 | `Shift+Y` | Simplify way                 |
+| `Shift+B` | Distribute nodes             |
 | `Ctrl+F` | Search the data set           |
 | `F3`     | Search tagging presets        |
 | `F`      | Fit map to data               |

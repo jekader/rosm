@@ -195,6 +195,7 @@ fn set_cursor(app: &RosmApp, ctx: &Context, response: &egui::Response) {
         Tool::DrawNode
         | Tool::DrawWay
         | Tool::Insert
+        | Tool::Split
         | Tool::Lasso
         | Tool::Extrude
         | Tool::Accuracy

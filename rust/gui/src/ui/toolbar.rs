@@ -58,6 +58,7 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
                     Tool::DrawNode,
                     Tool::DrawWay,
                     Tool::Insert,
+                    Tool::Split,
                     Tool::Lasso,
                     Tool::Extrude,
                     Tool::Accuracy,

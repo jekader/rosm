@@ -61,7 +61,7 @@ the editing core is complete, **P4** long term.
 | Distribute nodes | `actions/DistributeAction.java` | needs core | P3 | Even spacing along a line. |
 | Create multipolygon | `actions/CreateMultipolygonAction.java` | ported | P3 | Ctrl+B turns the selected closed ways into one `type=multipolygon` relation: roles by ring nesting, outer-way tags move to the relation (conflicting and linear tags stay). |
 | Join areas | `actions/JoinAreasAction.java` | ported | P3 | Shift+J joins the selected closed ways/multipolygons into their union: shared segments cancel, rings are assembled and nested into outer/inner members. Ways must share whole segments or nodes; crossings are not split yet. |
-| Split / join way at node | `actions/JoinNodeWayAction.java`, `mapmode/SplitMode.java` | needs core | P3 | Dedicated split mode on top of `split_way`. |
+| Split / join way at node | `actions/JoinNodeWayAction.java`, `mapmode/SplitMode.java` | ported | P3 | Split tool: click a node in the middle of an open way, or click a segment to insert a node and split there; a selected way wins when several use the node, closed ways are refused like JOSM. Joining is the `J`/`N` actions. |
 | History dialog | `gui/dialogs/CommandStackDialog.java` | needs core | P3 | List of undoable commands; core keeps labels already. |
 | Multiple data layers | `gui/dialogs/layer/LayerListDialog.java`, `actions/MergeLayerAction.java` | needs core | P4 | One document per window today. |
 | GPX / imagery layers | `actions/AddImageryLayerAction.java`, `data/gpx` | later | P4 | Needs tile/imagery and track rendering. |
@@ -111,6 +111,7 @@ the GUI has no second model:
   and tag move.
 - `join_areas` - `JoinAreasAction`'s union of closed ways: segment
   cancellation, ring assembly and nesting.
+- `split_way_at_segment` - `SplitMode`'s insert-then-split as one command.
 - `rosm_core::search` - the JOSM search syntax parser and matcher.
 - `rosm_core::preset` - the built-in tagging preset catalog and search.
 
@@ -118,7 +119,7 @@ the GUI has no second model:
 
 P1, P2 and most of P3 are ported. What remains, in order:
 
-1. **P3 leftovers**: simplify way, distribute nodes, mirror/rotate/scale,
-   split/join a way at a node, and the history/command-list dialog.
+1. **P3 leftovers**: simplify way, distribute nodes, mirror/rotate/scale, and
+   the history/command-list dialog.
 2. **P4 - OSM services**: download/upload, conflict resolution, validator,
    notes, imagery/GPX layers, multiple layers, sessions, changeset manager.

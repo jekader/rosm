@@ -90,6 +90,9 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
   the existing one.
 - **Insert node**: pick the Insert tool and click a way segment to add a node
   between its two nodes.
+- **Split**: pick the Split tool and click a node in the middle of an open way,
+  or click a segment to insert a node there and split; both chunks stay
+  selected. A selected way wins when several ways use the clicked node.
 - **Extrude**: pick the Extrude tool and drag a way segment to pull it into a
   rectangle (a two-node way becomes a closed area).
 - **Accuracy**: with the Accuracy tool, drag a way node to place it exactly,

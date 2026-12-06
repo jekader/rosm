@@ -851,12 +851,118 @@ impl RosmApp {
         match self.editor.split_way(way, &at_nodes) {
             Ok(new_ways) => {
                 self.dirty = true;
-                let mut selection = vec![PrimitiveRef::Way(way)];
-                selection.extend(new_ways.iter().map(|id| PrimitiveRef::Way(*id)));
-                self.shell.selection.set_many(selection);
-                self.reload_tags();
+                self.select_split_chunks(way, &new_ways);
                 self.shell
                     .set_status(format!("Split way {way} into {} ways", new_ways.len() + 1));
+            }
+            Err(error) => self.shell.set_status(error.to_string()),
+        }
+    }
+
+    /// Selects the original way and its new chunks after a split (JOSM keeps
+    /// every chunk selected).
+    fn select_split_chunks(&mut self, way: i64, new_ways: &[i64]) {
+        let mut selection = vec![PrimitiveRef::Way(way)];
+        selection.extend(new_ways.iter().map(|id| PrimitiveRef::Way(*id)));
+        self.shell.selection.set_many(selection);
+        self.reload_tags();
+    }
+
+    /// Split tool click on a node: splits the open way through it (JOSM
+    /// `SplitMode`). A selected way wins when several ways use the node.
+    pub fn split_at_node_from_mode(&mut self, node: i64) {
+        let mut candidates: Vec<i64> = self
+            .editor
+            .data
+            .ways
+            .values()
+            .filter(|way| {
+                !way.deleted
+                    && !way.is_closed()
+                    && way.nodes.len() > 2
+                    && way.nodes[1..way.nodes.len() - 1].contains(&node)
+            })
+            .map(|way| way.id)
+            .collect();
+        if candidates.is_empty() {
+            self.shell
+                .set_status(format!("Node {node} is not in the middle of an open way"));
+            return;
+        }
+        let selected = self.selected_ways();
+        let preferred: Vec<i64> = candidates
+            .iter()
+            .copied()
+            .filter(|id| selected.contains(id))
+            .collect();
+        if !preferred.is_empty() {
+            candidates = preferred;
+        }
+        if candidates.len() > 1 {
+            self.shell.set_status(format!(
+                "{} ways use node {node} - select the one to split",
+                candidates.len()
+            ));
+            return;
+        }
+        let way = candidates[0];
+        match self.editor.split_way(way, &[node]) {
+            Ok(new_ways) => {
+                self.dirty = true;
+                self.select_split_chunks(way, &new_ways);
+                self.shell
+                    .set_status(format!("Split way {way} at node {node}"));
+            }
+            Err(error) => self.shell.set_status(error.to_string()),
+        }
+    }
+
+    /// Split tool click on a segment: inserts a node at the clicked point and
+    /// splits the way there as one command (JOSM `SplitMode`).
+    pub fn split_at_segment_from_mode(
+        &mut self,
+        way: i64,
+        segment: usize,
+        lat: f64,
+        lon: f64,
+    ) {
+        if self
+            .editor
+            .data
+            .way(way)
+            .is_some_and(|target| target.is_closed())
+        {
+            self.shell
+                .set_status("Splitting closed ways is not supported yet");
+            return;
+        }
+        let position = self
+            .editor
+            .data
+            .way(way)
+            .and_then(|target| {
+                let first = target.nodes.get(segment)?;
+                let second = target.nodes.get(segment + 1)?;
+                let a = self.editor.data.node(*first)?;
+                let b = self.editor.data.node(*second)?;
+                Some(crate::map::closest_point_on_segment(
+                    (a.lat, a.lon),
+                    (b.lat, b.lon),
+                    (lat, lon),
+                ))
+            })
+            .unwrap_or((lat, lon));
+        match self
+            .editor
+            .split_way_at_segment(way, segment, position.0, position.1)
+        {
+            Ok(new_ways) => {
+                self.dirty = true;
+                self.select_split_chunks(way, &new_ways);
+                self.shell.set_status(format!(
+                    "Split way {way} at segment {segment} into {} ways",
+                    new_ways.len() + 1
+                ));
             }
             Err(error) => self.shell.set_status(error.to_string()),
         }
@@ -2046,6 +2152,19 @@ impl RosmApp {
                         .set_status("Click a way segment to insert a node"),
                 }
             }
+            crate::ui::Tool::Split => {
+                if let Some(node) = self.map.hit_test_node(rect, pos, &self.editor.data) {
+                    self.split_at_node_from_mode(node);
+                } else if let Some((way, segment)) =
+                    self.map.hit_test_segment(rect, pos, &self.editor.data)
+                {
+                    let (lat, lon) = self.map.lat_lon_at(rect, pos);
+                    self.split_at_segment_from_mode(way, segment, lat, lon);
+                } else {
+                    self.shell
+                        .set_status("Click a way or a node to split it");
+                }
+            }
             crate::ui::Tool::Lasso => {
                 self.shell
                     .set_status("Drag around primitives to select them");
@@ -2733,6 +2852,40 @@ mod tests {
         app.canvas_click(rect, pos, true, false);
         assert_eq!(app.data().way(10).unwrap().nodes, vec![1, 2]);
         assert!(app.shell.status.contains("segment"), "{}", app.shell.status);
+        app.undo();
+        assert_eq!(app.data().way(10).unwrap().nodes, vec![1, 2, 3]);
+    }
+
+    #[test]
+    fn split_tool_splits_at_a_node_and_at_a_segment() {
+        let mut app = way_app();
+        let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(800.0, 600.0));
+        app.fit_if_needed(rect);
+        app.shell.tool = crate::ui::Tool::Split;
+
+        // Node 2 is in the middle of way 10.
+        let pos = app.map.screen_pos(rect, 52.91, 8.41);
+        app.canvas_click(rect, pos, false, false);
+        assert_eq!(app.data().way(10).unwrap().nodes, vec![1, 2]);
+        assert_eq!(app.shell.selection.len(), 2, "both chunks are selected");
+        app.undo();
+        assert_eq!(app.data().way(10).unwrap().nodes, vec![1, 2, 3]);
+
+        // A click in the middle of the first segment inserts a node and splits.
+        let pos = app.map.screen_pos(rect, 52.905, 8.405);
+        app.canvas_click(rect, pos, false, false);
+        assert_eq!(app.shell.selection.len(), 2);
+        let chunks: Vec<_> = app
+            .shell
+            .selection
+            .items()
+            .iter()
+            .filter_map(|primitive| match primitive {
+                PrimitiveRef::Way(id) => app.data().way(*id).map(|way| way.nodes.len()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(chunks.iter().sum::<usize>(), 5, "3 original + 1 inserted + closure? no closure");
         app.undo();
         assert_eq!(app.data().way(10).unwrap().nodes, vec![1, 2, 3]);
     }

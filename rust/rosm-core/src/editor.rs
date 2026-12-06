@@ -1948,58 +1948,30 @@ impl Editor {
     /// Returns the ids of the newly created ways (the original keeps its id).
     pub fn split_way(&mut self, way: i64, at_nodes: &[i64]) -> Result<Vec<i64>, EditError> {
         self.apply("Split way", |data, ids| {
-            let original = match data.way(way) {
-                Some(way) if !way.deleted => way.clone(),
-                Some(_) => return err(format!("way {way} is deleted")),
-                None => return err(format!("way {way} does not exist")),
-            };
-            let chunks = build_split_chunks(&original.nodes, at_nodes)?;
-            if chunks.len() < 2 {
-                return err("the way cannot be split at the selected nodes");
-            }
+            split_way_in(data, ids, way, at_nodes)
+        })
+    }
 
-            // JOSM creates a Way object for every chunk first, then lets the retained chunk
-            // reuse the original id. The other new ids stay allocated.
-            let mut allocated: Vec<(i64, Vec<i64>)> = Vec::with_capacity(chunks.len());
-            for chunk in &chunks {
-                allocated.push((ids.new_way(), chunk.clone()));
-            }
-            let mut keep = 0;
-            for (index, (_, nodes)) in allocated.iter().enumerate() {
-                if nodes.len() > allocated[keep].1.len() {
-                    keep = index;
-                }
-            }
-            let chunk_ids: Vec<i64> = allocated
-                .iter()
-                .enumerate()
-                .map(|(index, (id, _))| if index == keep { way } else { *id })
-                .collect();
-            let relation_updates =
-                split_relation_updates(data, way, &original.nodes, &chunk_ids, keep);
-
-            let mut new_ids = Vec::new();
-            for (index, (id, nodes)) in allocated.into_iter().enumerate() {
-                if index == keep {
-                    let target = data.way_mut(way).expect("way checked above");
-                    target.nodes = nodes;
-                    target.modified = true;
-                } else {
-                    let mut chunk = Way::new(id);
-                    chunk.nodes = nodes;
-                    chunk.tags = original.tags.clone();
-                    chunk.modified = true;
-                    data.insert_way(chunk);
-                    new_ids.push(id);
-                }
-            }
-            for (id, members) in relation_updates {
-                if let Some(relation) = data.relation_mut(id) {
-                    relation.members = members;
-                    relation.modified = true;
-                }
-            }
-            Ok(new_ids)
+    /// JOSM's `SplitMode` segment click: inserts a node at the clicked position of
+    /// the segment and splits the way there as one undoable command. Returns the
+    /// ids of the new chunk ways.
+    pub fn split_way_at_segment(
+        &mut self,
+        way: i64,
+        index: usize,
+        lat: f64,
+        lon: f64,
+    ) -> Result<Vec<i64>, EditError> {
+        self.apply("Split way", |data, ids| {
+            let position = insert_position(data, way, index)?;
+            let node = ids.new_node();
+            let mut inserted = Node::new(node, lat, lon);
+            inserted.modified = true;
+            data.insert_node(inserted);
+            let target = data.way_mut(way).expect("way checked by insert_position");
+            target.nodes.insert(position, node);
+            target.modified = true;
+            split_way_in(data, ids, way, &[node])
         })
     }
 
@@ -2511,6 +2483,67 @@ impl Editor {
             }
         })
     }
+}
+
+/// The body of JOSM's `SplitWayCommand.split`: replaces the way with its chunks,
+/// keeping the longest chunk on the original id, and rewrites relation members.
+fn split_way_in(
+    data: &mut DataSet,
+    ids: &mut IdGenerator,
+    way: i64,
+    at_nodes: &[i64],
+) -> Result<Vec<i64>, EditError> {
+    let original = match data.way(way) {
+        Some(way) if !way.deleted => way.clone(),
+        Some(_) => return err(format!("way {way} is deleted")),
+        None => return err(format!("way {way} does not exist")),
+    };
+    let chunks = build_split_chunks(&original.nodes, at_nodes)?;
+    if chunks.len() < 2 {
+        return err("the way cannot be split at the selected nodes");
+    }
+
+    // JOSM creates a Way object for every chunk first, then lets the retained chunk
+    // reuse the original id. The other new ids stay allocated.
+    let mut allocated: Vec<(i64, Vec<i64>)> = Vec::with_capacity(chunks.len());
+    for chunk in &chunks {
+        allocated.push((ids.new_way(), chunk.clone()));
+    }
+    let mut keep = 0;
+    for (index, (_, nodes)) in allocated.iter().enumerate() {
+        if nodes.len() > allocated[keep].1.len() {
+            keep = index;
+        }
+    }
+    let chunk_ids: Vec<i64> = allocated
+        .iter()
+        .enumerate()
+        .map(|(index, (id, _))| if index == keep { way } else { *id })
+        .collect();
+    let relation_updates = split_relation_updates(data, way, &original.nodes, &chunk_ids, keep);
+
+    let mut new_ids = Vec::new();
+    for (index, (id, nodes)) in allocated.into_iter().enumerate() {
+        if index == keep {
+            let target = data.way_mut(way).expect("way checked above");
+            target.nodes = nodes;
+            target.modified = true;
+        } else {
+            let mut chunk = Way::new(id);
+            chunk.nodes = nodes;
+            chunk.tags = original.tags.clone();
+            chunk.modified = true;
+            data.insert_way(chunk);
+            new_ids.push(id);
+        }
+    }
+    for (id, members) in relation_updates {
+        if let Some(relation) = data.relation_mut(id) {
+            relation.members = members;
+            relation.modified = true;
+        }
+    }
+    Ok(new_ids)
 }
 
 fn build_split_chunks(nodes: &[i64], at_nodes: &[i64]) -> Result<Vec<Vec<i64>>, EditError> {
@@ -3450,6 +3483,22 @@ mod tests {
         assert_eq!(new_ways.len(), 1);
         assert_eq!(editor.data.way(way).unwrap().nodes.len(), 2);
         assert_eq!(editor.data.way(new_ways[0]).unwrap().nodes.len(), 2);
+    }
+
+    #[test]
+    fn splitting_at_a_clicked_segment_is_one_command() {
+        let mut editor = three_node_way();
+        let way = editor.data.way_ids().next().unwrap();
+        let before = editor.data.way(way).unwrap().nodes.clone();
+        let undo_before = editor.undo_len();
+        let new_ways = editor.split_way_at_segment(way, 1, 0.0, 1.5).unwrap();
+        assert_eq!(editor.undo_len(), undo_before + 1);
+        assert_eq!(new_ways.len(), 1);
+        let inserted = editor.data.way(new_ways[0]).unwrap().nodes[0];
+        assert_eq!(editor.data.node(inserted).unwrap().lon, 1.5);
+        assert!(editor.data.way(way).unwrap().nodes.contains(&inserted));
+        assert!(editor.undo());
+        assert_eq!(editor.data.way(way).unwrap().nodes, before);
     }
 
     #[test]

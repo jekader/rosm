@@ -401,6 +401,7 @@ fn parse_tool(text: &str) -> Result<Tool, String> {
         "draw-node" | "node" => Ok(Tool::DrawNode),
         "draw-way" | "way" => Ok(Tool::DrawWay),
         "insert" => Ok(Tool::Insert),
+        "split" => Ok(Tool::Split),
         "lasso" => Ok(Tool::Lasso),
         "extrude" => Ok(Tool::Extrude),
         "accuracy" => Ok(Tool::Accuracy),

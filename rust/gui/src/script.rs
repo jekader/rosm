@@ -97,6 +97,15 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
         }
         "simplify-apply" => app.apply_simplify_dialog(),
         "distribute" => app.distribute_selection(),
+        "mirror" => app.mirror_selection(),
+        "rotate" => {
+            let degrees = parse_f64(Some(rest), "angle")?;
+            app.rotate_selection(degrees);
+        }
+        "scale" => {
+            let factor = parse_f64(Some(rest), "scale factor")?;
+            app.scale_selection(factor);
+        }
         "draw-cancel" => app.cancel_draw(),
         "lasso" => {
             // lasso LAT LON LAT LON ...

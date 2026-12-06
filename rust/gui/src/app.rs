@@ -9,7 +9,10 @@ use rosm_core::Editor;
 use crate::map::{MapView, data_bounds};
 use crate::osm::{self, DataSet, PrimitiveRef};
 use crate::tags::{MultiTagEditor, MultiTagEdit, TagEdit, TagEditor, TagOp, TagSuggestions};
-use crate::tools::{AccuracyDrag, DrawState, ExtrudeDrag, Lasso, MoveDrag, ParallelDrag};
+use crate::tools::{
+    AccuracyDrag, DrawState, ExtrudeDrag, Lasso, MoveDrag, MovePreview, ParallelDrag,
+    TransformDrag, TransformKind,
+};
 use crate::ui::shortcuts::{self, Command};
 use crate::ui::{Shell, ThemeMode, canvas, docks, menu, presets, relations, status, theme, toolbar};
 
@@ -42,6 +45,8 @@ pub struct RosmApp {
     pub accuracy: Option<AccuracyDrag>,
     /// The way being offset into a parallel copy, if any.
     pub parallel: Option<ParallelDrag>,
+    /// The selection being rotated or scaled, if any.
+    pub transform: Option<TransformDrag>,
     /// Copied primitives, ready to paste.
     pub clipboard: rosm_core::Clipboard,
     /// True when there are edits that have not been saved.
@@ -70,6 +75,7 @@ impl RosmApp {
             extrude: None,
             accuracy: None,
             parallel: None,
+            transform: None,
             clipboard: rosm_core::Clipboard::default(),
             dirty: false,
             needs_fit: true,
@@ -670,6 +676,7 @@ impl RosmApp {
         self.extrude = None;
         self.accuracy = None;
         self.parallel = None;
+        self.transform = None;
         if let Some(id) = self.shell.relation_editor.target {
             match self.editor.data.relation(id) {
                 Some(relation) => self.shell.relation_editor.reset(relation),
@@ -1213,6 +1220,127 @@ impl RosmApp {
             }
             Err(error) => self.shell.set_status(error.to_string()),
         }
+    }
+
+    /// Every node a transform acts on: the selected nodes plus the nodes of
+    /// every selected way (JOSM's `AllNodesVisitor`).
+    fn transform_nodes(&self) -> Vec<i64> {
+        let mut nodes = self.selected_nodes();
+        for way in self.selected_ways() {
+            if let Some(target) = self.editor.data.way(way) {
+                nodes.extend(target.nodes.iter().copied());
+            }
+        }
+        nodes.sort_unstable();
+        nodes.dedup();
+        nodes
+    }
+
+    /// Screen-space centre of the nodes a transform would move.
+    pub fn selection_pivot(&self, rect: egui::Rect) -> Option<egui::Pos2> {
+        let nodes = self.transform_nodes();
+        let mut sum = egui::Vec2::ZERO;
+        let mut count = 0;
+        for id in &nodes {
+            if let Some(node) = self.editor.data.node(*id) {
+                sum += self.map.screen_pos(rect, node.lat, node.lon).to_vec2();
+                count += 1;
+            }
+        }
+        (count > 0).then(|| (sum / count as f32).to_pos2())
+    }
+
+    /// Mirrors the selection east-west (JOSM `MirrorAction`, Shift+M).
+    pub fn mirror_selection(&mut self) {
+        let nodes = self.transform_nodes();
+        match self.editor.mirror_nodes(&nodes) {
+            Ok(moved) => {
+                if moved > 0 {
+                    self.dirty = true;
+                    self.reload_tags();
+                }
+                self.shell
+                    .set_status(format!("Mirrored {moved} node(s)"));
+            }
+            Err(error) => self.shell.set_status(error.to_string()),
+        }
+    }
+
+    /// Rotates the selection around its centre (JOSM `RotateCommand`).
+    pub fn rotate_selection(&mut self, degrees: f64) {
+        let nodes = self.transform_nodes();
+        match self.editor.rotate_nodes(&nodes, degrees) {
+            Ok(moved) => {
+                if moved > 0 {
+                    self.dirty = true;
+                    self.reload_tags();
+                }
+                self.shell.set_status(format!(
+                    "Rotated {moved} node(s) by {degrees:.1}°"
+                ));
+            }
+            Err(error) => self.shell.set_status(error.to_string()),
+        }
+    }
+
+    /// Scales the selection around its centre (JOSM `ScaleCommand`).
+    pub fn scale_selection(&mut self, factor: f64) {
+        let nodes = self.transform_nodes();
+        match self.editor.scale_nodes(&nodes, factor) {
+            Ok(moved) => {
+                if moved > 0 {
+                    self.dirty = true;
+                    self.reload_tags();
+                }
+                self.shell
+                    .set_status(format!("Scaled {moved} node(s) by {factor:.2}×"));
+            }
+            Err(error) => self.shell.set_status(error.to_string()),
+        }
+    }
+
+    /// One finished rotate/scale drag: applies it as one undoable command.
+    pub fn commit_transform(&mut self) {
+        let Some(drag) = self.transform.take() else {
+            return;
+        };
+        if drag.delta().length() < 2.0 {
+            self.shell
+                .set_status("Drag around the selection to rotate or scale it");
+            return;
+        }
+        match drag.kind {
+            TransformKind::Rotate => self.rotate_selection(drag.angle_degrees()),
+            TransformKind::Scale => self.scale_selection(drag.scale_factor()),
+        }
+    }
+
+    /// The paint-time preview of a rotate/scale drag, in screen-space offsets.
+    pub fn transform_preview(
+        &self,
+        drag: &TransformDrag,
+        rect: egui::Rect,
+    ) -> MovePreview {
+        let angle = drag.angle_degrees().to_radians();
+        let factor = drag.scale_factor() as f32;
+        let mut offsets = Vec::new();
+        for id in self.transform_nodes() {
+            let Some(node) = self.editor.data.node(id) else {
+                continue;
+            };
+            let pos = self.map.screen_pos(rect, node.lat, node.lon);
+            let delta = pos - drag.pivot;
+            let moved = match drag.kind {
+                // Screen y points down, so this is the visual clockwise turn.
+                TransformKind::Rotate => egui::vec2(
+                    angle.cos() as f32 * delta.x - angle.sin() as f32 * delta.y,
+                    angle.sin() as f32 * delta.x + angle.cos() as f32 * delta.y,
+                ),
+                TransformKind::Scale => delta * factor,
+            };
+            offsets.push((id, moved - delta));
+        }
+        MovePreview { offsets }
     }
 
     /// Moves every selected node by the same geographic delta.
@@ -2344,6 +2472,7 @@ impl RosmApp {
             Command::JoinAreas => self.join_areas_from_selection(),
             Command::SimplifyWay => self.open_simplify_dialog(),
             Command::DistributeNodes => self.distribute_selection(),
+            Command::Mirror => self.mirror_selection(),
             Command::Presets => self.open_presets(),
             Command::Fit => self.request_fit(),
             Command::Finish => {
@@ -3242,6 +3371,47 @@ mod tests {
         app.clear_selection();
         app.orthogonalize_selected_ways();
         assert!(app.shell.status.contains("Select at least one way"));
+    }
+
+    #[test]
+    fn mirror_rotate_and_scale_from_the_app() {
+        let mut app = way_app();
+        app.select_primitive(PrimitiveRef::Way(10));
+        app.mirror_selection();
+        assert!((app.data().node(1).unwrap().lon - 8.42).abs() < 1e-12);
+        assert!((app.data().node(3).unwrap().lon - 8.40).abs() < 1e-12);
+        app.undo();
+        assert_eq!(app.data().node(1).unwrap().lon, 8.40);
+
+        let before = (
+            app.data().node(1).unwrap().lat,
+            app.data().node(1).unwrap().lon,
+        );
+        app.rotate_selection(90.0);
+        assert_ne!(
+            (app.data().node(1).unwrap().lat, app.data().node(1).unwrap().lon),
+            before
+        );
+        assert!(app.shell.status.contains("Rotated 2 node"), "{}", app.shell.status);
+        app.undo();
+
+        let center = (
+            (app.data().node(1).unwrap().lat + app.data().node(2).unwrap().lat + app.data().node(3).unwrap().lat) / 3.0,
+            (app.data().node(1).unwrap().lon + app.data().node(2).unwrap().lon + app.data().node(3).unwrap().lon) / 3.0,
+        );
+        // The core scales in a local plane (longitude scaled by the latitude).
+        let planar = |lat: f64, lon: f64| (lon * lat.to_radians().cos(), lat);
+        let pivot = planar(center.0, center.1);
+        let distance = |app: &RosmApp| {
+            let node = app.data().node(1).unwrap();
+            let (x, y) = planar(node.lat, node.lon);
+            (x - pivot.0).hypot(y - pivot.1)
+        };
+        let before_scale = distance(&app);
+        app.scale_selection(2.0);
+        let scaled = distance(&app);
+        assert!((scaled - before_scale * 2.0).abs() < 1e-12, "{before_scale} -> {scaled}");
+        app.undo();
     }
 
     #[test]

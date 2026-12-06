@@ -344,6 +344,65 @@ pub struct MovePreview {
     pub offsets: Vec<(i64, Vec2)>,
 }
 
+/// Which transform a Shift/Alt drag applies to the selection.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TransformKind {
+    Rotate,
+    Scale,
+}
+
+/// A rotate or scale drag on the selection, around the selection's centre.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TransformDrag {
+    pub kind: TransformKind,
+    pub pivot: Pos2,
+    pub start: Pos2,
+    pub current: Pos2,
+}
+
+impl TransformDrag {
+    pub fn new(kind: TransformKind, pivot: Pos2, start: Pos2) -> Self {
+        Self {
+            kind,
+            pivot,
+            start,
+            current: start,
+        }
+    }
+
+    pub fn update(&mut self, pos: Pos2) {
+        self.current = pos;
+    }
+
+    pub fn delta(&self) -> Vec2 {
+        self.current - self.start
+    }
+
+    /// The angle from the pivot to a point, measured like JOSM's
+    /// `RotateCommand` (clockwise from north, because the map is north-up).
+    fn josm_angle(&self, pos: Pos2) -> f64 {
+        f64::from(pos.x - self.pivot.x).atan2(f64::from(self.pivot.y - pos.y))
+    }
+
+    /// Clockwise-positive rotation in degrees, wrapped to (-180, 180].
+    pub fn angle_degrees(&self) -> f64 {
+        let mut degrees = (self.josm_angle(self.current) - self.josm_angle(self.start)).to_degrees();
+        while degrees > 180.0 {
+            degrees -= 360.0;
+        }
+        while degrees <= -180.0 {
+            degrees += 360.0;
+        }
+        degrees
+    }
+
+    /// Ratio of the current pivot distance to the starting one.
+    pub fn scale_factor(&self) -> f64 {
+        let start = f64::from((self.start - self.pivot).length()).max(1e-3);
+        f64::from((self.current - self.pivot).length()) / start
+    }
+}
+
 /// A way segment being extruded by dragging it. Screen-space only; the app
 /// converts the final offset back to a geographic delta and issues one
 /// `Extrude segment` command.
@@ -574,6 +633,28 @@ mod tests {
         draft.cancel();
         assert_eq!(draft.extension(), None);
         assert!(!draft.is_active());
+    }
+
+    #[test]
+    fn transform_drag_measures_angle_and_scale() {
+        let mut rotate = TransformDrag::new(
+            TransformKind::Rotate,
+            Pos2::new(0.0, 0.0),
+            Pos2::new(10.0, 0.0),
+        );
+        rotate.update(Pos2::new(0.0, 10.0));
+        assert!((rotate.angle_degrees() - 90.0).abs() < 1e-9, "{}", rotate.angle_degrees());
+        rotate.update(Pos2::new(-10.0, 0.0));
+        assert!((rotate.angle_degrees().abs() - 180.0).abs() < 1e-9);
+
+        let mut scale = TransformDrag::new(
+            TransformKind::Scale,
+            Pos2::new(0.0, 0.0),
+            Pos2::new(10.0, 0.0),
+        );
+        scale.update(Pos2::new(25.0, 0.0));
+        assert!((scale.scale_factor() - 2.5).abs() < 1e-9);
+        assert_eq!(scale.kind, TransformKind::Scale);
     }
 
     #[test]

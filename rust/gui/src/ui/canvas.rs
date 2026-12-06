@@ -19,10 +19,13 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
 
         let response = ui.allocate_rect(rect, egui::Sense::click_and_drag());
         let painter = ui.painter().with_clip_rect(rect);
-        let preview = app
-            .drag
-            .as_ref()
-            .map(|drag| drag.preview(&app.shell.selection));
+        let preview = if let Some(drag) = &app.drag {
+            Some(drag.preview(&app.shell.selection))
+        } else {
+            app.transform
+                .as_ref()
+                .map(|transform| app.transform_preview(transform, rect))
+        };
         let hover_pos = response.hover_pos();
         // The node under the pointer: the draw tool snaps to it, and it stays
         // visible when the node level of detail hides the rest.
@@ -37,7 +40,8 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
         );
 
         if response.drag_started() {
-            start_drag(app, rect, &response);
+            let (shift, alt) = ui.input(|input| (input.modifiers.shift, input.modifiers.alt));
+            start_drag(app, rect, &response, shift, alt);
         }
         if app.shell.tool == Tool::Lasso {
             if response.drag_started() {
@@ -73,6 +77,11 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
                     extrude.update(pos);
                 }
                 ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+            } else if let Some(transform) = &mut app.transform {
+                if let Some(pos) = response.interact_pointer_pos() {
+                    transform.update(pos);
+                }
+                ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
             } else {
                 match &mut app.drag {
                     Some(drag) => {
@@ -90,6 +99,7 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
             app.commit_extrude(rect);
             app.commit_accuracy(rect);
             app.commit_parallel(rect);
+            app.commit_transform();
         }
         paint_extrude(app, &painter, rect);
         paint_accuracy(app, &painter, rect);
@@ -136,7 +146,13 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
     });
 }
 
-fn start_drag(app: &mut RosmApp, rect: Rect, response: &egui::Response) {
+fn start_drag(
+    app: &mut RosmApp,
+    rect: Rect,
+    response: &egui::Response,
+    shift: bool,
+    alt: bool,
+) {
     if app.shell.tool == Tool::Parallel {
         let Some(pos) = response.interact_pointer_pos() else {
             return;
@@ -175,6 +191,17 @@ fn start_drag(app: &mut RosmApp, rect: Rect, response: &egui::Response) {
         return;
     };
     if app.shell.selection.contains(PrimitiveRef::Node(id)) {
+        if shift || alt {
+            if let Some(pivot) = app.selection_pivot(rect) {
+                let kind = if shift {
+                    crate::tools::TransformKind::Rotate
+                } else {
+                    crate::tools::TransformKind::Scale
+                };
+                app.transform = Some(crate::tools::TransformDrag::new(kind, pivot, pos));
+                return;
+            }
+        }
         app.drag = Some(MoveDrag::new(id, pos));
     }
 }

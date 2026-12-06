@@ -121,8 +121,10 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
   into a multipolygon relation (roles by nesting, outer tags moved to it) and
   `Shift+J` joins areas into their union (shared edges removed, inner rings
   nested into the relation), `Shift+Y` simplifies the selected ways with a
-  maximum-error dialog and `Shift+B` distributes the selected nodes evenly
-  along a line (or one way's nodes along the way).
+  maximum-error dialog, `Shift+B` distributes the selected nodes evenly along a
+  line (or one way's nodes along the way) and `Shift+M` mirrors the selection
+  east-west. With the Select tool, Shift-drag rotates the selection around its
+  centre and Alt-drag scales it; both preview live and commit one command.
 - **Copy / paste / duplicate**: `Ctrl+C`, `Ctrl+V`, `Ctrl+D`, with id remapping
   of the referenced nodes and relation members.
 - **Undo/redo** (`Ctrl+Z` / `Ctrl+Y`, toolbar and Edit menu), **delete**
@@ -158,6 +160,7 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
 | `Shift+J` | Join areas                   |
 | `Shift+Y` | Simplify way                 |
 | `Shift+B` | Distribute nodes             |
+| `Shift+M` | Mirror selection             |
 | `Ctrl+F` | Search the data set           |
 | `F3`     | Search tagging presets        |
 | `F`      | Fit map to data               |

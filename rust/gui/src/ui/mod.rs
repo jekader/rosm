@@ -83,7 +83,9 @@ impl Tool {
 
     pub fn hint(self) -> &'static str {
         match self {
-            Self::Select => "Select a primitive; drag a selected node to move it",
+            Self::Select => {
+                "Select a primitive; drag a selected node to move it, Shift-drag rotates, Alt-drag scales"
+            }
             Self::DrawNode => "Click the map to add a node",
             Self::DrawWay => "Click to add way nodes; click the first node to close, Enter or double-click finishes, Esc cancels",
             Self::Insert => "Click a way segment to insert a node into it",

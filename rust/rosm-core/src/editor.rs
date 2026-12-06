@@ -1173,6 +1173,109 @@ impl Editor {
         })
     }
 
+    /// JOSM's `MirrorAction`: mirrors the nodes east-west around the middle of
+    /// their bounding box. One undoable command.
+    pub fn mirror_nodes(&mut self, nodes: &[i64]) -> Result<usize, EditError> {
+        let coords: Vec<(f64, f64)> = nodes
+            .iter()
+            .filter_map(|id| self.data.node(*id))
+            .filter(|node| !node.deleted)
+            .map(|node| (node.lat, node.lon))
+            .collect();
+        if coords.is_empty() {
+            return err("select at least one node or way to mirror");
+        }
+        let min = coords.iter().map(|(_, lon)| *lon).fold(f64::INFINITY, f64::min);
+        let max = coords
+            .iter()
+            .map(|(_, lon)| *lon)
+            .fold(f64::NEG_INFINITY, f64::max);
+        let middle = (min + max) / 2.0;
+        self.transform_node_coords("Mirror", nodes, |(lat, lon)| (lat, 2.0 * middle - lon))
+    }
+
+    /// Rotates the nodes around their centre by `degrees` (JOSM's
+    /// `RotateCommand`, clockwise in screen terms when positive).
+    pub fn rotate_nodes(&mut self, nodes: &[i64], degrees: f64) -> Result<usize, EditError> {
+        let pivot = self.selection_center(nodes)?;
+        let angle = degrees.to_radians();
+        self.transform_node_coords("Rotate", nodes, |(lat, lon)| {
+            let (x, y) = planar(lat, lon);
+            let (px, py) = planar(pivot.0, pivot.1);
+            let (dx, dy) = (x - px, y - py);
+            // JOSM's RotateCommand turns clockwise on the map for a positive angle.
+            let (nx, ny) = (
+                px + angle.cos() * dx + angle.sin() * dy,
+                py - angle.sin() * dx + angle.cos() * dy,
+            );
+            from_planar(nx, ny)
+        })
+    }
+
+    /// Scales the nodes around their centre by `factor` (JOSM's
+    /// `ScaleCommand`).
+    pub fn scale_nodes(&mut self, nodes: &[i64], factor: f64) -> Result<usize, EditError> {
+        if !(factor > 0.0) {
+            return err("the scale factor must be positive");
+        }
+        let pivot = self.selection_center(nodes)?;
+        self.transform_node_coords("Scale", nodes, |(lat, lon)| {
+            let (x, y) = planar(lat, lon);
+            let (px, py) = planar(pivot.0, pivot.1);
+            from_planar(px + (x - px) * factor, py + (y - py) * factor)
+        })
+    }
+
+    /// Mean position of the nodes, used as the pivot of rotate/scale.
+    fn selection_center(&self, nodes: &[i64]) -> Result<(f64, f64), EditError> {
+        let mut count = 0;
+        let (mut lat, mut lon) = (0.0, 0.0);
+        for id in nodes {
+            if let Some(node) = self.data.node(*id).filter(|node| !node.deleted) {
+                lat += node.lat;
+                lon += node.lon;
+                count += 1;
+            }
+        }
+        if count == 0 {
+            return err("select at least one node to transform");
+        }
+        Ok((lat / count as f64, lon / count as f64))
+    }
+
+    fn transform_node_coords(
+        &mut self,
+        label: &str,
+        nodes: &[i64],
+        mut transform: impl FnMut((f64, f64)) -> (f64, f64),
+    ) -> Result<usize, EditError> {
+        let unique: Vec<i64> = {
+            let mut unique = nodes.to_vec();
+            unique.sort_unstable();
+            unique.dedup();
+            unique
+        };
+        self.apply(label, |data, _| {
+            let mut moved = 0;
+            for id in &unique {
+                let Some(node) = data.node_mut(*id) else {
+                    return err(format!("node {id} does not exist"));
+                };
+                if node.deleted {
+                    return err(format!("node {id} is deleted"));
+                }
+                let (lat, lon) = transform((node.lat, node.lon));
+                if (node.lat - lat).abs() > 1e-12 || (node.lon - lon).abs() > 1e-12 {
+                    node.lat = lat;
+                    node.lon = lon;
+                    node.modified = true;
+                    moved += 1;
+                }
+            }
+            Ok(moved)
+        })
+    }
+
     /// JOSM's `DistributeAction` for three or more selected nodes: the two
     /// furthest apart are the anchors and every other node is spread evenly
     /// along the line between them, keeping its order. One undoable command.
@@ -3871,6 +3974,34 @@ mod tests {
         assert_eq!(new_ways.len(), 1);
         assert_eq!(editor.data.way(way).unwrap().nodes.len(), 2);
         assert_eq!(editor.data.way(new_ways[0]).unwrap().nodes.len(), 2);
+    }
+
+    #[test]
+    fn mirror_rotate_and_scale_are_one_command_each() {
+        let mut editor = Editor::default();
+        let a = editor.add_node(0.0, 0.0).unwrap();
+        let b = editor.add_node(0.0, 0.002).unwrap();
+        let c = editor.add_node(0.002, 0.002).unwrap();
+        let d = editor.add_node(0.002, 0.0).unwrap();
+        let nodes = [a, b, c, d];
+        let undo_before = editor.undo_len();
+
+        assert_eq!(editor.mirror_nodes(&nodes).unwrap(), 4);
+        assert_eq!(editor.undo_len(), undo_before + 1);
+        assert!((editor.data.node(a).unwrap().lon - 0.002).abs() < 1e-12);
+        assert!((editor.data.node(b).unwrap().lon).abs() < 1e-12);
+        assert!(editor.undo());
+
+        assert_eq!(editor.rotate_nodes(&nodes, 90.0).unwrap(), 4);
+        // Clockwise: (0,0) around (0.001,0.001) lands at lat 0.002, lon 0.
+        assert!((editor.data.node(a).unwrap().lat - 0.002).abs() < 1e-6);
+        assert!((editor.data.node(a).unwrap().lon).abs() < 1e-6);
+        assert!(editor.undo());
+
+        assert_eq!(editor.scale_nodes(&nodes, 2.0).unwrap(), 4);
+        assert!((editor.data.node(a).unwrap().lat + 0.001).abs() < 1e-6);
+        assert!((editor.data.node(a).unwrap().lon + 0.001).abs() < 1e-6);
+        assert!(editor.scale_nodes(&nodes, 0.0).is_err());
     }
 
     #[test]

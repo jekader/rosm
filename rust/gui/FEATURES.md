@@ -57,7 +57,7 @@ the editing core is complete, **P4** long term.
 | Create circle | `actions/CreateCircleAction.java` | ported | P3 | Shift+O: two nodes give a diameter circle, three a circumcircle; the nodes stay and new nodes fill the arcs (replaces the way's nodes when one way is selected). |
 | Orthogonalize shape | `actions/OrthogonalizeAction.java` | ported | P3 | `Q`: squares the selected ways on a local orthogonal frame, keeping the first node and closing closed ways; one undoable command per way. |
 | Simplify way | `actions/SimplifyWayAction.java` | ported | P3 | Shift+Y opens the maximum-error dialog; Douglas-Peucker keeps tagged, shared and repeated nodes and deletes the nodes it drops. |
-| Mirror / rotate / scale | `actions/MirrorAction.java`, `RotateCommand.java`, `ScaleCommand.java` | needs core | P3 | Transform commands over a selection. |
+| Mirror / rotate / scale | `actions/MirrorAction.java`, `RotateCommand.java`, `ScaleCommand.java` | ported | P3 | Shift+M mirrors the selection east-west; with the Select tool Shift-drag rotates and Alt-drag scales the selection around its centre, each as one undoable command. |
 | Distribute nodes | `actions/DistributeAction.java` | ported | P3 | Shift+B: three or more nodes are spread evenly between the two furthest ones; one way with at most two of its nodes distributes its nodes along the way. |
 | Create multipolygon | `actions/CreateMultipolygonAction.java` | ported | P3 | Ctrl+B turns the selected closed ways into one `type=multipolygon` relation: roles by ring nesting, outer-way tags move to the relation (conflicting and linear tags stay). |
 | Join areas | `actions/JoinAreasAction.java` | ported | P3 | Shift+J joins the selected closed ways/multipolygons into their union: shared segments cancel, rings are assembled and nested into outer/inner members. Ways must share whole segments or nodes; crossings are not split yet. |
@@ -116,6 +116,8 @@ the GUI has no second model:
   protection.
 - `distribute_nodes` / `distribute_along_way` - `DistributeAction`'s two
   cases.
+- `mirror_nodes` / `rotate_nodes` / `scale_nodes` - `MirrorAction`,
+  `RotateCommand` and `ScaleCommand` over the selection.
 - `rosm_core::search` - the JOSM search syntax parser and matcher.
 - `rosm_core::preset` - the built-in tagging preset catalog and search.
 
@@ -123,6 +125,6 @@ the GUI has no second model:
 
 P1, P2 and most of P3 are ported. What remains, in order:
 
-1. **P3 leftovers**: mirror/rotate/scale and the history/command-list dialog.
+1. **P3 leftover**: the history/command-list dialog.
 2. **P4 - OSM services**: download/upload, conflict resolution, validator,
    notes, imagery/GPX layers, multiple layers, sessions, changeset manager.

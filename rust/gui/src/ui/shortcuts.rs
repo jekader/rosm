@@ -42,13 +42,14 @@ pub enum Command {
     JoinAreas,
     SimplifyWay,
     DistributeNodes,
+    Mirror,
     Fit,
     Finish,
     Escape,
 }
 
 impl Command {
-    pub const ALL: [Self; 34] = [
+    pub const ALL: [Self; 35] = [
         Self::Open,
         Self::Save,
         Self::Quit,
@@ -80,6 +81,7 @@ impl Command {
         Self::JoinAreas,
         Self::SimplifyWay,
         Self::DistributeNodes,
+        Self::Mirror,
         Self::Fit,
         Self::Finish,
         Self::Escape,
@@ -167,6 +169,13 @@ impl Command {
                 },
                 Key::B,
             ),
+            Self::Mirror => KeyboardShortcut::new(
+                Modifiers {
+                    shift: true,
+                    ..Modifiers::NONE
+                },
+                Key::M,
+            ),
             Self::Fit => KeyboardShortcut::new(Modifiers::NONE, Key::F),
             Self::Finish => KeyboardShortcut::new(Modifiers::NONE, Key::Enter),
             Self::Escape => KeyboardShortcut::new(Modifiers::NONE, Key::Escape),
@@ -206,6 +215,7 @@ impl Command {
             Self::JoinAreas => "Shift+J",
             Self::SimplifyWay => "Shift+Y",
             Self::DistributeNodes => "Shift+B",
+            Self::Mirror => "Shift+M",
             Self::Fit => "F",
             Self::Finish => "Enter",
             Self::Escape => "Esc",
@@ -246,6 +256,7 @@ impl Command {
             Self::JoinAreas => "Join the selected areas into their union",
             Self::SimplifyWay => "Simplify the selected ways",
             Self::DistributeNodes => "Distribute the selected nodes evenly",
+            Self::Mirror => "Mirror the selection east-west",
             Self::Fit => "Fit map to data",
             Self::Finish => "Finish drawing a way",
             Self::Escape => "Cancel drawing / clear selection",

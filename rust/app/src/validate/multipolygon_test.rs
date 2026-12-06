@@ -1,12 +1,17 @@
-//! Port (first slice) of `org.openstreetmap.josm.data.validation.tests.MultipolygonTest`.
+//! Port of `org.openstreetmap.josm.data.validation.tests.MultipolygonTest`.
 //!
-//! This slice covers the checks that run before ring assembly: member roles and repeated way
-//! members. When the original would proceed to geometry/style checks this port currently emits
-//! nothing extra (that part is a later slice), so it is safe on the recorded fixtures.
+//! Covers member roles and repeated way members, style consistency, ring assembly
+//! (`Multipolygon.joinWays` into `PolyData`), intersections/shared segments between
+//! member ways, the shared-node overlap classification and the nesting-level role check
+//! (`PolygonLevelFinder`).
+//!
+//! Not ported: the style checks that need the full mappaint style engine (only the
+//! "no area style" branch is wired), the incomplete-member crossing pass and the
+//! "created relation" auto-fix path.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
-use crate::osm::{DataSet, Relation};
+use crate::osm::{DataSet, Relation, Way};
 use crate::validate::{java_string_hash, Prim, Severity, TestError};
 
 const TEST_CLASS: &str = "org.openstreetmap.josm.data.validation.tests.MultipolygonTest";
@@ -14,19 +19,30 @@ const TEST_NAME: &str = "Multipolygon";
 const OUTER: &str = "outer";
 const INNER: &str = "inner";
 
+const FOUND_INSIDE: u8 = 1;
+const FOUND_OUTSIDE: u8 = 2;
+
 pub fn run(ds: &DataSet) -> Vec<TestError> {
     let mut errors = Vec::new();
     for relation in &ds.relations {
         if !is_multipolygon(relation) || relation.members.is_empty() {
             continue;
         }
+        // The original keeps the member checks in a temporary list, adds the style and
+        // geometry errors first, then appends the remaining member errors (dropping
+        // WRONG_MEMBER_ROLE when the geometry checks could run, see #17010).
+        let mut tmp = Vec::new();
+        let unexpected_way_role = check_members_and_roles(ds, relation, &mut tmp);
+        let repeated = check_repeated_way_members(ds, relation, &mut tmp);
         let mut found = Vec::new();
-        let unexpected_way_role = check_members_and_roles(ds, relation, &mut found);
-        let repeated = check_repeated_way_members(ds, relation, &mut found);
         if !unexpected_way_role && !repeated {
             check_style_consistency(ds, relation, &mut found);
-            check_geometry(ds, relation, &mut found);
+            check_geometry_and_roles(ds, relation, &mut found);
+            tmp.retain(|error| {
+                error.message != "Role for multipolygon way member should be inner or outer"
+            });
         }
+        found.extend(tmp);
         errors.extend(found);
     }
     errors
@@ -83,118 +99,382 @@ fn tags_have_area_style(tags: &crate::osm::Tags) -> bool {
     AREA_KEYS.iter().any(|key| tags.contains_key(key))
 }
 
-/// `checkGeometryAndRoles`, closedness subset: a multipolygon whose member ways cannot form a
-/// closed ring reports "Multipolygon is not closed". Ring intersection/nesting checks are a
-/// later slice.
-fn check_geometry(ds: &DataSet, relation: &Relation, errors: &mut Vec<TestError>) {
-    let way_members: Vec<&crate::osm::Way> = relation
+// ---------------------------------------------------------------------------------------
+// PolyData
+// ---------------------------------------------------------------------------------------
+
+/// A ring joined from relation member ways: the way ids it contains, its node sequence
+/// (with the closing node repeated when closed) and its projected coordinates.
+#[derive(Clone)]
+struct PolyData {
+    way_ids: Vec<i64>,
+    nodes: Vec<i64>,
+    coords: Vec<(f64, f64)>,
+    inner: bool,
+}
+
+impl PolyData {
+    fn is_closed(&self) -> bool {
+        self.nodes.len() >= 3 && self.nodes.first() == self.nodes.last()
+    }
+
+    fn bounds(&self) -> (f64, f64, f64, f64) {
+        let mut min = (f64::INFINITY, f64::INFINITY);
+        let mut max = (f64::NEG_INFINITY, f64::NEG_INFINITY);
+        for (x, y) in &self.coords {
+            min.0 = min.0.min(*x);
+            min.1 = min.1.min(*y);
+            max.0 = max.0.max(*x);
+            max.1 = max.1.max(*y);
+        }
+        (min.0, min.1, max.0, max.1)
+    }
+
+    /// `Path2D.contains` with the even-odd winding rule.
+    fn contains_point(&self, x: f64, y: f64) -> bool {
+        let mut inside = false;
+        for pair in self.coords.windows(2) {
+            let (x1, y1) = pair[0];
+            let (x2, y2) = pair[1];
+            if (y1 > y) != (y2 > y) && x < (x2 - x1) * (y - y1) / (y2 - y1) + x1 {
+                inside = !inside;
+            }
+        }
+        inside
+    }
+}
+
+fn bounds_intersect(a: (f64, f64, f64, f64), b: (f64, f64, f64, f64)) -> bool {
+    a.0 < b.2 && a.2 > b.0 && a.1 < b.3 && a.3 > b.1
+}
+
+fn poly_from_nodes(
+    ds: &DataSet,
+    projection: &crate::proj::Projection,
+    way_ids: Vec<i64>,
+    nodes: Vec<i64>,
+    inner: bool,
+) -> PolyData {
+    let coords = nodes
+        .iter()
+        .filter_map(|id| ds.node(*id))
+        .map(|node| projection.latlon2east_north(node.lat, node.lon))
+        .collect();
+    PolyData {
+        way_ids,
+        nodes,
+        coords,
+        inner,
+    }
+}
+
+/// `Multipolygon.createPolygons`: closed ways become rings directly, open ways are joined.
+fn create_polygons(
+    ds: &DataSet,
+    projection: &crate::proj::Projection,
+    ways: &[&Way],
+    inner: bool,
+    result: &mut Vec<PolyData>,
+    open_ends: &mut Vec<i64>,
+) {
+    let mut to_join = Vec::new();
+    for way in ways {
+        if way.is_closed() {
+            result.push(poly_from_nodes(
+                ds,
+                projection,
+                vec![way.id],
+                way.nodes.clone(),
+                inner,
+            ));
+        } else {
+            to_join.push(*way);
+        }
+    }
+    for (way_ids, nodes) in join_ways(&to_join) {
+        let polygon = poly_from_nodes(ds, projection, way_ids, nodes, inner);
+        if !polygon.is_closed() {
+            if let Some(first) = polygon.nodes.first() {
+                open_ends.push(*first);
+            }
+            if let Some(last) = polygon.nodes.last() {
+                open_ends.push(*last);
+            }
+        }
+        result.push(polygon);
+    }
+}
+
+/// `Multipolygon.joinWays`: greedily join ways sharing end nodes, in way order.
+fn join_ways(ways: &[&Way]) -> Vec<(Vec<i64>, Vec<i64>)> {
+    let mut remaining: Vec<Option<&Way>> = ways.iter().map(|way| Some(*way)).collect();
+    let mut left = ways.len();
+    let mut result = Vec::new();
+    while left > 0 {
+        let mut nodes: Option<Vec<i64>> = None;
+        let mut way_ids = Vec::new();
+        let mut joined = true;
+        while joined && left > 0 {
+            joined = false;
+            for index in 0..remaining.len() {
+                if left == 0 {
+                    break;
+                }
+                let Some(candidate) = remaining[index] else {
+                    continue;
+                };
+                if candidate.nodes.is_empty() {
+                    remaining[index] = None;
+                    left -= 1;
+                    continue;
+                }
+                match nodes.as_mut() {
+                    None => {
+                        remaining[index] = None;
+                        left -= 1;
+                        nodes = Some(candidate.nodes.clone());
+                        way_ids.push(candidate.id);
+                    }
+                    Some(current) => {
+                        let cl = candidate.nodes.len() - 1;
+                        let nl = current.len() - 1;
+                        let mode = if current[nl] == candidate.nodes[0] {
+                            21
+                        } else if current[0] == candidate.nodes[cl] {
+                            12
+                        } else if current[0] == candidate.nodes[0] {
+                            11
+                        } else if current[nl] == candidate.nodes[cl] {
+                            22
+                        } else {
+                            0
+                        };
+                        if mode == 0 {
+                            continue;
+                        }
+                        remaining[index] = None;
+                        joined = true;
+                        left -= 1;
+                        match mode {
+                            21 => current.extend_from_slice(&candidate.nodes[1..]),
+                            12 => {
+                                let mut merged = candidate.nodes[..cl].to_vec();
+                                merged.extend_from_slice(current);
+                                *current = merged;
+                            }
+                            _ => {
+                                let reversed: Vec<i64> =
+                                    candidate.nodes.iter().rev().copied().collect();
+                                if mode == 22 {
+                                    current.extend_from_slice(&reversed[1..]);
+                                } else {
+                                    let mut merged = reversed[..cl].to_vec();
+                                    merged.extend_from_slice(current);
+                                    *current = merged;
+                                }
+                            }
+                        }
+                        way_ids.push(candidate.id);
+                    }
+                }
+            }
+        }
+        if let Some(nodes) = nodes {
+            result.push((way_ids, nodes));
+        }
+    }
+    result
+}
+
+// ---------------------------------------------------------------------------------------
+// Geometry checks
+// ---------------------------------------------------------------------------------------
+
+fn check_geometry_and_roles(ds: &DataSet, relation: &Relation, errors: &mut Vec<TestError>) {
+    let old_errors = errors.len();
+    let projection = crate::proj::build_projection("+init=epsg:3857").expect("EPSG:3857");
+
+    let mut way_map: HashMap<i64, String> = HashMap::new();
+    for (kind, id, role) in &relation.members {
+        if kind == "way" {
+            way_map.insert(*id, role.clone());
+        }
+    }
+    let outer_ways: Vec<&Way> = relation
         .members
         .iter()
-        .filter(|(kind, _, _)| kind == "way")
+        .filter(|(kind, _, role)| kind == "way" && (role.is_empty() || role == OUTER))
         .filter_map(|(_, id, _)| ds.way(*id))
         .collect();
-    if way_members.is_empty() {
-        errors.push(not_closed_error(relation.id, &[]));
+    let inner_ways: Vec<&Way> = relation
+        .members
+        .iter()
+        .filter(|(kind, _, role)| kind == "way" && role == INNER)
+        .filter_map(|(_, id, _)| ds.way(*id))
+        .collect();
+
+    // `Multipolygon.load` creates inner polygons first, then outer ones; open ends keep
+    // that order. The geometry checks below use outer-then-inner lists.
+    let mut open_ends = Vec::new();
+    let mut inner_polygons = Vec::new();
+    create_polygons(
+        ds,
+        &projection,
+        &inner_ways,
+        true,
+        &mut inner_polygons,
+        &mut open_ends,
+    );
+    let mut outer_polygons = Vec::new();
+    create_polygons(
+        ds,
+        &projection,
+        &outer_ways,
+        false,
+        &mut outer_polygons,
+        &mut open_ends,
+    );
+    open_ends.dedup();
+
+    if !open_ends.is_empty() || way_map.is_empty() {
+        errors.push(not_closed_error(relation.id, &open_ends));
+    }
+    if way_map.is_empty() {
         return;
     }
-    let mut open_nodes = Vec::new();
-    for way in &way_members {
-        if !way.is_closed() {
-            if let Some(first) = way.nodes.first() {
-                open_nodes.push(*first);
+
+    let mut all_polygons: Vec<PolyData> = outer_polygons.clone();
+    all_polygons.extend(inner_polygons.clone());
+
+    let (shared_nodes, intersection_ways) = find_intersection_nodes(ds, relation);
+    let (crossing_pairs, blocking) =
+        check_ring_segments(ds, relation, &all_polygons, errors);
+
+    if !shared_nodes.is_empty() {
+        for i in 0..all_polygons.len() {
+            let pd1 = &all_polygons[i];
+            check_polygon_for_self_intersection(relation, pd1, errors);
+            if !has_intersection_way(pd1, &intersection_ways) {
+                continue;
             }
-            if let Some(last) = way.nodes.last() {
-                if Some(last) != way.nodes.first() {
-                    open_nodes.push(*last);
+            for j in (i + 1)..all_polygons.len() {
+                let pd2 = &all_polygons[j];
+                if !crossing_pairs.contains(&(i, j)) && has_intersection_way(pd2, &intersection_ways)
+                {
+                    check_polygons_for_shared_nodes(
+                        relation,
+                        pd1,
+                        pd2,
+                        &shared_nodes,
+                        ds,
+                        errors,
+                    );
                 }
             }
         }
     }
-    if !open_nodes.is_empty() {
-        errors.push(not_closed_error(relation.id, &open_nodes));
-        return;
-    }
-
-    let rings = build_rings(ds, relation);
-    if rings.is_empty() {
-        return;
-    }
-    let (crossing_pairs, blocking) = check_ring_segments(ds, relation, &rings, errors);
-    let shared_nodes = shared_nodes(ds, relation);
-    if !shared_nodes.is_empty() {
-        check_shared_nodes(ds, relation, &rings, &shared_nodes, &crossing_pairs, errors);
-    } else if !blocking {
-        check_nesting(ds, relation, errors);
+    let check_roles = errors[old_errors..]
+        .iter()
+        .all(|error| error.severity == Severity::Other);
+    let _ = blocking;
+    if check_roles {
+        check_or_set_roles(ds, relation, &all_polygons, &shared_nodes, &way_map, errors);
     }
 }
 
-struct Ring {
-    way: i64,
-    inner: bool,
-    coords: Vec<(f64, f64)>,
-    node_ids: Vec<i64>,
+fn has_intersection_way(pd: &PolyData, intersection_ways: &HashSet<i64>) -> bool {
+    pd.way_ids
+        .iter()
+        .any(|way| intersection_ways.contains(way))
 }
 
-fn build_rings(ds: &DataSet, relation: &Relation) -> Vec<Ring> {
-    let projection = crate::proj::build_projection("+init=epsg:3857").expect("EPSG:3857");
-    let mut outer = Vec::new();
-    let mut inner = Vec::new();
-    for (kind, id, role) in &relation.members {
-        if kind != "way" || !matches!(role.as_str(), "outer" | "inner" | "") {
+fn check_polygon_for_self_intersection(
+    relation: &Relation,
+    pd: &PolyData,
+    errors: &mut Vec<TestError>,
+) {
+    if pd.way_ids.len() == 1 {
+        return;
+    }
+    let mut nodes = HashSet::new();
+    if let Some(first) = pd.nodes.first() {
+        nodes.insert(*first);
+    }
+    let mut is_nodes = Vec::new();
+    for node in pd.nodes.iter().skip(1).take(pd.nodes.len().saturating_sub(2)) {
+        if !nodes.insert(*node) {
+            is_nodes.push(*node);
+        }
+    }
+    if is_nodes.is_empty() {
+        return;
+    }
+    let mut primitives = vec![Prim::Relation(relation.id)];
+    primitives.extend(is_nodes.iter().map(|node| Prim::Node(*node)));
+    errors.push(TestError {
+        message: "Self-intersecting polygon ring".to_string(),
+        description: None,
+        code: java_string_hash(TEST_CLASS),
+        fixable: false,
+        severity: Severity::Warning,
+        test: TEST_NAME,
+        primitives,
+        highlighted: is_nodes.iter().map(|node| Prim::Node(*node)).collect(),
+        highlighted_segments: Vec::new(),
+    });
+}
+
+/// `findIntersectionNodes`: nodes used by more than two member ways (or twice by one way and
+/// once by another) and the ways involved.
+fn find_intersection_nodes(ds: &DataSet, relation: &Relation) -> (HashSet<i64>, HashSet<i64>) {
+    let mut node_map: HashMap<i64, Vec<i64>> = HashMap::new();
+    let mut shared_nodes = HashSet::new();
+    let mut intersection_ways = HashSet::new();
+    for (kind, id, _) in &relation.members {
+        if kind != "way" {
             continue;
         }
         let Some(way) = ds.way(*id) else {
             continue;
         };
-        if !way.is_closed() {
-            continue;
-        }
-        let mut coords = Vec::with_capacity(way.nodes.len());
-        let mut ok = true;
-        for node_id in &way.nodes {
-            let Some(node) = ds.node(*node_id) else {
-                ok = false;
-                break;
-            };
-            coords.push(projection.latlon2east_north(node.lat, node.lon));
-        }
-        if !ok {
-            continue;
-        }
-        let ring = Ring {
-            way: *id,
-            inner: role == "inner",
-            coords,
-            node_ids: way.nodes[..way.nodes.len() - 1].to_vec(),
-        };
-        if ring.inner {
-            inner.push(ring);
-        } else {
-            outer.push(ring);
+        let num_nodes = way.nodes.len();
+        for (index, node) in way.nodes.iter().enumerate() {
+            let referrers = ds.ways.iter().filter(|way| way.nodes.contains(node)).count();
+            if referrers <= 1 {
+                continue;
+            }
+            let ways = node_map.entry(*node).or_default();
+            ways.push(*id);
+            if ways.len() > 2 || (ways.len() == 2 && index != 0 && index + 1 != num_nodes) {
+                shared_nodes.insert(*node);
+                intersection_ways.extend(ways.iter().copied());
+            }
         }
     }
-    let mut rings = outer;
-    rings.extend(inner);
-    rings
+    (shared_nodes, intersection_ways)
 }
 
-fn segments_similar(a: &crate::validate::crossing_ways::Segment, b: &crate::validate::crossing_ways::Segment) -> bool {
+fn segments_similar(
+    a: &crate::validate::crossing_ways::Segment,
+    b: &crate::validate::crossing_ways::Segment,
+) -> bool {
     (a.first == b.first && a.second == b.second) || (a.first == b.second && a.second == b.first)
 }
 
-/// `findIntersectingWays`: segment crossings and shared segments between member ways.
-/// Returns the ring pairs already reported as crossings, and whether any error was added.
+/// `findIntersectingWays` (the two-way, complete-data path): detects crossings and shared
+/// segments between member ways, reports them, and returns the polygon pairs already
+/// reported.
 fn check_ring_segments(
     ds: &DataSet,
     relation: &Relation,
-    rings: &[Ring],
+    rings: &[PolyData],
     errors: &mut Vec<TestError>,
 ) -> (HashSet<(usize, usize)>, bool) {
     use crate::validate::crossing_ways;
     use crate::validate::SegmentRef;
 
     let projection = crossing_ways::projection();
-    let way_ring = |way: i64| rings.iter().position(|ring| ring.way == way);
+    let ring_of = |way: i64| rings.iter().position(|ring| ring.way_ids.contains(&way));
     let mut processed: Vec<crossing_ways::Segment> = Vec::new();
     let mut crossings: Vec<(Vec<i64>, Vec<SegmentRef>)> = Vec::new();
     let mut shared: Vec<(Vec<i64>, Vec<SegmentRef>)> = Vec::new();
@@ -247,7 +527,7 @@ fn check_ring_segments(
     let mut blocking = false;
     for (ways, segments) in &crossings {
         if ways.len() == 2 {
-            if let (Some(a), Some(b)) = (way_ring(ways[0]), way_ring(ways[1])) {
+            if let (Some(a), Some(b)) = (ring_of(ways[0]), ring_of(ways[1])) {
                 crossing_pairs.insert((a.min(b), a.max(b)));
             }
         }
@@ -256,21 +536,37 @@ fn check_ring_segments(
             ways,
             segments,
             "Intersection between multipolygon ways",
+            Severity::Error,
         ));
         blocking = true;
     }
     for (ways, segments) in &shared {
         let all_inner = ways.iter().all(|way| {
-            way_ring(*way)
+            ring_of(*way)
                 .and_then(|index| rings.get(index))
                 .is_some_and(|ring| ring.inner)
         });
-        if !all_inner {
+        let same_poly = {
+            let mut found: Vec<Option<usize>> = ways.iter().map(|way| ring_of(*way)).collect();
+            found.dedup();
+            found.len() == 1 && found[0].is_some()
+        };
+        if same_poly {
+            errors.push(ring_segment_error(
+                relation.id,
+                ways,
+                segments,
+                "Multipolygon ring contains segment twice",
+                Severity::Error,
+            ));
+            blocking = true;
+        } else if !all_inner {
             errors.push(ring_segment_error(
                 relation.id,
                 ways,
                 segments,
                 "Multipolygon outer way shares segment with other ring",
+                Severity::Error,
             ));
             blocking = true;
         }
@@ -283,6 +579,7 @@ fn ring_segment_error(
     ways: &[i64],
     segments: &[crate::validate::SegmentRef],
     message: &str,
+    severity: Severity,
 ) -> TestError {
     let mut primitives = vec![Prim::Relation(relation)];
     primitives.extend(ways.iter().map(|way| Prim::Way(*way)));
@@ -291,7 +588,7 @@ fn ring_segment_error(
         description: None,
         code: java_string_hash(TEST_CLASS),
         fixable: false,
-        severity: Severity::Error,
+        severity,
         test: TEST_NAME,
         primitives,
         highlighted: Vec::new(),
@@ -299,206 +596,295 @@ fn ring_segment_error(
     }
 }
 
-/// `findIntersectionNodes`: nodes used by two member ways at a non-end position. Occurrences
-/// include the closing node of a closed way, as in the original loop over all node indices.
-fn shared_nodes(ds: &DataSet, relation: &Relation) -> HashSet<i64> {
-    use std::collections::HashMap;
-    let mut occurrences: HashMap<i64, Vec<(i64, usize, usize)>> = HashMap::new();
-    for (kind, id, _) in &relation.members {
-        if kind != "way" {
-            continue;
+// ---------------------------------------------------------------------------------------
+// Shared-node overlap classification
+// ---------------------------------------------------------------------------------------
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum ExtPolygonIntersection {
+    Equal,
+    FirstInsideSecond,
+    SecondInsideFirst,
+    Outside,
+    Crossing,
+}
+
+fn check_polygons_for_shared_nodes(
+    relation: &Relation,
+    pd1: &PolyData,
+    pd2: &PolyData,
+    all_shared_nodes: &HashSet<i64>,
+    ds: &DataSet,
+    errors: &mut Vec<TestError>,
+) {
+    // Java keeps these in a HashSet, so the highlighted nodes come out in hash-table
+    // order. Reproduce it from the node ids' Java hashes with the table capacity the
+    // `new HashSet<>(allSharedNodes)` constructor would choose.
+    let mut shared_ids: Vec<i64> = all_shared_nodes.iter().copied().collect();
+    shared_ids.sort_unstable();
+    let items: Vec<(i64, i32)> = shared_ids
+        .iter()
+        .map(|id| (*id, crate::validate::java_long_hash(*id)))
+        .collect();
+    let shared: Vec<i64> = crate::validate::java_hash_order(&items, 16)
+        .into_iter()
+        .filter(|node| pd1.nodes.contains(node) && pd2.nodes.contains(node))
+        .collect();
+    if shared.is_empty() {
+        return;
+    }
+    let shared_set: HashSet<i64> = shared.iter().copied().collect();
+    let result = check_overlap_at_shared_nodes(ds, &shared_set, pd1, pd2);
+    let (message, severity) = match result {
+        ExtPolygonIntersection::Crossing => ("Intersection between multipolygon ways", Severity::Warning),
+        ExtPolygonIntersection::Equal => ("Multipolygon rings are equal", Severity::Warning),
+        _ => ("Multipolygon rings share node", Severity::Other),
+    };
+    // The Java code collects the relation and the member ways of the shared nodes in a
+    // HashSet. Use a stable order: relation, then pd1's ways, then pd2's ways.
+    let mut primitives = vec![Prim::Relation(relation.id)];
+    for way in pd1.way_ids.iter().chain(pd2.way_ids.iter()) {
+        let relevant = shared.iter().any(|node| {
+            ds.way(*way)
+                .is_some_and(|way| way.nodes.contains(node))
+        });
+        if relevant && !primitives.contains(&Prim::Way(*way)) {
+            primitives.push(Prim::Way(*way));
         }
-        let Some(way) = ds.way(*id) else {
-            continue;
+    }
+    errors.push(TestError {
+        message: message.to_string(),
+        description: None,
+        code: java_string_hash(TEST_CLASS),
+        fixable: false,
+        severity,
+        test: TEST_NAME,
+        primitives,
+        highlighted: shared.iter().map(|node| Prim::Node(*node)).collect(),
+        highlighted_segments: Vec::new(),
+    });
+}
+
+/// `checkOverlapAtSharedNodes`: classify two rings sharing nodes as equal, nested,
+/// outside (touching) or crossing.
+fn check_overlap_at_shared_nodes(
+    ds: &DataSet,
+    shared: &HashSet<i64>,
+    pd1: &PolyData,
+    pd2: &PolyData,
+) -> ExtPolygonIntersection {
+    let mut flags = [0u8; 2];
+    for (loop_index, nodes) in [&pd1.nodes, &pd2.nodes].into_iter().enumerate() {
+        let num = nodes.len().saturating_sub(1);
+        let mut len_shared = 0;
+        for (index, node) in nodes.iter().take(num).enumerate() {
+            if shared.contains(node) {
+                len_shared += 1;
+            } else if index == 0 || len_shared > 0 {
+                len_shared = 0;
+                let inside = check_if_node_inside_polygon(
+                    ds,
+                    *node,
+                    if loop_index == 0 { pd2 } else { pd1 },
+                );
+                flags[loop_index] |= if inside { FOUND_INSIDE } else { FOUND_OUTSIDE };
+                if flags[loop_index] == (FOUND_INSIDE | FOUND_OUTSIDE) {
+                    return ExtPolygonIntersection::Crossing;
+                }
+            }
+        }
+    }
+    if flags[0] & FOUND_INSIDE != 0 {
+        return ExtPolygonIntersection::FirstInsideSecond;
+    }
+    if flags[1] & FOUND_INSIDE != 0 {
+        return ExtPolygonIntersection::SecondInsideFirst;
+    }
+    if (flags[0] & FOUND_OUTSIDE) != (flags[1] & FOUND_OUTSIDE) {
+        return if flags[0] & FOUND_OUTSIDE != 0 {
+            ExtPolygonIntersection::SecondInsideFirst
+        } else {
+            ExtPolygonIntersection::FirstInsideSecond
         };
-        let count = way.nodes.len();
-        for (index, node) in way.nodes.iter().enumerate() {
-            occurrences
-                .entry(*node)
-                .or_default()
-                .push((*id, index, count));
-        }
     }
-    let mut result = HashSet::new();
-    for (node, list) in occurrences {
-        let referrers = ds.ways.iter().filter(|way| way.nodes.contains(&node)).count();
-        if referrers <= 1 {
-            continue;
-        }
-        let interior = list
-            .iter()
-            .any(|(_, index, count)| *index != 0 && index + 1 != *count);
-        if list.len() > 2 || (list.len() == 2 && interior) {
-            result.insert(node);
-        }
+    if flags[0] & FOUND_OUTSIDE != 0 && flags[1] & FOUND_OUTSIDE != 0 {
+        return if classify_containment(pd1, pd2) == ExtPolygonIntersection::Outside {
+            ExtPolygonIntersection::Outside
+        } else {
+            ExtPolygonIntersection::Crossing
+        };
     }
+    ExtPolygonIntersection::Equal
+}
+
+fn check_if_node_inside_polygon(ds: &DataSet, node: i64, polygon: &PolyData) -> bool {
+    let Some(node) = ds.node(node) else {
+        return false;
+    };
+    let projection = crate::proj::build_projection("+init=epsg:3857").expect("EPSG:3857");
+    let (x, y) = projection.latlon2east_north(node.lat, node.lon);
+    polygon.contains_point(x, y)
+}
+
+// ---------------------------------------------------------------------------------------
+// Nesting levels
+// ---------------------------------------------------------------------------------------
+
+struct PolygonLevel {
+    polygon: PolyData,
+    level: i32,
+}
+
+/// `PolygonLevelFinder`: nesting levels of rings, robust against shared nodes.
+fn find_outer_ways(
+    ds: &DataSet,
+    polygons: &[PolyData],
+    shared_nodes: &HashSet<i64>,
+) -> Vec<PolygonLevel> {
+    let mut result = Vec::new();
+    find_outer_ways_recursive(ds, 0, polygons, shared_nodes, &mut result);
     result
 }
 
-fn check_shared_nodes(
+fn find_outer_ways_recursive(
     ds: &DataSet,
-    relation: &Relation,
-    rings: &[Ring],
+    level: i32,
+    polygons: &[PolyData],
     shared_nodes: &HashSet<i64>,
-    crossing_pairs: &HashSet<(usize, usize)>,
-    errors: &mut Vec<TestError>,
+    result: &mut Vec<PolygonLevel>,
 ) {
-    for i in 0..rings.len() {
-        for j in (i + 1)..rings.len() {
-            if crossing_pairs.contains(&(i, j)) {
-                continue;
-            }
-            let shared: Vec<i64> = rings[i]
-                .node_ids
-                .iter()
-                .filter(|node| rings[j].node_ids.contains(node) && shared_nodes.contains(node))
-                .copied()
-                .collect();
-            if shared.is_empty() {
-                continue;
-            }
-            let equal = rings[i].node_ids == rings[j].node_ids
-                || rings[i].node_ids.iter().rev().eq(rings[j].node_ids.iter());
-            let crossing = ring_segments_cross(ds, &rings[i], &rings[j]);
-            let (message, severity) = if equal {
-                ("Multipolygon rings are equal", Severity::Warning)
-            } else if crossing {
-                ("Intersection between multipolygon ways", Severity::Warning)
-            } else {
-                ("Multipolygon rings share node", Severity::Other)
-            };
-            errors.push(TestError {
-                message: message.to_string(),
-                description: None,
-                code: java_string_hash(TEST_CLASS),
-                fixable: false,
-                severity,
-                test: TEST_NAME,
-                primitives: vec![
-                    Prim::Relation(relation.id),
-                    Prim::Way(rings[i].way),
-                    Prim::Way(rings[j].way),
-                ],
-                highlighted: shared.iter().map(|id| Prim::Node(*id)).collect(),
-                highlighted_segments: Vec::new(),
-            });
-        }
+    for polygon in polygons {
+        process_outer_way(ds, level, polygons, polygon, shared_nodes, result);
     }
 }
 
-fn ring_segments_cross(ds: &DataSet, a: &Ring, b: &Ring) -> bool {
-    use crate::validate::crossing_ways::Segment;
-    let projection = crate::validate::crossing_ways::projection();
-    let mut firsts = Vec::with_capacity(a.node_ids.len());
-    for index in 0..a.node_ids.len() {
-        firsts.push(Segment {
-            way: a.way,
-            first: a.node_ids[index],
-            second: a.node_ids[(index + 1) % a.node_ids.len()],
-        });
+fn process_outer_way(
+    ds: &DataSet,
+    level: i32,
+    polygons: &[PolyData],
+    polygon: &PolyData,
+    shared_nodes: &HashSet<i64>,
+    result: &mut Vec<PolygonLevel>,
+) {
+    let Some(inners) = find_inner_ways_candidates(ds, polygon, polygons, shared_nodes) else {
+        return;
+    };
+    if !inners.is_empty() {
+        find_outer_ways_recursive(ds, level + 1, &inners, shared_nodes, result);
     }
-    let mut seconds = Vec::with_capacity(b.node_ids.len());
-    for index in 0..b.node_ids.len() {
-        seconds.push(Segment {
-            way: b.way,
-            first: b.node_ids[index],
-            second: b.node_ids[(index + 1) % b.node_ids.len()],
-        });
-    }
-    for first in &firsts {
-        for second in &seconds {
-            if crate::validate::crossing_ways::intersects(ds, &projection, first, second) {
-                return true;
-            }
-        }
-    }
-    false
+    result.push(PolygonLevel {
+        polygon: polygon.clone(),
+        level,
+    });
 }
 
-/// `checkOrSetRoles` for the simple case of closed single-way rings that do not share nodes:
-/// nesting level determines the expected role.
-fn check_nesting(ds: &DataSet, relation: &Relation, errors: &mut Vec<TestError>) {
-    let projection = crate::proj::build_projection("+init=epsg:3857").expect("EPSG:3857");
-    let mut rings: Vec<Ring> = Vec::new();
-    let mut outer = Vec::new();
-    let mut inner = Vec::new();
-    for (kind, id, role) in &relation.members {
-        if kind != "way" || !matches!(role.as_str(), "outer" | "inner" | "") {
+fn find_inner_ways_candidates(
+    ds: &DataSet,
+    outer_candidate: &PolyData,
+    polygons: &[PolyData],
+    shared_nodes: &HashSet<i64>,
+) -> Option<Vec<PolyData>> {
+    let mut inner_candidates = Vec::new();
+    for inner in polygons {
+        if std::ptr::eq(inner, outer_candidate) || inner.way_ids == outer_candidate.way_ids && inner.nodes == outer_candidate.nodes {
             continue;
         }
-        let Some(way) = ds.way(*id) else {
-            return;
-        };
-        if !way.is_closed() {
-            return;
+        if !bounds_intersect(outer_candidate.bounds(), inner.bounds()) {
+            continue;
         }
-        let mut coords = Vec::with_capacity(way.nodes.len());
-        for node_id in &way.nodes {
-            let Some(node) = ds.node(*node_id) else {
-                return;
-            };
-            coords.push(projection.latlon2east_north(node.lat, node.lon));
-        }
-        let node_ids: Vec<i64> = way.nodes[..way.nodes.len() - 1].to_vec();
-        let ring = Ring {
-            way: *id,
-            inner: role == "inner",
-            coords,
-            node_ids,
-        };
-        if ring.inner {
-            inner.push(ring);
+        let mut use_intersection_test = false;
+        let unshared_inner_node = get_non_intersecting_node(shared_nodes, outer_candidate, inner);
+        if let Some(node) = unshared_inner_node {
+            if check_if_node_inside_polygon(ds, node, outer_candidate) {
+                inner_candidates.push(inner.clone());
+            } else {
+                let unshared_outer_node =
+                    get_non_intersecting_node(shared_nodes, inner, outer_candidate);
+                if let Some(outer_node) = unshared_outer_node {
+                    if check_if_node_inside_polygon(ds, outer_node, inner) {
+                        return None;
+                    }
+                } else {
+                    use_intersection_test = true;
+                }
+            }
         } else {
-            outer.push(ring);
+            let unshared_outer_node =
+                get_non_intersecting_node(shared_nodes, inner, outer_candidate);
+            if unshared_outer_node.is_none() {
+                return None;
+            }
+            let outer_node = unshared_outer_node.unwrap();
+            if check_if_node_inside_polygon(ds, outer_node, inner) {
+                return None;
+            }
+            use_intersection_test = true;
         }
-    }
-    rings.extend(outer);
-    rings.extend(inner);
-    if rings.len() < 2 {
-        return;
-    }
-
-    // Shared nodes switch to the unported crossing/shared-node algorithm.
-    let mut seen: HashSet<i64> = HashSet::new();
-    for ring in &rings {
-        for id in &ring.node_ids {
-            if !seen.insert(*id) {
-                return;
+        if use_intersection_test {
+            match classify_containment(inner, outer_candidate) {
+                ExtPolygonIntersection::FirstInsideSecond => inner_candidates.push(inner.clone()),
+                ExtPolygonIntersection::SecondInsideFirst => return None,
+                _ => {}
             }
         }
     }
+    Some(inner_candidates)
+}
 
-    for (index, ring) in rings.iter().enumerate() {
-        let point = ring.coords[0];
-        let level = rings
-            .iter()
-            .enumerate()
-            .filter(|(other, _)| *other != index)
-            .filter(|(_, other)| point_in_ring(point, &other.coords))
-            .count();
-        let expected = if level % 2 == 0 { "outer" } else { "inner" };
-        let actual = if ring.inner { "inner" } else { "outer" };
-        if actual != expected {
-            let Some(way) = ds.way(ring.way) else {
-                return;
+/// `getNonIntersectingNode(pd1, pd2)`: first node of pd2 that is not shared with pd1.
+fn get_non_intersecting_node(
+    shared_nodes: &HashSet<i64>,
+    pd1: &PolyData,
+    pd2: &PolyData,
+) -> Option<i64> {
+    pd2.nodes
+        .iter()
+        .find(|node| !shared_nodes.contains(node) || !pd1.nodes.contains(node))
+        .copied()
+}
+
+/// `checkOrSetRoles` for a validation run (the "created relation" auto-fix path is not
+/// ported): verify each member's role against the nesting level.
+fn check_or_set_roles(
+    ds: &DataSet,
+    relation: &Relation,
+    polygons: &[PolyData],
+    shared_nodes: &HashSet<i64>,
+    way_map: &HashMap<i64, String>,
+    errors: &mut Vec<TestError>,
+) {
+    let levels = find_outer_ways(ds, polygons, shared_nodes);
+    if levels.is_empty() {
+        return;
+    }
+    for level in &levels {
+        let calculated = if level.level % 2 == 0 { OUTER } else { INNER };
+        for way_id in &level.polygon.way_ids {
+            let Some(role) = way_map.get(way_id) else {
+                continue;
             };
-            let description = format!(
-                "Role for '{}' should be '{}'",
-                way_display_name(way),
-                expected
-            );
+            if role == calculated {
+                continue;
+            }
+            let Some(way) = ds.way(*way_id) else {
+                continue;
+            };
             errors.push(TestError {
                 message: "Role verification problem".to_string(),
-                description: Some(description),
+                description: Some(format!(
+                    "Role for '{}' should be '{}'",
+                    way_display_name(way),
+                    calculated
+                )),
                 code: java_string_hash(TEST_CLASS),
                 fixable: false,
                 severity: Severity::Error,
                 test: TEST_NAME,
-                primitives: vec![Prim::Relation(relation.id), Prim::Way(ring.way)],
-                highlighted: vec![Prim::Way(ring.way)],
+                primitives: vec![Prim::Relation(relation.id), Prim::Way(*way_id)],
+                highlighted: vec![Prim::Way(*way_id)],
                 highlighted_segments: Vec::new(),
             });
-            if level == 0 && actual == "inner" {
+            if level.level == 0 && role == INNER {
                 errors.push(TestError {
                     message: "Multipolygon inner way is outside".to_string(),
                     description: None,
@@ -506,8 +892,8 @@ fn check_nesting(ds: &DataSet, relation: &Relation, errors: &mut Vec<TestError>)
                     fixable: false,
                     severity: Severity::Error,
                     test: TEST_NAME,
-                    primitives: vec![Prim::Relation(relation.id), Prim::Way(ring.way)],
-                    highlighted: vec![Prim::Way(ring.way)],
+                    primitives: vec![Prim::Relation(relation.id), Prim::Way(*way_id)],
+                    highlighted: vec![Prim::Way(*way_id)],
                     highlighted_segments: Vec::new(),
                 });
             }
@@ -515,42 +901,88 @@ fn check_nesting(ds: &DataSet, relation: &Relation, errors: &mut Vec<TestError>)
     }
 }
 
-fn point_in_ring(point: (f64, f64), ring: &[(f64, f64)]) -> bool {
-    let (px, py) = point;
-    let mut inside = false;
-    for index in 0..ring.len().saturating_sub(1) {
-        let (x1, y1) = ring[index];
-        let (x2, y2) = ring[index + 1];
-        if (y1 > py) != (y2 > py) {
-            let x = (x2 - x1) * (py - y1) / (y2 - y1) + x1;
-            if px < x {
-                inside = !inside;
+/// `Geometry.polygonIntersection` for two rings, approximated with segment crossings and
+/// vertex containment (the original intersects the even-odd `Area`s).
+fn classify_containment(a: &PolyData, b: &PolyData) -> ExtPolygonIntersection {
+    let mut a_inside = true;
+    let mut b_inside = true;
+    for point in &a.coords {
+        if !point_in_or_on(*point, b) {
+            a_inside = false;
+            break;
+        }
+    }
+    for point in &b.coords {
+        if !point_in_or_on(*point, a) {
+            b_inside = false;
+            break;
+        }
+    }
+    if a_inside && b_inside {
+        return ExtPolygonIntersection::Equal;
+    }
+    if a_inside {
+        return ExtPolygonIntersection::FirstInsideSecond;
+    }
+    if b_inside {
+        return ExtPolygonIntersection::SecondInsideFirst;
+    }
+    if rings_properly_cross(a, b) {
+        return ExtPolygonIntersection::Crossing;
+    }
+    ExtPolygonIntersection::Outside
+}
+
+fn rings_properly_cross(a: &PolyData, b: &PolyData) -> bool {
+    for pair_a in a.coords.windows(2) {
+        for pair_b in b.coords.windows(2) {
+            if segments_cross(pair_a[0], pair_a[1], pair_b[0], pair_b[1]) {
+                return true;
             }
         }
     }
-    inside
+    false
 }
 
-/// `DefaultNameFormatter.format(Way)`: LTR mark, name/ref/type, nodes count, and a trailing ZWNJ.
-fn way_display_name(way: &crate::osm::Way) -> String {
-    let name = way
-        .tags
-        .get("name")
-        .or_else(|| way.tags.get("ref"))
-        .map(str::to_string)
-        .or_else(|| {
-            ["highway", "railway", "waterway", "landuse", "building"]
-                .iter()
-                .find_map(|key| way.tags.get(key).map(str::to_string))
-        })
-        .unwrap_or_else(|| way.id.to_string());
-    let real_nodes = if way.is_closed() {
-        way.nodes.len().saturating_sub(1)
-    } else {
-        way.nodes.len()
-    };
-    format!("\u{200E}{name}\u{200E} ({real_nodes} nodes)\u{200C}")
+fn orientation(p: (f64, f64), q: (f64, f64), r: (f64, f64)) -> f64 {
+    (q.0 - p.0) * (r.1 - p.1) - (q.1 - p.1) * (r.0 - p.0)
 }
+
+fn segments_cross(
+    p1: (f64, f64),
+    p2: (f64, f64),
+    q1: (f64, f64),
+    q2: (f64, f64),
+) -> bool {
+    let d1 = orientation(q1, q2, p1);
+    let d2 = orientation(q1, q2, p2);
+    let d3 = orientation(p1, p2, q1);
+    let d4 = orientation(p1, p2, q2);
+    ((d1 > 0.0 && d2 < 0.0) || (d1 < 0.0 && d2 > 0.0))
+        && ((d3 > 0.0 && d4 < 0.0) || (d3 < 0.0 && d4 > 0.0))
+}
+
+fn point_in_or_on(point: (f64, f64), polygon: &PolyData) -> bool {
+    if polygon.contains_point(point.0, point.1) {
+        return true;
+    }
+    polygon.coords.windows(2).any(|pair| {
+        let (a, b) = (pair[0], pair[1]);
+        let cross = orientation(a, b, point);
+        if cross.abs() > 1e-6 {
+            return false;
+        }
+        let dot = (point.0 - a.0) * (point.1 - b.1) - (point.1 - a.1) * (point.0 - b.0);
+        let _ = dot;
+        let within_x = point.0 >= a.0.min(b.0) - 1e-9 && point.0 <= a.0.max(b.0) + 1e-9;
+        let within_y = point.1 >= a.1.min(b.1) - 1e-9 && point.1 <= a.1.max(b.1) + 1e-9;
+        within_x && within_y
+    })
+}
+
+// ---------------------------------------------------------------------------------------
+// Members
+// ---------------------------------------------------------------------------------------
 
 fn not_closed_error(relation: i64, open_nodes: &[i64]) -> TestError {
     let mut primitives = vec![Prim::Relation(relation)];
@@ -659,8 +1091,6 @@ fn check_repeated_way_members(
 
     let mut repeated_same: Vec<i64> = Vec::new();
     let mut repeated_diff: Vec<i64> = Vec::new();
-    // `seenMemberPrimitives` is a HashMap in the original; for one repeated way the order is
-    // irrelevant.
     for (way, roles) in &seen {
         if roles.len() < 2 {
             continue;
@@ -722,5 +1152,180 @@ fn repeated_error(
         primitives,
         highlighted,
         highlighted_segments: Vec::new(),
+    }
+}
+
+/// `DefaultNameFormatter.format(Way)`: LTR mark, name/ref/type, nodes count, and a trailing ZWNJ.
+fn way_display_name(way: &Way) -> String {
+    let name = way
+        .tags
+        .get("name")
+        .or_else(|| way.tags.get("ref"))
+        .map(str::to_string)
+        .or_else(|| {
+            ["highway", "railway", "waterway", "landuse", "building"]
+                .iter()
+                .find_map(|key| way.tags.get(key).map(str::to_string))
+        })
+        .unwrap_or_else(|| way.id.to_string());
+    let real_nodes = if way.is_closed() {
+        way.nodes.len().saturating_sub(1)
+    } else {
+        way.nodes.len()
+    };
+    format!("\u{200E}{name}\u{200E} ({real_nodes} nodes)\u{200C}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::osm::{self, Node, Tags};
+
+    fn load(name: &str) -> DataSet {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../test/data")
+            .join(name);
+        osm::open_file(&path).unwrap()
+    }
+
+    /// `MultipolygonTest.makeFromWays`: a multipolygon relation over all ways, empty roles.
+    fn relation_from_all_ways(ds: &mut DataSet) -> Relation {
+        let members = ds
+            .ways
+            .iter()
+            .map(|way| ("way".to_string(), way.id, String::new()))
+            .collect();
+        let mut tags = Tags::new();
+        tags.put("type", "multipolygon");
+        let relation = Relation {
+            id: -999,
+            members,
+            tags,
+        };
+        ds.relations.push(relation.clone());
+        relation
+    }
+
+    #[test]
+    fn touching_rings_share_segments_and_nodes() {
+        let mut ds = load("regress/17768/touching-inner.osm");
+        let relation = relation_from_all_ways(&mut ds);
+        let (shared_nodes, intersection_ways) = find_intersection_nodes(&ds, &relation);
+        assert_eq!(shared_nodes.len(), 2);
+        assert_eq!(intersection_ways.len(), 2);
+        let mut errors = Vec::new();
+        check_geometry_and_roles(&ds, &relation, &mut errors);
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.message == "Multipolygon outer way shares segment with other ring"),
+            "{errors:?}"
+        );
+        assert!(
+            errors.iter().any(|error| {
+                error.message == "Multipolygon rings share node"
+                    || error.message == "Intersection between multipolygon ways"
+            }),
+            "{errors:?}"
+        );
+    }
+
+    #[test]
+    fn nested_rings_get_their_levels() {
+        let ds = load("multipolygon.osm");
+        let relation = ds
+            .relations
+            .iter()
+            .find(|relation| is_multipolygon(relation))
+            .expect("relation");
+        let projection = crate::proj::build_projection("+init=epsg:3857").expect("EPSG:3857");
+        let ways: Vec<&Way> = relation
+            .members
+            .iter()
+            .filter_map(|(kind, id, _)| if kind == "way" { ds.way(*id) } else { None })
+            .collect();
+        let mut polygons = Vec::new();
+        let mut open = Vec::new();
+        create_polygons(&ds, &projection, &ways, false, &mut polygons, &mut open);
+        assert!(open.is_empty());
+        let levels = find_outer_ways(&ds, &polygons, &HashSet::new());
+        // Every ring gets a level; the outer ring is level 0, the inner ring level 1 and
+        // the ring inside it level 2.
+        assert_eq!(levels.len(), polygons.len());
+        assert_eq!(levels.iter().filter(|level| level.level == 0).count(), 1);
+        assert!(levels.iter().any(|level| level.level == 2));
+    }
+
+    fn square(ds: &mut DataSet, node_base: i64, way_id: i64, min: f64, max: f64) -> i64 {
+        let corners = [(min, min), (max, min), (max, max), (min, max)];
+        let mut nodes = Vec::new();
+        for (index, (lon, lat)) in corners.iter().enumerate() {
+            let id = node_base + index as i64;
+            ds.nodes.push(Node {
+                id,
+                lon: *lon,
+                lat: *lat,
+                tags: Tags::new(),
+            });
+            nodes.push(id);
+        }
+        nodes.push(node_base);
+        ds.ways.push(Way {
+            id: way_id,
+            nodes,
+            tags: Tags::new(),
+        });
+        way_id
+    }
+
+    fn nested_relation(outer_first: bool) -> (DataSet, Relation) {
+        let mut ds = DataSet::default();
+        let outer = square(&mut ds, 1, 100, 0.0, 10.0);
+        let inner = square(&mut ds, 10, 101, 1.0, 2.0);
+        let (first, second) = if outer_first {
+            ((outer, "outer"), (inner, "inner"))
+        } else {
+            ((outer, "inner"), (inner, "outer"))
+        };
+        let mut tags = Tags::new();
+        tags.put("type", "multipolygon");
+        tags.put("landuse", "forest");
+        let relation = Relation {
+            id: 200,
+            members: vec![
+                ("way".to_string(), first.0, first.1.to_string()),
+                ("way".to_string(), second.0, second.1.to_string()),
+            ],
+            tags,
+        };
+        ds.relations.push(relation.clone());
+        (ds, relation)
+    }
+
+    #[test]
+    fn correct_nesting_roles_are_accepted() {
+        let (ds, relation) = nested_relation(true);
+        let mut errors = Vec::new();
+        check_geometry_and_roles(&ds, &relation, &mut errors);
+        assert!(errors.is_empty(), "{errors:?}");
+    }
+
+    #[test]
+    fn swapped_nesting_roles_are_reported() {
+        let (ds, relation) = nested_relation(false);
+        let mut errors = Vec::new();
+        check_geometry_and_roles(&ds, &relation, &mut errors);
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.message == "Role verification problem"),
+            "{errors:?}"
+        );
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.message == "Multipolygon inner way is outside"),
+            "{errors:?}"
+        );
     }
 }

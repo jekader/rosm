@@ -90,7 +90,9 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
   removes a tag; the bottom row adds a new key/value. Each commit is one core
   command and can be undone. While a field has focus, suggestions from the data
   set and the recent tags appear under the table, and the "Recent:" chips apply
-  a remembered tag to the selection.
+  a remembered tag to the selection. With several primitives selected the table
+  shows the union of their tags; a shared value is prefilled, mixed values are
+  hinted, and each change applies to all of them as one undoable command.
 - **Relations**: Edit → Relations… lists every relation (with a filter),
   creates one from the selection, and opens the member table: tick rows to
   remove, edit roles in place, reorder with `↑`/`↓`, append the current
@@ -158,16 +160,18 @@ cargo run -- --screenshot docs/relations.png --script fixtures/relation.script f
 cargo run -- --screenshot docs/relation-list.png --script fixtures/relation-list.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/presets.png --script fixtures/preset.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/tags.png --script fixtures/tag.script fixtures/crossingWays.osm
+cargo run -- --screenshot docs/multi-tags.png --script fixtures/multi-tags.script fixtures/crossingWays.osm
 ```
 
 `--size WxH` overrides the default 1280×800. `docs/map.png`,
 `docs/selection.png`, `docs/editing.png`, `docs/ways.png`, `docs/lasso.png`,
 `docs/search.png`, `docs/relations.png`, `docs/relation-list.png`,
-`docs/presets.png` and `docs/tags.png` are the committed results; the last eight
-show a way drawn from an existing node, tagged in the inspector, with a node
-moved; a way extended, inserted into and split; a selection lasso in progress;
-the search dialog with its results selected; the relation editor; the relation
-list; the preset search; and the inspector with recent tags.
+`docs/presets.png`, `docs/tags.png` and `docs/multi-tags.png` are the committed
+results; the last nine show a way drawn from an existing node, tagged in the
+inspector, with a node moved; a way extended, inserted into and split; a
+selection lasso in progress; the search dialog with its results selected; the
+relation editor; the relation list; the preset search; the inspector with
+recent tags; and the multi-selection tag table.
 
 ## Tests
 
@@ -176,7 +180,7 @@ cargo build
 cargo test
 ```
 
-`cargo test` runs 95 tests: the map viewport and hit-testing (node, way and
+`cargo test` runs 99 tests: the map viewport and hit-testing (node, way and
 segment), geometry helpers (closest point, lasso polygon), the tool state
 machines (selection, draw draft with way extension, lasso, move drag), the
 tag-editor logic, the scripted-edit language, shell/theme/shortcut tests, plus

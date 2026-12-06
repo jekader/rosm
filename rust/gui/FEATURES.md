@@ -47,7 +47,7 @@ the editing core is complete, **P4** long term.
 | Relation list | `actions/relation/*`, `gui/dialogs/RelationListDialog.java` | ported | P3 | Edit → Relations… lists every relation with a filter, creates one from the selection and opens the editor. |
 | Tag presets | `actions/TaggingPresetSearchAction.java`, `gui/tagging` | ported | P3 | Built-in preset catalog in `rosm_core::preset`; F3 opens the search window and applies a preset to the selection as one core command. |
 | Tag autocompletion / recent tags | `gui/dialogs/properties/RecentTagCollection.java`, `TagEditHelper.java` | ported | P3 | Key/value completion from the data set and the recent tags while editing; recent-tag chips apply a remembered tag. |
-| Multi-selection tag editing | `gui/dialogs/properties/PropertiesDialog.java` | needs core | P3 | Union/intersection of tags across the selection. |
+| Multi-selection tag editing | `gui/dialogs/properties/PropertiesDialog.java` | ported | P3 | Union of keys across the selection, intersection shown as a common value; each edit is one core command. |
 | Extrude segment | `actions/mapmode/ExtrudeAction.java` | needs core | P3 | Move a way segment with orthogonal helpers. |
 | Improve way accuracy | `actions/mapmode/ImproveWayAccuracyAction.java` | needs core | P3 | Drag way nodes to higher-accuracy positions. |
 | Parallel way | `actions/mapmode/ParallelWayAction.java` | needs core | P3 | Offset a way by a distance. |

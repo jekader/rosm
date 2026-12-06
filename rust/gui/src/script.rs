@@ -15,7 +15,7 @@
 
 use crate::app::RosmApp;
 use crate::osm::PrimitiveRef;
-use crate::tags::{TagEdit, TagOp};
+use crate::tags::{MultiTagEdit, TagEdit, TagOp};
 use crate::ui::Tool;
 
 /// Runs every command in `script`, stopping at the first error.
@@ -113,6 +113,15 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
                     key: key.to_owned(),
                     value: value.to_owned(),
                 }],
+            });
+        }
+        "multi-tag" => {
+            let (key, value) = split_key_value(rest)?;
+            let primitives = app.shell.selection.items().to_vec();
+            app.apply_multi_tag_edit(MultiTagEdit {
+                primitives,
+                key: key.to_owned(),
+                value: Some(value.to_owned()),
             });
         }
         "untag" => {

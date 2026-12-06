@@ -7,7 +7,7 @@ use rosm_core::Editor;
 
 use crate::map::{MapView, data_bounds};
 use crate::osm::{self, DataSet, PrimitiveRef};
-use crate::tags::{TagEdit, TagEditor, TagOp, TagSuggestions};
+use crate::tags::{MultiTagEditor, MultiTagEdit, TagEdit, TagEditor, TagOp, TagSuggestions};
 use crate::tools::{DrawState, Lasso, MoveDrag};
 use crate::ui::shortcuts::{self, Command};
 use crate::ui::{Shell, ThemeMode, canvas, docks, menu, presets, relations, status, theme, toolbar};
@@ -27,6 +27,8 @@ pub struct RosmApp {
     pub tags: TagEditor,
     /// Recent tags and key/value completion for the inspector.
     pub tag_suggestions: TagSuggestions,
+    /// Tag table for a multi-primitive selection.
+    pub multi_tags: MultiTagEditor,
     /// The way being drawn.
     pub draft: DrawState,
     /// The selection polygon being drawn.
@@ -52,6 +54,7 @@ impl RosmApp {
             shell: Shell::default(),
             tags: TagEditor::default(),
             tag_suggestions: TagSuggestions::default(),
+            multi_tags: MultiTagEditor::default(),
             draft: DrawState::default(),
             lasso: Lasso::default(),
             drag: None,
@@ -561,6 +564,40 @@ impl RosmApp {
     pub fn clear_recent_tags(&mut self) {
         self.tag_suggestions.recent.clear();
         self.shell.set_status("Cleared the recent tags");
+    }
+
+    /// Keeps the multi-selection tag table in step with the selection.
+    pub fn ensure_multi_tags(&mut self) {
+        let selection = self.shell.selection.items().to_vec();
+        self.multi_tags.ensure(&self.editor.data, &selection);
+    }
+
+    /// Applies one multi-selection tag change as a single core command.
+    pub fn apply_multi_tag_edit(&mut self, edit: MultiTagEdit) {
+        let primitives: Vec<rosm_core::Primitive> = edit
+            .primitives
+            .iter()
+            .map(|primitive| (*primitive).into())
+            .collect();
+        match self
+            .editor
+            .set_tag_many(&primitives, &edit.key, edit.value.as_deref())
+        {
+            Ok(()) => {
+                self.dirty = true;
+                if let Some(value) = &edit.value {
+                    self.tag_suggestions.record(&edit.key, value);
+                }
+                let count = primitives.len();
+                self.ensure_multi_tags();
+                self.shell.set_status(format!(
+                    "{} {key} on {count} primitive(s)",
+                    if edit.value.is_some() { "Set" } else { "Removed" },
+                    key = edit.key
+                ));
+            }
+            Err(error) => self.shell.set_status(error.to_string()),
+        }
     }
 
     // ------------------------------------------------------------------
@@ -2234,6 +2271,32 @@ mod tests {
         app.shell.selection.clear();
         app.apply_preset(preset);
         assert!(app.shell.status.contains("Select"));
+    }
+
+    #[test]
+    fn multi_selection_tag_editing_is_one_command() {
+        let mut app = way_app();
+        app.shell
+            .selection
+            .set_many([PrimitiveRef::Way(10), PrimitiveRef::Way(11)]);
+        app.ensure_multi_tags();
+        assert_eq!(app.multi_tags.total(), 2);
+        app.apply_multi_tag_edit(crate::tags::MultiTagEdit {
+            primitives: app.shell.selection.items().to_vec(),
+            key: "surface".to_owned(),
+            value: Some("asphalt".to_owned()),
+        });
+        assert_eq!(
+            app.data().way(10).unwrap().tags.get("surface"),
+            Some("asphalt")
+        );
+        assert_eq!(
+            app.data().way(11).unwrap().tags.get("surface"),
+            Some("asphalt")
+        );
+        assert_eq!(app.editor.undo_len(), 1);
+        app.undo();
+        assert_eq!(app.data().way(10).unwrap().tags.get("surface"), None);
     }
 
     #[test]

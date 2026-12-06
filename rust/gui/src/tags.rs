@@ -27,6 +27,132 @@ pub struct TagRow {
     pub original_value: Option<String>,
 }
 
+/// One tag change applied to several primitives at once.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MultiTagEdit {
+    pub primitives: Vec<PrimitiveRef>,
+    pub key: String,
+    /// `None` removes the key.
+    pub value: Option<String>,
+}
+
+/// One row of the multi-selection tag table.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MultiTagRow {
+    pub key: String,
+    /// Draft value; prefilled only when every primitive has the same value.
+    pub value: String,
+    /// The value shared by every primitive, if any.
+    pub common: Option<String>,
+    /// How many selected primitives carry the key.
+    pub present: usize,
+}
+
+/// Tag table for a multi-primitive selection: the union of all keys, with the
+/// intersection shown as a common value (JOSM's PropertiesDialog for several
+/// primitives).
+#[derive(Debug, Default)]
+pub struct MultiTagEditor {
+    pub targets: Vec<PrimitiveRef>,
+    pub rows: Vec<MultiTagRow>,
+    pub new_key: String,
+    pub new_value: String,
+}
+
+impl MultiTagEditor {
+    pub fn total(&self) -> usize {
+        self.targets.len()
+    }
+
+    /// Rebuilds the rows from the selection.
+    pub fn reload(&mut self, data: &DataSet, selection: &[PrimitiveRef]) {
+        self.targets = selection.to_vec();
+        self.rows.clear();
+        self.new_key.clear();
+        self.new_value.clear();
+        let maps: Vec<&Tags> = selection
+            .iter()
+            .filter_map(|primitive| crate::osm::tags_of(data, *primitive))
+            .collect();
+        let mut keys: Vec<String> = Vec::new();
+        for tags in &maps {
+            for (key, _) in tags.iter() {
+                if !keys.iter().any(|item| item == key) {
+                    keys.push(key.to_owned());
+                }
+            }
+        }
+        for key in keys {
+            let values: Vec<&str> = maps
+                .iter()
+                .filter_map(|tags| tags.get(&key))
+                .collect();
+            let present = values.len();
+            let common = values
+                .first()
+                .filter(|_| present == maps.len())
+                .and_then(|first| values.iter().all(|value| value == first).then(|| (*first).to_owned()));
+            self.rows.push(MultiTagRow {
+                key,
+                value: common.clone().unwrap_or_default(),
+                common,
+                present,
+            });
+        }
+    }
+
+    /// Reloads only when the selection changed.
+    pub fn ensure(&mut self, data: &DataSet, selection: &[PrimitiveRef]) {
+        if self.targets != selection {
+            self.reload(data, selection);
+        }
+    }
+
+    /// The change of one row, when its draft differs from the common value.
+    pub fn commit_row(&mut self, index: usize) -> Option<MultiTagEdit> {
+        let row = self.rows.get(index)?;
+        let key = row.key.clone();
+        let draft = row.value.clone();
+        if row.common.as_deref() == Some(draft.as_str()) {
+            return None;
+        }
+        let value = if draft.is_empty() { None } else { Some(draft) };
+        Some(MultiTagEdit {
+            primitives: self.targets.clone(),
+            key,
+            value,
+        })
+    }
+
+    /// Removes one key from every selected primitive.
+    pub fn remove_row(&mut self, index: usize) -> Option<MultiTagEdit> {
+        let row = self.rows.get(index)?;
+        Some(MultiTagEdit {
+            primitives: self.targets.clone(),
+            key: row.key.clone(),
+            value: None,
+        })
+    }
+
+    /// Adds the new key/value to every selected primitive.
+    pub fn add_new(&mut self) -> Option<MultiTagEdit> {
+        let key = self.new_key.trim().to_owned();
+        if key.is_empty() {
+            return None;
+        }
+        let value = if self.new_value.is_empty() {
+            None
+        } else {
+            Some(self.new_value.clone())
+        };
+        Some(MultiTagEdit {
+            primitives: self.targets.clone(),
+            key,
+            value,
+        })
+    }
+}
+
 /// Draft rows for the currently selected primitive.
 #[derive(Debug, Default)]
 pub struct TagEditor {
@@ -397,7 +523,7 @@ mod tests {
             r#"<osm version='0.6'>
               <node id='1' lat='1' lon='2'><tag k='highway' v='crossing'/><tag k='name' v='A'/></node>
               <node id='2' lat='3' lon='4'><tag k='amenity' v='bench'/></node>
-              <way id='10'><nd ref='1'/><nd ref='2'/><tag k='highway' v='residential'/></way>
+              <way id='10'><nd ref='1'/><nd ref='2'/><tag k='highway' v='residential'/><tag k='name' v='A'/></way>
             </osm>"#,
         )
     }
@@ -468,8 +594,67 @@ mod tests {
     }
 
     #[test]
-    fn recording_an_edit_keeps_only_set_tags() {
-        let mut suggestions = TagSuggestions::default();
+    fn multi_editor_shows_the_union_and_the_intersection() {
+        let data = data();
+        let selection = [PrimitiveRef::Node(1), PrimitiveRef::Way(10)];
+        let mut editor = MultiTagEditor::default();
+        editor.reload(&data, &selection);
+        assert_eq!(editor.total(), 2);
+        let keys: Vec<&str> = editor.rows.iter().map(|row| row.key.as_str()).collect();
+        assert_eq!(keys, vec!["highway", "name"]);
+        let highway = &editor.rows[0];
+        assert_eq!(highway.present, 2);
+        assert_eq!(highway.common, None, "crossing vs residential");
+        assert_eq!(highway.value, "");
+        let name = &editor.rows[1];
+        assert_eq!(name.present, 2);
+        assert_eq!(name.common.as_deref(), Some("A"));
+        assert_eq!(name.value, "A");
+    }
+
+    #[test]
+    fn multi_editor_commits_only_changes() {
+        let data = data();
+        let selection = [PrimitiveRef::Node(1), PrimitiveRef::Way(10)];
+        let mut editor = MultiTagEditor::default();
+        editor.reload(&data, &selection);
+        assert_eq!(editor.commit_row(1), None, "unchanged common value");
+
+        editor.rows[0].value = "service".to_owned();
+        let edit = editor.commit_row(0).unwrap();
+        assert_eq!(edit.key, "highway");
+        assert_eq!(edit.value.as_deref(), Some("service"));
+        assert_eq!(edit.primitives, selection);
+
+        let removed = editor.remove_row(1).unwrap();
+        assert_eq!(removed.key, "name");
+        assert_eq!(removed.value, None);
+
+        editor.new_key = " surface ".to_owned();
+        editor.new_value = "gravel".to_owned();
+        let added = editor.add_new().unwrap();
+        assert_eq!(added.key, "surface");
+        assert_eq!(added.value.as_deref(), Some("gravel"));
+        editor.new_key.clear();
+        assert_eq!(editor.add_new(), None);
+    }
+
+    #[test]
+    fn multi_editor_ensure_tracks_the_selection() {
+        let data = data();
+        let mut editor = MultiTagEditor::default();
+        editor.ensure(&data, &[PrimitiveRef::Node(1)]);
+        assert_eq!(editor.rows.len(), 2);
+        editor.rows[0].value = "typing".to_owned();
+        editor.ensure(&data, &[PrimitiveRef::Node(1)]);
+        assert_eq!(editor.rows[0].value, "typing");
+        editor.ensure(&data, &[PrimitiveRef::Node(2)]);
+        assert_eq!(editor.rows.len(), 1);
+        assert_eq!(editor.rows[0].key, "amenity");
+    }
+
+    #[test]
+    fn recording_an_edit_keeps_only_set_tags() {        let mut suggestions = TagSuggestions::default();
         suggestions.record_edit(&TagEdit {
             primitive: PrimitiveRef::Node(1),
             ops: vec![

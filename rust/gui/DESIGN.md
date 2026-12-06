@@ -139,7 +139,9 @@ style.
   While a key or value field has focus, matching suggestions from the data set
   and the recent tags are offered under the table; "Recent:" chips apply a
   remembered tag to the selection. With several primitives selected the
-  inspector shows a summary instead.
+  inspector shows the union of their tags: a shared value is prefilled, mixed
+  values are hinted, and every change applies to all selected primitives as
+  one core command.
 - **Relations**: Edit → Relations… opens the relation list: every relation
   with its tags and member count, a filter, "New relation from selection" and
   a click to open the editor. The member table lets you tick rows, edit roles

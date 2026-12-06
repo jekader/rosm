@@ -492,13 +492,95 @@ fn multi_inspector(app: &mut RosmApp, ui: &mut egui::Ui) {
         app.create_relation_from_selection();
     }
     ui.add_space(4.0);
+
+    ensure_multi_tags(app);
+    multi_tag_editor(app, ui);
+    ui.add_space(8.0);
     ui.label(
         RichText::new(
             "Delete removes all of them. Click a single primitive (or shift-click to \
-             narrow the selection) to edit its tags.",
+             narrow the selection) to edit its tags one by one.",
         )
         .weak(),
     );
+}
+
+fn ensure_multi_tags(app: &mut RosmApp) {
+    let selection = app.shell.selection.items().to_vec();
+    app.multi_tags.ensure(&app.editor.data, &selection);
+}
+
+fn multi_tag_editor(app: &mut RosmApp, ui: &mut egui::Ui) {
+    ui.label(RichText::new("Tags (all selected)").strong());
+    let mut edit: Option<crate::tags::MultiTagEdit> = None;
+    {
+        let editor = &mut app.multi_tags;
+        egui::Grid::new("multi_tag_grid")
+            .num_columns(3)
+            .striped(true)
+            .spacing([6.0, 4.0])
+            .show(ui, |ui| {
+                for index in 0..editor.rows.len() {
+                    let total = editor.total();
+                    let row = &mut editor.rows[index];
+                    ui.label(
+                        RichText::new(&row.key)
+                            .monospace()
+                            .size(12.5),
+                    )
+                    .on_hover_text(format!(
+                        "{} of {} selected primitives have this key",
+                        row.present,
+                        total
+                    ));
+                    let hint = match &row.common {
+                        Some(_) => "",
+                        None if row.present > 1 => "mixed values",
+                        None => "some primitives only",
+                    };
+                    let response = ui.add(
+                        TextEdit::singleline(&mut row.value)
+                            .desired_width(120.0)
+                            .hint_text(hint),
+                    );
+                    let enter = response.has_focus()
+                        && ui.input(|input| input.key_pressed(egui::Key::Enter));
+                    if ui.small_button("×").on_hover_text("Remove from all").clicked() {
+                        edit = editor.remove_row(index);
+                    } else if enter || response.lost_focus() {
+                        if let Some(committed) = editor.commit_row(index) {
+                            edit = Some(committed);
+                        }
+                    }
+                    ui.end_row();
+                }
+                ui.add(
+                    TextEdit::singleline(&mut editor.new_key)
+                        .hint_text("key")
+                        .desired_width(80.0)
+                        .font(egui::TextStyle::Monospace),
+                );
+                let new_value = ui.add(
+                    TextEdit::singleline(&mut editor.new_value)
+                        .hint_text("value")
+                        .desired_width(120.0),
+                );
+                let enter =
+                    new_value.has_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
+                if ui.button("Add to all").clicked() || enter {
+                    if let Some(added) = editor.add_new() {
+                        edit = Some(added);
+                    }
+                }
+                ui.end_row();
+            });
+        if editor.rows.is_empty() {
+            ui.label(RichText::new("No tags on the selection.").weak());
+        }
+    }
+    if let Some(edit) = edit {
+        app.apply_multi_tag_edit(edit);
+    }
 }
 
 fn empty_inspector(ui: &mut egui::Ui) {

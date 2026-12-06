@@ -628,34 +628,93 @@ impl Editor {
     /// Applies several tags as one undoable command (a tagging preset). Every
     /// tag is set; existing keys keep their position and other tags stay.
     pub fn set_tags(&mut self, primitive: Primitive, tags: &Tags) -> Result<(), EditError> {
+        self.set_tags_many(&[primitive], tags)
+    }
+
+    /// Sets one tag on several primitives as one undoable command, like JOSM's
+    /// `ChangePropertyCommand` over a whole selection.
+    pub fn set_tag_many(
+        &mut self,
+        primitives: &[Primitive],
+        key: &str,
+        value: Option<&str>,
+    ) -> Result<(), EditError> {
+        if primitives.is_empty() {
+            return err("no primitives selected");
+        }
+        self.apply("Change tags", |data, _| {
+            for primitive in primitives {
+                let target = match primitive {
+                    Primitive::Node(id) => data
+                        .node_mut(*id)
+                        .filter(|node| !node.deleted)
+                        .map(|node| (&mut node.tags, &mut node.modified)),
+                    Primitive::Way(id) => data
+                        .way_mut(*id)
+                        .filter(|way| !way.deleted)
+                        .map(|way| (&mut way.tags, &mut way.modified)),
+                    Primitive::Relation(id) => data
+                        .relation_mut(*id)
+                        .filter(|relation| !relation.deleted)
+                        .map(|relation| (&mut relation.tags, &mut relation.modified)),
+                };
+                let Some((target_tags, modified)) = target else {
+                    return err(format!(
+                        "primitive {} does not exist or is deleted",
+                        primitive.id()
+                    ));
+                };
+                match value {
+                    Some(value) => target_tags.put(key, value),
+                    None => {
+                        target_tags.remove(key);
+                    }
+                }
+                *modified = true;
+            }
+            Ok(())
+        })
+    }
+
+    /// Applies several tags to several primitives as one undoable command.
+    pub fn set_tags_many(
+        &mut self,
+        primitives: &[Primitive],
+        tags: &Tags,
+    ) -> Result<(), EditError> {
         self.apply("Apply preset", |data, _| {
             if tags.is_empty() {
                 return err("the preset has no tags");
             }
-            let target = match primitive {
-                Primitive::Node(id) => data
-                    .node_mut(id)
-                    .filter(|node| !node.deleted)
-                    .map(|node| (&mut node.tags, &mut node.modified)),
-                Primitive::Way(id) => data
-                    .way_mut(id)
-                    .filter(|way| !way.deleted)
-                    .map(|way| (&mut way.tags, &mut way.modified)),
-                Primitive::Relation(id) => data
-                    .relation_mut(id)
-                    .filter(|relation| !relation.deleted)
-                    .map(|relation| (&mut relation.tags, &mut relation.modified)),
-            };
-            let Some((target_tags, modified)) = target else {
-                return err(format!(
-                    "primitive {} does not exist or is deleted",
-                    primitive.id()
-                ));
-            };
-            for (key, value) in tags.iter() {
-                target_tags.put(key, value);
+            if primitives.is_empty() {
+                return err("no primitives selected");
             }
-            *modified = true;
+            for primitive in primitives {
+                let target = match primitive {
+                    Primitive::Node(id) => data
+                        .node_mut(*id)
+                        .filter(|node| !node.deleted)
+                        .map(|node| (&mut node.tags, &mut node.modified)),
+                    Primitive::Way(id) => data
+                        .way_mut(*id)
+                        .filter(|way| !way.deleted)
+                        .map(|way| (&mut way.tags, &mut way.modified)),
+                    Primitive::Relation(id) => data
+                        .relation_mut(*id)
+                        .filter(|relation| !relation.deleted)
+                        .map(|relation| (&mut relation.tags, &mut relation.modified)),
+                };
+                let Some((target_tags, modified)) = target else {
+                    return err(format!(
+                        "primitive {} does not exist or is deleted",
+                        primitive.id()
+                    ));
+                };
+                for (key, value) in tags.iter() {
+                    target_tags.put(key, value);
+                }
+                *modified = true;
+            }
             Ok(())
         })
     }
@@ -2727,6 +2786,40 @@ mod tests {
         assert!(editor.set_tags(Primitive::Way(999), &tags).is_err());
         assert!(editor
             .set_tags(Primitive::Way(way), &Tags::new())
+            .is_err());
+    }
+
+    #[test]
+    fn set_tag_many_changes_all_as_one_undo_step() {
+        let mut editor = three_node_way();
+        let way = editor.data.way_ids().next().unwrap();
+        let nodes = editor.data.way(way).unwrap().nodes.clone();
+        let primitives = [
+            Primitive::Way(way),
+            Primitive::Node(nodes[0]),
+            Primitive::Node(nodes[1]),
+        ];
+        let undo_before = editor.undo_len();
+        editor
+            .set_tag_many(&primitives, "source", Some("survey"))
+            .unwrap();
+        assert_eq!(editor.undo_len(), undo_before + 1);
+        assert_eq!(editor.data.way(way).unwrap().tags.get("source"), Some("survey"));
+        assert_eq!(
+            editor.data.node(nodes[0]).unwrap().tags.get("source"),
+            Some("survey")
+        );
+        assert!(editor.undo());
+        assert_eq!(editor.data.way(way).unwrap().tags.get("source"), None);
+
+        editor
+            .set_tag_many(&primitives, "source", Some("survey"))
+            .unwrap();
+        editor.set_tag_many(&primitives, "source", None).unwrap();
+        assert_eq!(editor.data.node(nodes[1]).unwrap().tags.get("source"), None);
+        assert!(editor.set_tag_many(&[], "x", Some("y")).is_err());
+        assert!(editor
+            .set_tag_many(&[Primitive::Node(999)], "x", Some("y"))
             .is_err());
     }
 

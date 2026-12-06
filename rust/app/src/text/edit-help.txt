@@ -6,6 +6,16 @@ Usage:
 	rosm edit --download-url <url> --output <file>
 	rosm edit --upload --input <file> [--output <file>] [--changeset-tag k=v]...
 
+Modes:
+	Local editing (default; no network, no token):
+	  --input/--script/--output open a local OSM XML file, run a workflow
+	  script and save the result. The script's "save <path>" command writes
+	  the current data as well.
+	OSM API (network):
+	  --download and --download-url fetch map data anonymously;
+	  --upload sends the input file's changes and is the only mode that
+	  needs a token.
+
 Description:
 	Opens an OSM XML file with the rosm-core editor, runs a workflow script
 	(see rust/rosm-core/src/workflow.rs for the commands) and saves the result.
@@ -19,15 +29,15 @@ Options:
 	--input|-i <file>         Input OSM XML file (script and upload modes)
 	--script|-s <file>        Workflow script with one edit command per line
 	--output|-o <file>        Output OSM XML file (required for script and download)
-	--download <bbox>         Download minlat,minlon,maxlat,maxlon
-	--download-url <url>      Download a map URL on the configured API server
-	--upload                  Upload the input file's changes
+	--download <bbox>         Download minlat,minlon,maxlat,maxlon (needs no token)
+	--download-url <url>      Download a map URL on the configured API server (needs no token)
+	--upload                  Upload the input file's changes (needs a token)
 	--changeset-tag <k=v>     Changeset tag, repeatable (e.g. comment=survey)
 
 Environment:
 	ROSM_OSM_API_URL          API base URL (default https://master.apis.dev.openstreetmap.org/api)
-	ROSM_OSM_TOKEN            OAuth2 bearer token
-	ROSM_OSM_TOKEN_FILE       File holding the token when ROSM_OSM_TOKEN is unset
+	ROSM_OSM_TOKEN            OAuth2 bearer token (only for --upload)
+	ROSM_OSM_TOKEN_FILE       File holding the token when ROSM_OSM_TOKEN is unset (only for --upload)
 
 Exit codes:
 	0 success, 1 error, 2 usage, 3 upload conflict (nothing was applied)

@@ -193,6 +193,39 @@ fn conflict_prints_a_summary_and_writes_nothing() {
 }
 
 #[test]
+fn download_ignores_an_unreadable_token_file() {
+    let server = MockServer::start(vec![MockResponse::xml(MAP)]);
+    let dir = temp_dir("download-bad-token-file");
+    let output = dir.join("out.osm");
+    let result = edit(
+        &[
+            "edit",
+            "--download",
+            "1,2,1.5,2.5",
+            "--output",
+            output.to_str().unwrap(),
+        ],
+        &[
+            ("ROSM_OSM_API_URL", server.url()),
+            ("ROSM_OSM_TOKEN_FILE", "/nonexistent/rosm-token"),
+        ],
+    );
+    assert!(result.status.success(), "stderr: {}", stderr(&result));
+    assert!(
+        stderr(&result).contains("ignoring OSM API token for download"),
+        "{}",
+        stderr(&result)
+    );
+    assert!(
+        std::fs::read_to_string(&output)
+            .unwrap()
+            .contains("<node id='1'")
+    );
+    assert_eq!(server.requests().len(), 1);
+    std::fs::remove_dir_all(dir).ok();
+}
+
+#[test]
 fn upload_without_a_token_is_a_clear_error_not_a_panic() {
     let dir = temp_dir("no-token");
     let input = dir.join("in.osm");
@@ -208,6 +241,9 @@ fn upload_without_a_token_is_a_clear_error_not_a_panic() {
     assert_eq!(result.status.code(), Some(1));
     let text = stderr(&result);
     assert!(text.contains("OSM API token is missing"), "{text}");
+    assert!(text.contains("--upload"), "{text}");
+    assert!(text.contains("local editing"), "{text}");
+    assert!(text.contains("ROSM_OSM_TOKEN"), "{text}");
     assert!(!text.contains("panicked"), "{text}");
     std::fs::remove_dir_all(dir).ok();
 }

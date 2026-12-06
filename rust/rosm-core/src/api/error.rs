@@ -40,7 +40,9 @@ impl fmt::Display for ApiError {
         match self {
             ApiError::MissingToken => write!(
                 f,
-                "OSM API token is missing: set ROSM_OSM_TOKEN or ROSM_OSM_TOKEN_FILE"
+                "OSM API token is missing: only OSM API changes need a token; \
+                 local editing and downloads do not. Set ROSM_OSM_TOKEN or \
+                 ROSM_OSM_TOKEN_FILE"
             ),
             ApiError::Unauthorized { message } => {
                 write!(f, "OSM API authentication failed (401): {message}")
@@ -72,3 +74,17 @@ impl fmt::Display for ApiError {
 }
 
 impl std::error::Error for ApiError {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn missing_token_message_names_the_credentialed_path_and_how_to_set_it() {
+        let text = ApiError::MissingToken.to_string();
+        assert!(text.contains("OSM API token is missing"), "{text}");
+        assert!(text.contains("local editing"), "{text}");
+        assert!(text.contains("ROSM_OSM_TOKEN"), "{text}");
+        assert!(text.contains("ROSM_OSM_TOKEN_FILE"), "{text}");
+    }
+}

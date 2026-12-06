@@ -63,6 +63,21 @@ fn api_from_env() -> Result<OsmApi, ExitCode> {
     OsmApi::from_env().map_err(|error| fail(&error))
 }
 
+/// The API client for read-only modes. A download is anonymous, so an unreadable token
+/// file must not block it; a valid token is still sent when one is configured.
+fn api_for_read() -> Result<OsmApi, ExitCode> {
+    match OsmApi::from_env() {
+        Ok(api) => Ok(api),
+        Err(ApiError::Config(message)) => {
+            eprintln!("edit warning: ignoring OSM API token for download: {message}");
+            let base_url = std::env::var(osm_api::BASE_URL_ENV)
+                .unwrap_or_else(|_| osm_api::DEFAULT_BASE_URL.to_string());
+            Ok(OsmApi::new(osm_api::ApiConfig::new(base_url)))
+        }
+        Err(error) => Err(fail(&error)),
+    }
+}
+
 /// `--download <bbox>` / `--download-url <url>`: fetch map data and write it to `--output`.
 fn run_download(matches: &ArgMatches, bbox: Option<&String>, url: Option<&String>) -> ExitCode {
     let Some(output) = path(matches, "output") else {
@@ -74,7 +89,7 @@ fn run_download(matches: &ArgMatches, bbox: Option<&String>, url: Option<&String
     if matches.get_many::<String>("changeset-tag").is_some() {
         return usage("--changeset-tag is only valid with --upload");
     }
-    let api = match api_from_env() {
+    let api = match api_for_read() {
         Ok(api) => api,
         Err(code) => return code,
     };
@@ -122,7 +137,7 @@ fn run_upload(matches: &ArgMatches) -> ExitCode {
     };
     // A missing token is a clear error before anything is read or sent; never a panic.
     if api.config().token().is_none() {
-        return fail(&ApiError::MissingToken);
+        return missing_upload_token();
     }
     let data = match rosm_core::xml::read_file(&input) {
         Ok(data) => data,
@@ -173,7 +188,10 @@ fn run_script(matches: &ArgMatches) -> ExitCode {
         path(matches, "script"),
         path(matches, "output"),
     ) else {
-        return usage("--input, --script and --output are required (or use --download/--upload)");
+        return usage(
+            "local editing needs --input, --script and --output (no network or token); \
+             or use --download/--download-url/--upload",
+        );
     };
     let editor = match rosm_core::workflow::run_file(&input, &script) {
         Ok(editor) => editor,
@@ -208,8 +226,23 @@ fn changeset_tags(matches: &ArgMatches) -> Result<ChangesetTags, String> {
 
 fn usage(message: &str) -> ExitCode {
     eprintln!("edit: {message}");
+    eprintln!(
+        "local editing (--input/--script/--output) needs no network and no token; \
+         only --download/--download-url/--upload contact the OSM API"
+    );
     eprintln!("try 'rosm edit --help'");
     ExitCode::from(USAGE)
+}
+
+/// The only missing-token case in this command: `--upload` is the one mode that needs
+/// credentials. Local editing and downloads keep working without one.
+fn missing_upload_token() -> ExitCode {
+    eprintln!(
+        "edit error: OSM API token is missing: --upload is the only mode that needs a \
+         token (--download/--download-url and local editing do not). Set ROSM_OSM_TOKEN \
+         or ROSM_OSM_TOKEN_FILE."
+    );
+    ExitCode::from(FAILED)
 }
 
 fn fail(error: &ApiError) -> ExitCode {

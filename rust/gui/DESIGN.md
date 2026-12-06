@@ -254,8 +254,13 @@ style.
 - **Presets**: `F3` (or Edit → Presets…) searches the built-in preset catalog
   by name, group or tag; clicking one (or Enter on the first match) applies its
   tags to every selected primitive as one undoable command each.
-- **Layers**: the Layers dock holds the OSM data layer plus imagery and GPX
-  view layers. Imagery is a `{z}/{x}/{y}` URL template: tiles are chosen at the
+- **Layers**: the Layers dock holds every OSM data layer plus imagery and GPX
+  view layers. Each OSM data layer has its own `Editor` (data set and undo
+  stack): the active one lives in `RosmApp::editor` and the others keep theirs
+  in `data_layers.rs`, swapped in on switch, so all the tools work unchanged.
+  Every visible layer is painted (inactive ones from their own cached
+  geometry, the active one last with the selection) and the shared viewport is
+  like JOSM's. Imagery is a `{z}/{x}/{y}` URL template: tiles are chosen at the
   zoom where one tile is about 256 px, fetched at most four per frame, decoded
   into textures and drawn between the map background and the OSM data. GPX
   files are parsed by `rosm_core::gpx` and drawn over the data.
@@ -334,7 +339,8 @@ slices are:
   multipolygon and join areas.
 - **More selection and history** (`SelectionManager`, `CommandStackDialog`):
   select connected, and the undo/redo command list.
-- **Layers/data**: multiple data layers, GPX and imagery layers, merge layers.
+- **Layers/data**: merge layers (multiple data layers, GPX and imagery layers
+  are in).
 - **Upload**: OSM API upload, conflict resolution and changesets.
 - **Validator**: more of JOSM's rules and the automatic fixes.
 
@@ -351,6 +357,7 @@ src/tags.rs        TagEditor: draft rows -> committed TagEdits
 src/relations.rs   RelationEditor: member table drafts, role edits, row order
 src/services.rs    OSM API operations and download/upload dialog state
 src/layers.rs      imagery/GPX layers, tile math and texture cache
+src/data_layers.rs multiple OSM data layers: per-layer editors, switching
 src/session.rs     session file format and save/load
 src/validator.rs   validator panel state, run and select
 src/script.rs      scripted edit language for screenshots and tests

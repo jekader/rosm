@@ -546,6 +546,21 @@ impl MapView {
         before_data: impl FnOnce(&Painter, Rect, &Self),
     ) {
         painter.rect_filled(rect, 0.0, MAP_BACKGROUND);
+        before_data(painter, rect, self);
+        self.paint_data(painter, rect, data, selection, preview, hovered);
+    }
+
+    /// Draws only the OSM ways and nodes, without the background fill, so
+    /// several data layers can be painted over each other.
+    pub fn paint_data(
+        &self,
+        painter: &Painter,
+        rect: Rect,
+        data: &DataSet,
+        selection: &Selection,
+        preview: Option<&MovePreview>,
+        hovered: Option<i64>,
+    ) {
         let mut stats = PaintStats::default();
         let center = self.center_projection();
         let mut world = self.world_bounds_at(rect, center);
@@ -561,8 +576,6 @@ impl MapView {
 
         let mut cache = self.cache.borrow_mut();
         cache.ensure(data);
-
-        before_data(painter, rect, self);
 
         if self.show_ways {
             stats.ways = cache.way_count();

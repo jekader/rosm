@@ -1,7 +1,5 @@
 //! The two side docks: layers/data browser on the left, tag inspector on the right.
 
-use std::path::Path;
-
 use egui::{CollapsingHeader, Margin, RichText, ScrollArea, TextEdit};
 
 use super::theme;
@@ -78,43 +76,102 @@ fn left_contents(app: &mut RosmApp, ui: &mut egui::Ui) {
 
 fn layer_list(app: &mut RosmApp, ui: &mut egui::Ui) {
     let (nodes, ways, relations) = app.live_counts();
-    let name = app
-        .source
-        .as_deref()
-        .and_then(Path::file_name)
-        .and_then(|name| name.to_str())
-        .unwrap_or("OSM data")
-        .to_owned();
-    let full_path = app
-        .source
-        .as_ref()
-        .map(|source| source.display().to_string())
-        .unwrap_or_else(|| "OSM data".to_owned());
-    let title = if app.dirty {
-        format!("{name} •")
-    } else {
-        name
-    };
-
-    let mut visible = app.map.show_nodes || app.map.show_ways;
-    if ui
-        .checkbox(&mut visible, RichText::new(title).strong())
-        .on_hover_text(full_path)
-        .changed()
-    {
-        app.map.show_nodes = visible;
-        app.map.show_ways = visible;
+    let active = app.data_layers.active;
+    let count = app.data_layers.len();
+    let mut switch = None;
+    let mut remove = None;
+    let mut visibility = None;
+    for index in 0..count {
+        let layer = &app.data_layers.items[index];
+        let is_active = index == active;
+        let name = layer.name.clone();
+        let dirty = if is_active { app.dirty } else { layer.dirty };
+        let title = if dirty {
+            format!("{name} •")
+        } else {
+            name
+        };
+        let detail = layer
+            .source
+            .as_ref()
+            .map(|source| source.display().to_string())
+            .unwrap_or_else(|| "Unsaved OSM data".to_owned());
+        let mut visible = layer.visible;
+        ui.horizontal(|ui| {
+            if ui
+                .checkbox(&mut visible, "")
+                .on_hover_text("Show or hide this layer on the map")
+                .changed()
+            {
+                visibility = Some((index, visible));
+            }
+            let label = if is_active {
+                RichText::new(title).strong()
+            } else {
+                RichText::new(title)
+            };
+            if ui
+                .selectable_label(is_active, label)
+                .on_hover_text(format!("{detail}\nClick to make this the active layer"))
+                .clicked()
+            {
+                switch = Some(index);
+            }
+            if ui
+                .small_button("×")
+                .on_hover_text("Remove this layer (its unsaved edits are discarded)")
+                .clicked()
+            {
+                remove = Some(index);
+            }
+        });
+        if is_active {
+            ui.indent("active_layer_children", |ui| {
+                ui.checkbox(&mut app.map.show_nodes, format!("Nodes ({nodes})"));
+                ui.checkbox(&mut app.map.show_ways, format!("Ways ({ways})"));
+                ui.label(
+                    RichText::new(format!("Relations ({relations})"))
+                        .weak()
+                        .size(12.0),
+                );
+            });
+        }
     }
-    ui.indent("layer_children", |ui| {
-        ui.checkbox(&mut app.map.show_nodes, format!("Nodes ({nodes})"));
-        ui.checkbox(&mut app.map.show_ways, format!("Ways ({ways})"));
-        ui.label(
-            RichText::new(format!("Relations ({relations})"))
-                .weak()
-                .size(12.0),
-        );
-    });
+    if let Some((index, visible)) = visibility {
+        app.set_data_layer_visible(index, visible);
+    }
+    if let Some(index) = switch {
+        app.switch_data_layer(index);
+    }
+    if let Some(index) = remove {
+        app.remove_data_layer(index);
+    }
     extra_layers(app, ui);
+    ui.horizontal(|ui| {
+        if ui
+            .small_button("+ Data")
+            .on_hover_text("Add an empty OSM data layer")
+            .clicked()
+        {
+            app.add_data_layer();
+        }
+        if ui
+            .small_button("+ Imagery")
+            .on_hover_text("Add a tile background")
+            .clicked()
+        {
+            app.layers.imagery_dialog = true;
+            app.layers.error = None;
+        }
+        if ui
+            .small_button("+ GPX")
+            .on_hover_text("Import a GPX track")
+            .clicked()
+        {
+            app.layers.gpx_dialog = true;
+            app.layers.error = None;
+        }
+    });
     if ui
         .button("Fit to data")
         .on_hover_text("Frame all loaded data (F)")
@@ -124,8 +181,8 @@ fn layer_list(app: &mut RosmApp, ui: &mut egui::Ui) {
     }
 }
 
-/// The imagery/GPX layers under the OSM data layer, with their toggles and
-/// remove buttons plus the add-layer shortcuts.
+/// The imagery/GPX layers under the OSM data layers, with their toggles and
+/// remove buttons.
 fn extra_layers(app: &mut RosmApp, ui: &mut egui::Ui) {
     let mut remove = None;
     for (index, layer) in app.layers.items.iter_mut().enumerate() {
@@ -150,24 +207,6 @@ fn extra_layers(app: &mut RosmApp, ui: &mut egui::Ui) {
     if let Some(index) = remove {
         app.layers.remove(index);
     }
-    ui.horizontal(|ui| {
-        if ui
-            .small_button("+ Imagery")
-            .on_hover_text("Add a tile background")
-            .clicked()
-        {
-            app.layers.imagery_dialog = true;
-            app.layers.error = None;
-        }
-        if ui
-            .small_button("+ GPX")
-            .on_hover_text("Import a GPX track")
-            .clicked()
-        {
-            app.layers.gpx_dialog = true;
-            app.layers.error = None;
-        }
-    });
 }
 
 fn data_tree(app: &mut RosmApp, ui: &mut egui::Ui) {

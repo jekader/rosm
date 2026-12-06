@@ -1,0 +1,437 @@
+//! Multiple OSM data layers per window.
+//!
+//! Every layer has its own data set and its own undo stack. The active layer's
+//! [`Editor`] lives in [`RosmApp::editor`] so all the tools, the tag
+//! inspector, the validator and the history dialog keep working on it
+//! unchanged; the inactive layers keep their editors here and are swapped in
+//! when the user switches. Only metadata (name, source, visibility, dirty
+//! flag) is duplicated between the active layer's slot and the app fields, and
+//! it is synchronised at every switch.
+//!
+//! The map viewport is shared by the layers like JOSM's. Each inactive layer
+//! keeps its own [`MapView`] purely as a render cache, because the spatial
+//! index is built for one data set at a time.
+
+use std::io;
+use std::path::{Path, PathBuf};
+
+use rosm_core::Editor;
+
+use crate::app::{RosmApp, read_osm_file};
+use crate::map::MapView;
+use crate::tools::Selection;
+
+/// One OSM data layer.
+pub struct OsmDataLayer {
+    pub name: String,
+    pub source: Option<PathBuf>,
+    pub visible: bool,
+    pub dirty: bool,
+    /// The layer's editor; `None` for the active layer, whose editor is
+    /// [`RosmApp::editor`].
+    editor: Option<Editor>,
+    /// The projected-geometry cache for painting this layer.
+    pub render: MapView,
+}
+
+impl OsmDataLayer {
+    fn new(name: String, source: Option<PathBuf>, editor: Option<Editor>) -> Self {
+        Self {
+            name,
+            source,
+            visible: true,
+            dirty: false,
+            editor,
+            render: MapView::default(),
+        }
+    }
+
+    /// The layer's editor; `None` when it is the active layer.
+    pub fn editor(&self) -> Option<&Editor> {
+        self.editor.as_ref()
+    }
+
+    /// A layer name from a file path: its file name.
+    pub fn name_from_source(source: &Path) -> String {
+        source
+            .file_name()
+            .and_then(|name| name.to_str())
+            .map(str::to_owned)
+            .unwrap_or_else(|| source.display().to_string())
+    }
+}
+
+/// The OSM data layers of one window and which one is active.
+pub struct DataLayers {
+    pub items: Vec<OsmDataLayer>,
+    pub active: usize,
+    next_number: usize,
+}
+
+impl Default for DataLayers {
+    fn default() -> Self {
+        Self {
+            items: vec![OsmDataLayer::new("OSM data".to_owned(), None, None)],
+            active: 0,
+            next_number: 1,
+        }
+    }
+}
+
+impl DataLayers {
+    pub fn len(&self) -> usize {
+        self.items.len()
+    }
+
+    /// The active layer's entry.
+    pub fn active_layer(&self) -> &OsmDataLayer {
+        &self.items[self.active]
+    }
+
+    /// The name for a new unnamed layer.
+    fn next_name(&mut self) -> String {
+        self.next_number += 1;
+        if self.next_number == 2 {
+            "OSM data 2".to_owned()
+        } else {
+            format!("OSM data {}", self.next_number)
+        }
+    }
+}
+
+impl RosmApp {
+    /// How many OSM data layers the window has.
+    pub fn data_layer_count(&self) -> usize {
+        self.data_layers.len()
+    }
+
+    /// The active layer's name, for the window title and status bar.
+    pub fn active_layer_name(&self) -> String {
+        self.data_layers.active_layer().name.clone()
+    }
+
+    /// Whether the active layer is shown on the map.
+    pub fn active_layer_visible(&self) -> bool {
+        self.data_layers.active_layer().visible
+    }
+
+    /// Shows or hides one data layer.
+    pub fn set_data_layer_visible(&mut self, index: usize, visible: bool) {
+        if let Some(layer) = self.data_layers.items.get_mut(index) {
+            layer.visible = visible;
+        }
+    }
+
+    /// Writes the active layer's metadata back into its slot and parks its
+    /// editor there.
+    fn stash_active_layer(&mut self) {
+        let active = self.data_layers.active;
+        let Some(layer) = self.data_layers.items.get_mut(active) else {
+            return;
+        };
+        layer.source = self.source.clone();
+        layer.dirty = self.dirty;
+        layer.editor = Some(std::mem::replace(
+            &mut self.editor,
+            Editor::from_data(crate::osm::DataSet::default()),
+        ));
+    }
+
+    /// Makes layer `index` active, taking its editor out of the slot.
+    fn load_active_layer(&mut self, index: usize, fit: bool) {
+        let (editor, source, dirty) = {
+            let Some(layer) = self.data_layers.items.get_mut(index) else {
+                return;
+            };
+            let Some(editor) = layer.editor.take() else {
+                // Switching to the active layer again: nothing to swap.
+                return;
+            };
+            (editor, layer.source.clone(), layer.dirty)
+        };
+        self.data_layers.active = index;
+        self.editor = editor;
+        self.source = source;
+        self.dirty = dirty;
+        self.sync_path_inputs();
+        self.invalidate_caches();
+        self.shell.selection.clear();
+        self.draft.cancel();
+        self.drag = None;
+        self.extrude = None;
+        self.accuracy = None;
+        self.parallel = None;
+        self.transform = None;
+        self.tags.reload(None, None);
+        if fit {
+            self.request_fit();
+        }
+    }
+
+    /// Switches to another data layer; the tools keep editing the active one.
+    pub fn switch_data_layer(&mut self, index: usize) {
+        if index >= self.data_layers.len() || index == self.data_layers.active {
+            return;
+        }
+        self.stash_active_layer();
+        self.load_active_layer(index, false);
+        let name = self.active_layer_name();
+        self.shell.set_status(format!("Active layer: {name}"));
+    }
+
+    /// Adds an empty data layer and makes it active.
+    pub fn add_data_layer(&mut self) -> usize {
+        self.stash_active_layer();
+        let name = self.data_layers.next_name();
+        self.data_layers.items.push(OsmDataLayer::new(
+            name,
+            None,
+            Some(Editor::from_data(crate::osm::DataSet::default())),
+        ));
+        let index = self.data_layers.items.len() - 1;
+        self.load_active_layer(index, true);
+        self.shell
+            .set_status(format!("Added {}", self.active_layer_name()));
+        index
+    }
+
+    /// Opens an OSM file as a new data layer and makes it active. The current
+    /// layers are untouched when the file cannot be read.
+    pub fn open_data_layer(&mut self, path: &Path) -> io::Result<usize> {
+        let data = read_osm_file(path)?;
+        self.stash_active_layer();
+        let name = OsmDataLayer::name_from_source(path);
+        self.data_layers.items.push(OsmDataLayer::new(
+            name,
+            Some(path.to_path_buf()),
+            Some(Editor::from_data(data)),
+        ));
+        let index = self.data_layers.items.len() - 1;
+        self.load_active_layer(index, true);
+        self.shell
+            .set_status(format!("Opened {}", path.display()));
+        Ok(index)
+    }
+
+    /// Removes one data layer. Removing the active one activates a neighbour,
+    /// or a fresh empty layer when it was the last; its unsaved edits are
+    /// discarded.
+    pub fn remove_data_layer(&mut self, index: usize) {
+        if index >= self.data_layers.len() {
+            return;
+        }
+        let was_active = index == self.data_layers.active;
+        let was_dirty = was_active && self.dirty;
+        if was_active {
+            self.stash_active_layer();
+        }
+        self.data_layers.items.remove(index);
+        if index < self.data_layers.active {
+            self.data_layers.active -= 1;
+        }
+        if self.data_layers.items.is_empty() {
+            self.data_layers.items.push(OsmDataLayer::new(
+                "OSM data".to_owned(),
+                None,
+                Some(Editor::from_data(crate::osm::DataSet::default())),
+            ));
+            self.data_layers.active = 0;
+        }
+        if was_active {
+            let next = index.min(self.data_layers.items.len() - 1);
+            self.data_layers.active = next;
+            self.load_active_layer(next, false);
+        }
+        let name = self.active_layer_name();
+        if was_dirty {
+            self.shell.set_status(format!(
+                "Removed a layer with unsaved changes; active layer: {name}"
+            ));
+        } else {
+            self.shell.set_status(format!("Active layer: {name}"));
+        }
+    }
+
+    /// Paints every visible OSM data layer. The inactive layers use their own
+    /// cached geometry and no selection; the active layer is drawn last with
+    /// the selection, the drag preview and the hovered node.
+    pub fn paint_data_layers(
+        &mut self,
+        painter: &egui::Painter,
+        rect: egui::Rect,
+        preview: Option<&crate::tools::MovePreview>,
+        hovered: Option<i64>,
+    ) {
+        let count = self.data_layers.items.len();
+        let active = self.data_layers.active;
+        for index in 0..count {
+            if index == active {
+                continue;
+            }
+            let layer = &mut self.data_layers.items[index];
+            if !layer.visible {
+                continue;
+            }
+            let Some(editor) = layer.editor.as_ref() else {
+                continue;
+            };
+            let render = &mut layer.render;
+            render.center_lat = self.map.center_lat;
+            render.center_lon = self.map.center_lon;
+            render.zoom = self.map.zoom;
+            render.show_nodes = self.map.show_nodes;
+            render.show_ways = self.map.show_ways;
+            render.sync_revision(editor.revision());
+            render.paint(
+                painter,
+                rect,
+                &editor.data,
+                &Selection::default(),
+                None,
+                None,
+            );
+        }
+        if self.active_layer_visible() {
+            self.map.sync_revision(self.editor.revision());
+            self.map.paint(
+                painter,
+                rect,
+                &self.editor.data,
+                &self.shell.selection,
+                preview,
+                hovered,
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::osm::PrimitiveRef;
+
+    fn fixture_data() -> crate::osm::DataSet {
+        rosm_core::xml::parse_str(
+            "<osm version='0.6'>
+               <node id='1' lat='52.90' lon='8.40'><tag k='name' v='A'/></node>
+               <node id='2' lat='52.91' lon='8.41'/>
+               <way id='10'><nd ref='1'/><nd ref='2'/></way>
+             </osm>",
+        )
+    }
+
+    fn fixture_app() -> RosmApp {
+        RosmApp::new(fixture_data())
+    }
+
+    #[test]
+    fn a_new_layer_starts_empty_and_active() {
+        let mut app = fixture_app();
+        assert_eq!(app.data_layer_count(), 1);
+        let index = app.add_data_layer();
+        assert_eq!(index, 1);
+        assert_eq!(app.data_layers.active, 1);
+        assert_eq!(app.data_layer_count(), 2);
+        assert!(app.data().node(1).is_none(), "the new layer is empty");
+        assert_eq!(app.data_layers.items[0].editor().unwrap().data.way(10).unwrap().nodes, vec![1, 2]);
+    }
+
+    #[test]
+    fn each_layer_keeps_its_own_data_and_undo_stack() {
+        let mut app = fixture_app();
+        app.select_primitive(PrimitiveRef::Node(1));
+        app.move_node_to(1, 50.0, 9.0);
+        assert!(app.editor.can_undo());
+
+        app.add_data_layer();
+        assert!(!app.editor.can_undo(), "the new layer has a fresh history");
+        app.draw_node_at(51.0, 10.0);
+        assert!(app.editor.can_undo());
+
+        app.switch_data_layer(0);
+        assert_eq!(app.data().node(1).unwrap().lat, 50.0);
+        assert!(app.editor.can_undo());
+        app.undo();
+        assert_eq!(app.data().node(1).unwrap().lat, 52.90);
+
+        app.switch_data_layer(1);
+        assert!(app.data().node(1).is_none(), "the second layer kept its own data");
+        assert_eq!(app.data().nodes.len(), 1);
+    }
+
+    #[test]
+    fn switching_syncs_the_source_and_dirty_flag() {
+        let mut app = fixture_app();
+        app.add_data_layer();
+        app.draw_node_at(51.0, 10.0);
+        assert!(app.dirty);
+        app.switch_data_layer(0);
+        assert!(!app.dirty, "the first layer has no edits");
+        assert!(app.source.is_none());
+        app.switch_data_layer(1);
+        assert!(app.dirty, "the second layer's edits come back");
+    }
+
+    #[test]
+    fn visibility_is_per_layer() {
+        let mut app = fixture_app();
+        app.add_data_layer();
+        app.set_data_layer_visible(0, false);
+        assert!(!app.data_layers.items[0].visible);
+        assert!(app.data_layers.items[1].visible);
+        app.switch_data_layer(0);
+        assert!(!app.active_layer_visible());
+    }
+
+    #[test]
+    fn removing_the_active_layer_activates_a_neighbour() {
+        let mut app = fixture_app();
+        app.add_data_layer();
+        app.add_data_layer();
+        assert_eq!(app.data_layers.active, 2);
+        app.remove_data_layer(2);
+        assert_eq!(app.data_layer_count(), 2);
+        assert_eq!(app.data_layers.active, 1);
+
+        // Removing a layer before the active one shifts its index.
+        app.remove_data_layer(0);
+        assert_eq!(app.data_layer_count(), 1);
+        assert_eq!(app.data_layers.active, 0);
+
+        // The last layer cannot vanish: a fresh empty one replaces it.
+        app.remove_data_layer(0);
+        assert_eq!(app.data_layer_count(), 1);
+        assert_eq!(app.data_layers.active, 0);
+        assert!(app.data().nodes.is_empty());
+    }
+
+    #[test]
+    fn opening_a_file_adds_a_layer() {
+        let path = std::env::temp_dir().join("rosm-gui-data-layer-test.osm");
+        std::fs::write(
+            &path,
+            "<osm version='0.6'><node id='7' lat='1' lon='2'/></osm>",
+        )
+        .unwrap();
+        let mut app = fixture_app();
+        let index = app.open_data_layer(&path).unwrap();
+        assert_eq!(index, 1);
+        assert_eq!(app.data_layer_count(), 2);
+        assert_eq!(app.data().node(7).unwrap().lat, 1.0);
+        assert_eq!(app.source.as_deref(), Some(path.as_path()));
+        assert_eq!(app.active_layer_name(), "rosm-gui-data-layer-test.osm");
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn a_missing_file_keeps_the_current_layers() {
+        let mut app = fixture_app();
+        let error = app
+            .open_data_layer(Path::new("/definitely/not/here.osm"))
+            .unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::NotFound);
+        assert_eq!(app.data_layer_count(), 1);
+        assert_eq!(app.data_layers.active, 0);
+        assert!(app.data().node(1).is_some());
+    }
+}

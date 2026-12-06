@@ -157,11 +157,13 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
   the primitive with the server copy (or removes it when the server deleted
   it). Both go through the undo stack, then the upload retries in the same
   changeset.
-- **Layers**: the Layers dock lists the OSM data layer plus any imagery and
-  GPX layers, each with a visibility toggle and `×` to remove it. `+ Imagery`
-  adds a `{z}/{x}/{y}` tile background (fetched on demand, cached, drawn under
-  the data); `+ GPX` imports a GPX file and draws its tracks, routes and
-  waypoints over the data.
+- **Layers**: the Layers dock lists every OSM data layer plus any imagery and
+  GPX layers, each with a visibility toggle and `×` to remove it. Click a data
+  layer's name to make it active: it owns the tools, the inspector and its own
+  undo stack, while the other layers keep their data and history. `+ Data` adds
+  an empty layer, the open dialog adds a file as a new layer, `+ Imagery` adds a
+  `{z}/{x}/{y}` tile background (fetched on demand, cached, drawn under the
+  data) and `+ GPX` imports a GPX file drawn over the data.
 - **Notes**: File → Notes… downloads the OSM notes in view and lists them;
   open notes are amber markers on the map, closed ones grey. Clicking a note
   centres the map on it and shows its comments. Read-only: creating notes or
@@ -289,7 +291,8 @@ detail (see [DESIGN.md](DESIGN.md#rendering-and-large-data-sets)).
 `docs/simplify.png`, `docs/distribute.png`, `docs/mirror.png`,
 `docs/download.png`, `docs/upload.png`, `docs/conflicts.png`,
 `docs/changeset-manager.png`, `docs/notes.png`, `docs/layers.png`,
-`docs/session.png` and `docs/validator.png` are the committed results. The
+`docs/multi-layer.png`, `docs/open-pbf.png`, `docs/session.png` and
+`docs/validator.png` are the committed results. The
 editing screenshots show
 a way drawn from an existing node, tagged in the inspector, with a node moved;
 a way extended, inserted into and split; a selection lasso in progress; the
@@ -302,8 +305,9 @@ multipolygon relation created from a closed way; two adjacent buildings joined
 into one outline; the command history window; the simplify dialog; three nodes
 distributed evenly; a mirrored way; the download dialog; the upload dialog;
 the conflict window; the changeset manager; the notes layer; a GPX track with
-an imagery layer in the layer list; the session dialog; and the validator with
-its problem list.
+an imagery layer in the layer list; two OSM data layers in the layer list; the
+open dialog on a PBF path; the session dialog; and the validator with its
+problem list.
 
 ## Tests
 
@@ -361,5 +365,4 @@ The full JOSM inventory, with status and priorities, is in
   mirror/rotate/scale.
 - Multipolygon creation and joining areas.
 - Select connected and the undo/redo command list.
-- Multiple OSM data layers per window (imagery and GPX layers are in).
 - More OSM API work: per-primitive conflict versions, changeset comments.

@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use rosm_core::Editor;
 use rosm_core::api::OsmApi;
 
+use crate::data_layers::DataLayers;
 use crate::layers::Layers;
 use crate::map::{MapView, data_bounds};
 use crate::services::Services;
@@ -66,6 +67,8 @@ pub struct RosmApp {
     pub validator: ValidatorState,
     /// Imagery and GPX layers shown over the OSM data.
     pub layers: Layers,
+    /// The OSM data layers and which one the tools edit.
+    pub data_layers: DataLayers,
     /// The map canvas rectangle of the last frame, for "download the current view".
     pub last_map_rect: Option<egui::Rect>,
     /// True when there are edits that have not been saved.
@@ -101,6 +104,7 @@ impl RosmApp {
             session: SessionState::default(),
             validator: ValidatorState::default(),
             layers: Layers::default(),
+            data_layers: DataLayers::default(),
             last_map_rect: None,
             dirty: false,
             needs_fit: true,
@@ -143,10 +147,24 @@ impl RosmApp {
     }
 
     fn set_source(&mut self, path: &Path) {
-        let source = path.display().to_string();
+        self.source = Some(path.to_path_buf());
+        self.sync_path_inputs();
+        let index = self.data_layers.active;
+        if let Some(layer) = self.data_layers.items.get_mut(index) {
+            layer.source = self.source.clone();
+            layer.name = crate::data_layers::OsmDataLayer::name_from_source(path);
+        }
+    }
+
+    /// Mirrors the active layer's source into the open/save dialog fields.
+    pub fn sync_path_inputs(&mut self) {
+        let source = self
+            .source
+            .as_ref()
+            .map(|path| path.display().to_string())
+            .unwrap_or_default();
         self.shell.path_input = source.clone();
         self.shell.save_path_input = source;
-        self.source = Some(path.to_path_buf());
     }
 
     /// Replaces the current document with another OSM file. The current

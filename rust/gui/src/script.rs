@@ -342,6 +342,38 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
             app.shell.open_dialog = true;
             app.shell.path_input = rest.trim().to_owned();
         }
+        "layer-add" => {
+            app.add_data_layer();
+        }
+        "layer-open" => {
+            app.open_data_layer(std::path::Path::new(rest.trim()))
+                .map_err(|error| error.to_string())?;
+        }
+        "layer-switch" => {
+            let index: usize = rest
+                .trim()
+                .parse()
+                .map_err(|_| "layer index is not a number".to_owned())?;
+            app.switch_data_layer(index);
+        }
+        "layer-visible" => {
+            // layer-visible INDEX true|false
+            let mut parts = rest.split_whitespace();
+            let index: usize = parts
+                .next()
+                .ok_or_else(|| "missing layer index".to_owned())?
+                .parse()
+                .map_err(|_| "layer index is not a number".to_owned())?;
+            let visible = !matches!(parts.next(), Some("false") | Some("off") | Some("0"));
+            app.set_data_layer_visible(index, visible);
+        }
+        "layer-remove" => {
+            let index: usize = rest
+                .trim()
+                .parse()
+                .map_err(|_| "layer index is not a number".to_owned())?;
+            app.remove_data_layer(index);
+        }
         "gpx-dialog" => {
             app.layers.gpx_dialog = true;
             app.layers.error = None;

@@ -586,8 +586,8 @@ fn open_path(app: &mut RosmApp) {
         app.shell.set_status("Enter a path to an OSM file");
         return;
     }
-    match app.open_path(&path) {
-        Ok(()) => app.shell.open_dialog = false,
+    match app.open_data_layer(&path) {
+        Ok(_) => app.shell.open_dialog = false,
         Err(err) => app
             .shell
             .set_status(format!("Could not open {}: {err}", path.display())),

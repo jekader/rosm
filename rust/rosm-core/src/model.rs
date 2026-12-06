@@ -1,0 +1,399 @@
+//! OSM data model for the headless editor core.
+//!
+//! The model keeps the parts of JOSM's `DataSet` that edit workflows depend on: per-type
+//! primitive stores, ordered tags, node references, relation members, deleted/modified flags
+//! and the common OSM metadata needed for a lossless XML round trip.
+//!
+//! Unlike JOSM's identity-based object graph, ways store node ids and relations store member
+//! ids. Edit commands resolve those ids against the data set. That keeps the model plain data
+//! (easy to snapshot for undo/redo and to serialise) at the cost of one lookup per reference.
+
+use std::collections::BTreeMap;
+
+/// Tags with insertion order, like JOSM's `TagMap`. Readers keep file order; edit commands
+/// and the writers sort keys where JOSM sorts them (XML output, canonical dumps).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Tags(Vec<(String, String)>);
+
+impl Tags {
+    pub fn new() -> Self {
+        Self(Vec::new())
+    }
+
+    /// Inserts or replaces a tag, keeping the original position on replacement.
+    pub fn put(&mut self, key: impl Into<String>, value: impl Into<String>) {
+        let key = key.into();
+        let value = value.into();
+        if let Some(slot) = self.0.iter_mut().find(|(k, _)| *k == key) {
+            slot.1 = value;
+        } else {
+            self.0.push((key, value));
+        }
+    }
+
+    pub fn remove(&mut self, key: &str) -> Option<String> {
+        let index = self.0.iter().position(|(k, _)| k == key)?;
+        Some(self.0.remove(index).1)
+    }
+
+    pub fn get(&self, key: &str) -> Option<&str> {
+        self.0
+            .iter()
+            .find(|(k, _)| k == key)
+            .map(|(_, v)| v.as_str())
+    }
+
+    pub fn contains_key(&self, key: &str) -> bool {
+        self.get(key).is_some()
+    }
+
+    pub fn len(&self) -> usize {
+        self.0.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.0.iter().map(|(k, v)| (k.as_str(), v.as_str()))
+    }
+
+    /// Keys in sorted order, as JOSM's XML writer and tag tables show them.
+    pub fn sorted(&self) -> Vec<(&str, &str)> {
+        let mut entries: Vec<_> = self.iter().collect();
+        entries.sort_by(|a, b| a.0.cmp(b.0));
+        entries
+    }
+}
+
+/// Common OSM metadata. Values are kept as strings where the original uses timestamps; the
+/// writer only has to reproduce them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OsmMeta {
+    pub version: u32,
+    pub visible: bool,
+    pub timestamp: Option<String>,
+    pub user: Option<String>,
+    pub uid: Option<i64>,
+    pub changeset: Option<i64>,
+}
+
+impl Default for OsmMeta {
+    fn default() -> Self {
+        Self {
+            version: 0,
+            visible: true,
+            timestamp: None,
+            user: None,
+            uid: None,
+            changeset: None,
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct Node {
+    pub id: i64,
+    pub lat: f64,
+    pub lon: f64,
+    pub tags: Tags,
+    pub meta: OsmMeta,
+    pub deleted: bool,
+    pub modified: bool,
+}
+
+impl Node {
+    pub fn new(id: i64, lat: f64, lon: f64) -> Self {
+        Self {
+            id,
+            lat,
+            lon,
+            tags: Tags::new(),
+            meta: OsmMeta::default(),
+            deleted: false,
+            modified: false,
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct Way {
+    pub id: i64,
+    pub nodes: Vec<i64>,
+    pub tags: Tags,
+    pub meta: OsmMeta,
+    pub deleted: bool,
+    pub modified: bool,
+}
+
+impl Way {
+    pub fn new(id: i64) -> Self {
+        Self {
+            id,
+            nodes: Vec::new(),
+            tags: Tags::new(),
+            meta: OsmMeta::default(),
+            deleted: false,
+            modified: false,
+        }
+    }
+
+    pub fn is_closed(&self) -> bool {
+        self.nodes.len() >= 3 && self.nodes.first() == self.nodes.last()
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Member {
+    /// `node`, `way` or `relation`.
+    pub kind: String,
+    pub id: i64,
+    pub role: String,
+}
+
+#[derive(Clone, Debug)]
+pub struct Relation {
+    pub id: i64,
+    pub members: Vec<Member>,
+    pub tags: Tags,
+    pub meta: OsmMeta,
+    pub deleted: bool,
+    pub modified: bool,
+}
+
+impl Relation {
+    pub fn new(id: i64) -> Self {
+        Self {
+            id,
+            members: Vec::new(),
+            tags: Tags::new(),
+            meta: OsmMeta::default(),
+            deleted: false,
+            modified: false,
+        }
+    }
+}
+
+/// All primitives of one data set, keyed by id. Iteration order is by id; writers sort with
+/// JOSM's comparator explicitly.
+#[derive(Clone, Debug, Default)]
+pub struct DataSet {
+    pub nodes: BTreeMap<i64, Node>,
+    pub ways: BTreeMap<i64, Way>,
+    pub relations: BTreeMap<i64, Relation>,
+}
+
+impl DataSet {
+    pub fn node(&self, id: i64) -> Option<&Node> {
+        self.nodes.get(&id)
+    }
+
+    pub fn node_mut(&mut self, id: i64) -> Option<&mut Node> {
+        self.nodes.get_mut(&id)
+    }
+
+    pub fn way(&self, id: i64) -> Option<&Way> {
+        self.ways.get(&id)
+    }
+
+    pub fn way_mut(&mut self, id: i64) -> Option<&mut Way> {
+        self.ways.get_mut(&id)
+    }
+
+    pub fn relation(&self, id: i64) -> Option<&Relation> {
+        self.relations.get(&id)
+    }
+
+    pub fn relation_mut(&mut self, id: i64) -> Option<&mut Relation> {
+        self.relations.get_mut(&id)
+    }
+
+    pub fn insert_node(&mut self, node: Node) {
+        self.nodes.insert(node.id, node);
+    }
+
+    pub fn insert_way(&mut self, way: Way) {
+        self.ways.insert(way.id, way);
+    }
+
+    pub fn insert_relation(&mut self, relation: Relation) {
+        self.relations.insert(relation.id, relation);
+    }
+
+    /// JOSM's `OsmPrimitive.getUniqueId()` / `Way.getNodeId` view: live primitives only are
+    /// iterated, deleted ones stay in the store with their flags set.
+    pub fn node_ids(&self) -> impl Iterator<Item = i64> + '_ {
+        self.nodes.keys().copied()
+    }
+
+    pub fn way_ids(&self) -> impl Iterator<Item = i64> + '_ {
+        self.ways.keys().copied()
+    }
+
+    pub fn relation_ids(&self) -> impl Iterator<Item = i64> + '_ {
+        self.relations.keys().copied()
+    }
+
+    /// Ways that still reference a node, including deleted ways.
+    pub fn parent_ways(&self, node: i64) -> Vec<i64> {
+        self.ways
+            .values()
+            .filter(|way| way.nodes.contains(&node))
+            .map(|way| way.id)
+            .collect()
+    }
+
+    /// The largest negative id currently used for a type, so a reader can advance the
+    /// generator past ids that came from a file.
+    pub fn min_node_id(&self) -> Option<i64> {
+        self.nodes.keys().next().copied()
+    }
+
+    pub fn min_way_id(&self) -> Option<i64> {
+        self.ways.keys().next().copied()
+    }
+
+    pub fn min_relation_id(&self) -> Option<i64> {
+        self.relations.keys().next().copied()
+    }
+}
+
+/// Per-type negative id generator, mirroring JOSM's `UniqueIdGenerator` (-1, -2, ...).
+#[derive(Clone, Debug)]
+pub struct IdGenerator {
+    next_node: i64,
+    next_way: i64,
+    next_relation: i64,
+}
+
+impl Default for IdGenerator {
+    fn default() -> Self {
+        Self {
+            next_node: -1,
+            next_way: -1,
+            next_relation: -1,
+        }
+    }
+}
+
+impl IdGenerator {
+    pub fn new_node(&mut self) -> i64 {
+        let id = self.next_node;
+        self.next_node -= 1;
+        id
+    }
+
+    pub fn new_way(&mut self) -> i64 {
+        let id = self.next_way;
+        self.next_way -= 1;
+        id
+    }
+
+    pub fn new_relation(&mut self) -> i64 {
+        let id = self.next_relation;
+        self.next_relation -= 1;
+        id
+    }
+
+    /// Makes sure future generated ids do not collide with a negative id read from a file.
+    pub fn observe_node(&mut self, id: i64) {
+        if id < 0 && id <= self.next_node {
+            self.next_node = id - 1;
+        }
+    }
+
+    pub fn observe_way(&mut self, id: i64) {
+        if id < 0 && id <= self.next_way {
+            self.next_way = id - 1;
+        }
+    }
+
+    pub fn observe_relation(&mut self, id: i64) {
+        if id < 0 && id <= self.next_relation {
+            self.next_relation = id - 1;
+        }
+    }
+}
+
+/// JOSM's `OsmWriter.byIdComparator`: negative ids newest-first, then positive ids ascending.
+pub fn by_id<T: HasId>(a: &T, b: &T) -> std::cmp::Ordering {
+    let (i1, i2) = (a.id(), b.id());
+    if i1 < 0 && i2 < 0 {
+        i2.cmp(&i1)
+    } else {
+        i1.cmp(&i2)
+    }
+}
+
+pub trait HasId {
+    fn id(&self) -> i64;
+}
+
+impl HasId for Node {
+    fn id(&self) -> i64 {
+        self.id
+    }
+}
+
+impl HasId for Way {
+    fn id(&self) -> i64 {
+        self.id
+    }
+}
+
+impl HasId for Relation {
+    fn id(&self) -> i64 {
+        self.id
+    }
+}
+
+/// Formats a coordinate like `LatLon.cDdHighPrecisionFormatter` (`###0.0##########`):
+/// at least one decimal place, at most eleven, no trailing zeroes.
+pub fn format_coord(value: f64) -> String {
+    let mut text = format!("{value:.11}");
+    if let Some(dot) = text.find('.') {
+        while text.len() > dot + 2 && text.ends_with('0') {
+            text.pop();
+        }
+    }
+    if text == "-0.0" {
+        text = "0.0".to_string();
+    }
+    text
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tags_replace_in_place_and_sort_for_output() {
+        let mut tags = Tags::new();
+        tags.put("name", "a");
+        tags.put("highway", "path");
+        tags.put("name", "b");
+        assert_eq!(
+            tags.iter().collect::<Vec<_>>(),
+            vec![("name", "b"), ("highway", "path")]
+        );
+        assert_eq!(tags.sorted(), vec![("highway", "path"), ("name", "b")]);
+    }
+
+    #[test]
+    fn id_generator_is_per_type_and_skips_file_ids() {
+        let mut ids = IdGenerator::default();
+        assert_eq!(ids.new_node(), -1);
+        assert_eq!(ids.new_node(), -2);
+        assert_eq!(ids.new_way(), -1);
+        ids.observe_node(-5);
+        assert_eq!(ids.new_node(), -6);
+    }
+
+    #[test]
+    fn coordinates_use_osm_precision_without_trailing_zeroes() {
+        assert_eq!(format_coord(10.0), "10.0");
+        assert_eq!(format_coord(20.00005), "20.00005");
+        assert_eq!(format_coord(-0.0), "0.0");
+    }
+}

@@ -1,0 +1,6 @@
+add_node a 11 21
+tag_set a amenity bench
+draw_way w10 n100 n105
+reverse_way w10
+delete n105
+save saved.osm

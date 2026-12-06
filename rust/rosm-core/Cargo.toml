@@ -1,0 +1,16 @@
+[package]
+name = "rosm-core"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "ROSM headless editor core: OSM data model, XML/PBF I/O, undoable edit commands"
+
+[lib]
+name = "rosm_core"
+path = "src/lib.rs"
+
+[[bin]]
+name = "rosm-workflow"
+path = "src/bin/rosm-workflow.rs"
+
+[workspace]

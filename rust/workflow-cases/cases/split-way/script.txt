@@ -1,0 +1,2 @@
+split_way w200 n101 wnew
+tag_set wnew footway yes

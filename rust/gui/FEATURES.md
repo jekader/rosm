@@ -27,7 +27,7 @@ the editing core is complete, **P4** long term.
 | Tag editing table | `gui/dialogs/properties/PropertiesDialog.java`, `gui/tagging` | ported | - | Add/change/remove one command per commit; no presets yet. |
 | Delete primitive | `actions/DeleteAction.java`, `actions/mapmode/DeleteAction.java`, `command/DeleteCommand.java` | ported | - | Basic delete; reference-aware semantics are the next slice. |
 | Reference-aware delete | `command/DeleteCommand.java` (`delete`, `deleteWithReferences`) | ported | P1 | Nodes detach from ways, ways from relations, short ways and empty relations are deleted; Ctrl+Delete removes referrers too. |
-| Extend way while drawing | `actions/mapmode/DrawAction.java` (`findNodeToContinueFrom`) | needs core | P1 | With a way selected the draw tool continues from its first/last node and appends nodes to it. |
+| Extend way while drawing | `actions/mapmode/DrawAction.java` (`findNodeToContinueFrom`) | ported | P1 | With a way selected the draw tool continues from its first/last node and appends nodes to it. |
 | Insert node into segment | `actions/mapmode/DrawAction.java` (`insertNodeIntoAllNearbySegments`) | ported | P1 | Insert tool: click a way segment to add a node (closed ways keep their closure). |
 | Split way | `actions/SplitWayAction.java`, `command/SplitWayCommand.java` | core-ready | P1 | `rosm_core::Editor::split_way` handles chunks, longest-chunk retention and relation members. |
 | Combine ways | `actions/CombineWayAction.java` | core-ready | P1 | `combine_ways` joins paths, merges non-conflicting tags and resolves relations. |

@@ -5,7 +5,7 @@
 
 use egui::{Pos2, Vec2};
 
-use crate::osm::{self, DataSet, PrimitiveRef};
+use crate::osm::{self, DataSet, PrimitiveRef, Way};
 
 /// The set of selected primitives. The last clicked primitive is the primary
 /// one shown in the inspector when exactly one is selected.
@@ -73,15 +73,55 @@ impl Selection {
     }
 }
 
+/// The way a draw draft is extending, and which end it grows from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WayExtension {
+    pub way: i64,
+    pub at_start: bool,
+}
+
 /// The in-progress way of the draw tool.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct DrawState {
     pub nodes: Vec<i64>,
+    /// Set when the draft grows an existing way instead of creating one.
+    pub extension: Option<WayExtension>,
 }
 
 impl DrawState {
     pub fn is_active(&self) -> bool {
         !self.nodes.is_empty()
+    }
+
+    pub fn extension(&self) -> Option<WayExtension> {
+        self.extension
+    }
+
+    /// Starts extending `way` from one of its endpoints (JOSM's
+    /// `findNodeToContinueFrom`). Returns false when a draft is already active.
+    pub fn start_from_way(&mut self, way: &Way, at_start: bool) -> bool {
+        if self.is_active() || way.nodes.len() < 2 {
+            return false;
+        }
+        let endpoint = if at_start {
+            way.nodes[0]
+        } else {
+            *way.nodes.last().expect("at least two nodes")
+        };
+        self.nodes = vec![endpoint];
+        self.extension = Some(WayExtension { way: way.id, at_start });
+        true
+    }
+
+    /// Moves an active extension to the other end of the same way, seeding
+    /// the draft with that endpoint.
+    pub fn switch_end(&mut self, endpoint: i64) -> bool {
+        let Some(extension) = &mut self.extension else {
+            return false;
+        };
+        extension.at_start = !extension.at_start;
+        self.nodes = vec![endpoint];
+        true
     }
 
     /// Appends a node, ignoring a repeated click on the same node.
@@ -99,11 +139,13 @@ impl DrawState {
         if self.nodes.len() < 2 {
             return None;
         }
+        self.extension = None;
         Some(std::mem::take(&mut self.nodes))
     }
 
     /// Abandons the draft and returns the nodes it referenced.
     pub fn cancel(&mut self) -> Vec<i64> {
+        self.extension = None;
         std::mem::take(&mut self.nodes)
     }
 }
@@ -222,6 +264,43 @@ mod tests {
         draft.push(1);
         draft.push(2);
         assert_eq!(draft.cancel(), vec![1, 2]);
+        assert!(!draft.is_active());
+    }
+
+    #[test]
+    fn draw_state_extends_a_way_from_either_end() {
+        let data = rosm_core::xml::parse_str(
+            r#"<osm version='0.6'>
+              <node id='1' lat='1' lon='1'/>
+              <node id='2' lat='2' lon='2'/>
+              <node id='3' lat='3' lon='3'/>
+              <way id='10'><nd ref='1'/><nd ref='2'/><nd ref='3'/></way>
+            </osm>"#,
+        );
+        let way = data.way(10).unwrap().clone();
+        let mut draft = DrawState::default();
+        assert!(draft.start_from_way(&way, false));
+        assert_eq!(draft.nodes, vec![3], "extension starts at the last node");
+        assert_eq!(
+            draft.extension(),
+            Some(WayExtension {
+                way: 10,
+                at_start: false
+            })
+        );
+        assert!(!draft.start_from_way(&way, true), "a draft is active");
+
+        assert!(draft.push(4));
+        assert!(draft.switch_end(1));
+        assert_eq!(draft.nodes, vec![1]);
+        assert!(draft.extension().unwrap().at_start);
+        assert!(draft.push(5));
+        assert_eq!(draft.finish(), Some(vec![1, 5]));
+        assert_eq!(draft.extension(), None);
+
+        draft.start_from_way(&way, false);
+        draft.cancel();
+        assert_eq!(draft.extension(), None);
         assert!(!draft.is_active());
     }
 

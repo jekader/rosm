@@ -48,6 +48,14 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
         "draw-begin" => {
             app.draft.cancel();
         }
+        "draw-from" => {
+            let mut parts = rest.split_whitespace();
+            let primitive = parse_primitive(parts.next().unwrap_or_default())?;
+            let PrimitiveRef::Way(way) = primitive else {
+                return Err(format!("{} is not a way", primitive.label()));
+            };
+            app.start_way_extension(way, matches!(parts.next(), Some("start")));
+        }
         "draw-node" => {
             let id = parse_node(rest)?;
             app.draw_way_add(0.0, 0.0, Some(id));
@@ -270,5 +278,17 @@ mod tests {
         assert_eq!(app.data().way(10).unwrap().nodes.len(), 3);
         run_script(&mut app, "undo\n").unwrap();
         assert_eq!(app.data().way(10).unwrap().nodes.len(), 2);
+    }
+
+    #[test]
+    fn drawing_extends_a_way_from_the_script() {
+        let mut app = app();
+        run_script(
+            &mut app,
+            "draw-from way:10\ndraw-at 52.92 8.42\ndraw-at 52.93 8.43\ndraw-end\n",
+        )
+        .unwrap();
+        assert_eq!(app.data().way(10).unwrap().nodes.len(), 4);
+        assert_eq!(app.shell.selection.single(), Some(PrimitiveRef::Way(10)));
     }
 }

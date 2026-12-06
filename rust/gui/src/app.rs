@@ -341,44 +341,152 @@ impl RosmApp {
         }
     }
 
+    /// Starts extending a way explicitly (script and tests); cancels any draft.
+    pub fn start_way_extension(&mut self, way: i64, at_start: bool) {
+        self.draft.cancel();
+        match self.editor.data.way(way).filter(|target| !target.deleted) {
+            Some(target) if self.draft.start_from_way(target, at_start) => {
+                self.shell.selection.set(PrimitiveRef::Way(way));
+                self.shell.set_status(format!(
+                    "Extending way {way} from its {}",
+                    if at_start { "start" } else { "end" }
+                ));
+            }
+            Some(_) => self
+                .shell
+                .set_status(format!("Way {way} needs at least two nodes")),
+            None => self.shell.set_status(format!("Way {way} is not in the data")),
+        }
+    }
+
+    /// Starts extending the selected way when the draw tool begins a draft
+    /// (JOSM's `findNodeToContinueFrom`).
+    fn begin_way_extension(&mut self) {
+        if self.draft.is_active() {
+            return;
+        }
+        let Some(PrimitiveRef::Way(id)) = self.shell.selection.single() else {
+            return;
+        };
+        if let Some(way) = self.editor.data.way(id).filter(|way| !way.deleted) {
+            if self.draft.start_from_way(way, false) {
+                self.shell.set_status(format!(
+                    "Extending way {id} - click nodes, Enter finishes, Esc cancels"
+                ));
+            }
+        }
+    }
+
+    /// Switches the extension to the other end when the clicked node is the
+    /// opposite endpoint of the way being extended.
+    fn switch_extension_end(&mut self, node: i64) -> bool {
+        let Some(extension) = self.draft.extension() else {
+            return false;
+        };
+        let Some(way) = self.editor.data.way(extension.way) else {
+            return false;
+        };
+        let (first, last) = (
+            way.nodes.first().copied(),
+            way.nodes.last().copied(),
+        );
+        let endpoint = if extension.at_start { last } else { first };
+        if endpoint != Some(node) {
+            return false;
+        }
+        self.draft.switch_end(node);
+        self.shell.set_status(format!(
+            "Extending way {} from its {}",
+            extension.way,
+            if extension.at_start { "end" } else { "start" }
+        ));
+        true
+    }
+
     /// One click of the draw-way tool: snap to `snap` or create a node.
     pub fn draw_way_add(&mut self, lat: f64, lon: f64, snap: Option<i64>) {
-        let node = match snap {
-            Some(id) => {
-                if self.editor.data.node(id).is_none_or(|node| node.deleted) {
-                    self.shell
-                        .set_status(format!("Node {id} is not in the data"));
-                    return;
-                }
-                self.draft.push(id);
-                self.shell.set_status(format!(
-                    "Snapped to node {id} - Enter finishes, Esc cancels"
-                ));
+        self.begin_way_extension();
+        if let Some(id) = snap {
+            if self.editor.data.node(id).is_none_or(|node| node.deleted) {
+                self.shell
+                    .set_status(format!("Node {id} is not in the data"));
                 return;
             }
-            None => match self.editor.add_node(lat, lon) {
-                Ok(id) => {
-                    self.dirty = true;
-                    id
+            if self.switch_extension_end(id) {
+                return;
+            }
+            if !self.draft.push(id) {
+                // Clicking the last node again ends the draft, like JOSM.
+                if self.draft.extension().is_some() {
+                    if self.draft.nodes.len() >= 2 {
+                        self.finish_way();
+                    } else {
+                        self.cancel_draw();
+                    }
                 }
-                Err(error) => {
-                    self.shell.set_status(error.to_string());
+                return;
+            }
+            // Clicking a node that is already in the extended way closes it.
+            if let Some(extension) = self.draft.extension() {
+                let closes = self
+                    .editor
+                    .data
+                    .way(extension.way)
+                    .is_some_and(|way| way.nodes.contains(&id));
+                if closes {
+                    self.finish_way();
                     return;
                 }
-            },
+            }
+            self.shell.set_status(format!(
+                "Snapped to node {id} - Enter finishes, Esc cancels"
+            ));
+            return;
+        }
+        let node = match self.editor.add_node(lat, lon) {
+            Ok(id) => {
+                self.dirty = true;
+                id
+            }
+            Err(error) => {
+                self.shell.set_status(error.to_string());
+                return;
+            }
         };
         self.draft.push(node);
         self.shell
             .set_status(format!("Added node {node} - Enter finishes, Esc cancels"));
     }
 
-    /// Finishes the draft way and selects it so tags can be set right away.
+    /// Finishes the draft way (or the extension of an existing way) and selects
+    /// it so tags can be set right away.
     pub fn finish_way(&mut self) {
+        let extension = self.draft.extension();
         let Some(nodes) = self.draft.finish() else {
             self.shell
                 .set_status("A way needs at least two nodes (Esc cancels)");
             return;
         };
+        if let Some(extension) = extension {
+            let added = &nodes[1..];
+            match self
+                .editor
+                .extend_way_nodes(extension.way, added, extension.at_start)
+            {
+                Ok(()) => {
+                    self.dirty = true;
+                    self.shell.selection.set(PrimitiveRef::Way(extension.way));
+                    self.reload_tags();
+                    self.shell.set_status(format!(
+                        "Extended way {} with {} node(s)",
+                        extension.way,
+                        added.len()
+                    ));
+                }
+                Err(error) => self.shell.set_status(error.to_string()),
+            }
+            return;
+        }
         match self.editor.add_way(&nodes) {
             Ok(id) => {
                 self.dirty = true;
@@ -622,6 +730,35 @@ mod tests {
         };
         assert_eq!(app.data().way(id).unwrap().nodes.len(), 3);
         assert!(app.dirty);
+    }
+
+    #[test]
+    fn drawing_extends_a_selected_way_at_its_end() {
+        let mut app = app();
+        app.select_primitive(PrimitiveRef::Way(10));
+        app.shell.tool = crate::ui::Tool::DrawWay;
+        app.draw_way_add(52.92, 8.42, None);
+        app.draw_way_add(52.93, 8.43, None);
+        app.finish_way();
+        let way = app.data().way(10).unwrap();
+        assert_eq!(way.nodes.len(), 4);
+        assert_eq!(way.nodes[..2], [1, 2]);
+        assert_eq!(app.shell.selection.single(), Some(PrimitiveRef::Way(10)));
+        app.undo();
+        assert_eq!(app.data().way(10).unwrap().nodes.len(), 2);
+    }
+
+    #[test]
+    fn drawing_extends_a_way_at_its_start() {
+        let mut app = app();
+        app.select_primitive(PrimitiveRef::Way(10));
+        app.draw_way_add(0.0, 0.0, Some(1));
+        assert!(app.draft.extension().unwrap().at_start);
+        app.draw_way_add(52.92, 8.42, None);
+        app.finish_way();
+        let way = app.data().way(10).unwrap();
+        assert_eq!(way.nodes.len(), 3);
+        assert_eq!(way.nodes[1..], [1, 2]);
     }
 
     #[test]

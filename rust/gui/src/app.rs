@@ -1357,11 +1357,14 @@ impl RosmApp {
     }
 
     /// Switches the extension to the other end when the clicked node is the
-    /// opposite endpoint of the way being extended.
+    /// opposite endpoint of the way being extended and nothing was added yet.
     fn switch_extension_end(&mut self, node: i64) -> bool {
         let Some(extension) = self.draft.extension() else {
             return false;
         };
+        if self.draft.nodes.len() != 1 {
+            return false;
+        }
         let Some(way) = self.editor.data.way(extension.way) else {
             return false;
         };
@@ -1383,6 +1386,10 @@ impl RosmApp {
     }
 
     /// One click of the draw-way tool: snap to `snap` or create a node.
+    ///
+    /// Clicking a node that is already in the draft ends it; clicking the
+    /// first node closes the way (JOSM's draw mode). Clicking the last node
+    /// again also finishes.
     pub fn draw_way_add(&mut self, lat: f64, lon: f64, snap: Option<i64>) {
         self.begin_way_extension();
         if let Some(id) = snap {
@@ -1394,15 +1401,23 @@ impl RosmApp {
             if self.switch_extension_end(id) {
                 return;
             }
+            let already_in_draft = self.draft.nodes.contains(&id);
             if !self.draft.push(id) {
                 // Clicking the last node again ends the draft, like JOSM.
-                if self.draft.extension().is_some() {
-                    if self.draft.nodes.len() >= 2 {
-                        self.finish_way();
-                    } else {
-                        self.cancel_draw();
-                    }
+                if self.draft.nodes.len() >= 2 {
+                    self.finish_way();
+                } else if self.draft.extension().is_some() {
+                    self.cancel_draw();
+                } else {
+                    self.shell
+                        .set_status("Click another node to continue the way");
                 }
+                return;
+            }
+            if already_in_draft {
+                // Clicking a node already in the draft (the first one closes
+                // it, any other makes a loop) finishes it.
+                self.finish_way();
                 return;
             }
             // Clicking a node that is already in the extended way closes it.
@@ -1855,7 +1870,14 @@ impl RosmApp {
     }
 
     /// Inserts a new node into a way segment, as one undoable core command.
-    pub fn insert_node_into_segment(&mut self, way: i64, segment: usize, lat: f64, lon: f64) {
+    /// Returns the new node id when it worked.
+    pub fn insert_node_into_segment(
+        &mut self,
+        way: i64,
+        segment: usize,
+        lat: f64,
+        lon: f64,
+    ) -> Option<i64> {
         match self.editor.add_node_into_way(way, segment, lat, lon) {
             Ok(id) => {
                 self.dirty = true;
@@ -1863,8 +1885,43 @@ impl RosmApp {
                 self.reload_tags();
                 self.shell
                     .set_status(format!("Inserted node {id} into way {way}"));
+                Some(id)
             }
-            Err(error) => self.shell.set_status(error.to_string()),
+            Err(error) => {
+                self.shell.set_status(error.to_string());
+                None
+            }
+        }
+    }
+
+    /// One draw-tool click on a way segment: inserts a node at the closest
+    /// point of the segment and continues the draft from it (JOSM's
+    /// `insertNodeIntoAllNearbySegments`).
+    fn draw_on_segment(&mut self, way: i64, segment: usize, lat: f64, lon: f64) {
+        let position = self
+            .editor
+            .data
+            .way(way)
+            .and_then(|target| {
+                let first = target.nodes.get(segment)?;
+                let second = target
+                    .nodes
+                    .get(segment + 1)
+                    .or_else(|| target.nodes.first())?;
+                let a = self.editor.data.node(*first)?;
+                let b = self.editor.data.node(*second)?;
+                Some(crate::map::closest_point_on_segment(
+                    (a.lat, a.lon),
+                    (b.lat, b.lon),
+                    (lat, lon),
+                ))
+            })
+            .unwrap_or((lat, lon));
+        if let Some(id) = self.insert_node_into_segment(way, segment, position.0, position.1) {
+            self.draw_way_add(position.0, position.1, Some(id));
+            self.shell.set_status(format!(
+                "Inserted node {id} into way {way} - Enter finishes, Esc cancels"
+            ));
         }
     }
 
@@ -1889,9 +1946,16 @@ impl RosmApp {
                 self.shell.set_status(status);
             }
             crate::ui::Tool::DrawWay => {
-                let snap = self.map.hit_test_node(rect, pos, &self.editor.data);
                 let (lat, lon) = self.map.lat_lon_at(rect, pos);
-                self.draw_way_add(lat, lon, snap);
+                if let Some(snap) = self.map.hit_test_node(rect, pos, &self.editor.data) {
+                    self.draw_way_add(lat, lon, Some(snap));
+                } else if let Some((way, segment)) =
+                    self.map.hit_test_segment(rect, pos, &self.editor.data)
+                {
+                    self.draw_on_segment(way, segment, lat, lon);
+                } else {
+                    self.draw_way_add(lat, lon, None);
+                }
             }
             crate::ui::Tool::DrawNode => {
                 let (lat, lon) = self.map.lat_lon_at(rect, pos);
@@ -1901,7 +1965,7 @@ impl RosmApp {
                 let (lat, lon) = self.map.lat_lon_at(rect, pos);
                 match self.map.hit_test_segment(rect, pos, &self.editor.data) {
                     Some((way, segment)) => {
-                        self.insert_node_into_segment(way, segment, lat, lon)
+                        self.insert_node_into_segment(way, segment, lat, lon);
                     }
                     None => self
                         .shell
@@ -2121,6 +2185,53 @@ mod tests {
         };
         assert_eq!(app.data().way(id).unwrap().nodes.len(), 3);
         assert!(app.dirty);
+    }
+
+    #[test]
+    fn drawing_closes_a_new_way_on_its_first_node() {
+        let mut app = app();
+        app.shell.tool = crate::ui::Tool::DrawWay;
+        app.draw_way_add(52.92, 8.42, Some(2));
+        app.draw_way_add(52.93, 8.43, None);
+        let first = app.draft.nodes[0];
+        app.draw_way_add(52.92, 8.42, Some(first));
+        assert!(!app.draft.is_active());
+        let Some(PrimitiveRef::Way(id)) = app.shell.selection.single() else {
+            panic!("the closed way is selected");
+        };
+        let way = app.data().way(id).unwrap();
+        assert!(way.is_closed());
+        assert_eq!(way.nodes.first(), way.nodes.last());
+    }
+
+    #[test]
+    fn clicking_the_last_node_again_finishes_the_way() {
+        let mut app = app();
+        app.shell.tool = crate::ui::Tool::DrawWay;
+        app.draw_way_add(52.92, 8.42, None);
+        app.draw_way_add(52.93, 8.43, None);
+        let last = *app.draft.nodes.last().unwrap();
+        app.draw_way_add(52.93, 8.43, Some(last));
+        assert!(!app.draft.is_active());
+        assert!(matches!(
+            app.shell.selection.single(),
+            Some(PrimitiveRef::Way(_))
+        ));
+    }
+
+    #[test]
+    fn drawing_on_a_segment_inserts_a_node_and_continues_from_it() {
+        let mut app = app();
+        app.shell.tool = crate::ui::Tool::DrawWay;
+        let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(800.0, 600.0));
+        app.fit_if_needed(rect);
+        let pos = app.map.screen_pos(rect, 52.905, 8.405);
+        app.canvas_click(rect, pos, false, false);
+        assert_eq!(app.data().way(10).unwrap().nodes.len(), 3);
+        assert_eq!(app.draft.nodes.len(), 1);
+        let inserted = app.draft.nodes[0];
+        assert!(app.data().way(10).unwrap().nodes.contains(&inserted));
+        assert!(app.shell.status.contains("Inserted node"), "{}", app.shell.status);
     }
 
     #[test]

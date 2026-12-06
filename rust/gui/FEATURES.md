@@ -24,7 +24,7 @@ the editing core is complete, **P4** long term.
 | Selection (click, shift) | `actions/mapmode/SelectAction.java`, `gui/SelectionManager.java` | ported | - | Node/way picking from canvas and data browser; shift adds/toggles. |
 | Move node (drag) | `actions/MoveNodeAction.java`, `actions/mapmode/MoveAction.java` | ported | - | One undoable move per drag, live preview. |
 | Draw node | `actions/mapmode/DrawAction.java`, `actions/AddNodeAction.java` | ported | - | Click adds a standalone node. |
-| Draw way | `actions/mapmode/DrawAction.java` | ported | - | Click nodes, snap to existing nodes, Enter/double-click finishes, Esc cancels. |
+| Draw way | `actions/mapmode/DrawAction.java` | ported | - | Click nodes, snap to existing nodes, click the first node to close, click a segment to insert a node there and continue, Enter/double-click finishes, Esc cancels. |
 | Tag editing table | `gui/dialogs/properties/PropertiesDialog.java`, `gui/tagging` | ported | - | Add/change/remove one command per commit; no presets yet. |
 | Delete primitive | `actions/DeleteAction.java`, `actions/mapmode/DeleteAction.java`, `command/DeleteCommand.java` | ported | - | Basic delete; reference-aware semantics are the next slice. |
 | Reference-aware delete | `command/DeleteCommand.java` (`delete`, `deleteWithReferences`) | ported | P1 | Nodes detach from ways, ways from relations, short ways and empty relations are deleted; Ctrl+Delete removes referrers too. |

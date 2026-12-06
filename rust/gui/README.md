@@ -80,9 +80,10 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
   coordinates sets exact latitude/longitude.
 - **Draw way**: pick the Way tool, click empty canvas to create a node or click
   an existing node to snap to it, Enter or double-click finishes (and selects the
-  new way so tags can be set immediately), Esc cancels the draft. With a way
-  selected the draft extends it from the end (or the start when its first node
-  is clicked).
+  new way so tags can be set immediately), Esc cancels the draft. Clicking a way
+  segment inserts a node there and continues from it; clicking the first node
+  closes the way. With a way selected the draft extends it from the end (or the
+  start when its first node is clicked).
 - **Draw node**: click the map to add a standalone node.
 - **Follow line**: while drawing, select one open way that shares the draft's
   last node and press `Shift+F`; its nodes are appended so the new line follows

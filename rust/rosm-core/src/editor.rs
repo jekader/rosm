@@ -312,6 +312,13 @@ impl Editor {
                     keep = index;
                 }
             }
+            let chunk_ids: Vec<i64> = allocated
+                .iter()
+                .enumerate()
+                .map(|(index, (id, _))| if index == keep { way } else { *id })
+                .collect();
+            let relation_updates =
+                split_relation_updates(data, way, &original.nodes, &chunk_ids, keep);
 
             let mut new_ids = Vec::new();
             for (index, (id, nodes)) in allocated.into_iter().enumerate() {
@@ -326,6 +333,12 @@ impl Editor {
                     chunk.modified = true;
                     data.insert_way(chunk);
                     new_ids.push(id);
+                }
+            }
+            for (id, members) in relation_updates {
+                if let Some(relation) = data.relation_mut(id) {
+                    relation.members = members;
+                    relation.modified = true;
                 }
             }
             Ok(new_ids)
@@ -377,6 +390,24 @@ impl Editor {
                 target.deleted = true;
                 target.nodes.clear();
                 target.modified = true;
+            }
+            // CombinePrimitiveResolverDialog resolves relation membership in headless mode
+            // only when every decision is resolved; otherwise no relation is touched.
+            let way_ids: Vec<i64> = input.iter().map(|way| way.id).collect();
+            let way_tags: Vec<&Tags> = input.iter().map(|way| &way.tags).collect();
+            let tags_resolved = !tags_conflict(&way_tags);
+            for (id, members) in relation_updates(
+                data,
+                "way",
+                &way_ids,
+                target_id,
+                false,
+                tags_resolved,
+            ) {
+                if let Some(relation) = data.relation_mut(id) {
+                    relation.members = members;
+                    relation.modified = true;
+                }
             }
             Ok(target_id)
         })
@@ -457,6 +488,23 @@ impl Editor {
                     way.deleted = true;
                     way.nodes.clear();
                     way.modified = true;
+                }
+            }
+            // Relation membership is resolved before the source nodes are deleted. As with
+            // combine, a single undecided member conflict means no relation is changed.
+            let node_tags: Vec<&Tags> = nodes.iter().collect();
+            let tags_resolved = !tags_conflict(&node_tags);
+            for (id, members) in relation_updates(
+                data,
+                "node",
+                &all,
+                target,
+                true,
+                tags_resolved,
+            ) {
+                if let Some(relation) = data.relation_mut(id) {
+                    relation.members = members;
+                    relation.modified = true;
                 }
             }
 
@@ -588,6 +636,367 @@ fn join_ways(ways: &[Way]) -> Result<Vec<i64>, EditError> {
 fn union_tags(ways: &[Way]) -> Vec<(&str, &str)> {
     let tags: Vec<&Tags> = ways.iter().map(|way| &way.tags).collect();
     union_tags_refs(&tags)
+}
+
+/// True when a key has different values in the tag sets that contain it. JOSM's combine/merge
+/// resolver only builds commands when the whole tag model is resolved; in headless runs an
+/// unresolved tag conflict means no tag *and no relation* commands.
+fn tags_conflict(tags: &[&Tags]) -> bool {
+    let mut keys: Vec<&str> = Vec::new();
+    for set in tags {
+        for (key, _) in set.iter() {
+            if !keys.contains(&key) {
+                keys.push(key);
+            }
+        }
+    }
+    for key in keys {
+        let mut value: Option<&str> = None;
+        for set in tags {
+            if let Some(candidate) = set.get(key) {
+                match value {
+                    None => value = Some(candidate),
+                    Some(current) if current != candidate => return true,
+                    Some(_) => {}
+                }
+            }
+        }
+    }
+    false
+}
+
+// ---------------------------------------------------------------------------
+// Relation membership resolution (split / combine / merge)
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Direction {
+    Forwards,
+    Backwards,
+    Unknown,
+    Irrelevant,
+}
+
+impl Direction {
+    fn merge(self, other: Direction) -> Direction {
+        if self == other {
+            return self;
+        }
+        if self == Direction::Irrelevant
+            || other == Direction::Irrelevant
+            || (self == Direction::Forwards && other == Direction::Backwards)
+            || (other == Direction::Forwards && self == Direction::Backwards)
+        {
+            return Direction::Irrelevant;
+        }
+        if self == Direction::Unknown {
+            return other;
+        }
+        if other == Direction::Unknown {
+            return self;
+        }
+        Direction::Unknown
+    }
+}
+
+fn way_endpoints(data: &DataSet, member: &Member) -> Option<(i64, i64)> {
+    if member.kind != "way" {
+        return None;
+    }
+    let way = data.way(member.id)?;
+    if way.deleted || way.nodes.is_empty() {
+        return None;
+    }
+    Some((*way.nodes.first()?, *way.nodes.last()?))
+}
+
+fn is_ordered_relation(relation: &Relation) -> bool {
+    matches!(
+        relation.tags.get("type"),
+        Some("route") | Some("multipolygon") | Some("boundary")
+    )
+}
+
+/// JOSM's `SplitWayCommand` direction detection for one occurrence of the split way.
+fn split_direction(
+    data: &DataSet,
+    relation: &Relation,
+    index: usize,
+    way_first: i64,
+    way_last: i64,
+    ordered: bool,
+) -> Direction {
+    if way_first == way_last {
+        return Direction::Irrelevant;
+    }
+    let mut direction = Direction::Unknown;
+    if ordered {
+        if index > 0 {
+            if let Some((first, last)) = way_endpoints(data, &relation.members[index - 1]) {
+                if last == way_first || first == way_first {
+                    direction = direction.merge(Direction::Forwards);
+                } else if first == way_last || last == way_last {
+                    direction = direction.merge(Direction::Backwards);
+                }
+            }
+        }
+        if index + 1 < relation.members.len() {
+            if let Some((first, last)) = way_endpoints(data, &relation.members[index + 1]) {
+                if last == way_first || first == way_first {
+                    direction = direction.merge(Direction::Backwards);
+                } else if first == way_last || last == way_last {
+                    direction = direction.merge(Direction::Forwards);
+                }
+            }
+        }
+        if direction == Direction::Unknown {
+            // No neighbour told us the order and no member is missing: order is irrelevant.
+            direction = Direction::Irrelevant;
+        }
+    } else {
+        let mut k = 1;
+        while index >= k || index + k < relation.members.len() {
+            if index >= k {
+                if let Some((first, last)) = way_endpoints(data, &relation.members[index - k]) {
+                    if last == way_first || first == way_first {
+                        direction = direction.merge(Direction::Forwards);
+                    } else if first == way_last || last == way_last {
+                        direction = direction.merge(Direction::Backwards);
+                    }
+                    break;
+                }
+            }
+            if index + k < relation.members.len() {
+                if let Some((first, last)) = way_endpoints(data, &relation.members[index + k]) {
+                    if last == way_first || first == way_first {
+                        direction = direction.merge(Direction::Backwards);
+                    } else if first == way_last || last == way_last {
+                        direction = direction.merge(Direction::Forwards);
+                    }
+                    break;
+                }
+            }
+            k += 1;
+        }
+    }
+    direction
+}
+
+/// Rewrites relation members around a split way, mirroring `SplitWayCommand.addSortedWays`:
+/// the chunks before the retained one are inserted before it (after it when the relation
+/// runs backwards), the chunks after it after it (before it when backwards).
+fn split_relation_updates(
+    data: &DataSet,
+    way: i64,
+    way_nodes: &[i64],
+    chunk_ids: &[i64],
+    keep: usize,
+) -> Vec<(i64, Vec<Member>)> {
+    let (Some(&first), Some(&last)) = (way_nodes.first(), way_nodes.last()) else {
+        return Vec::new();
+    };
+    let mut updates = Vec::new();
+    for relation in data.relations.values() {
+        if relation.deleted || !relation.members.iter().any(|m| m.kind == "way" && m.id == way) {
+            continue;
+        }
+        let ordered = is_ordered_relation(relation);
+        let mut members = relation.members.clone();
+        let mut changed = false;
+        for (index, member) in relation.members.iter().enumerate() {
+            if member.kind != "way" || member.id != way {
+                continue;
+            }
+            let direction = split_direction(data, relation, index, first, last, ordered);
+            if direction == Direction::Unknown {
+                // JOSM would try to download missing relation members; no fixture needs that.
+                continue;
+            }
+            let reverse = direction == Direction::Backwards;
+            let mut j = index;
+            for id in &chunk_ids[..keep] {
+                let inserted = Member {
+                    kind: "way".to_string(),
+                    id: *id,
+                    role: member.role.clone(),
+                };
+                j += 1;
+                if reverse {
+                    members.insert(index + 1, inserted);
+                } else {
+                    members.insert(j - 1, inserted);
+                }
+            }
+            for id in &chunk_ids[keep + 1..] {
+                let inserted = Member {
+                    kind: "way".to_string(),
+                    id: *id,
+                    role: member.role.clone(),
+                };
+                j += 1;
+                if reverse {
+                    members.insert(index, inserted);
+                } else {
+                    members.insert(j, inserted);
+                }
+            }
+            changed = true;
+        }
+        if changed && members != relation.members {
+            updates.push((relation.id, members));
+        }
+    }
+    updates
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Decision {
+    Keep,
+    Remove,
+    Undecided,
+}
+
+struct RelationDecisions {
+    relation: i64,
+    /// (member index, original primitive id, role, decision)
+    decisions: Vec<(usize, i64, String, Decision)>,
+}
+
+/// JOSM's `CombinePrimitiveResolverDialog` relation membership resolution for combine/merge.
+///
+/// `node_special` covers its merge-specific shortcut: when only one of the merged nodes is
+/// referenced anywhere, every member is kept. A single undecided decision leaves the whole
+/// relation model unresolved, and headless JOSM then applies no relation command at all.
+fn relation_updates(
+    data: &DataSet,
+    kind: &str,
+    primitive_ids: &[i64],
+    target: i64,
+    node_special: bool,
+    tags_resolved: bool,
+) -> Vec<(i64, Vec<Member>)> {
+    if !tags_resolved {
+        return Vec::new();
+    }
+    let mut primitives: Vec<i64> = Vec::new();
+    for id in primitive_ids {
+        if !primitives.contains(id) {
+            primitives.push(*id);
+        }
+    }
+    let mut relations: Vec<RelationDecisions> = Vec::new();
+    for relation in data.relations.values() {
+        if relation.deleted {
+            continue;
+        }
+        let mut decisions = Vec::new();
+        for (index, member) in relation.members.iter().enumerate() {
+            if member.kind == kind && primitives.contains(&member.id) {
+                decisions.push((index, member.id, member.role.clone(), Decision::Undecided));
+            }
+        }
+        if !decisions.is_empty() {
+            relations.push(RelationDecisions {
+                relation: relation.id,
+                decisions,
+            });
+        }
+    }
+    if relations.is_empty() {
+        return Vec::new();
+    }
+
+    let mut referenced: Vec<i64> = Vec::new();
+    for relation in &relations {
+        for decision in &relation.decisions {
+            if !referenced.contains(&decision.1) {
+                referenced.push(decision.1);
+            }
+        }
+    }
+    if node_special && referenced.len() == 1 {
+        for relation in &mut relations {
+            for decision in &mut relation.decisions {
+                decision.3 = Decision::Keep;
+            }
+        }
+    } else {
+        for relation in &mut relations {
+            // Decisions grouped by primitive in first-appearance order.
+            let mut groups: Vec<(i64, Vec<usize>)> = Vec::new();
+            for (index, decision) in relation.decisions.iter().enumerate() {
+                match groups.iter_mut().find(|(id, _)| *id == decision.1) {
+                    Some((_, list)) => list.push(index),
+                    None => groups.push((decision.1, vec![index])),
+                }
+            }
+            if !primitives
+                .iter()
+                .all(|id| groups.iter().any(|(group_id, _)| group_id == id))
+            {
+                continue;
+            }
+            let mut round = 0;
+            while groups.iter().all(|(_, list)| round < list.len()) {
+                let picked: Vec<usize> = groups.iter().map(|(_, list)| list[round]).collect();
+                let role = relation.decisions[picked[0]].2.clone();
+                let same_role = picked
+                    .iter()
+                    .all(|index| relation.decisions[*index].2 == role);
+                let mut positions: Vec<usize> = picked
+                    .iter()
+                    .map(|index| relation.decisions[*index].0)
+                    .collect();
+                positions.sort_unstable();
+                let consecutive = positions.windows(2).all(|pair| pair[0] + 1 == pair[1]);
+                if same_role && consecutive {
+                    relation.decisions[picked[0]].3 = Decision::Keep;
+                    for index in &picked[1..] {
+                        relation.decisions[*index].3 = Decision::Remove;
+                    }
+                }
+                round += 1;
+            }
+        }
+    }
+
+    if relations
+        .iter()
+        .any(|relation| relation.decisions.iter().any(|d| d.3 == Decision::Undecided))
+    {
+        return Vec::new();
+    }
+
+    let mut updates = Vec::new();
+    for relation in relations {
+        let Some(original) = data.relation(relation.relation) else {
+            continue;
+        };
+        let mut members = Vec::new();
+        let mut changed = false;
+        for (index, member) in original.members.iter().enumerate() {
+            match relation.decisions.iter().find(|decision| decision.0 == index) {
+                None => members.push(member.clone()),
+                Some((_, _, role, Decision::Keep)) => {
+                    let replacement = Member {
+                        kind: kind.to_string(),
+                        id: target,
+                        role: role.clone(),
+                    };
+                    if replacement != *member {
+                        changed = true;
+                    }
+                    members.push(replacement);
+                }
+                Some((_, _, _, Decision::Remove)) => changed = true,
+                Some(_) => {}
+            }
+        }
+        if changed {
+            updates.push((relation.relation, members));
+        }
+    }
+    updates
 }
 
 fn union_tags_generic(tags: &[Tags]) -> Vec<(&str, &str)> {

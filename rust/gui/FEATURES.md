@@ -72,10 +72,10 @@ the editing core is complete, **P4** long term.
 | Changeset manager | `actions/ChangesetManagerToggleAction.java`, `gui/dialogs/changeset` | later | P4 | Needs the API. |
 | Session save / load | `actions/SessionSaveAction.java`, `SessionLoadAction.java` | later | P4 | Multiple layers and viewport state. |
 
-## Already in the core but not in the GUI
+## Commands added to the core for the GUI
 
-`rosm-core` already implements the hard parts of the way commands, so the GUI
-slice only has to add actions and selection rules:
+Every editing feature above is backed by an undoable `rosm-core` command, so
+the GUI has no second model:
 
 - `split_way` - JOSM `SplitWayCommand.split`, including longest-chunk retention
   and relation member reordering.
@@ -84,18 +84,27 @@ slice only has to add actions and selection rules:
 - `reverse_way` - node order plus `ReverseWayTagCorrector` tag switches.
 - `merge_nodes` - `MergeNodesAction.mergeNodes` with way rewriting,
   `fixParentWays` and relation membership resolution.
-- `extend_way` - append/prepend one node to a way.
+- `extend_way` / `extend_way_nodes` - append/prepend nodes to a way.
+- `insert_node_into_way` / `add_node_into_way` - JOSM DrawAction's segment
+  insertion.
+- `join_node_to_way` - `JoinNodeWayAction`, optionally moving the node onto
+  the segment.
+- `unglue_node` - `UnGlueAction` node duplication.
+- `remove_nodes_from_way` - `RemoveNodesCommand` (`UnJoinNodeWayAction`).
+- `delete_detaching` / `delete_with_references` - `DeleteCommand.delete` and
+  `deleteWithReferences`.
+- `delete_way_segment` - `DeleteCommand.deleteWaySegment`.
+- `move_nodes` - `MoveCommand` for many nodes as one undo step.
+- `Clipboard::copy` / `paste` - JOSM's copy/paste with id remapping.
 
 ## Next slices (priority order)
 
-1. **P1 - drawing and deleting**: extend an existing way while drawing,
-   insert a node into a segment, reference-aware delete, and GUI actions for
-   split/combine/reverse/merge ways.
-2. **P2 - selection and moving**: move the whole selection, exact
-   coordinates, delete way segment, join/unglue, duplicate, clipboard,
-   select all/invert, lasso.
-3. **P3 - relations, tags and geometry helpers**: relation editor, presets,
-   autocompletion, multi-select tags, extrude, parallel way, simplify,
-   orthogonalize, align/circle, history dialog.
-4. **P4 - OSM services**: download/upload, conflict resolution, validator,
-   notes, imagery/GPX layers, multiple layers, sessions.
+P1 and the whole P2 list below are ported. What remains, in order:
+
+1. **P3 - relations, tags and geometry helpers**: relation editor and list,
+   tag presets, autocompletion, recent tags, multi-select tag editing, the
+   history/command-list dialog, extrude, parallel way, improve way accuracy,
+   simplify, orthogonalize, align in line/circle, create circle, distribute,
+   mirror/rotate/scale, join areas, multipolygon creation.
+2. **P4 - OSM services**: download/upload, conflict resolution, validator,
+   notes, imagery/GPX layers, multiple layers, sessions, changeset manager.

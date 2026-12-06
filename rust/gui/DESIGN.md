@@ -92,9 +92,18 @@ style.
 - **Select**: click a node or way on the canvas, or a row in the data browser.
   Nodes win over ways within their hit radius; hidden layers and deleted
   primitives are not pickable. Shift-click adds or removes. Esc clears.
+- **Select all / invert / unselect**: `Ctrl+A` selects every live primitive,
+  `Ctrl+Shift+A` inverts the selection, Edit → Unselect all (or Esc) clears it.
+- **Lasso**: pick the Lasso tool and drag a polygon around the primitives.
+  Nodes inside the polygon and ways whose nodes are all inside are selected;
+  Shift adds the result to the current selection.
 - **Move node**: press on a selected node and drag. The node, its ways and the
   node dot follow the pointer as a preview; releasing commits exactly one
-  `Move node` command (a drag under 2 px does nothing).
+  `Move node` command (a drag under 2 px does nothing). Every other selected
+  node moves with it by the same delta, still as one command.
+- **Exact coordinates**: Edit → Move selection to coordinates opens a small
+  dialog; the first selected node goes exactly to the entered latitude and
+  longitude and the other selected nodes keep their offset.
 - **Draw way**: click empty canvas to create a node, click an existing node to
   snap to it (white ring), Enter or double-click finishes, Esc cancels the
   draft. The finished way is selected so the inspector can tag it. Nodes already
@@ -109,10 +118,16 @@ style.
   a deleted node leaves its ways (a way that would keep fewer than two nodes is
   deleted), a deleted way leaves its relations (an empty relation is deleted),
   and untagged nodes used only by deleted ways go too. `Ctrl+Del` (or Ctrl-click
-  with the Delete tool) deletes the referrers as well.
+  with the Delete tool) deletes the referrers as well; Shift-click with the
+  Delete tool removes just the clicked way segment.
 - **Way operations** (Edit menu): Split way `P` (at the selected nodes),
   Combine ways `C`, Reverse ways `R` (with JOSM's directional tag corrections),
-  Merge nodes `M`.
+  Merge nodes `M`, Join node to way `J`, Move node onto way `N`, Unglue node `G`,
+  Disconnect node from way `Alt+J`.
+- **Copy / paste / duplicate**: `Ctrl+C` copies the selection with its referenced
+  nodes and relation members, `Ctrl+V` pastes it with fresh ids (at the map
+  cursor when it is over the canvas), `Ctrl+D` duplicates without touching the
+  clipboard.
 - **Tags**: each row is a draft; Enter or losing focus commits one core command,
   `×` removes, the last row adds a new tag. An empty value removes the tag. With
   several primitives selected the inspector shows a summary instead.
@@ -130,12 +145,21 @@ Keyboard shortcuts (also shown in the menus and Help → Keyboard shortcuts):
 | `Ctrl+Q` | Quit                            |
 | `Ctrl+Z` | Undo                            |
 | `Ctrl+Y` | Redo                            |
+| `Ctrl+A` | Select all                      |
+| `Ctrl+Shift+A` | Invert selection          |
+| `Ctrl+C` | Copy selection                  |
+| `Ctrl+V` | Paste                           |
+| `Ctrl+D` | Duplicate selection             |
 | `Delete` | Delete selection                |
 | `Ctrl+Delete` | Delete selection and its referrers |
 | `P`      | Split way at selected nodes     |
 | `C`      | Combine selected ways           |
 | `R`      | Reverse selected ways           |
 | `M`      | Merge selected nodes            |
+| `J`      | Join node to nearest way        |
+| `N`      | Move node onto nearest way      |
+| `G`      | Unglue node                     |
+| `Alt+J`  | Disconnect node from way        |
 | `F`      | Fit map to data                 |
 | `Enter`  | Finish drawing a way            |
 | `Esc`    | Cancel drawing / clear / close dialog |
@@ -147,13 +171,17 @@ value never triggers the other commands.
 
 - OSM XML loading and saving through `rosm-core`, with a dirty indicator in the
   status bar, layer list and window title.
-- Selection (single and shift-click multi), from canvas or data tree.
-- Moving a selected node by dragging, as one undoable command per drag.
+- Selection (single and shift-click multi), from canvas or data tree, plus
+  select all / invert / unselect.
+- Moving a selected node by dragging, as one undoable command per drag, and
+  moving the whole selection or entering exact coordinates.
 - Drawing nodes and ways, with snapping to existing nodes and a live preview,
   plus extending a selected way and inserting nodes into segments.
+- Lasso selection and a polygon drawn over the map.
 - Tag editing (add/change/remove) through the core, one command per commit.
-- Undo/redo, reference-aware delete, split/combine/reverse/merge ways, open and
-  save wired to toolbar, menus and shortcuts.
+- Undo/redo, reference-aware delete (with referrer and segment variants),
+  split/combine/reverse/merge ways, join/unglue nodes, copy/paste/duplicate,
+  open and save wired to toolbar, menus and shortcuts.
 - Headless `--screenshot` rendering of the whole shell, including scripted edit
   states (`--script`).
 - A JOSM feature inventory in [FEATURES.md](FEATURES.md).
@@ -164,17 +192,15 @@ The original JOSM sources were used for behaviour, not structure. The full
 inventory and its priority list live in [FEATURES.md](FEATURES.md); the next
 slices are:
 
-- **Moving and selecting** (`actions/MoveAction`, `actions/mapmode/SelectAction`):
-  move the whole selection with one command, enter exact coordinates, select
-  all/invert, lasso selection.
-- **More editing commands** (`actions/JoinNodeWayAction`, `UnGlueAction`,
-  `DuplicateAction`): join a node to a way, unglue shared nodes, duplicate,
-  delete a way segment, copy/paste.
-- **Tags** (`gui/dialogs/properties`, `gui/tagging`): presets, autocompletion,
-  recent tags, copy/paste, multi-selection editing and conflict handling.
-- **Relations**: the relation editor with members, roles and ordering.
+- **Relations and tags** (`gui/dialogs/relation`, `gui/dialogs/properties`):
+  the relation editor with members, roles and ordering; tag presets,
+  autocompletion, recent tags, multi-selection editing and conflict handling.
+- **Geometry helpers** (`actions/mapmode/ExtrudeAction`, `ParallelWayAction`,
+  `actions/SimplifyWayAction`, `OrthogonalizeAction`, `AlignInCircleAction`):
+  extrude, parallel way, simplify, orthogonalize, align in line/circle.
+- **More selection and history** (`SelectionManager`, `CommandStackDialog`):
+  search/filter, select connected, and the undo/redo command list.
 - **Layers/data**: multiple data layers, GPX and imagery layers, merge layers.
-- **History**: an undo/redo command list dialog.
 - **Upload**: OSM API upload, conflict resolution and changesets.
 - **Validator**: JOSM's validator warnings with fixes.
 
@@ -199,6 +225,9 @@ src/ui/canvas.rs   central canvas interaction and zoom overlay
 src/ui/shortcuts.rs command enum and keyboard mapping
 ```
 
+There is also `FEATURES.md`, the JOSM feature inventory and priority list, next
+to this document.
+
 Everything that is not a widget is pure and unit-tested: projection and
 viewport math, hit-testing, the tool state machines, tag-editor commits, the
 script runner, `PrimitiveRef` parsing, theme construction, shell toggles and
@@ -213,8 +242,11 @@ runs, so they show the full shell:
 cargo run -- --screenshot docs/map.png fixtures/crossingWays.osm
 cargo run -- --screenshot docs/selection.png --select way:-103749 fixtures/crossingWays.osm
 cargo run -- --screenshot docs/editing.png --script fixtures/editing.script fixtures/crossingWays.osm
+cargo run -- --screenshot docs/ways.png --script fixtures/ways.script fixtures/crossingWays.osm
+cargo run -- --screenshot docs/lasso.png --script fixtures/lasso.script fixtures/crossingWays.osm
 ```
 
 `--select KIND:ID` is also handy interactively: it preselects a primitive on
-startup. `--script FILE` replays a small edit script (draw, tag, move, delete,
-undo, redo, select) through the same app methods the canvas uses.
+startup. `--script FILE` replays a small edit script (draw, extend, insert,
+split, tag, move, copy/paste/duplicate, lasso, delete, undo, redo, select)
+through the same app methods the canvas uses.

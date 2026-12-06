@@ -35,7 +35,7 @@ the editing core is complete, **P4** long term.
 | Merge nodes | `actions/MergeNodesAction.java` | ported | P1 | `M` merges the selected nodes into the first one, rewriting way references and relation members. |
 | Move whole selection | `actions/MoveAction.java`, `actions/MoveNodeAction.java` | ported | P2 | Dragging a selected node moves every selected node in one undoable `Move nodes` command. |
 | Enter exact coordinates | `actions/MoveNodeAction.java`, `gui/dialogs/LatLonDialog.java` | ported | P2 | Edit → Move selection to coordinates: the first node lands exactly there, the rest keep their offset. |
-| Delete way segment | `command/DeleteCommand.java` (`deleteWaySegment`) | needs core | P2 | Splits the way around the segment or shortens it. |
+| Delete way segment | `command/DeleteCommand.java` (`deleteWaySegment`) | ported | P2 | Shift-click a segment with the Delete tool: the way is shortened, opened or split in two. |
 | Join node to way | `actions/JoinNodeWayAction.java` | ported | P2 | `J` joins the selected node to the nearest segment, `N` moves it onto the segment first; a selected way restricts the search. |
 | Unglue / unjoin node | `actions/UnGlueAction.java`, `UnJoinNodeWayAction.java` | ported | P2 | `G` duplicates a shared node per way (or per repeat in one way), `Alt+J` disconnects nodes from a way without deleting them. |
 | Duplicate selection | `actions/DuplicateAction.java` | ported | P2 | Ctrl+D pastes a copy of the selection without touching the clipboard. |

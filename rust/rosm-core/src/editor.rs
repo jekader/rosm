@@ -1270,6 +1270,82 @@ impl Editor {
         })
     }
 
+    /// JOSM's `DeleteCommand.deleteWaySegment`: removes the segment starting at
+    /// `index`. A way with fewer than three nodes is deleted (its nodes stay), a
+    /// closed way is opened, an open way is shortened, or split in two when both
+    /// parts keep at least two nodes. Returns the id of the new way on a split.
+    pub fn delete_way_segment(&mut self, way: i64, index: usize) -> Result<Vec<i64>, EditError> {
+        self.apply("Delete way segment", |data, ids| {
+            let Some(original) = data.way(way).filter(|way| !way.deleted).cloned() else {
+                return err(format!("way {way} does not exist or is deleted"));
+            };
+            let nodes = original.nodes.clone();
+            if index + 1 >= nodes.len() {
+                return err(format!("segment {index} is not part of way {way}"));
+            }
+            if nodes.len() < 3 {
+                // JOSM deletes the way itself, keeping its nodes.
+                mark_deleted(data, Primitive::Way(way));
+                return Ok(Vec::new());
+            }
+            if original.is_closed() {
+                // Open the ring: everything after the segment, then the rest.
+                let upper = index + 1;
+                let mut reordered: Vec<i64> = nodes[upper..nodes.len() - 1].to_vec();
+                reordered.extend_from_slice(&nodes[..upper]);
+                let target = data.way_mut(way).expect("way checked above");
+                target.nodes = reordered;
+                target.modified = true;
+                return Ok(Vec::new());
+            }
+            let (first, second) = (nodes[..=index].to_vec(), nodes[index + 1..].to_vec());
+            if first.len() < 2 || second.len() < 2 {
+                let kept = if first.len() < 2 { second } else { first };
+                let target = data.way_mut(way).expect("way checked above");
+                target.nodes = kept;
+                target.modified = true;
+                return Ok(Vec::new());
+            }
+            // Both parts are real ways: the original keeps the first, a new way
+            // takes the second, and relations gain it next to the original.
+            let tags = original.tags.clone();
+            let new_id = ids.new_way();
+            let mut chunk = Way::new(new_id);
+            chunk.nodes = second;
+            chunk.tags = tags;
+            chunk.modified = true;
+            data.insert_way(chunk);
+            {
+                let target = data.way_mut(way).expect("way checked above");
+                target.nodes = first;
+                target.modified = true;
+            }
+            for relation in data.relations.values_mut() {
+                if relation.deleted {
+                    continue;
+                }
+                let mut members = Vec::with_capacity(relation.members.len() + 1);
+                let mut changed = false;
+                for member in &relation.members {
+                    members.push(member.clone());
+                    if member.kind == "way" && member.id == way {
+                        members.push(Member {
+                            kind: "way".to_string(),
+                            id: new_id,
+                            role: member.role.clone(),
+                        });
+                        changed = true;
+                    }
+                }
+                if changed {
+                    relation.members = members;
+                    relation.modified = true;
+                }
+            }
+            Ok(vec![new_id])
+        })
+    }
+
     pub fn delete(&mut self, primitive: Primitive) -> Result<(), EditError> {
         self.apply("Delete", |data, _| match primitive {
             Primitive::Node(id) => {
@@ -2410,6 +2486,52 @@ mod tests {
         let empty = Clipboard::default();
         assert!(empty.is_empty());
         assert!(editor.paste(&empty, (0.0, 0.0)).is_err());
+    }
+
+    #[test]
+    fn deleting_a_segment_shortens_opens_or_splits_a_way() {
+        // Shortening: a four-node open way loses its middle segment? No - both
+        // parts stay real, so it is split.
+        let mut editor = Editor::from_data(DataSet::default());
+        let a = editor.add_node(0.0, 0.0).unwrap();
+        let b = editor.add_node(0.0, 1.0).unwrap();
+        let c = editor.add_node(0.0, 2.0).unwrap();
+        let d = editor.add_node(0.0, 3.0).unwrap();
+        let way = editor.add_way(&[a, b, c, d]).unwrap();
+        editor.set_tag(Primitive::Way(way), "highway", Some("path")).unwrap();
+
+        let new_ways = editor.delete_way_segment(way, 1).unwrap();
+        assert_eq!(new_ways.len(), 1);
+        assert_eq!(editor.data.way(way).unwrap().nodes, vec![a, b]);
+        let second = editor.data.way(new_ways[0]).unwrap();
+        assert_eq!(second.nodes, vec![c, d]);
+        assert_eq!(second.tags.get("highway"), Some("path"));
+
+        assert!(editor.undo());
+        assert_eq!(editor.data.way(way).unwrap().nodes, vec![a, b, c, d]);
+
+        // Shortening at the end: only one part is a real way.
+        editor.delete_way_segment(way, 2).unwrap();
+        assert_eq!(editor.data.way(way).unwrap().nodes, vec![a, b, c]);
+        assert!(editor.undo());
+
+        // Opening a closed way.
+        editor.remove_nodes_from_way(way, &[d]).unwrap();
+        editor.extend_way_nodes(way, &[a], false).unwrap();
+        assert!(editor.data.way(way).unwrap().is_closed());
+        editor.delete_way_segment(way, 1).unwrap();
+        let opened = editor.data.way(way).unwrap();
+        assert!(!opened.is_closed());
+        assert_eq!(opened.nodes, vec![c, a, b]);
+        assert!(editor.undo());
+
+        // A two-node way is deleted, its nodes stay.
+        let lone = editor.add_way(&[a, b]).unwrap();
+        let new_ways = editor.delete_way_segment(lone, 0).unwrap();
+        assert!(new_ways.is_empty());
+        assert!(editor.data.way(lone).unwrap().deleted);
+        assert!(!editor.data.node(a).unwrap().deleted);
+        assert!(editor.delete_way_segment(way, 9).is_err());
     }
 
     #[test]

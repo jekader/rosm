@@ -324,6 +324,23 @@ impl RosmApp {
         }
     }
 
+    /// Deletes one way segment (JOSM's Shift variant of the delete tool).
+    pub fn delete_way_segment(&mut self, way: i64, segment: usize) {
+        match self.editor.delete_way_segment(way, segment) {
+            Ok(new_ways) => {
+                self.dirty = true;
+                self.shell.selection.retain_existing(&self.editor.data);
+                self.reload_tags();
+                let mut message = format!("Deleted a segment of way {way}");
+                if let Some(new) = new_ways.first() {
+                    message.push_str(&format!(" (way split, new way {new})"));
+                }
+                self.shell.set_status(message);
+            }
+            Err(error) => self.shell.set_status(error.to_string()),
+        }
+    }
+
     /// Deletes one primitive, used by the delete tool.
     pub fn delete_primitive(&mut self, primitive: PrimitiveRef) {
         self.delete_one(primitive, false);
@@ -1191,6 +1208,13 @@ impl RosmApp {
                     .set_status("Drag around primitives to select them");
             }
             crate::ui::Tool::Delete => {
+                if shift {
+                    match self.map.hit_test_segment(rect, pos, &self.editor.data) {
+                        Some((way, segment)) => self.delete_way_segment(way, segment),
+                        None => self.shell.set_status("No way segment under the cursor"),
+                    }
+                    return;
+                }
                 let hit = self.map.hit_test(rect, pos, &self.editor.data);
                 match hit {
                     Some(primitive) if ctrl => {
@@ -1770,6 +1794,21 @@ mod tests {
         app.lasso_finish(true);
         assert!(app.shell.selection.contains(PrimitiveRef::Node(4)));
         assert_eq!(app.shell.selection.len(), 5);
+    }
+
+    #[test]
+    fn shift_click_with_the_delete_tool_removes_one_segment() {
+        let mut app = way_app();
+        app.shell.tool = crate::ui::Tool::Delete;
+        let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(800.0, 600.0));
+        app.fit_if_needed(rect);
+        // Middle of way 10's second segment (nodes 2 -> 3).
+        let pos = app.map.screen_pos(rect, 52.915, 8.415);
+        app.canvas_click(rect, pos, true, false);
+        assert_eq!(app.data().way(10).unwrap().nodes, vec![1, 2]);
+        assert!(app.shell.status.contains("segment"), "{}", app.shell.status);
+        app.undo();
+        assert_eq!(app.data().way(10).unwrap().nodes, vec![1, 2, 3]);
     }
 
     #[test]

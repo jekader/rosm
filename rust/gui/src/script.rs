@@ -152,6 +152,20 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
             let primitive = parse_primitive(rest)?;
             app.delete_primitive_with_references(primitive);
         }
+        "delete-segment" => {
+            // delete-segment way:ID INDEX
+            let mut parts = rest.split_whitespace();
+            let primitive = parse_primitive(parts.next().unwrap_or_default())?;
+            let PrimitiveRef::Way(way) = primitive else {
+                return Err(format!("{} is not a way", primitive.label()));
+            };
+            let segment = parts
+                .next()
+                .ok_or_else(|| "missing segment index".to_owned())?
+                .parse()
+                .map_err(|_| "segment index is not a number".to_owned())?;
+            app.delete_way_segment(way, segment);
+        }
         "split" => app.split_selected_way(),
         "combine" => app.combine_selected_ways(),
         "reverse" => app.reverse_selected_ways(),

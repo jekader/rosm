@@ -76,7 +76,9 @@ impl Tool {
             Self::DrawWay => "Click to add way nodes, Enter or double-click finishes, Esc cancels",
             Self::Insert => "Click a way segment to insert a node into it",
             Self::Lasso => "Drag around primitives to select them (Shift adds)",
-            Self::Delete => "Click a primitive to delete it",
+            Self::Delete => {
+                "Click a primitive to delete it; Shift-click a segment, Ctrl-click deletes referrers"
+            }
         }
     }
 }

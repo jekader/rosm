@@ -3537,9 +3537,9 @@ mod tests {
             .map(|id| {
                 let n = editor.data.node(*id).unwrap();
                 let scale = center.0.to_radians().cos();
-                (((n.lat - center.0).powi(2)
+                ((n.lat - center.0).powi(2)
                     + ((n.lon - center.1) * scale).powi(2))
-                .sqrt())
+                .sqrt()
             })
             .collect();
         let mean = radii.iter().sum::<f64>() / 4.0;

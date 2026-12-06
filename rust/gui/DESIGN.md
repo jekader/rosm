@@ -232,12 +232,11 @@ The original JOSM sources were used for behaviour, not structure. The full
 inventory and its priority list live in [FEATURES.md](FEATURES.md); the next
 slices are:
 
-- **Relations and tags** (`gui/dialogs/relation`, `gui/dialogs/properties`):
-  the relation editor with members, roles and ordering; tag presets,
-  autocompletion, recent tags, multi-selection editing and conflict handling.
-- **Geometry helpers** (`actions/mapmode/ExtrudeAction`, `ParallelWayAction`,
-  `actions/SimplifyWayAction`, `OrthogonalizeAction`, `AlignInCircleAction`):
-  extrude, parallel way, simplify, orthogonalize, align in line/circle.
+- **Geometry helpers** (`actions/SimplifyWayAction`, `DistributeAction`,
+  `MirrorAction`, `RotateCommand`, `ScaleCommand`): simplify way, distribute
+  nodes, mirror/rotate/scale.
+- **Multipolygons** (`CreateMultipolygonAction`, `JoinAreasAction`): create a
+  multipolygon and join areas.
 - **More selection and history** (`SelectionManager`, `CommandStackDialog`):
   select connected, and the undo/redo command list.
 - **Layers/data**: multiple data layers, GPX and imagery layers, merge layers.

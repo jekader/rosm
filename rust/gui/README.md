@@ -236,10 +236,9 @@ lavapipe) is enough, no display is required.
 The full JOSM inventory, with status and priorities, is in
 [FEATURES.md](FEATURES.md). The next slices:
 
-- Relation editor, tag presets, key/value autocompletion, recent tags,
-  multi-selection tag editing.
-- Geometry helpers: extrude, parallel way, simplify, orthogonalize, align in
-  line/circle.
+- Geometry helpers still missing: simplify way, distribute nodes,
+  mirror/rotate/scale.
+- Multipolygon creation and joining areas.
 - Select connected and the undo/redo command list.
 - Multiple layers and imagery backgrounds.
 - Upload to the OSM API with conflict resolution and changeset management.

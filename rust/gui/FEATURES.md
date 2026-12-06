@@ -96,6 +96,28 @@ the GUI has no second model:
 - `delete_way_segment` - `DeleteCommand.deleteWaySegment`.
 - `move_nodes` - `MoveCommand` for many nodes as one undo step.
 - `Clipboard::copy` / `paste` - JOSM's copy/paste with id remapping.
+- `set_tags` / `set_tags_many` / `set_tag_many` - preset application and
+  multi-selection tag editing as single undo steps.
+- `add/remove/move_relation_members`, `set_relation_member_role` - the relation
+  editor's `RelationMember*Command`s.
+- `extrude_segment` - `ExtrudeAction`'s segment extrusion.
+- `parallel_way` - `ParallelWayAction`'s offset copy.
+- `align_in_line` / `align_in_circle` - the nodes-only cases of
+  `AlignInLineAction` / `AlignInCircleAction`.
+- `create_circle` - `CreateCircleAction` (two nodes, three nodes or one way).
+- `orthogonalize_way` - `OrthogonalizeAction`'s square-up.
+- `rosm_core::search` - the JOSM search syntax parser and matcher.
+- `rosm_core::preset` - the built-in tagging preset catalog and search.
+
+## Next slices (priority order)
+
+P1, P2 and most of P3 are ported. What remains, in order:
+
+1. **P3 leftovers**: simplify way, distribute nodes, mirror/rotate/scale,
+   split/join a way at a node, create multipolygon, join areas, and the
+   history/command-list dialog.
+2. **P4 - OSM services**: download/upload, conflict resolution, validator,
+   notes, imagery/GPX layers, multiple layers, sessions, changeset manager.
 
 ## Next slices (priority order)
 

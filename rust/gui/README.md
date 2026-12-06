@@ -125,6 +125,8 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
   line (or one way's nodes along the way) and `Shift+M` mirrors the selection
   east-west. With the Select tool, Shift-drag rotates the selection around its
   centre and Alt-drag scales it; both preview live and commit one command.
+  `Alt+Shift+O` opens the command history, where clicking a command undoes it
+  and everything after it (or redoes it and everything before it).
 - **Copy / paste / duplicate**: `Ctrl+C`, `Ctrl+V`, `Ctrl+D`, with id remapping
   of the referenced nodes and relation members.
 - **Undo/redo** (`Ctrl+Z` / `Ctrl+Y`, toolbar and Edit menu), **delete**
@@ -161,6 +163,7 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
 | `Shift+Y` | Simplify way                 |
 | `Shift+B` | Distribute nodes             |
 | `Shift+M` | Mirror selection             |
+| `Alt+Shift+O` | Command history          |
 | `Ctrl+F` | Search the data set           |
 | `F3`     | Search tagging presets        |
 | `F`      | Fit map to data               |
@@ -197,6 +200,7 @@ cargo run -- --screenshot docs/create-circle.png --script fixtures/create-circle
 cargo run -- --screenshot docs/orthogonalize.png --script fixtures/orthogonalize.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/multipolygon.png --script fixtures/multipolygon.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/join-areas.png --script fixtures/join-areas.script fixtures/areas.osm
+cargo run -- --screenshot docs/history.png --script fixtures/history.script fixtures/crossingWays.osm
 ```
 
 `--size WxH` overrides the default 1280×800.
@@ -221,8 +225,8 @@ detail (see [DESIGN.md](DESIGN.md#rendering-and-large-data-sets)).
 `docs/presets.png`, `docs/tags.png`, `docs/multi-tags.png`, `docs/extrude.png`,
 `docs/accuracy.png`, `docs/parallel.png`, `docs/follow.png`,
 `docs/align-circle.png`, `docs/create-circle.png`, `docs/orthogonalize.png`,
-`docs/multipolygon.png` and `docs/join-areas.png` are the committed results;
-the last eighteen show
+`docs/multipolygon.png`, `docs/join-areas.png` and `docs/history.png` are the
+committed results; the last nineteen show
 a way drawn from an existing node, tagged in the inspector, with a node moved;
 a way extended, inserted into and split; a selection lasso in progress; the
 search dialog with its results selected; the relation editor; the relation
@@ -230,8 +234,8 @@ list; the preset search; the inspector with recent tags; the multi-selection
 tag table; an extruded segment; a node snapped onto another one; a parallel
 copy of a way; a draft following an existing way; a building's nodes aligned
 on a circle; a way turned into a circle; a slanted area squared up; a
-multipolygon relation created from a closed way; and two adjacent buildings
-joined into one outline.
+multipolygon relation created from a closed way; two adjacent buildings joined
+into one outline; and the command history window.
 
 ## Tests
 

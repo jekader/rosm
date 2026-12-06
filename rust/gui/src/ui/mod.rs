@@ -135,6 +135,8 @@ pub struct Shell {
     /// Tagging preset search dialog.
     pub presets_dialog: bool,
     pub preset_query: String,
+    /// Command stack (undo/redo history) window.
+    pub history_dialog: bool,
 }
 
 impl Default for Shell {
@@ -166,6 +168,7 @@ impl Default for Shell {
             relation_filter: String::new(),
             presets_dialog: false,
             preset_query: String::new(),
+            history_dialog: false,
         }
     }
 }

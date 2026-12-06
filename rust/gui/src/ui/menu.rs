@@ -75,6 +75,10 @@ fn edit_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
             app.run_command(Command::Redo, ui.ctx());
             ui.close();
         }
+        if item(ui, "History…", Command::History).clicked() {
+            app.run_command(Command::History, ui.ctx());
+            ui.close();
+        }
         ui.separator();
         if item(ui, "Select all", Command::SelectAll).clicked() {
             app.run_command(Command::SelectAll, ui.ctx());
@@ -441,6 +445,59 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
             });
         if !open {
             app.shell.search_dialog = false;
+        }
+    }
+
+    if app.shell.history_dialog {
+        let mut open = true;
+        egui::Window::new("Command history")
+            .collapsible(false)
+            .resizable(true)
+            .default_width(380.0)
+            .open(&mut open)
+            .show(&ctx, |ui| {
+                let history = app.editor.history();
+                let position = app.editor.history_position();
+                ui.label(
+                    RichText::new(format!(
+                        "{position} of {} command(s) applied",
+                        history.len()
+                    ))
+                    .weak(),
+                );
+                ui.separator();
+                egui::ScrollArea::vertical()
+                    .max_height(320.0)
+                    .auto_shrink([false, true])
+                    .show(ui, |ui| {
+                        for (index, entry) in history.iter().enumerate() {
+                            let applied = index < position;
+                            let label = format!(
+                                "{}. {}{}",
+                                index + 1,
+                                entry.label,
+                                if applied { "" } else { "  (undone)" }
+                            );
+                            if ui.selectable_label(applied, label).clicked() {
+                                app.go_to_history(if applied { index } else { index + 1 });
+                            }
+                        }
+                        if history.is_empty() {
+                            ui.label(RichText::new("No commands yet").weak());
+                        }
+                    });
+                ui.separator();
+                ui.label(
+                    RichText::new(
+                        "Click a command to undo it and everything after it, or to redo it \
+                         and everything before it.",
+                    )
+                    .weak()
+                    .size(11.5),
+                );
+            });
+        if !open {
+            app.shell.history_dialog = false;
         }
     }
 

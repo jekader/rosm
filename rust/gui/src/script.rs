@@ -290,6 +290,13 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
         }
         "undo" => app.undo(),
         "redo" => app.redo(),
+        "history" => app.open_history(),
+        "history-to" => {
+            let position: usize = rest
+                .parse()
+                .map_err(|_| "history position is not a number".to_owned())?;
+            app.go_to_history(position);
+        }
         "copy" => app.copy_selection(),
         "paste" => app.paste_clipboard(),
         "duplicate" => app.duplicate_selection(),

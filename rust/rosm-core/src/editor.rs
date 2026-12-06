@@ -128,6 +128,15 @@ pub struct DeleteReport {
     pub changed_relations: Vec<i64>,
 }
 
+/// One entry of the undo/redo history, for the command stack dialog.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HistoryEntry {
+    /// The command's label, e.g. "Move nodes".
+    pub label: String,
+    /// True for commands that were undone and can be redone.
+    pub undone: bool,
+}
+
 /// What a join-areas command produced.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct JoinAreasReport {
@@ -314,6 +323,40 @@ impl Editor {
 
     pub fn redo_len(&self) -> usize {
         self.redo.len()
+    }
+
+    /// The whole command history, oldest first; undone commands are marked
+    /// and follow the current state.
+    pub fn history(&self) -> Vec<HistoryEntry> {
+        self.undo
+            .iter()
+            .map(|entry| HistoryEntry {
+                label: entry.label.clone(),
+                undone: false,
+            })
+            .chain(self.redo.iter().rev().map(|entry| HistoryEntry {
+                label: entry.label.clone(),
+                undone: true,
+            }))
+            .collect()
+    }
+
+    /// How many commands are currently applied (the position in the history).
+    pub fn history_position(&self) -> usize {
+        self.undo.len()
+    }
+
+    /// Undoes or redoes up to `position` (0 = before every command), like
+    /// selecting an entry in JOSM's command stack dialog.
+    pub fn go_to_history(&mut self, position: usize) -> usize {
+        let target = position.min(self.undo.len() + self.redo.len());
+        while self.undo.len() > target {
+            self.undo();
+        }
+        while self.undo.len() < target {
+            self.redo();
+        }
+        target
     }
 
     pub fn undo_label(&self) -> Option<&str> {
@@ -3963,6 +4006,29 @@ mod tests {
         assert!(editor.can_redo());
         assert!(editor.redo());
         assert_eq!(editor.data.way(way).unwrap().nodes, original);
+    }
+
+    #[test]
+    fn history_lists_labels_and_can_jump() {
+        let mut editor = three_node_way();
+        let way = editor.data.way_ids().next().unwrap();
+        let node = editor.data.way(way).unwrap().nodes[0];
+        let start = editor.history_position();
+        editor.reverse_way(way).unwrap();
+        editor.move_node(node, 1.0, 2.0).unwrap();
+        let history = editor.history();
+        assert_eq!(history.len(), start + 2);
+        assert!(history[start].label.contains("Reverse"), "{:?}", history[start]);
+        assert!(history[start + 1].label.contains("Move"), "{:?}", history[start + 1]);
+        assert!(history.iter().all(|entry| !entry.undone));
+
+        assert_eq!(editor.go_to_history(start), start);
+        assert_eq!(editor.history_position(), start);
+        assert!(editor.can_redo());
+        assert!(editor.history()[start].undone);
+        assert_eq!(editor.go_to_history(start + 2), start + 2);
+        assert!(editor.can_undo());
+        assert_eq!(editor.history_position(), start + 2);
     }
 
     #[test]

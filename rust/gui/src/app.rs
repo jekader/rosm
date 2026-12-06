@@ -655,6 +655,22 @@ impl RosmApp {
         }
     }
 
+    /// Opens the command stack window (JOSM `CommandStackDialog`, Alt+Shift+O).
+    pub fn open_history(&mut self) {
+        self.shell.history_dialog = true;
+        self.shell
+            .set_status("Command history - click a command to undo/redo to it");
+    }
+
+    /// Jumps to a point of the history (0 = before every command).
+    pub fn go_to_history(&mut self, position: usize) {
+        let target = self.editor.go_to_history(position);
+        self.after_history_change();
+        self.dirty = true;
+        self.shell
+            .set_status(format!("History: {target} command(s) applied"));
+    }
+
     pub fn redo(&mut self) {
         let label = self.editor.redo_label().map(str::to_owned);
         if self.editor.redo() {
@@ -2473,6 +2489,7 @@ impl RosmApp {
             Command::SimplifyWay => self.open_simplify_dialog(),
             Command::DistributeNodes => self.distribute_selection(),
             Command::Mirror => self.mirror_selection(),
+            Command::History => self.open_history(),
             Command::Presets => self.open_presets(),
             Command::Fit => self.request_fit(),
             Command::Finish => {
@@ -2512,6 +2529,7 @@ impl RosmApp {
             &mut shell.simplify_dialog,
             &mut shell.about_dialog,
             &mut shell.shortcuts_dialog,
+            &mut shell.history_dialog,
         ] {
             if *open {
                 *open = false;
@@ -2586,6 +2604,28 @@ mod tests {
         assert!(app.editor.can_undo());
         app.undo();
         assert_eq!(app.data().node(1).unwrap().tags.get("name"), Some("A"));
+    }
+
+    #[test]
+    fn history_window_jumps_between_commands() {
+        let mut app = app();
+        app.open_history();
+        assert!(app.shell.history_dialog);
+        app.move_node_to(1, 52.95, 8.45);
+        app.move_node_to(1, 52.96, 8.46);
+        let total = app.editor.history_position();
+        assert_eq!(total, 2);
+        assert_eq!(app.editor.history().len(), 2);
+
+        app.go_to_history(0);
+        assert_eq!(app.editor.history_position(), 0);
+        assert_eq!(app.data().node(1).unwrap().lat, 52.90);
+        assert!(app.editor.can_redo());
+        assert!(app.shell.status.contains("0 command"), "{}", app.shell.status);
+
+        app.go_to_history(total);
+        assert_eq!(app.data().node(1).unwrap().lat, 52.96);
+        assert!(!app.editor.can_redo());
     }
 
     #[test]

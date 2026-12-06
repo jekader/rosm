@@ -43,13 +43,14 @@ pub enum Command {
     SimplifyWay,
     DistributeNodes,
     Mirror,
+    History,
     Fit,
     Finish,
     Escape,
 }
 
 impl Command {
-    pub const ALL: [Self; 35] = [
+    pub const ALL: [Self; 36] = [
         Self::Open,
         Self::Save,
         Self::Quit,
@@ -82,6 +83,7 @@ impl Command {
         Self::SimplifyWay,
         Self::DistributeNodes,
         Self::Mirror,
+        Self::History,
         Self::Fit,
         Self::Finish,
         Self::Escape,
@@ -176,6 +178,14 @@ impl Command {
                 },
                 Key::M,
             ),
+            Self::History => KeyboardShortcut::new(
+                Modifiers {
+                    alt: true,
+                    shift: true,
+                    ..Modifiers::NONE
+                },
+                Key::O,
+            ),
             Self::Fit => KeyboardShortcut::new(Modifiers::NONE, Key::F),
             Self::Finish => KeyboardShortcut::new(Modifiers::NONE, Key::Enter),
             Self::Escape => KeyboardShortcut::new(Modifiers::NONE, Key::Escape),
@@ -216,6 +226,7 @@ impl Command {
             Self::SimplifyWay => "Shift+Y",
             Self::DistributeNodes => "Shift+B",
             Self::Mirror => "Shift+M",
+            Self::History => "Alt+Shift+O",
             Self::Fit => "F",
             Self::Finish => "Enter",
             Self::Escape => "Esc",
@@ -257,6 +268,7 @@ impl Command {
             Self::SimplifyWay => "Simplify the selected ways",
             Self::DistributeNodes => "Distribute the selected nodes evenly",
             Self::Mirror => "Mirror the selection east-west",
+            Self::History => "Open the command history",
             Self::Fit => "Fit map to data",
             Self::Finish => "Finish drawing a way",
             Self::Escape => "Cancel drawing / clear selection",

@@ -318,6 +318,137 @@ impl RosmApp {
         }
     }
 
+    fn selected_ways(&self) -> Vec<i64> {
+        self.shell
+            .selection
+            .items()
+            .iter()
+            .filter_map(|primitive| match primitive {
+                PrimitiveRef::Way(id) => Some(*id),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn selected_nodes(&self) -> Vec<i64> {
+        self.shell
+            .selection
+            .items()
+            .iter()
+            .filter_map(|primitive| match primitive {
+                PrimitiveRef::Node(id) => Some(*id),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Splits the selected way at the selected nodes (JOSM `SplitWayAction`).
+    /// End nodes are ignored, as in JOSM.
+    pub fn split_selected_way(&mut self) {
+        let ways = self.selected_ways();
+        if ways.len() != 1 {
+            self.shell
+                .set_status("Select exactly one way and the node(s) to split it at");
+            return;
+        }
+        let way = ways[0];
+        let Some(target) = self.editor.data.way(way) else {
+            self.shell.set_status(format!("Way {way} is not in the data"));
+            return;
+        };
+        let nodes = target.nodes.clone();
+        let at_nodes: Vec<i64> = self
+            .selected_nodes()
+            .into_iter()
+            .filter(|node| {
+                nodes.contains(node)
+                    && nodes.first() != Some(node)
+                    && nodes.last() != Some(node)
+            })
+            .collect();
+        if at_nodes.is_empty() {
+            self.shell
+                .set_status("Select the node(s) on the way to split at");
+            return;
+        }
+        match self.editor.split_way(way, &at_nodes) {
+            Ok(new_ways) => {
+                self.dirty = true;
+                let mut selection = vec![PrimitiveRef::Way(way)];
+                selection.extend(new_ways.iter().map(|id| PrimitiveRef::Way(*id)));
+                self.shell.selection.set_many(selection);
+                self.reload_tags();
+                self.shell
+                    .set_status(format!("Split way {way} into {} ways", new_ways.len() + 1));
+            }
+            Err(error) => self.shell.set_status(error.to_string()),
+        }
+    }
+
+    /// Combines the selected ways into one (JOSM `CombineWayAction`).
+    pub fn combine_selected_ways(&mut self) {
+        let ways = self.selected_ways();
+        if ways.len() < 2 {
+            self.shell.set_status("Select at least two ways to combine");
+            return;
+        }
+        match self.editor.combine_ways(&ways) {
+            Ok(target) => {
+                self.dirty = true;
+                self.shell.selection.set(PrimitiveRef::Way(target));
+                self.reload_tags();
+                self.shell
+                    .set_status(format!("Combined {} ways into way {target}", ways.len()));
+            }
+            Err(error) => self.shell.set_status(error.to_string()),
+        }
+    }
+
+    /// Reverses every selected way, including JOSM's directional tag corrections.
+    pub fn reverse_selected_ways(&mut self) {
+        let ways = self.selected_ways();
+        if ways.is_empty() {
+            self.shell.set_status("Select at least one way to reverse");
+            return;
+        }
+        let mut reversed = 0;
+        let mut error = None;
+        for way in &ways {
+            match self.editor.reverse_way(*way) {
+                Ok(()) => reversed += 1,
+                Err(err) => error = Some(err.to_string()),
+            }
+        }
+        if reversed > 0 {
+            self.dirty = true;
+            self.reload_tags();
+        }
+        match error {
+            Some(error) => self.shell.set_status(error),
+            None => self.shell.set_status(format!("Reversed {reversed} way(s)")),
+        }
+    }
+
+    /// Merges the selected nodes into the first selected one (JOSM `MergeNodesAction`).
+    pub fn merge_selected_nodes(&mut self) {
+        let nodes = self.selected_nodes();
+        if nodes.len() < 2 {
+            self.shell.set_status("Select at least two nodes to merge");
+            return;
+        }
+        let target = nodes[0];
+        match self.editor.merge_nodes(target, &nodes[1..]) {
+            Ok(()) => {
+                self.dirty = true;
+                self.shell.selection.set(PrimitiveRef::Node(target));
+                self.reload_tags();
+                self.shell
+                    .set_status(format!("Merged {} nodes into node {target}", nodes.len()));
+            }
+            Err(error) => self.shell.set_status(error.to_string()),
+        }
+    }
+
     /// One undoable move command for a finished node drag.
     pub fn commit_drag(&mut self, rect: egui::Rect) {
         let Some(drag) = self.drag.take() else {
@@ -615,6 +746,10 @@ impl RosmApp {
             Command::Redo => self.redo(),
             Command::Delete => self.delete_selection(),
             Command::DeleteWithReferences => self.delete_selection_with_references(),
+            Command::SplitWay => self.split_selected_way(),
+            Command::CombineWays => self.combine_selected_ways(),
+            Command::ReverseWay => self.reverse_selected_ways(),
+            Command::MergeNodes => self.merge_selected_nodes(),
             Command::Fit => self.request_fit(),
             Command::Finish => {
                 if self.shell.tool == crate::ui::Tool::DrawWay {
@@ -813,6 +948,87 @@ mod tests {
         app.delete_selection_with_references();
         assert!(app.data().way(10).unwrap().deleted);
         assert!(app.data().relation(20).unwrap().deleted);
+    }
+
+    fn way_app() -> RosmApp {
+        RosmApp::new(rosm_core::xml::parse_str(
+            r#"<osm version='0.6'>
+              <node id='1' lat='52.90' lon='8.40'/>
+              <node id='2' lat='52.91' lon='8.41'/>
+              <node id='3' lat='52.92' lon='8.42'/>
+              <node id='4' lat='52.93' lon='8.43'/>
+              <way id='10'><nd ref='1'/><nd ref='2'/><nd ref='3'/></way>
+              <way id='11'><nd ref='3'/><nd ref='4'/></way>
+            </osm>"#,
+        ))
+    }
+
+    #[test]
+    fn splitting_a_way_at_a_selected_node() {
+        let mut app = way_app();
+        app.shell
+            .selection
+            .set_many([PrimitiveRef::Way(10), PrimitiveRef::Node(2)]);
+        app.split_selected_way();
+        assert_eq!(app.data().way(10).unwrap().nodes, vec![1, 2]);
+        let chunk = app
+            .data()
+            .ways
+            .values()
+            .find(|way| !way.deleted && way.id != 10 && way.id != 11)
+            .expect("a new chunk way");
+        assert_eq!(chunk.nodes, vec![2, 3]);
+        assert_eq!(app.shell.selection.len(), 2);
+        app.undo();
+        assert_eq!(app.data().way(10).unwrap().nodes, vec![1, 2, 3]);
+    }
+
+    #[test]
+    fn splitting_needs_a_node_on_the_way() {
+        let mut app = way_app();
+        app.select_primitive(PrimitiveRef::Way(10));
+        app.split_selected_way();
+        assert!(app.shell.status.contains("split at"));
+        assert_eq!(app.data().way(10).unwrap().nodes, vec![1, 2, 3]);
+    }
+
+    #[test]
+    fn combining_two_ways() {
+        let mut app = way_app();
+        app.shell
+            .selection
+            .set_many([PrimitiveRef::Way(10), PrimitiveRef::Way(11)]);
+        app.combine_selected_ways();
+        assert_eq!(app.data().way(10).unwrap().nodes, vec![1, 2, 3, 4]);
+        assert!(app.data().way(11).unwrap().deleted);
+        assert_eq!(app.shell.selection.single(), Some(PrimitiveRef::Way(10)));
+        app.undo();
+        assert!(!app.data().way(11).unwrap().deleted);
+        assert_eq!(app.data().way(10).unwrap().nodes, vec![1, 2, 3]);
+    }
+
+    #[test]
+    fn reversing_a_way() {
+        let mut app = way_app();
+        app.select_primitive(PrimitiveRef::Way(10));
+        app.reverse_selected_ways();
+        assert_eq!(app.data().way(10).unwrap().nodes, vec![3, 2, 1]);
+        app.undo();
+        assert_eq!(app.data().way(10).unwrap().nodes, vec![1, 2, 3]);
+    }
+
+    #[test]
+    fn merging_selected_nodes() {
+        let mut app = way_app();
+        app.shell
+            .selection
+            .set_many([PrimitiveRef::Node(2), PrimitiveRef::Node(4)]);
+        app.merge_selected_nodes();
+        assert!(app.data().node(4).unwrap().deleted);
+        assert_eq!(app.data().way(11).unwrap().nodes, vec![3, 2]);
+        assert_eq!(app.shell.selection.single(), Some(PrimitiveRef::Node(2)));
+        app.undo();
+        assert!(!app.data().node(4).unwrap().deleted);
     }
 
     #[test]

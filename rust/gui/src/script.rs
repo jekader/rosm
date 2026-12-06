@@ -120,6 +120,10 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
             let primitive = parse_primitive(rest)?;
             app.delete_primitive_with_references(primitive);
         }
+        "split" => app.split_selected_way(),
+        "combine" => app.combine_selected_ways(),
+        "reverse" => app.reverse_selected_ways(),
+        "merge-nodes" => app.merge_selected_nodes(),
         "undo" => app.undo(),
         "redo" => app.redo(),
         other => return Err(format!("unknown command {other}")),
@@ -290,5 +294,14 @@ mod tests {
         .unwrap();
         assert_eq!(app.data().way(10).unwrap().nodes.len(), 4);
         assert_eq!(app.shell.selection.single(), Some(PrimitiveRef::Way(10)));
+    }
+
+    #[test]
+    fn way_operations_run_from_the_script() {
+        let mut app = app();
+        run_script(&mut app, "select way:10\nreverse\n").unwrap();
+        assert_eq!(app.data().way(10).unwrap().nodes, vec![2, 1]);
+        run_script(&mut app, "undo\n").unwrap();
+        assert_eq!(app.data().way(10).unwrap().nodes, vec![1, 2]);
     }
 }

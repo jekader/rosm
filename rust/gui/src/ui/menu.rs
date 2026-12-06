@@ -90,6 +90,18 @@ fn edit_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
             app.run_command(Command::DeleteWithReferences, ui.ctx());
             ui.close();
         }
+        ui.separator();
+        for (label, command) in [
+            ("Split way", Command::SplitWay),
+            ("Combine ways", Command::CombineWays),
+            ("Reverse ways", Command::ReverseWay),
+            ("Merge nodes", Command::MergeNodes),
+        ] {
+            if item(ui, label, command).clicked() {
+                app.run_command(command, ui.ctx());
+                ui.close();
+            }
+        }
     });
 }
 

@@ -29,10 +29,10 @@ the editing core is complete, **P4** long term.
 | Reference-aware delete | `command/DeleteCommand.java` (`delete`, `deleteWithReferences`) | ported | P1 | Nodes detach from ways, ways from relations, short ways and empty relations are deleted; Ctrl+Delete removes referrers too. |
 | Extend way while drawing | `actions/mapmode/DrawAction.java` (`findNodeToContinueFrom`) | ported | P1 | With a way selected the draw tool continues from its first/last node and appends nodes to it. |
 | Insert node into segment | `actions/mapmode/DrawAction.java` (`insertNodeIntoAllNearbySegments`) | ported | P1 | Insert tool: click a way segment to add a node (closed ways keep their closure). |
-| Split way | `actions/SplitWayAction.java`, `command/SplitWayCommand.java` | core-ready | P1 | `rosm_core::Editor::split_way` handles chunks, longest-chunk retention and relation members. |
-| Combine ways | `actions/CombineWayAction.java` | core-ready | P1 | `combine_ways` joins paths, merges non-conflicting tags and resolves relations. |
-| Reverse way | `actions/ReverseWayAction.java` | core-ready | P1 | `reverse_way` also applies JOSM's directional tag corrections. |
-| Merge nodes | `actions/MergeNodesAction.java` | core-ready | P1 | `merge_nodes` rewrites way references and resolves relation members. |
+| Split way | `actions/SplitWayAction.java`, `command/SplitWayCommand.java` | ported | P1 | `P` splits the selected way at the selected nodes; all chunks are selected afterwards. |
+| Combine ways | `actions/CombineWayAction.java` | ported | P1 | `C` joins the selected ways, merges non-conflicting tags and resolves relations. |
+| Reverse way | `actions/ReverseWayAction.java` | ported | P1 | `R` reverses every selected way and applies JOSM's directional tag corrections. |
+| Merge nodes | `actions/MergeNodesAction.java` | ported | P1 | `M` merges the selected nodes into the first one, rewriting way references and relation members. |
 | Move whole selection | `actions/MoveAction.java`, `actions/MoveNodeAction.java` | needs core | P2 | One command for many nodes instead of one drag per node. |
 | Enter exact coordinates | `actions/MoveNodeAction.java`, `gui/dialogs/LatLonDialog.java` | needs core | P2 | Small dialog on top of `move_node`. |
 | Delete way segment | `command/DeleteCommand.java` (`deleteWaySegment`) | needs core | P2 | Splits the way around the segment or shortens it. |

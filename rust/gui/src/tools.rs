@@ -48,6 +48,16 @@ impl Selection {
         self.items = vec![primitive];
     }
 
+    /// Replaces the selection with several primitives, keeping first-seen order.
+    pub fn set_many(&mut self, primitives: impl IntoIterator<Item = PrimitiveRef>) {
+        self.items.clear();
+        for primitive in primitives {
+            if !self.items.contains(&primitive) {
+                self.items.push(primitive);
+            }
+        }
+    }
+
     /// Applies one click on `hit`. A plain click replaces the selection;
     /// shift-click (additive) toggles the clicked primitive.
     pub fn click(&mut self, hit: Option<PrimitiveRef>, additive: bool) {
@@ -216,6 +226,9 @@ mod tests {
 
         selection.click(None, false);
         assert!(selection.is_empty());
+
+        selection.set_many([PrimitiveRef::Node(1), PrimitiveRef::Node(1), PrimitiveRef::Way(2)]);
+        assert_eq!(selection.items(), &[PrimitiveRef::Node(1), PrimitiveRef::Way(2)]);
     }
 
     #[test]

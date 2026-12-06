@@ -1,0 +1,381 @@
+//! Blocking OSM API 0.6 client.
+//!
+//! Endpoints (relative to the configured API root, normally
+//! `https://apis.dev.openstreetmap.org/api`):
+//! `GET /0.6/capabilities`, `GET /0.6/map?bbox=...`, `POST /0.6/changeset/create`,
+//! `PUT /0.6/changeset/{id}/close`, `POST /0.6/changeset/{id}/upload`.
+//!
+//! HTTP is [`ureq`] (blocking, rustls TLS), so the core needs no async runtime.
+
+use std::time::Duration;
+
+use crate::model::{DataSet, Tags};
+use crate::xml::{self, Scanner, escape};
+
+use super::changes::osm_change;
+use super::{ApiConfig, ApiError, DiffResult};
+
+/// The parts of the capabilities document the editor uses to size requests.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Capabilities {
+    pub minimum_api_version: Option<String>,
+    pub maximum_api_version: Option<String>,
+    /// Maximum bbox area in square degrees.
+    pub maximum_area: Option<f64>,
+    pub maximum_way_nodes: Option<usize>,
+    pub maximum_relation_members: Option<usize>,
+    pub maximum_changeset_elements: Option<usize>,
+    pub timeout_seconds: Option<u64>,
+    pub database_status: Option<String>,
+    pub api_status: Option<String>,
+    pub gpx_status: Option<String>,
+}
+
+pub struct OsmApi {
+    config: ApiConfig,
+    agent: ureq::Agent,
+}
+
+impl OsmApi {
+    pub fn new(config: ApiConfig) -> Self {
+        let agent = ureq::AgentBuilder::new()
+            .timeout_connect(Duration::from_secs(15))
+            .timeout_read(Duration::from_secs(120))
+            .timeout_write(Duration::from_secs(120))
+            .user_agent(concat!(
+                "ROSM/",
+                env!("CARGO_PKG_VERSION"),
+                " (Rust OSM editor)"
+            ))
+            .build();
+        Self { config, agent }
+    }
+
+    pub fn from_env() -> Result<Self, ApiError> {
+        Ok(Self::new(ApiConfig::from_env()?))
+    }
+
+    pub fn config(&self) -> &ApiConfig {
+        &self.config
+    }
+
+    /// `GET /0.6/capabilities`.
+    pub fn capabilities(&self) -> Result<Capabilities, ApiError> {
+        let body = self.request("GET", "/0.6/capabilities", None, false)?;
+        parse_capabilities(&body)
+    }
+
+    /// `GET /0.6/map?bbox=minlon,minlat,maxlon,maxlat`, parsed into a [`DataSet`].
+    pub fn download_map(
+        &self,
+        minlat: f64,
+        minlon: f64,
+        maxlat: f64,
+        maxlon: f64,
+    ) -> Result<DataSet, ApiError> {
+        validate_bbox(minlat, minlon, maxlat, maxlon)?;
+        let path = format!("/0.6/map?bbox={minlon},{minlat},{maxlon},{maxlat}");
+        let body = self.request("GET", &path, None, false)?;
+        if !body.contains("<osm") {
+            return Err(ApiError::Parse(
+                "map response is not OSM XML (missing <osm>)".into(),
+            ));
+        }
+        Ok(xml::parse_str(&body))
+    }
+
+    /// `POST /0.6/changeset/create`; returns the new changeset id.
+    pub fn create_changeset(&self, tags: &Tags) -> Result<i64, ApiError> {
+        let body = changeset_xml(tags);
+        let text = self.request("POST", "/0.6/changeset/create", Some(&body), true)?;
+        text.trim().parse().map_err(|_| {
+            ApiError::Parse(format!(
+                "changeset create returned {:?}, expected an id",
+                truncate(text.trim(), 200)
+            ))
+        })
+    }
+
+    /// `PUT /0.6/changeset/{id}/close`.
+    pub fn close_changeset(&self, id: i64) -> Result<(), ApiError> {
+        if id <= 0 {
+            return Err(ApiError::InvalidArgument(format!(
+                "changeset id must be positive, got {id}"
+            )));
+        }
+        self.request("PUT", &format!("/0.6/changeset/{id}/close"), None, true)?;
+        Ok(())
+    }
+
+    /// `POST /0.6/changeset/{id}/upload` with the osmChange document for `changes`.
+    ///
+    /// On success the diffResult maps temporary ids to server ids and versions; on a
+    /// 409 the error is [`ApiError::Conflict`] carrying the server's diffResult so the
+    /// editor can show/merge the conflicts.
+    pub fn upload_diff(
+        &self,
+        changeset_id: i64,
+        changes: &DataSet,
+    ) -> Result<DiffResult, ApiError> {
+        if changeset_id <= 0 {
+            return Err(ApiError::InvalidArgument(format!(
+                "changeset id must be positive, got {changeset_id}"
+            )));
+        }
+        let body = osm_change(changes)?;
+        let text = self.request(
+            "POST",
+            &format!("/0.6/changeset/{changeset_id}/upload"),
+            Some(&body),
+            true,
+        )?;
+        DiffResult::parse(&text)
+    }
+
+    fn request(
+        &self,
+        method: &str,
+        path: &str,
+        body: Option<&str>,
+        needs_auth: bool,
+    ) -> Result<String, ApiError> {
+        if needs_auth && self.config.token().is_none() {
+            return Err(ApiError::MissingToken);
+        }
+        let url = self.config.url(path);
+        let mut request = match method {
+            "GET" => self.agent.get(&url),
+            "POST" => self.agent.post(&url),
+            "PUT" => self.agent.put(&url),
+            other => {
+                return Err(ApiError::InvalidArgument(format!(
+                    "unsupported HTTP method {other}"
+                )));
+            }
+        };
+        request = request.set("Accept", "application/xml, text/xml, text/plain");
+        if let Some(token) = self.config.token() {
+            request = request.set("Authorization", &format!("Bearer {token}"));
+        }
+        let result = match body {
+            Some(body) => request
+                .set("Content-Type", "text/xml; charset=utf-8")
+                .send_string(body),
+            None => request.call(),
+        };
+        match result {
+            Ok(response) => response
+                .into_string()
+                .map_err(|error| ApiError::Network(format!("cannot read response body: {error}"))),
+            Err(ureq::Error::Status(status, response)) => {
+                let body = response.into_string().unwrap_or_default();
+                Err(status_error(status, &body))
+            }
+            Err(ureq::Error::Transport(error)) => Err(ApiError::Network(error.to_string())),
+        }
+    }
+}
+
+fn validate_bbox(minlat: f64, minlon: f64, maxlat: f64, maxlon: f64) -> Result<(), ApiError> {
+    for (name, value, min, max) in [
+        ("minlat", minlat, -90.0, 90.0),
+        ("maxlat", maxlat, -90.0, 90.0),
+        ("minlon", minlon, -180.0, 180.0),
+        ("maxlon", maxlon, -180.0, 180.0),
+    ] {
+        if !value.is_finite() || !(min..=max).contains(&value) {
+            return Err(ApiError::InvalidArgument(format!(
+                "{name} {value} is outside {min}..{max}"
+            )));
+        }
+    }
+    if minlat >= maxlat || minlon >= maxlon {
+        return Err(ApiError::InvalidArgument(
+            "bbox must have minlat < maxlat and minlon < maxlon".into(),
+        ));
+    }
+    Ok(())
+}
+
+fn changeset_xml(tags: &Tags) -> String {
+    let mut out = String::new();
+    out.push_str("<osm>\n  <changeset>\n");
+    for (key, value) in tags.sorted() {
+        out.push_str("    <tag k='");
+        out.push_str(&escape(key));
+        out.push_str("' v='");
+        out.push_str(&escape(value));
+        out.push_str("' />\n");
+    }
+    out.push_str("  </changeset>\n</osm>\n");
+    out
+}
+
+fn parse_capabilities(text: &str) -> Result<Capabilities, ApiError> {
+    let mut capabilities = Capabilities::default();
+    let mut saw_osm = false;
+    let mut scanner = Scanner::new(text);
+    while let Some(element) = scanner.next_element() {
+        if element.closing {
+            continue;
+        }
+        match element.name.as_str() {
+            "osm" => saw_osm = true,
+            "version" => {
+                capabilities.minimum_api_version = element.attr("minimum").map(str::to_string);
+                capabilities.maximum_api_version = element.attr("maximum").map(str::to_string);
+            }
+            "area" => {
+                capabilities.maximum_area = element.attr("maximum").and_then(|v| v.parse().ok());
+            }
+            "waynodes" => {
+                capabilities.maximum_way_nodes =
+                    element.attr("maximum").and_then(|v| v.parse().ok());
+            }
+            "relationmembers" => {
+                capabilities.maximum_relation_members =
+                    element.attr("maximum").and_then(|v| v.parse().ok());
+            }
+            "changesets" => {
+                capabilities.maximum_changeset_elements = element
+                    .attr("maximum_elements")
+                    .and_then(|v| v.parse().ok());
+            }
+            "timeout" => {
+                capabilities.timeout_seconds = element.attr("seconds").and_then(|v| v.parse().ok());
+            }
+            "status" => {
+                capabilities.database_status = element.attr("database").map(str::to_string);
+                capabilities.api_status = element.attr("api").map(str::to_string);
+                capabilities.gpx_status = element.attr("gpx").map(str::to_string);
+            }
+            _ => {}
+        }
+    }
+    if !saw_osm {
+        return Err(ApiError::Parse(
+            "capabilities response is not OSM XML (missing <osm>)".into(),
+        ));
+    }
+    Ok(capabilities)
+}
+
+fn status_error(status: u16, body: &str) -> ApiError {
+    let message = server_message(body);
+    match status {
+        401 => ApiError::Unauthorized { message },
+        403 => ApiError::Forbidden { message },
+        409 => ApiError::Conflict {
+            message: conflict_message(body),
+            diff: DiffResult::parse_lenient(body),
+        },
+        _ => ApiError::Api { status, message },
+    }
+}
+
+/// The server's human-readable error text, from XML `<message>`/`<error>` or plain text.
+fn server_message(body: &str) -> String {
+    let trimmed = body.trim();
+    if trimmed.is_empty() {
+        return "empty response body".into();
+    }
+    if trimmed.starts_with('<') {
+        if let Some(message) = tag_text(trimmed, "message") {
+            return truncate(&message, 2000);
+        }
+        if let Some(error) = tag_text(trimmed, "error") {
+            return truncate(&error, 2000);
+        }
+        return truncate(trimmed, 2000);
+    }
+    truncate(trimmed, 2000)
+}
+
+fn conflict_message(body: &str) -> Option<String> {
+    let trimmed = body.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    if trimmed.starts_with('<') {
+        tag_text(trimmed, "message")
+            .or_else(|| tag_text(trimmed, "error"))
+            .map(|message| truncate(&message, 2000))
+    } else {
+        Some(truncate(trimmed, 2000))
+    }
+}
+
+fn tag_text(xml: &str, tag: &str) -> Option<String> {
+    let open = format!("<{tag}>");
+    let start = xml.find(&open)? + open.len();
+    let end = xml[start..].find(&format!("</{tag}>"))? + start;
+    let text = xml[start..end].trim();
+    (!text.is_empty()).then(|| xml::unescape(text))
+}
+
+fn truncate(text: &str, max: usize) -> String {
+    if text.chars().count() <= max {
+        return text.to_string();
+    }
+    let mut out: String = text.chars().take(max).collect();
+    out.push('…');
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const CAPABILITIES: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+<osm version="0.6" generator="openstreetmap-website">
+  <api>
+    <version minimum="0.6" maximum="0.6"/>
+    <area maximum="0.25"/>
+    <tracepoints per_page="5000"/>
+    <waynodes maximum="2000"/>
+    <relationmembers maximum="32000"/>
+    <changesets maximum_elements="10000"/>
+    <timeout seconds="300"/>
+    <status database="online" api="online" gpx="offline"/>
+  </api>
+</osm>"#;
+
+    #[test]
+    fn parses_capabilities() {
+        let capabilities = parse_capabilities(CAPABILITIES).unwrap();
+        assert_eq!(capabilities.minimum_api_version.as_deref(), Some("0.6"));
+        assert_eq!(capabilities.maximum_api_version.as_deref(), Some("0.6"));
+        assert_eq!(capabilities.maximum_area, Some(0.25));
+        assert_eq!(capabilities.maximum_way_nodes, Some(2000));
+        assert_eq!(capabilities.maximum_relation_members, Some(32000));
+        assert_eq!(capabilities.maximum_changeset_elements, Some(10000));
+        assert_eq!(capabilities.timeout_seconds, Some(300));
+        assert_eq!(capabilities.database_status.as_deref(), Some("online"));
+        assert_eq!(capabilities.api_status.as_deref(), Some("online"));
+        assert_eq!(capabilities.gpx_status.as_deref(), Some("offline"));
+    }
+
+    #[test]
+    fn rejects_non_capabilities_xml() {
+        assert!(matches!(
+            parse_capabilities("<html><body>nope</body></html>"),
+            Err(ApiError::Parse(_))
+        ));
+    }
+
+    #[test]
+    fn validates_bbox() {
+        assert!(validate_bbox(10.0, 20.0, 11.0, 21.0).is_ok());
+        assert!(validate_bbox(11.0, 20.0, 10.0, 21.0).is_err());
+        assert!(validate_bbox(10.0, 20.0, 11.0, 181.0).is_err());
+        assert!(validate_bbox(f64::NAN, 20.0, 11.0, 21.0).is_err());
+    }
+
+    #[test]
+    fn changeset_xml_escapes_tags() {
+        let mut tags = Tags::new();
+        tags.put("comment", "A & B <survey>");
+        let xml = changeset_xml(&tags);
+        assert!(xml.contains("<tag k='comment' v='A &amp; B &lt;survey&gt;' />"));
+    }
+}

@@ -360,20 +360,38 @@ fn attr_i64(element: &Element, name: &str) -> Option<i64> {
     attr(element, name)?.parse().ok()
 }
 
-struct Element {
-    name: String,
-    attrs: Vec<(String, String)>,
-    closing: bool,
-    self_closing: bool,
+/// One element produced by [`Scanner`]. The API client reuses the scanner for
+/// capabilities and diffResult responses, which are element/attribute only.
+pub(crate) struct Element {
+    pub(crate) name: String,
+    pub(crate) attrs: Vec<(String, String)>,
+    pub(crate) closing: bool,
+    pub(crate) self_closing: bool,
 }
 
-struct Scanner<'a> {
+impl Element {
+    pub(crate) fn attr(&self, name: &str) -> Option<&str> {
+        self.attrs
+            .iter()
+            .find(|(key, _)| key == name)
+            .map(|(_, value)| value.as_str())
+    }
+}
+
+pub(crate) struct Scanner<'a> {
     bytes: &'a [u8],
     pos: usize,
 }
 
-impl Scanner<'_> {
-    fn next_element(&mut self) -> Option<Element> {
+impl<'a> Scanner<'a> {
+    pub(crate) fn new(text: &'a str) -> Self {
+        Self {
+            bytes: text.as_bytes(),
+            pos: 0,
+        }
+    }
+
+    pub(crate) fn next_element(&mut self) -> Option<Element> {
         loop {
             while self.pos < self.bytes.len() && self.bytes[self.pos] != b'<' {
                 self.pos += 1;

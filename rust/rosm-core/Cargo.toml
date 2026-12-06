@@ -9,6 +9,10 @@ description = "ROSM headless editor core: OSM data model, XML/PBF I/O, undoable 
 name = "rosm_core"
 path = "src/lib.rs"
 
+[dependencies]
+# Blocking HTTP client for the OSM API 0.6 client (M2). Small, no async runtime.
+ureq = "2"
+
 [[bin]]
 name = "rosm-workflow"
 path = "src/bin/rosm-workflow.rs"

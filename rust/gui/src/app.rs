@@ -1205,6 +1205,37 @@ impl RosmApp {
         }
     }
 
+    /// Squares up every selected way (JOSM `OrthogonalizeAction`, Q).
+    pub fn orthogonalize_selected_ways(&mut self) {
+        let ways = self.selected_ways();
+        if ways.is_empty() {
+            self.shell.set_status("Select at least one way to orthogonalize");
+            return;
+        }
+        let mut moved = 0;
+        let mut error = None;
+        let mut done = 0;
+        for way in &ways {
+            match self.editor.orthogonalize_way(*way) {
+                Ok(count) => {
+                    moved += count;
+                    done += 1;
+                }
+                Err(err) => error = Some(err.to_string()),
+            }
+        }
+        if done > 0 {
+            self.dirty = true;
+            self.reload_tags();
+        }
+        match error {
+            Some(error) => self.shell.set_status(error),
+            None => self.shell.set_status(format!(
+                "Orthogonalized {done} way(s), moved {moved} node(s)"
+            )),
+        }
+    }
+
     /// Selects every live node of a way (script and tests helper).
     pub fn select_way_nodes(&mut self, way: i64) {
         let Some(target) = self.editor.data.way(way).filter(|way| !way.deleted) else {
@@ -1943,6 +1974,7 @@ impl RosmApp {
             Command::AlignInLine => self.align_selected_nodes(true),
             Command::AlignInCircle => self.align_selected_nodes(false),
             Command::CreateCircle => self.create_circle_from_selection(),
+            Command::Orthogonalize => self.orthogonalize_selected_ways(),
             Command::Presets => self.open_presets(),
             Command::Fit => self.request_fit(),
             Command::Finish => {
@@ -2736,6 +2768,29 @@ mod tests {
         app.shell.selection.set(PrimitiveRef::Node(1));
         app.create_circle_from_selection();
         assert!(app.shell.status.contains("two or three"));
+    }
+
+    #[test]
+    fn orthogonalizing_the_selection_from_the_app() {
+        let mut app = RosmApp::new(rosm_core::xml::parse_str(
+            r#"<osm version='0.6'>
+              <node id='1' lat='0.0000' lon='0.0000'/>
+              <node id='2' lat='0.0000' lon='0.0020'/>
+              <node id='3' lat='0.0015' lon='0.0022'/>
+              <node id='4' lat='0.0018' lon='0.0002'/>
+              <way id='10'><nd ref='1'/><nd ref='2'/><nd ref='3'/><nd ref='4'/><nd ref='1'/></way>
+            </osm>"#,
+        ));
+        app.select_primitive(PrimitiveRef::Way(10));
+        app.orthogonalize_selected_ways();
+        assert!(app.shell.status.contains("Orthogonalized 1 way"), "{}", app.shell.status);
+        assert_eq!(app.editor.undo_len(), 1);
+        app.undo();
+        assert_eq!(app.data().node(3).unwrap().lon, 0.0022);
+
+        app.clear_selection();
+        app.orthogonalize_selected_ways();
+        assert!(app.shell.status.contains("Select at least one way"));
     }
 
     #[test]

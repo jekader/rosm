@@ -83,6 +83,7 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
         }
         "align-line" => app.align_selected_nodes(true),
         "create-circle" => app.create_circle_from_selection(),
+        "orthogonalize" => app.orthogonalize_selected_ways(),
         "align-circle" => app.align_selected_nodes(false),
         "draw-cancel" => app.cancel_draw(),
         "lasso" => {

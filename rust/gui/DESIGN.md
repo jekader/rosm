@@ -143,6 +143,9 @@ style.
   (their circumcircle) or one selected way: the nodes stay and new nodes fill
   the arcs evenly (the way's node list is replaced when a way is selected).
   The number of nodes grows with the radius, like JOSM.
+- **Orthogonalize**: `Q` squares up every selected way: the first node stays,
+  each following node keeps its distance along the nearest axis of the way's
+  frame, and a closed way is closed again by intersecting its last axes.
 - **Way operations** (Edit menu): Split way `P` (at the selected nodes),
   Combine ways `C`, Reverse ways `R` (with JOSM's directional tag corrections),
   Merge nodes `M`, Join node to way `J`, Move node onto way `N`, Unglue node `G`,

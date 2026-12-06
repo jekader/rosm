@@ -137,6 +137,7 @@ fn edit_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
             ("Align nodes in line", Command::AlignInLine),
             ("Align nodes in circle", Command::AlignInCircle),
             ("Create circle", Command::CreateCircle),
+            ("Orthogonalize shape", Command::Orthogonalize),
             ("Split way", Command::SplitWay),
             ("Combine ways", Command::CombineWays),
             ("Reverse ways", Command::ReverseWay),

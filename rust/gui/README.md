@@ -111,8 +111,9 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
 - **Way and node operations**: Split way `P`, Combine ways `C`, Reverse ways
   `R`, Merge nodes `M`, Join node to way `J`, Move node onto way `N`, Unglue
   node `G` and Disconnect node from way `Alt+J`, from the Edit menu or the
-  keyboard. `L` aligns the selected nodes in a line, `Shift+L` on a circle and
-  `Shift+O` builds a circle through two or three nodes (or replaces a way).
+  keyboard. `L` aligns the selected nodes in a line, `Shift+L` on a circle,
+  `Shift+O` builds a circle through two or three nodes (or replaces a way) and
+  `Q` squares up the selected ways.
 - **Copy / paste / duplicate**: `Ctrl+C`, `Ctrl+V`, `Ctrl+D`, with id remapping
   of the referenced nodes and relation members.
 - **Undo/redo** (`Ctrl+Z` / `Ctrl+Y`, toolbar and Edit menu), **delete**
@@ -177,6 +178,7 @@ cargo run -- --screenshot docs/parallel.png --script fixtures/parallel.script fi
 cargo run -- --screenshot docs/follow.png --script fixtures/follow.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/align-circle.png --script fixtures/align-circle.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/create-circle.png --script fixtures/create-circle.script fixtures/crossingWays.osm
+cargo run -- --screenshot docs/orthogonalize.png --script fixtures/orthogonalize.script fixtures/crossingWays.osm
 ```
 
 `--size WxH` overrides the default 1280×800. `docs/map.png`,
@@ -184,14 +186,15 @@ cargo run -- --screenshot docs/create-circle.png --script fixtures/create-circle
 `docs/search.png`, `docs/relations.png`, `docs/relation-list.png`,
 `docs/presets.png`, `docs/tags.png`, `docs/multi-tags.png`, `docs/extrude.png`,
 `docs/accuracy.png`, `docs/parallel.png`, `docs/follow.png`,
-`docs/align-circle.png` and `docs/create-circle.png` are the committed results;
-the last fifteen show a way drawn from an existing node, tagged in the
-inspector, with a node moved; a way extended, inserted into and split; a
-selection lasso in progress; the search dialog with its results selected; the
-relation editor; the relation list; the preset search; the inspector with
-recent tags; the multi-selection tag table; an extruded segment; a node snapped
-onto another one; a parallel copy of a way; a draft following an existing way;
-a building's nodes aligned on a circle; and a way turned into a circle.
+`docs/align-circle.png`, `docs/create-circle.png` and `docs/orthogonalize.png`
+are the committed results; the last sixteen show a way drawn from an existing
+node, tagged in the inspector, with a node moved; a way extended, inserted into
+and split; a selection lasso in progress; the search dialog with its results
+selected; the relation editor; the relation list; the preset search; the
+inspector with recent tags; the multi-selection tag table; an extruded segment;
+a node snapped onto another one; a parallel copy of a way; a draft following an
+existing way; a building's nodes aligned on a circle; a way turned into a
+circle; and a slanted area squared up.
 
 ## Tests
 
@@ -200,7 +203,7 @@ cargo build
 cargo test
 ```
 
-`cargo test` runs 108 tests: the map viewport and hit-testing (node, way and
+`cargo test` runs 109 tests: the map viewport and hit-testing (node, way and
 segment), geometry helpers (closest point, lasso polygon), the tool state
 machines (selection, draw draft with way extension, lasso, move drag), the
 tag-editor logic, the scripted-edit language, shell/theme/shortcut tests, plus

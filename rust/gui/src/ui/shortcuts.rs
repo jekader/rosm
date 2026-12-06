@@ -37,13 +37,14 @@ pub enum Command {
     AlignInLine,
     AlignInCircle,
     CreateCircle,
+    Orthogonalize,
     Fit,
     Finish,
     Escape,
 }
 
 impl Command {
-    pub const ALL: [Self; 29] = [
+    pub const ALL: [Self; 30] = [
         Self::Open,
         Self::Save,
         Self::Quit,
@@ -70,6 +71,7 @@ impl Command {
         Self::AlignInLine,
         Self::AlignInCircle,
         Self::CreateCircle,
+        Self::Orthogonalize,
         Self::Fit,
         Self::Finish,
         Self::Escape,
@@ -134,6 +136,7 @@ impl Command {
                 },
                 Key::O,
             ),
+            Self::Orthogonalize => KeyboardShortcut::new(Modifiers::NONE, Key::Q),
             Self::Fit => KeyboardShortcut::new(Modifiers::NONE, Key::F),
             Self::Finish => KeyboardShortcut::new(Modifiers::NONE, Key::Enter),
             Self::Escape => KeyboardShortcut::new(Modifiers::NONE, Key::Escape),
@@ -168,6 +171,7 @@ impl Command {
             Self::AlignInLine => "L",
             Self::AlignInCircle => "Shift+L",
             Self::CreateCircle => "Shift+O",
+            Self::Orthogonalize => "Q",
             Self::Fit => "F",
             Self::Finish => "Enter",
             Self::Escape => "Esc",
@@ -203,6 +207,7 @@ impl Command {
             Self::AlignInLine => "Align selected nodes in a line",
             Self::AlignInCircle => "Align selected nodes in a circle",
             Self::CreateCircle => "Create a circle through the selection",
+            Self::Orthogonalize => "Square up the selected ways",
             Self::Fit => "Fit map to data",
             Self::Finish => "Finish drawing a way",
             Self::Escape => "Cancel drawing / clear selection",

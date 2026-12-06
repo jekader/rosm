@@ -1036,6 +1036,122 @@ impl Editor {
         })
     }
 
+    /// Squares up a way so every segment is parallel to a local orthogonal
+    /// frame (JOSM `OrthogonalizeAction`, simplified): the first node stays,
+    /// each following node keeps its distance along the nearest axis, and a
+    /// closed way is closed again by intersecting the last two axes.
+    /// Returns the number of moved nodes as one undoable command.
+    pub fn orthogonalize_way(&mut self, way: i64) -> Result<usize, EditError> {
+        self.apply("Orthogonalize way", |data, _| {
+            let Some(target) = data.way(way) else {
+                return err(format!("way {way} does not exist"));
+            };
+            if target.deleted {
+                return err(format!("way {way} is deleted"));
+            }
+            let nodes = target.nodes.clone();
+            let closed = target.is_closed();
+            let real: Vec<i64> = if closed {
+                nodes[..nodes.len() - 1].to_vec()
+            } else {
+                nodes.clone()
+            };
+            if real.len() < 3 {
+                return err("a way needs at least three nodes to orthogonalize");
+            }
+            let mut points: Vec<(f64, f64)> = Vec::new();
+            for node in &real {
+                let Some(target) = data.node(*node) else {
+                    return err(format!("node {node} does not exist"));
+                };
+                points.push((target.lat, target.lon));
+            }
+            let scale = (points
+                .iter()
+                .map(|(lat, _)| lat.to_radians().cos())
+                .sum::<f64>()
+                / points.len() as f64)
+                .max(1e-6);
+            let xy: Vec<(f64, f64)> = points
+                .iter()
+                .map(|(lat, lon)| (lon * scale, *lat))
+                .collect();
+            let (dx, dy) = if closed {
+                (xy[1].0 - xy[0].0, xy[1].1 - xy[0].1)
+            } else {
+                (
+                    xy[xy.len() - 1].0 - xy[0].0,
+                    xy[xy.len() - 1].1 - xy[0].1,
+                )
+            };
+            if dx.abs() < 1e-15 && dy.abs() < 1e-15 {
+                return err("the way has no direction");
+            }
+            let frame = dy.atan2(dx);
+            let quarter = std::f64::consts::FRAC_PI_2;
+            let snap = |angle: f64| frame + ((angle - frame) / quarter).round() * quarter;
+
+            let mut adjusted: Vec<(f64, f64)> = Vec::with_capacity(xy.len());
+            adjusted.push(xy[0]);
+            for index in 1..xy.len() {
+                let (vx, vy) = (
+                    xy[index].0 - adjusted[index - 1].0,
+                    xy[index].1 - adjusted[index - 1].1,
+                );
+                if vx.abs() < 1e-15 && vy.abs() < 1e-15 {
+                    adjusted.push(adjusted[index - 1]);
+                    continue;
+                }
+                let angle = snap(vy.atan2(vx));
+                let (cos, sin) = (angle.cos(), angle.sin());
+                let length = vx * cos + vy * sin;
+                adjusted.push((
+                    adjusted[index - 1].0 + cos * length,
+                    adjusted[index - 1].1 + sin * length,
+                ));
+            }
+            if closed {
+                // Close the way: intersect the last axis with the perpendicular
+                // through the first node.
+                let last = adjusted.len() - 1;
+                let (ax, ay) = adjusted[last - 1];
+                let (bx, by) = adjusted[last];
+                let (ux, uy) = (bx - ax, by - ay);
+                let (px, py) = adjusted[0];
+                // Perpendicular direction closest to the original closing side.
+                let (vx0, vy0) = (xy[0].0 - xy[last].0, xy[0].1 - xy[last].1);
+                let mut nx = -uy;
+                let mut ny = ux;
+                if nx * vx0 + ny * vy0 < 0.0 {
+                    nx = -nx;
+                    ny = -ny;
+                }
+                // Solve a + t*u = p + s*n.
+                let det = ux * (-ny) - uy * (-nx);
+                if det.abs() < 1e-15 {
+                    return err("cannot close the orthogonal shape");
+                }
+                let (rx, ry) = (px - ax, py - ay);
+                let t = (rx * (-ny) - ry * (-nx)) / det;
+                adjusted[last] = (ax + ux * t, ay + uy * t);
+            }
+
+            let mut moved = 0;
+            for (index, node) in real.iter().enumerate() {
+                let (x, y) = adjusted[index];
+                let target = data.node_mut(*node).expect("nodes checked above");
+                let (lat, lon) = (y, x / scale);
+                if (target.lat - lat).abs() > 1e-12 || (target.lon - lon).abs() > 1e-12 {
+                    target.lat = lat;
+                    target.lon = lon;
+                    target.modified = true;
+                    moved += 1;
+                }
+            }
+            Ok(moved)
+        })
+    }
+
     /// Extrudes one way segment by a geographic delta (JOSM `ExtrudeAction`):
     /// two new nodes are inserted between the segment's endpoints, which turns
     /// a line into a rectangle and a single-segment way into a closed area.
@@ -3248,6 +3364,43 @@ mod tests {
                 None,
             )
             .is_err());
+    }
+
+    #[test]
+    fn orthogonalize_way_squares_corners() {
+        let mut editor = Editor::default();
+        // A slanted quadrilateral.
+        let ids: Vec<i64> = [(0.0, 0.0), (0.0, 0.002), (0.0015, 0.0022), (0.0018, 0.0002)]
+            .iter()
+            .map(|(lat, lon)| editor.add_node(*lat, *lon).unwrap())
+            .collect();
+        let way = editor.add_way(&[ids[0], ids[1], ids[2], ids[3], ids[0]]).unwrap();
+        let original = editor.data.way(way).unwrap().nodes.clone();
+        let undo_before = editor.undo_len();
+        let moved = editor.orthogonalize_way(way).unwrap();
+        assert!(moved >= 2);
+        assert_eq!(editor.undo_len(), undo_before + 1);
+        let after = editor.data.way(way).unwrap().nodes.clone();
+        assert!(editor.data.way(way).unwrap().is_closed());
+        assert_eq!(after.first(), after.last());
+        assert_eq!(after[0], original[0], "the first node stays");
+        // Every pair of consecutive segments meets at a right angle.
+        let scale = editor.data.node(ids[0]).unwrap().lat.to_radians().cos();
+        let point = |id: i64| {
+            let n = editor.data.node(id).unwrap();
+            (n.lon * scale, n.lat)
+        };
+        for index in 1..after.len() - 1 {
+            let a = point(after[index - 1]);
+            let b = point(after[index]);
+            let c = point(after[index + 1]);
+            let (u, v) = ((b.0 - a.0, b.1 - a.1), (c.0 - b.0, c.1 - b.1));
+            let dot = u.0 * v.0 + u.1 * v.1;
+            let lengths = (u.0.hypot(u.1) * v.0.hypot(v.1)).max(1e-15);
+            assert!((dot / lengths).abs() < 1e-6, "corner {index} is a right angle");
+        }
+        assert!(editor.undo());
+        assert_eq!(editor.data.way(way).unwrap().nodes, original);
     }
 
     #[test]

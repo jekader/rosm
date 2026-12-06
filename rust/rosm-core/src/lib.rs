@@ -3,6 +3,7 @@
 //! M1 "open-edit-save": an OSM data model with undoable edit commands, OSM XML read/write,
 //! and a workflow runner used to diff behavior against the Java JOSM oracle.
 
+pub mod api;
 pub mod dump;
 pub mod editor;
 pub mod inflate;

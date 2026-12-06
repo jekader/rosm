@@ -14,3 +14,6 @@ name = "rosm-workflow"
 path = "src/bin/rosm-workflow.rs"
 
 [workspace]
+
+[dependencies]
+ureq = { version = "2", default-features = false, features = ["tls"] }

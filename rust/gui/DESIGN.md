@@ -54,6 +54,29 @@ The OSM model, the OSM XML reader/writer and the undoable edit commands live in
 - `Editor` carries a monotonic revision bumped by every edit, undo and redo.
   Views cache derived geometry against it instead of re-reading the document.
 
+## OSM services
+
+The OSM API client lives in `rosm_core::api`, not in the GUI: the GUI only owns
+the dialog state (`src/services.rs`) and calls it. The client is configured from
+the environment - `ROSM_OSM_API_URL`, `ROSM_OSM_TOKEN` or `ROSM_OSM_TOKEN_FILE`
+- and keeps the network behind a `Transport` trait so request building, the
+osmChange diff, diffResult/conflict parsing and note parsing are tested without
+a server.
+
+- **Download** (`GET /map?bbox=`) merges the result through
+  `Editor::merge_download`, one undoable command. Local primitives with unsaved
+  edits are kept, not overwritten.
+- **Upload** creates a changeset from the dialog's tags, sends the osmChange of
+  creates/modifies/deletes (`POST /changeset/{id}/upload`) and closes it on
+  success. The diffResult is applied by `Editor::apply_upload`: placeholder ids
+  are remapped (with way/relation references), versions updated, modified flags
+  cleared and deleted primitives purged.
+- A **409** keeps the changeset open and carries the server's per-primitive
+  errors; the conflict window fetches each server primitive and resolves it
+  through the undo stack before retrying.
+- A missing token is a message inside the dialog; the client returns
+  `ApiError::MissingToken` instead of panicking.
+
 ## Rendering and large data sets
 
 The map used to project and draw every node and every way on every frame, so a
@@ -227,6 +250,10 @@ style.
 - **Presets**: `F3` (or Edit → Presets…) searches the built-in preset catalog
   by name, group or tag; clicking one (or Enter on the first match) applies its
   tags to every selected primitive as one undoable command each.
+- **Download / upload**: File → Download from OSM… fills the bounding box from
+  the current view (`Use current view`) and merges the result into the
+  document; File → Upload changes… sends the pending edits with a changeset
+  comment and applies the server's answer.
 - **Docks**: drag the inner separator to resize; `×`, toolbar toggles or the
   View menu to show/hide.
 - **Theme**: View → Dark theme, or the theme button on the right of the
@@ -313,6 +340,7 @@ src/osm.rs         re-export of the rosm-core model + PrimitiveRef + read helper
 src/tools.rs       Selection, DrawState, MoveDrag (window-free tool state)
 src/tags.rs        TagEditor: draft rows -> committed TagEdits
 src/relations.rs   RelationEditor: member table drafts, role edits, row order
+src/services.rs    OSM API operations and download/upload dialog state
 src/script.rs      scripted edit language for screenshots and tests
 src/screenshot.rs  headless egui-wgpu one-frame renderer to PNG
 src/ui/mod.rs      Shell state: theme mode, tool, selection, docks, status

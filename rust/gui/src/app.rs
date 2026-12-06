@@ -5,8 +5,10 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use rosm_core::Editor;
+use rosm_core::api::OsmApi;
 
 use crate::map::{MapView, data_bounds};
+use crate::services::Services;
 use crate::osm::{self, DataSet, PrimitiveRef};
 use crate::tags::{MultiTagEditor, MultiTagEdit, TagEdit, TagEditor, TagOp, TagSuggestions};
 use crate::tools::{
@@ -14,7 +16,9 @@ use crate::tools::{
     TransformDrag, TransformKind,
 };
 use crate::ui::shortcuts::{self, Command};
-use crate::ui::{Shell, ThemeMode, canvas, docks, menu, presets, relations, status, theme, toolbar};
+use crate::ui::{
+    Shell, ThemeMode, canvas, docks, menu, presets, relations, services, status, theme, toolbar,
+};
 
 /// The whole GUI state. Everything except [`RosmApp::show`] is window-free.
 pub struct RosmApp {
@@ -49,6 +53,12 @@ pub struct RosmApp {
     pub transform: Option<TransformDrag>,
     /// Copied primitives, ready to paste.
     pub clipboard: rosm_core::Clipboard,
+    /// OSM API client: download, upload, changesets and notes.
+    pub api: OsmApi,
+    /// Download/upload dialogs and the conflict state.
+    pub services: Services,
+    /// The map canvas rectangle of the last frame, for "download the current view".
+    pub last_map_rect: Option<egui::Rect>,
     /// True when there are edits that have not been saved.
     pub dirty: bool,
     needs_fit: bool,
@@ -77,6 +87,9 @@ impl RosmApp {
             parallel: None,
             transform: None,
             clipboard: rosm_core::Clipboard::default(),
+            api: OsmApi::from_env(),
+            services: Services::default(),
+            last_map_rect: None,
             dirty: false,
             needs_fit: true,
             counts: Cell::new((u64::MAX, 0, 0, 0)),
@@ -87,6 +100,13 @@ impl RosmApp {
 
     pub fn data(&self) -> &DataSet {
         &self.editor.data
+    }
+
+    /// Drops cached views of the document after it changed outside a normal
+    /// edit path (a download, an upload or a conflict resolution).
+    pub fn invalidate_caches(&mut self) {
+        self.map.invalidate();
+        self.counts.set((u64::MAX, 0, 0, 0));
     }
 
     /// Live node/way/relation counts, cached per editor revision so the docks
@@ -2574,14 +2594,17 @@ impl RosmApp {
 
     /// Closes the top-most shell dialog; returns whether one was open.
     fn close_dialog(&mut self) -> bool {
-        let shell = &mut self.shell;
-        if shell.relation_editor.is_open() {
-            shell.relation_editor.close();
+        if self.shell.relation_editor.is_open() {
+            self.shell.relation_editor.close();
             return true;
         }
+        let shell = &mut self.shell;
+        let services = &mut self.services;
         for open in [
             &mut shell.presets_dialog,
             &mut shell.search_dialog,
+            &mut services.download.open,
+            &mut services.upload.open,
             &mut shell.open_dialog,
             &mut shell.save_dialog,
             &mut shell.move_dialog,
@@ -2622,6 +2645,7 @@ impl RosmApp {
         docks::show_right(self, ui);
         canvas::show(self, ui);
         menu::windows(self, ui);
+        services::windows(self, ui);
         relations::windows(self, ui);
         presets::windows(self, ui);
     }

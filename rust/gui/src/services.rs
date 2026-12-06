@@ -1,0 +1,413 @@
+//! OSM services: the API client and the download/upload dialogs.
+//!
+//! The dialogs are plain state (testable without a window); the operations on
+//! [`RosmApp`] call the `rosm_core::api` client and apply the result through
+//! the core editor, so a download or upload is undoable like any other edit.
+
+use rosm_core::api::{ApiError, Bounds};
+
+use crate::app::RosmApp;
+
+/// The bounding-box download dialog.
+#[derive(Clone, Debug, Default)]
+pub struct DownloadDialog {
+    pub open: bool,
+    pub min_lat: String,
+    pub min_lon: String,
+    pub max_lat: String,
+    pub max_lon: String,
+    pub error: Option<String>,
+}
+
+impl DownloadDialog {
+    pub fn set_bounds(&mut self, bounds: Bounds) {
+        self.min_lat = format!("{:.7}", bounds.min_lat);
+        self.min_lon = format!("{:.7}", bounds.min_lon);
+        self.max_lat = format!("{:.7}", bounds.max_lat);
+        self.max_lon = format!("{:.7}", bounds.max_lon);
+    }
+
+    /// Parses the four fields, normalising the corners.
+    pub fn bounds(&self) -> Result<Bounds, String> {
+        let parse = |text: &str, what: &str| -> Result<f64, String> {
+            text.trim()
+                .parse()
+                .map_err(|_| format!("{what} is not a number"))
+        };
+        let min_lat = parse(&self.min_lat, "min latitude")?;
+        let min_lon = parse(&self.min_lon, "min longitude")?;
+        let max_lat = parse(&self.max_lat, "max latitude")?;
+        let max_lon = parse(&self.max_lon, "max longitude")?;
+        let bounds = Bounds::new((min_lat, min_lon), (max_lat, max_lon));
+        if bounds.is_empty() {
+            return Err("The download area is empty".to_owned());
+        }
+        Ok(bounds)
+    }
+}
+
+/// The changeset-tags upload dialog.
+#[derive(Clone, Debug, Default)]
+pub struct UploadDialog {
+    pub open: bool,
+    pub comment: String,
+    pub source: String,
+    pub error: Option<String>,
+}
+
+/// Download/upload dialog state.
+#[derive(Default)]
+pub struct Services {
+    pub download: DownloadDialog,
+    pub upload: UploadDialog,
+}
+
+impl RosmApp {
+    /// Bounds of the current data, when there is any.
+    pub fn data_bounds(&self) -> Option<Bounds> {
+        crate::map::data_bounds(&self.editor.data).map(
+            |(min_lat, min_lon, max_lat, max_lon)| Bounds {
+                min_lat,
+                min_lon,
+                max_lat,
+                max_lon,
+            },
+        )
+    }
+
+    /// Bounds of the visible map, from the last canvas rectangle.
+    pub fn view_bounds(&self) -> Option<Bounds> {
+        let rect = self.last_map_rect?;
+        if rect.width() < 1.0 || rect.height() < 1.0 {
+            return None;
+        }
+        // Screen y grows downwards: the bottom-left corner has the minimum
+        // latitude, the top-right the maximum.
+        let (min_lat, min_lon) = self
+            .map
+            .lat_lon_at(rect, egui::pos2(rect.min.x, rect.max.y));
+        let (max_lat, max_lon) = self
+            .map
+            .lat_lon_at(rect, egui::pos2(rect.max.x, rect.min.y));
+        let bounds = Bounds::new((min_lat, min_lon), (max_lat, max_lon));
+        (!bounds.is_empty()).then_some(bounds)
+    }
+
+    /// Opens the download dialog prefilled with the current view (or the
+    /// loaded data).
+    pub fn open_download_dialog(&mut self) {
+        if let Some(bounds) = self.view_bounds().or_else(|| self.data_bounds()) {
+            self.services.download.set_bounds(bounds.padded(0.01));
+        }
+        self.services.download.error = None;
+        self.services.download.open = true;
+        self.shell
+            .set_status("Download from OSM: choose the area and download");
+    }
+
+    /// Fills the download box from the current view.
+    pub fn download_current_view(&mut self) {
+        match self.view_bounds() {
+            Some(bounds) => {
+                self.services.download.set_bounds(bounds);
+                self.services.download.error = None;
+            }
+            None => {
+                self.services.download.error = Some("The map view is not known yet".to_owned());
+            }
+        }
+    }
+
+    /// Downloads the area in the dialog and merges it into the document.
+    pub fn download_from_osm(&mut self) {
+        let bounds = match self.services.download.bounds() {
+            Ok(bounds) => bounds,
+            Err(error) => {
+                self.services.download.error = Some(error);
+                return;
+            }
+        };
+        match self.api.download(bounds) {
+            Ok(data) => {
+                let count = data.nodes.len() + data.ways.len() + data.relations.len();
+                match self.editor.merge_download(&data) {
+                    Ok(report) => {
+                        self.invalidate_caches();
+                        self.services.download.open = false;
+                        self.services.download.error = None;
+                        self.request_fit();
+                        self.shell.set_status(format!(
+                            "Downloaded {count} primitive(s): {} added, {} updated, {} with local edits kept",
+                            report.added,
+                            report.updated,
+                            report.kept_local.len()
+                        ));
+                    }
+                    Err(error) => self.services.download.error = Some(error.to_string()),
+                }
+            }
+            Err(error) => self.services.download.error = Some(error.to_string()),
+        }
+    }
+
+    /// How many primitives the next upload would send.
+    pub fn pending_upload_count(&self) -> usize {
+        let data = &self.editor.data;
+        data.nodes
+            .values()
+            .filter(|node| node.modified || node.deleted)
+            .count()
+            + data
+                .ways
+                .values()
+                .filter(|way| way.modified || way.deleted)
+                .count()
+            + data
+                .relations
+                .values()
+                .filter(|relation| relation.modified || relation.deleted)
+                .count()
+    }
+
+    /// Opens the upload dialog. A missing token is shown in the dialog, not
+    /// raised as a panic.
+    pub fn open_upload_dialog(&mut self) {
+        self.services.upload.error = if self.api.has_token() {
+            None
+        } else {
+            Some(
+                "No OSM token configured: set ROSM_OSM_TOKEN or ROSM_OSM_TOKEN_FILE"
+                    .to_owned(),
+            )
+        };
+        self.services.upload.open = true;
+        let pending = self.pending_upload_count();
+        self.shell
+            .set_status(format!("Upload: {pending} change(s) to send"));
+    }
+
+    /// The changeset tags for the upload dialog.
+    pub fn changeset_tags(&self) -> Result<Vec<(String, String)>, String> {
+        let comment = self.services.upload.comment.trim();
+        if comment.is_empty() {
+            return Err("Enter a changeset comment first".to_owned());
+        }
+        let mut tags = vec![("comment".to_owned(), comment.to_owned())];
+        let source = self.services.upload.source.trim();
+        if !source.is_empty() {
+            tags.push(("source".to_owned(), source.to_owned()));
+        }
+        tags.push((
+            "created_by".to_owned(),
+            format!("ROSM {}", env!("CARGO_PKG_VERSION")),
+        ));
+        Ok(tags)
+    }
+
+    /// Uploads the pending changes as one changeset.
+    pub fn upload_changes(&mut self) {
+        if !self.api.has_token() {
+            self.services.upload.error = Some(
+                "No OSM token configured: set ROSM_OSM_TOKEN or ROSM_OSM_TOKEN_FILE"
+                    .to_owned(),
+            );
+            return;
+        }
+        let tags = match self.changeset_tags() {
+            Ok(tags) => tags,
+            Err(error) => {
+                self.services.upload.error = Some(error);
+                return;
+            }
+        };
+        if self.pending_upload_count() == 0 {
+            self.services.upload.error = Some("There is nothing to upload".to_owned());
+            return;
+        }
+        match self.api.upload(&self.editor.data, &tags) {
+            Ok(result) => self.finish_upload(result.changeset, &result.diff),
+            Err(error) => self.upload_failed(error),
+        }
+    }
+
+    fn finish_upload(&mut self, changeset: i64, diff: &rosm_core::api::DiffResult) {
+        match self.editor.apply_upload(diff) {
+            Ok(count) => {
+                self.invalidate_caches();
+                self.dirty = false;
+                self.services.upload.open = false;
+                self.services.upload.error = None;
+                self.shell.set_status(format!(
+                    "Uploaded {count} primitive(s) in changeset {changeset}"
+                ));
+            }
+            Err(error) => {
+                self.services.upload.error =
+                    Some(format!("Uploaded changeset {changeset}, but applying it failed: {error}"));
+            }
+        }
+    }
+
+    fn upload_failed(&mut self, error: ApiError) {
+        match error {
+            ApiError::Conflict(conflict) => {
+                self.services.upload.error = Some(format!(
+                    "Upload conflict in {} primitive(s): resolve it in the conflict window",
+                    conflict.errors.len()
+                ));
+                // The conflict window is filled in by the conflict slice.
+                let _ = conflict;
+            }
+            error => self.services.upload.error = Some(error.to_string()),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    use rosm_core::api::{ApiConfig, HttpRequest, HttpResponse, OsmApi, Transport};
+
+    use super::*;
+
+    struct MockTransport {
+        requests: RefCell<Vec<HttpRequest>>,
+        responses: RefCell<Vec<HttpResponse>>,
+    }
+
+    struct Shared(Rc<MockTransport>);
+
+    impl Transport for Shared {
+        fn send(&self, request: &HttpRequest) -> Result<HttpResponse, ApiError> {
+            self.0.requests.borrow_mut().push(request.clone());
+            if self.0.responses.borrow().is_empty() {
+                return Err(ApiError::Http("no canned response".to_owned()));
+            }
+            Ok(self.0.responses.borrow_mut().remove(0))
+        }
+    }
+
+    fn app_with(responses: Vec<HttpResponse>) -> (RosmApp, Rc<MockTransport>) {
+        let mut app = RosmApp::new(rosm_core::xml::parse_str(
+            "<osm version='0.6'><node id='1' lat='52.9' lon='8.4'/></osm>",
+        ));
+        let transport = Rc::new(MockTransport {
+            requests: RefCell::new(Vec::new()),
+            responses: RefCell::new(responses),
+        });
+        app.api = OsmApi::offline(
+            ApiConfig::new("https://example.test/api/0.6", Some("token".to_owned())),
+            Box::new(Shared(transport.clone())),
+        );
+        (app, transport)
+    }
+
+    #[test]
+    fn download_bounds_parse_and_normalize() {
+        let mut dialog = DownloadDialog {
+            min_lat: "52.9".to_owned(),
+            min_lon: "8.4".to_owned(),
+            max_lat: "52.8".to_owned(),
+            max_lon: "8.2".to_owned(),
+            ..DownloadDialog::default()
+        };
+        let bounds = dialog.bounds().unwrap();
+        assert_eq!(bounds.min_lat, 52.8);
+        assert_eq!(bounds.max_lon, 8.4);
+        dialog.min_lat = "north".to_owned();
+        assert!(dialog.bounds().unwrap_err().contains("min latitude"));
+    }
+
+    #[test]
+    fn download_merges_the_server_data() {
+        let (mut app, transport) = app_with(vec![HttpResponse::ok(
+            "<osm version='0.6'><node id='1' lat='52.95' lon='8.45'/>\
+             <node id='2' lat='52.96' lon='8.46'/></osm>",
+        )]);
+        app.open_download_dialog();
+        app.download_from_osm();
+        assert!(!app.services.download.open);
+        assert_eq!(app.data().node(1).unwrap().lat, 52.95);
+        assert!(app.data().node(2).is_some());
+        assert!(app.editor.can_undo());
+        assert_eq!(transport.requests.borrow().len(), 1);
+    }
+
+    #[test]
+    fn a_failed_download_keeps_the_dialog_open_with_the_error() {
+        let (mut app, _) = app_with(vec![HttpResponse::status(500, "boom")]);
+        app.open_download_dialog();
+        app.download_from_osm();
+        assert!(app.services.download.open);
+        assert!(
+            app.services
+                .download
+                .error
+                .as_deref()
+                .unwrap()
+                .contains("500")
+        );
+    }
+
+    #[test]
+    fn the_missing_token_is_a_dialog_message_not_a_panic() {
+        let mut app = RosmApp::new(crate::osm::DataSet::default());
+        app.api = OsmApi::offline(ApiConfig::new("", None), Box::new(Shared(Rc::new(
+            MockTransport {
+                requests: RefCell::new(Vec::new()),
+                responses: RefCell::new(Vec::new()),
+            },
+        ))));
+        app.open_upload_dialog();
+        assert!(app.services.upload.open);
+        assert!(
+            app.services
+                .upload
+                .error
+                .as_deref()
+                .unwrap()
+                .contains("ROSM_OSM_TOKEN")
+        );
+        app.upload_changes();
+        assert!(!app.api.has_token());
+    }
+
+    #[test]
+    fn upload_applies_the_diff_and_clears_the_dirty_flag() {
+        let (mut app, transport) = app_with(vec![
+            HttpResponse::ok("42"),
+            HttpResponse::ok(
+                "<diffResult><node old_id='-1' new_id='100' new_version='1'/></diffResult>",
+            ),
+            HttpResponse::ok(""),
+        ]);
+        app.draw_node_at(52.5, 8.5);
+        app.dirty = true;
+        app.services.upload.comment = "Added a node".to_owned();
+        app.upload_changes();
+        assert_eq!(app.services.upload.error, None);
+        assert!(!app.services.upload.open);
+        assert!(!app.dirty);
+        assert!(app.data().node(100).is_some());
+        assert_eq!(transport.requests.borrow().len(), 3);
+    }
+
+    #[test]
+    fn upload_needs_a_comment() {
+        let (mut app, transport) = app_with(Vec::new());
+        app.draw_node_at(52.5, 8.5);
+        app.open_upload_dialog();
+        app.upload_changes();
+        assert!(
+            app.services
+                .upload
+                .error
+                .as_deref()
+                .unwrap()
+                .contains("comment")
+        );
+        assert!(transport.requests.borrow().is_empty());
+    }
+}

@@ -1,0 +1,9 @@
+# Draw and tag a way, then open the Upload changes dialog.
+draw-begin
+draw-at 52.9000 8.4000
+draw-at 52.9010 8.4010
+draw-at 52.9020 8.4020
+draw-end
+tag highway residential
+tag name Demo path
+upload-dialog

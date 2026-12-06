@@ -137,6 +137,17 @@ pub struct HistoryEntry {
     pub undone: bool,
 }
 
+/// What merging a download into the current document changed.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct MergeReport {
+    /// Primitives that were not in the document before.
+    pub added: usize,
+    /// Primitives replaced by the server's version.
+    pub updated: usize,
+    /// Local primitives kept because they have unsaved changes.
+    pub kept_local: Vec<Primitive>,
+}
+
 /// What a join-areas command produced.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct JoinAreasReport {
@@ -4005,6 +4016,237 @@ fn union_tags_refs<'a>(tags: &[&'a Tags]) -> Vec<(&'a str, &'a str)> {
     out
 }
 
+impl Editor {
+    /// Merges a downloaded data set into the document as one undoable
+    /// command. Unmodified local primitives take the server's version; local
+    /// primitives with unsaved edits (or pending deletions) are kept and
+    /// reported.
+    pub fn merge_download(&mut self, download: &DataSet) -> Result<MergeReport, EditError> {
+        self.apply("Download from OSM", |data, _| {
+            let mut report = MergeReport::default();
+            for (id, node) in &download.nodes {
+                match data.node(*id) {
+                    Some(local) if local.modified || local.deleted => {
+                        report.kept_local.push(Primitive::Node(*id));
+                    }
+                    Some(_) => {
+                        data.insert_node(node.clone());
+                        report.updated += 1;
+                    }
+                    None => {
+                        data.insert_node(node.clone());
+                        report.added += 1;
+                    }
+                }
+            }
+            for (id, way) in &download.ways {
+                match data.way(*id) {
+                    Some(local) if local.modified || local.deleted => {
+                        report.kept_local.push(Primitive::Way(*id));
+                    }
+                    Some(_) => {
+                        data.insert_way(way.clone());
+                        report.updated += 1;
+                    }
+                    None => {
+                        data.insert_way(way.clone());
+                        report.added += 1;
+                    }
+                }
+            }
+            for (id, relation) in &download.relations {
+                match data.relation(*id) {
+                    Some(local) if local.modified || local.deleted => {
+                        report.kept_local.push(Primitive::Relation(*id));
+                    }
+                    Some(_) => {
+                        data.insert_relation(relation.clone());
+                        report.updated += 1;
+                    }
+                    None => {
+                        data.insert_relation(relation.clone());
+                        report.added += 1;
+                    }
+                }
+            }
+            Ok(report)
+        })
+    }
+
+    /// Applies the server's diffResult after a successful upload: new
+    /// primitives take their server ids (references are remapped), every
+    /// uploaded primitive takes its new version, modifications are cleared
+    /// and deleted primitives are purged. One undoable command.
+    pub fn apply_upload(&mut self, result: &crate::api::DiffResult) -> Result<usize, EditError> {
+        use crate::api::PrimitiveKind;
+        self.apply("Upload to OSM", |data, _| {
+            let mut renames: Vec<(PrimitiveKind, i64, i64)> = Vec::new();
+            for entry in &result.entries {
+                match entry.kind {
+                    PrimitiveKind::Node => {
+                        if let Some(mut node) = data.nodes.remove(&entry.old_id) {
+                            if entry.old_id < 0 {
+                                renames.push((PrimitiveKind::Node, entry.old_id, entry.new_id));
+                            }
+                            node.id = entry.new_id;
+                            node.meta.version = entry.new_version;
+                            node.modified = false;
+                            data.insert_node(node);
+                        }
+                    }
+                    PrimitiveKind::Way => {
+                        if let Some(mut way) = data.ways.remove(&entry.old_id) {
+                            if entry.old_id < 0 {
+                                renames.push((PrimitiveKind::Way, entry.old_id, entry.new_id));
+                            }
+                            way.id = entry.new_id;
+                            way.meta.version = entry.new_version;
+                            way.modified = false;
+                            data.insert_way(way);
+                        }
+                    }
+                    PrimitiveKind::Relation => {
+                        if let Some(mut relation) = data.relations.remove(&entry.old_id) {
+                            if entry.old_id < 0 {
+                                renames.push((
+                                    PrimitiveKind::Relation,
+                                    entry.old_id,
+                                    entry.new_id,
+                                ));
+                            }
+                            relation.id = entry.new_id;
+                            relation.meta.version = entry.new_version;
+                            relation.modified = false;
+                            data.insert_relation(relation);
+                        }
+                    }
+                }
+            }
+            for (kind, old, new) in renames {
+                match kind {
+                    PrimitiveKind::Node => {
+                        for way in data.ways.values_mut() {
+                            for node in &mut way.nodes {
+                                if *node == old {
+                                    *node = new;
+                                }
+                            }
+                        }
+                    }
+                    PrimitiveKind::Way => {
+                        for relation in data.relations.values_mut() {
+                            for member in &mut relation.members {
+                                if member.kind == "way" && member.id == old {
+                                    member.id = new;
+                                }
+                            }
+                        }
+                    }
+                    PrimitiveKind::Relation => {
+                        for relation in data.relations.values_mut() {
+                            for member in &mut relation.members {
+                                if member.kind == "relation" && member.id == old {
+                                    member.id = new;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            for node in data.nodes.values_mut() {
+                node.modified = false;
+            }
+            for way in data.ways.values_mut() {
+                way.modified = false;
+            }
+            for relation in data.relations.values_mut() {
+                relation.modified = false;
+            }
+            data.nodes.retain(|_, node| !node.deleted);
+            data.ways.retain(|_, way| !way.deleted);
+            data.relations.retain(|_, relation| !relation.deleted);
+            Ok(result.entries.len())
+        })
+    }
+
+    /// Conflict resolution "keep mine": keep the local content but adopt the
+    /// server's version so the next upload succeeds. One undoable command.
+    pub fn adopt_server_version(
+        &mut self,
+        primitive: Primitive,
+        version: u32,
+    ) -> Result<(), EditError> {
+        self.apply("Keep my version", |data, _| {
+            match primitive {
+                Primitive::Node(id) => {
+                    let node = data
+                        .node_mut(id)
+                        .ok_or_else(|| EditError(format!("node {id} does not exist")))?;
+                    node.meta.version = version;
+                }
+                Primitive::Way(id) => {
+                    let way = data
+                        .way_mut(id)
+                        .ok_or_else(|| EditError(format!("way {id} does not exist")))?;
+                    way.meta.version = version;
+                }
+                Primitive::Relation(id) => {
+                    let relation = data
+                        .relation_mut(id)
+                        .ok_or_else(|| EditError(format!("relation {id} does not exist")))?;
+                    relation.meta.version = version;
+                }
+            }
+            Ok(())
+        })
+    }
+
+    /// Conflict resolution "keep theirs": replace the local primitive with
+    /// the server's downloaded state (or remove it when the server has no
+    /// live copy). References to a removed primitive are detached. One
+    /// undoable command.
+    pub fn replace_with_server(
+        &mut self,
+        primitive: Primitive,
+        server: &DataSet,
+    ) -> Result<(), EditError> {
+        self.apply("Keep server version", |data, _| {
+            match primitive {
+                Primitive::Node(id) => {
+                    data.nodes.remove(&id);
+                    for way in data.ways.values_mut() {
+                        way.nodes.retain(|node| *node != id);
+                    }
+                }
+                Primitive::Way(id) => {
+                    data.ways.remove(&id);
+                    for relation in data.relations.values_mut() {
+                        relation.members.retain(|member| member.id != id || member.kind != "way");
+                    }
+                }
+                Primitive::Relation(id) => {
+                    data.relations.remove(&id);
+                    for relation in data.relations.values_mut() {
+                        relation
+                            .members
+                            .retain(|member| member.id != id || member.kind != "relation");
+                    }
+                }
+            }
+            for node in server.nodes.values() {
+                data.insert_node(node.clone());
+            }
+            for way in server.ways.values() {
+                data.insert_way(way.clone());
+            }
+            for relation in server.relations.values() {
+                data.insert_relation(relation.clone());
+            }
+            Ok(())
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -5212,5 +5454,107 @@ mod tests {
         check("type", "drawdown", ("type", "drawdown"));
         check("name", "left", ("name", "left"));
         check("name:left", "x", ("name:left", "x"));
+    }
+
+    #[test]
+    fn merging_a_download_keeps_local_edits_and_is_undoable() {
+        let untouched = 10;
+        let edited = 11;
+        let mut data = DataSet::default();
+        data.insert_node(Node::new(untouched, 1.0, 1.0));
+        data.insert_node(Node::new(edited, 2.0, 2.0));
+        let mut editor = Editor::from_data(data);
+        editor.move_node(edited, 2.5, 2.5).unwrap();
+
+        let mut download = DataSet::default();
+        let mut server_untouched = Node::new(untouched, 1.5, 1.5);
+        server_untouched.meta.version = 4;
+        download.insert_node(server_untouched);
+        let mut server_edited = Node::new(edited, 2.0, 2.0);
+        server_edited.meta.version = 4;
+        download.insert_node(server_edited);
+        download.insert_node(Node::new(999, 9.0, 9.0));
+
+        let report = editor.merge_download(&download).unwrap();
+        assert_eq!(report.added, 1);
+        assert_eq!(report.updated, 1);
+        assert_eq!(report.kept_local, vec![Primitive::Node(edited)]);
+        assert_eq!(editor.data.node(untouched).unwrap().lat, 1.5);
+        assert_eq!(editor.data.node(untouched).unwrap().meta.version, 4);
+        assert_eq!(editor.data.node(edited).unwrap().lat, 2.5);
+        assert!(editor.data.node(999).is_some());
+
+        editor.undo();
+        assert!(editor.data.node(999).is_none());
+        assert_eq!(editor.data.node(untouched).unwrap().lat, 1.0);
+    }
+
+    #[test]
+    fn applying_an_upload_remaps_ids_and_versions() {
+        use crate::api::{DiffEntry, DiffResult, PrimitiveKind};
+        let mut editor = Editor::default();
+        let node = editor.add_node(1.0, 2.0).unwrap();
+        let way = editor.add_way(&[node, node]).unwrap();
+        assert!(node < 0 && way < 0);
+
+        let result = DiffResult {
+            entries: vec![
+                DiffEntry {
+                    kind: PrimitiveKind::Node,
+                    old_id: node,
+                    new_id: 100,
+                    new_version: 1,
+                },
+                DiffEntry {
+                    kind: PrimitiveKind::Way,
+                    old_id: way,
+                    new_id: 200,
+                    new_version: 3,
+                },
+            ],
+            errors: Vec::new(),
+        };
+        editor.apply_upload(&result).unwrap();
+        assert!(editor.data.node(node).is_none());
+        assert_eq!(editor.data.way(200).unwrap().nodes, vec![100, 100]);
+        assert_eq!(editor.data.node(100).unwrap().meta.version, 1);
+        assert_eq!(editor.data.way(200).unwrap().meta.version, 3);
+
+        editor.undo();
+        assert!(editor.data.node(node).is_some());
+    }
+
+    #[test]
+    fn keeping_mine_adopts_the_server_version() {
+        let mut editor = Editor::default();
+        let node = editor.add_node(1.0, 2.0).unwrap();
+        editor.adopt_server_version(Primitive::Node(node), 7).unwrap();
+        assert_eq!(editor.data.node(node).unwrap().meta.version, 7);
+        editor.undo();
+        assert_eq!(editor.data.node(node).unwrap().meta.version, 0);
+    }
+
+    #[test]
+    fn keeping_theirs_replaces_or_removes_the_local_primitive() {
+        let mut editor = Editor::default();
+        let node = editor.add_node(1.0, 2.0).unwrap();
+        let mut server = DataSet::default();
+        let mut server_node = Node::new(node, 3.0, 4.0);
+        server_node.meta.version = 5;
+        server_node.tags.put("name", "server");
+        server.insert_node(server_node);
+        editor
+            .replace_with_server(Primitive::Node(node), &server)
+            .unwrap();
+        assert_eq!(editor.data.node(node).unwrap().lat, 3.0);
+        assert_eq!(editor.data.node(node).unwrap().meta.version, 5);
+
+        // The server deleted it: the local primitive goes away.
+        editor
+            .replace_with_server(Primitive::Node(node), &DataSet::default())
+            .unwrap();
+        assert!(editor.data.node(node).is_none());
+        editor.undo();
+        assert!(editor.data.node(node).is_some());
     }
 }

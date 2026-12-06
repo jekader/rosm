@@ -331,6 +331,8 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
                 .ok_or_else(|| format!("no preset matches {rest:?}"))?;
             app.apply_preset(preset);
         }
+        "download-dialog" => app.open_download_dialog(),
+        "upload-dialog" => app.open_upload_dialog(),
         "relation-list" => app.open_relation_list(),
         "relation-new" => app.create_relation_from_selection(),
         "relation-add" => {

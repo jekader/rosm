@@ -9,6 +9,7 @@ pub mod docks;
 pub mod menu;
 pub mod presets;
 pub mod relations;
+pub mod services;
 pub mod shortcuts;
 pub mod status;
 pub mod theme;

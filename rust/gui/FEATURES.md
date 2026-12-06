@@ -65,8 +65,8 @@ the editing core is complete, **P4** long term.
 | History dialog | `gui/dialogs/CommandStackDialog.java` | ported | P3 | Alt+Shift+O lists every command; clicking one undoes it and everything after it, or redoes it and everything before it. |
 | Multiple data layers | `gui/dialogs/layer/LayerListDialog.java`, `actions/MergeLayerAction.java` | needs core | P4 | One document per window today. |
 | GPX / imagery layers | `actions/AddImageryLayerAction.java`, `data/gpx` | later | P4 | Needs tile/imagery and track rendering. |
-| Download from OSM | `actions/DownloadAction.java`, `DownloadOsmInViewAction.java` | later | P4 | Needs an API client and changeset model. |
-| Upload to OSM | `actions/upload/UploadAction.java` | later | P4 | Needs the API, conflict resolution and changesets. |
+| Download from OSM | `actions/DownloadAction.java`, `DownloadOsmInViewAction.java` | ported | P4 | File → Download from OSM…: bounding-box dialog prefilled from the current view or the loaded data, merges the result into the document as one undoable step; anonymous downloads work, a token is sent when configured. |
+| Upload to OSM | `actions/upload/UploadAction.java` | ported | P4 | File → Upload changes…: changeset comment/source tags, an osmChange diff of creates/modifies/deletes, and the diffResult applied as one undoable step (new ids remapped). Needs `ROSM_OSM_TOKEN`/`ROSM_OSM_TOKEN_FILE`; a missing token is a dialog message. |
 | Conflict resolution | `gui/conflict/*`, `gui/dialogs/ConflictDialog.java` | later | P4 | Only meaningful together with download/upload. |
 | Validator | `actions/ValidateAction.java`, `data/validation/*`, `gui/dialogs/validator` | later | P4 | JOSM validation rules and fixes. |
 | Notes | `actions/DownloadNotesInViewAction.java`, `gui/dialogs/NotesDialog.java` | later | P4 | OSM notes layer. |
@@ -122,6 +122,10 @@ the GUI has no second model:
 - `close_way` - the draw mode's "click the first node" close as a command.
 - `rosm_core::search` - the JOSM search syntax parser and matcher.
 - `rosm_core::preset` - the built-in tagging preset catalog and search.
+- `rosm_core::api` - the OSM API 0.6 client (map download, osmChange
+  generation, diffResult parsing, changeset create/upload/close/read/download,
+  notes) behind a `Transport` trait, plus `merge_download` / `apply_upload` in
+  the editor.
 
 ## Next slices (priority order)
 

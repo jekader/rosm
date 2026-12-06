@@ -360,20 +360,49 @@ fn attr_i64(element: &Element, name: &str) -> Option<i64> {
     attr(element, name)?.parse().ok()
 }
 
-struct Element<'a> {
-    name: &'a str,
-    attrs: Vec<(&'a str, &'a str)>,
-    closing: bool,
-    self_closing: bool,
+/// One XML element as the flat scanner sees it. Shared with the API client,
+/// which parses the small XML documents the OSM server returns (diffResult,
+/// changesets, notes) with the same scanner as OSM files.
+pub(crate) struct Element<'a> {
+    pub(crate) name: &'a str,
+    pub(crate) attrs: Vec<(&'a str, &'a str)>,
+    pub(crate) closing: bool,
+    pub(crate) self_closing: bool,
 }
 
-struct Scanner<'a> {
+impl Element<'_> {
+    pub(crate) fn attr(&self, name: &str) -> Option<&str> {
+        self.attrs
+            .iter()
+            .find(|(key, _)| *key == name)
+            .map(|(_, value)| *value)
+    }
+}
+
+pub(crate) struct Scanner<'a> {
     bytes: &'a [u8],
     pos: usize,
 }
 
 impl<'a> Scanner<'a> {
-    fn next_element(&mut self) -> Option<Element<'a>> {
+    pub(crate) fn new(text: &'a str) -> Self {
+        Self {
+            bytes: text.as_bytes(),
+            pos: 0,
+        }
+    }
+
+    /// The text between the current position and the next element, for
+    /// elements whose content is character data (`<text>` in a note comment).
+    pub(crate) fn text(&mut self) -> &'a str {
+        let start = self.pos;
+        while self.pos < self.bytes.len() && self.bytes[self.pos] != b'<' {
+            self.pos += 1;
+        }
+        std::str::from_utf8(&self.bytes[start..self.pos]).unwrap_or("")
+    }
+
+    pub(crate) fn next_element(&mut self) -> Option<Element<'a>> {
         let bytes: &'a [u8] = self.bytes;
         loop {
             while self.pos < bytes.len() && bytes[self.pos] != b'<' {

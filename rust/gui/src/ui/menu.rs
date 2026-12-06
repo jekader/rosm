@@ -38,6 +38,15 @@ fn file_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
             ui.close();
         }
         ui.separator();
+        if ui.button("Download from OSM…").clicked() {
+            app.open_download_dialog();
+            ui.close();
+        }
+        if ui.button("Upload changes…").clicked() {
+            app.open_upload_dialog();
+            ui.close();
+        }
+        ui.separator();
         if item(ui, "Quit", Command::Quit).clicked() {
             app.run_command(Command::Quit, ui.ctx());
             ui.close();

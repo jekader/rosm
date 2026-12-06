@@ -44,8 +44,8 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
 
 - **Dark theme by default** (tuned accent, rounded corners, comfortable
   spacing, 14.5 px body text), with a light theme toggle in View or the toolbar.
-- **Menu bar**: File (Open, Save, Quit), Edit (Undo, Redo, Delete), View
-  (docks, fit, theme), Help (shortcuts, about).
+- **Menu bar**: File (Open, Save, Download from OSM, Upload changes, Quit),
+  Edit (Undo, Redo, Delete), View (docks, fit, theme), Help (shortcuts, about).
 - **Toolbar**: open, save, undo, redo, the map tools (select, node, way,
   insert, split, lasso, extrude, accuracy, parallel, delete), and Split /
   Combine / Close / Reverse / Mirror edit actions that enable with the
@@ -137,6 +137,24 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
   the Delete tool to remove just that segment), **save** (`Ctrl+S`, writes with
   the core XML writer), **open** (`Ctrl+O`).
 
+## OSM services
+
+![The upload dialog](docs/upload.png)
+
+- **Download from OSM**: File → Download from OSM… opens a bounding-box dialog
+  prefilled from the current view (or from the loaded data). The downloaded
+  nodes, ways and relations are merged into the document as one undoable step;
+  local primitives with unsaved edits are kept and reported.
+- **Upload changes**: File → Upload changes… asks for the changeset comment and
+  (optional) source, then sends every created, modified and deleted primitive
+  as one osmChange diff. On success the server's `diffResult` is applied: new
+  primitives get their server ids (way and relation references are remapped),
+  versions are updated and deleted primitives are purged.
+- **Authentication**: `ROSM_OSM_TOKEN` (an OAuth2 bearer token) or
+  `ROSM_OSM_TOKEN_FILE` (a file containing it); `ROSM_OSM_API_URL` changes the
+  server (default `https://api.openstreetmap.org/api/0.6`). Without a token the
+  upload dialog says so instead of panicking.
+
 ## Keyboard shortcuts
 
 | Shortcut | Action                        |
@@ -208,6 +226,8 @@ cargo run -- --screenshot docs/history.png --script fixtures/history.script fixt
 cargo run -- --screenshot docs/simplify.png --script fixtures/simplify.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/distribute.png --script fixtures/distribute.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/mirror.png --script fixtures/mirror.script fixtures/crossingWays.osm
+cargo run -- --screenshot docs/download.png --script fixtures/download.script fixtures/crossingWays.osm
+ROSM_OSM_TOKEN=demo cargo run -- --screenshot docs/upload.png --script fixtures/upload.script fixtures/crossingWays.osm
 ```
 
 `--size WxH` overrides the default 1280×800.
@@ -233,8 +253,9 @@ detail (see [DESIGN.md](DESIGN.md#rendering-and-large-data-sets)).
 `docs/accuracy.png`, `docs/parallel.png`, `docs/follow.png`,
 `docs/align-circle.png`, `docs/create-circle.png`, `docs/orthogonalize.png`,
 `docs/multipolygon.png`, `docs/join-areas.png`, `docs/history.png`,
-`docs/simplify.png`, `docs/distribute.png` and `docs/mirror.png` are the
-committed results; the last twenty-two show
+`docs/simplify.png`, `docs/distribute.png`, `docs/mirror.png`,
+`docs/download.png` and `docs/upload.png` are the
+committed results. The editing screenshots show
 a way drawn from an existing node, tagged in the inspector, with a node moved;
 a way extended, inserted into and split; a selection lasso in progress; the
 search dialog with its results selected; the relation editor; the relation
@@ -244,7 +265,7 @@ copy of a way; a draft following an existing way; a building's nodes aligned
 on a circle; a way turned into a circle; a slanted area squared up; a
 multipolygon relation created from a closed way; two adjacent buildings joined
 into one outline; the command history window; the simplify dialog; three nodes
-distributed evenly; and a mirrored way.
+distributed evenly; a mirrored way; the download dialog; and the upload dialog.
 
 ## Tests
 
@@ -253,16 +274,17 @@ cargo build
 cargo test
 ```
 
-`cargo test` runs 132 tests: the map viewport and hit-testing (node, way and
+`cargo test` runs 138 tests: the map viewport and hit-testing (node, way and
 segment), the spatial index (grid queries, way de-duplication, cache
 invalidation by revision), viewport culling, the node level of detail (bounded
 at country zoom, selected/hovered nodes kept), the frame benchmark, geometry
 helpers (closest point, lasso polygon), the tool state
 machines (selection, draw draft with way extension, lasso, move drag), the
-tag-editor logic, the scripted-edit language, shell/theme/shortcut tests, plus
-headless render tests for the plain map, the scripted editing state, the way
-operations and the lasso that check the PNGs are non-blank and contain map
-colours. The render tests need a wgpu adapter; a software Vulkan driver (Mesa
+tag-editor logic, the scripted-edit language, shell/theme/shortcut tests, the
+download/upload dialog state and the API-backed operations against a mock
+transport, plus headless render tests for the plain map, the scripted editing
+state, the way operations and the lasso that check the PNGs are non-blank and
+contain map colours. The render tests need a wgpu adapter; a software Vulkan driver (Mesa
 lavapipe) is enough, no display is required.
 
 ## Layout
@@ -280,6 +302,9 @@ lavapipe) is enough, no display is required.
 - `src/tags.rs` – `TagEditor`: draft tag rows and the committed `TagEdit`s.
 - `src/relations.rs` – `RelationEditor`: member table drafts, role edits, order.
 - `src/ui/presets.rs` – the preset search window over `rosm_core::preset`.
+- `src/services.rs` – OSM service state (download/upload dialogs) and the
+  `RosmApp` operations that call `rosm_core::api` and apply the results
+  through the editor.
 - `src/script.rs` – the small scripted-edit language used by screenshots/tests.
 - `src/app.rs` – `RosmApp`: the core `Editor`, map, shell state and command
   handling.
@@ -297,4 +322,4 @@ The full JOSM inventory, with status and priorities, is in
 - Multipolygon creation and joining areas.
 - Select connected and the undo/redo command list.
 - Multiple layers and imagery backgrounds.
-- Upload to the OSM API with conflict resolution and changeset management.
+- Conflict resolution and changeset management for the OSM API upload.

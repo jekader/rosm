@@ -10,6 +10,7 @@ mod map;
 mod osm;
 mod relations;
 mod screenshot;
+mod services;
 mod script;
 mod spatial;
 mod tags;

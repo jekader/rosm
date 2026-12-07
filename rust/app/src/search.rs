@@ -14,13 +14,16 @@
 //! `tags:`, `role:`, `hasRole:`, `nth:`/`nth%:`, `parent()`, `child()`, `closed`, `new`,
 //! `modified`, `deleted`, `selected`, `incomplete`, `untagged` and `inDownloadedArea`.
 //!
-//! Not ported (they need data or engines this headless app does not have): `timestamp:`
-//! (JOSM's flexible date parser), `areaSize:`/`wayLength:` (projected geometry), `preset:`
-//! (the preset index lives above this module) and MapCSS search. Those expressions come back
-//! as a parse error, which callers treat as "unconstrained", exactly like the subset parser
-//! this replaces. Java's `Pattern.CANON_EQ` and `Normalizer.Form.NFC` have no direct Rust
-//! equivalent here; regexes are compiled with DOTALL and optional case-insensitivity, and
-//! text is compared as-is.
+//! `timestamp:` ranges use the fixed layouts of JOSM's `DateUtils.parseInstant` (the
+//! locale-dependent fallback and the `ZonedDateTime.parse` slow path are not ported);
+//! `wayLength:` uses `Way.getLength()` (great-circle distances); `areaSize:` uses
+//! `Geometry.computeArea` for closed ways, measured in EPSG:54008 (World Sinusoidal, now
+//! ported) with fields from the model. Not ported: `areaSize:` for multipolygon relations
+//! (needs the polygon assembly), `preset:` (the preset index lives above this module) and
+//! MapCSS search. Those expressions come back as a parse error, which callers treat as
+//! "unconstrained", exactly like the subset parser this replaces. Java's `Pattern.CANON_EQ`
+//! and `Normalizer.Form.NFC` have no direct Rust equivalent here; regexes are compiled with
+//! DOTALL and optional case-insensitivity, and text is compared as-is.
 
 use std::cmp::Ordering;
 use std::fmt;
@@ -883,6 +886,8 @@ enum RangeKind {
     Ways,
     Members,
     Tags,
+    WayLength,
+    AreaSize,
 }
 
 impl RangeKind {
@@ -895,6 +900,8 @@ impl RangeKind {
             RangeKind::Ways => "ways",
             RangeKind::Members => "members",
             RangeKind::Tags => "tags",
+            RangeKind::WayLength => "waylength",
+            RangeKind::AreaSize => "areasize",
         }
     }
 }
@@ -932,6 +939,7 @@ pub enum Match {
     HasRole(Option<String>),
     Nth { nth: i32, modulo: bool },
     Range(RangeMatch),
+    TimestampRange { min: i64, max: i64 },
     Parent(Box<Match>),
     Child(Box<Match>),
     Modified,
@@ -1051,6 +1059,14 @@ impl Match {
             }
             Match::Range(range) => range_number(range.kind, primitive, data_set)
                 .is_some_and(|number| number >= range.min && number <= range.max),
+            Match::TimestampRange { min, max } => {
+                let instant = primitive
+                    .meta
+                    .timestamp
+                    .and_then(parse_instant_millis)
+                    .unwrap_or(0);
+                instant >= *min && instant <= *max
+            }
             Match::Parent(inner) => match primitive.kind {
                 PrimitiveType::Way => primitive.nodes.unwrap_or(&[]).iter().any(|id| {
                     data_set
@@ -1135,6 +1151,265 @@ fn range_number(kind: RangeKind, primitive: &PrimitiveRef<'_>, data_set: &DataSe
             _ => None,
         },
         RangeKind::Tags => Some(primitive.tags.len() as i64),
+        RangeKind::WayLength => match primitive.kind {
+            PrimitiveType::Way => {
+                let nodes = primitive.nodes.unwrap_or(&[]);
+                let mut length = 0.0;
+                let mut last: Option<(f64, f64)> = None;
+                for id in nodes {
+                    let current = data_set.node(*id).map(|node| (node.lat, node.lon));
+                    if let (Some(last), Some(current)) = (last, current) {
+                        length += great_circle_distance(last, current);
+                    }
+                    last = current;
+                }
+                Some(length as i64)
+            }
+            _ => None,
+        },
+        RangeKind::AreaSize => match primitive.kind {
+            PrimitiveType::Way => {
+                let nodes = primitive.nodes.unwrap_or(&[]);
+                if !(nodes.len() > 1 && nodes.first() == nodes.last()) {
+                    return None;
+                }
+                let projection = epsg54008()?;
+                let coordinates: Vec<Option<(f64, f64)>> = nodes
+                    .iter()
+                    .map(|id| {
+                        data_set
+                            .node(*id)
+                            .map(|node| projection.latlon2east_north(node.lat, node.lon))
+                    })
+                    .collect();
+                // Geometry.getAreaAndPerimeter in EPSG:54008.
+                let mut area = 0.0;
+                let num_segments = nodes.len() - 1;
+                let mut p1 = coordinates[0];
+                for i in 1..=num_segments {
+                    let p2 = coordinates[if i == num_segments { 0 } else { i }];
+                    if let (Some(p1), Some(p2)) = (p1, p2) {
+                        area += p1.0 * p2.1 - p2.0 * p1.1;
+                    }
+                    p1 = p2;
+                }
+                Some((area.abs() / 2.0) as i64)
+            }
+            // Multipolygon areas still need the polygon assembly.
+            _ => None,
+        },
+    }
+}
+
+/// `EPSG:54008` (World Sinusoidal), the projection JOSM measures areas in.
+fn epsg54008() -> Option<&'static crate::proj::Projection> {
+    static PROJECTION: std::sync::OnceLock<Option<crate::proj::Projection>> =
+        std::sync::OnceLock::new();
+    PROJECTION
+        .get_or_init(|| {
+            crate::proj::build_projection(
+                "+proj=sinu +lon_0=0 +x_0=0 +y_0=0 +datum=WGS84 +units=m +no_defs",
+            )
+            .ok()
+        })
+        .as_ref()
+}
+
+/// `ILatLon.greatCircleDistance` (haversine on the WGS84 semi-major axis).
+fn great_circle_distance(a: (f64, f64), b: (f64, f64)) -> f64 {
+    const EARTH_RADIUS: f64 = 6_378_137.0;
+    let (lat1, lon1) = (a.0.to_radians(), a.1.to_radians());
+    let (lat2, lon2) = (b.0.to_radians(), b.1.to_radians());
+    let sin_half_lat = ((lat2 - lat1) / 2.0).sin();
+    let sin_half_lon = ((lon2 - lon1) / 2.0).sin();
+    let d = 2.0
+        * EARTH_RADIUS
+        * (sin_half_lat * sin_half_lat
+            + lat1.cos() * lat2.cos() * sin_half_lon * sin_half_lon)
+            .sqrt()
+            .asin();
+    if d.is_nan() {
+        std::f64::consts::PI * EARTH_RADIUS
+    } else {
+        d
+    }
+}
+
+/// One end of a `timestamp:` range: an empty minimum is 1980, an empty maximum is now.
+fn parse_timestamp_bound(text: &str, min: bool) -> Result<i64, SearchParseError> {
+    let text = text.trim();
+    if text.is_empty() {
+        if min {
+            return parse_instant_millis("1980").ok_or_else(|| {
+                SearchParseError::new("Cannot parse timestamp '1980'")
+            });
+        }
+        return Ok(std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis() as i64)
+            .unwrap_or(0));
+    }
+    parse_instant_millis(text)
+        .ok_or_else(|| SearchParseError::new(format!("Cannot parse timestamp '{text}'")))
+}
+
+/// JOSM `DateUtils.parseInstant` for its fixed layouts, in milliseconds since the epoch.
+/// The locale-dependent `SimpleDateFormat` fallback and the `ZonedDateTime.parse` slow path
+/// are not ported; anything else is `None` (the original throws).
+fn parse_instant_millis(s: &str) -> Option<i64> {
+    fn check_layout(text: &str, pattern: &str) -> bool {
+        if text.len() != pattern.len() {
+            return false;
+        }
+        pattern
+            .bytes()
+            .zip(text.bytes())
+            .all(|(p, t)| if p == b'x' { t.is_ascii_digit() } else { p == t })
+    }
+    fn num(c: u8) -> i64 {
+        i64::from(c - b'0')
+    }
+    fn part2(s: &str, off: usize) -> i64 {
+        let b = s.as_bytes();
+        10 * num(b[off]) + num(b[off + 1])
+    }
+    fn part3(s: &str, off: usize) -> i64 {
+        let b = s.as_bytes();
+        100 * num(b[off]) + 10 * num(b[off + 1]) + num(b[off + 2])
+    }
+    fn part4(s: &str, off: usize) -> i64 {
+        let b = s.as_bytes();
+        1000 * num(b[off]) + 100 * num(b[off + 1]) + 10 * num(b[off + 2]) + num(b[off + 3])
+    }
+    fn part6(s: &str, off: usize) -> i64 {
+        let b = s.as_bytes();
+        100_000 * num(b[off])
+            + 10_000 * num(b[off + 1])
+            + 1_000 * num(b[off + 2])
+            + 100 * num(b[off + 3])
+            + 10 * num(b[off + 4])
+            + num(b[off + 5])
+    }
+    /// Days since 1970-01-01 for a proleptic Gregorian date, validating month and day
+    /// like `ZonedDateTime.of` does.
+    fn days_from_civil(year: i64, month: i64, day: i64) -> Option<i64> {
+        if !(1..=12).contains(&month) {
+            return None;
+        }
+        let leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
+        let days_in_month =
+            [31, if leap { 29 } else { 28 }, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+                [(month - 1) as usize];
+        if !(1..=days_in_month).contains(&day) {
+            return None;
+        }
+        let y = if month <= 2 { year - 1 } else { year };
+        let era = if y >= 0 { y } else { y - 399 } / 400;
+        let yoe = y - era * 400;
+        let mp = (month + 9) % 12;
+        let doy = (153 * mp + 2) / 5 + day - 1;
+        let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+        Some(era * 146_097 + doe - 719_468)
+    }
+    #[allow(clippy::too_many_arguments)]
+    fn instant(
+        year: i64,
+        month: i64,
+        day: i64,
+        hour: i64,
+        minute: i64,
+        second: i64,
+        millis: i64,
+        plus_hours: i64,
+    ) -> Option<i64> {
+        if !(0..=23).contains(&hour) || !(0..=59).contains(&minute) || !(0..=59).contains(&second) {
+            return None;
+        }
+        let days = days_from_civil(year, month, day)?;
+        Some(
+            days * 86_400_000
+                + hour * 3_600_000
+                + minute * 60_000
+                + second * 1000
+                + millis
+                + plus_hours * 3_600_000,
+        )
+    }
+
+    if check_layout(s, "xxxx-xx-xx") || check_layout(s, "xxxx-xx") || check_layout(s, "xxxx") {
+        instant(
+            part4(s, 0),
+            if s.len() > 5 { part2(s, 5) } else { 1 },
+            if s.len() > 8 { part2(s, 8) } else { 1 },
+            0,
+            0,
+            0,
+            0,
+            0,
+        )
+    } else if check_layout(s, "xxxx-xx-xxTxx:xx:xxZ")
+        || check_layout(s, "xxxx-xx-xxTxx:xx:xx")
+        || check_layout(s, "xxxx:xx:xx xx:xx:xx")
+        || check_layout(s, "xxxx/xx/xx xx:xx:xx")
+        || check_layout(s, "xxxx-xx-xx xx:xx:xxZ")
+        || check_layout(s, "xxxx-xx-xx xx:xx:xx UTC")
+        || check_layout(s, "xxxx-xx-xxTxx:xx:xx+xx")
+        || check_layout(s, "xxxx-xx-xxTxx:xx:xx-xx")
+        || check_layout(s, "xxxx-xx-xxTxx:xx:xx+xx:00")
+        || check_layout(s, "xxxx-xx-xxTxx:xx:xx-xx:00")
+    {
+        let plus_hours = if s.len() == 22 || s.len() == 25 {
+            let plus_hr = part2(s, 20);
+            if s.as_bytes()[19] == b'+' { -plus_hr } else { plus_hr }
+        } else {
+            0
+        };
+        instant(
+            part4(s, 0),
+            part2(s, 5),
+            part2(s, 8),
+            part2(s, 11),
+            part2(s, 14),
+            part2(s, 17),
+            0,
+            plus_hours,
+        )
+    } else if check_layout(s, "xxxx-xx-xxTxx:xx:xx.xxxZ")
+        || check_layout(s, "xxxx-xx-xxTxx:xx:xx.xxx")
+        || check_layout(s, "xxxx:xx:xx xx:xx:xx.xxx")
+        || check_layout(s, "xxxx/xx/xx xx:xx:xx.xxx")
+        || check_layout(s, "xxxx-xx-xxTxx:xx:xx.xxx+xx:00")
+        || check_layout(s, "xxxx-xx-xxTxx:xx:xx.xxx-xx:00")
+    {
+        let plus_hours = if s.len() == 29 {
+            let plus_hr = part2(s, 24);
+            if s.as_bytes()[23] == b'+' { -plus_hr } else { plus_hr }
+        } else {
+            0
+        };
+        instant(
+            part4(s, 0),
+            part2(s, 5),
+            part2(s, 8),
+            part2(s, 11),
+            part2(s, 14),
+            part2(s, 17),
+            part3(s, 20),
+            plus_hours,
+        )
+    } else if check_layout(s, "xxxx/xx/xx xx:xx:xx.xxxxxx") {
+        instant(
+            part4(s, 0),
+            part2(s, 5),
+            part2(s, 8),
+            part2(s, 11),
+            part2(s, 14),
+            part2(s, 17),
+            part6(s, 20) / 1000,
+            0,
+        )
+    } else {
+        None
     }
 }
 
@@ -1210,6 +1485,7 @@ impl fmt::Display for Match {
             Match::HasRole(role) => write!(f, "hasRole={}", role.as_deref().unwrap_or("")),
             Match::Nth { nth, modulo } => write!(f, "Nth{{nth={nth}, modulo={modulo}}}"),
             Match::Range(range) => write!(f, "{}={}-{}", range.kind.name(), range.min, range.max),
+            Match::TimestampRange { min, max } => write!(f, "timestamp={min}-{max}"),
             Match::Parent(inner) => write!(f, "parent({inner})"),
             Match::Child(inner) => write!(f, "child({inner})"),
             Match::Modified => f.write_str("modified"),
@@ -1508,10 +1784,39 @@ impl Parser {
                 }
                 Match::Nth { nth, modulo: true }
             }
-            // Needs JOSM's preset index / date parser / projected geometry, which this
-            // headless module does not have.
-            "preset" | "timestamp" | "areasize" | "waylength" => {
+            // Needs JOSM's preset index, which this headless module does not have.
+            "preset" => {
                 return Err(SearchParseError::new(format!("Search keyword not ported: {key}")))
+            }
+            "areasize" => Match::Range(RangeMatch::new(
+                RangeKind::AreaSize,
+                self.tokenizer.read_range("Range of numbers expected")?,
+            )),
+            "waylength" => Match::Range(RangeMatch::new(
+                RangeKind::WayLength,
+                self.tokenizer.read_range("Range of numbers expected")?,
+            )),
+            "timestamp" => {
+                let value = self.tokenizer.read_text_or_number().unwrap_or_default();
+                // Leading/trailing space keeps the expected split (e.g. "a--" => {"a", ""}).
+                let range_s = format!(" {value} ");
+                let parts: Vec<&str> = range_s.split('/').collect();
+                match parts.len() {
+                    1 => Match::KeyValue(KeyValueMatch::new(
+                        "timestamp".to_string(),
+                        range_s.trim().to_string(),
+                        self.regex_search,
+                        self.case_sensitive,
+                    )?)
+                    .validate()?,
+                    2 => Match::TimestampRange {
+                        min: parse_timestamp_bound(parts[0], true)?,
+                        max: parse_timestamp_bound(parts[1], false)?,
+                    },
+                    _ => {
+                        return Err(SearchParseError::new("Expecting min/max after timestamp"));
+                    }
+                }
             }
             _ => return Ok(None),
         };
@@ -1732,6 +2037,76 @@ mod tests {
         assert!(compile("foo OR").is_err());
         assert!(compile("foo XOR").is_err());
         assert!(compile("-").is_err());
+    }
+
+    #[test]
+    fn way_length_matches_josm() {
+        let mut ds = DataSet::default();
+        ds.nodes.push(node(1, 0.0, 0.0, &[]));
+        ds.nodes.push(node(2, 0.001, 0.0, &[]));
+        ds.nodes.push(node(3, 0.001, 0.001, &[]));
+        ds.ways.push(Way { id: 10, nodes: vec![1, 2, 3], tags: Tags::new() });
+        // Recorded from JOSM: Way.getLength() = 222.63898158654715 m.
+        assert!(matches_primitive("waylength:222", PrimitiveRef::way(&ds.ways[0]), &ds));
+        assert!(matches_primitive("waylength:200-300", PrimitiveRef::way(&ds.ways[0]), &ds));
+        assert!(!matches_primitive("waylength:223", PrimitiveRef::way(&ds.ways[0]), &ds));
+        // Only ways have a length.
+        assert!(!matches_primitive("waylength:0-100000", PrimitiveRef::node(&ds.nodes[0]), &ds));
+    }
+
+    #[test]
+    fn area_size_matches_josm() {
+        let mut ds = DataSet::default();
+        ds.nodes.push(node(1, 0.0, 0.0, &[]));
+        ds.nodes.push(node(2, 0.01, 0.0, &[]));
+        ds.nodes.push(node(3, 0.01, 0.01, &[]));
+        ds.nodes.push(node(4, 0.0, 0.01, &[]));
+        ds.ways.push(Way { id: 10, nodes: vec![1, 2, 3, 4, 1], tags: Tags::new() });
+        ds.ways.push(Way { id: 11, nodes: vec![1, 2, 3], tags: Tags::new() });
+        // Recorded from JOSM: Geometry.computeArea(square) = 1230907.1987438495 m².
+        assert!(matches_primitive("areasize:1230907", PrimitiveRef::way(&ds.ways[0]), &ds));
+        assert!(!matches_primitive("areasize:1230908", PrimitiveRef::way(&ds.ways[0]), &ds));
+        // Open ways have no area.
+        assert!(!matches_primitive("areasize:0-100000000", PrimitiveRef::way(&ds.ways[1]), &ds));
+
+        let mut ds60 = DataSet::default();
+        ds60.nodes.push(node(1, 10.0, 60.0, &[]));
+        ds60.nodes.push(node(2, 10.01, 60.0, &[]));
+        ds60.nodes.push(node(3, 10.01, 60.01, &[]));
+        ds60.nodes.push(node(4, 10.0, 60.01, &[]));
+        ds60.ways.push(Way { id: 10, nodes: vec![1, 2, 3, 4, 1], tags: Tags::new() });
+        // Recorded from JOSM: 621587.2419433594 m² at latitude 60.
+        assert!(matches_primitive("areasize:621587", PrimitiveRef::way(&ds60.ways[0]), &ds60));
+    }
+
+    #[test]
+    fn timestamp_parsing_and_ranges() {
+        assert_eq!(parse_instant_millis("2020-01-01T00:00:00Z"), Some(1577836800000));
+        assert_eq!(parse_instant_millis("2020-01-01"), Some(1577836800000));
+        assert_eq!(parse_instant_millis("2020-01"), Some(1577836800000));
+        assert_eq!(parse_instant_millis("2020"), Some(1577836800000));
+        assert_eq!(parse_instant_millis("2020-01-02T03:04:05Z"), Some(1577934245000));
+        assert_eq!(parse_instant_millis("2020-01-02T03:04:05+01:00"), Some(1577930645000));
+        assert_eq!(parse_instant_millis("2020-01-02T03:04:05.678Z"), Some(1577934245678));
+        assert_eq!(parse_instant_millis("2020/01/02 03:04:05.678901"), Some(1577934245678));
+        assert_eq!(parse_instant_millis("2020-13-01"), None);
+        assert_eq!(parse_instant_millis("2020-02-30"), None);
+        assert_eq!(parse_instant_millis("not a date"), None);
+
+        let n = node(1, 0.0, 0.0, &[]);
+        let mut primitive = PrimitiveRef::node(&n);
+        primitive.meta.timestamp = Some("2020-06-15T12:00:00Z");
+        let ds = DataSet::default();
+        assert!(matches_primitive("timestamp:2020-01-01/2020-12-31", primitive.clone(), &ds));
+        assert!(!matches_primitive("timestamp:2021-01-01/2021-12-31", primitive.clone(), &ds));
+        assert!(matches_primitive("timestamp:2020-06-15", primitive.clone(), &ds));
+        // A full instant contains colons, so it must be quoted like in JOSM.
+        assert!(matches_primitive("timestamp:\"2020-06-15T12:00:00Z\"", primitive.clone(), &ds));
+        assert_eq!(
+            compile("timestamp:2020-01-01/2020-12-31").unwrap().to_string(),
+            "timestamp=1577836800000-1609372800000"
+        );
+        assert!(compile("timestamp:1/2/3").is_err());
     }
 
     #[test]

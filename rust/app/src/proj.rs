@@ -338,6 +338,13 @@ enum Proj {
         cos_rot: f64,
         en: [f64; 5],
     },
+    /// Lambert Conformal Conic (`LambertConformalConic.java`), 1SP and 2SP.
+    LambertConformalConic {
+        e: f64,
+        n: f64,
+        f: f64,
+        r0: f64,
+    },
 }
 
 impl Proj {
@@ -404,6 +411,14 @@ impl Proj {
                 y = u * cos_rot - v * sin_rot;
                 (x, y)
             }
+            Proj::LambertConformalConic { e, n, f, r0 } => {
+                let sinphi = lat.sin();
+                let l = 0.5 * ((1.0 + sinphi) / (1.0 - sinphi)).ln()
+                    - e / 2.0 * ((1.0 + e * sinphi) / (1.0 - e * sinphi)).ln();
+                let r = f * (-n * l).exp();
+                let gamma = n * lon;
+                (r * gamma.sin(), r0 - r * gamma.cos())
+            }
         }
     }
 
@@ -467,6 +482,13 @@ impl Proj {
                 }
                 (y, x)
             }
+            Proj::LambertConformalConic { e, n, f, r0 } => {
+                let r = (east * east + (north - r0) * (north - r0)).sqrt();
+                let gamma = (east / (r0 - north)).atan();
+                let lambda = gamma / n;
+                let lat_iso = (-1.0 / n) * (r / f).abs().ln();
+                (ellipsoid_latitude(lat_iso, *e, 1e-12), lambda)
+            }
         }
     }
 
@@ -498,6 +520,20 @@ fn cphi2(ts: f64, e: f64) -> f64 {
     }
     // JOSM throws IllegalStateException here; not reachable for the recorded cases.
     phi
+}
+
+/// `Ellipsoid.latitude(latIso, e, epsilon)`: latitude from the isometric latitude.
+fn ellipsoid_latitude(lat_iso: f64, e: f64, epsilon: f64) -> f64 {
+    let lat0 = 2.0 * lat_iso.exp().atan() - PI / 2.0;
+    let mut lati = lat0;
+    let mut lati1 = 1.0;
+    while (lati1 - lati).abs() >= epsilon {
+        lati = lati1;
+        let v1 = 1.0 + e * lati.sin();
+        let v2 = 1.0 - e * lati.sin();
+        lati1 = 2.0 * ((v1 / v2).powf(e / 2.0) * lat_iso.exp()).atan() - PI / 2.0;
+    }
+    lati1
 }
 
 // ---------------------------------------------------------------------------
@@ -760,6 +796,38 @@ pub fn build_projection(pref: &str) -> Result<Projection, String> {
                 en,
             }
         }
+        "lcc" => {
+            let lat0 = parameters
+                .get("lat_0")
+                .and_then(|v| v.clone())
+                .ok_or_else(|| "Parameter 'lat_0' required.".to_string())?;
+            let lat0 = to_radians(parse_angle(&lat0, "lat_0")?);
+            let e = ellps.e;
+            let e2 = ellps.e2;
+            let msfn = |lat: f64| lat.cos() / (1.0 - e2 * lat.sin() * lat.sin()).sqrt();
+            let (n, f, r0);
+            let lat1 = parameters.get("lat_1").and_then(|v| v.clone());
+            let lat2 = parameters.get("lat_2").and_then(|v| v.clone());
+            if let (Some(lat1), Some(lat2)) = (lat1, lat2) {
+                let lat1 = to_radians(parse_angle(&lat1, "lat_1")?);
+                let lat2 = to_radians(parse_angle(&lat2, "lat_2")?);
+                let m1 = msfn(lat1);
+                let m2 = msfn(lat2);
+                let t0 = tsfn(lat0, lat0.sin(), e);
+                let t1 = tsfn(lat1, lat1.sin(), e);
+                let t2 = tsfn(lat2, lat2.sin(), e);
+                n = (m1 / m2).ln() / (t1 / t2).ln();
+                f = m1 * t1.powf(-n) / n;
+                r0 = f * t0.powf(n);
+            } else {
+                let m0 = msfn(lat0);
+                let t0 = tsfn(lat0, lat0.sin(), e);
+                n = lat0.sin();
+                f = m0 * t0.powf(-n) / n;
+                r0 = f * t0.powf(n);
+            }
+            Proj::LambertConformalConic { e, n, f, r0 }
+        }
         other => return Err(format!("Unknown projection identifier: '{other}'")),
     };
 
@@ -967,6 +1035,27 @@ mod tests {
         for s in ["", "-", "-N", "N", "1.1 ", "x", "1.1d1.1d", "1.1e", "1.1.1", ".1", "1.1d3\"5.2'"] {
             let error = parse_angle(s, "xxxx").unwrap_err();
             assert!(error.contains("xxxx"), "{s}: {error}");
+        }
+    }
+
+    /// Values recorded from JOSM's `LambertConformalConic`, 1SP and 2SP.
+    #[test]
+    fn lambert_conformal_conic_matches_the_recorded_cases() {
+        let one_sp = build_projection("+proj=lcc +ellps=WGS84 +lat_0=34").unwrap();
+        for ((lat, lon), expected) in [
+            ((30.0, 10.0), (965637.0035598605, -396743.51391043304)),
+            ((40.0, -5.0), (-429199.59773892583, 677579.8459862391)),
+            ((34.0, 0.0), (0.0, 0.0)),
+        ] {
+            assert_close(one_sp.latlon2east_north(lat, lon), expected, 1e-6);
+        }
+        let two_sp = build_projection("+proj=lcc +ellps=WGS84 +lat_0=85.43 +lat_1=87 +lat_2=83.6").unwrap();
+        for ((lat, lon), expected) in [
+            ((80.0, 0.0), (0.0, -606863.7892356791)),
+            ((85.0, 20.0), (190705.1852433274, -14487.653974138037)),
+            ((86.0, -30.0), (-223182.21900665818, 123235.20186456983)),
+        ] {
+            assert_close(two_sp.latlon2east_north(lat, lon), expected, 1e-6);
         }
     }
 

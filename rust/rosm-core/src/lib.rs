@@ -8,6 +8,7 @@ pub mod dump;
 pub mod editor;
 pub mod inflate;
 pub mod model;
+pub mod orthogonalize;
 pub mod pbf;
 pub mod simplify;
 pub mod workflow;

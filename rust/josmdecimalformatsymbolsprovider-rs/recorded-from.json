@@ -1,0 +1,15 @@
+{
+  "unit": "src/org/openstreetmap/josm/tools/JosmDecimalFormatSymbolsProvider.java",
+  "files": 1,
+  "fingerprint": "19f3426f477a7dba",
+  "loosened": {
+    "float_tolerance": null,
+    "ignore_key_order": false,
+    "messages": false
+  },
+  "cases": 295,
+  "cases_hash": "cc4bed70264a9f8c",
+  "generated": 295,
+  "dropped": 0,
+  "inapplicable": 0
+}

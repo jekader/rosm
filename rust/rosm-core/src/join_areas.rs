@@ -2,9 +2,9 @@
 //! the polygon assembly that turns the boundary ways of joined areas into oriented rings and
 //! nested multipolygons.
 //!
-//! Ported: `markWayInsideSide`, `revertDuplicateTwoNodeWays`, `WayTraverser` (`walk`,
-//! `leftComingWay`), `findBoundaryPolygons`, `fixTouchingPolygons`, `findPolygons` /
-//! `findOuterWaysImpl`, `wayInsideWay` and `Geometry.nodeInsidePolygon`.
+//! Ported: `collectMultipolygons`, `markWayInsideSide`, `revertDuplicateTwoNodeWays`,
+//! `WayTraverser` (`walk`, `leftComingWay`), `findBoundaryPolygons`, `fixTouchingPolygons`,
+//! `findPolygons` / `findOuterWaysImpl`, `wayInsideWay` and `Geometry.nodeInsidePolygon`.
 //!
 //! Not ported here (still in the original): the command side of the action - intersection
 //! insertion (`Geometry.addIntersections`), way splitting/merging and relation fixup.
@@ -12,6 +12,8 @@
 //! Coordinates are projected EastNorth values; ways are point-index lists.
 
 use std::collections::{HashMap, HashSet};
+
+use crate::model::DataSet;
 
 /// A projected coordinate (JOSM `EastNorth`): (east, north).
 pub type Point = (f64, f64);
@@ -76,6 +78,119 @@ impl AssembledPolygon {
 pub struct AssembledMultipolygon {
     pub outer_way: AssembledPolygon,
     pub inner_ways: Vec<AssembledPolygon>,
+}
+
+/// `JoinAreasAction.Multipolygon`: an outer way with its inner ways.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Multipolygon {
+    pub outer_way: i64,
+    pub inner_ways: Vec<i64>,
+}
+
+/// `collectMultipolygons`: analyses the multipolygon relations the selected ways belong to
+/// and adds the ways not in any relation one by one. `Err` is the notification JOSM shows
+/// before returning `null` (too complex relation input).
+pub fn collect_multipolygons(
+    data: &DataSet,
+    selected_ways: &[i64],
+) -> Result<Vec<Multipolygon>, JoinError> {
+    let mut result = Vec::new();
+    let mut outer_ways: Vec<i64> = Vec::new();
+    let mut inner_ways: Vec<i64> = Vec::new();
+    let mut processed_outer_ways: Vec<i64> = Vec::new();
+    let mut processed_inner_ways: Vec<i64> = Vec::new();
+    let selected: HashSet<i64> = selected_ways.iter().copied().collect();
+
+    for relation_id in data.relation_ids() {
+        let relation = data.relation(relation_id).expect("id from iterator");
+        if relation.deleted {
+            continue;
+        }
+        let is_multipolygon = relation
+            .tags
+            .get("type")
+            .is_some_and(|t| t == "multipolygon" || t == "boundary");
+        if !is_multipolygon {
+            continue;
+        }
+
+        let mut has_known_outer = false;
+        outer_ways.clear();
+        inner_ways.clear();
+        for member in &relation.members {
+            if member.kind != "way" {
+                continue;
+            }
+            if member.role.eq_ignore_ascii_case("outer") {
+                outer_ways.push(member.id);
+                has_known_outer |= selected.contains(&member.id);
+            } else if member.role.eq_ignore_ascii_case("inner") {
+                inner_ways.push(member.id);
+            }
+        }
+        if !has_known_outer {
+            continue;
+        }
+        if outer_ways.len() > 1 {
+            return Err(JoinError(
+                "Sorry. Cannot handle multipolygon relations with multiple outer ways."
+                    .to_string(),
+            ));
+        }
+        let outer_way = outer_ways[0];
+        // Retain only selected inner ways.
+        inner_ways.retain(|way| selected.contains(way));
+        if !inner_ways.is_empty() && selected.contains(&outer_way) {
+            return Err(JoinError(
+                "Cannot join inner and outer ways of a multipolygon".to_string(),
+            ));
+        }
+        if processed_outer_ways.contains(&outer_way) {
+            return Err(JoinError(
+                "Sorry. Cannot handle way that is outer in multiple multipolygon relations."
+                    .to_string(),
+            ));
+        }
+        if processed_inner_ways.contains(&outer_way) {
+            return Err(JoinError(
+                "Sorry. Cannot handle way that is both inner and outer in multipolygon relations."
+                    .to_string(),
+            ));
+        }
+        for way in &inner_ways {
+            if processed_outer_ways.contains(way) {
+                return Err(JoinError(
+                    "Sorry. Cannot handle way that is both inner and outer in multipolygon relations."
+                        .to_string(),
+                ));
+            }
+            if processed_inner_ways.contains(way) {
+                return Err(JoinError(
+                    "Sorry. Cannot handle way that is inner in multiple multipolygon relations."
+                        .to_string(),
+                ));
+            }
+        }
+        processed_outer_ways.push(outer_way);
+        processed_inner_ways.extend(inner_ways.iter().copied());
+        result.push(Multipolygon {
+            outer_way,
+            inner_ways: inner_ways.clone(),
+        });
+    }
+
+    // Add remaining ways, not in relations.
+    for way in selected_ways {
+        if processed_outer_ways.contains(way) || processed_inner_ways.contains(way) {
+            continue;
+        }
+        result.push(Multipolygon {
+            outer_way: *way,
+            inner_ways: Vec::new(),
+        });
+    }
+
+    Ok(result)
 }
 
 /// `WayTraverser`: walks connected ways of a ring.
@@ -666,6 +781,72 @@ mod tests {
 
     fn way(way: usize, inside_to_the_right: bool) -> WayInPolygon {
         WayInPolygon { way, inside_to_the_right }
+    }
+
+    fn member(kind: &str, id: i64, role: &str) -> crate::model::Member {
+        crate::model::Member { kind: kind.to_string(), id, role: role.to_string() }
+    }
+
+    fn data_with_relations(relations: Vec<crate::model::Relation>) -> DataSet {
+        let mut data = DataSet::default();
+        for id in [10, 11] {
+            data.insert_way(crate::model::Way::new(id));
+        }
+        for relation in relations {
+            data.insert_relation(relation);
+        }
+        data
+    }
+
+    fn multipolygon(id: i64, members: Vec<crate::model::Member>) -> crate::model::Relation {
+        let mut relation = crate::model::Relation::new(id);
+        relation.tags.put("type", "multipolygon");
+        relation.members = members;
+        relation
+    }
+
+    // Recorded from JoinAreasAction.collectMultipolygons(selectedWays).
+    #[test]
+    fn collect_multipolygons_handles_relation_membership() {
+        let data = data_with_relations(vec![multipolygon(
+            100,
+            vec![member("way", 10, "outer"), member("way", 11, "inner")],
+        )]);
+        assert_eq!(
+            collect_multipolygons(&data, &[10, 11]).unwrap_err().0,
+            "Cannot join inner and outer ways of a multipolygon"
+        );
+        assert_eq!(
+            collect_multipolygons(&data, &[10]).unwrap(),
+            vec![Multipolygon { outer_way: 10, inner_ways: vec![] }]
+        );
+
+        let data = data_with_relations(vec![]);
+        assert_eq!(
+            collect_multipolygons(&data, &[10, 11]).unwrap(),
+            vec![
+                Multipolygon { outer_way: 10, inner_ways: vec![] },
+                Multipolygon { outer_way: 11, inner_ways: vec![] }
+            ]
+        );
+
+        let data = data_with_relations(vec![multipolygon(
+            100,
+            vec![member("way", 10, "outer"), member("way", 11, "outer")],
+        )]);
+        assert_eq!(
+            collect_multipolygons(&data, &[10, 11]).unwrap_err().0,
+            "Sorry. Cannot handle multipolygon relations with multiple outer ways."
+        );
+
+        let data = data_with_relations(vec![
+            multipolygon(100, vec![member("way", 10, "outer")]),
+            multipolygon(101, vec![member("way", 11, "outer"), member("way", 10, "inner")]),
+        ]);
+        assert_eq!(
+            collect_multipolygons(&data, &[10, 11]).unwrap_err().0,
+            "Cannot join inner and outer ways of a multipolygon"
+        );
     }
 
     #[test]

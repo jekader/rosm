@@ -56,7 +56,7 @@ The full unit list and port order come from `rust-anything analyze --whole-app` 
 | `project` command math (CustomProjection, Proj) | `done` (manual, `rust/app/src/proj.rs`) — all 14 `Proj` classes hand-ported and recorded against JOSM: lonlat, merc, tmerc, lcc, eqc, sinu, cass, stere, sterea, somerc, aea, laea, aeqd, omerc |
 | actions geometry — orthogonalize (`rust/rosm-core/src/orthogonalize.rs`) | `done` (headless) — `OrthogonalizeAction` geometry: main algorithm, single node, heading nodes, groups; recorded against JOSM |
 | actions geometry — align (`rust/rosm-core/src/align.rs`) | `done` (headless) — `AlignInLineAction` line/intersection geometry and selection cases; recorded against JOSM |
-| actions geometry — join-areas (`rust/rosm-core/src/join_areas.rs`) | `partial` (headless assembly core) — `markWayInsideSide`, `WayTraverser`, `findBoundaryPolygons`, `fixTouchingPolygons`, `findPolygons`, `wayInsideWay`; the command side (intersection insertion, splitting, relation fixup) stays in the original |
+| actions geometry — join-areas (`rust/rosm-core/src/join_areas.rs`) | `partial` (headless assembly core) — `collectMultipolygons`, `markWayInsideSide`, `WayTraverser`, `findBoundaryPolygons`, `fixTouchingPolygons`, `findPolygons`, `wayInsideWay`; the command side (intersection insertion, splitting, relation fixup) stays in the original |
 | search criteria `timestamp:`, `wayLength:`, `areaSize:` | `done` for closed ways (manual, `rust/app/src/search.rs`) — fixed-layout date parser, great-circle way length, EPSG:54008 area; `areaSize:` on multipolygon relations still needs the polygon assembly |
 
 ### Track B state (editor core)

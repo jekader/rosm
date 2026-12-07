@@ -1,0 +1,15 @@
+{
+  "unit": "src/org/openstreetmap/josm/data/validation/util/",
+  "files": 6,
+  "fingerprint": "293ee091067e1cf7",
+  "loosened": {
+    "float_tolerance": null,
+    "ignore_key_order": false,
+    "messages": false
+  },
+  "cases": 211,
+  "cases_hash": "a05aacade3f5a032",
+  "generated": 211,
+  "dropped": 0,
+  "inapplicable": 0
+}

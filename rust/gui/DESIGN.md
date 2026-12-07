@@ -63,7 +63,8 @@ the dialog state (`src/services.rs`) and calls it. The client is configured from
 the environment - `ROSM_OSM_API_URL`, `ROSM_OSM_TOKEN` or `ROSM_OSM_TOKEN_FILE`
 - and keeps the network behind a `Transport` trait so request building, the
 osmChange diff, diffResult/conflict parsing and note parsing are tested without
-a server.
+a server. The Settings window can replace the bearer token by refreshing an
+OAuth2 access token from a saved refresh token (`POST` to the token endpoint).
 
 - **Download** (`GET /map?bbox=`) merges the result through
   `Editor::merge_download`, one undoable command. Local primitives with unsaved
@@ -357,7 +358,7 @@ src/osm.rs         re-export of the rosm-core model + PrimitiveRef + read helper
 src/tools.rs       Selection, DrawState, MoveDrag (window-free tool state)
 src/tags.rs        TagEditor: draft rows -> committed TagEdits
 src/relations.rs   RelationEditor: member table drafts, role edits, row order
-src/services.rs    OSM API operations and download/upload dialog state
+src/services.rs    OSM API operations, settings and download/upload dialog state
 src/layers.rs      imagery/GPX layers, tile math and texture cache
 src/data_layers.rs multiple OSM data layers: per-layer editors, switching
 src/session.rs     session file format and save/load

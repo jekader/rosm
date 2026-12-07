@@ -423,12 +423,12 @@ mod tests {
     use std::path::Path;
 
     /// Values recorded from JOSM's `Geometry.computeArea` (AreaOracle) on
-    /// `rust/fixtures/multipolygon-area.osm`.
+    /// `fixtures/multipolygon-area.osm`.
     #[test]
     fn multipolygon_areas_match_josm() {
         let data_set = crate::osm::open_file(Path::new(concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../fixtures/multipolygon-area.osm"
+            "/fixtures/multipolygon-area.osm"
         )))
         .unwrap();
         let projection = crate::search::epsg54008().unwrap();

@@ -1,5 +1,5 @@
 //! Runs every recorded workflow case through the Rust runner and diffs it against the
-//! JOSM oracle output in `rust/workflow-cases`.
+//! JOSM oracle output vendored in `tests/workflow-cases`.
 //!
 //! Join-areas cases are marked with a `canonical` file: JOSM's `JoinAreasAction` allocates a
 //! different number of throw-away ids and may rotate/reverse the resulting rings, so those
@@ -12,9 +12,7 @@ use std::process::Command;
 
 fn cases_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .expect("crate lives under rust/")
-        .join("workflow-cases")
+        .join("tests/workflow-cases")
         .join("cases")
 }
 

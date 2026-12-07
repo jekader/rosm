@@ -1,0 +1,19 @@
+dataset
+node -4 10.0010000 20.0020000
+node 100 10.0000000 20.0000000
+node 101 10.0020000 20.0000000
+node 102 10.0020000 20.0020000
+node 103 10.0000000 20.0020000
+node 104 10.0000000 20.0040000
+node 105 10.0020000 20.0040000
+node 106 10.0020000 20.0000000 deleted
+node 107 10.0020000 20.0020000 deleted
+way -5  [building=yes] deleted
+way -6  [building=yes] deleted
+way -7  [building=yes] deleted
+way -10  [building=yes] deleted
+way -11  [building=yes] deleted
+way 200 100,101,102,105,104,-4,103,100 [building=yes]
+way 201  [building=yes] deleted
+undo 0
+redo 0

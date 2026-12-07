@@ -206,12 +206,12 @@ mod tests {
         )
     }
 
-    /// `rust/fixtures/distribute.osm`: points indexed by node id - 1, way 101 at index 0,
+    /// `fixtures/distribute.osm`: points indexed by node id - 1, way 101 at index 0,
     /// the self-crossing way 102 at index 1.
     fn fixture() -> (Vec<Point>, Vec<Vec<usize>>) {
         let data = crate::xml::read_file(Path::new(concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../fixtures/distribute.osm"
+            "/fixtures/distribute.osm"
         )))
         .unwrap();
         let mut points = vec![(0.0, 0.0); data.nodes.len()];

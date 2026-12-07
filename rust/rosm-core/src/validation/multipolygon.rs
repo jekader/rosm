@@ -1067,7 +1067,7 @@ mod tests {
 
     fn load(name: &str) -> DataSet {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../test/data")
+            .join("fixtures")
             .join(name);
         crate::xml::read_file(&path).unwrap()
     }

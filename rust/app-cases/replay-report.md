@@ -1,6 +1,6 @@
 # App replay
 
-Build: `rust/app/target/debug/rosm`
+Build: `/home/jekader/code/josm-rust/rust/app/target/debug/rosm`
 
 Passed: 397/397
 

@@ -1,0 +1,4 @@
+draw_way w10 n100 n105
+tag_set w10 highway footway
+extend_way w10 n104
+extend_way w10 n103 start

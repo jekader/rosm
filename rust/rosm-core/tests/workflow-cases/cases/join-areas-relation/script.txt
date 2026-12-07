@@ -1,0 +1,2 @@
+# Join a multipolygon outer way with an overlapping way (relation fixup)
+join_areas w200 w202

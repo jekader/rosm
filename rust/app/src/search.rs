@@ -2363,7 +2363,7 @@ mod tests {
         // Multipolygon relations, values recorded from JOSM (multipolygon-area.osm).
         let mp = crate::osm::open_file(std::path::Path::new(concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../fixtures/multipolygon-area.osm"
+            "/fixtures/multipolygon-area.osm"
         )))
         .unwrap();
         let relation = mp.relation(201).unwrap();

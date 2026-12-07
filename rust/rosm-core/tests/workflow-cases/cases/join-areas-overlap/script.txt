@@ -1,0 +1,2 @@
+# Join two overlapping squares (intersections inserted)
+join_areas w200 w201

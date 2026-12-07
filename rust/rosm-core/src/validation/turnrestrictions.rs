@@ -482,8 +482,8 @@ mod tests {
 
     #[test]
     fn matches_the_recorded_restriction_sample() {
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../nodist/data/restriction.osm");
+        let path =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/restriction.osm");
         let ds = crate::xml::read_file(&path).expect("restriction.osm");
         let errors = run(&ds);
         let mut actual: BTreeMap<i64, Vec<i32>> = BTreeMap::new();

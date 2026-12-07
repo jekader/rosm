@@ -948,81 +948,33 @@ fn parse_role(node: &XmlNode) -> Option<PresetRole> {
 }
 
 /// Matches a role pattern against a value: JOSM's `regexp` roles are regular
-/// expressions, but the preset files only need literals, `.`, `.*`, `^` and
-/// `$`, so no regex dependency is pulled in.
+/// expressions applied with `String.matches`, so the whole value must match.
+/// The preset files only need literals, `.` and `.*`, so no regex dependency
+/// is pulled in.
 fn simple_regex_matches(pattern: &str, text: &str) -> bool {
-    let anchored_start = pattern.starts_with('^');
-    let anchored_end = pattern.ends_with('$');
-    let mut pattern = pattern;
-    if anchored_start {
-        pattern = &pattern[1..];
-    }
-    if anchored_end && !pattern.is_empty() {
-        pattern = &pattern[..pattern.len() - 1];
-    }
-    // Split the pattern into literal runs and single-character wildcards.
-    let mut parts = Vec::new();
-    let mut literal = String::new();
-    let mut chars = pattern.chars().peekable();
-    while let Some(ch) = chars.next() {
-        match ch {
-            '.' if chars.peek() == Some(&'*') => {
-                chars.next();
-                if !literal.is_empty() {
-                    parts.push(literal.clone());
-                    literal.clear();
-                }
-                parts.push("\u{0}*".to_owned());
-            }
-            '.' => {
-                if !literal.is_empty() {
-                    parts.push(literal.clone());
-                    literal.clear();
-                }
-                parts.push("\u{0}?".to_owned());
-            }
-            _ => literal.push(ch),
+    let pattern: Vec<char> = pattern
+        .trim_start_matches('^')
+        .trim_end_matches('$')
+        .chars()
+        .collect();
+    let text: Vec<char> = text.chars().collect();
+    fn match_here(pattern: &[char], text: &[char]) -> bool {
+        let Some(&first) = pattern.first() else {
+            return text.is_empty();
+        };
+        if first == '.' && pattern.get(1) == Some(&'*') {
+            return (0..=text.len()).any(|used| match_here(&pattern[2..], &text[used..]));
         }
-    }
-    if !literal.is_empty() {
-        parts.push(literal);
-    }
-    if parts.is_empty() {
-        return text.is_empty();
-    }
-    let mut rest = text;
-    for (index, part) in parts.iter().enumerate() {
-        let last = index + 1 == parts.len();
-        if part == "\u{0}*" {
-            if last {
-                return true;
-            }
-            let next = &parts[index + 1];
-            // Greedy enough for role patterns: the shortest suffix that lets
-            // the remaining literal part match.
-            let Some(position) = rest.find(next) else {
-                return false;
-            };
-            rest = &rest[position..];
-        } else if part == "\u{0}?" {
-            let mut chars = rest.chars();
-            if chars.next().is_none() {
-                return false;
-            }
-            rest = chars.as_str();
+        let Some(&next) = text.first() else {
+            return false;
+        };
+        if first == '.' || first == next {
+            match_here(&pattern[1..], &text[1..])
         } else {
-            let matches = if index == 0 && !anchored_start {
-                rest.find(part.as_str()).map(|position| &rest[position..])
-            } else {
-                rest.strip_prefix(part.as_str())
-            };
-            let Some(after) = matches else {
-                return false;
-            };
-            rest = &after[part.len()..];
+            false
         }
     }
-    !anchored_end || rest.is_empty()
+    match_here(&pattern, &text)
 }
 
 fn parse_field(node: &XmlNode) -> Option<PresetField> {
@@ -1387,13 +1339,15 @@ mod tests {
 
     #[test]
     fn role_regexps_support_the_common_patterns() {
+        // Like Java's String.matches, the whole value must match.
         assert!(simple_regex_matches("street", "street"));
         assert!(!simple_regex_matches("street", "streets"));
         assert!(simple_regex_matches("stre.*", "street"));
         assert!(simple_regex_matches("^street$", "street"));
         assert!(!simple_regex_matches("^street$", "street side"));
-        assert!(simple_regex_matches("^street", "street side"));
-        assert!(simple_regex_matches("side$", "street side"));
+        assert!(!simple_regex_matches("^street", "street side"));
+        assert!(!simple_regex_matches("side$", "street side"));
+        assert!(simple_regex_matches(".*side", "street side"));
         assert!(simple_regex_matches("a.c", "abc"));
         assert!(!simple_regex_matches("a.c", "abbc"));
     }

@@ -118,7 +118,8 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
   installed preset files (`ROSM_PRESETS`, else `~/.config/rosm/presets` and
   `~/.josm/presets`). A preset with form fields (combos, checks, texts) opens a
   form first; applying one tags the selection as one undoable command per
-  primitive.
+  primitive. Relation presets supply their expected member roles: the relation
+  editor shows them as one-click chips for the new-member role.
 - **Way and node operations**: Split way `P`, Combine ways `C`, Close way
   `Shift+C` (repeats the first node), Reverse ways
   `R`, Merge nodes `M`, Join node to way `J`, Move node onto way `N`, Unglue

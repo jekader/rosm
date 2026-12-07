@@ -264,8 +264,9 @@ style.
   with its tags and member count, a filter, "New relation from selection" and
   a click to open the editor. The member table lets you tick rows, edit roles
   in place, reorder with `↑`/`↓`, remove with `×`, and append the current
-  selection with a draft role. Every change is one undoable core command;
-  `Esc` closes the editor, then the list.
+  selection with a draft role. A relation preset's `<roles>` list supplies the
+  expected role values as one-click chips. Every change is one undoable core
+  command; `Esc` closes the editor, then the list.
 - **Presets**: `F3` (or Edit → Presets…) searches the built-in preset catalog
   by name, group or tag; clicking one (or Enter on the first match) applies its
   tags to every selected primitive as one undoable command each.

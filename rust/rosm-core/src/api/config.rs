@@ -6,6 +6,8 @@
 
 use std::fmt;
 use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use super::ApiError;
 
@@ -14,13 +16,179 @@ use super::ApiError;
 pub const DEFAULT_BASE_URL: &str = "https://master.apis.dev.openstreetmap.org/api";
 pub const TOKEN_ENV: &str = "ROSM_OSM_TOKEN";
 pub const TOKEN_FILE_ENV: &str = "ROSM_OSM_TOKEN_FILE";
+/// OAuth2 refresh-flow inputs (all optional; a bearer token still works on its own).
+pub const CLIENT_ID_ENV: &str = "ROSM_OSM_CLIENT_ID";
+pub const CLIENT_SECRET_ENV: &str = "ROSM_OSM_CLIENT_SECRET";
+pub const REFRESH_TOKEN_ENV: &str = "ROSM_OSM_REFRESH_TOKEN";
+pub const ACCESS_TOKEN_ENV: &str = "ROSM_OSM_ACCESS_TOKEN";
+pub const TOKEN_URL_ENV: &str = "ROSM_OSM_TOKEN_URL";
+pub const TOKEN_EXPIRES_AT_ENV: &str = "ROSM_OSM_TOKEN_EXPIRES_AT";
 /// Optional override of the API root (tests, other OSM instances).
 pub const BASE_URL_ENV: &str = "ROSM_OSM_API_URL";
 
 #[derive(Clone)]
 pub struct ApiConfig {
     base_url: String,
+    /// A static bearer token (`ROSM_OSM_TOKEN` / the token file).
     token: Option<String>,
+    /// The OAuth2 session, when one is configured. Shared so a refresh updates every
+    /// clone of the config.
+    oauth: Option<OAuthSession>,
+}
+
+/// The mutable part of an OAuth2 session: current access token, rotation-capable refresh
+/// token and expiry. Never prints the secrets.
+#[derive(Clone, Default)]
+pub struct OAuthSession {
+    inner: Arc<Mutex<OAuthState>>,
+}
+
+#[derive(Clone, Default)]
+struct OAuthState {
+    access_token: Option<String>,
+    refresh_token: Option<String>,
+    client_id: Option<String>,
+    client_secret: Option<String>,
+    token_url: Option<String>,
+    issued_at: Option<u64>,
+    expires_at: Option<u64>,
+    scopes: Vec<String>,
+}
+
+impl fmt::Debug for OAuthSession {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("OAuthSession").finish_non_exhaustive()
+    }
+}
+
+impl OAuthSession {
+    pub fn new(refresh_token: impl Into<String>) -> Self {
+        let session = OAuthSession::default();
+        {
+            let mut state = session.inner.lock().expect("oauth lock");
+            state.refresh_token = Some(refresh_token.into());
+        }
+        session
+    }
+
+    pub fn with_access_token(self, access_token: impl Into<String>) -> Self {
+        self.inner.lock().expect("oauth lock").access_token = Some(access_token.into());
+        self
+    }
+
+    pub fn with_client(self, client_id: impl Into<String>, client_secret: Option<String>) -> Self {
+        {
+            let mut state = self.inner.lock().expect("oauth lock");
+            state.client_id = Some(client_id.into());
+            state.client_secret = client_secret;
+        }
+        self
+    }
+
+    pub fn with_token_url(self, url: impl Into<String>) -> Self {
+        self.inner.lock().expect("oauth lock").token_url = Some(url.into());
+        self
+    }
+
+    pub fn with_expires_at(self, unix_seconds: u64) -> Self {
+        {
+            let mut state = self.inner.lock().expect("oauth lock");
+            state.issued_at = Some(now());
+            state.expires_at = Some(unix_seconds);
+        }
+        self
+    }
+
+    pub fn with_scopes(self, scopes: Vec<String>) -> Self {
+        self.inner.lock().expect("oauth lock").scopes = scopes;
+        self
+    }
+
+    pub fn access_token(&self) -> Option<String> {
+        self.inner.lock().expect("oauth lock").access_token.clone()
+    }
+
+    pub fn refresh_token(&self) -> Option<String> {
+        self.inner.lock().expect("oauth lock").refresh_token.clone()
+    }
+
+    pub fn token_url(&self) -> Option<String> {
+        self.inner.lock().expect("oauth lock").token_url.clone()
+    }
+
+    /// `OAuth20Token.shouldRefresh`: refresh once 10% of the token's lifespan is left.
+    pub fn should_refresh(&self, now: u64) -> bool {
+        let state = self.inner.lock().expect("oauth lock");
+        if state.refresh_token.is_none() {
+            return false;
+        }
+        match state.expires_at {
+            None => state.access_token.is_none(),
+            Some(expires_at) => match state.issued_at {
+                Some(issued_at) if expires_at > issued_at => {
+                    now >= expires_at - (expires_at - issued_at) / 10
+                }
+                _ => now >= expires_at,
+            },
+        }
+    }
+
+    /// The form body for a refresh request (`OAuth20Token.refresh`).
+    pub fn refresh_form(&self) -> Option<String> {
+        let state = self.inner.lock().expect("oauth lock");
+        let refresh = state.refresh_token.as_ref()?;
+        let mut form = format!("grant_type=refresh_token&refresh_token={}", url_encode(refresh));
+        if !state.scopes.is_empty() {
+            form.push_str("&scope=");
+            form.push_str(&url_encode(&state.scopes.join(" ")));
+        }
+        if let Some(client_id) = &state.client_id {
+            form.push_str("&client_id=");
+            form.push_str(&url_encode(client_id));
+        }
+        if let Some(client_secret) = &state.client_secret {
+            form.push_str("&client_secret=");
+            form.push_str(&url_encode(client_secret));
+        }
+        Some(form)
+    }
+
+    /// Stores a token response, rotating the refresh token when the server sends one.
+    pub fn store_response(
+        &self,
+        access_token: String,
+        refresh_token: Option<String>,
+        expires_in: Option<u64>,
+    ) {
+        let mut state = self.inner.lock().expect("oauth lock");
+        state.access_token = Some(access_token);
+        if let Some(refresh_token) = refresh_token {
+            state.refresh_token = Some(refresh_token);
+        }
+        let issued = now();
+        state.issued_at = Some(issued);
+        state.expires_at = expires_in.map(|seconds| issued + seconds);
+    }
+}
+
+pub fn now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_secs())
+        .unwrap_or(0)
+}
+
+fn url_encode(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for byte in text.bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
+                out.push(byte as char)
+            }
+            _ => out.push_str(&format!("%{byte:02X}")),
+        }
+    }
+    out
 }
 
 impl Default for ApiConfig {
@@ -34,6 +202,7 @@ impl ApiConfig {
         Self {
             base_url: normalize_base_url(&base_url.into()),
             token: None,
+            oauth: None,
         }
     }
 
@@ -43,7 +212,32 @@ impl ApiConfig {
         let base_url = std::env::var(BASE_URL_ENV).ok();
         let token = std::env::var(TOKEN_ENV).ok();
         let token_file = std::env::var(TOKEN_FILE_ENV).ok().map(PathBuf::from);
-        Self::from_values(base_url, token, token_file)
+        let mut config = Self::from_values(base_url, token, token_file)?;
+        if let Ok(refresh_token) = std::env::var(REFRESH_TOKEN_ENV) {
+            if !refresh_token.trim().is_empty() {
+                let mut session = OAuthSession::new(refresh_token.trim());
+                if let Ok(access) = std::env::var(ACCESS_TOKEN_ENV) {
+                    if !access.trim().is_empty() {
+                        session = session.with_access_token(access.trim());
+                    }
+                }
+                if let Ok(client_id) = std::env::var(CLIENT_ID_ENV) {
+                    let secret = std::env::var(CLIENT_SECRET_ENV).ok();
+                    session = session.with_client(client_id, secret);
+                }
+                if let Ok(url) = std::env::var(TOKEN_URL_ENV) {
+                    session = session.with_token_url(url);
+                }
+                if let Some(expires_at) = std::env::var(TOKEN_EXPIRES_AT_ENV)
+                    .ok()
+                    .and_then(|value| value.parse::<u64>().ok())
+                {
+                    session = session.with_expires_at(expires_at);
+                }
+                config.oauth = Some(session);
+            }
+        }
+        Ok(config)
     }
 
     /// Testable core of [`ApiConfig::from_env`].
@@ -88,8 +282,50 @@ impl ApiConfig {
         &self.base_url
     }
 
+    /// The static bearer token (not an OAuth access token).
     pub fn token(&self) -> Option<&str> {
         self.token.as_deref()
+    }
+
+    pub fn with_oauth(mut self, session: OAuthSession) -> Self {
+        self.oauth = Some(session);
+        self
+    }
+
+    pub fn oauth(&self) -> Option<&OAuthSession> {
+        self.oauth.as_ref()
+    }
+
+    /// The token a request would send: the bearer token first, then the OAuth access
+    /// token.
+    pub fn effective_token(&self) -> Option<String> {
+        self.token
+            .clone()
+            .or_else(|| self.oauth.as_ref().and_then(|session| session.access_token()))
+    }
+
+    /// Whether a token is configured or can be obtained by refreshing.
+    pub fn has_auth(&self) -> bool {
+        self.token.is_some()
+            || self
+                .oauth
+                .as_ref()
+                .is_some_and(|session| {
+                    session.access_token().is_some() || session.refresh_token().is_some()
+                })
+    }
+
+    /// The OAuth2 token endpoint: an explicit URL, else the base URL without its `/api`
+    /// suffix plus `/oauth2/token`.
+    pub fn token_url(&self) -> String {
+        if let Some(url) = self.oauth.as_ref().and_then(|session| session.token_url()) {
+            return url;
+        }
+        let root = self
+            .base_url
+            .strip_suffix("/api")
+            .unwrap_or(&self.base_url);
+        format!("{root}/oauth2/token")
     }
 
     /// Joins an API path such as `/0.6/capabilities` onto the base URL.
@@ -103,6 +339,7 @@ impl fmt::Debug for ApiConfig {
         f.debug_struct("ApiConfig")
             .field("base_url", &self.base_url)
             .field("token", &self.token.as_ref().map(|_| "<redacted>"))
+            .field("oauth", &self.oauth)
             .finish()
     }
 }

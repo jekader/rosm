@@ -159,6 +159,63 @@ impl OsmApi {
         DiffResult::parse(&text)
     }
 
+    /// Whether a refresh token is available to renew the access token.
+    fn can_refresh(&self) -> bool {
+        self.config
+            .oauth()
+            .is_some_and(|session| session.refresh_token().is_some())
+    }
+
+    /// Refreshes the OAuth2 access token (rotating the refresh token when the server
+    /// sends a new one). A bearer token alone never reaches this.
+    fn refresh_oauth(&self) -> Result<(), ApiError> {
+        let Some(session) = self.config.oauth() else {
+            return Ok(());
+        };
+        let Some(form) = session.refresh_form() else {
+            return Ok(());
+        };
+        let url = self.config.token_url();
+        let response = self
+            .agent
+            .post(&url)
+            .set("Content-Type", "application/x-www-form-urlencoded")
+            .set("Accept", "application/json")
+            .send_string(&form);
+        match response {
+            Ok(response) => {
+                let text = response.into_string().map_err(|error| {
+                    ApiError::Network(format!("cannot read token response: {error}"))
+                })?;
+                let Some(access_token) = json_string(&text, "access_token") else {
+                    return Err(ApiError::Parse(format!(
+                        "token response has no access_token: {}",
+                        truncate(&text, 200)
+                    )));
+                };
+                let refresh_token = json_string(&text, "refresh_token");
+                let expires_in = json_number(&text, "expires_in").map(|n| n as u64);
+                session.store_response(access_token, refresh_token, expires_in);
+                Ok(())
+            }
+            Err(ureq::Error::Status(status, response)) => {
+                let body = response.into_string().unwrap_or_default();
+                Err(status_error(status, &body))
+            }
+            Err(ureq::Error::Transport(error)) => Err(ApiError::Network(error.to_string())),
+        }
+    }
+
+    /// Refreshes ahead of time when the access token is (nearly) expired.
+    fn prepare_auth(&self) -> Result<(), ApiError> {
+        if let Some(session) = self.config.oauth() {
+            if session.should_refresh(super::config::now()) {
+                self.refresh_oauth()?;
+            }
+        }
+        Ok(())
+    }
+
     fn request(
         &self,
         method: &str,
@@ -166,9 +223,25 @@ impl OsmApi {
         body: Option<&str>,
         needs_auth: bool,
     ) -> Result<String, ApiError> {
-        if needs_auth && self.config.token().is_none() {
+        if needs_auth && !self.config.has_auth() {
             return Err(ApiError::MissingToken);
         }
+        self.prepare_auth()?;
+        if needs_auth && self.config.effective_token().is_none() {
+            return Err(ApiError::MissingToken);
+        }
+        let result = self.send(method, path, body);
+        match result {
+            // The server rejected the token: renew it once and repeat the request.
+            Err(ApiError::Unauthorized { .. }) if self.can_refresh() => {
+                self.refresh_oauth()?;
+                self.send(method, path, body)
+            }
+            other => other,
+        }
+    }
+
+    fn send(&self, method: &str, path: &str, body: Option<&str>) -> Result<String, ApiError> {
         let url = self.config.url(path);
         let mut request = match method {
             "GET" => self.agent.get(&url),
@@ -181,7 +254,7 @@ impl OsmApi {
             }
         };
         request = request.set("Accept", "application/xml, text/xml, text/plain");
-        if let Some(token) = self.config.token() {
+        if let Some(token) = self.config.effective_token() {
             request = request.set("Authorization", &format!("Bearer {token}"));
         }
         let result = match body {
@@ -201,6 +274,44 @@ impl OsmApi {
             Err(ureq::Error::Transport(error)) => Err(ApiError::Network(error.to_string())),
         }
     }
+}
+
+/// Minimal JSON string lookup for the OAuth token response.
+fn json_string(body: &str, key: &str) -> Option<String> {
+    let needle = format!("\"{key}\"");
+    let start = body.find(&needle)? + needle.len();
+    let rest = body[start..].trim_start().strip_prefix(':')?.trim_start();
+    let rest = rest.strip_prefix('"')?;
+    let mut out = String::new();
+    let mut chars = rest.chars();
+    while let Some(c) = chars.next() {
+        match c {
+            '"' => return Some(out),
+            '\\' => match chars.next()? {
+                'n' => out.push('\n'),
+                't' => out.push('\t'),
+                'r' => out.push('\r'),
+                'u' => {
+                    let hex: String = chars.by_ref().take(4).collect();
+                    out.push(char::from_u32(u32::from_str_radix(&hex, 16).ok()?)?);
+                }
+                other => out.push(other),
+            },
+            other => out.push(other),
+        }
+    }
+    None
+}
+
+/// Minimal JSON number lookup for the OAuth token response.
+fn json_number(body: &str, key: &str) -> Option<f64> {
+    let needle = format!("\"{key}\"");
+    let start = body.find(&needle)? + needle.len();
+    let rest = body[start..].trim_start().strip_prefix(':')?.trim_start();
+    let end = rest
+        .find(|c: char| !(c.is_ascii_digit() || c == '.' || c == '-' || c == '+' || c == 'e' || c == 'E'))
+        .unwrap_or(rest.len());
+    rest[..end].parse().ok()
 }
 
 fn parse_map_body(body: &str) -> Result<DataSet, ApiError> {

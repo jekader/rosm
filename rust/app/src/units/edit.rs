@@ -136,7 +136,7 @@ fn run_upload(matches: &ArgMatches) -> ExitCode {
         Err(code) => return code,
     };
     // A missing token is a clear error before anything is read or sent; never a panic.
-    if api.config().token().is_none() {
+    if !api.config().has_auth() {
         return missing_upload_token();
     }
     let data = match rosm_core::xml::read_file(&input) {

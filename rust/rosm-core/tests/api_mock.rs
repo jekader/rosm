@@ -327,3 +327,103 @@ fn real_dev_api_disposable_changeset_cycle() {
     assert!(id > 0);
     assert_eq!(version, 2);
 }
+
+// ---------------------------------------------------------------------------------------
+// OAuth2 token refresh
+// ---------------------------------------------------------------------------------------
+
+fn oauth_config(server: &MockServer) -> ApiConfig {
+    ApiConfig::new(server.url()).with_oauth(
+        rosm_core::api::OAuthSession::new("old-refresh")
+            .with_access_token("old-access")
+            .with_client("client-id", Some("client-secret".to_string())),
+    )
+}
+
+const TOKEN_RESPONSE: &str = r#"{"access_token":"new-access","refresh_token":"new-refresh","expires_in":3600,"token_type":"bearer"}"#;
+
+#[test]
+fn expired_oauth_token_is_refreshed_before_the_request() {
+    let server = MockServer::start(vec![
+        MockResponse::ok(TOKEN_RESPONSE),
+        MockResponse::xml(CAPABILITIES),
+    ]);
+    let session = rosm_core::api::OAuthSession::new("old-refresh")
+        .with_access_token("old-access")
+        .with_expires_at(1);
+    let api = OsmApi::new(ApiConfig::new(server.url()).with_oauth(session));
+    api.capabilities().unwrap();
+
+    let requests = server.requests();
+    assert_eq!(requests.len(), 2);
+    assert_eq!(requests[0].method, "POST");
+    assert_eq!(requests[0].path, "/oauth2/token");
+    assert_eq!(
+        requests[0].header("content-type"),
+        Some("application/x-www-form-urlencoded")
+    );
+    assert!(requests[0].body.contains("grant_type=refresh_token"));
+    assert!(requests[0].body.contains("refresh_token=old-refresh"));
+    assert_eq!(requests[1].path, "/api/0.6/capabilities");
+    assert_eq!(
+        requests[1].header("authorization"),
+        Some("Bearer new-access")
+    );
+}
+
+#[test]
+fn unauthorized_response_triggers_refresh_and_retry() {
+    let server = MockServer::start(vec![
+        MockResponse::status(401, "expired"),
+        MockResponse::ok(TOKEN_RESPONSE),
+        MockResponse::xml(CAPABILITIES),
+    ]);
+    let api = OsmApi::new(oauth_config(&server));
+    api.capabilities().unwrap();
+
+    let requests = server.requests();
+    assert_eq!(requests.len(), 3);
+    assert_eq!(requests[0].header("authorization"), Some("Bearer old-access"));
+    assert_eq!(requests[1].path, "/oauth2/token");
+    assert_eq!(
+        requests[2].header("authorization"),
+        Some("Bearer new-access")
+    );
+}
+
+#[test]
+fn refresh_rotates_the_refresh_token() {
+    let server = MockServer::start(vec![
+        MockResponse::status(401, "expired"),
+        MockResponse::ok(TOKEN_RESPONSE),
+        MockResponse::xml(CAPABILITIES),
+    ]);
+    let config = oauth_config(&server);
+    let session = config.oauth().unwrap().clone();
+    let api = OsmApi::new(config);
+    api.capabilities().unwrap();
+    assert_eq!(session.access_token().as_deref(), Some("new-access"));
+    assert_eq!(session.refresh_token().as_deref(), Some("new-refresh"));
+}
+
+#[test]
+fn failed_refresh_surfaces_the_server_error() {
+    let server = MockServer::start(vec![
+        MockResponse::status(401, "expired"),
+        MockResponse::status(400, "invalid refresh token"),
+    ]);
+    let api = OsmApi::new(oauth_config(&server));
+    let error = api.capabilities().unwrap_err();
+    assert!(matches!(error, ApiError::Api { status: 400, .. }), "{error:?}");
+    assert_eq!(server.requests().len(), 2);
+}
+
+#[test]
+fn bearer_token_is_still_used_without_oauth() {
+    let server = MockServer::start(vec![MockResponse::xml(CAPABILITIES)]);
+    let api = authenticated(&server);
+    api.capabilities().unwrap();
+    let requests = server.requests();
+    assert_eq!(requests[0].header("authorization"), Some("Bearer test-token"));
+    assert_eq!(requests.len(), 1);
+}

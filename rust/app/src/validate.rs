@@ -28,6 +28,8 @@ pub mod mapcss_tag_checker;
 pub mod multipolygon_test;
 pub mod name_mismatch;
 pub mod overlapping_ways;
+pub mod opening_hour_test;
+pub mod opening_hours;
 pub mod power_lines;
 pub mod presets;
 pub mod public_transport_route;
@@ -196,6 +198,7 @@ pub fn run_all(ds: &DataSet) -> Vec<TestError> {
     errors.extend(mapcss_tag_checker::run(ds));
     errors.extend(multipolygon_test::run(ds));
     errors.extend(name_mismatch::run(ds));
+    errors.extend(opening_hour_test::run(ds));
     errors.extend(overlapping_ways::run(ds));
     errors.extend(power_lines::run(ds));
     errors.extend(public_transport_route::run(ds));

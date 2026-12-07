@@ -345,7 +345,8 @@ fn collect_items(
 fn item_values(element: &Element) -> Vec<String> {
     let mut values = Vec::new();
     if let Some(list) = element.attr("values") {
-        for value in list.split(',') {
+        let delimiter = element.attr("delimiter").unwrap_or(",");
+        for value in list.split(delimiter) {
             let value = value.trim();
             if !value.is_empty() {
                 values.push(value.to_string());

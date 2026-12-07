@@ -1,0 +1,59 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "src/org/openstreetmap/josm/data/oauth/OAuthParameters.java",
+  "language": "java",
+  "kind": "ffi",
+  "crate_name": "oauth-parameters-rs",
+  "exports": [
+    {
+      "name": "getHost",
+      "file": "src/org/openstreetmap/josm/data/oauth/OAuthParameters.java",
+      "line": 133,
+      "params": [
+        {
+          "name": "apiUrl",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "String",
+      "prototype": "org.openstreetmap.josm.data.oauth.OAuthParameters.getHost(String apiUrl)"
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "createDefault",
+      "file": "src/org/openstreetmap/josm/data/oauth/OAuthParameters.java",
+      "line": 53,
+      "reason": "overloaded: one name, several signatures"
+    },
+    {
+      "name": "setUseDefault",
+      "file": "src/org/openstreetmap/josm/data/oauth/OAuthParameters.java",
+      "line": 171,
+      "reason": "returns nothing: the recording only compares return values, so a port that does nothing would pass"
+    },
+    {
+      "name": "createFromApiUrl",
+      "file": "src/org/openstreetmap/josm/data/oauth/OAuthParameters.java",
+      "line": 318,
+      "reason": "uses the class `OAuthVersion`"
+    },
+    {
+      "name": "isUseDefault",
+      "file": "src/org/openstreetmap/josm/data/oauth/OAuthParameters.java",
+      "line": 156,
+      "reason": "calls `Config.getPref`, which uses the class `IPreferences`"
+    }
+  ],
+  "end_state": "scaffold"
+}

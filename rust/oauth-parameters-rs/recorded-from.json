@@ -1,0 +1,15 @@
+{
+  "unit": "src/org/openstreetmap/josm/data/oauth/OAuthParameters.java",
+  "files": 1,
+  "fingerprint": "f6edb7ffec7b2bb1",
+  "loosened": {
+    "float_tolerance": null,
+    "ignore_key_order": false,
+    "messages": false
+  },
+  "cases": 253,
+  "cases_hash": "55875ec650155a05",
+  "generated": 253,
+  "dropped": 0,
+  "inapplicable": 0
+}

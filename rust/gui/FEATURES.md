@@ -63,7 +63,7 @@ the editing core is complete, **P4** long term.
 | Join areas | `actions/JoinAreasAction.java` | ported | P3 | Shift+J joins the selected closed ways/multipolygons into their union: shared segments cancel, rings are assembled and nested into outer/inner members. Ways must share whole segments or nodes; crossings are not split yet. |
 | Split / join way at node | `actions/JoinNodeWayAction.java`, `mapmode/SplitMode.java` | ported | P3 | Split tool: click a node in the middle of an open way, or click a segment to insert a node and split there; a selected way wins when several use the node, closed ways are refused like JOSM. Joining is the `J`/`N` actions. |
 | History dialog | `gui/dialogs/CommandStackDialog.java` | ported | P3 | Alt+Shift+O lists every command; clicking one undoes it and everything after it, or redoes it and everything before it. |
-| Multiple data layers | `gui/dialogs/layer/LayerListDialog.java`, `actions/MergeLayerAction.java` | ported | P4 | The Layers dock lists every OSM data layer with a visibility toggle, a click to make it active and `×` to remove it; `+ Data` adds an empty one and the open dialog adds a file as a new layer. Each layer has its own data set and undo stack (the active one is swapped into the app), and every visible layer is drawn. Merge layers is not ported. |
+| Multiple data layers | `gui/dialogs/layer/LayerListDialog.java`, `actions/MergeLayerAction.java` | ported | P4 | The Layers dock lists every OSM data layer with a visibility toggle, a click to make it active, `×` to remove it and `⤵` to merge it into the active layer. `+ Data` adds an empty one and the open dialog adds a file as a new layer. Each layer has its own data set and undo stack (the active one is swapped into the app), and every visible layer is drawn. Merging follows JOSM's `DataSetMerger` rules as one undoable step: newer versions win, untouched targets take the source, unsaved primitives get fresh ids or match an equal unsaved one, way/relation references are rewritten, and conflicting primitives keep the active layer's version (they are counted in the status line) before the source layer is removed. |
 | GPX / imagery layers | `actions/AddImageryLayerAction.java`, `data/gpx` | ported | P4 | Layers dock lists imagery and GPX layers with visibility toggles and remove. Imagery is a configurable `{z}/{x}/{y}` tile URL fetched on demand (4 per frame) and cached as textures under the data; GPX import (`rosm_core::gpx`) draws tracks, routes and waypoints over it. |
 | Download from OSM | `actions/DownloadAction.java`, `DownloadOsmInViewAction.java` | ported | P4 | File → Download from OSM…: bounding-box dialog prefilled from the current view or the loaded data, merges the result into the document as one undoable step; anonymous downloads work, a token is sent when configured. |
 | Upload to OSM | `actions/upload/UploadAction.java` | ported | P4 | File → Upload changes…: changeset comment/source tags, an osmChange diff of creates/modifies/deletes, and the diffResult applied as one undoable step (new ids remapped). Needs `ROSM_OSM_TOKEN`/`ROSM_OSM_TOKEN_FILE`; a missing token is a dialog message. |
@@ -133,13 +133,11 @@ the GUI has no second model:
 
 ## Next slices (priority order)
 
-P1, P2, P3 and the P4 OSM services are ported in a usable, reduced form. What
-remains:
+P1, P2, P3 and the P4 OSM services are ported in a usable, reduced form;
+multiple data layers, merging layers and PBF opening are done. What remains:
 
-1. **Deeper OSM API work**: changeset comments, OAuth instead of a bearer
-   token.
+1. **Deeper OSM API work**: changeset comments, and the OAuth authorization
+   flow beyond the Settings window.
 2. **The full validator** (`data/validation`): the rest of JOSM's rules
    (multipolygon, crossing ways, highways, conditional keys, similarly named
    ways...); more automatic fixes.
-
-PBF opening and multiple OSM data layers are done; Merge layers is not.

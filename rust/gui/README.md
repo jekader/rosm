@@ -375,7 +375,6 @@ lavapipe) is enough, no display is required.
 The full JOSM inventory, with status and priorities, is in
 [FEATURES.md](FEATURES.md). The next slices:
 
-- Merge layers (multiple data layers, GPX and imagery layers are in).
 - More OSM API work: the full OAuth authorization flow (the settings window
   refreshes a token with a saved refresh token).
 - The rest of the JOSM validator rules and automatic fixes.

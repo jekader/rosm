@@ -178,6 +178,17 @@ pub struct MergeReport {
     pub kept_local: Vec<Primitive>,
 }
 
+/// What merging another data layer into the document changed.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct MergeLayerReport {
+    /// Primitives that were not in the document before.
+    pub added: usize,
+    /// Primitives whose target version was replaced by the source version.
+    pub updated: usize,
+    /// Primitives kept as they were because the two versions conflict.
+    pub conflicts: Vec<Primitive>,
+}
+
 /// What a join-areas command produced.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct JoinAreasReport {
@@ -4131,6 +4142,17 @@ impl Editor {
         })
     }
 
+    /// Merges another data layer into the document, following JOSM's
+    /// `DataSetMerger` (the engine behind Merge layer). Primitives with the
+    /// same id follow JOSM's version/modified/deleted rules; unsaved
+    /// primitives get fresh ids, or match an equal unsaved target one; merged
+    /// ways and relations have their references rewritten. One undoable
+    /// command. Conflicting primitives keep the target version and are
+    /// reported.
+    pub fn merge_layer(&mut self, source: &DataSet) -> Result<MergeLayerReport, EditError> {
+        self.apply("Merge layer", |data, ids| merge_data(data, ids, source))
+    }
+
     /// Applies the server's diffResult after a successful upload: new
     /// primitives take their server ids (references are remapped), every
     /// uploaded primitive takes its new version, modifications are cleared
@@ -4490,6 +4512,533 @@ impl Editor {
             }
         }
     }
+}
+
+// ---------------------------------------------------------------------------
+// Layer merging (JOSM DataSetMerger)
+// ---------------------------------------------------------------------------
+
+/// The outcome of JOSM's `DataSetMerger.mergeById` for one shared primitive.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum MergeDecision {
+    /// Keep the target as it is.
+    Keep,
+    /// Keep the target but clear its modified flag (same version, equal data).
+    KeepUnmodified,
+    /// Replace the target with the source version.
+    TakeSource,
+    /// The source is deleted and the target is untouched: delete the target.
+    DeleteTarget,
+    /// The versions cannot be merged automatically: keep the target.
+    Conflict,
+}
+
+/// The attributes `mergeById` looks at, for one target/source pair.
+struct MergeInput {
+    version: u32,
+    source_version: u32,
+    modified: bool,
+    source_modified: bool,
+    deleted: bool,
+    source_deleted: bool,
+    visible: bool,
+    source_visible: bool,
+    semantically_equal: bool,
+}
+
+/// JOSM's `DataSetMerger.mergeById` decision chain.
+fn merge_decision(input: MergeInput) -> Result<MergeDecision, EditError> {
+    let MergeInput {
+        version,
+        source_version,
+        modified,
+        source_modified,
+        deleted,
+        source_deleted,
+        visible,
+        source_visible,
+        semantically_equal,
+    } = input;
+    if version > source_version {
+        // The target is newer: keep it.
+        return Ok(MergeDecision::Keep);
+    }
+    let same_version = version == source_version;
+    if same_version && !modified && !source_modified && visible != source_visible {
+        return err(format!(
+            "conflict in the visible attribute for version {version}"
+        ));
+    }
+    let decision = if !modified && source_deleted {
+        MergeDecision::DeleteTarget
+    } else if deleted && source_deleted && !same_version {
+        MergeDecision::TakeSource
+    } else if deleted && !source_deleted && same_version {
+        // Same version but the target is deleted: the target wins, unless the
+        // source has unsaved changes.
+        if source_modified {
+            MergeDecision::Conflict
+        } else {
+            MergeDecision::Keep
+        }
+    } else if !modified && source_modified {
+        MergeDecision::TakeSource
+    } else if !modified && !source_modified {
+        MergeDecision::TakeSource
+    } else if modified && !source_modified && same_version {
+        if semantically_equal {
+            MergeDecision::KeepUnmodified
+        } else {
+            MergeDecision::Keep
+        }
+    } else if source_deleted != deleted {
+        MergeDecision::Conflict
+    } else if !semantically_equal {
+        MergeDecision::Conflict
+    } else {
+        MergeDecision::TakeSource
+    };
+    Ok(decision)
+}
+
+fn same_node(a: &Node, b: &Node) -> bool {
+    a.deleted == b.deleted && a.lat == b.lat && a.lon == b.lon && a.tags == b.tags
+}
+
+/// Every way and relation of `data` that references `primitive`.
+fn referrers(data: &DataSet, primitive: Primitive) -> Vec<Primitive> {
+    let (kind, id) = match primitive {
+        Primitive::Node(id) => ("node", id),
+        Primitive::Way(id) => ("way", id),
+        Primitive::Relation(id) => ("relation", id),
+    };
+    let mut out = Vec::new();
+    for way in data.ways.values() {
+        if kind == "node" && way.nodes.contains(&id) {
+            out.push(Primitive::Way(way.id));
+        }
+    }
+    for relation in data.relations.values() {
+        if relation
+            .members
+            .iter()
+            .any(|member| member.kind == kind && member.id == id)
+        {
+            out.push(Primitive::Relation(relation.id));
+        }
+    }
+    out
+}
+
+fn push_conflict(conflicts: &mut Vec<Primitive>, primitive: Primitive) {
+    if !conflicts.contains(&primitive) {
+        conflicts.push(primitive);
+    }
+}
+
+/// The merge itself: JOSM's `DataSetMerger.merge` in one pass over nodes, ways
+/// and relations, then `fixReferences` and `deleteMarkedObjects`.
+fn merge_data(
+    data: &mut DataSet,
+    ids: &mut IdGenerator,
+    source: &DataSet,
+) -> Result<MergeLayerReport, EditError> {
+    let mut report = MergeLayerReport::default();
+    let mut node_map: BTreeMap<i64, i64> = BTreeMap::new();
+    let mut way_map: BTreeMap<i64, i64> = BTreeMap::new();
+    let mut relation_map: BTreeMap<i64, i64> = BTreeMap::new();
+    // Source primitives whose children (way nodes, relation members) must be
+    // rewritten to the merged target primitives.
+    let mut merged_children: Vec<Primitive> = Vec::new();
+    let mut to_delete: Vec<Primitive> = Vec::new();
+    let mut conflicts: Vec<Primitive> = Vec::new();
+
+    for source_node in source.nodes.values() {
+        if source_node.id < 0 {
+            if source_node.deleted {
+                continue;
+            }
+            let candidate = data
+                .nodes
+                .values()
+                .find(|target| {
+                    target.id < 0 && !target.deleted && same_node(target, source_node)
+                })
+                .map(|target| target.id);
+            let target_id = match candidate {
+                Some(id) => {
+                    let target = data.node_mut(id).expect("candidate read above");
+                    target.meta = source_node.meta.clone();
+                    target.modified = source_node.modified;
+                    id
+                }
+                None => {
+                    let id = ids.new_node();
+                    let mut clone = source_node.clone();
+                    clone.id = id;
+                    data.insert_node(clone);
+                    report.added += 1;
+                    id
+                }
+            };
+            node_map.insert(source_node.id, target_id);
+            merged_children.push(Primitive::Node(source_node.id));
+            continue;
+        }
+        let Some(target) = data.node(source_node.id).cloned() else {
+            data.insert_node(source_node.clone());
+            node_map.insert(source_node.id, source_node.id);
+            merged_children.push(Primitive::Node(source_node.id));
+            report.added += 1;
+            continue;
+        };
+        node_map.insert(source_node.id, target.id);
+        let decision = merge_decision(MergeInput {
+            version: target.meta.version,
+            source_version: source_node.meta.version,
+            modified: target.modified,
+            source_modified: source_node.modified,
+            deleted: target.deleted,
+            source_deleted: source_node.deleted,
+            visible: target.meta.visible,
+            source_visible: source_node.meta.visible,
+            semantically_equal: same_node(&target, source_node),
+        })?;
+        match decision {
+            MergeDecision::Keep => {}
+            MergeDecision::KeepUnmodified => {
+                if let Some(target) = data.node_mut(target.id) {
+                    target.modified = false;
+                }
+            }
+            MergeDecision::TakeSource => {
+                data.insert_node(source_node.clone());
+                merged_children.push(Primitive::Node(source_node.id));
+                report.updated += 1;
+            }
+            MergeDecision::DeleteTarget => to_delete.push(Primitive::Node(target.id)),
+            MergeDecision::Conflict => push_conflict(&mut conflicts, Primitive::Node(target.id)),
+        }
+    }
+
+    for source_way in source.ways.values() {
+        if source_way.id < 0 {
+            if source_way.deleted {
+                continue;
+            }
+            let candidate = data
+                .ways
+                .values()
+                .find(|target| {
+                    if target.id >= 0 || target.deleted {
+                        return false;
+                    }
+                    let nodes: Vec<i64> = source_way
+                        .nodes
+                        .iter()
+                        .map(|node| node_map.get(node).copied().unwrap_or(*node))
+                        .collect();
+                    target.nodes == nodes && target.tags == source_way.tags
+                })
+                .map(|target| target.id);
+            let target_id = match candidate {
+                Some(id) => {
+                    let target = data.way_mut(id).expect("candidate read above");
+                    target.meta = source_way.meta.clone();
+                    target.modified = source_way.modified;
+                    id
+                }
+                None => {
+                    let id = ids.new_way();
+                    let mut clone = source_way.clone();
+                    clone.id = id;
+                    data.insert_way(clone);
+                    report.added += 1;
+                    id
+                }
+            };
+            way_map.insert(source_way.id, target_id);
+            merged_children.push(Primitive::Way(source_way.id));
+            continue;
+        }
+        let Some(target) = data.way(source_way.id).cloned() else {
+            data.insert_way(source_way.clone());
+            way_map.insert(source_way.id, source_way.id);
+            merged_children.push(Primitive::Way(source_way.id));
+            report.added += 1;
+            continue;
+        };
+        way_map.insert(source_way.id, target.id);
+        let nodes: Vec<i64> = source_way
+            .nodes
+            .iter()
+            .map(|node| node_map.get(node).copied().unwrap_or(*node))
+            .collect();
+        let equal = target.deleted == source_way.deleted
+            && target.nodes == nodes
+            && target.tags == source_way.tags;
+        let decision = merge_decision(MergeInput {
+            version: target.meta.version,
+            source_version: source_way.meta.version,
+            modified: target.modified,
+            source_modified: source_way.modified,
+            deleted: target.deleted,
+            source_deleted: source_way.deleted,
+            visible: target.meta.visible,
+            source_visible: source_way.meta.visible,
+            semantically_equal: equal,
+        })?;
+        match decision {
+            MergeDecision::Keep => {}
+            MergeDecision::KeepUnmodified => {
+                if let Some(target) = data.way_mut(target.id) {
+                    target.modified = false;
+                }
+            }
+            MergeDecision::TakeSource => {
+                data.insert_way(source_way.clone());
+                merged_children.push(Primitive::Way(source_way.id));
+                report.updated += 1;
+            }
+            MergeDecision::DeleteTarget => to_delete.push(Primitive::Way(target.id)),
+            MergeDecision::Conflict => push_conflict(&mut conflicts, Primitive::Way(target.id)),
+        }
+    }
+
+    for source_relation in source.relations.values() {
+        if source_relation.id < 0 {
+            if source_relation.deleted {
+                continue;
+            }
+            let candidate = data
+                .relations
+                .values()
+                .find(|target| {
+                    if target.id >= 0 || target.deleted {
+                        return false;
+                    }
+                    let members: Vec<Member> = source_relation
+                        .members
+                        .iter()
+                        .map(|member| Member {
+                            kind: member.kind.clone(),
+                            id: match member.kind.as_str() {
+                                "way" => way_map.get(&member.id).copied().unwrap_or(member.id),
+                                "relation" => relation_map
+                                    .get(&member.id)
+                                    .copied()
+                                    .unwrap_or(member.id),
+                                _ => node_map.get(&member.id).copied().unwrap_or(member.id),
+                            },
+                            role: member.role.clone(),
+                        })
+                        .collect();
+                    target.members == members && target.tags == source_relation.tags
+                })
+                .map(|target| target.id);
+            let target_id = match candidate {
+                Some(id) => {
+                    let target = data.relation_mut(id).expect("candidate read above");
+                    target.meta = source_relation.meta.clone();
+                    target.modified = source_relation.modified;
+                    id
+                }
+                None => {
+                    let id = ids.new_relation();
+                    let mut clone = source_relation.clone();
+                    clone.id = id;
+                    data.insert_relation(clone);
+                    report.added += 1;
+                    id
+                }
+            };
+            relation_map.insert(source_relation.id, target_id);
+            merged_children.push(Primitive::Relation(source_relation.id));
+            continue;
+        }
+        let Some(target) = data.relation(source_relation.id).cloned() else {
+            data.insert_relation(source_relation.clone());
+            relation_map.insert(source_relation.id, source_relation.id);
+            merged_children.push(Primitive::Relation(source_relation.id));
+            report.added += 1;
+            continue;
+        };
+        relation_map.insert(source_relation.id, target.id);
+        let members: Vec<Member> = source_relation
+            .members
+            .iter()
+            .map(|member| Member {
+                kind: member.kind.clone(),
+                id: match member.kind.as_str() {
+                    "way" => way_map.get(&member.id).copied().unwrap_or(member.id),
+                    "relation" => relation_map.get(&member.id).copied().unwrap_or(member.id),
+                    _ => node_map.get(&member.id).copied().unwrap_or(member.id),
+                },
+                role: member.role.clone(),
+            })
+            .collect();
+        let equal = target.deleted == source_relation.deleted
+            && target.members == members
+            && target.tags == source_relation.tags;
+        let decision = merge_decision(MergeInput {
+            version: target.meta.version,
+            source_version: source_relation.meta.version,
+            modified: target.modified,
+            source_modified: source_relation.modified,
+            deleted: target.deleted,
+            source_deleted: source_relation.deleted,
+            visible: target.meta.visible,
+            source_visible: source_relation.meta.visible,
+            semantically_equal: equal,
+        })?;
+        match decision {
+            MergeDecision::Keep => {}
+            MergeDecision::KeepUnmodified => {
+                if let Some(target) = data.relation_mut(target.id) {
+                    target.modified = false;
+                }
+            }
+            MergeDecision::TakeSource => {
+                data.insert_relation(source_relation.clone());
+                merged_children.push(Primitive::Relation(source_relation.id));
+                report.updated += 1;
+            }
+            MergeDecision::DeleteTarget => to_delete.push(Primitive::Relation(target.id)),
+            MergeDecision::Conflict => {
+                push_conflict(&mut conflicts, Primitive::Relation(target.id))
+            }
+        }
+    }
+
+    // fixReferences: rewrite the children of every merged way/relation to the
+    // target primitives and revive deleted children with a conflict.
+    for source_way in source.ways.values() {
+        let Some(target_id) = way_map.get(&source_way.id).copied() else {
+            continue;
+        };
+        if !merged_children.contains(&Primitive::Way(source_way.id))
+            || conflicts.contains(&Primitive::Way(target_id))
+        {
+            continue;
+        }
+        let mut nodes = Vec::with_capacity(source_way.nodes.len());
+        for node in &source_way.nodes {
+            let target_node = node_map.get(node).copied().unwrap_or(*node);
+            if data.node(target_node).is_some_and(|node| node.deleted)
+                && !conflicts.contains(&Primitive::Node(target_node))
+            {
+                push_conflict(&mut conflicts, Primitive::Node(target_node));
+                if let Some(node) = data.node_mut(target_node) {
+                    node.deleted = false;
+                }
+            }
+            nodes.push(target_node);
+        }
+        if let Some(target) = data.way_mut(target_id) {
+            target.nodes = nodes;
+        }
+    }
+    for source_relation in source.relations.values() {
+        let Some(target_id) = relation_map.get(&source_relation.id).copied() else {
+            continue;
+        };
+        if !merged_children.contains(&Primitive::Relation(source_relation.id))
+            || conflicts.contains(&Primitive::Relation(target_id))
+        {
+            continue;
+        }
+        let mut members = Vec::with_capacity(source_relation.members.len());
+        for member in &source_relation.members {
+            let target_member = match member.kind.as_str() {
+                "way" => way_map.get(&member.id).copied().unwrap_or(member.id),
+                "relation" => relation_map.get(&member.id).copied().unwrap_or(member.id),
+                _ => node_map.get(&member.id).copied().unwrap_or(member.id),
+            };
+            let primitive = match member.kind.as_str() {
+                "way" => Primitive::Way(target_member),
+                "relation" => Primitive::Relation(target_member),
+                _ => Primitive::Node(target_member),
+            };
+            let deleted = match primitive {
+                Primitive::Node(id) => data.node(id).is_some_and(|node| node.deleted),
+                Primitive::Way(id) => data.way(id).is_some_and(|way| way.deleted),
+                Primitive::Relation(id) => {
+                    data.relation(id).is_some_and(|relation| relation.deleted)
+                }
+            };
+            if deleted && !conflicts.contains(&primitive) {
+                push_conflict(&mut conflicts, primitive);
+                match primitive {
+                    Primitive::Node(id) => {
+                        if let Some(node) = data.node_mut(id) {
+                            node.deleted = false;
+                        }
+                    }
+                    Primitive::Way(id) => {
+                        if let Some(way) = data.way_mut(id) {
+                            way.deleted = false;
+                        }
+                    }
+                    Primitive::Relation(id) => {
+                        if let Some(relation) = data.relation_mut(id) {
+                            relation.deleted = false;
+                        }
+                    }
+                }
+            }
+            members.push(Member {
+                kind: member.kind.clone(),
+                id: target_member,
+                role: member.role.clone(),
+            });
+        }
+        if let Some(target) = data.relation_mut(target_id) {
+            target.members = members;
+        }
+    }
+
+    // deleteMarkedObjects: delete a marked target when none of its referrers
+    // survives; otherwise keep it and report the conflict.
+    let marked = to_delete.clone();
+    for primitive in to_delete {
+        let refs = referrers(data, primitive);
+        if refs.iter().any(|referrer| !marked.contains(referrer)) {
+            push_conflict(&mut conflicts, primitive);
+            continue;
+        }
+        match primitive {
+            Primitive::Node(id) => {
+                if let Some(source) = source.node(id) {
+                    let mut node = source.clone();
+                    node.deleted = true;
+                    node.modified = true;
+                    data.insert_node(node);
+                }
+            }
+            Primitive::Way(id) => {
+                if let Some(source) = source.way(id) {
+                    let mut way = source.clone();
+                    way.deleted = true;
+                    way.modified = true;
+                    data.insert_way(way);
+                }
+            }
+            Primitive::Relation(id) => {
+                if let Some(source) = source.relation(id) {
+                    let mut relation = source.clone();
+                    relation.deleted = true;
+                    relation.modified = true;
+                    data.insert_relation(relation);
+                }
+            }
+        }
+    }
+
+    if data.bounds.is_none() {
+        data.bounds = source.bounds;
+    }
+    report.conflicts = conflicts;
+    Ok(report)
 }
 
 #[cfg(test)]
@@ -5762,6 +6311,133 @@ mod tests {
         editor.undo();
         assert!(editor.data.node(999).is_none());
         assert_eq!(editor.data.node(untouched).unwrap().lat, 1.0);
+    }
+
+    fn versioned_node(id: i64, lat: f64, lon: f64, version: u32) -> Node {
+        let mut node = Node::new(id, lat, lon);
+        node.meta.version = version;
+        node
+    }
+
+    #[test]
+    fn merging_a_layer_follows_josms_version_rules() {
+        let mut data = DataSet::default();
+        data.insert_node(versioned_node(1, 1.0, 1.0, 1));
+        data.insert_node(versioned_node(2, 2.0, 2.0, 1));
+        data.insert_way(Way::new(10));
+        data.way_mut(10).unwrap().nodes = vec![1, 2];
+        let mut editor = Editor::from_data(data);
+        editor.move_node(2, 2.5, 2.5).unwrap();
+
+        let mut source = DataSet::default();
+        source.insert_node(versioned_node(1, 1.5, 1.5, 2));
+        source.insert_node(versioned_node(2, 2.0, 2.0, 1));
+        source.insert_node(versioned_node(3, 3.0, 3.0, 1));
+        let mut way = Way::new(10);
+        way.nodes = vec![1, 3];
+        way.meta.version = 2;
+        source.insert_way(way);
+
+        let report = editor.merge_layer(&source).unwrap();
+        assert_eq!(report.added, 1, "node 3 is new");
+        assert_eq!(report.updated, 2, "node 1 and way 10 take the source version");
+        assert!(report.conflicts.is_empty());
+        assert_eq!(editor.data.node(1).unwrap().lat, 1.5);
+        assert_eq!(editor.data.node(1).unwrap().meta.version, 2);
+        assert_eq!(editor.data.node(2).unwrap().lat, 2.5, "the modified target stays");
+        assert!(editor.data.node(3).is_some());
+        assert_eq!(editor.data.way(10).unwrap().nodes, vec![1, 3]);
+
+        assert!(editor.undo());
+        assert_eq!(editor.data.node(1).unwrap().lat, 1.0);
+        assert!(editor.data.node(3).is_none());
+        assert_eq!(editor.data.way(10).unwrap().nodes, vec![1, 2]);
+    }
+
+    #[test]
+    fn merging_remaps_unsaved_ids() {
+        let mut editor = Editor::default();
+        let target_node = editor.add_node(0.0, 0.0).unwrap();
+        assert_eq!(target_node, -1);
+
+        let mut source = DataSet::default();
+        source.insert_node(Node::new(-1, 5.0, 5.0));
+        let mut way = Way::new(-1);
+        way.nodes = vec![-1];
+        source.insert_way(way);
+
+        let report = editor.merge_layer(&source).unwrap();
+        assert_eq!(report.added, 2);
+        assert_eq!(editor.data.nodes.len(), 2);
+        assert_eq!(editor.data.node(-2).unwrap().lat, 5.0);
+        assert_eq!(editor.data.way(-1).unwrap().nodes, vec![-2]);
+    }
+
+    #[test]
+    fn merging_reuses_an_equal_unsaved_primitive() {
+        let mut editor = Editor::default();
+        editor.add_node(5.0, 5.0).unwrap();
+
+        let mut source = DataSet::default();
+        source.insert_node(Node::new(-1, 5.0, 5.0));
+        let report = editor.merge_layer(&source).unwrap();
+        assert_eq!(report.added, 0);
+        assert_eq!(editor.data.nodes.len(), 1);
+    }
+
+    #[test]
+    fn merging_conflicting_versions_keeps_the_target() {
+        let mut data = DataSet::default();
+        data.insert_node(versioned_node(1, 9.0, 9.0, 2));
+        let mut editor = Editor::from_data(data);
+        editor.move_node(1, 9.5, 9.5).unwrap();
+
+        let mut source = DataSet::default();
+        let mut conflicting = versioned_node(1, 8.0, 8.0, 2);
+        conflicting.modified = true;
+        source.insert_node(conflicting);
+
+        let report = editor.merge_layer(&source).unwrap();
+        assert_eq!(report.updated, 0);
+        assert_eq!(report.conflicts, vec![Primitive::Node(1)]);
+        assert_eq!(editor.data.node(1).unwrap().lat, 9.5);
+    }
+
+    #[test]
+    fn merging_a_deleted_source_deletes_an_untouched_target() {
+        let mut data = DataSet::default();
+        data.insert_node(versioned_node(1, 1.0, 1.0, 1));
+        let mut editor = Editor::from_data(data);
+
+        let mut source = DataSet::default();
+        let mut deleted = versioned_node(1, 1.0, 1.0, 1);
+        deleted.deleted = true;
+        source.insert_node(deleted);
+
+        let report = editor.merge_layer(&source).unwrap();
+        assert!(report.conflicts.is_empty());
+        assert!(editor.data.node(1).unwrap().deleted);
+        assert!(editor.undo());
+        assert!(!editor.data.node(1).unwrap().deleted);
+    }
+
+    #[test]
+    fn merging_a_deleted_source_keeps_a_referenced_target_with_a_conflict() {
+        let mut data = DataSet::default();
+        data.insert_node(versioned_node(1, 1.0, 1.0, 1));
+        let mut way = Way::new(10);
+        way.nodes = vec![1];
+        data.insert_way(way);
+        let mut editor = Editor::from_data(data);
+
+        let mut source = DataSet::default();
+        let mut deleted = versioned_node(1, 1.0, 1.0, 1);
+        deleted.deleted = true;
+        source.insert_node(deleted);
+
+        let report = editor.merge_layer(&source).unwrap();
+        assert_eq!(report.conflicts, vec![Primitive::Node(1)]);
+        assert!(!editor.data.node(1).unwrap().deleted, "the way still uses it");
     }
 
     #[test]

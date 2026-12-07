@@ -252,6 +252,41 @@ impl RosmApp {
         }
     }
 
+    /// Merges data layer `index` into the active layer as one undoable
+    /// command and removes it. Shared primitives follow JOSM's `DataSetMerger`
+    /// rules (see `Editor::merge_layer`); conflicting ones keep the active
+    /// layer's version.
+    pub fn merge_data_layer(&mut self, index: usize) -> Result<(), String> {
+        if index >= self.data_layers.len() {
+            return Err("No such layer".to_owned());
+        }
+        if index == self.data_layers.active {
+            return Err("The active layer cannot be merged into itself".to_owned());
+        }
+        let Some(source) = self.data_layers.items[index].editor() else {
+            return Err("The layer is active; switch to another layer first".to_owned());
+        };
+        let source = source.data.clone();
+        let report = self
+            .editor
+            .merge_layer(&source)
+            .map_err(|error| error.to_string())?;
+        self.remove_data_layer(index);
+        self.invalidate_caches();
+        let conflicts = report.conflicts.len();
+        self.shell.set_status(format!(
+            "Merged layer: {} added, {} updated{}",
+            report.added,
+            report.updated,
+            if conflicts > 0 {
+                format!(", {conflicts} conflict(s) kept")
+            } else {
+                String::new()
+            }
+        ));
+        Ok(())
+    }
+
     /// Paints every visible OSM data layer. The inactive layers use their own
     /// cached geometry and no selection; the active layer is drawn last with
     /// the selection, the drag preview and the hovered node.
@@ -403,6 +438,31 @@ mod tests {
         assert_eq!(app.data_layer_count(), 1);
         assert_eq!(app.data_layers.active, 0);
         assert!(app.data().nodes.is_empty());
+    }
+
+    #[test]
+    fn merging_a_layer_combines_the_data_as_one_undo_step() {
+        let mut app = fixture_app();
+        app.add_data_layer();
+        app.draw_node_at(51.0, 10.0);
+        app.switch_data_layer(0);
+        let undo_before = app.editor.undo_len();
+        app.merge_data_layer(1).unwrap();
+        assert_eq!(app.data_layer_count(), 1);
+        assert_eq!(app.data_layers.active, 0);
+        assert_eq!(app.editor.undo_len(), undo_before + 1);
+        assert_eq!(app.data().nodes.len(), 3);
+        assert!(app.data().way(10).is_some());
+        assert!(app.shell.status.starts_with("Merged layer:"));
+        assert!(app.editor.undo());
+        assert_eq!(app.data().nodes.len(), 2);
+    }
+
+    #[test]
+    fn merging_the_active_layer_is_refused() {
+        let mut app = fixture_app();
+        assert!(app.merge_data_layer(0).is_err());
+        assert_eq!(app.data_layer_count(), 1);
     }
 
     #[test]

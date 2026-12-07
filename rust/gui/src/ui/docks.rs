@@ -81,6 +81,7 @@ fn layer_list(app: &mut RosmApp, ui: &mut egui::Ui) {
     let mut switch = None;
     let mut remove = None;
     let mut visibility = None;
+    let mut merge = None;
     for index in 0..count {
         let layer = &app.data_layers.items[index];
         let is_active = index == active;
@@ -117,6 +118,14 @@ fn layer_list(app: &mut RosmApp, ui: &mut egui::Ui) {
             {
                 switch = Some(index);
             }
+            if !is_active
+                && ui
+                    .small_button("⤵")
+                    .on_hover_text("Merge this layer into the active one")
+                    .clicked()
+            {
+                merge = Some(index);
+            }
             if ui
                 .small_button("×")
                 .on_hover_text("Remove this layer (its unsaved edits are discarded)")
@@ -145,6 +154,11 @@ fn layer_list(app: &mut RosmApp, ui: &mut egui::Ui) {
     }
     if let Some(index) = remove {
         app.remove_data_layer(index);
+    }
+    if let Some(index) = merge {
+        if let Err(error) = app.merge_data_layer(index) {
+            app.shell.set_status(error);
+        }
     }
     extra_layers(app, ui);
     ui.horizontal(|ui| {

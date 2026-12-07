@@ -337,8 +337,8 @@ The original JOSM sources were used for behaviour, not structure. The full
 inventory and its priority list live in [FEATURES.md](FEATURES.md); the next
 slices are:
 
-- **Layers/data**: merge layers (multiple data layers, GPX and imagery layers
-  are in).
+- **Layers/data**: the remaining layer dialogs (multiple data layers, merging
+  layers, GPX and imagery layers are in).
 - **Upload**: the full OAuth authorization flow (the settings window refreshes
   a token with a saved refresh token).
 - **Validator**: the rest of JOSM's rules and more automatic fixes.

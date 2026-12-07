@@ -281,7 +281,7 @@ fn conflict_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 .auto_shrink([false, true])
                 .show(ui, |ui| {
                     for index in 0..app.services.conflicts.items.len() {
-                        let (primitive, my_version, server_version, server_summary, choice) = {
+                        let (primitive, my_version, server_version, server_summary, choice, has_server) = {
                             let item = &app.services.conflicts.items[index];
                             (
                                 item.primitive,
@@ -289,8 +289,21 @@ fn conflict_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                                 item.server_version,
                                 item.server_summary(),
                                 item.choice,
+                                item.server.is_some(),
                             )
                         };
+                        let rows = app.conflict_tag_rows(index);
+                        let tag_choices: Vec<ConflictChoice> = rows
+                            .iter()
+                            .map(|(key, _, _)| {
+                                app.services.conflicts.items[index].tag_choice(key)
+                            })
+                            .collect();
+                        let geometry = app.conflict_geometry(index);
+                        let geometry_choice = app.services.conflicts.items[index].geometry_choice();
+                        let mut new_choice = None;
+                        let mut new_tag = None;
+                        let mut new_geometry = None;
                         egui::Frame::group(ui.style()).show(ui, |ui| {
                             ui.horizontal(|ui| {
                                 ui.label(RichText::new(primitive.label()).strong());
@@ -302,8 +315,8 @@ fn conflict_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                                 );
                             });
                             ui.label(RichText::new(format!("Server: {server_summary}")).weak());
-                            let mut new_choice = None;
                             ui.horizontal(|ui| {
+                                ui.label(RichText::new("Default:").weak());
                                 for option in
                                     [ConflictChoice::KeepMine, ConflictChoice::KeepTheirs]
                                 {
@@ -312,10 +325,92 @@ fn conflict_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                                     }
                                 }
                             });
-                            if let Some(choice) = new_choice {
-                                app.set_conflict_choice(index, choice);
+                            if !has_server {
+                                ui.label(
+                                    RichText::new(
+                                        "The server deleted it; keep mine or keep theirs.",
+                                    )
+                                    .weak(),
+                                );
+                                return;
+                            }
+                            if !rows.is_empty() {
+                                egui::Grid::new(("conflict_fields", index))
+                                    .num_columns(4)
+                                    .spacing([8.0, 3.0])
+                                    .striped(true)
+                                    .show(ui, |ui| {
+                                        ui.label(RichText::new("Tag").strong());
+                                        ui.label(RichText::new("Mine").strong());
+                                        ui.label(RichText::new("Server").strong());
+                                        ui.label(RichText::new("Keep").strong());
+                                        ui.end_row();
+                                        for (row_index, (key, mine, theirs)) in
+                                            rows.iter().enumerate()
+                                        {
+                                            ui.label(key);
+                                            ui.label(mine.as_deref().unwrap_or("-"));
+                                            ui.label(theirs.as_deref().unwrap_or("-"));
+                                            if mine == theirs {
+                                                ui.label("");
+                                            } else {
+                                                ui.horizontal(|ui| {
+                                                    for option in [
+                                                        ConflictChoice::KeepMine,
+                                                        ConflictChoice::KeepTheirs,
+                                                    ] {
+                                                        if ui
+                                                            .radio(
+                                                                tag_choices[row_index] == option,
+                                                                "",
+                                                            )
+                                                            .on_hover_text(option.label())
+                                                            .clicked()
+                                                        {
+                                                            new_tag =
+                                                                Some((key.clone(), option));
+                                                        }
+                                                    }
+                                                });
+                                            }
+                                            ui.end_row();
+                                        }
+                                    });
+                            }
+                            if let Some((mine, theirs)) = &geometry {
+                                ui.horizontal(|ui| {
+                                    let label = match primitive {
+                                        crate::osm::PrimitiveRef::Node(_) => "Position",
+                                        crate::osm::PrimitiveRef::Way(_) => "Nodes",
+                                        crate::osm::PrimitiveRef::Relation(_) => "Members",
+                                    };
+                                    ui.label(RichText::new(format!("{label}:")).weak());
+                                    ui.label(mine);
+                                    ui.label(RichText::new("→").weak());
+                                    ui.label(theirs);
+                                    for option in
+                                        [ConflictChoice::KeepMine, ConflictChoice::KeepTheirs]
+                                    {
+                                        if ui
+                                            .radio(geometry_choice == option, "")
+                                            .on_hover_text(option.label())
+                                            .clicked()
+                                        {
+                                            new_geometry = Some(option);
+                                        }
+                                    }
+                                });
                             }
                         });
+                        if let Some(choice) = new_choice {
+                            app.set_conflict_choice(index, choice);
+                        }
+                        if let Some((key, choice)) = new_tag {
+                            app.set_conflict_tag_choice(index, &key, choice);
+                        }
+                        if let Some(choice) = new_geometry {
+                            app.set_conflict_geometry_choice(index, choice);
+                        }
                     }
                 });
             ui.separator();

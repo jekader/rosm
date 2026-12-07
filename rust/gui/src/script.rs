@@ -587,13 +587,12 @@ fn add_demo_conflict(
         return;
     };
     app.services.conflicts.open = true;
-    app.services.conflicts.items.push(crate::services::ConflictItem {
+    app.services.conflicts.items.push(crate::services::ConflictItem::new(
         primitive,
-        server: Some(server),
-        server_version: version,
+        Some(server),
+        version,
         my_version,
-        choice: None,
-    });
+    ));
 }
 
 /// Scripted imagery never touches the network: a screenshot stays offline

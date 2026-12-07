@@ -4262,6 +4262,96 @@ impl Editor {
             Ok(())
         })
     }
+
+    /// Conflict resolution with a merged version: `resolved` carries the
+    /// target primitive with the tags, position, node list or members the user
+    /// picked (already at the server version), plus the referenced primitives
+    /// the local data may lack. Missing references are brought in; without the
+    /// target primitive it is removed and its referrers are detached. One
+    /// undoable command.
+    pub fn resolve_primitive(
+        &mut self,
+        primitive: Primitive,
+        resolved: &DataSet,
+    ) -> Result<(), EditError> {
+        self.apply("Resolve conflict", |data, _| {
+            match primitive {
+                Primitive::Node(id) => match resolved.node(id) {
+                    Some(node) => data.insert_node(node.clone()),
+                    None => {
+                        data.nodes.remove(&id);
+                        for way in data.ways.values_mut() {
+                            way.nodes.retain(|node| *node != id);
+                        }
+                        for relation in data.relations.values_mut() {
+                            relation
+                                .members
+                                .retain(|member| !(member.kind == "node" && member.id == id));
+                        }
+                    }
+                },
+                Primitive::Way(id) => match resolved.way(id) {
+                    Some(way) => {
+                        for node in &way.nodes {
+                            if data.node(*node).is_none()
+                                && let Some(node) = resolved.node(*node)
+                            {
+                                data.insert_node(node.clone());
+                            }
+                        }
+                        data.insert_way(way.clone());
+                    }
+                    None => {
+                        data.ways.remove(&id);
+                        for relation in data.relations.values_mut() {
+                            relation
+                                .members
+                                .retain(|member| !(member.kind == "way" && member.id == id));
+                        }
+                    }
+                },
+                Primitive::Relation(id) => match resolved.relation(id) {
+                    Some(relation) => {
+                        for member in &relation.members {
+                            match member.kind.as_str() {
+                                "node" => {
+                                    if data.node(member.id).is_none()
+                                        && let Some(node) = resolved.node(member.id)
+                                    {
+                                        data.insert_node(node.clone());
+                                    }
+                                }
+                                "way" => {
+                                    if data.way(member.id).is_none()
+                                        && let Some(way) = resolved.way(member.id)
+                                    {
+                                        data.insert_way(way.clone());
+                                    }
+                                }
+                                _ => {
+                                    if data.relation(member.id).is_none()
+                                        && let Some(member) = resolved.relation(member.id)
+                                    {
+                                        data.insert_relation(member.clone());
+                                    }
+                                }
+                            }
+                        }
+                        data.insert_relation(relation.clone());
+                    }
+                    None => {
+                        data.relations.remove(&id);
+                        for relation in data.relations.values_mut() {
+                            relation.members.retain(|member| {
+                                !(member.kind == "relation" && member.id == id)
+                            });
+                        }
+                    }
+                },
+            }
+            Ok(())
+        })
+    }
 }
 
 #[cfg(test)]
@@ -5576,5 +5666,48 @@ mod tests {
         assert!(editor.data.node(node).is_none());
         editor.undo();
         assert!(editor.data.node(node).is_some());
+    }
+
+    #[test]
+    fn resolving_a_conflict_with_a_merged_version_is_one_undo_step() {
+        let mut editor = Editor::default();
+        let node = editor.add_node(1.0, 2.0).unwrap();
+        editor.set_tag(Primitive::Node(node), "name", Some("mine")).unwrap();
+        editor.set_tag(Primitive::Node(node), "amenity", Some("bench")).unwrap();
+        let mut merged = DataSet::default();
+        let mut resolved = Node::new(node, 3.5, 4.5);
+        resolved.meta.version = 9;
+        resolved.tags.put("name", "theirs");
+        resolved.tags.put("amenity", "bench");
+        merged.insert_node(resolved);
+        let undo = editor.undo_len();
+        editor
+            .resolve_primitive(Primitive::Node(node), &merged)
+            .unwrap();
+        assert_eq!(editor.undo_len(), undo + 1);
+        let node_data = editor.data.node(node).unwrap();
+        assert_eq!(node_data.lat, 3.5);
+        assert_eq!(node_data.meta.version, 9);
+        assert_eq!(node_data.tags.get("name"), Some("theirs"));
+        assert_eq!(node_data.tags.get("amenity"), Some("bench"));
+        editor.undo();
+        assert_eq!(editor.data.node(node).unwrap().tags.get("name"), Some("mine"));
+    }
+
+    #[test]
+    fn resolving_a_way_conflict_brings_in_missing_nodes() {
+        let mut editor = Editor::default();
+        let start = editor.add_node(0.0, 0.0).unwrap();
+        let way = editor.add_way(&[start]).unwrap();
+        // The merged way references a node the local data does not have.
+        let mut resolved = DataSet::default();
+        let mut way_data = Way::new(way);
+        way_data.nodes = vec![start, 99];
+        way_data.meta.version = 4;
+        resolved.insert_way(way_data);
+        resolved.insert_node(Node::new(99, 1.0, 1.0));
+        editor.resolve_primitive(Primitive::Way(way), &resolved).unwrap();
+        assert_eq!(editor.data.way(way).unwrap().nodes, vec![start, 99]);
+        assert!(editor.data.node(99).is_some());
     }
 }

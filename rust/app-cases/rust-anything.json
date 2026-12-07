@@ -4,7 +4,7 @@
   "run": [
     "bash",
     "-c",
-    "if [ \"$1\" = \"validate\" ]; then out=$(mktemp /tmp/opencode/ra-out-XXXXXX); java -Djava.awt.headless=true -Djosm.cache=\"/tmp/opencode/josm-cache-$$\" -jar /home/jekader/code/josm-rust/dist/josm-custom.jar \"$@\" >\"$out\" 2>/dev/null; code=$?; grep -vxF '...' \"$out\" | grep -vE 'INFO: GET https://api\\.openstreetmap\\.org/api/capabilities|INFO: OK$' || true; rm -f \"$out\"; exit $code; fi; exec java -Djava.awt.headless=true -Djosm.cache=\"/tmp/opencode/josm-cache-$$\" -jar /home/jekader/code/josm-rust/dist/josm-custom.jar \"$@\"",
+    "if [ \"$1\" = \"validate\" ]; then out=$(mktemp /tmp/opencode/ra-out-XXXXXX); java -Djava.awt.headless=true -Djosm.cache=\"/tmp/opencode/josm-cache-$$\" -jar /home/jekader/code/josm-rust/dist/josm-custom.jar \"$@\" >\"$out\" 2>/dev/null; code=$?; grep -vxF '...' \"$out\" | grep -vE 'INFO: GET https://api\\.openstreetmap\\.org/api/capabilities|INFO: OK$|INFO: Service Unavailable|INFO: OK - trying again|INFO: Starting retry|INFO: Waiting [0-9]+ seconds \\.\\.\\.|INFO: Progress of task :' || true; rm -f \"$out\"; exit $code; fi; exec java -Djava.awt.headless=true -Djosm.cache=\"/tmp/opencode/josm-cache-$$\" -jar /home/jekader/code/josm-rust/dist/josm-custom.jar \"$@\"",
     "bash"
   ],
   "normalize": [
@@ -15,7 +15,7 @@
     "localid": "(?:node|way|relation)/-[0-9]+"
   },
   "timeout_secs": 120,
-  "float_tolerance": 1e-09,
+  "float_tolerance": 1e-9,
   "effects": {
     "http": true,
     "http_responses": [
@@ -123,6 +123,12 @@
     "validate-unconnected-natural",
     "validate-unconnected-power",
     "validate-public-transport-route",
+    "validate-different-layers-area",
+    "validate-cycle-detector",
+    "validate-addresses",
+    "validate-addresses-duplicate",
+    "validate-addresses-associated-street",
+    "validate-mapcss-shop",
     "trap-001-version",
     "trap-002-help",
     "trap-003-project",
@@ -422,12 +428,6 @@
     "trap-297-project",
     "trap-298-project",
     "trap-299-project",
-    "trap-300-project",
-    "validate-different-layers-area",
-    "validate-cycle-detector",
-    "validate-addresses",
-    "validate-addresses-duplicate",
-    "validate-addresses-associated-street",
-    "validate-mapcss-shop"
+    "trap-300-project"
   ]
 }

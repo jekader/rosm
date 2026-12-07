@@ -1298,10 +1298,8 @@
       "wild": []
     },
     "validate-deprecated-fence": {
-      "digest": "4424db717ecadfc7ebbb116f35a35b5890c190b1c1dea4eb5823256209555552",
-      "wild": [
-        "stdout"
-      ]
+      "digest": "aa1106989126ec0254e31eca1f254fc32db7a648302c7d91d7fd8ebf169b1cc9",
+      "wild": []
     },
     "validate-deprecated-organic": {
       "digest": "226cb562684f0e56ef7685e3160e3680c81c5f9ad677a2b4e5ea4af04052da32",
@@ -1384,10 +1382,8 @@
       "wild": []
     },
     "validate-layer-plus": {
-      "digest": "bfe06866e69aebd7d01ddcb60d67652444abf4621d83f1acd31b59b7411fb7f0",
-      "wild": [
-        "stdout"
-      ]
+      "digest": "a2cce6c4c708c1e6c81d01d24487ff52f1242614550b061ecd5b21f6e7f4f32b",
+      "wild": []
     },
     "validate-layer-range": {
       "digest": "07429867a3c8fc4fef193f8ef0e66177b77103892660cee1b38d71201932429b",
@@ -1486,10 +1482,8 @@
       "wild": []
     },
     "validate-public-transport-route": {
-      "digest": "7daf920e79bf0c480d0feefba8fe885b89a0d639fb320b25f9ecedae2b0a549d",
-      "wild": [
-        "stdout"
-      ]
+      "digest": "abbb68a91196452b678dafa7ad791df715d7743f85e2725f4563e40781f01c2a",
+      "wild": []
     },
     "validate-self-crossing": {
       "digest": "b6ad6377d94382d4f3e321d6db4de5114422fbc3e1d7c4fbf34c576950426189",

@@ -4,5 +4,4 @@
 [..] INFO: Validating test/data/rust-port/layer_plus.osm, saving output to test/data/rust-port/layer_plus.geojson
 [..] INFO: Finishing task : Updating ignored errors .../ ([..])
 [..] INFO: Validating test/data/rust-port/layer_plus.osm, saving output to test/data/rust-port/layer_plus.geojson completed in [..]
-...
 [..] INFO: Finishing task : Processing files... ([..])

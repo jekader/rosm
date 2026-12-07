@@ -346,9 +346,10 @@ slices are:
 
 - **Layers/data**: the remaining layer dialogs (multiple data layers, merging
   layers, GPX and imagery layers are in).
-- **Upload**: OAuth polish (token persistence, a local redirect listener).
-- **Validator**: the rest of JOSM's rules (opening hours, internet tags,
-  preset-driven relation roles) and more automatic fixes.
+- **Online services and engines**: internet-tag reachability, WMS, geocoding,
+  the full preset and MapCSS engines.
+- **Later GUI subsystems**: per-primitive history/reverter, audio/photo
+  mapping, imagery adjustment, remote control and plugins.
 
 ## Module structure
 

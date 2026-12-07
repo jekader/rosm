@@ -341,7 +341,7 @@ cargo build
 cargo test
 ```
 
-`cargo test` runs 223 tests: the map viewport and hit-testing (node, way and
+`cargo test` runs 235 tests: the map viewport and hit-testing (node, way and
 segment), the spatial index (grid queries, way de-duplication, cache
 invalidation by revision), viewport culling, the node level of detail (bounded
 at country zoom, selected/hovered nodes kept), the frame benchmark, geometry
@@ -388,7 +388,7 @@ lavapipe) is enough, no display is required.
 The full JOSM inventory, with status and priorities, is in
 [FEATURES.md](FEATURES.md). The next slices:
 
-- More OSM API work and OAuth polish (token persistence, a local redirect
-  listener).
-- The rest of the JOSM validator rules (opening hours, internet tags,
-  preset-driven relation roles).
+- Online-service features (internet-tag reachability, WMS, geocoding) and the
+  full preset/MapCSS engines.
+- The remaining JOSM GUI subsystems: per-primitive history/reverter,
+  audio/photo mapping, imagery adjustment, remote control, plugins.

@@ -137,11 +137,26 @@ the GUI has no second model:
 ## Next slices (priority order)
 
 P1, P2, P3 and the P4 OSM services are ported in a usable, reduced form;
-multiple data layers, merging layers and PBF opening are done. What remains:
+multiple data layers, merging layers, PBF opening, OAuth persistence with a
+local redirect, opening hours, internet tag syntax and preset-driven relation
+roles are done. What genuinely remains is either an online service, a large
+subsystem, or exact-parity depth:
 
-1. **Deeper OSM API work**: changeset comments, and OAuth polish (persisting the
-   token across sessions and a local redirect listener instead of pasting the
-   code).
-2. **The full validator** (`data/validation`): opening-hours syntax (needs
-   the OpeningHoursParser library), internet tags (needs network access), and
-   the preset-driven role checks of RelationChecker.
+1. **Online services** (need network or external servers): the internet-tag
+   reachability check, WMS/imagery servers beyond the simple `{z}/{x}/{y}`
+   templates, geocoding (Nominatim), and OSM API features that only a real
+   server can exercise. The API client is complete for map/changeset/note
+   traffic.
+2. **The full preset engine**: JOSM's XML tagging-preset schema (combos,
+   checks, references, chunks, matching rules and preset-driven GUI). ROSM has
+   the built-in catalog, preset search/application and the minimal relation
+   role table the validator needs.
+3. **The full MapCSS/styles engine**: JOSM's styles and the complete validator
+   stylesheets. ROSM parses/evaluates the validator-relevant subset.
+4. **The remaining JOSM GUI subsystems**, each a sizeable feature rather than
+   polish: per-primitive history and the reverter, audio/photo mapping, imagery
+   adjustment, remote control, and the plugin mechanism (M5, WASM per ADR-017).
+5. **Exact-parity depth** in what is ported: the opening hours grammar and the
+   relation role catalog are honest reduced ports of much larger Java inputs,
+   so unusual syntax may still differ from JOSM; the full validator parity is
+   asymptotic and judged case by case against the Java oracle.

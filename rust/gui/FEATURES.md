@@ -21,7 +21,8 @@ the editing core is complete, **P4** long term.
 | Save OSM file | `actions/SaveAction.java`, `SaveAsAction.java` | ported | - | Writes JOSM-compatible OSM XML through the core writer. |
 | Undo / redo | `actions/UndoAction.java`, `RedoAction.java`, `gui/CommandStackDialog` | ported | - | Snapshot history in `rosm_core::Editor`; the command list is the History dialog (Alt+Shift+O). |
 | Render large data sets | `gui/MapView.java`, `gui/layer/OsmDataLayer.java` | ported | - | Projected-geometry cache, uniform-grid index, viewport culling and node level of detail; `--bench-frames` measures it. |
-| Map paint styles (MapCSS) | `gui/mappaint/*`, `gui/mappaint/mapcss/*`, `gui/layer/MapPaintLayer.java` | ported | - | View → Map style… chooses the embedded JOSM default style (`resources/styles/standard/elemstyles.mapcss`) or a loaded `.mapcss` file; the choice persists in the settings file. `src/mappaint.rs` shares the validator's selector/tag/expression parser and adds zoom ranges (`|z17-`), `setting(...)`/`is_prop_set(...)`/`prop(...)`, `@import`, the declaration cascade (`set` classes, property order, additive widths) and a per-primitive style cache. The canvas paints area fills, line colour/width/dashes, casings, node symbols (circle/square/none), icons and labels with font, halo and offsets; ways are ordered by `z-index`/`major-z-index`. Multipolygon/boundary relation areas are assembled from their member ways and filled with even-odd inner-ring holes, falling back to the member way style for unset properties. Icons and `repeat-image` patterns are rasterised from the bundled SVG files by a small built-in path renderer (paths, curves, arcs, basic shapes, groups, transforms, gradients as their first stop colour), with the category marker as fallback. `fill-extent` partial fills draw edge bands until the band covers the style's threshold; child/parent paint selectors (`>`, `<`, roles and indices) evaluate against the primitive's parent ways/relations and child nodes/members. Styles are also discovered in `ROSM_STYLES_DIR` or `~/.config/rosm/styles`, and `--style NAME|FILE` selects one for screenshots. Reduced: a UI for the style's own `setting::*` toggles, nested link selectors beyond one level, and SVG features outside the icon subset (text, filters, clip paths, embedded images). |
+| Map paint styles (MapCSS) | `gui/mappaint/*`, `gui/mappaint/mapcss/*`, `gui/layer/MapPaintLayer.java` | ported | - | View → Map style… chooses the embedded JOSM default style (`resources/styles/standard/elemstyles.mapcss`) or a loaded `.mapcss` file; the choice persists in the settings file. `src/mappaint.rs` shares the validator's selector/tag/expression parser and adds zoom ranges (`|z17-`), `setting(...)`/`is_prop_set(...)`/`prop(...)`, `@import`, the declaration cascade (`set` classes, property order, additive widths) and a per-primitive style cache. View → Map style settings… lists the active style's `setting::*` declarations with their labels, current values and defaults; each toggle is saved per style id in the settings file and feeds `setting()` on the next frame, with a Reset to defaults button. The canvas paints area fills, line colour/width/dashes, casings, node symbols (circle/square/none), icons and labels with font, halo and offsets; ways are ordered by `z-index`/`major-z-index`. Multipolygon/boundary relation areas are assembled from their member ways and filled with even-odd inner-ring holes, falling back to the member way style for unset properties. Icons and `repeat-image` patterns are rasterised from the bundled SVG files by a small built-in path renderer (paths, curves, arcs, basic shapes, groups, transforms, `<use>` instances, `<text>`/`<tspan>` runs, clip paths, gradients as their first stop colour, and a nine-tap Gaussian-blur approximation for filter shadows), with the category marker as fallback. `fill-extent` partial fills draw edge bands until the band covers the style's threshold; child/parent paint selectors (`>`, `<`, roles and indices) evaluate against the primitive's parent ways/relations and child nodes/members, including nested chains such as `relation > way > node` (left-associative, up to four levels). Styles are also discovered in `ROSM_STYLES_DIR` or `~/.config/rosm/styles`, and `--style NAME|FILE` selects one for screenshots. The validator part of the same parser also accepts the nested chains. |
+| Plugins | `gui/plugin/*`, `PluginHandler.java` | later | - | Out of scope: JOSM's plugin loader is a separate subsystem (M5, WASM per ADR-017), not part of the map-editing parity work. |
 | Selection (click, shift) | `actions/mapmode/SelectAction.java`, `gui/SelectionManager.java` | ported | - | Node/way picking from canvas and data browser; shift adds/toggles. |
 | Move node (drag) | `actions/MoveNodeAction.java`, `actions/mapmode/MoveAction.java` | ported | - | One undoable move per drag, live preview. |
 | Draw node | `actions/mapmode/DrawAction.java`, `actions/AddNodeAction.java` | ported | - | Click adds a standalone node. |
@@ -77,6 +78,19 @@ the editing core is complete, **P4** long term.
 | Notes | `actions/DownloadNotesInViewAction.java`, `gui/dialogs/NotesDialog.java` | ported | P4 | File → Notes…: downloads the OSM notes of the view; markers (open amber, closed grey) are drawn on the map layer, clicking a note centres on it and shows its comments. With a token, a note can be created at the map centre, and the selected note can be commented on, closed or reopened (`rosm_core::api` note endpoints); without one the window shows the API's token message. A "Hide closed" toggle and a text filter (id, status, comment text or author) narrow the list and the map markers, and Reload refetches the selected note (`GET /notes/{id}`) so comments added elsewhere appear. |
 | Changeset manager | `actions/ChangesetManagerToggleAction.java`, `gui/dialogs/changeset` | ported | P4 | File → Changeset manager…: load a changeset by id, read its tags/open state/change count and discussion, and list the primitives it contains; clicking one selects it in the editor, and a comment can be posted to the loaded changeset. Search lists changesets by user, open state and the current view (`GET /changesets`), the loaded changeset's tags can be set or removed (`PUT /changeset/{id}`), an open changeset can be closed, and its contents can be merged into the edited data as one undoable step so they can be selected. |
 | Session save / load | `actions/SessionSaveAction.java`, `SessionLoadAction.java` | ported | P4 | File → Session…: a small text file with the open OSM file, map centre/zoom, theme, layer visibility, GPX layer paths and imagery URLs; loading reopens the file and restores all of it. The undo history and unsaved edits are not part of a session. |
+
+### Documented out of scope
+
+- **SVG embedded images** (`<image>`): none of the 750 SVGs referenced by the
+  bundled default style contains one, so a raster decoder per icon is not
+  needed for style parity.
+- **SVG masks**: one bundled icon (`presets/shop/groceries/dairy.svg`) defines
+  a mask; soft-mask compositing is outside the flat mesh renderer and the icon's
+  ordinary paths still draw.
+- **SVG pattern fills and markers**: the bundled styles only define unused
+  patterns/markers in `defs`; no visible element references them, so the
+  pattern/marker pipeline stays out of scope.
+- **Plugins**: the JOSM plugin mechanism is out of scope (see the Plugins row).
 
 ## Commands added to the core for the GUI
 
@@ -160,10 +174,13 @@ subsystem, or exact-parity depth:
    The built-in catalog stays the fallback when no preset file is installed.
 3. **The full MapCSS/styles engine**: the validator subset and the mappaint
    engine are ported and the JOSM default style renders the map, including
-   multipolygon fills, SVG icons, `repeat-image` and partial-fill patterns and
-   child/parent paint selectors. Remaining depth is a UI for the style's own
-   `setting::*` toggles and the rare SVG/MapCSS features outside the icon and
-   paint subset.
+   multipolygon fills, SVG icons with text/use/clip paths/blur filters,
+   `repeat-image` and partial-fill patterns, nested child/parent paint
+   selectors and a settings panel for the style's own `setting::*` toggles.
+   Remaining depth is the rare SVG/MapCSS feature outside the icon and paint
+   subset (masks, embedded images, pattern fills and markers - see
+   "Documented out of scope") and exact JOSM rendering parity for unusual
+   stylesheets.
 4. **The remaining JOSM GUI subsystem**: the plugin mechanism (M5, WASM per
    ADR-017).
 5. **Exact-parity depth** in what is ported: the opening hours grammar and the

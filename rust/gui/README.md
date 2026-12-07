@@ -64,7 +64,11 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
   `@import`). Styles are also discovered in `ROSM_STYLES_DIR` or
   `~/.config/rosm/styles`; the choice is saved in the settings file. The
   stylesheet paints fills, line colour/width/dashes, casings, node symbols,
-  icons and labels, respecting zoom ranges and `z-index` order.
+  icons and labels, respecting zoom ranges and `z-index` order, nested
+  child/parent selectors and SVG icons with text, `<use>`, clip paths and blur
+  shadows. View → Map style settings… lists the style's `setting::*` toggles;
+  the values persist per style and feed the `setting()` selector, with a reset
+  button for the declared defaults.
 - **Status bar**: live primitive counts, cursor latitude/longitude, zoom level,
   active tool, unsaved-changes indicator and the latest status message.
 - **Window**: titled `ROSM`, opens at 1280×800, minimum 900×600.
@@ -407,7 +411,7 @@ cargo build
 cargo test
 ```
 
-`cargo test` runs 270 tests: the map viewport and hit-testing (node, way and
+`cargo test` runs 329 tests: the map viewport and hit-testing (node, way and
 segment), the spatial index (grid queries, way de-duplication, cache
 invalidation by revision), viewport culling, the node level of detail (bounded
 at country zoom, selected/hovered nodes kept), the frame benchmark, geometry

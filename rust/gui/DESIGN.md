@@ -141,7 +141,10 @@ tag-condition and expression parser (`mapcss::parse_selector`,
   `@import` expanded relative to it; discovered files live in
   `ROSM_STYLES_DIR` or `$XDG_CONFIG_HOME/rosm/styles`. The active style's
   stable id (`builtin:…` or `file:…`) is written to the settings file and
-  restored on start.
+  restored on start. View → Map style settings… shows the style's
+  `setting::*` declarations with their label, current value and default;
+  overrides are stored per style id (`style_setting.<style>.<name>=true`) and
+  feed the `setting()` selector through the effective value map.
 - **Selectors and cascade.** Base selectors, tag conditions, classes, common
   pseudo-classes and expressions are evaluated directly against the primitive's
   `Tags` (no `DataSet` copy per frame). Mappaint adds zoom ranges (`|z17-`),
@@ -154,8 +157,11 @@ tag-condition and expression parser (`mapcss::parse_selector`,
   (`way > node`, `relation[...] >[role="device"] node`, `node < way`) are
   evaluated against a small `Links` summary built from the projected cache:
   the ways using a node, the relations containing a primitive, and a way's or
-  relation's members, each with its role and index. Only one link level is
-  followed, which is what the default style uses.
+  relation's members, each with its role and index. Chains are left
+  associative, so `relation > way > node` walks the node's parent way and then
+  that way's relation parent; the neighbour summaries carry their own parents
+  and children when the stylesheet needs another level (up to four). The
+  validator's selector evaluator accepts the same chains.
 - **Paint model.** `Style` carries line colour/width/dashes, casing, fill and
   opacity, partial-fill extent/threshold, repeat-image path/alignment/phase,
   node symbol shape/size/colours, icon path and label properties (text, font
@@ -174,22 +180,27 @@ tag-condition and expression parser (`mapcss::parse_selector`,
   only quads along the material side of each edge are filled, giving the JOSM
   partial-fill look.
 - **SVG icons.** `src/svg.rs` parses the bundled icons itself instead of pulling
-  in a full SVG engine: XML tags, inherited paint, `transform` lists, `path`
-  data (lines, curves, quadratic curves and arcs), `rect`/`circle`/`ellipse`/
-  `polygon`/`polyline`/`line`, and the first stop of a gradient as a solid
-  fallback. Each icon is flattened into the 32 unit canvas, filled through
-  `area.rs`, stroked as polylines and cached; `repeat-image` tiles it along a
-  way at its declared size. Missing or unparseable icons fall back to the
-  category marker.
+  in a full SVG engine: XML elements become a small tree, inherited paint,
+  `transform` lists, `path` data (lines, curves, quadratic curves and arcs),
+  `rect`/`circle`/`ellipse`/`polygon`/`polyline`/`line`, and the first stop of
+  a gradient as a solid fallback. The tree resolves `<use>` references (also
+  chained), renders `<text>`/`<tspan>` through egui's font, applies `clipPath`
+  to fills (scanline span intersection) and to strokes (inside runs), and
+  approximates `feGaussianBlur` shadows with a nine-tap offset kernel. Each
+  icon is flattened into the 32 unit canvas, filled through `area.rs`, stroked
+  as polylines and cached; `repeat-image` tiles it along a way at its declared
+  size. Missing or unparseable icons fall back to the category marker. Masks,
+  embedded images, pattern fills and markers stay out of scope (see
+  FEATURES.md); none of the bundled icons needs them visibly.
 - **Cache.** `MapStyle::style_for` caches an `Rc<Style>` per primitive for one
   editor revision and one integer zoom bucket, so panning does not re-run the
   cascade. An edit or a zoom-level change clears it; the link summaries are
   derived from the same revision-bound projected cache.
-- **Reduced depth.** The style's own `setting::*` toggles have no preference
-  UI (the embedded defaults are used), nested link selectors beyond one level
-  are ignored, and SVG text, filters, clip paths and embedded images are not
-  rendered. The validator path is unaffected and still evaluates the full
-  validator stylesheets.
+- **Reduced depth.** SVG masks, embedded images, pattern fills and markers are
+  not rendered (one bundled icon uses a mask, and patterns/markers only appear
+  in `defs` without visible references), and link chains are capped at four
+  levels to keep the neighbour summaries bounded. The validator path evaluates
+  the full validator stylesheets.
 
 ## Theme
 

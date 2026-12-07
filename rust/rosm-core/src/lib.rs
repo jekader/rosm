@@ -5,6 +5,7 @@
 
 pub mod align;
 pub mod api;
+pub mod distribute;
 pub mod dump;
 pub mod editor;
 pub mod inflate;

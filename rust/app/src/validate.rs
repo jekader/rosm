@@ -44,6 +44,7 @@ pub mod turnrestrictions;
 pub mod unclosed_ways;
 pub mod unconnected_ways;
 pub mod untagged_node;
+pub mod util;
 pub mod untagged_way;
 pub mod way_connected_to_area;
 

@@ -9,6 +9,7 @@
 use crate::osm::DataSet;
 pub mod addresses;
 pub mod barriers_entrances;
+pub mod coastlines;
 pub mod conditional_keys;
 pub mod crossing_ways;
 pub mod cycle_detector;
@@ -161,6 +162,7 @@ pub fn run_all(ds: &DataSet) -> Vec<TestError> {
     // `OsmValidator.getEnabledTests(false)` returns a TreeMap keyed by class name.
     errors.extend(addresses::run(ds));
     errors.extend(barriers_entrances::run(ds));
+    errors.extend(coastlines::run(ds));
     errors.extend(conditional_keys::run(ds));
     errors.extend(crossing_ways::run_boundaries(ds));
     errors.extend(crossing_ways::run_self_crossing(ds));
@@ -189,6 +191,7 @@ pub fn run_all(ds: &DataSet) -> Vec<TestError> {
     errors.extend(untagged_node::run(ds));
     errors.extend(untagged_way::run(ds));
     errors.extend(way_connected_to_area::run(ds));
+    errors.extend(coastlines::run_wrongly_ordered(ds));
     errors
 }
 

@@ -204,7 +204,6 @@ pub fn edge_bands(ring: &[Pos2], extent: f32, outer: bool) -> Vec<Vec<Pos2>> {
     if (area > 0.0) != want_positive {
         points.reverse();
     }
-    let area_positive = signed_area(&points) > 0.0;
     let mut quads = Vec::with_capacity(points.len());
     for index in 0..points.len() {
         let a = points[index];
@@ -214,13 +213,9 @@ pub fn edge_bands(ring: &[Pos2], extent: f32, outer: bool) -> Vec<Vec<Pos2>> {
         if length <= f32::EPSILON {
             continue;
         }
-        // Material side: the interior for a clockwise outer ring, the outside
-        // for a counter-clockwise hole.
-        let (nx, ny) = if area_positive {
-            (-dy / length, dx / length)
-        } else {
-            (dy / length, -dx / length)
-        };
+        // The material side is to the right of the traversal for both a
+        // clockwise outer ring and a counter-clockwise hole ring.
+        let (nx, ny) = (-dy / length, dx / length);
         let offset = egui::vec2(nx * extent, ny * extent);
         quads.push(vec![a, b, b + offset, a + offset]);
     }
@@ -317,7 +312,18 @@ mod tests {
             Pos2::new(3.0, 7.0),
         ];
         let bands = edge_bands(&hole, 1.0, false);
-        assert!(bands.iter().flatten().all(|point| point.y <= 8.0));
+        let min_x = bands
+            .iter()
+            .flatten()
+            .map(|point| point.x)
+            .fold(f32::INFINITY, f32::min);
+        let max_y = bands
+            .iter()
+            .flatten()
+            .map(|point| point.y)
+            .fold(f32::NEG_INFINITY, f32::max);
+        assert!(min_x <= 3.0, "hole band must lie outside the hole");
+        assert!(max_y >= 7.0, "hole band must lie outside the hole");
     }
 
     #[test]

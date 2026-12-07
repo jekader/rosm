@@ -152,11 +152,13 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
   primitives get their server ids (way and relation references are remapped),
   versions are updated and deleted primitives are purged.
 - **Conflicts**: a 409 upload answer opens the conflict window, one entry per
-  primitive with the server version, its tags and the local version. Keep mine
-  keeps the local content and adopts the server version; keep theirs replaces
-  the primitive with the server copy (or removes it when the server deleted
-  it). Both go through the undo stack, then the upload retries in the same
-  changeset.
+  primitive with the server version, its tags and the local version. Each tag
+  and the geometry (position, node list or member list) can keep mine or
+  theirs on its own, on top of a per-primitive default. A per-field resolution
+  is one merged undoable command at the server version (the union of the tags
+  with the chosen values, the chosen geometry, missing referenced primitives
+  copied in); an untouched keep mine/theirs keeps the simpler adopt/replace
+  commands. The upload then retries in the same changeset.
 - **Layers**: the Layers dock lists every OSM data layer plus any imagery and
   GPX layers, each with a visibility toggle and `×` to remove it. Click a data
   layer's name to make it active: it owns the tools, the inspector and its own
@@ -171,9 +173,14 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
   note; the window shows what the API answered (a missing token is a message,
   not a panic).
 - **Validator**: Edit → Validator… runs the checks on the current data and
-  lists errors and warnings (unconnected nodes, untagged/empty ways, unclosed
-  ways, duplicated nodes); clicking an entry selects the primitive it is
-  about. The checks are a ported subset of JOSM's validator, no fixes yet.
+  lists errors and warnings (duplicated nodes/ways/relations, duplicated way
+  nodes, self-intersecting ways, long segments, direction nodes, missing
+  `name:*` translations, barriers/entrances, ways ending on areas, lane tags,
+  public transport routes, overlapping ways, unconnected ways, sharp angles,
+  unclosed ways, untagged nodes/ways). Clicking an entry selects the primitive
+  it is about. Repairable errors show a Fix button (and there is Fix all):
+  each fix is one undoable command. The checks are a ported subset of JOSM's
+  validator, not the MapCSS tag checker.
 - **Sessions**: File → Session… saves the open file, map centre/zoom, theme,
   layer visibility, GPX layers and imagery URLs to a small text file, and loads
   them back (reopening the OSM file). Unsaved edits and the undo history are
@@ -367,4 +374,5 @@ The full JOSM inventory, with status and priorities, is in
   mirror/rotate/scale.
 - Multipolygon creation and joining areas.
 - Select connected and the undo/redo command list.
-- More OSM API work: per-primitive conflict versions, changeset comments.
+- More OSM API work: changeset comments, OAuth instead of a bearer token.
+- The MapCSS tag checker and the rest of the JOSM validator rules.

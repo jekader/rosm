@@ -77,7 +77,9 @@ a server.
   errors; the conflict window fetches each server primitive (`/node/1`,
   `/way/1/full`) and shows both versions. Keep mine is an undoable command that
   adopts the server version; keep theirs is one that replaces the primitive
-  with the server copy. The upload then retries in the same changeset.
+  with the server copy. Per-tag and per-geometry overrides resolve as one
+  merged command (`Editor::resolve_primitive`) at the server version. The
+  upload then retries in the same changeset.
 - A missing token is a message inside the dialog; the client returns
   `ApiError::MissingToken` instead of panicking.
 
@@ -342,7 +344,7 @@ slices are:
 - **Layers/data**: merge layers (multiple data layers, GPX and imagery layers
   are in).
 - **Upload**: OSM API upload, conflict resolution and changesets.
-- **Validator**: more of JOSM's rules and the automatic fixes.
+- **Validator**: the MapCSS tag checker and more of JOSM's rules.
 
 ## Module structure
 

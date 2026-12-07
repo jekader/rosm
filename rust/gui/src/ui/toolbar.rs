@@ -116,6 +116,7 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
                         .clicked()
                     {
                         app.shell.theme = app.shell.theme.toggled();
+                        app.remember_ui_settings();
                     }
                     ui.separator();
                     if ui
@@ -124,6 +125,7 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
                         .clicked()
                     {
                         app.shell.toggle_right_dock();
+                        app.remember_ui_settings();
                     }
                     if ui
                         .selectable_label(app.shell.left_dock_open, "Layers")
@@ -131,6 +133,7 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
                         .clicked()
                     {
                         app.shell.toggle_left_dock();
+                        app.remember_ui_settings();
                     }
                 });
             });

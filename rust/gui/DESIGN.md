@@ -68,10 +68,11 @@ builds the authorize URL (`response_type=code`, client id, redirect URI, scope,
 a random state), opens it in the browser, captures the code with a one-shot
 listener on the redirect URI (or takes a pasted one), trades it for an access
 token (`grant_type=authorization_code`) and refreshes it later from the saved
-refresh token (`grant_type=refresh_token`). The OAuth settings and tokens are
-persisted in `$ROSM_SETTINGS_FILE` or `~/.config/rosm/settings`, written with
-owner-only permissions. The token exchange is tested against a mock HTTP server
-as well as canned transports.
+refresh token (`grant_type=refresh_token`). The OAuth settings, tokens and the
+GUI state are persisted in `$ROSM_CONFIG_FILE` or `~/.config/rosm/config.toml`,
+written with owner-only permissions; the reader also accepts the old
+`rosm-settings` key/value file and migrates it. The token exchange is tested
+against a mock HTTP server as well as canned transports.
 
 - **Download** (`GET /map?bbox=`) merges the result through
   `Editor::merge_download`, one undoable command. Local primitives with unsaved

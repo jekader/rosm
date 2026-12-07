@@ -136,15 +136,23 @@ fn layer_list(app: &mut RosmApp, ui: &mut egui::Ui) {
             }
         });
         if is_active {
+            let mut changed = false;
             ui.indent("active_layer_children", |ui| {
-                ui.checkbox(&mut app.map.show_nodes, format!("Nodes ({nodes})"));
-                ui.checkbox(&mut app.map.show_ways, format!("Ways ({ways})"));
+                changed |= ui
+                    .checkbox(&mut app.map.show_nodes, format!("Nodes ({nodes})"))
+                    .changed();
+                changed |= ui
+                    .checkbox(&mut app.map.show_ways, format!("Ways ({ways})"))
+                    .changed();
                 ui.label(
                     RichText::new(format!("Relations ({relations})"))
                         .weak()
                         .size(12.0),
                 );
             });
+            if changed {
+                app.remember_ui_settings();
+            }
         }
     }
     if let Some((index, visible)) = visibility {

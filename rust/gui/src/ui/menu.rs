@@ -222,6 +222,7 @@ fn view_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
             } else {
                 ThemeMode::Light
             };
+            app.remember_ui_settings();
         }
         ui.separator();
         if ui.button("Map style…").clicked() {
@@ -285,6 +286,9 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
                 let submitted =
                     response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
                 ui.horizontal(|ui| {
+                    if ui.button("Browse…").clicked() {
+                        app.pick_open_file();
+                    }
                     if ui.button("Open").clicked() || submitted {
                         open_path(app);
                     }
@@ -319,6 +323,9 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
                 let submitted =
                     response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
                 ui.horizontal(|ui| {
+                    if ui.button("Browse…").clicked() {
+                        app.pick_save_file();
+                    }
                     if ui.button("Save").clicked() || submitted {
                         confirm = true;
                     }

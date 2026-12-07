@@ -4,6 +4,7 @@ use std::cell::Cell;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use egui_file_dialog::FileDialog;
 use rosm_core::Editor;
 use rosm_core::api::gui::OsmApi;
 
@@ -26,6 +27,14 @@ use crate::ui::{
     Shell, ThemeMode, canvas, docks, menu, presets, relations, remote, services, status, theme,
     toolbar,
 };
+
+/// What a picked path from the file dialog should do.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FileDialogTarget {
+    OpenOsm,
+    SaveOsm,
+    ImportGpx,
+}
 
 /// The whole GUI state. Everything except [`RosmApp::show`] is window-free.
 pub struct RosmApp {
@@ -69,6 +78,10 @@ pub struct RosmApp {
     /// Where the OAuth settings are persisted, when the app was started from
     /// the desktop shell (`None` in tests keeps them off the real disk).
     pub settings_path: Option<PathBuf>,
+    /// The pure-Rust file selector shared by the open/save/GPX dialogs.
+    pub file_dialog: FileDialog,
+    /// What the next picked path should do.
+    pub file_dialog_target: Option<FileDialogTarget>,
     /// The validator panel and its last results.
     pub validator: ValidatorState,
     /// The object history browser and reverter.
@@ -121,6 +134,8 @@ impl RosmApp {
             services: Services::default(),
             session: SessionState::default(),
             settings_path: None,
+            file_dialog: FileDialog::new(),
+            file_dialog_target: None,
             validator: ValidatorState::default(),
             history: HistoryBrowser::default(),
             media: Media::default(),
@@ -217,6 +232,79 @@ impl RosmApp {
         self.request_fit();
         self.shell.set_status(format!("Opened {}", path.display()));
         Ok(())
+    }
+
+    /// Opens the pure-Rust file selector for an OSM XML/PBF file.
+    pub fn pick_open_file(&mut self) {
+        self.prepare_file_dialog(FileDialogTarget::OpenOsm);
+        self.file_dialog.pick_file();
+    }
+
+    /// Opens the file selector to choose where the document is saved.
+    pub fn pick_save_file(&mut self) {
+        self.prepare_file_dialog(FileDialogTarget::SaveOsm);
+        self.file_dialog.save_file();
+    }
+
+    /// Opens the file selector for a GPX track.
+    pub fn pick_gpx_file(&mut self) {
+        self.prepare_file_dialog(FileDialogTarget::ImportGpx);
+        self.file_dialog.pick_file();
+    }
+
+    fn prepare_file_dialog(&mut self, target: FileDialogTarget) {
+        self.file_dialog_target = Some(target);
+        let directory = self
+            .source
+            .as_ref()
+            .and_then(|path| path.parent())
+            .map(Path::to_path_buf)
+            .or_else(|| std::env::var_os("HOME").map(PathBuf::from))
+            .filter(|path| path.is_dir());
+        let default_file_name = match target {
+            FileDialogTarget::SaveOsm => self
+                .source
+                .as_ref()
+                .and_then(|path| path.file_name())
+                .map(|name| name.to_string_lossy().into_owned())
+                .unwrap_or_else(|| "map.osm".to_owned()),
+            FileDialogTarget::ImportGpx => "track.gpx".to_owned(),
+            FileDialogTarget::OpenOsm => String::new(),
+        };
+        let config = self.file_dialog.config_mut();
+        if let Some(directory) = directory {
+            config.initial_directory = directory;
+        }
+        config.default_file_name = default_file_name;
+    }
+
+    /// Draws the file selector and applies the picked path to its action.
+    pub fn poll_file_dialog(&mut self, ctx: &egui::Context) {
+        self.file_dialog.update(ctx);
+        let Some(path) = self.file_dialog.take_picked() else {
+            return;
+        };
+        match self.file_dialog_target.take() {
+            Some(FileDialogTarget::OpenOsm) => {
+                self.shell.path_input = path.display().to_string();
+                match self.open_data_layer(&path) {
+                    Ok(_) => self.shell.open_dialog = false,
+                    Err(error) => self
+                        .shell
+                        .set_status(format!("Could not open {}: {error}", path.display())),
+                }
+            }
+            Some(FileDialogTarget::SaveOsm) => {
+                if let Err(error) = self.save_as(&path) {
+                    self.shell.set_status(error);
+                }
+            }
+            Some(FileDialogTarget::ImportGpx) => {
+                self.layers.gpx_path = path.display().to_string();
+                self.import_gpx_layer();
+            }
+            None => {}
+        }
     }
 
     /// Writes the document to its source file through the core XML writer.
@@ -3075,6 +3163,7 @@ impl RosmApp {
         crate::ui::history::windows(self, ui);
         crate::ui::media::windows(self, ui);
         remote::windows(self, ui);
+        self.poll_file_dialog(ui.ctx());
     }
 }
 

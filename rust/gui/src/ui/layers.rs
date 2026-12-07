@@ -102,6 +102,9 @@ fn gpx_window(app: &mut RosmApp, ui: &mut egui::Ui) {
             let submitted =
                 response.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
             ui.horizontal(|ui| {
+                if ui.button("Browse…").clicked() {
+                    app.pick_gpx_file();
+                }
                 if ui.button("Import").clicked() || submitted {
                     app.import_gpx_layer();
                 }

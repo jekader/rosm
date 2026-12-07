@@ -1,19 +1,37 @@
-//! Persisted OAuth settings and the local redirect listener.
+//! Persisted application settings, OAuth credentials and the local redirect
+//! listener.
 //!
 //! The Settings window keeps the OAuth parameters in memory; this module is
-//! what survives a restart. The file is a small `key=value` text file (like a
-//! session file) written with owner-only permissions:
+//! what survives a restart. Everything lives in one TOML file written with
+//! owner-only permissions (0600; tokens are never logged):
 //!
-//! ```text
-//! rosm-settings 1
-//! authorize_url=https://www.openstreetmap.org/oauth2/authorize
-//! token_url=https://www.openstreetmap.org/oauth2/token
-//! client_id=...
-//! redirect_uri=http://127.0.0.1:8111/oauth_authorization
-//! scope=read_prefs write_api
-//! access_token=...
-//! refresh_token=...
+//! ```toml
+//! [ui]
+//! theme = "dark"
+//! left_dock_open = true
+//! right_dock_open = true
+//! show_nodes = true
+//! show_ways = true
+//!
+//! [oauth]
+//! authorize_url = "https://www.openstreetmap.org/oauth2/authorize"
+//! token_url = "https://www.openstreetmap.org/oauth2/token"
+//! client_id = "..."
+//! redirect_uri = "http://127.0.0.1:8111/oauth_authorization"
+//! scope = "read_prefs write_api"
+//! access_token = "..."
+//! refresh_token = "..."
+//!
+//! [map]
+//! style = "builtin:JOSM default"
+//!
+//! [map.style_settings."builtin:JOSM default"]
+//! highway_labels = false
 //! ```
+//!
+//! The reader accepts the TOML subset this module writes (tables, quoted
+//! strings, booleans and comments) and the older `rosm-settings 1`
+//! `key=value` file, so an existing installation keeps its OAuth setup.
 //!
 //! The redirect listener is the second half of the browser flow: the
 //! authorization page sends the code back to the `redirect_uri`, so a small
@@ -31,8 +49,8 @@ use std::time::Duration;
 
 use crate::services::SettingsDialog;
 
-/// The OAuth fields of the Settings window that are kept across sessions.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+/// The OAuth fields, UI state and map style that are kept across sessions.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SavedSettings {
     pub authorize_url: String,
     pub token_url: String,
@@ -46,10 +64,49 @@ pub struct SavedSettings {
     pub style: String,
     /// Map style `setting::*` overrides, keyed by style id then setting name.
     pub style_settings: BTreeMap<String, BTreeMap<String, bool>>,
+    /// `dark` or `light`.
+    pub theme: String,
+    pub left_dock_open: bool,
+    pub right_dock_open: bool,
+    pub show_nodes: bool,
+    pub show_ways: bool,
+}
+
+impl Default for SavedSettings {
+    fn default() -> Self {
+        Self {
+            authorize_url: String::new(),
+            token_url: String::new(),
+            client_id: String::new(),
+            client_secret: String::new(),
+            redirect_uri: String::new(),
+            scope: String::new(),
+            access_token: String::new(),
+            refresh_token: String::new(),
+            style: String::new(),
+            style_settings: BTreeMap::new(),
+            theme: "dark".to_owned(),
+            left_dock_open: true,
+            right_dock_open: true,
+            show_nodes: true,
+            show_ways: true,
+        }
+    }
 }
 
 const HEADER: &str = "rosm-settings";
 const VERSION: &str = "1";
+
+/// Which TOML table the reader is in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Section {
+    Root,
+    Ui,
+    Oauth,
+    Map,
+    StyleSettings,
+    Unknown,
+}
 
 impl SavedSettings {
     /// Copies the fields out of the Settings window.
@@ -65,6 +122,7 @@ impl SavedSettings {
             refresh_token: dialog.refresh_token.clone(),
             style: String::new(),
             style_settings: BTreeMap::new(),
+            ..Self::default()
         }
     }
 
@@ -122,8 +180,23 @@ impl SavedSettings {
         }
     }
 
+    /// The whole configuration as TOML. Empty OAuth fields are omitted, so a
+    /// fresh file stays small; tokens are written but never printed.
     pub fn to_text(&self) -> String {
-        let mut out = format!("{HEADER} {VERSION}\n");
+        let mut out = String::from(
+            "# ROSM configuration. Written with owner-only permissions.\n\n[ui]\n",
+        );
+        let theme = if self.theme.is_empty() {
+            "dark"
+        } else {
+            &self.theme
+        };
+        out.push_str(&format!("theme = \"{}\"\n", toml_escape(theme)));
+        out.push_str(&format!("left_dock_open = {}\n", self.left_dock_open));
+        out.push_str(&format!("right_dock_open = {}\n", self.right_dock_open));
+        out.push_str(&format!("show_nodes = {}\n", self.show_nodes));
+        out.push_str(&format!("show_ways = {}\n", self.show_ways));
+
         let fields = [
             ("authorize_url", &self.authorize_url),
             ("token_url", &self.token_url),
@@ -133,17 +206,30 @@ impl SavedSettings {
             ("scope", &self.scope),
             ("access_token", &self.access_token),
             ("refresh_token", &self.refresh_token),
-            ("style", &self.style),
         ];
+        out.push_str("\n[oauth]\n");
         for (key, value) in fields {
             if !value.is_empty() {
-                out.push_str(&format!("{key}={value}\n"));
+                out.push_str(&format!("{key} = \"{}\"\n", toml_escape(value)));
             }
         }
+
+        if !self.style.is_empty() {
+            out.push_str("\n[map]\n");
+            out.push_str(&format!("style = \"{}\"\n", toml_escape(&self.style)));
+        }
         for (style, settings) in &self.style_settings {
+            if settings.is_empty() {
+                continue;
+            }
+            out.push_str(&format!(
+                "\n[map.style_settings.\"{}\"]\n",
+                toml_escape(style)
+            ));
             for (name, value) in settings {
                 out.push_str(&format!(
-                    "style_setting.{style}.{name}={}\n",
+                    "\"{}\" = {}\n",
+                    toml_escape(name),
                     if *value { "true" } else { "false" }
                 ));
             }
@@ -151,9 +237,117 @@ impl SavedSettings {
         out
     }
 
-    /// Parses a settings file; unknown keys are ignored so the format can
-    /// grow without breaking old files.
+    /// Parses the TOML subset written above, or the legacy `rosm-settings 1`
+    /// file. Unknown keys and tables are ignored so the format can grow
+    /// without breaking old files.
     pub fn parse(text: &str) -> Result<Self, String> {
+        let first = text
+            .lines()
+            .map(str::trim)
+            .find(|line| !line.is_empty() && !line.starts_with('#'));
+        if first.is_some_and(|line| line.starts_with(HEADER)) {
+            return Self::parse_legacy(text);
+        }
+        let mut settings = Self::default();
+        let mut section = Section::Root;
+        let mut style = String::new();
+        for line in text.lines() {
+            let line = line.trim();
+            if line.is_empty() || line.starts_with('#') {
+                continue;
+            }
+            if let Some(header) = line.strip_prefix('[').and_then(|l| l.strip_suffix(']')) {
+                let header = header.trim();
+                section = if header == "ui" {
+                    Section::Ui
+                } else if header == "oauth" {
+                    Section::Oauth
+                } else if header == "map" {
+                    Section::Map
+                } else if let Some(rest) = header.strip_prefix("map.style_settings.") {
+                    style = toml_key(rest).unwrap_or_default();
+                    Section::StyleSettings
+                } else {
+                    Section::Unknown
+                };
+                continue;
+            }
+            let Some((key, value)) = split_toml_assignment(line) else {
+                continue;
+            };
+            let key = toml_key(key).unwrap_or_default();
+            match section {
+                Section::Ui => match key.as_str() {
+                    "theme" => {
+                        if let Some(value) = toml_string(value) {
+                            settings.theme = value;
+                        }
+                    }
+                    "left_dock_open" => {
+                        if let Some(value) = toml_bool(value) {
+                            settings.left_dock_open = value;
+                        }
+                    }
+                    "right_dock_open" => {
+                        if let Some(value) = toml_bool(value) {
+                            settings.right_dock_open = value;
+                        }
+                    }
+                    "show_nodes" => {
+                        if let Some(value) = toml_bool(value) {
+                            settings.show_nodes = value;
+                        }
+                    }
+                    "show_ways" => {
+                        if let Some(value) = toml_bool(value) {
+                            settings.show_ways = value;
+                        }
+                    }
+                    _ => {}
+                },
+                Section::Oauth => {
+                    let Some(value) = toml_string(value) else {
+                        continue;
+                    };
+                    match key.as_str() {
+                        "authorize_url" => settings.authorize_url = value,
+                        "token_url" => settings.token_url = value,
+                        "client_id" => settings.client_id = value,
+                        "client_secret" => settings.client_secret = value,
+                        "redirect_uri" => settings.redirect_uri = value,
+                        "scope" => settings.scope = value,
+                        "access_token" => settings.access_token = value,
+                        "refresh_token" => settings.refresh_token = value,
+                        _ => {}
+                    }
+                }
+                Section::Map => {
+                    if key == "style"
+                        && let Some(value) = toml_string(value)
+                    {
+                        settings.style = value;
+                    }
+                }
+                Section::StyleSettings => {
+                    if style.is_empty() || key.is_empty() {
+                        continue;
+                    }
+                    if let Some(value) = toml_bool(value) {
+                        settings
+                            .style_settings
+                            .entry(style.clone())
+                            .or_default()
+                            .insert(key, value);
+                    }
+                }
+                Section::Root | Section::Unknown => {}
+            }
+        }
+        Ok(settings)
+    }
+
+    /// The pre-TOML format: `rosm-settings 1` then flat `key=value` lines.
+    fn parse_legacy(text: &str) -> Result<Self, String> {
         let mut settings = Self::default();
         let mut header = false;
         for line in text.lines() {
@@ -209,25 +403,23 @@ impl SavedSettings {
         Ok(settings)
     }
 
-    /// `$ROSM_SETTINGS_FILE`, else `$XDG_CONFIG_HOME/rosm/settings`, else
-    /// `$HOME/.config/rosm/settings`.
+    /// `$ROSM_CONFIG_FILE`, else `$ROSM_SETTINGS_FILE`, else
+    /// `$XDG_CONFIG_HOME/rosm/config.toml`, else
+    /// `$HOME/.config/rosm/config.toml`.
     pub fn default_path() -> Option<PathBuf> {
-        if let Ok(path) = std::env::var("ROSM_SETTINGS_FILE") {
-            if !path.trim().is_empty() {
-                return Some(PathBuf::from(path));
+        for variable in ["ROSM_CONFIG_FILE", "ROSM_SETTINGS_FILE"] {
+            if let Ok(path) = std::env::var(variable) {
+                if !path.trim().is_empty() {
+                    return Some(PathBuf::from(path));
+                }
             }
         }
-        let base = std::env::var("XDG_CONFIG_HOME")
-            .ok()
-            .filter(|value| !value.trim().is_empty())
-            .map(PathBuf::from)
-            .or_else(|| {
-                std::env::var("HOME")
-                    .ok()
-                    .filter(|value| !value.trim().is_empty())
-                    .map(|home| PathBuf::from(home).join(".config"))
-            })?;
-        Some(base.join("rosm").join("settings"))
+        Some(config_dir()?.join("rosm").join("config.toml"))
+    }
+
+    /// The old `~/.config/rosm/settings` location, read once for migration.
+    pub fn legacy_path() -> Option<PathBuf> {
+        Some(config_dir()?.join("rosm").join("settings"))
     }
 
     pub fn load(path: &Path) -> Result<Self, String> {
@@ -270,6 +462,125 @@ impl SavedSettings {
         }
         file.write_all(self.to_text().as_bytes())
             .map_err(|error| format!("Could not write {}: {error}", path.display()))
+    }
+}
+
+/// `$XDG_CONFIG_HOME`, else `$HOME/.config`.
+fn config_dir() -> Option<PathBuf> {
+    std::env::var("XDG_CONFIG_HOME")
+        .ok()
+        .filter(|value| !value.trim().is_empty())
+        .map(PathBuf::from)
+        .or_else(|| {
+            std::env::var("HOME")
+                .ok()
+                .filter(|value| !value.trim().is_empty())
+                .map(|home| PathBuf::from(home).join(".config"))
+        })
+}
+
+/// Quotes a string for the TOML subset this module writes.
+fn toml_escape(value: &str) -> String {
+    let mut out = String::with_capacity(value.len());
+    for ch in value.chars() {
+        match ch {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            ch if ch.is_control() => out.push_str(&format!("\\u{:04X}", ch as u32)),
+            ch => out.push(ch),
+        }
+    }
+    out
+}
+
+/// Removes a `#` comment that is not inside a quoted string.
+fn strip_toml_comment(value: &str) -> &str {
+    let mut quoted = false;
+    let mut escaped = false;
+    for (index, ch) in value.char_indices() {
+        if escaped {
+            escaped = false;
+            continue;
+        }
+        match ch {
+            '\\' if quoted => escaped = true,
+            '"' => quoted = !quoted,
+            '#' if !quoted => return value[..index].trim_end(),
+            _ => {}
+        }
+    }
+    value
+}
+
+/// Finds the first `=` outside a quoted key.
+fn split_toml_assignment(line: &str) -> Option<(&str, &str)> {
+    let mut quoted = false;
+    let mut escaped = false;
+    for (index, ch) in line.char_indices() {
+        if escaped {
+            escaped = false;
+            continue;
+        }
+        match ch {
+            '\\' if quoted => escaped = true,
+            '"' => quoted = !quoted,
+            '=' if !quoted => {
+                return Some((line[..index].trim(), line[index + 1..].trim()));
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+/// A bare key or a quoted TOML key.
+fn toml_key(key: &str) -> Option<String> {
+    let key = key.trim();
+    if key.starts_with('"') {
+        toml_string(key)
+    } else if key.is_empty() {
+        None
+    } else {
+        Some(key.to_owned())
+    }
+}
+
+/// A basic quoted TOML string, or `None` for another value type.
+fn toml_string(value: &str) -> Option<String> {
+    let value = strip_toml_comment(value).trim();
+    let inner = value.strip_prefix('"')?.strip_suffix('"')?;
+    let mut out = String::with_capacity(inner.len());
+    let mut chars = inner.chars();
+    while let Some(ch) = chars.next() {
+        if ch != '\\' {
+            out.push(ch);
+            continue;
+        }
+        match chars.next()? {
+            '\\' => out.push('\\'),
+            '"' => out.push('"'),
+            'n' => out.push('\n'),
+            'r' => out.push('\r'),
+            't' => out.push('\t'),
+            'u' => {
+                let hex: String = chars.by_ref().take(4).collect();
+                let code = u32::from_str_radix(&hex, 16).ok()?;
+                out.push(char::from_u32(code)?);
+            }
+            _ => return None,
+        }
+    }
+    Some(out)
+}
+
+fn toml_bool(value: &str) -> Option<bool> {
+    match strip_toml_comment(value).trim() {
+        "true" => Some(true),
+        "false" => Some(false),
+        _ => None,
     }
 }
 
@@ -498,17 +809,39 @@ mod tests {
                     ("hide_icons".to_owned(), true),
                 ]),
             )]),
+            theme: "light".to_owned(),
+            left_dock_open: false,
+            right_dock_open: true,
+            show_nodes: false,
+            show_ways: true,
         };
-        assert_eq!(SavedSettings::parse(&settings.to_text()).unwrap(), settings);
+        let text = settings.to_text();
+        assert!(text.contains("[ui]"), "{text}");
+        assert!(text.contains("[oauth]"), "{text}");
+        assert!(text.contains("[map.style_settings.\"builtin:JOSM default\"]"), "{text}");
+        assert_eq!(SavedSettings::parse(&text).unwrap(), settings);
+    }
+
+    #[test]
+    fn values_with_quotes_and_newlines_survive_toml_escaping() {
+        let settings = SavedSettings {
+            client_id: "a \"quoted\" id".to_owned(),
+            access_token: "line1\nline2\\tail".to_owned(),
+            ..SavedSettings::default()
+        };
+        let text = settings.to_text();
+        assert_eq!(SavedSettings::parse(&text).unwrap(), settings);
     }
 
     #[test]
     fn style_setting_overrides_round_trip_and_reject_bad_values() {
         let settings = SavedSettings::parse(
-            "rosm-settings 1\n\
-             style_setting.builtin:Minimal.hide_icons=false\n\
-             style_setting.file:/tmp/my.style.name.mapcss.alt=true\n\
-             style_setting.builtin:Minimal.bogus=maybe\n",
+            "[map.style_settings.\"builtin:Minimal\"]\n\
+             hide_icons = false\n\
+             bogus = maybe\n\
+             \n\
+             [map.style_settings.\"file:/tmp/my.style.name.mapcss\"]\n\
+             alt = true\n",
         )
         .unwrap();
         assert_eq!(
@@ -527,19 +860,37 @@ mod tests {
     }
 
     #[test]
-    fn a_settings_file_needs_the_header_and_a_known_version() {
-        let error = SavedSettings::parse("client_id=x\n").unwrap_err();
-        assert!(error.contains("rosm-settings"), "{error}");
+    fn the_legacy_key_value_file_still_loads() {
+        let settings = SavedSettings::parse(
+            "rosm-settings 1\n\
+             client_id=abc\n\
+             style=builtin:Minimal\n\
+             style_setting.builtin:Minimal.hide_icons=false\n",
+        )
+        .unwrap();
+        assert_eq!(settings.client_id, "abc");
+        assert_eq!(settings.style, "builtin:Minimal");
+        assert_eq!(
+            settings.style_settings["builtin:Minimal"].get("hide_icons"),
+            Some(&false)
+        );
         let error = SavedSettings::parse("rosm-settings 9\n").unwrap_err();
         assert!(error.contains("version"), "{error}");
     }
 
     #[test]
-    fn unknown_keys_and_empty_values_are_ignored() {
-        let settings =
-            SavedSettings::parse("rosm-settings 1\nclient_id=abc\nfuture=thing\nscope=\n").unwrap();
-        assert_eq!(settings.client_id, "abc");
-        assert_eq!(settings.scope, "");
+    fn unknown_keys_tables_and_values_are_ignored() {
+        let settings = SavedSettings::parse(
+            "[ui]\n\
+             theme = \"light\" # comment\n\
+             future = true\n\
+             \n\
+             [future]\n\
+             thing = \"ignored\"\n",
+        )
+        .unwrap();
+        assert_eq!(settings.theme, "light");
+        assert_eq!(settings.client_id, "");
     }
 
     #[test]

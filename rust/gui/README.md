@@ -257,11 +257,13 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
   server (default `https://api.openstreetmap.org/api/0.6`). The Settings window
   can also run the OAuth2 authorization-code flow (open the authorize URL with
   a client id; a local listener on the redirect URI captures the code, or it can
-  be pasted) and refresh it with a saved refresh token. The OAuth fields and the
-  access/refresh tokens are saved to `$ROSM_SETTINGS_FILE` or
-  `~/.config/rosm/settings` (owner-only permissions on Unix) and loaded at
-  startup, so an authorization survives a restart. Without a token the upload
-  dialog says so instead of panicking.
+  be pasted) and refresh it with a saved refresh token. GUI state (theme, dock
+  visibility, node/way visibility, map style) and the OAuth fields including
+  the access/refresh tokens are saved to `$ROSM_CONFIG_FILE` or
+  `~/.config/rosm/config.toml` (owner-only permissions on Unix; the old
+  `~/.config/rosm/settings` file is migrated once) and loaded at startup, so an
+  authorization survives a restart. Tokens are never logged. Without a token
+  the upload dialog says so instead of panicking.
 
 ## Keyboard shortcuts
 

@@ -1223,6 +1223,15 @@ impl RosmApp {
         self.map
             .style
             .restore_settings(&saved.style_setting_map());
+        self.shell.theme = if saved.theme == "light" {
+            crate::ui::ThemeMode::Light
+        } else {
+            crate::ui::ThemeMode::Dark
+        };
+        self.shell.left_dock_open = saved.left_dock_open;
+        self.shell.right_dock_open = saved.right_dock_open;
+        self.map.show_nodes = saved.show_nodes;
+        self.map.show_ways = saved.show_ways;
         self.settings_path = Some(path.to_path_buf());
         Ok(())
     }
@@ -1237,11 +1246,30 @@ impl RosmApp {
         let Some(path) = SavedSettings::default_path() else {
             return Ok(());
         };
-        if !path.exists() {
-            self.settings_path = Some(path);
+        if path.exists() {
+            return self.load_settings_from(&path);
+        }
+        // One-time migration from the pre-TOML `~/.config/rosm/settings`.
+        if let Some(legacy) = SavedSettings::legacy_path()
+            && legacy.exists()
+        {
+            self.load_settings_from(&legacy)?;
+            self.settings_path = Some(path.clone());
+            if let Err(error) = self.persist_settings() {
+                eprintln!("warning: could not migrate the settings to {}: {error}", path.display());
+            }
             return Ok(());
         }
-        self.load_settings_from(&path)
+        self.settings_path = Some(path);
+        Ok(())
+    }
+
+    /// Persists the UI state after a theme, dock or layer toggle. Errors are
+    /// warnings: a read-only home directory must not break editing.
+    pub fn remember_ui_settings(&mut self) {
+        if let Err(error) = self.persist_settings() {
+            eprintln!("warning: could not save the settings: {error}");
+        }
     }
 
     /// Saves the OAuth fields and the current access token to `path` (0600 on
@@ -1253,6 +1281,14 @@ impl RosmApp {
         );
         saved.style = self.map.style.source_id.clone();
         saved.set_style_setting_map(self.map.style.setting_overrides());
+        saved.theme = match self.shell.theme {
+            crate::ui::ThemeMode::Dark => "dark".to_owned(),
+            crate::ui::ThemeMode::Light => "light".to_owned(),
+        };
+        saved.left_dock_open = self.shell.left_dock_open;
+        saved.right_dock_open = self.shell.right_dock_open;
+        saved.show_nodes = self.map.show_nodes;
+        saved.show_ways = self.map.show_ways;
         saved.save(path)?;
         self.settings_path = Some(path.to_path_buf());
         Ok(())

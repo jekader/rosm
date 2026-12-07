@@ -1,0 +1,7 @@
+{"fn": "isCommentOrSource", "args": ["comment"]}
+{"fn": "isCommentOrSource", "args": ["source"]}
+{"fn": "isCommentOrSource", "args": ["Comment"]}
+{"fn": "isCommentOrSource", "args": [" comment"]}
+{"fn": "isCommentOrSource", "args": ["comment "]}
+{"fn": "isCommentOrSource", "args": ["hashtags"]}
+{"fn": "isCommentOrSource", "args": [""]}

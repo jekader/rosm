@@ -1,0 +1,34 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "src/org/openstreetmap/josm/io/ChangesetClosedException.java",
+  "language": "java",
+  "kind": "ffi",
+  "crate_name": "changesetclosedexception-rs",
+  "exports": [
+    {
+      "name": "errorHeaderMatchesPattern",
+      "file": "src/org/openstreetmap/josm/io/ChangesetClosedException.java",
+      "line": 66,
+      "params": [
+        {
+          "name": "errorHeader",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "boolean",
+      "prototype": "org.openstreetmap.josm.io.ChangesetClosedException.errorHeaderMatchesPattern(String errorHeader)"
+    }
+  ],
+  "classes": [],
+  "js_only": [],
+  "end_state": "scaffold"
+}

@@ -1,0 +1,180 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "src/org/openstreetmap/josm/tools/I18n.java",
+  "language": "java",
+  "kind": "ffi",
+  "crate_name": "i18n-rs",
+  "exports": [
+    {
+      "name": "marktr",
+      "file": "src/org/openstreetmap/josm/tools/I18n.java",
+      "line": 255,
+      "params": [
+        {
+          "name": "text",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "String",
+      "prototype": "org.openstreetmap.josm.tools.I18n.marktr(String text)"
+    },
+    {
+      "name": "marktrc",
+      "file": "src/org/openstreetmap/josm/tools/I18n.java",
+      "line": 259,
+      "params": [
+        {
+          "name": "context",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        },
+        {
+          "name": "text",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "String",
+      "prototype": "org.openstreetmap.josm.tools.I18n.marktrc(String context, String text)"
+    },
+    {
+      "name": "escape",
+      "file": "src/org/openstreetmap/josm/tools/I18n.java",
+      "line": 368,
+      "params": [
+        {
+          "name": "msg",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "String",
+      "prototype": "org.openstreetmap.josm.tools.I18n.escape(String msg)"
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "tr",
+      "file": "src/org/openstreetmap/josm/tools/I18n.java",
+      "line": 212,
+      "reason": "is variadic"
+    },
+    {
+      "name": "trc",
+      "file": "src/org/openstreetmap/josm/tools/I18n.java",
+      "line": 229,
+      "reason": "needs the translation bundles (static strings map) the harness does not have"
+    },
+    {
+      "name": "trcLazy",
+      "file": "src/org/openstreetmap/josm/tools/I18n.java",
+      "line": 237,
+      "reason": "needs the translation bundles (static strings map) the harness does not have"
+    },
+    {
+      "name": "trn",
+      "file": "src/org/openstreetmap/josm/tools/I18n.java",
+      "line": 286,
+      "reason": "is variadic"
+    },
+    {
+      "name": "trnc",
+      "file": "src/org/openstreetmap/josm/tools/I18n.java",
+      "line": 313,
+      "reason": "is variadic"
+    },
+    {
+      "name": "getAvailableTranslations",
+      "file": "src/org/openstreetmap/josm/tools/I18n.java",
+      "line": 381,
+      "reason": "uses `Stream`, a lazy sequence"
+    },
+    {
+      "name": "hasCode",
+      "file": "src/org/openstreetmap/josm/tools/I18n.java",
+      "line": 393,
+      "reason": "reads the static languages map loaded from translation bundles"
+    },
+    {
+      "name": "init",
+      "file": "src/org/openstreetmap/josm/tools/I18n.java",
+      "line": 426,
+      "reason": "reads the default locale (`Locale.getDefault`)"
+    },
+    {
+      "name": "addTexts",
+      "file": "src/org/openstreetmap/josm/tools/I18n.java",
+      "line": 440,
+      "reason": "uses the class `File`"
+    },
+    {
+      "name": "set",
+      "file": "src/org/openstreetmap/josm/tools/I18n.java",
+      "line": 629,
+      "reason": "reads the default locale (`Locale.getDefault`)"
+    },
+    {
+      "name": "initializeNumberingFormat",
+      "file": "src/org/openstreetmap/josm/tools/I18n.java",
+      "line": 650,
+      "reason": "reads the default locale (`Locale.getDefault`)"
+    },
+    {
+      "name": "getSingularTranslations",
+      "file": "src/org/openstreetmap/josm/tools/I18n.java",
+      "line": 708,
+      "reason": "reads app state (the static field `strings`)"
+    },
+    {
+      "name": "getPluralTranslations",
+      "file": "src/org/openstreetmap/josm/tools/I18n.java",
+      "line": 717,
+      "reason": "reads app state (the static field `pstrings`)"
+    },
+    {
+      "name": "getOriginalLocale",
+      "file": "src/org/openstreetmap/josm/tools/I18n.java",
+      "line": 727,
+      "reason": "uses the class `Locale`"
+    },
+    {
+      "name": "getLocalizedScript",
+      "file": "src/org/openstreetmap/josm/tools/I18n.java",
+      "line": 737,
+      "reason": "translates through the static strings map"
+    },
+    {
+      "name": "getLocalizedLanguageName",
+      "file": "src/org/openstreetmap/josm/tools/I18n.java",
+      "line": 773,
+      "reason": "uses the class `Pair`"
+    }
+  ],
+  "end_state": "scaffold"
+}

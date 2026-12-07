@@ -81,8 +81,7 @@ fn search_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                                         format!("{}  {summary}", preset.name)
                                     };
                                     let response = ui.add(
-                                        egui::Button::new(label)
-                                            .min_size(egui::vec2(330.0, 0.0)),
+                                        egui::Button::new(label).min_size(egui::vec2(330.0, 0.0)),
                                     );
                                     if response.clicked() {
                                         if preset.fields.is_empty() {
@@ -176,7 +175,9 @@ fn form_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 ui.horizontal(|ui| {
                     ui.label(&field.label);
                     match &field.kind {
-                        FieldKind::Combo { values, editable, .. } => {
+                        FieldKind::Combo {
+                            values, editable, ..
+                        } => {
                             egui::ComboBox::from_id_salt(("preset-combo", &field.key))
                                 .selected_text(if value.is_empty() {
                                     "-".to_owned()
@@ -197,7 +198,9 @@ fn form_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                             }
                         }
                         FieldKind::Check {
-                            value_on, value_off, ..
+                            value_on,
+                            value_off,
+                            ..
                         } => {
                             let mut checked = *value == *value_on;
                             if ui.checkbox(&mut checked, "").changed() {

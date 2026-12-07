@@ -1104,11 +1104,7 @@ impl OsmApi {
     /// Searches places with Nominatim at `base_url`
     /// (`GET /search?format=jsonv2&limit=10&q=`). The endpoint is separate
     /// from the OSM API, so tests and mirrors can point it elsewhere.
-    pub fn geocode_at(
-        &self,
-        base_url: &str,
-        query: &str,
-    ) -> Result<Vec<GeocodeResult>, ApiError> {
+    pub fn geocode_at(&self, base_url: &str, query: &str) -> Result<Vec<GeocodeResult>, ApiError> {
         let query = query.trim();
         if query.is_empty() {
             return Err(ApiError::Parse("the place query is empty".to_owned()));
@@ -1740,7 +1736,9 @@ fn json_f64(body: &str, key: &str) -> Option<f64> {
         return string[..end].trim().parse().ok();
     }
     let end = rest
-        .find(|c: char| !c.is_ascii_digit() && c != '.' && c != '-' && c != '+' && c != 'e' && c != 'E')
+        .find(|c: char| {
+            !c.is_ascii_digit() && c != '.' && c != '-' && c != '+' && c != 'e' && c != 'E'
+        })
         .unwrap_or(rest.len());
     rest[..end].parse().ok()
 }
@@ -2547,7 +2545,9 @@ mod tests {
                 ]"#,
             )],
         );
-        let found = api.geocode_at("https://nominatim.test/", "Berlin Mitte").unwrap();
+        let found = api
+            .geocode_at("https://nominatim.test/", "Berlin Mitte")
+            .unwrap();
         assert_eq!(found.len(), 2);
         assert_eq!(found[0].lat, 52.5170365);
         assert_eq!(found[0].lon, 13.3888599);

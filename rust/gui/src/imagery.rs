@@ -160,9 +160,7 @@ fn parse_attributes(tag: &str) -> Vec<(String, String)> {
             index += 1;
         }
         let key_start = index;
-        while index < bytes.len()
-            && !(bytes[index] as char).is_whitespace()
-            && bytes[index] != b'='
+        while index < bytes.len() && !(bytes[index] as char).is_whitespace() && bytes[index] != b'='
         {
             index += 1;
         }
@@ -190,10 +188,7 @@ fn parse_attributes(tag: &str) -> Vec<(String, String)> {
             index += 1;
         }
         if !key.is_empty() {
-            attrs.push((
-                key.to_owned(),
-                unescape(&tag[value_start..index]),
-            ));
+            attrs.push((key.to_owned(), unescape(&tag[value_start..index])));
         }
         index += 1;
     }
@@ -316,10 +311,7 @@ mod tests {
         assert_eq!(presets.len(), 2);
         assert_eq!(presets[0].name, "OSM");
         assert_eq!(presets[0].kind.as_deref(), Some("tms"));
-        assert_eq!(
-            presets[0].url,
-            "https://tile.test/{z}/{x}/{y}.png"
-        );
+        assert_eq!(presets[0].url, "https://tile.test/{z}/{x}/{y}.png");
         assert_eq!(
             presets[0].attribution.as_deref(),
             Some("&copy; OSM & friends")
@@ -328,7 +320,11 @@ mod tests {
         assert_eq!(warnings.len(), 3, "{warnings:?}");
         assert!(warnings.iter().any(|warning| warning.contains("Bing")));
         assert!(warnings.iter().any(|warning| warning.contains("no url")));
-        assert!(warnings.iter().any(|warning| warning.contains("No placeholders")));
+        assert!(
+            warnings
+                .iter()
+                .any(|warning| warning.contains("No placeholders"))
+        );
     }
 
     #[test]

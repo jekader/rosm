@@ -178,10 +178,13 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
   nodes, self-intersecting ways, long segments, direction nodes, missing
   `name:*` translations, barriers/entrances, ways ending on areas, lane tags,
   public transport routes, overlapping ways, unconnected ways, sharp angles,
-  unclosed ways, untagged nodes/ways). Clicking an entry selects the primitive
-  it is about. Repairable errors show a Fix button (and there is Fix all):
-  each fix is one undoable command. The checks are a ported subset of JOSM's
-  validator, plus the MapCSS tag checker over the JOSM validator stylesheets.
+  unclosed ways, untagged nodes/ways, crossing ways, conditional keys,
+  similarly named ways/highways, multipolygon members/rings/roles,
+  almost-right-angle buildings, power lines and turn restrictions). Clicking
+  an entry selects the primitive it is about. Repairable errors show a Fix
+  button (and there is Fix all): each fix is one undoable command. The checks
+  are a ported subset of JOSM's validator, plus the MapCSS tag checker over
+  the JOSM validator stylesheets.
 - **Sessions**: File → Session… saves the open file, map centre/zoom, theme,
   layer visibility, GPX layers and imagery URLs to a small text file, and loads
   them back (reopening the OSM file). Unsaved edits and the undo history are
@@ -372,10 +375,7 @@ lavapipe) is enough, no display is required.
 The full JOSM inventory, with status and priorities, is in
 [FEATURES.md](FEATURES.md). The next slices:
 
-- Geometry helpers still missing: simplify way, distribute nodes,
-  mirror/rotate/scale.
-- Multipolygon creation and joining areas.
-- Select connected and the undo/redo command list.
+- Merge layers (multiple data layers, GPX and imagery layers are in).
 - More OSM API work: the full OAuth authorization flow (the settings window
   refreshes a token with a saved refresh token).
-- The rest of the JOSM validator rules (multipolygon, ...).
+- The rest of the JOSM validator rules and automatic fixes.

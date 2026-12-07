@@ -19,13 +19,13 @@ the editing core is complete, **P4** long term.
 | --- | --- | --- | --- | --- |
 | Open OSM file | `actions/OpenFileAction.java` | ported | - | OSM XML via `rosm_core::xml`, PBF via `rosm_core::pbf`, chosen by extension in the open dialog; saving keeps the format of the path. |
 | Save OSM file | `actions/SaveAction.java`, `SaveAsAction.java` | ported | - | Writes JOSM-compatible OSM XML through the core writer. |
-| Undo / redo | `actions/UndoAction.java`, `RedoAction.java`, `gui/CommandStackDialog` | ported | - | Snapshot history in `rosm_core::Editor`; no command-list dialog yet. |
+| Undo / redo | `actions/UndoAction.java`, `RedoAction.java`, `gui/CommandStackDialog` | ported | - | Snapshot history in `rosm_core::Editor`; the command list is the History dialog (Alt+Shift+O). |
 | Render large data sets | `gui/MapView.java`, `gui/layer/OsmDataLayer.java` | ported | - | Projected-geometry cache, uniform-grid index, viewport culling and node level of detail; `--bench-frames` measures it. |
 | Selection (click, shift) | `actions/mapmode/SelectAction.java`, `gui/SelectionManager.java` | ported | - | Node/way picking from canvas and data browser; shift adds/toggles. |
 | Move node (drag) | `actions/MoveNodeAction.java`, `actions/mapmode/MoveAction.java` | ported | - | One undoable move per drag, live preview. |
 | Draw node | `actions/mapmode/DrawAction.java`, `actions/AddNodeAction.java` | ported | - | Click adds a standalone node. |
 | Draw way | `actions/mapmode/DrawAction.java` | ported | - | Click nodes, snap to existing nodes, click the first node to close, click a segment to insert a node there and continue, Enter/double-click finishes, Esc cancels. A single open way can also be closed directly (Shift+C). |
-| Tag editing table | `gui/dialogs/properties/PropertiesDialog.java`, `gui/tagging` | ported | - | Add/change/remove one command per commit; no presets yet. |
+| Tag editing table | `gui/dialogs/properties/PropertiesDialog.java`, `gui/tagging` | ported | - | Add/change/remove one command per commit; presets are on F3. |
 | Delete primitive | `actions/DeleteAction.java`, `actions/mapmode/DeleteAction.java`, `command/DeleteCommand.java` | ported | - | Basic delete; reference-aware semantics are the next slice. |
 | Reference-aware delete | `command/DeleteCommand.java` (`delete`, `deleteWithReferences`) | ported | P1 | Nodes detach from ways, ways from relations, short ways and empty relations are deleted; Ctrl+Delete removes referrers too. |
 | Extend way while drawing | `actions/mapmode/DrawAction.java` (`findNodeToContinueFrom`) | ported | P1 | With a way selected the draw tool continues from its first/last node and appends nodes to it. |

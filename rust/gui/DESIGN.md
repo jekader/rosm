@@ -337,17 +337,11 @@ The original JOSM sources were used for behaviour, not structure. The full
 inventory and its priority list live in [FEATURES.md](FEATURES.md); the next
 slices are:
 
-- **Geometry helpers** (`actions/SimplifyWayAction`, `DistributeAction`,
-  `MirrorAction`, `RotateCommand`, `ScaleCommand`): simplify way, distribute
-  nodes, mirror/rotate/scale.
-- **Multipolygons** (`CreateMultipolygonAction`, `JoinAreasAction`): create a
-  multipolygon and join areas.
-- **More selection and history** (`SelectionManager`, `CommandStackDialog`):
-  select connected, and the undo/redo command list.
 - **Layers/data**: merge layers (multiple data layers, GPX and imagery layers
   are in).
-- **Upload**: OSM API upload, conflict resolution and changesets.
-- **Validator**: more of JOSM's rules (multipolygon, ...).
+- **Upload**: the full OAuth authorization flow (the settings window refreshes
+  a token with a saved refresh token).
+- **Validator**: the rest of JOSM's rules and more automatic fixes.
 
 ## Module structure
 

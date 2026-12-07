@@ -344,7 +344,7 @@ slices are:
 - **Layers/data**: merge layers (multiple data layers, GPX and imagery layers
   are in).
 - **Upload**: OSM API upload, conflict resolution and changesets.
-- **Validator**: the MapCSS tag checker and more of JOSM's rules.
+- **Validator**: more of JOSM's rules (multipolygon, ...).
 
 ## Module structure
 
@@ -362,6 +362,7 @@ src/layers.rs      imagery/GPX layers, tile math and texture cache
 src/data_layers.rs multiple OSM data layers: per-layer editors, switching
 src/session.rs     session file format and save/load
 src/validator.rs   validator panel state, run and select
+src/mapcss/        MapCSS parser/evaluator and the tag-checker rules
 src/script.rs      scripted edit language for screenshots and tests
 src/screenshot.rs  headless egui-wgpu one-frame renderer to PNG
 src/ui/mod.rs      Shell state: theme mode, tool, selection, docks, status

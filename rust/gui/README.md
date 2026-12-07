@@ -180,7 +180,7 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
   unclosed ways, untagged nodes/ways). Clicking an entry selects the primitive
   it is about. Repairable errors show a Fix button (and there is Fix all):
   each fix is one undoable command. The checks are a ported subset of JOSM's
-  validator, not the MapCSS tag checker.
+  validator, plus the MapCSS tag checker over the JOSM validator stylesheets.
 - **Sessions**: File → Session… saves the open file, map centre/zoom, theme,
   layer visibility, GPX layers and imagery URLs to a small text file, and loads
   them back (reopening the OSM file). Unsaved edits and the undo history are
@@ -375,4 +375,4 @@ The full JOSM inventory, with status and priorities, is in
 - Multipolygon creation and joining areas.
 - Select connected and the undo/redo command list.
 - More OSM API work: changeset comments, OAuth instead of a bearer token.
-- The MapCSS tag checker and the rest of the JOSM validator rules.
+- The rest of the JOSM validator rules (multipolygon, ...).

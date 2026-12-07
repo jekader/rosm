@@ -10,6 +10,11 @@ use std::collections::HashSet;
 
 use crate::model::{DataSet, Tags, Way};
 
+mod conditional_keys;
+mod crossing_ways;
+mod highways;
+mod similar_named_ways;
+
 /// JOSM's error levels.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Severity {
@@ -140,11 +145,14 @@ impl ValidationError {
 pub fn validate(data: &DataSet) -> Vec<ValidationError> {
     let mut errors = Vec::new();
     errors.extend(barriers_entrances(data));
+    errors.extend(conditional_keys::run(data));
+    errors.extend(crossing_ways::run(data));
     errors.extend(direction_nodes(data));
     errors.extend(duplicate_nodes(data));
     errors.extend(duplicate_relations(data));
     errors.extend(duplicate_ways(data));
     errors.extend(duplicated_way_nodes(data));
+    errors.extend(highways::run(data));
     errors.extend(lanes(data));
     errors.extend(long_segments(data));
     errors.extend(name_mismatch(data));
@@ -152,6 +160,7 @@ pub fn validate(data: &DataSet) -> Vec<ValidationError> {
     errors.extend(public_transport_routes(data));
     errors.extend(self_intersecting_ways(data));
     errors.extend(sharp_angles(data));
+    errors.extend(similar_named_ways::run(data));
     errors.extend(unclosed_ways(data));
     errors.extend(unconnected_ways(data));
     errors.extend(untagged_nodes(data));

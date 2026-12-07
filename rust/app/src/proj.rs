@@ -2333,6 +2333,21 @@ fn prime_meridian(name: &str) -> Option<f64> {
     })
 }
 
+/// The hemisphere of a UTM zone (`TransverseMercator.Hemisphere`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Hemisphere {
+    North,
+    South,
+}
+
+/// `TransverseMercator.locateUtmZone`: the UTM zone of a coordinate.
+pub fn locate_utm_zone(lat: f64, lon: f64) -> (i32, Hemisphere) {
+    (
+        ((lon + 180.0) / 6.0).floor() as i32 + 1,
+        if lat > 0.0 { Hemisphere::North } else { Hemisphere::South },
+    )
+}
+
 // ---------------------------------------------------------------------------
 // The `project` command: argument parsing and the conversion loop.
 // ---------------------------------------------------------------------------
@@ -2767,6 +2782,15 @@ mod tests {
             assert!((back_lat - lat).abs() < 1e-9, "{back_lat} != {lat}");
             assert!((back_lon - lon).abs() < 1e-9, "{back_lon} != {lon}");
         }
+    }
+
+    #[test]
+    fn locate_utm_zone_matches_josm() {
+        assert_eq!(locate_utm_zone(50.5685716, 11.232274), (32, Hemisphere::North));
+        assert_eq!(locate_utm_zone(-33.0, 15.0), (33, Hemisphere::South));
+        assert_eq!(locate_utm_zone(0.0, -180.0), (1, Hemisphere::South));
+        assert_eq!(locate_utm_zone(10.0, 180.0), (61, Hemisphere::North));
+        assert_eq!(locate_utm_zone(-10.0, -70.0), (19, Hemisphere::South));
     }
 
     /// Values recorded from JOSM's `Mercator` (`+proj=merc +datum=WGS84`).

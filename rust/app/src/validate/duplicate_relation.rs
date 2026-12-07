@@ -180,6 +180,7 @@ fn relation_error(message: &str, severity: Severity, relations: &[&Relation], fi
         description: None,
         code: java_string_hash(TEST_CLASS),
         fixable,
+        fix: None,
         severity,
         test: TEST_NAME,
         primitives: primitives.clone(),

@@ -92,6 +92,7 @@ fn error(way_id: i64, message: &str, severity: Severity, fixable: bool) -> TestE
         description: None,
         code: java_string_hash(TEST_CLASS),
         fixable,
+        fix: None,
         severity,
         test: TEST_NAME,
         primitives: vec![Prim::Way(way_id)],

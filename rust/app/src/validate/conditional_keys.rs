@@ -207,6 +207,7 @@ fn error(primitive: Prim, message: String) -> TestError {
         description: None,
         code: java_string_hash(TEST_CLASS),
         fixable: false,
+        fix: None,
         severity: Severity::Warning,
         test: TEST_NAME,
         primitives: vec![primitive],

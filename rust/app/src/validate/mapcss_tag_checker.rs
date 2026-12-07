@@ -74,6 +74,7 @@ fn to_error(found: &Match) -> TestError {
         description: found.description.clone(),
         code: java_string_hash(TEST_CLASS),
         fixable: found.fixable,
+        fix: None,
         severity: found.severity,
         test: TEST_NAME,
         primitives: found.primitives.clone(),

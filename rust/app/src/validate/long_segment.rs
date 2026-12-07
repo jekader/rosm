@@ -27,6 +27,7 @@ pub fn run(ds: &DataSet) -> Vec<TestError> {
                     description: Some(format!("Very long segment of {kilometers} kilometers")),
                     code: java_string_hash(TEST_CLASS),
                     fixable: false,
+                    fix: None,
                     severity: Severity::Warning,
                     test: TEST_NAME,
                     primitives: vec![Prim::Way(way.id)],

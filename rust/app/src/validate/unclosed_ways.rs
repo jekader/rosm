@@ -147,6 +147,7 @@ fn check_error(way: &Way, check: &Check) -> Option<TestError> {
         description: Some(description),
         code: crate::validate::java_string_hash(TEST_CLASS),
         fixable: false,
+        fix: None,
         severity,
         test: TEST_NAME,
         primitives: vec![Prim::Way(way.id)],

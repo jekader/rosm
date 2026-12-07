@@ -335,6 +335,7 @@ fn error(message: &str, severity: Severity, fixable: bool, ways: &[i64]) -> Test
         description: None,
         code: java_string_hash(TEST_CLASS),
         fixable,
+        fix: None,
         severity,
         test: TEST_NAME,
         primitives: ways.iter().map(|id| Prim::Way(*id)).collect(),

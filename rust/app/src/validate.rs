@@ -20,6 +20,7 @@ pub mod duplicate_relation;
 pub mod duplicate_way;
 pub mod duplicated_way_nodes;
 pub mod highways;
+pub mod internet_tags;
 pub mod lanes;
 pub mod long_segment;
 pub mod mapcss;
@@ -31,6 +32,7 @@ pub mod power_lines;
 pub mod presets;
 pub mod public_transport_route;
 pub mod right_angle_building;
+pub mod routines;
 pub mod self_intersecting_way;
 pub mod sharp_angles;
 pub mod similar_named_ways;
@@ -86,6 +88,14 @@ pub struct SegmentRef {
     pub second: i64,
 }
 
+/// A `Command` attached to a `TestError` as its one-click fix, reduced to the effect the
+/// headless validator can observe.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Fix {
+    /// `ChangePropertyCommand`: set `key` to `value` on the error's primitive.
+    ChangeProperty { key: String, value: String },
+}
+
 #[derive(Clone, Debug)]
 pub struct TestError {
     pub message: String,
@@ -93,6 +103,8 @@ pub struct TestError {
     /// `TestError.getUniqueCode()`: the tester class name's `String.hashCode()`.
     pub code: i32,
     pub fixable: bool,
+    /// `TestError.getFix()`: the attached fix command, when the error is fixable.
+    pub fix: Option<Fix>,
     pub severity: Severity,
     /// `Test.getName()`.
     pub test: &'static str,
@@ -178,6 +190,7 @@ pub fn run_all(ds: &DataSet) -> Vec<TestError> {
     errors.extend(duplicate_way::run(ds));
     errors.extend(duplicated_way_nodes::run(ds));
     errors.extend(highways::run(ds));
+    errors.extend(internet_tags::run(ds));
     errors.extend(lanes::run(ds));
     errors.extend(long_segment::run(ds));
     errors.extend(mapcss_tag_checker::run(ds));

@@ -31,6 +31,7 @@ pub fn run(ds: &DataSet) -> Vec<TestError> {
                     description: None,
                     code: java_string_hash(TEST_CLASS),
                     fixable: false,
+                    fix: None,
                     severity: Severity::Other,
                     test: TEST_NAME,
                     primitives: vec![Prim::Way(way.id)],

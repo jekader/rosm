@@ -130,6 +130,7 @@ fn check_angle(
         description: None,
         code: java_string_hash(TEST_CLASS),
         fixable: false,
+        fix: None,
         severity,
         test: TEST_NAME,
         primitives: vec![Prim::Way(way.id)],

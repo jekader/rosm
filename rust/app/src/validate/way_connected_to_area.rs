@@ -66,6 +66,7 @@ fn add_possible_error(way: &Way, node: &Node, area: &Way, errors: &mut Vec<TestE
         description: None,
         code: java_string_hash(TEST_CLASS),
         fixable: false,
+        fix: None,
         severity: Severity::Warning,
         test: TEST_NAME,
         primitives: vec![Prim::Way(way.id), Prim::Way(area.id)],

@@ -413,6 +413,7 @@ impl<'a> State<'a> {
             description: description.map(str::to_string),
             code: java_string_hash(TEST_CLASS),
             fixable: false,
+            fix: None,
             severity,
             test: TEST_NAME,
             primitives,

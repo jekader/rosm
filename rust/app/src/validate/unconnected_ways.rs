@@ -244,6 +244,7 @@ fn run_class(ds: &DataSet, class: Class) -> Vec<TestError> {
             description: None,
             code: java_string_hash(class.class_name()),
             fixable: false,
+            fix: None,
             severity: Severity::Warning,
             test: class.test_name(),
             primitives: vec![Prim::Node(node), Prim::Way(way)],

@@ -95,6 +95,7 @@ fn error(way_id: i64, message: &str) -> TestError {
         description: None,
         code: java_string_hash(TEST_CLASS),
         fixable: false,
+        fix: None,
         severity: Severity::Warning,
         test: TEST_NAME,
         primitives: vec![Prim::Way(way_id)],

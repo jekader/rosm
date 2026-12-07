@@ -78,6 +78,7 @@ fn error(primitive: Prim, message: &str, description: Option<String>) -> TestErr
         description,
         code: java_string_hash(TEST_CLASS),
         fixable: false,
+        fix: None,
         severity: Severity::Other,
         test: TEST_NAME,
         primitives: vec![primitive],

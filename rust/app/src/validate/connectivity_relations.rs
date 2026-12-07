@@ -41,6 +41,7 @@ fn error(message: impl Into<String>, severity: Severity, relation: i64) -> TestE
         description: None,
         code: java_string_hash(TEST_CLASS),
         fixable: false,
+        fix: None,
         severity,
         test: TEST_NAME,
         primitives: vec![primitive],

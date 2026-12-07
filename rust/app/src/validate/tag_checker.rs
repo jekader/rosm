@@ -102,6 +102,7 @@ fn simple(
         description,
         code: java_string_hash(TEST_CLASS),
         fixable,
+        fix: None,
         severity,
         test: TEST_NAME,
         primitives: vec![prim],
@@ -620,6 +621,7 @@ fn check_multipolygon_tags(ds: &DataSet, relation_id: i64, tags: &Tags, errors: 
         description: Some(description),
         code,
         fixable: false,
+        fix: None,
         severity,
         test: TEST_NAME,
         primitives: vec![Prim::Relation(relation_id)],
@@ -659,6 +661,7 @@ fn check_outer_ways_of_relation(ds: &DataSet, relation: &Relation, errors: &mut 
             description: Some(format!("Same tag:'{key}'='{value}'")),
             code,
             fixable: false,
+            fix: None,
             severity: if accepted {
                 Severity::Warning
             } else {

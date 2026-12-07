@@ -312,6 +312,7 @@ fn error(primitive: Prim, message: &str, severity: Severity, fixable: bool) -> T
         description: None,
         code: java_string_hash(TEST_CLASS),
         fixable,
+        fix: None,
         severity,
         test: TEST_NAME,
         primitives: vec![primitive],

@@ -75,6 +75,7 @@ pub fn run(ds: &DataSet) -> Vec<TestError> {
                 description: None,
                 code: java_string_hash(TEST_CLASS),
                 fixable: false,
+                fix: None,
                 severity: Severity::Error,
                 test: TEST_NAME,
                 primitives: to_report.iter().map(|way| Prim::Way(way.id)).collect(),

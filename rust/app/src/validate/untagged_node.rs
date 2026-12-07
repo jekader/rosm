@@ -49,6 +49,7 @@ fn error(primitive: Prim, description: &str, fixable: bool) -> TestError {
         description: Some(description.to_string()),
         code: java_string_hash(TEST_CLASS),
         fixable,
+        fix: None,
         severity: Severity::Warning,
         test: TEST_NAME,
         primitives: vec![primitive],

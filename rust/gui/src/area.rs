@@ -175,6 +175,22 @@ pub fn fill_mesh_step_clipped(
     }
 }
 
+/// Draws the even-odd fill of `rings` with an explicit scanline step. Large
+/// polygons on screen use a coarser step so a country view stays interactive;
+/// small ones keep the default half-point step.
+pub fn paint_filled_rings_step(
+    painter: &Painter,
+    rings: &[Vec<Pos2>],
+    color: Color32,
+    step: f32,
+) {
+    let mut mesh = Mesh::default();
+    fill_mesh_step(&mut mesh, rings, color, step, true);
+    if !mesh.is_empty() {
+        painter.add(Shape::mesh(mesh));
+    }
+}
+
 /// Draws the even-odd fill of `rings`.
 pub fn paint_filled_rings(painter: &Painter, rings: &[Vec<Pos2>], color: Color32) {
     let mut mesh = Mesh::default();

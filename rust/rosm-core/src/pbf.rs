@@ -27,8 +27,46 @@ pub fn write_file(path: &Path, data: &DataSet) -> io::Result<()> {
     std::fs::write(path, write_bytes(data))
 }
 
+/// Collects primitives in file order before they are sorted into the data
+/// set. Inserting every one into a `BTreeMap` while parsing pays a rebalance
+/// per primitive; collecting and building the maps once is O(n log n) with
+/// far fewer allocations.
+#[derive(Default)]
+struct DataBuilder {
+    nodes: Vec<Node>,
+    ways: Vec<Way>,
+    relations: Vec<Relation>,
+}
+
+impl DataBuilder {
+    fn insert_node(&mut self, node: Node) {
+        self.nodes.push(node);
+    }
+
+    fn insert_way(&mut self, way: Way) {
+        self.ways.push(way);
+    }
+
+    fn insert_relation(&mut self, relation: Relation) {
+        self.relations.push(relation);
+    }
+
+    fn finish(self) -> DataSet {
+        DataSet {
+            nodes: self.nodes.into_iter().map(|node| (node.id, node)).collect(),
+            ways: self.ways.into_iter().map(|way| (way.id, way)).collect(),
+            relations: self
+                .relations
+                .into_iter()
+                .map(|relation| (relation.id, relation))
+                .collect(),
+            bounds: None,
+        }
+    }
+}
+
 pub fn read_bytes(input: &[u8]) -> Result<DataSet, String> {
-    let mut data = DataSet::default();
+    let mut data = DataBuilder::default();
     let mut position = 0usize;
     while position < input.len() {
         if position + 4 > input.len() {
@@ -72,7 +110,7 @@ pub fn read_bytes(input: &[u8]) -> Result<DataSet, String> {
             _ => {}
         }
     }
-    Ok(data)
+    Ok(data.finish())
 }
 
 pub fn write_bytes(data: &DataSet) -> Vec<u8> {
@@ -385,7 +423,7 @@ fn encode_info_field(
 // PrimitiveBlock decoding
 // ---------------------------------------------------------------------------
 
-fn parse_primitive_block(block: &[u8], data: &mut DataSet) -> Result<(), String> {
+fn parse_primitive_block(block: &[u8], data: &mut DataBuilder) -> Result<(), String> {
     let mut cursor = Cursor::new(block);
     let mut strings: Vec<String> = Vec::new();
     let mut groups: Vec<&[u8]> = Vec::new();
@@ -428,7 +466,7 @@ fn parse_group(
     granularity: i64,
     lat_offset: i64,
     lon_offset: i64,
-    data: &mut DataSet,
+    data: &mut DataBuilder,
 ) -> Result<(), String> {
     let mut cursor = Cursor::new(group);
     while !cursor.done() {
@@ -464,7 +502,7 @@ fn parse_node(
     granularity: i64,
     lat_offset: i64,
     lon_offset: i64,
-    data: &mut DataSet,
+    data: &mut DataBuilder,
 ) -> Result<(), String> {
     let mut id = 0i64;
     let mut lat = 0i64;
@@ -504,7 +542,7 @@ fn parse_dense_nodes(
     granularity: i64,
     lat_offset: i64,
     lon_offset: i64,
-    data: &mut DataSet,
+    data: &mut DataBuilder,
 ) -> Result<(), String> {
     let mut ids = Vec::new();
     let mut lats = Vec::new();
@@ -554,7 +592,7 @@ fn parse_dense_nodes(
     Ok(())
 }
 
-fn parse_way(message: &[u8], strings: &[String], data: &mut DataSet) -> Result<(), String> {
+fn parse_way(message: &[u8], strings: &[String], data: &mut DataBuilder) -> Result<(), String> {
     let mut id = 0i64;
     let mut keys = Vec::new();
     let mut values = Vec::new();
@@ -582,7 +620,7 @@ fn parse_way(message: &[u8], strings: &[String], data: &mut DataSet) -> Result<(
     Ok(())
 }
 
-fn parse_relation(message: &[u8], strings: &[String], data: &mut DataSet) -> Result<(), String> {
+fn parse_relation(message: &[u8], strings: &[String], data: &mut DataBuilder) -> Result<(), String> {
     let mut id = 0i64;
     let mut keys = Vec::new();
     let mut values = Vec::new();

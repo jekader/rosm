@@ -8,8 +8,6 @@
 //! zooming do not invalidate it: the cached geometry is in world coordinates
 //! and the view applies its centre and scale when drawing.
 
-use std::collections::HashMap;
-
 use crate::map::project;
 use crate::osm::DataSet;
 
@@ -221,6 +219,111 @@ pub struct CachedWay {
     pub points: Vec<CachedPoint>,
 }
 
+/// A compact many-to-many index: sorted keys plus one flat id vector. This
+/// replaces a `HashMap<K, Vec<i64>>`, whose per-key `Vec` allocations dominate
+/// memory on a country extract with millions of node references.
+#[derive(Clone, Debug, Default)]
+pub struct ParentIndex<K> {
+    offsets: Vec<(K, u32)>,
+    ids: Vec<i64>,
+}
+
+impl<K: Ord + Copy> ParentIndex<K> {
+    fn from_pairs(mut pairs: Vec<(K, i64)>) -> Self {
+        pairs.sort_unstable();
+        pairs.dedup();
+        let mut offsets = Vec::new();
+        let mut ids = Vec::with_capacity(pairs.len());
+        let mut last: Option<K> = None;
+        for (key, id) in pairs {
+            if last != Some(key) {
+                offsets.push((key, ids.len() as u32));
+                last = Some(key);
+            }
+            ids.push(id);
+        }
+        Self { offsets, ids }
+    }
+
+    fn get(&self, key: &K) -> &[i64] {
+        let Ok(index) = self.offsets.binary_search_by_key(key, |(key, _)| *key) else {
+            return &[];
+        };
+        let start = self.offsets[index].1 as usize;
+        let end = self
+            .offsets
+            .get(index + 1)
+            .map_or(self.ids.len(), |(_, offset)| *offset as usize);
+        &self.ids[start..end]
+    }
+}
+
+/// One multipolygon/boundary relation assembled into projected rings once, so
+/// the paint pass does not walk and join its member ways on every frame.
+#[derive(Clone, Debug)]
+pub struct CachedRelationArea {
+    pub id: i64,
+    pub outer_ways: Vec<i64>,
+    pub rings: Vec<(bool, Vec<CachedPoint>)>,
+    pub bounds: WorldBounds,
+}
+
+/// Joins open member ways end to end into closed rings.
+fn assemble_rings(
+    mut segments: Vec<(bool, Vec<CachedPoint>)>,
+) -> Vec<(bool, Vec<CachedPoint>)> {
+    let mut rings = Vec::new();
+    let mut pending: Vec<(bool, Vec<CachedPoint>)> = Vec::new();
+    segments.reverse();
+    pending.append(&mut segments);
+    while let Some((outer, mut points)) = pending.pop() {
+        if points.len() >= 4
+            && points.first().map(|point| point.node) == points.last().map(|point| point.node)
+        {
+            points.pop();
+            if points.len() >= 3 {
+                rings.push((outer, points));
+            }
+            continue;
+        }
+        if points.len() < 2 {
+            continue;
+        }
+        let start = points.first().map(|point| point.node);
+        loop {
+            let Some(end) = points.last().map(|point| point.node) else {
+                break;
+            };
+            if Some(end) == start && points.len() >= 4 {
+                points.pop();
+                if points.len() >= 3 {
+                    rings.push((outer, points));
+                }
+                break;
+            }
+            let Some(index) = pending.iter().position(|(_, candidate)| {
+                candidate.first().map(|point| point.node) == Some(end)
+                    || candidate.last().map(|point| point.node) == Some(end)
+            }) else {
+                break;
+            };
+            let (same_outer, mut next) = pending.remove(index);
+            if next.first().map(|point| point.node) != Some(end) {
+                next.reverse();
+            }
+            next.remove(0);
+            if same_outer != outer {
+                // Mixed outer/inner chains are invalid; keep the tail as its
+                // own pending segment rather than losing it.
+                pending.push((same_outer, next));
+                break;
+            }
+            points.extend(next);
+        }
+    }
+    rings
+}
+
 /// Projected document geometry plus the grids that make it queryable.
 #[derive(Clone, Debug, Default)]
 pub struct MapCache {
@@ -234,9 +337,12 @@ pub struct MapCache {
     way_stamp: Vec<u32>,
     generation: u32,
     /// Way ids using each node, for `way > node` paint selectors.
-    node_ways: HashMap<i64, Vec<i64>>,
+    node_ways: ParentIndex<i64>,
     /// Relations containing each node/way/relation, keyed by kind and id.
-    member_parents: HashMap<(u8, i64), Vec<i64>>,
+    member_parents: ParentIndex<(u8, i64)>,
+    /// Multipolygon/boundary rings, assembled lazily on the first paint.
+    relation_areas: Vec<CachedRelationArea>,
+    relations_built: bool,
     /// Size of the last way query, so tests can prove the grid narrows a search.
     #[cfg(test)]
     last_way_query: std::cell::Cell<usize>,
@@ -268,6 +374,63 @@ impl MapCache {
         if !self.built {
             self.build(data);
         }
+    }
+
+    /// Assembles the multipolygon/boundary rings once per document revision.
+    pub fn ensure_relations(&mut self, data: &DataSet) {
+        self.ensure(data);
+        if self.relations_built {
+            return;
+        }
+        self.relations_built = true;
+        for relation in data.relations.values() {
+            if relation.deleted
+                || !matches!(
+                    relation.tags.get("type"),
+                    Some("multipolygon") | Some("boundary")
+                )
+            {
+                continue;
+            }
+            let mut segments = Vec::new();
+            let mut outer_ways = Vec::new();
+            for member in &relation.members {
+                if member.kind != "way" {
+                    continue;
+                }
+                let Some(way) = self.way_by_id(member.id) else {
+                    continue;
+                };
+                if way.points.len() < 2 {
+                    continue;
+                }
+                let outer = member.role != "inner";
+                if outer {
+                    outer_ways.push(member.id);
+                }
+                segments.push((outer, way.points.clone()));
+            }
+            let rings = assemble_rings(segments);
+            if rings.is_empty() || !rings.iter().any(|(outer, _)| *outer) {
+                continue;
+            }
+            let mut bounds = WorldBounds::empty();
+            for (_, points) in &rings {
+                for point in points {
+                    bounds.extend(point.x, point.y);
+                }
+            }
+            self.relation_areas.push(CachedRelationArea {
+                id: relation.id,
+                outer_ways,
+                rings,
+                bounds,
+            });
+        }
+    }
+
+    pub fn relation_areas(&self) -> &[CachedRelationArea] {
+        &self.relation_areas
     }
 
     fn build(&mut self, data: &DataSet) {
@@ -338,17 +501,12 @@ impl MapCache {
         self.ways = ways;
         self.way_grid = way_grid;
 
-        self.node_ways.clear();
+        let mut node_ways = Vec::new();
         for way in &self.ways {
-            for point in &way.points {
-                self.node_ways.entry(point.node).or_default().push(way.id);
-            }
+            node_ways.extend(way.points.iter().map(|point| (point.node, way.id)));
         }
-        for values in self.node_ways.values_mut() {
-            values.sort_unstable();
-            values.dedup();
-        }
-        self.member_parents.clear();
+        self.node_ways = ParentIndex::from_pairs(node_ways);
+        let mut member_parents = Vec::new();
         for relation in data.relations.values().filter(|relation| !relation.deleted) {
             for member in &relation.members {
                 let kind = match member.kind.as_str() {
@@ -357,20 +515,15 @@ impl MapCache {
                     "relation" => 2,
                     _ => continue,
                 };
-                self.member_parents
-                    .entry((kind, member.id))
-                    .or_default()
-                    .push(relation.id);
+                member_parents.push(((kind, member.id), relation.id));
             }
         }
+        self.member_parents = ParentIndex::from_pairs(member_parents);
     }
 
     /// Way ids that use `node_id`, in id order.
     pub fn ways_using_node(&self, node_id: i64) -> &[i64] {
-        self.node_ways
-            .get(&node_id)
-            .map(Vec::as_slice)
-            .unwrap_or(&[])
+        self.node_ways.get(&node_id)
     }
 
     /// Relation ids containing a primitive of `kind`.
@@ -380,10 +533,7 @@ impl MapCache {
             crate::mappaint::PrimKind::Way => 1,
             crate::mappaint::PrimKind::Relation => 2,
         };
-        self.member_parents
-            .get(&(key, id))
-            .map(Vec::as_slice)
-            .unwrap_or(&[])
+        self.member_parents.get(&(key, id))
     }
 
     pub fn node_count(&self) -> usize {

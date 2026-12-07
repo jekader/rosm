@@ -1491,6 +1491,24 @@ impl MapStyle {
         }
     }
 
+    /// A cached style for this primitive at the current revision and zoom
+    /// level, if one was already evaluated. Callers use it to skip building
+    /// parent/child link summaries on a warm frame.
+    pub fn cached_style(
+        &self,
+        prim: PrimKind,
+        id: i64,
+        zoom: f64,
+        revision: u64,
+    ) -> Option<Rc<Style>> {
+        let bucket = zoom.round() as i32;
+        let cache = self.cache.borrow();
+        if revision != cache.revision || bucket != cache.zoom {
+            return None;
+        }
+        cache.styles.get(&(prim as u8, id)).cloned()
+    }
+
     /// Evaluates and caches the style for one primitive at the current
     /// revision and zoom level.
     pub fn style_for(

@@ -13,9 +13,10 @@ use egui::{Align2, Color32, FontId, Painter, Pos2, Rect, Stroke, Vec2};
 use crate::mappaint::{Geometry, LinkNeighbor, Links, MapStyle, PrimKind, RepeatAlign, SymbolShape};
 use crate::osm::{DataSet, PrimitiveRef};
 use rosm_core::model::Tags;
+#[cfg(test)]
+use crate::spatial::CachedPoint;
 use crate::spatial::{
-    CachedPoint, CachedWay, MapCache, NODE_DRAW_CAP, WAY_MIN_SCREEN_SIZE, WAY_POINT_MIN_DISTANCE,
-    WorldBounds,
+    CachedWay, MapCache, NODE_DRAW_CAP, WAY_MIN_SCREEN_SIZE, WAY_POINT_MIN_DISTANCE, WorldBounds,
 };
 use crate::tools::{DrawState, MovePreview, Selection};
 
@@ -134,7 +135,9 @@ struct PaintedWay {
     label: Option<String>,
 }
 
-/// An assembled multipolygon ring in projected coordinates.
+/// An assembled multipolygon ring in projected coordinates (tests use this
+/// reference implementation; the paint path reads `MapCache`'s cached rings).
+#[cfg(test)]
 #[derive(Clone, Debug)]
 struct RelationRing {
     outer: bool,
@@ -144,6 +147,7 @@ struct RelationRing {
 /// Joins open member ways end to end into closed rings. Closed ways stay as
 /// they are; a chain that cannot close is dropped, like an incomplete
 /// multipolygon in JOSM.
+#[cfg(test)]
 fn assemble_rings(mut segments: Vec<(bool, Vec<CachedPoint>)>) -> Vec<RelationRing> {
     let mut rings = Vec::new();
     let mut pending: Vec<(bool, Vec<CachedPoint>)> = Vec::new();
@@ -271,7 +275,17 @@ fn paint_area_fill(
         return;
     }
     let all: Vec<Vec<Pos2>> = rings.iter().map(|(ring, _)| ring.to_vec()).collect();
-    crate::area::paint_filled_rings(painter, &all, color);
+    let (mut min_y, mut max_y) = (f32::INFINITY, f32::NEG_INFINITY);
+    for ring in &all {
+        for point in ring {
+            min_y = min_y.min(point.y);
+            max_y = max_y.max(point.y);
+        }
+    }
+    // Keep at most ~200 scanlines per filled area. Buildings keep the fine
+    // step; a boundary covering the window coarsens instead of paying 0.5 px.
+    let step = ((max_y - min_y) / 200.0).clamp(crate::area::SCAN_STEP, 4.0);
+    crate::area::paint_filled_rings_step(painter, &all, color, step);
 }
 
 /// Tile centres and directions along a polyline for `repeat-image`.
@@ -1109,67 +1123,61 @@ impl MapView {
         cache: &MapCache,
         stats: &mut PaintStats,
     ) {
-        for relation in data.relations.values() {
-            if relation.deleted
-                || !matches!(
-                    relation.tags.get("type"),
-                    Some("multipolygon") | Some("boundary")
-                )
-            {
+        for area in cache.relation_areas() {
+            let Some(relation) = data.relation(area.id) else {
+                continue;
+            };
+            let (min, max) = (
+                self.screen_from_world(rect, center, area.bounds.min_x, area.bounds.max_y),
+                self.screen_from_world(rect, center, area.bounds.max_x, area.bounds.min_y),
+            );
+            if !Rect::from_two_pos(min, max).intersects(rect) {
                 continue;
             }
-            let mut segments = Vec::new();
-            let mut outer_ways = Vec::new();
-            for member in &relation.members {
-                if member.kind != "way" {
-                    continue;
-                }
-                let Some(way) = cache.way_by_id(member.id) else {
-                    continue;
-                };
-                if way.points.len() < 2 {
-                    continue;
-                }
-                let outer = member.role != "inner";
-                if outer {
-                    outer_ways.push(member.id);
-                }
-                segments.push((outer, way.points.clone()));
-            }
-            let rings = assemble_rings(segments);
-            if rings.is_empty() || !rings.iter().any(|ring| ring.outer) {
-                continue;
-            }
+            let rings = &area.rings;
+            let outer_ways = &area.outer_ways;
             let geometry = Geometry {
                 closed: true,
                 area_style: true,
                 selected: selection.contains(PrimitiveRef::Relation(relation.id)),
             };
-            let depth = self.style.sheet.link_depth().clamp(1, 4);
-            let parents = if self.style.sheet.needs_parent_links(PrimKind::Relation) {
-                parent_links(data, cache, PrimKind::Relation, relation.id, depth)
-            } else {
-                Vec::new()
-            };
-            let children = if self.style.sheet.needs_child_links(PrimKind::Relation) {
-                child_links(data, cache, PrimKind::Relation, relation.id, depth)
-            } else {
-                Vec::new()
-            };
-            let links = Links {
-                parents: &parents,
-                children: &children,
-            };
-            let mut style = (*self.style.style_for(
+            let mut style = match self.style.cached_style(
                 PrimKind::Relation,
                 relation.id,
-                &relation.tags,
-                geometry,
                 zoom,
                 revision,
-                links,
-            ))
-            .clone();
+            ) {
+                Some(style) => (*style).clone(),
+                None => {
+                    let depth = self.style.sheet.link_depth().clamp(1, 4);
+                    let parents =
+                        if self.style.sheet.needs_parent_links(PrimKind::Relation) {
+                            parent_links(data, cache, PrimKind::Relation, relation.id, depth)
+                        } else {
+                            Vec::new()
+                        };
+                    let children =
+                        if self.style.sheet.needs_child_links(PrimKind::Relation) {
+                            child_links(data, cache, PrimKind::Relation, relation.id, depth)
+                        } else {
+                            Vec::new()
+                        };
+                    let links = Links {
+                        parents: &parents,
+                        children: &children,
+                    };
+                    (*self.style.style_for(
+                        PrimKind::Relation,
+                        relation.id,
+                        &relation.tags,
+                        geometry,
+                        zoom,
+                        revision,
+                        links,
+                    ))
+                    .clone()
+                }
+            };
             if style.fill_color.is_none() || style.line_color.is_none() {
                 // Fall back to the member way that carries the tags, usually
                 // the largest outer ring.
@@ -1199,8 +1207,8 @@ impl MapView {
 
             let screen_rings: Vec<Vec<Pos2>> = rings
                 .iter()
-                .map(|ring| {
-                    ring.points
+                .map(|(_, points)| {
+                    points
                         .iter()
                         .map(|point| {
                             let mut pos =
@@ -1228,7 +1236,7 @@ impl MapView {
                 let views: Vec<(&[Pos2], bool)> = screen_rings
                     .iter()
                     .zip(rings.iter())
-                    .map(|(points, ring)| (points.as_slice(), ring.outer))
+                    .map(|(points, (outer, _))| (points.as_slice(), *outer))
                     .collect();
                 paint_area_fill(painter, &views, &style, colour);
             }
@@ -1269,6 +1277,8 @@ impl MapView {
         preview: Option<&MovePreview>,
         hovered: Option<i64>,
     ) {
+        let timing = std::env::var_os("ROSM_PAINT_TIMING").is_some();
+        let started = std::time::Instant::now();
         let mut stats = PaintStats::default();
         let center = self.center_projection();
         let mut world = self.world_bounds_at(rect, center);
@@ -1283,10 +1293,11 @@ impl MapView {
         }
 
         let mut cache = self.cache.borrow_mut();
-        cache.ensure(data);
+        cache.ensure_relations(data);
 
         let zoom = self.zoom_level();
         let revision = cache.revision();
+        let mut relations_done = started.elapsed();
         if self.show_ways {
             stats.ways = cache.way_count();
             let mut multipolygon_members = HashSet::new();
@@ -1316,6 +1327,7 @@ impl MapView {
                 &cache,
                 &mut stats,
             );
+            relations_done = started.elapsed();
             let mut visible = Vec::new();
             cache.query_ways(&world, &mut visible);
             // The grid reports ways in cell order; draw them in id order like
@@ -1323,6 +1335,9 @@ impl MapView {
             visible.sort_unstable();
             stats.ways_visible = visible.len();
             let mut painted = Vec::new();
+            let depth = self.style.sheet.link_depth().clamp(1, 4);
+            let needs_parents = self.style.sheet.needs_parent_links(PrimKind::Way);
+            let needs_children = self.style.sheet.needs_child_links(PrimKind::Way);
             for &index in &visible {
                 let way = cache.way(index);
                 if selection.contains(PrimitiveRef::Way(way.id)) {
@@ -1344,29 +1359,35 @@ impl MapView {
                     && way.points.first().map(|point| point.node)
                         == way.points.last().map(|point| point.node);
                 let geometry = Geometry::for_tags(&original.tags, closed);
-                let depth = self.style.sheet.link_depth().clamp(1, 4);
-                let parents = if self.style.sheet.needs_parent_links(PrimKind::Way) {
-                    parent_links(data, &cache, PrimKind::Way, way.id, depth)
+                let style = if let Some(style) =
+                    self.style
+                        .cached_style(PrimKind::Way, way.id, zoom, revision)
+                {
+                    style
                 } else {
-                    Vec::new()
+                    let parents = if needs_parents {
+                        parent_links(data, &cache, PrimKind::Way, way.id, depth)
+                    } else {
+                        Vec::new()
+                    };
+                    let children = if needs_children {
+                        child_links(data, &cache, PrimKind::Way, way.id, depth)
+                    } else {
+                        Vec::new()
+                    };
+                    self.style.style_for(
+                        PrimKind::Way,
+                        way.id,
+                        &original.tags,
+                        geometry,
+                        zoom,
+                        revision,
+                        Links {
+                            parents: &parents,
+                            children: &children,
+                        },
+                    )
                 };
-                let children = if self.style.sheet.needs_child_links(PrimKind::Way) {
-                    child_links(data, &cache, PrimKind::Way, way.id, depth)
-                } else {
-                    Vec::new()
-                };
-                let style = self.style.style_for(
-                    PrimKind::Way,
-                    way.id,
-                    &original.tags,
-                    geometry,
-                    zoom,
-                    revision,
-                    Links {
-                        parents: &parents,
-                        children: &children,
-                    },
-                );
                 if closed
                     && !multipolygon_members.contains(&way.id)
                     && let Some(fill) = style.fill_color
@@ -1436,6 +1457,7 @@ impl MapView {
             }
         }
 
+        let ways_done = started.elapsed();
         if self.show_nodes {
             stats.nodes = cache.node_count();
             // Cell counts are an upper bound; only pay for exact positions when
@@ -1466,30 +1488,52 @@ impl MapView {
                 if visible.len() > NODE_DRAW_CAP {
                     lod = true;
                 } else {
+                    let depth = self.style.sheet.link_depth().clamp(1, 4);
+                    let needs_parents = self.style.sheet.needs_parent_links(PrimKind::Node);
+                    let needs_children = self.style.sheet.needs_child_links(PrimKind::Node);
+                    let empty_tags = rosm_core::model::Tags::new();
                     for (id, pos) in &visible {
-                        let depth = self.style.sheet.link_depth().clamp(1, 4);
-                        let parents = if self.style.sheet.needs_parent_links(PrimKind::Node) {
-                            parent_links(data, &cache, PrimKind::Node, *id, depth)
-                        } else {
-                            Vec::new()
-                        };
-                        let children = if self.style.sheet.needs_child_links(PrimKind::Node) {
-                            child_links(data, &cache, PrimKind::Node, *id, depth)
-                        } else {
-                            Vec::new()
-                        };
+                        let tags = data
+                            .node(*id)
+                            .map(|node| &node.tags)
+                            .unwrap_or(&empty_tags);
+                        if self
+                            .style
+                            .cached_style(PrimKind::Node, *id, zoom, revision)
+                            .is_none()
+                        {
+                            let parents = if needs_parents {
+                                parent_links(data, &cache, PrimKind::Node, *id, depth)
+                            } else {
+                                Vec::new()
+                            };
+                            let children = if needs_children {
+                                child_links(data, &cache, PrimKind::Node, *id, depth)
+                            } else {
+                                Vec::new()
+                            };
+                            let _ = self.style.style_for(
+                                PrimKind::Node,
+                                *id,
+                                tags,
+                                Geometry::for_tags(tags, false),
+                                zoom,
+                                revision,
+                                Links {
+                                    parents: &parents,
+                                    children: &children,
+                                },
+                            );
+                        }
                         paint_styled_node(
                             painter,
                             *id,
                             *pos,
-                            data.node(*id).map(|node| &node.tags),
+                            Some(tags),
                             &self.style,
                             zoom,
                             revision,
-                            Links {
-                                parents: &parents,
-                                children: &children,
-                            },
+                            Links::default(),
                         );
                     }
                     stats.nodes_drawn += visible.len();
@@ -1530,6 +1574,18 @@ impl MapView {
             }
         } else {
             stats.nodes = cache.node_count();
+        }
+        if timing {
+            let total = started.elapsed();
+            eprintln!(
+                "paint timing: relations {:.1} ms ({} areas, {} rings), ways {:.1} ms, nodes {:.1} ms, total {:.1} ms",
+                relations_done.as_secs_f64() * 1000.0,
+                stats.relation_areas,
+                stats.relation_rings,
+                (ways_done - relations_done).as_secs_f64() * 1000.0,
+                (total - ways_done).as_secs_f64() * 1000.0,
+                total.as_secs_f64() * 1000.0,
+            );
         }
         self.stats.set(stats);
     }

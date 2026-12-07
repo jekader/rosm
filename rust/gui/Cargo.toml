@@ -25,7 +25,20 @@ egui-file-dialog = { version = "0.17", default-features = false }
 [profile.dev]
 debug = 0
 
+# The map transforms and MapCSS evaluation are hot enough that a plain
+# unoptimised development build spends most of a frame in this crate. Keep
+# dependencies at opt-level 0 (fast to build) and optimise only the GUI itself.
+[profile.dev.package.rosm-gui]
+opt-level = 1
+[profile.dev.package.rosm-core]
+opt-level = 1
+
 [profile.test]
 debug = 0
+
+[profile.test.package.rosm-gui]
+opt-level = 1
+[profile.test.package.rosm-core]
+opt-level = 1
 
 [workspace]

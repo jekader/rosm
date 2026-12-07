@@ -328,6 +328,16 @@ enum Proj {
         spherical: bool,
         scale_factor: f64,
     },
+    /// Transverse Mercator (`TransverseMercator.java`), including the optional `+gamma=`
+    /// rotation. The central meridian, scale and false easting/northing stay in the pipeline.
+    TransverseMercator {
+        e2: f64,
+        eb2: f64,
+        ml0: f64,
+        sin_rot: f64,
+        cos_rot: f64,
+        en: [f64; 5],
+    },
 }
 
 impl Proj {
@@ -346,6 +356,54 @@ impl Proj {
                 };
                 (lon, y)
             }
+            Proj::TransverseMercator { e2, eb2, ml0, sin_rot, cos_rot, en } => {
+                let sinphi = lat.sin();
+                let cosphi = lat.cos();
+                let mut t = if cosphi.abs() > 1e-6 { sinphi / cosphi } else { 0.0 };
+                t *= t;
+                let mut al = cosphi * lon;
+                let als = al * al;
+                al /= (1.0 - e2 * sinphi * sinphi).sqrt();
+                let n = eb2 * cosphi * cosphi;
+
+                let mut y = mlfn(lat, sinphi, cosphi, en) - ml0
+                    + sinphi
+                        * al
+                        * lon
+                        * (1.0 / 2.0)
+                        * (1.0
+                            + (1.0 / 12.0)
+                                * als
+                                * (5.0 - t
+                                    + n * (9.0 + 4.0 * n)
+                                    + (1.0 / 30.0)
+                                        * als
+                                        * (61.0
+                                            + t * (t - 58.0)
+                                            + n * (270.0 - 330.0 * t)
+                                            + (1.0 / 56.0)
+                                                * als
+                                                * (1385.0 + t * (t * (543.0 - t) - 3111.0)))));
+                let mut x = al
+                    * (1.0
+                        + (1.0 / 6.0)
+                            * als
+                            * (1.0 - t
+                                + n
+                                + (1.0 / 20.0)
+                                    * als
+                                    * (5.0 + t * (t - 18.0)
+                                        + n * (14.0 - 58.0 * t)
+                                        + (1.0 / 42.0)
+                                            * als
+                                            * (61.0 + t * (t * (179.0 - t) - 479.0)))));
+
+                let u = y;
+                let v = x;
+                x = v * cos_rot + u * sin_rot;
+                y = u * cos_rot - v * sin_rot;
+                (x, y)
+            }
         }
     }
 
@@ -360,6 +418,54 @@ impl Proj {
                     cphi2((-north).exp(), *e)
                 };
                 (lat, east)
+            }
+            Proj::TransverseMercator { e2, eb2, ml0, sin_rot, cos_rot, en } => {
+                let v = east * cos_rot - north * sin_rot;
+                let u = north * cos_rot + east * sin_rot;
+                let mut x = v;
+                let mut y = u;
+
+                let phi = inv_mlfn(ml0 + y, *e2, en);
+
+                if phi.abs() >= PI / 2.0 {
+                    y = if y < 0.0 { -(PI / 2.0) } else { PI / 2.0 };
+                    x = 0.0;
+                } else {
+                    let sinphi = phi.sin();
+                    let cosphi = phi.cos();
+                    let mut t = if cosphi.abs() > 1e-6 { sinphi / cosphi } else { 0.0 };
+                    let n = eb2 * cosphi * cosphi;
+                    let mut con = 1.0 - e2 * sinphi * sinphi;
+                    let d = x * con.sqrt();
+                    con *= t;
+                    t *= t;
+                    let ds = d * d;
+
+                    y = phi
+                        - (con * ds / (1.0 - e2))
+                            * (1.0 / 2.0)
+                            * (1.0
+                                - ds * (1.0 / 12.0)
+                                    * (5.0 + t * (3.0 - 9.0 * n)
+                                        + n * (1.0 - 4.0 * n)
+                                        - ds * (1.0 / 30.0)
+                                            * (61.0 + t * (90.0 - 252.0 * n + 45.0 * t)
+                                                + 46.0 * n
+                                                - ds * (1.0 / 56.0)
+                                                    * (1385.0 + t * (3633.0 + t * (4095.0 + 1575.0 * t))))));
+
+                    x = d
+                        * (1.0
+                            - ds * (1.0 / 6.0)
+                                * (1.0 + 2.0 * t + n
+                                    - ds * (1.0 / 20.0)
+                                        * (5.0 + t * (28.0 + 24.0 * t + 8.0 * n)
+                                            + 6.0 * n
+                                            - ds * (1.0 / 42.0)
+                                                * (61.0 + t * (662.0 + t * (1320.0 + 720.0 * t))))))
+                        / cosphi;
+                }
+                (y, x)
             }
         }
     }
@@ -393,6 +499,61 @@ fn cphi2(ts: f64, e: f64) -> f64 {
     // JOSM throws IllegalStateException here; not reachable for the recorded cases.
     phi
 }
+
+// ---------------------------------------------------------------------------
+// Meridian distance (AbstractProj.mlfn / invMlfn), used by Transverse Mercator.
+// ---------------------------------------------------------------------------
+
+const MLFN_TOL: f64 = 1e-11;
+const MAXIMUM_ITERATIONS: usize = 15;
+
+/// The `en0`..`en4` constants of `AbstractProj`, from the squared eccentricity.
+fn mlfn_constants(e2: f64) -> [f64; 5] {
+    let c02 = 0.25;
+    let c04 = 4.6875e-02;
+    let c06 = 1.953125e-02;
+    let c08 = 1.068_115_234_375e-02;
+    let c22 = 0.75;
+    let c44 = 4.6875e-01;
+    let c46 = 1.302_083_333_333_33e-02;
+    let c48 = 7.120_768_229_166_67e-03;
+    let c66 = 3.645_833_333_333_33e-01;
+    let c68 = 5.696_614_583_333_33e-03;
+    let c88 = 3.076_171_875e-01;
+    let en0 = 1.0 - e2 * (c02 + e2 * (c04 + e2 * (c06 + e2 * c08)));
+    let en1 = e2 * (c22 - e2 * (c04 + e2 * (c06 + e2 * c08)));
+    let mut t = e2 * e2;
+    let en2 = t * (c44 - e2 * (c46 + e2 * c48));
+    t *= e2;
+    let en3 = t * (c66 - e2 * c68);
+    let en4 = t * e2 * c88;
+    [en0, en1, en2, en3, en4]
+}
+
+/// `AbstractProj.mlfn`: meridian distance for a latitude.
+fn mlfn(phi: f64, mut sphi: f64, mut cphi: f64, en: &[f64; 5]) -> f64 {
+    cphi *= sphi;
+    sphi *= sphi;
+    en[0] * phi - cphi * (en[1] + sphi * (en[2] + sphi * (en[3] + sphi * en[4])))
+}
+
+/// `AbstractProj.invMlfn`: latitude from a meridian distance.
+fn inv_mlfn(arg: f64, e2: f64, en: &[f64; 5]) -> f64 {
+    let k = 1.0 / (1.0 - e2);
+    let mut phi = arg;
+    for _ in 0..MAXIMUM_ITERATIONS {
+        let s = phi.sin();
+        let mut t = 1.0 - e2 * s * s;
+        t = (mlfn(phi, s, phi.cos(), en) - arg) * (t * t.sqrt()) * k;
+        phi -= t;
+        if t.abs() < MLFN_TOL {
+            return phi;
+        }
+    }
+    // JOSM throws IllegalStateException("Too many iterations"); keep the best value.
+    phi
+}
+
 
 pub struct Projection {
     ellps_a: f64,
@@ -580,6 +741,25 @@ pub fn build_projection(pref: &str) -> Result<Projection, String> {
                 scale_factor,
             }
         }
+        "tmerc" => {
+            let lat0 = match parameters.get("lat_0").and_then(|v| v.clone()) {
+                Some(s) => to_radians(parse_angle(&s, "lat_0")?),
+                None => 0.0,
+            };
+            let gamma = match parameters.get("gamma").and_then(|v| v.clone()) {
+                Some(s) => to_radians(parse_angle(&s, "gamma")?),
+                None => 0.0,
+            };
+            let en = mlfn_constants(ellps.e2);
+            Proj::TransverseMercator {
+                e2: ellps.e2,
+                eb2: ellps.e2 / (1.0 - ellps.e2),
+                ml0: mlfn(lat0, lat0.sin(), lat0.cos(), &en),
+                sin_rot: gamma.sin(),
+                cos_rot: gamma.cos(),
+                en,
+            }
+        }
         other => return Err(format!("Unknown projection identifier: '{other}'")),
     };
 
@@ -715,4 +895,89 @@ pub fn parse_cli_args(positionals: &[String]) -> Result<CliArgs, String> {
 /// Splits a coordinate line into two numbers; `parser` is applied to each.
 pub fn split_two(s: &str) -> Vec<&str> {
     s.split([';', ',', ' ']).filter(|p| !p.is_empty()).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn assert_close(actual: (f64, f64), expected: (f64, f64), tolerance: f64) {
+        assert!(
+            (actual.0 - expected.0).abs() <= tolerance && (actual.1 - expected.1).abs() <= tolerance,
+            "{actual:?} != {expected:?}"
+        );
+    }
+
+    /// Values recorded from JOSM's own `TransverseMercator` (and cross-checked with PROJ's
+    /// `cs2cs`): `+proj=tmerc +lat_0=0 +lon_0=9 +k_0=0.9996 +x_0=500000` (UTM 32N).
+    #[test]
+    fn transverse_mercator_matches_the_recorded_utm_cases() {
+        let projection =
+            build_projection("+proj=tmerc +ellps=WGS84 +lat_0=0 +lon_0=9 +k_0=0.9996 +x_0=500000 +y_0=0")
+                .unwrap();
+        for ((lat, lon), expected) in [
+            ((48.5, 9.2), (514774.3664332612, 5371894.889519597)),
+            ((0.0, 9.0), (500000.0, 0.0)),
+            ((60.0, 9.0), (500000.0, 6651411.190366014)),
+            ((-33.5, 9.0), (500000.0, -3706719.2205044343)),
+        ] {
+            assert_close(projection.latlon2east_north(lat, lon), expected, 1e-6);
+        }
+    }
+
+    /// `+proj=tmerc +lat_0=49 +lon_0=2.35`, recorded from JOSM's `TransverseMercator`.
+    #[test]
+    fn transverse_mercator_matches_the_recorded_paris_meridian_cases() {
+        let projection = build_projection("+proj=tmerc +ellps=WGS84 +lat_0=49 +lon_0=2.35").unwrap();
+        for ((lat, lon), expected) in [
+            ((48.85, 2.35), (0.0, -16681.24268551635)),
+            ((45.0, 1.0), (-106443.24314066881, -443796.4563577862)),
+            ((51.0, 4.0), (115822.85439794113, 223754.32064731207)),
+        ] {
+            assert_close(projection.latlon2east_north(lat, lon), expected, 1e-6);
+        }
+    }
+
+    /// `CustomProjectionTest.testParseAngle`, against the same table.
+    #[test]
+    fn parses_angles_like_custom_projection() {
+        let close = |actual: f64, expected: f64| assert!((actual - expected).abs() < 1e-10, "{actual} != {expected}");
+        close(parse_angle("0", "xxx").unwrap(), 0.0);
+        close(parse_angle("1", "xxx").unwrap(), 1.0);
+        close(parse_angle("1.1", "xxx").unwrap(), 1.1);
+        close(parse_angle("1d", "xxx").unwrap(), 1.0);
+        close(parse_angle("1.1d", "xxx").unwrap(), 1.1);
+        close(parse_angle("1'", "xxx").unwrap(), 1.0 / 60.0);
+        close(parse_angle("1.1'", "xxx").unwrap(), 1.1 / 60.0);
+        close(parse_angle("1\"", "xxx").unwrap(), 1.0 / 3600.0);
+        close(parse_angle("1.1\"", "xxx").unwrap(), 1.1 / 3600.0);
+        close(parse_angle("-1.1", "xxx").unwrap(), -1.1);
+        close(parse_angle("1.1N", "xxx").unwrap(), 1.1);
+        close(parse_angle("1.1E", "xxx").unwrap(), 1.1);
+        close(parse_angle("1.1S", "xxx").unwrap(), -1.1);
+        close(parse_angle("1.1W", "xxx").unwrap(), -1.1);
+        close(parse_angle("-1.1N", "xxx").unwrap(), -1.1);
+        close(parse_angle("-1.1E", "xxx").unwrap(), -1.1);
+        close(parse_angle("-1.1S", "xxx").unwrap(), 1.1);
+        close(parse_angle("-1.1W", "xxx").unwrap(), 1.1);
+        close(parse_angle("1.1d3'5.2\"", "xxx").unwrap(), 1.1 + 3.0 / 60.0 + 5.2 / 3600.0);
+        close(parse_angle("1.1dN", "xxx").unwrap(), 1.1);
+        close(parse_angle("49d30'N", "xxx").unwrap(), 49.5);
+        close(parse_angle("120.0d50'W", "xxx").unwrap(), -120.8333333333);
+        for s in ["", "-", "-N", "N", "1.1 ", "x", "1.1d1.1d", "1.1e", "1.1.1", ".1", "1.1d3\"5.2'"] {
+            let error = parse_angle(s, "xxxx").unwrap_err();
+            assert!(error.contains("xxxx"), "{s}: {error}");
+        }
+    }
+
+    #[test]
+    fn transverse_mercator_round_trips() {
+        let projection = build_projection("+proj=tmerc +ellps=WGS84 +lat_0=49 +lon_0=2.35").unwrap();
+        for (lat, lon) in [(48.85, 2.35), (45.0, 1.0), (51.0, 4.0), (-20.0, 2.0)] {
+            let (east, north) = projection.latlon2east_north(lat, lon);
+            let (back_lat, back_lon) = projection.east_north2latlon(east, north);
+            assert!((back_lat - lat).abs() < 1e-9, "{back_lat} != {lat}");
+            assert!((back_lon - lon).abs() < 1e-9, "{back_lon} != {lon}");
+        }
+    }
 }

@@ -363,6 +363,29 @@ enum Proj {
         spherical: bool,
         en: [f64; 5],
     },
+    /// Polar Stereographic (`PolarStereographic.java`), `+proj=stere`.
+    PolarStereographic {
+        k0: f64,
+        south_pole: bool,
+        e: f64,
+    },
+    /// Double Stereographic (`DoubleStereographic.java`), `+proj=sterea`.
+    DoubleStereographic {
+        n: f64,
+        c: f64,
+        chi0: f64,
+        r: f64,
+        e: f64,
+        e2: f64,
+    },
+    /// Swiss Oblique Mercator (`SwissObliqueMercator.java`), `+proj=somerc`.
+    SwissObliqueMercator {
+        kr: f64,
+        alpha: f64,
+        b0: f64,
+        k: f64,
+        e: f64,
+    },
 }
 
 impl Proj {
@@ -470,6 +493,42 @@ impl Proj {
                         + n * tn * a2 * (0.5 + (5.0 - t + 6.0 * c) * a2 * (1.0 / 24.0));
                     (x, y)
                 }
+            }
+            Proj::PolarStereographic { k0, south_pole, e } => {
+                let sinlat = lat.sin();
+                let coslon = lon.cos();
+                let sinlon = lon.sin();
+                if *south_pole {
+                    let rho = k0 * tsfn(-lat, -sinlat, *e);
+                    (rho * sinlon, rho * coslon)
+                } else {
+                    let rho = k0 * tsfn(lat, sinlat, *e);
+                    (rho * sinlon, -rho * coslon)
+                }
+            }
+            Proj::DoubleStereographic { n, c, chi0, r, e, .. } => {
+                let n_lambda = n * lon;
+                let sinphi = lat.sin();
+                let sa = (1.0 + sinphi) / (1.0 - sinphi);
+                let sb = (1.0 - e * sinphi) / (1.0 + e * sinphi);
+                let w = c * (sa * sb.powf(*e)).powf(*n);
+                let chi = ((w - 1.0) / (w + 1.0)).asin();
+                let b = 1.0 + chi.sin() * chi0.sin() + chi.cos() * chi0.cos() * n_lambda.cos();
+                let x = 2.0 * r * chi.cos() * n_lambda.sin() / b;
+                let y = 2.0 * r * (chi.sin() * chi0.cos() - chi.cos() * chi0.sin() * n_lambda.cos()) / b;
+                (x, y)
+            }
+            Proj::SwissObliqueMercator { kr, alpha, b0, k, e } => {
+                let s = alpha * (PI / 4.0 + lat / 2.0).tan().ln()
+                    - alpha * e / 2.0 * ((1.0 + e * lat.sin()) / (1.0 - e * lat.sin())).ln()
+                    + k;
+                let b = 2.0 * (s.exp().atan() - PI / 4.0);
+                let l = alpha * lon;
+                let lb = l.sin().atan2(b0.sin() * b.tan() + b0.cos() * l.cos());
+                let bb = (b0.cos() * b.sin() - b0.sin() * b.cos() * l.cos()).asin();
+                let y = kr * lb;
+                let x = kr / 2.0 * ((1.0 + bb.sin()) / (1.0 - bb.sin())).ln();
+                (y, x)
             }
         }
     }
@@ -583,6 +642,71 @@ impl Proj {
                         / ph1.cos();
                     (phi, lam)
                 }
+            }
+            Proj::PolarStereographic { k0, south_pole, e } => {
+                let rho = (east * east + north * north).sqrt();
+                let y_in = if *south_pole { -north } else { north };
+                let t = rho / k0;
+                let halfe = e / 2.0;
+                let mut phi0: f64 = 0.0;
+                let mut lat = 0.0;
+                let mut lon = 0.0;
+                for _ in 0..=15 {
+                    let esinphi = e * phi0.sin();
+                    let phi = PI / 2.0
+                        - 2.0 * (t * ((1.0 - esinphi) / (1.0 + esinphi)).powf(halfe)).atan();
+                    if (phi - phi0).abs() < 1e-10 {
+                        lon = if rho.abs() < 1e-8 { 0.0 } else { east.atan2(-y_in) };
+                        lat = if *south_pole { -phi } else { phi };
+                        break;
+                    }
+                    phi0 = phi;
+                }
+                (lat, lon)
+            }
+            Proj::DoubleStereographic { n, c, chi0, r, e, e2 } => {
+                let g = 2.0 * r * (PI / 4.0 - chi0 / 2.0).tan();
+                let h = 4.0 * r * chi0.tan() + g;
+                let i = (east / (h + north)).atan();
+                let j = (east / (g - north)).atan() - i;
+                let chi = chi0 + 2.0 * ((north - east * (j / 2.0).tan()) / (2.0 * r)).atan();
+                let lambda = (j + 2.0 * i) / n;
+                let psi = 0.5 * ((1.0 + chi.sin()) / (c * (1.0 - chi.sin()))).ln() / n;
+                let mut phiprev = -1000.0;
+                let mut iteration = 0;
+                let mut phi = 2.0 * psi.exp().atan() - PI / 2.0;
+                while (phi - phiprev).abs() > 1e-12 {
+                    iteration += 1;
+                    if iteration > 10 {
+                        break;
+                    }
+                    phiprev = phi;
+                    let psii = (phi / 2.0 + PI / 4.0).tan().ln()
+                        + e / 2.0
+                            * ((1.0 - e * phi.sin()) / (1.0 + e * phi.sin())).ln();
+                    phi -= (psii - psi) * phi.cos() * (1.0 - e2 * phi.sin().powi(2))
+                        / (1.0 - e2);
+                }
+                (phi, lambda)
+            }
+            Proj::SwissObliqueMercator { kr, alpha, b0, k, e } => {
+                let lb = east / kr;
+                let bb = 2.0 * ((north / kr).exp().atan() - PI / 4.0);
+                let b = (b0.cos() * bb.sin() + b0.sin() * bb.cos() * lb.cos()).asin();
+                let l = lb.sin().atan2(b0.cos() * lb.cos() - b0.sin() * bb.tan());
+                let lambda = l / alpha;
+                let mut phi = b;
+                let mut prev_phi = -1000.0;
+                for _ in 0..31 {
+                    if (phi - prev_phi).abs() <= 1e-11 {
+                        break;
+                    }
+                    prev_phi = phi;
+                    let s = (1.0 / alpha) * ((PI / 4.0 + b / 2.0).tan().ln() - k)
+                        + e * (PI / 4.0 + (e * phi.sin()).asin() / 2.0).tan().ln();
+                    phi = 2.0 * s.exp().atan() - PI / 2.0;
+                }
+                (phi, lambda)
             }
         }
     }
@@ -965,6 +1089,80 @@ pub fn build_projection(pref: &str) -> Result<Projection, String> {
                 en,
             }
         }
+        "stere" => {
+            let lat0 = parameters
+                .get("lat_0")
+                .and_then(|v| v.clone())
+                .ok_or_else(|| "Parameter 'lat_0' required.".to_string())?;
+            let lat0 = parse_angle(&lat0, "lat_0")?;
+            if lat0 != 90.0 && lat0 != -90.0 {
+                return Err("Polar Stereographic: Parameter 'lat_0' must be 90 or -90.".to_string());
+            }
+            let latitude_true_scale = match parameters.get("lat_ts").and_then(|v| v.clone()) {
+                Some(s) => to_radians(parse_angle(&s, "lat_ts")?),
+                None => {
+                    if lat0 < 0.0 {
+                        -PI / 2.0
+                    } else {
+                        PI / 2.0
+                    }
+                }
+            };
+            let south_pole = latitude_true_scale < 0.0;
+            let lts_abs = latitude_true_scale.abs();
+            let k0 = if (lts_abs - PI / 2.0).abs() >= 1e-8 {
+                let s = lts_abs.sin();
+                msfn(s, lts_abs.cos(), ellps.e2) / tsfn(lts_abs, s, ellps.e)
+            } else {
+                2.0 / ((1.0 + ellps.e).powf(1.0 + ellps.e)
+                    * (1.0 - ellps.e).powf(1.0 - ellps.e))
+                    .sqrt()
+            };
+            Proj::PolarStereographic {
+                k0,
+                south_pole,
+                e: ellps.e,
+            }
+        }
+        "sterea" => {
+            let lat0 = parameters
+                .get("lat_0")
+                .and_then(|v| v.clone())
+                .ok_or_else(|| "Parameter 'lat_0' required.".to_string())?;
+            let phi0 = to_radians(parse_angle(&lat0, "lat_0")?);
+            let e2 = ellps.e2;
+            let e = ellps.e;
+            let eb2 = e2 / (1.0 - e2);
+            let r = (1.0 - e2).sqrt() / (1.0 - e2 * phi0.sin().powi(2));
+            let n = (1.0 + eb2 * phi0.cos().powi(4)).sqrt();
+            let s1 = (1.0 + phi0.sin()) / (1.0 - phi0.sin());
+            let s2 = (1.0 - e * phi0.sin()) / (1.0 + e * phi0.sin());
+            let w1 = (s1 * s2.powf(e)).powf(n);
+            let sinchi00 = (w1 - 1.0) / (w1 + 1.0);
+            let c = (n + phi0.sin()) * (1.0 - sinchi00)
+                / ((n - phi0.sin()) * (1.0 + sinchi00));
+            let w2 = c * w1;
+            let chi0 = ((w2 - 1.0) / (w2 + 1.0)).asin();
+            Proj::DoubleStereographic { n, c, chi0, r, e, e2 }
+        }
+        "somerc" => {
+            let lat0 = parameters
+                .get("lat_0")
+                .and_then(|v| v.clone())
+                .ok_or_else(|| "Parameter 'lat_0' required.".to_string())?;
+            let phi0 = to_radians(parse_angle(&lat0, "lat_0")?);
+            let e2 = ellps.e2;
+            let e = ellps.e;
+            let eb2 = e2 / (1.0 - e2);
+            let kr = (1.0 - e2).sqrt() / (1.0 - e2 * phi0.sin().powi(2));
+            let alpha = (1.0 + eb2 * phi0.cos().powi(4)).sqrt();
+            let b0 = (phi0.sin() / alpha).asin();
+            let k = (PI / 4.0 + b0 / 2.0).tan().ln()
+                - alpha * (PI / 4.0 + phi0 / 2.0).tan().ln()
+                + alpha * e / 2.0
+                    * ((1.0 + e * phi0.sin()) / (1.0 - e * phi0.sin())).ln();
+            Proj::SwissObliqueMercator { kr, alpha, b0, k, e }
+        }
         other => return Err(format!("Unknown projection identifier: '{other}'")),
     };
 
@@ -1264,6 +1462,77 @@ mod tests {
             let (east, north) = projection.latlon2east_north(lat, lon);
             let (back_lat, back_lon) = projection.east_north2latlon(east, north);
             assert!((back_lat - lat).abs() < 1e-6 && (back_lon - lon).abs() < 1e-6);
+        }
+    }
+
+    /// Values recorded from JOSM's `PolarStereographic`, north and south.
+    #[test]
+    fn polar_stereographic_matches_the_recorded_cases() {
+        let north = build_projection("+proj=stere +ellps=WGS84 +lat_0=90").unwrap();
+        for ((lat, lon), expected) in [
+            ((80.0, 10.0), (194428.50781142604, -1102658.8615663406)),
+            ((60.0, -40.0), (-2202472.761767183, -2624804.8264269317)),
+            ((89.0, 100.0), (109999.7764622401, 19395.928462192864)),
+        ] {
+            assert_close(north.latlon2east_north(lat, lon), expected, 1e-6);
+        }
+        let north_ts = build_projection("+proj=stere +ellps=WGS84 +lat_0=90 +lat_ts=70").unwrap();
+        for ((lat, lon), expected) in [
+            ((80.0, 10.0), (188568.08073384262, -1069422.7280260462)),
+            ((60.0, -40.0), (-2136086.2469706023, -2545688.458918298)),
+            ((89.0, 100.0), (106684.18413597142, 18811.300078041753)),
+        ] {
+            assert_close(north_ts.latlon2east_north(lat, lon), expected, 1e-6);
+        }
+        let south = build_projection("+proj=stere +ellps=WGS84 +lat_0=-90 +lat_ts=-70").unwrap();
+        for ((lat, lon), expected) in [
+            ((-80.0, 10.0), (188568.08073384262, 1069422.7280260462)),
+            ((-60.0, -40.0), (-2136086.2469706023, 2545688.458918298)),
+            ((-89.0, 100.0), (106684.18413597142, -18811.300078041753)),
+        ] {
+            assert_close(south.latlon2east_north(lat, lon), expected, 1e-6);
+        }
+        for (lat, lon) in [(80.0, 10.0), (60.0, -40.0), (89.0, 100.0)] {
+            let (east, north) = north_ts.latlon2east_north(lat, lon);
+            let (back_lat, back_lon) = north_ts.east_north2latlon(east, north);
+            assert!((back_lat - lat).abs() < 1e-9 && (back_lon - lon).abs() < 1e-9);
+        }
+    }
+
+    /// Values recorded from JOSM's `DoubleStereographic`.
+    #[test]
+    fn double_stereographic_matches_the_recorded_cases() {
+        let projection =
+            build_projection("+proj=sterea +ellps=WGS84 +lat_0=52.156160556").unwrap();
+        for ((lat, lon), expected) in [
+            ((52.0, 5.0), (343201.8910409565, -5555.273279222559)),
+            ((50.0, 3.0), (215123.13167107926, -235517.11626105488)),
+            ((53.0, 7.0), (469464.2896150186, 116707.2527491872)),
+        ] {
+            assert_close(projection.latlon2east_north(lat, lon), expected, 1e-6);
+        }
+        for (lat, lon) in [(52.0, 5.0), (50.0, 3.0), (53.0, 7.0)] {
+            let (east, north) = projection.latlon2east_north(lat, lon);
+            let (back_lat, back_lon) = projection.east_north2latlon(east, north);
+            assert!((back_lat - lat).abs() < 1e-9 && (back_lon - lon).abs() < 1e-9);
+        }
+    }
+
+    /// Values recorded from JOSM's `SwissObliqueMercator`.
+    #[test]
+    fn swiss_oblique_mercator_matches_the_recorded_cases() {
+        let projection = build_projection("+proj=somerc +ellps=WGS84 +lat_0=46.951082877").unwrap();
+        for ((lat, lon), expected) in [
+            ((47.0, 8.0), (607397.1644491871, 36429.523853106155)),
+            ((46.0, 7.0), (541587.686412664, -81546.80937408326)),
+            ((46.5, 8.5), (651219.9485541413, -14840.803080938314)),
+        ] {
+            assert_close(projection.latlon2east_north(lat, lon), expected, 1e-6);
+        }
+        for (lat, lon) in [(47.0, 8.0), (46.0, 7.0), (46.5, 8.5)] {
+            let (east, north) = projection.latlon2east_north(lat, lon);
+            let (back_lat, back_lon) = projection.east_north2latlon(east, north);
+            assert!((back_lat - lat).abs() < 1e-9 && (back_lon - lon).abs() < 1e-9);
         }
     }
 

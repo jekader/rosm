@@ -49,6 +49,22 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
                 return Err(format!("{} is not in the data", primitive.label()));
             }
         }
+        "view" => {
+            let mut parts = rest.split_whitespace();
+            let lat = parts
+                .next()
+                .and_then(|value| value.parse().ok())
+                .ok_or_else(|| "view needs LAT LON ZOOM".to_owned())?;
+            let lon = parts
+                .next()
+                .and_then(|value| value.parse().ok())
+                .ok_or_else(|| "view needs LAT LON ZOOM".to_owned())?;
+            let zoom = parts
+                .next()
+                .and_then(|value| value.parse().ok())
+                .ok_or_else(|| "view needs LAT LON ZOOM".to_owned())?;
+            app.set_view(lat, lon, zoom);
+        }
         "clear" => app.clear_selection(),
         "select-all" => app.select_all(),
         "invert-selection" => app.invert_selection(),

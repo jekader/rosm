@@ -1214,6 +1214,12 @@ impl RosmApp {
             config.token = Some(saved.access_token.clone());
             self.api.set_config(config);
         }
+        if !saved.style.is_empty()
+            && let Err(error) = self.map.style.select(&saved.style)
+        {
+            // A style file may have been moved; keep the default style.
+            eprintln!("warning: could not restore map style {}: {error}", saved.style);
+        }
         self.settings_path = Some(path.to_path_buf());
         Ok(())
     }
@@ -1222,6 +1228,9 @@ impl RosmApp {
     /// missing file is not an error. Called by the desktop shell, not by
     /// tests, so the test runs never touch the real user configuration.
     pub fn load_default_settings(&mut self) -> Result<(), String> {
+        for path in crate::mappaint::discover_styles() {
+            self.map.style.add_file_entry(path);
+        }
         let Some(path) = SavedSettings::default_path() else {
             return Ok(());
         };
@@ -1235,10 +1244,11 @@ impl RosmApp {
     /// Saves the OAuth fields and the current access token to `path` (0600 on
     /// Unix) and remembers it for later token updates.
     pub fn save_settings_to(&mut self, path: &std::path::Path) -> Result<(), String> {
-        let saved = SavedSettings::from_dialog(
+        let mut saved = SavedSettings::from_dialog(
             &self.services.settings,
             self.api.config().token.as_deref(),
         );
+        saved.style = self.map.style.source_id.clone();
         saved.save(path)?;
         self.settings_path = Some(path.to_path_buf());
         Ok(())

@@ -21,6 +21,7 @@ the editing core is complete, **P4** long term.
 | Save OSM file | `actions/SaveAction.java`, `SaveAsAction.java` | ported | - | Writes JOSM-compatible OSM XML through the core writer. |
 | Undo / redo | `actions/UndoAction.java`, `RedoAction.java`, `gui/CommandStackDialog` | ported | - | Snapshot history in `rosm_core::Editor`; the command list is the History dialog (Alt+Shift+O). |
 | Render large data sets | `gui/MapView.java`, `gui/layer/OsmDataLayer.java` | ported | - | Projected-geometry cache, uniform-grid index, viewport culling and node level of detail; `--bench-frames` measures it. |
+| Map paint styles (MapCSS) | `gui/mappaint/*`, `gui/mappaint/mapcss/*`, `gui/layer/MapPaintLayer.java` | ported | - | View → Map style… chooses the embedded JOSM default style (`resources/styles/standard/elemstyles.mapcss`) or a loaded `.mapcss` file; the choice persists in the settings file. `src/mappaint.rs` shares the validator's selector/tag/expression parser and adds zoom ranges (`|z17-`), `setting(...)`/`is_prop_set(...)`/`prop(...)`, `@import`, the declaration cascade (`set` classes, property order, additive widths) and a per-primitive style cache. The canvas paints area fills, line colour/width/dashes, casings, node symbols (circle/square/none), icons and labels with font, halo and offsets; ways are ordered by `z-index`/`major-z-index`. Styles are also discovered in `ROSM_STYLES_DIR` or `~/.config/rosm/styles`, and `--style NAME|FILE` selects one for screenshots. Reduced: multipolygon relation fills, SVG icon rasterisation (SVG icons draw as category markers), `repeat-image`, partial fill and child/parent selectors in paint rules (they are parsed; the general rules cover node sizes). |
 | Selection (click, shift) | `actions/mapmode/SelectAction.java`, `gui/SelectionManager.java` | ported | - | Node/way picking from canvas and data browser; shift adds/toggles. |
 | Move node (drag) | `actions/MoveNodeAction.java`, `actions/mapmode/MoveAction.java` | ported | - | One undoable move per drag, live preview. |
 | Draw node | `actions/mapmode/DrawAction.java`, `actions/AddNodeAction.java` | ported | - | Click adds a standalone node. |
@@ -157,8 +158,11 @@ subsystem, or exact-parity depth:
    applied (`rosm_core::preset::xml`), including preset-driven relation roles
    and the nested group menu, but the GUI form is a reduced view: no icons.
    The built-in catalog stays the fallback when no preset file is installed.
-3. **The full MapCSS/styles engine**: JOSM's styles and the complete validator
-   stylesheets. ROSM parses/evaluates the validator-relevant subset.
+3. **The full MapCSS/styles engine**: the validator subset and the mappaint
+   engine are ported and the JOSM default style renders the map. Remaining
+   depth is multipolygon relation fills, SVG icon rasterisation, `repeat-image`
+   and partial-fill patterns, child/parent paint selectors, and a UI for the
+   style's own `setting::*` toggles.
 4. **The remaining JOSM GUI subsystem**: the plugin mechanism (M5, WASM per
    ADR-017).
 5. **Exact-parity depth** in what is ported: the opening hours grammar and the

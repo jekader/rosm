@@ -680,6 +680,14 @@ impl RosmApp {
         self.needs_fit = true;
     }
 
+    /// Sets the view immediately (used by the screenshot/script path).
+    pub fn set_view(&mut self, lat: f64, lon: f64, zoom_level: f64) {
+        self.map.center_lat = lat;
+        self.map.center_lon = lon;
+        self.map.zoom = 2f64.powf(zoom_level) * 256.0 / 360.0;
+        self.needs_fit = false;
+    }
+
     /// Frames the data once; the canvas calls this before painting.
     pub fn fit_if_needed(&mut self, rect: egui::Rect) {
         if let Some((min_lat, min_lon, max_lat, max_lon)) = self.remote_bounds.take() {

@@ -41,6 +41,8 @@ pub struct SavedSettings {
     pub scope: String,
     pub access_token: String,
     pub refresh_token: String,
+    /// The active map style id (`builtin:JOSM default` or `file:/path`).
+    pub style: String,
 }
 
 const HEADER: &str = "rosm-settings";
@@ -58,6 +60,7 @@ impl SavedSettings {
             scope: dialog.scope.clone(),
             access_token: access_token.unwrap_or_default().to_owned(),
             refresh_token: dialog.refresh_token.clone(),
+            style: String::new(),
         }
     }
 
@@ -91,6 +94,7 @@ impl SavedSettings {
             ("scope", &self.scope),
             ("access_token", &self.access_token),
             ("refresh_token", &self.refresh_token),
+            ("style", &self.style),
         ];
         for (key, value) in fields {
             if !value.is_empty() {
@@ -128,6 +132,7 @@ impl SavedSettings {
                 "scope" => settings.scope = value.to_owned(),
                 "access_token" => settings.access_token = value.to_owned(),
                 "refresh_token" => settings.refresh_token = value.to_owned(),
+                "style" => settings.style = value.to_owned(),
                 _ => {}
             }
         }
@@ -418,6 +423,7 @@ mod tests {
             scope: "read_prefs write_api".to_owned(),
             access_token: "access".to_owned(),
             refresh_token: "refresh".to_owned(),
+            style: "builtin:Minimal".to_owned(),
         };
         assert_eq!(SavedSettings::parse(&settings.to_text()).unwrap(), settings);
     }

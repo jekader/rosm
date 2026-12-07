@@ -18,6 +18,7 @@ pub mod session;
 pub mod shortcuts;
 pub mod status;
 pub mod theme;
+pub mod styles;
 pub mod toolbar;
 pub mod validator;
 
@@ -144,6 +145,10 @@ pub struct Shell {
     pub preset_query: String,
     /// Command stack (undo/redo history) window.
     pub history_dialog: bool,
+    /// The map style chooser.
+    pub style_dialog: bool,
+    pub style_path_input: String,
+    pub style_error: Option<String>,
 }
 
 impl Default for Shell {
@@ -176,6 +181,9 @@ impl Default for Shell {
             presets_dialog: false,
             preset_query: String::new(),
             history_dialog: false,
+            style_dialog: false,
+            style_path_input: String::new(),
+            style_error: None,
         }
     }
 }

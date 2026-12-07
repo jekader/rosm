@@ -126,6 +126,46 @@ way polylines, no node circles at country zoom, node LOD on). Parsing the XML
 got faster too (2.2 s to 1.8 s) by borrowing attribute names and values from the
 input instead of allocating a `String` per attribute.
 
+## Map paint styles (MapCSS)
+
+The canvas colours now come from a MapCSS style rather than fixed constants.
+`src/mappaint.rs` is the rendering half of the MapCSS port; the validator tag
+checker in `src/mapcss/` keeps its own cascade but both share the selector,
+tag-condition and expression parser (`mapcss::parse_selector`,
+`mapcss::expr`).
+
+- **Stylesheet and catalog.** The embedded JOSM default style
+  (`resources/styles/standard/elemstyles.mapcss`) is parsed once behind a
+  `OnceLock`; a small embedded *Minimal* style gives the chooser a second
+  entry. `--style NAME|FILE` and View → Map style… load a `.mapcss` file, with
+  `@import` expanded relative to it; discovered files live in
+  `ROSM_STYLES_DIR` or `$XDG_CONFIG_HOME/rosm/styles`. The active style's
+  stable id (`builtin:…` or `file:…`) is written to the settings file and
+  restored on start.
+- **Selectors and cascade.** Base selectors, tag conditions, classes, common
+  pseudo-classes and expressions are evaluated directly against the primitive's
+  `Tags` (no `DataSet` copy per frame). Mappaint adds zoom ranges (`|z17-`),
+  `setting(...)`, `is_prop_set(...)`, `prop(key, layer)` and the JOSM rule that
+  the second `prop` argument is a cascade layer, not a fallback value.
+  Declarations apply in source order, so `set` classes, additive widths
+  (`width: +4`) and `is_prop_set` see earlier rules. Rules are indexed by the
+  literal tag key of their first tag condition, so a frame tests a handful of
+  candidates instead of all ~3000 rules per primitive.
+- **Paint model.** `Style` carries line colour/width/dashes, casing, fill and
+  opacity, node symbol shape/size/colours, icon path and label properties
+  (text, font size, colour, halo, offset, line position). The canvas draws
+  area fills first, then way lines sorted by `z-index`/`major-z-index`, then
+  labels, then nodes (symbol, icon marker, label). Selection and hover
+  highlights stay on top and keep their fixed accent colours.
+- **Cache.** `MapStyle::style_for` caches an `Rc<Style>` per primitive for one
+  editor revision and one integer zoom bucket, so panning does not re-run the
+  cascade. An edit or a zoom-level change clears it.
+- **Reduced depth.** Relation/multipolygon fills, SVG rasterisation (SVG icons
+  are drawn as coloured category markers), `repeat-image`, partial-fill
+  patterns and child/parent paint selectors are not rendered yet. The
+  validator path is unaffected and still evaluates the full validator
+  stylesheets.
+
 ## Theme
 
 The default is dark. `ui/theme.rs` installs two complete egui styles up front so
@@ -372,6 +412,7 @@ slices are:
 src/main.rs        CLI parsing, window/viewport setup
 src/app.rs         RosmApp: core Editor + map + shell state, commands, frame wiring
 src/map.rs         MapView: projection, pan/zoom/fit, painting, hit-testing
+src/mappaint.rs    MapCSS map paint cascade and style catalog
 src/spatial.rs     MapCache: projected geometry, uniform-grid indices, viewport queries
 src/osm.rs         re-export of the rosm-core model + PrimitiveRef + read helpers
 src/tools.rs       Selection, DrawState, MoveDrag (window-free tool state)

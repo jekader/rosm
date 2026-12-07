@@ -224,6 +224,12 @@ fn view_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
             };
         }
         ui.separator();
+        if ui.button("Map style…").clicked() {
+            app.shell.style_dialog = true;
+            app.shell.style_error = None;
+            ui.close();
+        }
+        ui.separator();
         if ui.button("Go to place…").clicked() {
             app.open_geocode_dialog();
             ui.close();
@@ -256,6 +262,7 @@ fn item(ui: &mut egui::Ui, text: &str, command: Command) -> egui::Response {
 /// The open/save/about/shortcut windows, drawn after the panels.
 pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
     let ctx = ui.ctx().clone();
+    super::styles::windows(app, ui);
 
     if app.shell.open_dialog {
         let mut open = true;

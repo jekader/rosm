@@ -59,6 +59,12 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
 - **Map canvas**: ways and nodes with drag-to-pan, wheel zoom at the cursor,
   fit, click-to-select (shift-click adds/toggles), drag-to-move selected nodes,
   and the draw-way tool with node snapping and a rubber-band preview.
+- **Map styles**: View → Map style… picks the embedded JOSM default MapCSS
+  style, a small embedded Minimal style, or a `.mapcss` file you load (with
+  `@import`). Styles are also discovered in `ROSM_STYLES_DIR` or
+  `~/.config/rosm/styles`; the choice is saved in the settings file. The
+  stylesheet paints fills, line colour/width/dashes, casings, node symbols,
+  icons and labels, respecting zoom ranges and `z-index` order.
 - **Status bar**: live primitive counts, cursor latitude/longitude, zoom level,
   active tool, unsaved-changes indicator and the latest status message.
 - **Window**: titled `ROSM`, opens at 1280×800, minimum 900×600.
@@ -210,7 +216,10 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
   entry selects the primitive it is about.
   Repairable errors show a Fix button (and there is Fix all): each fix is one
   undoable command. The checks are a ported subset of JOSM's validator, plus
-  the MapCSS tag checker over the JOSM validator stylesheets.
+  the MapCSS tag checker over the JOSM validator stylesheets. The same parser
+  powers the mappaint engine (View → Map style…): the JOSM default style and
+  loaded `.mapcss` files paint fills, lines, casings, dashes, node symbols,
+  icons and labels with zoom ranges and layer order.
 - **Remote control**: View → Remote control… enables JOSM's remote-control HTTP
   endpoint on 127.0.0.1 (default port 8111). It accepts `load_and_zoom` /
   `zoom` bounding boxes, `add_node`, `imagery`, `load_object`, `select`,
@@ -327,7 +336,17 @@ cargo run -- --screenshot docs/notes.png --script fixtures/notes.script fixtures
 cargo run -- --screenshot docs/layers.png --script fixtures/layers.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/session.png --script fixtures/session.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/validator.png --script fixtures/validate.script fixtures/validation.osm
+cargo run -- --screenshot docs/map-style-JOSM-default.png --size 900x600 --style "JOSM default" --script fixtures/styles.script fixtures/styles.osm
+cargo run -- --screenshot docs/map-style-Minimal.png --size 900x600 --style Minimal --script fixtures/styles.script fixtures/styles.osm
+cargo run -- --screenshot docs/map-style-contrast.png --size 900x600 --style fixtures/styles/contrast.mapcss --script fixtures/styles.script fixtures/styles.osm
 ```
+
+`--style NAME|FILE` selects a built-in style name or a `.mapcss` file for the
+screenshot or benchmark.
+
+![The JOSM default map style](docs/map-style-JOSM-default.png)
+
+![The loaded contrast style](docs/map-style-contrast.png)
 
 `--size WxH` overrides the default 1280×800.
 
@@ -356,7 +375,9 @@ detail (see [DESIGN.md](DESIGN.md#rendering-and-large-data-sets)).
 `docs/download.png`, `docs/upload.png`, `docs/conflicts.png`,
 `docs/changeset-manager.png`, `docs/notes.png`, `docs/layers.png`,
 `docs/multi-layer.png`, `docs/open-pbf.png`, `docs/notes-editing.png`,
-`docs/session.png` and `docs/validator.png` are the committed results. The
+`docs/session.png`, `docs/validator.png`, `docs/map-style-JOSM-default.png`,
+`docs/map-style-Minimal.png` and `docs/map-style-contrast.png` are the committed
+results. The
 editing screenshots show
 a way drawn from an existing node, tagged in the inspector, with a node moved;
 a way extended, inserted into and split; a selection lasso in progress; the

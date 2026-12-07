@@ -286,11 +286,14 @@ fn resolve_inits(
 // Ellipsoids.
 // ---------------------------------------------------------------------------
 
+#[derive(Clone, Copy)]
 struct Ellipsoid {
     a: f64,
     e2: f64,
     e: f64,
     spherical: bool,
+    /// Whether this is `Ellipsoid.WGS84` itself (Java compares such objects by identity).
+    wgs84: bool,
 }
 
 impl Ellipsoid {
@@ -302,6 +305,7 @@ impl Ellipsoid {
             e2,
             e,
             spherical: a == b,
+            wgs84: false,
         }
     }
 
@@ -313,11 +317,239 @@ impl Ellipsoid {
             e2,
             e: e2.sqrt(),
             spherical: false,
+            wgs84: false,
         }
     }
 
     fn wgs84() -> Self {
-        Self::create_arf(6_378_137.0, 298.257_223_563)
+        Self {
+            wgs84: true,
+            ..Self::create_arf(6_378_137.0, 298.257_223_563)
+        }
+    }
+
+    /// `Ellipsoid.latLon2Cart`: geodetic degrees to earth-centred cartesian meters.
+    fn lat_lon_to_cart(&self, lat: f64, lon: f64) -> [f64; 3] {
+        let phi = to_radians(lat);
+        let lambda = to_radians(lon);
+        let rn = self.a / (1.0 - self.e2 * phi.sin().powi(2)).sqrt();
+        [
+            rn * phi.cos() * lambda.cos(),
+            rn * phi.cos() * lambda.sin(),
+            rn * (1.0 - self.e2) * phi.sin(),
+        ]
+    }
+
+    /// `Ellipsoid.cart2LatLon(xyz, 1e-11)`: earth-centred cartesian meters to degrees.
+    fn cart_to_lat_lon(&self, xyz: [f64; 3]) -> (f64, f64) {
+        let [x, y, z] = xyz;
+        let norm = (x * x + y * y).sqrt();
+        let lg = 2.0 * (y / (x + norm)).atan();
+        let mut lt = (z
+            / (norm * (1.0 - (self.a * self.e2 / (x * x + y * y + z * z).sqrt()))))
+            .atan();
+        let mut delta = 1.0;
+        while delta > 1e-11 {
+            let s2 = lt.sin().powi(2);
+            let l = ((z / norm)
+                / (1.0
+                    - (self.a * self.e2 * lt.cos() / (norm * (1.0 - self.e2 * s2).sqrt()))))
+            .atan();
+            delta = (l - lt).abs();
+            lt = l;
+        }
+        (to_degrees(lt), to_degrees(lg))
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Datums (data/projection/datum): transforms between the projection ellipsoid
+// and WGS84.
+// ---------------------------------------------------------------------------
+
+enum Datum {
+    /// `NullDatum` / `WGS84Datum` / `GRS80Datum`: coordinates are passed through.
+    Null,
+    /// `CentricDatum`: a different ellipsoid without shift, rotation or scale.
+    Centric(Ellipsoid),
+    /// `ThreeParameterDatum`: geocentric offsets in meters.
+    Three {
+        dx: f64,
+        dy: f64,
+        dz: f64,
+        ellps: Ellipsoid,
+    },
+    /// `SevenParameterDatum`: Bursa-Wolf offsets, rotations and scale.
+    Seven {
+        dx: f64,
+        dy: f64,
+        dz: f64,
+        rx: f64,
+        ry: f64,
+        rz: f64,
+        s: f64,
+        ellps: Ellipsoid,
+    },
+}
+
+impl Datum {
+    /// `Datum.fromWGS84`: WGS84 degrees to this datum's coordinates.
+    fn from_wgs84(&self, lat: f64, lon: f64) -> (f64, f64) {
+        match self {
+            Datum::Null => (lat, lon),
+            Datum::Centric(ellps) => {
+                ellps.cart_to_lat_lon(Ellipsoid::wgs84().lat_lon_to_cart(lat, lon))
+            }
+            Datum::Three { dx, dy, dz, ellps } => {
+                let mut xyz = Ellipsoid::wgs84().lat_lon_to_cart(lat, lon);
+                xyz[0] -= dx;
+                xyz[1] -= dy;
+                xyz[2] -= dz;
+                ellps.cart_to_lat_lon(xyz)
+            }
+            Datum::Seven { dx, dy, dz, rx, ry, rz, s, ellps } => {
+                let xyz = Ellipsoid::wgs84().lat_lon_to_cart(lat, lon);
+                let x = (1.0 - s) * (-dx + xyz[0] + ((-dz + xyz[2]) * -ry - (-dy + xyz[1]) * -rz));
+                let y = (1.0 - s) * (-dy + xyz[1] + ((-dx + xyz[0]) * -rz - (-dz + xyz[2]) * -rx));
+                let z = (1.0 - s) * (-dz + xyz[2] + ((-dy + xyz[1]) * -rx - (-dx + xyz[0]) * -ry));
+                ellps.cart_to_lat_lon([x, y, z])
+            }
+        }
+    }
+
+    /// `Datum.toWGS84`: this datum's degrees to WGS84 degrees.
+    fn to_wgs84(&self, lat: f64, lon: f64) -> (f64, f64) {
+        match self {
+            Datum::Null => (lat, lon),
+            Datum::Centric(ellps) => {
+                Ellipsoid::wgs84().cart_to_lat_lon(ellps.lat_lon_to_cart(lat, lon))
+            }
+            Datum::Three { dx, dy, dz, ellps } => {
+                let mut xyz = ellps.lat_lon_to_cart(lat, lon);
+                xyz[0] += dx;
+                xyz[1] += dy;
+                xyz[2] += dz;
+                Ellipsoid::wgs84().cart_to_lat_lon(xyz)
+            }
+            Datum::Seven { dx, dy, dz, rx, ry, rz, s, ellps } => {
+                let xyz = ellps.lat_lon_to_cart(lat, lon);
+                let x = dx + xyz[0] * (1.0 + s) + xyz[2] * ry - xyz[1] * rz;
+                let y = dy + xyz[1] * (1.0 + s) + xyz[0] * rz - xyz[2] * rx;
+                let z = dz + xyz[2] * (1.0 + s) + xyz[1] * rx - xyz[0] * ry;
+                Ellipsoid::wgs84().cart_to_lat_lon([x, y, z])
+            }
+        }
+    }
+
+    fn is_three_or_seven(&self) -> bool {
+        matches!(self, Datum::Three { .. } | Datum::Seven { .. })
+    }
+}
+
+/// `Projections.getDatum(id)`: the datum and the ellipsoid it implies.
+fn datum_definition(id: &str) -> Option<(Datum, Ellipsoid)> {
+    let seven = |ellps: Ellipsoid,
+                 dx: f64,
+                 dy: f64,
+                 dz: f64,
+                 rx: f64,
+                 ry: f64,
+                 rz: f64,
+                 s: f64| Datum::Seven {
+        dx,
+        dy,
+        dz,
+        rx: to_radians(rx / 3600.0),
+        ry: to_radians(ry / 3600.0),
+        rz: to_radians(rz / 3600.0),
+        s: s / 1e6,
+        ellps,
+    };
+    Some(match id {
+        "WGS84" => (Datum::Null, Ellipsoid::wgs84()),
+        "NAD83" => (Datum::Null, Ellipsoid::create_arf(6_378_137.0, 298.257_222_101)),
+        "carthage" => (
+            Datum::Three {
+                dx: -263.0,
+                dy: 6.0,
+                dz: 431.0,
+                ellps: ellipsoid_by_id("clrk80ign").expect("known ellipsoid"),
+            },
+            ellipsoid_by_id("clrk80ign").expect("known ellipsoid"),
+        ),
+        "GGRS87" => (
+            Datum::Three {
+                dx: -199.87,
+                dy: 74.79,
+                dz: 246.62,
+                ellps: ellipsoid_by_id("GRS80").expect("known ellipsoid"),
+            },
+            ellipsoid_by_id("GRS80").expect("known ellipsoid"),
+        ),
+        "hermannskogel" => {
+            let e = ellipsoid_by_id("bessel").expect("known ellipsoid");
+            (seven(e, 577.326, 90.129, 463.919, 5.137, 1.474, 5.297, 2.4232), e)
+        }
+        "ire65" => {
+            let e = ellipsoid_by_id("mod_airy").expect("known ellipsoid");
+            (seven(e, 482.530, -130.596, 564.557, -1.042, -0.214, -0.631, 8.15), e)
+        }
+        "nzgd49" => {
+            let e = ellipsoid_by_id("intl").expect("known ellipsoid");
+            (seven(e, 59.47, -5.04, 187.44, 0.47, -0.1, 1.024, -4.5993), e)
+        }
+        "OSGB36" => {
+            let e = ellipsoid_by_id("airy").expect("known ellipsoid");
+            (seven(e, 446.448, -125.157, 542.060, 0.1502, 0.2470, 0.8421, -20.4894), e)
+        }
+        "potsdam" => {
+            let e = ellipsoid_by_id("bessel").expect("known ellipsoid");
+            (seven(e, 598.1, 73.7, 418.2, 0.202, 0.045, -2.455, 6.7), e)
+        }
+        _ => return None,
+    })
+}
+
+/// `CustomProjection.parseToWGS84`: the `+towgs84=` datum for the given ellipsoid.
+fn parse_towgs84(param_list: &str, ellps: Ellipsoid) -> Result<Datum, String> {
+    let parts: Vec<&str> = param_list.split(',').collect();
+    if parts.len() != 3 && parts.len() != 7 {
+        return Err(
+            "Unexpected number of arguments for parameter 'towgs84' (must be 3 or 7)".to_string(),
+        );
+    }
+    let mut v = Vec::with_capacity(parts.len());
+    for part in parts {
+        v.push(
+            part.parse::<f64>()
+                .map_err(|_| format!("Unable to parse value of parameter 'towgs84' ('{part}')"))?,
+        );
+    }
+    if v.iter().all(|x| *x == 0.0) {
+        return Ok(if ellps.wgs84 {
+            Datum::Null
+        } else {
+            Datum::Centric(ellps)
+        });
+    }
+    if v[3..].iter().all(|x| *x == 0.0) {
+        Ok(Datum::Three {
+            dx: v[0],
+            dy: v[1],
+            dz: v[2],
+            ellps,
+        })
+    } else {
+        Ok(Datum::Seven {
+            dx: v[0],
+            dy: v[1],
+            dz: v[2],
+            rx: to_radians(v[3] / 3600.0),
+            ry: to_radians(v[4] / 3600.0),
+            rz: to_radians(v[5] / 3600.0),
+            s: v[6] / 1e6,
+            ellps,
+        })
     }
 }
 
@@ -1277,6 +1509,7 @@ fn inv_mlfn(arg: f64, e2: f64, en: &[f64; 5]) -> f64 {
 pub struct Projection {
     ellps_a: f64,
     proj: Proj,
+    datum: Datum,
     x0: f64,
     y0: f64,
     lon0: f64,
@@ -1287,7 +1520,7 @@ pub struct Projection {
 
 impl Projection {
     pub fn latlon2east_north(&self, lat: f64, lon: f64) -> (f64, f64) {
-        // datum.fromWGS84 is the identity for the recorded datums (WGS84, @null).
+        let (lat, lon) = self.datum.from_wgs84(lat, lon);
         let (e, n) = self.proj.project(
             to_radians(lat),
             to_radians(normalize_lon(lon - self.lon0 - self.pm)),
@@ -1304,7 +1537,8 @@ impl Projection {
             (north * self.to_meter - self.y0) / self.ellps_a / self.k0,
         );
         let lon = to_degrees(lon_rad) + self.lon0 + self.pm;
-        (to_degrees(lat_rad), normalize_lon(lon))
+        self.datum
+            .to_wgs84(to_degrees(lat_rad), normalize_lon(lon))
     }
 
     pub fn is_geographic(&self) -> bool {
@@ -1375,6 +1609,7 @@ pub fn build_projection(pref: &str) -> Result<Projection, String> {
                 e2: es,
                 e: es.sqrt(),
                 spherical: es == 0.0,
+                wgs84: false,
             })
         } else if let Some(rf) = parameters.get("rf").and_then(|v| v.clone()) {
             let rf = parse_double_units(&rf, "rf")?;
@@ -1387,6 +1622,7 @@ pub fn build_projection(pref: &str) -> Result<Projection, String> {
                 e2,
                 e: e2.sqrt(),
                 spherical: f == 0.0,
+                wgs84: false,
             })
         } else if let Some(b) = parameters.get("b").and_then(|v| v.clone()) {
             let b = parse_double_units(&b, "b")?;
@@ -1406,20 +1642,26 @@ pub fn build_projection(pref: &str) -> Result<Projection, String> {
     // Datum.
     let datum_id = parameters.get("datum").and_then(|v| v.clone());
     if let Some(id) = &datum_id
-        && datum_ellipsoid(id).is_none()
+        && datum_definition(id).is_none()
     {
         return Err(format!("Unknown datum identifier: '{id}'"));
     }
     let nadgrids = parameters.get("nadgrids").and_then(|v| v.clone());
+    let towgs84 = parameters.get("towgs84").and_then(|v| v.clone());
     if ellps.is_none() {
         if datum_id.is_none() && parameters.contains_key("no_defs") {
             return Err("Ellipsoid required (+ellps=* or +a=*, +b=*)".to_string());
         }
         ellps = Some(match &datum_id {
-            Some(id) => datum_ellipsoid(id).expect("checked above"),
+            Some(id) => datum_definition(id).expect("checked above").1,
             None => Ellipsoid::wgs84(),
         });
     }
+    let ellps = ellps.expect("ellipsoid set");
+    let mut datum = match &datum_id {
+        Some(id) => datum_definition(id).expect("checked above").0,
+        None => Datum::Null,
+    };
     if let Some(nad) = &nadgrids {
         let nad = nad.strip_prefix('@').unwrap_or(nad);
         if nad != "null" {
@@ -1427,8 +1669,15 @@ pub fn build_projection(pref: &str) -> Result<Projection, String> {
                 "Grid shift file '{nad}' for option +nadgrids not supported."
             ));
         }
+        datum = Datum::Null;
     }
-    let ellps = ellps.expect("ellipsoid set");
+    if let Some(towgs84) = &towgs84 {
+        let towgs84_datum = parse_towgs84(towgs84, ellps)?;
+        // +datum has priority over +towgs84=0,0,0[,0,0,0,0].
+        if datum_id.is_none() || towgs84_datum.is_three_or_seven() {
+            datum = towgs84_datum;
+        }
+    }
 
     // Projection.
     let id = parameters
@@ -1988,6 +2237,7 @@ pub fn build_projection(pref: &str) -> Result<Projection, String> {
     Ok(Projection {
         ellps_a: ellps.a,
         proj,
+        datum,
         x0,
         y0,
         lon0,
@@ -2030,13 +2280,9 @@ fn ellipsoid_by_id(id: &str) -> Option<Ellipsoid> {
     })
 }
 
-/// The ellipsoid a named datum implies (WGS84 for `+datum=WGS84`; identity transform).
+/// The ellipsoid a named datum implies.
 fn datum_ellipsoid(id: &str) -> Option<Ellipsoid> {
-    match id {
-        "WGS84" => Some(Ellipsoid::wgs84()),
-        "NAD83" => Some(Ellipsoid::create_arf(6_378_137.0, 298.257_222_101)),
-        _ => None,
-    }
+    datum_definition(id).map(|(_, ellps)| ellps)
 }
 
 fn units_to_meters(u: &str) -> Option<f64> {
@@ -2618,6 +2864,68 @@ mod tests {
             somerc.latlon2east_north(47.2, 8.0),
             (642458.6165234176, 227674.39980871003),
             1e-6,
+        );
+    }
+
+    /// Values recorded from JOSM's datum classes (`ThreeParameterDatum`,
+    /// `SevenParameterDatum`, `CentricDatum`) through the project CLI.
+    #[test]
+    fn datums_match_the_recorded_cases() {
+        for (crs, expected) in [
+            (
+                "+proj=tmerc +lat_0=0 +lon_0=9 +datum=potsdam",
+                (158215.58305827616, 5606033.347291455),
+            ),
+            (
+                "+proj=tmerc +lat_0=0 +lon_0=9 +datum=OSGB36",
+                (158326.7695548883, 5605967.847425735),
+            ),
+            (
+                "+proj=tmerc +lat_0=0 +lon_0=9 +datum=carthage",
+                (158096.19804964843, 5606028.813836653),
+            ),
+            (
+                "+proj=tmerc +lat_0=0 +lon_0=9 +ellps=WGS84 +towgs84=1,2,3",
+                (158139.73124326247, 5606470.925887706),
+            ),
+            (
+                "+proj=tmerc +lat_0=0 +lon_0=9 +ellps=WGS84 +towgs84=1,2,3,0.1,0.2,0.3,4",
+                (158136.91874420285, 5606476.382091509),
+            ),
+            (
+                "+proj=tmerc +lat_0=0 +lon_0=9 +ellps=bessel +towgs84=0,0,0",
+                (158124.14585486727, 5605831.580067759),
+            ),
+            (
+                // +datum wins over +towgs84=0,0,0.
+                "+proj=tmerc +lat_0=0 +lon_0=9 +datum=potsdam +towgs84=0,0,0",
+                (158215.58305827616, 5606033.347291455),
+            ),
+        ] {
+            let projection = build_projection(crs).unwrap();
+            assert_close(
+                projection.latlon2east_north(50.5685716, 11.232274),
+                expected,
+                1e-6,
+            );
+        }
+        let potsdam = build_projection("+proj=tmerc +lat_0=0 +lon_0=9 +datum=potsdam").unwrap();
+        assert_close(
+            potsdam.east_north2latlon(158215.58305827616, 5606033.347291455),
+            (50.568571604787174, 11.232274009656688),
+            1e-9,
+        );
+        assert_eq!(
+            build_projection("+proj=merc +datum=nope").map(|_| ()).unwrap_err(),
+            "Unknown datum identifier: 'nope'"
+        );
+        assert_eq!(
+            build_projection("+proj=merc +ellps=WGS84 +towgs84=1,2").map(|_| ()).unwrap_err(),
+            "Unexpected number of arguments for parameter 'towgs84' (must be 3 or 7)"
+        );
+        assert_eq!(
+            build_projection("+proj=merc +ellps=WGS84 +towgs84=1,2,x").map(|_| ()).unwrap_err(),
+            "Unable to parse value of parameter 'towgs84' ('x')"
         );
     }
 }

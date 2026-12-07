@@ -111,7 +111,7 @@ The first two are structural: `rust/app/rust-anything.json` still has `"units": 
 - `error-path` — partial; 164 obligations, 2 sites unscanned (first `scripts/since_xxx.py:1`).
 - `command`, `flag`, `route`, `env` — unknown; 0 obligations each, no Java detector yet (2 sites unlisted each).
 
-**Expected-output wildcards (need the recorded case output tightened, not a waiver):**
+**Expected-output wildcards (waivable with `obligations waive`, or tightened in the recorded case; not done here because the owner approval covered obligations only):**
 - `wildcard:cli:validate-deprecated-fence#stdout@12339bd903a3a8a8`
 - `wildcard:cli:validate-layer-plus#stdout@e86734046a30db8c`
 - `wildcard:cli:validate-public-transport-route#stdout@89016054b3627a9c`

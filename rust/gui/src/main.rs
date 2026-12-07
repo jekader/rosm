@@ -11,6 +11,7 @@ mod history;
 mod layers;
 mod map;
 mod mapcss;
+mod media;
 mod osm;
 mod relations;
 mod remote_control;

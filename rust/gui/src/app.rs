@@ -10,6 +10,7 @@ use rosm_core::api::gui::OsmApi;
 use crate::data_layers::DataLayers;
 use crate::history::HistoryBrowser;
 use crate::layers::Layers;
+use crate::media::Media;
 use crate::map::{MapView, data_bounds};
 use crate::services::Services;
 use crate::session::SessionState;
@@ -72,6 +73,8 @@ pub struct RosmApp {
     pub validator: ValidatorState,
     /// The object history browser and reverter.
     pub history: HistoryBrowser,
+    /// Photos and audio markers correlated with the GPX track.
+    pub media: Media,
     /// Imagery and GPX layers shown over the OSM data.
     pub layers: Layers,
     /// The full JOSM-XML preset catalog (built-in plus installed files).
@@ -120,6 +123,7 @@ impl RosmApp {
             settings_path: None,
             validator: ValidatorState::default(),
             history: HistoryBrowser::default(),
+            media: Media::default(),
             layers: Layers::default(),
             presets: rosm_core::preset::PresetCatalog::parse(
                 rosm_core::preset::xml::BUILTIN_PRESETS_XML,
@@ -2810,6 +2814,9 @@ impl RosmApp {
     ) {
         match self.shell.tool {
             crate::ui::Tool::Select => {
+                if self.select_media_at(rect, pos) {
+                    return;
+                }
                 let hit = self.map.hit_test(rect, pos, &self.editor.data);
                 self.shell.selection.click(hit, shift);
                 self.ensure_tags();
@@ -3056,6 +3063,7 @@ impl RosmApp {
         relations::windows(self, ui);
         presets::windows(self, ui);
         crate::ui::history::windows(self, ui);
+        crate::ui::media::windows(self, ui);
         remote::windows(self, ui);
     }
 }
@@ -3221,6 +3229,29 @@ mod tests {
         assert!(app.history.status.as_deref().unwrap().contains("version 1"));
         app.undo();
         assert_eq!(app.data().node(1).unwrap().tags.get("name"), Some("A"));
+    }
+
+    #[test]
+    fn media_markers_are_picked_before_osm_primitives() {
+        use crate::media::{MediaEntry, MediaKind};
+        let mut app = app();
+        let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(800.0, 600.0));
+        app.fit_if_needed(rect);
+        app.media.visible = true;
+        app.media.entries.push(MediaEntry {
+            path: std::path::PathBuf::from("photo.jpg"),
+            kind: MediaKind::Photo,
+            time: None,
+            position: Some((52.90, 8.40)),
+            track_position: None,
+            offset: None,
+            duration: None,
+        });
+        let pos = app.map.screen_pos(rect, 52.90, 8.40);
+        app.canvas_click(rect, pos, false, false);
+        assert_eq!(app.media.selected, Some(0));
+        assert!(app.shell.selection.is_empty(), "the marker wins over the node");
+        assert!(app.shell.status.contains("photo.jpg"), "{}", app.shell.status);
     }
 
     #[test]

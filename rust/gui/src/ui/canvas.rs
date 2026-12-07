@@ -41,6 +41,14 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
         }
         app.paint_data_layers(&painter, rect, preview.as_ref(), hovered);
         app.layers.paint_foreground(&painter, rect, &app.map);
+        if app.media.visible {
+            app.map.paint_media(
+                &painter,
+                rect,
+                &app.media.entries,
+                app.media.selected,
+            );
+        }
         if app.services.notes.visible {
             let notes = app.services.notes.notes.clone();
             app.map

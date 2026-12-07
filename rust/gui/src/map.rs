@@ -32,6 +32,10 @@ pub const NOTE_OPEN_COLOR: Color32 = Color32::from_rgb(255, 210, 90);
 pub const NOTE_CLOSED_COLOR: Color32 = Color32::from_rgb(150, 158, 170);
 /// GPX tracks, routes and waypoints.
 pub const GPX_COLOR: Color32 = Color32::from_rgb(110, 235, 150);
+/// A geotagged photo marker.
+pub const PHOTO_COLOR: Color32 = Color32::from_rgb(90, 200, 240);
+/// An audio marker.
+pub const AUDIO_COLOR: Color32 = Color32::from_rgb(230, 120, 220);
 /// Click radius (in points) for picking a node.
 pub const NODE_HIT_RADIUS: f32 = 8.0;
 /// Click radius (in points) for picking a way.
@@ -771,6 +775,42 @@ impl MapView {
                     pos + Vec2::new(6.0, -6.0),
                     Align2::LEFT_BOTTOM,
                     name,
+                    FontId::proportional(12.0),
+                    Color32::WHITE,
+                );
+            }
+        }
+    }
+
+    /// Draws photo and audio markers: a filled dot for each entry with a
+    /// position, a ring around the selected one and its file name.
+    pub fn paint_media(
+        &self,
+        painter: &Painter,
+        rect: Rect,
+        entries: &[crate::media::MediaEntry],
+        selected: Option<usize>,
+    ) {
+        for (index, entry) in entries.iter().enumerate() {
+            let Some((lat, lon)) = entry.marker() else {
+                continue;
+            };
+            let pos = self.screen_pos(rect, lat, lon);
+            if !rect.contains(pos) {
+                continue;
+            }
+            let color = match entry.kind {
+                crate::media::MediaKind::Photo => PHOTO_COLOR,
+                crate::media::MediaKind::Audio => AUDIO_COLOR,
+            };
+            painter.circle_filled(pos, 4.5, color);
+            painter.circle_stroke(pos, 6.5, Stroke::new(1.0, Color32::from_black_alpha(160)));
+            if selected == Some(index) {
+                painter.circle_stroke(pos, 10.0, Stroke::new(2.0, SELECTION_COLOR));
+                painter.text(
+                    pos + Vec2::new(12.0, -10.0),
+                    Align2::LEFT_BOTTOM,
+                    entry.name(),
                     FontId::proportional(12.0),
                     Color32::WHITE,
                 );

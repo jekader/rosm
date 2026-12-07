@@ -173,6 +173,12 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
   `{z}/{x}/{y}` tile background (fetched on demand, cached, drawn under the
   data; opacity, brightness, contrast and gamma sliders per imagery layer)
   and `+ GPX` imports a GPX file drawn over the data.
+- **Photos/audio**: File → Photos/audio… imports geotagged JPEG photos (GPS
+  and time from EXIF), WAV files (duration and an optional date) and other
+  audio, reading a timestamp from the file name or modification time when the
+  file has none. Markers are drawn on the map and can be clicked; "Correlate
+  with GPX" interpolates each timed entry along the first visible GPX track and
+  places files without a position on it. No thumbnails or playback.
 - **Notes**: File → Notes… downloads the OSM notes in view and lists them;
   open notes are amber markers on the map, closed ones grey. Clicking a note
   centres the map on it and shows its comments. With an OSM token you can
@@ -361,7 +367,7 @@ cargo build
 cargo test
 ```
 
-`cargo test` runs 242 tests: the map viewport and hit-testing (node, way and
+`cargo test` runs 270 tests: the map viewport and hit-testing (node, way and
 segment), the spatial index (grid queries, way de-duplication, cache
 invalidation by revision), viewport culling, the node level of detail (bounded
 at country zoom, selected/hovered nodes kept), the frame benchmark, geometry
@@ -396,6 +402,8 @@ lavapipe) is enough, no display is required.
 - `src/settings.rs` – the persisted OAuth settings file (owner-only) and the
   local redirect listener used by the authorize flow.
 - `src/layers.rs` – the imagery/GPX layer list, tile math and texture cache.
+- `src/media.rs` – photo/audio entries: JPEG EXIF and WAV readers, file-name
+  timestamps, GPX time correlation and marker hit-testing.
 - `src/session.rs` – the session file format and the save/load operations.
 - `src/history.rs` – the object history browser state, version comparison and
   the undoable revert command.
@@ -413,4 +421,4 @@ The full JOSM inventory, with status and priorities, is in
 
 - Online-service features (internet-tag reachability, WMS, geocoding) and the
   full preset/MapCSS engines.
-- The remaining JOSM GUI subsystem: audio/photo mapping, then plugins.
+- The remaining JOSM GUI subsystem: plugins.

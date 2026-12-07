@@ -242,7 +242,11 @@ style.
   directional tag corrections), Merge nodes `M`, Join node to way `J`, Move node
   onto way `N`, Unglue node `G`, Disconnect node from way `Alt+J`.
 - **History**: `Alt+Shift+O` lists every command; clicking one undoes it and
-  everything after it, or redoes it and everything before it.
+  everything after it, or redoes it and everything before it. `Ctrl+H` opens
+  the object history of the selected primitive: the server's versions with
+  their tags and geometry, a two-version comparison, and a revert to the
+  selected version as one undoable command (a deleted version deletes the
+  primitive; missing references are refused).
 - **Copy / paste / duplicate**: `Ctrl+C` copies the selection with its referenced
   nodes and relation members, `Ctrl+V` pastes it with fresh ids (at the map
   cursor when it is over the canvas), `Ctrl+D` duplicates without touching the
@@ -275,6 +279,10 @@ style.
   zoom where one tile is about 256 px, fetched at most four per frame, decoded
   into textures and drawn between the map background and the OSM data. GPX
   files are parsed by `rosm_core::gpx` and drawn over the data.
+- **Photos/audio**: File → Photos/audio… imports geotagged JPEGs (EXIF GPS and
+  time), WAV and other audio; markers are drawn over the map and picked before
+  OSM primitives, and "Correlate with GPX" interpolates each timed entry along
+  the first visible GPX track by time.
 - **Download / upload**: File → Download from OSM… fills the bounding box from
   the current view (`Use current view`) and merges the result into the
   document; File → Upload changes… sends the pending edits with a changeset
@@ -346,10 +354,9 @@ slices are:
 
 - **Layers/data**: the remaining layer dialogs (multiple data layers, merging
   layers, GPX and imagery layers are in).
-- **Online services and engines**: internet-tag reachability, WMS, geocoding,
-  the full preset and MapCSS engines.
-- **Later GUI subsystems**: per-primitive history/reverter, audio/photo
-  mapping, imagery adjustment, remote control and plugins.
+- **Online services and engines**: internet-tag reachability, WMS and
+  geocoding.
+- **Later GUI subsystem**: plugins.
 
 ## Module structure
 
@@ -367,6 +374,8 @@ src/settings.rs    persisted OAuth settings and the local redirect listener
 src/layers.rs      imagery/GPX layers, tile math and texture cache
 src/data_layers.rs multiple OSM data layers: per-layer editors, switching
 src/session.rs     session file format and save/load
+src/history.rs     object history browser state, version diff and revert command
+src/media.rs       photo/audio EXIF/WAV readers, GPX time correlation, markers
 src/validator.rs   validator panel state, run and select
 src/mapcss/        MapCSS parser/evaluator and the tag-checker rules
 src/script.rs      scripted edit language for screenshots and tests

@@ -55,6 +55,10 @@ fn file_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
             ui.close();
         }
         ui.separator();
+        if ui.button("Photos/audio…").clicked() {
+            app.open_media_dialog();
+            ui.close();
+        }
         if ui.button("Session…").clicked() {
             app.session.dialog = true;
             app.session.error = None;

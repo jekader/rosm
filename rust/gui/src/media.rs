@@ -1,0 +1,1126 @@
+//! Geotagged photos and audio markers correlated to a GPX track.
+//!
+//! JOSM's geoimage layer (`gui/layer/geoimage`) reads GPS position and time
+//! from photo EXIF data, places markers on the map and correlates them with a
+//! GPX track by time (`data/gpx/GpxImageCorrelation`). This is a deliberately
+//! small port: a JPEG EXIF reader (GPS latitude/longitude and date/time), a WAV
+//! header reader, timestamps from file names or modification times, linear
+//! interpolation along the track and a marker list drawn on the map. No
+//! thumbnails and no audio playback.
+
+use std::path::{Path, PathBuf};
+use std::time::UNIX_EPOCH;
+
+use rosm_core::gpx::Gpx;
+
+use crate::map::MapView;
+
+/// Whether an entry is a photo or an audio recording.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MediaKind {
+    Photo,
+    Audio,
+}
+
+impl MediaKind {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Photo => "photo",
+            Self::Audio => "audio",
+        }
+    }
+}
+
+/// One imported photo or audio file.
+#[derive(Clone, Debug)]
+pub struct MediaEntry {
+    pub path: PathBuf,
+    pub kind: MediaKind,
+    /// Seconds since the Unix epoch, from EXIF, a WAV comment, the file name
+    /// or the modification time.
+    pub time: Option<i64>,
+    /// Where the marker is drawn: the EXIF position, or the correlated GPX
+    /// position when the file has none.
+    pub position: Option<(f64, f64)>,
+    /// The interpolated GPX position at `time`, after correlation.
+    pub track_position: Option<(f64, f64)>,
+    /// Seconds between `time` and the nearest track point (0 inside a segment).
+    pub offset: Option<f64>,
+    /// Audio length in seconds.
+    pub duration: Option<f64>,
+}
+
+impl MediaEntry {
+    pub fn name(&self) -> String {
+        self.path
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_else(|| self.path.display().to_string())
+    }
+
+    /// The position used for the map marker.
+    pub fn marker(&self) -> Option<(f64, f64)> {
+        self.position.or(self.track_position)
+    }
+}
+
+/// The photo/audio window and its imported entries.
+#[derive(Default)]
+pub struct Media {
+    pub open: bool,
+    pub path_input: String,
+    pub entries: Vec<MediaEntry>,
+    pub visible: bool,
+    pub selected: Option<usize>,
+    pub error: Option<String>,
+}
+
+impl Media {
+    /// Imports one file, or every supported file in a directory (sorted).
+    pub fn import_path(&mut self, path: &Path) -> Result<usize, String> {
+        self.error = None;
+        let mut files = Vec::new();
+        if path.is_dir() {
+            let mut entries: Vec<PathBuf> = std::fs::read_dir(path)
+                .map_err(|error| format!("Could not read {}: {error}", path.display()))?
+                .filter_map(|entry| entry.ok().map(|entry| entry.path()))
+                .filter(|path| path.is_file() && is_media_file(path))
+                .collect();
+            entries.sort();
+            files.extend(entries);
+        } else if path.is_file() {
+            files.push(path.to_path_buf());
+        } else {
+            return Err(format!("{} does not exist", path.display()));
+        }
+        let mut imported = 0;
+        let mut failures: Vec<String> = Vec::new();
+        for file in files {
+            match entry_from_file(&file) {
+                Ok(entry) => {
+                    self.entries.push(entry);
+                    imported += 1;
+                }
+                Err(error) => failures.push(error),
+            }
+        }
+        if imported > 0 {
+            self.visible = true;
+        }
+        if !failures.is_empty() {
+            self.error = Some(failures.join("; "));
+        }
+        if imported == 0 && self.error.is_none() {
+            self.error = Some("No photo or audio files found".to_owned());
+        }
+        Ok(imported)
+    }
+
+    /// Correlates every timed entry with a GPX track; returns how many matched.
+    pub fn correlate(&mut self, gpx: &Gpx) -> usize {
+        let points = timed_points(gpx);
+        if points.is_empty() {
+            self.error = Some("The GPX track has no timestamps".to_owned());
+            return 0;
+        }
+        let mut matched = 0;
+        for entry in &mut self.entries {
+            let Some(time) = entry.time else {
+                continue;
+            };
+            if let Some((position, offset)) = interpolate(&points, time) {
+                entry.track_position = Some(position);
+                entry.offset = Some(offset);
+                if entry.position.is_none() {
+                    entry.position = Some(position);
+                }
+                matched += 1;
+            }
+        }
+        self.error = None;
+        matched
+    }
+
+    pub fn remove(&mut self, index: usize) {
+        if index < self.entries.len() {
+            self.entries.remove(index);
+            match self.selected {
+                Some(selected) if selected == index => self.selected = None,
+                Some(selected) if selected > index => self.selected = Some(selected - 1),
+                _ => {}
+            }
+        }
+    }
+
+    /// The nearest marker within 10 pixels of `pos`, if the layer is visible.
+    pub fn hit_test(
+        &self,
+        map: &MapView,
+        rect: egui::Rect,
+        pos: egui::Pos2,
+    ) -> Option<usize> {
+        if !self.visible {
+            return None;
+        }
+        self.entries
+            .iter()
+            .enumerate()
+            .filter_map(|(index, entry)| {
+                let (lat, lon) = entry.marker()?;
+                Some((index, map.screen_pos(rect, lat, lon)))
+            })
+            .filter(|(_, marker)| marker.distance(pos) <= 10.0)
+            .min_by(|a, b| a.1.distance(pos).total_cmp(&b.1.distance(pos)))
+            .map(|(index, _)| index)
+    }
+}
+
+/// Inverse of the day count used by the time parser (Howard Hinnant's
+/// `civil_from_days`).
+fn civil_from_days(days: i64) -> (i64, u32, u32) {
+    let z = days + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let day_of_era = z - era * 146_097;
+    let year_of_era =
+        (day_of_era - day_of_era / 1_460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
+    let year = year_of_era + era * 400;
+    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let month_prime = (5 * day_of_year + 2) / 153;
+    let day = day_of_year - (153 * month_prime + 2) / 5 + 1;
+    let month = if month_prime < 10 {
+        month_prime + 3
+    } else {
+        month_prime - 9
+    };
+    (
+        if month <= 2 { year + 1 } else { year },
+        month as u32,
+        day as u32,
+    )
+}
+
+/// Formats seconds since the Unix epoch as `YYYY-MM-DDTHH:MM:SSZ` (UTC).
+pub fn format_time(seconds: i64) -> String {
+    let days = seconds.div_euclid(86_400);
+    let rest = seconds.rem_euclid(86_400);
+    let (year, month, day) = civil_from_days(days);
+    format!(
+        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}Z",
+        rest / 3_600,
+        (rest % 3_600) / 60,
+        rest % 60
+    )
+}
+
+fn is_media_file(path: &Path) -> bool {
+    matches!(
+        extension(path).as_deref(),
+        Some("jpg" | "jpeg" | "wav" | "mp3" | "ogg" | "m4a" | "flac")
+    )
+}
+
+fn extension(path: &Path) -> Option<String> {
+    path.extension()
+        .map(|extension| extension.to_string_lossy().to_ascii_lowercase())
+}
+
+/// Reads one photo or audio file into an entry.
+pub fn entry_from_file(path: &Path) -> Result<MediaEntry, String> {
+    let extension = extension(path);
+    let mut entry = MediaEntry {
+        path: path.to_path_buf(),
+        kind: MediaKind::Photo,
+        time: None,
+        position: None,
+        track_position: None,
+        offset: None,
+        duration: None,
+    };
+    match extension.as_deref() {
+        Some("jpg" | "jpeg") => {
+            let bytes = std::fs::read(path)
+                .map_err(|error| format!("Could not read {}: {error}", path.display()))?;
+            let exif = read_exif_jpeg(&bytes);
+            entry.time = exif.time;
+            entry.position = exif.lat.zip(exif.lon);
+        }
+        Some("wav") => {
+            entry.kind = MediaKind::Audio;
+            let bytes = std::fs::read(path)
+                .map_err(|error| format!("Could not read {}: {error}", path.display()))?;
+            let wav = read_wav(&bytes);
+            entry.duration = wav.duration;
+            entry.time = wav.date.as_deref().and_then(rosm_core::gpx::parse_time);
+        }
+        Some("mp3" | "ogg" | "m4a" | "flac") => {
+            entry.kind = MediaKind::Audio;
+        }
+        _ => {
+            return Err(format!(
+                "{} is not a photo or audio file",
+                path.display()
+            ));
+        }
+    }
+    if entry.time.is_none() {
+        let name = path
+            .file_name()
+            .map(|name| name.to_string_lossy())
+            .unwrap_or_default();
+        entry.time = time_from_filename(&name).or_else(|| modified_time(path));
+    }
+    Ok(entry)
+}
+
+fn modified_time(path: &Path) -> Option<i64> {
+    let modified = std::fs::metadata(path).ok()?.modified().ok()?;
+    modified
+        .duration_since(UNIX_EPOCH)
+        .ok()
+        .map(|duration| duration.as_secs() as i64)
+}
+
+/// Extracts `YYYYMMDD` + `HHMMSS` (adjacent digit runs, any separators) or one
+/// 14-digit run from a file name, e.g. `IMG_20261207_143000.jpg`.
+pub fn time_from_filename(name: &str) -> Option<i64> {
+    let mut runs: Vec<&str> = Vec::new();
+    let mut start = None;
+    for (index, ch) in name.char_indices() {
+        if ch.is_ascii_digit() {
+            if start.is_none() {
+                start = Some(index);
+            }
+        } else if let Some(from) = start.take() {
+            runs.push(&name[from..index]);
+        }
+    }
+    if let Some(from) = start {
+        runs.push(&name[from..]);
+    }
+    let parse = |date: &str, time: &str| -> Option<i64> {
+        let text = format!(
+            "{}-{}-{}T{}:{}:{}Z",
+            &date[0..4],
+            &date[4..6],
+            &date[6..8],
+            &time[0..2],
+            &time[2..4],
+            &time[4..6]
+        );
+        rosm_core::gpx::parse_time(&text)
+    };
+    // Slide over the digits so `20261207_143000`, `2026-12-07 14.30.00` and
+    // one 14-digit run all work; an invalid date/time is rejected by the
+    // parser, so a random long number does not match.
+    let digits: Vec<char> = runs.iter().flat_map(|run| run.chars()).collect();
+    for offset in 0..digits.len().saturating_sub(13) {
+        let date: String = digits[offset..offset + 8].iter().collect();
+        let time: String = digits[offset + 8..offset + 14].iter().collect();
+        if let Some(time) = parse(&date, &time) {
+            return Some(time);
+        }
+    }
+    None
+}
+
+/// What the EXIF reader keeps: GPS position and capture time.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Exif {
+    pub lat: Option<f64>,
+    pub lon: Option<f64>,
+    pub time: Option<i64>,
+}
+
+/// Reads GPS position and time from a JPEG's APP1/EXIF segment. Files without
+/// EXIF give the default (all `None`); a broken segment never panics.
+pub fn read_exif_jpeg(bytes: &[u8]) -> Exif {
+    if bytes.len() < 4 || bytes[0] != 0xFF || bytes[1] != 0xD8 {
+        return Exif::default();
+    }
+    let mut pos = 2;
+    while pos + 4 <= bytes.len() {
+        if bytes[pos] != 0xFF {
+            break;
+        }
+        let marker = bytes[pos + 1];
+        if marker == 0xD8 || marker == 0x01 || (0xD0..=0xD7).contains(&marker) {
+            pos += 2;
+            continue;
+        }
+        if marker == 0xDA {
+            break;
+        }
+        let length = usize::from(u16::from_be_bytes([bytes[pos + 2], bytes[pos + 3]]));
+        if length < 2 || pos + 2 + length > bytes.len() {
+            break;
+        }
+        let data = &bytes[pos + 4..pos + 2 + length];
+        if marker == 0xE1
+            && let Some(tiff) = data.strip_prefix(b"Exif\0\0")
+        {
+            return parse_exif_tiff(tiff);
+        }
+        pos += 2 + length;
+    }
+    Exif::default()
+}
+
+/// What the WAV reader keeps.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct WavInfo {
+    pub duration: Option<f64>,
+    /// A date string from the `LIST/INFO` comment, when present.
+    pub date: Option<String>,
+}
+
+/// Reads the duration and an optional date from a RIFF/WAVE file.
+pub fn read_wav(bytes: &[u8]) -> WavInfo {
+    let mut info = WavInfo::default();
+    if bytes.len() < 12 || &bytes[0..4] != b"RIFF" || &bytes[8..12] != b"WAVE" {
+        return info;
+    }
+    let mut byte_rate = None;
+    let mut data_size = None;
+    let mut pos = 12;
+    while pos + 8 <= bytes.len() {
+        let id = &bytes[pos..pos + 4];
+        let size = u32::from_le_bytes([
+            bytes[pos + 4],
+            bytes[pos + 5],
+            bytes[pos + 6],
+            bytes[pos + 7],
+        ]) as usize;
+        let data_start = pos + 8;
+        let data_end = data_start.saturating_add(size).min(bytes.len());
+        let data = &bytes[data_start..data_end];
+        match id {
+            b"fmt " if data.len() >= 12 => {
+                byte_rate = Some(u32::from_le_bytes([
+                    data[8], data[9], data[10], data[11],
+                ]));
+            }
+            b"data" => data_size = Some(data.len()),
+            b"LIST" if data.starts_with(b"INFO") => {
+                let mut sub = 4;
+                while sub + 8 <= data.len() {
+                    let sub_id = &data[sub..sub + 4];
+                    let sub_size = u32::from_le_bytes([
+                        data[sub + 4],
+                        data[sub + 5],
+                        data[sub + 6],
+                        data[sub + 7],
+                    ]) as usize;
+                    let text_start = sub + 8;
+                    let text_end = text_start.saturating_add(sub_size).min(data.len());
+                    if matches!(sub_id, b"ICRD" | b"IDIT") {
+                        let text = String::from_utf8_lossy(&data[text_start..text_end])
+                            .trim_matches('\0')
+                            .trim()
+                            .to_owned();
+                        if !text.is_empty() {
+                            info.date = Some(text);
+                        }
+                    }
+                    sub = text_start + sub_size + (sub_size & 1);
+                }
+            }
+            _ => {}
+        }
+        pos = data_start + size + (size & 1);
+    }
+    if let (Some(byte_rate), Some(data_size)) = (byte_rate, data_size)
+        && byte_rate > 0
+    {
+        info.duration = Some(data_size as f64 / f64::from(byte_rate));
+    }
+    info
+}
+
+/// One timed point of a track segment or route.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TimedPoint {
+    pub time: i64,
+    pub lat: f64,
+    pub lon: f64,
+}
+
+/// Collects the timed points of every track segment and route, sorted by time.
+pub fn timed_points(gpx: &Gpx) -> Vec<TimedPoint> {
+    let mut points: Vec<TimedPoint> = gpx
+        .tracks
+        .iter()
+        .flat_map(|track| track.segments.iter())
+        .flatten()
+        .chain(gpx.routes.iter().flat_map(|route| route.points.iter()))
+        .filter_map(|point| {
+            point.time.map(|time| TimedPoint {
+                time,
+                lat: point.lat,
+                lon: point.lon,
+            })
+        })
+        .collect();
+    points.sort_by_key(|point| point.time);
+    points.dedup_by_key(|point| point.time);
+    points
+}
+
+/// Interpolates the track position at `time`: the exact point, the linear
+/// interpolation between the two bracketing points, or the nearest end point
+/// outside the track (with the time difference as offset).
+pub fn interpolate(points: &[TimedPoint], time: i64) -> Option<((f64, f64), f64)> {
+    if points.is_empty() {
+        return None;
+    }
+    match points.binary_search_by_key(&time, |point| point.time) {
+        Ok(index) => Some((
+            (points[index].lat, points[index].lon),
+            0.0,
+        )),
+        Err(0) => {
+            let first = points[0];
+            Some(((first.lat, first.lon), (time - first.time) as f64))
+        }
+        Err(index) if index >= points.len() => {
+            let last = points[points.len() - 1];
+            Some(((last.lat, last.lon), (time - last.time) as f64))
+        }
+        Err(index) => {
+            let a = points[index - 1];
+            let b = points[index];
+            let span = (b.time - a.time) as f64;
+            let fraction = if span > 0.0 {
+                (time - a.time) as f64 / span
+            } else {
+                0.0
+            };
+            Some((
+                (
+                    a.lat + (b.lat - a.lat) * fraction,
+                    a.lon + (b.lon - a.lon) * fraction,
+                ),
+                0.0,
+            ))
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// EXIF/TIFF
+// ---------------------------------------------------------------------------
+
+struct Tiff<'a> {
+    data: &'a [u8],
+    little: bool,
+}
+
+#[derive(Clone, Copy)]
+struct Entry {
+    tag: u16,
+    entry_type: u16,
+    count: u32,
+    /// The 4 raw value bytes as stored in the entry.
+    value: [u8; 4],
+    /// Where the 12-byte entry starts, so inline values can be read back.
+    offset: usize,
+}
+
+impl Tiff<'_> {
+    fn u16(&self, at: usize) -> Option<u16> {
+        let bytes = self.data.get(at..at + 2)?;
+        Some(if self.little {
+            u16::from_le_bytes([bytes[0], bytes[1]])
+        } else {
+            u16::from_be_bytes([bytes[0], bytes[1]])
+        })
+    }
+
+    fn u32(&self, at: usize) -> Option<u32> {
+        let bytes = self.data.get(at..at + 4)?;
+        Some(if self.little {
+            u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]])
+        } else {
+            u32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]])
+        })
+    }
+
+    fn entries(&self, ifd: usize) -> Option<Vec<Entry>> {
+        let count = usize::from(self.u16(ifd)?);
+        if ifd + 2 + count * 12 > self.data.len() {
+            return None;
+        }
+        let mut entries = Vec::with_capacity(count);
+        for index in 0..count {
+            let at = ifd + 2 + index * 12;
+            let tag = self.u16(at)?;
+            let entry_type = self.u16(at + 2)?;
+            let count = self.u32(at + 4)?;
+            let value = self.data.get(at + 8..at + 12)?;
+            entries.push(Entry {
+                tag,
+                entry_type,
+                count,
+                value: [value[0], value[1], value[2], value[3]],
+                offset: at,
+            });
+        }
+        Some(entries)
+    }
+
+    fn find<'e>(&self, entries: &'e [Entry], tag: u16) -> Option<&'e Entry> {
+        entries.iter().find(|entry| entry.tag == tag)
+    }
+
+    fn type_size(&self, entry_type: u16) -> Option<usize> {
+        match entry_type {
+            1 | 2 | 7 => Some(1),
+            3 => Some(2),
+            4 | 9 => Some(4),
+            5 | 10 => Some(8),
+            _ => None,
+        }
+    }
+
+    fn value_bytes(&self, entry: &Entry) -> Option<&[u8]> {
+        let size = self.type_size(entry.entry_type)? * entry.count as usize;
+        if size <= 4 {
+            self.data.get(entry.offset + 8..entry.offset + 8 + size)
+        } else {
+            let offset = if self.little {
+                u32::from_le_bytes(entry.value)
+            } else {
+                u32::from_be_bytes(entry.value)
+            } as usize;
+            self.data.get(offset..offset + size)
+        }
+    }
+
+    fn ascii(&self, entry: &Entry) -> Option<String> {
+        let bytes = self.value_bytes(entry)?;
+        let end = bytes.iter().position(|byte| *byte == 0).unwrap_or(bytes.len());
+        Some(String::from_utf8_lossy(&bytes[..end]).trim().to_owned())
+    }
+
+    fn rationals(&self, entry: &Entry) -> Option<Vec<f64>> {
+        let bytes = self.value_bytes(entry)?;
+        let count = entry.count as usize;
+        let mut values = Vec::with_capacity(count);
+        for index in 0..count {
+            let at = index * 8;
+            let numerator = if self.little {
+                u32::from_le_bytes(bytes[at..at + 4].try_into().ok()?)
+            } else {
+                u32::from_be_bytes(bytes[at..at + 4].try_into().ok()?)
+            };
+            let denominator = if self.little {
+                u32::from_le_bytes(bytes[at + 4..at + 8].try_into().ok()?)
+            } else {
+                u32::from_be_bytes(bytes[at + 4..at + 8].try_into().ok()?)
+            };
+            if denominator == 0 {
+                return None;
+            }
+            values.push(f64::from(numerator) / f64::from(denominator));
+        }
+        Some(values)
+    }
+
+    fn long_value(&self, entry: &Entry) -> Option<u32> {
+        if entry.count != 1 || entry.entry_type != 4 {
+            return None;
+        }
+        Some(if self.little {
+            u32::from_le_bytes(entry.value)
+        } else {
+            u32::from_be_bytes(entry.value)
+        })
+    }
+}
+
+fn parse_exif_tiff(tiff: &[u8]) -> Exif {
+    let little = match tiff.get(0..2) {
+        Some(b"II") => true,
+        Some(b"MM") => false,
+        _ => return Exif::default(),
+    };
+    let tiff = Tiff { data: tiff, little };
+    let Some(magic) = tiff.u16(2) else {
+        return Exif::default();
+    };
+    if magic != 42 {
+        return Exif::default();
+    }
+    let Some(ifd0_offset) = tiff.u32(4) else {
+        return Exif::default();
+    };
+    let Some(ifd0) = tiff.entries(ifd0_offset as usize) else {
+        return Exif::default();
+    };
+    let mut exif = Exif::default();
+    let mut gps_offset = None;
+    let mut exif_offset = None;
+    for entry in &ifd0 {
+        match entry.tag {
+            0x8825 => gps_offset = tiff.long_value(entry),
+            0x8769 => exif_offset = tiff.long_value(entry),
+            _ => {}
+        }
+    }
+    let mut exif_time = None;
+    let mut exif_offset_time = None;
+    if let Some(offset) = exif_offset
+        && let Some(entries) = tiff.entries(offset as usize)
+    {
+        for entry in &entries {
+            match entry.tag {
+                0x9003 => exif_time = tiff.ascii(entry),
+                0x9011 => exif_offset_time = tiff.ascii(entry),
+                _ => {}
+            }
+        }
+    }
+    let mut gps_time = None;
+    if let Some(offset) = gps_offset
+        && let Some(entries) = tiff.entries(offset as usize)
+    {
+        let mut lat_ref = None;
+        let mut lon_ref = None;
+        let mut lat = None;
+        let mut lon = None;
+        let mut date = None;
+        let mut clock = None;
+        for entry in &entries {
+            match entry.tag {
+                0x0001 => lat_ref = tiff.ascii(entry),
+                0x0002 => lat = tiff.rationals(entry),
+                0x0003 => lon_ref = tiff.ascii(entry),
+                0x0004 => lon = tiff.rationals(entry),
+                0x0007 => clock = tiff.rationals(entry),
+                0x001D => date = tiff.ascii(entry),
+                _ => {}
+            }
+        }
+        if let (Some([degrees, minutes, seconds]), Some(reference)) = (
+            lat.and_then(|values| -> Option<[f64; 3]> { values.get(0..3)?.try_into().ok() }),
+            lat_ref,
+        ) {
+            let mut value = degrees + minutes / 60.0 + seconds / 3600.0;
+            if reference.eq_ignore_ascii_case("S") {
+                value = -value;
+            }
+            exif.lat = Some(value);
+        }
+        if let (Some([degrees, minutes, seconds]), Some(reference)) = (
+            lon.and_then(|values| -> Option<[f64; 3]> { values.get(0..3)?.try_into().ok() }),
+            lon_ref,
+        ) {
+            let mut value = degrees + minutes / 60.0 + seconds / 3600.0;
+            if reference.eq_ignore_ascii_case("W") {
+                value = -value;
+            }
+            exif.lon = Some(value);
+        }
+        if let (Some(date), Some(clock)) = (date, clock)
+            && clock.len() >= 3
+        {
+            let text = format!(
+                "{}T{:02}:{:02}:{:02}Z",
+                date.replace(':', "-"),
+                clock[0] as i64,
+                clock[1] as i64,
+                clock[2] as i64
+            );
+            gps_time = rosm_core::gpx::parse_time(&text);
+        }
+    }
+    exif.time = gps_time.or_else(|| {
+        let text = exif_time?;
+        let mut normalized = text.replacen(' ', "T", 1);
+        normalized = normalized
+            .get(0..10)
+            .map(|date| format!("{}{}", date.replace(':', "-"), &normalized[10..]))
+            .unwrap_or(normalized);
+        if let Some(offset) = exif_offset_time.filter(|offset| !offset.is_empty()) {
+            normalized.push_str(&offset);
+        }
+        rosm_core::gpx::parse_time(&normalized)
+    });
+    exif
+}
+
+impl crate::app::RosmApp {
+    /// Opens the photos/audio window.
+    pub fn open_media_dialog(&mut self) {
+        self.media.open = true;
+        self.media.error = None;
+    }
+
+    /// Imports the path typed in the photos/audio window.
+    pub fn import_media_path(&mut self) {
+        let path = PathBuf::from(self.media.path_input.trim());
+        if path.as_os_str().is_empty() {
+            self.media.error = Some("Enter a file or folder path".to_owned());
+            return;
+        }
+        match self.media.import_path(&path) {
+            Ok(count) => {
+                self.media.error = None;
+                self.shell
+                    .set_status(format!("Imported {count} photo/audio file(s)"));
+            }
+            Err(error) => self.media.error = Some(error),
+        }
+    }
+
+    /// Correlates every timed entry with the first visible GPX track.
+    pub fn correlate_media(&mut self) {
+        let gpx = self.layers.items.iter().find_map(|layer| match layer {
+            crate::layers::Layer::Gpx(gpx) if gpx.visible => Some(gpx.gpx.clone()),
+            _ => None,
+        });
+        let Some(gpx) = gpx else {
+            self.media.error = Some("Import a GPX track first".to_owned());
+            return;
+        };
+        let matched = self.media.correlate(&gpx);
+        self.shell
+            .set_status(format!("Correlated {matched} photo/audio marker(s) with the GPX track"));
+    }
+
+    /// Selects the media marker under the pointer; returns whether one was hit.
+    pub fn select_media_at(&mut self, rect: egui::Rect, pos: egui::Pos2) -> bool {
+        let Some(index) = self.media.hit_test(&self.map, rect, pos) else {
+            return false;
+        };
+        self.media.selected = Some(index);
+        let entry = &self.media.entries[index];
+        let time = entry
+            .time
+            .map(format_time)
+            .unwrap_or_else(|| "no time".to_owned());
+        self.shell
+            .set_status(format!("Selected media {} ({time})", entry.name()));
+        true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn filename_times_are_recognized() {
+        let expected =
+            rosm_core::gpx::parse_time("2026-12-07T14:30:00Z").unwrap();
+        assert_eq!(
+            time_from_filename("IMG_20261207_143000.jpg"),
+            Some(expected)
+        );
+        assert_eq!(
+            time_from_filename("2026-12-07 14.30.00.wav"),
+            Some(expected)
+        );
+        assert_eq!(
+            time_from_filename("rec_20261207143000.wav"),
+            Some(expected)
+        );
+        assert_eq!(time_from_filename("holiday.jpg"), None);
+    }
+
+    #[test]
+    fn times_format_back_to_iso() {
+        for text in [
+            "2026-12-07T14:30:00Z",
+            "1970-01-01T00:00:00Z",
+            "2000-02-29T23:59:59Z",
+        ] {
+            let time = rosm_core::gpx::parse_time(text).unwrap();
+            assert_eq!(format_time(time), text);
+        }
+    }
+
+    #[test]
+    fn wav_header_gives_duration_and_date() {
+        let mut wav = Vec::new();
+        wav.extend(b"RIFF");
+        wav.extend(0u32.to_le_bytes());
+        wav.extend(b"WAVE");
+        wav.extend(b"fmt ");
+        wav.extend(16u32.to_le_bytes());
+        wav.extend(1u16.to_le_bytes()); // PCM
+        wav.extend(1u16.to_le_bytes()); // mono
+        wav.extend(8000u32.to_le_bytes()); // sample rate
+        wav.extend(16000u32.to_le_bytes()); // byte rate
+        wav.extend(2u16.to_le_bytes());
+        wav.extend(16u16.to_le_bytes());
+        wav.extend(b"LIST");
+        let date = b"2026-12-07T14:30:00Z\0";
+        let mut info = b"INFOICRD".to_vec();
+        info.extend((date.len() as u32).to_le_bytes());
+        info.extend(date);
+        wav.extend((info.len() as u32).to_le_bytes());
+        wav.extend(&info);
+        if info.len() % 2 == 1 {
+            wav.push(0);
+        }
+        wav.extend(b"data");
+        wav.extend(32000u32.to_le_bytes());
+        wav.extend(vec![0u8; 32000]);
+        let info = read_wav(&wav);
+        assert_eq!(info.duration, Some(2.0));
+        assert_eq!(info.date.as_deref(), Some("2026-12-07T14:30:00Z"));
+        assert!(read_wav(b"not a wav").duration.is_none());
+    }
+
+    #[test]
+    fn interpolation_follows_the_track_by_time() {
+        let points = vec![
+            TimedPoint {
+                time: 100,
+                lat: 0.0,
+                lon: 0.0,
+            },
+            TimedPoint {
+                time: 200,
+                lat: 10.0,
+                lon: 20.0,
+            },
+        ];
+        assert_eq!(interpolate(&points, 100).unwrap().0, (0.0, 0.0));
+        let ((lat, lon), offset) = interpolate(&points, 150).unwrap();
+        assert!((lat - 5.0).abs() < 1e-9);
+        assert!((lon - 10.0).abs() < 1e-9);
+        assert_eq!(offset, 0.0);
+        let ((lat, _), offset) = interpolate(&points, 50).unwrap();
+        assert_eq!(lat, 0.0);
+        assert_eq!(offset, -50.0);
+        assert!(interpolate(&[], 1).is_none());
+    }
+
+    #[test]
+    fn correlation_places_untagged_photos_on_the_track() {
+        let gpx = rosm_core::gpx::parse(
+            r#"<gpx><trk><trkseg>
+              <trkpt lat="0" lon="0"><time>2026-12-07T10:00:00Z</time></trkpt>
+              <trkpt lat="0.002" lon="0.002"><time>2026-12-07T10:00:10Z</time></trkpt>
+            </trkseg></trk></gpx>"#,
+        );
+        let mut media = Media::default();
+        media.entries.push(MediaEntry {
+            path: PathBuf::from("audio.wav"),
+            kind: MediaKind::Audio,
+            time: rosm_core::gpx::parse_time("2026-12-07T10:00:05Z"),
+            position: None,
+            track_position: None,
+            offset: None,
+            duration: Some(1.0),
+        });
+        assert_eq!(media.correlate(&gpx), 1);
+        let entry = &media.entries[0];
+        let (lat, lon) = entry.position.unwrap();
+        assert!((lat - 0.001).abs() < 1e-9);
+        assert!((lon - 0.001).abs() < 1e-9);
+        assert_eq!(entry.offset, Some(0.0));
+    }
+
+    /// Builds a little-endian TIFF for the EXIF tests: IFD0 with an optional
+    /// GPS IFD and Exif IFD, and the data pool after the IFDs.
+    fn build_tiff(gps: bool, exif_datetime: Option<&str>) -> Vec<u8> {
+        struct Ifd {
+            entries: Vec<(u16, u16, u32, Vec<u8>)>,
+        }
+        let mut ifd0 = Ifd { entries: Vec::new() };
+        let mut gps_ifd = Ifd { entries: Vec::new() };
+        let mut exif_ifd = Ifd { entries: Vec::new() };
+        let rational = |values: &[(u32, u32)]| -> Vec<u8> {
+            values
+                .iter()
+                .flat_map(|(numerator, denominator)| {
+                    [numerator.to_le_bytes(), denominator.to_le_bytes()].concat()
+                })
+                .collect()
+        };
+        if gps {
+            gps_ifd.entries.push((0x0001, 2, 2, b"N\0".to_vec()));
+            gps_ifd.entries.push((
+                0x0002,
+                5,
+                3,
+                rational(&[(52, 1), (30, 1), (0, 1)]),
+            ));
+            gps_ifd.entries.push((0x0003, 2, 2, b"E\0".to_vec()));
+            gps_ifd.entries.push((
+                0x0004,
+                5,
+                3,
+                rational(&[(8, 1), (15, 1), (0, 1)]),
+            ));
+            gps_ifd.entries.push((
+                0x0007,
+                5,
+                3,
+                rational(&[(10, 1), (30, 1), (0, 1)]),
+            ));
+            gps_ifd
+                .entries
+                .push((0x001D, 2, 11, b"2026:12:07\0".to_vec()));
+        }
+        if let Some(datetime) = exif_datetime {
+            let mut text = datetime.as_bytes().to_vec();
+            text.push(0);
+            let count = text.len() as u32;
+            exif_ifd.entries.push((0x9003, 2, count, text));
+        }
+        // Header, then IFD0, GPS IFD, Exif IFD, then the data pool. The
+        // pointer entries of IFD0 are added after the offsets are known, so
+        // its size is computed from how many pointers there will be.
+        let ifd0_offset = 8;
+        let ifd0_count = usize::from(gps) + usize::from(exif_datetime.is_some());
+        let gps_offset = ifd0_offset + 2 + ifd0_count * 12 + 4;
+        let exif_offset = gps_offset + 2 + gps_ifd.entries.len() * 12 + 4;
+        let mut pool_offset = exif_offset + 2 + exif_ifd.entries.len() * 12 + 4;
+        if gps {
+            ifd0
+                .entries
+                .push((0x8825, 4, 1, (gps_offset as u32).to_le_bytes().to_vec()));
+        }
+        if exif_datetime.is_some() {
+            ifd0
+                .entries
+                .push((0x8769, 4, 1, (exif_offset as u32).to_le_bytes().to_vec()));
+        }
+        let mut out = Vec::new();
+        out.extend(b"II");
+        out.extend(42u16.to_le_bytes());
+        out.extend((ifd0_offset as u32).to_le_bytes());
+        let mut pool: Vec<u8> = Vec::new();
+        for ifd in [&ifd0, &gps_ifd, &exif_ifd] {
+            out.extend((ifd.entries.len() as u16).to_le_bytes());
+            for (tag, entry_type, count, data) in &ifd.entries {
+                out.extend(tag.to_le_bytes());
+                out.extend(entry_type.to_le_bytes());
+                out.extend(count.to_le_bytes());
+                if data.len() <= 4 {
+                    let mut inline = data.clone();
+                    inline.resize(4, 0);
+                    out.extend(inline);
+                } else {
+                    out.extend((pool_offset as u32 + pool.len() as u32).to_le_bytes());
+                    pool.extend(data);
+                    if pool.len() % 2 == 1 {
+                        pool.push(0);
+                    }
+                }
+            }
+            out.extend(0u32.to_le_bytes());
+        }
+        out.extend(pool);
+        out
+    }
+
+    fn jpeg_with(tiff: &[u8]) -> Vec<u8> {
+        let mut jpeg = vec![0xFF, 0xD8, 0xFF, 0xE1];
+        let length = 2 + 6 + tiff.len();
+        jpeg.extend((length as u16).to_be_bytes());
+        jpeg.extend(b"Exif\0\0");
+        jpeg.extend(tiff);
+        jpeg.extend([0xFF, 0xD9]);
+        jpeg
+    }
+
+    #[test]
+    fn exif_gps_and_time_are_read() {
+        let jpeg = jpeg_with(&build_tiff(true, Some("2026:12:07 09:00:00")));
+        let exif = read_exif_jpeg(&jpeg);
+        let lat = exif.lat.unwrap();
+        let lon = exif.lon.unwrap();
+        assert!((lat - 52.5).abs() < 1e-9);
+        assert!((lon - 8.25).abs() < 1e-9);
+        // The GPS clock wins over DateTimeOriginal.
+        assert_eq!(
+            exif.time,
+            rosm_core::gpx::parse_time("2026-12-07T10:30:00Z")
+        );
+    }
+
+    #[test]
+    fn exif_datetime_original_is_the_fallback() {
+        let jpeg = jpeg_with(&build_tiff(false, Some("2026:12:07 09:00:00")));
+        let exif = read_exif_jpeg(&jpeg);
+        assert_eq!(exif.lat, None);
+        assert_eq!(
+            exif.time,
+            rosm_core::gpx::parse_time("2026-12-07T09:00:00Z")
+        );
+    }
+
+    #[test]
+    fn non_jpeg_and_broken_exif_do_not_panic() {
+        assert_eq!(read_exif_jpeg(b""), Exif::default());
+        assert_eq!(read_exif_jpeg(b"not a jpeg"), Exif::default());
+        let mut broken = vec![0xFF, 0xD8, 0xFF, 0xE1, 0, 12];
+        broken.extend(b"Exif\0\0II*\0");
+        assert_eq!(read_exif_jpeg(&broken), Exif::default());
+    }
+
+    #[test]
+    fn markers_hit_test_on_the_map() {
+        let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(800.0, 600.0));
+        let mut map = MapView::default();
+        map.fit_bounds(rect, 52.9, 8.4, 52.92, 8.42);
+        let mut media = Media {
+            visible: true,
+            ..Media::default()
+        };
+        media.entries.push(MediaEntry {
+            path: PathBuf::from("photo.jpg"),
+            kind: MediaKind::Photo,
+            time: None,
+            position: Some((52.91, 8.41)),
+            track_position: None,
+            offset: None,
+            duration: None,
+        });
+        let marker = map.screen_pos(rect, 52.91, 8.41);
+        assert_eq!(media.hit_test(&map, rect, marker), Some(0));
+        assert_eq!(
+            media.hit_test(&map, rect, marker + egui::vec2(40.0, 0.0)),
+            None
+        );
+        media.visible = false;
+        assert_eq!(media.hit_test(&map, rect, marker), None);
+    }
+
+    #[test]
+    fn importing_a_file_reads_its_time() {
+        let path = std::env::temp_dir().join("rosm_media_import_20261207_143000.wav");
+        let mut wav = Vec::new();
+        wav.extend(b"RIFF");
+        wav.extend(0u32.to_le_bytes());
+        wav.extend(b"WAVE");
+        wav.extend(b"fmt ");
+        wav.extend(16u32.to_le_bytes());
+        wav.extend(1u16.to_le_bytes());
+        wav.extend(1u16.to_le_bytes());
+        wav.extend(8000u32.to_le_bytes());
+        wav.extend(16000u32.to_le_bytes());
+        wav.extend(2u16.to_le_bytes());
+        wav.extend(16u16.to_le_bytes());
+        wav.extend(b"data");
+        wav.extend(16000u32.to_le_bytes());
+        wav.extend(vec![0u8; 16000]);
+        std::fs::write(&path, &wav).unwrap();
+        let mut media = Media::default();
+        assert_eq!(media.import_path(&path).unwrap(), 1);
+        assert_eq!(media.entries.len(), 1);
+        assert_eq!(media.entries[0].kind, MediaKind::Audio);
+        assert_eq!(media.entries[0].duration, Some(1.0));
+        assert_eq!(
+            media.entries[0].time,
+            rosm_core::gpx::parse_time("2026-12-07T14:30:00Z")
+        );
+        media.remove(0);
+        assert!(media.entries.is_empty());
+        let _ = std::fs::remove_file(&path);
+    }
+}

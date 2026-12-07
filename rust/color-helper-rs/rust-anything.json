@@ -1,0 +1,92 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "src/org/openstreetmap/josm/tools/ColorHelper.java",
+  "language": "java",
+  "kind": "ffi",
+  "crate_name": "color-helper-rs",
+  "exports": [
+    {
+      "name": "float2int",
+      "file": "src/org/openstreetmap/josm/tools/ColorHelper.java",
+      "line": 92,
+      "params": [
+        {
+          "name": "val",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false,
+          "native_type": "Float"
+        }
+      ],
+      "returns": "int",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "Integer",
+      "prototype": "org.openstreetmap.josm.tools.ColorHelper.float2int(Float val)"
+    },
+    {
+      "name": "int2float",
+      "file": "src/org/openstreetmap/josm/tools/ColorHelper.java",
+      "line": 106,
+      "params": [
+        {
+          "name": "val",
+          "ts_type": "int",
+          "optional": false,
+          "rest": false,
+          "native_type": "Integer"
+        }
+      ],
+      "returns": "number",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "Float",
+      "prototype": "org.openstreetmap.josm.tools.ColorHelper.int2float(Integer val)"
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "html2color",
+      "file": "src/org/openstreetmap/josm/tools/ColorHelper.java",
+      "line": 20,
+      "reason": "uses the class `Color`"
+    },
+    {
+      "name": "color2html",
+      "file": "src/org/openstreetmap/josm/tools/ColorHelper.java",
+      "line": 47,
+      "reason": "overloaded: one name, several signatures"
+    },
+    {
+      "name": "getForegroundColor",
+      "file": "src/org/openstreetmap/josm/tools/ColorHelper.java",
+      "line": 74,
+      "reason": "uses the class `Color`"
+    },
+    {
+      "name": "alphaMultiply",
+      "file": "src/org/openstreetmap/josm/tools/ColorHelper.java",
+      "line": 121,
+      "reason": "uses the class `Color`"
+    },
+    {
+      "name": "complement",
+      "file": "src/org/openstreetmap/josm/tools/ColorHelper.java",
+      "line": 132,
+      "reason": "uses the class `Color`"
+    },
+    {
+      "name": "calculateContrastRatio",
+      "file": "src/org/openstreetmap/josm/tools/ColorHelper.java",
+      "line": 170,
+      "reason": "uses the class `Color`"
+    }
+  ],
+  "end_state": "scaffold"
+}

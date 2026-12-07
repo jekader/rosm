@@ -1,0 +1,15 @@
+{
+  "unit": "src/org/openstreetmap/josm/tools/ColorHelper.java",
+  "files": 1,
+  "fingerprint": "a7af84137a1afd76",
+  "loosened": {
+    "float_tolerance": null,
+    "ignore_key_order": false,
+    "messages": false
+  },
+  "cases": 37,
+  "cases_hash": "1640ef9d3065e29e",
+  "generated": 42,
+  "dropped": 0,
+  "inapplicable": 5
+}

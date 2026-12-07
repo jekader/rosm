@@ -14,7 +14,7 @@ use std::collections::{HashMap, HashSet};
 use crate::model::{DataSet, Relation, Tags, Way};
 
 use super::crossing_ways::{self, Segment};
-use super::{Primitive, Severity, ValidationError, project_web_mercator};
+use super::{Fix, Primitive, Severity, ValidationError, project_web_mercator};
 
 const TEST_NAME: &str = "Multipolygon";
 const OUTER: &str = "outer";
@@ -152,12 +152,7 @@ fn bounds_intersect(a: (f64, f64, f64, f64), b: (f64, f64, f64, f64)) -> bool {
     a.0 < b.2 && a.2 > b.0 && a.1 < b.3 && a.3 > b.1
 }
 
-fn poly_from_nodes(
-    ds: &DataSet,
-    way_ids: Vec<i64>,
-    nodes: Vec<i64>,
-    inner: bool,
-) -> PolyData {
+fn poly_from_nodes(ds: &DataSet, way_ids: Vec<i64>, nodes: Vec<i64>, inner: bool) -> PolyData {
     let coords = nodes
         .iter()
         .filter_map(|id| ds.node(*id))
@@ -298,9 +293,7 @@ fn check_geometry_and_roles(ds: &DataSet, relation: &Relation, errors: &mut Vec<
     let outer_ways: Vec<&Way> = relation
         .members
         .iter()
-        .filter(|member| {
-            member.kind == "way" && (member.role.is_empty() || member.role == OUTER)
-        })
+        .filter(|member| member.kind == "way" && (member.role.is_empty() || member.role == OUTER))
         .filter_map(|member| ds.way(member.id))
         .collect();
     let inner_ways: Vec<&Way> = relation
@@ -341,16 +334,10 @@ fn check_geometry_and_roles(ds: &DataSet, relation: &Relation, errors: &mut Vec<
             }
             for j in (i + 1)..all_polygons.len() {
                 let pd2 = &all_polygons[j];
-                if !crossing_pairs.contains(&(i, j)) && has_intersection_way(pd2, &intersection_ways)
+                if !crossing_pairs.contains(&(i, j))
+                    && has_intersection_way(pd2, &intersection_ways)
                 {
-                    check_polygons_for_shared_nodes(
-                        relation,
-                        pd1,
-                        pd2,
-                        &shared_nodes,
-                        ds,
-                        errors,
-                    );
+                    check_polygons_for_shared_nodes(relation, pd1, pd2, &shared_nodes, ds, errors);
                 }
             }
         }
@@ -364,9 +351,7 @@ fn check_geometry_and_roles(ds: &DataSet, relation: &Relation, errors: &mut Vec<
 }
 
 fn has_intersection_way(pd: &PolyData, intersection_ways: &HashSet<i64>) -> bool {
-    pd.way_ids
-        .iter()
-        .any(|way| intersection_ways.contains(way))
+    pd.way_ids.iter().any(|way| intersection_ways.contains(way))
 }
 
 fn check_polygon_for_self_intersection(
@@ -382,7 +367,12 @@ fn check_polygon_for_self_intersection(
         nodes.insert(*first);
     }
     let mut is_nodes = Vec::new();
-    for node in pd.nodes.iter().skip(1).take(pd.nodes.len().saturating_sub(2)) {
+    for node in pd
+        .nodes
+        .iter()
+        .skip(1)
+        .take(pd.nodes.len().saturating_sub(2))
+    {
         if !nodes.insert(*node) {
             is_nodes.push(*node);
         }
@@ -865,12 +855,7 @@ fn orientation(p: (f64, f64), q: (f64, f64), r: (f64, f64)) -> f64 {
     (q.0 - p.0) * (r.1 - p.1) - (q.1 - p.1) * (r.0 - p.0)
 }
 
-fn segments_cross(
-    p1: (f64, f64),
-    p2: (f64, f64),
-    q1: (f64, f64),
-    q2: (f64, f64),
-) -> bool {
+fn segments_cross(p1: (f64, f64), p2: (f64, f64), q1: (f64, f64), q2: (f64, f64)) -> bool {
     let d1 = orientation(q1, q2, p1);
     let d2 = orientation(q1, q2, p2);
     let d3 = orientation(p1, p2, q1);
@@ -902,11 +887,19 @@ fn point_in_or_on(point: (f64, f64), polygon: &PolyData) -> bool {
 fn not_closed_error(relation: i64, open_nodes: &[i64]) -> ValidationError {
     let mut primitives = vec![Primitive::Relation(relation)];
     primitives.extend(open_nodes.iter().map(|id| Primitive::Node(*id)));
-    error("Multipolygon is not closed", None, Severity::Error, primitives)
+    error(
+        "Multipolygon is not closed",
+        None,
+        Severity::Error,
+        primitives,
+    )
 }
 
 fn is_multipolygon(relation: &Relation) -> bool {
-    matches!(relation.tags.get("type"), Some("multipolygon") | Some("boundary"))
+    matches!(
+        relation.tags.get("type"),
+        Some("multipolygon") | Some("boundary")
+    )
 }
 
 fn check_members_and_roles(
@@ -1010,6 +1003,7 @@ fn check_repeated_way_members(
             relation,
             &repeated_diff,
             "Multipolygon member repeated with different role",
+            false,
         ));
     }
     if !repeated_same.is_empty() {
@@ -1018,6 +1012,7 @@ fn check_repeated_way_members(
             relation,
             &repeated_same,
             "Multipolygon member repeated with same role",
+            true,
         ));
     }
     true
@@ -1028,6 +1023,7 @@ fn repeated_error(
     relation: &Relation,
     repeated: &[i64],
     message: &str,
+    fixable: bool,
 ) -> ValidationError {
     let mut primitives = vec![Primitive::Relation(relation.id)];
     primitives.extend(
@@ -1036,7 +1032,14 @@ fn repeated_error(
             .filter(|id| ds.way(**id).is_some())
             .map(|id| Primitive::Way(*id)),
     );
-    error(message, None, Severity::Error, primitives)
+    let mut result = error(message, None, Severity::Error, primitives);
+    if fixable {
+        result.fixes.push(Fix::RemoveRepeatedRelationMembers {
+            relation: relation.id,
+            members: repeated.iter().map(|id| Primitive::Way(*id)).collect(),
+        });
+    }
+    result
 }
 
 /// `DefaultNameFormatter.format(Way)`: LTR mark, name/ref/type, nodes count, and a trailing ZWNJ.
@@ -1109,7 +1112,8 @@ mod tests {
         assert!(
             errors
                 .iter()
-                .any(|error| error.message == "Multipolygon outer way shares segment with other ring"),
+                .any(|error| error.message
+                    == "Multipolygon outer way shares segment with other ring"),
             "{errors:?}"
         );
         assert!(
@@ -1250,5 +1254,9 @@ mod tests {
             errors[0].message,
             "Multipolygon member repeated with same role"
         );
+        assert!(matches!(
+            errors[0].fixes.as_slice(),
+            [Fix::RemoveRepeatedRelationMembers { relation: 200, .. }]
+        ));
     }
 }

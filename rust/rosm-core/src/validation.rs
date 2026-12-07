@@ -80,6 +80,11 @@ pub enum Fix {
     MergeNodes(Vec<i64>),
     /// Remove one duplicated occurrence of a node from a way.
     RemoveWayNode { way: i64, node: i64 },
+    /// Remove repeated relation members, keeping the first occurrence of each.
+    RemoveRepeatedRelationMembers {
+        relation: i64,
+        members: Vec<Primitive>,
+    },
 }
 
 impl Fix {
@@ -92,6 +97,12 @@ impl Fix {
             Self::MergeNodes(nodes) => format!("Merge {} nodes", nodes.len()),
             Self::RemoveWayNode { way, node } => {
                 format!("Remove node {node} from way {way}")
+            }
+            Self::RemoveRepeatedRelationMembers { relation, members } => {
+                format!(
+                    "Remove {} repeated member(s) from relation {relation}",
+                    members.len()
+                )
             }
         }
     }

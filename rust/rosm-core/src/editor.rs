@@ -4405,6 +4405,40 @@ impl Editor {
                     err(format!("way {way} has no duplicated node {node}"))
                 }
             }),
+            Fix::RemoveRepeatedRelationMembers { relation, members } => {
+                self.apply("Remove repeated relation members", |data, _| {
+                    let Some(target) = data.relation_mut(*relation) else {
+                        return err(format!("relation {relation} does not exist"));
+                    };
+                    if target.deleted {
+                        return err(format!("relation {relation} is deleted"));
+                    }
+                    let repeated: BTreeSet<(String, i64)> = members
+                        .iter()
+                        .map(|primitive| {
+                            (
+                                primitive.kind().to_string(),
+                                primitive.id(),
+                            )
+                        })
+                        .collect();
+                    let mut kept = BTreeSet::new();
+                    let before = target.members.len();
+                    target.members.retain(|member| {
+                        let key = (member.kind.clone(), member.id);
+                        if repeated.contains(&key) {
+                            kept.insert(key)
+                        } else {
+                            true
+                        }
+                    });
+                    if target.members.len() == before {
+                        return err(format!("relation {relation} has no repeated members"));
+                    }
+                    target.modified = true;
+                    Ok(())
+                })
+            }
         }
     }
 }
@@ -5795,6 +5829,33 @@ mod tests {
             .unwrap();
         assert!(editor.data.node(b).unwrap().deleted);
         assert_eq!(editor.data.way(way).unwrap().nodes, vec![a, c]);
+    }
+
+    #[test]
+    fn removing_repeated_relation_members_keeps_the_first_occurrence() {
+        let mut editor = Editor::default();
+        let a = editor.add_node(0.0, 0.0).unwrap();
+        let b = editor.add_node(0.0, 1.0).unwrap();
+        let way = editor.add_way(&[a, b]).unwrap();
+        let member = Member {
+            kind: "way".to_string(),
+            id: way,
+            role: "outer".to_string(),
+        };
+        let relation = editor
+            .add_relation(&[member.clone(), member], &crate::model::Tags::new())
+            .unwrap();
+        let undo = editor.undo_len();
+        editor
+            .apply_validation_fix(&crate::validation::Fix::RemoveRepeatedRelationMembers {
+                relation,
+                members: vec![crate::validation::Primitive::Way(way)],
+            })
+            .unwrap();
+        assert_eq!(editor.undo_len(), undo + 1);
+        assert_eq!(editor.data.relation(relation).unwrap().members.len(), 1);
+        assert!(editor.undo());
+        assert_eq!(editor.data.relation(relation).unwrap().members.len(), 2);
     }
 
     #[test]

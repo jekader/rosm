@@ -1,0 +1,17 @@
+{"fn": "fixQuery", "args": ["out;"]}
+{"fn": "fixQuery", "args": ["out body;"]}
+{"fn": "fixQuery", "args": ["out skel;"]}
+{"fn": "fixQuery", "args": ["out ids;"]}
+{"fn": "fixQuery", "args": ["out id;"]}
+{"fn": "fixQuery", "args": ["out qt;"]}
+{"fn": "fixQuery", "args": ["out body id;"]}
+{"fn": "fixQuery", "args": ["out skel qt;"]}
+{"fn": "fixQuery", "args": ["node(1);out;way(2);out body id;"]}
+{"fn": "fixQuery", "args": ["[out:csv(::lat,::lon);]"]}
+{"fn": "fixQuery", "args": ["[out:csv(::id,::type,::lat,::lon,::version);]\nnode(1);out;"]}
+{"fn": "fixQuery", "args": ["[out:json];node(1);out;"]}
+{"fn": "fixQuery", "args": ["outout;"]}
+{"fn": "fixQuery", "args": ["out bodygarbage;"]}
+{"fn": "fixQuery", "args": ["[out:csv"]}
+{"fn": "fixQuery", "args": ["[out:csvx]"]}
+{"fn": "fixQuery", "args": ["out body; out skel qt; [out:csv(a)]"]}

@@ -386,6 +386,80 @@ enum Proj {
         k: f64,
         e: f64,
     },
+    /// Albers Equal Area (`AlbersEqualArea.java`), `+proj=aea`.
+    AlbersEqualArea {
+        n: f64,
+        n2: f64,
+        c: f64,
+        rho0: f64,
+        ec: f64,
+        e: f64,
+        e2: f64,
+        spherical: bool,
+    },
+    /// Lambert Azimuthal Equal Area (`LambertAzimuthalEqualArea.java`), `+proj=laea`.
+    LambertAzimuthalEqualArea {
+        mode: LaeaMode,
+        sinb1: f64,
+        cosb1: f64,
+        xmf: f64,
+        ymf: f64,
+        qp: f64,
+        dd: f64,
+        rq: f64,
+        apa: [f64; 3],
+        latitude_of_origin: f64,
+        e: f64,
+        e2: f64,
+    },
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum LaeaMode {
+    Oblique,
+    Equatorial,
+    NorthPole,
+    SouthPole,
+}
+
+/// Snyder equation (3-12), shared by `AlbersEqualArea` and `LambertAzimuthalEqualArea`.
+/// `eps` is the eccentricity threshold each class uses to treat the ellipsoid as a sphere.
+fn qsfn(sinphi: f64, e: f64, e2: f64, eps: f64) -> f64 {
+    if e >= eps {
+        let con = e * sinphi;
+        (1.0 - e2)
+            * (sinphi / (1.0 - con * con) - (0.5 / e) * ((1.0 - con) / (1.0 + con)).ln())
+    } else {
+        sinphi + sinphi
+    }
+}
+
+/// `AlbersEqualArea.phi1`: latitude from the authalic value `qs` (Snyder 3-16), iteratively.
+fn aea_phi1(qs: f64, e: f64, e2: f64) -> f64 {
+    let tone_es = 1.0 - e2;
+    let mut phi = (0.5 * qs).asin();
+    if e < 1e-6 {
+        return phi;
+    }
+    for _ in 0..15 {
+        let sinpi = phi.sin();
+        let cospi = phi.cos();
+        let con = e * sinpi;
+        let com = 1.0 - con * con;
+        let dphi = 0.5 * com * com / cospi
+            * (qs / tone_es - sinpi / com + 0.5 / e * ((1.0 - con) / (1.0 + con)).ln());
+        phi += dphi;
+        if dphi.abs() <= 1e-10 {
+            return phi;
+        }
+    }
+    phi
+}
+
+/// `LambertAzimuthalEqualArea.authlat`: latitude from the authalic latitude.
+fn authlat(beta: f64, apa: &[f64; 3]) -> f64 {
+    let t = beta + beta;
+    beta + apa[0] * t.sin() + apa[1] * (t + t).sin() + apa[2] * (t + t + t).sin()
 }
 
 impl Proj {
@@ -529,6 +603,67 @@ impl Proj {
                 let y = kr * lb;
                 let x = kr / 2.0 * ((1.0 + bb.sin()) / (1.0 - bb.sin())).ln();
                 (y, x)
+            }
+            Proj::AlbersEqualArea { n, n2, c, rho0, e, e2, spherical, .. } => {
+                let theta = n * lon;
+                let mut rho =
+                    c - if *spherical { n2 * lat.sin() } else { n * qsfn(lat.sin(), *e, *e2, 1e-6) };
+                if rho < 0.0 {
+                    // JOSM asserts when this is below -EPSILON; clamp like the 0.0 branch.
+                    rho = 0.0;
+                }
+                let rho = rho.sqrt() / n;
+                (rho * theta.sin(), rho0 - rho * theta.cos())
+            }
+            Proj::LambertAzimuthalEqualArea {
+                mode, sinb1, cosb1, xmf, ymf, qp, e, e2, ..
+            } => {
+                let coslam = lon.cos();
+                let sinlam = lon.sin();
+                let q = qsfn(lat.sin(), *e, *e2, 1e-7);
+                let c;
+                let mut x = 0.0;
+                let mut y = 0.0;
+                match mode {
+                    LaeaMode::Oblique => {
+                        let sinb = q / qp;
+                        let cosb = (1.0 - sinb * sinb).sqrt();
+                        c = 1.0 + sinb1 * sinb + cosb1 * cosb * coslam;
+                        let b = (2.0 / c).sqrt();
+                        y = ymf * b * (cosb1 * sinb - sinb1 * cosb * coslam);
+                        x = xmf * b * cosb * sinlam;
+                    }
+                    LaeaMode::Equatorial => {
+                        let sinb = q / qp;
+                        let cosb = (1.0 - sinb * sinb).sqrt();
+                        c = 1.0 + cosb * coslam;
+                        let b = (2.0 / c).sqrt();
+                        y = ymf * b * sinb;
+                        x = xmf * b * cosb * sinlam;
+                    }
+                    LaeaMode::NorthPole => {
+                        c = PI / 2.0 + lat;
+                        let q = qp - q;
+                        if q >= 0.0 {
+                            let b = q.sqrt();
+                            x = b * sinlam;
+                            y = coslam * -b;
+                        }
+                    }
+                    LaeaMode::SouthPole => {
+                        c = lat - PI / 2.0;
+                        let q = qp + q;
+                        if q >= 0.0 {
+                            let b = q.sqrt();
+                            x = b * sinlam;
+                            y = coslam * b;
+                        }
+                    }
+                }
+                if c.abs() < 1e-10 {
+                    return (0.0, 0.0);
+                }
+                (x, y)
             }
         }
     }
@@ -708,6 +843,84 @@ impl Proj {
                 }
                 (phi, lambda)
             }
+            Proj::AlbersEqualArea { n, n2, c, rho0, ec, e, e2, spherical } => {
+                let mut x = east;
+                let mut y = rho0 - north;
+                let mut rho = (x * x + y * y).sqrt();
+                let (phi, lambda);
+                if rho > 1e-6 {
+                    if *n < 0.0 {
+                        rho = -rho;
+                        x = -x;
+                        y = -y;
+                    }
+                    lambda = x.atan2(y) / n;
+                    let yy = rho * n;
+                    phi = if *spherical {
+                        aasin((c - yy * yy) / n2)
+                    } else {
+                        let q = (c - yy * yy) / n;
+                        if q.abs() <= *ec {
+                            aea_phi1(q, *e, *e2)
+                        } else if q < 0.0 {
+                            -PI / 2.0
+                        } else {
+                            PI / 2.0
+                        }
+                    };
+                } else {
+                    lambda = 0.0;
+                    phi = if *n > 0.0 { PI / 2.0 } else { -PI / 2.0 };
+                }
+                (phi, lambda)
+            }
+            Proj::LambertAzimuthalEqualArea {
+                mode, sinb1, cosb1, qp, dd, rq, apa, latitude_of_origin, ..
+            } => match mode {
+                LaeaMode::Equatorial | LaeaMode::Oblique => {
+                    let mut x = east / dd;
+                    let mut y = north * dd;
+                    let rho = (x * x + y * y).sqrt();
+                    let (phi, lambda);
+                    if rho < 1e-10 {
+                        lambda = 0.0;
+                        phi = *latitude_of_origin;
+                    } else {
+                        let mut s_ce = 2.0 * (0.5 * rho / rq).asin();
+                        let c_ce = s_ce.cos();
+                        s_ce = s_ce.sin();
+                        x *= s_ce;
+                        let ab;
+                        if *mode == LaeaMode::Oblique {
+                            ab = c_ce * sinb1 + y * s_ce * cosb1 / rho;
+                            y = rho * cosb1 * c_ce - y * sinb1 * s_ce;
+                        } else {
+                            ab = y * s_ce / rho;
+                            y = rho * c_ce;
+                        }
+                        lambda = x.atan2(y);
+                        phi = authlat(ab.asin(), apa);
+                    }
+                    (phi, lambda)
+                }
+                LaeaMode::NorthPole | LaeaMode::SouthPole => {
+                    let y = if *mode == LaeaMode::NorthPole { -north } else { north };
+                    let q = east * east + y * y;
+                    let (phi, lambda);
+                    if q == 0.0 {
+                        lambda = 0.0;
+                        phi = *latitude_of_origin;
+                    } else {
+                        let mut ab = 1.0 - q / qp;
+                        if *mode == LaeaMode::SouthPole {
+                            ab = -ab;
+                        }
+                        lambda = east.atan2(y);
+                        phi = authlat(ab.asin(), apa);
+                    }
+                    (phi, lambda)
+                }
+            },
         }
     }
 
@@ -1163,6 +1376,109 @@ pub fn build_projection(pref: &str) -> Result<Projection, String> {
                     * ((1.0 + e * phi0.sin()) / (1.0 - e * phi0.sin())).ln();
             Proj::SwissObliqueMercator { kr, alpha, b0, k, e }
         }
+        "aea" => {
+            let lat0 = parameters
+                .get("lat_0")
+                .and_then(|v| v.clone())
+                .ok_or_else(|| "Parameter 'lat_0' required.".to_string())?;
+            let lat1 = parameters
+                .get("lat_1")
+                .and_then(|v| v.clone())
+                .ok_or_else(|| "Parameter 'lat_1' required.".to_string())?;
+            let lat0 = to_radians(parse_angle(&lat0, "lat_0")?);
+            let phi1 = to_radians(parse_angle(&lat1, "lat_1")?);
+            let phi2 = match parameters.get("lat_2").and_then(|v| v.clone()) {
+                Some(s) => to_radians(parse_angle(&s, "lat_2")?),
+                None => phi1,
+            };
+            if (phi1 + phi2).abs() < 1e-6 {
+                return Err("standard parallels are opposite".to_string());
+            }
+            let e = ellps.e;
+            let e2 = ellps.e2;
+            let mut sinphi = phi1.sin();
+            let mut cosphi = phi1.cos();
+            let mut n = sinphi;
+            let secant = (phi1 - phi2).abs() >= 1e-6;
+            let m1 = msfn(sinphi, cosphi, e2);
+            let q1 = qsfn(sinphi, e, e2, 1e-6);
+            if secant {
+                sinphi = phi2.sin();
+                cosphi = phi2.cos();
+                let m2 = msfn(sinphi, cosphi, e2);
+                let q2 = qsfn(sinphi, e, e2, 1e-6);
+                n = (m1 * m1 - m2 * m2) / (q2 - q1);
+            }
+            let c = m1 * m1 + n * q1;
+            let rho0 = (c - n * qsfn(lat0.sin(), e, e2, 1e-6)).sqrt() / n;
+            let ec = 1.0 - 0.5 * (1.0 - e2) * ((1.0 - e) / (1.0 + e)).ln() / e;
+            Proj::AlbersEqualArea {
+                n,
+                n2: n * n,
+                c,
+                rho0,
+                ec,
+                e,
+                e2,
+                spherical: ellps.spherical,
+            }
+        }
+        "laea" => {
+            let lat0 = parameters
+                .get("lat_0")
+                .and_then(|v| v.clone())
+                .ok_or_else(|| "Parameter 'lat_0' required.".to_string())?;
+            let latitude_of_origin = to_radians(parse_angle(&lat0, "lat_0")?);
+            let e = ellps.e;
+            let e2 = ellps.e2;
+            let t = latitude_of_origin.abs();
+            let mode = if (t - PI / 2.0).abs() < 1e-10 {
+                if latitude_of_origin < 0.0 {
+                    LaeaMode::SouthPole
+                } else {
+                    LaeaMode::NorthPole
+                }
+            } else if t < 1e-10 {
+                LaeaMode::Equatorial
+            } else {
+                LaeaMode::Oblique
+            };
+            let es2 = e2 * e2;
+            let es3 = e2 * es2;
+            let apa = [
+                1.02579365079365e-01 * es3 + 1.72222222222222e-01 * es2 + 3.33333333333333e-01 * e2,
+                6.64021164021164e-02 * es3 + 6.38888888888889e-02 * es2,
+                1.64150129421915e-02 * es3,
+            ];
+            let qp = qsfn(1.0, e, e2, 1e-7);
+            let rq = (0.5 * qp).sqrt();
+            let sinphi = latitude_of_origin.sin();
+            let sinb1 = qsfn(sinphi, e, e2, 1e-7) / qp;
+            let cosb1 = (1.0 - sinb1 * sinb1).sqrt();
+            let (dd, xmf, ymf) = match mode {
+                LaeaMode::NorthPole | LaeaMode::SouthPole => (1.0, rq, rq),
+                LaeaMode::Equatorial => (1.0 / rq, 1.0, 0.5 * qp),
+                LaeaMode::Oblique => {
+                    let dd = latitude_of_origin.cos()
+                        / ((1.0 - e2 * sinphi * sinphi).sqrt() * rq * cosb1);
+                    (dd, rq * dd, rq / dd)
+                }
+            };
+            Proj::LambertAzimuthalEqualArea {
+                mode,
+                sinb1,
+                cosb1,
+                xmf,
+                ymf,
+                qp,
+                dd,
+                rq,
+                apa,
+                latitude_of_origin,
+                e,
+                e2,
+            }
+        }
         other => return Err(format!("Unknown projection identifier: '{other}'")),
     };
 
@@ -1533,6 +1849,76 @@ mod tests {
             let (east, north) = projection.latlon2east_north(lat, lon);
             let (back_lat, back_lon) = projection.east_north2latlon(east, north);
             assert!((back_lat - lat).abs() < 1e-9 && (back_lon - lon).abs() < 1e-9);
+        }
+    }
+
+    /// Values recorded from JOSM's `AlbersEqualArea`, 1SP and 2SP.
+    #[test]
+    fn albers_equal_area_matches_the_recorded_cases() {
+        let one_sp = build_projection("+proj=aea +ellps=WGS84 +lat_0=23 +lat_1=29.5").unwrap();
+        for ((lat, lon), expected) in [
+            ((30.0, -96.0), (-8247293.893734497, 4383492.691128085)),
+            ((40.0, -100.0), (-7669221.904465516, 5391158.203849793)),
+            ((23.0, 0.0), (0.0, 0.0)),
+        ] {
+            assert_close(one_sp.latlon2east_north(lat, lon), expected, 1e-6);
+        }
+        let two_sp =
+            build_projection("+proj=aea +ellps=WGS84 +lat_0=37.5 +lat_1=29.5 +lat_2=45.5").unwrap();
+        for ((lat, lon), expected) in [
+            ((30.0, -96.0), (-7757453.081973646, 3451883.5234981417)),
+            ((40.0, -100.0), (-6984823.143639549, 4336506.846410074)),
+            ((37.5, 0.0), (0.0, 0.0)),
+        ] {
+            assert_close(two_sp.latlon2east_north(lat, lon), expected, 1e-6);
+        }
+        for (lat, lon) in [(30.0, -96.0), (40.0, -100.0)] {
+            let (east, north) = two_sp.latlon2east_north(lat, lon);
+            let (back_lat, back_lon) = two_sp.east_north2latlon(east, north);
+            assert!((back_lat - lat).abs() < 1e-9 && (back_lon - lon).abs() < 1e-9);
+        }
+    }
+
+    /// Values recorded from JOSM's `LambertAzimuthalEqualArea`, all four modes.
+    #[test]
+    fn lambert_azimuthal_equal_area_matches_the_recorded_cases() {
+        let oblique = build_projection("+proj=laea +ellps=WGS84 +lat_0=52").unwrap();
+        for ((lat, lon), expected) in [
+            ((52.0, 5.0), (343078.8240881927, 11773.6344343929)),
+            ((48.0, 2.0), (149309.44216323277, -442822.1127685789)),
+            ((55.0, 8.0), (510937.2020211673, 362210.60760883155)),
+        ] {
+            assert_close(oblique.latlon2east_north(lat, lon), expected, 1e-6);
+        }
+        let equatorial = build_projection("+proj=laea +ellps=WGS84 +lat_0=0").unwrap();
+        for ((lat, lon), expected) in [
+            ((10.0, 5.0), (550112.3733596466, 1105495.8282506661)),
+            ((-20.0, 2.0), (212511.89191604455, -2201471.092145438)),
+            ((0.0, 8.0), (889832.692353868, 0.0)),
+        ] {
+            assert_close(equatorial.latlon2east_north(lat, lon), expected, 1e-6);
+        }
+        let north = build_projection("+proj=laea +ellps=WGS84 +lat_0=90").unwrap();
+        for ((lat, lon), expected) in [
+            ((80.0, 5.0), (97214.30430379265, -1111164.5827689073)),
+            ((60.0, 2.0), (115511.0365067128, -3307803.2983783395)),
+            ((89.0, 8.0), (15544.584238861142, -110605.46404024336)),
+        ] {
+            assert_close(north.latlon2east_north(lat, lon), expected, 1e-6);
+        }
+        let south = build_projection("+proj=laea +ellps=WGS84 +lat_0=-90").unwrap();
+        for ((lat, lon), expected) in [
+            ((-80.0, 5.0), (97214.30430379337, 1111164.5827689155)),
+            ((-60.0, 2.0), (115511.03650671265, 3307803.2983783344)),
+            ((-89.0, 8.0), (15544.584238872398, 110605.46404032347)),
+        ] {
+            assert_close(south.latlon2east_north(lat, lon), expected, 1e-6);
+        }
+        // The inverse uses an authalic-latitude series: round trips to ~1e-8 deg.
+        for (lat, lon) in [(52.0, 5.0), (48.0, 2.0), (55.0, 8.0)] {
+            let (east, north) = oblique.latlon2east_north(lat, lon);
+            let (back_lat, back_lon) = oblique.east_north2latlon(east, north);
+            assert!((back_lat - lat).abs() < 1e-7 && (back_lon - lon).abs() < 1e-7);
         }
     }
 

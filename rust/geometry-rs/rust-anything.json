@@ -1,0 +1,275 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "src/org/openstreetmap/josm/tools/Geometry.java",
+  "language": "java",
+  "kind": "ffi",
+  "crate_name": "geometry-rs",
+  "exports": [
+    {
+      "name": "getNormalizedAngleInDegrees",
+      "file": "src/org/openstreetmap/josm/tools/Geometry.java",
+      "line": 959,
+      "params": [
+        {
+          "name": "angle",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false,
+          "native_type": "double"
+        }
+      ],
+      "returns": "number",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "double",
+      "prototype": "org.openstreetmap.josm.tools.Geometry.getNormalizedAngleInDegrees(double angle)"
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "addIntersections",
+      "file": "src/org/openstreetmap/josm/tools/Geometry.java",
+      "line": 105,
+      "reason": "uses the class `Way`"
+    },
+    {
+      "name": "isToTheRightSideOfLine",
+      "file": "src/org/openstreetmap/josm/tools/Geometry.java",
+      "line": 266,
+      "reason": "generic: erased types cannot be recovered"
+    },
+    {
+      "name": "angleIsClockwise",
+      "file": "src/org/openstreetmap/josm/tools/Geometry.java",
+      "line": 286,
+      "reason": "overloaded: one name, several signatures"
+    },
+    {
+      "name": "getSegmentSegmentIntersection",
+      "file": "src/org/openstreetmap/josm/tools/Geometry.java",
+      "line": 299,
+      "reason": "overloaded: one name, several signatures"
+    },
+    {
+      "name": "getLineLineIntersection",
+      "file": "src/org/openstreetmap/josm/tools/Geometry.java",
+      "line": 429,
+      "reason": "uses the class `EastNorth`"
+    },
+    {
+      "name": "segmentsParallel",
+      "file": "src/org/openstreetmap/josm/tools/Geometry.java",
+      "line": 473,
+      "reason": "uses the class `EastNorth`"
+    },
+    {
+      "name": "closestPointToSegment",
+      "file": "src/org/openstreetmap/josm/tools/Geometry.java",
+      "line": 531,
+      "reason": "uses the class `EastNorth`"
+    },
+    {
+      "name": "closestPointToLine",
+      "file": "src/org/openstreetmap/josm/tools/Geometry.java",
+      "line": 544,
+      "reason": "uses the class `EastNorth`"
+    },
+    {
+      "name": "getArea",
+      "file": "src/org/openstreetmap/josm/tools/Geometry.java",
+      "line": 581,
+      "reason": "uses the class `INode`"
+    },
+    {
+      "name": "buildPath2DLatLon",
+      "file": "src/org/openstreetmap/josm/tools/Geometry.java",
+      "line": 610,
+      "reason": "uses the class `ILatLon`"
+    },
+    {
+      "name": "getAreaEastNorth",
+      "file": "src/org/openstreetmap/josm/tools/Geometry.java",
+      "line": 633,
+      "reason": "uses the class `IPrimitive`"
+    },
+    {
+      "name": "getAreaLatLon",
+      "file": "src/org/openstreetmap/josm/tools/Geometry.java",
+      "line": 656,
+      "reason": "uses the class `Relation`"
+    },
+    {
+      "name": "polygonIntersection",
+      "file": "src/org/openstreetmap/josm/tools/Geometry.java",
+      "line": 675,
+      "reason": "overloaded: one name, several signatures"
+    },
+    {
+      "name": "polygonIntersectionResult",
+      "file": "src/org/openstreetmap/josm/tools/Geometry.java",
+      "line": 711,
+      "reason": "uses the class `Area`"
+    },
+    {
+      "name": "nodeInsidePolygon",
+      "file": "src/org/openstreetmap/josm/tools/Geometry.java",
+      "line": 774,
+      "reason": "uses the class `INode`"
+    },
+    {
+      "name": "closedWayArea",
+      "file": "src/org/openstreetmap/josm/tools/Geometry.java",
+      "line": 835,
+      "reason": "uses the class `Way`"
+    },
+    {
+      "name": "multipolygonArea",
+      "file": "src/org/openstreetmap/josm/tools/Geometry.java",
+      "line": 845,
+      "reason": "uses the class `Relation`"
+    },
+    {
+      "name": "computeArea",
+      "file": "src/org/openstreetmap/josm/tools/Geometry.java",
+      "line": 859,
+      "reason": "uses the class `IPrimitive`"
+    },
+    {
+      "name": "isClockwise",
+      "file": "src/org/openstreetmap/josm/tools/Geometry.java",
+      "line": 884,
+      "reason": "overloaded: one name, several signatures"
+    },
+    {
+      "name": "getSegmentAngle",
+      "file": "src/org/openstreetmap/josm/tools/Geometry.java",
+      "line": 918,
+      "reason": "uses the class `EastNorth`"
+    },
+    {
+      "name": "getCornerAngle",
+      "file": "src/org/openstreetmap/josm/tools/Geometry.java",
+      "line": 934,
+      "reason": "uses the class `EastNorth`"
+    },
+    {
+      "name": "getCentroid",
+      "file": "src/org/openstreetmap/josm/tools/Geometry.java",
+      "line": 969,
+      "reason": "uses the class `INode`"
+    },
+    {
+      "name": "getCentroidEN",
+      "file": "src/org/openstreetmap/josm/tools/Geometry.java",
+      "line": 979,
+      "reason": "uses the class `EastNorth`"
+    },
+    {
+      "name": "getCenter",
+      "file": "src/org/openstreetmap/josm/tools/Geometry.java",
+      "line": 1041,
+      "reason": "uses the class `INode`"
+    },
+    {
+      "name": "isNodeInsideMultiPolygon",
+      "file": "src/org/openstreetmap/josm/tools/Geometry.java",
+      "line": 1102,
+      "reason": "uses the class `INode`"
+    },
+    {
+      "name": "isPolygonInsideMultiPolygon",
+      "file": "src/org/openstreetmap/josm/tools/Geometry.java",
+      "line": 1117,
+      "reason": "overloaded: one name, several signatures"
+    },
+    {
+      "name": "filterInsideAnyPolygon",
+      "file": "src/org/openstreetmap/josm/tools/Geometry.java",
+      "line": 1175,
+      "reason": "uses the class `IPrimitive`"
+    },
+    {
+      "name": "filterInsidePolygon",
+      "file": "src/org/openstreetmap/josm/tools/Geometry.java",
+      "line": 1193,
+      "reason": "uses the class `IPrimitive`"
+    },
+    {
+      "name": "filterInsideMultipolygon",
+      "file": "src/org/openstreetmap/josm/tools/Geometry.java",
+      "line": 1248,
+      "reason": "overloaded: one name, several signatures"
+    },
+    {
+      "name": "getAreaAndPerimeter",
+      "file": "src/org/openstreetmap/josm/tools/Geometry.java",
+      "line": 1345,
+      "reason": "overloaded: one name, several signatures"
+    },
+    {
+      "name": "getClosestPrimitive",
+      "file": "src/org/openstreetmap/josm/tools/Geometry.java",
+      "line": 1399,
+      "reason": "generic: erased types cannot be recovered"
+    },
+    {
+      "name": "getClosestPrimitives",
+      "file": "src/org/openstreetmap/josm/tools/Geometry.java",
+      "line": 1421,
+      "reason": "generic: erased types cannot be recovered"
+    },
+    {
+      "name": "getFurthestPrimitive",
+      "file": "src/org/openstreetmap/josm/tools/Geometry.java",
+      "line": 1463,
+      "reason": "generic: erased types cannot be recovered"
+    },
+    {
+      "name": "getFurthestPrimitives",
+      "file": "src/org/openstreetmap/josm/tools/Geometry.java",
+      "line": 1487,
+      "reason": "generic: erased types cannot be recovered"
+    },
+    {
+      "name": "getDistance",
+      "file": "src/org/openstreetmap/josm/tools/Geometry.java",
+      "line": 1519,
+      "reason": "uses the class `OsmPrimitive`"
+    },
+    {
+      "name": "getDistanceWayNode",
+      "file": "src/org/openstreetmap/josm/tools/Geometry.java",
+      "line": 1564,
+      "reason": "uses the class `Way`"
+    },
+    {
+      "name": "getClosestWaySegment",
+      "file": "src/org/openstreetmap/josm/tools/Geometry.java",
+      "line": 1596,
+      "reason": "uses the class `Way`"
+    },
+    {
+      "name": "getDistanceWayWay",
+      "file": "src/org/openstreetmap/josm/tools/Geometry.java",
+      "line": 1629,
+      "reason": "uses the class `Way`"
+    },
+    {
+      "name": "getDistanceSegmentSegment",
+      "file": "src/org/openstreetmap/josm/tools/Geometry.java",
+      "line": 1663,
+      "reason": "overloaded: one name, several signatures"
+    },
+    {
+      "name": "getLatLonFrom",
+      "file": "src/org/openstreetmap/josm/tools/Geometry.java",
+      "line": 1709,
+      "reason": "uses the class `ILatLon`"
+    }
+  ],
+  "end_state": "scaffold"
+}

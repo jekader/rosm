@@ -1,0 +1,15 @@
+{
+  "unit": "src/org/openstreetmap/josm/tools/Geometry.java",
+  "files": 1,
+  "fingerprint": "253715c1819ba672",
+  "loosened": {
+    "float_tolerance": null,
+    "ignore_key_order": false,
+    "messages": false
+  },
+  "cases": 25,
+  "cases_hash": "fc3c6542d139a1e7",
+  "generated": 25,
+  "dropped": 0,
+  "inapplicable": 0
+}

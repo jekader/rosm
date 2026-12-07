@@ -171,9 +171,12 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
   layer's name to make it active: it owns the tools, the inspector and its own
   undo stack, while the other layers keep their data and history. `+ Data` adds
   an empty layer, the open dialog adds a file as a new layer, `+ Imagery` adds a
-  `{z}/{x}/{y}` tile background (fetched on demand, cached, drawn under the
-  data; opacity, brightness, contrast and gamma sliders per imagery layer)
-  and `+ GPX` imports a GPX file drawn over the data.
+  `{z}/{x}/{y}` tile background or a WMS `GetMap` layer (`{bbox}`, `{width}`,
+  `{height}`, `{proj}`), picked from the built-in service presets or from JOSM
+  imagery XML files (`ROSM_IMAGERY`, else `~/.config/rosm/imagery.xml` and
+  `~/.josm/imagery.xml`). Tiles are fetched on demand and cached, drawn under
+  the data, with opacity, brightness, contrast and gamma sliders per layer.
+  `+ GPX` imports a GPX file drawn over the data.
 - **Photos/audio**: File → Photos/audio… imports geotagged JPEG photos (GPS
   and time from EXIF), WAV files (duration and an optional date) and other
   audio, reading a timestamp from the file name or modification time when the

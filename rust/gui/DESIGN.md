@@ -276,10 +276,13 @@ style.
   in `data_layers.rs`, swapped in on switch, so all the tools work unchanged.
   Every visible layer is painted (inactive ones from their own cached
   geometry, the active one last with the selection) and the shared viewport is
-  like JOSM's. Imagery is a `{z}/{x}/{y}` URL template: tiles are chosen at the
-  zoom where one tile is about 256 px, fetched at most four per frame, decoded
-  into textures and drawn between the map background and the OSM data. GPX
-  files are parsed by `rosm_core::gpx` and drawn over the data.
+  like JOSM's. Imagery is a `{z}/{x}/{y}` URL template or a WMS `GetMap`
+  template whose `{bbox}`, `{width}`, `{height}` and `{proj}` placeholders are
+  filled per tile (`src/imagery.rs` holds the service presets and the JOSM
+  imagery XML reader): tiles are chosen at the zoom where one tile is about
+  256 px, fetched at most four per frame, decoded into textures and drawn
+  between the map background and the OSM data. GPX files are parsed by
+  `rosm_core::gpx` and drawn over the data.
 - **Photos/audio**: File → Photos/audio… imports geotagged JPEGs (EXIF GPS and
   time), WAV and other audio; markers are drawn over the map and picked before
   OSM primitives, and "Correlate with GPX" interpolates each timed entry along

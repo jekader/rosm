@@ -125,12 +125,29 @@ impl ImageryLayer {
         }
     }
 
-    /// The URL of one tile.
+    /// The URL of one tile. Besides the `{z}/{x}/{y}` XYZ template this also
+    /// fills the WMS `GetMap` placeholders `{bbox}`, `{width}`, `{height}`,
+    /// `{proj}`/`{srs}` (EPSG:3857), so a whole WMS layer is fetched through
+    /// the same tile grid.
     pub fn tile_url(&self, z: u32, x: u32, y: u32) -> String {
-        self.url_template
+        let mut url = self
+            .url_template
             .replace("{z}", &z.to_string())
             .replace("{x}", &x.to_string())
-            .replace("{y}", &y.to_string())
+            .replace("{y}", &y.to_string());
+        if url.contains("{bbox}") {
+            let (min_x, min_y, max_x, max_y) = web_mercator_tile_bbox(z, x, y);
+            url = url.replace(
+                "{bbox}",
+                &format!("{min_x:.6},{min_y:.6},{max_x:.6},{max_y:.6}"),
+            );
+        }
+        url = url
+            .replace("{width}", "256")
+            .replace("{height}", "256")
+            .replace("{proj}", "EPSG:3857")
+            .replace("{srs}", "EPSG:3857");
+        url
     }
 
     /// How many tiles have been fetched (successfully or not), for tests.
@@ -328,25 +345,68 @@ impl Layer {
 }
 
 /// The extra layers plus the add-layer dialogs.
-#[derive(Default)]
 pub struct Layers {
     pub items: Vec<Layer>,
     pub gpx_dialog: bool,
     pub gpx_path: String,
     pub imagery_dialog: bool,
     pub imagery_url: String,
+    /// The preset name for the URL, when it came from the service list.
+    pub imagery_name: String,
+    /// The built-in and installed imagery services.
+    pub imagery_presets: Vec<crate::imagery::ImageryPreset>,
+    /// Problems met while reading installed imagery XML files.
+    pub imagery_warnings: Vec<String>,
     pub error: Option<String>,
 }
 
+impl Default for Layers {
+    fn default() -> Self {
+        Self {
+            items: Vec::new(),
+            gpx_dialog: false,
+            gpx_path: String::new(),
+            imagery_dialog: false,
+            imagery_url: String::new(),
+            imagery_name: String::new(),
+            imagery_presets: crate::imagery::builtin_presets(),
+            imagery_warnings: Vec::new(),
+            error: None,
+        }
+    }
+}
+
 impl Layers {
+    /// Replaces the built-in preset list with the built-ins plus every
+    /// installed imagery XML entry (`ROSM_IMAGERY`, else the ROSM and JOSM
+    /// copies).
+    pub fn load_installed_imagery(&mut self) {
+        let (presets, warnings) = crate::imagery::load_presets();
+        self.imagery_presets = presets;
+        self.imagery_warnings = warnings;
+    }
+
     /// Adds an imagery layer using the real HTTP fetcher.
     pub fn add_imagery(&mut self, url: &str) -> usize {
         self.add_imagery_with(url, Rc::new(HttpTileFetcher))
     }
 
+    /// Adds an imagery layer with a preset name and the real HTTP fetcher.
+    pub fn add_imagery_named(&mut self, name: &str, url: &str) -> usize {
+        self.add_imagery_named_with(name, url, Rc::new(HttpTileFetcher))
+    }
+
     /// Adds an imagery layer with an injected fetcher (tests).
     pub fn add_imagery_with(&mut self, url: &str, fetcher: Rc<dyn TileFetcher>) -> usize {
-        let name = imagery_name(url);
+        self.add_imagery_named_with(&imagery_name(url), url, fetcher)
+    }
+
+    fn add_imagery_named_with(
+        &mut self,
+        name: &str,
+        url: &str,
+        fetcher: Rc<dyn TileFetcher>,
+    ) -> usize {
         self.items
             .push(Layer::Imagery(ImageryLayer::new(name, url, fetcher)));
         self.items.len() - 1
@@ -400,16 +460,27 @@ impl RosmApp {
             self.layers.error = Some("Enter a tile URL template".to_owned());
             return;
         }
-        if !url.contains("{z}") || !url.contains("{x}") || !url.contains("{y}") {
-            self.layers.error =
-                Some("The URL needs {z}, {x} and {y} placeholders".to_owned());
+        let xyz = url.contains("{z}") && url.contains("{x}") && url.contains("{y}");
+        let wms = url.contains("{bbox}") && url.contains("{width}") && url.contains("{height}");
+        if !xyz && !wms {
+            self.layers.error = Some(
+                "The URL needs {z}, {x} and {y}, or the WMS {bbox}, {width} and {height} \
+                 placeholders"
+                    .to_owned(),
+            );
             return;
         }
-        self.layers.add_imagery(&url);
+        let preset_name = self.layers.imagery_name.trim().to_owned();
+        let name = if preset_name.is_empty() {
+            imagery_name(&url)
+        } else {
+            preset_name
+        };
+        self.layers.add_imagery_named(&name, &url);
         self.layers.imagery_dialog = false;
+        self.layers.imagery_name.clear();
         self.layers.error = None;
-        self.shell
-            .set_status(format!("Added imagery layer {}", imagery_name(&url)));
+        self.shell.set_status(format!("Added imagery layer {name}"));
     }
 
     /// Imports the GPX path typed in the dialog.
@@ -456,6 +527,18 @@ pub fn tile_coords(lat: f64, lon: f64, z: u32) -> (f64, f64) {
     let (_, mercator_y) = project(lat, lon);
     let y = (180.0 - mercator_y) / 360.0 * n;
     (x, y)
+}
+
+/// The Web Mercator (EPSG:3857) bounds of one tile:
+/// (min_x, min_y, max_x, max_y) in metres, north at the smaller `y`.
+pub fn web_mercator_tile_bbox(z: u32, x: u32, y: u32) -> (f64, f64, f64, f64) {
+    const HALF_WORLD: f64 = 20_037_508.342_789_244;
+    let size = 2.0 * HALF_WORLD / 2f64.powi(z as i32);
+    let min_x = -HALF_WORLD + x as f64 * size;
+    let max_x = min_x + size;
+    let max_y = HALF_WORLD - y as f64 * size;
+    let min_y = max_y - size;
+    (min_x, min_y, max_x, max_y)
 }
 
 /// The geographic bounds of one tile: (min_lat, min_lon, max_lat, max_lon).
@@ -657,6 +740,45 @@ mod tests {
             .import_gpx(Path::new("/definitely/not/here.gpx"))
             .unwrap_err();
         assert!(error.contains("Could not read"));
+    }
+
+    #[test]
+    fn a_wms_template_fills_the_tile_bbox_and_size() {
+        let layer = ImageryLayer::new(
+            "wms",
+            "https://wms.test/get?BBOX={bbox}&WIDTH={width}&HEIGHT={height}&SRS={proj}",
+            fake(),
+        );
+        let url = layer.tile_url(1, 1, 1);
+        assert!(url.contains("WIDTH=256&HEIGHT=256"), "{url}");
+        assert!(url.contains("SRS=EPSG:3857"), "{url}");
+        let bbox = url
+            .split("BBOX=")
+            .nth(1)
+            .unwrap()
+            .split('&')
+            .next()
+            .unwrap();
+        let parts: Vec<f64> = bbox
+            .split(',')
+            .map(|part| part.parse().unwrap())
+            .collect();
+        assert!((parts[0] - 0.0).abs() < 1e-3, "{parts:?}");
+        assert!((parts[1] + 20_037_508.342_789_244).abs() < 1e-3, "{parts:?}");
+        assert!((parts[2] - 20_037_508.342_789_244).abs() < 1e-3, "{parts:?}");
+        assert!((parts[3] - 0.0).abs() < 1e-3, "{parts:?}");
+    }
+
+    #[test]
+    fn the_imagery_dialog_accepts_wms_templates_and_lists_presets() {
+        let mut app = RosmApp::new(crate::osm::DataSet::default());
+        assert!(app.layers.imagery_presets.len() >= 5);
+        app.layers.imagery_url =
+            "https://wms.test/get?BBOX={bbox}&WIDTH={width}&HEIGHT={height}".to_owned();
+        app.add_imagery_layer();
+        assert_eq!(app.layers.error, None);
+        assert_eq!(app.layers.items.len(), 1);
+        assert_eq!(app.layers.items[0].name(), "wms.test");
     }
 
     #[test]

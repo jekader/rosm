@@ -100,7 +100,7 @@ pub struct RosmApp {
 
 impl RosmApp {
     pub fn new(data: DataSet) -> Self {
-        Self {
+        let mut app = Self {
             editor: Editor::from_data(data),
             map: MapView::default(),
             cursor: None,
@@ -138,7 +138,9 @@ impl RosmApp {
             counts: Cell::new((u64::MAX, 0, 0, 0)),
             applied_theme: None,
             applied_title: None,
-        }
+        };
+        app.layers.load_installed_imagery();
+        app
     }
 
     pub fn data(&self) -> &DataSet {

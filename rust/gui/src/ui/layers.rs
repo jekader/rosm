@@ -14,17 +14,42 @@ fn imagery_window(app: &mut RosmApp, ui: &mut egui::Ui) {
         return;
     }
     let mut open = true;
+    let presets = app.layers.imagery_presets.clone();
     egui::Window::new("Add imagery layer")
         .collapsible(false)
         .resizable(false)
         .open(&mut open)
         .show(ui.ctx(), |ui| {
-            ui.label("Tile URL template ({z}, {x} and {y} are replaced):");
-            ui.add(
+            ui.label("Service presets:");
+            egui::ScrollArea::vertical()
+                .id_salt("imagery_presets")
+                .max_height(150.0)
+                .auto_shrink([false, true])
+                .show(ui, |ui| {
+                    for preset in &presets {
+                        let response = ui.add(
+                            egui::Button::new(preset.label())
+                                .min_size(egui::vec2(360.0, 0.0)),
+                        );
+                        if response.clicked() {
+                            app.layers.imagery_url = preset.url.clone();
+                            app.layers.imagery_name = preset.name.clone();
+                        }
+                    }
+                });
+            ui.separator();
+            ui.label(
+                "Tile URL template ({z}, {x} and {y}) or a WMS GetMap template \
+                 ({bbox}, {width}, {height}, optional {proj}):",
+            );
+            let response = ui.add(
                 TextEdit::singleline(&mut app.layers.imagery_url)
                     .desired_width(380.0)
                     .hint_text("https://tile.openstreetmap.org/{z}/{x}/{y}.png"),
             );
+            if response.changed() {
+                app.layers.imagery_name.clear();
+            }
             ui.horizontal(|ui| {
                 if ui.button("Add").clicked() {
                     app.add_imagery_layer();
@@ -33,6 +58,13 @@ fn imagery_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                     app.layers.imagery_dialog = false;
                 }
             });
+            if !app.layers.imagery_warnings.is_empty() {
+                ui.collapsing("Imagery file warnings", |ui| {
+                    for warning in &app.layers.imagery_warnings {
+                        ui.label(RichText::new(warning).weak().size(11.0));
+                    }
+                });
+            }
             if let Some(error) = &app.layers.error {
                 ui.add_space(4.0);
                 ui.label(RichText::new(error).color(ui.visuals().error_fg_color));

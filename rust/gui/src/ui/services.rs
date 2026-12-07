@@ -34,10 +34,21 @@ fn notes_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                     app.download_notes();
                 }
                 ui.checkbox(&mut app.services.notes.visible, "Show on map");
+                ui.checkbox(&mut app.services.notes.hide_closed, "Hide closed");
                 if ui.button("Clear").clicked() {
                     app.services.notes.notes.clear();
                     app.services.notes.selected = None;
                 }
+            });
+            ui.horizontal(|ui| {
+                ui.add(
+                    TextEdit::singleline(&mut app.services.notes.filter)
+                        .desired_width(220.0)
+                        .hint_text("filter notes and comments"),
+                );
+                let total = app.services.notes.notes.len();
+                let shown = app.services.notes.visible_notes().len();
+                ui.label(RichText::new(format!("{shown} of {total}")).weak());
             });
             ui.horizontal(|ui| {
                 let response = ui.add(
@@ -60,27 +71,41 @@ fn notes_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 ui.label(RichText::new("No notes loaded yet.").weak());
                 return;
             }
+            let rows: Vec<(i64, String)> = app
+                .services
+                .notes
+                .visible_notes()
+                .into_iter()
+                .map(|note| {
+                    let state = if note.is_open() { "open" } else { "closed" };
+                    let text = truncate(note.first_text(), 60);
+                    (
+                        note.id,
+                        format!(
+                            "note {} ({state}, {} comment(s)): {text}",
+                            note.id,
+                            note.comments.len()
+                        ),
+                    )
+                })
+                .collect();
             let mut clicked = None;
+            if rows.is_empty() {
+                ui.label(RichText::new("No notes match the filter.").weak());
+            }
             egui::ScrollArea::vertical()
                 .max_height(260.0)
                 .auto_shrink([false, true])
                 .show(ui, |ui| {
-                    for note in &app.services.notes.notes {
-                        let state = if note.is_open() { "open" } else { "closed" };
-                        let text = truncate(note.first_text(), 60);
-                        let label = format!(
-                            "note {} ({state}, {} comment(s)): {text}",
-                            note.id,
-                            note.comments.len()
-                        );
+                    for (id, label) in rows {
                         if ui
                             .selectable_label(
-                                app.services.notes.selected == Some(note.id),
+                                app.services.notes.selected == Some(id),
                                 label,
                             )
                             .clicked()
                         {
-                            clicked = Some(note.id);
+                            clicked = Some(id);
                         }
                     }
                 });
@@ -96,7 +121,16 @@ fn notes_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 .cloned()
             {
                 ui.separator();
-                ui.label(RichText::new(format!("Note {}", note.id)).strong());
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new(format!("Note {}", note.id)).strong());
+                    if ui
+                        .small_button("Reload")
+                        .on_hover_text("Fetch this note again, including new comments")
+                        .clicked()
+                    {
+                        app.reload_selected_note();
+                    }
+                });
                 for comment in &note.comments {
                     let who = comment.user.as_deref().unwrap_or("anonymous");
                     let when = comment.timestamp.as_deref().unwrap_or("");

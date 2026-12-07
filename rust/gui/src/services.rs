@@ -300,7 +300,38 @@ pub struct NotesState {
     pub new_text: String,
     /// Text of the comment/close/reopen action on the selected note.
     pub comment_text: String,
+    /// Leave closed notes out of the list and the map layer.
+    pub hide_closed: bool,
+    /// Case-insensitive text filter over the notes and their comments.
+    pub filter: String,
     pub error: Option<String>,
+}
+
+impl NotesState {
+    /// The notes the list and the map layer show: open notes only when
+    /// `hide_closed` is on, and only those matching `filter`.
+    pub fn visible_notes(&self) -> Vec<&Note> {
+        let filter = self.filter.trim().to_ascii_lowercase();
+        self.notes
+            .iter()
+            .filter(|note| !self.hide_closed || note.is_open())
+            .filter(|note| {
+                filter.is_empty()
+                    || note.id.to_string().contains(&filter)
+                    || note.status.to_ascii_lowercase().contains(&filter)
+                    || note
+                        .comments
+                        .iter()
+                        .any(|comment| {
+                            comment.text.to_ascii_lowercase().contains(&filter)
+                                || comment
+                                    .user
+                                    .as_deref()
+                                    .is_some_and(|user| user.to_ascii_lowercase().contains(&filter))
+                        })
+            })
+            .collect()
+    }
 }
 
 /// The settings window: API endpoint, OAuth2 authorization and token refresh.
@@ -693,6 +724,22 @@ impl RosmApp {
                 self.services.notes.comment_text.clear();
                 self.update_note(note);
                 self.shell.set_status(format!("Reopened note {id}"));
+            }
+            Err(error) => self.services.notes.error = Some(error.to_string()),
+        }
+    }
+
+    /// Refreshes the selected note from the server, including comments other
+    /// users added since the download.
+    pub fn reload_selected_note(&mut self) {
+        let Some(id) = self.services.notes.selected else {
+            self.services.notes.error = Some("Select a note first".to_owned());
+            return;
+        };
+        match self.api.note(id) {
+            Ok(note) => {
+                self.update_note(note);
+                self.shell.set_status(format!("Reloaded note {id}"));
             }
             Err(error) => self.services.notes.error = Some(error.to_string()),
         }
@@ -2179,6 +2226,69 @@ mod tests {
         app.select_note(7);
         assert_eq!(app.services.notes.selected, Some(7));
         assert_eq!(app.map.center_lat, 52.9);
+    }
+
+    #[test]
+    fn notes_can_be_filtered_and_closed_ones_hidden() {
+        use rosm_core::api::{Note, NoteComment};
+        let note = |id: i64, status: &str, text: &str| Note {
+            id,
+            lat: 52.0,
+            lon: 8.0,
+            status: status.to_owned(),
+            comments: vec![NoteComment {
+                action: "opened".to_owned(),
+                text: text.to_owned(),
+                user: Some("alice".to_owned()),
+                timestamp: Some("2026-01-01".to_owned()),
+            }],
+        };
+        let (mut app, _) = app_with(Vec::new());
+        app.services.notes.notes = vec![
+            note(1, "open", "Broken sign"),
+            note(2, "closed", "Fixed the bench"),
+        ];
+        assert_eq!(app.services.notes.visible_notes().len(), 2);
+        app.services.notes.hide_closed = true;
+        let visible = app.services.notes.visible_notes();
+        assert_eq!(visible.len(), 1);
+        assert_eq!(visible[0].id, 1);
+        app.services.notes.hide_closed = false;
+        app.services.notes.filter = "BENCH".to_owned();
+        let visible = app.services.notes.visible_notes();
+        assert_eq!(visible.len(), 1);
+        assert_eq!(visible[0].id, 2);
+        app.services.notes.filter = "alice".to_owned();
+        assert_eq!(app.services.notes.visible_notes().len(), 2);
+        app.services.notes.filter = "2".to_owned();
+        assert_eq!(app.services.notes.visible_notes()[0].id, 2);
+        app.services.notes.filter = "nothing".to_owned();
+        assert!(app.services.notes.visible_notes().is_empty());
+    }
+
+    #[test]
+    fn reloading_the_selected_note_keeps_its_new_comments() {
+        let (mut app, transport) = app_with(vec![HttpResponse::ok(
+            "<osm><note id='7' lat='52.9' lon='8.4' status='closed' comments='2'>\
+               <comment action='opened'><text>Hello</text></comment>\
+               <comment action='closed' user='bob'><text>Fixed</text></comment>\
+             </note></osm>",
+        )]);
+        app.services.notes.notes = vec![rosm_core::api::Note {
+            id: 7,
+            lat: 52.9,
+            lon: 8.4,
+            status: "open".to_owned(),
+            comments: Vec::new(),
+        }];
+        app.services.notes.selected = Some(7);
+        app.reload_selected_note();
+        assert_eq!(app.services.notes.error, None);
+        let note = app.selected_note().unwrap();
+        assert!(!note.is_open());
+        assert_eq!(note.comments.len(), 2);
+        assert_eq!(note.last_text(), "Fixed");
+        assert!(transport.requests.borrow()[0].url.ends_with("/notes/7"));
     }
 
     #[test]

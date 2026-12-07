@@ -50,7 +50,13 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
             );
         }
         if app.services.notes.visible {
-            let notes = app.services.notes.notes.clone();
+            let notes: Vec<_> = app
+                .services
+                .notes
+                .visible_notes()
+                .into_iter()
+                .cloned()
+                .collect();
             app.map
                 .paint_notes(&painter, rect, &notes, app.services.notes.selected);
         }

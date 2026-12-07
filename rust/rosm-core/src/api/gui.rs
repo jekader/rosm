@@ -1017,6 +1017,17 @@ impl OsmApi {
         Ok(parse_notes(&response.body))
     }
 
+    /// Reads one note by id (`GET /notes/{id}`), e.g. to refresh a selected
+    /// note after someone else commented on it.
+    pub fn note(&self, id: i64) -> Result<Note, ApiError> {
+        let request = HttpRequest::get(self.config.url(&format!("notes/{id}")));
+        let response = Self::check(self.send(request)?, &[200])?;
+        parse_notes(&response.body)
+            .into_iter()
+            .next()
+            .ok_or_else(|| ApiError::Parse(format!("no note {id} in the response")))
+    }
+
     /// Creates a note at a position with its first comment
     /// (`POST /notes?lat=&lon=&text=`). Needs a token.
     pub fn create_note(&self, lat: f64, lon: f64, text: &str) -> Result<Note, ApiError> {
@@ -2213,6 +2224,34 @@ mod tests {
         assert_eq!(notes[0].first_text(), "First & second");
         assert_eq!(notes[0].last_text(), "Reply");
         assert_eq!(notes[0].comments[0].action, "opened");
+    }
+
+    #[test]
+    fn one_note_can_be_read_and_centres_on_its_position() {
+        let (api, transport) = api_with(
+            None,
+            vec![HttpResponse::ok(
+                "<osm><note id='12' lat='51.5' lon='-0.1' status='closed' comments='1'>\
+                   <comment action='closed' timestamp='2026-01-03' user='c'>\
+                     <text>Fixed</text>\
+                   </comment>\
+                 </note></osm>",
+            )],
+        );
+        let note = api.note(12).unwrap();
+        assert_eq!(note.id, 12);
+        assert!(!note.is_open());
+        assert_eq!(note.comments[0].text, "Fixed");
+        assert_eq!(note.lat, 51.5);
+        assert_eq!(note.lon, -0.1);
+        assert!(requests(&transport)[0].url.ends_with("/notes/12"));
+    }
+
+    #[test]
+    fn a_note_answer_without_a_note_is_an_error() {
+        let (api, _) = api_with(None, vec![HttpResponse::ok("<osm/>")]);
+        let error = api.note(4).unwrap_err();
+        assert!(error.to_string().contains("no note 4"));
     }
 
     #[test]

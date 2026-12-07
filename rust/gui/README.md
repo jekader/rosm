@@ -185,7 +185,9 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
   centres the map on it and shows its comments. With an OSM token you can
   create a note at the map centre and comment on, close or reopen the selected
   note; the window shows what the API answered (a missing token is a message,
-  not a panic).
+  not a panic). "Hide closed" and the text filter narrow both the list and the
+  map markers, and "Reload" refetches the selected note with comments other
+  users added since the download.
 - **Validator**: Edit → Validator… runs the checks on the current data and
   lists errors and warnings (duplicated nodes/ways/relations, duplicated way
   nodes, self-intersecting ways, long segments, direction nodes, missing

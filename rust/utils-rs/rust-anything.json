@@ -1,0 +1,962 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "src/org/openstreetmap/josm/tools/Utils.java",
+  "language": "java",
+  "kind": "ffi",
+  "crate_name": "utils-rs",
+  "exports": [
+    {
+      "name": "mod",
+      "file": "src/org/openstreetmap/josm/tools/Utils.java",
+      "line": 167,
+      "params": [
+        {
+          "name": "a",
+          "ts_type": "int",
+          "optional": false,
+          "rest": false,
+          "native_type": "int"
+        },
+        {
+          "name": "n",
+          "ts_type": "int",
+          "optional": false,
+          "rest": false,
+          "native_type": "int"
+        }
+      ],
+      "returns": "int",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "int",
+      "prototype": "org.openstreetmap.josm.tools.Utils.mod(int a, int n)"
+    },
+    {
+      "name": "equalsEpsilon",
+      "file": "src/org/openstreetmap/josm/tools/Utils.java",
+      "line": 443,
+      "params": [
+        {
+          "name": "a",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false,
+          "native_type": "double"
+        },
+        {
+          "name": "b",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false,
+          "native_type": "double"
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "boolean",
+      "prototype": "org.openstreetmap.josm.tools.Utils.equalsEpsilon(double a, double b)"
+    },
+    {
+      "name": "toHexString",
+      "file": "src/org/openstreetmap/josm/tools/Utils.java",
+      "line": 473,
+      "params": [
+        {
+          "name": "bytes",
+          "ts_type": "int[]",
+          "optional": false,
+          "rest": false,
+          "native_type": "byte[]"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "String",
+      "prototype": "org.openstreetmap.josm.tools.Utils.toHexString(byte[] bytes)"
+    },
+    {
+      "name": "escapeReservedCharactersHTML",
+      "file": "src/org/openstreetmap/josm/tools/Utils.java",
+      "line": 534,
+      "params": [
+        {
+          "name": "s",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "String",
+      "prototype": "org.openstreetmap.josm.tools.Utils.escapeReservedCharactersHTML(String s)"
+    },
+    {
+      "name": "isStripEmpty",
+      "file": "src/org/openstreetmap/josm/tools/Utils.java",
+      "line": 716,
+      "params": [
+        {
+          "name": "str",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "boolean",
+      "prototype": "org.openstreetmap.josm.tools.Utils.isStripEmpty(String str)"
+    },
+    {
+      "name": "getDurationString",
+      "file": "src/org/openstreetmap/josm/tools/Utils.java",
+      "line": 878,
+      "params": [
+        {
+          "name": "elapsedTime",
+          "ts_type": "int",
+          "optional": false,
+          "rest": false,
+          "native_type": "long"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "String",
+      "prototype": "org.openstreetmap.josm.tools.Utils.getDurationString(long elapsedTime)"
+    },
+    {
+      "name": "getPositionListString",
+      "file": "src/org/openstreetmap/josm/tools/Utils.java",
+      "line": 937,
+      "params": [
+        {
+          "name": "positionList",
+          "ts_type": "int[]",
+          "optional": false,
+          "rest": false,
+          "native_type": "List<Integer>"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "mutates": [
+        "positionList"
+      ],
+      "native_return": "String",
+      "prototype": "org.openstreetmap.josm.tools.Utils.getPositionListString(List<Integer> positionList)"
+    },
+    {
+      "name": "shortenString",
+      "file": "src/org/openstreetmap/josm/tools/Utils.java",
+      "line": 1033,
+      "params": [
+        {
+          "name": "s",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        },
+        {
+          "name": "maxLength",
+          "ts_type": "int",
+          "optional": false,
+          "rest": false,
+          "native_type": "int"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "String",
+      "prototype": "org.openstreetmap.josm.tools.Utils.shortenString(String s, int maxLength)"
+    },
+    {
+      "name": "restrictStringLines",
+      "file": "src/org/openstreetmap/josm/tools/Utils.java",
+      "line": 1049,
+      "params": [
+        {
+          "name": "s",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        },
+        {
+          "name": "maxLines",
+          "ts_type": "int",
+          "optional": false,
+          "rest": false,
+          "native_type": "int"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "String",
+      "prototype": "org.openstreetmap.josm.tools.Utils.restrictStringLines(String s, int maxLines)"
+    },
+    {
+      "name": "fixURLQuery",
+      "file": "src/org/openstreetmap/josm/tools/Utils.java",
+      "line": 1093,
+      "params": [
+        {
+          "name": "url",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "String",
+      "prototype": "org.openstreetmap.josm.tools.Utils.fixURLQuery(String url)"
+    },
+    {
+      "name": "encodeUrl",
+      "file": "src/org/openstreetmap/josm/tools/Utils.java",
+      "line": 1122,
+      "params": [
+        {
+          "name": "s",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "String",
+      "prototype": "org.openstreetmap.josm.tools.Utils.encodeUrl(String s)"
+    },
+    {
+      "name": "decodeUrl",
+      "file": "src/org/openstreetmap/josm/tools/Utils.java",
+      "line": 1137,
+      "params": [
+        {
+          "name": "s",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "String",
+      "prototype": "org.openstreetmap.josm.tools.Utils.decodeUrl(String s)"
+    },
+    {
+      "name": "isLocalUrl",
+      "file": "src/org/openstreetmap/josm/tools/Utils.java",
+      "line": 1147,
+      "params": [
+        {
+          "name": "url",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "boolean",
+      "prototype": "org.openstreetmap.josm.tools.Utils.isLocalUrl(String url)"
+    },
+    {
+      "name": "isValidUrl",
+      "file": "src/org/openstreetmap/josm/tools/Utils.java",
+      "line": 1157,
+      "params": [
+        {
+          "name": "url",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "boolean",
+      "prototype": "org.openstreetmap.josm.tools.Utils.isValidUrl(String url)"
+    },
+    {
+      "name": "getLevenshteinDistance",
+      "file": "src/org/openstreetmap/josm/tools/Utils.java",
+      "line": 1196,
+      "params": [
+        {
+          "name": "s",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        },
+        {
+          "name": "t",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        }
+      ],
+      "returns": "int",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "int",
+      "prototype": "org.openstreetmap.josm.tools.Utils.getLevenshteinDistance(String s, String t)"
+    },
+    {
+      "name": "isSimilar",
+      "file": "src/org/openstreetmap/josm/tools/Utils.java",
+      "line": 1257,
+      "params": [
+        {
+          "name": "string1",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        },
+        {
+          "name": "string2",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "boolean",
+      "prototype": "org.openstreetmap.josm.tools.Utils.isSimilar(String string1, String string2)"
+    },
+    {
+      "name": "deAccent",
+      "file": "src/org/openstreetmap/josm/tools/Utils.java",
+      "line": 1556,
+      "params": [
+        {
+          "name": "str",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "String",
+      "prototype": "org.openstreetmap.josm.tools.Utils.deAccent(String str)"
+    },
+    {
+      "name": "toDegrees",
+      "file": "src/org/openstreetmap/josm/tools/Utils.java",
+      "line": 1612,
+      "params": [
+        {
+          "name": "angleRad",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false,
+          "native_type": "double"
+        }
+      ],
+      "returns": "number",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "double",
+      "prototype": "org.openstreetmap.josm.tools.Utils.toDegrees(double angleRad)"
+    },
+    {
+      "name": "toRadians",
+      "file": "src/org/openstreetmap/josm/tools/Utils.java",
+      "line": 1627,
+      "params": [
+        {
+          "name": "angleDeg",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false,
+          "native_type": "double"
+        }
+      ],
+      "returns": "number",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "double",
+      "prototype": "org.openstreetmap.josm.tools.Utils.toRadians(double angleDeg)"
+    },
+    {
+      "name": "getJavaVersion",
+      "file": "src/org/openstreetmap/josm/tools/Utils.java",
+      "line": 1636,
+      "params": [],
+      "returns": "int",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "int",
+      "prototype": "org.openstreetmap.josm.tools.Utils.getJavaVersion()"
+    },
+    {
+      "name": "getJavaUpdate",
+      "file": "src/org/openstreetmap/josm/tools/Utils.java",
+      "line": 1658,
+      "params": [],
+      "returns": "int",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "int",
+      "prototype": "org.openstreetmap.josm.tools.Utils.getJavaUpdate()"
+    },
+    {
+      "name": "getJavaBuild",
+      "file": "src/org/openstreetmap/josm/tools/Utils.java",
+      "line": 1691,
+      "params": [],
+      "returns": "int",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "int",
+      "prototype": "org.openstreetmap.josm.tools.Utils.getJavaBuild()"
+    },
+    {
+      "name": "isClassFound",
+      "file": "src/org/openstreetmap/josm/tools/Utils.java",
+      "line": 1737,
+      "params": [
+        {
+          "name": "className",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "boolean",
+      "prototype": "org.openstreetmap.josm.tools.Utils.isClassFound(String className)"
+    },
+    {
+      "name": "isRunningWebStart",
+      "file": "src/org/openstreetmap/josm/tools/Utils.java",
+      "line": 1750,
+      "params": [],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "boolean",
+      "prototype": "org.openstreetmap.josm.tools.Utils.isRunningWebStart()"
+    },
+    {
+      "name": "isRunningOpenWebStart",
+      "file": "src/org/openstreetmap/josm/tools/Utils.java",
+      "line": 1760,
+      "params": [],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "boolean",
+      "prototype": "org.openstreetmap.josm.tools.Utils.isRunningOpenWebStart()"
+    },
+    {
+      "name": "stripHtml",
+      "file": "src/org/openstreetmap/josm/tools/Utils.java",
+      "line": 1932,
+      "params": [
+        {
+          "name": "rawString",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "String",
+      "prototype": "org.openstreetmap.josm.tools.Utils.stripHtml(String rawString)"
+    },
+    {
+      "name": "intern",
+      "file": "src/org/openstreetmap/josm/tools/Utils.java",
+      "line": 1947,
+      "params": [
+        {
+          "name": "string",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "String",
+      "prototype": "org.openstreetmap.josm.tools.Utils.intern(String string)"
+    },
+    {
+      "name": "unitToMeter",
+      "file": "src/org/openstreetmap/josm/tools/Utils.java",
+      "line": 1958,
+      "params": [
+        {
+          "name": "s",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        }
+      ],
+      "returns": "number",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "Double",
+      "prototype": "org.openstreetmap.josm.tools.Utils.unitToMeter(String s)"
+    },
+    {
+      "name": "getCodePointCount",
+      "file": "src/org/openstreetmap/josm/tools/Utils.java",
+      "line": 2007,
+      "params": [
+        {
+          "name": "s",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        }
+      ],
+      "returns": "int",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "int",
+      "prototype": "org.openstreetmap.josm.tools.Utils.getCodePointCount(String s)"
+    },
+    {
+      "name": "checkCodePointCount",
+      "file": "src/org/openstreetmap/josm/tools/Utils.java",
+      "line": 2021,
+      "params": [
+        {
+          "name": "s",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        },
+        {
+          "name": "maxLen",
+          "ts_type": "int",
+          "optional": false,
+          "rest": false,
+          "native_type": "int"
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "boolean",
+      "prototype": "org.openstreetmap.josm.tools.Utils.checkCodePointCount(String s, int maxLen)"
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "firstNonNull",
+      "file": "src/org/openstreetmap/josm/tools/Utils.java",
+      "line": 109,
+      "reason": "generic: erased types cannot be recovered"
+    },
+    {
+      "name": "filteredCollection",
+      "file": "src/org/openstreetmap/josm/tools/Utils.java",
+      "line": 124,
+      "reason": "generic: erased types cannot be recovered"
+    },
+    {
+      "name": "indexOf",
+      "file": "src/org/openstreetmap/josm/tools/Utils.java",
+      "line": 136,
+      "reason": "generic: erased types cannot be recovered"
+    },
+    {
+      "name": "ensure",
+      "file": "src/org/openstreetmap/josm/tools/Utils.java",
+      "line": 153,
+      "reason": "is variadic"
+    },
+    {
+      "name": "joinAsHtmlUnorderedList",
+      "file": "src/org/openstreetmap/josm/tools/Utils.java",
+      "line": 182,
+      "reason": "takes or returns `Object`: values of any type"
+    },
+    {
+      "name": "copyArray",
+      "file": "src/org/openstreetmap/josm/tools/Utils.java",
+      "line": 193,
+      "reason": "overloaded: one name, several signatures"
+    },
+    {
+      "name": "copyFile",
+      "file": "src/org/openstreetmap/josm/tools/Utils.java",
+      "line": 249,
+      "reason": "uses the class `File`"
+    },
+    {
+      "name": "copyDirectory",
+      "file": "src/org/openstreetmap/josm/tools/Utils.java",
+      "line": 263,
+      "reason": "uses the class `File`"
+    },
+    {
+      "name": "deleteDirectory",
+      "file": "src/org/openstreetmap/josm/tools/Utils.java",
+      "line": 288,
+      "reason": "uses the class `File`"
+    },
+    {
+      "name": "deleteFileIfExists",
+      "file": "src/org/openstreetmap/josm/tools/Utils.java",
+      "line": 310,
+      "reason": "uses the class `File`"
+    },
+    {
+      "name": "deleteFile",
+      "file": "src/org/openstreetmap/josm/tools/Utils.java",
+      "line": 320,
+      "reason": "overloaded: one name, several signatures"
+    },
+    {
+      "name": "mkDirs",
+      "file": "src/org/openstreetmap/josm/tools/Utils.java",
+      "line": 346,
+      "reason": "overloaded: one name, several signatures"
+    },
+    {
+      "name": "close",
+      "file": "src/org/openstreetmap/josm/tools/Utils.java",
+      "line": 371,
+      "reason": "overloaded: one name, several signatures"
+    },
+    {
+      "name": "fileToURL",
+      "file": "src/org/openstreetmap/josm/tools/Utils.java",
+      "line": 395,
+      "reason": "uses the class `File`"
+    },
+    {
+      "name": "urlToURI",
+      "file": "src/org/openstreetmap/josm/tools/Utils.java",
+      "line": 414,
+      "reason": "overloaded: one name, several signatures"
+    },
+    {
+      "name": "md5Hex",
+      "file": "src/org/openstreetmap/josm/tools/Utils.java",
+      "line": 452,
+      "reason": "reads app state (`MessageDigest.getInstance`)"
+    },
+    {
+      "name": "topologicalSort",
+      "file": "src/org/openstreetmap/josm/tools/Utils.java",
+      "line": 502,
+      "reason": "generic: erased types cannot be recovered"
+    },
+    {
+      "name": "transform",
+      "file": "src/org/openstreetmap/josm/tools/Utils.java",
+      "line": 547,
+      "reason": "overloaded: one name, several signatures"
+    },
+    {
+      "name": "toUnmodifiableList",
+      "file": "src/org/openstreetmap/josm/tools/Utils.java",
+      "line": 613,
+      "reason": "generic: erased types cannot be recovered"
+    },
+    {
+      "name": "toUnmodifiableMap",
+      "file": "src/org/openstreetmap/josm/tools/Utils.java",
+      "line": 638,
+      "reason": "generic: erased types cannot be recovered"
+    },
+    {
+      "name": "isEmpty",
+      "file": "src/org/openstreetmap/josm/tools/Utils.java",
+      "line": 662,
+      "reason": "overloaded: one name, several signatures"
+    },
+    {
+      "name": "firstNotEmptyString",
+      "file": "src/org/openstreetmap/josm/tools/Utils.java",
+      "line": 703,
+      "reason": "is variadic"
+    },
+    {
+      "name": "strip",
+      "file": "src/org/openstreetmap/josm/tools/Utils.java",
+      "line": 738,
+      "reason": "overloaded: one name, several signatures"
+    },
+    {
+      "name": "removeWhiteSpaces",
+      "file": "src/org/openstreetmap/josm/tools/Utils.java",
+      "line": 788,
+      "reason": "overloaded: one name, several signatures"
+    },
+    {
+      "name": "execOutput",
+      "file": "src/org/openstreetmap/josm/tools/Utils.java",
+      "line": 817,
+      "reason": "overloaded: one name, several signatures"
+    },
+    {
+      "name": "getJosmTempDir",
+      "file": "src/org/openstreetmap/josm/tools/Utils.java",
+      "line": 859,
+      "reason": "uses the class `File`"
+    },
+    {
+      "name": "getSizeString",
+      "file": "src/org/openstreetmap/josm/tools/Utils.java",
+      "line": 911,
+      "reason": "uses the class `Locale`"
+    },
+    {
+      "name": "getMatches",
+      "file": "src/org/openstreetmap/josm/tools/Utils.java",
+      "line": 969,
+      "reason": "uses the class `Matcher`"
+    },
+    {
+      "name": "cast",
+      "file": "src/org/openstreetmap/josm/tools/Utils.java",
+      "line": 987,
+      "reason": "generic: erased types cannot be recovered"
+    },
+    {
+      "name": "getRootCause",
+      "file": "src/org/openstreetmap/josm/tools/Utils.java",
+      "line": 1000,
+      "reason": "uses the class `Throwable`"
+    },
+    {
+      "name": "addInArrayCopy",
+      "file": "src/org/openstreetmap/josm/tools/Utils.java",
+      "line": 1020,
+      "reason": "generic: erased types cannot be recovered"
+    },
+    {
+      "name": "limit",
+      "file": "src/org/openstreetmap/josm/tools/Utils.java",
+      "line": 1066,
+      "reason": "generic: erased types cannot be recovered"
+    },
+    {
+      "name": "newThreadFactory",
+      "file": "src/org/openstreetmap/josm/tools/Utils.java",
+      "line": 1175,
+      "reason": "uses the class `ThreadFactory`"
+    },
+    {
+      "name": "getStandardDeviation",
+      "file": "src/org/openstreetmap/josm/tools/Utils.java",
+      "line": 1276,
+      "reason": "overloaded: one name, several signatures"
+    },
+    {
+      "name": "groupIntegers",
+      "file": "src/org/openstreetmap/josm/tools/Utils.java",
+      "line": 1316,
+      "reason": "is variadic"
+    },
+    {
+      "name": "newForkJoinPool",
+      "file": "src/org/openstreetmap/josm/tools/Utils.java",
+      "line": 1356,
+      "reason": "uses the class `ForkJoinPool`"
+    },
+    {
+      "name": "newDirectExecutor",
+      "file": "src/org/openstreetmap/josm/tools/Utils.java",
+      "line": 1379,
+      "reason": "uses the class `Executor`"
+    },
+    {
+      "name": "getSystemEnv",
+      "file": "src/org/openstreetmap/josm/tools/Utils.java",
+      "line": 1392,
+      "reason": "reads the environment (`System.getenv`): the recording would hold this machine's value"
+    },
+    {
+      "name": "getSystemProperty",
+      "file": "src/org/openstreetmap/josm/tools/Utils.java",
+      "line": 1409,
+      "reason": "reads the environment (`System.getProperty`): the recording would hold this machine's value"
+    },
+    {
+      "name": "updateSystemProperty",
+      "file": "src/org/openstreetmap/josm/tools/Utils.java",
+      "line": 1425,
+      "reason": "prints (`System.err`): the recording only compares return values, not output"
+    },
+    {
+      "name": "hasExtension",
+      "file": "src/org/openstreetmap/josm/tools/Utils.java",
+      "line": 1453,
+      "reason": "overloaded: one name, several signatures"
+    },
+    {
+      "name": "hashMapInitialCapacity",
+      "file": "src/org/openstreetmap/josm/tools/Utils.java",
+      "line": 1484,
+      "reason": "overloaded: one name, several signatures"
+    },
+    {
+      "name": "getGlyphVectorsBidi",
+      "file": "src/org/openstreetmap/josm/tools/Utils.java",
+      "line": 1531,
+      "reason": "uses the class `Font`"
+    },
+    {
+      "name": "clamp",
+      "file": "src/org/openstreetmap/josm/tools/Utils.java",
+      "line": 1570,
+      "reason": "overloaded: one name, several signatures"
+    },
+    {
+      "name": "castToStream",
+      "file": "src/org/openstreetmap/josm/tools/Utils.java",
+      "line": 1777,
+      "reason": "generic: erased types cannot be recovered"
+    },
+    {
+      "name": "instanceOfThen",
+      "file": "src/org/openstreetmap/josm/tools/Utils.java",
+      "line": 1793,
+      "reason": "generic: erased types cannot be recovered"
+    },
+    {
+      "name": "instanceOfAndCast",
+      "file": "src/org/openstreetmap/josm/tools/Utils.java",
+      "line": 1808,
+      "reason": "generic: erased types cannot be recovered"
+    },
+    {
+      "name": "openStream",
+      "file": "src/org/openstreetmap/josm/tools/Utils.java",
+      "line": 1821,
+      "reason": "uses the class `URL`"
+    },
+    {
+      "name": "betterJarUrl",
+      "file": "src/org/openstreetmap/josm/tools/Utils.java",
+      "line": 1853,
+      "reason": "overloaded: one name, several signatures"
+    },
+    {
+      "name": "getResourceAsStream",
+      "file": "src/org/openstreetmap/josm/tools/Utils.java",
+      "line": 1893,
+      "reason": "overloaded: one name, several signatures"
+    },
+    {
+      "name": "getJavaLatestVersion",
+      "file": "src/org/openstreetmap/josm/tools/Utils.java",
+      "line": 1709,
+      "reason": "calls `Config.getPref`, which uses the class `IPreferences`"
+    }
+  ],
+  "end_state": "scaffold"
+}

@@ -14,7 +14,10 @@ mod conditional_keys;
 mod crossing_ways;
 mod highways;
 mod multipolygon;
+mod power_lines;
+mod right_angle_building;
 mod similar_named_ways;
+mod turnrestrictions;
 
 /// JOSM's error levels.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -159,10 +162,13 @@ pub fn validate(data: &DataSet) -> Vec<ValidationError> {
     errors.extend(multipolygon::run(data));
     errors.extend(name_mismatch(data));
     errors.extend(overlapping_ways(data));
+    errors.extend(power_lines::run(data));
     errors.extend(public_transport_routes(data));
+    errors.extend(right_angle_building::run(data));
     errors.extend(self_intersecting_ways(data));
     errors.extend(sharp_angles(data));
     errors.extend(similar_named_ways::run(data));
+    errors.extend(turnrestrictions::run(data));
     errors.extend(unclosed_ways(data));
     errors.extend(unconnected_ways(data));
     errors.extend(untagged_nodes(data));

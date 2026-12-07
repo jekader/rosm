@@ -182,6 +182,35 @@ pub struct DataSet {
     pub nodes: BTreeMap<i64, Node>,
     pub ways: BTreeMap<i64, Way>,
     pub relations: BTreeMap<i64, Relation>,
+    /// The data source bounds (`<bounds>`); `None` when the file has none.
+    pub bounds: Option<Bounds>,
+}
+
+/// A `<bounds>` rectangle (`org.openstreetmap.josm.data.Bounds`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Bounds {
+    pub min_lat: f64,
+    pub min_lon: f64,
+    pub max_lat: f64,
+    pub max_lon: f64,
+}
+
+impl Bounds {
+    fn crosses_180th_meridian(&self) -> bool {
+        self.min_lon > self.max_lon
+    }
+
+    /// `Bounds.contains(ILatLon)`: inclusive on every edge.
+    pub fn contains(&self, lon: f64, lat: f64) -> bool {
+        if lat < self.min_lat || lat > self.max_lat {
+            return false;
+        }
+        if self.crosses_180th_meridian() {
+            !(lon > self.max_lon && lon < self.min_lon)
+        } else {
+            lon >= self.min_lon && lon <= self.max_lon
+        }
+    }
 }
 
 impl DataSet {

@@ -9,7 +9,9 @@
 use std::io;
 use std::path::Path;
 
-use crate::model::{DataSet, Member, Node, OsmMeta, Relation, Tags, Way, by_id, format_coord};
+use crate::model::{
+    Bounds, DataSet, Member, Node, OsmMeta, Relation, Tags, Way, by_id, format_coord,
+};
 
 /// Parses an OSM XML file.
 pub fn read_file(path: &Path) -> io::Result<DataSet> {
@@ -42,6 +44,17 @@ pub fn write_string(data: &DataSet) -> String {
     let mut out = String::new();
     out.push_str("<?xml version='1.0' encoding='UTF-8'?>\n");
     out.push_str("<osm version='0.6' generator='JOSM'>\n");
+    if let Some(bounds) = data.bounds {
+        out.push_str("  <bounds minlat='");
+        out.push_str(&format_coord(bounds.min_lat));
+        out.push_str("' minlon='");
+        out.push_str(&format_coord(bounds.min_lon));
+        out.push_str("' maxlat='");
+        out.push_str(&format_coord(bounds.max_lat));
+        out.push_str("' maxlon='");
+        out.push_str(&format_coord(bounds.max_lon));
+        out.push_str("' />\n");
+    }
 
     let mut nodes: Vec<&Node> = data.nodes.values().collect();
     nodes.sort_by(|a, b| by_id(*a, *b));
@@ -237,6 +250,22 @@ pub fn parse_str_ordered(text: &str) -> (DataSet, Vec<PrimitiveRef>) {
             continue;
         }
         match element.name {
+            "bounds" => {
+                let number = |name| attr(&element, name).and_then(|value| value.parse().ok());
+                if let (Some(min_lat), Some(min_lon), Some(max_lat), Some(max_lon)) = (
+                    number("minlat"),
+                    number("minlon"),
+                    number("maxlat"),
+                    number("maxlon"),
+                ) {
+                    data.bounds = Some(Bounds {
+                        min_lat,
+                        min_lon,
+                        max_lat,
+                        max_lon,
+                    });
+                }
+            }
             "node" => {
                 if let Some(node) = node_from(&element) {
                     if element.self_closing {

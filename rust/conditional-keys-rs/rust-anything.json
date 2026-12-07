@@ -1,0 +1,97 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "src/org/openstreetmap/josm/data/validation/tests/ConditionalKeys.java",
+  "language": "java",
+  "kind": "ffi",
+  "crate_name": "conditional-keys-rs",
+  "exports": [
+    {
+      "name": "isRestrictionType",
+      "file": "src/org/openstreetmap/josm/data/validation/tests/ConditionalKeys.java",
+      "line": 64,
+      "params": [
+        {
+          "name": "part",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "boolean",
+      "prototype": "org.openstreetmap.josm.data.validation.tests.ConditionalKeys.isRestrictionType(String part)"
+    },
+    {
+      "name": "isRestrictionValue",
+      "file": "src/org/openstreetmap/josm/data/validation/tests/ConditionalKeys.java",
+      "line": 73,
+      "params": [
+        {
+          "name": "part",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "boolean",
+      "prototype": "org.openstreetmap.josm.data.validation.tests.ConditionalKeys.isRestrictionValue(String part)"
+    },
+    {
+      "name": "isTransportationMode",
+      "file": "src/org/openstreetmap/josm/data/validation/tests/ConditionalKeys.java",
+      "line": 83,
+      "params": [
+        {
+          "name": "part",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "boolean",
+      "prototype": "org.openstreetmap.josm.data.validation.tests.ConditionalKeys.isTransportationMode(String part)"
+    },
+    {
+      "name": "isDirection",
+      "file": "src/org/openstreetmap/josm/data/validation/tests/ConditionalKeys.java",
+      "line": 92,
+      "params": [
+        {
+          "name": "part",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "boolean",
+      "prototype": "org.openstreetmap.josm.data.validation.tests.ConditionalKeys.isDirection(String part)"
+    }
+  ],
+  "classes": [],
+  "js_only": [],
+  "end_state": "scaffold"
+}

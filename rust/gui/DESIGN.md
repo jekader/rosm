@@ -150,21 +150,46 @@ tag-condition and expression parser (`mapcss::parse_selector`,
   Declarations apply in source order, so `set` classes, additive widths
   (`width: +4`) and `is_prop_set` see earlier rules. Rules are indexed by the
   literal tag key of their first tag condition, so a frame tests a handful of
-  candidates instead of all ~3000 rules per primitive.
+  candidates instead of all ~3000 rules per primitive. Child/parent selectors
+  (`way > node`, `relation[...] >[role="device"] node`, `node < way`) are
+  evaluated against a small `Links` summary built from the projected cache:
+  the ways using a node, the relations containing a primitive, and a way's or
+  relation's members, each with its role and index. Only one link level is
+  followed, which is what the default style uses.
 - **Paint model.** `Style` carries line colour/width/dashes, casing, fill and
-  opacity, node symbol shape/size/colours, icon path and label properties
-  (text, font size, colour, halo, offset, line position). The canvas draws
-  area fills first, then way lines sorted by `z-index`/`major-z-index`, then
-  labels, then nodes (symbol, icon marker, label). Selection and hover
-  highlights stay on top and keep their fixed accent colours.
+  opacity, partial-fill extent/threshold, repeat-image path/alignment/phase,
+  node symbol shape/size/colours, icon path and label properties (text, font
+  size, colour, halo, offset, line position). The canvas draws multipolygon
+  relation fills and way fills first, then way lines sorted by
+  `z-index`/`major-z-index`, then `repeat-image` tiles, then labels, then nodes
+  (symbol, icon, label). Selection and hover highlights stay on top and keep
+  their fixed accent colours.
+- **Areas.** `src/area.rs` turns closed rings into a triangle mesh with the
+  even-odd rule (or non-zero for SVG), so multipolygon inner rings punch holes
+  in the outer fill. Relation rings are assembled end to end from the member
+  ways by node id; member way fills are suppressed for painted multipolygons so
+  a tagged outer way cannot cover the hole. A relation style wins, with unset
+  fill/line/casing properties taken from the largest outer member way. When
+  `fill-extent` is set and the edge band stays under `fill-extent-threshold`,
+  only quads along the material side of each edge are filled, giving the JOSM
+  partial-fill look.
+- **SVG icons.** `src/svg.rs` parses the bundled icons itself instead of pulling
+  in a full SVG engine: XML tags, inherited paint, `transform` lists, `path`
+  data (lines, curves, quadratic curves and arcs), `rect`/`circle`/`ellipse`/
+  `polygon`/`polyline`/`line`, and the first stop of a gradient as a solid
+  fallback. Each icon is flattened into the 32 unit canvas, filled through
+  `area.rs`, stroked as polylines and cached; `repeat-image` tiles it along a
+  way at its declared size. Missing or unparseable icons fall back to the
+  category marker.
 - **Cache.** `MapStyle::style_for` caches an `Rc<Style>` per primitive for one
   editor revision and one integer zoom bucket, so panning does not re-run the
-  cascade. An edit or a zoom-level change clears it.
-- **Reduced depth.** Relation/multipolygon fills, SVG rasterisation (SVG icons
-  are drawn as coloured category markers), `repeat-image`, partial-fill
-  patterns and child/parent paint selectors are not rendered yet. The
-  validator path is unaffected and still evaluates the full validator
-  stylesheets.
+  cascade. An edit or a zoom-level change clears it; the link summaries are
+  derived from the same revision-bound projected cache.
+- **Reduced depth.** The style's own `setting::*` toggles have no preference
+  UI (the embedded defaults are used), nested link selectors beyond one level
+  are ignored, and SVG text, filters, clip paths and embedded images are not
+  rendered. The validator path is unaffected and still evaluates the full
+  validator stylesheets.
 
 ## Theme
 
@@ -413,6 +438,8 @@ src/main.rs        CLI parsing, window/viewport setup
 src/app.rs         RosmApp: core Editor + map + shell state, commands, frame wiring
 src/map.rs         MapView: projection, pan/zoom/fit, painting, hit-testing
 src/mappaint.rs    MapCSS map paint cascade and style catalog
+src/area.rs        even-odd/non-zero ring fills and partial-fill edge bands
+src/svg.rs         minimal SVG icon reader used by icons and repeat-image
 src/spatial.rs     MapCache: projected geometry, uniform-grid indices, viewport queries
 src/osm.rs         re-export of the rosm-core model + PrimitiveRef + read helpers
 src/tools.rs       Selection, DrawState, MoveDrag (window-free tool state)

@@ -219,7 +219,11 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
   the MapCSS tag checker over the JOSM validator stylesheets. The same parser
   powers the mappaint engine (View → Map style…): the JOSM default style and
   loaded `.mapcss` files paint fills, lines, casings, dashes, node symbols,
-  icons and labels with zoom ranges and layer order.
+  icons and labels with zoom ranges and layer order. Multipolygon relations
+  fill their outer rings with the inner rings cut out, SVG icons and
+  `repeat-image` patterns are rasterised from the bundled files, large areas
+  can use JOSM's partial (edge-band) fill, and child/parent selectors such as
+  `way > node` change the paint from the neighbouring primitive.
 - **Remote control**: View → Remote control… enables JOSM's remote-control HTTP
   endpoint on 127.0.0.1 (default port 8111). It accepts `load_and_zoom` /
   `zoom` bounding boxes, `add_node`, `imagery`, `load_object`, `select`,
@@ -342,7 +346,9 @@ cargo run -- --screenshot docs/map-style-contrast.png --size 900x600 --style fix
 ```
 
 `--style NAME|FILE` selects a built-in style name or a `.mapcss` file for the
-screenshot or benchmark.
+screenshot or benchmark. The style fixture includes a multipolygon with an
+inner ring (the hole in the water fill) and a `barrier=city_wall` whose
+`repeat-image` pattern is tiled along the line.
 
 ![The JOSM default map style](docs/map-style-JOSM-default.png)
 

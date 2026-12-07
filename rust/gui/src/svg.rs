@@ -289,7 +289,7 @@ pub fn parse(text: &str) -> Option<IconShape> {
     let mut stack: Vec<(Transform, Paint)> = vec![(root, Paint::default())];
     while let Some(tag) = parser.next_tag() {
         if tag.closing {
-            if tag.name == "g" || tag.name == "svg" {
+            if matches!(tag.name.as_str(), "g" | "svg" | "a" | "switch") {
                 if stack.len() > 1 {
                     stack.pop();
                 }
@@ -304,7 +304,10 @@ pub fn parse(text: &str) -> Option<IconShape> {
         let mut paint = parent.1;
         apply_paint(&mut paint, &tag, &parser.gradients);
         let name = tag.name.as_str();
-        if name == "g" || name == "svg" || name == "defs" || name == "symbol" {
+        if matches!(
+            name,
+            "g" | "svg" | "a" | "switch" | "defs" | "symbol" | "clipPath" | "mask"
+        ) {
             if !tag.self_closing {
                 stack.push((transform, paint));
             }
@@ -1322,6 +1325,38 @@ mod tests {
                 .iter()
                 .all(|vertex| vertex.color.g() > vertex.color.r())
         );
+    }
+
+    #[test]
+    fn icon_geometry_stays_inside_the_canvas() {
+        for icon in [
+            "presets/misc/contact.svg",
+            "presets/sightseeing/viewpoint.svg",
+            "presets/leisure/bench.svg",
+        ] {
+            let shape = load(icon).unwrap_or_else(|| panic!("{icon} resolves"));
+            for vertex in &shape.mesh.vertices {
+                assert!(
+                    vertex.pos.x >= -1.0
+                        && vertex.pos.y >= -1.0
+                        && vertex.pos.x <= CANVAS + 1.0
+                        && vertex.pos.y <= CANVAS + 1.0,
+                    "{icon} vertex escaped the canvas: {:?}",
+                    vertex.pos
+                );
+            }
+            for stroke in &shape.strokes {
+                for point in &stroke.points {
+                    assert!(
+                        point.x >= -1.0
+                            && point.y >= -1.0
+                            && point.x <= CANVAS + 1.0
+                            && point.y <= CANVAS + 1.0,
+                        "{icon} stroke escaped the canvas: {point:?}"
+                    );
+                }
+            }
+        }
     }
 
     #[test]

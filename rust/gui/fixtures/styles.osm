@@ -1,7 +1,8 @@
 <?xml version='1.0' encoding='UTF-8'?>
 <osm version='0.6' upload='never' generator='ROSM'>
-  <!-- A small district with a road, a park, water, a building and POIs so
-       every MapCSS paint layer has something to draw in the style screenshots. -->
+  <!-- A small district with a road, a park, water, a building, a wall pattern,
+       a multipolygon with a hole and POIs so every MapCSS paint layer has
+       something to draw in the style screenshots. -->
   <node id='1' lat='52.5040' lon='13.4000' />
   <node id='2' lat='52.5040' lon='13.4030' />
   <node id='3' lat='52.5040' lon='13.4090' />

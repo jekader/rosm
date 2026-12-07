@@ -1,0 +1,5 @@
+# Scripted edit state for docs/multipolygon.png:
+# turn a closed way into a multipolygon relation and open its editor.
+select way:-103756
+multipolygon
+relation-edit-selected

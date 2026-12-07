@@ -8,11 +8,18 @@
 //!
 //! Tests use a local `TcpListener` mock ([`tests/api_mock.rs`]) so the suite runs
 //! without credentials. The one real dev-API test is skipped unless a token is set.
+//!
+//! [`gui`] is the second API client, grown on the GUI branch for the editor's
+//! download/upload/notes/OAuth dialogs; it is Transport-based so the GUI tests run
+//! offline. The two were written in parallel worktrees and both are kept: the
+//! names re-exported here are the headless app's, and the GUI's colliding names
+//! live under [`gui`].
 
 mod changes;
 mod client;
 mod config;
 mod error;
+pub mod gui;
 mod session;
 
 pub use changes::{ChangesetTags, DiffEntry, DiffResult, PrimitiveKind, has_changes, osm_change};
@@ -22,6 +29,12 @@ pub use config::{
     OAuthSession, REFRESH_TOKEN_ENV, TOKEN_ENV, TOKEN_EXPIRES_AT_ENV, TOKEN_FILE_ENV, TOKEN_URL_ENV,
 };
 pub use error::ApiError;
+pub use gui::{
+    Bounds, Changeset, DiffError, HttpRequest, HttpResponse, Note, NoteComment, OAuthToken,
+    Transport, UploadConflict, UploadResult, UreqTransport, build_osm_change, http_get_bytes,
+    oauth_authorize_url, parse_changeset, parse_diff_result, parse_notes,
+};
 pub use session::{
     Bbox, ConflictItem, ConflictKind, ConflictSummary, UploadOutcome, download, upload,
 };
+

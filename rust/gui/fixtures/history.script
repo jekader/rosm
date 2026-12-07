@@ -1,0 +1,10 @@
+# Scripted edit state for docs/history.png:
+# a few edits, then the command stack window.
+select way:-103785
+reverse
+move-node node:-128338 52.9005 8.4057
+draw-begin
+draw-node node:-128338
+draw-at 52.8999 8.4050
+draw-end
+history

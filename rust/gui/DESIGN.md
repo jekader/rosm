@@ -1,0 +1,408 @@
+# ROSM GUI design
+
+`rosm-gui` is the desktop shell of ROSM, a pure-Rust OpenStreetMap editor. The
+direction from the project owner is a **modern desktop tool**, closer to the
+feel of Blender or Solidcraft than to a JOSM Swing clone: keep the OSM editing
+workflows, drop the old layout. This document describes the shell and the first
+editing slice.
+
+## Layout
+
+The window is a classic docked-tool layout:
+
+```
+┌──────────────────────────────────────────────────────────────────┐
+│ File  Edit  View  Help                                           │  menu bar
+├──────────────────────────────────────────────────────────────────┤
+│ Open Save │ Undo Redo │ Select Node Way Insert Split Lasso Extrude … │ Layers Inspector │  toolbar
+├───────────────┬──────────────────────────────────┬───────────────┤
+│ Layers        │                                  │ Properties    │
+│  [x] file.osm │                                  │               │
+│   [x] Nodes   │            map canvas            │  selected     │
+│   [x] Ways    │   (ways, nodes, selection,        │  primitive    │
+│               │    draw draft, move preview)      │  + tag table  │
+│ Data browser  │                                  │               │
+│ ▾ OSM data    │                                  │  or a hint    │
+│   Nodes (n)   │                                  │  when nothing │
+│   Ways (n)    │                                  │  is selected  │
+│   Relations   │                                  │               │
+├───────────────┴──────────────────────────────────┴───────────────┤
+│ 38 nodes · 12 ways · 0 relations │ cursor lat, lon │ zoom 12.3 │ … │  status bar
+└──────────────────────────────────────────────────────────────────┘
+```
+
+- The menu bar and toolbar span the window; the status bar spans the bottom.
+- The left dock is the layers/data browser, the right dock is the
+  properties/tag inspector. Both are resizable by dragging their inner edge,
+  and collapsible from their `×` button, the toolbar toggle, or the View menu.
+- The map canvas is the central panel and owns the `MapView` projection, pan,
+  zoom and fit behaviour.
+
+## Core integration
+
+The OSM model, the OSM XML reader/writer and the undoable edit commands live in
+`rosm-core` (`../rosm-core`, a path dependency). The GUI has no second model:
+
+- `osm.rs` re-exports the core model and adds only the GUI-level `PrimitiveRef`
+  (selection) and read-only helpers.
+- `RosmApp` owns a `rosm_core::Editor`. Every edit (draw, move, tag, delete) is
+  an `Editor` command; undo/redo restores exact snapshots from the core.
+- Opening and saving dispatch on the extension through `app::read_osm_file` /
+  `app::write_osm_file`: `.pbf` goes to `rosm_core::pbf`, everything else to
+  `rosm_core::xml`, so the GUI reads and writes the same formats as the
+  headless tools.
+- The GUI crate stays its own Cargo workspace (`[workspace]` in its
+  `Cargo.toml`); the path dependency does not pull in the other Rust crates.
+- `Editor` carries a monotonic revision bumped by every edit, undo and redo.
+  Views cache derived geometry against it instead of re-reading the document.
+
+## OSM services
+
+The OSM API client lives in `rosm_core::api`, not in the GUI: the GUI only owns
+the dialog state (`src/services.rs`) and calls it. The client is configured from
+the environment - `ROSM_OSM_API_URL`, `ROSM_OSM_TOKEN` or `ROSM_OSM_TOKEN_FILE`
+- and keeps the network behind a `Transport` trait so request building, the
+osmChange diff, diffResult/conflict parsing and note parsing are tested without
+a server. The Settings window runs the OAuth2 authorization-code flow: it
+builds the authorize URL (`response_type=code`, client id, redirect URI, scope,
+a random state), opens it in the browser, captures the code with a one-shot
+listener on the redirect URI (or takes a pasted one), trades it for an access
+token (`grant_type=authorization_code`) and refreshes it later from the saved
+refresh token (`grant_type=refresh_token`). The OAuth settings and tokens are
+persisted in `$ROSM_SETTINGS_FILE` or `~/.config/rosm/settings`, written with
+owner-only permissions. The token exchange is tested against a mock HTTP server
+as well as canned transports.
+
+- **Download** (`GET /map?bbox=`) merges the result through
+  `Editor::merge_download`, one undoable command. Local primitives with unsaved
+  edits are kept, not overwritten.
+- **Upload** creates a changeset from the dialog's tags, sends the osmChange of
+  creates/modifies/deletes (`POST /changeset/{id}/upload`) and closes it on
+  success. The diffResult is applied by `Editor::apply_upload`: placeholder ids
+  are remapped (with way/relation references), versions updated, modified flags
+  cleared and deleted primitives purged.
+- A **409** keeps the changeset open and carries the server's per-primitive
+  errors; the conflict window fetches each server primitive (`/node/1`,
+  `/way/1/full`) and shows both versions. Keep mine is an undoable command that
+  adopts the server version; keep theirs is one that replaces the primitive
+  with the server copy. Per-tag and per-geometry overrides resolve as one
+  merged command (`Editor::resolve_primitive`) at the server version. The
+  upload then retries in the same changeset.
+- A missing token is a message inside the dialog; the client returns
+  `ApiError::MissingToken` instead of panicking.
+
+## Rendering and large data sets
+
+The map used to project and draw every node and every way on every frame, so a
+country extract (Liechtenstein: 357k nodes, 42k ways) cost seconds per frame.
+`spatial.rs` now owns the render-side cache:
+
+- **Projected geometry.** `MapCache` projects each live node once (Mercator x/y)
+  and stores each live way's polyline of projected points with its bounding
+  box. Panning and zooming only change the view transform, so they do not
+  invalidate it; an edit, undo or redo does, through the editor revision.
+- **Uniform grids.** Nodes are bucketed in a fine grid and ways in a coarser
+  one (a way is inserted in every cell its bounds touch, de-duplicated per
+  query). Viewport and click queries only visit the cells they overlap.
+- **Viewport culling.** `MapView::paint` asks the way grid for the ways in the
+  visible rectangle and skips ways whose whole screen bounding box is under a
+  pixel. Hit-testing a node or a way queries the grid around the pointer
+  instead of scanning the document. The lasso tests only the primitives in the
+  polygon's bounding box, and the nearest-segment search (join node to way,
+  accuracy snapping) grows a box around the point through the way grid until
+  the best segment is closer than the box or the whole document is covered.
+- **Node level of detail.** At most `NODE_DRAW_CAP` (10k) node circles are
+  drawn; above that (JOSM hides nodes at low zoom too) only the selection and
+  the node under the pointer are drawn. The cell count is an upper bound, so a
+  dense viewport is rejected before projecting every node.
+- **Batched shapes.** Ways go to egui as one `Shape::line` each, in id order;
+  consecutive way points closer than a pixel are merged when zoomed out.
+
+`--bench-frames N` renders N frames headlessly (same `RosmApp::show` code as
+the window) after a warm-up and prints average UI, tessellation and GPU times
+plus the paint statistics. On `l.osm` at 1280x800 in the debug build: 2867 ms
+per frame before (42k way polylines and 357k node circles), 176 ms after (6k
+way polylines, no node circles at country zoom, node LOD on). Parsing the XML
+got faster too (2.2 s to 1.8 s) by borrowing attribute names and values from the
+input instead of allocating a `String` per attribute.
+
+## Theme
+
+The default is dark. `ui/theme.rs` installs two complete egui styles up front so
+the View menu (or the toolbar theme button) can switch without rebuilding
+anything.
+
+Dark palette (the important tokens):
+
+| Token        | Value     | Use                                    |
+| ------------ | --------- | -------------------------------------- |
+| accent       | `#5B9DFF` | focus, hover borders, links, light-mode selection |
+| accent dim   | `#2E5491` | selected row / text background         |
+| panel        | `#1B1F26` | docks and panels                       |
+| window       | `#232831` | popups and windows                     |
+| extreme      | `#111318` | text edits, scrollbar tracks           |
+| widget       | `#2B313B` | button faces                           |
+| widget hover | `#38404D` | hovered controls                       |
+| border       | `#343A45` | separators and outlines                |
+| text         | `#E4E8F0` | primary text                           |
+
+Shared tuning: 6 px corner radius on widgets, 10 px on windows, 8 px on menus;
+8×6 widget spacing; 8×3 button padding; 14 px indent; body text 14.5 px, buttons
+13.5 px, headings 19 px, small text 11.5 px; short 0.12 s animations.
+
+The map canvas keeps its own dark cartography colours (`#181C24` background,
+blue ways, amber nodes, orange selection, green draw draft) in both themes,
+like most mapping tools that keep a neutral map under a light chrome. The light
+theme is a full alternative for the surrounding shell, not a separate map
+style.
+
+## Interaction conventions
+
+- **Pan**: drag empty canvas.
+- **Zoom**: mouse wheel, anchored at the cursor; or the `+` / `-` buttons in the
+  floating control stack at the top-right of the canvas.
+- **Fit**: `F`, the `F` button, the View menu, the Layers dock button, or a
+  double-click on the canvas in Select mode.
+- **Select**: click a node or way on the canvas, or a row in the data browser.
+  Nodes win over ways within their hit radius; hidden layers and deleted
+  primitives are not pickable. Shift-click adds or removes. Esc clears.
+- **Select all / invert / unselect**: `Ctrl+A` selects every live primitive,
+  `Ctrl+Shift+A` inverts the selection, Edit → Unselect all (or Esc) clears it.
+- **Search**: `Ctrl+F` (or Edit → Search…) opens the JOSM-syntax search dialog.
+  Terms: `type:node|way|relation`, `key=value`, `key~text` (contains), `key`,
+  `-key`, `id:N`, `selected`, `modified`, `untagged`, `user:name`, `uid:N`,
+  `role:outer`; combine with spaces (and), `or`, `-` and parentheses. Enter or
+  the buttons select the results (or add them to the selection); clicking one
+  result selects it.
+- **Lasso**: pick the Lasso tool and drag a polygon around the primitives.
+  Nodes inside the polygon and ways whose nodes are all inside are selected;
+  Shift adds the result to the current selection.
+- **Move node**: press on a selected node and drag. The node, its ways and the
+  node dot follow the pointer as a preview; releasing commits exactly one
+  `Move node` command (a drag under 2 px does nothing). Every other selected
+  node moves with it by the same delta, still as one command.
+- **Exact coordinates**: Edit → Move selection to coordinates opens a small
+  dialog; the first selected node goes exactly to the entered latitude and
+  longitude and the other selected nodes keep their offset.
+- **Draw way**: click empty canvas to create a node, click an existing node to
+  snap to it (white ring), Enter or double-click finishes, Esc cancels the
+  draft. The finished way is selected so the inspector can tag it. Nodes already
+  created stay in the data if the draft is cancelled, matching JOSM's
+  one-command-per-click model. Clicking a way segment inserts a node there and
+  continues from it; clicking the first node closes the way. With a way
+  selected the draft extends it: clicks append to the end (or the start when
+  the way's first node is clicked), and Enter commits the extension as one
+  command. `Shift+C` closes a single selected open way directly.
+- **Draw node**: click the map to add a standalone node, selected afterwards.
+- **Insert node**: with the Insert tool, click a way segment to add a node
+  between its two nodes (one undoable command; closed ways stay closed).
+- **Split**: with the Split tool, click a node in the middle of an open way or
+  click a segment (a node is inserted first); both chunks are selected. A
+  selected way wins when several ways use the node, closed ways are refused
+  like JOSM's SplitMode.
+- **Extrude segment**: pick the Extrude tool and drag a way segment. The drag
+  offset projects two new nodes into the way, turning a line into a rectangle;
+  a two-node way becomes a closed area. One undoable `Extrude segment` command.
+- **Parallel way**: pick the Parallel tool and drag a way sideways; the
+  offset line is previewed and released as a new way with cloned nodes and the
+  same tags, as one undoable command.
+- **Accuracy**: pick the Accuracy tool and drag a way node. The node lands
+  exactly under the pointer, snapped to a nearby node (ring) or onto the
+  nearest segment when close enough; clicking a segment inserts a node at that
+  exact position.
+- **Delete**: `Del` or the Delete tool detaches the primitive from its parents:
+  a deleted node leaves its ways (a way that would keep fewer than two nodes is
+  deleted), a deleted way leaves its relations (an empty relation is deleted),
+  and untagged nodes used only by deleted ways go too. `Ctrl+Del` (or Ctrl-click
+  with the Delete tool) deletes the referrers as well; Shift-click with the
+  Delete tool removes just the clicked way segment.
+- **Align nodes**: `L` aligns the selected nodes (three or more) on the line
+  through the two most distant ones; `Shift+L` arranges them evenly on a
+  circle around their centroid. Each is one undoable command.
+- **Create circle**: `Shift+O` with two nodes (their diameter), three nodes
+  (their circumcircle) or one selected way: the nodes stay and new nodes fill
+  the arcs evenly (the way's node list is replaced when a way is selected).
+  The number of nodes grows with the radius, like JOSM.
+- **Orthogonalize**: `Q` squares up every selected way: the first node stays,
+  each following node keeps its distance along the nearest axis of the way's
+  frame, and a closed way is closed again by intersecting its last axes.
+- **Transform**: `Shift+M` mirrors the selection east-west. With the Select
+  tool, Shift-drag rotates the selection around its centre and Alt-drag scales
+  it; the preview follows the pointer and releasing commits one command.
+- **Simplify / distribute**: `Shift+Y` opens the maximum-error dialog and
+  simplifies the selected ways with Douglas-Peucker, keeping tagged, shared
+  and repeated nodes. `Shift+B` spreads the selected nodes evenly between the
+  two furthest ones, or one way's nodes along the way.
+- **Multipolygon / join areas**: `Ctrl+B` turns the selected closed ways into a
+  `type=multipolygon` relation (roles by nesting, outer tags moved). `Shift+J`
+  joins the selected areas into their union: shared segments cancel, the
+  remaining edges are assembled into rings and nested into outer/inner members.
+- **Way operations** (Edit menu): Split way `P` (at the selected nodes),
+  Combine ways `C`, Close way `Shift+C`, Reverse ways `R` (with JOSM's
+  directional tag corrections), Merge nodes `M`, Join node to way `J`, Move node
+  onto way `N`, Unglue node `G`, Disconnect node from way `Alt+J`.
+- **History**: `Alt+Shift+O` lists every command; clicking one undoes it and
+  everything after it, or redoes it and everything before it.
+- **Copy / paste / duplicate**: `Ctrl+C` copies the selection with its referenced
+  nodes and relation members, `Ctrl+V` pastes it with fresh ids (at the map
+  cursor when it is over the canvas), `Ctrl+D` duplicates without touching the
+  clipboard. `Ctrl+Shift+V` pastes only the tags shared by the clipboard
+  primitives onto the selection, as one undoable command.
+- **Tags**: each row is a draft; Enter or losing focus commits one core command,
+  `×` removes, the last row adds a new tag. An empty value removes the tag.
+  While a key or value field has focus, matching suggestions from the data set
+  and the recent tags are offered under the table; "Recent:" chips apply a
+  remembered tag to the selection. With several primitives selected the
+  inspector shows the union of their tags: a shared value is prefilled, mixed
+  values are hinted, and every change applies to all selected primitives as
+  one core command.
+- **Relations**: Edit → Relations… opens the relation list: every relation
+  with its tags and member count, a filter, "New relation from selection" and
+  a click to open the editor. The member table lets you tick rows, edit roles
+  in place, reorder with `↑`/`↓`, remove with `×`, and append the current
+  selection with a draft role. Every change is one undoable core command;
+  `Esc` closes the editor, then the list.
+- **Presets**: `F3` (or Edit → Presets…) searches the built-in preset catalog
+  by name, group or tag; clicking one (or Enter on the first match) applies its
+  tags to every selected primitive as one undoable command each.
+- **Layers**: the Layers dock holds every OSM data layer plus imagery and GPX
+  view layers. Each OSM data layer has its own `Editor` (data set and undo
+  stack): the active one lives in `RosmApp::editor` and the others keep theirs
+  in `data_layers.rs`, swapped in on switch, so all the tools work unchanged.
+  Every visible layer is painted (inactive ones from their own cached
+  geometry, the active one last with the selection) and the shared viewport is
+  like JOSM's. Imagery is a `{z}/{x}/{y}` URL template: tiles are chosen at the
+  zoom where one tile is about 256 px, fetched at most four per frame, decoded
+  into textures and drawn between the map background and the OSM data. GPX
+  files are parsed by `rosm_core::gpx` and drawn over the data.
+- **Download / upload**: File → Download from OSM… fills the bounding box from
+  the current view (`Use current view`) and merges the result into the
+  document; File → Upload changes… sends the pending edits with a changeset
+  comment and applies the server's answer.
+- **Docks**: drag the inner separator to resize; `×`, toolbar toggles or the
+  View menu to show/hide.
+- **Theme**: View → Dark theme, or the theme button on the right of the
+  toolbar.
+
+Keyboard shortcuts (also shown in the menus and Help → Keyboard shortcuts):
+
+| Shortcut | Action                          |
+| -------- | ------------------------------- |
+| `Ctrl+O` | Open file                       |
+| `Ctrl+S` | Save file                       |
+| `Ctrl+Q` | Quit                            |
+| `Ctrl+Z` | Undo                            |
+| `Ctrl+Y` | Redo                            |
+| `Ctrl+A` | Select all                      |
+| `Ctrl+Shift+A` | Invert selection          |
+| `Ctrl+C` | Copy selection                  |
+| `Ctrl+V` | Paste                           |
+| `Ctrl+Shift+V` | Paste tags onto the selection |
+| `Ctrl+D` | Duplicate selection             |
+| `Delete` | Delete selection                |
+| `Ctrl+Delete` | Delete selection and its referrers |
+| `P`      | Split way at selected nodes     |
+| `C`      | Combine selected ways           |
+| `R`      | Reverse selected ways           |
+| `M`      | Merge selected nodes            |
+| `J`      | Join node to nearest way        |
+| `N`      | Move node onto nearest way      |
+| `G`      | Unglue node                     |
+| `Alt+J`  | Disconnect node from way        |
+| `F`      | Fit map to data                 |
+| `Enter`  | Finish drawing a way            |
+| `Esc`    | Cancel drawing / clear / close dialog |
+
+While a text field has focus only `Ctrl+Q` is handled, so typing a path or a tag
+value never triggers the other commands.
+
+## What is real in this slice
+
+- OSM XML loading and saving through `rosm-core`, with a dirty indicator in the
+  status bar, layer list and window title.
+- Selection (single and shift-click multi), from canvas or data tree, plus
+  select all / invert / unselect, lasso and JOSM-syntax search (`Ctrl+F`).
+- Moving a selected node by dragging, as one undoable command per drag, and
+  moving the whole selection or entering exact coordinates.
+- Drawing nodes and ways, with snapping to existing nodes and a live preview,
+  plus extending a selected way and inserting nodes into segments.
+- Lasso selection and a polygon drawn over the map.
+- Tag editing (add/change/remove) through the core, one command per commit.
+- Undo/redo, reference-aware delete (with referrer and segment variants),
+  split/combine/reverse/merge ways, join/unglue nodes, copy/paste/duplicate,
+  open and save wired to toolbar, menus and shortcuts.
+- Headless `--screenshot` rendering of the whole shell, including scripted edit
+  states (`--script`), and `--bench-frames` for repeatable frame timings.
+- Culled, indexed map rendering that stays interactive on country-sized
+  extracts: projected-geometry cache, uniform grids for nodes and ways, node
+  level of detail and pixel-merged way polylines.
+- A JOSM feature inventory in [FEATURES.md](FEATURES.md).
+
+## Next from JOSM
+
+The original JOSM sources were used for behaviour, not structure. The full
+inventory and its priority list live in [FEATURES.md](FEATURES.md); the next
+slices are:
+
+- **Layers/data**: the remaining layer dialogs (multiple data layers, merging
+  layers, GPX and imagery layers are in).
+- **Online services and engines**: internet-tag reachability, WMS, geocoding,
+  the full preset and MapCSS engines.
+- **Later GUI subsystems**: per-primitive history/reverter, audio/photo
+  mapping, imagery adjustment, remote control and plugins.
+
+## Module structure
+
+```
+src/main.rs        CLI parsing, window/viewport setup
+src/app.rs         RosmApp: core Editor + map + shell state, commands, frame wiring
+src/map.rs         MapView: projection, pan/zoom/fit, painting, hit-testing
+src/spatial.rs     MapCache: projected geometry, uniform-grid indices, viewport queries
+src/osm.rs         re-export of the rosm-core model + PrimitiveRef + read helpers
+src/tools.rs       Selection, DrawState, MoveDrag (window-free tool state)
+src/tags.rs        TagEditor: draft rows -> committed TagEdits
+src/relations.rs   RelationEditor: member table drafts, role edits, row order
+src/services.rs    OSM API operations, settings and download/upload dialog state
+src/settings.rs    persisted OAuth settings and the local redirect listener
+src/layers.rs      imagery/GPX layers, tile math and texture cache
+src/data_layers.rs multiple OSM data layers: per-layer editors, switching
+src/session.rs     session file format and save/load
+src/validator.rs   validator panel state, run and select
+src/mapcss/        MapCSS parser/evaluator and the tag-checker rules
+src/script.rs      scripted edit language for screenshots and tests
+src/screenshot.rs  headless egui-wgpu one-frame renderer to PNG
+src/ui/mod.rs      Shell state: theme mode, tool, selection, docks, status
+src/ui/theme.rs    palette and tuned dark/light egui styles
+src/ui/menu.rs     menu bar and the open/save/about/shortcuts windows
+src/ui/toolbar.rs  toolbar row and dock/theme toggles
+src/ui/docks.rs    layers/data browser (left) and tag inspector (right)
+src/ui/status.rs   status bar
+src/ui/canvas.rs   central canvas interaction and zoom overlay
+src/ui/shortcuts.rs command enum and keyboard mapping
+```
+
+There is also `FEATURES.md`, the JOSM feature inventory and priority list, next
+to this document.
+
+Everything that is not a widget is pure and unit-tested: projection and
+viewport math, hit-testing, the tool state machines, tag-editor commits, the
+script runner, `PrimitiveRef` parsing, theme construction, shell toggles and
+shortcut mapping.
+
+## Screenshots
+
+All are generated headlessly through the same `RosmApp::show` code the window
+runs, so they show the full shell:
+
+```sh
+cargo run -- --screenshot docs/map.png fixtures/crossingWays.osm
+cargo run -- --screenshot docs/selection.png --select way:-103749 fixtures/crossingWays.osm
+cargo run -- --screenshot docs/editing.png --script fixtures/editing.script fixtures/crossingWays.osm
+cargo run -- --screenshot docs/ways.png --script fixtures/ways.script fixtures/crossingWays.osm
+cargo run -- --screenshot docs/lasso.png --script fixtures/lasso.script fixtures/crossingWays.osm
+```
+
+`--select KIND:ID` is also handy interactively: it preselects a primitive on
+startup. `--script FILE` replays a small edit script (draw, extend, insert,
+split, tag, move, copy/paste/duplicate, lasso, delete, undo, redo, select)
+through the same app methods the canvas uses.

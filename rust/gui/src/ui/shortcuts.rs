@@ -1,0 +1,409 @@
+//! Keyboard shortcuts and the command they run.
+//!
+//! The mapping is plain data so it can be tested without a window, and the
+//! menus show the same labels through [`Command::shortcut_label`].
+
+use egui::{Context, Key, KeyboardShortcut, Modifiers};
+
+use crate::app::RosmApp;
+
+/// A user-level action, whether it comes from a menu, the toolbar, a shortcut
+/// or (later) a command palette.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Command {
+    Open,
+    Save,
+    Quit,
+    Undo,
+    Redo,
+    SelectAll,
+    InvertSelection,
+    Copy,
+    Paste,
+    PasteTags,
+    Duplicate,
+    Delete,
+    DeleteWithReferences,
+    SplitWay,
+    CombineWays,
+    ReverseWay,
+    MergeNodes,
+    JoinNodeToWay,
+    MoveNodeOntoWay,
+    UnglueNode,
+    UnjoinNodeFromWay,
+    Search,
+    Presets,
+    FollowLine,
+    AlignInLine,
+    AlignInCircle,
+    CreateCircle,
+    Orthogonalize,
+    CreateMultipolygon,
+    JoinAreas,
+    SimplifyWay,
+    DistributeNodes,
+    Mirror,
+    History,
+    CloseWay,
+    Fit,
+    Finish,
+    Escape,
+}
+
+impl Command {
+    pub const ALL: [Self; 38] = [
+        Self::Open,
+        Self::Save,
+        Self::Quit,
+        Self::Undo,
+        Self::Redo,
+        Self::SelectAll,
+        Self::InvertSelection,
+        Self::Copy,
+        Self::Paste,
+        Self::PasteTags,
+        Self::Duplicate,
+        Self::Delete,
+        Self::DeleteWithReferences,
+        Self::SplitWay,
+        Self::CombineWays,
+        Self::ReverseWay,
+        Self::MergeNodes,
+        Self::JoinNodeToWay,
+        Self::MoveNodeOntoWay,
+        Self::UnglueNode,
+        Self::UnjoinNodeFromWay,
+        Self::Search,
+        Self::Presets,
+        Self::FollowLine,
+        Self::AlignInLine,
+        Self::AlignInCircle,
+        Self::CreateCircle,
+        Self::Orthogonalize,
+        Self::CreateMultipolygon,
+        Self::JoinAreas,
+        Self::SimplifyWay,
+        Self::DistributeNodes,
+        Self::Mirror,
+        Self::History,
+        Self::CloseWay,
+        Self::Fit,
+        Self::Finish,
+        Self::Escape,
+    ];
+
+    pub fn shortcut(self) -> KeyboardShortcut {
+        match self {
+            Self::Open => KeyboardShortcut::new(Modifiers::CTRL, Key::O),
+            Self::Save => KeyboardShortcut::new(Modifiers::CTRL, Key::S),
+            Self::Quit => KeyboardShortcut::new(Modifiers::CTRL, Key::Q),
+            Self::Undo => KeyboardShortcut::new(Modifiers::CTRL, Key::Z),
+            Self::Redo => KeyboardShortcut::new(Modifiers::CTRL, Key::Y),
+            Self::SelectAll => KeyboardShortcut::new(Modifiers::CTRL, Key::A),
+            Self::InvertSelection => KeyboardShortcut::new(
+                Modifiers {
+                    ctrl: true,
+                    shift: true,
+                    ..Modifiers::NONE
+                },
+                Key::A,
+            ),
+            Self::Copy => KeyboardShortcut::new(Modifiers::CTRL, Key::C),
+            Self::Paste => KeyboardShortcut::new(Modifiers::CTRL, Key::V),
+            Self::PasteTags => KeyboardShortcut::new(
+                Modifiers {
+                    ctrl: true,
+                    shift: true,
+                    ..Modifiers::NONE
+                },
+                Key::V,
+            ),
+            Self::Duplicate => KeyboardShortcut::new(Modifiers::CTRL, Key::D),
+            Self::Delete => KeyboardShortcut::new(Modifiers::NONE, Key::Delete),
+            Self::DeleteWithReferences => KeyboardShortcut::new(Modifiers::CTRL, Key::Delete),
+            Self::SplitWay => KeyboardShortcut::new(Modifiers::NONE, Key::P),
+            Self::CombineWays => KeyboardShortcut::new(Modifiers::NONE, Key::C),
+            Self::ReverseWay => KeyboardShortcut::new(Modifiers::NONE, Key::R),
+            Self::MergeNodes => KeyboardShortcut::new(Modifiers::NONE, Key::M),
+            Self::JoinNodeToWay => KeyboardShortcut::new(Modifiers::NONE, Key::J),
+            Self::MoveNodeOntoWay => KeyboardShortcut::new(Modifiers::NONE, Key::N),
+            Self::UnglueNode => KeyboardShortcut::new(Modifiers::NONE, Key::G),
+            Self::UnjoinNodeFromWay => KeyboardShortcut::new(
+                Modifiers {
+                    alt: true,
+                    ..Modifiers::NONE
+                },
+                Key::J,
+            ),
+            Self::Search => KeyboardShortcut::new(Modifiers::CTRL, Key::F),
+            Self::Presets => KeyboardShortcut::new(Modifiers::NONE, Key::F3),
+            Self::FollowLine => KeyboardShortcut::new(
+                Modifiers {
+                    shift: true,
+                    ..Modifiers::NONE
+                },
+                Key::F,
+            ),
+            Self::AlignInLine => KeyboardShortcut::new(Modifiers::NONE, Key::L),
+            Self::AlignInCircle => KeyboardShortcut::new(
+                Modifiers {
+                    shift: true,
+                    ..Modifiers::NONE
+                },
+                Key::L,
+            ),
+            Self::CreateCircle => KeyboardShortcut::new(
+                Modifiers {
+                    shift: true,
+                    ..Modifiers::NONE
+                },
+                Key::O,
+            ),
+            Self::Orthogonalize => KeyboardShortcut::new(Modifiers::NONE, Key::Q),
+            Self::CreateMultipolygon => KeyboardShortcut::new(Modifiers::CTRL, Key::B),
+            Self::JoinAreas => KeyboardShortcut::new(
+                Modifiers {
+                    shift: true,
+                    ..Modifiers::NONE
+                },
+                Key::J,
+            ),
+            Self::SimplifyWay => KeyboardShortcut::new(
+                Modifiers {
+                    shift: true,
+                    ..Modifiers::NONE
+                },
+                Key::Y,
+            ),
+            Self::DistributeNodes => KeyboardShortcut::new(
+                Modifiers {
+                    shift: true,
+                    ..Modifiers::NONE
+                },
+                Key::B,
+            ),
+            Self::Mirror => KeyboardShortcut::new(
+                Modifiers {
+                    shift: true,
+                    ..Modifiers::NONE
+                },
+                Key::M,
+            ),
+            Self::History => KeyboardShortcut::new(
+                Modifiers {
+                    alt: true,
+                    shift: true,
+                    ..Modifiers::NONE
+                },
+                Key::O,
+            ),
+            Self::CloseWay => KeyboardShortcut::new(
+                Modifiers {
+                    shift: true,
+                    ..Modifiers::NONE
+                },
+                Key::C,
+            ),
+            Self::Fit => KeyboardShortcut::new(Modifiers::NONE, Key::F),
+            Self::Finish => KeyboardShortcut::new(Modifiers::NONE, Key::Enter),
+            Self::Escape => KeyboardShortcut::new(Modifiers::NONE, Key::Escape),
+        }
+    }
+
+    pub fn shortcut_label(self) -> &'static str {
+        match self {
+            Self::Open => "Ctrl+O",
+            Self::Save => "Ctrl+S",
+            Self::Quit => "Ctrl+Q",
+            Self::Undo => "Ctrl+Z",
+            Self::Redo => "Ctrl+Y",
+            Self::SelectAll => "Ctrl+A",
+            Self::InvertSelection => "Ctrl+Shift+A",
+            Self::Copy => "Ctrl+C",
+            Self::Paste => "Ctrl+V",
+            Self::PasteTags => "Ctrl+Shift+V",
+            Self::Duplicate => "Ctrl+D",
+            Self::Delete => "Del",
+            Self::DeleteWithReferences => "Ctrl+Del",
+            Self::SplitWay => "P",
+            Self::CombineWays => "C",
+            Self::ReverseWay => "R",
+            Self::MergeNodes => "M",
+            Self::JoinNodeToWay => "J",
+            Self::MoveNodeOntoWay => "N",
+            Self::UnglueNode => "G",
+            Self::UnjoinNodeFromWay => "Alt+J",
+            Self::Search => "Ctrl+F",
+            Self::Presets => "F3",
+            Self::FollowLine => "Shift+F",
+            Self::AlignInLine => "L",
+            Self::AlignInCircle => "Shift+L",
+            Self::CreateCircle => "Shift+O",
+            Self::Orthogonalize => "Q",
+            Self::CreateMultipolygon => "Ctrl+B",
+            Self::JoinAreas => "Shift+J",
+            Self::SimplifyWay => "Shift+Y",
+            Self::DistributeNodes => "Shift+B",
+            Self::Mirror => "Shift+M",
+            Self::History => "Alt+Shift+O",
+            Self::CloseWay => "Shift+C",
+            Self::Fit => "F",
+            Self::Finish => "Enter",
+            Self::Escape => "Esc",
+        }
+    }
+
+    /// Long name for the shortcut window and command palette.
+    pub fn title(self) -> &'static str {
+        match self {
+            Self::Open => "Open file",
+            Self::Save => "Save file",
+            Self::Quit => "Quit ROSM",
+            Self::Undo => "Undo",
+            Self::Redo => "Redo",
+            Self::SelectAll => "Select all",
+            Self::InvertSelection => "Invert selection",
+            Self::Copy => "Copy selection",
+            Self::Paste => "Paste",
+            Self::PasteTags => "Paste tags onto the selection",
+            Self::Duplicate => "Duplicate selection",
+            Self::Delete => "Delete selection",
+            Self::DeleteWithReferences => "Delete selection and its referrers",
+            Self::SplitWay => "Split way at selected nodes",
+            Self::CombineWays => "Combine selected ways",
+            Self::ReverseWay => "Reverse selected ways",
+            Self::MergeNodes => "Merge selected nodes",
+            Self::JoinNodeToWay => "Join node to nearest way",
+            Self::MoveNodeOntoWay => "Move node onto nearest way",
+            Self::UnglueNode => "Unglue node from the ways sharing it",
+            Self::UnjoinNodeFromWay => "Disconnect node from way",
+            Self::Search => "Search the data set",
+            Self::Presets => "Search tagging presets",
+            Self::FollowLine => "Continue the draft along a selected way",
+            Self::AlignInLine => "Align selected nodes in a line",
+            Self::AlignInCircle => "Align selected nodes in a circle",
+            Self::CreateCircle => "Create a circle through the selection",
+            Self::Orthogonalize => "Square up the selected ways",
+            Self::CreateMultipolygon => "Create a multipolygon from the selected ways",
+            Self::JoinAreas => "Join the selected areas into their union",
+            Self::SimplifyWay => "Simplify the selected ways",
+            Self::DistributeNodes => "Distribute the selected nodes evenly",
+            Self::Mirror => "Mirror the selection east-west",
+            Self::History => "Open the command history",
+            Self::CloseWay => "Close the selected open way",
+            Self::Fit => "Fit map to data",
+            Self::Finish => "Finish drawing a way",
+            Self::Escape => "Cancel drawing / clear selection",
+        }
+    }
+}
+
+/// Runs every shortcut pressed this frame. While a text field has focus only
+/// Quit is honoured, so typing a path never triggers Open or Delete.
+pub fn handle(app: &mut RosmApp, ctx: &Context) {
+    let typing = ctx.egui_wants_keyboard_input();
+    for command in Command::ALL {
+        if typing && command != Command::Quit {
+            continue;
+        }
+        if ctx.input_mut(|input| input.consume_shortcut(&command.shortcut())) {
+            app.run_command(command, ctx);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::HashSet;
+
+    #[test]
+    fn maps_commands_to_the_documented_keys() {
+        assert_eq!(
+            Command::Open.shortcut(),
+            KeyboardShortcut::new(Modifiers::CTRL, Key::O)
+        );
+        assert_eq!(
+            Command::Quit.shortcut(),
+            KeyboardShortcut::new(Modifiers::CTRL, Key::Q)
+        );
+        assert_eq!(
+            Command::Undo.shortcut(),
+            KeyboardShortcut::new(Modifiers::CTRL, Key::Z)
+        );
+        assert_eq!(
+            Command::Redo.shortcut(),
+            KeyboardShortcut::new(Modifiers::CTRL, Key::Y)
+        );
+        assert_eq!(
+            Command::Delete.shortcut(),
+            KeyboardShortcut::new(Modifiers::NONE, Key::Delete)
+        );
+        assert_eq!(
+            Command::DeleteWithReferences.shortcut(),
+            KeyboardShortcut::new(Modifiers::CTRL, Key::Delete)
+        );
+        assert_eq!(
+            Command::Fit.shortcut(),
+            KeyboardShortcut::new(Modifiers::NONE, Key::F)
+        );
+        assert_eq!(
+            Command::Finish.shortcut(),
+            KeyboardShortcut::new(Modifiers::NONE, Key::Enter)
+        );
+        assert_eq!(
+            Command::Escape.shortcut(),
+            KeyboardShortcut::new(Modifiers::NONE, Key::Escape)
+        );
+    }
+
+    #[test]
+    fn every_command_has_a_unique_shortcut_and_label() {
+        let shortcuts: HashSet<_> = Command::ALL.iter().map(|c| c.shortcut()).collect();
+        let labels: HashSet<_> = Command::ALL.iter().map(|c| c.shortcut_label()).collect();
+        assert_eq!(shortcuts.len(), Command::ALL.len());
+        assert_eq!(labels.len(), Command::ALL.len());
+    }
+
+    #[test]
+    fn ctrl_o_opens_the_open_dialog_through_egui() {
+        let ctx = egui::Context::default();
+        let mut app = crate::app::RosmApp::new(crate::osm::DataSet::default());
+        let mut input = egui::RawInput::default();
+        input.events.push(egui::Event::Key {
+            key: Key::O,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::CTRL,
+        });
+        let mut output = ctx.run_ui(input, |ui| handle(&mut app, ui.ctx()));
+        output.textures_delta.clear();
+        assert!(app.shell.open_dialog);
+        assert_eq!(app.shell.status, "Enter a path to an OSM file");
+    }
+
+    #[test]
+    fn ctrl_a_selects_all_through_egui() {
+        let ctx = egui::Context::default();
+        let mut app = crate::app::RosmApp::new(rosm_core::xml::parse_str(
+            r#"<osm version='0.6'>
+              <node id='1' lat='1' lon='2'/>
+              <node id='2' lat='3' lon='4'/>
+              <way id='10'><nd ref='1'/><nd ref='2'/></way>
+            </osm>"#,
+        ));
+        let mut input = egui::RawInput::default();
+        input.events.push(egui::Event::Key {
+            key: Key::A,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::CTRL,
+        });
+        let mut output = ctx.run_ui(input, |ui| handle(&mut app, ui.ctx()));
+        output.textures_delta.clear();
+        assert_eq!(app.shell.selection.len(), 3);
+    }
+}

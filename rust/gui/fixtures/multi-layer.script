@@ -1,0 +1,4 @@
+# Two OSM data layers in one window, each with its own data set and undo stack.
+layer-open fixtures/areas.osm
+layer-switch 0
+select node:-128338

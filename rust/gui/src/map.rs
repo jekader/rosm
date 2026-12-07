@@ -1,0 +1,1239 @@
+//! Map viewport and painting, independent of any window.
+//!
+//! [`MapView`] is a plain value: centre, zoom and layer toggles. Everything
+//! here can be exercised in a unit test with a bare [`egui::Rect`]; only the
+//! paint methods need an egui painter, and egui itself needs no window.
+
+use std::cell::{Cell, RefCell};
+
+use egui::{Align2, Color32, FontId, Painter, Pos2, Rect, Stroke, Vec2};
+
+use crate::osm::{DataSet, PrimitiveRef};
+use crate::spatial::{
+    CachedWay, MapCache, NODE_DRAW_CAP, WAY_MIN_SCREEN_SIZE, WAY_POINT_MIN_DISTANCE, WorldBounds,
+};
+use crate::tools::{DrawState, MovePreview, Selection};
+
+/// The map background.
+pub const MAP_BACKGROUND: Color32 = Color32::from_rgb(24, 28, 36);
+/// Way polylines.
+pub const WAY_COLOR: Color32 = Color32::from_rgb(120, 190, 255);
+/// Node dots.
+pub const NODE_COLOR: Color32 = Color32::from_rgb(255, 190, 80);
+/// Highlight for selected primitives.
+pub const SELECTION_COLOR: Color32 = Color32::from_rgb(255, 150, 64);
+/// The way being drawn and its rubber-band line.
+pub const DRAFT_COLOR: Color32 = Color32::from_rgb(120, 235, 160);
+/// Ring around an existing node the draw tool would snap to.
+pub const SNAP_COLOR: Color32 = Color32::from_rgb(235, 255, 240);
+/// An open OSM note.
+pub const NOTE_OPEN_COLOR: Color32 = Color32::from_rgb(255, 210, 90);
+/// A resolved (closed) OSM note.
+pub const NOTE_CLOSED_COLOR: Color32 = Color32::from_rgb(150, 158, 170);
+/// GPX tracks, routes and waypoints.
+pub const GPX_COLOR: Color32 = Color32::from_rgb(110, 235, 150);
+/// Click radius (in points) for picking a node.
+pub const NODE_HIT_RADIUS: f32 = 8.0;
+/// Click radius (in points) for picking a way.
+pub const WAY_HIT_RADIUS: f32 = 6.0;
+
+/// Web-Mercator-style projection: longitude in degrees, latitude in Mercator
+/// degrees. The map only needs a locally consistent projection, and this one
+/// keeps shapes sane away from the equator while the inverse stays exact.
+pub fn project(lat: f64, lon: f64) -> (f64, f64) {
+    let lat = lat.clamp(-85.0, 85.0).to_radians();
+    let y = (std::f64::consts::FRAC_PI_4 + lat / 2.0)
+        .tan()
+        .ln()
+        .to_degrees();
+    (lon, y)
+}
+
+/// Inverse of [`project`].
+pub fn unproject(x: f64, y: f64) -> (f64, f64) {
+    let lat = (2.0 * y.to_radians().exp().atan() - std::f64::consts::FRAC_PI_2).to_degrees();
+    (lat, x)
+}
+
+/// Closest point on the segment `a`-`b` to `p`, all as lat/lon, computed in
+/// the projected plane. Returns the lat/lon of that point.
+pub fn closest_point_on_segment(
+    a: (f64, f64),
+    b: (f64, f64),
+    p: (f64, f64),
+) -> (f64, f64) {
+    let (ax, ay) = project(a.0, a.1);
+    let (bx, by) = project(b.0, b.1);
+    let (px, py) = project(p.0, p.1);
+    let (abx, aby) = (bx - ax, by - ay);
+    let len_sq = abx * abx + aby * aby;
+    let t = if len_sq <= f64::EPSILON {
+        0.0
+    } else {
+        (((px - ax) * abx + (py - ay) * aby) / len_sq).clamp(0.0, 1.0)
+    };
+    unproject(ax + abx * t, ay + aby * t)
+}
+
+/// Bounding box of the live nodes of a data set in
+/// (min_lat, min_lon, max_lat, max_lon) order.
+pub fn data_bounds(data: &DataSet) -> Option<(f64, f64, f64, f64)> {
+    let mut iter = data.nodes.values().filter(|node| !node.deleted);
+    let first = iter.next()?;
+    let (mut min_lat, mut min_lon, mut max_lat, mut max_lon) =
+        (first.lat, first.lon, first.lat, first.lon);
+    for node in iter {
+        min_lat = min_lat.min(node.lat);
+        min_lon = min_lon.min(node.lon);
+        max_lat = max_lat.max(node.lat);
+        max_lon = max_lon.max(node.lon);
+    }
+    Some((min_lat, min_lon, max_lat, max_lon))
+}
+
+/// What the last [`MapView::paint`] drew, for the benchmark and tests.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct PaintStats {
+    /// Live ways in the data set.
+    pub ways: usize,
+    /// Ways whose bounds intersect the viewport.
+    pub ways_visible: usize,
+    /// Ways whose polyline was handed to egui.
+    pub ways_drawn: usize,
+    /// Screen points in the drawn way polylines.
+    pub way_points: usize,
+    /// Live nodes in the data set.
+    pub nodes: usize,
+    /// Nodes whose position is inside the viewport; an upper bound when
+    /// `node_lod` is set (the grid cells are counted, not every node).
+    pub nodes_visible: usize,
+    /// Node circles handed to egui.
+    pub nodes_drawn: usize,
+    /// True when the node level of detail hid unselected nodes.
+    pub node_lod: bool,
+}
+
+/// Viewport state: where the map looks and how far in.
+#[derive(Clone, Debug)]
+pub struct MapView {
+    pub center_lat: f64,
+    pub center_lon: f64,
+    /// Pixels per degree in the projected plane.
+    pub zoom: f64,
+    pub show_nodes: bool,
+    pub show_ways: bool,
+    /// Projected geometry and spatial index, rebuilt when the document changes.
+    cache: RefCell<MapCache>,
+    stats: Cell<PaintStats>,
+}
+
+impl Default for MapView {
+    fn default() -> Self {
+        Self {
+            center_lat: 0.0,
+            center_lon: 0.0,
+            zoom: 200.0,
+            show_nodes: true,
+            show_ways: true,
+            cache: RefCell::new(MapCache::default()),
+            stats: Cell::new(PaintStats::default()),
+        }
+    }
+}
+
+impl MapView {
+    pub const MIN_ZOOM: f64 = 1e-3;
+    pub const MAX_ZOOM: f64 = 1e9;
+
+    /// Drops the cached projected geometry after the document changed.
+    pub fn invalidate(&self) {
+        self.cache.borrow_mut().reset(0);
+    }
+
+    /// Keeps the geometry cache in step with the editor revision.
+    pub fn sync_revision(&self, revision: u64) {
+        self.cache.borrow_mut().set_revision(revision);
+    }
+
+    /// Screen position of a geographic point inside `rect`.
+    pub fn screen_pos(&self, rect: Rect, lat: f64, lon: f64) -> Pos2 {
+        let (x, y) = project(lat, lon);
+        self.screen_from_world(rect, self.center_projection(), x, y)
+    }
+
+    fn center_projection(&self) -> (f64, f64) {
+        project(self.center_lat, self.center_lon)
+    }
+
+    /// Screen position of a projected point; the centre projection is hoisted
+    /// out so a frame projects the view centre once, not once per primitive.
+    fn screen_from_world(&self, rect: Rect, center: (f64, f64), x: f64, y: f64) -> Pos2 {
+        let (cx, cy) = center;
+        rect.center()
+            + Vec2::new(((x - cx) * self.zoom) as f32, (-(y - cy) * self.zoom) as f32)
+    }
+
+    /// The projected region covered by `rect`.
+    fn world_bounds_at(&self, rect: Rect, center: (f64, f64)) -> WorldBounds {
+        let half_w = rect.width() as f64 / 2.0 / self.zoom;
+        let half_h = rect.height() as f64 / 2.0 / self.zoom;
+        WorldBounds {
+            min_x: center.0 - half_w,
+            min_y: center.1 - half_h,
+            max_x: center.0 + half_w,
+            max_y: center.1 + half_h,
+        }
+    }
+
+    /// The projected region within `radius` screen points of `pos`.
+    fn world_around(&self, rect: Rect, pos: Pos2, radius: f32) -> WorldBounds {
+        let (cx, cy) = self.center_projection();
+        let x = cx + (pos.x - rect.center().x) as f64 / self.zoom;
+        let y = cy - (pos.y - rect.center().y) as f64 / self.zoom;
+        let radius = radius as f64 / self.zoom;
+        WorldBounds {
+            min_x: x - radius,
+            min_y: y - radius,
+            max_x: x + radius,
+            max_y: y + radius,
+        }
+    }
+
+    /// Geographic position under a screen point.
+    pub fn lat_lon_at(&self, rect: Rect, pos: Pos2) -> (f64, f64) {
+        let (cx, cy) = project(self.center_lat, self.center_lon);
+        let dx = (pos.x - rect.center().x) as f64 / self.zoom;
+        let dy = (pos.y - rect.center().y) as f64 / self.zoom;
+        unproject(cx + dx, cy - dy)
+    }
+
+    /// Moves the map with a screen-space drag (the content follows the pointer).
+    pub fn pan(&mut self, delta: Vec2) {
+        let (cx, cy) = project(self.center_lat, self.center_lon);
+        let (lat, lon) = unproject(
+            cx - delta.x as f64 / self.zoom,
+            cy + delta.y as f64 / self.zoom,
+        );
+        self.center_lat = lat;
+        self.center_lon = lon;
+    }
+
+    /// Zooms by `factor` while keeping the point under `anchor` in place.
+    pub fn zoom_at(&mut self, rect: Rect, anchor: Pos2, factor: f64) {
+        if !factor.is_finite() || factor <= 0.0 {
+            return;
+        }
+        let (lat, lon) = self.lat_lon_at(rect, anchor);
+        let (ax, ay) = project(lat, lon);
+        self.zoom = (self.zoom * factor).clamp(Self::MIN_ZOOM, Self::MAX_ZOOM);
+        // Put the anchor back under the cursor after the scale change.
+        let dx = (anchor.x - rect.center().x) as f64 / self.zoom;
+        let dy = (anchor.y - rect.center().y) as f64 / self.zoom;
+        let (lat, lon) = unproject(ax - dx, ay + dy);
+        self.center_lat = lat;
+        self.center_lon = lon;
+    }
+
+    /// Frames a bounding box inside `rect` with a small margin.
+    pub fn fit_bounds(
+        &mut self,
+        rect: Rect,
+        min_lat: f64,
+        min_lon: f64,
+        max_lat: f64,
+        max_lon: f64,
+    ) {
+        let (x0, y0) = project(min_lat, min_lon);
+        let (x1, y1) = project(max_lat, max_lon);
+        let (x0, x1) = (x0.min(x1), x0.max(x1));
+        let (y0, y1) = (y0.min(y1), y0.max(y1));
+        let span_x = (x1 - x0).max(1e-9);
+        let span_y = (y1 - y0).max(1e-9);
+        let zoom_x = f64::from(rect.width()) / span_x;
+        let zoom_y = f64::from(rect.height()) / span_y;
+        self.zoom = (zoom_x.min(zoom_y) * 0.9).clamp(Self::MIN_ZOOM, Self::MAX_ZOOM);
+        let (lat, lon) = unproject((x0 + x1) / 2.0, (y0 + y1) / 2.0);
+        self.center_lat = lat;
+        self.center_lon = lon;
+    }
+
+    /// Approximate slippy-map zoom level (256 px tiles over a 360° world).
+    /// Useful for the status bar; only the ratio matters on this local map.
+    pub fn zoom_level(&self) -> f64 {
+        (self.zoom * 360.0 / 256.0).log2()
+    }
+
+    /// Picks the primitive under `pos`: a node first, then the closest way.
+    /// Hidden layers and deleted primitives are not pickable.
+    pub fn hit_test(&self, rect: Rect, pos: Pos2, data: &DataSet) -> Option<PrimitiveRef> {
+        if let Some(node) = self.hit_test_node(rect, pos, data) {
+            return Some(PrimitiveRef::Node(node));
+        }
+        self.hit_test_segment(rect, pos, data)
+            .map(|(way, _)| PrimitiveRef::Way(way))
+    }
+
+    /// Picks only a node, the snap target of the draw tool.
+    pub fn hit_test_node(&self, rect: Rect, pos: Pos2, data: &DataSet) -> Option<i64> {
+        if !self.show_nodes {
+            return None;
+        }
+        let mut cache = self.cache.borrow_mut();
+        cache.ensure(data);
+        let area = self.world_around(rect, pos, NODE_HIT_RADIUS);
+        let mut candidates = Vec::new();
+        cache.query_nodes(&area, &mut candidates);
+        let center = self.center_projection();
+        let mut best: Option<(f32, i64)> = None;
+        for index in candidates {
+            let node = cache.node(index);
+            let distance = self
+                .screen_from_world(rect, center, node.x, node.y)
+                .distance(pos);
+            if distance <= NODE_HIT_RADIUS && best.is_none_or(|(best, _)| distance < best) {
+                best = Some((distance, node.id));
+            }
+        }
+        best.map(|(_, id)| id)
+    }
+
+    /// Picks the closest way segment under `pos`, returning the way id and the
+    /// lower node index of the segment (JOSM's `WaySegment`).
+    pub fn hit_test_segment(
+        &self,
+        rect: Rect,
+        pos: Pos2,
+        data: &DataSet,
+    ) -> Option<(i64, usize)> {
+        if !self.show_ways {
+            return None;
+        }
+        let mut cache = self.cache.borrow_mut();
+        cache.ensure(data);
+        let area = self.world_around(rect, pos, WAY_HIT_RADIUS);
+        let mut candidates = Vec::new();
+        cache.query_ways(&area, &mut candidates);
+        let center = self.center_projection();
+        let mut best: Option<(f32, i64, usize)> = None;
+        for index in candidates {
+            let way = cache.way(index);
+            let points: Vec<Pos2> = way
+                .points
+                .iter()
+                .map(|point| self.screen_from_world(rect, center, point.x, point.y))
+                .collect();
+            for (segment, pair) in points.windows(2).enumerate() {
+                let distance = dist_point_segment(pos, pair[0], pair[1]);
+                if distance <= WAY_HIT_RADIUS
+                    && best.is_none_or(|(best, _, _)| distance < best)
+                {
+                    best = Some((distance, way.id, segment));
+                }
+            }
+        }
+        best.map(|(_, way, segment)| (way, segment))
+    }
+
+    /// The way segment closest to a geographic point, with the closest point on
+    /// it. Used by join-node-to-way; `only_way` restricts the search and
+    /// `exclude_node` skips segments that already end at that node.
+    ///
+    /// The search grows a box around the point through the way grid instead of
+    /// scanning every way: once the best segment is closer than the box, no
+    /// segment outside it can win.
+    pub fn nearest_segment_to(
+        &self,
+        point: (f64, f64),
+        data: &DataSet,
+        only_way: Option<i64>,
+        exclude_node: Option<i64>,
+    ) -> Option<(i64, usize, (f64, f64))> {
+        let (px, py) = project(point.0, point.1);
+        let mut cache = self.cache.borrow_mut();
+        cache.ensure(data);
+        let world = cache.bounds();
+        if world.is_empty() {
+            return None;
+        }
+        let span = (world.max_x - world.min_x)
+            .max(world.max_y - world.min_y)
+            .max(1e-9);
+        let mut radius = span / 1024.0;
+        let mut candidates = Vec::new();
+        loop {
+            let area = WorldBounds {
+                min_x: px - radius,
+                min_y: py - radius,
+                max_x: px + radius,
+                max_y: py + radius,
+            };
+            cache.query_ways(&area, &mut candidates);
+            let mut best: Option<(f64, i64, usize, (f64, f64))> = None;
+            for index in &candidates {
+                let way_id = cache.way(*index).id;
+                if only_way.is_some_and(|only| only != way_id) {
+                    continue;
+                }
+                let Some(way) = data.way(way_id).filter(|way| !way.deleted) else {
+                    continue;
+                };
+                if way.nodes.len() < 2 {
+                    continue;
+                }
+                for segment in 0..way.nodes.len() - 1 {
+                    let (Some(first), Some(second)) =
+                        (data.node(way.nodes[segment]), data.node(way.nodes[segment + 1]))
+                    else {
+                        continue;
+                    };
+                    if exclude_node
+                        .is_some_and(|node| node == first.id || node == second.id)
+                    {
+                        continue;
+                    }
+                    let closest = closest_point_on_segment(
+                        (first.lat, first.lon),
+                        (second.lat, second.lon),
+                        point,
+                    );
+                    let (cx, cy) = project(closest.0, closest.1);
+                    let distance = ((cx - px).powi(2) + (cy - py).powi(2)).sqrt();
+                    if best.is_none_or(|(best, _, _, _)| distance < best) {
+                        best = Some((distance, way_id, segment, closest));
+                    }
+                }
+            }
+            let covered = area.min_x <= world.min_x
+                && area.min_y <= world.min_y
+                && area.max_x >= world.max_x
+                && area.max_y >= world.max_y;
+            match best {
+                Some((distance, _, _, _)) if distance <= radius || covered => {
+                    return best.map(|(_, way, index, closest)| (way, index, closest));
+                }
+                _ if covered => return None,
+                _ => radius *= 4.0,
+            }
+        }
+    }
+
+    /// JOSM's lasso selection: nodes inside the polygon and ways whose nodes are
+    /// all inside, in dataset order. The polygon is geographic.
+    ///
+    /// Only the primitives in the polygon's bounding box are tested, through
+    /// the spatial index; a way fully inside the polygon has all its bounds
+    /// inside that box too.
+    pub fn lasso_selection(
+        &self,
+        data: &DataSet,
+        polygon: &[(f64, f64)],
+    ) -> Vec<PrimitiveRef> {
+        if polygon.len() < 3 {
+            return Vec::new();
+        }
+        let projected: Vec<(f64, f64)> = polygon
+            .iter()
+            .map(|(lat, lon)| project(*lat, *lon))
+            .collect();
+        let mut bounds = WorldBounds::empty();
+        for (x, y) in &projected {
+            bounds.extend(*x, *y);
+        }
+        let inside = |point: (f64, f64)| point_in_polygon(point, &projected);
+
+        let mut cache = self.cache.borrow_mut();
+        cache.ensure(data);
+        let mut selection = Vec::new();
+        let mut indices = Vec::new();
+        cache.query_nodes(&bounds, &mut indices);
+        indices.sort_unstable();
+        for index in &indices {
+            let node = cache.node(*index);
+            if inside((node.x, node.y)) {
+                selection.push(PrimitiveRef::Node(node.id));
+            }
+        }
+        cache.query_ways(&bounds, &mut indices);
+        indices.sort_unstable();
+        for index in indices {
+            let way = cache.way(index);
+            let Some(original) = data.way(way.id).filter(|way| !way.deleted) else {
+                continue;
+            };
+            if original.nodes.is_empty() || way.points.len() != original.nodes.len() {
+                // A missing node is never inside the polygon.
+                continue;
+            }
+            if way.points.iter().all(|point| inside((point.x, point.y))) {
+                selection.push(PrimitiveRef::Way(way.id));
+            }
+        }
+        selection
+    }
+
+    #[cfg(test)]
+    fn way_points(
+        &self,
+        rect: Rect,
+        way: &crate::osm::Way,
+        data: &DataSet,
+        preview: Option<&MovePreview>,
+    ) -> Vec<Pos2> {
+        way.nodes
+            .iter()
+            .filter_map(|id| data.node(*id))
+            .map(|node| node_pos(self, rect, node, preview))
+            .collect()
+    }
+
+    /// Projects one cached way into screen space, optionally merging points
+    /// that land on the same pixel.
+    fn screen_way(
+        &self,
+        rect: Rect,
+        center: (f64, f64),
+        way: &CachedWay,
+        preview: Option<&MovePreview>,
+        simplify: bool,
+    ) -> Vec<Pos2> {
+        let mut points = Vec::with_capacity(way.points.len());
+        let last = way.points.len().saturating_sub(1);
+        for (index, point) in way.points.iter().enumerate() {
+            let mut pos = self.screen_from_world(rect, center, point.x, point.y);
+            if let Some(preview) = preview {
+                pos += preview.offset(point.node);
+            }
+            if simplify
+                && index > 0
+                && index < last
+                && points.last().is_some_and(|previous: &Pos2| {
+                    previous.distance(pos) < WAY_POINT_MIN_DISTANCE
+                })
+            {
+                continue;
+            }
+            points.push(pos);
+        }
+        points
+    }
+
+    /// Draws the background, ways and nodes into `rect`, highlighting the
+    /// selection. `preview` offsets the node of an in-progress drag so its ways
+    /// follow the pointer before the move is committed. `hovered` is the node
+    /// under the pointer, which stays visible when the node LOD hides the rest.
+    pub fn paint(
+        &self,
+        painter: &Painter,
+        rect: Rect,
+        data: &DataSet,
+        selection: &Selection,
+        preview: Option<&MovePreview>,
+        hovered: Option<i64>,
+    ) {
+        self.paint_with(painter, rect, data, selection, preview, hovered, |_, _, _| {});
+    }
+
+    /// [`MapView::paint`] with a hook that draws between the background and
+    /// the OSM data, for imagery layers (which belong under the map).
+    pub fn paint_with(
+        &self,
+        painter: &Painter,
+        rect: Rect,
+        data: &DataSet,
+        selection: &Selection,
+        preview: Option<&MovePreview>,
+        hovered: Option<i64>,
+        before_data: impl FnOnce(&Painter, Rect, &Self),
+    ) {
+        painter.rect_filled(rect, 0.0, MAP_BACKGROUND);
+        before_data(painter, rect, self);
+        self.paint_data(painter, rect, data, selection, preview, hovered);
+    }
+
+    /// Draws only the OSM ways and nodes, without the background fill, so
+    /// several data layers can be painted over each other.
+    pub fn paint_data(
+        &self,
+        painter: &Painter,
+        rect: Rect,
+        data: &DataSet,
+        selection: &Selection,
+        preview: Option<&MovePreview>,
+        hovered: Option<i64>,
+    ) {
+        let mut stats = PaintStats::default();
+        let center = self.center_projection();
+        let mut world = self.world_bounds_at(rect, center);
+        if let Some(preview) = preview {
+            // A dragged node can move geometry into the viewport from outside.
+            let max_offset = preview
+                .offsets
+                .iter()
+                .map(|(_, offset)| offset.length())
+                .fold(0.0, f32::max);
+            world = world.expanded(max_offset as f64 / self.zoom);
+        }
+
+        let mut cache = self.cache.borrow_mut();
+        cache.ensure(data);
+
+        if self.show_ways {
+            stats.ways = cache.way_count();
+            let mut visible = Vec::new();
+            cache.query_ways(&world, &mut visible);
+            // The grid reports ways in cell order; draw them in id order like
+            // the old full iteration so overlapping ways keep their stacking.
+            visible.sort_unstable();
+            stats.ways_visible = visible.len();
+            let stroke = Stroke::new(1.5, WAY_COLOR);
+            for &index in &visible {
+                let way = cache.way(index);
+                if selection.contains(PrimitiveRef::Way(way.id)) {
+                    continue;
+                }
+                let screen_w = ((way.bounds.max_x - way.bounds.min_x) * self.zoom) as f32;
+                let screen_h = ((way.bounds.max_y - way.bounds.min_y) * self.zoom) as f32;
+                if screen_w.max(screen_h) < WAY_MIN_SCREEN_SIZE {
+                    continue;
+                }
+                let points = self.screen_way(rect, center, way, preview, true);
+                if points.len() >= 2 {
+                    stats.ways_drawn += 1;
+                    stats.way_points += points.len();
+                    painter.add(egui::Shape::line(points, stroke));
+                }
+            }
+            // Selected ways go on top of their neighbours, at full detail.
+            let selected_stroke = Stroke::new(3.0, SELECTION_COLOR);
+            for primitive in selection.items() {
+                let PrimitiveRef::Way(id) = *primitive else {
+                    continue;
+                };
+                let Some(way) = cache.way_by_id(id) else {
+                    continue;
+                };
+                let points = self.screen_way(rect, center, way, preview, false);
+                if points.len() >= 2 {
+                    stats.ways_drawn += 1;
+                    stats.way_points += points.len();
+                    painter.add(egui::Shape::line(points, selected_stroke));
+                }
+            }
+        }
+
+        if self.show_nodes {
+            stats.nodes = cache.node_count();
+            // Cell counts are an upper bound; only pay for exact positions when
+            // the viewport could plausibly be under the cap.
+            let approximate = cache.count_nodes_in(&world);
+            let mut lod = approximate > NODE_DRAW_CAP * 2;
+            if lod {
+                stats.nodes_visible = approximate;
+            } else {
+                let mut candidates = Vec::new();
+                cache.query_nodes(&world, &mut candidates);
+                candidates.sort_unstable();
+                let mut visible = Vec::with_capacity(candidates.len());
+                for index in candidates {
+                    let node = cache.node(index);
+                    if selection.contains(PrimitiveRef::Node(node.id)) {
+                        continue;
+                    }
+                    let mut pos = self.screen_from_world(rect, center, node.x, node.y);
+                    if let Some(preview) = preview {
+                        pos += preview.offset(node.id);
+                    }
+                    if rect.contains(pos) {
+                        visible.push(pos);
+                    }
+                }
+                stats.nodes_visible = visible.len();
+                if visible.len() > NODE_DRAW_CAP {
+                    lod = true;
+                } else {
+                    for pos in &visible {
+                        painter.circle_filled(*pos, 2.5, NODE_COLOR);
+                    }
+                    stats.nodes_drawn += visible.len();
+                }
+            }
+            stats.node_lod = lod;
+
+            // Selected nodes are always drawn, even when the LOD hides the rest.
+            for primitive in selection.items() {
+                let PrimitiveRef::Node(id) = *primitive else {
+                    continue;
+                };
+                let Some(node) = cache.node_by_id(id) else {
+                    continue;
+                };
+                let mut pos = self.screen_from_world(rect, center, node.x, node.y);
+                if let Some(preview) = preview {
+                    pos += preview.offset(id);
+                }
+                painter.circle_filled(pos, 4.0, NODE_COLOR);
+                painter.circle_stroke(pos, 7.0, Stroke::new(2.0, SELECTION_COLOR));
+                stats.nodes_drawn += 1;
+            }
+            // The hovered node is highlighted only when the LOD hid the regular
+            // dots; otherwise it is already drawn.
+            if lod
+                && let Some(id) = hovered
+                && !selection.contains(PrimitiveRef::Node(id))
+                && let Some(node) = cache.node_by_id(id)
+            {
+                let mut pos = self.screen_from_world(rect, center, node.x, node.y);
+                if let Some(preview) = preview {
+                    pos += preview.offset(id);
+                }
+                painter.circle_filled(pos, 3.0, NODE_COLOR);
+                painter.circle_stroke(pos, 6.0, Stroke::new(1.5, SNAP_COLOR));
+                stats.nodes_drawn += 1;
+            }
+        } else {
+            stats.nodes = cache.node_count();
+        }
+        self.stats.set(stats);
+    }
+
+    /// What the last [`MapView::paint`] drew.
+    pub fn last_stats(&self) -> PaintStats {
+        self.stats.get()
+    }
+
+    /// Draws OSM notes as markers, open notes amber and closed ones grey. The
+    /// selected note gets a ring and its newest comment.
+    pub fn paint_notes(
+        &self,
+        painter: &Painter,
+        rect: Rect,
+        notes: &[rosm_core::api::Note],
+        selected: Option<i64>,
+    ) {
+        for note in notes {
+            let pos = self.screen_pos(rect, note.lat, note.lon);
+            if !rect.contains(pos) {
+                continue;
+            }
+            let color = if note.is_open() {
+                NOTE_OPEN_COLOR
+            } else {
+                NOTE_CLOSED_COLOR
+            };
+            painter.circle_filled(pos, 6.0, color);
+            painter.circle_stroke(pos, 6.0, Stroke::new(1.5, Color32::from_black_alpha(180)));
+            if selected == Some(note.id) {
+                painter.circle_stroke(pos, 10.0, Stroke::new(2.0, SELECTION_COLOR));
+                painter.text(
+                    pos + Vec2::new(12.0, -10.0),
+                    Align2::LEFT_BOTTOM,
+                    truncate(note.last_text(), 48),
+                    FontId::proportional(12.0),
+                    Color32::WHITE,
+                );
+            }
+        }
+    }
+
+    /// Draws a GPX layer: every track segment and route as a polyline, and
+    /// waypoints as dots with their name.
+    pub fn paint_gpx(&self, painter: &Painter, rect: Rect, gpx: &rosm_core::gpx::Gpx) {
+        let stroke = Stroke::new(2.0, GPX_COLOR);
+        for track in &gpx.tracks {
+            for segment in &track.segments {
+                let points: Vec<Pos2> = segment
+                    .iter()
+                    .map(|point| self.screen_pos(rect, point.lat, point.lon))
+                    .collect();
+                if points.len() >= 2 {
+                    painter.add(egui::Shape::line(points, stroke));
+                }
+            }
+        }
+        for route in &gpx.routes {
+            let points: Vec<Pos2> = route
+                .points
+                .iter()
+                .map(|point| self.screen_pos(rect, point.lat, point.lon))
+                .collect();
+            if points.len() >= 2 {
+                painter.add(egui::Shape::line(points, stroke));
+            }
+        }
+        for waypoint in &gpx.waypoints {
+            let pos = self.screen_pos(rect, waypoint.lat, waypoint.lon);
+            if !rect.contains(pos) {
+                continue;
+            }
+            painter.circle_filled(pos, 3.5, GPX_COLOR);
+            if let Some(name) = &waypoint.name {
+                painter.text(
+                    pos + Vec2::new(6.0, -6.0),
+                    Align2::LEFT_BOTTOM,
+                    name,
+                    FontId::proportional(12.0),
+                    Color32::WHITE,
+                );
+            }
+        }
+    }
+
+    /// Draws the in-progress way: its nodes, the rubber band to the pointer and
+    /// a ring around a node the next click would snap to.
+    pub fn paint_draft(
+        &self,
+        painter: &Painter,
+        rect: Rect,
+        data: &DataSet,
+        draft: &DrawState,
+        pointer: Option<Pos2>,
+        snap_node: Option<i64>,
+    ) {
+        let points: Vec<Pos2> = draft
+            .nodes
+            .iter()
+            .filter_map(|id| data.node(*id))
+            .map(|node| self.screen_pos(rect, node.lat, node.lon))
+            .collect();
+        if points.is_empty() {
+            return;
+        }
+        painter.add(egui::Shape::line(
+            points.clone(),
+            Stroke::new(2.5, DRAFT_COLOR),
+        ));
+        for point in &points {
+            painter.circle_filled(*point, 3.0, DRAFT_COLOR);
+        }
+        if let (Some(last), Some(pointer)) = (points.last(), pointer) {
+            painter.line_segment([*last, pointer], Stroke::new(1.5, DRAFT_COLOR));
+        }
+        if let Some(id) = snap_node {
+            if let Some(node) = data.node(id) {
+                let pos = self.screen_pos(rect, node.lat, node.lon);
+                painter.circle_stroke(pos, 9.0, Stroke::new(2.0, SNAP_COLOR));
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+fn node_pos(
+    view: &MapView,
+    rect: Rect,
+    node: &crate::osm::Node,
+    preview: Option<&MovePreview>,
+) -> Pos2 {
+    let pos = view.screen_pos(rect, node.lat, node.lon);
+    match preview {
+        Some(preview) => pos + preview.offset(node.id),
+        _ => pos,
+    }
+}
+
+/// Clips a label to `max` characters with an ellipsis.
+fn truncate(text: &str, max: usize) -> String {
+    if text.chars().count() <= max {
+        text.to_owned()
+    } else {
+        format!("{}…", text.chars().take(max).collect::<String>())
+    }
+}
+
+/// Distance from `point` to the segment `a`-`b`.
+fn dist_point_segment(point: Pos2, a: Pos2, b: Pos2) -> f32 {
+    let ab = b - a;
+    let len_sq = ab.length_sq();
+    if len_sq <= f32::EPSILON {
+        return point.distance(a);
+    }
+    let t = ((point - a).dot(ab) / len_sq).clamp(0.0, 1.0);
+    point.distance(a + ab * t)
+}
+
+/// Even-odd point-in-polygon test on plain coordinates.
+pub fn point_in_polygon(point: (f64, f64), polygon: &[(f64, f64)]) -> bool {
+    if polygon.len() < 3 {
+        return false;
+    }
+    let (px, py) = point;
+    let mut inside = false;
+    let mut j = polygon.len() - 1;
+    for i in 0..polygon.len() {
+        let (xi, yi) = polygon[i];
+        let (xj, yj) = polygon[j];
+        if (yi > py) != (yj > py)
+            && px < (xj - xi) * (py - yi) / (yj - yi) + xi
+        {
+            inside = !inside;
+        }
+        j = i;
+    }
+    inside
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rosm_core::xml::parse_str;
+
+    fn rect() -> Rect {
+        Rect::from_min_size(Pos2::new(0.0, 0.0), Vec2::new(800.0, 600.0))
+    }
+
+    #[test]
+    fn projection_round_trips() {
+        for (lat, lon) in [(0.0, 0.0), (52.5, 13.4), (-33.9, 151.2), (60.0, -120.0)] {
+            let (x, y) = project(lat, lon);
+            let (lat2, lon2) = unproject(x, y);
+            assert!((lat - lat2).abs() < 1e-9, "{lat} vs {lat2}");
+            assert!((lon - lon2).abs() < 1e-9, "{lon} vs {lon2}");
+        }
+    }
+
+    #[test]
+    fn screen_round_trips() {
+        let mut view = MapView::default();
+        view.center_lat = 52.9;
+        view.center_lon = 8.4;
+        view.zoom = 10_000.0;
+        let pos = view.screen_pos(rect(), 52.901, 8.406);
+        let (lat, lon) = view.lat_lon_at(rect(), pos);
+        assert!((lat - 52.901).abs() < 1e-9);
+        assert!((lon - 8.406).abs() < 1e-9);
+    }
+
+    #[test]
+    fn pan_moves_content_with_the_pointer() {
+        let mut view = MapView::default();
+        view.center_lat = 52.9;
+        view.center_lon = 8.4;
+        view.zoom = 10_000.0;
+        let before = view.screen_pos(rect(), 52.9, 8.4);
+        view.pan(Vec2::new(50.0, -25.0));
+        let after = view.screen_pos(rect(), 52.9, 8.4);
+        assert!((after.x - before.x - 50.0).abs() < 1e-3);
+        assert!((after.y - before.y + 25.0).abs() < 1e-3);
+    }
+
+    #[test]
+    fn zoom_keeps_the_anchor_fixed() {
+        let mut view = MapView::default();
+        view.center_lat = 52.9;
+        view.center_lon = 8.4;
+        view.zoom = 10_000.0;
+        let anchor = Pos2::new(620.0, 180.0);
+        let before = view.lat_lon_at(rect(), anchor);
+        view.zoom_at(rect(), anchor, 2.5);
+        let after = view.lat_lon_at(rect(), anchor);
+        assert!((before.0 - after.0).abs() < 1e-9, "{before:?} vs {after:?}");
+        assert!((before.1 - after.1).abs() < 1e-9, "{before:?} vs {after:?}");
+        assert!((view.zoom - 25_000.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn fit_bounds_contains_every_corner() {
+        let data = parse_str(
+            r#"<osm version='0.6'>
+              <node id='1' lat='52.90' lon='8.40'/>
+              <node id='2' lat='52.91' lon='8.41'/>
+              <way id='10'><nd ref='1'/><nd ref='2'/></way>
+            </osm>"#,
+        );
+        let (min_lat, min_lon, max_lat, max_lon) = data_bounds(&data).unwrap();
+        let r = rect();
+        let mut view = MapView::default();
+        view.fit_bounds(r, min_lat, min_lon, max_lat, max_lon);
+        for node in data.nodes.values() {
+            let pos = view.screen_pos(r, node.lat, node.lon);
+            assert!(r.contains(pos), "{pos:?} escaped {r:?}");
+        }
+    }
+
+    #[test]
+    fn zoom_is_clamped() {
+        let mut view = MapView::default();
+        view.zoom = MapView::MAX_ZOOM;
+        view.zoom_at(rect(), rect().center(), 10.0);
+        assert_eq!(view.zoom, MapView::MAX_ZOOM);
+        view.zoom = MapView::MIN_ZOOM;
+        view.zoom_at(rect(), rect().center(), 0.1);
+        assert_eq!(view.zoom, MapView::MIN_ZOOM);
+    }
+
+    #[test]
+    fn zoom_level_tracks_zoom() {
+        let mut view = MapView::default();
+        let level = view.zoom_level();
+        view.zoom *= 2.0;
+        assert!((view.zoom_level() - level - 1.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn distance_to_segment() {
+        let a = Pos2::new(0.0, 0.0);
+        let b = Pos2::new(10.0, 0.0);
+        assert!((dist_point_segment(Pos2::new(5.0, 3.0), a, b) - 3.0).abs() < 1e-6);
+        assert!((dist_point_segment(Pos2::new(-2.0, 0.0), a, b) - 2.0).abs() < 1e-6);
+        assert!((dist_point_segment(a, a, b)).abs() < 1e-6);
+    }
+
+    #[test]
+    fn closest_point_on_segment_clamps_to_the_endpoints() {
+        // Segment along latitude 0 from longitude 0 to 10.
+        let a = (0.0, 0.0);
+        let b = (0.0, 10.0);
+        let mid = closest_point_on_segment(a, b, (2.0, 4.0));
+        assert!((mid.0 - 0.0).abs() < 1e-9, "{mid:?}");
+        assert!((mid.1 - 4.0).abs() < 1e-9, "{mid:?}");
+        let outside = closest_point_on_segment(a, b, (2.0, 40.0));
+        assert!((outside.0 - 0.0).abs() < 1e-9, "{outside:?}");
+        assert!((outside.1 - 10.0).abs() < 1e-9, "{outside:?}");
+    }
+
+    #[test]
+    fn lasso_selects_nodes_inside_and_ways_fully_inside() {
+        let data = parse_str(
+            r#"<osm version='0.6'>
+              <node id='1' lat='52.90' lon='8.40'/>
+              <node id='2' lat='52.91' lon='8.41'/>
+              <node id='3' lat='52.905' lon='8.405'/>
+              <node id='4' lat='52.93' lon='8.43'/>
+              <way id='10'><nd ref='1'/><nd ref='3'/></way>
+              <way id='11'><nd ref='1'/><nd ref='4'/></way>
+            </osm>"#,
+        );
+        let view = MapView::default();
+        let polygon = [
+            (52.895, 8.395),
+            (52.895, 8.415),
+            (52.915, 8.415),
+            (52.915, 8.395),
+        ];
+        assert!(point_in_polygon((52.905, 8.405), &polygon));
+        assert!(!point_in_polygon((52.93, 8.43), &polygon));
+
+        let selection = view.lasso_selection(&data, &polygon);
+        assert_eq!(
+            selection,
+            vec![
+                PrimitiveRef::Node(1),
+                PrimitiveRef::Node(2),
+                PrimitiveRef::Node(3),
+                PrimitiveRef::Way(10)
+            ],
+            "way 11 leaves the polygon through node 4"
+        );
+        assert!(view.lasso_selection(&data, &polygon[..2]).is_empty());
+    }
+
+    #[test]
+    fn nearest_segment_can_be_restricted_and_skips_a_node() {
+        let data = parse_str(
+            r#"<osm version='0.6'>
+              <node id='1' lat='52.90' lon='8.40'/>
+              <node id='2' lat='52.91' lon='8.40'/>
+              <node id='3' lat='52.905' lon='8.44'/>
+              <node id='4' lat='52.92' lon='8.44'/>
+              <way id='10'><nd ref='1'/><nd ref='2'/></way>
+              <way id='11'><nd ref='3'/><nd ref='4'/></way>
+            </osm>"#,
+        );
+        let view = MapView::default();
+        // Right next to the middle of way 10's only segment.
+        let point = (52.905, 8.4005);
+        let (way, index, _) = view.nearest_segment_to(point, &data, None, None).unwrap();
+        assert_eq!((way, index), (10, 0));
+
+        let (way, _, _) = view
+            .nearest_segment_to(point, &data, Some(11), None)
+            .unwrap();
+        assert_eq!(way, 11, "restricted to the selected way");
+
+        // Way 10's segment ends at node 2, so excluding node 2 skips it.
+        let (way, _, _) = view
+            .nearest_segment_to((52.91, 8.40), &data, None, Some(2))
+            .unwrap();
+        assert_eq!(way, 11);
+    }
+
+    #[test]
+    fn nearest_segment_grows_its_search_and_finds_far_ways() {
+        // Many short ways spread over a wide area; the target is far from the
+        // first grid cell around the queried point.
+        let mut text = String::from("<osm version='0.6'>");
+        for index in 0..400 {
+            let lat = 47.0 + index as f64 * 0.01;
+            text.push_str(&format!(
+                "<node id='{}' lat='{lat}' lon='9.0'/><node id='{}' lat='{lat}' lon='9.001'/>",
+                index * 2 + 1,
+                index * 2 + 2
+            ));
+            text.push_str(&format!(
+                "<way id='{}'><nd ref='{}'/><nd ref='{}'/></way>",
+                1000 + index,
+                index * 2 + 1,
+                index * 2 + 2
+            ));
+        }
+        text.push_str("</osm>");
+        let data = parse_str(&text);
+        let view = MapView::default();
+        // Exactly on way 300's segment.
+        let (way, segment, _) = view
+            .nearest_segment_to((47.0 + 300.0 * 0.01, 9.0005), &data, None, None)
+            .unwrap();
+        assert_eq!((way, segment), (1300, 0));
+        let cache = view.cache.borrow();
+        assert!(
+            cache.last_way_query() < cache.way_count(),
+            "the grid narrowed the search to {} of {} ways",
+            cache.last_way_query(),
+            cache.way_count()
+        );
+    }
+
+    #[test]
+    fn lasso_queries_only_the_polygon_bounding_box() {
+        // 200 short ways a hundredth of a degree apart; the lasso hugs one.
+        let mut text = String::from("<osm version='0.6'>");
+        for index in 0..200 {
+            let lat = 47.0 + index as f64 * 0.01;
+            text.push_str(&format!(
+                "<node id='{}' lat='{lat}' lon='9.0'/><node id='{}' lat='{lat}' lon='9.001'/>",
+                index * 2 + 1,
+                index * 2 + 2
+            ));
+            text.push_str(&format!(
+                "<way id='{}'><nd ref='{}'/><nd ref='{}'/></way>",
+                1000 + index,
+                index * 2 + 1,
+                index * 2 + 2
+            ));
+        }
+        text.push_str("</osm>");
+        let data = parse_str(&text);
+        let view = MapView::default();
+        let lat = 47.0 + 150.0 * 0.01;
+        let polygon = [
+            (lat - 0.002, 8.999),
+            (lat - 0.002, 9.002),
+            (lat + 0.002, 9.002),
+            (lat + 0.002, 8.999),
+        ];
+        let selection = view.lasso_selection(&data, &polygon);
+        assert_eq!(
+            selection,
+            vec![
+                PrimitiveRef::Node(301),
+                PrimitiveRef::Node(302),
+                PrimitiveRef::Way(1150)
+            ]
+        );
+        let cache = view.cache.borrow();
+        assert!(
+            cache.last_way_query() < cache.way_count(),
+            "the lasso queried {} of {} ways",
+            cache.last_way_query(),
+            cache.way_count()
+        );
+    }
+
+    #[test]
+    fn hit_test_finds_nodes_then_ways() {
+        let data = parse_str(
+            r#"<osm version='0.6'>
+              <node id='1' lat='52.90' lon='8.40'/>
+              <node id='2' lat='52.91' lon='8.41'/>
+              <way id='10'><nd ref='1'/><nd ref='2'/></way>
+            </osm>"#,
+        );
+        let r = rect();
+        let mut view = MapView::default();
+        let (min_lat, min_lon, max_lat, max_lon) = data_bounds(&data).unwrap();
+        view.fit_bounds(r, min_lat, min_lon, max_lat, max_lon);
+
+        let node_pos = view.screen_pos(r, 52.90, 8.40);
+        assert_eq!(
+            view.hit_test(r, node_pos, &data),
+            Some(PrimitiveRef::Node(1))
+        );
+        assert_eq!(view.hit_test_node(r, node_pos, &data), Some(1));
+
+        // Mid-way between the two nodes, on the way segment but away from both.
+        let mid = view.screen_pos(r, 52.905, 8.405);
+        assert_eq!(view.hit_test(r, mid, &data), Some(PrimitiveRef::Way(10)));
+        assert_eq!(view.hit_test_node(r, mid, &data), None);
+        assert_eq!(view.hit_test_segment(r, mid, &data), Some((10, 0)));
+
+        // Hidden layers are not pickable.
+        view.show_nodes = false;
+        assert_eq!(
+            view.hit_test(r, node_pos, &data),
+            Some(PrimitiveRef::Way(10))
+        );
+        view.show_ways = false;
+        assert_eq!(view.hit_test(r, mid, &data), None);
+
+        // Far outside the data.
+        assert_eq!(view.hit_test(r, Pos2::new(1.0, 1.0), &data), None);
+    }
+
+    #[test]
+    fn hit_test_ignores_deleted_primitives() {
+        let mut data = parse_str(
+            r#"<osm version='0.6'>
+              <node id='1' lat='52.90' lon='8.40'/>
+              <node id='2' lat='52.91' lon='8.41'/>
+              <way id='10'><nd ref='1'/><nd ref='2'/></way>
+            </osm>"#,
+        );
+        data.nodes.get_mut(&1).unwrap().deleted = true;
+        data.ways.get_mut(&10).unwrap().deleted = true;
+        let r = rect();
+        let mut view = MapView::default();
+        let (min_lat, min_lon, max_lat, max_lon) = data_bounds(&data).unwrap();
+        view.fit_bounds(r, min_lat, min_lon, max_lat, max_lon);
+        let node_pos = view.screen_pos(r, 52.90, 8.40);
+        assert_eq!(view.hit_test(r, node_pos, &data), None);
+        assert_eq!(view.hit_test_node(r, node_pos, &data), None);
+    }
+
+    #[test]
+    fn data_bounds_skips_deleted_nodes() {
+        let mut data = parse_str(
+            r#"<osm version='0.6'>
+              <node id='1' lat='10' lon='10'/>
+              <node id='2' lat='20' lon='20'/>
+            </osm>"#,
+        );
+        data.nodes.get_mut(&2).unwrap().deleted = true;
+        assert_eq!(data_bounds(&data), Some((10.0, 10.0, 10.0, 10.0)));
+    }
+
+    #[test]
+    fn move_preview_offsets_the_dragged_node_and_its_ways() {
+        let data = parse_str(
+            r#"<osm version='0.6'>
+              <node id='1' lat='52.90' lon='8.40'/>
+              <node id='2' lat='52.91' lon='8.41'/>
+              <way id='10'><nd ref='1'/><nd ref='2'/></way>
+            </osm>"#,
+        );
+        let r = rect();
+        let mut view = MapView::default();
+        let (min_lat, min_lon, max_lat, max_lon) = data_bounds(&data).unwrap();
+        view.fit_bounds(r, min_lat, min_lon, max_lat, max_lon);
+        let before = view.screen_pos(r, 52.90, 8.40);
+        let preview = MovePreview {
+            offsets: vec![(1, Vec2::new(12.0, -5.0))],
+        };
+        let node = data.node(1).unwrap();
+        assert_eq!(
+            node_pos(&view, r, node, Some(&preview)),
+            before + Vec2::new(12.0, -5.0)
+        );
+        let way = view.way_points(r, data.way(10).unwrap(), &data, Some(&preview));
+        assert_eq!(way[0], before + Vec2::new(12.0, -5.0));
+    }
+}

@@ -1,0 +1,3 @@
+# Scripted state for docs/align-circle.png: a building's nodes on a circle.
+select-way-nodes way:-103756
+align-circle

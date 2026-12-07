@@ -1,0 +1,380 @@
+//! The central map canvas: MapView rendering plus pan, zoom, selection, node
+//! dragging, way drawing and the floating zoom controls.
+
+use egui::{Button, Context, CornerRadius, Frame, Margin, Rect};
+
+use super::{Tool, theme};
+use crate::app::RosmApp;
+use crate::osm::PrimitiveRef;
+use crate::tools::{AccuracyDrag, ExtrudeDrag, MoveDrag, ParallelDrag};
+
+pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
+    egui::CentralPanel::no_frame().show(ui, |ui| {
+        let rect = ui.max_rect();
+        if rect.width() < 1.0 || rect.height() < 1.0 {
+            return;
+        }
+        app.fit_if_needed(rect);
+        app.last_map_rect = Some(rect);
+        app.map.sync_revision(app.editor.revision());
+
+        let response = ui.allocate_rect(rect, egui::Sense::click_and_drag());
+        let painter = ui.painter().with_clip_rect(rect);
+        let preview = if let Some(drag) = &app.drag {
+            Some(drag.preview(&app.shell.selection))
+        } else {
+            app.transform
+                .as_ref()
+                .map(|transform| app.transform_preview(transform, rect))
+        };
+        let hover_pos = response.hover_pos();
+        // The node under the pointer: the draw tool snaps to it, and it stays
+        // visible when the node level of detail hides the rest.
+        let hovered = hover_pos.and_then(|pos| app.map.hit_test_node(rect, pos, app.data()));
+        {
+            let RosmApp {
+                map,
+                layers,
+                ..
+            } = app;
+            layers.paint_background(ui.ctx(), &painter, rect, map);
+        }
+        app.paint_data_layers(&painter, rect, preview.as_ref(), hovered);
+        app.layers.paint_foreground(&painter, rect, &app.map);
+        if app.services.notes.visible {
+            let notes = app.services.notes.notes.clone();
+            app.map
+                .paint_notes(&painter, rect, &notes, app.services.notes.selected);
+        }
+
+        if response.drag_started() {
+            let (shift, alt) = ui.input(|input| (input.modifiers.shift, input.modifiers.alt));
+            start_drag(app, rect, &response, shift, alt);
+        }
+        if app.shell.tool == Tool::Lasso {
+            if response.drag_started() {
+                app.lasso.cancel();
+                if let Some(pos) = response.interact_pointer_pos() {
+                    let (lat, lon) = app.map.lat_lon_at(rect, pos);
+                    app.lasso_add(lat, lon);
+                }
+            }
+            if response.dragged() {
+                if let Some(pos) = response.interact_pointer_pos() {
+                    let (lat, lon) = app.map.lat_lon_at(rect, pos);
+                    app.lasso_add(lat, lon);
+                }
+            }
+            if response.drag_stopped() {
+                let shift = ui.input(|input| input.modifiers.shift);
+                app.lasso_finish(shift);
+            }
+        } else if response.dragged() {
+            if let Some(parallel) = &mut app.parallel {
+                if let Some(pos) = response.interact_pointer_pos() {
+                    parallel.update(pos);
+                }
+                ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+            } else if let Some(accuracy) = &mut app.accuracy {
+                if let Some(pos) = response.interact_pointer_pos() {
+                    accuracy.update(pos);
+                }
+                ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+            } else if let Some(extrude) = &mut app.extrude {
+                if let Some(pos) = response.interact_pointer_pos() {
+                    extrude.update(pos);
+                }
+                ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+            } else if let Some(transform) = &mut app.transform {
+                if let Some(pos) = response.interact_pointer_pos() {
+                    transform.update(pos);
+                }
+                ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+            } else {
+                match &mut app.drag {
+                    Some(drag) => {
+                        if let Some(pos) = response.interact_pointer_pos() {
+                            drag.update(pos);
+                        }
+                        ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+                    }
+                    None => app.map.pan(response.drag_delta()),
+                }
+            }
+        }
+        if response.drag_stopped() {
+            app.commit_drag(rect);
+            app.commit_extrude(rect);
+            app.commit_accuracy(rect);
+            app.commit_parallel(rect);
+            app.commit_transform();
+        }
+        paint_extrude(app, &painter, rect);
+        paint_accuracy(app, &painter, rect);
+        paint_parallel(app, &painter, rect);
+
+        if let Some(pos) = hover_pos {
+            app.cursor = Some(app.map.lat_lon_at(rect, pos));
+            let scroll = ui.input(|input| input.smooth_scroll_delta.y);
+            if scroll != 0.0 {
+                app.map
+                    .zoom_at(rect, pos, (f64::from(scroll) * 0.002).exp());
+            }
+        } else {
+            app.cursor = None;
+        }
+        set_cursor(app, ui.ctx(), &response);
+
+        if let Some(pos) = hover_pos {
+            let snap = if app.shell.tool == Tool::DrawWay {
+                hovered
+            } else {
+                None
+            };
+            app.map
+                .paint_draft(&painter, rect, app.data(), &app.draft, Some(pos), snap);
+        }
+        paint_lasso(app, &painter, rect);
+
+        if response.double_clicked() {
+            if app.shell.tool == Tool::DrawWay {
+                app.finish_way();
+            } else if app.shell.tool == Tool::Select {
+                app.request_fit();
+            }
+        } else if response.clicked() {
+            if let Some(pos) = response.interact_pointer_pos() {
+                let (shift, ctrl) = ui.input(|input| (input.modifiers.shift, input.modifiers.ctrl));
+                app.canvas_click(rect, pos, shift, ctrl);
+            }
+        }
+
+        let ctx = ui.ctx().clone();
+        overlay(app, &ctx, rect);
+    });
+}
+
+fn start_drag(
+    app: &mut RosmApp,
+    rect: Rect,
+    response: &egui::Response,
+    shift: bool,
+    alt: bool,
+) {
+    if app.shell.tool == Tool::Parallel {
+        let Some(pos) = response.interact_pointer_pos() else {
+            return;
+        };
+        if let Some((way, _)) = app.map.hit_test_segment(rect, pos, app.data()) {
+            app.parallel = Some(ParallelDrag::new(way, pos));
+        }
+        return;
+    }
+    if app.shell.tool == Tool::Accuracy {
+        let Some(pos) = response.interact_pointer_pos() else {
+            return;
+        };
+        let Some(PrimitiveRef::Node(id)) = app.map.hit_test(rect, pos, app.data()) else {
+            return;
+        };
+        app.accuracy = Some(AccuracyDrag::new(id, pos));
+        return;
+    }
+    if app.shell.tool == Tool::Extrude {
+        let Some(pos) = response.interact_pointer_pos() else {
+            return;
+        };
+        if let Some((way, segment)) = app.map.hit_test_segment(rect, pos, app.data()) {
+            app.extrude = Some(ExtrudeDrag::new(way, segment, pos));
+        }
+        return;
+    }
+    if app.shell.tool != Tool::Select {
+        return;
+    }
+    let Some(pos) = response.interact_pointer_pos() else {
+        return;
+    };
+    let Some(PrimitiveRef::Node(id)) = app.map.hit_test(rect, pos, app.data()) else {
+        return;
+    };
+    if app.shell.selection.contains(PrimitiveRef::Node(id)) {
+        if shift || alt {
+            if let Some(pivot) = app.selection_pivot(rect) {
+                let kind = if shift {
+                    crate::tools::TransformKind::Rotate
+                } else {
+                    crate::tools::TransformKind::Scale
+                };
+                app.transform = Some(crate::tools::TransformDrag::new(kind, pivot, pos));
+                return;
+            }
+        }
+        app.drag = Some(MoveDrag::new(id, pos));
+    }
+}
+
+fn set_cursor(app: &RosmApp, ctx: &Context, response: &egui::Response) {
+    if !response.hovered() {
+        return;
+    }
+    let icon = match app.shell.tool {
+        Tool::Select => {
+            if app.drag.is_some() {
+                egui::CursorIcon::Grabbing
+            } else {
+                egui::CursorIcon::Grab
+            }
+        }
+        Tool::Delete => egui::CursorIcon::NotAllowed,
+        Tool::DrawNode
+        | Tool::DrawWay
+        | Tool::Insert
+        | Tool::Split
+        | Tool::Lasso
+        | Tool::Extrude
+        | Tool::Accuracy
+        | Tool::Parallel => egui::CursorIcon::Crosshair,
+    };
+    ctx.set_cursor_icon(icon);
+}
+
+/// Draws the rectangle preview of the segment being extruded.
+fn paint_extrude(app: &RosmApp, painter: &egui::Painter, rect: Rect) {
+    let Some(drag) = &app.extrude else {
+        return;
+    };
+    let Some(way) = app.data().way(drag.way) else {
+        return;
+    };
+    let len = way.nodes.len();
+    if len < 2 || drag.segment >= len {
+        return;
+    }
+    let first = way.nodes[drag.segment];
+    let second = way.nodes.get(drag.segment + 1).copied().unwrap_or(way.nodes[0]);
+    let (Some(a), Some(b)) = (app.data().node(first), app.data().node(second)) else {
+        return;
+    };
+    let delta = drag.delta();
+    let a0 = app.map.screen_pos(rect, a.lat, a.lon);
+    let b0 = app.map.screen_pos(rect, b.lat, b.lon);
+    let a1 = a0 + delta;
+    let b1 = b0 + delta;
+    let stroke = egui::Stroke::new(2.0, crate::map::DRAFT_COLOR);
+    for (from, to) in [(a0, a1), (a1, b1), (b1, b0)] {
+        painter.line_segment([from, to], stroke);
+    }
+    for point in [a1, b1] {
+        painter.circle_filled(point, 3.0, crate::map::DRAFT_COLOR);
+    }
+}
+
+/// Draws the offset copy of the way while a parallel drag is in progress.
+fn paint_parallel(app: &RosmApp, painter: &egui::Painter, rect: Rect) {
+    let Some(drag) = &app.parallel else {
+        return;
+    };
+    let Some(way) = app.data().way(drag.way) else {
+        return;
+    };
+    let delta = drag.delta();
+    let points: Vec<egui::Pos2> = way
+        .nodes
+        .iter()
+        .filter_map(|id| app.data().node(*id))
+        .map(|node| app.map.screen_pos(rect, node.lat, node.lon) + delta)
+        .collect();
+    if points.len() < 2 {
+        return;
+    }
+    painter.add(egui::Shape::line(
+        points,
+        egui::Stroke::new(2.0, crate::map::DRAFT_COLOR),
+    ));
+}
+
+/// Draws the accuracy preview: a line to the pointer and a ring where the
+/// node will land after snapping.
+fn paint_accuracy(app: &RosmApp, painter: &egui::Painter, rect: Rect) {
+    let Some(drag) = &app.accuracy else {
+        return;
+    };
+    let Some(node) = app.data().node(drag.node) else {
+        return;
+    };
+    let from = app.map.screen_pos(rect, node.lat, node.lon);
+    let (lat, lon) = app.map.lat_lon_at(rect, drag.current);
+    let tolerance = app.screen_tolerance(rect, drag.current, 12.0);
+    let (slat, slon, snapped) = app.snap_position(drag.node, lat, lon, tolerance);
+    let to = app.map.screen_pos(rect, slat, slon);
+    painter.line_segment(
+        [from, to],
+        egui::Stroke::new(1.0, crate::map::DRAFT_COLOR),
+    );
+    painter.circle_stroke(to, 6.0, egui::Stroke::new(2.0, crate::map::DRAFT_COLOR));
+    if snapped.is_some() {
+        painter.circle_filled(to, 2.5, crate::map::DRAFT_COLOR);
+    }
+}
+
+/// Draws the in-progress selection polygon.
+fn paint_lasso(app: &RosmApp, painter: &egui::Painter, rect: Rect) {
+    let points: Vec<egui::Pos2> = app
+        .lasso
+        .points()
+        .iter()
+        .map(|(lat, lon)| app.map.screen_pos(rect, *lat, *lon))
+        .collect();
+    if points.len() < 2 {
+        return;
+    }
+    painter.add(egui::Shape::closed_line(
+        points.clone(),
+        egui::Stroke::new(2.0, crate::map::DRAFT_COLOR),
+    ));
+    for point in points {
+        painter.circle_filled(point, 2.0, crate::map::DRAFT_COLOR);
+    }
+}
+
+/// Zoom in / out / fit buttons floating over the top-right of the canvas.
+fn overlay(app: &mut RosmApp, ctx: &Context, rect: Rect) {
+    egui::Area::new(egui::Id::unique("canvas_controls"))
+        .fixed_pos(rect.right_top() + egui::vec2(-44.0, 10.0))
+        .order(egui::Order::Foreground)
+        .fade_in(false)
+        .show(ctx, |ui| {
+            Frame::new()
+                .fill(theme::section_bg(true))
+                .corner_radius(CornerRadius::same(8))
+                .inner_margin(Margin::same(4))
+                .show(ui, |ui| {
+                    ui.vertical(|ui| {
+                        ui.spacing_mut().item_spacing.y = 4.0;
+                        let size = egui::vec2(28.0, 24.0);
+                        if ui
+                            .add_sized(size, Button::new("+"))
+                            .on_hover_text("Zoom in")
+                            .clicked()
+                        {
+                            app.map.zoom_at(rect, rect.center(), 1.5);
+                        }
+                        if ui
+                            .add_sized(size, Button::new("-"))
+                            .on_hover_text("Zoom out")
+                            .clicked()
+                        {
+                            app.map.zoom_at(rect, rect.center(), 1.0 / 1.5);
+                        }
+                        if ui
+                            .add_sized(size, Button::new("F"))
+                            .on_hover_text("Fit map to data (F)")
+                            .clicked()
+                        {
+                            app.request_fit();
+                        }
+                    });
+                });
+        });
+}

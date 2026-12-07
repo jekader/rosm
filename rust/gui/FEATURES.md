@@ -1,0 +1,162 @@
+# JOSM feature inventory for rosm-gui
+
+Source of truth: the JOSM checkout at `/home/jekader/code/josm`,
+`src/org/openstreetmap/josm`. This table tracks the editor-facing features
+(map modes, actions, tools, dialogs) and how far ROSM has ported them.
+
+Status legend:
+
+- **ported** - works in `rosm-gui` today (possibly a reduced but usable form).
+- **core-ready** - the `rosm-core` command exists; the GUI action is missing.
+- **needs core** - neither the core command nor the GUI action exists yet.
+- **later** - out of scope for the current editing slices (download/upload,
+  imagery, relations UI, validator...).
+
+Priority is for the next slices: **P1** next, **P2** after that, **P3** when
+the editing core is complete, **P4** long term.
+
+| Feature | JOSM source | Status | Priority | Note |
+| --- | --- | --- | --- | --- |
+| Open OSM file | `actions/OpenFileAction.java` | ported | - | OSM XML via `rosm_core::xml`, PBF via `rosm_core::pbf`, chosen by extension in the open dialog; saving keeps the format of the path. |
+| Save OSM file | `actions/SaveAction.java`, `SaveAsAction.java` | ported | - | Writes JOSM-compatible OSM XML through the core writer. |
+| Undo / redo | `actions/UndoAction.java`, `RedoAction.java`, `gui/CommandStackDialog` | ported | - | Snapshot history in `rosm_core::Editor`; the command list is the History dialog (Alt+Shift+O). |
+| Render large data sets | `gui/MapView.java`, `gui/layer/OsmDataLayer.java` | ported | - | Projected-geometry cache, uniform-grid index, viewport culling and node level of detail; `--bench-frames` measures it. |
+| Selection (click, shift) | `actions/mapmode/SelectAction.java`, `gui/SelectionManager.java` | ported | - | Node/way picking from canvas and data browser; shift adds/toggles. |
+| Move node (drag) | `actions/MoveNodeAction.java`, `actions/mapmode/MoveAction.java` | ported | - | One undoable move per drag, live preview. |
+| Draw node | `actions/mapmode/DrawAction.java`, `actions/AddNodeAction.java` | ported | - | Click adds a standalone node. |
+| Draw way | `actions/mapmode/DrawAction.java` | ported | - | Click nodes, snap to existing nodes, click the first node to close, click a segment to insert a node there and continue, Enter/double-click finishes, Esc cancels. A single open way can also be closed directly (Shift+C). |
+| Tag editing table | `gui/dialogs/properties/PropertiesDialog.java`, `gui/tagging` | ported | - | Add/change/remove one command per commit; presets are on F3. |
+| Delete primitive | `actions/DeleteAction.java`, `actions/mapmode/DeleteAction.java`, `command/DeleteCommand.java` | ported | - | Basic delete; reference-aware semantics are the next slice. |
+| Reference-aware delete | `command/DeleteCommand.java` (`delete`, `deleteWithReferences`) | ported | P1 | Nodes detach from ways, ways from relations, short ways and empty relations are deleted; Ctrl+Delete removes referrers too. |
+| Extend way while drawing | `actions/mapmode/DrawAction.java` (`findNodeToContinueFrom`) | ported | P1 | With a way selected the draw tool continues from its first/last node and appends nodes to it. |
+| Insert node into segment | `actions/mapmode/DrawAction.java` (`insertNodeIntoAllNearbySegments`) | ported | P1 | Insert tool: click a way segment to add a node (closed ways keep their closure). |
+| Split way | `actions/SplitWayAction.java`, `command/SplitWayCommand.java` | ported | P1 | `P` splits the selected way at the selected nodes; all chunks are selected afterwards. |
+| Combine ways | `actions/CombineWayAction.java` | ported | P1 | `C` joins the selected ways, merges non-conflicting tags and resolves relations. |
+| Reverse way | `actions/ReverseWayAction.java` | ported | P1 | `R` reverses every selected way and applies JOSM's directional tag corrections. |
+| Merge nodes | `actions/MergeNodesAction.java` | ported | P1 | `M` merges the selected nodes into the first one, rewriting way references and relation members. |
+| Move whole selection | `actions/MoveAction.java`, `actions/MoveNodeAction.java` | ported | P2 | Dragging a selected node moves every selected node in one undoable `Move nodes` command. |
+| Enter exact coordinates | `actions/MoveNodeAction.java`, `gui/dialogs/LatLonDialog.java` | ported | P2 | Edit → Move selection to coordinates: the first node lands exactly there, the rest keep their offset. |
+| Delete way segment | `command/DeleteCommand.java` (`deleteWaySegment`) | ported | P2 | Shift-click a segment with the Delete tool: the way is shortened, opened or split in two. |
+| Join node to way | `actions/JoinNodeWayAction.java` | ported | P2 | `J` joins the selected node to the nearest segment, `N` moves it onto the segment first; a selected way restricts the search. |
+| Unglue / unjoin node | `actions/UnGlueAction.java`, `UnJoinNodeWayAction.java` | ported | P2 | `G` duplicates a shared node per way (or per repeat in one way), `Alt+J` disconnects nodes from a way without deleting them. |
+| Duplicate selection | `actions/DuplicateAction.java` | ported | P2 | Ctrl+D pastes a copy of the selection without touching the clipboard. |
+| Copy / paste | `actions/CopyAction.java`, `PasteAction.java`, `PasteTagsAction.java` | ported | P2 | Ctrl+C / Ctrl+V with a clipboard that carries referenced nodes and members and remaps ids on paste; Ctrl+Shift+V pastes just the clipboard's shared tags onto the selection as one undoable command. |
+| Select all / invert / none | `actions/SelectAllAction.java`, `InvertSelectionAction.java`, `UnselectAllAction.java` | ported | P2 | Ctrl+A selects every live primitive, Ctrl+Shift+A inverts, Edit → Unselect all (or Esc) clears. |
+| Lasso selection | `actions/mapmode/SelectLassoAction.java` | ported | P2 | Lasso tool: drag a polygon; nodes inside and ways fully inside are selected (Shift adds), testing only the polygon's bounding box through the spatial index. |
+| Search / filter | `actions/search/SearchAction.java`, `gui/dialogs/SearchDialog.java` | ported | P3 | Ctrl+F dialog over `rosm_core::search`: `type:`, `key=value`, `key~text`, `key`, `-key`, `id:`, `selected`, `modified`, `untagged`, `user:`, `uid:`, `role:`, with `and`/`or`/`-`/parentheses; results are selected or added. |
+| Relation editor | `gui/dialogs/relation/GenericRelationEditor.java` | ported | P3 | Member table with add/remove/reorder/roles; every action is one core command. |
+| Relation list | `actions/relation/*`, `gui/dialogs/RelationListDialog.java` | ported | P3 | Edit → Relations… lists every relation with a filter, creates one from the selection and opens the editor. |
+| Tag presets | `actions/TaggingPresetSearchAction.java`, `gui/tagging` | ported | P3 | Built-in preset catalog in `rosm_core::preset`; F3 opens the search window and applies a preset to the selection as one core command. |
+| Tag autocompletion / recent tags | `gui/dialogs/properties/RecentTagCollection.java`, `TagEditHelper.java` | ported | P3 | Key/value completion from the data set and the recent tags while editing; recent-tag chips apply a remembered tag. |
+| Multi-selection tag editing | `gui/dialogs/properties/PropertiesDialog.java` | ported | P3 | Union of keys across the selection, intersection shown as a common value; each edit is one core command. |
+| Extrude segment | `actions/mapmode/ExtrudeAction.java` | ported | P3 | Extrude tool: drag a way segment to insert two offset nodes, turning a line into a rectangle (a single segment becomes a closed area). |
+| Improve way accuracy | `actions/mapmode/ImproveWayAccuracyAction.java` | ported | P3 | Accuracy tool: drag a way node to place it exactly, snapping to nearby nodes and segments; clicking a segment inserts a node there. |
+| Parallel way | `actions/mapmode/ParallelWayAction.java` | ported | P3 | Parallel tool: drag a way sideways to create an offset copy with cloned nodes and the same tags. |
+| Follow line | `actions/FollowLineAction.java` | ported | P3 | Shift+F while drawing: the selected open way is appended to the draft from the shared endpoint, so a line can share another line's nodes. |
+| Align in line / circle | `actions/AlignInLineAction.java`, `AlignInCircleAction.java` | ported | P3 | Nodes-only case: `L` puts the selected nodes on the line through the two most distant ones, `Shift+L` spreads them evenly on a circle around their centroid. |
+| Create circle | `actions/CreateCircleAction.java` | ported | P3 | Shift+O: two nodes give a diameter circle, three a circumcircle; the nodes stay and new nodes fill the arcs (replaces the way's nodes when one way is selected). |
+| Orthogonalize shape | `actions/OrthogonalizeAction.java` | ported | P3 | `Q`: squares the selected ways on a local orthogonal frame, keeping the first node and closing closed ways; one undoable command per way. |
+| Simplify way | `actions/SimplifyWayAction.java` | ported | P3 | Shift+Y opens the maximum-error dialog; Douglas-Peucker keeps tagged, shared and repeated nodes and deletes the nodes it drops. |
+| Mirror / rotate / scale | `actions/MirrorAction.java`, `RotateCommand.java`, `ScaleCommand.java` | ported | P3 | Shift+M mirrors the selection east-west; with the Select tool Shift-drag rotates and Alt-drag scales the selection around its centre, each as one undoable command. |
+| Distribute nodes | `actions/DistributeAction.java` | ported | P3 | Shift+B: three or more nodes are spread evenly between the two furthest ones; one way with at most two of its nodes distributes its nodes along the way. |
+| Create multipolygon | `actions/CreateMultipolygonAction.java` | ported | P3 | Ctrl+B turns the selected closed ways into one `type=multipolygon` relation: roles by ring nesting, outer-way tags move to the relation (conflicting and linear tags stay). |
+| Join areas | `actions/JoinAreasAction.java` | ported | P3 | Shift+J joins the selected closed ways/multipolygons into their union: shared segments cancel, rings are assembled and nested into outer/inner members. Ways must share whole segments or nodes; crossings are not split yet. |
+| Split / join way at node | `actions/JoinNodeWayAction.java`, `mapmode/SplitMode.java` | ported | P3 | Split tool: click a node in the middle of an open way, or click a segment to insert a node and split there; a selected way wins when several use the node, closed ways are refused like JOSM. Joining is the `J`/`N` actions. |
+| History dialog | `gui/dialogs/CommandStackDialog.java` | ported | P3 | Alt+Shift+O lists every command; clicking one undoes it and everything after it, or redoes it and everything before it. |
+| Multiple data layers | `gui/dialogs/layer/LayerListDialog.java`, `actions/MergeLayerAction.java` | ported | P4 | The Layers dock lists every OSM data layer with a visibility toggle, a click to make it active, `×` to remove it and `⤵` to merge it into the active layer. `+ Data` adds an empty one and the open dialog adds a file as a new layer. Each layer has its own data set and undo stack (the active one is swapped into the app), and every visible layer is drawn. Merging follows JOSM's `DataSetMerger` rules as one undoable step: newer versions win, untouched targets take the source, unsaved primitives get fresh ids or match an equal unsaved one, way/relation references are rewritten, and conflicting primitives keep the active layer's version (they are counted in the status line) before the source layer is removed. |
+| GPX / imagery layers | `actions/AddImageryLayerAction.java`, `data/gpx` | ported | P4 | Layers dock lists imagery and GPX layers with visibility toggles and remove. Imagery is a configurable `{z}/{x}/{y}` tile URL fetched on demand (4 per frame) and cached as textures under the data; GPX import (`rosm_core::gpx`) draws tracks, routes and waypoints over it. |
+| Download from OSM | `actions/DownloadAction.java`, `DownloadOsmInViewAction.java` | ported | P4 | File → Download from OSM…: bounding-box dialog prefilled from the current view or the loaded data, merges the result into the document as one undoable step; anonymous downloads work, a token is sent when configured. |
+| Upload to OSM | `actions/upload/UploadAction.java` | ported | P4 | File → Upload changes…: changeset comment/source tags, an osmChange diff of creates/modifies/deletes, and the diffResult applied as one undoable step (new ids remapped). Needs a token from `ROSM_OSM_TOKEN`/`ROSM_OSM_TOKEN_FILE` or the OAuth flow in Settings (the token is persisted across sessions; a local listener on the redirect URI captures the authorization code); a missing token is a dialog message. |
+| Conflict resolution | `gui/conflict/*`, `gui/dialogs/ConflictDialog.java` | ported | P4 | A 409 keeps the changeset open and opens a window with every conflicting primitive, the server version and its tags; keep mine adopts the server version, keep theirs replaces the primitive with the server copy (or removes it when the server deleted it), both through the undo stack, then the upload retries. Every differing tag and the geometry (position, node list, member list) can also keep mine or theirs on its own; such a resolution is one merged undoable command at the server version. Relation members can be kept per member (kind, id and role) from mine or the server, on top of the tag and geometry choices. |
+| Validator | `actions/ValidateAction.java`, `data/validation/*`, `gui/dialogs/validator` | ported | P4 | Edit → Validator… runs `rosm_core::validation` over the data: duplicated nodes/ways/relations, duplicated way nodes, self-intersecting ways, long segments, direction nodes, missing `name:*` translations, barriers and entrances, ways ending on areas, lane tags, public transport routes, overlapping ways, unconnected ways, sharp angles, unclosed ways, untagged/unconnected nodes and untagged/empty/one-node ways (ported from the checks in `rust/app/src/validate`), crossing ways, conditional keys, similarly named ways and highways, multipolygon members/rings/roles, almost-right-angle buildings, power lines (support tags, bad connections, long spans, ref numbering, line type), turn restrictions, addresses (house numbers without a street, duplicates, `associatedStreet` relations), coastlines, cycles in directional waterway networks, wrongly ordered coastline/land ways, connectivity relations, and empty relations or circular relation dependencies, relation member roles against the minimal preset catalog (unknown/empty roles, missing or surplus role members, accepted member types and simple member expressions), opening hours syntax (a hand port of the OpeningHoursParser grammar with JOSM's prettify check and a tag fix), internet tags (URL and e-mail syntax checks; the online reachability check is an online service and stays out), plus the MapCSS tag checker over the JOSM validator stylesheets (`rust/gui/src/mapcss`, a port of the MapCSS parser/evaluator in `rust/app`). The list shows severity and test; clicking an entry selects its primitive. Errors that can be repaired offer a Fix button (and Fix all): closing a way, merging duplicated nodes, deleting untagged/empty primitives or duplicate ways/relations, removing a repeated way node or relation member, reversing a coastline way. Each fix is one undoable `rosm-core` command. |
+| Notes | `actions/DownloadNotesInViewAction.java`, `gui/dialogs/NotesDialog.java` | ported | P4 | File → Notes…: downloads the OSM notes of the view; markers (open amber, closed grey) are drawn on the map layer, clicking a note centres on it and shows its comments. With a token, a note can be created at the map centre, and the selected note can be commented on, closed or reopened (`rosm_core::api` note endpoints); without one the window shows the API's token message. |
+| Changeset manager | `actions/ChangesetManagerToggleAction.java`, `gui/dialogs/changeset` | ported | P4 | File → Changeset manager…: load a changeset by id, read its tags/open state/change count and list the primitives it contains; clicking one selects it in the editor, and a comment can be posted to the loaded changeset. |
+| Session save / load | `actions/SessionSaveAction.java`, `SessionLoadAction.java` | ported | P4 | File → Session…: a small text file with the open OSM file, map centre/zoom, theme, layer visibility, GPX layer paths and imagery URLs; loading reopens the file and restores all of it. The undo history and unsaved edits are not part of a session. |
+
+## Commands added to the core for the GUI
+
+Every editing feature above is backed by an undoable `rosm-core` command, so
+the GUI has no second model:
+
+- `split_way` - JOSM `SplitWayCommand.split`, including longest-chunk retention
+  and relation member reordering.
+- `combine_ways` - JOSM `CombineWayAction.combineWaysWorker` plus the
+  primitive resolver for tags and relations.
+- `reverse_way` - node order plus `ReverseWayTagCorrector` tag switches.
+- `merge_nodes` - `MergeNodesAction.mergeNodes` with way rewriting,
+  `fixParentWays` and relation membership resolution.
+- `extend_way` / `extend_way_nodes` - append/prepend nodes to a way.
+- `insert_node_into_way` / `add_node_into_way` - JOSM DrawAction's segment
+  insertion.
+- `join_node_to_way` - `JoinNodeWayAction`, optionally moving the node onto
+  the segment.
+- `unglue_node` - `UnGlueAction` node duplication.
+- `remove_nodes_from_way` - `RemoveNodesCommand` (`UnJoinNodeWayAction`).
+- `delete_detaching` / `delete_with_references` - `DeleteCommand.delete` and
+  `deleteWithReferences`.
+- `delete_way_segment` - `DeleteCommand.deleteWaySegment`.
+- `move_nodes` - `MoveCommand` for many nodes as one undo step.
+- `Clipboard::copy` / `paste` - JOSM's copy/paste with id remapping.
+- `set_tags` / `set_tags_many` / `set_tag_many` - preset application and
+  multi-selection tag editing as single undo steps.
+- `add/remove/move_relation_members`, `set_relation_member_role` - the relation
+  editor's `RelationMember*Command`s.
+- `extrude_segment` - `ExtrudeAction`'s segment extrusion.
+- `parallel_way` - `ParallelWayAction`'s offset copy.
+- `align_in_line` / `align_in_circle` - the nodes-only cases of
+  `AlignInLineAction` / `AlignInCircleAction`.
+- `create_circle` - `CreateCircleAction` (two nodes, three nodes or one way).
+- `orthogonalize_way` - `OrthogonalizeAction`'s square-up.
+- `create_multipolygon` - `CreateMultipolygonAction`'s relation, role guessing
+  and tag move.
+- `join_areas` - `JoinAreasAction`'s union of closed ways: segment
+  cancellation, ring assembly and nesting.
+- `split_way_at_segment` - `SplitMode`'s insert-then-split as one command.
+- `simplify_way` - `SimplifyWayAction`'s Douglas-Peucker with required-node
+  protection.
+- `distribute_nodes` / `distribute_along_way` - `DistributeAction`'s two
+  cases.
+- `mirror_nodes` / `rotate_nodes` / `scale_nodes` - `MirrorAction`,
+  `RotateCommand` and `ScaleCommand` over the selection.
+- `history` / `go_to_history` - `CommandStackDialog`'s command list and jump.
+- `close_way` - the draw mode's "click the first node" close as a command.
+- `rosm_core::search` - the JOSM search syntax parser and matcher.
+- `rosm_core::preset` - the built-in tagging preset catalog and search.
+- `rosm_core::api` - the OSM API 0.6 client (map download, osmChange
+  generation, diffResult parsing, changeset create/upload/close/read/download,
+  notes) behind a `Transport` trait, plus `merge_download` / `apply_upload` in
+  the editor.
+- `rosm_core::gpx` - the GPX track/route/waypoint parser used by the GPX layer.
+- `rosm_core::validation` - the validator checks ported from
+  `rust/app/src/validate` (unconnected nodes, untagged ways, unclosed ways,
+  duplicated nodes) with JOSM's severity levels.
+- `rosm_core::opening_hours` - the hand-ported OpeningHoursParser grammar and
+  its canonical renderer (ADR-012), used by the validator's opening hours
+  check.
+
+## Next slices (priority order)
+
+P1, P2, P3 and the P4 OSM services are ported in a usable, reduced form;
+multiple data layers, merging layers, PBF opening, OAuth persistence with a
+local redirect, opening hours, internet tag syntax and preset-driven relation
+roles are done. What genuinely remains is either an online service, a large
+subsystem, or exact-parity depth:
+
+1. **Online services** (need network or external servers): the internet-tag
+   reachability check, WMS/imagery servers beyond the simple `{z}/{x}/{y}`
+   templates, geocoding (Nominatim), and OSM API features that only a real
+   server can exercise. The API client is complete for map/changeset/note
+   traffic.
+2. **The full preset engine**: JOSM's XML tagging-preset schema (combos,
+   checks, references, chunks, matching rules and preset-driven GUI). ROSM has
+   the built-in catalog, preset search/application and the minimal relation
+   role table the validator needs.
+3. **The full MapCSS/styles engine**: JOSM's styles and the complete validator
+   stylesheets. ROSM parses/evaluates the validator-relevant subset.
+4. **The remaining JOSM GUI subsystems**, each a sizeable feature rather than
+   polish: per-primitive history and the reverter, audio/photo mapping, imagery
+   adjustment, remote control, and the plugin mechanism (M5, WASM per ADR-017).
+5. **Exact-parity depth** in what is ported: the opening hours grammar and the
+   relation role catalog are honest reduced ports of much larger Java inputs,
+   so unusual syntax may still differ from JOSM; the full validator parity is
+   asymptotic and judged case by case against the Java oracle.

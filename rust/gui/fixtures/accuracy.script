@@ -1,0 +1,3 @@
+# Scripted state for docs/accuracy.png: a node snapped onto another node.
+select node:-128338
+accuracy node:-128338 52.901175 8.405520

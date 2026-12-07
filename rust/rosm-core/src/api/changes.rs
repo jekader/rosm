@@ -77,7 +77,7 @@ impl DiffResult {
             if element.closing {
                 continue;
             }
-            match element.name.as_str() {
+            match element.name {
                 "diffResult" => {
                     saw_root = true;
                     result.version = element.attr("version").map(str::to_string);

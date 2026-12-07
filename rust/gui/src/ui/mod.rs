@@ -1,0 +1,244 @@
+//! The application shell: theme, menus, toolbar, docks, status bar and canvas.
+//!
+//! The modules here are free functions over [`crate::app::RosmApp`] so that the
+//! shell state ([`Shell`]) and the OSM data can be borrowed together without a
+//! giant `impl` block. Everything that is not a widget is pure and unit-tested.
+
+pub mod canvas;
+pub mod docks;
+pub mod layers;
+pub mod menu;
+pub mod presets;
+pub mod relations;
+pub mod services;
+pub mod session;
+pub mod shortcuts;
+pub mod status;
+pub mod theme;
+pub mod toolbar;
+pub mod validator;
+
+use crate::osm::PrimitiveRef;
+use crate::relations::RelationEditor;
+use crate::tools::Selection;
+
+/// Which of the two tuned themes the shell uses.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ThemeMode {
+    #[default]
+    Dark,
+    Light,
+}
+
+impl ThemeMode {
+    pub fn egui(self) -> egui::Theme {
+        match self {
+            Self::Dark => egui::Theme::Dark,
+            Self::Light => egui::Theme::Light,
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Dark => "Dark",
+            Self::Light => "Light",
+        }
+    }
+
+    pub fn toggled(self) -> Self {
+        match self {
+            Self::Dark => Self::Light,
+            Self::Light => Self::Dark,
+        }
+    }
+}
+
+/// The active map tool.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Tool {
+    #[default]
+    Select,
+    DrawNode,
+    DrawWay,
+    Insert,
+    Split,
+    Lasso,
+    Extrude,
+    Accuracy,
+    Parallel,
+    Delete,
+}
+
+impl Tool {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Select => "Select",
+            Self::DrawNode => "Node",
+            Self::DrawWay => "Way",
+            Self::Insert => "Insert",
+            Self::Split => "Split",
+            Self::Lasso => "Lasso",
+            Self::Extrude => "Extrude",
+            Self::Accuracy => "Accuracy",
+            Self::Parallel => "Parallel",
+            Self::Delete => "Delete",
+        }
+    }
+
+    pub fn hint(self) -> &'static str {
+        match self {
+            Self::Select => {
+                "Select a primitive; drag a selected node to move it, Shift-drag rotates, Alt-drag scales"
+            }
+            Self::DrawNode => "Click the map to add a node",
+            Self::DrawWay => "Click to add way nodes; click the first node to close, Enter or double-click finishes, Esc cancels",
+            Self::Insert => "Click a way segment to insert a node into it",
+            Self::Split => "Click a way or a node to split the way there",
+            Self::Lasso => "Drag around primitives to select them (Shift adds)",
+            Self::Extrude => "Drag a way segment to extrude it into a rectangle",
+            Self::Accuracy => "Drag a way node to place it precisely (snaps to nodes and segments)",
+            Self::Parallel => "Drag a way sideways to create a parallel copy",
+            Self::Delete => {
+                "Click a primitive to delete it; Shift-click a segment, Ctrl-click deletes referrers"
+            }
+        }
+    }
+}
+
+/// Shell state that is not OSM data and not the map viewport.
+pub struct Shell {
+    pub theme: ThemeMode,
+    pub tool: Tool,
+    pub selection: Selection,
+    pub left_dock_open: bool,
+    pub right_dock_open: bool,
+    /// Short message shown at the right of the status bar.
+    pub status: String,
+    pub open_dialog: bool,
+    pub save_dialog: bool,
+    pub path_input: String,
+    pub save_path_input: String,
+    pub about_dialog: bool,
+    pub shortcuts_dialog: bool,
+    /// Exact-coordinate entry for the selection.
+    pub move_dialog: bool,
+    pub move_lat: String,
+    pub move_lon: String,
+    /// Maximum error for the Simplify way action, in meters.
+    pub simplify_dialog: bool,
+    pub simplify_error: String,
+    /// JOSM-style search dialog.
+    pub search_dialog: bool,
+    pub search_query: String,
+    pub search_results: Vec<PrimitiveRef>,
+    pub search_error: Option<String>,
+    /// Relation editor and the relation list window.
+    pub relation_editor: RelationEditor,
+    pub relation_list: bool,
+    pub relation_filter: String,
+    /// Tagging preset search dialog.
+    pub presets_dialog: bool,
+    pub preset_query: String,
+    /// Command stack (undo/redo history) window.
+    pub history_dialog: bool,
+}
+
+impl Default for Shell {
+    fn default() -> Self {
+        Self {
+            theme: ThemeMode::Dark,
+            tool: Tool::Select,
+            selection: Selection::default(),
+            left_dock_open: true,
+            right_dock_open: true,
+            status: "Ready".to_owned(),
+            open_dialog: false,
+            save_dialog: false,
+            path_input: String::new(),
+            save_path_input: String::new(),
+            about_dialog: false,
+            shortcuts_dialog: false,
+            move_dialog: false,
+            move_lat: String::new(),
+            move_lon: String::new(),
+            simplify_dialog: false,
+            simplify_error: "3.0".to_owned(),
+            search_dialog: false,
+            search_query: String::new(),
+            search_results: Vec::new(),
+            search_error: None,
+            relation_editor: RelationEditor::default(),
+            relation_list: false,
+            relation_filter: String::new(),
+            presets_dialog: false,
+            preset_query: String::new(),
+            history_dialog: false,
+        }
+    }
+}
+
+impl Shell {
+    pub fn set_status(&mut self, message: impl Into<String>) {
+        self.status = message.into();
+    }
+
+    pub fn toggle_left_dock(&mut self) {
+        self.left_dock_open = !self.left_dock_open;
+    }
+
+    pub fn toggle_right_dock(&mut self) {
+        self.right_dock_open = !self.right_dock_open;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn default_shell_is_dark_with_both_docks() {
+        let shell = Shell::default();
+        assert_eq!(shell.theme, ThemeMode::Dark);
+        assert!(shell.left_dock_open);
+        assert!(shell.right_dock_open);
+        assert_eq!(shell.tool, Tool::Select);
+        assert!(shell.selection.is_empty());
+    }
+
+    #[test]
+    fn docks_toggle() {
+        let mut shell = Shell::default();
+        shell.toggle_left_dock();
+        shell.toggle_right_dock();
+        assert!(!shell.left_dock_open);
+        assert!(!shell.right_dock_open);
+        shell.toggle_left_dock();
+        assert!(shell.left_dock_open);
+    }
+
+    #[test]
+    fn every_tool_has_a_label_and_hint() {
+        for tool in [
+            Tool::Select,
+            Tool::DrawNode,
+            Tool::DrawWay,
+            Tool::Insert,
+            Tool::Split,
+            Tool::Lasso,
+            Tool::Extrude,
+            Tool::Accuracy,
+            Tool::Parallel,
+            Tool::Delete,
+        ] {
+            assert!(!tool.label().is_empty());
+            assert!(!tool.hint().is_empty());
+        }
+    }
+
+    #[test]
+    fn theme_toggles_back() {
+        assert_eq!(ThemeMode::Dark.toggled(), ThemeMode::Light);
+        assert_eq!(ThemeMode::Dark.toggled().toggled(), ThemeMode::Dark);
+        assert_eq!(ThemeMode::Dark.egui(), egui::Theme::Dark);
+    }
+}

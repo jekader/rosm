@@ -1,0 +1,600 @@
+//! Top menu bar and the small shell dialogs (open file, save file, about, shortcuts).
+
+use std::path::PathBuf;
+
+use egui::{Button, Margin, RichText};
+
+use super::ThemeMode;
+use super::shortcuts::Command;
+use super::theme;
+use crate::app::RosmApp;
+
+/// Draws File / Edit / View / Help.
+pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
+    egui::Panel::top("menu_bar")
+        .frame(
+            egui::Frame::new()
+                .fill(theme::menu_bg(ui.visuals().dark_mode))
+                .inner_margin(Margin::symmetric(6, 2)),
+        )
+        .show(ui, |ui| {
+            egui::MenuBar::new().ui(ui, |ui| {
+                file_menu(app, ui);
+                edit_menu(app, ui);
+                view_menu(app, ui);
+                help_menu(app, ui);
+            });
+        });
+}
+
+fn file_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
+    ui.menu_button("File", |ui| {
+        if item(ui, "Open…", Command::Open).clicked() {
+            app.run_command(Command::Open, ui.ctx());
+            ui.close();
+        }
+        if item(ui, "Save", Command::Save).clicked() {
+            app.run_command(Command::Save, ui.ctx());
+            ui.close();
+        }
+        ui.separator();
+        if ui.button("Download from OSM…").clicked() {
+            app.open_download_dialog();
+            ui.close();
+        }
+        if ui.button("Upload changes…").clicked() {
+            app.open_upload_dialog();
+            ui.close();
+        }
+        if ui.button("Changeset manager…").clicked() {
+            app.open_changeset_manager();
+            ui.close();
+        }
+        if ui.button("Notes…").clicked() {
+            app.open_notes_dialog();
+            ui.close();
+        }
+        ui.separator();
+        if ui.button("Session…").clicked() {
+            app.session.dialog = true;
+            app.session.error = None;
+            ui.close();
+        }
+        ui.separator();
+        if item(ui, "Quit", Command::Quit).clicked() {
+            app.run_command(Command::Quit, ui.ctx());
+            ui.close();
+        }
+    });
+}
+
+fn edit_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
+    ui.menu_button("Edit", |ui| {
+        let undo = match app.editor.undo_label() {
+            Some(label) => format!("Undo {label}"),
+            None => "Undo".to_owned(),
+        };
+        if ui
+            .add_enabled(
+                app.editor.can_undo(),
+                Button::new(undo).shortcut_text(Command::Undo.shortcut_label()),
+            )
+            .clicked()
+        {
+            app.run_command(Command::Undo, ui.ctx());
+            ui.close();
+        }
+        let redo = match app.editor.redo_label() {
+            Some(label) => format!("Redo {label}"),
+            None => "Redo".to_owned(),
+        };
+        if ui
+            .add_enabled(
+                app.editor.can_redo(),
+                Button::new(redo).shortcut_text(Command::Redo.shortcut_label()),
+            )
+            .clicked()
+        {
+            app.run_command(Command::Redo, ui.ctx());
+            ui.close();
+        }
+        if item(ui, "History…", Command::History).clicked() {
+            app.run_command(Command::History, ui.ctx());
+            ui.close();
+        }
+        ui.separator();
+        if item(ui, "Select all", Command::SelectAll).clicked() {
+            app.run_command(Command::SelectAll, ui.ctx());
+            ui.close();
+        }
+        if item(ui, "Invert selection", Command::InvertSelection).clicked() {
+            app.run_command(Command::InvertSelection, ui.ctx());
+            ui.close();
+        }
+        if ui.button("Unselect all").clicked() {
+            app.clear_selection();
+            ui.close();
+        }
+        if item(ui, "Search…", Command::Search).clicked() {
+            app.run_command(Command::Search, ui.ctx());
+            ui.close();
+        }
+        if ui.button("Relations…").clicked() {
+            app.open_relation_list();
+            ui.close();
+        }
+        if item(ui, "Presets…", Command::Presets).clicked() {
+            app.run_command(Command::Presets, ui.ctx());
+            ui.close();
+        }
+        if ui.button("Validator…").clicked() {
+            app.open_validator();
+            ui.close();
+        }
+        if ui.button("Settings…").clicked() {
+            app.open_settings();
+            ui.close();
+        }
+        ui.separator();
+        for (label, command) in [
+            ("Copy", Command::Copy),
+            ("Paste", Command::Paste),
+            ("Paste tags", Command::PasteTags),
+            ("Duplicate", Command::Duplicate),
+        ] {
+            if item(ui, label, command).clicked() {
+                app.run_command(command, ui.ctx());
+                ui.close();
+            }
+        }
+        ui.separator();
+        if ui.button("Move selection to coordinates…").clicked() {
+            app.open_move_dialog();
+            ui.close();
+        }
+        ui.separator();
+        if item(ui, "Delete selection", Command::Delete).clicked() {
+            app.run_command(Command::Delete, ui.ctx());
+            ui.close();
+        }
+        if item(
+            ui,
+            "Delete selection with references",
+            Command::DeleteWithReferences,
+        )
+        .clicked()
+        {
+            app.run_command(Command::DeleteWithReferences, ui.ctx());
+            ui.close();
+        }
+        ui.separator();
+        for (label, command) in [
+            ("Follow line", Command::FollowLine),
+            ("Align nodes in line", Command::AlignInLine),
+            ("Align nodes in circle", Command::AlignInCircle),
+            ("Create circle", Command::CreateCircle),
+            ("Orthogonalize shape", Command::Orthogonalize),
+            ("Create multipolygon", Command::CreateMultipolygon),
+            ("Join areas", Command::JoinAreas),
+            ("Simplify way…", Command::SimplifyWay),
+            ("Distribute nodes", Command::DistributeNodes),
+            ("Mirror", Command::Mirror),
+            ("Split way", Command::SplitWay),
+            ("Combine ways", Command::CombineWays),
+            ("Close way", Command::CloseWay),
+            ("Reverse ways", Command::ReverseWay),
+            ("Merge nodes", Command::MergeNodes),
+            ("Join node to way", Command::JoinNodeToWay),
+            ("Move node onto way", Command::MoveNodeOntoWay),
+            ("Unglue node", Command::UnglueNode),
+            ("Disconnect node from way", Command::UnjoinNodeFromWay),
+        ] {
+            if item(ui, label, command).clicked() {
+                app.run_command(command, ui.ctx());
+                ui.close();
+            }
+        }
+    });
+}
+
+fn view_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
+    ui.menu_button("View", |ui| {
+        ui.checkbox(&mut app.shell.left_dock_open, "Layers dock");
+        ui.checkbox(&mut app.shell.right_dock_open, "Inspector dock");
+        ui.separator();
+        if item(ui, "Fit map to data", Command::Fit).clicked() {
+            app.run_command(Command::Fit, ui.ctx());
+            ui.close();
+        }
+        ui.separator();
+        let mut dark = app.shell.theme == ThemeMode::Dark;
+        if ui.checkbox(&mut dark, "Dark theme").changed() {
+            app.shell.theme = if dark {
+                ThemeMode::Dark
+            } else {
+                ThemeMode::Light
+            };
+        }
+    });
+}
+
+fn help_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
+    ui.menu_button("Help", |ui| {
+        if ui.button("Keyboard shortcuts").clicked() {
+            app.shell.shortcuts_dialog = true;
+            ui.close();
+        }
+        if ui.button("About ROSM").clicked() {
+            app.shell.about_dialog = true;
+            ui.close();
+        }
+    });
+}
+
+fn item(ui: &mut egui::Ui, text: &str, command: Command) -> egui::Response {
+    ui.add(Button::new(text).shortcut_text(command.shortcut_label()))
+}
+
+/// The open/save/about/shortcut windows, drawn after the panels.
+pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let ctx = ui.ctx().clone();
+
+    if app.shell.open_dialog {
+        let mut open = true;
+        egui::Window::new("Open OSM file")
+            .collapsible(false)
+            .resizable(false)
+            .open(&mut open)
+            .show(&ctx, |ui| {
+                ui.label("Path to an OSM XML or PBF file:");
+                let response = ui.add(
+                    egui::TextEdit::singleline(&mut app.shell.path_input)
+                        .desired_width(380.0)
+                        .hint_text("/path/to/file.osm or /path/to/file.osm.pbf"),
+                );
+                let submitted =
+                    response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                ui.horizontal(|ui| {
+                    if ui.button("Open").clicked() || submitted {
+                        open_path(app);
+                    }
+                    if ui.button("Cancel").clicked() {
+                        app.shell.open_dialog = false;
+                    }
+                });
+                if let Some(source) = &app.source {
+                    ui.add_space(4.0);
+                    ui.label(RichText::new(format!("Currently open: {}", source.display())).weak());
+                }
+            });
+        if !open {
+            app.shell.open_dialog = false;
+        }
+    }
+
+    if app.shell.save_dialog {
+        let mut open = true;
+        let mut confirm = false;
+        egui::Window::new("Save OSM file")
+            .collapsible(false)
+            .resizable(false)
+            .open(&mut open)
+            .show(&ctx, |ui| {
+                ui.label("Path to save the OSM XML file:");
+                let response = ui.add(
+                    egui::TextEdit::singleline(&mut app.shell.save_path_input)
+                        .desired_width(380.0)
+                        .hint_text("/path/to/file.osm"),
+                );
+                let submitted =
+                    response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                ui.horizontal(|ui| {
+                    if ui.button("Save").clicked() || submitted {
+                        confirm = true;
+                    }
+                    if ui.button("Cancel").clicked() {
+                        app.shell.save_dialog = false;
+                    }
+                });
+                if let Some(source) = &app.source {
+                    ui.add_space(4.0);
+                    ui.label(RichText::new(format!("Currently open: {}", source.display())).weak());
+                }
+            });
+        if confirm {
+            let input = app.shell.save_path_input.trim();
+            let path = if input.is_empty() {
+                app.source.clone()
+            } else {
+                Some(PathBuf::from(input))
+            };
+            match path {
+                Some(path) => {
+                    if let Err(error) = app.save_as(&path) {
+                        app.shell.set_status(error);
+                    }
+                }
+                None => app.shell.set_status("Enter a path to save the OSM file"),
+            }
+        }
+        if !open {
+            app.shell.save_dialog = false;
+        }
+    }
+
+    if app.shell.move_dialog {
+        let mut open = true;
+        egui::Window::new("Move selection")
+            .collapsible(false)
+            .resizable(false)
+            .open(&mut open)
+            .show(&ctx, |ui| {
+                ui.label("Latitude and longitude of the first selected node:");
+                ui.horizontal(|ui| {
+                    ui.label("Lat");
+                    ui.add(
+                        egui::TextEdit::singleline(&mut app.shell.move_lat)
+                            .desired_width(110.0)
+                            .hint_text("52.9003523"),
+                    );
+                    ui.label("Lon");
+                    ui.add(
+                        egui::TextEdit::singleline(&mut app.shell.move_lon)
+                            .desired_width(110.0)
+                            .hint_text("8.4055171"),
+                    );
+                });
+                ui.horizontal(|ui| {
+                    if ui.button("Move").clicked() {
+                        app.apply_move_dialog();
+                    }
+                    if ui.button("Cancel").clicked() {
+                        app.shell.move_dialog = false;
+                    }
+                });
+                ui.add_space(4.0);
+                ui.label(
+                    RichText::new(
+                        "Every other selected node keeps its offset to the first one.",
+                    )
+                    .weak(),
+                );
+            });
+        if !open {
+            app.shell.move_dialog = false;
+        }
+    }
+
+    if app.shell.simplify_dialog {
+        let mut open = true;
+        egui::Window::new("Simplify way")
+            .collapsible(false)
+            .resizable(false)
+            .open(&mut open)
+            .show(&ctx, |ui| {
+                ui.label("Maximum error in meters (larger removes more nodes):");
+                ui.horizontal(|ui| {
+                    ui.add(
+                        egui::TextEdit::singleline(&mut app.shell.simplify_error)
+                            .desired_width(90.0)
+                            .hint_text("3.0"),
+                    );
+                    ui.label("m");
+                });
+                ui.horizontal(|ui| {
+                    if ui.button("Simplify").clicked() {
+                        app.apply_simplify_dialog();
+                    }
+                    if ui.button("Cancel").clicked() {
+                        app.shell.simplify_dialog = false;
+                    }
+                });
+                ui.add_space(4.0);
+                ui.label(
+                    RichText::new(
+                        "Douglas-Peucker over the selected ways; tagged nodes, shared nodes \
+                         and repeated nodes are kept.",
+                    )
+                    .weak(),
+                );
+            });
+        if !open {
+            app.shell.simplify_dialog = false;
+        }
+    }
+
+    if app.shell.search_dialog {
+        let mut open = true;
+        egui::Window::new("Search")
+            .collapsible(false)
+            .resizable(true)
+            .default_width(430.0)
+            .open(&mut open)
+            .show(&ctx, |ui| {
+                let response = ui.add(
+                    egui::TextEdit::singleline(&mut app.shell.search_query)
+                        .desired_width(410.0)
+                        .hint_text("highway=residential type:way")
+                        .font(egui::TextStyle::Monospace),
+                );
+                if response.changed() {
+                    app.refresh_search();
+                }
+                if let Some(error) = &app.shell.search_error {
+                    ui.label(RichText::new(error).color(ui.visuals().error_fg_color));
+                } else if !app.shell.search_query.trim().is_empty() {
+                    ui.label(
+                        RichText::new(format!(
+                            "{} result(s)",
+                            app.shell.search_results.len()
+                        ))
+                        .weak(),
+                    );
+                }
+                ui.horizontal(|ui| {
+                    let found = !app.shell.search_results.is_empty();
+                    if ui
+                        .add_enabled(found, Button::new("Select"))
+                        .on_hover_text("Replace the selection with the results")
+                        .clicked()
+                    {
+                        app.select_search_results(false);
+                    }
+                    if ui
+                        .add_enabled(found, Button::new("Add to selection"))
+                        .clicked()
+                    {
+                        app.select_search_results(true);
+                    }
+                    if ui.button("Close").clicked() {
+                        app.shell.search_dialog = false;
+                    }
+                });
+                ui.separator();
+                egui::ScrollArea::vertical()
+                    .max_height(220.0)
+                    .auto_shrink([false, true])
+                    .show(ui, |ui| {
+                        for primitive in app.shell.search_results.clone() {
+                            let selected = app.shell.selection.contains(primitive);
+                            if ui
+                                .selectable_label(selected, primitive.label())
+                                .clicked()
+                            {
+                                app.select_primitive(primitive);
+                            }
+                        }
+                    });
+                ui.add_space(4.0);
+                ui.label(
+                    RichText::new(
+                        "Terms: type:node|way|relation, key=value, key~text, key, -key, \
+                         id:N, selected, modified, untagged, user:name, uid:N, role:outer. \
+                         Combine with spaces (and), or, - and parentheses.",
+                    )
+                    .weak()
+                    .size(11.5),
+                );
+            });
+        if !open {
+            app.shell.search_dialog = false;
+        }
+    }
+
+    if app.shell.history_dialog {
+        let mut open = true;
+        egui::Window::new("Command history")
+            .collapsible(false)
+            .resizable(true)
+            .default_width(380.0)
+            .open(&mut open)
+            .show(&ctx, |ui| {
+                let history = app.editor.history();
+                let position = app.editor.history_position();
+                ui.label(
+                    RichText::new(format!(
+                        "{position} of {} command(s) applied",
+                        history.len()
+                    ))
+                    .weak(),
+                );
+                ui.separator();
+                egui::ScrollArea::vertical()
+                    .max_height(320.0)
+                    .auto_shrink([false, true])
+                    .show(ui, |ui| {
+                        for (index, entry) in history.iter().enumerate() {
+                            let applied = index < position;
+                            let label = format!(
+                                "{}. {}{}",
+                                index + 1,
+                                entry.label,
+                                if applied { "" } else { "  (undone)" }
+                            );
+                            if ui.selectable_label(applied, label).clicked() {
+                                app.go_to_history(if applied { index } else { index + 1 });
+                            }
+                        }
+                        if history.is_empty() {
+                            ui.label(RichText::new("No commands yet").weak());
+                        }
+                    });
+                ui.separator();
+                ui.label(
+                    RichText::new(
+                        "Click a command to undo it and everything after it, or to redo it \
+                         and everything before it.",
+                    )
+                    .weak()
+                    .size(11.5),
+                );
+            });
+        if !open {
+            app.shell.history_dialog = false;
+        }
+    }
+
+    if app.shell.about_dialog {
+        let mut open = true;
+        egui::Window::new("About ROSM")
+            .collapsible(false)
+            .resizable(false)
+            .open(&mut open)
+            .show(&ctx, |ui| {
+                ui.heading("ROSM");
+                ui.label("A pure-Rust OpenStreetMap editor and validator.");
+                ui.label(format!("rosm-gui {}", env!("CARGO_PKG_VERSION")));
+                ui.add_space(6.0);
+                ui.label(RichText::new("Built with egui and wgpu.").weak());
+            });
+        if !open {
+            app.shell.about_dialog = false;
+        }
+    }
+
+    if app.shell.shortcuts_dialog {
+        let mut open = true;
+        egui::Window::new("Keyboard shortcuts")
+            .collapsible(false)
+            .resizable(false)
+            .open(&mut open)
+            .show(&ctx, |ui| {
+                egui::Grid::new("shortcut_grid")
+                    .num_columns(2)
+                    .spacing([24.0, 6.0])
+                    .striped(true)
+                    .show(ui, |ui| {
+                        for command in Command::ALL {
+                            ui.label(command.title());
+                            ui.monospace(command.shortcut_label());
+                            ui.end_row();
+                        }
+                    });
+                ui.add_space(4.0);
+                ui.label(
+                    RichText::new(
+                        "Pan: drag · Zoom: mouse wheel · Select: click · \
+                         Shift-click adds · Move: drag a selected node",
+                    )
+                    .weak(),
+                );
+            });
+        if !open {
+            app.shell.shortcuts_dialog = false;
+        }
+    }
+}
+
+fn open_path(app: &mut RosmApp) {
+    let path = PathBuf::from(app.shell.path_input.trim());
+    if path.as_os_str().is_empty() {
+        app.shell.set_status("Enter a path to an OSM file");
+        return;
+    }
+    match app.open_data_layer(&path) {
+        Ok(_) => app.shell.open_dialog = false,
+        Err(err) => app
+            .shell
+            .set_status(format!("Could not open {}: {err}", path.display())),
+    }
+}

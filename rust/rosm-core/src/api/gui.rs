@@ -1,0 +1,2029 @@
+//! OSM API 0.6 client: map download, diff upload, changesets and notes.
+//!
+//! The network sits behind the [`Transport`] trait, so request building,
+//! osmChange generation, diffResult parsing, conflict extraction and note
+//! parsing are all unit-tested without a server. The real transport is
+//! [`UreqTransport`].
+//!
+//! Configuration comes from the environment, like the rest of the ROSM
+//! tools: `ROSM_OSM_API_URL` (default <https://api.openstreetmap.org/api/0.6>),
+//! `ROSM_OSM_TOKEN` or `ROSM_OSM_TOKEN_FILE` for the OAuth2 bearer token.
+
+use std::fmt;
+
+use crate::model::{DataSet, Node, Relation, Tags, Way};
+use crate::xml;
+
+/// The public OSM API used when `ROSM_OSM_API_URL` is not set.
+pub const DEFAULT_API_URL: &str = "https://api.openstreetmap.org/api/0.6";
+
+/// Where the API lives and how to authenticate.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ApiConfig {
+    pub base_url: String,
+    pub token: Option<String>,
+}
+
+impl ApiConfig {
+    pub fn new(base_url: impl Into<String>, token: Option<String>) -> Self {
+        let base_url = base_url.into();
+        let base_url = base_url.trim_end_matches('/').to_owned();
+        Self {
+            base_url: if base_url.is_empty() {
+                DEFAULT_API_URL.to_owned()
+            } else {
+                base_url
+            },
+            token: token.filter(|token| !token.trim().is_empty()),
+        }
+    }
+
+    /// Reads `ROSM_OSM_API_URL`, `ROSM_OSM_TOKEN` and `ROSM_OSM_TOKEN_FILE`.
+    pub fn from_env() -> Self {
+        Self::from_values(
+            std::env::var("ROSM_OSM_API_URL").ok(),
+            std::env::var("ROSM_OSM_TOKEN").ok(),
+            std::env::var("ROSM_OSM_TOKEN_FILE").ok(),
+            |path| std::fs::read_to_string(path).ok(),
+        )
+    }
+
+    /// The testable form of [`ApiConfig::from_env`]: the file contents come
+    /// from `read_file` instead of the filesystem.
+    pub fn from_values(
+        api_url: Option<String>,
+        token: Option<String>,
+        token_file: Option<String>,
+        read_file: impl FnOnce(&str) -> Option<String>,
+    ) -> Self {
+        let token = resolve_token(token, token_file, read_file);
+        Self::new(api_url.unwrap_or_default(), token)
+    }
+
+    fn url(&self, path: &str) -> String {
+        format!(
+            "{}/{}",
+            self.base_url.trim_end_matches('/'),
+            path.trim_start_matches('/')
+        )
+    }
+
+    fn token(&self) -> Result<&str, ApiError> {
+        self.token.as_deref().ok_or(ApiError::MissingToken)
+    }
+}
+
+/// Token precedence: `ROSM_OSM_TOKEN`, then the trimmed contents of
+/// `ROSM_OSM_TOKEN_FILE`. Blank values count as unset.
+fn resolve_token(
+    token: Option<String>,
+    token_file: Option<String>,
+    read_file: impl FnOnce(&str) -> Option<String>,
+) -> Option<String> {
+    if let Some(token) = token {
+        let token = token.trim();
+        if !token.is_empty() {
+            return Some(token.to_owned());
+        }
+    }
+    let path = token_file?;
+    let path = path.trim();
+    if path.is_empty() {
+        return None;
+    }
+    let contents = read_file(path)?;
+    let token = contents.trim();
+    (!token.is_empty()).then(|| token.to_owned())
+}
+
+/// A geographic rectangle, in degrees.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Bounds {
+    pub min_lat: f64,
+    pub min_lon: f64,
+    pub max_lat: f64,
+    pub max_lon: f64,
+}
+
+impl Bounds {
+    pub fn new(a: (f64, f64), b: (f64, f64)) -> Self {
+        Self {
+            min_lat: a.0.min(b.0),
+            min_lon: a.1.min(b.1),
+            max_lat: a.0.max(b.0),
+            max_lon: a.1.max(b.1),
+        }
+    }
+
+    /// The API's `bbox` parameter order: left,bottom,right,top =
+    /// min_lon,min_lat,max_lon,max_lat.
+    pub fn bbox_param(&self) -> String {
+        format!(
+            "{},{},{},{}",
+            self.min_lon, self.min_lat, self.max_lon, self.max_lat
+        )
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.min_lat >= self.max_lat || self.min_lon >= self.max_lon
+    }
+
+    /// Grows a degenerate box (a single point, or a zero-width line) so it has
+    /// at least `span` degrees on each side. Used to prefill a download from a
+    /// one-node document.
+    pub fn padded(&self, span: f64) -> Self {
+        let mut bounds = *self;
+        if bounds.max_lat - bounds.min_lat < span {
+            let middle = (bounds.max_lat + bounds.min_lat) / 2.0;
+            bounds.min_lat = middle - span / 2.0;
+            bounds.max_lat = middle + span / 2.0;
+        }
+        if bounds.max_lon - bounds.min_lon < span {
+            let middle = (bounds.max_lon + bounds.min_lon) / 2.0;
+            bounds.min_lon = middle - span / 2.0;
+            bounds.max_lon = middle + span / 2.0;
+        }
+        bounds
+    }
+
+    /// Clamps to the API's limits (the whole planet is at most this big).
+    pub fn clamped(&self) -> Self {
+        Self {
+            min_lat: self.min_lat.clamp(-90.0, 90.0),
+            min_lon: self.min_lon.clamp(-180.0, 180.0),
+            max_lat: self.max_lat.clamp(-90.0, 90.0),
+            max_lon: self.max_lon.clamp(-180.0, 180.0),
+        }
+    }
+}
+
+/// One HTTP request, as the transport sees it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HttpRequest {
+    pub method: String,
+    pub url: String,
+    pub headers: Vec<(String, String)>,
+    pub body: Option<String>,
+}
+
+impl HttpRequest {
+    pub fn get(url: impl Into<String>) -> Self {
+        Self {
+            method: "GET".to_owned(),
+            url: url.into(),
+            headers: Vec::new(),
+            body: None,
+        }
+    }
+
+    pub fn post(url: impl Into<String>, body: impl Into<String>, content_type: &str) -> Self {
+        Self {
+            method: "POST".to_owned(),
+            url: url.into(),
+            headers: vec![("Content-Type".to_owned(), content_type.to_owned())],
+            body: Some(body.into()),
+        }
+    }
+
+    pub fn put(url: impl Into<String>, body: impl Into<String>, content_type: &str) -> Self {
+        Self {
+            method: "PUT".to_owned(),
+            url: url.into(),
+            headers: vec![("Content-Type".to_owned(), content_type.to_owned())],
+            body: Some(body.into()),
+        }
+    }
+
+    pub fn header(mut self, name: &str, value: impl Into<String>) -> Self {
+        self.headers.push((name.to_owned(), value.into()));
+        self
+    }
+}
+
+/// One HTTP response.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HttpResponse {
+    pub status: u16,
+    pub body: String,
+}
+
+impl HttpResponse {
+    pub fn ok(body: impl Into<String>) -> Self {
+        Self {
+            status: 200,
+            body: body.into(),
+        }
+    }
+
+    pub fn status(status: u16, body: impl Into<String>) -> Self {
+        Self {
+            status,
+            body: body.into(),
+        }
+    }
+}
+
+/// The network layer. The real one is [`UreqTransport`]; tests supply canned
+/// responses and record the requests.
+pub trait Transport {
+    fn send(&self, request: &HttpRequest) -> Result<HttpResponse, ApiError>;
+}
+
+/// `ureq` over rustls: the only part that touches the network.
+pub struct UreqTransport;
+
+impl Transport for UreqTransport {
+    fn send(&self, request: &HttpRequest) -> Result<HttpResponse, ApiError> {
+        let agent = ureq::AgentBuilder::new().build();
+        let mut outgoing = agent.request(&request.method, &request.url);
+        for (name, value) in &request.headers {
+            outgoing = outgoing.set(name, value);
+        }
+        let result = match &request.body {
+            Some(body) => outgoing.send_string(body),
+            None => outgoing.call(),
+        };
+        let response = match result {
+            Ok(response) => response,
+            Err(ureq::Error::Status(_, response)) => response,
+            Err(ureq::Error::Transport(error)) => return Err(ApiError::Http(error.to_string())),
+        };
+        let status = response.status();
+        let body = response
+            .into_string()
+            .map_err(|error| ApiError::Http(error.to_string()))?;
+        Ok(HttpResponse { status, body })
+    }
+}
+
+/// Fetches a URL and returns the raw body, for imagery tiles that are images
+/// rather than text. Uses the same `ureq` stack as [`UreqTransport`] with
+/// short timeouts so a dead tile server cannot stall the caller for long.
+pub fn http_get_bytes(url: &str) -> Result<Vec<u8>, String> {
+    use std::io::Read;
+    let agent = ureq::AgentBuilder::new()
+        .timeout_connect(std::time::Duration::from_secs(5))
+        .timeout_read(std::time::Duration::from_secs(10))
+        .build();
+    let response = agent.get(url).call().map_err(|error| error.to_string())?;
+    let mut bytes = Vec::new();
+    response
+        .into_reader()
+        .read_to_end(&mut bytes)
+        .map_err(|error| error.to_string())?;
+    Ok(bytes)
+}
+
+/// Everything that can go wrong talking to the OSM API.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ApiError {
+    /// No `ROSM_OSM_TOKEN` / `ROSM_OSM_TOKEN_FILE` was configured.
+    MissingToken,
+    /// The request could not be sent at all (DNS, TLS, connection...).
+    Http(String),
+    /// The server answered with an unexpected status.
+    Status { code: u16, body: String },
+    /// The upload was rejected with 409: some primitives conflict.
+    Conflict(UploadConflict),
+    /// A response body could not be understood.
+    Parse(String),
+}
+
+impl fmt::Display for ApiError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::MissingToken => write!(
+                f,
+                "No OSM token configured: set ROSM_OSM_TOKEN or ROSM_OSM_TOKEN_FILE"
+            ),
+            Self::Http(message) => write!(f, "Could not reach the OSM API: {message}"),
+            Self::Status { code, body } => {
+                let body = body.trim();
+                if body.is_empty() {
+                    write!(f, "The OSM API answered HTTP {code}")
+                } else {
+                    write!(f, "The OSM API answered HTTP {code}: {body}")
+                }
+            }
+            Self::Conflict(conflict) => {
+                write!(f, "Upload conflict: {} primitive(s)", conflict.errors.len())
+            }
+            Self::Parse(message) => write!(f, "Unexpected OSM API response: {message}"),
+        }
+    }
+}
+
+impl std::error::Error for ApiError {}
+
+/// The primitive types the API names in XML.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum PrimitiveKind {
+    Node,
+    Way,
+    Relation,
+}
+
+impl PrimitiveKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Node => "node",
+            Self::Way => "way",
+            Self::Relation => "relation",
+        }
+    }
+
+    pub fn parse(text: &str) -> Option<Self> {
+        match text {
+            "node" => Some(Self::Node),
+            "way" => Some(Self::Way),
+            "relation" => Some(Self::Relation),
+            _ => None,
+        }
+    }
+}
+
+/// One successful placeholder mapping from a diffResult: the local (often
+/// negative) id became the server id and version.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DiffEntry {
+    pub kind: PrimitiveKind,
+    pub old_id: i64,
+    pub new_id: i64,
+    pub new_version: u32,
+}
+
+/// One failed primitive from a diffResult, with the server's message.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DiffError {
+    pub kind: Option<PrimitiveKind>,
+    pub old_id: Option<i64>,
+    pub new_id: Option<i64>,
+    /// The server's error text, e.g. "Version mismatch: Provided 1, server had: 3 of Node 123".
+    pub message: String,
+    /// The server version named in the message, when it names one.
+    pub server_version: Option<u32>,
+    /// The server id named in the message, when it names one.
+    pub server_id: Option<i64>,
+}
+
+impl DiffError {
+    /// The primitive this error is about, using the server id when the
+    /// placeholder mapping had one.
+    pub fn primitive(&self) -> Option<(PrimitiveKind, i64)> {
+        Some((self.kind?, self.server_id.or(self.new_id).unwrap_or(self.old_id?)))
+    }
+}
+
+/// A parsed diffResult body: the mappings and the errors.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct DiffResult {
+    pub entries: Vec<DiffEntry>,
+    pub errors: Vec<DiffError>,
+}
+
+/// An upload rejected with 409, plus the changeset it was going into.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct UploadConflict {
+    pub changeset: Option<i64>,
+    pub errors: Vec<DiffError>,
+    /// The raw server body, kept for the details view.
+    pub body: String,
+}
+
+impl UploadConflict {
+    /// The distinct primitives to resolve, in server order.
+    pub fn primitives(&self) -> Vec<(PrimitiveKind, i64)> {
+        let mut primitives: Vec<(PrimitiveKind, i64)> = Vec::new();
+        for error in &self.errors {
+            if let Some(primitive) = error.primitive()
+                && !primitives.contains(&primitive)
+            {
+                primitives.push(primitive);
+            }
+        }
+        primitives
+    }
+}
+
+/// A changeset as the API describes it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Changeset {
+    pub id: i64,
+    pub open: bool,
+    pub tags: Vec<(String, String)>,
+    pub user: Option<String>,
+    pub created_at: Option<String>,
+    pub changes_count: Option<u64>,
+    pub comments_count: Option<u64>,
+}
+
+impl Changeset {
+    pub fn tag(&self, key: &str) -> Option<&str> {
+        self.tags
+            .iter()
+            .find(|(tag_key, _)| tag_key == key)
+            .map(|(_, value)| value.as_str())
+    }
+}
+
+/// The token endpoint's answer to a refresh (`grant_type=refresh_token`).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct OAuthToken {
+    pub access_token: String,
+    /// A rotated refresh token, when the server sends one.
+    pub refresh_token: Option<String>,
+    /// Lifetime of the access token in seconds.
+    pub expires_in: Option<u64>,
+}
+
+/// One comment of an OSM note.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct NoteComment {
+    /// `opened`, `commented`, `closed` or `reopened`.
+    pub action: String,
+    pub text: String,
+    pub user: Option<String>,
+    pub timestamp: Option<String>,
+}
+
+/// An OSM note (a user report pinned to a position).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Note {
+    pub id: i64,
+    pub lat: f64,
+    pub lon: f64,
+    /// `open` or `closed`.
+    pub status: String,
+    pub comments: Vec<NoteComment>,
+}
+
+impl Note {
+    pub fn is_open(&self) -> bool {
+        self.status != "closed"
+    }
+
+    /// The first comment's text, the note's opening message.
+    pub fn first_text(&self) -> &str {
+        self.comments
+            .first()
+            .map(|comment| comment.text.as_str())
+            .unwrap_or("")
+    }
+
+    /// The newest comment's text.
+    pub fn last_text(&self) -> &str {
+        self.comments
+            .last()
+            .map(|comment| comment.text.as_str())
+            .unwrap_or("")
+    }
+}
+
+/// What a successful upload produced.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UploadResult {
+    pub changeset: i64,
+    pub diff: DiffResult,
+}
+
+/// A client for one OSM API endpoint.
+pub struct OsmApi {
+    config: ApiConfig,
+    transport: Box<dyn Transport>,
+}
+
+impl fmt::Debug for OsmApi {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("OsmApi")
+            .field("config", &self.config)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Default for OsmApi {
+    fn default() -> Self {
+        Self::from_env()
+    }
+}
+
+impl OsmApi {
+    pub fn new(config: ApiConfig, transport: Box<dyn Transport>) -> Self {
+        Self { config, transport }
+    }
+
+    /// The real client, reading the environment and using `ureq`.
+    pub fn from_env() -> Self {
+        Self::new(ApiConfig::from_env(), Box::new(UreqTransport))
+    }
+
+    /// A client for tests and offline screenshots: canned responses instead
+    /// of the network.
+    pub fn offline(config: ApiConfig, transport: Box<dyn Transport>) -> Self {
+        Self::new(config, transport)
+    }
+
+    pub fn config(&self) -> &ApiConfig {
+        &self.config
+    }
+
+    pub fn set_config(&mut self, config: ApiConfig) {
+        self.config = config;
+    }
+
+    pub fn has_token(&self) -> bool {
+        self.config.token.is_some()
+    }
+
+    fn send(&self, request: HttpRequest) -> Result<HttpResponse, ApiError> {
+        self.transport.send(&request)
+    }
+
+    fn authorized(&self, request: HttpRequest) -> Result<HttpRequest, ApiError> {
+        let token = self.config.token()?;
+        Ok(request.header("Authorization", format!("Bearer {token}")))
+    }
+
+    fn check(response: HttpResponse, expected: &[u16]) -> Result<HttpResponse, ApiError> {
+        if expected.contains(&response.status) {
+            Ok(response)
+        } else {
+            Err(ApiError::Status {
+                code: response.status,
+                body: response.body,
+            })
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Map data
+    // ------------------------------------------------------------------
+
+    /// Downloads every primitive in `bounds` (`GET /map?bbox=`).
+    pub fn download(&self, bounds: Bounds) -> Result<DataSet, ApiError> {
+        let bounds = bounds.clamped();
+        if bounds.is_empty() {
+            return Err(ApiError::Parse("the download area is empty".to_owned()));
+        }
+        let mut request = HttpRequest::get(self.config.url(&format!(
+            "map?bbox={}",
+            bounds.bbox_param()
+        )));
+        if let Some(token) = &self.config.token {
+            request = request.header("Authorization", format!("Bearer {token}"));
+        }
+        let response = Self::check(self.send(request)?, &[200])?;
+        Ok(xml::parse_str(&response.body))
+    }
+
+    /// Fetches one primitive by type and id, with its references for ways and
+    /// relations (`/way/1/full`).
+    pub fn primitive(&self, kind: PrimitiveKind, id: i64) -> Result<DataSet, ApiError> {
+        let suffix = match kind {
+            PrimitiveKind::Node => "",
+            _ => "/full",
+        };
+        let request = self.authorized(HttpRequest::get(
+            self.config
+                .url(&format!("{}/{id}{suffix}", kind.as_str())),
+        ))?;
+        match self.send(request)? {
+            HttpResponse { status: 200, body } => Ok(xml::parse_str(&body)),
+            // Gone: the primitive was deleted on the server.
+            HttpResponse { status: 404 | 410, .. } => Ok(DataSet::default()),
+            response => Err(ApiError::Status {
+                code: response.status,
+                body: response.body,
+            }),
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Changesets and upload
+    // ------------------------------------------------------------------
+
+    /// Creates a changeset with `tags` and returns its id.
+    pub fn create_changeset(&self, tags: &[(String, String)]) -> Result<i64, ApiError> {
+        let mut body = String::from("<osm><changeset>");
+        for (key, value) in tags {
+            body.push_str(&format!(
+                "<tag k='{}' v='{}'/>",
+                xml::escape(key),
+                xml::escape(value)
+            ));
+        }
+        body.push_str("</changeset></osm>");
+        let request = self.authorized(HttpRequest::post(
+            self.config.url("changeset/create"),
+            body,
+            "text/xml",
+        ))?;
+        let response = Self::check(self.send(request)?, &[200])?;
+        response
+            .body
+            .trim()
+            .parse()
+            .map_err(|_| ApiError::Parse(format!("not a changeset id: {:?}", response.body.trim())))
+    }
+
+    /// Uploads one osmChange document into an open changeset.
+    pub fn upload_diff(&self, changeset: i64, osm_change: &str) -> Result<DiffResult, ApiError> {
+        let request = self.authorized(HttpRequest::post(
+            self.config.url(&format!("changeset/{changeset}/upload")),
+            osm_change,
+            "text/xml",
+        ))?;
+        let response = self.send(request)?;
+        match response.status {
+            200 => Ok(parse_diff_result(&response.body)),
+            409 => {
+                let mut conflict = UploadConflict {
+                    changeset: Some(changeset),
+                    body: response.body.clone(),
+                    ..UploadConflict::default()
+                };
+                let diff = parse_diff_result(&response.body);
+                conflict.errors = diff.errors;
+                if conflict.errors.is_empty() {
+                    // A 409 body without diffResult errors: keep the text.
+                    conflict.errors.push(DiffError {
+                        kind: None,
+                        old_id: None,
+                        new_id: None,
+                        message: response.body.trim().to_owned(),
+                        server_version: None,
+                        server_id: None,
+                    });
+                }
+                Err(ApiError::Conflict(conflict))
+            }
+            code => Err(ApiError::Status {
+                code,
+                body: response.body,
+            }),
+        }
+    }
+
+    /// Closes a changeset (`PUT /changeset/{id}/close`).
+    pub fn close_changeset(&self, changeset: i64) -> Result<(), ApiError> {
+        let request = self.authorized(HttpRequest::put(
+            self.config.url(&format!("changeset/{changeset}/close")),
+            String::new(),
+            "text/xml",
+        ))?;
+        Self::check(self.send(request)?, &[200])?;
+        Ok(())
+    }
+
+    /// Uploads the local changes in `data` as one changeset: create it, send
+    /// the diff, close it on success. On a 409 the changeset stays open so the
+    /// caller can resolve the conflicts and retry with
+    /// [`OsmApi::upload_diff`].
+    pub fn upload(
+        &self,
+        data: &DataSet,
+        changeset_tags: &[(String, String)],
+    ) -> Result<UploadResult, ApiError> {
+        let changeset = self.create_changeset(changeset_tags)?;
+        let diff = build_osm_change(data);
+        match self.upload_diff(changeset, &diff) {
+            Ok(result) => {
+                self.close_changeset(changeset)?;
+                Ok(UploadResult { changeset, diff: result })
+            }
+            Err(ApiError::Conflict(mut conflict)) => {
+                conflict.changeset = Some(changeset);
+                Err(ApiError::Conflict(conflict))
+            }
+            Err(error) => Err(error),
+        }
+    }
+
+    /// Reads one changeset (`GET /changeset/{id}`).
+    pub fn changeset(&self, id: i64) -> Result<Changeset, ApiError> {
+        let mut request = HttpRequest::get(self.config.url(&format!("changeset/{id}")));
+        if let Some(token) = &self.config.token {
+            request = request.header("Authorization", format!("Bearer {token}"));
+        }
+        let response = Self::check(self.send(request)?, &[200])?;
+        parse_changeset(&response.body)
+            .ok_or_else(|| ApiError::Parse(format!("no changeset {id} in the response")))
+    }
+
+    /// The contents of one changeset (`GET /changeset/{id}/download`).
+    pub fn changeset_download(&self, id: i64) -> Result<DataSet, ApiError> {
+        let mut request =
+            HttpRequest::get(self.config.url(&format!("changeset/{id}/download")));
+        if let Some(token) = &self.config.token {
+            request = request.header("Authorization", format!("Bearer {token}"));
+        }
+        let response = Self::check(self.send(request)?, &[200])?;
+        Ok(xml::parse_str(&response.body))
+    }
+
+    /// Adds a comment to a changeset (`POST /changeset/{id}/comment`). Needs a token.
+    pub fn comment_changeset(&self, id: i64, text: &str) -> Result<(), ApiError> {
+        let text = text.trim();
+        if text.is_empty() {
+            return Err(ApiError::Parse("the comment text is empty".to_owned()));
+        }
+        let request = self.authorized(HttpRequest::post(
+            self.config.url(&format!("changeset/{id}/comment")),
+            format!("text={}", percent_encode(text)),
+            "application/x-www-form-urlencoded",
+        ))?;
+        Self::check(self.send(request)?, &[200])?;
+        Ok(())
+    }
+
+    /// Refreshes an OAuth2 access token at `token_url`
+    /// (`grant_type=refresh_token`). The caller stores the new token in the
+    /// config with [`OsmApi::set_config`].
+    pub fn refresh_oauth_token(
+        &self,
+        token_url: &str,
+        client_id: &str,
+        client_secret: &str,
+        refresh_token: &str,
+    ) -> Result<OAuthToken, ApiError> {
+        let token_url = token_url.trim();
+        let client_id = client_id.trim();
+        let refresh_token = refresh_token.trim();
+        if token_url.is_empty() {
+            return Err(ApiError::Parse("the OAuth token URL is empty".to_owned()));
+        }
+        if client_id.is_empty() {
+            return Err(ApiError::Parse("the OAuth client id is empty".to_owned()));
+        }
+        if refresh_token.is_empty() {
+            return Err(ApiError::Parse("the OAuth refresh token is empty".to_owned()));
+        }
+        let body = format!(
+            "grant_type=refresh_token&client_id={}&client_secret={}&refresh_token={}",
+            percent_encode(client_id),
+            percent_encode(client_secret.trim()),
+            percent_encode(refresh_token),
+        );
+        let request = HttpRequest::post(
+            token_url,
+            body,
+            "application/x-www-form-urlencoded",
+        );
+        let response = Self::check(self.send(request)?, &[200])?;
+        parse_oauth_token(&response.body)
+    }
+
+    /// Trades an authorization code for an access token
+    /// (`grant_type=authorization_code`), the second half of the OAuth2 flow
+    /// started by [`oauth_authorize_url`]. The caller stores the access token
+    /// with [`OsmApi::set_config`] and keeps the refresh token.
+    pub fn exchange_oauth_code(
+        &self,
+        token_url: &str,
+        client_id: &str,
+        client_secret: &str,
+        code: &str,
+        redirect_uri: &str,
+    ) -> Result<OAuthToken, ApiError> {
+        let token_url = token_url.trim();
+        let client_id = client_id.trim();
+        let code = code.trim();
+        if token_url.is_empty() {
+            return Err(ApiError::Parse("the OAuth token URL is empty".to_owned()));
+        }
+        if client_id.is_empty() {
+            return Err(ApiError::Parse("the OAuth client id is empty".to_owned()));
+        }
+        if code.is_empty() {
+            return Err(ApiError::Parse("the OAuth authorization code is empty".to_owned()));
+        }
+        let mut body = format!(
+            "grant_type=authorization_code&client_id={}&code={}",
+            percent_encode(client_id),
+            percent_encode(code),
+        );
+        if !client_secret.trim().is_empty() {
+            body.push_str(&format!(
+                "&client_secret={}",
+                percent_encode(client_secret.trim())
+            ));
+        }
+        if !redirect_uri.trim().is_empty() {
+            body.push_str(&format!(
+                "&redirect_uri={}",
+                percent_encode(redirect_uri.trim())
+            ));
+        }
+        let request = HttpRequest::post(
+            token_url,
+            body,
+            "application/x-www-form-urlencoded",
+        );
+        let response = Self::check(self.send(request)?, &[200])?;
+        parse_oauth_token(&response.body)
+    }
+
+    // ------------------------------------------------------------------
+    // Notes
+    // ------------------------------------------------------------------
+
+    /// Downloads notes in `bounds` (`GET /notes?bbox=`).
+    pub fn notes(&self, bounds: Bounds) -> Result<Vec<Note>, ApiError> {
+        let bounds = bounds.clamped();
+        if bounds.is_empty() {
+            return Err(ApiError::Parse("the notes area is empty".to_owned()));
+        }
+        let request = HttpRequest::get(
+            self.config
+                .url(&format!("notes?bbox={}", bounds.bbox_param())),
+        );
+        let response = Self::check(self.send(request)?, &[200])?;
+        Ok(parse_notes(&response.body))
+    }
+
+    /// Creates a note at a position with its first comment
+    /// (`POST /notes?lat=&lon=&text=`). Needs a token.
+    pub fn create_note(&self, lat: f64, lon: f64, text: &str) -> Result<Note, ApiError> {
+        let text = text.trim();
+        if text.is_empty() {
+            return Err(ApiError::Parse("the note text is empty".to_owned()));
+        }
+        let request = self.authorized(HttpRequest::post(
+            self.config.url(&format!(
+                "notes?lat={lat}&lon={lon}&text={}",
+                percent_encode(text)
+            )),
+            String::new(),
+            "text/plain",
+        ))?;
+        self.read_note_response(self.send(request)?)
+    }
+
+    /// Adds a comment to a note (`POST /notes/{id}/comment?text=`).
+    pub fn comment_note(&self, id: i64, text: &str) -> Result<Note, ApiError> {
+        let text = text.trim();
+        if text.is_empty() {
+            return Err(ApiError::Parse("the comment text is empty".to_owned()));
+        }
+        self.note_action(id, "comment", text)
+    }
+
+    /// Closes an open note (`POST /notes/{id}/close?text=`). The text is
+    /// optional for the API but usually explains the resolution.
+    pub fn close_note(&self, id: i64, text: &str) -> Result<Note, ApiError> {
+        self.note_action(id, "close", text)
+    }
+
+    /// Reopens a closed note (`POST /notes/{id}/reopen?text=`).
+    pub fn reopen_note(&self, id: i64, text: &str) -> Result<Note, ApiError> {
+        self.note_action(id, "reopen", text)
+    }
+
+    /// One authenticated note action, returning the updated note.
+    fn note_action(&self, id: i64, action: &str, text: &str) -> Result<Note, ApiError> {
+        let text = text.trim();
+        let mut path = format!("notes/{id}/{action}");
+        if !text.is_empty() {
+            path.push_str(&format!("?text={}", percent_encode(text)));
+        }
+        let request = self.authorized(HttpRequest::post(
+            self.config.url(&path),
+            String::new(),
+            "text/plain",
+        ))?;
+        self.read_note_response(self.send(request)?)
+    }
+
+    /// Checks a note action's answer and parses the returned note.
+    fn read_note_response(&self, response: HttpResponse) -> Result<Note, ApiError> {
+        let response = Self::check(response, &[200])?;
+        parse_notes(&response.body)
+            .into_iter()
+            .next()
+            .ok_or_else(|| ApiError::Parse("the response contained no note".to_owned()))
+    }
+}
+
+// ----------------------------------------------------------------------
+// osmChange generation
+// ----------------------------------------------------------------------
+
+/// Writes the local creations, modifications and deletions of `data` as an
+/// osmChange document, in the order the OSM API needs: creates nodes first,
+/// deletes relations first.
+pub fn build_osm_change(data: &DataSet) -> String {
+    let mut out = String::from(
+        "<osmChange version=\"0.6\" generator=\"ROSM\">\n",
+    );
+
+    let created_nodes: Vec<&Node> = data
+        .nodes
+        .values()
+        .filter(|node| node.id < 0 && !node.deleted)
+        .collect();
+    let created_ways: Vec<&Way> = data
+        .ways
+        .values()
+        .filter(|way| way.id < 0 && !way.deleted)
+        .collect();
+    let created_relations: Vec<&Relation> = data
+        .relations
+        .values()
+        .filter(|relation| relation.id < 0 && !relation.deleted)
+        .collect();
+    if !(created_nodes.is_empty() && created_ways.is_empty() && created_relations.is_empty()) {
+        out.push_str("  <create>\n");
+        for node in created_nodes {
+            write_node(&mut out, node);
+        }
+        for way in created_ways {
+            write_way(&mut out, way);
+        }
+        for relation in created_relations {
+            write_relation(&mut out, relation);
+        }
+        out.push_str("  </create>\n");
+    }
+
+    let modified_nodes: Vec<&Node> = data
+        .nodes
+        .values()
+        .filter(|node| node.id > 0 && node.modified && !node.deleted)
+        .collect();
+    let modified_ways: Vec<&Way> = data
+        .ways
+        .values()
+        .filter(|way| way.id > 0 && way.modified && !way.deleted)
+        .collect();
+    let modified_relations: Vec<&Relation> = data
+        .relations
+        .values()
+        .filter(|relation| relation.id > 0 && relation.modified && !relation.deleted)
+        .collect();
+    if !(modified_nodes.is_empty() && modified_ways.is_empty() && modified_relations.is_empty()) {
+        out.push_str("  <modify>\n");
+        for node in modified_nodes {
+            write_node(&mut out, node);
+        }
+        for way in modified_ways {
+            write_way(&mut out, way);
+        }
+        for relation in modified_relations {
+            write_relation(&mut out, relation);
+        }
+        out.push_str("  </modify>\n");
+    }
+
+    // Deletes go deepest-first: relations, then ways, then nodes.
+    let deleted_relations: Vec<&Relation> = data
+        .relations
+        .values()
+        .filter(|relation| relation.deleted)
+        .collect();
+    let deleted_ways: Vec<&Way> = data.ways.values().filter(|way| way.deleted).collect();
+    let deleted_nodes: Vec<&Node> = data.nodes.values().filter(|node| node.deleted).collect();
+    if !(deleted_nodes.is_empty() && deleted_ways.is_empty() && deleted_relations.is_empty()) {
+        out.push_str("  <delete>\n");
+        for relation in deleted_relations {
+            write_relation(&mut out, relation);
+        }
+        for way in deleted_ways {
+            write_way(&mut out, way);
+        }
+        for node in deleted_nodes {
+            write_node(&mut out, node);
+        }
+        out.push_str("  </delete>\n");
+    }
+
+    out.push_str("</osmChange>\n");
+    out
+}
+
+fn write_common(out: &mut String, name: &str, id: i64, version: u32, changeset: Option<i64>) {
+    out.push_str(&format!("    <{name} id='{id}'"));
+    if id > 0 && version != 0 {
+        out.push_str(&format!(" version='{version}'"));
+    }
+    if let Some(changeset) = changeset {
+        out.push_str(&format!(" changeset='{changeset}'"));
+    }
+}
+
+fn write_tags(out: &mut String, tags: &Tags, indent: &str) {
+    for (key, value) in tags.sorted() {
+        out.push_str(&format!(
+            "{indent}<tag k='{}' v='{}'/>\n",
+            xml::escape(key),
+            xml::escape(value)
+        ));
+    }
+}
+
+fn write_node(out: &mut String, node: &Node) {
+    write_common(out, "node", node.id, node.meta.version, node.meta.changeset);
+    if node.deleted {
+        out.push_str("/>\n");
+        return;
+    }
+    out.push_str(&format!(
+        " lat='{}' lon='{}'",
+        crate::model::format_coord(node.lat),
+        crate::model::format_coord(node.lon)
+    ));
+    if node.tags.is_empty() {
+        out.push_str("/>\n");
+        return;
+    }
+    out.push_str(">\n");
+    write_tags(out, &node.tags, "      ");
+    out.push_str("    </node>\n");
+}
+
+fn write_way(out: &mut String, way: &Way) {
+    write_common(out, "way", way.id, way.meta.version, way.meta.changeset);
+    if way.deleted {
+        out.push_str("/>\n");
+        return;
+    }
+    out.push_str(">\n");
+    for node in &way.nodes {
+        out.push_str(&format!("      <nd ref='{node}'/>\n"));
+    }
+    write_tags(out, &way.tags, "      ");
+    out.push_str("    </way>\n");
+}
+
+fn write_relation(out: &mut String, relation: &Relation) {
+    write_common(
+        out,
+        "relation",
+        relation.id,
+        relation.meta.version,
+        relation.meta.changeset,
+    );
+    if relation.deleted {
+        out.push_str("/>\n");
+        return;
+    }
+    out.push_str(">\n");
+    for member in &relation.members {
+        out.push_str(&format!(
+            "      <member type='{}' ref='{}' role='{}'/>\n",
+            xml::escape(&member.kind),
+            member.id,
+            xml::escape(&member.role)
+        ));
+    }
+    write_tags(out, &relation.tags, "      ");
+    out.push_str("    </relation>\n");
+}
+
+// ----------------------------------------------------------------------
+// Response parsing
+// ----------------------------------------------------------------------
+
+/// Parses a diffResult body, both the success placeholders and the embedded
+/// `<error>` elements of a 409.
+pub fn parse_diff_result(body: &str) -> DiffResult {
+    let mut result = DiffResult::default();
+    let mut scanner = xml::Scanner::new(body);
+    let mut current: Option<usize> = None;
+    while let Some(element) = scanner.next_element() {
+        if element.closing {
+            if element.name == "error" {
+                current = None;
+            }
+            continue;
+        }
+        match element.name {
+            "node" | "way" | "relation" => {
+                let kind = PrimitiveKind::parse(element.name);
+                let old_id = element.attr("old_id").and_then(|id| id.parse().ok());
+                let new_id = element.attr("new_id").and_then(|id| id.parse().ok());
+                let new_version = element.attr("new_version").and_then(|v| v.parse().ok());
+                if let (Some(kind), Some(old_id), Some(new_id), Some(new_version)) =
+                    (kind, old_id, new_id, new_version)
+                {
+                    result.entries.push(DiffEntry {
+                        kind,
+                        old_id,
+                        new_id,
+                        new_version,
+                    });
+                }
+                // Placeholders of failed primitives carry an <error> child.
+                if element.self_closing {
+                    current = None;
+                } else {
+                    result.errors.push(DiffError {
+                        kind,
+                        old_id,
+                        new_id,
+                        message: String::new(),
+                        server_version: None,
+                        server_id: None,
+                    });
+                    current = Some(result.errors.len() - 1);
+                }
+            }
+            "error" => {
+                let text = xml::unescape(scanner.text()).trim().to_owned();
+                if let Some(index) = current {
+                    let error = &mut result.errors[index];
+                    error.message = text.clone();
+                    let (version, id) = parse_mismatch(&text);
+                    error.server_version = version;
+                    error.server_id = id;
+                } else if !text.is_empty() {
+                    result.errors.push(DiffError {
+                        kind: None,
+                        old_id: None,
+                        new_id: None,
+                        message: text,
+                        server_version: None,
+                        server_id: None,
+                    });
+                }
+            }
+            _ => {}
+        }
+    }
+    result
+}
+
+/// Extracts the server version and id from the API's mismatch message:
+/// "Version mismatch: Provided 1, server had: 3 of Node 123".
+fn parse_mismatch(message: &str) -> (Option<u32>, Option<i64>) {
+    let version = message
+        .split("server had:")
+        .nth(1)
+        .and_then(|rest| rest.trim().split_whitespace().next())
+        .and_then(|value| value.parse().ok());
+    let id = message
+        .split(" of ")
+        .nth(1)
+        .and_then(|rest| rest.trim().split_whitespace().last())
+        .and_then(|value| value.parse().ok());
+    (version, id)
+}
+
+/// Parses a changeset XML document (`GET /changeset/{id}`).
+pub fn parse_changeset(body: &str) -> Option<Changeset> {
+    let mut scanner = xml::Scanner::new(body);
+    let mut changeset: Option<Changeset> = None;
+    while let Some(element) = scanner.next_element() {
+        match element.name {
+            "changeset" if !element.closing => {
+                let mut info = Changeset {
+                    id: element.attr("id").and_then(|id| id.parse().ok())?,
+                    open: element.attr("open") == Some("true"),
+                    user: element.attr("user").map(str::to_owned),
+                    created_at: element.attr("created_at").map(str::to_owned),
+                    changes_count: element.attr("changes_count").and_then(|v| v.parse().ok()),
+                    comments_count: element
+                        .attr("comments_count")
+                        .and_then(|v| v.parse().ok()),
+                    tags: Vec::new(),
+                };
+                if element.self_closing {
+                    changeset = Some(info);
+                } else {
+                    // Tags follow as children.
+                    info.tags = Vec::new();
+                    changeset = Some(info);
+                }
+            }
+            "tag" if !element.closing => {
+                if let (Some(info), Some(key), Some(value)) = (
+                    changeset.as_mut(),
+                    element.attr("k"),
+                    element.attr("v"),
+                ) {
+                    info.tags
+                        .push((xml::unescape(key), xml::unescape(value)));
+                }
+            }
+            _ => {}
+        }
+    }
+    changeset
+}
+
+/// Parses the notes XML returned by `GET /notes`.
+/// Percent-encodes a query parameter value (RFC 3986): everything but the
+/// unreserved characters, with a space as `%20` so Rails decodes it the same
+/// way in any parameter position.
+/// Builds the browser URL of the OAuth2 authorization-code flow
+/// (`response_type=code`) for `authorize_url`, e.g.
+/// `https://www.openstreetmap.org/oauth2/authorize`. The user authorizes the
+/// application there and the returned code goes to
+/// [`OsmApi::exchange_oauth_code`]. `redirect_uri`, `scope` and `state` are
+/// added when they are not empty.
+pub fn oauth_authorize_url(
+    authorize_url: &str,
+    client_id: &str,
+    redirect_uri: &str,
+    scope: &str,
+    state: &str,
+) -> Result<String, ApiError> {
+    let authorize_url = authorize_url.trim();
+    let client_id = client_id.trim();
+    if authorize_url.is_empty() {
+        return Err(ApiError::Parse(
+            "the OAuth authorization URL is empty".to_owned(),
+        ));
+    }
+    if client_id.is_empty() {
+        return Err(ApiError::Parse("the OAuth client id is empty".to_owned()));
+    }
+    let mut url = format!(
+        "{authorize_url}?response_type=code&client_id={}",
+        percent_encode(client_id)
+    );
+    if !redirect_uri.trim().is_empty() {
+        url.push_str(&format!("&redirect_uri={}", percent_encode(redirect_uri.trim())));
+    }
+    if !scope.trim().is_empty() {
+        url.push_str(&format!("&scope={}", percent_encode(scope.trim())));
+    }
+    if !state.trim().is_empty() {
+        url.push_str(&format!("&state={}", percent_encode(state.trim())));
+    }
+    Ok(url)
+}
+
+fn percent_encode(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for byte in text.bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
+                out.push(byte as char);
+            }
+            _ => out.push_str(&format!("%{byte:02X}")),
+        }
+    }
+    out
+}
+
+/// Parses the token endpoint's JSON answer into an [`OAuthToken`].
+fn parse_oauth_token(body: &str) -> Result<OAuthToken, ApiError> {
+    let access_token = json_string(body, "access_token")
+        .filter(|token| !token.is_empty())
+        .ok_or_else(|| ApiError::Parse("no access_token in the token response".to_owned()))?;
+    Ok(OAuthToken {
+        access_token,
+        refresh_token: json_string(body, "refresh_token"),
+        expires_in: json_number(body, "expires_in"),
+    })
+}
+
+/// The string value of `key` in a flat JSON object, without pulling in a JSON
+/// dependency: the token endpoint's answer is a handful of scalar fields.
+fn json_string(body: &str, key: &str) -> Option<String> {
+    let rest = json_value(body, key)?;
+    let rest = rest.strip_prefix('"')?;
+    let mut out = String::new();
+    let mut chars = rest.chars();
+    while let Some(c) = chars.next() {
+        match c {
+            '"' => return Some(out),
+            '\\' => match chars.next()? {
+                'n' => out.push('\n'),
+                't' => out.push('\t'),
+                'r' => out.push('\r'),
+                'u' => {
+                    let hex: String = chars.by_ref().take(4).collect();
+                    if let Ok(code) = u32::from_str_radix(&hex, 16)
+                        && let Some(c) = char::from_u32(code)
+                    {
+                        out.push(c);
+                    }
+                }
+                other => out.push(other),
+            },
+            other => out.push(other),
+        }
+    }
+    None
+}
+
+/// The integer value of `key` in a flat JSON object.
+fn json_number(body: &str, key: &str) -> Option<u64> {
+    let rest = json_value(body, key)?;
+    let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
+    digits.parse().ok()
+}
+
+/// The raw text after `"key":` in a flat JSON object.
+fn json_value<'a>(body: &'a str, key: &str) -> Option<&'a str> {
+    let needle = format!("\"{key}\"");
+    let start = body.find(&needle)? + needle.len();
+    body[start..].trim_start().strip_prefix(':').map(str::trim_start)
+}
+
+pub fn parse_notes(body: &str) -> Vec<Note> {
+    let mut notes: Vec<Note> = Vec::new();
+    let mut scanner = xml::Scanner::new(body);
+    let mut in_text = false;
+    while let Some(element) = scanner.next_element() {
+        if element.closing {
+            if element.name == "text" {
+                in_text = false;
+            }
+            continue;
+        }
+        match element.name {
+            "note" => {
+                let id = element.attr("id").and_then(|id| id.parse().ok());
+                let lat = element.attr("lat").and_then(|v| v.parse().ok());
+                let lon = element.attr("lon").and_then(|v| v.parse().ok());
+                if let (Some(id), Some(lat), Some(lon)) = (id, lat, lon) {
+                    notes.push(Note {
+                        id,
+                        lat,
+                        lon,
+                        status: element.attr("status").unwrap_or("open").to_owned(),
+                        comments: Vec::new(),
+                    });
+                }
+            }
+            "comment" => {
+                if let Some(note) = notes.last_mut() {
+                    note.comments.push(NoteComment {
+                        action: element.attr("action").unwrap_or("").to_owned(),
+                        text: String::new(),
+                        user: element.attr("user").map(str::to_owned),
+                        timestamp: element.attr("timestamp").map(str::to_owned),
+                    });
+                }
+            }
+            "text" => {
+                in_text = true;
+                let text = xml::unescape(scanner.text()).trim().to_owned();
+                if let Some(comment) = notes.last_mut().and_then(|note| note.comments.last_mut()) {
+                    comment.text = text;
+                }
+            }
+            _ => {
+                let _ = in_text;
+            }
+        }
+    }
+    notes
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cell::RefCell;
+
+    /// Records requests and answers with canned responses in order.
+    struct MockTransport {
+        requests: RefCell<Vec<HttpRequest>>,
+        responses: RefCell<Vec<HttpResponse>>,
+    }
+
+    impl MockTransport {
+        fn new(responses: Vec<HttpResponse>) -> Self {
+            Self {
+                requests: RefCell::new(Vec::new()),
+                responses: RefCell::new(responses),
+            }
+        }
+    }
+
+    impl Transport for MockTransport {
+        fn send(&self, request: &HttpRequest) -> Result<HttpResponse, ApiError> {
+            self.requests.borrow_mut().push(request.clone());
+            if self.responses.borrow().is_empty() {
+                return Err(ApiError::Http("no canned response".to_owned()));
+            }
+            Ok(self.responses.borrow_mut().remove(0))
+        }
+    }
+
+    fn mock(responses: Vec<HttpResponse>) -> std::rc::Rc<MockTransport> {
+        std::rc::Rc::new(MockTransport::new(responses))
+    }
+
+    /// A transport handle usable both as the client's boxed transport and in
+    /// assertions: the test keeps the `Rc`, the API keeps a wrapper.
+    struct Shared(std::rc::Rc<MockTransport>);
+
+    impl Transport for Shared {
+        fn send(&self, request: &HttpRequest) -> Result<HttpResponse, ApiError> {
+            self.0.send(request)
+        }
+    }
+
+    fn api_with(
+        token: Option<&str>,
+        responses: Vec<HttpResponse>,
+    ) -> (OsmApi, std::rc::Rc<MockTransport>) {
+        let transport = mock(responses);
+        let api = OsmApi::offline(
+            ApiConfig::new("https://example.test/api/0.6", token.map(str::to_owned)),
+            Box::new(Shared(transport.clone())),
+        );
+        (api, transport)
+    }
+
+    fn requests(transport: &MockTransport) -> Vec<HttpRequest> {
+        transport.requests.borrow().clone()
+    }
+
+    #[test]
+    fn token_prefers_the_variable_and_falls_back_to_the_file() {
+        assert_eq!(
+            resolve_token(Some(" abc ".to_owned()), Some("/t".to_owned()), |_| {
+                Some("file".to_owned())
+            }),
+            Some("abc".to_owned())
+        );
+        assert_eq!(
+            resolve_token(None, Some("/t".to_owned()), |path| {
+                assert_eq!(path, "/t");
+                Some(" from-file\n".to_owned())
+            }),
+            Some("from-file".to_owned())
+        );
+        assert_eq!(resolve_token(Some("  ".to_owned()), None, |_| None), None);
+        assert_eq!(resolve_token(None, Some("/missing".to_owned()), |_| None), None);
+    }
+
+    #[test]
+    fn config_defaults_the_url_and_trims_the_slash() {
+        let config = ApiConfig::new("", None);
+        assert_eq!(config.base_url, DEFAULT_API_URL);
+        let config = ApiConfig::new("http://localhost:3000/api/0.6/", Some("t".to_owned()));
+        assert_eq!(config.base_url, "http://localhost:3000/api/0.6");
+        assert_eq!(config.token.as_deref(), Some("t"));
+    }
+
+    #[test]
+    fn bbox_uses_left_bottom_right_top() {
+        let bounds = Bounds::new((52.9, 8.4), (52.8, 8.2));
+        assert_eq!(bounds.min_lat, 52.8);
+        assert_eq!(bounds.min_lon, 8.2);
+        assert_eq!(bounds.bbox_param(), "8.2,52.8,8.4,52.9");
+    }
+
+    #[test]
+    fn download_requests_the_bbox_and_parses_the_map() {
+        let (api, transport) = api_with(
+            None,
+            vec![HttpResponse::ok(
+                "<osm version='0.6'><node id='1' lat='52.9' lon='8.4'/></osm>",
+            )],
+        );
+        let data = api
+            .download(Bounds::new((52.8, 8.3), (52.9, 8.4)))
+            .unwrap();
+        assert_eq!(data.node(1).unwrap().lat, 52.9);
+        let requests = requests(&transport);
+        assert_eq!(requests.len(), 1);
+        assert_eq!(
+            requests[0].url,
+            "https://example.test/api/0.6/map?bbox=8.3,52.8,8.4,52.9"
+        );
+        assert!(requests[0].headers.is_empty());
+    }
+
+    #[test]
+    fn download_sends_the_token_when_configured() {
+        let (api, transport) = api_with(Some("secret"), vec![HttpResponse::ok("<osm/>")]);
+        api.download(Bounds::new((1.0, 2.0), (3.0, 4.0))).unwrap();
+        assert_eq!(
+            requests(&transport)[0].headers,
+            vec![("Authorization".to_owned(), "Bearer secret".to_owned())]
+        );
+    }
+
+    #[test]
+    fn a_missing_token_is_reported_before_any_request() {
+        let (api, transport) = api_with(None, Vec::new());
+        let error = api.create_changeset(&[]).unwrap_err();
+        assert_eq!(error, ApiError::MissingToken);
+        assert!(error.to_string().contains("ROSM_OSM_TOKEN"));
+        assert!(requests(&transport).is_empty());
+    }
+
+    #[test]
+    fn the_osm_change_has_create_modify_delete_in_api_order() {
+        let mut data = DataSet::default();
+        let mut new_node = Node::new(-1, 52.5, 8.5);
+        new_node.tags.put("name", "A & B");
+        data.insert_node(new_node);
+        let mut new_way = Way::new(-1);
+        new_way.nodes = vec![-1, 7];
+        data.insert_way(new_way);
+        let mut modified = Node::new(7, 52.6, 8.6);
+        modified.modified = true;
+        modified.meta.version = 3;
+        data.insert_node(modified);
+        let mut deleted = Way::new(9);
+        deleted.deleted = true;
+        deleted.meta.version = 2;
+        data.insert_way(deleted);
+
+        let change = build_osm_change(&data);
+        let create = change.find("<create>").unwrap();
+        let modify = change.find("<modify>").unwrap();
+        let delete = change.find("<delete>").unwrap();
+        assert!(create < modify && modify < delete);
+        assert!(change.contains("<node id='-1' lat='52.5' lon='8.5'>"));
+        assert!(change.contains("<tag k='name' v='A &amp; B'/>"));
+        assert!(change.contains("<nd ref='-1'/>"));
+        assert!(change.contains("<node id='7' version='3' lat='52.6' lon='8.6'/>"));
+        // A deleted way is sent without its node references.
+        assert!(change.contains("<way id='9' version='2'/>"));
+    }
+
+    #[test]
+    fn deleted_relations_come_before_ways_and_nodes() {
+        let mut data = DataSet::default();
+        let mut node = Node::new(1, 0.0, 0.0);
+        node.deleted = true;
+        let mut way = Way::new(2);
+        way.deleted = true;
+        let mut relation = Relation::new(3);
+        relation.deleted = true;
+        data.insert_node(node);
+        data.insert_way(way);
+        data.insert_relation(relation);
+        let change = build_osm_change(&data);
+        let relation = change.find("<relation id='3'").unwrap();
+        let way = change.find("<way id='2'").unwrap();
+        let node = change.find("<node id='1'").unwrap();
+        assert!(relation < way && way < node);
+    }
+
+    #[test]
+    fn diff_result_parses_success_placeholders() {
+        let diff = parse_diff_result(
+            "<diffResult version='0.6'><node old_id='-1' new_id='100' new_version='1'/>\
+             <way old_id='-2' new_id='200' new_version='4'/></diffResult>",
+        );
+        assert_eq!(diff.errors.len(), 0);
+        assert_eq!(diff.entries.len(), 2);
+        assert_eq!(diff.entries[0].kind, PrimitiveKind::Node);
+        assert_eq!(diff.entries[0].old_id, -1);
+        assert_eq!(diff.entries[0].new_id, 100);
+        assert_eq!(diff.entries[1].new_version, 4);
+    }
+
+    #[test]
+    fn diff_result_parses_conflict_errors() {
+        let diff = parse_diff_result(
+            "<diffResult version='0.6'>\
+               <node old_id='-1' new_id='100' new_version='1'>\
+                 <error>Version mismatch: Provided 1, server had: 3 of Node 100</error>\
+               </node>\
+               <way old_id='5' new_id='5' new_version='2'>\
+                 <error>Way 5 requires the nodes with id in (1,2)</error>\
+               </way>\
+             </diffResult>",
+        );
+        assert_eq!(diff.errors.len(), 2);
+        assert_eq!(diff.errors[0].primitive(), Some((PrimitiveKind::Node, 100)));
+        assert_eq!(diff.errors[0].server_version, Some(3));
+        assert_eq!(diff.errors[1].kind, Some(PrimitiveKind::Way));
+        assert_eq!(diff.errors[1].server_version, None);
+    }
+
+    #[test]
+    fn upload_creates_uploads_and_closes_the_changeset() {
+        let (api, transport) = api_with(
+            Some("t"),
+            vec![
+                HttpResponse::ok("42"),
+                HttpResponse::ok(
+                    "<diffResult><node old_id='-1' new_id='100' new_version='1'/></diffResult>",
+                ),
+                HttpResponse::ok(""),
+            ],
+        );
+        let mut data = DataSet::default();
+        data.insert_node(Node::new(-1, 1.0, 2.0));
+        let result = api
+            .upload(&data, &[("comment".to_owned(), "Test".to_owned())])
+            .unwrap();
+        assert_eq!(result.changeset, 42);
+        assert_eq!(result.diff.entries[0].new_id, 100);
+        let requests = requests(&transport);
+        assert_eq!(requests.len(), 3);
+        assert_eq!(requests[0].method, "POST");
+        assert!(requests[0].url.ends_with("/changeset/create"));
+        assert!(requests[0].body.as_deref().unwrap().contains("comment"));
+        assert!(requests[1].url.ends_with("/changeset/42/upload"));
+        assert!(requests[1].body.as_deref().unwrap().contains("<create>"));
+        assert_eq!(requests[2].method, "PUT");
+        assert!(requests[2].url.ends_with("/changeset/42/close"));
+    }
+
+    #[test]
+    fn a_conflict_keeps_the_changeset_open_and_lists_primitives() {
+        let (api, transport) = api_with(
+            Some("t"),
+            vec![
+                HttpResponse::ok("42"),
+                HttpResponse::status(
+                    409,
+                    "<diffResult><node old_id='-1' new_id='100' new_version='1'>\
+                       <error>Version mismatch: Provided 1, server had: 3 of Node 100</error>\
+                     </node></diffResult>",
+                ),
+            ],
+        );
+        let mut data = DataSet::default();
+        data.insert_node(Node::new(-1, 1.0, 2.0));
+        match api.upload(&data, &[]) {
+            Err(ApiError::Conflict(conflict)) => {
+                assert_eq!(conflict.changeset, Some(42));
+                assert_eq!(conflict.primitives(), vec![(PrimitiveKind::Node, 100)]);
+            }
+            other => panic!("expected a conflict, got {other:?}"),
+        }
+        let requests = requests(&transport);
+        assert_eq!(requests.len(), 2, "the changeset is not closed on a conflict");
+    }
+
+    #[test]
+    fn primitive_fetch_uses_full_for_ways() {
+        let (api, transport) = api_with(
+            Some("t"),
+            vec![HttpResponse::ok("<osm><way id='5'><nd ref='1'/></way></osm>")],
+        );
+        let data = api.primitive(PrimitiveKind::Way, 5).unwrap();
+        assert_eq!(data.way(5).unwrap().nodes, vec![1]);
+        assert!(requests(&transport)[0].url.ends_with("/way/5/full"));
+    }
+
+    #[test]
+    fn a_deleted_server_primitive_is_empty() {
+        let (api, _) = api_with(Some("t"), vec![HttpResponse::status(410, "Gone")]);
+        let data = api.primitive(PrimitiveKind::Node, 5).unwrap();
+        assert!(data.nodes.is_empty());
+    }
+
+    #[test]
+    fn changeset_metadata_is_parsed() {
+        let (api, _) = api_with(
+            Some("t"),
+            vec![HttpResponse::ok(
+                "<osm><changeset id='9' open='true' user='me' created_at='2026-01-01' \
+                  changes_count='3'><tag k='comment' v='Hello'/></changeset></osm>",
+            )],
+        );
+        let changeset = api.changeset(9).unwrap();
+        assert_eq!(changeset.id, 9);
+        assert!(changeset.open);
+        assert_eq!(changeset.tag("comment"), Some("Hello"));
+        assert_eq!(changeset.changes_count, Some(3));
+    }
+
+    #[test]
+    fn changeset_download_parses_the_uploaded_data() {
+        let (api, _) = api_with(
+            Some("t"),
+            vec![HttpResponse::ok(
+                "<osm><node id='1' version='2' lat='1' lon='2'/></osm>",
+            )],
+        );
+        let data = api.changeset_download(9).unwrap();
+        assert_eq!(data.node(1).unwrap().meta.version, 2);
+    }
+
+    #[test]
+    fn commenting_on_a_changeset_posts_the_form_encoded_text() {
+        let (api, transport) = api_with(Some("t"), vec![HttpResponse::ok("")]);
+        api.comment_changeset(9, "Thanks & fixed").unwrap();
+        let requests = requests(&transport);
+        assert_eq!(requests.len(), 1);
+        assert_eq!(requests[0].method, "POST");
+        assert_eq!(
+            requests[0].url,
+            "https://example.test/api/0.6/changeset/9/comment"
+        );
+        assert_eq!(
+            requests[0].body.as_deref(),
+            Some("text=Thanks%20%26%20fixed")
+        );
+        assert!(
+            requests[0]
+                .headers
+                .iter()
+                .any(|(name, value)| name == "Authorization" && value == "Bearer t")
+        );
+    }
+
+    #[test]
+    fn commenting_on_a_changeset_needs_a_token_and_a_text() {
+        let (api, _) = api_with(None, Vec::new());
+        assert_eq!(
+            api.comment_changeset(9, "Hi"),
+            Err(ApiError::MissingToken)
+        );
+        let (api, _) = api_with(Some("t"), Vec::new());
+        assert!(api.comment_changeset(9, "  ").is_err());
+    }
+
+    #[test]
+    fn refreshing_an_oauth_token_posts_the_grant_and_parses_the_answer() {
+        let (api, transport) = api_with(
+            None,
+            vec![HttpResponse::ok(
+                r#"{"access_token":"new-token","refresh_token":"rotated","expires_in":3600,"scope":"write_api"}"#,
+            )],
+        );
+        let token = api
+            .refresh_oauth_token(
+                "https://www.openstreetmap.org/oauth2/token",
+                "client-id",
+                "secret",
+                "refresh-token",
+            )
+            .unwrap();
+        assert_eq!(token.access_token, "new-token");
+        assert_eq!(token.refresh_token.as_deref(), Some("rotated"));
+        assert_eq!(token.expires_in, Some(3600));
+        let requests = requests(&transport);
+        assert_eq!(requests.len(), 1);
+        assert_eq!(
+            requests[0].url,
+            "https://www.openstreetmap.org/oauth2/token"
+        );
+        assert_eq!(
+            requests[0].body.as_deref(),
+            Some(
+                "grant_type=refresh_token&client_id=client-id&client_secret=secret&refresh_token=refresh-token"
+            )
+        );
+    }
+
+    #[test]
+    fn refreshing_an_oauth_token_validates_its_inputs() {
+        let (api, _) = api_with(None, Vec::new());
+        assert!(api.refresh_oauth_token("", "id", "", "r").is_err());
+        assert!(api.refresh_oauth_token("https://t", "", "", "r").is_err());
+        assert!(api.refresh_oauth_token("https://t", "id", "", "").is_err());
+    }
+
+    #[test]
+    fn the_authorization_url_carries_the_oauth_parameters() {
+        let url = oauth_authorize_url(
+            "https://www.openstreetmap.org/oauth2/authorize",
+            "client id",
+            "http://127.0.0.1:8111/oauth_authorization",
+            "read_prefs write_api",
+            "xyz",
+        )
+        .unwrap();
+        assert_eq!(
+            url,
+            "https://www.openstreetmap.org/oauth2/authorize?response_type=code&client_id=client%20id\
+             &redirect_uri=http%3A%2F%2F127.0.0.1%3A8111%2Foauth_authorization\
+             &scope=read_prefs%20write_api&state=xyz"
+        );
+        // Empty optional parameters are left out.
+        let url = oauth_authorize_url("https://example.test/authorize", "id", "", "", "").unwrap();
+        assert_eq!(url, "https://example.test/authorize?response_type=code&client_id=id");
+        assert!(oauth_authorize_url("", "id", "", "", "").is_err());
+        assert!(oauth_authorize_url("https://t", "", "", "", "").is_err());
+    }
+
+    #[test]
+    fn exchanging_a_code_posts_the_authorization_code_grant() {
+        let (api, transport) = api_with(
+            None,
+            vec![HttpResponse::ok(
+                r#"{"access_token":"access","refresh_token":"refresh","expires_in":7200}"#,
+            )],
+        );
+        let token = api
+            .exchange_oauth_code(
+                "https://www.openstreetmap.org/oauth2/token",
+                "client-id",
+                "secret",
+                "the code",
+                "http://127.0.0.1:8111/oauth_authorization",
+            )
+            .unwrap();
+        assert_eq!(token.access_token, "access");
+        assert_eq!(token.refresh_token.as_deref(), Some("refresh"));
+        assert_eq!(token.expires_in, Some(7200));
+        let requests = requests(&transport);
+        assert_eq!(requests.len(), 1);
+        assert_eq!(
+            requests[0].url,
+            "https://www.openstreetmap.org/oauth2/token"
+        );
+        assert_eq!(
+            requests[0].body.as_deref(),
+            Some(
+                "grant_type=authorization_code&client_id=client-id&code=the%20code\
+                 &client_secret=secret&redirect_uri=http%3A%2F%2F127.0.0.1%3A8111%2Foauth_authorization"
+            )
+        );
+    }
+
+    #[test]
+    fn exchanging_a_code_leaves_out_an_empty_secret_and_validates_its_inputs() {
+        let (api, transport) = api_with(
+            None,
+            vec![HttpResponse::ok(r#"{"access_token":"public"}"#)],
+        );
+        let token = api
+            .exchange_oauth_code("https://t", "id", "", "code", "")
+            .unwrap();
+        assert_eq!(token.access_token, "public");
+        assert_eq!(
+            requests(&transport)[0].body.as_deref(),
+            Some("grant_type=authorization_code&client_id=id&code=code")
+        );
+        assert!(api.exchange_oauth_code("", "id", "", "code", "").is_err());
+        assert!(api.exchange_oauth_code("https://t", "", "", "code", "").is_err());
+        assert!(api.exchange_oauth_code("https://t", "id", "", "", "").is_err());
+    }
+
+    #[test]
+    fn a_token_answer_without_an_access_token_is_an_error() {
+        let (api, _) = api_with(
+            None,
+            vec![HttpResponse::ok(r#"{"refresh_token":"only"}"#)],
+        );
+        let error = api
+            .exchange_oauth_code("https://t", "id", "", "code", "")
+            .unwrap_err();
+        assert!(error.to_string().contains("access_token"));
+    }
+
+    #[test]
+    fn the_oauth_exchange_works_against_a_mock_http_server() {
+        use std::io::{BufRead, BufReader, Read, Write};
+        use std::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = std::thread::spawn(move || {
+            let (stream, _) = listener.accept().unwrap();
+            let mut reader = BufReader::new(stream.try_clone().unwrap());
+            let mut line = String::new();
+            reader.read_line(&mut line).unwrap(); // request line
+            let mut content_length = 0;
+            loop {
+                let mut header = String::new();
+                reader.read_line(&mut header).unwrap();
+                if header == "\r\n" || header.is_empty() {
+                    break;
+                }
+                if let Some(value) = header.to_ascii_lowercase().strip_prefix("content-length:") {
+                    content_length = value.trim().parse().unwrap();
+                }
+            }
+            let mut body = vec![0; content_length];
+            reader.read_exact(&mut body).unwrap();
+            let body = String::from_utf8(body).unwrap();
+            let (status, response) = if body.contains("grant_type=authorization_code")
+                && body.contains("code=abc")
+            {
+                (200, r#"{"access_token":"from-server","refresh_token":"r2"}"#)
+            } else {
+                (400, r#"{"error":"invalid_grant"}"#)
+            };
+            write!(
+                stream.try_clone().unwrap(),
+                "HTTP/1.1 {status} X\r\nContent-Type: application/json\r\n\
+                 Content-Length: {}\r\nConnection: close\r\n\r\n{response}",
+                response.len()
+            )
+            .unwrap();
+            body
+        });
+
+        let api = OsmApi::new(ApiConfig::default(), Box::new(UreqTransport));
+        let token = api
+            .exchange_oauth_code(
+                &format!("http://{address}/oauth2/token"),
+                "id",
+                "secret",
+                "abc",
+                "http://127.0.0.1:8111/oauth_authorization",
+            )
+            .unwrap();
+        assert_eq!(token.access_token, "from-server");
+        assert_eq!(token.refresh_token.as_deref(), Some("r2"));
+        let body = server.join().unwrap();
+        assert!(body.contains("grant_type=authorization_code"));
+        assert!(body.contains("code=abc"));
+    }
+
+    #[test]
+    fn notes_parse_status_and_comments() {
+        let (api, _) = api_with(
+            None,
+            vec![HttpResponse::ok(
+                "<osm><note id='7' lat='52.9' lon='8.4' status='open' comments='2'>\
+                   <comment action='opened' timestamp='2026-01-01' user='a'>\
+                     <text>First &amp; second</text>\
+                   </comment>\
+                   <comment action='commented' timestamp='2026-01-02' user='b'>\
+                     <text>Reply</text>\
+                   </comment>\
+                 </note></osm>",
+            )],
+        );
+        let notes = api
+            .notes(Bounds::new((52.8, 8.3), (52.9, 8.4)))
+            .unwrap();
+        assert_eq!(notes.len(), 1);
+        assert_eq!(notes[0].id, 7);
+        assert!(notes[0].is_open());
+        assert_eq!(notes[0].first_text(), "First & second");
+        assert_eq!(notes[0].last_text(), "Reply");
+        assert_eq!(notes[0].comments[0].action, "opened");
+    }
+
+    #[test]
+    fn creating_a_note_posts_an_encoded_text_with_a_token() {
+        let (api, transport) = api_with(
+            Some("secret"),
+            vec![HttpResponse::ok(
+                "<osm><note id='9' lat='52.9' lon='8.4' status='open' comments='1'>\
+                   <comment action='opened' timestamp='2026-01-01' user='a'>\
+                     <text>A &amp; B / 100%</text>\
+                   </comment>\
+                 </note></osm>",
+            )],
+        );
+        let note = api.create_note(52.9, 8.4, " A & B / 100% ").unwrap();
+        assert_eq!(note.id, 9);
+        assert_eq!(note.first_text(), "A & B / 100%");
+        let requests = requests(&transport);
+        assert_eq!(requests.len(), 1);
+        let request = &requests[0];
+        assert_eq!(request.method, "POST");
+        assert!(request.url.contains("notes?lat=52.9&lon=8.4&text="));
+        assert!(request.url.contains("A%20%26%20B%20%2F%20100%25"), "{}", request.url);
+        assert!(
+            request
+                .headers
+                .iter()
+                .any(|(name, value)| name == "Authorization" && value == "Bearer secret")
+        );
+    }
+
+    #[test]
+    fn commenting_closing_and_reopening_a_note_use_the_note_endpoints() {
+        let note_xml = |action: &str, status: &str| {
+            format!(
+                "<osm><note id='7' lat='1' lon='2' status='{status}' comments='1'>\
+                   <comment action='{action}' timestamp='2026-01-01' user='a'>\
+                     <text>done</text>\
+                   </comment>\
+                 </note></osm>"
+            )
+        };
+        let (api, transport) = api_with(
+            Some("t"),
+            vec![
+                HttpResponse::ok(note_xml("commented", "open")),
+                HttpResponse::ok(note_xml("closed", "closed")),
+                HttpResponse::ok(note_xml("reopened", "open")),
+            ],
+        );
+        assert_eq!(api.comment_note(7, "looks done").unwrap().id, 7);
+        assert!(!api.close_note(7, "fixed").unwrap().is_open());
+        assert!(api.reopen_note(7, "").unwrap().is_open());
+        let requests = requests(&transport);
+        assert_eq!(requests.len(), 3);
+        assert!(requests[0].url.ends_with("notes/7/comment?text=looks%20done"), "{}", requests[0].url);
+        assert!(requests[1].url.ends_with("notes/7/close?text=fixed"), "{}", requests[1].url);
+        assert!(requests[2].url.ends_with("notes/7/reopen"), "{}", requests[2].url);
+    }
+
+    #[test]
+    fn note_editing_needs_a_token_and_a_text() {
+        let (api, _) = api_with(None, Vec::new());
+        assert_eq!(api.create_note(1.0, 2.0, "x").unwrap_err(), ApiError::MissingToken);
+        let (api, transport) = api_with(Some("t"), Vec::new());
+        assert!(api.comment_note(1, "  ").is_err());
+        assert!(transport.requests.borrow().is_empty());
+    }
+
+    #[test]
+    fn an_http_error_keeps_the_status_and_body() {
+        let (api, _) = api_with(None, vec![HttpResponse::status(500, "boom")]);
+        let error = api
+            .download(Bounds::new((1.0, 2.0), (3.0, 4.0)))
+            .unwrap_err();
+        assert_eq!(
+            error,
+            ApiError::Status {
+                code: 500,
+                body: "boom".to_owned()
+            }
+        );
+        assert!(error.to_string().contains("500"));
+    }
+}

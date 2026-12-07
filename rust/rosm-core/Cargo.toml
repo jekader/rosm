@@ -10,7 +10,9 @@ name = "rosm_core"
 path = "src/lib.rs"
 
 [dependencies]
-# Blocking HTTP client for the OSM API 0.6 client (M2). Small, no async runtime.
+# Blocking HTTP client for both OSM API 0.6 clients (M2 app client and GUI client).
+# Small, no async runtime. Default features include rustls TLS; the GUI client
+# needs TLS and the app client sends no gzip accept-encoding, so "2" covers both.
 ureq = "2"
 
 [[bin]]

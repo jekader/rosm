@@ -1,0 +1,3 @@
+# Scripted state for docs/search.png: JOSM search syntax over the fixture.
+search type:way highway
+search-select

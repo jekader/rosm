@@ -6,6 +6,7 @@
 //! merge) without reimplementing JOSM's command tree. The primitive ids are never rewound, so
 //! ids stay unique across undo/redo, matching JOSM's per-type `UniqueIdGenerator`.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use crate::model::{DataSet, IdGenerator, Member, Node, Relation, Tags, Way};
@@ -25,6 +26,278 @@ fn err<T>(message: impl Into<String>) -> Result<T, EditError> {
     Err(EditError(message.into()))
 }
 
+#[derive(Clone, Debug, Default)]
+pub struct Clipboard {
+    pub nodes: Vec<Node>,
+    pub ways: Vec<Way>,
+    pub relations: Vec<Relation>,
+}
+
+impl Clipboard {
+    /// Copies the primitives and everything they reference (JOSM's
+    /// `PrimitiveTransferData.getDataWithReferences`): a way brings its nodes,
+    /// a relation brings its members recursively. Deleted primitives are skipped.
+    pub fn copy(data: &DataSet, primitives: &[Primitive]) -> Result<Self, EditError> {
+        let mut nodes: Vec<i64> = Vec::new();
+        let mut ways: Vec<i64> = Vec::new();
+        let mut relations: Vec<i64> = Vec::new();
+        let mut queue: Vec<Primitive> = primitives.to_vec();
+        while let Some(primitive) = queue.pop() {
+            match primitive {
+                Primitive::Node(id) => {
+                    if data.node(id).is_some_and(|node| !node.deleted) && !nodes.contains(&id) {
+                        nodes.push(id);
+                    }
+                }
+                Primitive::Way(id) => {
+                    if let Some(way) = data.way(id).filter(|way| !way.deleted) {
+                        if !ways.contains(&id) {
+                            ways.push(id);
+                            queue.extend(way.nodes.iter().map(|node| Primitive::Node(*node)));
+                        }
+                    }
+                }
+                Primitive::Relation(id) => {
+                    if let Some(relation) = data.relation(id).filter(|relation| !relation.deleted)
+                    {
+                        if !relations.contains(&id) {
+                            relations.push(id);
+                            for member in &relation.members {
+                                queue.push(match member.kind.as_str() {
+                                    "way" => Primitive::Way(member.id),
+                                    "relation" => Primitive::Relation(member.id),
+                                    _ => Primitive::Node(member.id),
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if nodes.is_empty() && ways.is_empty() && relations.is_empty() {
+            return err("nothing to copy");
+        }
+        // Deterministic order, like JOSM's dataset order.
+        nodes.sort_unstable();
+        ways.sort_unstable();
+        relations.sort_unstable();
+        Ok(Self {
+            nodes: nodes
+                .into_iter()
+                .filter_map(|id| data.node(id).cloned())
+                .collect(),
+            ways: ways.into_iter().filter_map(|id| data.way(id).cloned()).collect(),
+            relations: relations
+                .into_iter()
+                .filter_map(|id| data.relation(id).cloned())
+                .collect(),
+        })
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.nodes.is_empty() && self.ways.is_empty() && self.relations.is_empty()
+    }
+
+    pub fn len(&self) -> usize {
+        self.nodes.len() + self.ways.len() + self.relations.len()
+    }
+
+    /// Centre of the copied nodes' bounding box, for paste-at-pointer.
+    pub fn center(&self) -> Option<(f64, f64)> {
+        let first = self.nodes.first()?;
+        let (mut min_lat, mut min_lon) = (first.lat, first.lon);
+        let (mut max_lat, mut max_lon) = (first.lat, first.lon);
+        for node in &self.nodes {
+            min_lat = min_lat.min(node.lat);
+            min_lon = min_lon.min(node.lon);
+            max_lat = max_lat.max(node.lat);
+            max_lon = max_lon.max(node.lon);
+        }
+        Some(((min_lat + max_lat) / 2.0, (min_lon + max_lon) / 2.0))
+    }
+
+    /// The tags shared by every copied primitive (same key and value everywhere),
+    /// the tags JOSM's tag-only paste applies without asking about conflicts.
+    pub fn common_tags(&self) -> Tags {
+        let all = self
+            .nodes
+            .iter()
+            .map(|node| &node.tags)
+            .chain(self.ways.iter().map(|way| &way.tags))
+            .chain(self.relations.iter().map(|relation| &relation.tags));
+        let mut common: Option<Vec<(String, String)>> = None;
+        for tags in all {
+            let entries: Vec<(String, String)> = tags
+                .iter()
+                .map(|(key, value)| (key.to_string(), value.to_string()))
+                .collect();
+            common = Some(match common {
+                None => entries,
+                Some(previous) => previous
+                    .into_iter()
+                    .filter(|entry| entries.contains(entry))
+                    .collect(),
+            });
+        }
+        let mut result = Tags::new();
+        for (key, value) in common.unwrap_or_default() {
+            result.put(key, value);
+        }
+        result
+    }
+}
+
+/// What a reference-aware delete changed, for the GUI status line and tests.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct DeleteReport {
+    /// Every primitive that was marked deleted, in the order it was collected.
+    pub deleted: Vec<Primitive>,
+    /// Ways that lost node references but stayed alive.
+    pub changed_ways: Vec<i64>,
+    /// Relations that lost member references but stayed alive.
+    pub changed_relations: Vec<i64>,
+}
+
+/// One entry of the undo/redo history, for the command stack dialog.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HistoryEntry {
+    /// The command's label, e.g. "Move nodes".
+    pub label: String,
+    /// True for commands that were undone and can be redone.
+    pub undone: bool,
+}
+
+/// What merging a download into the current document changed.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct MergeReport {
+    /// Primitives that were not in the document before.
+    pub added: usize,
+    /// Primitives replaced by the server's version.
+    pub updated: usize,
+    /// Local primitives kept because they have unsaved changes.
+    pub kept_local: Vec<Primitive>,
+}
+
+/// What merging another data layer into the document changed.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct MergeLayerReport {
+    /// Primitives that were not in the document before.
+    pub added: usize,
+    /// Primitives whose target version was replaced by the source version.
+    pub updated: usize,
+    /// Primitives kept as they were because the two versions conflict.
+    pub conflicts: Vec<Primitive>,
+}
+
+/// What a join-areas command produced.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct JoinAreasReport {
+    /// The multipolygon relation created, when the result needed one.
+    pub relation: Option<i64>,
+    /// The outer and inner ways of the result.
+    pub ways: Vec<i64>,
+}
+
+fn member_primitive(member: &Member) -> Primitive {
+    match member.kind.as_str() {
+        "way" => Primitive::Way(member.id),
+        "relation" => Primitive::Relation(member.id),
+        _ => Primitive::Node(member.id),
+    }
+}
+
+/// The validated, de-duplicated input of a delete command. Already deleted primitives
+/// are an error, like JOSM's `DeleteCommand` consistency check.
+fn unique_live(data: &DataSet, primitives: &[Primitive]) -> Result<Vec<Primitive>, EditError> {
+    let mut out: Vec<Primitive> = Vec::new();
+    for primitive in primitives {
+        if out.contains(primitive) {
+            continue;
+        }
+        let live = match *primitive {
+            Primitive::Node(id) => data.node(id).is_some_and(|node| !node.deleted),
+            Primitive::Way(id) => data.way(id).is_some_and(|way| !way.deleted),
+            Primitive::Relation(id) => data.relation(id).is_some_and(|relation| !relation.deleted),
+        };
+        if !live {
+            return err(format!(
+                "{} {} does not exist or is already deleted",
+                match primitive {
+                    Primitive::Node(_) => "node",
+                    Primitive::Way(_) => "way",
+                    Primitive::Relation(_) => "relation",
+                },
+                primitive.id()
+            ));
+        }
+        out.push(*primitive);
+    }
+    if out.is_empty() {
+        return err("nothing to delete");
+    }
+    Ok(out)
+}
+
+fn mark_deleted(data: &mut DataSet, primitive: Primitive) {
+    match primitive {
+        Primitive::Node(id) => {
+            if let Some(node) = data.node_mut(id) {
+                node.deleted = true;
+                node.modified = true;
+            }
+        }
+        Primitive::Way(id) => {
+            if let Some(way) = data.way_mut(id) {
+                way.deleted = true;
+                way.nodes.clear();
+                way.modified = true;
+            }
+        }
+        Primitive::Relation(id) => {
+            if let Some(relation) = data.relation_mut(id) {
+                relation.deleted = true;
+                relation.members.clear();
+                relation.modified = true;
+            }
+        }
+    }
+}
+
+/// A fresh node at the same place with the same tags, like JOSM's
+/// `new Node(originalNode, true)` inside `UnGlueAction`.
+fn clone_node(data: &mut DataSet, ids: &mut IdGenerator, node: i64) -> i64 {
+    let original = data.node(node).expect("node checked by the caller").clone();
+    let id = ids.new_node();
+    let mut clone = Node::new(id, original.lat, original.lon);
+    clone.tags = original.tags;
+    clone.modified = true;
+    data.insert_node(clone);
+    id
+}
+
+/// The insertion position for a node added between `nodes[index]` and `nodes[index + 1]`.
+/// A closed way's wrap-around segment inserts before the repeated first node so the way
+/// stays closed.
+fn insert_position(data: &DataSet, way: i64, index: usize) -> Result<usize, EditError> {
+    let Some(target) = data.way(way) else {
+        return err(format!("way {way} does not exist"));
+    };
+    if target.deleted {
+        return err(format!("way {way} is deleted"));
+    }
+    let len = target.nodes.len();
+    if len < 2 {
+        return err(format!("way {way} has no segments"));
+    }
+    if index + 1 < len {
+        return Ok(index + 1);
+    }
+    if index == len - 1 && target.is_closed() {
+        return Ok(len - 1);
+    }
+    err(format!("segment {index} is not part of way {way}"))
+}
+
 /// A primitive reference used by tag edits and deletes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Primitive {
@@ -41,6 +314,24 @@ impl Primitive {
     }
 }
 
+/// Bridges a validator primitive to the editor's own reference type.
+fn to_editor_primitive(primitive: crate::validation::Primitive) -> Primitive {
+    match primitive {
+        crate::validation::Primitive::Node(id) => Primitive::Node(id),
+        crate::validation::Primitive::Way(id) => Primitive::Way(id),
+        crate::validation::Primitive::Relation(id) => Primitive::Relation(id),
+    }
+}
+
+/// The kind and id of a validator primitive, for member matching.
+fn validation_ref(primitive: &crate::validation::Primitive) -> (&'static str, i64) {
+    match primitive {
+        crate::validation::Primitive::Node(id) => ("node", *id),
+        crate::validation::Primitive::Way(id) => ("way", *id),
+        crate::validation::Primitive::Relation(id) => ("relation", *id),
+    }
+}
+
 #[derive(Clone, Debug)]
 struct UndoEntry {
     label: String,
@@ -54,6 +345,7 @@ pub struct Editor {
     pub ids: IdGenerator,
     undo: Vec<UndoEntry>,
     redo: Vec<UndoEntry>,
+    revision: u64,
 }
 
 impl Editor {
@@ -63,7 +355,14 @@ impl Editor {
             ids,
             undo: Vec::new(),
             redo: Vec::new(),
+            revision: 0,
         }
+    }
+
+    /// Monotonic counter bumped by every edit, undo and redo. Views cache
+    /// derived geometry against it instead of re-reading the whole data set.
+    pub fn revision(&self) -> u64 {
+        self.revision
     }
 
     pub fn from_data(data: DataSet) -> Self {
@@ -96,6 +395,40 @@ impl Editor {
         self.redo.len()
     }
 
+    /// The whole command history, oldest first; undone commands are marked
+    /// and follow the current state.
+    pub fn history(&self) -> Vec<HistoryEntry> {
+        self.undo
+            .iter()
+            .map(|entry| HistoryEntry {
+                label: entry.label.clone(),
+                undone: false,
+            })
+            .chain(self.redo.iter().rev().map(|entry| HistoryEntry {
+                label: entry.label.clone(),
+                undone: true,
+            }))
+            .collect()
+    }
+
+    /// How many commands are currently applied (the position in the history).
+    pub fn history_position(&self) -> usize {
+        self.undo.len()
+    }
+
+    /// Undoes or redoes up to `position` (0 = before every command), like
+    /// selecting an entry in JOSM's command stack dialog.
+    pub fn go_to_history(&mut self, position: usize) -> usize {
+        let target = position.min(self.undo.len() + self.redo.len());
+        while self.undo.len() > target {
+            self.undo();
+        }
+        while self.undo.len() < target {
+            self.redo();
+        }
+        target
+    }
+
     pub fn undo_label(&self) -> Option<&str> {
         self.undo.last().map(|entry| entry.label.as_str())
     }
@@ -110,6 +443,7 @@ impl Editor {
         };
         self.data = entry.before.clone();
         self.redo.insert(0, entry);
+        self.revision += 1;
         true
     }
 
@@ -120,6 +454,7 @@ impl Editor {
         self.redo.remove(0);
         self.data = entry.after.clone();
         self.undo.push(entry);
+        self.revision += 1;
         true
     }
 
@@ -152,6 +487,7 @@ impl Editor {
             after,
         });
         self.redo.clear();
+        self.revision += 1;
         Ok(result)
     }
 
@@ -226,6 +562,141 @@ impl Editor {
         })
     }
 
+    /// Adds members to a relation at `index` (end when `None`), as one undoable
+    /// command (JOSM `RelationMemberAddCommand`).
+    pub fn add_relation_members(
+        &mut self,
+        relation: i64,
+        members: &[Member],
+        index: Option<usize>,
+    ) -> Result<(), EditError> {
+        self.apply("Add relation member", |data, _| {
+            for member in members {
+                let exists = match member.kind.as_str() {
+                    "node" => data.node(member.id).is_some_and(|node| !node.deleted),
+                    "way" => data.way(member.id).is_some_and(|way| !way.deleted),
+                    "relation" => data
+                        .relation(member.id)
+                        .is_some_and(|relation| !relation.deleted),
+                    other => return err(format!("unknown member type '{other}'")),
+                };
+                if !exists {
+                    return err(format!(
+                        "{} {} does not exist",
+                        member.kind, member.id
+                    ));
+                }
+            }
+            let Some(target) = data.relation_mut(relation) else {
+                return err(format!("relation {relation} does not exist"));
+            };
+            if target.deleted {
+                return err(format!("relation {relation} is deleted"));
+            }
+            let at = index.unwrap_or(target.members.len());
+            if at > target.members.len() {
+                return err(format!(
+                    "member index {at} is past the end of relation {relation}"
+                ));
+            }
+            target.members.splice(at..at, members.iter().cloned());
+            target.modified = true;
+            Ok(())
+        })
+    }
+
+    /// Removes relation members by index, as one undoable command (JOSM
+    /// `RelationMemberDeleteCommand`).
+    pub fn remove_relation_members(
+        &mut self,
+        relation: i64,
+        indices: &[usize],
+    ) -> Result<(), EditError> {
+        self.apply("Delete relation member", |data, _| {
+            let Some(target) = data.relation_mut(relation) else {
+                return err(format!("relation {relation} does not exist"));
+            };
+            if target.deleted {
+                return err(format!("relation {relation} is deleted"));
+            }
+            let mut sorted: Vec<usize> = indices.to_vec();
+            sorted.sort_unstable();
+            sorted.dedup();
+            if sorted.is_empty() {
+                return err("no members to remove");
+            }
+            if let Some(last) = sorted.last() {
+                if *last >= target.members.len() {
+                    return err(format!(
+                        "member index {last} is past the end of relation {relation}"
+                    ));
+                }
+            }
+            for index in sorted.into_iter().rev() {
+                target.members.remove(index);
+            }
+            target.modified = true;
+            Ok(())
+        })
+    }
+
+    /// Moves one relation member, as one undoable command (JOSM
+    /// `RelationMemberMoveCommand`).
+    pub fn move_relation_member(
+        &mut self,
+        relation: i64,
+        from: usize,
+        to: usize,
+    ) -> Result<(), EditError> {
+        self.apply("Move relation member", |data, _| {
+            let Some(target) = data.relation_mut(relation) else {
+                return err(format!("relation {relation} does not exist"));
+            };
+            if target.deleted {
+                return err(format!("relation {relation} is deleted"));
+            }
+            if from >= target.members.len() || to >= target.members.len() {
+                return err(format!(
+                    "member index is past the end of relation {relation}"
+                ));
+            }
+            if from != to {
+                let member = target.members.remove(from);
+                target.members.insert(to, member);
+                target.modified = true;
+            }
+            Ok(())
+        })
+    }
+
+    /// Changes the role of one relation member (JOSM
+    /// `RelationMemberRoleChangeCommand`).
+    pub fn set_relation_member_role(
+        &mut self,
+        relation: i64,
+        index: usize,
+        role: &str,
+    ) -> Result<(), EditError> {
+        self.apply("Change relation member role", |data, _| {
+            let Some(target) = data.relation_mut(relation) else {
+                return err(format!("relation {relation} does not exist"));
+            };
+            if target.deleted {
+                return err(format!("relation {relation} is deleted"));
+            }
+            let Some(member) = target.members.get_mut(index) else {
+                return err(format!(
+                    "member index {index} is past the end of relation {relation}"
+                ));
+            };
+            if member.role != role {
+                member.role = role.to_owned();
+                target.modified = true;
+            }
+            Ok(())
+        })
+    }
+
     pub fn move_node(&mut self, id: i64, lat: f64, lon: f64) -> Result<(), EditError> {
         self.apply("Move node", |data, _| {
             let Some(node) = data.node_mut(id) else {
@@ -241,13 +712,36 @@ impl Editor {
         })
     }
 
+    /// JOSM's `MoveCommand` for a collection of nodes: moves every listed node
+    /// as one undoable command.
+    pub fn move_nodes(&mut self, moves: &[(i64, f64, f64)]) -> Result<(), EditError> {
+        self.apply("Move nodes", |data, _| {
+            if moves.is_empty() {
+                return err("no nodes to move");
+            }
+            for (id, _, _) in moves {
+                match data.node(*id) {
+                    Some(node) if !node.deleted => {}
+                    Some(_) => return err(format!("node {id} is deleted")),
+                    None => return err(format!("node {id} does not exist")),
+                }
+            }
+            for (id, lat, lon) in moves {
+                let node = data.node_mut(*id).expect("nodes checked above");
+                node.lat = *lat;
+                node.lon = *lon;
+                node.modified = true;
+            }
+            Ok(())
+        })
+    }
+
     pub fn set_tag(
         &mut self,
         primitive: Primitive,
         key: &str,
         value: Option<&str>,
-    ) -> Result<(), EditError> {
-        self.apply("Change tags", |data, _| {
+    ) -> Result<(), EditError> {        self.apply("Change tags", |data, _| {
             let tags = match primitive {
                 Primitive::Node(id) => data
                     .node_mut(id)
@@ -279,10 +773,1357 @@ impl Editor {
         })
     }
 
+    /// Applies several tags as one undoable command (a tagging preset). Every
+    /// tag is set; existing keys keep their position and other tags stay.
+    pub fn set_tags(&mut self, primitive: Primitive, tags: &Tags) -> Result<(), EditError> {
+        self.set_tags_many(&[primitive], tags)
+    }
+
+    /// Sets one tag on several primitives as one undoable command, like JOSM's
+    /// `ChangePropertyCommand` over a whole selection.
+    pub fn set_tag_many(
+        &mut self,
+        primitives: &[Primitive],
+        key: &str,
+        value: Option<&str>,
+    ) -> Result<(), EditError> {
+        if primitives.is_empty() {
+            return err("no primitives selected");
+        }
+        self.apply("Change tags", |data, _| {
+            for primitive in primitives {
+                let target = match primitive {
+                    Primitive::Node(id) => data
+                        .node_mut(*id)
+                        .filter(|node| !node.deleted)
+                        .map(|node| (&mut node.tags, &mut node.modified)),
+                    Primitive::Way(id) => data
+                        .way_mut(*id)
+                        .filter(|way| !way.deleted)
+                        .map(|way| (&mut way.tags, &mut way.modified)),
+                    Primitive::Relation(id) => data
+                        .relation_mut(*id)
+                        .filter(|relation| !relation.deleted)
+                        .map(|relation| (&mut relation.tags, &mut relation.modified)),
+                };
+                let Some((target_tags, modified)) = target else {
+                    return err(format!(
+                        "primitive {} does not exist or is deleted",
+                        primitive.id()
+                    ));
+                };
+                match value {
+                    Some(value) => target_tags.put(key, value),
+                    None => {
+                        target_tags.remove(key);
+                    }
+                }
+                *modified = true;
+            }
+            Ok(())
+        })
+    }
+
+    /// Applies several tags to several primitives as one undoable command.
+    pub fn set_tags_many(
+        &mut self,
+        primitives: &[Primitive],
+        tags: &Tags,
+    ) -> Result<(), EditError> {
+        self.apply_tags("Apply preset", primitives, tags)
+    }
+
+    /// JOSM's `PasteTagsAction`: applies the clipboard's shared tags to the
+    /// selection as one undoable command.
+    pub fn paste_tags(
+        &mut self,
+        primitives: &[Primitive],
+        tags: &Tags,
+    ) -> Result<(), EditError> {
+        self.apply_tags("Paste tags", primitives, tags)
+    }
+
+    fn apply_tags(
+        &mut self,
+        command: &str,
+        primitives: &[Primitive],
+        tags: &Tags,
+    ) -> Result<(), EditError> {
+        self.apply(command, |data, _| {
+            if tags.is_empty() {
+                return err("there are no tags to apply");
+            }
+            if primitives.is_empty() {
+                return err("no primitives selected");
+            }
+            for primitive in primitives {
+                let target = match primitive {
+                    Primitive::Node(id) => data
+                        .node_mut(*id)
+                        .filter(|node| !node.deleted)
+                        .map(|node| (&mut node.tags, &mut node.modified)),
+                    Primitive::Way(id) => data
+                        .way_mut(*id)
+                        .filter(|way| !way.deleted)
+                        .map(|way| (&mut way.tags, &mut way.modified)),
+                    Primitive::Relation(id) => data
+                        .relation_mut(*id)
+                        .filter(|relation| !relation.deleted)
+                        .map(|relation| (&mut relation.tags, &mut relation.modified)),
+                };
+                let Some((target_tags, modified)) = target else {
+                    return err(format!(
+                        "primitive {} does not exist or is deleted",
+                        primitive.id()
+                    ));
+                };
+                for (key, value) in tags.iter() {
+                    target_tags.put(key, value);
+                }
+                *modified = true;
+            }
+            Ok(())
+        })
+    }
+
+    /// Creates a parallel copy of a way, offset by a geographic delta (JOSM
+    /// `ParallelWayAction`). Nodes are cloned with their tags; a closed way
+    /// stays closed. Returns the new way id.
+    pub fn parallel_way(&mut self, way: i64, dlat: f64, dlon: f64) -> Result<i64, EditError> {
+        self.apply("Parallel way", |data, ids| {
+            if dlat == 0.0 && dlon == 0.0 {
+                return err("the parallel way has no offset");
+            }
+            let Some(original) = data.way(way) else {
+                return err(format!("way {way} does not exist"));
+            };
+            if original.deleted {
+                return err(format!("way {way} is deleted"));
+            }
+            let nodes = original.nodes.clone();
+            let tags = original.tags.clone();
+            let mut mapping: Vec<(i64, i64)> = Vec::new();
+            let mut new_nodes: Vec<i64> = Vec::new();
+            for node in &nodes {
+                if let Some((_, mapped)) = mapping.iter().find(|(old, _)| old == node) {
+                    new_nodes.push(*mapped);
+                    continue;
+                }
+                let Some(source) = data.node(*node) else {
+                    return err(format!("node {node} does not exist"));
+                };
+                let id = ids.new_node();
+                let mut clone = Node::new(id, source.lat + dlat, source.lon + dlon);
+                clone.tags = source.tags.clone();
+                clone.modified = true;
+                data.insert_node(clone);
+                mapping.push((*node, id));
+                new_nodes.push(id);
+            }
+            let id = ids.new_way();
+            let mut parallel = Way::new(id);
+            parallel.nodes = new_nodes;
+            parallel.tags = tags;
+            parallel.modified = true;
+            data.insert_way(parallel);
+            Ok(id)
+        })
+    }
+
+    /// Aligns the given nodes on the line through the two most distant ones
+    /// (JOSM `AlignInLineAction`, the only-nodes case). Returns the number of
+    /// nodes moved, as one undoable command.
+    pub fn align_in_line(&mut self, nodes: &[i64]) -> Result<usize, EditError> {
+        let mut unique: Vec<i64> = Vec::new();
+        for node in nodes {
+            if !unique.contains(node) {
+                unique.push(*node);
+            }
+        }
+        if unique.len() < 3 {
+            return err("select at least three nodes to align");
+        }
+        self.apply("Align nodes in line", |data, _| {
+            let mut points: Vec<(i64, f64, f64)> = Vec::new();
+            for node in &unique {
+                let Some(target) = data.node(*node) else {
+                    return err(format!("node {node} does not exist"));
+                };
+                if target.deleted {
+                    return err(format!("node {node} is deleted"));
+                }
+                points.push((*node, target.lat, target.lon));
+            }
+            let (mut a, mut b, mut best) = (points[0], points[1], -1.0);
+            for i in 0..points.len() {
+                for j in i + 1..points.len() {
+                    let distance = (points[i].1 - points[j].1).powi(2)
+                        + (points[i].2 - points[j].2).powi(2);
+                    if distance > best {
+                        best = distance;
+                        a = points[i];
+                        b = points[j];
+                    }
+                }
+            }
+            if best <= 0.0 {
+                return err("the selected nodes are all at the same position");
+            }
+            let (ay, ax) = (a.1, a.2);
+            let (by, bx) = (b.1, b.2);
+            let (dy, dx) = (by - ay, bx - ax);
+            let len_sq = dy * dy + dx * dx;
+            let mut moved = 0;
+            for (id, lat, lon) in &points {
+                let t = ((lat - ay) * dy + (lon - ax) * dx) / len_sq;
+                let (new_lat, new_lon) = (ay + t * dy, ax + t * dx);
+                if (new_lat - lat).abs() > 1e-12 || (new_lon - lon).abs() > 1e-12 {
+                    let target = data.node_mut(*id).expect("nodes checked above");
+                    target.lat = new_lat;
+                    target.lon = new_lon;
+                    target.modified = true;
+                    moved += 1;
+                }
+            }
+            Ok(moved)
+        })
+    }
+
+    /// Arranges the given nodes evenly on a circle around their centroid,
+    /// keeping the mean radius (JOSM `AlignInCircleAction`, nodes-only case).
+    /// Angles are distributed uniformly starting at the first node's angle.
+    pub fn align_in_circle(&mut self, nodes: &[i64]) -> Result<usize, EditError> {
+        let mut unique: Vec<i64> = Vec::new();
+        for node in nodes {
+            if !unique.contains(node) {
+                unique.push(*node);
+            }
+        }
+        if unique.len() < 3 {
+            return err("select at least three nodes to align");
+        }
+        self.apply("Align nodes in circle", |data, _| {
+            let mut points: Vec<(i64, f64, f64)> = Vec::new();
+            for node in &unique {
+                let Some(target) = data.node(*node) else {
+                    return err(format!("node {node} does not exist"));
+                };
+                if target.deleted {
+                    return err(format!("node {node} is deleted"));
+                }
+                points.push((*node, target.lat, target.lon));
+            }
+            let count = points.len() as f64;
+            let center_lat = points.iter().map(|(_, lat, _)| lat).sum::<f64>() / count;
+            let center_lon = points.iter().map(|(_, _, lon)| lon).sum::<f64>() / count;
+            // Work in a local planar frame so the circle is round at this latitude.
+            let scale = center_lat.to_radians().cos().max(1e-6);
+            let mut polar: Vec<(f64, f64, i64)> = points
+                .iter()
+                .map(|(id, lat, lon)| {
+                    let (y, x) = (lat - center_lat, (lon - center_lon) * scale);
+                    (x.atan2(y), (x * x + y * y).sqrt(), *id)
+                })
+                .collect();
+            let radius = polar.iter().map(|(_, r, _)| r).sum::<f64>() / count;
+            if radius <= 1e-12 {
+                return err("the selected nodes are all at the same position");
+            }
+            polar.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+            let start = polar[0].0;
+            let step = std::f64::consts::TAU / count;
+            let mut moved = 0;
+            for (index, (_, _, id)) in polar.iter().enumerate() {
+                let angle = start + step * index as f64;
+                let lat = center_lat + radius * angle.cos();
+                let lon = center_lon + radius * angle.sin() / scale;
+                let target = data.node_mut(*id).expect("nodes checked above");
+                if (target.lat - lat).abs() > 1e-12 || (target.lon - lon).abs() > 1e-12 {
+                    target.lat = lat;
+                    target.lon = lon;
+                    target.modified = true;
+                    moved += 1;
+                }
+            }
+            Ok(moved)
+        })
+    }
+
+    /// Creates a circle through two or three selected nodes (JOSM
+    /// `CreateCircleAction`): the nodes stay where they are and new nodes fill
+    /// the arcs evenly. With `replace_way` the way's node list is replaced,
+    /// otherwise a new closed way is created. Returns the way id.
+    pub fn create_circle(
+        &mut self,
+        nodes: &[i64],
+        replace_way: Option<i64>,
+    ) -> Result<i64, EditError> {
+        self.apply("Create circle", |data, ids| {
+            let mut unique: Vec<i64> = Vec::new();
+            for node in nodes {
+                if !unique.contains(node) {
+                    unique.push(*node);
+                }
+            }
+            if unique.len() < 2 || unique.len() > 3 {
+                return err("select exactly two or three nodes (or one way with them)");
+            }
+            let mut points: Vec<(i64, f64, f64)> = Vec::new();
+            for node in &unique {
+                let Some(target) = data.node(*node) else {
+                    return err(format!("node {node} does not exist"));
+                };
+                if target.deleted {
+                    return err(format!("node {node} is deleted"));
+                }
+                points.push((*node, target.lat, target.lon));
+            }
+            let scale = points
+                .iter()
+                .map(|(_, lat, _)| lat.to_radians().cos())
+                .sum::<f64>()
+                / points.len() as f64;
+            let scale = scale.max(1e-6);
+            // Local planar frame: y = lat, x = lon * scale.
+            let (center_y, center_x) = if points.len() == 2 {
+                (
+                    (points[0].1 + points[1].1) / 2.0,
+                    (points[0].2 + points[1].2) / 2.0 * scale,
+                )
+            } else {
+                let (ax, ay) = (points[0].2 * scale, points[0].1);
+                let (bx, by) = (points[1].2 * scale, points[1].1);
+                let (cx, cy) = (points[2].2 * scale, points[2].1);
+                let d = 2.0 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by));
+                if d.abs() < 1e-15 {
+                    return err("the three nodes are on one line");
+                }
+                let a2 = ax * ax + ay * ay;
+                let b2 = bx * bx + by * by;
+                let c2 = cx * cx + cy * cy;
+                (
+                    (a2 * (cx - bx) + b2 * (ax - cx) + c2 * (bx - ax)) / d,
+                    (a2 * (by - cy) + b2 * (cy - ay) + c2 * (ay - by)) / d,
+                )
+            };
+            let center_lat = center_y;
+            let center_lon = center_x / scale;
+            let radius = ((points[0].1 - center_lat).powi(2)
+                + ((points[0].2 - center_lon) * scale).powi(2))
+            .sqrt();
+            if radius <= 1e-12 {
+                return err("the nodes are all at the same position");
+            }
+            let radius_m = radius * 111_320.0;
+            let mut count = (6.0 * radius_m.sqrt()).ceil() as usize;
+            if count % 2 != 0 {
+                count += 1;
+            }
+            count = count.clamp(6, 1000);
+
+            // Original nodes ordered by angle around the center.
+            let mut polar: Vec<(f64, i64)> = points
+                .iter()
+                .map(|(id, lat, lon)| {
+                    let (y, x) = (lat - center_lat, (lon - center_lon) * scale);
+                    (x.atan2(y), *id)
+                })
+                .collect();
+            polar.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+
+            // Distribute the extra nodes over the arcs (largest remainder).
+            let extra = count.saturating_sub(polar.len());
+            let mut widths = Vec::new();
+            let mut counts = vec![0usize; polar.len()];
+            let mut remainders = Vec::new();
+            for index in 0..polar.len() {
+                let mut width = polar[(index + 1) % polar.len()].0 - polar[index].0;
+                if width < 0.0 {
+                    width += std::f64::consts::TAU;
+                }
+                widths.push(width);
+                let part = width / std::f64::consts::TAU * extra as f64;
+                counts[index] = part.floor() as usize;
+                remainders.push(part - part.floor());
+            }
+            let mut assigned: usize = counts.iter().sum();
+            while assigned < extra {
+                let mut best = 0;
+                for index in 1..remainders.len() {
+                    if remainders[index] > remainders[best] {
+                        best = index;
+                    }
+                }
+                counts[best] += 1;
+                remainders[best] = -1.0;
+                assigned += 1;
+            }
+
+            let mut way_nodes: Vec<i64> = Vec::new();
+            for (index, (angle, id)) in polar.iter().enumerate() {
+                way_nodes.push(*id);
+                let width = widths[index];
+                for step in 0..counts[index] {
+                    let alpha = angle + width * (step + 1) as f64 / (counts[index] + 1) as f64;
+                    let id = ids.new_node();
+                    let mut node = Node::new(
+                        id,
+                        center_lat + radius * alpha.cos(),
+                        center_lon + radius * alpha.sin() / scale,
+                    );
+                    node.modified = true;
+                    data.insert_node(node);
+                    way_nodes.push(id);
+                }
+            }
+            let first = way_nodes[0];
+            way_nodes.push(first);
+
+            match replace_way {
+                Some(way) => {
+                    let Some(target) = data.way_mut(way) else {
+                        return err(format!("way {way} does not exist"));
+                    };
+                    if target.deleted {
+                        return err(format!("way {way} is deleted"));
+                    }
+                    target.nodes = way_nodes;
+                    target.modified = true;
+                    Ok(way)
+                }
+                None => {
+                    let id = ids.new_way();
+                    let mut way = Way::new(id);
+                    way.nodes = way_nodes;
+                    way.modified = true;
+                    data.insert_way(way);
+                    Ok(id)
+                }
+            }
+        })
+    }
+
+    /// Squares up a way so every segment is parallel to a local orthogonal
+    /// frame (JOSM `OrthogonalizeAction`, simplified): the first node stays,
+    /// each following node keeps its distance along the nearest axis, and a
+    /// closed way is closed again by intersecting the last two axes.
+    /// Returns the number of moved nodes as one undoable command.
+    pub fn orthogonalize_way(&mut self, way: i64) -> Result<usize, EditError> {
+        self.apply("Orthogonalize way", |data, _| {
+            let Some(target) = data.way(way) else {
+                return err(format!("way {way} does not exist"));
+            };
+            if target.deleted {
+                return err(format!("way {way} is deleted"));
+            }
+            let nodes = target.nodes.clone();
+            let closed = target.is_closed();
+            let real: Vec<i64> = if closed {
+                nodes[..nodes.len() - 1].to_vec()
+            } else {
+                nodes.clone()
+            };
+            if real.len() < 3 {
+                return err("a way needs at least three nodes to orthogonalize");
+            }
+            let mut points: Vec<(f64, f64)> = Vec::new();
+            for node in &real {
+                let Some(target) = data.node(*node) else {
+                    return err(format!("node {node} does not exist"));
+                };
+                points.push((target.lat, target.lon));
+            }
+            let scale = (points
+                .iter()
+                .map(|(lat, _)| lat.to_radians().cos())
+                .sum::<f64>()
+                / points.len() as f64)
+                .max(1e-6);
+            let xy: Vec<(f64, f64)> = points
+                .iter()
+                .map(|(lat, lon)| (lon * scale, *lat))
+                .collect();
+            let (dx, dy) = if closed {
+                (xy[1].0 - xy[0].0, xy[1].1 - xy[0].1)
+            } else {
+                (
+                    xy[xy.len() - 1].0 - xy[0].0,
+                    xy[xy.len() - 1].1 - xy[0].1,
+                )
+            };
+            if dx.abs() < 1e-15 && dy.abs() < 1e-15 {
+                return err("the way has no direction");
+            }
+            let frame = dy.atan2(dx);
+            let quarter = std::f64::consts::FRAC_PI_2;
+            let snap = |angle: f64| frame + ((angle - frame) / quarter).round() * quarter;
+
+            let mut adjusted: Vec<(f64, f64)> = Vec::with_capacity(xy.len());
+            adjusted.push(xy[0]);
+            for index in 1..xy.len() {
+                let (vx, vy) = (
+                    xy[index].0 - adjusted[index - 1].0,
+                    xy[index].1 - adjusted[index - 1].1,
+                );
+                if vx.abs() < 1e-15 && vy.abs() < 1e-15 {
+                    adjusted.push(adjusted[index - 1]);
+                    continue;
+                }
+                let angle = snap(vy.atan2(vx));
+                let (cos, sin) = (angle.cos(), angle.sin());
+                let length = vx * cos + vy * sin;
+                adjusted.push((
+                    adjusted[index - 1].0 + cos * length,
+                    adjusted[index - 1].1 + sin * length,
+                ));
+            }
+            if closed {
+                // Close the way: intersect the last axis with the perpendicular
+                // through the first node.
+                let last = adjusted.len() - 1;
+                let (ax, ay) = adjusted[last - 1];
+                let (bx, by) = adjusted[last];
+                let (ux, uy) = (bx - ax, by - ay);
+                let (px, py) = adjusted[0];
+                // Perpendicular direction closest to the original closing side.
+                let (vx0, vy0) = (xy[0].0 - xy[last].0, xy[0].1 - xy[last].1);
+                let mut nx = -uy;
+                let mut ny = ux;
+                if nx * vx0 + ny * vy0 < 0.0 {
+                    nx = -nx;
+                    ny = -ny;
+                }
+                // Solve a + t*u = p + s*n.
+                let det = ux * (-ny) - uy * (-nx);
+                if det.abs() < 1e-15 {
+                    return err("cannot close the orthogonal shape");
+                }
+                let (rx, ry) = (px - ax, py - ay);
+                let t = (rx * (-ny) - ry * (-nx)) / det;
+                adjusted[last] = (ax + ux * t, ay + uy * t);
+            }
+
+            let mut moved = 0;
+            for (index, node) in real.iter().enumerate() {
+                let (x, y) = adjusted[index];
+                let target = data.node_mut(*node).expect("nodes checked above");
+                let (lat, lon) = (y, x / scale);
+                if (target.lat - lat).abs() > 1e-12 || (target.lon - lon).abs() > 1e-12 {
+                    target.lat = lat;
+                    target.lon = lon;
+                    target.modified = true;
+                    moved += 1;
+                }
+            }
+            Ok(moved)
+        })
+    }
+
+    /// Closes an open way by repeating its first node at the end (JOSM's draw
+    /// mode close, also offered as a direct action). One undoable command.
+    pub fn close_way(&mut self, way: i64) -> Result<(), EditError> {
+        self.apply("Close way", |data, _| {
+            let Some(target) = data.way_mut(way) else {
+                return err(format!("way {way} does not exist"));
+            };
+            if target.deleted {
+                return err(format!("way {way} is deleted"));
+            }
+            if target.is_closed() {
+                return err(format!("way {way} is already closed"));
+            }
+            if target.nodes.len() < 3 {
+                return err("a way needs at least three nodes to close");
+            }
+            let first = target.nodes[0];
+            target.nodes.push(first);
+            target.modified = true;
+            Ok(())
+        })
+    }
+
+    /// JOSM's `MirrorAction`: mirrors the nodes east-west around the middle of
+    /// their bounding box. One undoable command.
+    pub fn mirror_nodes(&mut self, nodes: &[i64]) -> Result<usize, EditError> {
+        let coords: Vec<(f64, f64)> = nodes
+            .iter()
+            .filter_map(|id| self.data.node(*id))
+            .filter(|node| !node.deleted)
+            .map(|node| (node.lat, node.lon))
+            .collect();
+        if coords.is_empty() {
+            return err("select at least one node or way to mirror");
+        }
+        let min = coords.iter().map(|(_, lon)| *lon).fold(f64::INFINITY, f64::min);
+        let max = coords
+            .iter()
+            .map(|(_, lon)| *lon)
+            .fold(f64::NEG_INFINITY, f64::max);
+        let middle = (min + max) / 2.0;
+        self.transform_node_coords("Mirror", nodes, |(lat, lon)| (lat, 2.0 * middle - lon))
+    }
+
+    /// Rotates the nodes around their centre by `degrees` (JOSM's
+    /// `RotateCommand`, clockwise in screen terms when positive).
+    pub fn rotate_nodes(&mut self, nodes: &[i64], degrees: f64) -> Result<usize, EditError> {
+        let pivot = self.selection_center(nodes)?;
+        let angle = degrees.to_radians();
+        self.transform_node_coords("Rotate", nodes, |(lat, lon)| {
+            let (x, y) = planar(lat, lon);
+            let (px, py) = planar(pivot.0, pivot.1);
+            let (dx, dy) = (x - px, y - py);
+            // JOSM's RotateCommand turns clockwise on the map for a positive angle.
+            let (nx, ny) = (
+                px + angle.cos() * dx + angle.sin() * dy,
+                py - angle.sin() * dx + angle.cos() * dy,
+            );
+            from_planar(nx, ny)
+        })
+    }
+
+    /// Scales the nodes around their centre by `factor` (JOSM's
+    /// `ScaleCommand`).
+    pub fn scale_nodes(&mut self, nodes: &[i64], factor: f64) -> Result<usize, EditError> {
+        if !(factor > 0.0) {
+            return err("the scale factor must be positive");
+        }
+        let pivot = self.selection_center(nodes)?;
+        self.transform_node_coords("Scale", nodes, |(lat, lon)| {
+            let (x, y) = planar(lat, lon);
+            let (px, py) = planar(pivot.0, pivot.1);
+            from_planar(px + (x - px) * factor, py + (y - py) * factor)
+        })
+    }
+
+    /// Mean position of the nodes, used as the pivot of rotate/scale.
+    fn selection_center(&self, nodes: &[i64]) -> Result<(f64, f64), EditError> {
+        let mut count = 0;
+        let (mut lat, mut lon) = (0.0, 0.0);
+        for id in nodes {
+            if let Some(node) = self.data.node(*id).filter(|node| !node.deleted) {
+                lat += node.lat;
+                lon += node.lon;
+                count += 1;
+            }
+        }
+        if count == 0 {
+            return err("select at least one node to transform");
+        }
+        Ok((lat / count as f64, lon / count as f64))
+    }
+
+    fn transform_node_coords(
+        &mut self,
+        label: &str,
+        nodes: &[i64],
+        mut transform: impl FnMut((f64, f64)) -> (f64, f64),
+    ) -> Result<usize, EditError> {
+        let unique: Vec<i64> = {
+            let mut unique = nodes.to_vec();
+            unique.sort_unstable();
+            unique.dedup();
+            unique
+        };
+        self.apply(label, |data, _| {
+            let mut moved = 0;
+            for id in &unique {
+                let Some(node) = data.node_mut(*id) else {
+                    return err(format!("node {id} does not exist"));
+                };
+                if node.deleted {
+                    return err(format!("node {id} is deleted"));
+                }
+                let (lat, lon) = transform((node.lat, node.lon));
+                if (node.lat - lat).abs() > 1e-12 || (node.lon - lon).abs() > 1e-12 {
+                    node.lat = lat;
+                    node.lon = lon;
+                    node.modified = true;
+                    moved += 1;
+                }
+            }
+            Ok(moved)
+        })
+    }
+
+    /// JOSM's `DistributeAction` for three or more selected nodes: the two
+    /// furthest apart are the anchors and every other node is spread evenly
+    /// along the line between them, keeping its order. One undoable command.
+    pub fn distribute_nodes(&mut self, nodes: &[i64]) -> Result<usize, EditError> {
+        if nodes.len() < 3 {
+            return err("select at least three nodes to distribute");
+        }
+        let coords: Vec<(i64, (f64, f64))> = nodes
+            .iter()
+            .filter_map(|id| self.data.node(*id).map(|node| (*id, planar(node.lat, node.lon))))
+            .collect();
+        if coords.len() < 3 {
+            return err("the nodes do not exist");
+        }
+        let mut best = (f64::NEG_INFINITY, coords[0], coords[1]);
+        for (index, first) in coords.iter().enumerate() {
+            for second in coords.iter().skip(index + 1) {
+                let distance = ((first.1.0 - second.1.0).powi(2)
+                    + (first.1.1 - second.1.1).powi(2))
+                .sqrt();
+                if distance > best.0 {
+                    best = (distance, *first, *second);
+                }
+            }
+        }
+        let (_, anchor_a, anchor_b) = best;
+        let mut rest: Vec<(i64, (f64, f64))> = coords
+            .iter()
+            .copied()
+            .filter(|(id, _)| *id != anchor_a.0 && *id != anchor_b.0)
+            .collect();
+        // Closest to A first: furthest from B goes next.
+        rest.sort_by(|a, b| {
+            let da = ((a.1.0 - anchor_b.1.0).powi(2) + (a.1.1 - anchor_b.1.1).powi(2)).sqrt();
+            let db = ((b.1.0 - anchor_b.1.0).powi(2) + (b.1.1 - anchor_b.1.1).powi(2)).sqrt();
+            db.total_cmp(&da).then(a.0.cmp(&b.0))
+        });
+        let count = rest.len() + 1;
+        let mut moves = Vec::new();
+        for (position, (id, _)) in rest.into_iter().enumerate() {
+            let t = (position + 1) as f64 / count as f64;
+            let x = anchor_a.1.0 + (anchor_b.1.0 - anchor_a.1.0) * t;
+            let y = anchor_a.1.1 + (anchor_b.1.1 - anchor_a.1.1) * t;
+            let (lat, lon) = from_planar(x, y);
+            moves.push((id, lat, lon));
+        }
+        let moved = moves.len();
+        if moved == 0 {
+            return Ok(0);
+        }
+        self.move_nodes(&moves)?;
+        Ok(moved)
+    }
+
+    /// JOSM's `DistributeAction` way case: one non-self-crossing way with at
+    /// most two of its nodes selected; all its nodes are spread evenly along
+    /// the line between the first and last (or between the selected anchors).
+    pub fn distribute_along_way(
+        &mut self,
+        way: i64,
+        keep: &[i64],
+    ) -> Result<usize, EditError> {
+        let target = self.require_way(way)?.clone();
+        if target.nodes.len() <= 2 {
+            return Ok(0);
+        }
+        if target.nodes.iter().enumerate().any(|(index, node)| {
+            target.nodes[..index].contains(node)
+        }) {
+            return err("the way crosses itself; cannot distribute along it");
+        }
+        if keep.len() > 2 || keep.iter().any(|node| !target.nodes.contains(node)) {
+            return err("select at most two nodes of the way");
+        }
+        let positions: Vec<(usize, (f64, f64))> = target
+            .nodes
+            .iter()
+            .enumerate()
+            .filter_map(|(index, id)| {
+                self.data
+                    .node(*id)
+                    .map(|node| (index, planar(node.lat, node.lon)))
+            })
+            .collect();
+        if positions.len() != target.nodes.len() {
+            return err("the way has missing nodes");
+        }
+        let count = target.nodes.len();
+        let (mut xa, mut dx) = {
+            let first = positions[0].1;
+            let last = positions[count - 1].1;
+            (first.0, (last.0 - first.0) / (count - 1) as f64)
+        };
+        let mut ya = positions[0].1 .1;
+        let dy = (positions[count - 1].1 .1 - ya) / (count - 1) as f64;
+        match keep {
+            [] => {}
+            [one] => {
+                let index = target.nodes.iter().position(|id| id == one).unwrap_or(0);
+                let point = positions[index].1;
+                xa = point.0 - dx * index as f64;
+                ya = point.1 - dy * index as f64;
+            }
+            [one, two] => {
+                let first = target.nodes.iter().position(|id| id == one).unwrap_or(0);
+                let second = target.nodes.iter().position(|id| id == two).unwrap_or(0);
+                let (first, second) = (first.min(second), first.max(second));
+                if first == second {
+                    return err("the two anchor nodes are the same");
+                }
+                let a = positions[first].1;
+                let b = positions[second].1;
+                dx = (b.0 - a.0) / (second - first) as f64;
+                let dy2 = (b.1 - a.1) / (second - first) as f64;
+                xa = a.0 - dx * first as f64;
+                ya = a.1 - dy2 * first as f64;
+                // The second anchor's y uses its own slope.
+                let mut moves = Vec::new();
+                for (index, id) in target.nodes.iter().enumerate() {
+                    if keep.contains(id) {
+                        continue;
+                    }
+                    let (lat, lon) = from_planar(xa + dx * index as f64, ya + dy2 * index as f64);
+                    if let Some(node) = self.data.node(*id) {
+                        if (node.lat - lat).abs() > 1e-12 || (node.lon - lon).abs() > 1e-12 {
+                            moves.push((*id, lat, lon));
+                        }
+                    }
+                }
+                let moved = moves.len();
+                if moved == 0 {
+                    return Ok(0);
+                }
+                self.move_nodes(&moves)?;
+                return Ok(moved);
+            }
+            _ => return err("select at most two nodes of the way"),
+        }
+        let mut moves = Vec::new();
+        for (index, id) in target.nodes.iter().enumerate() {
+            if keep.contains(id) {
+                continue;
+            }
+            let (lat, lon) = from_planar(xa + dx * index as f64, ya + dy * index as f64);
+            if let Some(node) = self.data.node(*id) {
+                if (node.lat - lat).abs() > 1e-12 || (node.lon - lon).abs() > 1e-12 {
+                    moves.push((*id, lat, lon));
+                }
+            }
+        }
+        let moved = moves.len();
+        if moved == 0 {
+            return Ok(0);
+        }
+        self.move_nodes(&moves)?;
+        Ok(moved)
+    }
+
+    /// JOSM's `SimplifyWayAction`: removes the unnecessary nodes of a way with
+    /// Douglas-Peucker, keeping tagged nodes, nodes shared with other ways or
+    /// relations, and nodes used more than once. `threshold` is the maximum
+    /// error in meters. Returns how many nodes were removed.
+    pub fn simplify_way(&mut self, way: i64, threshold: f64) -> Result<usize, EditError> {
+        if !(threshold > 0.0) {
+            return err("the maximum error must be positive");
+        }
+        let target = self.require_way(way)?.clone();
+        let simplified = simplify_nodes(&self.data, &target, threshold);
+        if simplified == target.nodes {
+            return Ok(0);
+        }
+        let removed: Vec<i64> = {
+            let mut removed = target.nodes.clone();
+            removed.retain(|node| !simplified.contains(node));
+            removed.sort_unstable();
+            removed.dedup();
+            removed
+        };
+        let count = removed.len();
+        self.apply("Simplify way", |data, _| {
+            let Some(target) = data.way_mut(way) else {
+                return err(format!("way {way} does not exist"));
+            };
+            target.nodes = simplified.clone();
+            target.modified = true;
+            for node in &removed {
+                let still_used = data.ways.values().any(|candidate| {
+                    !candidate.deleted && candidate.id != way && candidate.nodes.contains(node)
+                }) || data.relations.values().any(|relation| {
+                    !relation.deleted
+                        && relation
+                            .members
+                            .iter()
+                            .any(|member| member.kind == "node" && member.id == *node)
+                });
+                if !still_used {
+                    if let Some(candidate) = data.node_mut(*node) {
+                        candidate.deleted = true;
+                        candidate.modified = true;
+                    }
+                }
+            }
+            Ok(count)
+        })
+    }
+
+    /// Extrudes one way segment by a geographic delta (JOSM `ExtrudeAction`):
+    /// two new nodes are inserted between the segment's endpoints, which turns
+    /// a line into a rectangle and a single-segment way into a closed area.
+    /// Returns the ids of the two new nodes.
+    pub fn extrude_segment(
+        &mut self,
+        way: i64,
+        segment: usize,
+        dlat: f64,
+        dlon: f64,
+    ) -> Result<(i64, i64), EditError> {
+        self.apply("Extrude segment", |data, ids| {
+            if dlat == 0.0 && dlon == 0.0 {
+                return err("the extrusion has no offset");
+            }
+            let Some(target) = data.way(way) else {
+                return err(format!("way {way} does not exist"));
+            };
+            if target.deleted {
+                return err(format!("way {way} is deleted"));
+            }
+            let nodes = target.nodes.clone();
+            let len = nodes.len();
+            if len < 2 {
+                return err(format!("way {way} has no segments"));
+            }
+            let closed = target.is_closed();
+            let wraps = segment == len - 1 && closed;
+            if segment >= len - 1 && !wraps {
+                return err(format!("segment {segment} is not part of way {way}"));
+            }
+            let first = nodes[segment];
+            let second = if wraps { nodes[0] } else { nodes[segment + 1] };
+            let (Some(a), Some(b)) = (data.node(first), data.node(second)) else {
+                return err("the segment's nodes do not exist");
+            };
+            let (a_lat, a_lon, b_lat, b_lon) = (a.lat, a.lon, b.lat, b.lon);
+
+            let new_first = ids.new_node();
+            let new_second = ids.new_node();
+            for (id, lat, lon) in [
+                (new_first, a_lat + dlat, a_lon + dlon),
+                (new_second, b_lat + dlat, b_lon + dlon),
+            ] {
+                let mut node = Node::new(id, lat, lon);
+                node.modified = true;
+                data.insert_node(node);
+            }
+            let Some(target) = data.way_mut(way) else {
+                return err(format!("way {way} does not exist"));
+            };
+            let insert_at = segment + 1;
+            target.nodes.splice(insert_at..insert_at, [new_first, new_second]);
+            if len == 2 && !closed {
+                let first = target.nodes[0];
+                target.nodes.push(first);
+            }
+            target.modified = true;
+            Ok((new_first, new_second))
+        })
+    }
+
+    /// JOSM's `CreateMultipolygonAction`: turns the selected closed ways into
+    /// one `type=multipolygon` relation. The roles are guessed by nesting (a
+    /// ring inside an odd number of other rings is `inner`), and the tags of
+    /// the outer ways move to the relation unless they conflict or are linear
+    /// tags. Returns the new relation id.
+    pub fn create_multipolygon(&mut self, ways: &[i64]) -> Result<i64, EditError> {
+        self.apply("Create multipolygon", |data, ids| {
+            if ways.is_empty() {
+                return err("select at least one way");
+            }
+            let mut input: Vec<Way> = Vec::new();
+            for id in ways {
+                match data.way(*id) {
+                    Some(way) if !way.deleted => {
+                        if !way.is_closed() {
+                            return err(format!("way {id} is not closed"));
+                        }
+                        if !input.iter().any(|known| known.id == way.id) {
+                            input.push(way.clone());
+                        }
+                    }
+                    Some(_) => return err(format!("way {id} is deleted")),
+                    None => return err(format!("way {id} does not exist")),
+                }
+            }
+            for way in &input {
+                if data.relations.values().any(|relation| {
+                    !relation.deleted
+                        && relation.tags.get("type") == Some("multipolygon")
+                        && relation
+                            .members
+                            .iter()
+                            .any(|member| member.kind == "way" && member.id == way.id)
+                }) {
+                    return err(format!(
+                        "way {} is already a member of a multipolygon relation",
+                        way.id
+                    ));
+                }
+            }
+
+            // Biggest ring first, then inner/outer by how many rings contain it.
+            input.sort_by(|a, b| {
+                ring_area(data, b)
+                    .total_cmp(&ring_area(data, a))
+                    .then(a.id.cmp(&b.id))
+            });
+            let mut members = Vec::with_capacity(input.len());
+            for (index, way) in input.iter().enumerate() {
+                let point = ring_sample_point(data, way)?;
+                let depth = input
+                    .iter()
+                    .enumerate()
+                    .filter(|(other, ring)| *other != index && ring_contains(data, ring, point))
+                    .count();
+                members.push(Member {
+                    kind: "way".to_owned(),
+                    id: way.id,
+                    role: if depth % 2 == 0 { "outer" } else { "inner" }.to_owned(),
+                });
+            }
+
+            let relation_id = ids.new_relation();
+            let outer_ids: Vec<i64> = members
+                .iter()
+                .filter(|member| member.role == "outer")
+                .map(|member| member.id)
+                .collect();
+            let outer_ways: Vec<Way> = input
+                .iter()
+                .filter(|way| outer_ids.contains(&way.id))
+                .cloned()
+                .collect();
+            let tags = multipolygon_tags(&outer_ways);
+            for (key, _) in tags.iter() {
+                if key == "type" {
+                    continue;
+                }
+                for id in &outer_ids {
+                    if let Some(way) = data.way_mut(*id) {
+                        way.tags.remove(key);
+                        way.modified = true;
+                    }
+                }
+            }
+            let mut relation = Relation::new(relation_id);
+            relation.tags = tags;
+            relation.members = members;
+            relation.modified = true;
+            data.insert_relation(relation);
+            Ok(relation_id)
+        })
+    }
+
+    /// JOSM's `JoinAreasAction` for the common case: joins overlapping closed
+    /// ways (and the members of selected multipolygon relations) into the
+    /// boundary of their union. Shared segments cancel, the remaining edges
+    /// are assembled into rings, and nested rings become `inner` members of
+    /// one multipolygon relation. Ways must share whole segments or nodes;
+    /// crossings between segments are not split yet.
+    pub fn join_areas(
+        &mut self,
+        ways: &[i64],
+        relations: &[i64],
+    ) -> Result<JoinAreasReport, EditError> {
+        self.apply("Join areas", |data, ids| {
+            if ways.is_empty() && relations.is_empty() {
+                return err("select at least one closed way or multipolygon");
+            }
+            let mut input: Vec<Way> = Vec::new();
+            for id in ways {
+                match data.way(*id) {
+                    Some(way) if !way.deleted => {
+                        if !way.is_closed() {
+                            return err(format!("way {id} is not closed"));
+                        }
+                        if !input.iter().any(|known| known.id == way.id) {
+                            input.push(way.clone());
+                        }
+                    }
+                    Some(_) => return err(format!("way {id} is deleted")),
+                    None => return err(format!("way {id} does not exist")),
+                }
+            }
+            let mut old_relations = Vec::new();
+            let mut old_relation_tags = Tags::new();
+            for id in relations {
+                let Some(relation) = data.relation(*id).filter(|relation| !relation.deleted)
+                else {
+                    continue;
+                };
+                old_relations.push(*id);
+                for (key, value) in relation.tags.iter() {
+                    old_relation_tags.put(key, value);
+                }
+                for member in &relation.members {
+                    if member.kind != "way" {
+                        continue;
+                    }
+                    if let Some(way) = data
+                        .way(member.id)
+                        .filter(|way| !way.deleted && way.is_closed())
+                    {
+                        if !input.iter().any(|known| known.id == way.id) {
+                            input.push(way.clone());
+                        }
+                    }
+                }
+            }
+            if input.is_empty() {
+                return err("the selection has no closed ways to join");
+            }
+
+            // Every undirected segment; a segment used twice is an internal
+            // boundary and drops out of the union's outline.
+            let mut edge_uses: BTreeMap<(i64, i64), usize> = BTreeMap::new();
+            for way in &input {
+                let unique = &way.nodes[..way.nodes.len() - 1];
+                for index in 0..unique.len() {
+                    let (a, b) = (unique[index], unique[(index + 1) % unique.len()]);
+                    *edge_uses.entry((a.min(b), a.max(b))).or_insert(0) += 1;
+                }
+            }
+            let mut remaining: BTreeSet<(i64, i64)> = BTreeSet::new();
+            for (edge, uses) in &edge_uses {
+                match uses {
+                    0 | 2 => {}
+                    1 => {
+                        remaining.insert(*edge);
+                    }
+                    count => {
+                        return err(format!(
+                            "segment {} - {} is used {count} times; cannot join",
+                            edge.0, edge.1
+                        ));
+                    }
+                }
+            }
+            if remaining.is_empty() {
+                return err("the areas have no boundary left");
+            }
+
+            // Walk the remaining edges into closed rings.
+            let mut rings: Vec<Vec<i64>> = Vec::new();
+            while let Some(&(a, b)) = remaining.iter().next() {
+                remaining.remove(&(a, b));
+                let mut ring = vec![a, b];
+                let mut current = b;
+                while current != a {
+                    let Some(edge) = remaining
+                        .iter()
+                        .copied()
+                        .find(|(x, y)| *x == current || *y == current)
+                    else {
+                        return err("the joined ways do not form closed rings");
+                    };
+                    remaining.remove(&edge);
+                    current = if edge.0 == current { edge.1 } else { edge.0 };
+                    ring.push(current);
+                }
+                if ring.len() >= 4 {
+                    rings.push(ring);
+                }
+            }
+            if rings.is_empty() {
+                return err("the joined ways do not form closed rings");
+            }
+            rings.sort_by(|a, b| {
+                node_ring_area(data, b)
+                    .total_cmp(&node_ring_area(data, a))
+                    .then(a[0].cmp(&b[0]))
+            });
+
+            // Nesting depth: even is an outer ring, odd an inner one.
+            let mut depths = Vec::with_capacity(rings.len());
+            for (index, ring) in rings.iter().enumerate() {
+                let sample = node_ring_sample(data, ring)?;
+                let depth = rings
+                    .iter()
+                    .enumerate()
+                    .filter(|(other, candidate)| {
+                        *other != index && node_ring_contains(data, candidate, sample)
+                    })
+                    .count();
+                depths.push(depth);
+            }
+
+            // Reuse an original way when a ring is exactly its outline.
+            let mut used: Vec<i64> = Vec::new();
+            let mut results: Vec<RingResult> = Vec::new();
+            for (index, ring) in rings.iter().enumerate() {
+                let reused = input
+                    .iter()
+                    .find(|way| {
+                        !used.contains(&way.id) && ring_matches_way(ring, &way.nodes)
+                    })
+                    .map(|way| way.id);
+                let way = match reused {
+                    Some(id) => {
+                        used.push(id);
+                        id
+                    }
+                    None => ids.new_way(),
+                };
+                results.push(RingResult {
+                    way,
+                    nodes: ring.clone(),
+                    outer: depths[index] % 2 == 0,
+                    reused: reused.is_some(),
+                });
+            }
+
+            let outer_sources: Vec<Way> = input
+                .iter()
+                .filter(|way| {
+                    let Ok(sample) = way_sample_point(data, way) else {
+                        return false;
+                    };
+                    // A ring assembled from this way shares nodes with it;
+                    // it must not count as containing the way.
+                    let depth = rings
+                        .iter()
+                        .filter(|ring| {
+                            !ring.iter().any(|id| way.nodes.contains(id))
+                                && node_ring_contains(data, ring, sample)
+                        })
+                        .count();
+                    depth % 2 == 0
+                })
+                .cloned()
+                .collect();
+            let needs_relation = rings.len() > 1;
+
+            for result in &results {
+                match data.way_mut(result.way) {
+                    Some(way) if result.reused => {
+                        way.modified = true;
+                    }
+                    Some(_) => {}
+                    None => {
+                        let mut way = Way::new(result.way);
+                        way.nodes = result.nodes.clone();
+                        way.modified = true;
+                        data.insert_way(way);
+                    }
+                }
+            }
+
+            let relation = if needs_relation {
+                let mut tags = multipolygon_tags(&outer_sources);
+                for (key, value) in old_relation_tags.iter() {
+                    if key != "type" && tags.get(key).is_none() {
+                        tags.put(key, value);
+                    }
+                }
+                for (key, _) in tags.iter() {
+                    if key == "type" {
+                        continue;
+                    }
+                    for result in results.iter().filter(|result| result.outer) {
+                        if let Some(way) = data.way_mut(result.way) {
+                            way.tags.remove(key);
+                            way.modified = true;
+                        }
+                    }
+                }
+                for result in results.iter().filter(|result| !result.outer) {
+                    if let Some(way) = data.way_mut(result.way) {
+                        if !way.tags.is_empty() {
+                            way.tags = Tags::new();
+                            way.modified = true;
+                        }
+                    }
+                }
+                let id = ids.new_relation();
+                let mut relation = Relation::new(id);
+                relation.tags = tags;
+                relation.members = results
+                    .iter()
+                    .map(|result| Member {
+                        kind: "way".to_owned(),
+                        id: result.way,
+                        role: if result.outer { "outer" } else { "inner" }.to_owned(),
+                    })
+                    .collect();
+                relation.modified = true;
+                data.insert_relation(relation);
+                Some(id)
+            } else {
+                if let Some(result) = results.first() {
+                    if !result.reused {
+                        if let Some(source) = input.first() {
+                            if let Some(way) = data.way_mut(result.way) {
+                                way.tags = source.tags.clone();
+                            }
+                        }
+                    }
+                }
+                None
+            };
+
+            // The original ways are consumed by the rings; nodes no longer
+            // referenced anywhere and without tags go too.
+            let kept: Vec<i64> = results.iter().map(|result| result.way).collect();
+            let mut orphan_nodes = Vec::new();
+            for way in &input {
+                if kept.contains(&way.id) {
+                    continue;
+                }
+                orphan_nodes.extend(way.nodes.iter().copied());
+                if let Some(target) = data.way_mut(way.id) {
+                    target.deleted = true;
+                    target.nodes.clear();
+                    target.modified = true;
+                }
+            }
+            for id in old_relations {
+                if let Some(relation) = data.relation_mut(id) {
+                    relation.deleted = true;
+                    relation.members.clear();
+                    relation.modified = true;
+                }
+            }
+            orphan_nodes.sort_unstable();
+            orphan_nodes.dedup();
+            for node in orphan_nodes {
+                let referenced = data
+                    .ways
+                    .values()
+                    .any(|way| !way.deleted && way.nodes.contains(&node))
+                    || data.relations.values().any(|relation| {
+                        !relation.deleted
+                            && relation
+                                .members
+                                .iter()
+                                .any(|member| member.kind == "node" && member.id == node)
+                    });
+                let tagged = data
+                    .node(node)
+                    .is_some_and(|candidate| !candidate.tags.is_empty());
+                if !referenced && !tagged {
+                    if let Some(candidate) = data.node_mut(node) {
+                        candidate.deleted = true;
+                        candidate.modified = true;
+                    }
+                }
+            }
+            Ok(JoinAreasReport {
+                relation,
+                ways: results.iter().map(|result| result.way).collect(),
+            })
+        })
+    }
+
     pub fn extend_way(&mut self, way: i64, node: i64, at_start: bool) -> Result<(), EditError> {
+        self.extend_way_nodes(way, &[node], at_start)
+    }
+
+    /// Appends (or prepends) several nodes to a way as one undoable command. This is the
+    /// draw tool's "extend an existing way" click sequence.
+    pub fn extend_way_nodes(
+        &mut self,
+        way: i64,
+        nodes: &[i64],
+        at_start: bool,
+    ) -> Result<(), EditError> {
         self.apply("Extend way", |data, _| {
-            if data.node(node).is_none() {
-                return err(format!("node {node} does not exist"));
+            for node in nodes {
+                if data.node(*node).is_none() {
+                    return err(format!("node {node} does not exist"));
+                }
             }
             let Some(target) = data.way_mut(way) else {
                 return err(format!("way {way} does not exist"));
@@ -291,12 +2132,293 @@ impl Editor {
                 return err(format!("way {way} is deleted"));
             }
             if at_start {
-                target.nodes.insert(0, node);
+                for node in nodes.iter().rev() {
+                    target.nodes.insert(0, *node);
+                }
             } else {
-                target.nodes.push(node);
+                target.nodes.extend(nodes.iter().copied());
             }
             target.modified = true;
             Ok(())
+        })
+    }
+
+    /// JOSM's `JoinNodeWayAction`: inserts an existing node into a way segment,
+    /// optionally moving it onto the segment first (`position`), as one command.
+    pub fn join_node_to_way(
+        &mut self,
+        node: i64,
+        way: i64,
+        index: usize,
+        position: Option<(f64, f64)>,
+    ) -> Result<(), EditError> {
+        self.apply("Join node to way", |data, _| {
+            match data.node(node) {
+                Some(candidate) if !candidate.deleted => {}
+                Some(_) => return err(format!("node {node} is deleted")),
+                None => return err(format!("node {node} does not exist")),
+            }
+            let position_after = insert_position(data, way, index)?;
+            if let Some(nodes) = data.way(way).map(|target| &target.nodes) {
+                let first = nodes.get(index).copied();
+                let second = nodes.get(index + 1).copied().or_else(|| nodes.first().copied());
+                if first == Some(node) || second == Some(node) {
+                    return err(format!("way {way} already contains node {node} here"));
+                }
+            }
+            if let Some((lat, lon)) = position {
+                let moved = data.node_mut(node).expect("node checked above");
+                moved.lat = lat;
+                moved.lon = lon;
+                moved.modified = true;
+            }
+            let target = data.way_mut(way).expect("way checked by insert_position");
+            target.nodes.insert(position_after, node);
+            target.modified = true;
+            Ok(())
+        })
+    }
+
+    /// Inserts an existing node into the segment that starts at `index` (JOSM's
+    /// `DrawAction.insertNodeIntoAllNearbySegments`). For a closed way the wrap-around
+    /// segment (`index == len - 1`) inserts before the repeated first node.
+    pub fn insert_node_into_way(
+        &mut self,
+        way: i64,
+        index: usize,
+        node: i64,
+    ) -> Result<(), EditError> {
+        self.apply("Insert node into way", |data, _| {
+            if data.node(node).is_none_or(|node| node.deleted) {
+                return err(format!("node {node} does not exist"));
+            }
+            let position = insert_position(data, way, index)?;
+            let target = data.way_mut(way).expect("way checked by insert_position");
+            target.nodes.insert(position, node);
+            target.modified = true;
+            Ok(())
+        })
+    }
+
+    /// Creates a node at `lat`/`lon` and inserts it into a way segment as one command
+    /// (JOSM's `AddCommand` + `ChangeNodesCommand` sequence for "Add node into way").
+    pub fn add_node_into_way(
+        &mut self,
+        way: i64,
+        index: usize,
+        lat: f64,
+        lon: f64,
+    ) -> Result<i64, EditError> {
+        self.apply("Add node into way", |data, ids| {
+            let position = insert_position(data, way, index)?;
+            let id = ids.new_node();
+            let mut node = Node::new(id, lat, lon);
+            node.modified = true;
+            data.insert_node(node);
+            let target = data.way_mut(way).expect("way checked by insert_position");
+            target.nodes.insert(position, id);
+            target.modified = true;
+            Ok(id)
+        })
+    }
+
+    /// JOSM's `DeleteCommand.delete`: deletes the primitives, detaches them from their
+    /// parent ways and relations, deletes ways that would drop below two nodes and
+    /// relations that would become empty. With `also_delete_nodes_in_way` untagged nodes
+    /// that are only used by the deleted ways are deleted too (JOSM's default for ways).
+    pub fn delete_detaching(
+        &mut self,
+        primitives: &[Primitive],
+        also_delete_nodes_in_way: bool,
+    ) -> Result<DeleteReport, EditError> {
+        self.apply("Delete", |data, _| {
+            let mut to_delete = unique_live(data, primitives)?;
+
+            if also_delete_nodes_in_way {
+                let ways: Vec<i64> = to_delete
+                    .iter()
+                    .filter_map(|primitive| match primitive {
+                        Primitive::Way(id) => Some(*id),
+                        _ => None,
+                    })
+                    .collect();
+                for way in ways {
+                    let nodes = match data.way(way) {
+                        Some(way) => way.nodes.clone(),
+                        None => continue,
+                    };
+                    for node in nodes {
+                        if to_delete.contains(&Primitive::Node(node)) {
+                            continue;
+                        }
+                        let Some(candidate) = data.node(node) else {
+                            continue;
+                        };
+                        if candidate.deleted || !candidate.tags.is_empty() {
+                            continue;
+                        }
+                        let used_outside = data.ways.values().any(|parent| {
+                            !parent.deleted
+                                && !to_delete.contains(&Primitive::Way(parent.id))
+                                && parent.nodes.contains(&node)
+                        }) || data.relations.values().any(|relation| {
+                            !relation.deleted
+                                && relation.members.iter().any(|member| {
+                                    member.kind == "node" && member.id == node
+                                })
+                        });
+                        if !used_outside {
+                            to_delete.push(Primitive::Node(node));
+                        }
+                    }
+                }
+            }
+
+            // Ways that lose nodes and would keep fewer than two are deleted as a whole.
+            let nodes_to_remove: Vec<i64> = to_delete
+                .iter()
+                .filter_map(|primitive| match primitive {
+                    Primitive::Node(id) => Some(*id),
+                    _ => None,
+                })
+                .collect();
+            let ways_to_check: Vec<i64> = data
+                .ways
+                .values()
+                .filter(|way| {
+                    !way.deleted
+                        && !to_delete.contains(&Primitive::Way(way.id))
+                        && way.nodes.iter().any(|node| nodes_to_remove.contains(node))
+                })
+                .map(|way| way.id)
+                .collect();
+            for way in ways_to_check {
+                let remaining = data
+                    .way(way)
+                    .map(|way| {
+                        way.nodes
+                            .iter()
+                            .filter(|node| !nodes_to_remove.contains(node))
+                            .count()
+                    })
+                    .unwrap_or(0);
+                if remaining < 2 {
+                    to_delete.push(Primitive::Way(way));
+                }
+            }
+
+            // Relations that lose every member are deleted with them.
+            let relations_to_check: Vec<i64> = data
+                .relations
+                .values()
+                .filter(|relation| {
+                    !relation.deleted
+                        && !to_delete.contains(&Primitive::Relation(relation.id))
+                        && relation.members.iter().any(|member| {
+                            to_delete.contains(&member_primitive(member))
+                        })
+                })
+                .map(|relation| relation.id)
+                .collect();
+            for relation in relations_to_check {
+                let remaining = data
+                    .relation(relation)
+                    .map(|relation| {
+                        relation
+                            .members
+                            .iter()
+                            .filter(|member| !to_delete.contains(&member_primitive(member)))
+                            .count()
+                    })
+                    .unwrap_or(0);
+                if remaining == 0 {
+                    to_delete.push(Primitive::Relation(relation));
+                }
+            }
+
+            let mut report = DeleteReport::default();
+            for way in data.ways.values_mut() {
+                if way.deleted || to_delete.contains(&Primitive::Way(way.id)) {
+                    continue;
+                }
+                let before = way.nodes.clone();
+                way.nodes.retain(|node| !nodes_to_remove.contains(node));
+                if way.nodes != before {
+                    way.modified = true;
+                    report.changed_ways.push(way.id);
+                }
+            }
+            for relation in data.relations.values_mut() {
+                if relation.deleted || to_delete.contains(&Primitive::Relation(relation.id)) {
+                    continue;
+                }
+                let before = relation.members.len();
+                relation
+                    .members
+                    .retain(|member| !to_delete.contains(&member_primitive(member)));
+                if relation.members.len() != before {
+                    relation.modified = true;
+                    report.changed_relations.push(relation.id);
+                }
+            }
+            for primitive in &to_delete {
+                mark_deleted(data, *primitive);
+            }
+            report.deleted = to_delete;
+            Ok(report)
+        })
+    }
+
+    /// JOSM's `DeleteCommand.deleteWithReferences`: deletes the primitives and every
+    /// primitive that references them (nodes -> ways -> relations, ways -> relations).
+    pub fn delete_with_references(
+        &mut self,
+        primitives: &[Primitive],
+    ) -> Result<DeleteReport, EditError> {
+        self.apply("Delete with references", |data, _| {
+            let mut to_delete = unique_live(data, primitives)?;
+            loop {
+                let mut added = false;
+                for way in data.ways.values() {
+                    if way.deleted || to_delete.contains(&Primitive::Way(way.id)) {
+                        continue;
+                    }
+                    if way
+                        .nodes
+                        .iter()
+                        .any(|node| to_delete.contains(&Primitive::Node(*node)))
+                    {
+                        to_delete.push(Primitive::Way(way.id));
+                        added = true;
+                    }
+                }
+                for relation in data.relations.values() {
+                    if relation.deleted
+                        || to_delete.contains(&Primitive::Relation(relation.id))
+                    {
+                        continue;
+                    }
+                    if relation
+                        .members
+                        .iter()
+                        .any(|member| to_delete.contains(&member_primitive(member)))
+                    {
+                        to_delete.push(Primitive::Relation(relation.id));
+                        added = true;
+                    }
+                }
+                if !added {
+                    break;
+                }
+            }
+            for primitive in &to_delete {
+                mark_deleted(data, *primitive);
+            }
+            Ok(DeleteReport {
+                deleted: to_delete,
+                changed_ways: Vec::new(),
+                changed_relations: Vec::new(),
+            })
         })
     }
 
@@ -304,58 +2426,30 @@ impl Editor {
     /// Returns the ids of the newly created ways (the original keeps its id).
     pub fn split_way(&mut self, way: i64, at_nodes: &[i64]) -> Result<Vec<i64>, EditError> {
         self.apply("Split way", |data, ids| {
-            let original = match data.way(way) {
-                Some(way) if !way.deleted => way.clone(),
-                Some(_) => return err(format!("way {way} is deleted")),
-                None => return err(format!("way {way} does not exist")),
-            };
-            let chunks = build_split_chunks(&original.nodes, at_nodes)?;
-            if chunks.len() < 2 {
-                return err("the way cannot be split at the selected nodes");
-            }
+            split_way_in(data, ids, way, at_nodes)
+        })
+    }
 
-            // JOSM creates a Way object for every chunk first, then lets the retained chunk
-            // reuse the original id. The other new ids stay allocated.
-            let mut allocated: Vec<(i64, Vec<i64>)> = Vec::with_capacity(chunks.len());
-            for chunk in &chunks {
-                allocated.push((ids.new_way(), chunk.clone()));
-            }
-            let mut keep = 0;
-            for (index, (_, nodes)) in allocated.iter().enumerate() {
-                if nodes.len() > allocated[keep].1.len() {
-                    keep = index;
-                }
-            }
-            let chunk_ids: Vec<i64> = allocated
-                .iter()
-                .enumerate()
-                .map(|(index, (id, _))| if index == keep { way } else { *id })
-                .collect();
-            let relation_updates =
-                split_relation_updates(data, way, &original.nodes, &chunk_ids, keep);
-
-            let mut new_ids = Vec::new();
-            for (index, (id, nodes)) in allocated.into_iter().enumerate() {
-                if index == keep {
-                    let target = data.way_mut(way).expect("way checked above");
-                    target.nodes = nodes;
-                    target.modified = true;
-                } else {
-                    let mut chunk = Way::new(id);
-                    chunk.nodes = nodes;
-                    chunk.tags = original.tags.clone();
-                    chunk.modified = true;
-                    data.insert_way(chunk);
-                    new_ids.push(id);
-                }
-            }
-            for (id, members) in relation_updates {
-                if let Some(relation) = data.relation_mut(id) {
-                    relation.members = members;
-                    relation.modified = true;
-                }
-            }
-            Ok(new_ids)
+    /// JOSM's `SplitMode` segment click: inserts a node at the clicked position of
+    /// the segment and splits the way there as one undoable command. Returns the
+    /// ids of the new chunk ways.
+    pub fn split_way_at_segment(
+        &mut self,
+        way: i64,
+        index: usize,
+        lat: f64,
+        lon: f64,
+    ) -> Result<Vec<i64>, EditError> {
+        self.apply("Split way", |data, ids| {
+            let position = insert_position(data, way, index)?;
+            let node = ids.new_node();
+            let mut inserted = Node::new(node, lat, lon);
+            inserted.modified = true;
+            data.insert_node(inserted);
+            let target = data.way_mut(way).expect("way checked by insert_position");
+            target.nodes.insert(position, node);
+            target.modified = true;
+            split_way_in(data, ids, way, &[node])
         })
     }
 
@@ -580,6 +2674,266 @@ impl Editor {
         })
     }
 
+    /// JOSM's `RemoveNodesCommand`: removes nodes from a way's node list, so the
+    /// way connects their neighbours directly (the nodes themselves stay).
+    pub fn remove_nodes_from_way(&mut self, way: i64, nodes: &[i64]) -> Result<(), EditError> {
+        self.apply("Remove nodes from way", |data, _| {
+            let Some(target) = data.way_mut(way) else {
+                return err(format!("way {way} does not exist"));
+            };
+            if target.deleted {
+                return err(format!("way {way} is deleted"));
+            }
+            let before = target.nodes.len();
+            target.nodes.retain(|node| !nodes.contains(node));
+            if target.nodes.len() == before {
+                return err(format!("way {way} does not contain any of the nodes"));
+            }
+            target.modified = true;
+            Ok(())
+        })
+    }
+
+    /// JOSM's `UnGlueAction`: duplicates a node shared by several ways (or used
+    /// several times by one way) so each reference gets its own node. The
+    /// original keeps its id, tags and relation memberships; clones copy its
+    /// coordinates and tags but are new nodes. `way` restricts the operation to
+    /// one way. Returns the new node ids.
+    pub fn unglue_node(&mut self, node: i64, way: Option<i64>) -> Result<Vec<i64>, EditError> {
+        self.apply("Unglue node", |data, ids| {
+            match data.node(node) {
+                Some(candidate) if !candidate.deleted => {}
+                Some(_) => return err(format!("node {node} is deleted")),
+                None => return err(format!("node {node} does not exist")),
+            }
+            let mut targets: Vec<Way> = data
+                .ways
+                .values()
+                .filter(|way| !way.deleted && way.nodes.contains(&node))
+                .cloned()
+                .collect();
+            if let Some(only) = way {
+                targets.retain(|way| way.id == only);
+                if targets.is_empty() {
+                    return err(format!("way {only} does not use node {node}"));
+                }
+            } else {
+                // JOSM keeps the preferred way unchanged: existing unmodified ways
+                // first, then ways with more referrers, then non-endpoint uses.
+                targets.sort_by_key(|way| {
+                    let referrers = data
+                        .relations
+                        .values()
+                        .filter(|relation| {
+                            !relation.deleted
+                                && relation
+                                    .members
+                                    .iter()
+                                    .any(|member| member.kind == "way" && member.id == way.id)
+                        })
+                        .count();
+                    let endpoint =
+                        way.nodes.first() == Some(&node) || way.nodes.last() == Some(&node);
+                    (!(way.id > 0 && !way.modified), std::cmp::Reverse(referrers), endpoint)
+                });
+            }
+
+            let mut clones = Vec::new();
+            for (index, target) in targets.iter().enumerate() {
+                let positions: Vec<usize> = target
+                    .nodes
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, id)| **id == node)
+                    .map(|(position, _)| position)
+                    .collect();
+                let mut nodes = target.nodes.clone();
+                if index == 0 {
+                    // The first way keeps the first occurrence; closed or
+                    // self-crossing ways get a clone for every later one.
+                    for position in positions.iter().skip(1).rev() {
+                        let clone = clone_node(data, ids, node);
+                        nodes[*position] = clone;
+                        clones.push(clone);
+                    }
+                    if nodes == target.nodes {
+                        continue;
+                    }
+                } else {
+                    let clone = clone_node(data, ids, node);
+                    for position in &positions {
+                        nodes[*position] = clone;
+                    }
+                    clones.push(clone);
+                }
+                let changed = data.way_mut(target.id).expect("target checked above");
+                changed.nodes = nodes;
+                changed.modified = true;
+            }
+            if clones.is_empty() {
+                return err("this node is not glued to anything else");
+            }
+            Ok(clones)
+        })
+    }
+
+    /// JOSM's paste of copied primitives (`AddPrimitivesCommand`): inserts the
+    /// clipboard with fresh ids, remapping internal references and moving the
+    /// nodes by `offset` (lat/lon delta). One undoable command. Returns the new
+    /// primitives in node, way, relation order.
+    pub fn paste(
+        &mut self,
+        clipboard: &Clipboard,
+        offset: (f64, f64),
+    ) -> Result<Vec<Primitive>, EditError> {
+        if clipboard.is_empty() {
+            return err("the clipboard is empty");
+        }
+        self.apply("Paste", |data, ids| {
+            let mut pasted = Vec::with_capacity(clipboard.len());
+            let mut node_map: Vec<(i64, i64)> = Vec::new();
+            for node in &clipboard.nodes {
+                let id = ids.new_node();
+                node_map.push((node.id, id));
+                let mut copy = node.clone();
+                copy.id = id;
+                copy.lat += offset.0;
+                copy.lon += offset.1;
+                copy.meta = crate::model::OsmMeta::default();
+                copy.deleted = false;
+                copy.modified = true;
+                data.insert_node(copy);
+                pasted.push(Primitive::Node(id));
+            }
+            let mut way_map: Vec<(i64, i64)> = Vec::new();
+            for way in &clipboard.ways {
+                let id = ids.new_way();
+                way_map.push((way.id, id));
+                let mut nodes = Vec::with_capacity(way.nodes.len());
+                for node in &way.nodes {
+                    match node_map.iter().find(|(old, _)| old == node) {
+                        Some((_, new)) => nodes.push(*new),
+                        None => {
+                            return err(format!(
+                                "the clipboard is incomplete: way {} misses node {node}",
+                                way.id
+                            ));
+                        }
+                    }
+                }
+                let mut copy = way.clone();
+                copy.id = id;
+                copy.nodes = nodes;
+                copy.meta = crate::model::OsmMeta::default();
+                copy.deleted = false;
+                copy.modified = true;
+                data.insert_way(copy);
+                pasted.push(Primitive::Way(id));
+            }
+            for relation in &clipboard.relations {
+                let id = ids.new_relation();
+                let mut members = Vec::with_capacity(relation.members.len());
+                for member in &relation.members {
+                    let mapped = match member.kind.as_str() {
+                        "way" => way_map.iter().find(|(old, _)| *old == member.id),
+                        "relation" => None,
+                        _ => node_map.iter().find(|(old, _)| *old == member.id),
+                    };
+                    let mut copy = member.clone();
+                    if let Some((_, new)) = mapped {
+                        copy.id = *new;
+                    }
+                    members.push(copy);
+                }
+                let mut copy = relation.clone();
+                copy.id = id;
+                copy.members = members;
+                copy.meta = crate::model::OsmMeta::default();
+                copy.deleted = false;
+                copy.modified = true;
+                data.insert_relation(copy);
+                pasted.push(Primitive::Relation(id));
+            }
+            Ok(pasted)
+        })
+    }
+
+    /// JOSM's `DeleteCommand.deleteWaySegment`: removes the segment starting at
+    /// `index`. A way with fewer than three nodes is deleted (its nodes stay), a
+    /// closed way is opened, an open way is shortened, or split in two when both
+    /// parts keep at least two nodes. Returns the id of the new way on a split.
+    pub fn delete_way_segment(&mut self, way: i64, index: usize) -> Result<Vec<i64>, EditError> {
+        self.apply("Delete way segment", |data, ids| {
+            let Some(original) = data.way(way).filter(|way| !way.deleted).cloned() else {
+                return err(format!("way {way} does not exist or is deleted"));
+            };
+            let nodes = original.nodes.clone();
+            if index + 1 >= nodes.len() {
+                return err(format!("segment {index} is not part of way {way}"));
+            }
+            if nodes.len() < 3 {
+                // JOSM deletes the way itself, keeping its nodes.
+                mark_deleted(data, Primitive::Way(way));
+                return Ok(Vec::new());
+            }
+            if original.is_closed() {
+                // Open the ring: everything after the segment, then the rest.
+                let upper = index + 1;
+                let mut reordered: Vec<i64> = nodes[upper..nodes.len() - 1].to_vec();
+                reordered.extend_from_slice(&nodes[..upper]);
+                let target = data.way_mut(way).expect("way checked above");
+                target.nodes = reordered;
+                target.modified = true;
+                return Ok(Vec::new());
+            }
+            let (first, second) = (nodes[..=index].to_vec(), nodes[index + 1..].to_vec());
+            if first.len() < 2 || second.len() < 2 {
+                let kept = if first.len() < 2 { second } else { first };
+                let target = data.way_mut(way).expect("way checked above");
+                target.nodes = kept;
+                target.modified = true;
+                return Ok(Vec::new());
+            }
+            // Both parts are real ways: the original keeps the first, a new way
+            // takes the second, and relations gain it next to the original.
+            let tags = original.tags.clone();
+            let new_id = ids.new_way();
+            let mut chunk = Way::new(new_id);
+            chunk.nodes = second;
+            chunk.tags = tags;
+            chunk.modified = true;
+            data.insert_way(chunk);
+            {
+                let target = data.way_mut(way).expect("way checked above");
+                target.nodes = first;
+                target.modified = true;
+            }
+            for relation in data.relations.values_mut() {
+                if relation.deleted {
+                    continue;
+                }
+                let mut members = Vec::with_capacity(relation.members.len() + 1);
+                let mut changed = false;
+                for member in &relation.members {
+                    members.push(member.clone());
+                    if member.kind == "way" && member.id == way {
+                        members.push(Member {
+                            kind: "way".to_string(),
+                            id: new_id,
+                            role: member.role.clone(),
+                        });
+                        changed = true;
+                    }
+                }
+                if changed {
+                    relation.members = members;
+                    relation.modified = true;
+                }
+            }
+            Ok(vec![new_id])
+        })
+    }
+
     pub fn delete(&mut self, primitive: Primitive) -> Result<(), EditError> {
         self.apply("Delete", |data, _| match primitive {
             Primitive::Node(id) => {
@@ -607,6 +2961,67 @@ impl Editor {
             }
         })
     }
+}
+
+/// The body of JOSM's `SplitWayCommand.split`: replaces the way with its chunks,
+/// keeping the longest chunk on the original id, and rewrites relation members.
+fn split_way_in(
+    data: &mut DataSet,
+    ids: &mut IdGenerator,
+    way: i64,
+    at_nodes: &[i64],
+) -> Result<Vec<i64>, EditError> {
+    let original = match data.way(way) {
+        Some(way) if !way.deleted => way.clone(),
+        Some(_) => return err(format!("way {way} is deleted")),
+        None => return err(format!("way {way} does not exist")),
+    };
+    let chunks = build_split_chunks(&original.nodes, at_nodes)?;
+    if chunks.len() < 2 {
+        return err("the way cannot be split at the selected nodes");
+    }
+
+    // JOSM creates a Way object for every chunk first, then lets the retained chunk
+    // reuse the original id. The other new ids stay allocated.
+    let mut allocated: Vec<(i64, Vec<i64>)> = Vec::with_capacity(chunks.len());
+    for chunk in &chunks {
+        allocated.push((ids.new_way(), chunk.clone()));
+    }
+    let mut keep = 0;
+    for (index, (_, nodes)) in allocated.iter().enumerate() {
+        if nodes.len() > allocated[keep].1.len() {
+            keep = index;
+        }
+    }
+    let chunk_ids: Vec<i64> = allocated
+        .iter()
+        .enumerate()
+        .map(|(index, (id, _))| if index == keep { way } else { *id })
+        .collect();
+    let relation_updates = split_relation_updates(data, way, &original.nodes, &chunk_ids, keep);
+
+    let mut new_ids = Vec::new();
+    for (index, (id, nodes)) in allocated.into_iter().enumerate() {
+        if index == keep {
+            let target = data.way_mut(way).expect("way checked above");
+            target.nodes = nodes;
+            target.modified = true;
+        } else {
+            let mut chunk = Way::new(id);
+            chunk.nodes = nodes;
+            chunk.tags = original.tags.clone();
+            chunk.modified = true;
+            data.insert_way(chunk);
+            new_ids.push(id);
+        }
+    }
+    for (id, members) in relation_updates {
+        if let Some(relation) = data.relation_mut(id) {
+            relation.members = members;
+            relation.modified = true;
+        }
+    }
+    Ok(new_ids)
 }
 
 fn build_split_chunks(nodes: &[i64], at_nodes: &[i64]) -> Result<Vec<Vec<i64>>, EditError> {
@@ -689,6 +3104,378 @@ fn join_ways(ways: &[Way]) -> Result<Vec<i64>, EditError> {
         }
     }
     Ok(path)
+}
+
+/// Shoelace area of a way's ring in a local plane, longitude scaled by the
+/// mean latitude so rings at any latitude compare fairly.
+fn ring_area(data: &DataSet, way: &Way) -> f64 {
+    let coords: Vec<(f64, f64)> = way
+        .nodes
+        .iter()
+        .filter_map(|id| data.node(*id))
+        .map(|node| (node.lon, node.lat))
+        .collect();
+    if coords.len() < 3 {
+        return 0.0;
+    }
+    let mean_lat = coords.iter().map(|(_, lat)| *lat).sum::<f64>() / coords.len() as f64;
+    let scale = mean_lat.to_radians().cos().max(1e-6);
+    let mut area = 0.0;
+    for index in 0..coords.len() {
+        let (x1, y1) = (coords[index].0 * scale, coords[index].1);
+        let (x2, y2) = (
+            coords[(index + 1) % coords.len()].0 * scale,
+            coords[(index + 1) % coords.len()].1,
+        );
+        area += x1 * y2 - x2 * y1;
+    }
+    (area / 2.0).abs()
+}
+
+/// A point of a ring used to test whether another ring contains it: the
+/// midpoint of its first segment (strictly off the vertices).
+fn ring_sample_point(data: &DataSet, way: &Way) -> Result<(f64, f64), EditError> {
+    let first = way
+        .nodes
+        .first()
+        .and_then(|id| data.node(*id))
+        .ok_or_else(|| EditError(format!("way {} has no usable nodes", way.id)))?;
+    let second = way
+        .nodes
+        .get(1)
+        .and_then(|id| data.node(*id))
+        .ok_or_else(|| EditError(format!("way {} has no usable nodes", way.id)))?;
+    Ok(((first.lon + second.lon) / 2.0, (first.lat + second.lat) / 2.0))
+}
+
+fn ring_contains(data: &DataSet, ring: &Way, point: (f64, f64)) -> bool {
+    let coords: Vec<(f64, f64)> = ring
+        .nodes
+        .iter()
+        .filter_map(|id| data.node(*id))
+        .map(|node| (node.lon, node.lat))
+        .collect();
+    point_in_ring(point, &coords)
+}
+
+/// Even-odd point-in-polygon test on (x, y) pairs.
+fn point_in_ring((px, py): (f64, f64), ring: &[(f64, f64)]) -> bool {
+    if ring.len() < 3 {
+        return false;
+    }
+    let mut inside = false;
+    let mut j = ring.len() - 1;
+    for i in 0..ring.len() {
+        let (xi, yi) = ring[i];
+        let (xj, yj) = ring[j];
+        if (yi > py) != (yj > py) && px < (xj - xi) * (py - yi) / (yj - yi) + xi {
+            inside = !inside;
+        }
+        j = i;
+    }
+    inside
+}
+
+/// The tags a new multipolygon relation gets from its outer ways, following
+/// `CreateMultipolygonAction.removeTagsFromWaysIfNeeded`: conflicting values
+/// stay on the ways, linear tags are never moved, and the relation keeps
+/// `type=multipolygon`.
+fn multipolygon_tags(outer: &[Way]) -> Tags {
+    let mut values = Tags::new();
+    values.put("type", "multipolygon");
+    let mut conflicts: Vec<String> = Vec::new();
+    for way in outer {
+        for (key, value) in way.tags.iter() {
+            match values.get(key) {
+                None => values.put(key, value),
+                Some(current) if current != value => {
+                    if !conflicts.iter().any(|known| known == key) {
+                        conflicts.push(key.to_owned());
+                    }
+                }
+                Some(_) => {}
+            }
+        }
+    }
+    // A key only some outer ways carry would be lost from the others: keep it
+    // where it is (JOSM's second pass when multipoly.alltags is off).
+    let keys: Vec<String> = values.iter().map(|(key, _)| key.to_owned()).collect();
+    for key in keys {
+        if key == "type" {
+            continue;
+        }
+        if outer.iter().any(|way| !way.tags.contains_key(&key))
+            && !conflicts.iter().any(|known| *known == key)
+        {
+            conflicts.push(key);
+        }
+    }
+    for key in conflicts {
+        values.remove(&key);
+    }
+    for linear in ["barrier", "fence_type", "source"] {
+        values.remove(linear);
+    }
+    if values.get("natural") == Some("coastline") {
+        values.remove("natural");
+    }
+    values
+}
+
+/// A local equirectangular plane for even-spacing math: x is longitude scaled
+/// by the cosine of the latitude, y is latitude. Exactly invertible per point.
+fn planar(lat: f64, lon: f64) -> (f64, f64) {
+    (lon * lat.to_radians().cos().max(1e-6), lat)
+}
+
+fn from_planar(x: f64, y: f64) -> (f64, f64) {
+    (y, x / y.to_radians().cos().max(1e-6))
+}
+
+const EARTH_RADIUS_M: f64 = 6_378_137.0;
+
+/// Great-circle distance in meters.
+fn haversine_m(a: (f64, f64), b: (f64, f64)) -> f64 {
+    let (lat1, lon1) = (a.0.to_radians(), a.1.to_radians());
+    let (lat2, lon2) = (b.0.to_radians(), b.1.to_radians());
+    let dlat = lat2 - lat1;
+    let dlon = lon2 - lon1;
+    let h = (dlat / 2.0).sin().powi(2)
+        + lat1.cos() * lat2.cos() * (dlon / 2.0).sin().powi(2);
+    2.0 * EARTH_RADIUS_M * h.sqrt().asin()
+}
+
+fn bearing(a: (f64, f64), b: (f64, f64)) -> f64 {
+    let lat1 = a.0.to_radians();
+    let lat2 = b.0.to_radians();
+    let dlon = (b.1 - a.1).to_radians();
+    (dlon.sin() * lat2.cos())
+        .atan2(lat1.cos() * lat2.sin() - lat1.sin() * lat2.cos() * dlon.cos())
+}
+
+/// Distance in meters from `p` to the great-circle segment `a`-`b`
+/// (JOSM's `xtd`/`dist` split of `SimplifyWayAction`).
+fn point_segment_distance_m(a: (f64, f64), b: (f64, f64), p: (f64, f64)) -> f64 {
+    let d13 = haversine_m(a, p) / EARTH_RADIUS_M;
+    let d12 = haversine_m(a, b) / EARTH_RADIUS_M;
+    if d12 < 1e-15 {
+        return d13 * EARTH_RADIUS_M;
+    }
+    let theta13 = bearing(a, p);
+    let theta12 = bearing(a, b);
+    let dxt = (d13.sin() * (theta13 - theta12).sin()).asin();
+    let dat = (d13.cos() / dxt.cos()).acos();
+    if dat < 0.0 {
+        d13 * EARTH_RADIUS_M
+    } else if dat > d12 {
+        haversine_m(b, p)
+    } else {
+        dxt.abs() * EARTH_RADIUS_M
+    }
+}
+
+/// One way's simplified node list (JOSM `SimplifyWayAction.createSimplifyCommand`).
+fn simplify_nodes(data: &DataSet, way: &Way, threshold: f64) -> Vec<i64> {
+    let multiple: Vec<i64> = {
+        let mut seen = Vec::new();
+        let mut repeated = Vec::new();
+        for node in &way.nodes {
+            if seen.contains(node) {
+                if !repeated.contains(node) {
+                    repeated.push(*node);
+                }
+            } else {
+                seen.push(*node);
+            }
+        }
+        repeated
+    };
+    let required = |node: i64| -> bool {
+        if data.node(node).is_some_and(|candidate| !candidate.tags.is_empty()) {
+            return true;
+        }
+        if multiple.contains(&node) {
+            let mut frequency = way.nodes.iter().filter(|id| **id == node).count();
+            if way.nodes.first() == Some(&node) && way.nodes.last() == Some(&node) {
+                frequency -= 1;
+            }
+            if frequency > 1 {
+                return true;
+            }
+        }
+        data.ways.values().any(|parent| {
+            !parent.deleted && parent.id != way.id && parent.nodes.contains(&node)
+        }) || data.relations.values().any(|relation| {
+            !relation.deleted
+                && relation
+                    .members
+                    .iter()
+                    .any(|member| member.kind == "node" && member.id == node)
+        })
+    };
+
+    let mut simplified = Vec::with_capacity(way.nodes.len());
+    let mut lower = 0;
+    let mut index = 0;
+    while index < way.nodes.len() {
+        if required(way.nodes[index]) {
+            simplified.push(way.nodes[index]);
+            index += 1;
+            lower += 1;
+            continue;
+        }
+        index += 1;
+        while index < way.nodes.len() && !required(way.nodes[index]) {
+            index += 1;
+        }
+        douglas_peucker(
+            data,
+            &way.nodes,
+            lower,
+            (index).min(way.nodes.len() - 1),
+            threshold,
+            &mut simplified,
+        );
+        lower = index;
+        index += 1;
+    }
+
+    // A closed way's first node is also its last: simplify it like any node.
+    if simplified.len() > 3
+        && simplified.first() == simplified.last()
+        && !required(simplified[0])
+    {
+        let triangle = [
+            simplified[simplified.len() - 2],
+            simplified[0],
+            simplified[1],
+        ];
+        let mut kept = Vec::new();
+        douglas_peucker(data, &triangle, 0, 2, threshold, &mut kept);
+        if !kept.contains(&triangle[1]) {
+            simplified.remove(0);
+            let first = simplified[0];
+            let last = simplified.len() - 1;
+            simplified[last] = first;
+        }
+    }
+    simplified
+}
+
+fn douglas_peucker(
+    data: &DataSet,
+    nodes: &[i64],
+    from: usize,
+    to: usize,
+    threshold: f64,
+    out: &mut Vec<i64>,
+) {
+    let (Some(from_node), Some(to_node)) = (data.node(nodes[from]), data.node(nodes[to]))
+    else {
+        return;
+    };
+    let a = (from_node.lat, from_node.lon);
+    let b = (to_node.lat, to_node.lon);
+    let mut farthest = None;
+    let mut max_distance = 0.0;
+    for index in from + 1..to {
+        let Some(node) = data.node(nodes[index]) else {
+            continue;
+        };
+        let distance = point_segment_distance_m(a, b, (node.lat, node.lon));
+        if distance > max_distance {
+            max_distance = distance;
+            farthest = Some(index);
+        }
+    }
+    match farthest {
+        Some(index) if max_distance >= threshold => {
+            douglas_peucker(data, nodes, from, index, threshold, out);
+            douglas_peucker(data, nodes, index, to, threshold, out);
+        }
+        _ => {
+            if out.last() != Some(&nodes[from]) {
+                out.push(nodes[from]);
+            }
+            if from != to && out.last() != Some(&nodes[to]) {
+                out.push(nodes[to]);
+            }
+        }
+    }
+}
+
+/// One assembled ring of a join-areas result.
+struct RingResult {
+    way: i64,
+    nodes: Vec<i64>,
+    outer: bool,
+    reused: bool,
+}
+
+/// Shoelace area of a ring given by node ids.
+fn node_ring_area(data: &DataSet, ring: &[i64]) -> f64 {
+    let coords: Vec<(f64, f64)> = ring
+        .iter()
+        .filter_map(|id| data.node(*id))
+        .map(|node| (node.lon, node.lat))
+        .collect();
+    if coords.len() < 3 {
+        return 0.0;
+    }
+    let mean_lat = coords.iter().map(|(_, lat)| *lat).sum::<f64>() / coords.len() as f64;
+    let scale = mean_lat.to_radians().cos().max(1e-6);
+    let mut area = 0.0;
+    for index in 0..coords.len() {
+        let (x1, y1) = (coords[index].0 * scale, coords[index].1);
+        let (x2, y2) = (
+            coords[(index + 1) % coords.len()].0 * scale,
+            coords[(index + 1) % coords.len()].1,
+        );
+        area += x1 * y2 - x2 * y1;
+    }
+    (area / 2.0).abs()
+}
+
+/// Midpoint of a ring's first segment, for containment tests.
+fn node_ring_sample(data: &DataSet, ring: &[i64]) -> Result<(f64, f64), EditError> {
+    let first = ring
+        .first()
+        .and_then(|id| data.node(*id))
+        .ok_or_else(|| EditError("the ring has no usable nodes".to_owned()))?;
+    let second = ring
+        .get(1)
+        .and_then(|id| data.node(*id))
+        .ok_or_else(|| EditError("the ring has no usable nodes".to_owned()))?;
+    Ok(((first.lon + second.lon) / 2.0, (first.lat + second.lat) / 2.0))
+}
+
+fn node_ring_contains(data: &DataSet, ring: &[i64], point: (f64, f64)) -> bool {
+    let coords: Vec<(f64, f64)> = ring
+        .iter()
+        .filter_map(|id| data.node(*id))
+        .map(|node| (node.lon, node.lat))
+        .collect();
+    point_in_ring(point, &coords)
+}
+
+/// Midpoint of a way's first segment.
+fn way_sample_point(data: &DataSet, way: &Way) -> Result<(f64, f64), EditError> {
+    node_ring_sample(data, &way.nodes)
+}
+
+/// True when a ring is exactly a way's outline, in either direction and at
+/// any rotation.
+fn ring_matches_way(ring: &[i64], nodes: &[i64]) -> bool {
+    if nodes.len() != ring.len() || nodes.len() < 4 || ring.first() != ring.last() {
+        return false;
+    }
+    let count = nodes.len() - 1;
+    let Some(start) = nodes[..count].iter().position(|id| *id == ring[0]) else {
+        return false;
+    };
+    let forward = (0..=count).all(|index| ring[index] == nodes[(start + index) % count]);
+    let backward = (0..=count).all(|index| ring[index] == nodes[(start + count - index) % count]);
+    forward || backward
 }
 
 fn union_tags(ways: &[Way]) -> Vec<(&str, &str)> {
@@ -1321,6 +4108,990 @@ fn union_tags_refs<'a>(tags: &[&'a Tags]) -> Vec<(&'a str, &'a str)> {
     out
 }
 
+impl Editor {
+    /// Merges a downloaded data set into the document as one undoable
+    /// command. Unmodified local primitives take the server's version; local
+    /// primitives with unsaved edits (or pending deletions) are kept and
+    /// reported.
+    pub fn merge_download(&mut self, download: &DataSet) -> Result<MergeReport, EditError> {
+        self.apply("Download from OSM", |data, _| {
+            let mut report = MergeReport::default();
+            for (id, node) in &download.nodes {
+                match data.node(*id) {
+                    Some(local) if local.modified || local.deleted => {
+                        report.kept_local.push(Primitive::Node(*id));
+                    }
+                    Some(_) => {
+                        data.insert_node(node.clone());
+                        report.updated += 1;
+                    }
+                    None => {
+                        data.insert_node(node.clone());
+                        report.added += 1;
+                    }
+                }
+            }
+            for (id, way) in &download.ways {
+                match data.way(*id) {
+                    Some(local) if local.modified || local.deleted => {
+                        report.kept_local.push(Primitive::Way(*id));
+                    }
+                    Some(_) => {
+                        data.insert_way(way.clone());
+                        report.updated += 1;
+                    }
+                    None => {
+                        data.insert_way(way.clone());
+                        report.added += 1;
+                    }
+                }
+            }
+            for (id, relation) in &download.relations {
+                match data.relation(*id) {
+                    Some(local) if local.modified || local.deleted => {
+                        report.kept_local.push(Primitive::Relation(*id));
+                    }
+                    Some(_) => {
+                        data.insert_relation(relation.clone());
+                        report.updated += 1;
+                    }
+                    None => {
+                        data.insert_relation(relation.clone());
+                        report.added += 1;
+                    }
+                }
+            }
+            Ok(report)
+        })
+    }
+
+    /// Merges another data layer into the document, following JOSM's
+    /// `DataSetMerger` (the engine behind Merge layer). Primitives with the
+    /// same id follow JOSM's version/modified/deleted rules; unsaved
+    /// primitives get fresh ids, or match an equal unsaved target one; merged
+    /// ways and relations have their references rewritten. One undoable
+    /// command. Conflicting primitives keep the target version and are
+    /// reported.
+    pub fn merge_layer(&mut self, source: &DataSet) -> Result<MergeLayerReport, EditError> {
+        self.apply("Merge layer", |data, ids| merge_data(data, ids, source))
+    }
+
+    /// Applies the server's diffResult after a successful upload: new
+    /// primitives take their server ids (references are remapped), every
+    /// uploaded primitive takes its new version, modifications are cleared
+    /// and deleted primitives are purged. One undoable command.
+    pub fn apply_upload(&mut self, result: &crate::api::gui::DiffResult) -> Result<usize, EditError> {
+        use crate::api::gui::PrimitiveKind;
+        self.apply("Upload to OSM", |data, _| {
+            let mut renames: Vec<(PrimitiveKind, i64, i64)> = Vec::new();
+            for entry in &result.entries {
+                match entry.kind {
+                    PrimitiveKind::Node => {
+                        if let Some(mut node) = data.nodes.remove(&entry.old_id) {
+                            if entry.old_id < 0 {
+                                renames.push((PrimitiveKind::Node, entry.old_id, entry.new_id));
+                            }
+                            node.id = entry.new_id;
+                            node.meta.version = entry.new_version;
+                            node.modified = false;
+                            data.insert_node(node);
+                        }
+                    }
+                    PrimitiveKind::Way => {
+                        if let Some(mut way) = data.ways.remove(&entry.old_id) {
+                            if entry.old_id < 0 {
+                                renames.push((PrimitiveKind::Way, entry.old_id, entry.new_id));
+                            }
+                            way.id = entry.new_id;
+                            way.meta.version = entry.new_version;
+                            way.modified = false;
+                            data.insert_way(way);
+                        }
+                    }
+                    PrimitiveKind::Relation => {
+                        if let Some(mut relation) = data.relations.remove(&entry.old_id) {
+                            if entry.old_id < 0 {
+                                renames.push((
+                                    PrimitiveKind::Relation,
+                                    entry.old_id,
+                                    entry.new_id,
+                                ));
+                            }
+                            relation.id = entry.new_id;
+                            relation.meta.version = entry.new_version;
+                            relation.modified = false;
+                            data.insert_relation(relation);
+                        }
+                    }
+                }
+            }
+            for (kind, old, new) in renames {
+                match kind {
+                    PrimitiveKind::Node => {
+                        for way in data.ways.values_mut() {
+                            for node in &mut way.nodes {
+                                if *node == old {
+                                    *node = new;
+                                }
+                            }
+                        }
+                        for relation in data.relations.values_mut() {
+                            for member in &mut relation.members {
+                                if member.kind == "node" && member.id == old {
+                                    member.id = new;
+                                }
+                            }
+                        }
+                    }
+                    PrimitiveKind::Way => {
+                        for relation in data.relations.values_mut() {
+                            for member in &mut relation.members {
+                                if member.kind == "way" && member.id == old {
+                                    member.id = new;
+                                }
+                            }
+                        }
+                    }
+                    PrimitiveKind::Relation => {
+                        for relation in data.relations.values_mut() {
+                            for member in &mut relation.members {
+                                if member.kind == "relation" && member.id == old {
+                                    member.id = new;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            for node in data.nodes.values_mut() {
+                node.modified = false;
+            }
+            for way in data.ways.values_mut() {
+                way.modified = false;
+            }
+            for relation in data.relations.values_mut() {
+                relation.modified = false;
+            }
+            data.nodes.retain(|_, node| !node.deleted);
+            data.ways.retain(|_, way| !way.deleted);
+            data.relations.retain(|_, relation| !relation.deleted);
+            Ok(result.entries.len())
+        })
+    }
+
+    /// Conflict resolution "keep mine": keep the local content but adopt the
+    /// server's version so the next upload succeeds. One undoable command.
+    pub fn adopt_server_version(
+        &mut self,
+        primitive: Primitive,
+        version: u32,
+    ) -> Result<(), EditError> {
+        self.apply("Keep my version", |data, _| {
+            match primitive {
+                Primitive::Node(id) => {
+                    let node = data
+                        .node_mut(id)
+                        .ok_or_else(|| EditError(format!("node {id} does not exist")))?;
+                    node.meta.version = version;
+                }
+                Primitive::Way(id) => {
+                    let way = data
+                        .way_mut(id)
+                        .ok_or_else(|| EditError(format!("way {id} does not exist")))?;
+                    way.meta.version = version;
+                }
+                Primitive::Relation(id) => {
+                    let relation = data
+                        .relation_mut(id)
+                        .ok_or_else(|| EditError(format!("relation {id} does not exist")))?;
+                    relation.meta.version = version;
+                }
+            }
+            Ok(())
+        })
+    }
+
+    /// Conflict resolution "keep theirs": replace the local primitive with
+    /// the server's downloaded state (or remove it when the server has no
+    /// live copy). References to a removed primitive are detached. One
+    /// undoable command.
+    pub fn replace_with_server(
+        &mut self,
+        primitive: Primitive,
+        server: &DataSet,
+    ) -> Result<(), EditError> {
+        self.apply("Keep server version", |data, _| {
+            // Only a primitive the server no longer has is detached from its
+            // referrers; a replaced one keeps the same id.
+            match primitive {
+                Primitive::Node(id) => {
+                    if !server.node(id).is_some_and(|node| !node.deleted) {
+                        data.nodes.remove(&id);
+                        for way in data.ways.values_mut() {
+                            way.nodes.retain(|node| *node != id);
+                        }
+                    }
+                }
+                Primitive::Way(id) => {
+                    if !server.way(id).is_some_and(|way| !way.deleted) {
+                        data.ways.remove(&id);
+                        for relation in data.relations.values_mut() {
+                            relation
+                                .members
+                                .retain(|member| member.id != id || member.kind != "way");
+                        }
+                    }
+                }
+                Primitive::Relation(id) => {
+                    if !server.relation(id).is_some_and(|relation| !relation.deleted) {
+                        data.relations.remove(&id);
+                        for relation in data.relations.values_mut() {
+                            relation
+                                .members
+                                .retain(|member| member.id != id || member.kind != "relation");
+                        }
+                    }
+                }
+            }
+            for node in server.nodes.values() {
+                data.insert_node(node.clone());
+            }
+            for way in server.ways.values() {
+                data.insert_way(way.clone());
+            }
+            for relation in server.relations.values() {
+                data.insert_relation(relation.clone());
+            }
+            Ok(())
+        })
+    }
+
+    /// Conflict resolution with a merged version: `resolved` carries the
+    /// target primitive with the tags, position, node list or members the user
+    /// picked (already at the server version), plus the referenced primitives
+    /// the local data may lack. Missing references are brought in; without the
+    /// target primitive it is removed and its referrers are detached. One
+    /// undoable command.
+    pub fn resolve_primitive(
+        &mut self,
+        primitive: Primitive,
+        resolved: &DataSet,
+    ) -> Result<(), EditError> {
+        self.apply("Resolve conflict", |data, _| {
+            match primitive {
+                Primitive::Node(id) => match resolved.node(id) {
+                    Some(node) => data.insert_node(node.clone()),
+                    None => {
+                        data.nodes.remove(&id);
+                        for way in data.ways.values_mut() {
+                            way.nodes.retain(|node| *node != id);
+                        }
+                        for relation in data.relations.values_mut() {
+                            relation
+                                .members
+                                .retain(|member| !(member.kind == "node" && member.id == id));
+                        }
+                    }
+                },
+                Primitive::Way(id) => match resolved.way(id) {
+                    Some(way) => {
+                        for node in &way.nodes {
+                            if data.node(*node).is_none()
+                                && let Some(node) = resolved.node(*node)
+                            {
+                                data.insert_node(node.clone());
+                            }
+                        }
+                        data.insert_way(way.clone());
+                    }
+                    None => {
+                        data.ways.remove(&id);
+                        for relation in data.relations.values_mut() {
+                            relation
+                                .members
+                                .retain(|member| !(member.kind == "way" && member.id == id));
+                        }
+                    }
+                },
+                Primitive::Relation(id) => match resolved.relation(id) {
+                    Some(relation) => {
+                        for member in &relation.members {
+                            match member.kind.as_str() {
+                                "node" => {
+                                    if data.node(member.id).is_none()
+                                        && let Some(node) = resolved.node(member.id)
+                                    {
+                                        data.insert_node(node.clone());
+                                    }
+                                }
+                                "way" => {
+                                    if data.way(member.id).is_none()
+                                        && let Some(way) = resolved.way(member.id)
+                                    {
+                                        data.insert_way(way.clone());
+                                    }
+                                }
+                                _ => {
+                                    if data.relation(member.id).is_none()
+                                        && let Some(member) = resolved.relation(member.id)
+                                    {
+                                        data.insert_relation(member.clone());
+                                    }
+                                }
+                            }
+                        }
+                        data.insert_relation(relation.clone());
+                    }
+                    None => {
+                        data.relations.remove(&id);
+                        for relation in data.relations.values_mut() {
+                            relation.members.retain(|member| {
+                                !(member.kind == "relation" && member.id == id)
+                            });
+                        }
+                    }
+                },
+            }
+            Ok(())
+        })
+    }
+
+    /// Applies one validator fix as a single undoable command. The fixes come
+    /// from [`crate::validation::validate`], so the validator and the editor
+    /// share the same description of what can be repaired automatically.
+    pub fn apply_validation_fix(&mut self, fix: &crate::validation::Fix) -> Result<(), EditError> {
+        use crate::validation::Fix;
+        match fix {
+            Fix::Delete(primitive) => {
+                self.delete_detaching(&[to_editor_primitive(*primitive)], false)?;
+                Ok(())
+            }
+            Fix::DeleteAll(primitives) => {
+                let primitives: Vec<Primitive> =
+                    primitives.iter().map(|primitive| to_editor_primitive(*primitive)).collect();
+                self.delete_detaching(&primitives, false)?;
+                Ok(())
+            }
+            Fix::CloseWay(way) => self.close_way(*way),
+            Fix::MergeNodes(nodes) => match nodes.split_first() {
+                Some((target, sources)) if !sources.is_empty() => {
+                    self.merge_nodes(*target, sources)
+                }
+                _ => Ok(()),
+            },
+            Fix::ReverseWay(way) => self.reverse_way(*way),
+            Fix::RemoveRelationMembers { relation, members } => {
+                self.apply("Remove relation members", |data, _| {
+                    let Some(target) = data.relation_mut(*relation) else {
+                        return err(format!("relation {relation} does not exist"));
+                    };
+                    if target.deleted {
+                        return err(format!("relation {relation} is deleted"));
+                    }
+                    let before = target.members.len();
+                    target.members.retain(|member| {
+                        !members.iter().any(|primitive| {
+                            let (kind, id) = validation_ref(primitive);
+                            member.kind == kind && member.id == id
+                        })
+                    });
+                    if target.members.len() == before {
+                        return err(format!("relation {relation} has no such member"));
+                    }
+                    target.modified = true;
+                    Ok(())
+                })
+            }
+            Fix::RemoveWayNode { way, node } => self.apply("Remove duplicated node", |data, _| {
+                let Some(target) = data.way_mut(*way) else {
+                    return err(format!("way {way} does not exist"));
+                };
+                if target.deleted {
+                    return err(format!("way {way} is deleted"));
+                }
+                // Drop the second node of the first repeated pair.
+                if let Some(index) = target
+                    .nodes
+                    .windows(2)
+                    .position(|pair| pair[0] == *node && pair[1] == *node)
+                {
+                    target.nodes.remove(index + 1);
+                    target.modified = true;
+                    Ok(())
+                } else {
+                    err(format!("way {way} has no duplicated node {node}"))
+                }
+            }),
+            Fix::RemoveRepeatedRelationMembers { relation, members } => {
+                self.apply("Remove repeated relation members", |data, _| {
+                    let Some(target) = data.relation_mut(*relation) else {
+                        return err(format!("relation {relation} does not exist"));
+                    };
+                    if target.deleted {
+                        return err(format!("relation {relation} is deleted"));
+                    }
+                    let repeated: BTreeSet<(String, i64)> = members
+                        .iter()
+                        .map(|primitive| {
+                            (
+                                primitive.kind().to_string(),
+                                primitive.id(),
+                            )
+                        })
+                        .collect();
+                    let mut kept = BTreeSet::new();
+                    let before = target.members.len();
+                    target.members.retain(|member| {
+                        let key = (member.kind.clone(), member.id);
+                        if repeated.contains(&key) {
+                            kept.insert(key)
+                        } else {
+                            true
+                        }
+                    });
+                    if target.members.len() == before {
+                        return err(format!("relation {relation} has no repeated members"));
+                    }
+                    target.modified = true;
+                    Ok(())
+                })
+            }
+            Fix::SetTag {
+                primitive,
+                key,
+                value,
+            } => self.set_tag(to_editor_primitive(*primitive), key, Some(value)),
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Layer merging (JOSM DataSetMerger)
+// ---------------------------------------------------------------------------
+
+/// The outcome of JOSM's `DataSetMerger.mergeById` for one shared primitive.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum MergeDecision {
+    /// Keep the target as it is.
+    Keep,
+    /// Keep the target but clear its modified flag (same version, equal data).
+    KeepUnmodified,
+    /// Replace the target with the source version.
+    TakeSource,
+    /// The source is deleted and the target is untouched: delete the target.
+    DeleteTarget,
+    /// The versions cannot be merged automatically: keep the target.
+    Conflict,
+}
+
+/// The attributes `mergeById` looks at, for one target/source pair.
+struct MergeInput {
+    version: u32,
+    source_version: u32,
+    modified: bool,
+    source_modified: bool,
+    deleted: bool,
+    source_deleted: bool,
+    visible: bool,
+    source_visible: bool,
+    semantically_equal: bool,
+}
+
+/// JOSM's `DataSetMerger.mergeById` decision chain.
+fn merge_decision(input: MergeInput) -> Result<MergeDecision, EditError> {
+    let MergeInput {
+        version,
+        source_version,
+        modified,
+        source_modified,
+        deleted,
+        source_deleted,
+        visible,
+        source_visible,
+        semantically_equal,
+    } = input;
+    if version > source_version {
+        // The target is newer: keep it.
+        return Ok(MergeDecision::Keep);
+    }
+    let same_version = version == source_version;
+    if same_version && !modified && !source_modified && visible != source_visible {
+        return err(format!(
+            "conflict in the visible attribute for version {version}"
+        ));
+    }
+    let decision = if !modified && source_deleted {
+        MergeDecision::DeleteTarget
+    } else if deleted && source_deleted && !same_version {
+        MergeDecision::TakeSource
+    } else if deleted && !source_deleted && same_version {
+        // Same version but the target is deleted: the target wins, unless the
+        // source has unsaved changes.
+        if source_modified {
+            MergeDecision::Conflict
+        } else {
+            MergeDecision::Keep
+        }
+    } else if !modified && source_modified {
+        MergeDecision::TakeSource
+    } else if !modified && !source_modified {
+        MergeDecision::TakeSource
+    } else if modified && !source_modified && same_version {
+        if semantically_equal {
+            MergeDecision::KeepUnmodified
+        } else {
+            MergeDecision::Keep
+        }
+    } else if source_deleted != deleted {
+        MergeDecision::Conflict
+    } else if !semantically_equal {
+        MergeDecision::Conflict
+    } else {
+        MergeDecision::TakeSource
+    };
+    Ok(decision)
+}
+
+fn same_node(a: &Node, b: &Node) -> bool {
+    a.deleted == b.deleted && a.lat == b.lat && a.lon == b.lon && a.tags == b.tags
+}
+
+/// Every way and relation of `data` that references `primitive`.
+fn referrers(data: &DataSet, primitive: Primitive) -> Vec<Primitive> {
+    let (kind, id) = match primitive {
+        Primitive::Node(id) => ("node", id),
+        Primitive::Way(id) => ("way", id),
+        Primitive::Relation(id) => ("relation", id),
+    };
+    let mut out = Vec::new();
+    for way in data.ways.values() {
+        if kind == "node" && way.nodes.contains(&id) {
+            out.push(Primitive::Way(way.id));
+        }
+    }
+    for relation in data.relations.values() {
+        if relation
+            .members
+            .iter()
+            .any(|member| member.kind == kind && member.id == id)
+        {
+            out.push(Primitive::Relation(relation.id));
+        }
+    }
+    out
+}
+
+fn push_conflict(conflicts: &mut Vec<Primitive>, primitive: Primitive) {
+    if !conflicts.contains(&primitive) {
+        conflicts.push(primitive);
+    }
+}
+
+/// The merge itself: JOSM's `DataSetMerger.merge` in one pass over nodes, ways
+/// and relations, then `fixReferences` and `deleteMarkedObjects`.
+fn merge_data(
+    data: &mut DataSet,
+    ids: &mut IdGenerator,
+    source: &DataSet,
+) -> Result<MergeLayerReport, EditError> {
+    let mut report = MergeLayerReport::default();
+    let mut node_map: BTreeMap<i64, i64> = BTreeMap::new();
+    let mut way_map: BTreeMap<i64, i64> = BTreeMap::new();
+    let mut relation_map: BTreeMap<i64, i64> = BTreeMap::new();
+    // Source primitives whose children (way nodes, relation members) must be
+    // rewritten to the merged target primitives.
+    let mut merged_children: Vec<Primitive> = Vec::new();
+    let mut to_delete: Vec<Primitive> = Vec::new();
+    let mut conflicts: Vec<Primitive> = Vec::new();
+
+    for source_node in source.nodes.values() {
+        if source_node.id < 0 {
+            if source_node.deleted {
+                continue;
+            }
+            let candidate = data
+                .nodes
+                .values()
+                .find(|target| {
+                    target.id < 0 && !target.deleted && same_node(target, source_node)
+                })
+                .map(|target| target.id);
+            let target_id = match candidate {
+                Some(id) => {
+                    let target = data.node_mut(id).expect("candidate read above");
+                    target.meta = source_node.meta.clone();
+                    target.modified = source_node.modified;
+                    id
+                }
+                None => {
+                    let id = ids.new_node();
+                    let mut clone = source_node.clone();
+                    clone.id = id;
+                    data.insert_node(clone);
+                    report.added += 1;
+                    id
+                }
+            };
+            node_map.insert(source_node.id, target_id);
+            merged_children.push(Primitive::Node(source_node.id));
+            continue;
+        }
+        let Some(target) = data.node(source_node.id).cloned() else {
+            data.insert_node(source_node.clone());
+            node_map.insert(source_node.id, source_node.id);
+            merged_children.push(Primitive::Node(source_node.id));
+            report.added += 1;
+            continue;
+        };
+        node_map.insert(source_node.id, target.id);
+        let decision = merge_decision(MergeInput {
+            version: target.meta.version,
+            source_version: source_node.meta.version,
+            modified: target.modified,
+            source_modified: source_node.modified,
+            deleted: target.deleted,
+            source_deleted: source_node.deleted,
+            visible: target.meta.visible,
+            source_visible: source_node.meta.visible,
+            semantically_equal: same_node(&target, source_node),
+        })?;
+        match decision {
+            MergeDecision::Keep => {}
+            MergeDecision::KeepUnmodified => {
+                if let Some(target) = data.node_mut(target.id) {
+                    target.modified = false;
+                }
+            }
+            MergeDecision::TakeSource => {
+                data.insert_node(source_node.clone());
+                merged_children.push(Primitive::Node(source_node.id));
+                report.updated += 1;
+            }
+            MergeDecision::DeleteTarget => to_delete.push(Primitive::Node(target.id)),
+            MergeDecision::Conflict => push_conflict(&mut conflicts, Primitive::Node(target.id)),
+        }
+    }
+
+    for source_way in source.ways.values() {
+        if source_way.id < 0 {
+            if source_way.deleted {
+                continue;
+            }
+            let candidate = data
+                .ways
+                .values()
+                .find(|target| {
+                    if target.id >= 0 || target.deleted {
+                        return false;
+                    }
+                    let nodes: Vec<i64> = source_way
+                        .nodes
+                        .iter()
+                        .map(|node| node_map.get(node).copied().unwrap_or(*node))
+                        .collect();
+                    target.nodes == nodes && target.tags == source_way.tags
+                })
+                .map(|target| target.id);
+            let target_id = match candidate {
+                Some(id) => {
+                    let target = data.way_mut(id).expect("candidate read above");
+                    target.meta = source_way.meta.clone();
+                    target.modified = source_way.modified;
+                    id
+                }
+                None => {
+                    let id = ids.new_way();
+                    let mut clone = source_way.clone();
+                    clone.id = id;
+                    data.insert_way(clone);
+                    report.added += 1;
+                    id
+                }
+            };
+            way_map.insert(source_way.id, target_id);
+            merged_children.push(Primitive::Way(source_way.id));
+            continue;
+        }
+        let Some(target) = data.way(source_way.id).cloned() else {
+            data.insert_way(source_way.clone());
+            way_map.insert(source_way.id, source_way.id);
+            merged_children.push(Primitive::Way(source_way.id));
+            report.added += 1;
+            continue;
+        };
+        way_map.insert(source_way.id, target.id);
+        let nodes: Vec<i64> = source_way
+            .nodes
+            .iter()
+            .map(|node| node_map.get(node).copied().unwrap_or(*node))
+            .collect();
+        let equal = target.deleted == source_way.deleted
+            && target.nodes == nodes
+            && target.tags == source_way.tags;
+        let decision = merge_decision(MergeInput {
+            version: target.meta.version,
+            source_version: source_way.meta.version,
+            modified: target.modified,
+            source_modified: source_way.modified,
+            deleted: target.deleted,
+            source_deleted: source_way.deleted,
+            visible: target.meta.visible,
+            source_visible: source_way.meta.visible,
+            semantically_equal: equal,
+        })?;
+        match decision {
+            MergeDecision::Keep => {}
+            MergeDecision::KeepUnmodified => {
+                if let Some(target) = data.way_mut(target.id) {
+                    target.modified = false;
+                }
+            }
+            MergeDecision::TakeSource => {
+                data.insert_way(source_way.clone());
+                merged_children.push(Primitive::Way(source_way.id));
+                report.updated += 1;
+            }
+            MergeDecision::DeleteTarget => to_delete.push(Primitive::Way(target.id)),
+            MergeDecision::Conflict => push_conflict(&mut conflicts, Primitive::Way(target.id)),
+        }
+    }
+
+    for source_relation in source.relations.values() {
+        if source_relation.id < 0 {
+            if source_relation.deleted {
+                continue;
+            }
+            let candidate = data
+                .relations
+                .values()
+                .find(|target| {
+                    if target.id >= 0 || target.deleted {
+                        return false;
+                    }
+                    let members: Vec<Member> = source_relation
+                        .members
+                        .iter()
+                        .map(|member| Member {
+                            kind: member.kind.clone(),
+                            id: match member.kind.as_str() {
+                                "way" => way_map.get(&member.id).copied().unwrap_or(member.id),
+                                "relation" => relation_map
+                                    .get(&member.id)
+                                    .copied()
+                                    .unwrap_or(member.id),
+                                _ => node_map.get(&member.id).copied().unwrap_or(member.id),
+                            },
+                            role: member.role.clone(),
+                        })
+                        .collect();
+                    target.members == members && target.tags == source_relation.tags
+                })
+                .map(|target| target.id);
+            let target_id = match candidate {
+                Some(id) => {
+                    let target = data.relation_mut(id).expect("candidate read above");
+                    target.meta = source_relation.meta.clone();
+                    target.modified = source_relation.modified;
+                    id
+                }
+                None => {
+                    let id = ids.new_relation();
+                    let mut clone = source_relation.clone();
+                    clone.id = id;
+                    data.insert_relation(clone);
+                    report.added += 1;
+                    id
+                }
+            };
+            relation_map.insert(source_relation.id, target_id);
+            merged_children.push(Primitive::Relation(source_relation.id));
+            continue;
+        }
+        let Some(target) = data.relation(source_relation.id).cloned() else {
+            data.insert_relation(source_relation.clone());
+            relation_map.insert(source_relation.id, source_relation.id);
+            merged_children.push(Primitive::Relation(source_relation.id));
+            report.added += 1;
+            continue;
+        };
+        relation_map.insert(source_relation.id, target.id);
+        let members: Vec<Member> = source_relation
+            .members
+            .iter()
+            .map(|member| Member {
+                kind: member.kind.clone(),
+                id: match member.kind.as_str() {
+                    "way" => way_map.get(&member.id).copied().unwrap_or(member.id),
+                    "relation" => relation_map.get(&member.id).copied().unwrap_or(member.id),
+                    _ => node_map.get(&member.id).copied().unwrap_or(member.id),
+                },
+                role: member.role.clone(),
+            })
+            .collect();
+        let equal = target.deleted == source_relation.deleted
+            && target.members == members
+            && target.tags == source_relation.tags;
+        let decision = merge_decision(MergeInput {
+            version: target.meta.version,
+            source_version: source_relation.meta.version,
+            modified: target.modified,
+            source_modified: source_relation.modified,
+            deleted: target.deleted,
+            source_deleted: source_relation.deleted,
+            visible: target.meta.visible,
+            source_visible: source_relation.meta.visible,
+            semantically_equal: equal,
+        })?;
+        match decision {
+            MergeDecision::Keep => {}
+            MergeDecision::KeepUnmodified => {
+                if let Some(target) = data.relation_mut(target.id) {
+                    target.modified = false;
+                }
+            }
+            MergeDecision::TakeSource => {
+                data.insert_relation(source_relation.clone());
+                merged_children.push(Primitive::Relation(source_relation.id));
+                report.updated += 1;
+            }
+            MergeDecision::DeleteTarget => to_delete.push(Primitive::Relation(target.id)),
+            MergeDecision::Conflict => {
+                push_conflict(&mut conflicts, Primitive::Relation(target.id))
+            }
+        }
+    }
+
+    // fixReferences: rewrite the children of every merged way/relation to the
+    // target primitives and revive deleted children with a conflict.
+    for source_way in source.ways.values() {
+        let Some(target_id) = way_map.get(&source_way.id).copied() else {
+            continue;
+        };
+        if !merged_children.contains(&Primitive::Way(source_way.id))
+            || conflicts.contains(&Primitive::Way(target_id))
+        {
+            continue;
+        }
+        let mut nodes = Vec::with_capacity(source_way.nodes.len());
+        for node in &source_way.nodes {
+            let target_node = node_map.get(node).copied().unwrap_or(*node);
+            if data.node(target_node).is_some_and(|node| node.deleted)
+                && !conflicts.contains(&Primitive::Node(target_node))
+            {
+                push_conflict(&mut conflicts, Primitive::Node(target_node));
+                if let Some(node) = data.node_mut(target_node) {
+                    node.deleted = false;
+                }
+            }
+            nodes.push(target_node);
+        }
+        if let Some(target) = data.way_mut(target_id) {
+            target.nodes = nodes;
+        }
+    }
+    for source_relation in source.relations.values() {
+        let Some(target_id) = relation_map.get(&source_relation.id).copied() else {
+            continue;
+        };
+        if !merged_children.contains(&Primitive::Relation(source_relation.id))
+            || conflicts.contains(&Primitive::Relation(target_id))
+        {
+            continue;
+        }
+        let mut members = Vec::with_capacity(source_relation.members.len());
+        for member in &source_relation.members {
+            let target_member = match member.kind.as_str() {
+                "way" => way_map.get(&member.id).copied().unwrap_or(member.id),
+                "relation" => relation_map.get(&member.id).copied().unwrap_or(member.id),
+                _ => node_map.get(&member.id).copied().unwrap_or(member.id),
+            };
+            let primitive = match member.kind.as_str() {
+                "way" => Primitive::Way(target_member),
+                "relation" => Primitive::Relation(target_member),
+                _ => Primitive::Node(target_member),
+            };
+            let deleted = match primitive {
+                Primitive::Node(id) => data.node(id).is_some_and(|node| node.deleted),
+                Primitive::Way(id) => data.way(id).is_some_and(|way| way.deleted),
+                Primitive::Relation(id) => {
+                    data.relation(id).is_some_and(|relation| relation.deleted)
+                }
+            };
+            if deleted && !conflicts.contains(&primitive) {
+                push_conflict(&mut conflicts, primitive);
+                match primitive {
+                    Primitive::Node(id) => {
+                        if let Some(node) = data.node_mut(id) {
+                            node.deleted = false;
+                        }
+                    }
+                    Primitive::Way(id) => {
+                        if let Some(way) = data.way_mut(id) {
+                            way.deleted = false;
+                        }
+                    }
+                    Primitive::Relation(id) => {
+                        if let Some(relation) = data.relation_mut(id) {
+                            relation.deleted = false;
+                        }
+                    }
+                }
+            }
+            members.push(Member {
+                kind: member.kind.clone(),
+                id: target_member,
+                role: member.role.clone(),
+            });
+        }
+        if let Some(target) = data.relation_mut(target_id) {
+            target.members = members;
+        }
+    }
+
+    // deleteMarkedObjects: delete a marked target when none of its referrers
+    // survives; otherwise keep it and report the conflict.
+    let marked = to_delete.clone();
+    for primitive in to_delete {
+        let refs = referrers(data, primitive);
+        if refs.iter().any(|referrer| !marked.contains(referrer)) {
+            push_conflict(&mut conflicts, primitive);
+            continue;
+        }
+        match primitive {
+            Primitive::Node(id) => {
+                if let Some(source) = source.node(id) {
+                    let mut node = source.clone();
+                    node.deleted = true;
+                    node.modified = true;
+                    data.insert_node(node);
+                }
+            }
+            Primitive::Way(id) => {
+                if let Some(source) = source.way(id) {
+                    let mut way = source.clone();
+                    way.deleted = true;
+                    way.modified = true;
+                    data.insert_way(way);
+                }
+            }
+            Primitive::Relation(id) => {
+                if let Some(source) = source.relation(id) {
+                    let mut relation = source.clone();
+                    relation.deleted = true;
+                    relation.modified = true;
+                    data.insert_relation(relation);
+                }
+            }
+        }
+    }
+
+    if data.bounds.is_none() {
+        data.bounds = source.bounds;
+    }
+    report.conflicts = conflicts;
+    Ok(report)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1348,6 +5119,47 @@ mod tests {
     }
 
     #[test]
+    fn close_way_appends_the_first_node() {
+        let mut editor = three_node_way();
+        let way = editor.data.way_ids().next().unwrap();
+        editor.close_way(way).unwrap();
+        let closed = editor.data.way(way).unwrap();
+        assert!(closed.is_closed());
+        assert_eq!(closed.nodes.len(), 4);
+        assert!(editor.close_way(way).is_err(), "already closed");
+        assert!(editor.undo());
+        assert_eq!(editor.data.way(way).unwrap().nodes.len(), 3);
+
+        let a = editor.add_node(1.0, 1.0).unwrap();
+        let b = editor.add_node(2.0, 2.0).unwrap();
+        let short = editor.add_way(&[a, b]).unwrap();
+        assert!(editor.close_way(short).is_err(), "two nodes cannot close");
+    }
+
+    #[test]
+    fn history_lists_labels_and_can_jump() {
+        let mut editor = three_node_way();
+        let way = editor.data.way_ids().next().unwrap();
+        let node = editor.data.way(way).unwrap().nodes[0];
+        let start = editor.history_position();
+        editor.reverse_way(way).unwrap();
+        editor.move_node(node, 1.0, 2.0).unwrap();
+        let history = editor.history();
+        assert_eq!(history.len(), start + 2);
+        assert!(history[start].label.contains("Reverse"), "{:?}", history[start]);
+        assert!(history[start + 1].label.contains("Move"), "{:?}", history[start + 1]);
+        assert!(history.iter().all(|entry| !entry.undone));
+
+        assert_eq!(editor.go_to_history(start), start);
+        assert_eq!(editor.history_position(), start);
+        assert!(editor.can_redo());
+        assert!(editor.history()[start].undone);
+        assert_eq!(editor.go_to_history(start + 2), start + 2);
+        assert!(editor.can_undo());
+        assert_eq!(editor.history_position(), start + 2);
+    }
+
+    #[test]
     fn split_keeps_first_longest_chunk_on_ties() {
         let mut editor = three_node_way();
         let way = editor.data.way_ids().next().unwrap();
@@ -1356,6 +5168,141 @@ mod tests {
         assert_eq!(new_ways.len(), 1);
         assert_eq!(editor.data.way(way).unwrap().nodes.len(), 2);
         assert_eq!(editor.data.way(new_ways[0]).unwrap().nodes.len(), 2);
+    }
+
+    #[test]
+    fn mirror_rotate_and_scale_are_one_command_each() {
+        let mut editor = Editor::default();
+        let a = editor.add_node(0.0, 0.0).unwrap();
+        let b = editor.add_node(0.0, 0.002).unwrap();
+        let c = editor.add_node(0.002, 0.002).unwrap();
+        let d = editor.add_node(0.002, 0.0).unwrap();
+        let nodes = [a, b, c, d];
+        let undo_before = editor.undo_len();
+
+        assert_eq!(editor.mirror_nodes(&nodes).unwrap(), 4);
+        assert_eq!(editor.undo_len(), undo_before + 1);
+        assert!((editor.data.node(a).unwrap().lon - 0.002).abs() < 1e-12);
+        assert!((editor.data.node(b).unwrap().lon).abs() < 1e-12);
+        assert!(editor.undo());
+
+        assert_eq!(editor.rotate_nodes(&nodes, 90.0).unwrap(), 4);
+        // Clockwise: (0,0) around (0.001,0.001) lands at lat 0.002, lon 0.
+        assert!((editor.data.node(a).unwrap().lat - 0.002).abs() < 1e-6);
+        assert!((editor.data.node(a).unwrap().lon).abs() < 1e-6);
+        assert!(editor.undo());
+
+        assert_eq!(editor.scale_nodes(&nodes, 2.0).unwrap(), 4);
+        assert!((editor.data.node(a).unwrap().lat + 0.001).abs() < 1e-6);
+        assert!((editor.data.node(a).unwrap().lon + 0.001).abs() < 1e-6);
+        assert!(editor.scale_nodes(&nodes, 0.0).is_err());
+    }
+
+    #[test]
+    fn distribute_nodes_spaces_them_between_the_furthest_pair() {
+        let mut editor = Editor::default();
+        let a = editor.add_node(0.0, 0.0).unwrap();
+        let b = editor.add_node(0.004, 0.001).unwrap();
+        let c = editor.add_node(0.01, 0.01).unwrap();
+        let undo_before = editor.undo_len();
+        assert_eq!(editor.distribute_nodes(&[b, a, c]).unwrap(), 1);
+        assert_eq!(editor.undo_len(), undo_before + 1);
+        let node = editor.data.node(b).unwrap();
+        assert!((node.lat - 0.005).abs() < 1e-6, "{}", node.lat);
+        assert!((node.lon - 0.005).abs() < 1e-6, "{}", node.lon);
+        assert!(editor.undo());
+        assert_eq!(editor.data.node(b).unwrap().lat, 0.004);
+        assert!(editor.distribute_nodes(&[a, b]).is_err());
+    }
+
+    #[test]
+    fn distribute_along_a_way_spaces_its_nodes_evenly() {
+        let mut editor = Editor::default();
+        let a = editor.add_node(0.0, 0.0).unwrap();
+        let b = editor.add_node(0.001, 0.002).unwrap();
+        let c = editor.add_node(0.0, 0.004).unwrap();
+        let d = editor.add_node(0.0, 0.01).unwrap();
+        let way = editor.add_way(&[a, b, c, d]).unwrap();
+        assert_eq!(editor.distribute_along_way(way, &[]).unwrap(), 2);
+        assert!((editor.data.node(b).unwrap().lon - 0.01 / 3.0).abs() < 1e-9);
+        assert!((editor.data.node(c).unwrap().lon - 0.02 / 3.0).abs() < 1e-9);
+
+        // One kept node stays exactly where it is.
+        let before = (
+            editor.data.node(b).unwrap().lat,
+            editor.data.node(b).unwrap().lon,
+        );
+        editor.distribute_along_way(way, &[b]).unwrap();
+        assert_eq!(
+            (editor.data.node(b).unwrap().lat, editor.data.node(b).unwrap().lon),
+            before
+        );
+        assert!(editor.distribute_along_way(way, &[a, b, c]).is_err());
+    }
+
+    #[test]
+    fn simplify_removes_flat_nodes_and_keeps_required_ones() {
+        let mut editor = Editor::default();
+        let a = editor.add_node(0.0, 0.0).unwrap();
+        let flat = editor.add_node(0.00001, 0.001).unwrap();
+        let c = editor.add_node(0.0, 0.002).unwrap();
+        let way = editor.add_way(&[a, flat, c]).unwrap();
+        let undo_before = editor.undo_len();
+        assert_eq!(editor.simplify_way(way, 5.0).unwrap(), 1);
+        assert_eq!(editor.data.way(way).unwrap().nodes, vec![a, c]);
+        assert!(editor.data.node(flat).unwrap().deleted);
+        assert_eq!(editor.undo_len(), undo_before + 1);
+        assert!(editor.undo());
+        assert!(!editor.data.node(flat).unwrap().deleted);
+        assert_eq!(editor.data.way(way).unwrap().nodes, vec![a, flat, c]);
+
+        // A small threshold keeps the node.
+        assert_eq!(editor.simplify_way(way, 0.5).unwrap(), 0);
+
+        // A tagged node and a node shared with another way are required.
+        editor
+            .set_tag(Primitive::Node(flat), "name", Some("corner"))
+            .unwrap();
+        assert_eq!(editor.simplify_way(way, 100.0).unwrap(), 0);
+        editor
+            .set_tag(Primitive::Node(flat), "name", None)
+            .unwrap();
+        let d = editor.add_node(0.001, 0.001).unwrap();
+        editor.add_way(&[flat, d]).unwrap();
+        assert_eq!(editor.simplify_way(way, 100.0).unwrap(), 0);
+        assert!(editor.simplify_way(way, 0.0).is_err());
+    }
+
+    #[test]
+    fn simplify_keeps_a_closed_way_closed() {
+        let mut editor = Editor::default();
+        let a = editor.add_node(0.0, 0.0).unwrap();
+        let mid = editor.add_node(0.0, 0.001).unwrap();
+        let b = editor.add_node(0.0, 0.002).unwrap();
+        let c = editor.add_node(0.002, 0.002).unwrap();
+        let d = editor.add_node(0.002, 0.0).unwrap();
+        let way = editor.add_way(&[a, mid, b, c, d, a]).unwrap();
+        assert_eq!(editor.simplify_way(way, 5.0).unwrap(), 1);
+        let nodes = editor.data.way(way).unwrap().nodes.clone();
+        assert!(editor.data.way(way).unwrap().is_closed());
+        assert_eq!(nodes.first(), nodes.last());
+        assert!(!nodes.contains(&mid));
+    }
+
+    #[test]
+    fn splitting_at_a_clicked_segment_is_one_command() {
+        let mut editor = three_node_way();
+        let way = editor.data.way_ids().next().unwrap();
+        let before = editor.data.way(way).unwrap().nodes.clone();
+        let undo_before = editor.undo_len();
+        let new_ways = editor.split_way_at_segment(way, 1, 0.0, 1.5).unwrap();
+        assert_eq!(editor.undo_len(), undo_before + 1);
+        assert_eq!(new_ways.len(), 1);
+        let inserted = editor.data.way(new_ways[0]).unwrap().nodes[0];
+        assert_eq!(editor.data.node(inserted).unwrap().lon, 1.5);
+        assert!(editor.data.way(way).unwrap().nodes.contains(&inserted));
+        assert!(editor.undo());
+        assert_eq!(editor.data.way(way).unwrap().nodes, before);
     }
 
     #[test]
@@ -1369,6 +5316,991 @@ mod tests {
             vec![nodes[0], nodes[2]]
         );
         assert!(editor.data.node(nodes[1]).unwrap().deleted);
+    }
+
+    #[test]
+    fn inserts_a_node_into_a_segment() {
+        let mut editor = three_node_way();
+        let way = editor.data.way_ids().next().unwrap();
+        let nodes = editor.data.way(way).unwrap().nodes.clone();
+        let new = editor.add_node(1.0, 1.0).unwrap();
+
+        editor.insert_node_into_way(way, 0, new).unwrap();
+        assert_eq!(
+            editor.data.way(way).unwrap().nodes,
+            vec![nodes[0], new, nodes[1], nodes[2]]
+        );
+        assert!(editor.insert_node_into_way(way, 9, new).is_err());
+
+        assert!(editor.undo());
+        assert_eq!(editor.data.way(way).unwrap().nodes, nodes);
+    }
+
+    #[test]
+    fn insert_into_a_closed_way_keeps_it_closed() {
+        let mut editor = Editor::from_data(DataSet::default());
+        let a = editor.add_node(0.0, 0.0).unwrap();
+        let b = editor.add_node(1.0, 0.0).unwrap();
+        let c = editor.add_node(1.0, 1.0).unwrap();
+        let way = editor.add_way(&[a, b, c, a]).unwrap();
+        let x = editor.add_node(0.5, 0.5).unwrap();
+
+        // Segment c -> a is the wrap-around segment of the closed way.
+        editor.insert_node_into_way(way, 2, x).unwrap();
+        assert_eq!(editor.data.way(way).unwrap().nodes, vec![a, b, c, x, a]);
+        assert!(editor.data.way(way).unwrap().is_closed());
+    }
+
+    #[test]
+    fn add_node_into_way_is_one_command() {
+        let mut editor = three_node_way();
+        let way = editor.data.way_ids().next().unwrap();
+        let nodes = editor.data.way(way).unwrap().nodes.clone();
+        let undo_before = editor.undo_len();
+
+        let id = editor.add_node_into_way(way, 1, 2.0, 2.0).unwrap();
+        assert_eq!(editor.undo_len(), undo_before + 1);
+        assert!(editor.data.node(id).is_some());
+        assert_eq!(
+            editor.data.way(way).unwrap().nodes,
+            vec![nodes[0], nodes[1], id, nodes[2]]
+        );
+    }
+
+    #[test]
+    fn deleting_a_node_detaches_it_and_drops_short_ways() {
+        let mut editor = three_node_way();
+        let way = editor.data.way_ids().next().unwrap();
+        let nodes = editor.data.way(way).unwrap().nodes.clone();
+
+        let report = editor
+            .delete_detaching(&[Primitive::Node(nodes[1])], false)
+            .unwrap();
+        assert_eq!(
+            editor.data.way(way).unwrap().nodes,
+            vec![nodes[0], nodes[2]]
+        );
+        assert_eq!(report.changed_ways, vec![way]);
+        assert!(!editor.data.way(way).unwrap().deleted);
+
+        // The way would keep a single node, so JOSM deletes the way as well.
+        let report = editor
+            .delete_detaching(&[Primitive::Node(nodes[0])], false)
+            .unwrap();
+        assert!(editor.data.way(way).unwrap().deleted);
+        assert!(report.deleted.contains(&Primitive::Way(way)));
+    }
+
+    #[test]
+    fn deleting_a_way_removes_only_unused_untagged_nodes() {
+        let mut editor = Editor::from_data(DataSet::default());
+        let a = editor.add_node(0.0, 0.0).unwrap();
+        let b = editor.add_node(1.0, 0.0).unwrap();
+        let c = editor.add_node(2.0, 0.0).unwrap();
+        let d = editor.add_node(3.0, 0.0).unwrap();
+        editor.set_tag(Primitive::Node(b), "name", Some("kept")).unwrap();
+        let way = editor.add_way(&[a, b, c]).unwrap();
+        let other = editor.add_way(&[c, d]).unwrap();
+
+        let report = editor.delete_detaching(&[Primitive::Way(way)], true).unwrap();
+        assert!(editor.data.node(a).unwrap().deleted);
+        assert!(!editor.data.node(b).unwrap().deleted, "tagged node stays");
+        assert!(
+            !editor.data.node(c).unwrap().deleted,
+            "node used by another way stays"
+        );
+        assert_eq!(report.deleted.len(), 2, "way and node a");
+        assert!(!editor.data.way(other).unwrap().deleted);
+
+        // Without the option the nodes are kept.
+        editor.undo();
+        let report = editor
+            .delete_detaching(&[Primitive::Way(way)], false)
+            .unwrap();
+        assert_eq!(report.deleted, vec![Primitive::Way(way)]);
+        assert!(!editor.data.node(a).unwrap().deleted);
+    }
+
+    #[test]
+    fn deleting_from_a_relation_cleans_members_and_empty_relations() {
+        let mut editor = Editor::from_data(DataSet::default());
+        let a = editor.add_node(0.0, 0.0).unwrap();
+        let b = editor.add_node(1.0, 0.0).unwrap();
+        let c = editor.add_node(2.0, 0.0).unwrap();
+        let way = editor.add_way(&[a, b, c]).unwrap();
+        let member = |kind: &str, id: i64| Member {
+            kind: kind.to_string(),
+            id,
+            role: String::new(),
+        };
+        let relation = editor
+            .add_relation(
+                &[member("way", way), member("node", a)],
+                &Tags::new(),
+            )
+            .unwrap();
+
+        let report = editor
+            .delete_detaching(&[Primitive::Node(a)], false)
+            .unwrap();
+        assert_eq!(report.changed_relations, vec![relation]);
+        assert_eq!(editor.data.relation(relation).unwrap().members.len(), 1);
+
+        let report = editor
+            .delete_detaching(&[Primitive::Way(way)], false)
+            .unwrap();
+        assert!(editor.data.relation(relation).unwrap().deleted);
+        assert!(report.deleted.contains(&Primitive::Relation(relation)));
+    }
+
+    #[test]
+    fn delete_with_references_cascades_through_ways_and_relations() {
+        let mut editor = Editor::from_data(DataSet::default());
+        let a = editor.add_node(0.0, 0.0).unwrap();
+        let b = editor.add_node(1.0, 0.0).unwrap();
+        let way = editor.add_way(&[a, b]).unwrap();
+        let member = |kind: &str, id: i64| Member {
+            kind: kind.to_string(),
+            id,
+            role: String::new(),
+        };
+        let relation = editor
+            .add_relation(&[member("way", way)], &Tags::new())
+            .unwrap();
+        let parent = editor
+            .add_relation(&[member("relation", relation)], &Tags::new())
+            .unwrap();
+
+        let report = editor
+            .delete_with_references(&[Primitive::Node(a)])
+            .unwrap();
+        for primitive in [
+            Primitive::Node(a),
+            Primitive::Way(way),
+            Primitive::Relation(relation),
+            Primitive::Relation(parent),
+        ] {
+            assert!(report.deleted.contains(&primitive), "{primitive:?}");
+        }
+        assert!(editor.data.node(b).map_or(true, |node| !node.deleted));
+    }
+
+    #[test]
+    fn join_node_to_way_inserts_and_moves_as_one_command() {
+        let mut editor = three_node_way();
+        let way = editor.data.way_ids().next().unwrap();
+        let nodes = editor.data.way(way).unwrap().nodes.clone();
+        let extra = editor.add_node(5.0, 5.0).unwrap();
+        let undo_before = editor.undo_len();
+
+        editor
+            .join_node_to_way(extra, way, 0, Some((0.5, 0.5)))
+            .unwrap();
+        assert_eq!(editor.undo_len(), undo_before + 1);
+        assert_eq!(
+            editor.data.way(way).unwrap().nodes,
+            vec![nodes[0], extra, nodes[1], nodes[2]]
+        );
+        let joined = editor.data.node(extra).unwrap();
+        assert_eq!((joined.lat, joined.lon), (0.5, 0.5));
+
+        // The node already sits on that segment now.
+        assert!(editor.join_node_to_way(extra, way, 0, None).is_err());
+        assert!(editor.join_node_to_way(999, way, 0, None).is_err());
+        assert!(editor.join_node_to_way(extra, 999, 0, None).is_err());
+        assert!(editor.join_node_to_way(extra, way, 9, None).is_err());
+
+        assert!(editor.undo());
+        assert_eq!(editor.data.way(way).unwrap().nodes, nodes);
+        assert_eq!(editor.data.node(extra).unwrap().lat, 5.0);
+    }
+
+    #[test]
+    fn unglue_duplicates_a_node_per_way_and_keeps_relations() {
+        let mut editor = Editor::from_data(DataSet::default());
+        let shared = editor.add_node(1.0, 2.0).unwrap();
+        let a = editor.add_node(0.0, 0.0).unwrap();
+        let b = editor.add_node(0.0, 3.0).unwrap();
+        let way1 = editor.add_way(&[a, shared, b]).unwrap();
+        let way2 = editor.add_way(&[shared, a]).unwrap();
+        editor.set_tag(Primitive::Node(shared), "name", Some("crossing")).unwrap();
+        let relation = editor
+            .add_relation(
+                &[Member {
+                    kind: "node".to_string(),
+                    id: shared,
+                    role: String::new(),
+                }],
+                &Tags::new(),
+            )
+            .unwrap();
+        let undo_before = editor.undo_len();
+
+        let clones = editor.unglue_node(shared, None).unwrap();
+        assert_eq!(undo_before + 1, editor.undo_len());
+        assert_eq!(clones.len(), 1);
+        let clone = clones[0];
+        assert_ne!(clone, shared);
+        // The preferred way is the first by id; it keeps the original node.
+        assert_eq!(editor.data.way(way1).unwrap().nodes, vec![a, shared, b]);
+        assert_eq!(editor.data.way(way2).unwrap().nodes, vec![clone, a]);
+        let copied = editor.data.node(clone).unwrap();
+        assert_eq!((copied.lat, copied.lon), (1.0, 2.0));
+        assert_eq!(copied.tags.get("name"), Some("crossing"));
+        // Relation membership stays on the original node.
+        assert_eq!(editor.data.relation(relation).unwrap().members.len(), 1);
+        assert_eq!(editor.data.relation(relation).unwrap().members[0].id, shared);
+
+        assert!(editor.undo());
+        assert_eq!(editor.data.way(way2).unwrap().nodes, vec![shared, a]);
+        assert!(editor.data.node(clone).is_none_or(|node| node.deleted));
+    }
+
+    #[test]
+    fn unglue_opens_a_self_crossing_way_and_needs_a_real_glue() {
+        let mut editor = Editor::from_data(DataSet::default());
+        let a = editor.add_node(0.0, 0.0).unwrap();
+        let b = editor.add_node(1.0, 0.0).unwrap();
+        let c = editor.add_node(1.0, 1.0).unwrap();
+        let way = editor.add_way(&[a, b, a, c]).unwrap();
+
+        let clones = editor.unglue_node(a, Some(way)).unwrap();
+        assert_eq!(clones.len(), 1);
+        let nodes = editor.data.way(way).unwrap().nodes.clone();
+        assert_eq!(nodes[0], a);
+        assert_eq!(nodes[2], clones[0]);
+
+        // A node used once by one way is not glued to anything.
+        assert!(editor.unglue_node(b, None).is_err());
+        assert!(editor.unglue_node(999, None).is_err());
+        assert!(editor.unglue_node(c, Some(999)).is_err());
+    }
+
+    #[test]
+    fn removing_nodes_from_a_way_reconnects_the_neighbours() {
+        let mut editor = three_node_way();
+        let way = editor.data.way_ids().next().unwrap();
+        let nodes = editor.data.way(way).unwrap().nodes.clone();
+        editor
+            .remove_nodes_from_way(way, &[nodes[1]])
+            .unwrap();
+        assert_eq!(editor.data.way(way).unwrap().nodes, vec![nodes[0], nodes[2]]);
+        assert!(!editor.data.node(nodes[1]).unwrap().deleted);
+        assert!(editor.remove_nodes_from_way(way, &[nodes[1]]).is_err());
+        assert!(editor.undo());
+        assert_eq!(editor.data.way(way).unwrap().nodes, nodes);
+    }
+
+    #[test]
+    fn copying_a_way_brings_its_nodes_and_paste_remaps_them() {
+        let mut editor = three_node_way();
+        let way = editor.data.way_ids().next().unwrap();
+        let clipboard =
+            Clipboard::copy(&editor.data, &[Primitive::Way(way)]).unwrap();
+        assert_eq!(clipboard.nodes.len(), 3);
+        assert_eq!(clipboard.ways.len(), 1);
+        assert!(!clipboard.is_empty());
+        assert_eq!(clipboard.len(), 4);
+
+        let offset = (1.0, 2.0);
+        let center = clipboard.center().unwrap();
+        assert_eq!(center, (0.0, 1.0), "bbox centre of the three nodes");
+        let undo_before = editor.undo_len();
+        let pasted = editor.paste(&clipboard, offset).unwrap();
+        assert_eq!(editor.undo_len(), undo_before + 1);
+        assert_eq!(pasted.len(), 4);
+        let Primitive::Way(new_way) = pasted[3] else {
+            panic!("the way is pasted last");
+        };
+        assert_ne!(new_way, way);
+        let copy = editor.data.way(new_way).unwrap();
+        assert_eq!(copy.nodes.len(), 3);
+        for node in &copy.nodes {
+            let node = editor.data.node(*node).unwrap();
+            assert!(node.id < 0);
+        }
+        let first = editor.data.node(copy.nodes[0]).unwrap();
+        assert!((first.lat - offset.0).abs() < 1e-9);
+        assert!((first.lon - offset.1).abs() < 1e-9);
+        // The original way is untouched.
+        assert_eq!(editor.data.way(way).unwrap().nodes.len(), 3);
+
+        assert!(editor.undo());
+        assert!(editor.data.way(new_way).is_none_or(|way| way.deleted || way.nodes.is_empty()));
+    }
+
+    #[test]
+    fn pasting_tags_applies_the_shared_clipboard_tags_once() {
+        let mut editor = Editor::default();
+        let a = editor.add_node(0.0, 0.0).unwrap();
+        let b = editor.add_node(0.0, 1.0).unwrap();
+        let c = editor.add_node(0.0, 2.0).unwrap();
+        let mut tags = Tags::new();
+        tags.put("amenity", "bench");
+        tags.put("name", "A");
+        editor.set_tags(Primitive::Node(a), &tags).unwrap();
+        let mut other = Tags::new();
+        other.put("amenity", "bench");
+        other.put("name", "B");
+        editor.set_tags(Primitive::Node(b), &other).unwrap();
+        let clipboard =
+            Clipboard::copy(&editor.data, &[Primitive::Node(a), Primitive::Node(b)]).unwrap();
+        let common = clipboard.common_tags();
+        assert_eq!(common.get("amenity"), Some("bench"));
+        assert_eq!(common.get("name"), None, "conflicting values are dropped");
+
+        let undo = editor.undo_len();
+        editor
+            .paste_tags(&[Primitive::Node(c)], &common)
+            .unwrap();
+        assert_eq!(editor.undo_len(), undo + 1);
+        assert_eq!(editor.data.node(c).unwrap().tags.get("amenity"), Some("bench"));
+        assert!(editor.undo());
+        assert_eq!(editor.data.node(c).unwrap().tags.get("amenity"), None);
+    }
+
+    #[test]
+    fn copying_a_relation_brings_members_and_paste_remaps_them() {
+        let mut editor = three_node_way();
+        let way = editor.data.way_ids().next().unwrap();
+        let relation = editor
+            .add_relation(
+                &[Member {
+                    kind: "way".to_string(),
+                    id: way,
+                    role: "outer".to_string(),
+                }],
+                &Tags::new(),
+            )
+            .unwrap();
+        let clipboard =
+            Clipboard::copy(&editor.data, &[Primitive::Relation(relation)]).unwrap();
+        assert_eq!(clipboard.ways.len(), 1);
+        assert_eq!(clipboard.nodes.len(), 3);
+
+        let pasted = editor.paste(&clipboard, (0.0, 0.0)).unwrap();
+        let Primitive::Relation(new_relation) = pasted[4] else {
+            panic!("the relation is pasted last: {pasted:?}");
+        };
+        let pasted_relation = editor.data.relation(new_relation).unwrap();
+        assert_eq!(pasted_relation.members.len(), 1);
+        assert_ne!(pasted_relation.members[0].id, way, "the member is remapped");
+        assert!(editor.data.way(pasted_relation.members[0].id).is_some());
+        assert_eq!(pasted_relation.tags.get("type"), None);
+    }
+
+    #[test]
+    fn copying_nothing_or_pasting_nothing_is_an_error() {
+        let mut editor = three_node_way();
+        assert!(Clipboard::copy(&editor.data, &[]).is_err());
+        assert!(Clipboard::copy(&editor.data, &[Primitive::Node(999)]).is_err());
+        let empty = Clipboard::default();
+        assert!(empty.is_empty());
+        assert!(editor.paste(&empty, (0.0, 0.0)).is_err());
+    }
+
+    #[test]
+    fn deleting_a_segment_shortens_opens_or_splits_a_way() {
+        // Shortening: a four-node open way loses its middle segment? No - both
+        // parts stay real, so it is split.
+        let mut editor = Editor::from_data(DataSet::default());
+        let a = editor.add_node(0.0, 0.0).unwrap();
+        let b = editor.add_node(0.0, 1.0).unwrap();
+        let c = editor.add_node(0.0, 2.0).unwrap();
+        let d = editor.add_node(0.0, 3.0).unwrap();
+        let way = editor.add_way(&[a, b, c, d]).unwrap();
+        editor.set_tag(Primitive::Way(way), "highway", Some("path")).unwrap();
+
+        let new_ways = editor.delete_way_segment(way, 1).unwrap();
+        assert_eq!(new_ways.len(), 1);
+        assert_eq!(editor.data.way(way).unwrap().nodes, vec![a, b]);
+        let second = editor.data.way(new_ways[0]).unwrap();
+        assert_eq!(second.nodes, vec![c, d]);
+        assert_eq!(second.tags.get("highway"), Some("path"));
+
+        assert!(editor.undo());
+        assert_eq!(editor.data.way(way).unwrap().nodes, vec![a, b, c, d]);
+
+        // Shortening at the end: only one part is a real way.
+        editor.delete_way_segment(way, 2).unwrap();
+        assert_eq!(editor.data.way(way).unwrap().nodes, vec![a, b, c]);
+        assert!(editor.undo());
+
+        // Opening a closed way.
+        editor.remove_nodes_from_way(way, &[d]).unwrap();
+        editor.extend_way_nodes(way, &[a], false).unwrap();
+        assert!(editor.data.way(way).unwrap().is_closed());
+        editor.delete_way_segment(way, 1).unwrap();
+        let opened = editor.data.way(way).unwrap();
+        assert!(!opened.is_closed());
+        assert_eq!(opened.nodes, vec![c, a, b]);
+        assert!(editor.undo());
+
+        // A two-node way is deleted, its nodes stay.
+        let lone = editor.add_way(&[a, b]).unwrap();
+        let new_ways = editor.delete_way_segment(lone, 0).unwrap();
+        assert!(new_ways.is_empty());
+        assert!(editor.data.way(lone).unwrap().deleted);
+        assert!(!editor.data.node(a).unwrap().deleted);
+        assert!(editor.delete_way_segment(way, 9).is_err());
+    }
+
+    #[test]
+    fn set_tags_applies_a_preset_as_one_undo_step() {
+        let mut editor = three_node_way();
+        let way = editor.data.way_ids().next().unwrap();
+        editor
+            .set_tag(Primitive::Way(way), "name", Some("Main"))
+            .unwrap();
+        let undo_before = editor.undo_len();
+        let mut tags = Tags::new();
+        tags.put("highway", "residential");
+        tags.put("name", "Road");
+        editor.set_tags(Primitive::Way(way), &tags).unwrap();
+        assert_eq!(editor.undo_len(), undo_before + 1);
+        let way_tags = &editor.data.way(way).unwrap().tags;
+        assert_eq!(way_tags.get("highway"), Some("residential"));
+        assert_eq!(way_tags.get("name"), Some("Road"));
+
+        assert!(editor.undo());
+        let way_tags = &editor.data.way(way).unwrap().tags;
+        assert_eq!(way_tags.get("highway"), None);
+        assert_eq!(way_tags.get("name"), Some("Main"));
+        assert!(editor.set_tags(Primitive::Way(999), &tags).is_err());
+        assert!(editor
+            .set_tags(Primitive::Way(way), &Tags::new())
+            .is_err());
+    }
+
+    #[test]
+    fn set_tag_many_changes_all_as_one_undo_step() {
+        let mut editor = three_node_way();
+        let way = editor.data.way_ids().next().unwrap();
+        let nodes = editor.data.way(way).unwrap().nodes.clone();
+        let primitives = [
+            Primitive::Way(way),
+            Primitive::Node(nodes[0]),
+            Primitive::Node(nodes[1]),
+        ];
+        let undo_before = editor.undo_len();
+        editor
+            .set_tag_many(&primitives, "source", Some("survey"))
+            .unwrap();
+        assert_eq!(editor.undo_len(), undo_before + 1);
+        assert_eq!(editor.data.way(way).unwrap().tags.get("source"), Some("survey"));
+        assert_eq!(
+            editor.data.node(nodes[0]).unwrap().tags.get("source"),
+            Some("survey")
+        );
+        assert!(editor.undo());
+        assert_eq!(editor.data.way(way).unwrap().tags.get("source"), None);
+
+        editor
+            .set_tag_many(&primitives, "source", Some("survey"))
+            .unwrap();
+        editor.set_tag_many(&primitives, "source", None).unwrap();
+        assert_eq!(editor.data.node(nodes[1]).unwrap().tags.get("source"), None);
+        assert!(editor.set_tag_many(&[], "x", Some("y")).is_err());
+        assert!(editor
+            .set_tag_many(&[Primitive::Node(999)], "x", Some("y"))
+            .is_err());
+    }
+
+    #[test]
+    fn relation_member_commands_are_undoable() {
+        let mut editor = three_node_way();
+        let way = editor.data.way_ids().next().unwrap();
+        let node = editor.data.way(way).unwrap().nodes[0];
+        let relation = editor
+            .add_relation(&[Member { kind: "way".into(), id: way, role: "outer".into() }], &Tags::new())
+            .unwrap();
+
+        editor
+            .add_relation_members(
+                relation,
+                &[Member { kind: "node".into(), id: node, role: String::new() }],
+                Some(0),
+            )
+            .unwrap();
+        assert_eq!(editor.data.relation(relation).unwrap().members.len(), 2);
+        assert_eq!(editor.data.relation(relation).unwrap().members[0].kind, "node");
+
+        editor.set_relation_member_role(relation, 0, "label").unwrap();
+        assert_eq!(editor.data.relation(relation).unwrap().members[0].role, "label");
+
+        editor.move_relation_member(relation, 0, 1).unwrap();
+        assert_eq!(editor.data.relation(relation).unwrap().members[1].kind, "node");
+
+        editor.remove_relation_members(relation, &[1]).unwrap();
+        assert_eq!(editor.data.relation(relation).unwrap().members.len(), 1);
+
+        assert!(editor.undo());
+        assert_eq!(editor.data.relation(relation).unwrap().members.len(), 2);
+        assert!(editor.undo());
+        assert_eq!(editor.data.relation(relation).unwrap().members[0].kind, "node");
+        assert!(editor.undo());
+        assert_eq!(editor.data.relation(relation).unwrap().members[0].role, "");
+
+        // Validation.
+        assert!(editor.remove_relation_members(relation, &[9]).is_err());
+        assert!(editor.move_relation_member(relation, 0, 9).is_err());
+        assert!(editor.set_relation_member_role(relation, 9, "x").is_err());
+        assert!(editor
+            .add_relation_members(
+                relation,
+                &[Member { kind: "way".into(), id: 999, role: String::new() }],
+                None,
+            )
+            .is_err());
+    }
+
+    #[test]
+    fn orthogonalize_way_squares_corners() {
+        let mut editor = Editor::default();
+        // A slanted quadrilateral.
+        let ids: Vec<i64> = [(0.0, 0.0), (0.0, 0.002), (0.0015, 0.0022), (0.0018, 0.0002)]
+            .iter()
+            .map(|(lat, lon)| editor.add_node(*lat, *lon).unwrap())
+            .collect();
+        let way = editor.add_way(&[ids[0], ids[1], ids[2], ids[3], ids[0]]).unwrap();
+        let original = editor.data.way(way).unwrap().nodes.clone();
+        let undo_before = editor.undo_len();
+        let moved = editor.orthogonalize_way(way).unwrap();
+        assert!(moved >= 2);
+        assert_eq!(editor.undo_len(), undo_before + 1);
+        let after = editor.data.way(way).unwrap().nodes.clone();
+        assert!(editor.data.way(way).unwrap().is_closed());
+        assert_eq!(after.first(), after.last());
+        assert_eq!(after[0], original[0], "the first node stays");
+        // Every pair of consecutive segments meets at a right angle.
+        let scale = editor.data.node(ids[0]).unwrap().lat.to_radians().cos();
+        let point = |id: i64| {
+            let n = editor.data.node(id).unwrap();
+            (n.lon * scale, n.lat)
+        };
+        for index in 1..after.len() - 1 {
+            let a = point(after[index - 1]);
+            let b = point(after[index]);
+            let c = point(after[index + 1]);
+            let (u, v) = ((b.0 - a.0, b.1 - a.1), (c.0 - b.0, c.1 - b.1));
+            let dot = u.0 * v.0 + u.1 * v.1;
+            let lengths = (u.0.hypot(u.1) * v.0.hypot(v.1)).max(1e-15);
+            assert!((dot / lengths).abs() < 1e-6, "corner {index} is a right angle");
+        }
+        assert!(editor.undo());
+        assert_eq!(editor.data.way(way).unwrap().nodes, original);
+    }
+
+    #[test]
+    fn create_circle_from_two_nodes_uses_them_as_diameter() {
+        let mut editor = Editor::default();
+        let a = editor.add_node(0.0, 0.0).unwrap();
+        let b = editor.add_node(0.0, 0.002).unwrap();
+        let undo_before = editor.undo_len();
+        let way = editor.create_circle(&[a, b], None).unwrap();
+        assert_eq!(editor.undo_len(), undo_before + 1);
+        let circle = editor.data.way(way).unwrap();
+        assert!(circle.is_closed());
+        assert!(circle.nodes.len() >= 7, "at least six nodes plus the closure");
+        let center: (f64, f64) = (0.0, 0.001);
+        let radius = 0.001;
+        for id in &circle.nodes {
+            let n = editor.data.node(*id).unwrap();
+            let scale = center.0.to_radians().cos();
+            let distance = ((n.lat - center.0).powi(2) + ((n.lon - center.1) * scale).powi(2)).sqrt();
+            assert!((distance - radius).abs() < 1e-9, "{distance} vs {radius}");
+        }
+        assert!(circle.nodes.contains(&a));
+        assert!(circle.nodes.contains(&b));
+    }
+
+    #[test]
+    fn create_circle_through_three_nodes_is_their_circumcircle() {
+        let mut editor = Editor::default();
+        let input = [(0.0, 0.0), (0.0, 0.002), (0.002, 0.001)];
+        let ids: Vec<i64> = input
+            .iter()
+            .map(|(lat, lon)| editor.add_node(*lat, *lon).unwrap())
+            .collect();
+        let way = editor.create_circle(&ids, None).unwrap();
+        let circle = editor.data.way(way).unwrap();
+        for id in &ids {
+            assert!(circle.nodes.contains(id));
+        }
+        // Center of the circumcircle in the same local planar frame.
+        let scale = (input.iter().map(|(lat, _)| lat.to_radians().cos()).sum::<f64>()
+            / input.len() as f64)
+            .max(1e-6);
+        let (ax, ay) = (input[0].1 * scale, input[0].0);
+        let (bx, by) = (input[1].1 * scale, input[1].0);
+        let (cx, cy) = (input[2].1 * scale, input[2].0);
+        let d = 2.0 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by));
+        let a2 = ax * ax + ay * ay;
+        let b2 = bx * bx + by * by;
+        let c2 = cx * cx + cy * cy;
+        let center = (
+            (a2 * (cx - bx) + b2 * (ax - cx) + c2 * (bx - ax)) / d,
+            (a2 * (by - cy) + b2 * (cy - ay) + c2 * (ay - by)) / d,
+        );
+        let radius = {
+            let n = editor.data.node(circle.nodes[0]).unwrap();
+            ((n.lat - center.0).powi(2) + ((n.lon * scale) - center.1).powi(2)).sqrt()
+        };
+        for id in &circle.nodes {
+            let n = editor.data.node(*id).unwrap();
+            let distance =
+                ((n.lat - center.0).powi(2) + ((n.lon * scale) - center.1).powi(2)).sqrt();
+            assert!((distance - radius).abs() < 1e-9);
+        }
+    }
+
+    #[test]
+    fn create_circle_can_replace_a_way_and_validates() {
+        let mut editor = Editor::default();
+        let a = editor.add_node(0.0, 0.0).unwrap();
+        let b = editor.add_node(0.0, 0.002).unwrap();
+        let c = editor.add_node(0.001, 0.001).unwrap();
+        let way = editor.add_way(&[a, b, c]).unwrap();
+        editor
+            .set_tag(Primitive::Way(way), "building", Some("yes"))
+            .unwrap();
+        let nodes = editor.data.way(way).unwrap().nodes.clone();
+        let replaced = editor.create_circle(&nodes, Some(way)).unwrap();
+        assert_eq!(replaced, way);
+        let target = editor.data.way(way).unwrap();
+        assert_eq!(target.tags.get("building"), Some("yes"));
+        assert!(target.is_closed());
+        assert!(target.nodes.len() > 3);
+        assert!(editor.undo());
+        assert_eq!(editor.data.way(way).unwrap().nodes, nodes);
+        assert!(editor.create_circle(&[nodes[0]], None).is_err());
+    }
+
+    #[test]
+    fn align_in_line_puts_nodes_on_the_longest_axis() {
+        let mut editor = Editor::default();
+        let a = editor.add_node(0.0, 0.0).unwrap();
+        let b = editor.add_node(0.002, 0.001).unwrap();
+        let c = editor.add_node(0.001, 0.003).unwrap();
+        let d = editor.add_node(0.004, 0.004).unwrap();
+        let undo_before = editor.undo_len();
+        let moved = editor.align_in_line(&[a, b, c, d]).unwrap();
+        assert!(moved >= 2, "the off-line nodes move");
+        assert_eq!(editor.undo_len(), undo_before + 1);
+        let (ay, ax) = {
+            let n = editor.data.node(a).unwrap();
+            (n.lat, n.lon)
+        };
+        let (by, bx) = {
+            let n = editor.data.node(d).unwrap();
+            (n.lat, n.lon)
+        };
+        for node in [b, c] {
+            let n = editor.data.node(node).unwrap();
+            let cross = (by - ay) * (n.lon - ax) - (bx - ax) * (n.lat - ay);
+            assert!(cross.abs() < 1e-9, "node {node} is on the line: {cross}");
+        }
+        assert!(editor.undo());
+        assert_eq!(editor.data.node(c).unwrap().lon, 0.003);
+        assert!(editor.align_in_line(&[a, b]).is_err());
+    }
+
+    #[test]
+    fn align_in_circle_distributes_nodes_evenly() {
+        let mut editor = Editor::default();
+        let ids: Vec<i64> = [(0.0, 0.0), (0.002, 0.0), (0.002, 0.001), (0.001, 0.002)]
+            .iter()
+            .map(|(lat, lon)| editor.add_node(*lat, *lon).unwrap())
+            .collect();
+        let undo_before = editor.undo_len();
+        let moved = editor.align_in_circle(&ids).unwrap();
+        assert!(moved > 0);
+        assert_eq!(editor.undo_len(), undo_before + 1);
+        let center = (
+            ids.iter().map(|id| editor.data.node(*id).unwrap().lat).sum::<f64>() / 4.0,
+            ids.iter().map(|id| editor.data.node(*id).unwrap().lon).sum::<f64>() / 4.0,
+        );
+        let radii: Vec<f64> = ids
+            .iter()
+            .map(|id| {
+                let n = editor.data.node(*id).unwrap();
+                let scale = center.0.to_radians().cos();
+                ((n.lat - center.0).powi(2)
+                    + ((n.lon - center.1) * scale).powi(2))
+                .sqrt()
+            })
+            .collect();
+        let mean = radii.iter().sum::<f64>() / 4.0;
+        for radius in &radii {
+            assert!((radius - mean).abs() < 1e-6, "all on one circle: {radius} vs {mean}");
+        }
+        assert!(editor.align_in_circle(&ids[..2]).is_err());
+    }
+
+    #[test]
+    fn parallel_way_copies_nodes_and_tags() {
+        let mut editor = three_node_way();
+        let way = editor.data.way_ids().next().unwrap();
+        editor
+            .set_tag(Primitive::Way(way), "highway", Some("residential"))
+            .unwrap();
+        let original = editor.data.way(way).unwrap().nodes.clone();
+        let undo_before = editor.undo_len();
+        let parallel = editor.parallel_way(way, 0.001, 0.002).unwrap();
+        assert_eq!(editor.undo_len(), undo_before + 1);
+        let copy = editor.data.way(parallel).unwrap();
+        assert_eq!(copy.tags.get("highway"), Some("residential"));
+        assert_eq!(copy.nodes.len(), original.len());
+        for (old, new) in original.iter().zip(&copy.nodes) {
+            let old = editor.data.node(*old).unwrap();
+            let new = editor.data.node(*new).unwrap();
+            assert!((new.lat - old.lat - 0.001).abs() < 1e-12);
+            assert!((new.lon - old.lon - 0.002).abs() < 1e-12);
+        }
+        assert!(editor.undo());
+        assert!(editor.data.way(parallel).is_none());
+        assert!(editor.parallel_way(way, 0.0, 0.0).is_err());
+    }
+
+    #[test]
+    fn parallel_closed_way_reuses_the_repeated_node() {
+        let mut editor = three_node_way();
+        let way = editor.data.way_ids().next().unwrap();
+        let first = editor.data.way(way).unwrap().nodes[0];
+        editor.extend_way_nodes(way, &[first], false).unwrap();
+        assert!(editor.data.way(way).unwrap().is_closed());
+        let parallel = editor.parallel_way(way, 0.001, 0.0).unwrap();
+        let copy = editor.data.way(parallel).unwrap();
+        assert!(copy.is_closed());
+        assert_eq!(copy.nodes.len(), editor.data.way(way).unwrap().nodes.len());
+    }
+
+    #[test]
+    fn extruding_a_segment_turns_a_line_into_a_rectangle() {
+        let mut editor = three_node_way();
+        let way = editor.data.way_ids().next().unwrap();
+        let before = editor.data.way(way).unwrap().nodes.clone();
+        let undo_before = editor.undo_len();
+        let (first, second) = editor.extrude_segment(way, 0, 0.001, 0.002).unwrap();
+        assert_eq!(editor.undo_len(), undo_before + 1);
+        assert_eq!(
+            editor.data.way(way).unwrap().nodes,
+            vec![before[0], first, second, before[1], before[2]]
+        );
+        assert!((editor.data.node(first).unwrap().lat - 0.001).abs() < 1e-12);
+        assert!((editor.data.node(first).unwrap().lon - 0.002).abs() < 1e-12);
+
+        assert!(editor.undo());
+        assert_eq!(editor.data.way(way).unwrap().nodes, before);
+
+        assert!(editor.extrude_segment(way, 9, 0.1, 0.1).is_err());
+        assert!(editor.extrude_segment(way, 0, 0.0, 0.0).is_err());
+    }
+
+    #[test]
+    fn extruding_the_only_segment_closes_the_way() {
+        let mut editor = Editor::default();
+        let a = editor.add_node(0.0, 0.0).unwrap();
+        let b = editor.add_node(0.0, 1.0).unwrap();
+        let way = editor.add_way(&[a, b]).unwrap();
+        let (first, second) = editor.extrude_segment(way, 0, 0.001, 0.0).unwrap();
+        let nodes = editor.data.way(way).unwrap().nodes.clone();
+        assert_eq!(nodes, vec![a, first, second, b, a]);
+        assert!(editor.data.way(way).unwrap().is_closed());
+    }
+
+    #[test]
+    fn extruding_a_closed_way_wrap_segment_keeps_it_closed() {
+        let mut editor = three_node_way();
+        let way = editor.data.way_ids().next().unwrap();
+        let nodes = editor.data.way(way).unwrap().nodes.clone();
+        editor.extend_way_nodes(way, &[nodes[0]], false).unwrap();
+        let closed = editor.data.way(way).unwrap().nodes.clone();
+        assert!(editor.data.way(way).unwrap().is_closed());
+        let last_segment = closed.len() - 2;
+        let (first, second) = editor.extrude_segment(way, last_segment, 0.001, 0.001).unwrap();
+        let after = editor.data.way(way).unwrap().nodes.clone();
+        assert_eq!(after[after.len() - 3], first);
+        assert_eq!(after[after.len() - 2], second);
+        assert_eq!(after.last(), after.first());
+    }
+
+    #[test]
+    fn move_nodes_is_one_undo_step_and_validates_input() {
+        let mut editor = three_node_way();
+        let way = editor.data.way_ids().next().unwrap();
+        let nodes = editor.data.way(way).unwrap().nodes.clone();
+        let undo_before = editor.undo_len();
+        editor
+            .move_nodes(&[(nodes[0], 10.0, 20.0), (nodes[1], 11.0, 21.0)])
+            .unwrap();
+        assert_eq!(editor.undo_len(), undo_before + 1);
+        assert_eq!(editor.data.node(nodes[0]).unwrap().lat, 10.0);
+        assert_eq!(editor.data.node(nodes[1]).unwrap().lon, 21.0);
+
+        assert!(editor.undo());
+        assert_eq!(editor.data.node(nodes[0]).unwrap().lat, 0.0);
+
+        assert!(editor.move_nodes(&[]).is_err());
+        assert!(editor.move_nodes(&[(999, 1.0, 1.0)]).is_err());
+    }
+
+    #[test]
+    fn extending_with_many_nodes_is_one_undo_step() {
+        let mut editor = three_node_way();
+        let way = editor.data.way_ids().next().unwrap();
+        let before = editor.data.way(way).unwrap().nodes.clone();
+        let x = editor.add_node(3.0, 3.0).unwrap();
+        let y = editor.add_node(4.0, 4.0).unwrap();
+        let undo_before = editor.undo_len();
+
+        editor.extend_way_nodes(way, &[x, y], false).unwrap();
+        assert_eq!(editor.undo_len(), undo_before + 1);
+        assert_eq!(
+            editor.data.way(way).unwrap().nodes,
+            [before, vec![x, y]].concat()
+        );
+
+        editor.extend_way_nodes(way, &[x], true).unwrap();
+        assert_eq!(editor.data.way(way).unwrap().nodes.first(), Some(&x));
+    }
+
+    #[test]
+    fn create_multipolygon_guesses_roles_and_moves_outer_tags() {
+        let mut editor = Editor::default();
+        let o1 = editor.add_node(0.0, 0.0).unwrap();
+        let o2 = editor.add_node(0.0, 0.004).unwrap();
+        let o3 = editor.add_node(0.004, 0.004).unwrap();
+        let o4 = editor.add_node(0.004, 0.0).unwrap();
+        let outer = editor.add_way(&[o1, o2, o3, o4, o1]).unwrap();
+        editor
+            .set_tags(
+                Primitive::Way(outer),
+                &{
+                    let mut tags = Tags::new();
+                    tags.put("building", "yes");
+                    tags.put("name", "Block");
+                    tags.put("source", "survey");
+                    tags
+                },
+            )
+            .unwrap();
+        let i1 = editor.add_node(0.001, 0.001).unwrap();
+        let i2 = editor.add_node(0.001, 0.002).unwrap();
+        let i3 = editor.add_node(0.002, 0.002).unwrap();
+        let i4 = editor.add_node(0.002, 0.001).unwrap();
+        let inner = editor.add_way(&[i1, i2, i3, i4, i1]).unwrap();
+
+        let relation = editor.create_multipolygon(&[inner, outer]).unwrap();
+        let relation_data = editor.data.relation(relation).unwrap();
+        assert_eq!(relation_data.tags.get("type"), Some("multipolygon"));
+        assert_eq!(relation_data.tags.get("building"), Some("yes"));
+        assert_eq!(relation_data.tags.get("name"), Some("Block"));
+        assert_eq!(relation_data.tags.get("source"), None, "linear tags stay on the way");
+        assert_eq!(
+            relation_data.members,
+            vec![
+                Member { kind: "way".to_owned(), id: outer, role: "outer".to_owned() },
+                Member { kind: "way".to_owned(), id: inner, role: "inner".to_owned() },
+            ]
+        );
+        assert_eq!(editor.data.way(outer).unwrap().tags.get("building"), None);
+        assert_eq!(editor.data.way(outer).unwrap().tags.get("source"), Some("survey"));
+
+        assert!(editor.undo());
+        assert_eq!(editor.data.way(outer).unwrap().tags.get("building"), Some("yes"));
+        assert!(editor.data.relation(relation).is_none());
+    }
+
+    #[test]
+    fn create_multipolygon_rejects_open_or_member_ways() {
+        let mut editor = Editor::default();
+        let a = editor.add_node(0.0, 0.0).unwrap();
+        let b = editor.add_node(0.0, 0.001).unwrap();
+        let open = editor.add_way(&[a, b]).unwrap();
+        assert!(editor.create_multipolygon(&[open]).is_err());
+
+        let c = editor.add_node(0.001, 0.001).unwrap();
+        let closed = editor.add_way(&[a, b, c, a]).unwrap();
+        editor.create_multipolygon(&[closed]).unwrap();
+        let error = editor.create_multipolygon(&[closed]).unwrap_err();
+        assert!(error.to_string().contains("already"), "{error}");
+    }
+
+    /// A closed square way from its four corners, tagged with `tags`.
+    fn square(editor: &mut Editor, lat: f64, lon: f64, size: f64, tags: &Tags) -> i64 {
+        let a = editor.add_node(lat, lon).unwrap();
+        let b = editor.add_node(lat, lon + size).unwrap();
+        let c = editor.add_node(lat + size, lon + size).unwrap();
+        let d = editor.add_node(lat + size, lon).unwrap();
+        let way = editor.add_way(&[a, b, c, d, a]).unwrap();
+        if !tags.is_empty() {
+            editor.set_tags(Primitive::Way(way), tags).unwrap();
+        }
+        way
+    }
+
+    #[test]
+    fn joining_adjacent_areas_removes_the_shared_edge() {
+        let mut editor = Editor::default();
+        let mut tags = Tags::new();
+        tags.put("building", "yes");
+        // Two squares sharing the edge b-c (the same node ids).
+        let a = editor.add_node(0.0, 0.0).unwrap();
+        let b = editor.add_node(0.0, 0.002).unwrap();
+        let c = editor.add_node(0.002, 0.002).unwrap();
+        let d = editor.add_node(0.002, 0.0).unwrap();
+        let e = editor.add_node(0.0, 0.004).unwrap();
+        let f = editor.add_node(0.002, 0.004).unwrap();
+        let left = editor.add_way(&[a, b, c, d, a]).unwrap();
+        let right = editor.add_way(&[b, e, f, c, b]).unwrap();
+        editor.set_tags(Primitive::Way(left), &tags).unwrap();
+        editor.set_tags(Primitive::Way(right), &tags).unwrap();
+        let undo_before = editor.undo_len();
+        let report = editor.join_areas(&[left, right], &[]).unwrap();
+        assert_eq!(editor.undo_len(), undo_before + 1);
+        assert_eq!(report.relation, None, "one outer ring needs no relation");
+        assert_eq!(report.ways.len(), 1);
+        let way = editor.data.way(report.ways[0]).unwrap();
+        assert!(way.is_closed());
+        assert_eq!(way.nodes.len(), 7, "six distinct corners plus the closure");
+        assert_eq!(way.tags.get("building"), Some("yes"));
+        assert!(editor.data.way(left).is_none_or(|old| old.deleted || old.id == way.id));
+        assert!(editor.data.way(right).is_none_or(|old| old.deleted || old.id == way.id));
+        assert!(editor.undo());
+        assert!(!editor.data.way(left).unwrap().deleted);
+        assert!(!editor.data.way(right).unwrap().deleted);
+    }
+
+    #[test]
+    fn joining_nested_areas_creates_a_multipolygon() {
+        let mut editor = Editor::default();
+        let mut tags = Tags::new();
+        tags.put("building", "yes");
+        let outer = square(&mut editor, 0.0, 0.0, 0.004, &tags);
+        let mut inner_tags = Tags::new();
+        inner_tags.put("landuse", "grass");
+        let inner = square(&mut editor, 0.001, 0.001, 0.002, &inner_tags);
+        let report = editor.join_areas(&[outer, inner], &[]).unwrap();
+        let relation_id = report.relation.expect("a multipolygon is needed");
+        let relation = editor.data.relation(relation_id).unwrap();
+        assert_eq!(relation.tags.get("type"), Some("multipolygon"));
+        assert_eq!(relation.tags.get("building"), Some("yes"));
+        assert_eq!(relation.members.len(), 2);
+        assert_eq!(relation.members[0].role, "outer");
+        assert_eq!(relation.members[1].role, "inner");
+        assert_eq!(editor.data.way(outer).unwrap().tags.get("building"), None);
+        assert!(editor.data.way(inner).unwrap().tags.is_empty(), "inner tags are stripped");
+    }
+
+    #[test]
+    fn joining_rejects_open_ways() {
+        let mut editor = Editor::default();
+        let a = editor.add_node(0.0, 0.0).unwrap();
+        let b = editor.add_node(0.0, 0.001).unwrap();
+        let open = editor.add_way(&[a, b]).unwrap();
+        let error = editor.join_areas(&[open], &[]).unwrap_err();
+        assert!(error.to_string().contains("not closed"), "{error}");
     }
 
     /// Mirrors JOSM's `ReverseWayTagCorrectorTest.testTagSwitch`.
@@ -1397,5 +6329,350 @@ mod tests {
         check("type", "drawdown", ("type", "drawdown"));
         check("name", "left", ("name", "left"));
         check("name:left", "x", ("name:left", "x"));
+    }
+
+    #[test]
+    fn merging_a_download_keeps_local_edits_and_is_undoable() {
+        let untouched = 10;
+        let edited = 11;
+        let mut data = DataSet::default();
+        data.insert_node(Node::new(untouched, 1.0, 1.0));
+        data.insert_node(Node::new(edited, 2.0, 2.0));
+        let mut editor = Editor::from_data(data);
+        editor.move_node(edited, 2.5, 2.5).unwrap();
+
+        let mut download = DataSet::default();
+        let mut server_untouched = Node::new(untouched, 1.5, 1.5);
+        server_untouched.meta.version = 4;
+        download.insert_node(server_untouched);
+        let mut server_edited = Node::new(edited, 2.0, 2.0);
+        server_edited.meta.version = 4;
+        download.insert_node(server_edited);
+        download.insert_node(Node::new(999, 9.0, 9.0));
+
+        let report = editor.merge_download(&download).unwrap();
+        assert_eq!(report.added, 1);
+        assert_eq!(report.updated, 1);
+        assert_eq!(report.kept_local, vec![Primitive::Node(edited)]);
+        assert_eq!(editor.data.node(untouched).unwrap().lat, 1.5);
+        assert_eq!(editor.data.node(untouched).unwrap().meta.version, 4);
+        assert_eq!(editor.data.node(edited).unwrap().lat, 2.5);
+        assert!(editor.data.node(999).is_some());
+
+        editor.undo();
+        assert!(editor.data.node(999).is_none());
+        assert_eq!(editor.data.node(untouched).unwrap().lat, 1.0);
+    }
+
+    fn versioned_node(id: i64, lat: f64, lon: f64, version: u32) -> Node {
+        let mut node = Node::new(id, lat, lon);
+        node.meta.version = version;
+        node
+    }
+
+    #[test]
+    fn merging_a_layer_follows_josms_version_rules() {
+        let mut data = DataSet::default();
+        data.insert_node(versioned_node(1, 1.0, 1.0, 1));
+        data.insert_node(versioned_node(2, 2.0, 2.0, 1));
+        data.insert_way(Way::new(10));
+        data.way_mut(10).unwrap().nodes = vec![1, 2];
+        let mut editor = Editor::from_data(data);
+        editor.move_node(2, 2.5, 2.5).unwrap();
+
+        let mut source = DataSet::default();
+        source.insert_node(versioned_node(1, 1.5, 1.5, 2));
+        source.insert_node(versioned_node(2, 2.0, 2.0, 1));
+        source.insert_node(versioned_node(3, 3.0, 3.0, 1));
+        let mut way = Way::new(10);
+        way.nodes = vec![1, 3];
+        way.meta.version = 2;
+        source.insert_way(way);
+
+        let report = editor.merge_layer(&source).unwrap();
+        assert_eq!(report.added, 1, "node 3 is new");
+        assert_eq!(report.updated, 2, "node 1 and way 10 take the source version");
+        assert!(report.conflicts.is_empty());
+        assert_eq!(editor.data.node(1).unwrap().lat, 1.5);
+        assert_eq!(editor.data.node(1).unwrap().meta.version, 2);
+        assert_eq!(editor.data.node(2).unwrap().lat, 2.5, "the modified target stays");
+        assert!(editor.data.node(3).is_some());
+        assert_eq!(editor.data.way(10).unwrap().nodes, vec![1, 3]);
+
+        assert!(editor.undo());
+        assert_eq!(editor.data.node(1).unwrap().lat, 1.0);
+        assert!(editor.data.node(3).is_none());
+        assert_eq!(editor.data.way(10).unwrap().nodes, vec![1, 2]);
+    }
+
+    #[test]
+    fn merging_remaps_unsaved_ids() {
+        let mut editor = Editor::default();
+        let target_node = editor.add_node(0.0, 0.0).unwrap();
+        assert_eq!(target_node, -1);
+
+        let mut source = DataSet::default();
+        source.insert_node(Node::new(-1, 5.0, 5.0));
+        let mut way = Way::new(-1);
+        way.nodes = vec![-1];
+        source.insert_way(way);
+
+        let report = editor.merge_layer(&source).unwrap();
+        assert_eq!(report.added, 2);
+        assert_eq!(editor.data.nodes.len(), 2);
+        assert_eq!(editor.data.node(-2).unwrap().lat, 5.0);
+        assert_eq!(editor.data.way(-1).unwrap().nodes, vec![-2]);
+    }
+
+    #[test]
+    fn merging_reuses_an_equal_unsaved_primitive() {
+        let mut editor = Editor::default();
+        editor.add_node(5.0, 5.0).unwrap();
+
+        let mut source = DataSet::default();
+        source.insert_node(Node::new(-1, 5.0, 5.0));
+        let report = editor.merge_layer(&source).unwrap();
+        assert_eq!(report.added, 0);
+        assert_eq!(editor.data.nodes.len(), 1);
+    }
+
+    #[test]
+    fn merging_conflicting_versions_keeps_the_target() {
+        let mut data = DataSet::default();
+        data.insert_node(versioned_node(1, 9.0, 9.0, 2));
+        let mut editor = Editor::from_data(data);
+        editor.move_node(1, 9.5, 9.5).unwrap();
+
+        let mut source = DataSet::default();
+        let mut conflicting = versioned_node(1, 8.0, 8.0, 2);
+        conflicting.modified = true;
+        source.insert_node(conflicting);
+
+        let report = editor.merge_layer(&source).unwrap();
+        assert_eq!(report.updated, 0);
+        assert_eq!(report.conflicts, vec![Primitive::Node(1)]);
+        assert_eq!(editor.data.node(1).unwrap().lat, 9.5);
+    }
+
+    #[test]
+    fn merging_a_deleted_source_deletes_an_untouched_target() {
+        let mut data = DataSet::default();
+        data.insert_node(versioned_node(1, 1.0, 1.0, 1));
+        let mut editor = Editor::from_data(data);
+
+        let mut source = DataSet::default();
+        let mut deleted = versioned_node(1, 1.0, 1.0, 1);
+        deleted.deleted = true;
+        source.insert_node(deleted);
+
+        let report = editor.merge_layer(&source).unwrap();
+        assert!(report.conflicts.is_empty());
+        assert!(editor.data.node(1).unwrap().deleted);
+        assert!(editor.undo());
+        assert!(!editor.data.node(1).unwrap().deleted);
+    }
+
+    #[test]
+    fn merging_a_deleted_source_keeps_a_referenced_target_with_a_conflict() {
+        let mut data = DataSet::default();
+        data.insert_node(versioned_node(1, 1.0, 1.0, 1));
+        let mut way = Way::new(10);
+        way.nodes = vec![1];
+        data.insert_way(way);
+        let mut editor = Editor::from_data(data);
+
+        let mut source = DataSet::default();
+        let mut deleted = versioned_node(1, 1.0, 1.0, 1);
+        deleted.deleted = true;
+        source.insert_node(deleted);
+
+        let report = editor.merge_layer(&source).unwrap();
+        assert_eq!(report.conflicts, vec![Primitive::Node(1)]);
+        assert!(!editor.data.node(1).unwrap().deleted, "the way still uses it");
+    }
+
+    #[test]
+    fn applying_an_upload_remaps_ids_and_versions() {
+        use crate::api::gui::{DiffEntry, DiffResult, PrimitiveKind};
+        let mut editor = Editor::default();
+        let node = editor.add_node(1.0, 2.0).unwrap();
+        let way = editor.add_way(&[node, node]).unwrap();
+        assert!(node < 0 && way < 0);
+
+        let result = DiffResult {
+            entries: vec![
+                DiffEntry {
+                    kind: PrimitiveKind::Node,
+                    old_id: node,
+                    new_id: 100,
+                    new_version: 1,
+                },
+                DiffEntry {
+                    kind: PrimitiveKind::Way,
+                    old_id: way,
+                    new_id: 200,
+                    new_version: 3,
+                },
+            ],
+            errors: Vec::new(),
+        };
+        editor.apply_upload(&result).unwrap();
+        assert!(editor.data.node(node).is_none());
+        assert_eq!(editor.data.way(200).unwrap().nodes, vec![100, 100]);
+        assert_eq!(editor.data.node(100).unwrap().meta.version, 1);
+        assert_eq!(editor.data.way(200).unwrap().meta.version, 3);
+
+        editor.undo();
+        assert!(editor.data.node(node).is_some());
+    }
+
+    #[test]
+    fn keeping_mine_adopts_the_server_version() {
+        let mut editor = Editor::default();
+        let node = editor.add_node(1.0, 2.0).unwrap();
+        editor.adopt_server_version(Primitive::Node(node), 7).unwrap();
+        assert_eq!(editor.data.node(node).unwrap().meta.version, 7);
+        editor.undo();
+        assert_eq!(editor.data.node(node).unwrap().meta.version, 0);
+    }
+
+    #[test]
+    fn keeping_theirs_replaces_or_removes_the_local_primitive() {
+        let mut editor = Editor::default();
+        let node = editor.add_node(1.0, 2.0).unwrap();
+        let way = editor.add_way(&[node, node]).unwrap();
+        let mut server = DataSet::default();
+        let mut server_node = Node::new(node, 3.0, 4.0);
+        server_node.meta.version = 5;
+        server_node.tags.put("name", "server");
+        server.insert_node(server_node);
+        editor
+            .replace_with_server(Primitive::Node(node), &server)
+            .unwrap();
+        assert_eq!(editor.data.node(node).unwrap().lat, 3.0);
+        assert_eq!(editor.data.node(node).unwrap().meta.version, 5);
+        // The way still references the node: it was replaced, not removed.
+        assert_eq!(editor.data.way(way).unwrap().nodes, vec![node, node]);
+
+        // The server deleted it: the local primitive goes away.
+        editor
+            .replace_with_server(Primitive::Node(node), &DataSet::default())
+            .unwrap();
+        assert!(editor.data.node(node).is_none());
+        editor.undo();
+        assert!(editor.data.node(node).is_some());
+    }
+
+    #[test]
+    fn resolving_a_conflict_with_a_merged_version_is_one_undo_step() {
+        let mut editor = Editor::default();
+        let node = editor.add_node(1.0, 2.0).unwrap();
+        editor.set_tag(Primitive::Node(node), "name", Some("mine")).unwrap();
+        editor.set_tag(Primitive::Node(node), "amenity", Some("bench")).unwrap();
+        let mut merged = DataSet::default();
+        let mut resolved = Node::new(node, 3.5, 4.5);
+        resolved.meta.version = 9;
+        resolved.tags.put("name", "theirs");
+        resolved.tags.put("amenity", "bench");
+        merged.insert_node(resolved);
+        let undo = editor.undo_len();
+        editor
+            .resolve_primitive(Primitive::Node(node), &merged)
+            .unwrap();
+        assert_eq!(editor.undo_len(), undo + 1);
+        let node_data = editor.data.node(node).unwrap();
+        assert_eq!(node_data.lat, 3.5);
+        assert_eq!(node_data.meta.version, 9);
+        assert_eq!(node_data.tags.get("name"), Some("theirs"));
+        assert_eq!(node_data.tags.get("amenity"), Some("bench"));
+        editor.undo();
+        assert_eq!(editor.data.node(node).unwrap().tags.get("name"), Some("mine"));
+    }
+
+    #[test]
+    fn resolving_a_way_conflict_brings_in_missing_nodes() {
+        let mut editor = Editor::default();
+        let start = editor.add_node(0.0, 0.0).unwrap();
+        let way = editor.add_way(&[start]).unwrap();
+        // The merged way references a node the local data does not have.
+        let mut resolved = DataSet::default();
+        let mut way_data = Way::new(way);
+        way_data.nodes = vec![start, 99];
+        way_data.meta.version = 4;
+        resolved.insert_way(way_data);
+        resolved.insert_node(Node::new(99, 1.0, 1.0));
+        editor.resolve_primitive(Primitive::Way(way), &resolved).unwrap();
+        assert_eq!(editor.data.way(way).unwrap().nodes, vec![start, 99]);
+        assert!(editor.data.node(99).is_some());
+    }
+
+    #[test]
+    fn a_validator_fix_is_one_undoable_command() {
+        let mut editor = Editor::default();
+        let a = editor.add_node(0.0, 0.0).unwrap();
+        let b = editor.add_node(0.0, 1.0).unwrap();
+        let c = editor.add_node(0.0, 2.0).unwrap();
+        let way = editor.add_way(&[a, b, c]).unwrap();
+        let undo = editor.undo_len();
+        editor
+            .apply_validation_fix(&crate::validation::Fix::CloseWay(way))
+            .unwrap();
+        assert_eq!(editor.undo_len(), undo + 1);
+        assert!(editor.data.way(way).unwrap().is_closed());
+        editor.undo();
+        assert!(!editor.data.way(way).unwrap().is_closed());
+    }
+
+    #[test]
+    fn merging_duplicate_nodes_rewrites_their_ways() {
+        let mut editor = Editor::default();
+        let a = editor.add_node(0.0, 0.0).unwrap();
+        let b = editor.add_node(0.0, 0.0).unwrap();
+        let c = editor.add_node(0.0, 1.0).unwrap();
+        let way = editor.add_way(&[a, b, c]).unwrap();
+        editor
+            .apply_validation_fix(&crate::validation::Fix::MergeNodes(vec![a, b]))
+            .unwrap();
+        assert!(editor.data.node(b).unwrap().deleted);
+        assert_eq!(editor.data.way(way).unwrap().nodes, vec![a, c]);
+    }
+
+    #[test]
+    fn removing_repeated_relation_members_keeps_the_first_occurrence() {
+        let mut editor = Editor::default();
+        let a = editor.add_node(0.0, 0.0).unwrap();
+        let b = editor.add_node(0.0, 1.0).unwrap();
+        let way = editor.add_way(&[a, b]).unwrap();
+        let member = Member {
+            kind: "way".to_string(),
+            id: way,
+            role: "outer".to_string(),
+        };
+        let relation = editor
+            .add_relation(&[member.clone(), member], &crate::model::Tags::new())
+            .unwrap();
+        let undo = editor.undo_len();
+        editor
+            .apply_validation_fix(&crate::validation::Fix::RemoveRepeatedRelationMembers {
+                relation,
+                members: vec![crate::validation::Primitive::Way(way)],
+            })
+            .unwrap();
+        assert_eq!(editor.undo_len(), undo + 1);
+        assert_eq!(editor.data.relation(relation).unwrap().members.len(), 1);
+        assert!(editor.undo());
+        assert_eq!(editor.data.relation(relation).unwrap().members.len(), 2);
+    }
+
+    #[test]
+    fn removing_a_duplicated_way_node_keeps_the_first_occurrence() {
+        let mut editor = Editor::default();
+        let a = editor.add_node(0.0, 0.0).unwrap();
+        let b = editor.add_node(0.0, 1.0).unwrap();
+        let way = editor.add_way(&[a, b, b]).unwrap();
+        editor
+            .apply_validation_fix(&crate::validation::Fix::RemoveWayNode { way, node: b })
+            .unwrap();
+        assert_eq!(editor.data.way(way).unwrap().nodes, vec![a, b]);
     }
 }

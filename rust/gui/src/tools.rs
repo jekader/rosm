@@ -1,0 +1,673 @@
+//! Window-free tool state machines: selection, way drawing and node dragging.
+//!
+//! Everything here is plain data with small methods, so the behaviour of the
+//! editing tools can be unit-tested without an egui context or a window.
+
+use egui::{Pos2, Vec2};
+
+use crate::osm::{self, DataSet, PrimitiveRef, Way};
+
+/// The set of selected primitives. The last clicked primitive is the primary
+/// one shown in the inspector when exactly one is selected.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Selection {
+    items: Vec<PrimitiveRef>,
+}
+
+impl Selection {
+    pub fn items(&self) -> &[PrimitiveRef] {
+        &self.items
+    }
+
+    pub fn len(&self) -> usize {
+        self.items.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.items.is_empty()
+    }
+
+    pub fn contains(&self, primitive: PrimitiveRef) -> bool {
+        self.items.contains(&primitive)
+    }
+
+    /// The selected primitive when exactly one is selected.
+    pub fn single(&self) -> Option<PrimitiveRef> {
+        match self.items.as_slice() {
+            [primitive] => Some(*primitive),
+            _ => None,
+        }
+    }
+
+    pub fn clear(&mut self) {
+        self.items.clear();
+    }
+
+    /// Replaces the selection with one primitive.
+    pub fn set(&mut self, primitive: PrimitiveRef) {
+        self.items = vec![primitive];
+    }
+
+    /// Replaces the selection with several primitives, keeping first-seen order.
+    pub fn set_many(&mut self, primitives: impl IntoIterator<Item = PrimitiveRef>) {
+        self.items.clear();
+        for primitive in primitives {
+            if !self.items.contains(&primitive) {
+                self.items.push(primitive);
+            }
+        }
+    }
+
+    /// Applies one click on `hit`. A plain click replaces the selection;
+    /// shift-click (additive) toggles the clicked primitive.
+    pub fn click(&mut self, hit: Option<PrimitiveRef>, additive: bool) {
+        match (hit, additive) {
+            (Some(primitive), true) => {
+                if let Some(index) = self.items.iter().position(|item| *item == primitive) {
+                    self.items.remove(index);
+                } else {
+                    self.items.push(primitive);
+                }
+            }
+            (Some(primitive), false) => self.items = vec![primitive],
+            (None, false) => self.items.clear(),
+            (None, true) => {}
+        }
+    }
+
+    /// Drops primitives that were deleted or no longer exist (after undo/redo
+    /// or a delete).
+    pub fn retain_existing(&mut self, data: &DataSet) {
+        self.items
+            .retain(|primitive| osm::is_live(data, *primitive));
+    }
+
+    /// Selects every live primitive of the data set in JOSM's dataset order
+    /// (nodes, ways, relations, each by id). JOSM's `SelectAllAction`.
+    pub fn select_all(&mut self, data: &DataSet) {
+        self.items.clear();
+        self.items.extend(live_primitives(data));
+    }
+
+    /// Selects exactly the live primitives that are not selected. JOSM's
+    /// `InvertSelectionAction`.
+    pub fn invert(&mut self, data: &DataSet) {
+        self.items = live_primitives(data)
+            .filter(|primitive| !self.items.contains(primitive))
+            .collect();
+    }
+}
+
+/// Every live primitive in JOSM's dataset order.
+fn live_primitives(data: &DataSet) -> impl Iterator<Item = PrimitiveRef> + '_ {
+    data.nodes
+        .values()
+        .filter(|node| !node.deleted)
+        .map(|node| PrimitiveRef::Node(node.id))
+        .chain(
+            data.ways
+                .values()
+                .filter(|way| !way.deleted)
+                .map(|way| PrimitiveRef::Way(way.id)),
+        )
+        .chain(
+            data.relations
+                .values()
+                .filter(|relation| !relation.deleted)
+                .map(|relation| PrimitiveRef::Relation(relation.id)),
+        )
+}
+
+/// The way a draw draft is extending, and which end it grows from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WayExtension {
+    pub way: i64,
+    pub at_start: bool,
+}
+
+/// A hand-drawn selection polygon, stored in geographic coordinates so it is
+/// independent of the viewport (pan/zoom) and scriptable.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Lasso {
+    points: Vec<(f64, f64)>,
+}
+
+impl Lasso {
+    /// Points closer than this (in degrees) are ignored while dragging.
+    const MIN_STEP: f64 = 1e-7;
+
+    pub fn is_active(&self) -> bool {
+        !self.points.is_empty()
+    }
+
+    pub fn points(&self) -> &[(f64, f64)] {
+        &self.points
+    }
+
+    /// Adds one point; returns false for a repeated point.
+    pub fn push(&mut self, point: (f64, f64)) -> bool {
+        if let Some(last) = self.points.last() {
+            if (last.0 - point.0).abs() < Self::MIN_STEP
+                && (last.1 - point.1).abs() < Self::MIN_STEP
+            {
+                return false;
+            }
+        }
+        self.points.push(point);
+        true
+    }
+
+    /// Takes the polygon when it can enclose an area (at least three points).
+    pub fn finish(&mut self) -> Option<Vec<(f64, f64)>> {
+        if self.points.len() < 3 {
+            return None;
+        }
+        Some(std::mem::take(&mut self.points))
+    }
+
+    /// Abandons the polygon and returns its points.
+    pub fn cancel(&mut self) -> Vec<(f64, f64)> {
+        std::mem::take(&mut self.points)
+    }
+}
+
+/// The in-progress way of the draw tool.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct DrawState {
+    pub nodes: Vec<i64>,
+    /// Set when the draft grows an existing way instead of creating one.
+    pub extension: Option<WayExtension>,
+}
+
+impl DrawState {
+    pub fn is_active(&self) -> bool {
+        !self.nodes.is_empty()
+    }
+
+    pub fn extension(&self) -> Option<WayExtension> {
+        self.extension
+    }
+
+    /// Starts extending `way` from one of its endpoints (JOSM's
+    /// `findNodeToContinueFrom`). Returns false when a draft is already active.
+    pub fn start_from_way(&mut self, way: &Way, at_start: bool) -> bool {
+        if self.is_active() || way.nodes.len() < 2 {
+            return false;
+        }
+        let endpoint = if at_start {
+            way.nodes[0]
+        } else {
+            *way.nodes.last().expect("at least two nodes")
+        };
+        self.nodes = vec![endpoint];
+        self.extension = Some(WayExtension { way: way.id, at_start });
+        true
+    }
+
+    /// Moves an active extension to the other end of the same way, seeding
+    /// the draft with that endpoint.
+    pub fn switch_end(&mut self, endpoint: i64) -> bool {
+        let Some(extension) = &mut self.extension else {
+            return false;
+        };
+        extension.at_start = !extension.at_start;
+        self.nodes = vec![endpoint];
+        true
+    }
+
+    /// Appends a node, ignoring a repeated click on the same node.
+    pub fn push(&mut self, node: i64) -> bool {
+        if self.nodes.last() == Some(&node) {
+            return false;
+        }
+        self.nodes.push(node);
+        true
+    }
+
+    /// Takes the way's node list when it can become a way (at least two
+    /// nodes). With fewer nodes the draft is left alone.
+    pub fn finish(&mut self) -> Option<Vec<i64>> {
+        if self.nodes.len() < 2 {
+            return None;
+        }
+        self.extension = None;
+        Some(std::mem::take(&mut self.nodes))
+    }
+
+    /// Abandons the draft and returns the nodes it referenced.
+    pub fn cancel(&mut self) -> Vec<i64> {
+        self.extension = None;
+        std::mem::take(&mut self.nodes)
+    }
+}
+
+/// A node being dragged on the map. Screen-space only; the app converts the
+/// final position back to a coordinate and issues one move command.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MoveDrag {
+    pub node: i64,
+    pub start: Pos2,
+    pub current: Pos2,
+}
+
+impl MoveDrag {
+    pub fn new(node: i64, start: Pos2) -> Self {
+        Self {
+            node,
+            start,
+            current: start,
+        }
+    }
+
+    pub fn update(&mut self, pos: Pos2) {
+        self.current = pos;
+    }
+
+    /// Total pointer movement since the drag started.
+    pub fn delta(&self) -> Vec2 {
+        self.current - self.start
+    }
+
+    /// The visual offset applied to the dragged node (and its ways) while the
+    /// pointer is down, before the single undoable move is committed. Every
+    /// selected node moves with the dragged one.
+    pub fn preview(&self, selection: &Selection) -> MovePreview {
+        let delta = self.delta();
+        let mut offsets = vec![(self.node, delta)];
+        for primitive in selection.items() {
+            if let PrimitiveRef::Node(id) = primitive {
+                if *id != self.node {
+                    offsets.push((*id, delta));
+                }
+            }
+        }
+        MovePreview { offsets }
+    }
+}
+
+/// A way node being placed precisely by the Accuracy tool: the pointer
+/// position is snapped to nearby nodes and segments before committing.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct AccuracyDrag {
+    pub node: i64,
+    pub start: Pos2,
+    pub current: Pos2,
+}
+
+impl AccuracyDrag {
+    pub fn new(node: i64, start: Pos2) -> Self {
+        Self {
+            node,
+            start,
+            current: start,
+        }
+    }
+
+    pub fn update(&mut self, pos: Pos2) {
+        self.current = pos;
+    }
+
+    pub fn delta(&self) -> Vec2 {
+        self.current - self.start
+    }
+}
+
+/// A way being offset into a parallel copy by dragging to one side.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ParallelDrag {
+    pub way: i64,
+    pub start: Pos2,
+    pub current: Pos2,
+}
+
+impl ParallelDrag {
+    pub fn new(way: i64, start: Pos2) -> Self {
+        Self {
+            way,
+            start,
+            current: start,
+        }
+    }
+
+    pub fn update(&mut self, pos: Pos2) {
+        self.current = pos;
+    }
+
+    pub fn delta(&self) -> Vec2 {
+        self.current - self.start
+    }
+}
+
+/// Paint-time offsets for the nodes being dragged.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct MovePreview {
+    pub offsets: Vec<(i64, Vec2)>,
+}
+
+/// Which transform a Shift/Alt drag applies to the selection.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TransformKind {
+    Rotate,
+    Scale,
+}
+
+/// A rotate or scale drag on the selection, around the selection's centre.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TransformDrag {
+    pub kind: TransformKind,
+    pub pivot: Pos2,
+    pub start: Pos2,
+    pub current: Pos2,
+}
+
+impl TransformDrag {
+    pub fn new(kind: TransformKind, pivot: Pos2, start: Pos2) -> Self {
+        Self {
+            kind,
+            pivot,
+            start,
+            current: start,
+        }
+    }
+
+    pub fn update(&mut self, pos: Pos2) {
+        self.current = pos;
+    }
+
+    pub fn delta(&self) -> Vec2 {
+        self.current - self.start
+    }
+
+    /// The angle from the pivot to a point, measured like JOSM's
+    /// `RotateCommand` (clockwise from north, because the map is north-up).
+    fn josm_angle(&self, pos: Pos2) -> f64 {
+        f64::from(pos.x - self.pivot.x).atan2(f64::from(self.pivot.y - pos.y))
+    }
+
+    /// Clockwise-positive rotation in degrees, wrapped to (-180, 180].
+    pub fn angle_degrees(&self) -> f64 {
+        let mut degrees = (self.josm_angle(self.current) - self.josm_angle(self.start)).to_degrees();
+        while degrees > 180.0 {
+            degrees -= 360.0;
+        }
+        while degrees <= -180.0 {
+            degrees += 360.0;
+        }
+        degrees
+    }
+
+    /// Ratio of the current pivot distance to the starting one.
+    pub fn scale_factor(&self) -> f64 {
+        let start = f64::from((self.start - self.pivot).length()).max(1e-3);
+        f64::from((self.current - self.pivot).length()) / start
+    }
+}
+
+/// A way segment being extruded by dragging it. Screen-space only; the app
+/// converts the final offset back to a geographic delta and issues one
+/// `Extrude segment` command.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ExtrudeDrag {
+    pub way: i64,
+    pub segment: usize,
+    pub start: Pos2,
+    pub current: Pos2,
+}
+
+impl ExtrudeDrag {
+    pub fn new(way: i64, segment: usize, start: Pos2) -> Self {
+        Self {
+            way,
+            segment,
+            start,
+            current: start,
+        }
+    }
+
+    pub fn update(&mut self, pos: Pos2) {
+        self.current = pos;
+    }
+
+    /// Total pointer movement since the drag started.
+    pub fn delta(&self) -> Vec2 {
+        self.current - self.start
+    }
+}
+
+impl MovePreview {
+    /// The offset for one node, zero when it is not being moved.
+    pub fn offset(&self, node: i64) -> Vec2 {
+        self.offsets
+            .iter()
+            .find(|(id, _)| *id == node)
+            .map(|(_, delta)| *delta)
+            .unwrap_or(Vec2::ZERO)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parallel_drag_tracks_the_pointer() {
+        let mut drag = ParallelDrag::new(10, Pos2::new(0.0, 0.0));
+        drag.update(Pos2::new(-4.0, 6.0));
+        assert_eq!(drag.delta(), Vec2::new(-4.0, 6.0));
+        assert_eq!(drag.way, 10);
+    }
+
+    #[test]
+    fn accuracy_drag_tracks_the_pointer() {
+        let mut drag = AccuracyDrag::new(7, Pos2::new(1.0, 1.0));
+        drag.update(Pos2::new(4.0, 5.0));
+        assert_eq!(drag.node, 7);
+        assert_eq!(drag.delta(), Vec2::new(3.0, 4.0));
+    }
+
+    #[test]
+    fn extrude_drag_tracks_the_pointer() {
+        let mut drag = ExtrudeDrag::new(10, 1, Pos2::new(5.0, 5.0));
+        assert_eq!(drag.delta(), Vec2::ZERO);
+        drag.update(Pos2::new(15.0, 2.0));
+        assert_eq!(drag.delta(), Vec2::new(10.0, -3.0));
+        assert_eq!(drag.way, 10);
+        assert_eq!(drag.segment, 1);
+    }
+
+    #[test]
+    fn plain_clicks_replace_and_shift_clicks_toggle() {
+        let mut selection = Selection::default();
+        selection.click(Some(PrimitiveRef::Node(1)), false);
+        assert_eq!(selection.single(), Some(PrimitiveRef::Node(1)));
+
+        selection.click(Some(PrimitiveRef::Way(2)), false);
+        assert_eq!(selection.single(), Some(PrimitiveRef::Way(2)));
+
+        selection.click(Some(PrimitiveRef::Node(1)), true);
+        assert_eq!(selection.len(), 2);
+        assert!(selection.contains(PrimitiveRef::Node(1)));
+
+        selection.click(Some(PrimitiveRef::Node(1)), true);
+        assert_eq!(selection.items(), &[PrimitiveRef::Way(2)]);
+
+        selection.click(None, false);
+        assert!(selection.is_empty());
+
+        selection.set_many([PrimitiveRef::Node(1), PrimitiveRef::Node(1), PrimitiveRef::Way(2)]);
+        assert_eq!(selection.items(), &[PrimitiveRef::Node(1), PrimitiveRef::Way(2)]);
+    }
+
+    #[test]
+    fn selection_drops_missing_or_deleted_primitives() {
+        let mut data = rosm_core::xml::parse_str(
+            r#"<osm version='0.6'>
+              <node id='1' lat='1' lon='2'/>
+              <node id='2' lat='3' lon='4'/>
+              <way id='10'><nd ref='1'/></way>
+            </osm>"#,
+        );
+        let mut selection = Selection::default();
+        selection.click(Some(PrimitiveRef::Node(1)), false);
+        selection.click(Some(PrimitiveRef::Node(2)), true);
+        selection.click(Some(PrimitiveRef::Way(10)), true);
+        assert_eq!(selection.len(), 3);
+
+        data.nodes.get_mut(&2).unwrap().deleted = true;
+        selection.retain_existing(&data);
+        assert_eq!(selection.len(), 2);
+        assert!(!selection.contains(PrimitiveRef::Node(2)));
+    }
+
+    #[test]
+    fn select_all_takes_live_primitives_and_invert_flips_them() {
+        let mut data = rosm_core::xml::parse_str(
+            r#"<osm version='0.6'>
+              <node id='2' lat='1' lon='2'/>
+              <node id='1' lat='3' lon='4'/>
+              <way id='10'><nd ref='1'/></way>
+              <relation id='20'><member type='way' ref='10' role=''/></relation>
+            </osm>"#,
+        );
+        data.nodes.get_mut(&1).unwrap().deleted = true;
+        let mut selection = Selection::default();
+        selection.select_all(&data);
+        assert_eq!(
+            selection.items(),
+            &[
+                PrimitiveRef::Node(2),
+                PrimitiveRef::Way(10),
+                PrimitiveRef::Relation(20)
+            ]
+        );
+
+        selection.set(PrimitiveRef::Way(10));
+        selection.invert(&data);
+        assert_eq!(
+            selection.items(),
+            &[PrimitiveRef::Node(2), PrimitiveRef::Relation(20)]
+        );
+        selection.invert(&data);
+        assert_eq!(selection.items(), &[PrimitiveRef::Way(10)]);
+    }
+
+    #[test]
+    fn draw_state_rejects_repeats_and_needs_two_nodes() {
+        let mut draft = DrawState::default();
+        assert!(!draft.is_active());
+        assert!(draft.finish().is_none());
+
+        assert!(draft.push(1));
+        assert!(
+            !draft.push(1),
+            "a repeated click on the same node is ignored"
+        );
+        assert!(draft.finish().is_none(), "one node is not a way");
+        assert!(draft.is_active(), "the draft is kept");
+
+        assert!(draft.push(2));
+        assert_eq!(draft.finish(), Some(vec![1, 2]));
+        assert!(!draft.is_active());
+    }
+
+    #[test]
+    fn lasso_collects_points_and_needs_three() {
+        let mut lasso = Lasso::default();
+        assert!(!lasso.is_active());
+        assert!(lasso.finish().is_none());
+        assert!(lasso.push((1.0, 1.0)));
+        assert!(!lasso.push((1.0, 1.0)), "a repeated point is ignored");
+        assert!(lasso.push((1.0, 2.0)));
+        assert!(lasso.finish().is_none(), "two points are not a polygon");
+        assert!(lasso.is_active(), "the points are kept");
+        assert!(lasso.push((2.0, 2.0)));
+        assert_eq!(lasso.finish(), Some(vec![(1.0, 1.0), (1.0, 2.0), (2.0, 2.0)]));
+        assert!(!lasso.is_active());
+
+        lasso.push((1.0, 1.0));
+        assert_eq!(lasso.cancel(), vec![(1.0, 1.0)]);
+        assert!(!lasso.is_active());
+    }
+
+    #[test]
+    fn cancelling_a_draft_returns_its_nodes() {
+        let mut draft = DrawState::default();
+        draft.push(1);
+        draft.push(2);
+        assert_eq!(draft.cancel(), vec![1, 2]);
+        assert!(!draft.is_active());
+    }
+
+    #[test]
+    fn draw_state_extends_a_way_from_either_end() {
+        let data = rosm_core::xml::parse_str(
+            r#"<osm version='0.6'>
+              <node id='1' lat='1' lon='1'/>
+              <node id='2' lat='2' lon='2'/>
+              <node id='3' lat='3' lon='3'/>
+              <way id='10'><nd ref='1'/><nd ref='2'/><nd ref='3'/></way>
+            </osm>"#,
+        );
+        let way = data.way(10).unwrap().clone();
+        let mut draft = DrawState::default();
+        assert!(draft.start_from_way(&way, false));
+        assert_eq!(draft.nodes, vec![3], "extension starts at the last node");
+        assert_eq!(
+            draft.extension(),
+            Some(WayExtension {
+                way: 10,
+                at_start: false
+            })
+        );
+        assert!(!draft.start_from_way(&way, true), "a draft is active");
+
+        assert!(draft.push(4));
+        assert!(draft.switch_end(1));
+        assert_eq!(draft.nodes, vec![1]);
+        assert!(draft.extension().unwrap().at_start);
+        assert!(draft.push(5));
+        assert_eq!(draft.finish(), Some(vec![1, 5]));
+        assert_eq!(draft.extension(), None);
+
+        draft.start_from_way(&way, false);
+        draft.cancel();
+        assert_eq!(draft.extension(), None);
+        assert!(!draft.is_active());
+    }
+
+    #[test]
+    fn transform_drag_measures_angle_and_scale() {
+        let mut rotate = TransformDrag::new(
+            TransformKind::Rotate,
+            Pos2::new(0.0, 0.0),
+            Pos2::new(10.0, 0.0),
+        );
+        rotate.update(Pos2::new(0.0, 10.0));
+        assert!((rotate.angle_degrees() - 90.0).abs() < 1e-9, "{}", rotate.angle_degrees());
+        rotate.update(Pos2::new(-10.0, 0.0));
+        assert!((rotate.angle_degrees().abs() - 180.0).abs() < 1e-9);
+
+        let mut scale = TransformDrag::new(
+            TransformKind::Scale,
+            Pos2::new(0.0, 0.0),
+            Pos2::new(10.0, 0.0),
+        );
+        scale.update(Pos2::new(25.0, 0.0));
+        assert!((scale.scale_factor() - 2.5).abs() < 1e-9);
+        assert_eq!(scale.kind, TransformKind::Scale);
+    }
+
+    #[test]
+    fn move_drag_tracks_the_pointer_offset() {
+        let mut drag = MoveDrag::new(7, Pos2::new(10.0, 20.0));
+        assert_eq!(drag.delta(), Vec2::ZERO);
+        drag.update(Pos2::new(16.0, 12.0));
+        assert_eq!(drag.delta(), Vec2::new(6.0, -8.0));
+        let mut selection = Selection::default();
+        selection.set_many([PrimitiveRef::Node(7), PrimitiveRef::Node(9)]);
+        let preview = drag.preview(&selection);
+        assert_eq!(preview.offset(7), Vec2::new(6.0, -8.0));
+        assert_eq!(preview.offset(9), Vec2::new(6.0, -8.0));
+        assert_eq!(preview.offset(3), Vec2::ZERO);
+    }
+}

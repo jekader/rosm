@@ -1,0 +1,4 @@
+# Scripted edit state for docs/simplify.png:
+# open the maximum-error dialog for a selected way.
+select way:-103785
+simplify

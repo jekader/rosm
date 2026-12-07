@@ -1,0 +1,7 @@
+# Scripted edit state for docs/distribute.png:
+# spread three selected nodes evenly along the line between the furthest two.
+clear
+select node:-128338
+select-add node:-128339
+select-add node:-128340
+distribute

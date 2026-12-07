@@ -1,0 +1,6 @@
+# Scripted state for docs/follow.png: a draft following an existing way.
+clear
+draw-begin
+draw-node node:-128338
+select way:-103749
+follow

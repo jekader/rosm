@@ -1,0 +1,146 @@
+//! `MapCSSTagChecker` backed by the MapCSS parser.
+//!
+//! The validator rules live in `resources/data/validator/*.mapcss`; each stylesheet is
+//! parsed once at first use and evaluated per primitive. Rules may set MapCSS classes
+//! (`set foo;`) that later rules of the same stylesheet test (`.foo` / `!.foo`), and child
+//! selectors (`way[...] > node[...]`) attach the matched parent to the error, as JOSM's
+//! `Environment` does.
+
+use std::collections::HashSet;
+use std::sync::OnceLock;
+
+use rosm_core::validation::{Primitive as Prim, Severity, ValidationError};
+
+use crate::mapcss::data::DataSet;
+use crate::mapcss::{Match, Rule};
+
+const TEST_NAME: &str = "Tag checker (MapCSS based)";
+
+/// Runs every MapCSS tag-checker stylesheet over the data set.
+pub fn run(data: &rosm_core::model::DataSet) -> Vec<ValidationError> {
+    let ds = DataSet::from_core(data);
+    let mut errors = Vec::new();
+    let primitives: Vec<Prim> = ds
+        .nodes
+        .iter()
+        .map(|node| Prim::Node(node.id))
+        .chain(ds.ways.iter().map(|way| Prim::Way(way.id)))
+        .chain(ds.relations.iter().map(|relation| Prim::Relation(relation.id)))
+        .collect();
+    // JOSM visits one stylesheet at a time (`MapCSSTagChecker.visit` loops the sources
+    // outside the primitives), so classes set by one stylesheet never leak into another.
+    for rules in all_rules() {
+        for prim in &primitives {
+            let mut classes = HashSet::new();
+            for rule in rules {
+                for found in rule.evaluate_all(&ds, *prim, &mut classes) {
+                    if found.severity == Severity::Other {
+                        // `ValidationTask.finish` drops info-level errors when the
+                        // `validator.other` preference is off (the GUI default).
+                        continue;
+                    }
+                    add_if_not_similar(to_error(&found), &mut errors);
+                }
+            }
+        }
+    }
+    errors
+}
+
+/// `MapCSSTagChecker.addIfNotSimilar`: errors spanning several primitives are deduplicated
+/// when description, primitives and highlighted objects all match.
+fn add_if_not_similar(error: ValidationError, errors: &mut Vec<ValidationError>) {
+    let duplicate = error.primitives.len() >= 2
+        && errors.iter().any(|existing| similar(existing, &error));
+    if !duplicate {
+        errors.push(error);
+    }
+}
+
+fn similar(a: &ValidationError, b: &ValidationError) -> bool {
+    a.message == b.message
+        && a.description == b.description
+        && same_set(&a.primitives, &b.primitives)
+}
+
+fn same_set<T: PartialEq>(a: &[T], b: &[T]) -> bool {
+    a.len() == b.len() && a.iter().all(|item| b.contains(item))
+}
+
+fn to_error(found: &Match) -> ValidationError {
+    ValidationError {
+        test: TEST_NAME,
+        message: found.message.clone(),
+        description: found.description.clone(),
+        severity: found.severity,
+        primitives: found.primitives.clone(),
+        fixes: Vec::new(),
+    }
+}
+
+fn all_rules() -> Vec<&'static [Rule]> {
+    vec![
+        unnecessary_rules(),
+        combinations_rules(),
+        numeric_rules(),
+        deprecated_rules(),
+        addresses_rules(),
+        geometry_rules(),
+        highway_rules(),
+        multiple_rules(),
+        relation_rules(),
+        religion_rules(),
+        territories_rules(),
+        wikipedia_rules(),
+    ]
+}
+
+macro_rules! stylesheet_rules {
+    ($name:ident, $file:literal) => {
+        fn $name() -> &'static [Rule] {
+            static RULES: OnceLock<Vec<Rule>> = OnceLock::new();
+            RULES.get_or_init(|| {
+                crate::mapcss::parse_stylesheet(include_str!(concat!(
+                    "../../../../resources/data/validator/",
+                    $file
+                )))
+            })
+        }
+    };
+}
+
+stylesheet_rules!(combinations_rules, "combinations.mapcss");
+stylesheet_rules!(unnecessary_rules, "unnecessary.mapcss");
+stylesheet_rules!(numeric_rules, "numeric.mapcss");
+stylesheet_rules!(deprecated_rules, "deprecated.mapcss");
+stylesheet_rules!(addresses_rules, "addresses.mapcss");
+stylesheet_rules!(geometry_rules, "geometry.mapcss");
+stylesheet_rules!(highway_rules, "highway.mapcss");
+stylesheet_rules!(multiple_rules, "multiple.mapcss");
+stylesheet_rules!(relation_rules, "relation.mapcss");
+stylesheet_rules!(religion_rules, "religion.mapcss");
+stylesheet_rules!(territories_rules, "territories.mapcss");
+stylesheet_rules!(wikipedia_rules, "wikipedia.mapcss");
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn runs_the_stylesheets_over_the_data() {
+        let data = rosm_core::xml::parse_str(
+            r#"<osm version="0.6">
+                 <node id="1" lat="0" lon="0"><tag k="highway" v="ford"/></node>
+                 <node id="2" lat="0" lon="1"><tag k="amenity" v="bench"/></node>
+               </osm>"#,
+        );
+        let errors = run(&data);
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.test == TEST_NAME && error.primitives == [Prim::Node(1)]),
+            "{errors:?}"
+        );
+        assert!(!errors.iter().any(|error| error.primitives == [Prim::Node(2)]));
+    }
+}

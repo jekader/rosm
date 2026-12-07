@@ -1,0 +1,229 @@
+//! The ROSM theme: a tuned dark default with a light alternative.
+//!
+//! The look is a modern desktop tool rather than a JOSM Swing clone: flat
+//! panels, one blue accent, soft rounded corners and roomy spacing. Both themes
+//! are installed into the egui context up front so the View menu can switch
+//! between them without rebuilding styles.
+
+use egui::style::Widgets;
+use egui::{Color32, CornerRadius, FontFamily, FontId, Margin, Stroke, Style, TextStyle, Visuals};
+
+use super::ThemeMode;
+
+/// The one accent colour used for selection, focus and active controls.
+pub const ACCENT: Color32 = Color32::from_rgb(91, 157, 255);
+/// A dimmed accent for selected backgrounds.
+pub const ACCENT_DIM: Color32 = Color32::from_rgb(46, 84, 145);
+
+/// Menu bar background (dark theme).
+const MENU_BG: Color32 = Color32::from_rgb(21, 24, 30);
+/// Toolbar background (dark theme).
+const TOOLBAR_BG: Color32 = Color32::from_rgb(28, 32, 39);
+/// Status bar background (dark theme).
+const STATUS_BG: Color32 = Color32::from_rgb(20, 23, 28);
+/// Dock background (dark theme).
+const DOCK_BG: Color32 = Color32::from_rgb(27, 31, 38);
+/// Section background inside docks and over the map (dark theme).
+const SECTION_BG: Color32 = Color32::from_rgb(33, 38, 46);
+
+const LIGHT_MENU_BG: Color32 = Color32::from_rgb(255, 255, 255);
+const LIGHT_TOOLBAR_BG: Color32 = Color32::from_rgb(247, 249, 252);
+const LIGHT_STATUS_BG: Color32 = Color32::from_rgb(255, 255, 255);
+const LIGHT_DOCK_BG: Color32 = Color32::from_rgb(243, 245, 249);
+
+/// Chrome colours, picked by the active theme. The map itself stays dark, so
+/// the canvas controls always use the dark section colour.
+pub fn menu_bg(dark: bool) -> Color32 {
+    if dark { MENU_BG } else { LIGHT_MENU_BG }
+}
+pub fn toolbar_bg(dark: bool) -> Color32 {
+    if dark { TOOLBAR_BG } else { LIGHT_TOOLBAR_BG }
+}
+pub fn status_bg(dark: bool) -> Color32 {
+    if dark { STATUS_BG } else { LIGHT_STATUS_BG }
+}
+pub fn dock_bg(dark: bool) -> Color32 {
+    if dark { DOCK_BG } else { LIGHT_DOCK_BG }
+}
+pub fn section_bg(dark: bool) -> Color32 {
+    if dark { SECTION_BG } else { Color32::WHITE }
+}
+
+const PANEL_BG: Color32 = Color32::from_rgb(27, 31, 38);
+const WINDOW_BG: Color32 = Color32::from_rgb(35, 40, 49);
+const EXTREME_BG: Color32 = Color32::from_rgb(17, 19, 24);
+const FAINT_BG: Color32 = Color32::from_rgb(33, 37, 44);
+const BORDER: Color32 = Color32::from_rgb(52, 58, 69);
+const TEXT: Color32 = Color32::from_rgb(228, 232, 240);
+const WIDGET_BG: Color32 = Color32::from_rgb(43, 49, 59);
+const WIDGET_HOVER: Color32 = Color32::from_rgb(56, 64, 77);
+const WIDGET_ACTIVE: Color32 = Color32::from_rgb(58, 95, 160);
+
+/// Installs both styles and switches the context to `mode`.
+pub fn apply(ctx: &egui::Context, mode: ThemeMode) {
+    ctx.set_theme(mode.egui());
+    ctx.set_style_of(egui::Theme::Dark, style(dark_visuals()));
+    ctx.set_style_of(egui::Theme::Light, style(light_visuals()));
+}
+
+/// Shared spacing and typography around a given [`Visuals`].
+pub fn style(visuals: Visuals) -> Style {
+    let mut style = Style::default();
+    style.visuals = visuals;
+    style.spacing.item_spacing = egui::vec2(8.0, 6.0);
+    style.spacing.button_padding = egui::vec2(8.0, 3.0);
+    style.spacing.menu_margin = Margin::symmetric(8, 5);
+    style.spacing.window_margin = Margin::same(8);
+    style.spacing.indent = 14.0;
+    style.spacing.interact_size = egui::vec2(40.0, 24.0);
+    style.spacing.slider_width = 120.0;
+    style.animation_time = 0.12;
+    style.text_styles = [
+        (
+            TextStyle::Heading,
+            FontId::new(19.0, FontFamily::Proportional),
+        ),
+        (TextStyle::Body, FontId::new(14.5, FontFamily::Proportional)),
+        (
+            TextStyle::Button,
+            FontId::new(13.5, FontFamily::Proportional),
+        ),
+        (
+            TextStyle::Small,
+            FontId::new(11.5, FontFamily::Proportional),
+        ),
+        (
+            TextStyle::Monospace,
+            FontId::new(13.0, FontFamily::Monospace),
+        ),
+    ]
+    .into();
+    style
+}
+
+pub fn dark_visuals() -> Visuals {
+    let mut visuals = Visuals::dark();
+    visuals.panel_fill = PANEL_BG;
+    visuals.window_fill = WINDOW_BG;
+    visuals.extreme_bg_color = EXTREME_BG;
+    visuals.faint_bg_color = FAINT_BG;
+    visuals.window_stroke = Stroke::new(1.0, BORDER);
+    visuals.window_corner_radius = CornerRadius::same(10);
+    visuals.menu_corner_radius = CornerRadius::same(8);
+    visuals.hyperlink_color = ACCENT;
+    visuals.selection.bg_fill = ACCENT_DIM;
+    visuals.selection.stroke = Stroke::new(1.0, Color32::WHITE);
+
+    visuals.widgets.noninteractive.bg_fill = PANEL_BG;
+    visuals.widgets.noninteractive.bg_stroke = Stroke::new(1.0, BORDER);
+    visuals.widgets.noninteractive.fg_stroke = Stroke::new(1.0, TEXT);
+
+    visuals.widgets.inactive.weak_bg_fill = WIDGET_BG;
+    visuals.widgets.inactive.bg_fill = WIDGET_BG;
+    visuals.widgets.inactive.bg_stroke = Stroke::new(1.0, BORDER);
+    visuals.widgets.inactive.fg_stroke = Stroke::new(1.0, TEXT);
+
+    visuals.widgets.hovered.weak_bg_fill = WIDGET_HOVER;
+    visuals.widgets.hovered.bg_fill = WIDGET_HOVER;
+    visuals.widgets.hovered.bg_stroke = Stroke::new(1.0, ACCENT);
+    visuals.widgets.hovered.fg_stroke = Stroke::new(1.0, Color32::WHITE);
+
+    visuals.widgets.active.weak_bg_fill = WIDGET_ACTIVE;
+    visuals.widgets.active.bg_fill = WIDGET_ACTIVE;
+    visuals.widgets.active.bg_stroke = Stroke::new(1.0, ACCENT);
+    visuals.widgets.active.fg_stroke = Stroke::new(1.0, Color32::WHITE);
+
+    visuals.widgets.open.weak_bg_fill = WIDGET_HOVER;
+    visuals.widgets.open.bg_fill = WIDGET_HOVER;
+    visuals.widgets.open.fg_stroke = Stroke::new(1.0, TEXT);
+
+    round_widgets(&mut visuals.widgets, 6);
+    visuals
+}
+
+pub fn light_visuals() -> Visuals {
+    let mut visuals = Visuals::light();
+    visuals.panel_fill = Color32::from_rgb(243, 245, 249);
+    visuals.window_fill = Color32::WHITE;
+    visuals.extreme_bg_color = Color32::WHITE;
+    visuals.faint_bg_color = Color32::from_rgb(234, 238, 245);
+    visuals.window_stroke = Stroke::new(1.0, Color32::from_rgb(198, 205, 216));
+    visuals.window_corner_radius = CornerRadius::same(10);
+    visuals.menu_corner_radius = CornerRadius::same(8);
+    visuals.hyperlink_color = ACCENT;
+    visuals.selection.bg_fill = ACCENT;
+    visuals.selection.stroke = Stroke::new(1.0, Color32::WHITE);
+
+    visuals.widgets.noninteractive.fg_stroke = Stroke::new(1.0, Color32::from_rgb(27, 32, 40));
+    visuals.widgets.inactive.weak_bg_fill = Color32::from_rgb(228, 233, 241);
+    visuals.widgets.inactive.bg_fill = Color32::from_rgb(228, 233, 241);
+    visuals.widgets.inactive.fg_stroke = Stroke::new(1.0, Color32::from_rgb(27, 32, 40));
+    visuals.widgets.hovered.weak_bg_fill = Color32::from_rgb(211, 219, 232);
+    visuals.widgets.hovered.bg_fill = Color32::from_rgb(211, 219, 232);
+    visuals.widgets.hovered.bg_stroke = Stroke::new(1.0, ACCENT);
+    visuals.widgets.active.weak_bg_fill = Color32::from_rgb(187, 210, 245);
+    visuals.widgets.active.bg_fill = Color32::from_rgb(187, 210, 245);
+    visuals.widgets.active.bg_stroke = Stroke::new(1.0, ACCENT);
+
+    round_widgets(&mut visuals.widgets, 6);
+    visuals
+}
+
+fn round_widgets(widgets: &mut Widgets, radius: u8) {
+    let corner = CornerRadius::same(radius);
+    for widget in [
+        &mut widgets.noninteractive,
+        &mut widgets.inactive,
+        &mut widgets.hovered,
+        &mut widgets.active,
+        &mut widgets.open,
+    ] {
+        widget.corner_radius = corner;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dark_is_the_default_look_and_light_is_its_inverse() {
+        assert!(dark_visuals().dark_mode);
+        assert!(!light_visuals().dark_mode);
+        assert_eq!(dark_visuals().selection.bg_fill, ACCENT_DIM);
+        assert_eq!(light_visuals().selection.bg_fill, ACCENT);
+    }
+
+    #[test]
+    fn style_is_tuned_for_a_desktop_tool() {
+        let style = style(dark_visuals());
+        assert!(style.spacing.item_spacing.y >= 4.0);
+        assert!(style.spacing.button_padding.x >= 4.0);
+        assert_eq!(
+            style
+                .text_styles
+                .get(&TextStyle::Body)
+                .map(|font| font.size),
+            Some(14.5)
+        );
+        assert_eq!(
+            style.visuals.widgets.inactive.corner_radius,
+            CornerRadius::same(6)
+        );
+    }
+
+    #[test]
+    fn chrome_colours_follow_the_theme() {
+        for (dark, light) in [
+            (menu_bg(true), menu_bg(false)),
+            (toolbar_bg(true), toolbar_bg(false)),
+            (status_bg(true), status_bg(false)),
+            (dock_bg(true), dock_bg(false)),
+            (section_bg(true), section_bg(false)),
+        ] {
+            assert_ne!(dark, light);
+        }
+        assert!(menu_bg(false).r() > 200, "light chrome should be light");
+        assert!(menu_bg(true).r() < 60, "dark chrome should be dark");
+    }
+}

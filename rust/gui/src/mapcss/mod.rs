@@ -1,0 +1,2001 @@
+//! A MapCSS parser and evaluator for the JOSM validator rule subset.
+//!
+//! This follows JOSM's `MapCSSParser` grammar for the constructs the validator stylesheets
+//! use: base selectors (`*`, `node`, `way`, `relation`, `area`), tag conditions (key,
+//! key/value with the string, numeric, one-of and regex operators), class and pseudo-class
+//! conditions, expression conditions (`eval(...)`, comparisons, function calls), and child
+//! (`>`) / parent (`<`) selectors with link conditions (`[index=1]`, `[index=-1]`,
+//! `[role=...]`, `:sameTags`).
+//!
+//! A rule is evaluated against one primitive at a time. A child selector matches when the
+//! right-hand selector matches the primitive and one of its referrers matches the left-hand
+//! selector (and the link conditions at the position of the primitive); a parent selector
+//! matches when the right-hand selector matches the primitive and one of its children
+//! matches the left-hand selector. Matching fills a [`MatchState`] the error builder uses
+//! for the extra primitive and index information, as `Environment` does in JOSM.
+//!
+//! Expressions live in [`expr`]; unsupported constructs make a selector not match rather
+//! than being misinterpreted.
+
+pub mod checker;
+pub mod data;
+pub mod expr;
+
+use std::collections::HashSet;
+
+use crate::mapcss::data::{DataSet, Tags};
+use crate::mapcss::data::{is_tagged, Prim, Severity};
+
+use self::expr::{EvalEnv, Expr};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Base {
+    Any,
+    Node,
+    Way,
+    Relation,
+    Area,
+}
+
+#[derive(Clone, Debug)]
+pub enum KeyPattern {
+    Literal(String),
+    Regex(String),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum KeyMatch {
+    Eq,
+    True,
+    False,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Op {
+    Eq,
+    Ne,
+    Greater,
+    GreaterEq,
+    Less,
+    LessEq,
+    Regex,
+    NRegex,
+    OneOf,
+    BeginsWith,
+    EndsWith,
+    Contains,
+}
+
+impl Op {
+    fn eval(self, test: Option<&str>, prototype: &str) -> bool {
+        match test {
+            None => matches!(self, Op::Ne | Op::NRegex),
+            Some(test) => match self {
+                Op::Eq => test == prototype,
+                Op::Ne => test != prototype,
+                Op::Greater | Op::GreaterEq | Op::Less | Op::LessEq => {
+                    let (Ok(test), Ok(prototype)) =
+                        (test.parse::<f64>(), prototype.parse::<f64>())
+                    else {
+                        return false;
+                    };
+                    match self {
+                        Op::Greater => test > prototype,
+                        Op::GreaterEq => test >= prototype,
+                        Op::Less => test < prototype,
+                        _ => test <= prototype,
+                    }
+                }
+                Op::Regex | Op::NRegex => {
+                    let matches = fancy_regex::Regex::new(prototype)
+                        .map(|regex| regex.is_match(test).unwrap_or(false))
+                        .unwrap_or(false);
+                    if self == Op::Regex {
+                        matches
+                    } else {
+                        !matches
+                    }
+                }
+                Op::OneOf => test
+                    .split(';')
+                    .map(str::trim)
+                    .any(|part| part == prototype),
+                Op::BeginsWith => test.starts_with(prototype),
+                Op::EndsWith => test.ends_with(prototype),
+                Op::Contains => test.contains(prototype),
+            },
+        }
+    }
+}
+
+/// A tag condition (`[k]`, `[!k]`, `[k=v]`, `[k!=v]`, `[k=~/re/]`, …).
+#[derive(Clone, Debug)]
+pub enum TagCond {
+    Key {
+        key: KeyPattern,
+        negated: bool,
+        match_type: KeyMatch,
+    },
+    Compare {
+        key: KeyPattern,
+        op: Op,
+        value: String,
+        consider_val_as_key: bool,
+    },
+}
+
+impl TagCond {
+    fn key_pattern(&self) -> &KeyPattern {
+        match self {
+            TagCond::Key { key, .. } | TagCond::Compare { key, .. } => key,
+        }
+    }
+
+    /// The matched tag, for `{n.key}`/`{n.value}`/`{n.tag}` placeholders.
+    pub fn as_tag(&self, tags: &Tags) -> (String, Option<String>) {
+        let key = match self.key_pattern() {
+            KeyPattern::Literal(key) => key.clone(),
+            KeyPattern::Regex(pattern) => tags
+                .iter()
+                .map(|(key, _)| key)
+                .find(|key| {
+                    fancy_regex::Regex::new(pattern)
+                        .map(|regex| regex.is_match(key).unwrap_or(false))
+                        .unwrap_or(false)
+                })
+                .unwrap_or(pattern.as_str())
+                .to_string(),
+        };
+        let value = match self {
+            TagCond::Key { .. } => tags.get(&key).map(str::to_string),
+            TagCond::Compare { value, .. } => Some(value.clone()),
+        };
+        (key, value)
+    }
+
+    fn matches(&self, tags: &Tags) -> bool {
+        match self {
+            TagCond::Key {
+                key,
+                negated,
+                match_type,
+            } => {
+                let result = match key {
+                    KeyPattern::Literal(key) => match match_type {
+                        KeyMatch::Eq => tags.contains_key(key),
+                        KeyMatch::True => tags.get(key).is_some_and(is_true),
+                        KeyMatch::False => tags.get(key).is_some_and(is_false),
+                    },
+                    KeyPattern::Regex(pattern) => {
+                        let regex = fancy_regex::Regex::new(pattern).ok();
+                        let found = regex.is_some_and(|regex| {
+                            tags.iter()
+                                .any(|(key, _)| regex.is_match(key).unwrap_or(false))
+                        });
+                        match match_type {
+                            KeyMatch::Eq => found,
+                            _ => false,
+                        }
+                    }
+                };
+                result != *negated
+            }
+            TagCond::Compare {
+                key,
+                op,
+                value,
+                consider_val_as_key,
+            } => match key {
+                KeyPattern::Literal(key) => {
+                    let test = tags.get(key);
+                    let prototype = if *consider_val_as_key {
+                        tags.get(value).unwrap_or(value)
+                    } else {
+                        value.as_str()
+                    };
+                    op.eval(test, prototype)
+                }
+                KeyPattern::Regex(pattern) => {
+                    let regex = fancy_regex::Regex::new(pattern).ok();
+                    regex.is_some_and(|regex| {
+                        tags.iter().any(|(key, tag_value)| {
+                            regex.is_match(key).unwrap_or(false)
+                                && op.eval(Some(tag_value), value)
+                        })
+                    })
+                }
+            },
+        }
+    }
+}
+
+/// One condition of a selector.
+#[derive(Clone, Debug)]
+pub enum Cond {
+    Tag(TagCond),
+    Class { name: String, negated: bool },
+    Pseudo { name: String, negated: bool },
+    Expr(Expr),
+}
+
+impl Cond {
+    fn applies(&self, env: &Env, osm: Prim, state: &MatchState) -> bool {
+        match self {
+            Cond::Tag(condition) => expr::tags_of(env.ds, osm)
+                .map(|tags| condition.matches(tags))
+                .unwrap_or(false),
+            Cond::Class { name, negated } => {
+                env.classes.contains(name) != *negated
+            }
+            Cond::Pseudo { name, negated } => {
+                pseudo_applies(env, osm, state, name) != *negated
+            }
+            Cond::Expr(expression) => {
+                expr::eval(expression, &eval_env(env, osm, state)).truthy()
+            }
+        }
+    }
+
+    /// The tag this condition matched, for placeholder substitution.
+    fn as_tag(&self, env: &Env, osm: Prim) -> Option<(String, Option<String>)> {
+        match self {
+            Cond::Tag(condition) => expr::tags_of(env.ds, osm).map(|tags| condition.as_tag(tags)),
+            _ => None,
+        }
+    }
+}
+
+fn eval_env<'a>(env: &'a Env<'a>, osm: Prim, state: &MatchState) -> EvalEnv<'a> {
+    let mut eval_env = EvalEnv::new(env.ds, osm);
+    eval_env.parent = state.parent;
+    eval_env.child = state.child;
+    eval_env.index = state.index;
+    eval_env.count = state.count;
+    eval_env
+}
+
+fn is_true(value: &str) -> bool {
+    matches!(value, "true" | "yes" | "1" | "on")
+}
+
+fn is_false(value: &str) -> bool {
+    matches!(value, "false" | "no" | "0" | "off")
+}
+
+/// Normalizes a pseudo-class name like JOSM (`:sameTags` == `:same-tags` == `:same_tags`).
+fn clean_pseudo(name: &str) -> String {
+    name.to_lowercase().replace(['-', '_'], "")
+}
+
+fn pseudo_applies(env: &Env, osm: Prim, state: &MatchState, name: &str) -> bool {
+    let ds = env.ds;
+    match clean_pseudo(name).as_str() {
+        "closed" => match osm {
+            Prim::Way(id) => ds.way(id).is_some_and(|way| way.is_closed()),
+            Prim::Relation(id) => ds.relation(id).is_some_and(is_multipolygon),
+            Prim::Node(_) => false,
+        },
+        "closed2" => match osm {
+            Prim::Way(id) => ds.way(id).is_some_and(|way| way.is_closed()),
+            Prim::Relation(id) => ds.relation(id).is_some_and(is_multipolygon),
+            Prim::Node(_) => false,
+        },
+        "new" => prim_id(osm) < 0,
+        "modified" => prim_id(osm) < 0,
+        "tagged" => expr::tags_of(ds, osm).is_some_and(is_tagged),
+        "sametags" => {
+            let other = state.child.or(state.parent);
+            match (expr::tags_of(ds, osm), other.and_then(|other| expr::tags_of(ds, other))) {
+                (Some(tags), Some(other)) => same_interesting_tags(tags, other),
+                _ => false,
+            }
+        }
+        "areastyle" => match osm {
+            Prim::Way(id) => ds.way(id).is_some_and(|way| way.has_area_style()),
+            Prim::Relation(id) => ds.relation(id).is_some_and(is_multipolygon),
+            Prim::Node(_) => false,
+        },
+        "unconnected" => match osm {
+            Prim::Node(id) => !ds.ways.iter().any(|way| way.nodes.contains(&id)),
+            _ => false,
+        },
+        "connection" => match osm {
+            Prim::Node(id) => {
+                ds.ways.iter().filter(|way| way.nodes.contains(&id)).count() >= 2
+            }
+            _ => false,
+        },
+        "completelydownloaded" => completely_downloaded(ds, osm),
+        "indownloadedarea" => in_downloaded_area(ds, osm),
+        "righthandtraffic" => expr::is_right_hand_traffic(ds, osm),
+        "clockwise" | "anticlockwise" => {
+            let clockwise = expr::way_is_clockwise(ds, osm).unwrap_or(false);
+            clockwise == (clean_pseudo(name) == "clockwise")
+        }
+        _ => false,
+    }
+}
+
+fn prim_id(prim: Prim) -> i64 {
+    match prim {
+        Prim::Node(id) | Prim::Way(id) | Prim::Relation(id) => id,
+    }
+}
+
+fn is_multipolygon(relation: &crate::mapcss::data::Relation) -> bool {
+    matches!(
+        relation.tags.get("type"),
+        Some("multipolygon") | Some("boundary")
+    )
+}
+
+fn completely_downloaded(ds: &DataSet, prim: Prim) -> bool {
+    match prim {
+        Prim::Node(id) => ds.node(id).is_some(),
+        Prim::Way(id) => ds.way(id).is_some_and(|way| {
+            way.nodes.iter().all(|node| ds.node(*node).is_some())
+        }),
+        Prim::Relation(id) => ds.relation(id).is_some_and(|relation| {
+            relation.members.iter().all(|(kind, member, _)| {
+                match kind.as_str() {
+                    "node" => ds.node(*member).is_some(),
+                    "way" => ds.way(*member).is_some(),
+                    "relation" => ds.relation(*member).is_some(),
+                    _ => false,
+                }
+            })
+        }),
+    }
+}
+
+/// `ConditionFactory.inDownloadedArea`: `InDataSourceArea(false)`, i.e. a node is in the
+/// area when one of its points is; a way when one node is; a relation when one member is.
+fn in_downloaded_area(ds: &DataSet, prim: Prim) -> bool {
+    let Some(bounds) = ds.bounds else {
+        return false;
+    };
+    fn in_area(ds: &DataSet, bounds: crate::mapcss::data::Bounds, prim: Prim, seen: &mut HashSet<i64>) -> bool {
+        match prim {
+            Prim::Node(id) => ds
+                .node(id)
+                .is_some_and(|node| bounds.contains(node.lon, node.lat)),
+            Prim::Way(id) => ds.way(id).is_some_and(|way| {
+                way.nodes
+                    .iter()
+                    .any(|node| in_area(ds, bounds, Prim::Node(*node), seen))
+            }),
+            Prim::Relation(id) => {
+                if !seen.insert(id) {
+                    return false;
+                }
+                ds.relation(id).is_some_and(|relation| {
+                    relation.members.iter().any(|(kind, member, _)| {
+                        let prim = match kind.as_str() {
+                            "node" => Prim::Node(*member),
+                            "way" => Prim::Way(*member),
+                            "relation" => Prim::Relation(*member),
+                            _ => return false,
+                        };
+                        in_area(ds, bounds, prim, seen)
+                    })
+                })
+            }
+        }
+    }
+    in_area(ds, bounds, prim, &mut HashSet::new())
+}
+
+/// `OsmPrimitive.hasSameInterestingTags`: every interesting key of either object has the
+/// same value in both.
+fn same_interesting_tags(tags: &Tags, other: &Tags) -> bool {
+    for (key, value) in tags.iter().chain(other.iter()) {
+        if crate::mapcss::data::is_uninteresting_key(key) {
+            continue;
+        }
+        if tags.get(key) != other.get(key) {
+            return false;
+        }
+        let _ = value;
+    }
+    true
+}
+
+/// Link conditions inside a child/parent selector (`[index=1]`, `[role=inner]`, `:sameTags`).
+#[derive(Clone, Debug)]
+pub enum LinkCond {
+    Index {
+        op: Op,
+        expected: String,
+    },
+    Role {
+        op: Op,
+        role: String,
+    },
+    Pseudo {
+        name: String,
+        negated: bool,
+    },
+}
+
+impl LinkCond {
+    fn applies(&self, env: &Env, osm: Prim, state: &MatchState) -> bool {
+        match self {
+            LinkCond::Index { op, expected } => {
+                let (Some(index), Some(count)) = (state.index, state.count) else {
+                    return false;
+                };
+                if let Some(rest) = expected.strip_prefix('-') {
+                    let relative = index as i64 - count as i64;
+                    op.eval(Some(&relative.to_string()), &format!("-{rest}"))
+                } else {
+                    op.eval(Some(&(index + 1).to_string()), expected)
+                }
+            }
+            LinkCond::Role { op, role } => {
+                let test = role_of(env.ds, osm, state);
+                match test {
+                    None => false,
+                    Some(test) => op.eval(Some(&test), role),
+                }
+            }
+            LinkCond::Pseudo { name, negated } => {
+                pseudo_applies(env, osm, state, name) != *negated
+            }
+        }
+    }
+}
+
+/// `Environment.getRole()` in link context.
+fn role_of(ds: &DataSet, osm: Prim, state: &MatchState) -> Option<String> {
+    let index = state.index?;
+    if let Some(Prim::Relation(id)) = state.parent {
+        let relation = ds.relation(id)?;
+        return relation.members.get(index).map(|(_, _, role)| role.clone());
+    }
+    if state.child.is_some() {
+        if let Prim::Relation(id) = osm {
+            let relation = ds.relation(id)?;
+            return relation.members.get(index).map(|(_, _, role)| role.clone());
+        }
+    }
+    None
+}
+
+#[derive(Clone, Debug)]
+pub struct GeneralSelector {
+    pub base: Base,
+    pub conditions: Vec<Cond>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LinkKind {
+    Child,
+    Parent,
+}
+
+#[derive(Clone, Debug)]
+pub struct LinkSelector {
+    pub left: Box<Selector>,
+    pub link: Vec<LinkCond>,
+    pub right: Box<Selector>,
+    pub kind: LinkKind,
+}
+
+#[derive(Clone, Debug)]
+pub enum Selector {
+    General(GeneralSelector),
+    Link(LinkSelector),
+}
+
+/// The primitive a matching selector found next to the one under test.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct MatchState {
+    pub parent: Option<Prim>,
+    pub child: Option<Prim>,
+    pub index: Option<usize>,
+    pub count: Option<usize>,
+}
+
+/// The data a selector is matched against: the dataset and the MapCSS classes set so far
+/// for the primitive under test.
+pub struct Env<'a> {
+    pub ds: &'a DataSet,
+    pub classes: &'a HashSet<String>,
+}
+
+impl Selector {
+    pub fn matches(&self, env: &Env, osm: Prim, state: &mut MatchState) -> bool {
+        match self {
+            Selector::General(general) => general.matches(env, osm, state),
+            Selector::Link(link) => link.matches(env, osm, state),
+        }
+    }
+
+    /// The conditions `{n.key}` placeholders index into: for a child/parent selector,
+    /// JOSM uses the right-hand selector only.
+    pub fn placeholder_conditions(&self) -> &[Cond] {
+        match self {
+            Selector::General(general) => &general.conditions,
+            Selector::Link(link) => link.right.placeholder_conditions(),
+        }
+    }
+}
+
+impl GeneralSelector {
+    pub fn matches(&self, env: &Env, osm: Prim, state: &MatchState) -> bool {
+        base_matches(self.base, env.ds, osm)
+            && self
+                .conditions
+                .iter()
+                .all(|condition| condition.applies(env, osm, state))
+    }
+}
+
+fn base_matches(base: Base, ds: &DataSet, osm: Prim) -> bool {
+    match (base, osm) {
+        (Base::Any, _) => true,
+        (Base::Node, Prim::Node(_)) => true,
+        (Base::Way, Prim::Way(_)) => true,
+        (Base::Area, Prim::Way(_)) => true,
+        (Base::Relation, Prim::Relation(_)) => true,
+        (Base::Area, Prim::Relation(id)) => {
+            ds.relation(id).is_some_and(is_multipolygon)
+        }
+        _ => false,
+    }
+}
+
+fn child_count(ds: &DataSet, prim: Prim) -> usize {
+    match prim {
+        Prim::Way(id) => ds.way(id).map(|way| way.nodes.len()).unwrap_or(0),
+        Prim::Relation(id) => ds.relation(id).map(|relation| relation.members.len()).unwrap_or(0),
+        Prim::Node(_) => 0,
+    }
+}
+
+fn child_at(ds: &DataSet, prim: Prim, index: usize) -> Option<Prim> {
+    match prim {
+        Prim::Way(id) => ds
+            .way(id)
+            .and_then(|way| way.nodes.get(index).copied())
+            .map(Prim::Node),
+        Prim::Relation(id) => {
+            let relation = ds.relation(id)?;
+            let (kind, member, _) = relation.members.get(index)?;
+            match kind.as_str() {
+                "node" => Some(Prim::Node(*member)),
+                "way" => Some(Prim::Way(*member)),
+                "relation" => Some(Prim::Relation(*member)),
+                _ => None,
+            }
+        }
+        Prim::Node(_) => None,
+    }
+}
+
+impl LinkSelector {
+    fn matches(&self, env: &Env, osm: Prim, state: &mut MatchState) -> bool {
+        let mut right_state = MatchState::default();
+        if !self.right.matches(env, osm, &mut right_state) {
+            return false;
+        }
+        match self.kind {
+            LinkKind::Child => {
+                for parent in expr::referrers(env.ds, osm) {
+                    let mut left_state = MatchState::default();
+                    if !self.left.matches(env, parent, &mut left_state) {
+                        continue;
+                    }
+                    let count = child_count(env.ds, parent);
+                    if self.link.is_empty() {
+                        state.parent = Some(parent);
+                        state.count = Some(count);
+                        return true;
+                    }
+                    for index in 0..count {
+                        if child_at(env.ds, parent, index) != Some(osm) {
+                            continue;
+                        }
+                        let link_state = MatchState {
+                            parent: Some(parent),
+                            index: Some(index),
+                            count: Some(count),
+                            ..MatchState::default()
+                        };
+                        if self
+                            .link
+                            .iter()
+                            .all(|condition| condition.applies(env, osm, &link_state))
+                        {
+                            state.parent = Some(parent);
+                            state.index = Some(index);
+                            state.count = Some(count);
+                            return true;
+                        }
+                    }
+                }
+                false
+            }
+            LinkKind::Parent => {
+                let count = child_count(env.ds, osm);
+                for index in 0..count {
+                    let Some(child) = child_at(env.ds, osm, index) else {
+                        continue;
+                    };
+                    let mut left_state = MatchState::default();
+                    if !self.left.matches(env, child, &mut left_state) {
+                        continue;
+                    }
+                    let link_state = MatchState {
+                        child: Some(child),
+                        index: Some(index),
+                        count: Some(count),
+                        ..MatchState::default()
+                    };
+                    if self
+                        .link
+                        .iter()
+                        .all(|condition| condition.applies(env, osm, &link_state))
+                    {
+                        state.child = Some(child);
+                        state.index = Some(index);
+                        state.count = Some(count);
+                        return true;
+                    }
+                }
+                false
+            }
+        }
+    }
+}
+
+/// A parsed rule: selectors and the declaration they share.
+#[derive(Clone, Debug)]
+pub struct Rule {
+    pub selectors: Vec<Selector>,
+    pub declaration: Declaration,
+}
+
+#[derive(Clone, Debug)]
+pub struct Declaration {
+    /// `throwWarning`/`throwError`/`throwOther` with its severity.
+    pub error: Option<(Severity, String)>,
+    pub group: Option<String>,
+    pub suggestions: Vec<String>,
+    pub fixable: bool,
+    /// MapCSS classes set by `set` instructions.
+    pub sets: Vec<String>,
+}
+
+/// One error a rule produced for a primitive.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Match {
+    /// `TestError` message: the group when the rule has one, else the resolved text.
+    pub message: String,
+    /// `TestError` description: the resolved text when the rule has a group, else none.
+    pub description: Option<String>,
+    pub severity: Severity,
+    pub fixable: bool,
+    pub primitives: Vec<Prim>,
+    pub highlighted: Vec<Prim>,
+}
+
+impl Rule {
+    /// All matches of this rule for `osm`, evaluating selectors in order. Classes set by
+    /// matching declarations are added to `classes` (they are visible to later rules).
+    pub fn evaluate_all(
+        &self,
+        ds: &DataSet,
+        osm: Prim,
+        classes: &mut HashSet<String>,
+    ) -> Vec<Match> {
+        let mut matches = Vec::new();
+        for selector in &self.selectors {
+            let state = {
+                let env = Env {
+                    ds,
+                    classes: &*classes,
+                };
+                let mut state = MatchState::default();
+                if !selector.matches(&env, osm, &mut state) {
+                    continue;
+                }
+                state
+            };
+            for name in &self.declaration.sets {
+                classes.insert(name.clone());
+            }
+            let Some((severity, template)) = &self.declaration.error else {
+                continue;
+            };
+            let env = Env {
+                ds,
+                classes: &*classes,
+            };
+            let resolved = message_format_quotes(&resolve_placeholders(selector, template, &env, osm));
+            let mut text = resolved.clone();
+            if !self.declaration.suggestions.is_empty() {
+                text.push_str(", use ");
+                let suggestions: Vec<String> = self
+                    .declaration
+                    .suggestions
+                    .iter()
+                    .map(|suggestion| {
+                        message_format_quotes(&resolve_placeholders(
+                            selector, suggestion, &env, osm,
+                        ))
+                    })
+                    .collect();
+                text.push_str(&suggestions.join(" or "));
+                text.push_str(" instead");
+            }
+            let (message, description) = match &self.declaration.group {
+                Some(group) => (group.clone(), Some(text)),
+                None => (text, None),
+            };
+            let mut primitives = vec![osm];
+            let mut highlighted = Vec::new();
+            if let Some(child) = state.child {
+                primitives.push(child);
+            } else if let Some(parent) = state.parent {
+                primitives.push(parent);
+                highlighted.push(osm);
+            }
+            matches.push(Match {
+                message,
+                description,
+                severity: *severity,
+                fixable: self.declaration.fixable,
+                primitives,
+                highlighted,
+            });
+        }
+        matches
+    }
+}
+
+/// Replaces `{i.key}`, `{i.value}`, `{i.tag}` like `PlaceholderExpression.insertArguments`.
+fn resolve_placeholders(selector: &Selector, template: &str, env: &Env, osm: Prim) -> String {
+    let conditions = selector.placeholder_conditions();
+    let mut out = String::with_capacity(template.len());
+    let mut rest = template;
+    while let Some(start) = rest.find('{') {
+        out.push_str(&rest[..start]);
+        let Some(end) = rest[start..].find('}') else {
+            out.push_str(&rest[start..]);
+            return out;
+        };
+        let placeholder = &rest[start + 1..start + end];
+        let replacement = placeholder
+            .split_once('.')
+            .and_then(|(index, form)| {
+                let index = index.parse::<usize>().ok()?;
+                if !matches!(form, "key" | "value" | "tag") {
+                    return None;
+                }
+                let condition = conditions.get(index);
+                let tag = condition.and_then(|condition| condition.as_tag(env, osm));
+                Some(match (tag, form) {
+                    (Some((key, _)), "key") => key,
+                    (Some((_, Some(value))), "value") => value,
+                    (Some((key, value)), "tag") => {
+                        format!("{key}={}", value.unwrap_or_else(|| "null".to_string()))
+                    }
+                    _ => "null".to_string(),
+                })
+            })
+            .unwrap_or_else(|| format!("{{{placeholder}}}"));
+        out.push_str(&replacement);
+        rest = &rest[start + end + 1..];
+    }
+    out.push_str(rest);
+    out
+}
+
+// ---------------------------------------------------------------------------------------
+// Parsing
+// ---------------------------------------------------------------------------------------
+
+/// Parses a stylesheet, skipping rules whose selectors or declarations are unsupported.
+pub fn parse_stylesheet(text: &str) -> Vec<Rule> {
+    let text = strip_comments(text);
+    let mut rules = Vec::new();
+    let mut position = 0;
+    while let Some(open) = text[position..].find('{') {
+        let open = position + open;
+        let selector_text = text[position..open].trim();
+        let Some(close) = matching_brace(&text, open) else {
+            break;
+        };
+        let block = &text[open + 1..close];
+        position = close + 1;
+        let Some(declaration) = parse_declaration(block) else {
+            continue;
+        };
+        let selectors: Vec<Selector> = split_selectors(selector_text)
+            .into_iter()
+            .filter_map(parse_selector)
+            .collect();
+        if selectors.is_empty() {
+            continue;
+        }
+        rules.push(Rule {
+            selectors,
+            declaration,
+        });
+    }
+    rules
+}
+
+fn strip_comments(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let bytes = text.as_bytes();
+    let mut index = 0;
+    let mut quote: Option<u8> = None;
+    while index < bytes.len() {
+        let byte = bytes[index];
+        if let Some(q) = quote {
+            out.push(byte as char);
+            if byte == q && bytes.get(index.wrapping_sub(1)) != Some(&b'\\') {
+                quote = None;
+            }
+            index += 1;
+        } else if byte == b'"' || byte == b'\'' {
+            quote = Some(byte);
+            out.push(byte as char);
+            index += 1;
+        } else if byte == b'/' && bytes.get(index + 1) == Some(&b'*') {
+            index += 2;
+            while index + 1 < bytes.len() && !(bytes[index] == b'*' && bytes[index + 1] == b'/') {
+                index += 1;
+            }
+            index += 2;
+        } else {
+            out.push(byte as char);
+            index += 1;
+        }
+    }
+    out
+}
+
+fn matching_brace(text: &str, open: usize) -> Option<usize> {
+    let bytes = text.as_bytes();
+    let mut depth = 0;
+    let mut index = open;
+    while index < bytes.len() {
+        match bytes[index] {
+            b'{' => depth += 1,
+            b'}' => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(index);
+                }
+            }
+            _ => {}
+        }
+        index += 1;
+    }
+    None
+}
+
+/// Splits a selector list on top-level commas.
+fn split_selectors(text: &str) -> Vec<&str> {
+    let mut parts = Vec::new();
+    let mut start = 0;
+    let bytes = text.as_bytes();
+    let mut index = 0;
+    let mut depth = 0usize;
+    let mut quote: Option<u8> = None;
+    let mut in_regex = false;
+    let mut escaped = false;
+    while index < bytes.len() {
+        let c = bytes[index];
+        if let Some(q) = quote {
+            if escaped {
+                escaped = false;
+            } else if c == b'\\' {
+                escaped = true;
+            } else if c == q {
+                quote = None;
+            }
+        } else if in_regex {
+            if escaped {
+                escaped = false;
+            } else if c == b'\\' {
+                escaped = true;
+            } else if c == b'/' {
+                in_regex = false;
+            }
+        } else {
+            match c {
+                b'"' | b'\'' => quote = Some(c),
+                b'[' => depth += 1,
+                b']' => depth = depth.saturating_sub(1),
+                b'/' if depth > 0 && regex_can_start(bytes, index) => in_regex = true,
+                b',' if depth == 0 => {
+                    parts.push(text[start..index].trim());
+                    start = index + 1;
+                }
+                _ => {}
+            }
+        }
+        index += 1;
+    }
+    parts.push(text[start..].trim());
+    parts.retain(|part| !part.is_empty());
+    parts
+}
+
+/// Whether the `/` at `index` opens a regex (it follows `[`, `=`, `~`, `!`, `^`, `$` or `*`).
+fn regex_can_start(bytes: &[u8], index: usize) -> bool {
+    let mut previous = index;
+    while previous > 0 && bytes[previous - 1].is_ascii_whitespace() {
+        previous -= 1;
+    }
+    previous > 0 && matches!(bytes[previous - 1], b'[' | b'=' | b'~' | b'!' | b'^' | b'$' | b'*')
+}
+
+fn parse_selector(text: &str) -> Option<Selector> {
+    let text = text.trim();
+    match split_chain(text) {
+        Some(Chain::Single(text)) => parse_general(text).map(Selector::General),
+        Some(Chain::Link { left, op, right }) => {
+            let left = parse_general(left)?;
+            let (link, right_text) = parse_link_prefix(right)?;
+            let right = parse_general(right_text)?;
+            Some(Selector::Link(LinkSelector {
+                left: Box::new(Selector::General(left)),
+                link,
+                right: Box::new(Selector::General(right)),
+                kind: match op {
+                    '>' => LinkKind::Child,
+                    '<' => LinkKind::Parent,
+                    _ => return None,
+                },
+            }))
+        }
+        None => None,
+    }
+}
+
+enum Chain<'a> {
+    Single(&'a str),
+    Link { left: &'a str, op: char, right: &'a str },
+}
+
+/// Splits `a >[index] b` at the top-level child/parent operator.
+fn split_chain(text: &str) -> Option<Chain<'_>> {
+    let bytes = text.as_bytes();
+    let mut index = 0;
+    let mut depth = 0usize;
+    let mut quote: Option<u8> = None;
+    let mut in_regex = false;
+    let mut escaped = false;
+    while index < bytes.len() {
+        let c = bytes[index];
+        if let Some(q) = quote {
+            if escaped {
+                escaped = false;
+            } else if c == b'\\' {
+                escaped = true;
+            } else if c == q {
+                quote = None;
+            }
+        } else if in_regex {
+            if escaped {
+                escaped = false;
+            } else if c == b'\\' {
+                escaped = true;
+            } else if c == b'/' {
+                in_regex = false;
+            }
+        } else {
+            match c {
+                b'"' | b'\'' => quote = Some(c),
+                b'[' => depth += 1,
+                b']' => depth = depth.saturating_sub(1),
+                b'/' if depth > 0 && regex_can_start(bytes, index) => in_regex = true,
+                b'>' | b'<' if depth == 0 => {
+                    return Some(Chain::Link {
+                        left: text[..index].trim(),
+                        op: c as char,
+                        right: &text[index + 1..],
+                    });
+                }
+                b'+' | b'~' if depth == 0 => return None,
+                _ => {}
+            }
+        }
+        index += 1;
+    }
+    if text.is_empty() {
+        None
+    } else {
+        Some(Chain::Single(text))
+    }
+}
+
+/// Parses the link conditions between the operator and the right-hand selector.
+fn parse_link_prefix(text: &str) -> Option<(Vec<LinkCond>, &str)> {
+    let mut conditions = Vec::new();
+    let mut pos = 0;
+    loop {
+        let rest = text[pos..].trim_start();
+        pos = text.len() - rest.len();
+        if rest.starts_with('[') {
+            let end = condition_end(rest)?;
+            conditions.push(parse_link_condition(&rest[1..end])?);
+            pos += end + 1;
+        } else if rest.starts_with(':') || rest.starts_with("!:") {
+            let (negated, body) = match rest.strip_prefix('!') {
+                Some(body) => (true, body),
+                None => (false, rest),
+            };
+            let Some(name_end) = ident_end(&body[1..]) else {
+                return None;
+            };
+            conditions.push(LinkCond::Pseudo {
+                name: body[1..1 + name_end].to_string(),
+                negated,
+            });
+            pos += (rest.len() - body.len()) + 1 + name_end;
+        } else if rest.starts_with('.') || rest.starts_with("!.") {
+            // Classes in link context check the cascade; the validator stylesheets don't use
+            // them. Skip the token so the selector still parses.
+            let (_, body) = match rest.strip_prefix('!') {
+                Some(body) => (true, body),
+                None => (false, rest),
+            };
+            let name_end = ident_end(&body[1..])?;
+            pos += (rest.len() - body.len()) + 1 + name_end;
+        } else {
+            break;
+        }
+    }
+    Some((conditions, &text[pos..]))
+}
+
+fn ident_end(text: &str) -> Option<usize> {
+    let mut end = 0;
+    for (index, c) in text.char_indices() {
+        if c.is_alphanumeric() || c == '_' || c == '-' {
+            end = index + c.len_utf8();
+        } else {
+            break;
+        }
+    }
+    if end == 0 {
+        None
+    } else {
+        Some(end)
+    }
+}
+
+fn parse_link_condition(content: &str) -> Option<LinkCond> {
+    let content = content.trim();
+    // `index` / `role` key-value conditions, or a bare role key.
+    let mut parser = TagConditionParser::new(content);
+    let key = parser.key()?;
+    parser.skip_ws();
+    let (op, value) = match parser.operator() {
+        Some(op) => {
+            parser.skip_ws();
+            let value = parser.value(op)?;
+            (Some(op), Some(value))
+        }
+        None => (None, None),
+    };
+    parser.skip_ws();
+    if !parser.at_end() {
+        return None;
+    }
+    let KeyPattern::Literal(key) = key else {
+        return None;
+    };
+    match (op, value) {
+        (Some(op), Some(value)) => match key.as_str() {
+            "index" => Some(LinkCond::Index {
+                op,
+                expected: value,
+            }),
+            "role" => Some(LinkCond::Role { op, role: value }),
+            _ => None,
+        },
+        (None, None) => Some(LinkCond::Role {
+            op: Op::Eq,
+            role: key,
+        }),
+        _ => None,
+    }
+}
+
+fn parse_general(text: &str) -> Option<GeneralSelector> {
+    let text = text.trim();
+    let (base, mut pos) = parse_base(text)?;
+    let mut conditions = Vec::new();
+    while pos < text.len() {
+        let rest = &text[pos..];
+        if rest.starts_with(char::is_whitespace) {
+            pos += rest.chars().next()?.len_utf8();
+            continue;
+        }
+        if rest.starts_with('|') {
+            // Zoom range (`|z13`, `|z17-`) is irrelevant for validation.
+            let end = rest[1..]
+                .find(|c: char| !(c.is_ascii_alphanumeric() || c == '-' || c == '.'))
+                .map(|index| index + 1)
+                .unwrap_or(rest.len());
+            pos += end;
+            continue;
+        }
+        if rest.starts_with("::") {
+            let after = &rest[2..];
+            if after.starts_with('*') {
+                pos += 3;
+            } else if after.starts_with('(') {
+                let end = matching_paren(after)?;
+                pos += 2 + end + 1;
+            } else {
+                let end = ident_end(after).unwrap_or(0);
+                pos += 2 + end;
+            }
+            continue;
+        }
+        let (negated, body) = match rest.strip_prefix('!') {
+            Some(body) => (true, body),
+            None => (false, rest),
+        };
+        if body.starts_with('[') {
+            if negated {
+                return None;
+            }
+            let end = condition_end(body)?;
+            conditions.push(parse_primitive_condition(&body[1..end])?);
+            pos += end + 1;
+        } else if body.starts_with('.') || body.starts_with(':') {
+            let is_pseudo = body.starts_with(':');
+            let name_end = ident_end(&body[1..])?;
+            let name = body[1..1 + name_end].to_string();
+            conditions.push(if is_pseudo {
+                Cond::Pseudo {
+                    name,
+                    negated,
+                }
+            } else {
+                Cond::Class {
+                    name,
+                    negated,
+                }
+            });
+            pos += (rest.len() - body.len()) + 1 + name_end;
+        } else {
+            return None;
+        }
+    }
+    Some(GeneralSelector { base, conditions })
+}
+
+fn matching_paren(text: &str) -> Option<usize> {
+    let mut depth = 0;
+    for (index, c) in text.char_indices() {
+        match c {
+            '(' => depth += 1,
+            ')' => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(index);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+fn parse_base(text: &str) -> Option<(Base, usize)> {
+    if text.starts_with('*') {
+        return Some((Base::Any, 1));
+    }
+    let end = ident_end(text)?;
+    let base = match &text[..end] {
+        "node" => Base::Node,
+        "way" => Base::Way,
+        "relation" => Base::Relation,
+        "area" => Base::Area,
+        _ => return None,
+    };
+    Some((base, end))
+}
+
+/// Finds the closing `]` of a condition, honoring quotes and regex literals.
+fn condition_end(text: &str) -> Option<usize> {
+    let bytes = text.as_bytes();
+    let mut in_regex = false;
+    let mut escaped = false;
+    let mut quote: Option<u8> = None;
+    let mut index = 1;
+    while index < bytes.len() {
+        let c = bytes[index];
+        if let Some(q) = quote {
+            if escaped {
+                escaped = false;
+            } else if c == b'\\' {
+                escaped = true;
+            } else if c == q {
+                quote = None;
+            }
+        } else if in_regex {
+            if escaped {
+                escaped = false;
+            } else if c == b'\\' {
+                escaped = true;
+            } else if c == b'/' {
+                in_regex = false;
+            }
+        } else {
+            match c {
+                b'"' | b'\'' => quote = Some(c),
+                b']' => return Some(index),
+                b'/' if regex_can_start(bytes, index) => in_regex = true,
+                _ => {}
+            }
+        }
+        index += 1;
+    }
+    None
+}
+
+fn parse_primitive_condition(content: &str) -> Option<Cond> {
+    if let Some(condition) = parse_tag_condition(content) {
+        return Some(Cond::Tag(condition));
+    }
+    expr::parse(content).map(Cond::Expr)
+}
+
+/// Parses JOSM's `simple_key_condition` / `simple_key_value_condition`, or returns `None`
+/// when the text is an expression instead.
+fn parse_tag_condition(content: &str) -> Option<TagCond> {
+    let mut parser = TagConditionParser::new(content);
+    parser.skip_ws();
+    let negated = parser.eat('!');
+    let key = parser.key()?;
+    parser.skip_ws();
+    let match_type = if parser.eat('?') {
+        if parser.eat('!') {
+            KeyMatch::False
+        } else {
+            KeyMatch::True
+        }
+    } else {
+        KeyMatch::Eq
+    };
+    parser.skip_ws();
+    if parser.at_end() {
+        return Some(TagCond::Key {
+            key,
+            negated,
+            match_type,
+        });
+    }
+    if negated || match_type != KeyMatch::Eq {
+        return None;
+    }
+    let op = parser.operator()?;
+    parser.skip_ws();
+    let consider_val_as_key = parser.eat('*');
+    let value = parser.value(op)?;
+    parser.skip_ws();
+    if !parser.at_end() {
+        return None;
+    }
+    Some(TagCond::Compare {
+        key,
+        op,
+        value,
+        consider_val_as_key,
+    })
+}
+
+struct TagConditionParser {
+    chars: Vec<char>,
+    pos: usize,
+}
+
+impl TagConditionParser {
+    fn new(text: &str) -> Self {
+        TagConditionParser {
+            chars: text.chars().collect(),
+            pos: 0,
+        }
+    }
+
+    fn peek(&self) -> Option<char> {
+        self.chars.get(self.pos).copied()
+    }
+
+    fn eat(&mut self, c: char) -> bool {
+        if self.peek() == Some(c) {
+            self.pos += 1;
+            true
+        } else {
+            false
+        }
+    }
+
+    fn skip_ws(&mut self) {
+        while self.peek().is_some_and(char::is_whitespace) {
+            self.pos += 1;
+        }
+    }
+
+    fn at_end(&self) -> bool {
+        self.pos >= self.chars.len()
+    }
+
+    fn key(&mut self) -> Option<KeyPattern> {
+        if self.peek() == Some('/') {
+            return self.regex().map(KeyPattern::Regex);
+        }
+        if matches!(self.peek(), Some('"') | Some('\'')) {
+            return self.quoted().map(KeyPattern::Literal);
+        }
+        let start = self.pos;
+        while self.peek().is_some_and(|c| {
+            c.is_alphanumeric() || matches!(c, '_' | '-' | ':' | '.')
+        }) {
+            self.pos += 1;
+        }
+        if self.pos == start {
+            return None;
+        }
+        Some(KeyPattern::Literal(
+            self.chars[start..self.pos].iter().collect(),
+        ))
+    }
+
+    fn quoted(&mut self) -> Option<String> {
+        let quote = self.peek()?;
+        self.pos += 1;
+        let mut value = String::new();
+        loop {
+            let c = self.peek()?;
+            self.pos += 1;
+            if c == quote {
+                return Some(value);
+            }
+            if c == '\\' {
+                let escaped = self.peek()?;
+                self.pos += 1;
+                value.push(escaped);
+            } else {
+                value.push(c);
+            }
+        }
+    }
+
+    fn regex(&mut self) -> Option<String> {
+        if !self.eat('/') {
+            return None;
+        }
+        let mut value = String::new();
+        loop {
+            let c = self.peek()?;
+            self.pos += 1;
+            match c {
+                '/' => return Some(value),
+                '\\' => {
+                    let escaped = self.peek()?;
+                    self.pos += 1;
+                    if escaped != '/' {
+                        value.push('\\');
+                    }
+                    value.push(escaped);
+                }
+                other => value.push(other),
+            }
+        }
+    }
+
+    fn operator(&mut self) -> Option<Op> {
+        let rest: String = self.chars[self.pos..].iter().collect();
+        for (text, op) in [
+            ("=~", Op::Regex),
+            ("!~", Op::NRegex),
+            ("!=", Op::Ne),
+            ("~=", Op::OneOf),
+            ("^=", Op::BeginsWith),
+            ("$=", Op::EndsWith),
+            ("*=", Op::Contains),
+            (">=", Op::GreaterEq),
+            ("<=", Op::LessEq),
+            ("=", Op::Eq),
+            (">", Op::Greater),
+            ("<", Op::Less),
+        ] {
+            if rest.starts_with(text) {
+                self.pos += text.chars().count();
+                return Some(op);
+            }
+        }
+        None
+    }
+
+    fn value(&mut self, op: Op) -> Option<String> {
+        if self.peek() == Some('/') {
+            return self.regex();
+        }
+        if matches!(self.peek(), Some('"') | Some('\'')) {
+            return self.quoted();
+        }
+        let start = self.pos;
+        if self.peek() == Some('-') {
+            self.pos += 1;
+        }
+        while self
+            .peek()
+            .is_some_and(|c| c.is_alphanumeric() || matches!(c, '_' | '-' | '.' | ':'))
+        {
+            self.pos += 1;
+        }
+        if self.pos == start {
+            return None;
+        }
+        let text: String = self.chars[start..self.pos].iter().collect();
+        if matches!(op, Op::Greater | Op::GreaterEq | Op::Less | Op::LessEq) {
+            // JOSM stores the value as Float.toString.
+            let number: f64 = text.parse().ok()?;
+            Some(crate::mapcss::data::java_double_to_string(number))
+        } else {
+            Some(text)
+        }
+    }
+}
+
+fn parse_declaration(block: &str) -> Option<Declaration> {
+    let mut error = None;
+    let mut group = None;
+    let mut suggestions = Vec::new();
+    let mut fixable = false;
+    let mut sets = Vec::new();
+    for statement in split_statements(block) {
+        let statement = statement.trim();
+        if let Some(rest) = statement.strip_prefix("throwWarning:") {
+            error = Some((Severity::Warning, parse_tr(rest)?));
+        } else if let Some(rest) = statement.strip_prefix("throwError:") {
+            error = Some((Severity::Error, parse_tr(rest)?));
+        } else if let Some(rest) = statement.strip_prefix("throwOther:") {
+            error = Some((Severity::Other, parse_tr(rest)?));
+        } else if let Some(rest) = statement.strip_prefix("group:") {
+            group = parse_tr(rest);
+        } else if let Some(rest) = statement.strip_prefix("suggestAlternative:") {
+            if let Some(value) = parse_tr(rest) {
+                suggestions.push(value);
+            }
+        } else if statement.starts_with("fixAdd:")
+            || statement.starts_with("fixRemove:")
+            || statement.starts_with("fixChangeKey:")
+            || statement.starts_with("fixDeleteObject:")
+        {
+            fixable = true;
+        } else if let Some(rest) = statement.strip_prefix("set ") {
+            let rest = rest.trim();
+            let name = rest
+                .trim_start_matches('.')
+                .split(['=', ';'])
+                .next()
+                .unwrap_or("")
+                .trim();
+            if !name.is_empty() {
+                sets.push(name.to_string());
+            }
+        }
+    }
+    if error.is_none() && sets.is_empty() {
+        return None;
+    }
+    Some(Declaration {
+        error,
+        group,
+        suggestions,
+        fixable,
+        sets,
+    })
+}
+
+fn split_args(text: &str) -> Vec<String> {
+    let mut result = Vec::new();
+    let mut current = String::new();
+    let mut quote: Option<char> = None;
+    let mut depth = 0;
+    for c in text.chars() {
+        match quote {
+            Some(q) => {
+                current.push(c);
+                if c == q {
+                    quote = None;
+                }
+            }
+            None => match c {
+                '"' | '\'' => {
+                    quote = Some(c);
+                    current.push(c);
+                }
+                '(' => {
+                    depth += 1;
+                    current.push(c);
+                }
+                ')' => {
+                    depth -= 1;
+                    current.push(c);
+                }
+                ',' if depth == 0 => result.push(std::mem::take(&mut current)),
+                _ => current.push(c),
+            },
+        }
+    }
+    result.push(current);
+    result
+}
+
+fn split_statements(block: &str) -> Vec<String> {
+    let mut result = Vec::new();
+    let mut current = String::new();
+    let mut quote: Option<char> = None;
+    let mut depth = 0;
+    for c in block.chars() {
+        match quote {
+            Some(q) => {
+                current.push(c);
+                if c == q {
+                    quote = None;
+                }
+            }
+            None => match c {
+                '"' | '\'' => {
+                    quote = Some(c);
+                    current.push(c);
+                }
+                '(' => {
+                    depth += 1;
+                    current.push(c);
+                }
+                ')' => {
+                    depth -= 1;
+                    current.push(c);
+                }
+                ';' if depth == 0 => {
+                    result.push(std::mem::take(&mut current));
+                }
+                _ => current.push(c),
+            },
+        }
+    }
+    if !current.trim().is_empty() {
+        result.push(current);
+    }
+    result
+}
+
+/// Java `MessageFormat` quoting: `''` is one literal quote, a lone `'` starts a quoted
+/// section that ends at the next lone `'` (an unterminated one quotes to the end).
+fn message_format_quotes(text: &str) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    let mut out = String::with_capacity(text.len());
+    let mut i = 0;
+    while i < chars.len() {
+        if chars[i] == '\'' {
+            if i + 1 < chars.len() && chars[i + 1] == '\'' {
+                out.push('\'');
+                i += 2;
+            } else {
+                i += 1;
+                while i < chars.len() {
+                    if chars[i] == '\'' {
+                        if i + 1 < chars.len() && chars[i + 1] == '\'' {
+                            out.push('\'');
+                            i += 2;
+                        } else {
+                            i += 1;
+                            break;
+                        }
+                    } else {
+                        out.push(chars[i]);
+                        i += 1;
+                    }
+                }
+            }
+        } else {
+            out.push(chars[i]);
+            i += 1;
+        }
+    }
+    out
+}
+
+/// Parses `tr("...", "...")` / `"..."` into the formatted text (Java MessageFormat applied).
+fn parse_tr(text: &str) -> Option<String> {
+    let text = text.trim().trim_end_matches(';').trim();
+    let inner = if let Some(rest) = text.strip_prefix("tr(") {
+        rest.strip_suffix(')')?
+    } else if let Some(rest) = text.strip_prefix('"') {
+        rest.strip_suffix('"')?
+    } else {
+        return None;
+    };
+    let args = split_args(inner)
+        .into_iter()
+        .map(|arg| arg.trim().trim_matches('"').to_string())
+        .collect::<Vec<_>>();
+    let template = args.first()?.clone();
+    let mut out = template;
+    for (index, arg) in args.iter().skip(1).enumerate() {
+        out = out.replace(&format!("{{{index}}}"), arg);
+    }
+    Some(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::mapcss::data::{Bounds, Node, Relation, Way};
+
+    fn dataset() -> DataSet {
+        let mut ds = DataSet::default();
+        for (id, lon) in [(1, 0.0), (2, 1.0), (3, 2.0), (4, 3.0)] {
+            ds.nodes.push(Node {
+                id,
+                lon,
+                lat: 0.0,
+                tags: Tags::new(),
+            });
+        }
+        let mut highway = Tags::new();
+        highway.put("highway", "residential");
+        ds.ways.push(Way {
+            id: 10,
+            nodes: vec![1, 2, 3],
+            tags: highway,
+        });
+        let mut footway = Tags::new();
+        footway.put("highway", "footway");
+        ds.ways.push(Way {
+            id: 11,
+            nodes: vec![3, 4],
+            tags: footway,
+        });
+        let mut relation_tags = Tags::new();
+        relation_tags.put("type", "multipolygon");
+        ds.relations.push(Relation {
+            id: 20,
+            members: vec![("way".to_string(), 10, "outer".to_string())],
+            tags: relation_tags,
+        });
+        let mut node_tags = Tags::new();
+        node_tags.put("barrier", "bollard");
+        ds.nodes[2].tags = node_tags;
+        ds
+    }
+
+    fn parse_one(text: &str) -> Rule {
+        let rules = parse_stylesheet(text);
+        assert_eq!(rules.len(), 1, "{text}");
+        rules.into_iter().next().unwrap()
+    }
+
+    fn matches(rule: &Rule, ds: &DataSet, osm: Prim) -> Vec<Match> {
+        let mut classes = HashSet::new();
+        rule.evaluate_all(ds, osm, &mut classes)
+    }
+
+    #[test]
+    fn parses_child_selector_and_link_index() {
+        let rule = parse_one(
+            r#"way[highway] >[index=1] node {
+                throwWarning: tr("first node {0}", "{0.key}");
+            }"#,
+        );
+        let ds = dataset();
+        // Node 2 is the second node of way 10 (index 1), so index=1 does not match.
+        assert!(matches(&rule, &ds, Prim::Node(2)).is_empty());
+        // Node 1 is the first node (index 0).
+        assert_eq!(matches(&rule, &ds, Prim::Node(1)).len(), 1);
+    }
+
+    #[test]
+    fn child_selector_last_index() {
+        let rule = parse_one(
+            r#"way[highway] >[index=-1] node {
+                throwWarning: "last";
+            }"#,
+        );
+        let ds = dataset();
+        assert!(matches(&rule, &ds, Prim::Node(1)).is_empty());
+        assert_eq!(matches(&rule, &ds, Prim::Node(3)).len(), 1);
+    }
+
+    #[test]
+    fn child_selector_matches_and_reports_parent() {
+        let rule = parse_one(
+            r#"way[highway=residential] > node[barrier] {
+                throwWarning: "barrier on residential";
+            }"#,
+        );
+        let ds = dataset();
+        let found = matches(&rule, &ds, Prim::Node(3));
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].primitives, vec![Prim::Node(3), Prim::Way(10)]);
+        assert_eq!(found[0].highlighted, vec![Prim::Node(3)]);
+        // Node 1 is on the residential way but has no barrier tag.
+        assert!(matches(&rule, &ds, Prim::Node(1)).is_empty());
+    }
+
+    #[test]
+    fn parent_selector_matches_child() {
+        let rule = parse_one(
+            r#"node[barrier] < way[highway] {
+                throwWarning: "way with barrier";
+            }"#,
+        );
+        let ds = dataset();
+        let found = matches(&rule, &ds, Prim::Way(10));
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].primitives, vec![Prim::Way(10), Prim::Node(3)]);
+        // Node 3 is also the first node of way 11.
+        let found = matches(&rule, &ds, Prim::Way(11));
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].primitives, vec![Prim::Way(11), Prim::Node(3)]);
+    }
+
+    #[test]
+    fn link_role_condition() {
+        let rule = parse_one(
+            r#"relation[type=multipolygon] >[role="outer"] way {
+                throwWarning: "outer member";
+            }"#,
+        );
+        let ds = dataset();
+        assert_eq!(matches(&rule, &ds, Prim::Way(10)).len(), 1);
+        assert!(matches(&rule, &ds, Prim::Way(11)).is_empty());
+    }
+
+    #[test]
+    fn in_downloaded_area_uses_bounds() {
+        let node_rule = parse_one(r#"node:in-downloaded-area { throwWarning: "inside"; }"#);
+        let way_rule = parse_one(r#"way:in-downloaded-area { throwWarning: "inside"; }"#);
+        let mut ds = dataset();
+        // No bounds: the source area is empty, so nothing matches.
+        assert!(matches(&node_rule, &ds, Prim::Node(1)).is_empty());
+        assert!(matches(&way_rule, &ds, Prim::Way(10)).is_empty());
+        ds.bounds = Some(Bounds {
+            min_lat: -1.0,
+            min_lon: -1.0,
+            max_lat: 1.0,
+            max_lon: 1.5,
+        });
+        assert_eq!(matches(&node_rule, &ds, Prim::Node(1)).len(), 1);
+        assert!(matches(&node_rule, &ds, Prim::Node(3)).is_empty());
+        // A way is in the area when one of its nodes is.
+        assert_eq!(matches(&way_rule, &ds, Prim::Way(10)).len(), 1);
+    }
+
+    #[test]
+    fn class_condition_and_set_class() {
+        let rules = parse_stylesheet(
+            r#"way[highway=residential] { set major_road; }
+               way.major_road[highway] { throwWarning: "major road"; }
+               way!.major_road[highway] { throwWarning: "minor road"; }"#,
+        );
+        assert_eq!(rules.len(), 3);
+        let ds = dataset();
+        let mut classes = HashSet::new();
+        assert!(rules[0].evaluate_all(&ds, Prim::Way(10), &mut classes).is_empty());
+        assert!(classes.contains("major_road"));
+        let found = rules[1].evaluate_all(&ds, Prim::Way(10), &mut classes);
+        assert_eq!(found.len(), 1);
+        let found = rules[2].evaluate_all(&ds, Prim::Way(10), &mut classes);
+        assert!(found.is_empty());
+    }
+
+    #[test]
+    fn pseudoclasses_closed_tagged_and_connection() {
+        let closed = parse_one(r#"*:closed { throwWarning: "closed"; }"#);
+        let tagged = parse_one(r#"node:tagged { throwWarning: "tagged"; }"#);
+        let connection = parse_one(r#"node:connection { throwWarning: "connection"; }"#);
+        let ds = dataset();
+        assert!(matches(&closed, &ds, Prim::Way(10)).is_empty());
+        assert_eq!(matches(&closed, &ds, Prim::Relation(20)).len(), 1);
+        assert_eq!(matches(&tagged, &ds, Prim::Node(3)).len(), 1);
+        assert!(matches(&tagged, &ds, Prim::Node(1)).is_empty());
+        // Node 3 is shared by ways 10 and 11.
+        assert_eq!(matches(&connection, &ds, Prim::Node(3)).len(), 1);
+        assert!(matches(&connection, &ds, Prim::Node(1)).is_empty());
+    }
+
+    #[test]
+    fn expression_condition_with_tag_and_parent_tag() {
+        let rule = parse_one(
+            r#"way[lanes][mod(tag("lanes"), 2) = 1] { throwWarning: "odd lanes"; }"#,
+        );
+        let mut ds = dataset();
+        ds.ways[0].tags.put("lanes", "3");
+        assert_eq!(matches(&rule, &ds, Prim::Way(10)).len(), 1);
+        ds.ways[0].tags.put("lanes", "2");
+        assert!(matches(&rule, &ds, Prim::Way(10)).is_empty());
+    }
+
+    #[test]
+    fn eval_expression_counts_tags() {
+        let rule = parse_one(
+            r#"node[eval(number_of_tags()) = 1] { throwWarning: "one tag"; }"#,
+        );
+        let ds = dataset();
+        assert_eq!(matches(&rule, &ds, Prim::Node(3)).len(), 1);
+        assert!(matches(&rule, &ds, Prim::Node(1)).is_empty());
+    }
+
+    #[test]
+    fn placeholder_on_child_selector_uses_right_conditions() {
+        let rule = parse_one(
+            r#"way > node[barrier=bollard] {
+                throwWarning: tr("{0} is {1}", "{0.key}", "{0.value}");
+            }"#,
+        );
+        let ds = dataset();
+        let found = matches(&rule, &ds, Prim::Node(3));
+        assert_eq!(found[0].message, "barrier is bollard");
+    }
+
+    #[test]
+    fn parses_multi_selector_rule() {
+        let rule = parse_one(
+            r#"node[amenity=bench],
+               way[highway=footway] {
+                throwWarning: "either";
+            }"#,
+        );
+        assert_eq!(rule.selectors.len(), 2);
+    }
+
+    #[test]
+    fn parses_and_evaluates_deprecated_rule() {
+        let rules = parse_stylesheet(
+            r#"*[barrier=wire_fence] {
+                throwWarning: tr("{0} is deprecated", "{0.tag}");
+                group: tr("deprecated tagging");
+                suggestAlternative: "barrier=fence + fence_type=chain_link";
+                fixAdd: "barrier=fence";
+            }"#,
+        );
+        assert_eq!(rules.len(), 1);
+        let mut tags = Tags::new();
+        tags.put("barrier", "wire_fence");
+        let mut ds = DataSet::default();
+        ds.nodes.push(Node {
+            id: 1,
+            lon: 0.0,
+            lat: 0.0,
+            tags,
+        });
+        let found = matches(&rules[0], &ds, Prim::Node(1));
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].message, "deprecated tagging");
+        assert_eq!(
+            found[0].description.as_deref(),
+            Some("barrier=wire_fence is deprecated, use barrier=fence + fence_type=chain_link instead")
+        );
+        assert!(found[0].fixable);
+    }
+
+    #[test]
+    fn resolves_value_placeholder_and_message_format_quotes() {
+        let rules = parse_stylesheet(
+            r#"*[shop=yes] {
+                throwWarning: tr("{0}={1} is unspecific. Please replace ''{1}'' by a specific value.", "{0.key}", "{0.value}");
+            }"#,
+        );
+        let mut tags = Tags::new();
+        tags.put("shop", "yes");
+        let mut ds = DataSet::default();
+        ds.nodes.push(Node {
+            id: 1,
+            lon: 0.0,
+            lat: 0.0,
+            tags,
+        });
+        let found = matches(&rules[0], &ds, Prim::Node(1));
+        assert_eq!(
+            found[0].message,
+            "shop=yes is unspecific. Please replace 'yes' by a specific value."
+        );
+    }
+
+    #[test]
+    fn parses_multi_condition_and_key_form() {
+        let rules = parse_stylesheet(
+            r#"*[color][!colour] {
+                throwWarning: tr("{0} is deprecated", "{0.key}");
+                group: tr("deprecated tagging");
+            }"#,
+        );
+        let mut tags = Tags::new();
+        tags.put("color", "red");
+        let mut ds = DataSet::default();
+        ds.nodes.push(Node {
+            id: 1,
+            lon: 0.0,
+            lat: 0.0,
+            tags,
+        });
+        let found = matches(&rules[0], &ds, Prim::Node(1));
+        assert_eq!(found[0].message, "deprecated tagging");
+        assert_eq!(found[0].description.as_deref(), Some("color is deprecated"));
+    }
+
+    #[test]
+    fn unsupported_selector_is_skipped() {
+        let rules = parse_stylesheet(
+            r#"way[highway] + node { throwWarning: "sibling"; }
+               way[highway] { throwWarning: "plain"; }"#,
+        );
+        assert_eq!(rules.len(), 1);
+    }
+
+    #[test]
+    fn parses_validator_stylesheets() {
+        let deprecated = parse_stylesheet(include_str!(
+            "../../../../resources/data/validator/deprecated.mapcss"
+        ));
+        assert!(
+            deprecated.len() > 150,
+            "parsed {} deprecated rules",
+            deprecated.len()
+        );
+        for (name, source) in [
+            (
+                "unnecessary",
+                include_str!("../../../../resources/data/validator/unnecessary.mapcss"),
+            ),
+            (
+                "numeric",
+                include_str!("../../../../resources/data/validator/numeric.mapcss"),
+            ),
+            (
+                "combinations",
+                include_str!("../../../../resources/data/validator/combinations.mapcss"),
+            ),
+            (
+                "addresses",
+                include_str!("../../../../resources/data/validator/addresses.mapcss"),
+            ),
+            (
+                "geometry",
+                include_str!("../../../../resources/data/validator/geometry.mapcss"),
+            ),
+            (
+                "highway",
+                include_str!("../../../../resources/data/validator/highway.mapcss"),
+            ),
+            (
+                "multiple",
+                include_str!("../../../../resources/data/validator/multiple.mapcss"),
+            ),
+            (
+                "relation",
+                include_str!("../../../../resources/data/validator/relation.mapcss"),
+            ),
+            (
+                "religion",
+                include_str!("../../../../resources/data/validator/religion.mapcss"),
+            ),
+            (
+                "wikipedia",
+                include_str!("../../../../resources/data/validator/wikipedia.mapcss"),
+            ),
+        ] {
+            assert!(
+                !parse_stylesheet(source).is_empty(),
+                "{name} parsed no rules"
+            );
+        }
+    }
+}

@@ -1,0 +1,2331 @@
+//! OSM services: the API client and the download/upload dialogs.
+//!
+//! The dialogs are plain state (testable without a window); the operations on
+//! [`RosmApp`] call the `rosm_core::api` client and apply the result through
+//! the core editor, so a download or upload is undoable like any other edit.
+
+use rosm_core::api::gui::{ApiError, PrimitiveKind};
+use rosm_core::api::{Bounds, Changeset, Note, OAuthToken, UploadConflict};
+use rosm_core::model::DataSet;
+
+use crate::app::RosmApp;
+use crate::osm::PrimitiveRef;
+use crate::settings::{RedirectListener, SavedSettings};
+
+/// The bounding-box download dialog.
+#[derive(Clone, Debug, Default)]
+pub struct DownloadDialog {
+    pub open: bool,
+    pub min_lat: String,
+    pub min_lon: String,
+    pub max_lat: String,
+    pub max_lon: String,
+    pub error: Option<String>,
+}
+
+impl DownloadDialog {
+    pub fn set_bounds(&mut self, bounds: Bounds) {
+        self.min_lat = format!("{:.7}", bounds.min_lat);
+        self.min_lon = format!("{:.7}", bounds.min_lon);
+        self.max_lat = format!("{:.7}", bounds.max_lat);
+        self.max_lon = format!("{:.7}", bounds.max_lon);
+    }
+
+    /// Parses the four fields, normalising the corners.
+    pub fn bounds(&self) -> Result<Bounds, String> {
+        let parse = |text: &str, what: &str| -> Result<f64, String> {
+            text.trim()
+                .parse()
+                .map_err(|_| format!("{what} is not a number"))
+        };
+        let min_lat = parse(&self.min_lat, "min latitude")?;
+        let min_lon = parse(&self.min_lon, "min longitude")?;
+        let max_lat = parse(&self.max_lat, "max latitude")?;
+        let max_lon = parse(&self.max_lon, "max longitude")?;
+        let bounds = Bounds::new((min_lat, min_lon), (max_lat, max_lon));
+        if bounds.is_empty() {
+            return Err("The download area is empty".to_owned());
+        }
+        Ok(bounds)
+    }
+}
+
+/// The changeset-tags upload dialog.
+#[derive(Clone, Debug, Default)]
+pub struct UploadDialog {
+    pub open: bool,
+    pub comment: String,
+    pub source: String,
+    pub error: Option<String>,
+}
+
+/// What the user chose for one conflicting primitive.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ConflictChoice {
+    KeepMine,
+    KeepTheirs,
+}
+
+impl ConflictChoice {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::KeepMine => "Keep mine",
+            Self::KeepTheirs => "Keep theirs",
+        }
+    }
+}
+
+/// One primitive the server disagreed about.
+#[derive(Clone, Debug)]
+pub struct ConflictItem {
+    pub primitive: PrimitiveRef,
+    /// The server's version of the primitive, when it still exists there.
+    pub server: Option<DataSet>,
+    /// The version the server has (or had, when it is deleted).
+    pub server_version: u32,
+    /// The local version that was uploaded.
+    pub my_version: u32,
+    /// The default for every field: mine or theirs.
+    pub choice: Option<ConflictChoice>,
+    /// Per-tag overrides: the tag key maps to `true` when the server's value
+    /// wins. Keys absent here follow [`ConflictItem::choice`].
+    pub tag_theirs: std::collections::BTreeMap<String, bool>,
+    /// Geometry override (position, node list or member list): `true` takes
+    /// the server's. `None` follows [`ConflictItem::choice`].
+    pub geometry_theirs: Option<bool>,
+    /// Per-member overrides for relations, keyed by member index: `true` takes
+    /// the server's member (and role). Indices absent here follow
+    /// [`ConflictItem::geometry_choice`].
+    pub member_theirs: std::collections::BTreeMap<usize, bool>,
+}
+
+impl ConflictItem {
+    pub fn new(
+        primitive: PrimitiveRef,
+        server: Option<DataSet>,
+        server_version: u32,
+        my_version: u32,
+    ) -> Self {
+        Self {
+            primitive,
+            server,
+            server_version,
+            my_version,
+            choice: None,
+            tag_theirs: std::collections::BTreeMap::new(),
+            geometry_theirs: None,
+            member_theirs: std::collections::BTreeMap::new(),
+        }
+    }
+
+    /// A short description of the server's side.
+    pub fn server_summary(&self) -> String {
+        match &self.server {
+            Some(server) => match primitive_data(server, self.primitive) {
+                Some(summary) => summary,
+                None => "not in the server response".to_owned(),
+            },
+            None => "deleted on the server".to_owned(),
+        }
+    }
+
+    /// The effective choice for one tag: the override, else the default.
+    pub fn tag_choice(&self, key: &str) -> ConflictChoice {
+        match self.tag_theirs.get(key) {
+            Some(true) => ConflictChoice::KeepTheirs,
+            Some(false) => ConflictChoice::KeepMine,
+            None => self.choice.unwrap_or(ConflictChoice::KeepMine),
+        }
+    }
+
+    /// The effective choice for the geometry (position, nodes or members).
+    pub fn geometry_choice(&self) -> ConflictChoice {
+        match self.geometry_theirs {
+            Some(true) => ConflictChoice::KeepTheirs,
+            Some(false) => ConflictChoice::KeepMine,
+            None => self.choice.unwrap_or(ConflictChoice::KeepMine),
+        }
+    }
+
+    /// Sets a per-tag override; one that matches the default is dropped so the
+    /// coarse choice keeps governing it.
+    pub fn set_tag_choice(&mut self, key: &str, choice: ConflictChoice) {
+        if self.choice == Some(choice) {
+            self.tag_theirs.remove(key);
+        } else {
+            self.tag_theirs
+                .insert(key.to_owned(), choice == ConflictChoice::KeepTheirs);
+        }
+    }
+
+    pub fn set_geometry_choice(&mut self, choice: ConflictChoice) {
+        self.geometry_theirs = if self.choice == Some(choice) {
+            None
+        } else {
+            Some(choice == ConflictChoice::KeepTheirs)
+        };
+    }
+
+    /// The effective choice for one relation member (index in the merged list).
+    pub fn member_choice(&self, index: usize) -> ConflictChoice {
+        match self.member_theirs.get(&index) {
+            Some(true) => ConflictChoice::KeepTheirs,
+            Some(false) => ConflictChoice::KeepMine,
+            None => self.geometry_choice(),
+        }
+    }
+
+    /// Sets one member override; one that matches the geometry default is dropped.
+    pub fn set_member_choice(&mut self, index: usize, choice: ConflictChoice) {
+        if self.geometry_choice() == choice {
+            self.member_theirs.remove(&index);
+        } else {
+            self.member_theirs
+                .insert(index, choice == ConflictChoice::KeepTheirs);
+        }
+    }
+
+    /// Sets the default and clears every per-field override.
+    pub fn set_default_choice(&mut self, choice: ConflictChoice) {
+        self.choice = Some(choice);
+        self.tag_theirs.clear();
+        self.geometry_theirs = None;
+        self.member_theirs.clear();
+    }
+
+    /// True when every field follows `choice` (no override disagrees).
+    pub fn follows(&self, choice: ConflictChoice) -> bool {
+        let theirs = choice == ConflictChoice::KeepTheirs;
+        self.tag_theirs.values().all(|value| *value == theirs)
+            && self.geometry_theirs.is_none_or(|value| value == theirs)
+            && self.member_theirs.values().all(|value| *value == theirs)
+    }
+}
+
+/// The version and a tag/coordinate summary of one primitive in a data set.
+fn primitive_data(data: &DataSet, primitive: PrimitiveRef) -> Option<String> {
+    let (version, tags) = match primitive {
+        PrimitiveRef::Node(id) => {
+            let node = data.node(id)?;
+            (
+                node.meta.version,
+                format!(
+                    "{:.7}, {:.7}  {}",
+                    node.lat,
+                    node.lon,
+                    tag_summary(&node.tags)
+                ),
+            )
+        }
+        PrimitiveRef::Way(id) => {
+            let way = data.way(id)?;
+            (
+                way.meta.version,
+                format!("{} nodes  {}", way.nodes.len(), tag_summary(&way.tags)),
+            )
+        }
+        PrimitiveRef::Relation(id) => {
+            let relation = data.relation(id)?;
+            (
+                relation.meta.version,
+                format!(
+                    "{} members  {}",
+                    relation.members.len(),
+                    tag_summary(&relation.tags)
+                ),
+            )
+        }
+    };
+    Some(format!("version {version}: {tags}"))
+}
+
+fn tag_summary(tags: &rosm_core::model::Tags) -> String {
+    let text = tags
+        .sorted()
+        .iter()
+        .take(4)
+        .map(|(key, value)| format!("{key}={value}"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    if tags.len() > 4 {
+        format!("{text}, ...")
+    } else {
+        text
+    }
+}
+
+/// The conflict resolution window.
+#[derive(Default)]
+pub struct ConflictDialog {
+    pub open: bool,
+    /// The changeset kept open for the retry.
+    pub changeset: Option<i64>,
+    pub items: Vec<ConflictItem>,
+    pub error: Option<String>,
+}
+
+/// The read-only changeset manager window.
+#[derive(Default)]
+pub struct ChangesetManager {
+    pub open: bool,
+    /// The id field; prefilled with the last uploaded changeset.
+    pub id_input: String,
+    pub info: Option<Changeset>,
+    /// The primitives the changeset contains, as the server returns them.
+    pub contents: Option<DataSet>,
+    /// Text of a comment to add to the loaded changeset.
+    pub comment: String,
+    pub error: Option<String>,
+}
+
+impl ChangesetManager {
+    /// The id typed in the field.
+    pub fn id(&self) -> Result<i64, String> {
+        self.id_input
+            .trim()
+            .parse()
+            .map_err(|_| "The changeset id is not a number".to_owned())
+    }
+}
+
+/// The notes list and the notes map layer.
+#[derive(Default)]
+pub struct NotesState {
+    pub open: bool,
+    /// Whether note markers are drawn on the map.
+    pub visible: bool,
+    pub notes: Vec<Note>,
+    pub selected: Option<i64>,
+    /// Text of a new note to create at the map centre.
+    pub new_text: String,
+    /// Text of the comment/close/reopen action on the selected note.
+    pub comment_text: String,
+    pub error: Option<String>,
+}
+
+/// The settings window: API endpoint, OAuth2 authorization and token refresh.
+pub struct SettingsDialog {
+    pub open: bool,
+    /// The OAuth2 authorization endpoint opened in the browser.
+    pub authorize_url: String,
+    /// The OAuth2 token endpoint.
+    pub token_url: String,
+    pub client_id: String,
+    pub client_secret: String,
+    /// Where the authorization server sends the code back.
+    pub redirect_uri: String,
+    /// The requested OAuth2 scopes, space separated.
+    pub scope: String,
+    /// The `state` sent with the authorization request and checked on the
+    /// redirect, so a stray request cannot inject a code.
+    pub state: String,
+    /// The local redirect listener while an authorization is pending.
+    pub redirect: Option<crate::settings::RedirectListener>,
+    /// The authorization code pasted back from the browser.
+    pub code: String,
+    /// The last authorization URL built, shown for copying.
+    pub authorize_link: Option<String>,
+    pub refresh_token: String,
+    /// What the last refresh did.
+    pub message: Option<String>,
+    pub error: Option<String>,
+}
+
+impl Default for SettingsDialog {
+    fn default() -> Self {
+        Self {
+            open: false,
+            authorize_url: "https://www.openstreetmap.org/oauth2/authorize".to_owned(),
+            token_url: "https://www.openstreetmap.org/oauth2/token".to_owned(),
+            client_id: String::new(),
+            client_secret: String::new(),
+            redirect_uri: "http://127.0.0.1:8111/oauth_authorization".to_owned(),
+            scope: "read_prefs write_api".to_owned(),
+            state: String::new(),
+            redirect: None,
+            code: String::new(),
+            authorize_link: None,
+            refresh_token: String::new(),
+            message: None,
+            error: None,
+        }
+    }
+}
+
+/// Download/upload dialog state.
+#[derive(Default)]
+pub struct Services {
+    pub download: DownloadDialog,
+    pub upload: UploadDialog,
+    pub conflicts: ConflictDialog,
+    pub changesets: ChangesetManager,
+    pub notes: NotesState,
+    pub settings: SettingsDialog,
+}
+
+impl RosmApp {
+    /// Bounds of the current data, when there is any.
+    pub fn data_bounds(&self) -> Option<Bounds> {
+        crate::map::data_bounds(&self.editor.data).map(
+            |(min_lat, min_lon, max_lat, max_lon)| Bounds {
+                min_lat,
+                min_lon,
+                max_lat,
+                max_lon,
+            },
+        )
+    }
+
+    /// Bounds of the visible map, from the last canvas rectangle.
+    pub fn view_bounds(&self) -> Option<Bounds> {
+        let rect = self.last_map_rect?;
+        if rect.width() < 1.0 || rect.height() < 1.0 {
+            return None;
+        }
+        // Screen y grows downwards: the bottom-left corner has the minimum
+        // latitude, the top-right the maximum.
+        let (min_lat, min_lon) = self
+            .map
+            .lat_lon_at(rect, egui::pos2(rect.min.x, rect.max.y));
+        let (max_lat, max_lon) = self
+            .map
+            .lat_lon_at(rect, egui::pos2(rect.max.x, rect.min.y));
+        let bounds = Bounds::new((min_lat, min_lon), (max_lat, max_lon));
+        (!bounds.is_empty()).then_some(bounds)
+    }
+
+    /// Opens the download dialog prefilled with the current view (or the
+    /// loaded data).
+    pub fn open_download_dialog(&mut self) {
+        if let Some(bounds) = self.view_bounds().or_else(|| self.data_bounds()) {
+            self.services.download.set_bounds(bounds.padded(0.01));
+        }
+        self.services.download.error = None;
+        self.services.download.open = true;
+        self.shell
+            .set_status("Download from OSM: choose the area and download");
+    }
+
+    /// Fills the download box from the current view.
+    pub fn download_current_view(&mut self) {
+        match self.view_bounds() {
+            Some(bounds) => {
+                self.services.download.set_bounds(bounds);
+                self.services.download.error = None;
+            }
+            None => {
+                self.services.download.error = Some("The map view is not known yet".to_owned());
+            }
+        }
+    }
+
+    /// Downloads the area in the dialog and merges it into the document.
+    pub fn download_from_osm(&mut self) {
+        let bounds = match self.services.download.bounds() {
+            Ok(bounds) => bounds,
+            Err(error) => {
+                self.services.download.error = Some(error);
+                return;
+            }
+        };
+        match self.api.download(bounds) {
+            Ok(data) => {
+                let count = data.nodes.len() + data.ways.len() + data.relations.len();
+                match self.editor.merge_download(&data) {
+                    Ok(report) => {
+                        self.invalidate_caches();
+                        self.services.download.open = false;
+                        self.services.download.error = None;
+                        self.request_fit();
+                        self.shell.set_status(format!(
+                            "Downloaded {count} primitive(s): {} added, {} updated, {} with local edits kept",
+                            report.added,
+                            report.updated,
+                            report.kept_local.len()
+                        ));
+                    }
+                    Err(error) => self.services.download.error = Some(error.to_string()),
+                }
+            }
+            Err(error) => self.services.download.error = Some(error.to_string()),
+        }
+    }
+
+    /// How many primitives the next upload would send.
+    pub fn pending_upload_count(&self) -> usize {
+        let data = &self.editor.data;
+        data.nodes
+            .values()
+            .filter(|node| node.modified || node.deleted)
+            .count()
+            + data
+                .ways
+                .values()
+                .filter(|way| way.modified || way.deleted)
+                .count()
+            + data
+                .relations
+                .values()
+                .filter(|relation| relation.modified || relation.deleted)
+                .count()
+    }
+
+    /// Opens the upload dialog. A missing token is shown in the dialog, not
+    /// raised as a panic.
+    pub fn open_upload_dialog(&mut self) {
+        self.services.upload.error = if self.api.has_token() {
+            None
+        } else {
+            Some(
+                "No OSM token configured: set ROSM_OSM_TOKEN or ROSM_OSM_TOKEN_FILE"
+                    .to_owned(),
+            )
+        };
+        self.services.upload.open = true;
+        let pending = self.pending_upload_count();
+        self.shell
+            .set_status(format!("Upload: {pending} change(s) to send"));
+    }
+
+    /// The changeset tags for the upload dialog.
+    pub fn changeset_tags(&self) -> Result<Vec<(String, String)>, String> {
+        let comment = self.services.upload.comment.trim();
+        if comment.is_empty() {
+            return Err("Enter a changeset comment first".to_owned());
+        }
+        let mut tags = vec![("comment".to_owned(), comment.to_owned())];
+        let source = self.services.upload.source.trim();
+        if !source.is_empty() {
+            tags.push(("source".to_owned(), source.to_owned()));
+        }
+        tags.push((
+            "created_by".to_owned(),
+            format!("ROSM {}", env!("CARGO_PKG_VERSION")),
+        ));
+        Ok(tags)
+    }
+
+    /// Uploads the pending changes as one changeset.
+    pub fn upload_changes(&mut self) {
+        if !self.api.has_token() {
+            self.services.upload.error = Some(
+                "No OSM token configured: set ROSM_OSM_TOKEN or ROSM_OSM_TOKEN_FILE"
+                    .to_owned(),
+            );
+            return;
+        }
+        let tags = match self.changeset_tags() {
+            Ok(tags) => tags,
+            Err(error) => {
+                self.services.upload.error = Some(error);
+                return;
+            }
+        };
+        if self.pending_upload_count() == 0 {
+            self.services.upload.error = Some("There is nothing to upload".to_owned());
+            return;
+        }
+        match self.api.upload(&self.editor.data, &tags) {
+            Ok(result) => self.finish_upload(result.changeset, &result.diff),
+            Err(error) => self.upload_failed(error),
+        }
+    }
+
+    fn finish_upload(&mut self, changeset: i64, diff: &rosm_core::api::gui::DiffResult) {
+        match self.editor.apply_upload(diff) {
+            Ok(count) => {
+                self.invalidate_caches();
+                self.dirty = false;
+                self.services.upload.open = false;
+                self.services.upload.error = None;
+                self.services.changesets.id_input = changeset.to_string();
+                self.shell.set_status(format!(
+                    "Uploaded {count} primitive(s) in changeset {changeset}"
+                ));
+            }
+            Err(error) => {
+                self.services.upload.error =
+                    Some(format!("Uploaded changeset {changeset}, but applying it failed: {error}"));
+            }
+        }
+    }
+
+    fn upload_failed(&mut self, error: ApiError) {
+        match error {
+            ApiError::Conflict(conflict) => self.open_conflict_dialog(conflict),
+            error => self.services.upload.error = Some(error.to_string()),
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Notes
+    // ------------------------------------------------------------------
+
+    /// Opens the notes window and turns the notes layer on.
+    pub fn open_notes_dialog(&mut self) {
+        self.services.notes.open = true;
+        self.services.notes.visible = true;
+        self.shell
+            .set_status("Notes: download them for the current view");
+    }
+
+    /// Downloads the notes of the current view (or of the loaded data).
+    pub fn download_notes(&mut self) {
+        let Some(bounds) = self.view_bounds().or_else(|| self.data_bounds()) else {
+            self.services.notes.error = Some("The map view is not known yet".to_owned());
+            return;
+        };
+        match self.api.notes(bounds.padded(0.01)) {
+            Ok(notes) => {
+                let count = notes.len();
+                self.services.notes.notes = notes;
+                self.services.notes.error = None;
+                self.services.notes.visible = true;
+                self.shell.set_status(format!("Downloaded {count} note(s)"));
+            }
+            Err(error) => self.services.notes.error = Some(error.to_string()),
+        }
+    }
+
+    /// Selects a note and centres the map on it.
+    pub fn select_note(&mut self, id: i64) {
+        let Some(note) = self
+            .services
+            .notes
+            .notes
+            .iter()
+            .find(|note| note.id == id)
+            .cloned()
+        else {
+            return;
+        };
+        self.services.notes.selected = Some(id);
+        self.map.center_lat = note.lat;
+        self.map.center_lon = note.lon;
+        self.shell
+            .set_status(format!("Note {id}: {}", note.last_text()));
+    }
+
+    /// Replaces (or adds) one note from a server answer and selects it.
+    fn update_note(&mut self, note: Note) {
+        match self
+            .services
+            .notes
+            .notes
+            .iter_mut()
+            .find(|existing| existing.id == note.id)
+        {
+            Some(existing) => *existing = note.clone(),
+            None => self.services.notes.notes.push(note.clone()),
+        }
+        self.services.notes.selected = Some(note.id);
+        self.services.notes.error = None;
+    }
+
+    /// Creates a note at the map centre with the composed text.
+    pub fn create_note_at_center(&mut self) {
+        let text = self.services.notes.new_text.trim().to_owned();
+        if text.is_empty() {
+            self.services.notes.error = Some("Enter the note text first".to_owned());
+            return;
+        }
+        match self
+            .api
+            .create_note(self.map.center_lat, self.map.center_lon, &text)
+        {
+            Ok(note) => {
+                let id = note.id;
+                self.services.notes.new_text.clear();
+                self.update_note(note);
+                self.shell.set_status(format!("Created note {id}"));
+            }
+            Err(error) => self.services.notes.error = Some(error.to_string()),
+        }
+    }
+
+    /// Adds the composed comment to the selected note.
+    pub fn comment_selected_note(&mut self) {
+        let Some(id) = self.services.notes.selected else {
+            self.services.notes.error = Some("Select a note first".to_owned());
+            return;
+        };
+        let text = self.services.notes.comment_text.trim().to_owned();
+        if text.is_empty() {
+            self.services.notes.error = Some("Enter the comment text first".to_owned());
+            return;
+        }
+        match self.api.comment_note(id, &text) {
+            Ok(note) => {
+                self.services.notes.comment_text.clear();
+                self.update_note(note);
+                self.shell.set_status(format!("Commented on note {id}"));
+            }
+            Err(error) => self.services.notes.error = Some(error.to_string()),
+        }
+    }
+
+    /// Closes the selected note, with the composed text as the reason.
+    pub fn close_selected_note(&mut self) {
+        let Some(id) = self.services.notes.selected else {
+            self.services.notes.error = Some("Select a note first".to_owned());
+            return;
+        };
+        let text = self.services.notes.comment_text.trim().to_owned();
+        match self.api.close_note(id, &text) {
+            Ok(note) => {
+                self.services.notes.comment_text.clear();
+                self.update_note(note);
+                self.shell.set_status(format!("Closed note {id}"));
+            }
+            Err(error) => self.services.notes.error = Some(error.to_string()),
+        }
+    }
+
+    /// Reopens the selected note, with the composed text as the reason.
+    pub fn reopen_selected_note(&mut self) {
+        let Some(id) = self.services.notes.selected else {
+            self.services.notes.error = Some("Select a note first".to_owned());
+            return;
+        };
+        let text = self.services.notes.comment_text.trim().to_owned();
+        match self.api.reopen_note(id, &text) {
+            Ok(note) => {
+                self.services.notes.comment_text.clear();
+                self.update_note(note);
+                self.shell.set_status(format!("Reopened note {id}"));
+            }
+            Err(error) => self.services.notes.error = Some(error.to_string()),
+        }
+    }
+
+    /// The open note that is selected, for the action buttons.
+    pub fn selected_note(&self) -> Option<&Note> {
+        self.services
+            .notes
+            .notes
+            .iter()
+            .find(|note| Some(note.id) == self.services.notes.selected)
+    }
+
+    // ------------------------------------------------------------------
+    // Changeset manager
+    // ------------------------------------------------------------------
+
+    /// Opens the read-only changeset manager.
+    pub fn open_changeset_manager(&mut self) {
+        self.services.changesets.open = true;
+        self.services.changesets.error = None;
+        if self.services.changesets.id_input.is_empty()
+            && let Some(changeset) = self.services.conflicts.changeset
+        {
+            self.services.changesets.id_input = changeset.to_string();
+        }
+        self.shell
+            .set_status("Changeset manager: load a changeset by id");
+    }
+
+    /// Fetches the changeset's metadata and its uploaded contents.
+    pub fn load_changeset(&mut self) {
+        let id = match self.services.changesets.id() {
+            Ok(id) => id,
+            Err(error) => {
+                self.services.changesets.error = Some(error);
+                return;
+            }
+        };
+        match self.api.changeset(id) {
+            Ok(info) => {
+                self.services.changesets.info = Some(info);
+                self.services.changesets.error = None;
+            }
+            Err(error) => {
+                self.services.changesets.info = None;
+                self.services.changesets.contents = None;
+                self.services.changesets.error = Some(error.to_string());
+                return;
+            }
+        }
+        match self.api.changeset_download(id) {
+            Ok(contents) => self.services.changesets.contents = Some(contents),
+            Err(error) => {
+                self.services.changesets.contents = None;
+                self.services.changesets.error = Some(error.to_string());
+            }
+        }
+    }
+
+    /// Adds the composed comment to the loaded changeset and refreshes its
+    /// metadata (the API counts comments).
+    pub fn comment_changeset(&mut self) {
+        let id = match self.services.changesets.id() {
+            Ok(id) => id,
+            Err(error) => {
+                self.services.changesets.error = Some(error);
+                return;
+            }
+        };
+        let text = self.services.changesets.comment.trim().to_owned();
+        match self.api.comment_changeset(id, &text) {
+            Ok(()) => {
+                self.services.changesets.comment.clear();
+                self.services.changesets.error = None;
+                self.shell.set_status(format!("Commented on changeset {id}"));
+                if let Ok(info) = self.api.changeset(id) {
+                    self.services.changesets.info = Some(info);
+                }
+            }
+            Err(error) => self.services.changesets.error = Some(error.to_string()),
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Settings and OAuth
+    // ------------------------------------------------------------------
+
+    /// Opens the settings window.
+    pub fn open_settings(&mut self) {
+        self.services.settings.open = true;
+        self.services.settings.error = None;
+        self.services.settings.message = None;
+    }
+
+    /// Builds the OAuth2 authorization URL from the dialog and keeps it for
+    /// display. A fresh `state` is generated and remembered for the redirect.
+    pub fn oauth_authorize_url(&mut self) -> Result<String, String> {
+        let state = fresh_oauth_state();
+        let settings = &mut self.services.settings;
+        let url = rosm_core::api::oauth_authorize_url(
+            &settings.authorize_url,
+            &settings.client_id,
+            &settings.redirect_uri,
+            &settings.scope,
+            &state,
+        )
+        .map_err(|error| error.to_string())?;
+        settings.state = state;
+        settings.authorize_link = Some(url.clone());
+        Ok(url)
+    }
+
+    /// Opens the authorization page in the system browser (best effort) and
+    /// listens on the redirect URI for the code, so the exchange can happen
+    /// without pasting anything. The URL stays in the dialog for copying.
+    pub fn start_oauth_authorization(&mut self) {
+        let url = match self.oauth_authorize_url() {
+            Ok(url) => url,
+            Err(error) => {
+                self.services.settings.error = Some(error);
+                return;
+            }
+        };
+        // A new attempt replaces the old listener.
+        self.services.settings.redirect = None;
+        let redirect_uri = self.services.settings.redirect_uri.clone();
+        let mut listener_error = None;
+        match RedirectListener::start(&redirect_uri) {
+            Ok(listener) => self.services.settings.redirect = Some(listener),
+            Err(error) => listener_error = Some(error),
+        }
+        match open_in_browser(&url) {
+            Ok(()) => {
+                self.services.settings.error = listener_error.map(|error| {
+                    format!("Could not listen for the redirect ({error}); paste the code below")
+                });
+                self.services.settings.message = Some(
+                    "Authorize the application in the browser; the code is captured automatically when the redirect arrives (or paste it below)."
+                        .to_owned(),
+                );
+            }
+            Err(error) => {
+                self.services.settings.error = Some(format!(
+                    "Could not open a browser ({error}); open the URL below manually"
+                ));
+            }
+        }
+    }
+
+    /// Polls the redirect listener; when the browser arrives with a code it is
+    /// exchanged for a token. Called once per frame from the shell.
+    pub fn poll_oauth_redirect(&mut self) {
+        if !self.services.settings.open {
+            self.services.settings.redirect = None;
+            return;
+        }
+        let Some(result) = self
+            .services
+            .settings
+            .redirect
+            .as_ref()
+            .and_then(RedirectListener::try_recv)
+        else {
+            return;
+        };
+        self.services.settings.redirect = None;
+        match result {
+            Ok(redirect) => {
+                if let Some(error) = redirect.error {
+                    self.services.settings.error =
+                        Some(format!("The authorization was denied: {error}"));
+                    return;
+                }
+                if let Some(state) = redirect.state {
+                    if state != self.services.settings.state {
+                        self.services.settings.error =
+                            Some("The OAuth redirect has an unexpected state; ignored".to_owned());
+                        return;
+                    }
+                }
+                match redirect.code {
+                    Some(code) => {
+                        self.services.settings.code = code;
+                        self.exchange_oauth_code();
+                    }
+                    None => {
+                        self.services.settings.error =
+                            Some("The OAuth redirect carried no code".to_owned());
+                    }
+                }
+            }
+            Err(error) => self.services.settings.error = Some(error),
+        }
+    }
+
+    /// Stores a token endpoint answer in the API client and the dialog, and
+    /// saves the OAuth settings so the token survives a restart.
+    fn store_oauth_token(&mut self, token: OAuthToken, what: &str) {
+        let mut config = self.api.config().clone();
+        config.token = Some(token.access_token);
+        self.api.set_config(config);
+        let settings = &mut self.services.settings;
+        if let Some(refresh) = token.refresh_token {
+            settings.refresh_token = refresh;
+        }
+        settings.code.clear();
+        settings.error = None;
+        settings.message = Some(match token.expires_in {
+            Some(seconds) => format!("{what}, valid for {seconds} s"),
+            None => what.to_owned(),
+        });
+        self.shell.set_status(what.to_owned());
+        if let Err(error) = self.persist_settings() {
+            self.services.settings.error =
+                Some(format!("{what}, but it could not be saved: {error}"));
+        }
+    }
+
+    /// Trades the pasted authorization code for an access token.
+    pub fn exchange_oauth_code(&mut self) {
+        let settings = &self.services.settings;
+        let token_url = settings.token_url.clone();
+        let client_id = settings.client_id.clone();
+        let client_secret = settings.client_secret.clone();
+        let code = settings.code.clone();
+        let redirect_uri = settings.redirect_uri.clone();
+        match self.api.exchange_oauth_code(
+            &token_url,
+            &client_id,
+            &client_secret,
+            &code,
+            &redirect_uri,
+        ) {
+            Ok(token) => self.store_oauth_token(token, "OAuth token obtained"),
+            Err(error) => self.services.settings.error = Some(error.to_string()),
+        }
+    }
+
+    /// Refreshes the OAuth access token with the saved refresh token and
+    /// stores it in the API client.
+    pub fn refresh_oauth_token(&mut self) {
+        let settings = &self.services.settings;
+        let token_url = settings.token_url.clone();
+        let client_id = settings.client_id.clone();
+        let client_secret = settings.client_secret.clone();
+        let refresh_token = settings.refresh_token.clone();
+        match self
+            .api
+            .refresh_oauth_token(&token_url, &client_id, &client_secret, &refresh_token)
+        {
+            Ok(token) => self.store_oauth_token(token, "OAuth token refreshed"),
+            Err(error) => self.services.settings.error = Some(error.to_string()),
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Persisted OAuth settings
+    // ------------------------------------------------------------------
+
+    /// Loads the Settings window fields and the access token from `path`.
+    pub fn load_settings_from(&mut self, path: &std::path::Path) -> Result<(), String> {
+        let saved = SavedSettings::load(path)?;
+        saved.apply_to_dialog(&mut self.services.settings);
+        if !saved.access_token.is_empty() {
+            let mut config = self.api.config().clone();
+            config.token = Some(saved.access_token.clone());
+            self.api.set_config(config);
+        }
+        self.settings_path = Some(path.to_path_buf());
+        Ok(())
+    }
+
+    /// Loads the settings from the default location when there are any; a
+    /// missing file is not an error. Called by the desktop shell, not by
+    /// tests, so the test runs never touch the real user configuration.
+    pub fn load_default_settings(&mut self) -> Result<(), String> {
+        let Some(path) = SavedSettings::default_path() else {
+            return Ok(());
+        };
+        if !path.exists() {
+            self.settings_path = Some(path);
+            return Ok(());
+        }
+        self.load_settings_from(&path)
+    }
+
+    /// Saves the OAuth fields and the current access token to `path` (0600 on
+    /// Unix) and remembers it for later token updates.
+    pub fn save_settings_to(&mut self, path: &std::path::Path) -> Result<(), String> {
+        let saved = SavedSettings::from_dialog(
+            &self.services.settings,
+            self.api.config().token.as_deref(),
+        );
+        saved.save(path)?;
+        self.settings_path = Some(path.to_path_buf());
+        Ok(())
+    }
+
+    /// Saves to the path the settings came from; a no-op when nothing is
+    /// configured. Errors are returned for the caller to show.
+    pub fn persist_settings(&mut self) -> Result<(), String> {
+        let Some(path) = self.settings_path.clone() else {
+            return Ok(());
+        };
+        self.save_settings_to(&path)
+    }
+
+    /// The Settings window's Save button: persists to the known path, or to
+    /// the default one when the app has none yet.
+    pub fn save_oauth_settings(&mut self) {
+        let path = self
+            .settings_path
+            .clone()
+            .or_else(SavedSettings::default_path);
+        let Some(path) = path else {
+            self.services.settings.error =
+                Some("There is no configuration directory to save to".to_owned());
+            return;
+        };
+        match self.save_settings_to(&path) {
+            Ok(()) => {
+                self.services.settings.error = None;
+                self.services.settings.message =
+                    Some(format!("OAuth settings saved to {}", path.display()));
+            }
+            Err(error) => self.services.settings.error = Some(error),
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Conflict resolution
+    // ------------------------------------------------------------------
+
+    /// Fills the conflict window from a 409: every conflicting primitive is
+    /// fetched from the server so both versions can be shown.
+    pub fn open_conflict_dialog(&mut self, conflict: UploadConflict) {
+        self.services.upload.open = false;
+        let mut items = Vec::new();
+        let mut fetch_error = None;
+        for (kind, id) in conflict.primitives() {
+            let primitive = primitive_ref(kind, id);
+            let error_version = conflict
+                .errors
+                .iter()
+                .find(|error| error.primitive() == Some((kind, id)))
+                .and_then(|error| error.server_version);
+            let (server, server_version) = match self.api.primitive(kind, id) {
+                Ok(data) => {
+                    let version = primitive_version(&data, primitive)
+                        .or(error_version)
+                        .unwrap_or(0);
+                    let live = crate::osm::is_live(&data, primitive);
+                    (live.then_some(data), version)
+                }
+                Err(error) => {
+                    fetch_error = Some(error.to_string());
+                    (None, error_version.unwrap_or(0))
+                }
+            };
+            items.push(ConflictItem::new(
+                primitive,
+                server,
+                server_version,
+                self.local_version(primitive),
+            ));
+        }
+        if items.is_empty() {
+            self.services.upload.error = Some(
+                "The upload was rejected as a conflict but named no primitive".to_owned(),
+            );
+            return;
+        }
+        self.services.conflicts = ConflictDialog {
+            open: true,
+            changeset: conflict.changeset,
+            items,
+            error: fetch_error,
+        };
+        self.shell
+            .set_status("Upload conflict: choose keep mine or keep theirs for each primitive");
+    }
+
+    fn local_version(&self, primitive: PrimitiveRef) -> u32 {
+        match primitive {
+            PrimitiveRef::Node(id) => self.editor.data.node(id).map(|node| node.meta.version),
+            PrimitiveRef::Way(id) => self.editor.data.way(id).map(|way| way.meta.version),
+            PrimitiveRef::Relation(id) => {
+                self.editor.data.relation(id).map(|relation| relation.meta.version)
+            }
+        }
+        .unwrap_or(0)
+    }
+
+    pub fn set_conflict_choice(&mut self, index: usize, choice: ConflictChoice) {
+        if let Some(item) = self.services.conflicts.items.get_mut(index) {
+            item.set_default_choice(choice);
+        }
+    }
+
+    pub fn choose_all_conflicts(&mut self, choice: ConflictChoice) {
+        for item in &mut self.services.conflicts.items {
+            item.set_default_choice(choice);
+        }
+    }
+
+    /// Overrides one tag of one conflict: keep the local or the server value.
+    pub fn set_conflict_tag_choice(
+        &mut self,
+        index: usize,
+        key: &str,
+        choice: ConflictChoice,
+    ) {
+        if let Some(item) = self.services.conflicts.items.get_mut(index) {
+            item.set_tag_choice(key, choice);
+        }
+    }
+
+    /// Overrides the geometry (position, nodes or members) of one conflict.
+    pub fn set_conflict_geometry_choice(&mut self, index: usize, choice: ConflictChoice) {
+        if let Some(item) = self.services.conflicts.items.get_mut(index) {
+            item.set_geometry_choice(choice);
+        }
+    }
+
+    /// The tag rows of one conflict: key, local value, server value. A row
+    /// where both values differ can be resolved per key.
+    pub fn conflict_tag_rows(
+        &self,
+        index: usize,
+    ) -> Vec<(String, Option<String>, Option<String>)> {
+        let Some(item) = self.services.conflicts.items.get(index) else {
+            return Vec::new();
+        };
+        let Some(server) = item.server.as_ref() else {
+            return Vec::new();
+        };
+        let (mine, theirs) = match item.primitive {
+            PrimitiveRef::Node(id) => (
+                self.editor.data.node(id).map(|node| &node.tags),
+                server.node(id).map(|node| &node.tags),
+            ),
+            PrimitiveRef::Way(id) => (
+                self.editor.data.way(id).map(|way| &way.tags),
+                server.way(id).map(|way| &way.tags),
+            ),
+            PrimitiveRef::Relation(id) => (
+                self.editor.data.relation(id).map(|relation| &relation.tags),
+                server.relation(id).map(|relation| &relation.tags),
+            ),
+        };
+        let empty = rosm_core::model::Tags::new();
+        let mine = mine.unwrap_or(&empty);
+        let theirs = theirs.unwrap_or(&empty);
+        let mut keys: Vec<&str> = mine.iter().map(|(key, _)| key).collect();
+        for (key, _) in theirs.iter() {
+            if !keys.contains(&key) {
+                keys.push(key);
+            }
+        }
+        keys.into_iter()
+            .map(|key| {
+                (
+                    key.to_owned(),
+                    mine.get(key).map(str::to_owned),
+                    theirs.get(key).map(str::to_owned),
+                )
+            })
+            .collect()
+    }
+
+    /// The geometry summary of one conflict: what mine and the server have
+    /// (position, node count or member count). Empty when the server deleted it.
+    pub fn conflict_geometry(&self, index: usize) -> Option<(String, String)> {
+        let item = self.services.conflicts.items.get(index)?;
+        let server = item.server.as_ref()?;
+        let (mine, theirs) = match item.primitive {
+            PrimitiveRef::Node(id) => (
+                self.editor
+                    .data
+                    .node(id)
+                    .map(|node| format!("{:.7}, {:.7}", node.lat, node.lon)),
+                server
+                    .node(id)
+                    .map(|node| format!("{:.7}, {:.7}", node.lat, node.lon)),
+            ),
+            PrimitiveRef::Way(id) => (
+                self.editor
+                    .data
+                    .way(id)
+                    .map(|way| format!("{} nodes", way.nodes.len())),
+                server.way(id).map(|way| format!("{} nodes", way.nodes.len())),
+            ),
+            PrimitiveRef::Relation(id) => (
+                self.editor
+                    .data
+                    .relation(id)
+                    .map(|relation| format!("{} members", relation.members.len())),
+                server
+                    .relation(id)
+                    .map(|relation| format!("{} members", relation.members.len())),
+            ),
+        };
+        Some((mine.unwrap_or_default(), theirs.unwrap_or_default()))
+    }
+
+    /// The member rows of one relation conflict: index, my member, the
+    /// server's. Empty for other primitives or when the server deleted it.
+    pub fn conflict_members(
+        &self,
+        index: usize,
+    ) -> Vec<(usize, Option<String>, Option<String>)> {
+        let Some(item) = self.services.conflicts.items.get(index) else {
+            return Vec::new();
+        };
+        let PrimitiveRef::Relation(id) = item.primitive else {
+            return Vec::new();
+        };
+        let Some(server) = item.server.as_ref() else {
+            return Vec::new();
+        };
+        let mine = self.editor.data.relation(id).map(|relation| &relation.members);
+        let theirs = server.relation(id).map(|relation| &relation.members);
+        let count = mine.map_or(0, Vec::len).max(theirs.map_or(0, Vec::len));
+        (0..count)
+            .map(|member| {
+                (
+                    member,
+                    mine.and_then(|members| members.get(member))
+                        .map(member_label),
+                    theirs
+                        .and_then(|members| members.get(member))
+                        .map(member_label),
+                )
+            })
+            .collect()
+    }
+
+    /// Overrides one relation member (and its role) of one conflict.
+    pub fn set_conflict_member_choice(
+        &mut self,
+        index: usize,
+        member: usize,
+        choice: ConflictChoice,
+    ) {
+        if let Some(item) = self.services.conflicts.items.get_mut(index) {
+            item.set_member_choice(member, choice);
+        }
+    }
+
+    /// Builds the merged version of one conflict: the union of the tags with
+    /// per-key choices, and the chosen position/node list/member list, at the
+    /// server version. Referenced primitives missing locally are copied from
+    /// the server response.
+    fn merged_conflict_data(&self, item: &ConflictItem) -> Result<DataSet, String> {
+        let server = item
+            .server
+            .as_ref()
+            .ok_or_else(|| "the server deleted it: keep mine or keep theirs".to_owned())?;
+        let mut resolved = DataSet::default();
+        match item.primitive {
+            PrimitiveRef::Node(id) => {
+                let local = self
+                    .editor
+                    .data
+                    .node(id)
+                    .ok_or_else(|| format!("node {id} is not local"))?;
+                let theirs = server
+                    .node(id)
+                    .ok_or_else(|| format!("node {id} is not in the server response"))?;
+                let mut node = local.clone();
+                node.tags = merged_tags(&local.tags, &theirs.tags, |key| item.tag_choice(key));
+                if item.geometry_choice() == ConflictChoice::KeepTheirs {
+                    node.lat = theirs.lat;
+                    node.lon = theirs.lon;
+                }
+                node.meta.version = theirs.meta.version;
+                node.modified = true;
+                node.deleted = false;
+                resolved.insert_node(node);
+            }
+            PrimitiveRef::Way(id) => {
+                let local = self
+                    .editor
+                    .data
+                    .way(id)
+                    .ok_or_else(|| format!("way {id} is not local"))?;
+                let theirs = server
+                    .way(id)
+                    .ok_or_else(|| format!("way {id} is not in the server response"))?;
+                let mut way = local.clone();
+                way.tags = merged_tags(&local.tags, &theirs.tags, |key| item.tag_choice(key));
+                if item.geometry_choice() == ConflictChoice::KeepTheirs {
+                    way.nodes = theirs.nodes.clone();
+                }
+                way.meta.version = theirs.meta.version;
+                way.modified = true;
+                way.deleted = false;
+                for node in &way.nodes {
+                    if self.editor.data.node(*node).is_none()
+                        && let Some(node) = server.node(*node)
+                    {
+                        resolved.insert_node(node.clone());
+                    }
+                }
+                resolved.insert_way(way);
+            }
+            PrimitiveRef::Relation(id) => {
+                let local = self
+                    .editor
+                    .data
+                    .relation(id)
+                    .ok_or_else(|| format!("relation {id} is not local"))?;
+                let theirs = server
+                    .relation(id)
+                    .ok_or_else(|| format!("relation {id} is not in the server response"))?;
+                let mut relation = local.clone();
+                relation.tags =
+                    merged_tags(&local.tags, &theirs.tags, |key| item.tag_choice(key));
+                // Resolve the member list per position: each member (and its role)
+                // follows its own choice, defaulting to the geometry choice.
+                let count = local.members.len().max(theirs.members.len());
+                let mut members = Vec::new();
+                for index in 0..count {
+                    let member = match item.member_choice(index) {
+                        ConflictChoice::KeepMine => local.members.get(index),
+                        ConflictChoice::KeepTheirs => theirs.members.get(index),
+                    };
+                    if let Some(member) = member {
+                        members.push(member.clone());
+                    }
+                }
+                relation.members = members;
+                relation.meta.version = theirs.meta.version;
+                relation.modified = true;
+                relation.deleted = false;
+                for member in &relation.members {
+                    match member.kind.as_str() {
+                        "node" if self.editor.data.node(member.id).is_none() => {
+                            if let Some(node) = server.node(member.id) {
+                                resolved.insert_node(node.clone());
+                            }
+                        }
+                        "way" if self.editor.data.way(member.id).is_none() => {
+                            if let Some(way) = server.way(member.id) {
+                                resolved.insert_way(way.clone());
+                            }
+                        }
+                        "relation" if self.editor.data.relation(member.id).is_none() => {
+                            if let Some(relation) = server.relation(member.id) {
+                                resolved.insert_relation(relation.clone());
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                resolved.insert_relation(relation);
+            }
+        }
+        Ok(resolved)
+    }
+
+    pub fn conflicts_chosen(&self) -> bool {
+        !self.services.conflicts.items.is_empty()
+            && self
+                .services
+                .conflicts
+                .items
+                .iter()
+                .all(|item| item.choice.is_some())
+    }
+
+    /// Applies every chosen resolution through the undo stack and retries the
+    /// upload in the same changeset. A primitive with per-field overrides is
+    /// resolved as one merged command; an unmodified keep mine/theirs keeps
+    /// the simpler adopt/replace commands.
+    pub fn resolve_conflicts(&mut self) {
+        let items = self.services.conflicts.items.clone();
+        if let Some(item) = items.iter().find(|item| item.choice.is_none()) {
+            self.services.conflicts.error = Some(format!(
+                "Choose keep mine or keep theirs for {}",
+                item.primitive.label()
+            ));
+            return;
+        }
+        for item in &items {
+            let choice = item.choice.expect("checked above");
+            let result = if item.follows(choice) {
+                match choice {
+                    ConflictChoice::KeepMine => {
+                        if item.server_version == 0 {
+                            Err("the server version is unknown".to_owned())
+                        } else {
+                            self.editor
+                                .adopt_server_version(item.primitive.into(), item.server_version)
+                                .map_err(|error| error.to_string())
+                        }
+                    }
+                    ConflictChoice::KeepTheirs => self
+                        .editor
+                        .replace_with_server(
+                            item.primitive.into(),
+                            item.server.as_ref().unwrap_or(&DataSet::default()),
+                        )
+                        .map_err(|error| error.to_string()),
+                }
+            } else {
+                self.merged_conflict_data(item).and_then(|resolved| {
+                    self.editor
+                        .resolve_primitive(item.primitive.into(), &resolved)
+                        .map_err(|error| error.to_string())
+                })
+            };
+            if let Err(error) = result {
+                self.services.conflicts.error =
+                    Some(format!("{}: {error}", item.primitive.label()));
+                return;
+            }
+        }
+        self.invalidate_caches();
+        let changeset = self.services.conflicts.changeset;
+        self.services.conflicts.open = false;
+        if self.pending_upload_count() == 0 {
+            if let Some(changeset) = changeset {
+                let _ = self.api.close_changeset(changeset);
+            }
+            self.shell
+                .set_status("Conflicts resolved: nothing left to upload");
+            return;
+        }
+        match changeset {
+            Some(changeset) => {
+                let change = rosm_core::api::build_osm_change(&self.editor.data);
+                match self.api.upload_diff(changeset, &change) {
+                    Ok(diff) => {
+                        let _ = self.api.close_changeset(changeset);
+                        self.finish_upload(changeset, &diff);
+                    }
+                    Err(ApiError::Conflict(conflict)) => self.open_conflict_dialog(conflict),
+                    Err(error) => self.services.conflicts.error = Some(error.to_string()),
+                }
+            }
+            None => self.upload_changes(),
+        }
+    }
+}
+
+fn primitive_ref(kind: PrimitiveKind, id: i64) -> PrimitiveRef {
+    match kind {
+        PrimitiveKind::Node => PrimitiveRef::Node(id),
+        PrimitiveKind::Way => PrimitiveRef::Way(id),
+        PrimitiveKind::Relation => PrimitiveRef::Relation(id),
+    }
+}
+
+fn primitive_version(data: &DataSet, primitive: PrimitiveRef) -> Option<u32> {
+    match primitive {
+        PrimitiveRef::Node(id) => data.node(id).map(|node| node.meta.version),
+        PrimitiveRef::Way(id) => data.way(id).map(|way| way.meta.version),
+        PrimitiveRef::Relation(id) => data.relation(id).map(|relation| relation.meta.version),
+    }
+}
+
+/// One relation member as a short table cell, e.g. `way 10 outer`.
+fn member_label(member: &rosm_core::model::Member) -> String {
+    if member.role.is_empty() {
+        format!("{} {}", member.kind, member.id)
+    } else {
+        format!("{} {} {}", member.kind, member.id, member.role)
+    }
+}
+
+/// The union of two tag sets: keys only on one side stay, equal values stay,
+/// and a conflicting key follows `choice`.
+fn merged_tags(
+    mine: &rosm_core::model::Tags,
+    theirs: &rosm_core::model::Tags,
+    choice: impl Fn(&str) -> ConflictChoice,
+) -> rosm_core::model::Tags {
+    let mut tags = mine.clone();
+    for (key, value) in theirs.iter() {
+        match tags.get(key) {
+            Some(current) if current == value => {}
+            Some(_) => {
+                if choice(key) == ConflictChoice::KeepTheirs {
+                    tags.put(key, value);
+                }
+            }
+            None => tags.put(key, value),
+        }
+    }
+    tags
+}
+
+/// Opens `url` in the system browser. Best effort: a headless session has no
+/// browser, and the caller shows the URL for copying instead.
+fn open_in_browser(url: &str) -> Result<(), String> {
+    let (program, args): (&str, &[&str]) = if cfg!(target_os = "macos") {
+        ("open", &[])
+    } else if cfg!(target_os = "windows") {
+        ("cmd", &["/C", "start", ""])
+    } else {
+        ("xdg-open", &[])
+    };
+    std::process::Command::new(program)
+        .args(args)
+        .arg(url)
+        .status()
+        .map(|_| ())
+        .map_err(|error| error.to_string())
+}
+
+/// A random-enough OAuth `state`: the time, the process and an in-process
+/// counter (no RNG dependency is needed for a one-shot desktop flow).
+fn fresh_oauth_state() -> String {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|duration| duration.as_nanos())
+        .unwrap_or_default();
+    let count = COUNTER.fetch_add(1, Ordering::Relaxed);
+    format!("{:x}{:x}{:x}", nanos, std::process::id(), count)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    use rosm_core::api::gui::{ApiConfig, OsmApi};
+    use rosm_core::api::{HttpRequest, HttpResponse, Transport};
+
+    use super::*;
+
+    struct MockTransport {
+        requests: RefCell<Vec<HttpRequest>>,
+        responses: RefCell<Vec<HttpResponse>>,
+    }
+
+    struct Shared(Rc<MockTransport>);
+
+    impl Transport for Shared {
+        fn send(&self, request: &HttpRequest) -> Result<HttpResponse, ApiError> {
+            self.0.requests.borrow_mut().push(request.clone());
+            if self.0.responses.borrow().is_empty() {
+                return Err(ApiError::Http("no canned response".to_owned()));
+            }
+            Ok(self.0.responses.borrow_mut().remove(0))
+        }
+    }
+
+    fn app_with(responses: Vec<HttpResponse>) -> (RosmApp, Rc<MockTransport>) {
+        let mut app = RosmApp::new(rosm_core::xml::parse_str(
+            "<osm version='0.6'><node id='1' lat='52.9' lon='8.4'/></osm>",
+        ));
+        let transport = Rc::new(MockTransport {
+            requests: RefCell::new(Vec::new()),
+            responses: RefCell::new(responses),
+        });
+        app.api = OsmApi::offline(
+            ApiConfig::new("https://example.test/api/0.6", Some("token".to_owned())),
+            Box::new(Shared(transport.clone())),
+        );
+        (app, transport)
+    }
+
+    #[test]
+    fn download_bounds_parse_and_normalize() {
+        let mut dialog = DownloadDialog {
+            min_lat: "52.9".to_owned(),
+            min_lon: "8.4".to_owned(),
+            max_lat: "52.8".to_owned(),
+            max_lon: "8.2".to_owned(),
+            ..DownloadDialog::default()
+        };
+        let bounds = dialog.bounds().unwrap();
+        assert_eq!(bounds.min_lat, 52.8);
+        assert_eq!(bounds.max_lon, 8.4);
+        dialog.min_lat = "north".to_owned();
+        assert!(dialog.bounds().unwrap_err().contains("min latitude"));
+    }
+
+    #[test]
+    fn download_merges_the_server_data() {
+        let (mut app, transport) = app_with(vec![HttpResponse::ok(
+            "<osm version='0.6'><node id='1' lat='52.95' lon='8.45'/>\
+             <node id='2' lat='52.96' lon='8.46'/></osm>",
+        )]);
+        app.open_download_dialog();
+        app.download_from_osm();
+        assert!(!app.services.download.open);
+        assert_eq!(app.data().node(1).unwrap().lat, 52.95);
+        assert!(app.data().node(2).is_some());
+        assert!(app.editor.can_undo());
+        assert_eq!(transport.requests.borrow().len(), 1);
+    }
+
+    #[test]
+    fn a_failed_download_keeps_the_dialog_open_with_the_error() {
+        let (mut app, _) = app_with(vec![HttpResponse::status(500, "boom")]);
+        app.open_download_dialog();
+        app.download_from_osm();
+        assert!(app.services.download.open);
+        assert!(
+            app.services
+                .download
+                .error
+                .as_deref()
+                .unwrap()
+                .contains("500")
+        );
+    }
+
+    #[test]
+    fn the_missing_token_is_a_dialog_message_not_a_panic() {
+        let mut app = RosmApp::new(crate::osm::DataSet::default());
+        app.api = OsmApi::offline(ApiConfig::new("", None), Box::new(Shared(Rc::new(
+            MockTransport {
+                requests: RefCell::new(Vec::new()),
+                responses: RefCell::new(Vec::new()),
+            },
+        ))));
+        app.open_upload_dialog();
+        assert!(app.services.upload.open);
+        assert!(
+            app.services
+                .upload
+                .error
+                .as_deref()
+                .unwrap()
+                .contains("ROSM_OSM_TOKEN")
+        );
+        app.upload_changes();
+        assert!(!app.api.has_token());
+    }
+
+    #[test]
+    fn upload_applies_the_diff_and_clears_the_dirty_flag() {
+        let (mut app, transport) = app_with(vec![
+            HttpResponse::ok("42"),
+            HttpResponse::ok(
+                "<diffResult><node old_id='-1' new_id='100' new_version='1'/></diffResult>",
+            ),
+            HttpResponse::ok(""),
+        ]);
+        app.draw_node_at(52.5, 8.5);
+        app.dirty = true;
+        app.services.upload.comment = "Added a node".to_owned();
+        app.upload_changes();
+        assert_eq!(app.services.upload.error, None);
+        assert!(!app.services.upload.open);
+        assert!(!app.dirty);
+        assert!(app.data().node(100).is_some());
+        assert_eq!(transport.requests.borrow().len(), 3);
+    }
+
+    fn conflict_app(responses: Vec<HttpResponse>) -> (RosmApp, Rc<MockTransport>) {
+        let mut app = RosmApp::new(rosm_core::xml::parse_str(
+            "<osm version='0.6'><node id='1' version='1' lat='1' lon='2'>\
+             <tag k='name' v='mine'/></node></osm>",
+        ));
+        app.move_node_to(1, 1.5, 2.5);
+        let transport = Rc::new(MockTransport {
+            requests: RefCell::new(Vec::new()),
+            responses: RefCell::new(responses),
+        });
+        app.api = OsmApi::offline(
+            ApiConfig::new("https://example.test/api/0.6", Some("token".to_owned())),
+            Box::new(Shared(transport.clone())),
+        );
+        app.services.upload.comment = "Edit".to_owned();
+        (app, transport)
+    }
+
+    fn conflict_409() -> HttpResponse {
+        HttpResponse::status(
+            409,
+            "<diffResult><node old_id='1' new_id='1' new_version='3'>\
+               <error>Version mismatch: Provided 1, server had: 3 of Node 1</error>\
+             </node></diffResult>",
+        )
+    }
+
+    #[test]
+    fn a_409_opens_the_conflict_window_with_both_versions() {
+        let (mut app, _) = conflict_app(vec![
+            HttpResponse::ok("42"),
+            conflict_409(),
+            HttpResponse::ok(
+                "<osm><node id='1' version='3' lat='9' lon='9'>\
+                   <tag k='name' v='theirs'/></node></osm>",
+            ),
+        ]);
+        app.upload_changes();
+        assert!(app.services.conflicts.open);
+        assert_eq!(app.services.conflicts.changeset, Some(42));
+        assert_eq!(app.services.conflicts.items.len(), 1);
+        let item = &app.services.conflicts.items[0];
+        assert_eq!(item.server_version, 3);
+        assert_eq!(item.my_version, 1);
+        assert!(item.server_summary().contains("theirs"));
+    }
+
+    #[test]
+    fn keep_mine_adopts_the_server_version_and_retries_the_upload() {
+        let (mut app, transport) = conflict_app(vec![
+            HttpResponse::ok("42"),
+            conflict_409(),
+            HttpResponse::ok(
+                "<osm><node id='1' version='3' lat='9' lon='9'>\
+                   <tag k='name' v='theirs'/></node></osm>",
+            ),
+            HttpResponse::ok(
+                "<diffResult><node old_id='1' new_id='1' new_version='4'/></diffResult>",
+            ),
+            HttpResponse::ok(""),
+        ]);
+        app.upload_changes();
+        app.set_conflict_choice(0, ConflictChoice::KeepMine);
+        app.resolve_conflicts();
+        assert!(!app.services.conflicts.open);
+        let node = app.data().node(1).unwrap();
+        assert_eq!(node.meta.version, 4);
+        assert_eq!(node.tags.get("name"), Some("mine"));
+        assert_eq!(transport.requests.borrow().len(), 5);
+        assert!(transport.requests.borrow()[3].url.ends_with("/changeset/42/upload"));
+    }
+
+    #[test]
+    fn keep_theirs_replaces_the_primitive_and_closes_the_changeset() {
+        let (mut app, transport) = conflict_app(vec![
+            HttpResponse::ok("42"),
+            conflict_409(),
+            HttpResponse::ok(
+                "<osm><node id='1' version='3' lat='9' lon='9'>\
+                   <tag k='name' v='theirs'/></node></osm>",
+            ),
+            HttpResponse::ok(""),
+        ]);
+        app.upload_changes();
+        app.set_conflict_choice(0, ConflictChoice::KeepTheirs);
+        app.resolve_conflicts();
+        let node = app.data().node(1).unwrap();
+        assert_eq!(node.meta.version, 3);
+        assert_eq!(node.lat, 9.0);
+        assert_eq!(node.tags.get("name"), Some("theirs"));
+        // Nothing left to upload: the changeset is closed without a second upload.
+        assert!(transport.requests.borrow()[3].url.ends_with("/changeset/42/close"));
+    }
+
+    #[test]
+    fn a_merged_resolution_combines_tag_choices_into_one_command() {
+        let (mut app, transport) = conflict_app(vec![
+            HttpResponse::ok("42"),
+            conflict_409(),
+            HttpResponse::ok(
+                "<osm><node id='1' version='3' lat='9' lon='9'>\
+                   <tag k='name' v='theirs'/><tag k='amenity' v='cafe'/></node></osm>",
+            ),
+            HttpResponse::ok(
+                "<diffResult><node old_id='1' new_id='1' new_version='4'/></diffResult>",
+            ),
+            HttpResponse::ok(""),
+        ]);
+        app.upload_changes();
+        let rows = app.conflict_tag_rows(0);
+        assert!(rows.iter().any(|(key, mine, theirs)| {
+            key == "name" && mine.as_deref() == Some("mine") && theirs.as_deref() == Some("theirs")
+        }));
+        app.set_conflict_choice(0, ConflictChoice::KeepMine);
+        app.set_conflict_tag_choice(0, "name", ConflictChoice::KeepTheirs);
+        app.resolve_conflicts();
+        assert!(!app.services.conflicts.open);
+        let node = app.data().node(1).unwrap();
+        assert_eq!(node.tags.get("name"), Some("theirs"), "the chosen server tag");
+        assert_eq!(node.tags.get("amenity"), Some("cafe"), "the union keeps server-only tags");
+        assert_eq!(node.lat, 1.5, "geometry still follows the default, mine");
+        assert_eq!(transport.requests.borrow().len(), 5);
+    }
+
+    #[test]
+    fn a_geometry_override_takes_the_server_position_but_keeps_my_tags() {
+        let (mut app, _) = conflict_app(vec![
+            HttpResponse::ok("42"),
+            conflict_409(),
+            HttpResponse::ok(
+                "<osm><node id='1' version='3' lat='9' lon='9'>\
+                   <tag k='name' v='theirs'/></node></osm>",
+            ),
+            HttpResponse::ok(
+                "<diffResult><node old_id='1' new_id='1' new_version='4'/></diffResult>",
+            ),
+            HttpResponse::ok(""),
+        ]);
+        app.upload_changes();
+        app.set_conflict_choice(0, ConflictChoice::KeepTheirs);
+        app.set_conflict_tag_choice(0, "name", ConflictChoice::KeepMine);
+        app.resolve_conflicts();
+        let node = app.data().node(1).unwrap();
+        assert_eq!(node.lat, 9.0);
+        assert_eq!(node.tags.get("name"), Some("mine"));
+    }
+
+    #[test]
+    fn relation_members_resolve_one_by_one() {
+        let mut app = RosmApp::new(rosm_core::xml::parse_str(
+            "<osm version='0.6'>\
+               <node id='1' lat='1' lon='2'/><node id='2' lat='1' lon='3'/>\
+               <node id='3' lat='1' lon='4'/>\
+               <relation id='5' version='1'>\
+                 <member type='node' ref='1' role='outer'/>\
+                 <member type='node' ref='2' role='inner'/>\
+                 <tag k='type' v='multipolygon'/>\
+               </relation>\
+             </osm>",
+        ));
+        app.editor
+            .set_tag(
+                rosm_core::editor::Primitive::Relation(5),
+                "name",
+                Some("mine"),
+            )
+            .unwrap();
+        let transport = Rc::new(MockTransport {
+            requests: RefCell::new(Vec::new()),
+            responses: RefCell::new(vec![
+                HttpResponse::ok("42"),
+                HttpResponse::status(
+                    409,
+                    "<diffResult><relation old_id='5' new_id='5' new_version='3'>\
+                       <error>Version mismatch: Provided 1, server had: 3 of Relation 5</error>\
+                     </relation></diffResult>",
+                ),
+                HttpResponse::ok(
+                    "<osm><relation id='5' version='3'>\
+                       <member type='node' ref='1' role='outer'/>\
+                       <member type='node' ref='3' role='inner'/>\
+                       <member type='node' ref='2' role='outer'/>\
+                       <tag k='type' v='multipolygon'/>\
+                     </relation></osm>",
+                ),
+                HttpResponse::ok(
+                    "<diffResult><relation old_id='5' new_id='5' new_version='4'/></diffResult>",
+                ),
+                HttpResponse::ok(""),
+            ]),
+        });
+        app.api = OsmApi::offline(
+            ApiConfig::new("https://example.test/api/0.6", Some("token".to_owned())),
+            Box::new(Shared(transport.clone())),
+        );
+        app.services.upload.comment = "Edit".to_owned();
+        app.upload_changes();
+        assert!(app.services.conflicts.open);
+        let members = app.conflict_members(0);
+        assert_eq!(members.len(), 3, "two local members, three on the server");
+        assert_eq!(members[0].1.as_deref(), Some("node 1 outer"));
+        assert_eq!(members[1].1.as_deref(), Some("node 2 inner"));
+        assert_eq!(members[1].2.as_deref(), Some("node 3 inner"));
+        assert_eq!(members[2].1, None);
+        assert_eq!(members[2].2.as_deref(), Some("node 2 outer"));
+
+        app.set_conflict_choice(0, ConflictChoice::KeepMine);
+        app.set_conflict_member_choice(0, 1, ConflictChoice::KeepTheirs);
+        app.resolve_conflicts();
+        assert!(!app.services.conflicts.open);
+        let relation = app.data().relation(5).unwrap();
+        let members: Vec<(&str, i64, &str)> = relation
+            .members
+            .iter()
+            .map(|member| (member.kind.as_str(), member.id, member.role.as_str()))
+            .collect();
+        assert_eq!(
+            members,
+            [("node", 1, "outer"), ("node", 3, "inner")],
+            "index 0 stays mine, index 1 takes the server member, index 2 is dropped"
+        );
+        assert_eq!(relation.meta.version, 4);
+    }
+
+    #[test]
+    fn refreshing_the_oauth_token_updates_the_api_token() {
+        let (mut app, transport) = app_with(vec![HttpResponse::ok(
+            r#"{"access_token":"fresh","refresh_token":"next","expires_in":600}"#,
+        )]);
+        app.services.settings.token_url = "https://www.openstreetmap.org/oauth2/token".to_owned();
+        app.services.settings.client_id = "id".to_owned();
+        app.services.settings.client_secret = "secret".to_owned();
+        app.services.settings.refresh_token = "old-refresh".to_owned();
+        app.refresh_oauth_token();
+        assert_eq!(app.services.settings.error, None);
+        assert_eq!(app.api.config().token.as_deref(), Some("fresh"));
+        assert_eq!(app.services.settings.refresh_token, "next");
+        assert!(
+            app.services
+                .settings
+                .message
+                .as_deref()
+                .unwrap()
+                .contains("600")
+        );
+        let requests = transport.requests.borrow();
+        assert_eq!(requests.len(), 1);
+        assert_eq!(requests[0].url, "https://www.openstreetmap.org/oauth2/token");
+        assert!(
+            requests[0]
+                .body
+                .as_deref()
+                .unwrap()
+                .contains("grant_type=refresh_token")
+        );
+    }
+
+    #[test]
+    fn a_failed_token_refresh_keeps_the_old_token_and_shows_the_error() {
+        let (mut app, _) = app_with(vec![HttpResponse::status(400, "invalid_grant")]);
+        app.services.settings.client_id = "id".to_owned();
+        app.services.settings.refresh_token = "bad".to_owned();
+        app.refresh_oauth_token();
+        assert_eq!(app.api.config().token.as_deref(), Some("token"));
+        assert!(
+            app.services
+                .settings
+                .error
+                .as_deref()
+                .unwrap()
+                .contains("400")
+        );
+    }
+
+    #[test]
+    fn the_authorization_url_uses_the_settings() {
+        let (mut app, _) = app_with(Vec::new());
+        app.services.settings.client_id = "my id".to_owned();
+        app.services.settings.scope = "read_prefs".to_owned();
+        let url = app.oauth_authorize_url().unwrap();
+        assert!(
+            url.starts_with(
+                "https://www.openstreetmap.org/oauth2/authorize?response_type=code"
+            )
+        );
+        assert!(url.contains("client_id=my%20id"));
+        assert!(url.contains("scope=read_prefs"));
+        assert!(
+            url.contains("redirect_uri=http%3A%2F%2F127.0.0.1%3A8111%2Foauth_authorization")
+        );
+        assert!(url.contains(&format!("state={}", app.services.settings.state)));
+        assert!(!app.services.settings.state.is_empty());
+        assert_eq!(app.services.settings.authorize_link.as_deref(), Some(url.as_str()));
+    }
+
+    #[test]
+    fn the_authorization_url_needs_a_client_id() {
+        let (mut app, _) = app_with(Vec::new());
+        assert!(app.oauth_authorize_url().is_err());
+    }
+
+    #[test]
+    fn exchanging_the_code_stores_the_access_and_refresh_tokens() {
+        let (mut app, transport) = app_with(vec![HttpResponse::ok(
+            r#"{"access_token":"from-code","refresh_token":"rotated","expires_in":900}"#,
+        )]);
+        app.services.settings.client_id = "id".to_owned();
+        app.services.settings.client_secret = "secret".to_owned();
+        app.services.settings.code = "the-code".to_owned();
+        app.exchange_oauth_code();
+        assert_eq!(app.services.settings.error, None);
+        assert_eq!(app.api.config().token.as_deref(), Some("from-code"));
+        assert_eq!(app.services.settings.refresh_token, "rotated");
+        assert!(app.services.settings.code.is_empty());
+        assert!(app.services.settings.message.as_deref().unwrap().contains("900"));
+        let requests = transport.requests.borrow();
+        assert_eq!(requests.len(), 1);
+        let body = requests[0].body.as_deref().unwrap();
+        assert!(body.contains("grant_type=authorization_code"));
+        assert!(body.contains("code=the-code"));
+    }
+
+    #[test]
+    fn a_failed_code_exchange_shows_the_error_and_keeps_the_token() {
+        let (mut app, _) = app_with(vec![HttpResponse::status(
+            400,
+            r#"{"error":"invalid_grant"}"#,
+        )]);
+        app.services.settings.client_id = "id".to_owned();
+        app.services.settings.code = "bad".to_owned();
+        app.exchange_oauth_code();
+        assert_eq!(app.api.config().token.as_deref(), Some("token"));
+        assert!(
+            app.services
+                .settings
+                .error
+                .as_deref()
+                .unwrap()
+                .contains("400")
+        );
+    }
+
+    #[test]
+    fn loading_saved_settings_applies_the_token_and_the_dialog() {
+        let (mut app, _) = app_with(Vec::new());
+        let path = std::env::temp_dir().join(format!(
+            "rosm-gui-load-settings-{}.txt",
+            std::process::id()
+        ));
+        let saved = SavedSettings {
+            client_id: "saved-id".to_owned(),
+            scope: "read_prefs".to_owned(),
+            access_token: "saved-token".to_owned(),
+            refresh_token: "saved-refresh".to_owned(),
+            ..SavedSettings::default()
+        };
+        saved.save(&path).unwrap();
+        app.load_settings_from(&path).unwrap();
+        assert_eq!(app.api.config().token.as_deref(), Some("saved-token"));
+        assert_eq!(app.services.settings.client_id, "saved-id");
+        assert_eq!(app.services.settings.scope, "read_prefs");
+        assert_eq!(app.services.settings.refresh_token, "saved-refresh");
+        assert_eq!(app.settings_path.as_deref(), Some(path.as_path()));
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn an_exchanged_token_is_persisted_to_the_settings_path() {
+        let (mut app, _) = app_with(vec![HttpResponse::ok(
+            r#"{"access_token":"persisted","refresh_token":"kept","expires_in":60}"#,
+        )]);
+        let path = std::env::temp_dir().join(format!(
+            "rosm-gui-persist-settings-{}.txt",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_file(&path);
+        app.settings_path = Some(path.clone());
+        app.services.settings.client_id = "id".to_owned();
+        app.services.settings.code = "the-code".to_owned();
+        app.exchange_oauth_code();
+        let saved = SavedSettings::load(&path).unwrap();
+        assert_eq!(saved.access_token, "persisted");
+        assert_eq!(saved.refresh_token, "kept");
+        assert_eq!(saved.client_id, "id");
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn the_redirect_listener_hands_the_code_to_the_dialog() {
+        use std::io::{Read as _, Write as _};
+
+        let (mut app, _) = app_with(vec![HttpResponse::ok(
+            r#"{"access_token":"from-redirect","expires_in":60}"#,
+        )]);
+        let listener =
+            RedirectListener::start("http://127.0.0.1:0/oauth_authorization").unwrap();
+        let port = listener.port();
+        app.services.settings.open = true;
+        app.services.settings.state = "the-state".to_owned();
+        app.services.settings.client_id = "id".to_owned();
+        app.services.settings.redirect_uri =
+            format!("http://127.0.0.1:{port}/oauth_authorization");
+        app.services.settings.redirect = Some(listener);
+        let mut stream = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+        stream
+            .write_all(
+                b"GET /oauth_authorization?code=redirect-code&state=the-state HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n",
+            )
+            .unwrap();
+        let mut response = String::new();
+        stream.read_to_string(&mut response).unwrap();
+        assert!(response.contains("Authorization received"));
+        for _ in 0..100 {
+            app.poll_oauth_redirect();
+            if app.api.config().token.as_deref() == Some("from-redirect") {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert_eq!(app.api.config().token.as_deref(), Some("from-redirect"));
+        assert_eq!(app.services.settings.error, None);
+        assert!(app.services.settings.code.is_empty());
+        assert!(app.services.settings.redirect.is_none());
+    }
+
+    #[test]
+    fn a_redirect_with_a_wrong_state_is_ignored() {
+        use std::io::{Read as _, Write as _};
+
+        let (mut app, transport) = app_with(Vec::new());
+        let listener =
+            RedirectListener::start("http://127.0.0.1:0/oauth_authorization").unwrap();
+        let port = listener.port();
+        app.services.settings.open = true;
+        app.services.settings.state = "expected".to_owned();
+        app.services.settings.redirect = Some(listener);
+        let mut stream = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+        stream
+            .write_all(
+                b"GET /oauth_authorization?code=evil&state=other HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n",
+            )
+            .unwrap();
+        let mut response = String::new();
+        stream.read_to_string(&mut response).unwrap();
+        for _ in 0..100 {
+            app.poll_oauth_redirect();
+            if app.services.settings.error.is_some() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert_eq!(app.api.config().token.as_deref(), Some("token"));
+        assert!(
+            app.services
+                .settings
+                .error
+                .as_deref()
+                .unwrap()
+                .contains("state")
+        );
+        assert!(transport.requests.borrow().is_empty());
+    }
+
+    #[test]
+    fn commenting_on_a_changeset_posts_the_text_and_reloads_it() {
+        let (mut app, transport) = app_with(vec![
+            HttpResponse::ok(""),
+            HttpResponse::ok(
+                "<osm><changeset id='9' open='true' comments_count='1'>\
+                   <tag k='comment' v='Mine'/></changeset></osm>",
+            ),
+        ]);
+        app.services.changesets.id_input = "9".to_owned();
+        app.services.changesets.comment = "Looks good".to_owned();
+        app.comment_changeset();
+        assert_eq!(app.services.changesets.error, None);
+        assert!(app.services.changesets.comment.is_empty());
+        assert_eq!(
+            app.services
+                .changesets
+                .info
+                .as_ref()
+                .unwrap()
+                .comments_count,
+            Some(1)
+        );
+        let requests = transport.requests.borrow();
+        assert_eq!(requests.len(), 2);
+        assert!(requests[0].url.ends_with("/changeset/9/comment"));
+        assert_eq!(
+            requests[0].body.as_deref(),
+            Some("text=Looks%20good")
+        );
+    }
+
+    #[test]
+    fn resolving_needs_a_choice_for_every_conflict() {
+        let (mut app, _) = conflict_app(vec![
+            HttpResponse::ok("42"),
+            conflict_409(),
+            HttpResponse::ok("<osm><node id='1' version='3' lat='9' lon='9'/></osm>"),
+        ]);
+        app.upload_changes();
+        app.resolve_conflicts();
+        assert!(app.services.conflicts.open);
+        assert!(
+            app.services
+                .conflicts
+                .error
+                .as_deref()
+                .unwrap()
+                .contains("Choose")
+        );
+    }
+
+    #[test]
+    fn notes_download_into_the_layer_and_can_be_selected() {
+        let (mut app, _) = app_with(vec![HttpResponse::ok(
+            "<osm><note id='7' lat='52.9' lon='8.4' status='open'>\
+               <comment action='opened'><text>Hello</text></comment></note></osm>",
+        )]);
+        app.download_notes();
+        assert_eq!(app.services.notes.notes.len(), 1);
+        assert!(app.services.notes.visible);
+        assert_eq!(app.services.notes.notes[0].first_text(), "Hello");
+        app.select_note(7);
+        assert_eq!(app.services.notes.selected, Some(7));
+        assert_eq!(app.map.center_lat, 52.9);
+    }
+
+    #[test]
+    fn changeset_manager_loads_metadata_and_contents() {
+        let (mut app, _) = app_with(vec![
+            HttpResponse::ok(
+                "<osm><changeset id='9' open='true' user='me'>\
+                   <tag k='comment' v='Hi'/></changeset></osm>",
+            ),
+            HttpResponse::ok("<osm><node id='1' version='2' lat='1' lon='2'/></osm>"),
+        ]);
+        app.services.changesets.id_input = "9".to_owned();
+        app.load_changeset();
+        let info = app.services.changesets.info.as_ref().unwrap();
+        assert_eq!(info.tag("comment"), Some("Hi"));
+        assert!(info.open);
+        assert!(
+            app.services
+                .changesets
+                .contents
+                .as_ref()
+                .unwrap()
+                .node(1)
+                .is_some()
+        );
+    }
+
+    #[test]
+    fn changeset_manager_needs_a_numeric_id() {
+        let (mut app, _) = app_with(Vec::new());
+        app.services.changesets.id_input = "abc".to_owned();
+        app.load_changeset();
+        assert!(
+            app.services
+                .changesets
+                .error
+                .as_deref()
+                .unwrap()
+                .contains("not a number")
+        );
+    }
+
+    #[test]
+    fn upload_needs_a_comment() {
+        let (mut app, transport) = app_with(Vec::new());
+        app.draw_node_at(52.5, 8.5);
+        app.open_upload_dialog();
+        app.upload_changes();
+        assert!(
+            app.services
+                .upload
+                .error
+                .as_deref()
+                .unwrap()
+                .contains("comment")
+        );
+        assert!(transport.requests.borrow().is_empty());
+    }
+
+    fn note_response(id: i64, status: &str, action: &str, text: &str) -> HttpResponse {
+        HttpResponse::ok(format!(
+            "<osm><note id='{id}' lat='52.9' lon='8.4' status='{status}' comments='1'>\
+               <comment action='{action}' timestamp='2026-01-01' user='u'>\
+                 <text>{text}</text>\
+               </comment>\
+             </note></osm>"
+        ))
+    }
+
+    #[test]
+    fn creating_a_note_adds_it_to_the_list() {
+        let (mut app, transport) = app_with(vec![note_response(55, "open", "opened", "hello")]);
+        app.services.notes.new_text = " hello ".to_owned();
+        app.create_note_at_center();
+        assert_eq!(app.services.notes.selected, Some(55));
+        assert_eq!(app.services.notes.notes.len(), 1);
+        assert_eq!(app.services.notes.notes[0].first_text(), "hello");
+        assert!(app.services.notes.new_text.is_empty());
+        let requests = transport.requests.borrow();
+        assert!(requests[0].url.contains("notes?lat=0&lon=0&text=hello"), "{}", requests[0].url);
+    }
+
+    #[test]
+    fn commenting_then_closing_the_selected_note_updates_it() {
+        let (mut app, transport) = app_with(vec![
+            note_response(7, "open", "commented", "done"),
+            note_response(7, "closed", "closed", "fixed"),
+        ]);
+        app.services.notes.notes = vec![Note {
+            id: 7,
+            lat: 52.9,
+            lon: 8.4,
+            status: "open".to_owned(),
+            comments: vec![rosm_core::api::NoteComment {
+                action: "opened".to_owned(),
+                text: "problem".to_owned(),
+                user: None,
+                timestamp: None,
+            }],
+        }];
+        app.services.notes.selected = Some(7);
+        app.services.notes.comment_text = "done".to_owned();
+        app.comment_selected_note();
+        assert_eq!(app.services.notes.notes[0].comments.len(), 1);
+        assert_eq!(app.services.notes.notes[0].last_text(), "done");
+        assert!(app.services.notes.comment_text.is_empty());
+
+        app.close_selected_note();
+        assert!(!app.services.notes.notes[0].is_open());
+        let requests = transport.requests.borrow();
+        assert_eq!(requests.len(), 2);
+        assert!(requests[0].url.contains("notes/7/comment?text=done"));
+        assert!(requests[1].url.contains("notes/7/close"));
+    }
+
+    #[test]
+    fn note_actions_report_a_missing_token_and_empty_text() {
+        let mut app = RosmApp::new(crate::osm::DataSet::default());
+        app.api = OsmApi::offline(
+            ApiConfig::new("", None),
+            Box::new(Shared(Rc::new(MockTransport {
+                requests: RefCell::new(Vec::new()),
+                responses: RefCell::new(Vec::new()),
+            }))),
+        );
+        app.services.notes.new_text = "x".to_owned();
+        app.create_note_at_center();
+        assert!(
+            app.services
+                .notes
+                .error
+                .as_deref()
+                .unwrap()
+                .contains("ROSM_OSM_TOKEN")
+        );
+
+        let (mut app, transport) = app_with(Vec::new());
+        app.services.notes.new_text = "  ".to_owned();
+        app.create_note_at_center();
+        assert!(
+            app.services
+                .notes
+                .error
+                .as_deref()
+                .unwrap()
+                .contains("note text")
+        );
+        assert!(transport.requests.borrow().is_empty());
+    }
+}

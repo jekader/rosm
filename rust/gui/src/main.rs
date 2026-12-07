@@ -1,0 +1,216 @@
+//! `rosm-gui` — an egui/wgpu OpenStreetMap editor shell.
+//!
+//! Usage:
+//!   rosm-gui <file.osm>
+//!   rosm-gui --screenshot <out.png> [--size WxH] [--select KIND:ID] [--script FILE] <file.osm>
+//!   rosm-gui --bench-frames N [--size WxH] <file.osm>
+
+mod app;
+mod data_layers;
+mod layers;
+mod map;
+mod mapcss;
+mod osm;
+mod relations;
+mod screenshot;
+mod services;
+mod session;
+mod settings;
+mod script;
+mod spatial;
+mod tags;
+mod tools;
+mod ui;
+mod validator;
+
+use std::io;
+use std::path::PathBuf;
+
+use osm::PrimitiveRef;
+
+const USAGE: &str = "\
+ROSM - a pure-Rust OpenStreetMap editor
+
+USAGE:
+    rosm-gui <file.osm>
+    rosm-gui --screenshot <out.png> [--size WxH] [--select KIND:ID] [--script FILE] <file.osm>
+    rosm-gui --bench-frames N [--size WxH] <file.osm>
+
+OPTIONS:
+    --screenshot <out.png>  Render one frame headlessly and save it as a PNG.
+    --bench-frames <N>      Render N frames headlessly and print the average phase times.
+    --size <WxH>            Screenshot/bench size in pixels (default 1280x800).
+    --select <KIND:ID>      Preselect a primitive, e.g. way:-103749.
+    --script <FILE>         Run a scripted edit state before the window/screenshot.
+    -h, --help              Print this help.";
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let mut file: Option<PathBuf> = None;
+    let mut screenshot: Option<PathBuf> = None;
+    let mut bench: Option<usize> = None;
+    let mut script: Option<PathBuf> = None;
+    let mut size = (1280u32, 800u32);
+    let mut selection: Option<PrimitiveRef> = None;
+
+    let mut args = std::env::args().skip(1);
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "--screenshot" => {
+                screenshot = Some(PathBuf::from(args.next().ok_or_else(|| {
+                    io::Error::new(
+                        io::ErrorKind::InvalidInput,
+                        "--screenshot needs an output path",
+                    )
+                })?));
+            }
+            "--bench-frames" => {
+                let value = args.next().ok_or_else(|| {
+                    io::Error::new(io::ErrorKind::InvalidInput, "--bench-frames needs a count")
+                })?;
+                bench = Some(value.parse().map_err(|_| {
+                    io::Error::new(io::ErrorKind::InvalidInput, "bad frame count")
+                })?);
+            }
+            "--size" => {
+                let value = args.next().ok_or_else(|| {
+                    io::Error::new(io::ErrorKind::InvalidInput, "--size needs WxH")
+                })?;
+                let (w, h) = value.split_once('x').ok_or_else(|| {
+                    io::Error::new(
+                        io::ErrorKind::InvalidInput,
+                        "--size expects WxH, e.g. 900x600",
+                    )
+                })?;
+                size = (
+                    w.parse().map_err(|_| {
+                        io::Error::new(io::ErrorKind::InvalidInput, "bad screenshot width")
+                    })?,
+                    h.parse().map_err(|_| {
+                        io::Error::new(io::ErrorKind::InvalidInput, "bad screenshot height")
+                    })?,
+                );
+            }
+            "--select" => {
+                let value = args.next().ok_or_else(|| {
+                    io::Error::new(io::ErrorKind::InvalidInput, "--select needs KIND:ID")
+                })?;
+                selection = Some(PrimitiveRef::parse(&value).ok_or_else(|| {
+                    io::Error::new(
+                        io::ErrorKind::InvalidInput,
+                        format!("--select expects node:ID, way:ID or relation:ID, got {value}"),
+                    )
+                })?);
+            }
+            "--script" => {
+                script = Some(PathBuf::from(args.next().ok_or_else(|| {
+                    io::Error::new(io::ErrorKind::InvalidInput, "--script needs a file")
+                })?));
+            }
+            "-h" | "--help" => {
+                println!("{USAGE}");
+                return Ok(());
+            }
+            other if other.starts_with('-') => {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    format!("unknown option {other}\n\n{USAGE}"),
+                )
+                .into());
+            }
+            path => {
+                if file.replace(PathBuf::from(path)).is_some() {
+                    return Err(io::Error::new(
+                        io::ErrorKind::InvalidInput,
+                        "only one OSM file can be opened at a time",
+                    )
+                    .into());
+                }
+            }
+        }
+    }
+
+    let file = file.ok_or_else(|| {
+        io::Error::new(
+            io::ErrorKind::InvalidInput,
+            format!("missing OSM file\n\n{USAGE}"),
+        )
+    })?;
+    let parse_start = std::time::Instant::now();
+    let mut app = app::RosmApp::open(&file)?;
+    if let Err(error) = app.load_default_settings() {
+        eprintln!("warning: could not load the OAuth settings: {error}");
+    }
+    let parse_time = parse_start.elapsed();
+    if let Some(primitive) = selection {
+        if !app.select_primitive(primitive) {
+            eprintln!(
+                "warning: {} is not in {}",
+                primitive.label(),
+                file.display()
+            );
+        }
+    }
+    if let Some(script_path) = script {
+        let text = std::fs::read_to_string(&script_path)?;
+        script::run_script(&mut app, &text).map_err(|error| {
+            io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!("{}: {error}", script_path.display()),
+            )
+        })?;
+    }
+
+    if let Some(out) = screenshot {
+        screenshot::render_frame(&mut app, size.0, size.1, &out)?;
+        println!("wrote {}", out.display());
+        return Ok(());
+    }
+
+    if let Some(frames) = bench {
+        let report = screenshot::bench_frames(&mut app, size.0, size.1, frames)?;
+        let average = report.average();
+        let stats = report.stats;
+        println!(
+            "parse {:.1} ms",
+            parse_time.as_secs_f64() * 1000.0
+        );
+        println!(
+            "bench {} frames at {}x{}: avg {:.1} ms (ui {:.1}, tessellate {:.1}, gpu {:.1})",
+            report.frames.len(),
+            size.0,
+            size.1,
+            average.total().as_secs_f64() * 1000.0,
+            average.ui.as_secs_f64() * 1000.0,
+            average.tessellate.as_secs_f64() * 1000.0,
+            average.gpu.as_secs_f64() * 1000.0,
+        );
+        println!(
+            "paint: ways {} total / {} visible / {} drawn ({} points); nodes {} total / {} visible / {} drawn; node LOD {}; {} egui shapes",
+            stats.ways,
+            stats.ways_visible,
+            stats.ways_drawn,
+            stats.way_points,
+            stats.nodes,
+            stats.nodes_visible,
+            stats.nodes_drawn,
+            stats.node_lod,
+            report.shapes,
+        );
+        return Ok(());
+    }
+
+    let options = eframe::NativeOptions {
+        renderer: eframe::Renderer::Wgpu,
+        viewport: egui::ViewportBuilder::default()
+            .with_inner_size([1280.0, 800.0])
+            .with_min_inner_size([900.0, 600.0])
+            .with_title("ROSM"),
+        ..Default::default()
+    };
+    eframe::run_native(
+        "ROSM",
+        options,
+        Box::new(move |_cc| Ok(Box::new(app) as Box<dyn eframe::App>)),
+    )?;
+    Ok(())
+}

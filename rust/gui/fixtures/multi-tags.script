@@ -1,0 +1,4 @@
+# Scripted state for docs/multi-tags.png: the tag table of a multi-selection.
+select way:-103749
+select-add way:-103750
+multi-tag surface asphalt

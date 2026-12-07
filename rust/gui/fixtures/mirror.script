@@ -1,0 +1,4 @@
+# Scripted edit state for docs/mirror.png:
+# mirror a closed way east-west around its centre.
+select way:-103756
+mirror

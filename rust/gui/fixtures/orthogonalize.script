@@ -1,0 +1,3 @@
+# Scripted state for docs/orthogonalize.png: a slanted area squared up.
+select way:-103760
+orthogonalize

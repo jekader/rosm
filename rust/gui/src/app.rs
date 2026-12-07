@@ -1,0 +1,3883 @@
+//! The eframe application: editor state around the OSM data and map viewport.
+
+use std::cell::Cell;
+use std::io;
+use std::path::{Path, PathBuf};
+
+use rosm_core::Editor;
+use rosm_core::api::gui::OsmApi;
+
+use crate::data_layers::DataLayers;
+use crate::layers::Layers;
+use crate::map::{MapView, data_bounds};
+use crate::services::Services;
+use crate::session::SessionState;
+use crate::validator::ValidatorState;
+use crate::osm::{self, DataSet, PrimitiveRef};
+use crate::tags::{MultiTagEditor, MultiTagEdit, TagEdit, TagEditor, TagOp, TagSuggestions};
+use crate::tools::{
+    AccuracyDrag, DrawState, ExtrudeDrag, Lasso, MoveDrag, MovePreview, ParallelDrag,
+    TransformDrag, TransformKind,
+};
+use crate::ui::shortcuts::{self, Command};
+use crate::ui::{
+    Shell, ThemeMode, canvas, docks, menu, presets, relations, services, status, theme, toolbar,
+};
+
+/// The whole GUI state. Everything except [`RosmApp::show`] is window-free.
+pub struct RosmApp {
+    /// The document: OSM data plus the undo/redo history.
+    pub editor: Editor,
+    pub map: MapView,
+    /// Last cursor position over the map, in degrees.
+    pub cursor: Option<(f64, f64)>,
+    /// File the data came from, shown in the layer list.
+    pub source: Option<PathBuf>,
+    /// Menus, docks, selection and status message.
+    pub shell: Shell,
+    /// Draft rows of the tag inspector.
+    pub tags: TagEditor,
+    /// Recent tags and key/value completion for the inspector.
+    pub tag_suggestions: TagSuggestions,
+    /// Tag table for a multi-primitive selection.
+    pub multi_tags: MultiTagEditor,
+    /// The way being drawn.
+    pub draft: DrawState,
+    /// The selection polygon being drawn.
+    pub lasso: Lasso,
+    /// The node being dragged, if any.
+    pub drag: Option<MoveDrag>,
+    /// The way segment being extruded, if any.
+    pub extrude: Option<ExtrudeDrag>,
+    /// The way node being placed precisely, if any.
+    pub accuracy: Option<AccuracyDrag>,
+    /// The way being offset into a parallel copy, if any.
+    pub parallel: Option<ParallelDrag>,
+    /// The selection being rotated or scaled, if any.
+    pub transform: Option<TransformDrag>,
+    /// Copied primitives, ready to paste.
+    pub clipboard: rosm_core::Clipboard,
+    /// OSM API client: download, upload, changesets and notes.
+    pub api: OsmApi,
+    /// Download/upload dialogs and the conflict state.
+    pub services: Services,
+    /// The save/load session dialog.
+    pub session: SessionState,
+    /// Where the OAuth settings are persisted, when the app was started from
+    /// the desktop shell (`None` in tests keeps them off the real disk).
+    pub settings_path: Option<PathBuf>,
+    /// The validator panel and its last results.
+    pub validator: ValidatorState,
+    /// Imagery and GPX layers shown over the OSM data.
+    pub layers: Layers,
+    /// The OSM data layers and which one the tools edit.
+    pub data_layers: DataLayers,
+    /// The map canvas rectangle of the last frame, for "download the current view".
+    pub last_map_rect: Option<egui::Rect>,
+    /// True when there are edits that have not been saved.
+    pub dirty: bool,
+    needs_fit: bool,
+    /// Live primitive counts, cached per editor revision.
+    counts: Cell<(u64, usize, usize, usize)>,
+    applied_theme: Option<ThemeMode>,
+    applied_title: Option<String>,
+}
+
+impl RosmApp {
+    pub fn new(data: DataSet) -> Self {
+        Self {
+            editor: Editor::from_data(data),
+            map: MapView::default(),
+            cursor: None,
+            source: None,
+            shell: Shell::default(),
+            tags: TagEditor::default(),
+            tag_suggestions: TagSuggestions::default(),
+            multi_tags: MultiTagEditor::default(),
+            draft: DrawState::default(),
+            lasso: Lasso::default(),
+            drag: None,
+            extrude: None,
+            accuracy: None,
+            parallel: None,
+            transform: None,
+            clipboard: rosm_core::Clipboard::default(),
+            api: OsmApi::from_env(),
+            services: Services::default(),
+            session: SessionState::default(),
+            settings_path: None,
+            validator: ValidatorState::default(),
+            layers: Layers::default(),
+            data_layers: DataLayers::default(),
+            last_map_rect: None,
+            dirty: false,
+            needs_fit: true,
+            counts: Cell::new((u64::MAX, 0, 0, 0)),
+            applied_theme: None,
+            applied_title: None,
+        }
+    }
+
+    pub fn data(&self) -> &DataSet {
+        &self.editor.data
+    }
+
+    /// Drops cached views of the document after it changed outside a normal
+    /// edit path (a download, an upload or a conflict resolution).
+    pub fn invalidate_caches(&mut self) {
+        self.map.invalidate();
+        self.counts.set((u64::MAX, 0, 0, 0));
+    }
+
+    /// Live node/way/relation counts, cached per editor revision so the docks
+    /// and status bar do not walk a country extract on every frame.
+    pub fn live_counts(&self) -> (usize, usize, usize) {
+        let revision = self.editor.revision();
+        let (cached_revision, nodes, ways, relations) = self.counts.get();
+        if cached_revision == revision {
+            return (nodes, ways, relations);
+        }
+        let counts = osm::live_counts(&self.editor.data);
+        self.counts.set((revision, counts.0, counts.1, counts.2));
+        counts
+    }
+
+    /// Reads an OSM file through `rosm-core` and prepares an app for it.
+    pub fn open(path: &Path) -> io::Result<Self> {
+        let data = read_osm_file(path)?;
+        let mut app = Self::new(data);
+        app.set_source(path);
+        Ok(app)
+    }
+
+    fn set_source(&mut self, path: &Path) {
+        self.source = Some(path.to_path_buf());
+        self.sync_path_inputs();
+        let index = self.data_layers.active;
+        if let Some(layer) = self.data_layers.items.get_mut(index) {
+            layer.source = self.source.clone();
+            layer.name = crate::data_layers::OsmDataLayer::name_from_source(path);
+        }
+    }
+
+    /// Mirrors the active layer's source into the open/save dialog fields.
+    pub fn sync_path_inputs(&mut self) {
+        let source = self
+            .source
+            .as_ref()
+            .map(|path| path.display().to_string())
+            .unwrap_or_default();
+        self.shell.path_input = source.clone();
+        self.shell.save_path_input = source;
+    }
+
+    /// Replaces the current document with another OSM file. The current
+    /// document is kept untouched when the file cannot be read.
+    pub fn open_path(&mut self, path: &Path) -> io::Result<()> {
+        let data = read_osm_file(path)?;
+        self.editor = Editor::from_data(data);
+        self.map.invalidate();
+        self.counts.set((u64::MAX, 0, 0, 0));
+        self.set_source(path);
+        self.shell.selection.clear();
+        self.draft.cancel();
+        self.drag = None;
+        self.extrude = None;
+        self.accuracy = None;
+        self.parallel = None;
+        self.tags.reload(None, None);
+        self.dirty = false;
+        self.map.show_nodes = true;
+        self.map.show_ways = true;
+        self.request_fit();
+        self.shell.set_status(format!("Opened {}", path.display()));
+        Ok(())
+    }
+
+    /// Writes the document to its source file through the core XML writer.
+    pub fn save(&mut self) -> Result<(), String> {
+        let Some(path) = self.source.clone() else {
+            self.shell.save_dialog = true;
+            self.shell.set_status("Choose where to save the OSM file");
+            return Ok(());
+        };
+        self.save_as(&path)
+    }
+
+    /// Writes the document to `path` and makes it the new source.
+    pub fn save_as(&mut self, path: &Path) -> Result<(), String> {
+        write_osm_file(path, &self.editor.data).map_err(|error| {
+            let message = format!("Could not save {}: {error}", path.display());
+            self.shell.set_status(message.clone());
+            message
+        })?;
+        self.set_source(path);
+        self.dirty = false;
+        self.shell.save_dialog = false;
+        self.shell.set_status(format!("Saved {}", path.display()));
+        Ok(())
+    }
+
+    /// Selects a primitive if it exists; returns whether it did.
+    pub fn select_primitive(&mut self, primitive: PrimitiveRef) -> bool {
+        if !osm::is_live(&self.editor.data, primitive) {
+            return false;
+        }
+        self.shell.selection.set(primitive);
+        self.ensure_tags();
+        self.shell
+            .set_status(format!("Selected {}", primitive.label()));
+        true
+    }
+
+    /// Adds a primitive to the selection (shift-click); returns whether it exists.
+    pub fn add_to_selection(&mut self, primitive: PrimitiveRef) -> bool {
+        if !osm::is_live(&self.editor.data, primitive) {
+            return false;
+        }
+        self.shell.selection.click(Some(primitive), true);
+        self.ensure_tags();
+        self.shell
+            .set_status(format!("Toggled {}", primitive.label()));
+        true
+    }
+
+    pub fn clear_selection(&mut self) {
+        self.shell.selection.clear();
+        self.reload_tags();
+        self.shell.set_status("Selection cleared");
+    }
+
+    /// Selects every live primitive (JOSM `SelectAllAction`, Ctrl+A).
+    pub fn select_all(&mut self) {
+        self.shell.selection.select_all(&self.editor.data);
+        self.ensure_tags();
+        let count = self.shell.selection.len();
+        self.shell
+            .set_status(format!("Selected all {count} primitive(s)"));
+    }
+
+    /// Selects exactly the live primitives that were not selected (JOSM
+    /// `InvertSelectionAction`).
+    pub fn invert_selection(&mut self) {
+        self.shell.selection.invert(&self.editor.data);
+        self.ensure_tags();
+        let count = self.shell.selection.len();
+        self.shell.set_status(format!(
+            "Inverted selection: {count} primitive(s) selected"
+        ));
+    }
+
+    // ------------------------------------------------------------------
+    // Search
+    // ------------------------------------------------------------------
+
+    /// Opens the JOSM-style search dialog (Ctrl+F).
+    pub fn open_search(&mut self) {
+        self.shell.search_dialog = true;
+        self.refresh_search();
+        self.shell.set_status(
+            "Search with JOSM syntax, e.g. highway=residential type:way",
+        );
+    }
+
+    /// Re-runs the current query against the data set and the selection.
+    pub fn refresh_search(&mut self) {
+        if self.shell.search_query.trim().is_empty() {
+            self.shell.search_results.clear();
+            self.shell.search_error = None;
+            return;
+        }
+        let selected: Vec<rosm_core::Primitive> = self
+            .shell
+            .selection
+            .items()
+            .iter()
+            .map(|primitive| (*primitive).into())
+            .collect();
+        match rosm_core::SearchQuery::parse(&self.shell.search_query) {
+            Ok(query) => {
+                self.shell.search_results = query
+                    .select(&self.editor.data, &selected)
+                    .into_iter()
+                    .map(PrimitiveRef::from)
+                    .collect();
+                self.shell.search_error = None;
+            }
+            Err(error) => {
+                self.shell.search_results.clear();
+                self.shell.search_error = Some(error);
+            }
+        }
+    }
+
+    /// Applies the search results to the selection (JOSM's SearchDialog
+    /// "Select" / "Add to selection" buttons).
+    pub fn select_search_results(&mut self, additive: bool) {
+        let results = self.shell.search_results.clone();
+        if results.is_empty() {
+            self.shell.set_status("The search found nothing");
+            return;
+        }
+        let count = results.len();
+        if additive {
+            for primitive in results {
+                self.shell.selection.click(Some(primitive), true);
+            }
+        } else {
+            self.shell.selection.set_many(results);
+        }
+        self.ensure_tags();
+        self.shell.set_status(format!(
+            "{} {count} search result(s)",
+            if additive { "Added" } else { "Selected" }
+        ));
+    }
+
+    // ------------------------------------------------------------------
+    // Relations
+    // ------------------------------------------------------------------
+
+    /// Opens the relation list window.
+    pub fn open_relation_list(&mut self) {
+        self.shell.relation_list = true;
+        self.shell
+            .set_status("Relations - edit one or create a relation from the selection");
+    }
+
+    fn selection_members(&self, role: &str) -> Vec<rosm_core::model::Member> {
+        self.shell
+            .selection
+            .items()
+            .iter()
+            .map(|primitive| rosm_core::model::Member {
+                kind: primitive.kind().to_owned(),
+                id: primitive.id(),
+                role: role.to_owned(),
+            })
+            .collect()
+    }
+
+    /// Opens the relation editor on one relation (JOSM `GenericRelationEditor`).
+    pub fn open_relation_editor(&mut self, id: i64) {
+        let Some(relation) = self
+            .editor
+            .data
+            .relation(id)
+            .filter(|relation| !relation.deleted)
+            .cloned()
+        else {
+            self.shell
+                .set_status(format!("Relation {id} is not in the data"));
+            return;
+        };
+        self.shell.selection.set(PrimitiveRef::Relation(id));
+        self.shell.relation_editor.open(id, &relation);
+        self.reload_tags();
+        self.shell.set_status(format!("Editing relation {id}"));
+    }
+
+    /// Creates a relation from the selected primitives and opens it.
+    pub fn create_relation_from_selection(&mut self) {
+        let members = self.selection_members("");
+        if members.is_empty() {
+            self.shell
+                .set_status("Select the primitives to put in the relation first");
+            return;
+        }
+        match self
+            .editor
+            .add_relation(&members, &rosm_core::model::Tags::new())
+        {
+            Ok(id) => {
+                self.dirty = true;
+                let relation = self
+                    .editor
+                    .data
+                    .relation(id)
+                    .cloned()
+                    .expect("the relation was just added");
+                self.shell.selection.set(PrimitiveRef::Relation(id));
+                self.shell.relation_editor.open(id, &relation);
+                self.reload_tags();
+                self.shell.set_status(format!(
+                    "Created relation {id} with {} member(s)",
+                    members.len()
+                ));
+            }
+            Err(error) => self.shell.set_status(error.to_string()),
+        }
+    }
+
+    /// Adds the selected primitives to the edited relation with the draft role.
+    pub fn add_selection_to_relation(&mut self) {
+        let Some(id) = self.shell.relation_editor.target else {
+            self.shell.set_status("Open a relation first");
+            return;
+        };
+        let role = self.shell.relation_editor.new_role.clone();
+        let mut members = self.selection_members(&role);
+        // A relation must not contain itself.
+        members.retain(|member| !(member.kind == "relation" && member.id == id));
+        if members.is_empty() {
+            self.shell
+                .set_status("Select primitives (other than the relation) to add");
+            return;
+        }
+        let count = members.len();
+        match self.editor.add_relation_members(id, &members, None) {
+            Ok(()) => {
+                self.dirty = true;
+                let total = self
+                    .editor
+                    .data
+                    .relation(id)
+                    .map(|relation| relation.members.len())
+                    .unwrap_or(count);
+                self.shell
+                    .relation_editor
+                    .after_add(total - count, count, &role);
+                if let Some(relation) = self.editor.data.relation(id) {
+                    self.shell.relation_editor.sync(relation);
+                }
+                self.reload_tags();
+                self.shell
+                    .set_status(format!("Added {count} member(s) to relation {id}"));
+            }
+            Err(error) => self.shell.set_status(error.to_string()),
+        }
+    }
+
+    /// Removes member rows from the edited relation.
+    pub fn remove_relation_members(&mut self, indices: &[usize]) {
+        let Some(id) = self.shell.relation_editor.target else {
+            self.shell.set_status("Open a relation first");
+            return;
+        };
+        if indices.is_empty() {
+            self.shell.set_status("Tick the member rows to remove");
+            return;
+        }
+        match self.editor.remove_relation_members(id, indices) {
+            Ok(()) => {
+                self.dirty = true;
+                self.shell.relation_editor.after_remove(indices);
+                if let Some(relation) = self.editor.data.relation(id) {
+                    self.shell.relation_editor.sync(relation);
+                }
+                self.reload_tags();
+                self.shell
+                    .set_status(format!("Removed {} member(s) from relation {id}", indices.len()));
+            }
+            Err(error) => self.shell.set_status(error.to_string()),
+        }
+    }
+
+    /// Moves one member row up or down in the edited relation.
+    pub fn move_relation_member(&mut self, from: usize, to: usize) {
+        let Some(id) = self.shell.relation_editor.target else {
+            self.shell.set_status("Open a relation first");
+            return;
+        };
+        match self.editor.move_relation_member(id, from, to) {
+            Ok(()) => {
+                self.dirty = true;
+                self.shell.relation_editor.after_move(from, to);
+                self.shell
+                    .set_status(format!("Moved member {} to position {}", from + 1, to + 1));
+            }
+            Err(error) => self.shell.set_status(error.to_string()),
+        }
+    }
+
+    /// Commits one member role.
+    pub fn set_relation_member_role(&mut self, index: usize, role: &str) {
+        let Some(id) = self.shell.relation_editor.target else {
+            self.shell.set_status("Open a relation first");
+            return;
+        };
+        match self.editor.set_relation_member_role(id, index, role) {
+            Ok(()) => {
+                self.dirty = true;
+                if let Some(relation) = self.editor.data.relation(id) {
+                    self.shell.relation_editor.sync(relation);
+                }
+                self.shell
+                    .set_status(format!("Member {} role is now '{role}'", index + 1));
+            }
+            Err(error) => self.shell.set_status(error.to_string()),
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Presets
+    // ------------------------------------------------------------------
+
+    /// Opens the preset search window (F3), JOSM's `TaggingPresetSearchAction`.
+    pub fn open_presets(&mut self) {
+        self.shell.presets_dialog = true;
+        self.shell
+            .set_status("Search a preset and click it to tag the selection");
+    }
+
+    /// Applies a preset to every selected primitive, one command each.
+    pub fn apply_preset(&mut self, preset: rosm_core::Preset) {
+        let tags = preset.tag_map();
+        let items: Vec<rosm_core::Primitive> = self
+            .shell
+            .selection
+            .items()
+            .iter()
+            .map(|primitive| (*primitive).into())
+            .collect();
+        if items.is_empty() {
+            self.shell
+                .set_status("Select the primitive(s) to tag with the preset");
+            return;
+        }
+        let mut applied = 0;
+        let mut error = None;
+        for primitive in items {
+            match self.editor.set_tags(primitive, &tags) {
+                Ok(()) => applied += 1,
+                Err(err) => error = Some(err.to_string()),
+            }
+        }
+        if applied > 0 {
+            self.dirty = true;
+            self.reload_tags();
+            for (key, value) in preset.tags {
+                self.tag_suggestions.record(key, value);
+            }
+        }
+        match error {
+            Some(error) => self.shell.set_status(error),
+            None => self.shell.set_status(format!(
+                "Applied preset {} to {applied} primitive(s)",
+                preset.name
+            )),
+        }
+    }
+
+    pub fn request_fit(&mut self) {
+        self.needs_fit = true;
+    }
+
+    /// Frames the data once; the canvas calls this before painting.
+    pub fn fit_if_needed(&mut self, rect: egui::Rect) {
+        if !self.needs_fit {
+            return;
+        }
+        if let Some((min_lat, min_lon, max_lat, max_lon)) = data_bounds(&self.editor.data) {
+            self.map
+                .fit_bounds(rect, min_lat, min_lon, max_lat, max_lon);
+        }
+        self.needs_fit = false;
+    }
+
+    // ------------------------------------------------------------------
+    // Tag inspector
+    // ------------------------------------------------------------------
+
+    /// Reloads the tag rows only when the inspector moved to another primitive.
+    pub fn ensure_tags(&mut self) {
+        let target = self.shell.selection.single();
+        let tags = target.and_then(|primitive| osm::tags_of(&self.editor.data, primitive));
+        self.tags.ensure(target, tags);
+    }
+
+    /// Reloads the tag rows from the document (after an edit or undo/redo).
+    pub fn reload_tags(&mut self) {
+        let target = self.shell.selection.single();
+        let tags = target.and_then(|primitive| osm::tags_of(&self.editor.data, primitive));
+        self.tags.reload(target, tags);
+    }
+
+    /// Applies a committed tag edit through the core, one command per op.
+    pub fn apply_tag_edit(&mut self, edit: TagEdit) {
+        let primitive = edit.primitive.into();
+        let mut error: Option<String> = None;
+        let mut applied = false;
+        for op in &edit.ops {
+            let result = match op {
+                TagOp::Set { key, value } => self.editor.set_tag(primitive, key, Some(value)),
+                TagOp::Remove { key } => self.editor.set_tag(primitive, key, None),
+            };
+            match result {
+                Ok(()) => applied = true,
+                Err(err) => error = Some(err.to_string()),
+            }
+        }
+        if applied {
+            self.dirty = true;
+            self.tag_suggestions.record_edit(&edit);
+        }
+        self.reload_tags();
+        match error {
+            Some(error) => self.shell.set_status(error),
+            None => self.shell.set_status("Tags updated"),
+        }
+    }
+
+    /// Applies one remembered tag to every selected primitive (a recent-tag
+    /// chip), as one undoable command each.
+    pub fn apply_recent_tag(&mut self, key: &str, value: &str) {
+        let mut tags = rosm_core::model::Tags::new();
+        tags.put(key, value);
+        let items: Vec<rosm_core::Primitive> = self
+            .shell
+            .selection
+            .items()
+            .iter()
+            .map(|primitive| (*primitive).into())
+            .collect();
+        if items.is_empty() {
+            self.shell
+                .set_status("Select the primitive(s) to tag first");
+            return;
+        }
+        let mut applied = 0;
+        for primitive in items {
+            if self.editor.set_tags(primitive, &tags).is_ok() {
+                applied += 1;
+            }
+        }
+        if applied > 0 {
+            self.dirty = true;
+            self.tag_suggestions.record(key, value);
+            self.reload_tags();
+        }
+        self.shell
+            .set_status(format!("Tagged {applied} primitive(s) with {key}={value}"));
+    }
+
+    /// Forgets every remembered tag.
+    pub fn clear_recent_tags(&mut self) {
+        self.tag_suggestions.recent.clear();
+        self.shell.set_status("Cleared the recent tags");
+    }
+
+    /// Keeps the multi-selection tag table in step with the selection.
+    pub fn ensure_multi_tags(&mut self) {
+        let selection = self.shell.selection.items().to_vec();
+        self.multi_tags.ensure(&self.editor.data, &selection);
+    }
+
+    /// Applies one multi-selection tag change as a single core command.
+    pub fn apply_multi_tag_edit(&mut self, edit: MultiTagEdit) {
+        let primitives: Vec<rosm_core::Primitive> = edit
+            .primitives
+            .iter()
+            .map(|primitive| (*primitive).into())
+            .collect();
+        match self
+            .editor
+            .set_tag_many(&primitives, &edit.key, edit.value.as_deref())
+        {
+            Ok(()) => {
+                self.dirty = true;
+                if let Some(value) = &edit.value {
+                    self.tag_suggestions.record(&edit.key, value);
+                }
+                let count = primitives.len();
+                self.ensure_multi_tags();
+                self.shell.set_status(format!(
+                    "{} {key} on {count} primitive(s)",
+                    if edit.value.is_some() { "Set" } else { "Removed" },
+                    key = edit.key
+                ));
+            }
+            Err(error) => self.shell.set_status(error.to_string()),
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // History
+    // ------------------------------------------------------------------
+
+    pub fn undo(&mut self) {
+        let label = self.editor.undo_label().map(str::to_owned);
+        if self.editor.undo() {
+            self.after_history_change();
+            self.dirty = true;
+            self.shell.set_status(match label {
+                Some(label) => format!("Undid {label}"),
+                None => "Undo".to_owned(),
+            });
+        } else {
+            self.shell.set_status("Nothing to undo");
+        }
+    }
+
+    /// Opens the command stack window (JOSM `CommandStackDialog`, Alt+Shift+O).
+    pub fn open_history(&mut self) {
+        self.shell.history_dialog = true;
+        self.shell
+            .set_status("Command history - click a command to undo/redo to it");
+    }
+
+    /// Jumps to a point of the history (0 = before every command).
+    pub fn go_to_history(&mut self, position: usize) {
+        let target = self.editor.go_to_history(position);
+        self.after_history_change();
+        self.dirty = true;
+        self.shell
+            .set_status(format!("History: {target} command(s) applied"));
+    }
+
+    pub fn redo(&mut self) {
+        let label = self.editor.redo_label().map(str::to_owned);
+        if self.editor.redo() {
+            self.after_history_change();
+            self.dirty = true;
+            self.shell.set_status(match label {
+                Some(label) => format!("Redid {label}"),
+                None => "Redo".to_owned(),
+            });
+        } else {
+            self.shell.set_status("Nothing to redo");
+        }
+    }
+
+    fn after_history_change(&mut self) {
+        self.shell.selection.retain_existing(&self.editor.data);
+        self.draft.cancel();
+        self.drag = None;
+        self.extrude = None;
+        self.accuracy = None;
+        self.parallel = None;
+        self.transform = None;
+        if let Some(id) = self.shell.relation_editor.target {
+            match self.editor.data.relation(id) {
+                Some(relation) => self.shell.relation_editor.reset(relation),
+                None => self.shell.relation_editor.close(),
+            }
+        }
+        self.reload_tags();
+    }
+
+    // ------------------------------------------------------------------
+    // Editing
+    // ------------------------------------------------------------------
+
+    /// Deletes every selected primitive (one core command for the whole selection).
+    pub fn delete_selection(&mut self) {
+        self.delete_items(false);
+    }
+
+    /// Deletes the selection and every primitive that references it (Ctrl+Delete).
+    pub fn delete_selection_with_references(&mut self) {
+        self.delete_items(true);
+    }
+
+    fn delete_items(&mut self, with_references: bool) {
+        let items: Vec<rosm_core::Primitive> = self
+            .shell
+            .selection
+            .items()
+            .iter()
+            .map(|primitive| (*primitive).into())
+            .collect();
+        if items.is_empty() {
+            self.shell.set_status("Nothing selected to delete");
+            return;
+        }
+        let result = if with_references {
+            self.editor.delete_with_references(&items)
+        } else {
+            self.editor.delete_detaching(&items, true)
+        };
+        match result {
+            Ok(report) => {
+                self.dirty = true;
+                self.shell.selection.retain_existing(&self.editor.data);
+                self.reload_tags();
+                let mut message = format!("Deleted {} primitive(s)", report.deleted.len());
+                if !report.changed_ways.is_empty() {
+                    message.push_str(&format!(
+                        ", updated {} way(s)",
+                        report.changed_ways.len()
+                    ));
+                }
+                if !report.changed_relations.is_empty() {
+                    message.push_str(&format!(
+                        ", updated {} relation(s)",
+                        report.changed_relations.len()
+                    ));
+                }
+                self.shell.set_status(message);
+            }
+            Err(error) => self.shell.set_status(error.to_string()),
+        }
+    }
+
+    /// Deletes one way segment (JOSM's Shift variant of the delete tool).
+    pub fn delete_way_segment(&mut self, way: i64, segment: usize) {
+        match self.editor.delete_way_segment(way, segment) {
+            Ok(new_ways) => {
+                self.dirty = true;
+                self.shell.selection.retain_existing(&self.editor.data);
+                self.reload_tags();
+                let mut message = format!("Deleted a segment of way {way}");
+                if let Some(new) = new_ways.first() {
+                    message.push_str(&format!(" (way split, new way {new})"));
+                }
+                self.shell.set_status(message);
+            }
+            Err(error) => self.shell.set_status(error.to_string()),
+        }
+    }
+
+    /// Deletes one primitive, used by the delete tool.
+    pub fn delete_primitive(&mut self, primitive: PrimitiveRef) {
+        self.delete_one(primitive, false);
+    }
+
+    /// Deletes one primitive and its referrers, used by Ctrl+click of the delete tool.
+    pub fn delete_primitive_with_references(&mut self, primitive: PrimitiveRef) {
+        self.delete_one(primitive, true);
+    }
+
+    fn delete_one(&mut self, primitive: PrimitiveRef, with_references: bool) {
+        let core: rosm_core::Primitive = primitive.into();
+        let result = if with_references {
+            self.editor.delete_with_references(&[core])
+        } else {
+            self.editor.delete_detaching(&[core], true)
+        };
+        match result {
+            Ok(report) => {
+                self.dirty = true;
+                self.shell.selection.retain_existing(&self.editor.data);
+                self.reload_tags();
+                self.shell.set_status(format!(
+                    "Deleted {} primitive(s) starting at {}",
+                    report.deleted.len(),
+                    primitive.label()
+                ));
+            }
+            Err(error) => self.shell.set_status(error.to_string()),
+        }
+    }
+
+    fn selected_ways(&self) -> Vec<i64> {
+        self.shell
+            .selection
+            .items()
+            .iter()
+            .filter_map(|primitive| match primitive {
+                PrimitiveRef::Way(id) => Some(*id),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn selected_nodes(&self) -> Vec<i64> {
+        self.shell
+            .selection
+            .items()
+            .iter()
+            .filter_map(|primitive| match primitive {
+                PrimitiveRef::Node(id) => Some(*id),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn selected_relations(&self) -> Vec<i64> {
+        self.shell
+            .selection
+            .items()
+            .iter()
+            .filter_map(|primitive| match primitive {
+                PrimitiveRef::Relation(id) => Some(*id),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Splits the selected way at the selected nodes (JOSM `SplitWayAction`).
+    /// End nodes are ignored, as in JOSM.
+    pub fn split_selected_way(&mut self) {
+        let ways = self.selected_ways();
+        if ways.len() != 1 {
+            self.shell
+                .set_status("Select exactly one way and the node(s) to split it at");
+            return;
+        }
+        let way = ways[0];
+        let Some(target) = self.editor.data.way(way) else {
+            self.shell.set_status(format!("Way {way} is not in the data"));
+            return;
+        };
+        let nodes = target.nodes.clone();
+        let at_nodes: Vec<i64> = self
+            .selected_nodes()
+            .into_iter()
+            .filter(|node| {
+                nodes.contains(node)
+                    && nodes.first() != Some(node)
+                    && nodes.last() != Some(node)
+            })
+            .collect();
+        if at_nodes.is_empty() {
+            self.shell
+                .set_status("Select the node(s) on the way to split at");
+            return;
+        }
+        match self.editor.split_way(way, &at_nodes) {
+            Ok(new_ways) => {
+                self.dirty = true;
+                self.select_split_chunks(way, &new_ways);
+                self.shell
+                    .set_status(format!("Split way {way} into {} ways", new_ways.len() + 1));
+            }
+            Err(error) => self.shell.set_status(error.to_string()),
+        }
+    }
+
+    /// Selects the original way and its new chunks after a split (JOSM keeps
+    /// every chunk selected).
+    fn select_split_chunks(&mut self, way: i64, new_ways: &[i64]) {
+        let mut selection = vec![PrimitiveRef::Way(way)];
+        selection.extend(new_ways.iter().map(|id| PrimitiveRef::Way(*id)));
+        self.shell.selection.set_many(selection);
+        self.reload_tags();
+    }
+
+    /// Split tool click on a node: splits the open way through it (JOSM
+    /// `SplitMode`). A selected way wins when several ways use the node.
+    pub fn split_at_node_from_mode(&mut self, node: i64) {
+        let mut candidates: Vec<i64> = self
+            .editor
+            .data
+            .ways
+            .values()
+            .filter(|way| {
+                !way.deleted
+                    && !way.is_closed()
+                    && way.nodes.len() > 2
+                    && way.nodes[1..way.nodes.len() - 1].contains(&node)
+            })
+            .map(|way| way.id)
+            .collect();
+        if candidates.is_empty() {
+            self.shell
+                .set_status(format!("Node {node} is not in the middle of an open way"));
+            return;
+        }
+        let selected = self.selected_ways();
+        let preferred: Vec<i64> = candidates
+            .iter()
+            .copied()
+            .filter(|id| selected.contains(id))
+            .collect();
+        if !preferred.is_empty() {
+            candidates = preferred;
+        }
+        if candidates.len() > 1 {
+            self.shell.set_status(format!(
+                "{} ways use node {node} - select the one to split",
+                candidates.len()
+            ));
+            return;
+        }
+        let way = candidates[0];
+        match self.editor.split_way(way, &[node]) {
+            Ok(new_ways) => {
+                self.dirty = true;
+                self.select_split_chunks(way, &new_ways);
+                self.shell
+                    .set_status(format!("Split way {way} at node {node}"));
+            }
+            Err(error) => self.shell.set_status(error.to_string()),
+        }
+    }
+
+    /// Split tool click on a segment: inserts a node at the clicked point and
+    /// splits the way there as one command (JOSM `SplitMode`).
+    pub fn split_at_segment_from_mode(
+        &mut self,
+        way: i64,
+        segment: usize,
+        lat: f64,
+        lon: f64,
+    ) {
+        if self
+            .editor
+            .data
+            .way(way)
+            .is_some_and(|target| target.is_closed())
+        {
+            self.shell
+                .set_status("Splitting closed ways is not supported yet");
+            return;
+        }
+        let position = self
+            .editor
+            .data
+            .way(way)
+            .and_then(|target| {
+                let first = target.nodes.get(segment)?;
+                let second = target.nodes.get(segment + 1)?;
+                let a = self.editor.data.node(*first)?;
+                let b = self.editor.data.node(*second)?;
+                Some(crate::map::closest_point_on_segment(
+                    (a.lat, a.lon),
+                    (b.lat, b.lon),
+                    (lat, lon),
+                ))
+            })
+            .unwrap_or((lat, lon));
+        match self
+            .editor
+            .split_way_at_segment(way, segment, position.0, position.1)
+        {
+            Ok(new_ways) => {
+                self.dirty = true;
+                self.select_split_chunks(way, &new_ways);
+                self.shell.set_status(format!(
+                    "Split way {way} at segment {segment} into {} ways",
+                    new_ways.len() + 1
+                ));
+            }
+            Err(error) => self.shell.set_status(error.to_string()),
+        }
+    }
+
+    /// Combines the selected ways into one (JOSM `CombineWayAction`).
+    pub fn combine_selected_ways(&mut self) {
+        let ways = self.selected_ways();
+        if ways.len() < 2 {
+            self.shell.set_status("Select at least two ways to combine");
+            return;
+        }
+        match self.editor.combine_ways(&ways) {
+            Ok(target) => {
+                self.dirty = true;
+                self.shell.selection.set(PrimitiveRef::Way(target));
+                self.reload_tags();
+                self.shell
+                    .set_status(format!("Combined {} ways into way {target}", ways.len()));
+            }
+            Err(error) => self.shell.set_status(error.to_string()),
+        }
+    }
+
+    /// Reverses every selected way, including JOSM's directional tag corrections.
+    pub fn reverse_selected_ways(&mut self) {
+        let ways = self.selected_ways();
+        if ways.is_empty() {
+            self.shell.set_status("Select at least one way to reverse");
+            return;
+        }
+        let mut reversed = 0;
+        let mut error = None;
+        for way in &ways {
+            match self.editor.reverse_way(*way) {
+                Ok(()) => reversed += 1,
+                Err(err) => error = Some(err.to_string()),
+            }
+        }
+        if reversed > 0 {
+            self.dirty = true;
+            self.reload_tags();
+        }
+        match error {
+            Some(error) => self.shell.set_status(error),
+            None => self.shell.set_status(format!("Reversed {reversed} way(s)")),
+        }
+    }
+
+    /// Merges the selected nodes into the first selected one (JOSM `MergeNodesAction`).
+    pub fn merge_selected_nodes(&mut self) {
+        let nodes = self.selected_nodes();
+        if nodes.len() < 2 {
+            self.shell.set_status("Select at least two nodes to merge");
+            return;
+        }
+        let target = nodes[0];
+        match self.editor.merge_nodes(target, &nodes[1..]) {
+            Ok(()) => {
+                self.dirty = true;
+                self.shell.selection.set(PrimitiveRef::Node(target));
+                self.reload_tags();
+                self.shell
+                    .set_status(format!("Merged {} nodes into node {target}", nodes.len()));
+            }
+            Err(error) => self.shell.set_status(error.to_string()),
+        }
+    }
+
+    /// One undoable move command for a finished node drag. Every selected node
+    /// follows the dragged one by the same geographic delta (JOSM `MoveAction`).
+    pub fn commit_drag(&mut self, rect: egui::Rect) {
+        let Some(drag) = self.drag.take() else {
+            return;
+        };
+        if drag.delta().length() < 2.0 {
+            self.shell.set_status("Drag a selected node to move it");
+            return;
+        }
+        let (lat, lon) = self.map.lat_lon_at(rect, drag.current);
+        let Some(dragged) = self.editor.data.node(drag.node) else {
+            return;
+        };
+        let (dlat, dlon) = (lat - dragged.lat, lon - dragged.lon);
+        let mut moves = Vec::new();
+        for primitive in self.shell.selection.items() {
+            if let PrimitiveRef::Node(id) = primitive {
+                if let Some(node) = self.editor.data.node(*id) {
+                    moves.push((*id, node.lat + dlat, node.lon + dlon));
+                }
+            }
+        }
+        if moves.is_empty() {
+            moves.push((drag.node, lat, lon));
+        }
+        self.move_nodes_to(&moves);
+    }
+
+    /// Snaps a position for the Accuracy tool: a nearby node wins, then the
+    /// nearest way segment, otherwise the raw position.
+    pub fn snap_position(
+        &self,
+        node: i64,
+        lat: f64,
+        lon: f64,
+        tolerance: f64,
+    ) -> (f64, f64, Option<PrimitiveRef>) {
+        let mut best_node: Option<(f64, i64, f64, f64)> = None;
+        for candidate in self.editor.data.nodes.values().filter(|node| !node.deleted) {
+            if candidate.id == node {
+                continue;
+            }
+            let distance = ((candidate.lat - lat).powi(2) + (candidate.lon - lon).powi(2)).sqrt();
+            if distance <= tolerance
+                && best_node.is_none_or(|(best, _, _, _)| distance < best)
+            {
+                best_node = Some((distance, candidate.id, candidate.lat, candidate.lon));
+            }
+        }
+        if let Some((_, id, lat, lon)) = best_node {
+            return (lat, lon, Some(PrimitiveRef::Node(id)));
+        }
+        if let Some((way, _, (slat, slon))) = self.map.nearest_segment_to(
+            (lat, lon),
+            &self.editor.data,
+            None,
+            Some(node),
+        ) {
+            let distance = ((slat - lat).powi(2) + (slon - lon).powi(2)).sqrt();
+            if distance <= tolerance {
+                return (slat, slon, Some(PrimitiveRef::Way(way)));
+            }
+        }
+        (lat, lon, None)
+    }
+
+    /// One finished accuracy drag: place the node at the snapped position.
+    pub fn commit_accuracy(&mut self, rect: egui::Rect) {
+        let Some(drag) = self.accuracy.take() else {
+            return;
+        };
+        if drag.delta().length() < 2.0 {
+            self.shell.set_status("Drag a way node to place it precisely");
+            return;
+        }
+        let (lat, lon) = self.map.lat_lon_at(rect, drag.current);
+        let tolerance = self.screen_tolerance(rect, drag.current, 12.0);
+        let (lat, lon, snapped) = self.snap_position(drag.node, lat, lon, tolerance);
+        self.move_node_to(drag.node, lat, lon);
+        if let Some(snapped) = snapped {
+            self.shell
+                .set_status(format!("Placed node {} on {}", drag.node, snapped.label()));
+        }
+    }
+
+    /// A screen distance in pixels as a tolerance in degrees.
+    pub fn screen_tolerance(&self, rect: egui::Rect, pos: egui::Pos2, pixels: f32) -> f64 {
+        let (lat0, lon0) = self.map.lat_lon_at(rect, pos);
+        let (lat1, lon1) = self.map.lat_lon_at(rect, pos + egui::vec2(pixels, 0.0));
+        (lat1 - lat0).abs().max((lon1 - lon0).abs())
+    }
+
+    /// Moves a node to the snapped position around `lat`/`lon` (script and
+    /// tests; the accuracy tool uses the same snapping with a screen tolerance).
+    pub fn accuracy_move_node(&mut self, node: i64, lat: f64, lon: f64) {
+        let (lat, lon, snapped) = self.snap_position(node, lat, lon, 2e-5);
+        self.move_node_to(node, lat, lon);
+        if let Some(snapped) = snapped {
+            self.shell
+                .set_status(format!("Placed node {node} on {}", snapped.label()));
+        }
+    }
+
+    /// One finished parallel drag: offset the way by the drag distance.
+    pub fn commit_parallel(&mut self, rect: egui::Rect) {
+        let Some(drag) = self.parallel.take() else {
+            return;
+        };
+        if drag.delta().length() < 2.0 {
+            self.shell.set_status("Drag a way sideways to create a parallel copy");
+            return;
+        }
+        let (lat0, lon0) = self.map.lat_lon_at(rect, drag.start);
+        let (lat1, lon1) = self.map.lat_lon_at(rect, drag.current);
+        self.parallel_way_at(drag.way, lat1 - lat0, lon1 - lon0);
+    }
+
+    /// Creates a parallel copy of a way as one undoable command.
+    pub fn parallel_way_at(&mut self, way: i64, dlat: f64, dlon: f64) {
+        match self.editor.parallel_way(way, dlat, dlon) {
+            Ok(id) => {
+                self.dirty = true;
+                self.shell.selection.set(PrimitiveRef::Way(id));
+                self.reload_tags();
+                self.shell
+                    .set_status(format!("Created parallel way {id} of way {way}"));
+            }
+            Err(error) => self.shell.set_status(error.to_string()),
+        }
+    }
+
+    /// One finished extrude drag: the geographic offset of the segment.
+    pub fn commit_extrude(&mut self, rect: egui::Rect) {
+        let Some(drag) = self.extrude.take() else {
+            return;
+        };
+        if drag.delta().length() < 2.0 {
+            self.shell.set_status("Drag a way segment to extrude it");
+            return;
+        }
+        let (lat0, lon0) = self.map.lat_lon_at(rect, drag.start);
+        let (lat1, lon1) = self.map.lat_lon_at(rect, drag.current);
+        self.extrude_segment_at(drag.way, drag.segment, lat1 - lat0, lon1 - lon0);
+    }
+
+    /// Extrudes one segment by a geographic delta as one undoable command.
+    pub fn extrude_segment_at(&mut self, way: i64, segment: usize, dlat: f64, dlon: f64) {
+        match self.editor.extrude_segment(way, segment, dlat, dlon) {
+            Ok((first, second)) => {
+                self.dirty = true;
+                self.shell.selection.set(PrimitiveRef::Way(way));
+                self.reload_tags();
+                self.shell.set_status(format!(
+                    "Extruded segment {segment} of way {way} (new nodes {first}, {second})"
+                ));
+            }
+            Err(error) => self.shell.set_status(error.to_string()),
+        }
+    }
+
+    pub fn move_node_to(&mut self, id: i64, lat: f64, lon: f64) {
+        match self.editor.move_node(id, lat, lon) {
+            Ok(()) => {
+                self.dirty = true;
+                self.shell.set_status(format!("Moved node {id}"));
+            }
+            Err(error) => self.shell.set_status(error.to_string()),
+        }
+    }
+
+    /// Moves several nodes as one undoable command (JOSM `MoveCommand`).
+    pub fn move_nodes_to(&mut self, moves: &[(i64, f64, f64)]) {
+        match self.editor.move_nodes(moves) {
+            Ok(()) => {
+                self.dirty = true;
+                self.shell
+                    .set_status(format!("Moved {} node(s)", moves.len()));
+            }
+            Err(error) => self.shell.set_status(error.to_string()),
+        }
+    }
+
+    /// Every node a transform acts on: the selected nodes plus the nodes of
+    /// every selected way (JOSM's `AllNodesVisitor`).
+    fn transform_nodes(&self) -> Vec<i64> {
+        let mut nodes = self.selected_nodes();
+        for way in self.selected_ways() {
+            if let Some(target) = self.editor.data.way(way) {
+                nodes.extend(target.nodes.iter().copied());
+            }
+        }
+        nodes.sort_unstable();
+        nodes.dedup();
+        nodes
+    }
+
+    /// Screen-space centre of the nodes a transform would move.
+    pub fn selection_pivot(&self, rect: egui::Rect) -> Option<egui::Pos2> {
+        let nodes = self.transform_nodes();
+        let mut sum = egui::Vec2::ZERO;
+        let mut count = 0;
+        for id in &nodes {
+            if let Some(node) = self.editor.data.node(*id) {
+                sum += self.map.screen_pos(rect, node.lat, node.lon).to_vec2();
+                count += 1;
+            }
+        }
+        (count > 0).then(|| (sum / count as f32).to_pos2())
+    }
+
+    /// Mirrors the selection east-west (JOSM `MirrorAction`, Shift+M).
+    pub fn mirror_selection(&mut self) {
+        let nodes = self.transform_nodes();
+        match self.editor.mirror_nodes(&nodes) {
+            Ok(moved) => {
+                if moved > 0 {
+                    self.dirty = true;
+                    self.reload_tags();
+                }
+                self.shell
+                    .set_status(format!("Mirrored {moved} node(s)"));
+            }
+            Err(error) => self.shell.set_status(error.to_string()),
+        }
+    }
+
+    /// Rotates the selection around its centre (JOSM `RotateCommand`).
+    pub fn rotate_selection(&mut self, degrees: f64) {
+        let nodes = self.transform_nodes();
+        match self.editor.rotate_nodes(&nodes, degrees) {
+            Ok(moved) => {
+                if moved > 0 {
+                    self.dirty = true;
+                    self.reload_tags();
+                }
+                self.shell.set_status(format!(
+                    "Rotated {moved} node(s) by {degrees:.1}°"
+                ));
+            }
+            Err(error) => self.shell.set_status(error.to_string()),
+        }
+    }
+
+    /// Scales the selection around its centre (JOSM `ScaleCommand`).
+    pub fn scale_selection(&mut self, factor: f64) {
+        let nodes = self.transform_nodes();
+        match self.editor.scale_nodes(&nodes, factor) {
+            Ok(moved) => {
+                if moved > 0 {
+                    self.dirty = true;
+                    self.reload_tags();
+                }
+                self.shell
+                    .set_status(format!("Scaled {moved} node(s) by {factor:.2}×"));
+            }
+            Err(error) => self.shell.set_status(error.to_string()),
+        }
+    }
+
+    /// One finished rotate/scale drag: applies it as one undoable command.
+    pub fn commit_transform(&mut self) {
+        let Some(drag) = self.transform.take() else {
+            return;
+        };
+        if drag.delta().length() < 2.0 {
+            self.shell
+                .set_status("Drag around the selection to rotate or scale it");
+            return;
+        }
+        match drag.kind {
+            TransformKind::Rotate => self.rotate_selection(drag.angle_degrees()),
+            TransformKind::Scale => self.scale_selection(drag.scale_factor()),
+        }
+    }
+
+    /// The paint-time preview of a rotate/scale drag, in screen-space offsets.
+    pub fn transform_preview(
+        &self,
+        drag: &TransformDrag,
+        rect: egui::Rect,
+    ) -> MovePreview {
+        let angle = drag.angle_degrees().to_radians();
+        let factor = drag.scale_factor() as f32;
+        let mut offsets = Vec::new();
+        for id in self.transform_nodes() {
+            let Some(node) = self.editor.data.node(id) else {
+                continue;
+            };
+            let pos = self.map.screen_pos(rect, node.lat, node.lon);
+            let delta = pos - drag.pivot;
+            let moved = match drag.kind {
+                // Screen y points down, so this is the visual clockwise turn.
+                TransformKind::Rotate => egui::vec2(
+                    angle.cos() as f32 * delta.x - angle.sin() as f32 * delta.y,
+                    angle.sin() as f32 * delta.x + angle.cos() as f32 * delta.y,
+                ),
+                TransformKind::Scale => delta * factor,
+            };
+            offsets.push((id, moved - delta));
+        }
+        MovePreview { offsets }
+    }
+
+    /// Moves every selected node by the same geographic delta.
+    pub fn move_selection_by(&mut self, dlat: f64, dlon: f64) {
+        let moves: Vec<(i64, f64, f64)> = self
+            .shell
+            .selection
+            .items()
+            .iter()
+            .filter_map(|primitive| match primitive {
+                PrimitiveRef::Node(id) => self
+                    .editor
+                    .data
+                    .node(*id)
+                    .map(|node| (*id, node.lat + dlat, node.lon + dlon)),
+                _ => None,
+            })
+            .collect();
+        if moves.is_empty() {
+            self.shell.set_status("Select at least one node to move");
+            return;
+        }
+        self.move_nodes_to(&moves);
+    }
+
+    /// Moves the selected nodes so the first one lands exactly on `lat`/`lon`
+    /// (JOSM `MoveNodeAction` with `LatLonDialog`); the rest keep their offset.
+    pub fn set_selection_coordinates(&mut self, lat: f64, lon: f64) {
+        if !(-90.0..=90.0).contains(&lat) || !(-180.0..=180.0).contains(&lon) {
+            self.shell
+                .set_status("Latitude must be -90..90 and longitude -180..180");
+            return;
+        }
+        let Some(first) = self.shell.selection.items().iter().find_map(|primitive| match primitive {
+            PrimitiveRef::Node(id) => Some(*id),
+            _ => None,
+        }) else {
+            self.shell.set_status("Select at least one node to move");
+            return;
+        };
+        let Some(node) = self.editor.data.node(first) else {
+            self.shell.set_status(format!("Node {first} is not in the data"));
+            return;
+        };
+        let (dlat, dlon) = (lat - node.lat, lon - node.lon);
+        let moves: Vec<(i64, f64, f64)> = self
+            .shell
+            .selection
+            .items()
+            .iter()
+            .filter_map(|primitive| match primitive {
+                PrimitiveRef::Node(id) => self
+                    .editor
+                    .data
+                    .node(*id)
+                    .map(|node| (*id, node.lat + dlat, node.lon + dlon)),
+                _ => None,
+            })
+            .collect();
+        self.move_nodes_to(&moves);
+    }
+
+    /// Aligns the selected nodes in a line (`in_line`) or on a circle, as one
+    /// undoable command (JOSM `AlignInLineAction` / `AlignInCircleAction`).
+    pub fn align_selected_nodes(&mut self, in_line: bool) {
+        let nodes = self.selected_nodes();
+        if nodes.len() < 3 {
+            self.shell
+                .set_status("Select at least three nodes to align");
+            return;
+        }
+        let result = if in_line {
+            self.editor.align_in_line(&nodes)
+        } else {
+            self.editor.align_in_circle(&nodes)
+        };
+        match result {
+            Ok(moved) => {
+                self.dirty = true;
+                self.reload_tags();
+                self.shell.set_status(format!(
+                    "{} {} node(s) in {}",
+                    if moved > 0 { "Aligned" } else { "Checked" },
+                    nodes.len(),
+                    if in_line { "a line" } else { "a circle" }
+                ));
+            }
+            Err(error) => self.shell.set_status(error.to_string()),
+        }
+    }
+
+    /// Creates a circle through two or three selected nodes, or replaces the
+    /// nodes of one selected way (JOSM `CreateCircleAction`, Shift+O).
+    pub fn create_circle_from_selection(&mut self) {
+        let nodes = self.selected_nodes();
+        let ways = self.selected_ways();
+        let (circle_nodes, replace) = if nodes.is_empty() && ways.len() == 1 {
+            let way = ways[0];
+            let Some(target) = self.editor.data.way(way) else {
+                self.shell.set_status(format!("Way {way} is not in the data"));
+                return;
+            };
+            (target.nodes.clone(), Some(way))
+        } else if ways.is_empty() && (2..=3).contains(&nodes.len()) {
+            (nodes, None)
+        } else {
+            self.shell.set_status(
+                "Select exactly two or three nodes, or one way with two or three nodes",
+            );
+            return;
+        };
+        match self.editor.create_circle(&circle_nodes, replace) {
+            Ok(id) => {
+                self.dirty = true;
+                self.shell.selection.set(PrimitiveRef::Way(id));
+                self.reload_tags();
+                let count = self
+                    .editor
+                    .data
+                    .way(id)
+                    .map(|way| way.nodes.len().saturating_sub(1))
+                    .unwrap_or(0);
+                self.shell
+                    .set_status(format!("Created circle way {id} with {count} nodes"));
+            }
+            Err(error) => self.shell.set_status(error.to_string()),
+        }
+    }
+
+    /// Distributes the selected nodes evenly along a line, or along one
+    /// selected way (JOSM `DistributeAction`, Shift+B).
+    pub fn distribute_selection(&mut self) {
+        let nodes = self.selected_nodes();
+        let ways = self.selected_ways();
+        let result = if ways.len() == 1 && nodes.len() <= 2 {
+            self.editor.distribute_along_way(ways[0], &nodes)
+        } else if ways.is_empty() && nodes.len() >= 3 {
+            self.editor.distribute_nodes(&nodes)
+        } else {
+            self.shell.set_status(
+                "Select three nodes, or one way with at most two of its nodes",
+            );
+            return;
+        };
+        match result {
+            Ok(moved) => {
+                if moved > 0 {
+                    self.dirty = true;
+                    self.reload_tags();
+                }
+                self.shell
+                    .set_status(format!("Distributed {moved} node(s) evenly"));
+            }
+            Err(error) => self.shell.set_status(error.to_string()),
+        }
+    }
+
+    /// Opens the Simplify way dialog for the selected ways (JOSM
+    /// `SimplifyWayAction`, Shift+Y, which asks for the maximum error).
+    pub fn open_simplify_dialog(&mut self) {
+        if self.selected_ways().is_empty() {
+            self.shell
+                .set_status("Select at least one way to simplify");
+            return;
+        }
+        self.shell.simplify_dialog = true;
+        self.shell
+            .set_status("Enter the maximum error in meters and simplify");
+    }
+
+    /// Applies the Simplify way dialog's threshold.
+    pub fn apply_simplify_dialog(&mut self) {
+        match self.shell.simplify_error.trim().parse::<f64>() {
+            Ok(threshold) if threshold > 0.0 => {
+                self.simplify_selected_ways(threshold);
+                self.shell.simplify_dialog = false;
+            }
+            _ => self
+                .shell
+                .set_status("The maximum error must be a positive number"),
+        }
+    }
+
+    /// Simplifies every selected way with Douglas-Peucker (JOSM
+    /// `SimplifyWayAction`), one undoable command per way.
+    pub fn simplify_selected_ways(&mut self, threshold: f64) {
+        let ways = self.selected_ways();
+        if ways.is_empty() {
+            self.shell
+                .set_status("Select at least one way to simplify");
+            return;
+        }
+        let mut removed = 0;
+        let mut changed = 0;
+        let mut error = None;
+        for way in &ways {
+            match self.editor.simplify_way(*way, threshold) {
+                Ok(count) => {
+                    removed += count;
+                    if count > 0 {
+                        changed += 1;
+                    }
+                }
+                Err(err) => error = Some(err.to_string()),
+            }
+        }
+        if changed > 0 {
+            self.dirty = true;
+            self.reload_tags();
+        }
+        match error {
+            Some(error) => self.shell.set_status(error),
+            None => self.shell.set_status(format!(
+                "Simplified {changed} way(s), removed {removed} node(s)"
+            )),
+        }
+    }
+
+    /// Turns the selected closed ways into a multipolygon relation (JOSM
+    /// `CreateMultipolygonAction`, Ctrl+B).
+    pub fn create_multipolygon_from_selection(&mut self) {
+        let ways = self.selected_ways();
+        if ways.is_empty() {
+            self.shell
+                .set_status("Select at least one closed way to create a multipolygon");
+            return;
+        }
+        match self.editor.create_multipolygon(&ways) {
+            Ok(id) => {
+                self.dirty = true;
+                self.shell.selection.set(PrimitiveRef::Relation(id));
+                self.reload_tags();
+                let members = self
+                    .editor
+                    .data
+                    .relation(id)
+                    .map(|relation| relation.members.len())
+                    .unwrap_or(0);
+                self.shell.set_status(format!(
+                    "Created multipolygon relation {id} with {members} member(s)"
+                ));
+            }
+            Err(error) => self.shell.set_status(error.to_string()),
+        }
+    }
+
+    /// Closes the selected open way by repeating its first node (JOSM's draw
+    /// mode close, offered as a direct action too).
+    pub fn close_selected_way(&mut self) {
+        let ways = self.selected_ways();
+        let [way] = ways.as_slice() else {
+            self.shell
+                .set_status("Select exactly one open way to close");
+            return;
+        };
+        match self.editor.close_way(*way) {
+            Ok(()) => {
+                self.dirty = true;
+                self.reload_tags();
+                self.shell.set_status(format!("Closed way {way}"));
+            }
+            Err(error) => self.shell.set_status(error.to_string()),
+        }
+    }
+
+    /// Whether the toolbar's Close action can run.
+    pub fn can_close_way(&self) -> bool {
+        let ways = self.selected_ways();
+        ways.len() == 1
+            && self
+                .editor
+                .data
+                .way(ways[0])
+                .is_some_and(|way| !way.is_closed() && way.nodes.len() >= 3)
+    }
+
+    /// Whether the toolbar's Split action can run.
+    pub fn can_split_way(&self) -> bool {
+        let ways = self.selected_ways();
+        let [way] = ways.as_slice() else {
+            return false;
+        };
+        let Some(target) = self.editor.data.way(*way) else {
+            return false;
+        };
+        self.selected_nodes().iter().any(|node| {
+            target.nodes.contains(node)
+                && target.nodes.first() != Some(node)
+                && target.nodes.last() != Some(node)
+        })
+    }
+
+    pub fn can_combine_ways(&self) -> bool {
+        self.selected_ways().len() >= 2
+    }
+
+    pub fn can_reverse_ways(&self) -> bool {
+        !self.selected_ways().is_empty()
+    }
+
+    pub fn can_mirror_selection(&self) -> bool {
+        !self.transform_nodes().is_empty()
+    }
+
+    /// Joins the selected closed ways and multipolygons into their union
+    /// (JOSM `JoinAreasAction`, Shift+J).
+    pub fn join_areas_from_selection(&mut self) {
+        let ways = self.selected_ways();
+        let relations = self.selected_relations();
+        if ways.is_empty() && relations.is_empty() {
+            self.shell
+                .set_status("Select closed ways or multipolygons to join");
+            return;
+        }
+        match self.editor.join_areas(&ways, &relations) {
+            Ok(report) => {
+                self.dirty = true;
+                self.shell.selection.set_many(
+                    report
+                        .ways
+                        .iter()
+                        .map(|id| PrimitiveRef::Way(*id))
+                        .collect::<Vec<_>>(),
+                );
+                self.reload_tags();
+                let relation = report
+                    .relation
+                    .map(|id| format!(" (multipolygon {id})"))
+                    .unwrap_or_default();
+                self.shell.set_status(format!(
+                    "Joined areas into {} way(s){relation}",
+                    report.ways.len()
+                ));
+            }
+            Err(error) => self.shell.set_status(error.to_string()),
+        }
+    }
+
+    /// Squares up every selected way (JOSM `OrthogonalizeAction`, Q).
+    pub fn orthogonalize_selected_ways(&mut self) {
+        let ways = self.selected_ways();
+        if ways.is_empty() {
+            self.shell.set_status("Select at least one way to orthogonalize");
+            return;
+        }
+        let mut moved = 0;
+        let mut error = None;
+        let mut done = 0;
+        for way in &ways {
+            match self.editor.orthogonalize_way(*way) {
+                Ok(count) => {
+                    moved += count;
+                    done += 1;
+                }
+                Err(err) => error = Some(err.to_string()),
+            }
+        }
+        if done > 0 {
+            self.dirty = true;
+            self.reload_tags();
+        }
+        match error {
+            Some(error) => self.shell.set_status(error),
+            None => self.shell.set_status(format!(
+                "Orthogonalized {done} way(s), moved {moved} node(s)"
+            )),
+        }
+    }
+
+    /// Selects every live node of a way (script and tests helper).
+    pub fn select_way_nodes(&mut self, way: i64) {
+        let Some(target) = self.editor.data.way(way).filter(|way| !way.deleted) else {
+            self.shell.set_status(format!("Way {way} is not in the data"));
+            return;
+        };
+        let nodes: Vec<PrimitiveRef> = target
+            .nodes
+            .iter()
+            .filter(|node| self.editor.data.node(**node).is_some_and(|n| !n.deleted))
+            .map(|node| PrimitiveRef::Node(*node))
+            .collect();
+        let count = nodes.len();
+        self.shell.selection.set_many(nodes);
+        self.reload_tags();
+        self.shell
+            .set_status(format!("Selected {count} node(s) of way {way}"));
+    }
+
+    /// Continues the draft along the selected way (JOSM `FollowLineAction`,
+    /// Shift+F): the way must be open and the draft must end on one of its
+    /// endpoints; its nodes are appended in that direction.
+    pub fn follow_line(&mut self) {
+        let Some(last) = self.draft.nodes.last().copied() else {
+            self.shell
+                .set_status("Start drawing before following a line");
+            return;
+        };
+        let ways = self.selected_ways();
+        let [way] = ways.as_slice() else {
+            self.shell
+                .set_status("Select exactly one way to follow");
+            return;
+        };
+        let Some(target) = self.editor.data.way(*way).filter(|way| !way.deleted) else {
+            self.shell.set_status(format!("Way {way} is not in the data"));
+            return;
+        };
+        if target.is_closed() {
+            self.shell
+                .set_status("A closed way cannot be followed");
+            return;
+        }
+        let nodes = target.nodes.clone();
+        let sequence: Vec<i64> = if nodes.first() == Some(&last) {
+            nodes[1..].to_vec()
+        } else if nodes.last() == Some(&last) {
+            nodes[..nodes.len() - 1].iter().rev().copied().collect()
+        } else {
+            self.shell.set_status(
+                "The draft must end on the first or last node of the way to follow",
+            );
+            return;
+        };
+        let mut added = 0;
+        for node in sequence {
+            if self.draft.push(node) {
+                added += 1;
+            }
+        }
+        self.shell.set_status(format!(
+            "Followed way {way} with {added} node(s) - Enter finishes, Esc cancels"
+        ));
+    }
+
+    /// Starts extending a way explicitly (script and tests); cancels any draft.
+    pub fn start_way_extension(&mut self, way: i64, at_start: bool) {
+        self.draft.cancel();
+        match self.editor.data.way(way).filter(|target| !target.deleted) {
+            Some(target) if self.draft.start_from_way(target, at_start) => {
+                self.shell.selection.set(PrimitiveRef::Way(way));
+                self.shell.set_status(format!(
+                    "Extending way {way} from its {}",
+                    if at_start { "start" } else { "end" }
+                ));
+            }
+            Some(_) => self
+                .shell
+                .set_status(format!("Way {way} needs at least two nodes")),
+            None => self.shell.set_status(format!("Way {way} is not in the data")),
+        }
+    }
+
+    /// Starts extending the selected way when the draw tool begins a draft
+    /// (JOSM's `findNodeToContinueFrom`).
+    fn begin_way_extension(&mut self) {
+        if self.draft.is_active() {
+            return;
+        }
+        let Some(PrimitiveRef::Way(id)) = self.shell.selection.single() else {
+            return;
+        };
+        if let Some(way) = self.editor.data.way(id).filter(|way| !way.deleted) {
+            if self.draft.start_from_way(way, false) {
+                self.shell.set_status(format!(
+                    "Extending way {id} - click nodes, Enter finishes, Esc cancels"
+                ));
+            }
+        }
+    }
+
+    /// Switches the extension to the other end when the clicked node is the
+    /// opposite endpoint of the way being extended and nothing was added yet.
+    fn switch_extension_end(&mut self, node: i64) -> bool {
+        let Some(extension) = self.draft.extension() else {
+            return false;
+        };
+        if self.draft.nodes.len() != 1 {
+            return false;
+        }
+        let Some(way) = self.editor.data.way(extension.way) else {
+            return false;
+        };
+        let (first, last) = (
+            way.nodes.first().copied(),
+            way.nodes.last().copied(),
+        );
+        let endpoint = if extension.at_start { last } else { first };
+        if endpoint != Some(node) {
+            return false;
+        }
+        self.draft.switch_end(node);
+        self.shell.set_status(format!(
+            "Extending way {} from its {}",
+            extension.way,
+            if extension.at_start { "end" } else { "start" }
+        ));
+        true
+    }
+
+    /// One click of the draw-way tool: snap to `snap` or create a node.
+    ///
+    /// Clicking a node that is already in the draft ends it; clicking the
+    /// first node closes the way (JOSM's draw mode). Clicking the last node
+    /// again also finishes.
+    pub fn draw_way_add(&mut self, lat: f64, lon: f64, snap: Option<i64>) {
+        self.begin_way_extension();
+        if let Some(id) = snap {
+            if self.editor.data.node(id).is_none_or(|node| node.deleted) {
+                self.shell
+                    .set_status(format!("Node {id} is not in the data"));
+                return;
+            }
+            if self.switch_extension_end(id) {
+                return;
+            }
+            let already_in_draft = self.draft.nodes.contains(&id);
+            if !self.draft.push(id) {
+                // Clicking the last node again ends the draft, like JOSM.
+                if self.draft.nodes.len() >= 2 {
+                    self.finish_way();
+                } else if self.draft.extension().is_some() {
+                    self.cancel_draw();
+                } else {
+                    self.shell
+                        .set_status("Click another node to continue the way");
+                }
+                return;
+            }
+            if already_in_draft {
+                // Clicking a node already in the draft (the first one closes
+                // it, any other makes a loop) finishes it.
+                self.finish_way();
+                return;
+            }
+            // Clicking a node that is already in the extended way closes it.
+            if let Some(extension) = self.draft.extension() {
+                let closes = self
+                    .editor
+                    .data
+                    .way(extension.way)
+                    .is_some_and(|way| way.nodes.contains(&id));
+                if closes {
+                    self.finish_way();
+                    return;
+                }
+            }
+            self.shell.set_status(format!(
+                "Snapped to node {id} - Enter finishes, Esc cancels"
+            ));
+            return;
+        }
+        let node = match self.editor.add_node(lat, lon) {
+            Ok(id) => {
+                self.dirty = true;
+                id
+            }
+            Err(error) => {
+                self.shell.set_status(error.to_string());
+                return;
+            }
+        };
+        self.draft.push(node);
+        self.shell
+            .set_status(format!("Added node {node} - Enter finishes, Esc cancels"));
+    }
+
+    /// Finishes the draft way (or the extension of an existing way) and selects
+    /// it so tags can be set right away.
+    pub fn finish_way(&mut self) {
+        let extension = self.draft.extension();
+        let Some(nodes) = self.draft.finish() else {
+            self.shell
+                .set_status("A way needs at least two nodes (Esc cancels)");
+            return;
+        };
+        if let Some(extension) = extension {
+            let added = &nodes[1..];
+            match self
+                .editor
+                .extend_way_nodes(extension.way, added, extension.at_start)
+            {
+                Ok(()) => {
+                    self.dirty = true;
+                    self.shell.selection.set(PrimitiveRef::Way(extension.way));
+                    self.reload_tags();
+                    self.shell.set_status(format!(
+                        "Extended way {} with {} node(s)",
+                        extension.way,
+                        added.len()
+                    ));
+                }
+                Err(error) => self.shell.set_status(error.to_string()),
+            }
+            return;
+        }
+        match self.editor.add_way(&nodes) {
+            Ok(id) => {
+                self.dirty = true;
+                self.shell.selection.set(PrimitiveRef::Way(id));
+                self.reload_tags();
+                self.shell.set_status(format!(
+                    "Created way {id} with {} nodes - set its tags",
+                    nodes.len()
+                ));
+            }
+            Err(error) => self.shell.set_status(error.to_string()),
+        }
+    }
+
+    pub fn cancel_draw(&mut self) {
+        if !self.draft.is_active() {
+            self.shell.set_status("Nothing to cancel");
+            return;
+        }
+        self.draft.cancel();
+        self.shell
+            .set_status("Drawing cancelled - nodes already created stay in the data");
+    }
+
+    /// Opens the exact-coordinate dialog for the selection, prefilled with the
+    /// first selected node (JOSM `MoveNodeAction`).
+    pub fn open_move_dialog(&mut self) {
+        let first = self
+            .shell
+            .selection
+            .items()
+            .iter()
+            .find_map(|primitive| match primitive {
+                PrimitiveRef::Node(id) => self.editor.data.node(*id),
+                _ => None,
+            });
+        match first {
+            Some(node) => {
+                self.shell.move_lat = format!("{:.7}", node.lat);
+                self.shell.move_lon = format!("{:.7}", node.lon);
+                self.shell.move_dialog = true;
+                self.shell
+                    .set_status("Enter the coordinates of the first selected node");
+            }
+            None => self
+                .shell
+                .set_status("Select at least one node to move"),
+        }
+    }
+
+    /// Applies the coordinate dialog's fields to the selection.
+    pub fn apply_move_dialog(&mut self) {
+        match (
+            self.shell.move_lat.trim().parse::<f64>(),
+            self.shell.move_lon.trim().parse::<f64>(),
+        ) {
+            (Ok(lat), Ok(lon)) => {
+                self.set_selection_coordinates(lat, lon);
+                if !self.shell.status.contains("is not") {
+                    self.shell.move_dialog = false;
+                }
+            }
+            _ => self
+                .shell
+                .set_status("Latitude and longitude must be numbers"),
+        }
+    }
+
+    /// Joins the selected node to the nearest way segment (JOSM
+    /// `JoinNodeWayAction`); with `move_node` the node is moved onto the segment
+    /// first (JOSM's "Move Node onto Way"). A selected way restricts the search.
+    pub fn join_selected_node_to_way(&mut self, move_node: bool) {
+        let nodes = self.selected_nodes();
+        if nodes.len() != 1 {
+            self.shell
+                .set_status("Select exactly one node to join to a way");
+            return;
+        }
+        let node = nodes[0];
+        let Some(position) = self
+            .editor
+            .data
+            .node(node)
+            .map(|candidate| (candidate.lat, candidate.lon))
+        else {
+            self.shell.set_status(format!("Node {node} is not in the data"));
+            return;
+        };
+        let only_way = self.selected_ways().first().copied();
+        let Some((way, segment, _)) = self.map.nearest_segment_to(
+            position,
+            &self.editor.data,
+            only_way,
+            Some(node),
+        ) else {
+            self.shell
+                .set_status("No way segment near the node (select the way to restrict)");
+            return;
+        };
+        self.join_node_to_way_at(node, way, segment, move_node);
+    }
+
+    /// Joins one node to a way segment, optionally moving it onto the segment.
+    pub fn join_node_to_way_at(&mut self, node: i64, way: i64, segment: usize, move_node: bool) {
+        let position = if move_node {
+            let endpoints = self.editor.data.way(way).and_then(|target| {
+                let first = target.nodes.get(segment)?;
+                let second = target.nodes.get(segment + 1).or_else(|| target.nodes.first())?;
+                let a = self.editor.data.node(*first)?;
+                let b = self.editor.data.node(*second)?;
+                let p = self.editor.data.node(node)?;
+                Some((
+                    (a.lat, a.lon),
+                    (b.lat, b.lon),
+                    (p.lat, p.lon),
+                ))
+            });
+            endpoints.map(|(a, b, p)| crate::map::closest_point_on_segment(a, b, p))
+        } else {
+            None
+        };
+        match self.editor.join_node_to_way(node, way, segment, position) {
+            Ok(()) => {
+                self.dirty = true;
+                self.reload_tags();
+                self.shell.set_status(format!(
+                    "Joined node {node} to way {way}{}",
+                    if move_node { " (moved onto it)" } else { "" }
+                ));
+            }
+            Err(error) => self.shell.set_status(error.to_string()),
+        }
+    }
+
+    /// Duplicates the selected node so each way (or each repeat in one way) gets
+    /// its own copy (JOSM `UnGlueAction`, G). A selected way restricts it.
+    pub fn unglue_selected_node(&mut self) {
+        self.unglue_selected_node_restricted(None);
+    }
+
+    /// Unglue with an explicit way instead of the selected one.
+    pub fn unglue_node_from_way(&mut self, way: i64) {
+        self.unglue_selected_node_restricted(Some(way));
+    }
+
+    fn unglue_selected_node_restricted(&mut self, way: Option<i64>) {
+        let nodes = self.selected_nodes();
+        if nodes.len() != 1 {
+            self.shell
+                .set_status("Select exactly one node to unglue");
+            return;
+        }
+        let way = way.or_else(|| self.selected_ways().first().copied());
+        match self.editor.unglue_node(nodes[0], way) {
+            Ok(clones) => {
+                self.dirty = true;
+                self.shell.selection.set(PrimitiveRef::Node(clones[0]));
+                self.reload_tags();
+                self.shell.set_status(format!(
+                    "Unglued node {} into {} node(s)",
+                    nodes[0],
+                    clones.len() + 1
+                ));
+            }
+            Err(error) => self.shell.set_status(error.to_string()),
+        }
+    }
+
+    /// Removes the selected nodes from their way without deleting them (JOSM
+    /// `UnJoinNodeWayAction`, Alt+J).
+    pub fn unjoin_selected_nodes(&mut self) {
+        self.unjoin_nodes(None);
+    }
+
+    /// Disconnect with an explicit way instead of the selected/inferred one.
+    pub fn unjoin_nodes_from_way(&mut self, way: i64) {
+        self.unjoin_nodes(Some(way));
+    }
+
+    fn unjoin_nodes(&mut self, only_way: Option<i64>) {
+        let nodes = self.selected_nodes();
+        if nodes.is_empty() {
+            self.shell
+                .set_status("Select at least one node to disconnect");
+            return;
+        }
+        let ways = self.selected_ways();
+        let way = match only_way {
+            Some(way) => way,
+            None => match ways.as_slice() {
+                [way] => *way,
+                [] => {
+                    let mut containing = self
+                        .editor
+                        .data
+                        .ways
+                        .values()
+                        .filter(|way| {
+                            !way.deleted && nodes.iter().all(|node| way.nodes.contains(node))
+                        })
+                        .map(|way| way.id);
+                    match (containing.next(), containing.next()) {
+                        (Some(way), None) => way,
+                        _ => {
+                            self.shell.set_status(
+                                "The nodes are in no way or in more than one: select the way",
+                            );
+                            return;
+                        }
+                    }
+                }
+                _ => {
+                    self.shell.set_status("Select one way at most");
+                    return;
+                }
+            },
+        };
+        let Some(target) = self.editor.data.way(way) else {
+            self.shell.set_status(format!("Way {way} is not in the data"));
+            return;
+        };
+        let real = if target.is_closed() {
+            target.nodes.len().saturating_sub(1)
+        } else {
+            target.nodes.len()
+        };
+        let selected_in_way = nodes
+            .iter()
+            .filter(|node| target.nodes.contains(node))
+            .count();
+        if selected_in_way == 0 {
+            self.shell
+                .set_status(format!("Way {way} does not use the selected nodes"));
+            return;
+        }
+        if real < selected_in_way + 2 {
+            self.shell.set_status(
+                "The way would be left with fewer than two nodes; delete it instead",
+            );
+            return;
+        }
+        match self.editor.remove_nodes_from_way(way, &nodes) {
+            Ok(()) => {
+                self.dirty = true;
+                self.reload_tags();
+                self.shell.set_status(format!(
+                    "Disconnected {} node(s) from way {way}",
+                    selected_in_way
+                ));
+            }
+            Err(error) => self.shell.set_status(error.to_string()),
+        }
+    }
+
+    /// Copies the selection (with referenced nodes and members) into the
+    /// clipboard (JOSM `CopyAction`, Ctrl+C).
+    pub fn copy_selection(&mut self) {
+        let items: Vec<rosm_core::Primitive> = self
+            .shell
+            .selection
+            .items()
+            .iter()
+            .map(|primitive| (*primitive).into())
+            .collect();
+        if items.is_empty() {
+            self.shell.set_status("Nothing selected to copy");
+            return;
+        }
+        match rosm_core::Clipboard::copy(&self.editor.data, &items) {
+            Ok(clipboard) => {
+                let count = clipboard.len();
+                self.clipboard = clipboard;
+                self.shell
+                    .set_status(format!("Copied {count} primitive(s)"));
+            }
+            Err(error) => self.shell.set_status(error.to_string()),
+        }
+    }
+
+    /// The paste offset: the clipboard centre under the map cursor, or none.
+    fn paste_offset(&self, clipboard: &rosm_core::Clipboard) -> (f64, f64) {
+        match (self.cursor, clipboard.center()) {
+            (Some((lat, lon)), Some((center_lat, center_lon))) => {
+                (lat - center_lat, lon - center_lon)
+            }
+            _ => (0.0, 0.0),
+        }
+    }
+
+    /// Pastes the clipboard as new primitives with fresh ids (JOSM
+    /// `PasteAction`, Ctrl+V), selecting what was pasted.
+    pub fn paste_clipboard(&mut self) {
+        let clipboard = self.clipboard.clone();
+        self.paste_from(&clipboard);
+    }
+
+    /// Applies the clipboard's shared tags to the selection (JOSM
+    /// `PasteTagsAction`, Ctrl+Shift+V) as one undoable command.
+    pub fn paste_tags_to_selection(&mut self) {
+        let tags = self.clipboard.common_tags();
+        if tags.is_empty() {
+            self.shell.set_status("The clipboard has no tags to paste");
+            return;
+        }
+        let items: Vec<rosm_core::Primitive> = self
+            .shell
+            .selection
+            .items()
+            .iter()
+            .map(|primitive| (*primitive).into())
+            .collect();
+        if items.is_empty() {
+            self.shell.set_status("Nothing selected to paste tags onto");
+            return;
+        }
+        match self.editor.paste_tags(&items, &tags) {
+            Ok(()) => {
+                self.dirty = true;
+                self.reload_tags();
+                self.shell.set_status(format!(
+                    "Pasted {} tag(s) onto {} primitive(s)",
+                    tags.len(),
+                    items.len()
+                ));
+            }
+            Err(error) => self.shell.set_status(error.to_string()),
+        }
+    }
+
+    /// Pastes a copy of the selection without touching the clipboard (JOSM
+    /// `DuplicateAction`, Ctrl+D).
+    pub fn duplicate_selection(&mut self) {
+        let items: Vec<rosm_core::Primitive> = self
+            .shell
+            .selection
+            .items()
+            .iter()
+            .map(|primitive| (*primitive).into())
+            .collect();
+        if items.is_empty() {
+            self.shell.set_status("Nothing selected to duplicate");
+            return;
+        }
+        match rosm_core::Clipboard::copy(&self.editor.data, &items) {
+            Ok(clipboard) => self.paste_from(&clipboard),
+            Err(error) => self.shell.set_status(error.to_string()),
+        }
+    }
+
+    fn paste_from(&mut self, clipboard: &rosm_core::Clipboard) {
+        let offset = self.paste_offset(clipboard);
+        match self.editor.paste(clipboard, offset) {
+            Ok(pasted) => {
+                self.dirty = true;
+                self.shell.selection.set_many(pasted.iter().map(|primitive| {
+                    match primitive {
+                        rosm_core::Primitive::Node(id) => PrimitiveRef::Node(*id),
+                        rosm_core::Primitive::Way(id) => PrimitiveRef::Way(*id),
+                        rosm_core::Primitive::Relation(id) => PrimitiveRef::Relation(*id),
+                    }
+                }));
+                self.reload_tags();
+                self.shell
+                    .set_status(format!("Pasted {} primitive(s)", pasted.len()));
+            }
+            Err(error) => self.shell.set_status(error.to_string()),
+        }
+    }
+
+    /// Adds one point to the selection polygon.
+    pub fn lasso_add(&mut self, lat: f64, lon: f64) {
+        self.lasso.push((lat, lon));
+    }
+
+    /// Closes the polygon and selects every primitive inside it (JOSM's lasso
+    /// mode of `SelectAction`); with `additive` the result is added to the
+    /// current selection.
+    pub fn lasso_finish(&mut self, additive: bool) {
+        let Some(polygon) = self.lasso.finish() else {
+            self.lasso.cancel();
+            self.shell
+                .set_status("The lasso needs at least three points");
+            return;
+        };
+        let found = self.map.lasso_selection(&self.editor.data, &polygon);
+        if !additive {
+            self.shell.selection.clear();
+        }
+        for primitive in &found {
+            if !self.shell.selection.contains(*primitive) {
+                self.shell.selection.click(Some(*primitive), true);
+            }
+        }
+        self.ensure_tags();
+        self.shell.set_status(format!(
+            "Lasso selected {} primitive(s)",
+            found.len()
+        ));
+    }
+
+    /// Abandons the polygon.
+    pub fn lasso_cancel(&mut self) {
+        if self.lasso.is_active() {
+            self.lasso.cancel();
+            self.shell.set_status("Lasso cancelled");
+        }
+    }
+
+    /// One click of the draw-node tool.
+    pub fn draw_node_at(&mut self, lat: f64, lon: f64) {
+        match self.editor.add_node(lat, lon) {
+            Ok(id) => {
+                self.dirty = true;
+                self.shell.selection.set(PrimitiveRef::Node(id));
+                self.reload_tags();
+                self.shell.set_status(format!("Added node {id}"));
+            }
+            Err(error) => self.shell.set_status(error.to_string()),
+        }
+    }
+
+    /// Inserts a new node into a way segment, as one undoable core command.
+    /// Returns the new node id when it worked.
+    pub fn insert_node_into_segment(
+        &mut self,
+        way: i64,
+        segment: usize,
+        lat: f64,
+        lon: f64,
+    ) -> Option<i64> {
+        match self.editor.add_node_into_way(way, segment, lat, lon) {
+            Ok(id) => {
+                self.dirty = true;
+                self.shell.selection.set(PrimitiveRef::Node(id));
+                self.reload_tags();
+                self.shell
+                    .set_status(format!("Inserted node {id} into way {way}"));
+                Some(id)
+            }
+            Err(error) => {
+                self.shell.set_status(error.to_string());
+                None
+            }
+        }
+    }
+
+    /// One draw-tool click on a way segment: inserts a node at the closest
+    /// point of the segment and continues the draft from it (JOSM's
+    /// `insertNodeIntoAllNearbySegments`).
+    fn draw_on_segment(&mut self, way: i64, segment: usize, lat: f64, lon: f64) {
+        let position = self
+            .editor
+            .data
+            .way(way)
+            .and_then(|target| {
+                let first = target.nodes.get(segment)?;
+                let second = target
+                    .nodes
+                    .get(segment + 1)
+                    .or_else(|| target.nodes.first())?;
+                let a = self.editor.data.node(*first)?;
+                let b = self.editor.data.node(*second)?;
+                Some(crate::map::closest_point_on_segment(
+                    (a.lat, a.lon),
+                    (b.lat, b.lon),
+                    (lat, lon),
+                ))
+            })
+            .unwrap_or((lat, lon));
+        if let Some(id) = self.insert_node_into_segment(way, segment, position.0, position.1) {
+            self.draw_way_add(position.0, position.1, Some(id));
+            self.shell.set_status(format!(
+                "Inserted node {id} into way {way} - Enter finishes, Esc cancels"
+            ));
+        }
+    }
+
+    /// Dispatches a canvas click to the active tool.
+    pub fn canvas_click(
+        &mut self,
+        rect: egui::Rect,
+        pos: egui::Pos2,
+        shift: bool,
+        ctrl: bool,
+    ) {
+        match self.shell.tool {
+            crate::ui::Tool::Select => {
+                let hit = self.map.hit_test(rect, pos, &self.editor.data);
+                self.shell.selection.click(hit, shift);
+                self.ensure_tags();
+                let status = match self.shell.selection.items() {
+                    [] => "Selection cleared".to_owned(),
+                    [primitive] => format!("Selected {}", primitive.label()),
+                    items => format!("{} primitives selected", items.len()),
+                };
+                self.shell.set_status(status);
+            }
+            crate::ui::Tool::DrawWay => {
+                let (lat, lon) = self.map.lat_lon_at(rect, pos);
+                if let Some(snap) = self.map.hit_test_node(rect, pos, &self.editor.data) {
+                    self.draw_way_add(lat, lon, Some(snap));
+                } else if let Some((way, segment)) =
+                    self.map.hit_test_segment(rect, pos, &self.editor.data)
+                {
+                    self.draw_on_segment(way, segment, lat, lon);
+                } else {
+                    self.draw_way_add(lat, lon, None);
+                }
+            }
+            crate::ui::Tool::DrawNode => {
+                let (lat, lon) = self.map.lat_lon_at(rect, pos);
+                self.draw_node_at(lat, lon);
+            }
+            crate::ui::Tool::Insert => {
+                let (lat, lon) = self.map.lat_lon_at(rect, pos);
+                match self.map.hit_test_segment(rect, pos, &self.editor.data) {
+                    Some((way, segment)) => {
+                        self.insert_node_into_segment(way, segment, lat, lon);
+                    }
+                    None => self
+                        .shell
+                        .set_status("Click a way segment to insert a node"),
+                }
+            }
+            crate::ui::Tool::Split => {
+                if let Some(node) = self.map.hit_test_node(rect, pos, &self.editor.data) {
+                    self.split_at_node_from_mode(node);
+                } else if let Some((way, segment)) =
+                    self.map.hit_test_segment(rect, pos, &self.editor.data)
+                {
+                    let (lat, lon) = self.map.lat_lon_at(rect, pos);
+                    self.split_at_segment_from_mode(way, segment, lat, lon);
+                } else {
+                    self.shell
+                        .set_status("Click a way or a node to split it");
+                }
+            }
+            crate::ui::Tool::Lasso => {
+                self.shell
+                    .set_status("Drag around primitives to select them");
+            }
+            crate::ui::Tool::Extrude => {
+                self.shell
+                    .set_status("Drag a way segment to extrude it into a rectangle");
+            }
+            crate::ui::Tool::Parallel => {
+                self.shell
+                    .set_status("Drag a way sideways to create a parallel copy");
+            }
+            crate::ui::Tool::Accuracy => {
+                match self.map.hit_test_segment(rect, pos, &self.editor.data) {
+                    Some((way, segment)) => {
+                        let (lat, lon) = self.map.lat_lon_at(rect, pos);
+                        self.insert_node_into_segment(way, segment, lat, lon);
+                    }
+                    None => self
+                        .shell
+                        .set_status("Drag a way node to place it precisely"),
+                }
+            }
+            crate::ui::Tool::Delete => {
+                if shift {
+                    match self.map.hit_test_segment(rect, pos, &self.editor.data) {
+                        Some((way, segment)) => self.delete_way_segment(way, segment),
+                        None => self.shell.set_status("No way segment under the cursor"),
+                    }
+                    return;
+                }
+                let hit = self.map.hit_test(rect, pos, &self.editor.data);
+                match hit {
+                    Some(primitive) if ctrl => {
+                        self.delete_primitive_with_references(primitive)
+                    }
+                    Some(primitive) => self.delete_primitive(primitive),
+                    None => self.shell.set_status("Nothing under the cursor"),
+                }
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Commands
+    // ------------------------------------------------------------------
+
+    /// Runs a menu/toolbar/shortcut command.
+    pub fn run_command(&mut self, command: Command, ctx: &egui::Context) {
+        match command {
+            Command::Open => {
+                self.shell.open_dialog = true;
+                if self.shell.path_input.is_empty() {
+                    if let Some(source) = &self.source {
+                        self.shell.path_input = source.display().to_string();
+                    }
+                }
+                self.shell.set_status("Enter a path to an OSM file");
+            }
+            Command::Save => {
+                let _ = self.save();
+            }
+            Command::Quit => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
+            Command::Undo => self.undo(),
+            Command::Redo => self.redo(),
+            Command::SelectAll => self.select_all(),
+            Command::InvertSelection => self.invert_selection(),
+            Command::Copy => self.copy_selection(),
+            Command::Paste => self.paste_clipboard(),
+            Command::PasteTags => self.paste_tags_to_selection(),
+            Command::Duplicate => self.duplicate_selection(),
+            Command::Delete => self.delete_selection(),
+            Command::DeleteWithReferences => self.delete_selection_with_references(),
+            Command::SplitWay => self.split_selected_way(),
+            Command::CombineWays => self.combine_selected_ways(),
+            Command::ReverseWay => self.reverse_selected_ways(),
+            Command::MergeNodes => self.merge_selected_nodes(),
+            Command::JoinNodeToWay => self.join_selected_node_to_way(false),
+            Command::MoveNodeOntoWay => self.join_selected_node_to_way(true),
+            Command::UnglueNode => self.unglue_selected_node(),
+            Command::UnjoinNodeFromWay => self.unjoin_selected_nodes(),
+            Command::Search => self.open_search(),
+            Command::FollowLine => self.follow_line(),
+            Command::AlignInLine => self.align_selected_nodes(true),
+            Command::AlignInCircle => self.align_selected_nodes(false),
+            Command::CreateCircle => self.create_circle_from_selection(),
+            Command::Orthogonalize => self.orthogonalize_selected_ways(),
+            Command::CreateMultipolygon => self.create_multipolygon_from_selection(),
+            Command::JoinAreas => self.join_areas_from_selection(),
+            Command::SimplifyWay => self.open_simplify_dialog(),
+            Command::DistributeNodes => self.distribute_selection(),
+            Command::Mirror => self.mirror_selection(),
+            Command::History => self.open_history(),
+            Command::CloseWay => self.close_selected_way(),
+            Command::Presets => self.open_presets(),
+            Command::Fit => self.request_fit(),
+            Command::Finish => {
+                if self.shell.tool == crate::ui::Tool::DrawWay {
+                    self.finish_way();
+                }
+            }
+            Command::Escape => {
+                if !self.close_dialog() {
+                    if self.lasso.is_active() {
+                        self.lasso_cancel();
+                    } else if self.shell.tool == crate::ui::Tool::DrawWay {
+                        self.cancel_draw();
+                    } else if self.shell.selection.is_empty() {
+                        self.shell.set_status("Ready");
+                    } else {
+                        self.clear_selection();
+                    }
+                }
+            }
+        }
+    }
+
+    /// Closes the top-most shell dialog; returns whether one was open.
+    fn close_dialog(&mut self) -> bool {
+        if self.shell.relation_editor.is_open() {
+            self.shell.relation_editor.close();
+            return true;
+        }
+        let shell = &mut self.shell;
+        let services = &mut self.services;
+        let session = &mut self.session;
+        let validator = &mut self.validator;
+        for open in [
+            &mut shell.presets_dialog,
+            &mut shell.search_dialog,
+            &mut services.download.open,
+            &mut services.upload.open,
+            &mut services.notes.open,
+            &mut services.changesets.open,
+            &mut services.conflicts.open,
+            &mut session.dialog,
+            &mut validator.open,
+            &mut shell.open_dialog,
+            &mut shell.save_dialog,
+            &mut shell.move_dialog,
+            &mut shell.simplify_dialog,
+            &mut shell.about_dialog,
+            &mut shell.shortcuts_dialog,
+            &mut shell.history_dialog,
+        ] {
+            if *open {
+                *open = false;
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Draws one frame of the whole shell.
+    pub fn show(&mut self, ui: &mut egui::Ui) {
+        if self.applied_theme != Some(self.shell.theme) {
+            theme::apply(ui.ctx(), self.shell.theme);
+            self.applied_theme = Some(self.shell.theme);
+        }
+        let title = if self.dirty {
+            "ROSM • unsaved changes"
+        } else {
+            "ROSM"
+        };
+        if self.applied_title.as_deref() != Some(title) {
+            ui.ctx()
+                .send_viewport_cmd(egui::ViewportCommand::Title(title.to_owned()));
+            self.applied_title = Some(title.to_owned());
+        }
+        shortcuts::handle(self, ui.ctx());
+        self.poll_oauth_redirect();
+        menu::show(self, ui);
+        toolbar::show(self, ui);
+        status::show(self, ui);
+        docks::show_left(self, ui);
+        docks::show_right(self, ui);
+        canvas::show(self, ui);
+        menu::windows(self, ui);
+        services::windows(self, ui);
+        crate::ui::layers::windows(self, ui);
+        crate::ui::session::windows(self, ui);
+        crate::ui::validator::windows(self, ui);
+        relations::windows(self, ui);
+        presets::windows(self, ui);
+    }
+}
+
+impl eframe::App for RosmApp {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        self.show(ui);
+    }
+}
+
+/// True when `path` names an OSM PBF file (case-insensitive extension).
+pub fn is_pbf_path(path: &Path) -> bool {
+    path.extension()
+        .and_then(|extension| extension.to_str())
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("pbf"))
+}
+
+/// Reads an OSM file, dispatching on the extension: `.pbf` goes through the
+/// core's PBF reader, everything else through the OSM XML reader.
+pub fn read_osm_file(path: &Path) -> io::Result<DataSet> {
+    if is_pbf_path(path) {
+        rosm_core::pbf::read_file(path)
+    } else {
+        rosm_core::xml::read_file(path)
+    }
+}
+
+/// Writes an OSM file, choosing the format from the extension like
+/// [`read_osm_file`], so saving an opened `.pbf` keeps it a PBF.
+pub fn write_osm_file(path: &Path, data: &DataSet) -> io::Result<()> {
+    if is_pbf_path(path) {
+        rosm_core::pbf::write_file(path, data)
+    } else {
+        rosm_core::xml::write_file(path, data)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn app() -> RosmApp {
+        RosmApp::new(rosm_core::xml::parse_str(
+            r#"<osm version='0.6'>
+              <node id='1' lat='52.90' lon='8.40'><tag k='name' v='A'/></node>
+              <node id='2' lat='52.91' lon='8.41'/>
+              <way id='10'><nd ref='1'/><nd ref='2'/></way>
+            </osm>"#,
+        ))
+    }
+
+    #[test]
+    fn tag_edits_are_undoable() {
+        let mut app = app();
+        app.select_primitive(PrimitiveRef::Node(1));
+        app.apply_tag_edit(TagEdit {
+            primitive: PrimitiveRef::Node(1),
+            ops: vec![TagOp::Set {
+                key: "name".to_owned(),
+                value: "B".to_owned(),
+            }],
+        });
+        assert_eq!(app.data().node(1).unwrap().tags.get("name"), Some("B"));
+        assert!(app.dirty);
+        assert!(app.editor.can_undo());
+        app.undo();
+        assert_eq!(app.data().node(1).unwrap().tags.get("name"), Some("A"));
+    }
+
+    #[test]
+    fn history_window_jumps_between_commands() {
+        let mut app = app();
+        app.open_history();
+        assert!(app.shell.history_dialog);
+        app.move_node_to(1, 52.95, 8.45);
+        app.move_node_to(1, 52.96, 8.46);
+        let total = app.editor.history_position();
+        assert_eq!(total, 2);
+        assert_eq!(app.editor.history().len(), 2);
+
+        app.go_to_history(0);
+        assert_eq!(app.editor.history_position(), 0);
+        assert_eq!(app.data().node(1).unwrap().lat, 52.90);
+        assert!(app.editor.can_redo());
+        assert!(app.shell.status.contains("0 command"), "{}", app.shell.status);
+
+        app.go_to_history(total);
+        assert_eq!(app.data().node(1).unwrap().lat, 52.96);
+        assert!(!app.editor.can_redo());
+    }
+
+    #[test]
+    fn draw_way_creates_nodes_and_a_selected_way() {
+        let mut app = app();
+        app.shell.tool = crate::ui::Tool::DrawWay;
+        app.draw_way_add(52.92, 8.42, Some(2));
+        app.draw_way_add(52.93, 8.43, None);
+        app.draw_way_add(52.94, 8.44, None);
+        app.finish_way();
+        let Some(PrimitiveRef::Way(id)) = app.shell.selection.single() else {
+            panic!("the new way is selected: {:?}", app.shell.selection);
+        };
+        assert_eq!(app.data().way(id).unwrap().nodes.len(), 3);
+        assert!(app.dirty);
+    }
+
+    #[test]
+    fn drawing_closes_a_new_way_on_its_first_node() {
+        let mut app = app();
+        app.shell.tool = crate::ui::Tool::DrawWay;
+        app.draw_way_add(52.92, 8.42, Some(2));
+        app.draw_way_add(52.93, 8.43, None);
+        let first = app.draft.nodes[0];
+        app.draw_way_add(52.92, 8.42, Some(first));
+        assert!(!app.draft.is_active());
+        let Some(PrimitiveRef::Way(id)) = app.shell.selection.single() else {
+            panic!("the closed way is selected");
+        };
+        let way = app.data().way(id).unwrap();
+        assert!(way.is_closed());
+        assert_eq!(way.nodes.first(), way.nodes.last());
+    }
+
+    #[test]
+    fn clicking_the_last_node_again_finishes_the_way() {
+        let mut app = app();
+        app.shell.tool = crate::ui::Tool::DrawWay;
+        app.draw_way_add(52.92, 8.42, None);
+        app.draw_way_add(52.93, 8.43, None);
+        let last = *app.draft.nodes.last().unwrap();
+        app.draw_way_add(52.93, 8.43, Some(last));
+        assert!(!app.draft.is_active());
+        assert!(matches!(
+            app.shell.selection.single(),
+            Some(PrimitiveRef::Way(_))
+        ));
+    }
+
+    #[test]
+    fn drawing_on_a_segment_inserts_a_node_and_continues_from_it() {
+        let mut app = app();
+        app.shell.tool = crate::ui::Tool::DrawWay;
+        let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(800.0, 600.0));
+        app.fit_if_needed(rect);
+        let pos = app.map.screen_pos(rect, 52.905, 8.405);
+        app.canvas_click(rect, pos, false, false);
+        assert_eq!(app.data().way(10).unwrap().nodes.len(), 3);
+        assert_eq!(app.draft.nodes.len(), 1);
+        let inserted = app.draft.nodes[0];
+        assert!(app.data().way(10).unwrap().nodes.contains(&inserted));
+        assert!(app.shell.status.contains("Inserted node"), "{}", app.shell.status);
+    }
+
+    #[test]
+    fn drawing_extends_a_selected_way_at_its_end() {
+        let mut app = app();
+        app.select_primitive(PrimitiveRef::Way(10));
+        app.shell.tool = crate::ui::Tool::DrawWay;
+        app.draw_way_add(52.92, 8.42, None);
+        app.draw_way_add(52.93, 8.43, None);
+        app.finish_way();
+        let way = app.data().way(10).unwrap();
+        assert_eq!(way.nodes.len(), 4);
+        assert_eq!(way.nodes[..2], [1, 2]);
+        assert_eq!(app.shell.selection.single(), Some(PrimitiveRef::Way(10)));
+        app.undo();
+        assert_eq!(app.data().way(10).unwrap().nodes.len(), 2);
+    }
+
+    #[test]
+    fn drawing_extends_a_way_at_its_start() {
+        let mut app = app();
+        app.select_primitive(PrimitiveRef::Way(10));
+        app.draw_way_add(0.0, 0.0, Some(1));
+        assert!(app.draft.extension().unwrap().at_start);
+        app.draw_way_add(52.92, 8.42, None);
+        app.finish_way();
+        let way = app.data().way(10).unwrap();
+        assert_eq!(way.nodes.len(), 3);
+        assert_eq!(way.nodes[1..], [1, 2]);
+    }
+
+    #[test]
+    fn deleting_a_selection_is_undoable() {
+        let mut app = app();
+        app.select_primitive(PrimitiveRef::Way(10));
+        app.delete_selection();
+        assert!(app.data().way(10).unwrap().deleted);
+        assert!(app.shell.selection.is_empty());
+        app.undo();
+        assert!(!app.data().way(10).unwrap().deleted);
+    }
+
+    #[test]
+    fn deleting_a_node_updates_its_ways() {
+        let mut app = app();
+        app.select_primitive(PrimitiveRef::Node(1));
+        app.delete_selection();
+        assert!(app.data().node(1).unwrap().deleted);
+        assert!(
+            app.data().way(10).unwrap().deleted,
+            "a way with one remaining node is deleted too"
+        );
+        assert!(app.shell.selection.is_empty());
+        app.undo();
+        assert!(!app.data().way(10).unwrap().deleted);
+        assert_eq!(app.data().way(10).unwrap().nodes.len(), 2);
+    }
+
+    #[test]
+    fn reference_delete_cascades_to_ways_and_relations() {
+        let mut app = RosmApp::new(rosm_core::xml::parse_str(
+            r#"<osm version='0.6'>
+              <node id='1' lat='52.90' lon='8.40'/>
+              <node id='2' lat='52.91' lon='8.41'/>
+              <node id='3' lat='52.92' lon='8.42'/>
+              <way id='10'><nd ref='1'/><nd ref='2'/><nd ref='3'/></way>
+              <relation id='20'>
+                <member type='way' ref='10' role='outer'/>
+                <member type='node' ref='1' role=''/>
+              </relation>
+            </osm>"#,
+        ));
+        app.select_primitive(PrimitiveRef::Node(1));
+        app.delete_selection();
+        assert!(!app.data().way(10).unwrap().deleted);
+        assert_eq!(app.data().way(10).unwrap().nodes, vec![2, 3]);
+        assert_eq!(app.data().relation(20).unwrap().members.len(), 1);
+
+        app.undo();
+        app.select_primitive(PrimitiveRef::Node(1));
+        app.delete_selection_with_references();
+        assert!(app.data().way(10).unwrap().deleted);
+        assert!(app.data().relation(20).unwrap().deleted);
+    }
+
+    fn way_app() -> RosmApp {
+        RosmApp::new(rosm_core::xml::parse_str(
+            r#"<osm version='0.6'>
+              <node id='1' lat='52.90' lon='8.40'/>
+              <node id='2' lat='52.91' lon='8.41'/>
+              <node id='3' lat='52.92' lon='8.42'/>
+              <node id='4' lat='52.93' lon='8.43'/>
+              <way id='10'><nd ref='1'/><nd ref='2'/><nd ref='3'/></way>
+              <way id='11'><nd ref='3'/><nd ref='4'/></way>
+            </osm>"#,
+        ))
+    }
+
+    #[test]
+    fn splitting_a_way_at_a_selected_node() {
+        let mut app = way_app();
+        app.shell
+            .selection
+            .set_many([PrimitiveRef::Way(10), PrimitiveRef::Node(2)]);
+        app.split_selected_way();
+        assert_eq!(app.data().way(10).unwrap().nodes, vec![1, 2]);
+        let chunk = app
+            .data()
+            .ways
+            .values()
+            .find(|way| !way.deleted && way.id != 10 && way.id != 11)
+            .expect("a new chunk way");
+        assert_eq!(chunk.nodes, vec![2, 3]);
+        assert_eq!(app.shell.selection.len(), 2);
+        app.undo();
+        assert_eq!(app.data().way(10).unwrap().nodes, vec![1, 2, 3]);
+    }
+
+    #[test]
+    fn splitting_needs_a_node_on_the_way() {
+        let mut app = way_app();
+        app.select_primitive(PrimitiveRef::Way(10));
+        app.split_selected_way();
+        assert!(app.shell.status.contains("split at"));
+        assert_eq!(app.data().way(10).unwrap().nodes, vec![1, 2, 3]);
+    }
+
+    #[test]
+    fn combining_two_ways() {
+        let mut app = way_app();
+        app.shell
+            .selection
+            .set_many([PrimitiveRef::Way(10), PrimitiveRef::Way(11)]);
+        app.combine_selected_ways();
+        assert_eq!(app.data().way(10).unwrap().nodes, vec![1, 2, 3, 4]);
+        assert!(app.data().way(11).unwrap().deleted);
+        assert_eq!(app.shell.selection.single(), Some(PrimitiveRef::Way(10)));
+        app.undo();
+        assert!(!app.data().way(11).unwrap().deleted);
+        assert_eq!(app.data().way(10).unwrap().nodes, vec![1, 2, 3]);
+    }
+
+    #[test]
+    fn reversing_a_way() {
+        let mut app = way_app();
+        app.select_primitive(PrimitiveRef::Way(10));
+        app.reverse_selected_ways();
+        assert_eq!(app.data().way(10).unwrap().nodes, vec![3, 2, 1]);
+        app.undo();
+        assert_eq!(app.data().way(10).unwrap().nodes, vec![1, 2, 3]);
+    }
+
+    #[test]
+    fn merging_selected_nodes() {
+        let mut app = way_app();
+        app.shell
+            .selection
+            .set_many([PrimitiveRef::Node(2), PrimitiveRef::Node(4)]);
+        app.merge_selected_nodes();
+        assert!(app.data().node(4).unwrap().deleted);
+        assert_eq!(app.data().way(11).unwrap().nodes, vec![3, 2]);
+        assert_eq!(app.shell.selection.single(), Some(PrimitiveRef::Node(2)));
+        app.undo();
+        assert!(!app.data().node(4).unwrap().deleted);
+    }
+
+    #[test]
+    fn saving_writes_the_core_xml() {
+        let dir = std::env::temp_dir().join("rosm-gui-save-test");
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("saved.osm");
+        let mut app = app();
+        app.select_primitive(PrimitiveRef::Node(1));
+        app.apply_tag_edit(TagEdit {
+            primitive: PrimitiveRef::Node(1),
+            ops: vec![TagOp::Set {
+                key: "amenity".to_owned(),
+                value: "bench".to_owned(),
+            }],
+        });
+        app.save_as(&path).unwrap();
+        assert!(!app.dirty);
+        let reopened = rosm_core::xml::read_file(&path).unwrap();
+        assert_eq!(reopened.node(1).unwrap().tags.get("amenity"), Some("bench"));
+    }
+
+    #[test]
+    fn pbf_paths_are_recognised_case_insensitively() {
+        assert!(is_pbf_path(Path::new("berlin.osm.pbf")));
+        assert!(is_pbf_path(Path::new("BERLIN.PBF")));
+        assert!(!is_pbf_path(Path::new("berlin.osm")));
+        assert!(!is_pbf_path(Path::new("berlin.pbf.osm")));
+        assert!(!is_pbf_path(Path::new("pbf")));
+    }
+
+    #[test]
+    fn opens_and_saves_pbf_files() {
+        let dir = std::env::temp_dir().join("rosm-gui-pbf-test");
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("roundtrip.osm.pbf");
+        let original = app();
+        rosm_core::pbf::write_file(&path, original.data()).unwrap();
+
+        // The startup path and the open dialog both dispatch on the extension.
+        let opened = RosmApp::open(&path).unwrap();
+        assert_eq!(opened.data().node(1).unwrap().tags.get("name"), Some("A"));
+        assert_eq!(opened.source.as_deref(), Some(path.as_path()));
+
+        let mut app = app();
+        app.open_path(&path).unwrap();
+        assert_eq!(app.data().way(10).unwrap().nodes, vec![1, 2]);
+        assert!(app.shell.status.contains("Opened"), "{}", app.shell.status);
+
+        // Saving back to a .pbf keeps it a PBF, readable by the core reader.
+        app.move_node_to(1, 52.5, 8.5);
+        app.save_as(&path).unwrap();
+        let reread = rosm_core::pbf::read_file(&path).unwrap();
+        assert_eq!(reread.node(1).unwrap().lat, 52.5);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn selection_click_and_escape() {
+        let mut app = app();
+        app.shell.tool = crate::ui::Tool::Select;
+        let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(800.0, 600.0));
+        app.fit_if_needed(rect);
+        let pos = app.map.screen_pos(rect, 52.90, 8.40);
+        app.canvas_click(rect, pos, false, false);
+        assert_eq!(app.shell.selection.single(), Some(PrimitiveRef::Node(1)));
+        app.canvas_click(rect, egui::Pos2::new(1.0, 1.0), false, false);
+        assert!(app.shell.selection.is_empty());
+    }
+
+    #[test]
+    fn select_all_and_invert_round_trip() {
+        let mut app = app();
+        app.select_all();
+        assert_eq!(app.shell.selection.len(), 3, "two nodes and one way");
+        app.invert_selection();
+        assert!(app.shell.selection.is_empty());
+        app.select_primitive(PrimitiveRef::Way(10));
+        app.invert_selection();
+        assert_eq!(
+            app.shell.selection.items(),
+            &[PrimitiveRef::Node(1), PrimitiveRef::Node(2)]
+        );
+        app.clear_selection();
+        assert!(app.shell.selection.is_empty());
+    }
+
+    #[test]
+    fn dragging_a_selected_node_moves_the_whole_selection_once() {
+        let mut app = app();
+        let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(800.0, 600.0));
+        app.fit_if_needed(rect);
+        app.shell
+            .selection
+            .set_many([PrimitiveRef::Node(1), PrimitiveRef::Node(2)]);
+        let start = app.map.screen_pos(rect, 52.90, 8.40);
+        let mut drag = crate::tools::MoveDrag::new(1, start);
+        drag.update(start + egui::vec2(30.0, 0.0));
+        app.drag = Some(drag);
+        let before = (app.data().node(1).unwrap().clone(), app.data().node(2).unwrap().clone());
+        let undo_before = app.editor.undo_len();
+        app.commit_drag(rect);
+
+        let after1 = app.data().node(1).unwrap();
+        let after2 = app.data().node(2).unwrap();
+        assert!(after1.lon > before.0.lon);
+        assert!((after2.lat - before.1.lat - (after1.lat - before.0.lat)).abs() < 1e-12);
+        assert!((after2.lon - before.1.lon - (after1.lon - before.0.lon)).abs() < 1e-12);
+        assert_eq!(app.editor.undo_len(), undo_before + 1);
+        app.undo();
+        assert_eq!(app.data().node(1).unwrap().lat, before.0.lat);
+        assert_eq!(app.data().node(2).unwrap().lat, before.1.lat);
+    }
+
+    #[test]
+    fn exact_coordinates_move_the_first_node_and_keep_offsets() {
+        let mut app = app();
+        app.shell
+            .selection
+            .set_many([PrimitiveRef::Node(1), PrimitiveRef::Node(2)]);
+        let offset = (
+            app.data().node(2).unwrap().lat - app.data().node(1).unwrap().lat,
+            app.data().node(2).unwrap().lon - app.data().node(1).unwrap().lon,
+        );
+        app.set_selection_coordinates(53.0, 9.0);
+        assert!((app.data().node(1).unwrap().lat - 53.0).abs() < 1e-12);
+        assert!((app.data().node(1).unwrap().lon - 9.0).abs() < 1e-12);
+        assert!(
+            (app.data().node(2).unwrap().lat - (53.0 + offset.0)).abs() < 1e-12
+        );
+        assert!(
+            (app.data().node(2).unwrap().lon - (9.0 + offset.1)).abs() < 1e-12
+        );
+        assert_eq!(app.editor.undo_len(), 1);
+    }
+
+    #[test]
+    fn join_node_to_way_inserts_it() {
+        let mut app = way_app();
+        // Node 4 is the end of way 11; join it into way 10's last segment.
+        app.join_node_to_way_at(4, 10, 1, false);
+        assert_eq!(app.data().way(10).unwrap().nodes, vec![1, 2, 4, 3]);
+        assert_eq!(app.data().way(11).unwrap().nodes, vec![3, 4]);
+        app.undo();
+        assert_eq!(app.data().way(10).unwrap().nodes, vec![1, 2, 3]);
+    }
+
+    #[test]
+    fn move_node_onto_way_moves_it_to_the_segment() {
+        let mut app = way_app();
+        let before = (app.data().node(4).unwrap().lat, app.data().node(4).unwrap().lon);
+        app.join_node_to_way_at(4, 10, 1, true);
+        assert_eq!(app.data().way(10).unwrap().nodes, vec![1, 2, 4, 3]);
+        let node = app.data().node(4).unwrap();
+        assert!(
+            (node.lat - before.0).abs() > 1e-9 || (node.lon - before.1).abs() > 1e-9,
+            "the node moved onto the segment"
+        );
+    }
+
+    #[test]
+    fn ungluing_a_shared_node_gives_each_way_its_own() {
+        let mut app = way_app();
+        app.select_primitive(PrimitiveRef::Node(3));
+        app.unglue_selected_node();
+        let kept = app.data().way(10).unwrap().nodes.clone();
+        let other = app.data().way(11).unwrap().nodes.clone();
+        assert_eq!(kept, vec![1, 2, 3], "the preferred way keeps the node");
+        assert_ne!(other[0], 3);
+        assert_eq!(
+            app.shell.selection.single(),
+            Some(PrimitiveRef::Node(other[0]))
+        );
+        app.undo();
+        assert_eq!(app.data().way(11).unwrap().nodes, vec![3, 4]);
+    }
+
+    #[test]
+    fn disconnecting_a_node_from_its_way() {
+        let mut app = way_app();
+        app.shell
+            .selection
+            .set_many([PrimitiveRef::Way(10), PrimitiveRef::Node(2)]);
+        app.unjoin_selected_nodes();
+        assert_eq!(app.data().way(10).unwrap().nodes, vec![1, 3]);
+        assert!(!app.data().node(2).unwrap().deleted);
+
+        app.shell
+            .selection
+            .set_many([PrimitiveRef::Way(10), PrimitiveRef::Node(1)]);
+        app.unjoin_selected_nodes();
+        assert!(
+            app.shell.status.contains("fewer than two"),
+            "{}",
+            app.shell.status
+        );
+        assert_eq!(app.data().way(10).unwrap().nodes, vec![1, 3]);
+    }
+
+    #[test]
+    fn copy_paste_and_duplicate_make_fresh_ids() {
+        let mut app = way_app();
+        app.select_primitive(PrimitiveRef::Way(10));
+        app.copy_selection();
+        assert_eq!(app.clipboard.ways.len(), 1);
+        assert_eq!(app.clipboard.nodes.len(), 3);
+
+        app.paste_clipboard();
+        assert_eq!(app.shell.selection.len(), 4, "three nodes and the way");
+        let Some(PrimitiveRef::Way(pasted)) = app
+            .shell
+            .selection
+            .items()
+            .iter()
+            .find(|primitive| matches!(primitive, PrimitiveRef::Way(_)))
+            .copied()
+        else {
+            panic!("the pasted way is selected");
+        };
+        assert_ne!(pasted, 10);
+        assert_eq!(app.data().way(pasted).unwrap().nodes.len(), 3);
+        for node in &app.data().way(pasted).unwrap().nodes {
+            assert!(app.data().node(*node).is_some());
+        }
+        app.undo();
+        assert!(app.data().way(pasted).is_none());
+
+        // Duplicate does not replace the clipboard.
+        app.select_primitive(PrimitiveRef::Node(1));
+        app.duplicate_selection();
+        assert_eq!(app.clipboard.ways.len(), 1);
+        assert_eq!(app.clipboard.nodes.len(), 3);
+    }
+
+    #[test]
+    fn pasting_tags_applies_the_clipboard_tags_to_the_selection() {
+        let mut app = RosmApp::new(rosm_core::xml::parse_str(
+            r#"<osm version='0.6'>
+              <node id='1' lat='1' lon='1'><tag k='amenity' v='bench'/></node>
+              <node id='2' lat='2' lon='2'/>
+              <node id='3' lat='3' lon='3'/>
+            </osm>"#,
+        ));
+        app.select_primitive(PrimitiveRef::Node(1));
+        app.copy_selection();
+        app.shell
+            .selection
+            .set_many([PrimitiveRef::Node(2), PrimitiveRef::Node(3)]);
+        app.paste_tags_to_selection();
+        assert_eq!(app.data().node(2).unwrap().tags.get("amenity"), Some("bench"));
+        assert_eq!(app.data().node(3).unwrap().tags.get("amenity"), Some("bench"));
+        app.undo();
+        assert_eq!(app.data().node(2).unwrap().tags.get("amenity"), None);
+    }
+
+    #[test]
+    fn pasting_lands_under_the_map_cursor() {
+        let mut app = way_app();
+        app.select_primitive(PrimitiveRef::Node(1));
+        app.copy_selection();
+        app.cursor = Some((53.0, 9.0));
+        app.paste_clipboard();
+        let Some(PrimitiveRef::Node(pasted)) = app.shell.selection.single() else {
+            panic!("the pasted node is selected");
+        };
+        let node = app.data().node(pasted).unwrap();
+        assert!((node.lat - 53.0).abs() < 1e-12);
+        assert!((node.lon - 9.0).abs() < 1e-12);
+    }
+
+    #[test]
+    fn lasso_selects_and_can_add_to_the_selection() {
+        let mut app = way_app();
+        for (lat, lon) in [
+            (52.895, 8.395),
+            (52.895, 8.425),
+            (52.925, 8.425),
+            (52.925, 8.395),
+        ] {
+            app.lasso_add(lat, lon);
+        }
+        app.lasso_finish(false);
+        assert_eq!(
+            app.shell.selection.items(),
+            &[
+                PrimitiveRef::Node(1),
+                PrimitiveRef::Node(2),
+                PrimitiveRef::Node(3),
+                PrimitiveRef::Way(10)
+            ]
+        );
+
+        // A second lasso around node 4 adds it with Shift.
+        for (lat, lon) in [
+            (52.928, 8.428),
+            (52.928, 8.432),
+            (52.932, 8.432),
+            (52.932, 8.428),
+        ] {
+            app.lasso_add(lat, lon);
+        }
+        app.lasso_finish(true);
+        assert!(app.shell.selection.contains(PrimitiveRef::Node(4)));
+        assert_eq!(app.shell.selection.len(), 5);
+    }
+
+    #[test]
+    fn shift_click_with_the_delete_tool_removes_one_segment() {
+        let mut app = way_app();
+        app.shell.tool = crate::ui::Tool::Delete;
+        let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(800.0, 600.0));
+        app.fit_if_needed(rect);
+        // Middle of way 10's second segment (nodes 2 -> 3).
+        let pos = app.map.screen_pos(rect, 52.915, 8.415);
+        app.canvas_click(rect, pos, true, false);
+        assert_eq!(app.data().way(10).unwrap().nodes, vec![1, 2]);
+        assert!(app.shell.status.contains("segment"), "{}", app.shell.status);
+        app.undo();
+        assert_eq!(app.data().way(10).unwrap().nodes, vec![1, 2, 3]);
+    }
+
+    #[test]
+    fn close_way_action_and_toolbar_states() {
+        let mut app = way_app();
+        app.shell
+            .selection
+            .set_many([PrimitiveRef::Way(10), PrimitiveRef::Node(2)]);
+        assert!(app.can_split_way());
+        assert!(!app.can_combine_ways());
+        assert!(app.can_reverse_ways());
+        assert!(app.can_mirror_selection());
+
+        app.shell
+            .selection
+            .set_many([PrimitiveRef::Way(10), PrimitiveRef::Way(11)]);
+        assert!(app.can_combine_ways());
+
+        app.shell.selection.set(PrimitiveRef::Way(10));
+        assert!(app.can_close_way());
+        app.close_selected_way();
+        assert!(app.data().way(10).unwrap().is_closed());
+        assert!(!app.can_close_way());
+        assert!(app.shell.status.contains("Closed way 10"), "{}", app.shell.status);
+        app.undo();
+        assert_eq!(app.data().way(10).unwrap().nodes, vec![1, 2, 3]);
+    }
+
+    #[test]
+    fn split_tool_splits_at_a_node_and_at_a_segment() {
+        let mut app = way_app();
+        let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(800.0, 600.0));
+        app.fit_if_needed(rect);
+        app.shell.tool = crate::ui::Tool::Split;
+
+        // Node 2 is in the middle of way 10.
+        let pos = app.map.screen_pos(rect, 52.91, 8.41);
+        app.canvas_click(rect, pos, false, false);
+        assert_eq!(app.data().way(10).unwrap().nodes, vec![1, 2]);
+        assert_eq!(app.shell.selection.len(), 2, "both chunks are selected");
+        app.undo();
+        assert_eq!(app.data().way(10).unwrap().nodes, vec![1, 2, 3]);
+
+        // A click in the middle of the first segment inserts a node and splits.
+        let pos = app.map.screen_pos(rect, 52.905, 8.405);
+        app.canvas_click(rect, pos, false, false);
+        assert_eq!(app.shell.selection.len(), 2);
+        let chunks: Vec<_> = app
+            .shell
+            .selection
+            .items()
+            .iter()
+            .filter_map(|primitive| match primitive {
+                PrimitiveRef::Way(id) => app.data().way(*id).map(|way| way.nodes.len()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(chunks.iter().sum::<usize>(), 5, "3 original + 1 inserted + closure? no closure");
+        app.undo();
+        assert_eq!(app.data().way(10).unwrap().nodes, vec![1, 2, 3]);
+    }
+
+    #[test]
+    fn search_runs_josm_syntax_and_selects_the_results() {
+        let mut app = app();
+        app.shell.search_query = "type:node name=A".to_owned();
+        app.open_search();
+        assert_eq!(app.shell.search_results, vec![PrimitiveRef::Node(1)]);
+        assert!(app.shell.search_error.is_none());
+
+        app.select_search_results(false);
+        assert_eq!(app.shell.selection.single(), Some(PrimitiveRef::Node(1)));
+
+        app.shell.search_query = "type:way".to_owned();
+        app.refresh_search();
+        app.select_search_results(true);
+        assert_eq!(app.shell.selection.len(), 2);
+
+        app.shell.search_query = "type:area".to_owned();
+        app.refresh_search();
+        assert!(app.shell.search_error.is_some());
+        assert!(app.shell.search_results.is_empty());
+    }
+
+    #[test]
+    fn relation_editor_adds_moves_roles_and_removes_members() {
+        let mut app = app();
+        app.shell
+            .selection
+            .set_many([PrimitiveRef::Node(1), PrimitiveRef::Node(2)]);
+        app.create_relation_from_selection();
+        let Some(PrimitiveRef::Relation(id)) = app.shell.selection.single() else {
+            panic!("the new relation is selected");
+        };
+        assert_eq!(app.data().relation(id).unwrap().members.len(), 2);
+        assert!(app.shell.relation_editor.is_open());
+
+        app.shell.selection.set(PrimitiveRef::Way(10));
+        app.shell.relation_editor.new_role = "outer".to_owned();
+        app.add_selection_to_relation();
+        let relation = app.data().relation(id).unwrap();
+        assert_eq!(relation.members.len(), 3);
+        assert_eq!(relation.members[2].role, "outer");
+
+        app.set_relation_member_role(0, "label");
+        assert_eq!(app.data().relation(id).unwrap().members[0].role, "label");
+
+        app.move_relation_member(2, 0);
+        assert_eq!(app.data().relation(id).unwrap().members[0].kind, "way");
+
+        app.remove_relation_members(&[0]);
+        assert_eq!(app.data().relation(id).unwrap().members.len(), 2);
+
+        app.undo();
+        assert_eq!(app.data().relation(id).unwrap().members.len(), 3);
+        assert_eq!(app.shell.relation_editor.roles.len(), 3);
+    }
+
+    #[test]
+    fn applying_a_preset_tags_the_selection_once() {
+        let mut app = app();
+        app.select_primitive(PrimitiveRef::Way(10));
+        let preset = rosm_core::preset::search("Residential")
+            .into_iter()
+            .find(|preset| preset.group == "Highway")
+            .copied()
+            .unwrap();
+        app.apply_preset(preset);
+        assert_eq!(app.data().way(10).unwrap().tags.get("highway"), Some("residential"));
+        assert_eq!(app.editor.undo_len(), 1);
+        app.undo();
+        assert_eq!(app.data().way(10).unwrap().tags.get("highway"), None);
+
+        app.shell.selection.clear();
+        app.apply_preset(preset);
+        assert!(app.shell.status.contains("Select"));
+    }
+
+    #[test]
+    fn multi_selection_tag_editing_is_one_command() {
+        let mut app = way_app();
+        app.shell
+            .selection
+            .set_many([PrimitiveRef::Way(10), PrimitiveRef::Way(11)]);
+        app.ensure_multi_tags();
+        assert_eq!(app.multi_tags.total(), 2);
+        app.apply_multi_tag_edit(crate::tags::MultiTagEdit {
+            primitives: app.shell.selection.items().to_vec(),
+            key: "surface".to_owned(),
+            value: Some("asphalt".to_owned()),
+        });
+        assert_eq!(
+            app.data().way(10).unwrap().tags.get("surface"),
+            Some("asphalt")
+        );
+        assert_eq!(
+            app.data().way(11).unwrap().tags.get("surface"),
+            Some("asphalt")
+        );
+        assert_eq!(app.editor.undo_len(), 1);
+        app.undo();
+        assert_eq!(app.data().way(10).unwrap().tags.get("surface"), None);
+    }
+
+    #[test]
+    fn extruding_a_segment_from_the_app_is_one_command() {
+        let mut app = way_app();
+        app.extrude_segment_at(10, 0, 0.001, 0.001);
+        let nodes = app.data().way(10).unwrap().nodes.clone();
+        assert_eq!(nodes.len(), 5, "two nodes inserted");
+        assert!((app.data().node(nodes[1]).unwrap().lat - 52.901).abs() < 1e-9);
+        assert_eq!(app.shell.selection.single(), Some(PrimitiveRef::Way(10)));
+        app.undo();
+        assert_eq!(app.data().way(10).unwrap().nodes.len(), 3);
+    }
+
+    #[test]
+    fn accuracy_snaps_to_nodes_and_segments() {
+        let mut app = way_app();
+        // Within the tolerance of node 4 (52.93, 8.43): snaps onto it.
+        app.accuracy_move_node(1, 52.930001, 8.430001);
+        let node = app.data().node(1).unwrap();
+        assert!((node.lat - 52.93).abs() < 1e-12);
+        assert!((node.lon - 8.43).abs() < 1e-12);
+        assert!(app.shell.status.contains("Node 4"), "{}", app.shell.status);
+        app.undo();
+
+        // Near the middle of way 10's first segment: lands on the segment.
+        app.accuracy_move_node(4, 52.9051, 8.4051);
+        let node = app.data().node(4).unwrap();
+        let expected = crate::map::closest_point_on_segment(
+            (52.90, 8.40),
+            (52.91, 8.41),
+            (52.9051, 8.4051),
+        );
+        assert!((node.lat - expected.0).abs() < 1e-12);
+        assert!((node.lon - expected.1).abs() < 1e-12);
+        app.undo();
+
+        // Far from anything: the raw position is used.
+        app.accuracy_move_node(4, 53.5, 9.5);
+        assert_eq!(app.data().node(4).unwrap().lat, 53.5);
+    }
+
+    #[test]
+    fn follow_line_appends_the_selected_way_to_the_draft() {
+        let mut app = way_app();
+        app.clear_selection();
+        app.draft.cancel();
+        app.draw_way_add(0.0, 0.0, Some(1));
+        app.select_primitive(PrimitiveRef::Way(10));
+        app.follow_line();
+        assert_eq!(app.draft.nodes, vec![1, 2, 3]);
+        assert!(app.shell.status.contains("Followed way 10"), "{}", app.shell.status);
+
+        // The new end node 3 is the start of way 11, so it can follow on.
+        app.select_primitive(PrimitiveRef::Way(11));
+        app.follow_line();
+        assert_eq!(app.draft.nodes, vec![1, 2, 3, 4]);
+        app.draft.cancel();
+    }
+
+    #[test]
+    fn follow_line_needs_an_open_way_at_the_draft_end() {
+        let mut app = way_app();
+        app.clear_selection();
+        app.draft.cancel();
+        app.draw_way_add(0.0, 0.0, Some(1));
+        // No way selected.
+        app.follow_line();
+        assert!(app.shell.status.contains("exactly one way"));
+        // Way 10 does not end on node 1? It starts there, so node 2 is not accepted.
+        app.select_primitive(PrimitiveRef::Node(2));
+        app.follow_line();
+        assert!(app.shell.status.contains("exactly one way"));
+        app.select_primitive(PrimitiveRef::Way(10));
+        app.draft.nodes = vec![2];
+        app.follow_line();
+        assert!(app.shell.status.contains("first or last node"), "{}", app.shell.status);
+        app.draft.cancel();
+    }
+
+    #[test]
+    fn aligning_selected_nodes_in_line_and_circle() {
+        let mut app = RosmApp::new(rosm_core::xml::parse_str(
+            r#"<osm version='0.6'>
+              <node id='1' lat='0.000' lon='0.000'/>
+              <node id='2' lat='0.002' lon='0.001'/>
+              <node id='3' lat='0.001' lon='0.003'/>
+              <node id='4' lat='0.004' lon='0.004'/>
+              <way id='10'><nd ref='1'/><nd ref='2'/><nd ref='3'/><nd ref='4'/></way>
+            </osm>"#,
+        ));
+        app.select_way_nodes(10);
+        assert_eq!(app.shell.selection.len(), 4);
+        app.align_selected_nodes(true);
+        assert!(app.shell.status.contains("a line"), "{}", app.shell.status);
+        assert_eq!(app.editor.undo_len(), 1);
+        app.undo();
+        assert_eq!(app.data().node(3).unwrap().lon, 0.003);
+
+        app.select_way_nodes(10);
+        app.align_selected_nodes(false);
+        assert!(app.shell.status.contains("a circle"), "{}", app.shell.status);
+        app.undo();
+
+        app.shell.selection.set(PrimitiveRef::Node(1));
+        app.align_selected_nodes(true);
+        assert!(app.shell.status.contains("three nodes"));
+    }
+
+    #[test]
+    fn create_circle_from_the_app_selects_the_new_way() {
+        let mut app = RosmApp::new(rosm_core::xml::parse_str(
+            r#"<osm version='0.6'>
+              <node id='1' lat='0.000' lon='0.000'/>
+              <node id='2' lat='0.000' lon='0.002'/>
+              <node id='3' lat='0.002' lon='0.001'/>
+            </osm>"#,
+        ));
+        app.shell.selection.set_many([
+            PrimitiveRef::Node(1),
+            PrimitiveRef::Node(2),
+            PrimitiveRef::Node(3),
+        ]);
+        app.create_circle_from_selection();
+        let Some(PrimitiveRef::Way(id)) = app.shell.selection.single() else {
+            panic!("the circle way is selected");
+        };
+        let way = app.data().way(id).unwrap();
+        assert!(way.is_closed());
+        assert!(way.nodes.len() >= 7);
+        assert!(app.shell.status.contains("circle way"), "{}", app.shell.status);
+        app.undo();
+        assert!(app.data().way(id).is_none());
+
+        app.shell.selection.set(PrimitiveRef::Node(1));
+        app.create_circle_from_selection();
+        assert!(app.shell.status.contains("two or three"));
+    }
+
+    #[test]
+    fn orthogonalizing_the_selection_from_the_app() {
+        let mut app = RosmApp::new(rosm_core::xml::parse_str(
+            r#"<osm version='0.6'>
+              <node id='1' lat='0.0000' lon='0.0000'/>
+              <node id='2' lat='0.0000' lon='0.0020'/>
+              <node id='3' lat='0.0015' lon='0.0022'/>
+              <node id='4' lat='0.0018' lon='0.0002'/>
+              <way id='10'><nd ref='1'/><nd ref='2'/><nd ref='3'/><nd ref='4'/><nd ref='1'/></way>
+            </osm>"#,
+        ));
+        app.select_primitive(PrimitiveRef::Way(10));
+        app.orthogonalize_selected_ways();
+        assert!(app.shell.status.contains("Orthogonalized 1 way"), "{}", app.shell.status);
+        assert_eq!(app.editor.undo_len(), 1);
+        app.undo();
+        assert_eq!(app.data().node(3).unwrap().lon, 0.0022);
+
+        app.clear_selection();
+        app.orthogonalize_selected_ways();
+        assert!(app.shell.status.contains("Select at least one way"));
+    }
+
+    #[test]
+    fn mirror_rotate_and_scale_from_the_app() {
+        let mut app = way_app();
+        app.select_primitive(PrimitiveRef::Way(10));
+        app.mirror_selection();
+        assert!((app.data().node(1).unwrap().lon - 8.42).abs() < 1e-12);
+        assert!((app.data().node(3).unwrap().lon - 8.40).abs() < 1e-12);
+        app.undo();
+        assert_eq!(app.data().node(1).unwrap().lon, 8.40);
+
+        let before = (
+            app.data().node(1).unwrap().lat,
+            app.data().node(1).unwrap().lon,
+        );
+        app.rotate_selection(90.0);
+        assert_ne!(
+            (app.data().node(1).unwrap().lat, app.data().node(1).unwrap().lon),
+            before
+        );
+        assert!(app.shell.status.contains("Rotated 2 node"), "{}", app.shell.status);
+        app.undo();
+
+        let center = (
+            (app.data().node(1).unwrap().lat + app.data().node(2).unwrap().lat + app.data().node(3).unwrap().lat) / 3.0,
+            (app.data().node(1).unwrap().lon + app.data().node(2).unwrap().lon + app.data().node(3).unwrap().lon) / 3.0,
+        );
+        // The core scales in a local plane (longitude scaled by the latitude).
+        let planar = |lat: f64, lon: f64| (lon * lat.to_radians().cos(), lat);
+        let pivot = planar(center.0, center.1);
+        let distance = |app: &RosmApp| {
+            let node = app.data().node(1).unwrap();
+            let (x, y) = planar(node.lat, node.lon);
+            (x - pivot.0).hypot(y - pivot.1)
+        };
+        let before_scale = distance(&app);
+        app.scale_selection(2.0);
+        let scaled = distance(&app);
+        assert!((scaled - before_scale * 2.0).abs() < 1e-12, "{before_scale} -> {scaled}");
+        app.undo();
+    }
+
+    #[test]
+    fn distributing_three_nodes_moves_the_middle_one() {
+        let mut app = RosmApp::new(rosm_core::xml::parse_str(
+            r#"<osm version='0.6'>
+              <node id='1' lat='0.000' lon='0.000'/>
+              <node id='2' lat='0.002' lon='0.001'/>
+              <node id='3' lat='0.010' lon='0.010'/>
+            </osm>"#,
+        ));
+        app.shell.selection.set_many([
+            PrimitiveRef::Node(1),
+            PrimitiveRef::Node(2),
+            PrimitiveRef::Node(3),
+        ]);
+        app.distribute_selection();
+        let node = app.data().node(2).unwrap();
+        assert!((node.lat - 0.005).abs() < 1e-6, "{}", node.lat);
+        assert!((node.lon - 0.005).abs() < 1e-6, "{}", node.lon);
+        assert!(app.shell.status.contains("Distributed 1 node"), "{}", app.shell.status);
+        app.undo();
+        assert_eq!(app.data().node(2).unwrap().lat, 0.002);
+
+        app.clear_selection();
+        app.distribute_selection();
+        assert!(app.shell.status.contains("Select three nodes"));
+    }
+
+    #[test]
+    fn simplify_dialog_drives_the_core_command() {
+        let mut app = RosmApp::new(rosm_core::xml::parse_str(
+            r#"<osm version='0.6'>
+              <node id='1' lat='0.00000' lon='0.000'/>
+              <node id='2' lat='0.00001' lon='0.001'/>
+              <node id='3' lat='0.00000' lon='0.002'/>
+              <way id='10'><nd ref='1'/><nd ref='2'/><nd ref='3'/></way>
+            </osm>"#,
+        ));
+        app.select_primitive(PrimitiveRef::Way(10));
+        app.open_simplify_dialog();
+        assert!(app.shell.simplify_dialog);
+        app.shell.simplify_error = "0".to_owned();
+        app.apply_simplify_dialog();
+        assert!(app.shell.simplify_dialog, "an invalid threshold keeps the dialog");
+        assert!(app.shell.status.contains("positive"), "{}", app.shell.status);
+
+        app.shell.simplify_error = "5.0".to_owned();
+        app.apply_simplify_dialog();
+        assert!(!app.shell.simplify_dialog);
+        assert_eq!(app.data().way(10).unwrap().nodes, vec![1, 3]);
+        assert!(app.shell.status.contains("Simplified 1 way"), "{}", app.shell.status);
+        app.undo();
+        assert_eq!(app.data().way(10).unwrap().nodes, vec![1, 2, 3]);
+
+        app.clear_selection();
+        app.open_simplify_dialog();
+        assert!(!app.shell.simplify_dialog);
+        assert!(app.shell.status.contains("Select at least one way"));
+    }
+
+    #[test]
+    fn creating_a_multipolygon_selects_the_relation() {
+        let mut app = RosmApp::new(rosm_core::xml::parse_str(
+            r#"<osm version='0.6'>
+              <node id='1' lat='0.000' lon='0.000'/>
+              <node id='2' lat='0.000' lon='0.004'/>
+              <node id='3' lat='0.004' lon='0.004'/>
+              <node id='4' lat='0.004' lon='0.000'/>
+              <way id='10'><nd ref='1'/><nd ref='2'/><nd ref='3'/><nd ref='4'/><nd ref='1'/><tag k='building' v='yes'/></way>
+              <node id='5' lat='0.001' lon='0.001'/>
+              <node id='6' lat='0.001' lon='0.002'/>
+              <node id='7' lat='0.002' lon='0.002'/>
+              <node id='8' lat='0.002' lon='0.001'/>
+              <way id='11'><nd ref='5'/><nd ref='6'/><nd ref='7'/><nd ref='8'/><nd ref='5'/></way>
+            </osm>"#,
+        ));
+        app.shell
+            .selection
+            .set_many([PrimitiveRef::Way(10), PrimitiveRef::Way(11)]);
+        app.create_multipolygon_from_selection();
+        let Some(PrimitiveRef::Relation(id)) = app.shell.selection.single() else {
+            panic!("the new relation is selected");
+        };
+        let relation = app.data().relation(id).unwrap();
+        assert_eq!(relation.tags.get("type"), Some("multipolygon"));
+        assert_eq!(relation.tags.get("building"), Some("yes"));
+        assert_eq!(relation.members[0].role, "outer");
+        assert_eq!(relation.members[1].role, "inner");
+        assert_eq!(app.data().way(10).unwrap().tags.get("building"), None);
+        assert!(app.shell.status.contains("multipolygon relation"), "{}", app.shell.status);
+
+        app.undo();
+        assert!(app.data().relation(id).is_none());
+        assert_eq!(app.data().way(10).unwrap().tags.get("building"), Some("yes"));
+
+        app.clear_selection();
+        app.create_multipolygon_from_selection();
+        assert!(app.shell.status.contains("Select at least one closed way"));
+    }
+
+    #[test]
+    fn joining_areas_from_the_app_builds_a_multipolygon() {
+        let mut app = RosmApp::new(rosm_core::xml::parse_str(
+            r#"<osm version='0.6'>
+              <node id='1' lat='0.000' lon='0.000'/>
+              <node id='2' lat='0.000' lon='0.004'/>
+              <node id='3' lat='0.004' lon='0.004'/>
+              <node id='4' lat='0.004' lon='0.000'/>
+              <way id='10'><nd ref='1'/><nd ref='2'/><nd ref='3'/><nd ref='4'/><nd ref='1'/><tag k='building' v='yes'/></way>
+              <node id='5' lat='0.001' lon='0.001'/>
+              <node id='6' lat='0.001' lon='0.003'/>
+              <node id='7' lat='0.003' lon='0.003'/>
+              <node id='8' lat='0.003' lon='0.001'/>
+              <way id='11'><nd ref='5'/><nd ref='6'/><nd ref='7'/><nd ref='8'/><nd ref='5'/></way>
+            </osm>"#,
+        ));
+        app.shell
+            .selection
+            .set_many([PrimitiveRef::Way(10), PrimitiveRef::Way(11)]);
+        app.join_areas_from_selection();
+        let relation = app
+            .data()
+            .relations
+            .values()
+            .find(|relation| !relation.deleted)
+            .expect("a multipolygon relation");
+        assert_eq!(relation.tags.get("type"), Some("multipolygon"));
+        assert_eq!(relation.tags.get("building"), Some("yes"));
+        assert_eq!(relation.members.len(), 2);
+        assert_eq!(relation.members[0].role, "outer");
+        assert_eq!(relation.members[1].role, "inner");
+        let relation_id = relation.id;
+        assert_eq!(app.shell.selection.len(), 2, "the result ways are selected");
+        assert!(app.shell.status.contains("Joined areas"), "{}", app.shell.status);
+
+        app.undo();
+        assert!(app.data().relation(relation_id).is_none());
+        assert_eq!(app.data().way(10).unwrap().tags.get("building"), Some("yes"));
+    }
+
+    #[test]
+    fn insert_tool_adds_a_node_to_a_segment() {
+        let mut app = app();
+        app.shell.tool = crate::ui::Tool::Insert;
+        let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(800.0, 600.0));
+        app.fit_if_needed(rect);
+        let pos = app.map.screen_pos(rect, 52.905, 8.405);
+        app.canvas_click(rect, pos, false, false);
+        assert_eq!(app.data().way(10).unwrap().nodes.len(), 3);
+        assert!(matches!(
+            app.shell.selection.single(),
+            Some(PrimitiveRef::Node(_))
+        ));
+        app.undo();
+        assert_eq!(app.data().way(10).unwrap().nodes.len(), 2);
+    }
+}

@@ -1,0 +1,6 @@
+# Scripted state for docs/relations.png: the relation editor with roles.
+relation-edit relation:-99751
+select node:-273978
+relation-add outer
+select way:-105337
+relation-add inner

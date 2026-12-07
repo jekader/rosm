@@ -1,0 +1,247 @@
+//! The validator window state and the run/select operations.
+//!
+//! The checks themselves are in `rosm_core::validation`; this module keeps the
+//! result list and turns a clicked error into a selection.
+
+use rosm_core::validation::{Primitive as ValidationPrimitive, ValidationError};
+
+use crate::app::RosmApp;
+use crate::osm::PrimitiveRef;
+
+/// The validator panel: the last results and the highlighted row.
+#[derive(Default)]
+pub struct ValidatorState {
+    pub open: bool,
+    pub errors: Vec<ValidationError>,
+    pub selected: Option<usize>,
+}
+
+impl ValidatorState {
+    pub fn error_count(&self) -> usize {
+        self.errors
+            .iter()
+            .filter(|error| error.severity == rosm_core::validation::Severity::Error)
+            .count()
+    }
+
+    pub fn warning_count(&self) -> usize {
+        self.errors.len() - self.error_count()
+    }
+}
+
+impl RosmApp {
+    /// Opens the validator window and runs the checks on the current data.
+    pub fn open_validator(&mut self) {
+        self.validator.open = true;
+        self.run_validator();
+    }
+
+    /// Runs every validator check over the editor's data.
+    pub fn run_validator(&mut self) {
+        let start = std::time::Instant::now();
+        let mut errors = rosm_core::validation::validate(&self.editor.data);
+        errors.extend(crate::mapcss::checker::run(&self.editor.data));
+        self.validator.errors = errors;
+        self.validator.selected = None;
+        let elapsed = start.elapsed().as_secs_f64() * 1000.0;
+        self.shell.set_status(format!(
+            "Validator: {} error(s), {} warning(s) in {elapsed:.0} ms",
+            self.validator.error_count(),
+            self.validator.warning_count()
+        ));
+    }
+
+    /// Selects the primitive of one validator row in the editor.
+    pub fn select_validation_error(&mut self, index: usize) {
+        let Some(error) = self.validator.errors.get(index).cloned() else {
+            return;
+        };
+        self.validator.selected = Some(index);
+        let Some(primitive) = error.primitives.first() else {
+            return;
+        };
+        let primitive = match primitive {
+            ValidationPrimitive::Node(id) => PrimitiveRef::Node(*id),
+            ValidationPrimitive::Way(id) => PrimitiveRef::Way(*id),
+            ValidationPrimitive::Relation(id) => PrimitiveRef::Relation(*id),
+        };
+        if !self.select_primitive(primitive) {
+            self.shell
+                .set_status(format!("{} is no longer in the data", primitive.label()));
+        }
+    }
+
+    /// Applies the first automatic fix of one validator row as one undoable
+    /// command, then validates again.
+    pub fn fix_validation_error(&mut self, index: usize) {
+        let Some(error) = self.validator.errors.get(index).cloned() else {
+            return;
+        };
+        let Some(fix) = error.fixes.first().cloned() else {
+            return;
+        };
+        match self.editor.apply_validation_fix(&fix) {
+            Ok(()) => {
+                self.invalidate_caches();
+                self.run_validator();
+                self.shell.set_status(format!("Validator: {}", fix.label()));
+            }
+            Err(error) => self
+                .shell
+                .set_status(format!("Validator fix failed: {error}")),
+        }
+    }
+
+    /// Applies every automatic fix, one undoable command each, and validates
+    /// again. Failing fixes (their primitive was already changed) are skipped.
+    pub fn fix_all_validation_errors(&mut self) {
+        let fixes: Vec<rosm_core::validation::Fix> = self
+            .validator
+            .errors
+            .iter()
+            .filter_map(|error| error.fixes.first().cloned())
+            .collect();
+        let mut applied = 0;
+        let mut failed = 0;
+        for fix in fixes {
+            match self.editor.apply_validation_fix(&fix) {
+                Ok(()) => applied += 1,
+                Err(_) => failed += 1,
+            }
+        }
+        self.invalidate_caches();
+        self.run_validator();
+        self.shell.set_status(format!(
+            "Validator: {applied} fix(es) applied{}",
+            if failed > 0 {
+                format!(", {failed} skipped")
+            } else {
+                String::new()
+            }
+        ));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn app() -> RosmApp {
+        RosmApp::new(rosm_core::xml::parse_str(
+            "<osm version='0.6'>\
+               <node id='1' lat='1' lon='1'/>\
+               <node id='2' lat='2' lon='2'/>\
+               <node id='3' lat='3' lon='3'/>\
+               <way id='10'><nd ref='1'/><nd ref='2'/><nd ref='3'/>\
+                 <tag k='building' v='yes'/></way>\
+             </osm>",
+        ))
+    }
+
+    #[test]
+    fn running_the_validator_fills_the_list() {
+        let mut app = app();
+        app.open_validator();
+        assert!(app.validator.open);
+        assert!(
+            app.validator
+                .errors
+                .iter()
+                .any(|error| error.test == "Unclosed Ways")
+        );
+        assert!(app.shell.status.starts_with("Validator:"));
+    }
+
+    #[test]
+    fn clicking_an_error_selects_its_primitive() {
+        let mut app = app();
+        app.open_validator();
+        let index = app
+            .validator
+            .errors
+            .iter()
+            .position(|error| error.test == "Unclosed Ways")
+            .unwrap();
+        app.select_validation_error(index);
+        assert_eq!(app.validator.selected, Some(index));
+        assert_eq!(app.shell.selection.single(), Some(PrimitiveRef::Way(10)));
+    }
+
+    #[test]
+    fn fixing_an_error_runs_one_undoable_command() {
+        let mut app = app();
+        app.open_validator();
+        let index = app
+            .validator
+            .errors
+            .iter()
+            .position(|error| error.test == "Unclosed Ways")
+            .unwrap();
+        app.fix_validation_error(index);
+        assert!(
+            !app.validator
+                .errors
+                .iter()
+                .any(|error| error.test == "Unclosed Ways")
+        );
+        assert!(app.data().way(10).unwrap().is_closed());
+        assert!(app.editor.undo());
+        assert!(!app.data().way(10).unwrap().is_closed());
+    }
+
+    #[test]
+    fn fixing_all_applies_every_offered_fix() {
+        let mut app = app();
+        app.open_validator();
+        assert!(app.validator.errors.iter().any(|error| !error.fixes.is_empty()));
+        app.fix_all_validation_errors();
+        assert!(
+            app.validator
+                .errors
+                .iter()
+                .all(|error| error.fixes.is_empty())
+        );
+    }
+
+    #[test]
+    fn fixing_a_reversed_coastline_reverses_the_way() {
+        let mut app = RosmApp::new(rosm_core::xml::parse_str(
+            "<osm version='0.6'>\
+               <node id='1' lat='0' lon='0'/><node id='2' lat='0' lon='1'/>\
+               <node id='3' lat='1' lon='0'/><node id='4' lat='-1' lon='1'/>\
+               <way id='10'><nd ref='1'/><nd ref='2'/><tag k='natural' v='coastline'/></way>\
+               <way id='11'><nd ref='1'/><nd ref='3'/><tag k='natural' v='coastline'/></way>\
+               <way id='12'><nd ref='4'/><nd ref='2'/><tag k='natural' v='coastline'/></way>\
+             </osm>",
+        ));
+        app.open_validator();
+        let index = app
+            .validator
+            .errors
+            .iter()
+            .position(|error| error.message == "Reversed coastline")
+            .unwrap();
+        app.fix_validation_error(index);
+        assert_eq!(app.data().way(10).unwrap().nodes, vec![2, 1]);
+        assert!(app.editor.undo());
+        assert_eq!(app.data().way(10).unwrap().nodes, vec![1, 2]);
+    }
+
+    #[test]
+    fn fixing_a_self_containing_relation_removes_the_member() {
+        let mut app = RosmApp::new(rosm_core::xml::parse_str(
+            "<osm version='0.6'>\
+               <relation id='1'><member type='relation' ref='1' role=''/></relation>\
+             </osm>",
+        ));
+        app.open_validator();
+        let index = app
+            .validator
+            .errors
+            .iter()
+            .position(|error| error.message == "Relation contains itself as a member")
+            .unwrap();
+        app.fix_validation_error(index);
+        assert!(app.data().relation(1).unwrap().members.is_empty());
+    }
+}

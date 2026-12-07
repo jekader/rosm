@@ -366,7 +366,7 @@ fn parse_capabilities(text: &str) -> Result<Capabilities, ApiError> {
         if element.closing {
             continue;
         }
-        match element.name.as_str() {
+        match element.name {
             "osm" => saw_osm = true,
             "version" => {
                 capabilities.minimum_api_version = element.attr("minimum").map(str::to_string);

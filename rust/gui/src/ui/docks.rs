@@ -1,0 +1,701 @@
+//! The two side docks: layers/data browser on the left, tag inspector on the right.
+
+use egui::{CollapsingHeader, Margin, RichText, ScrollArea, TextEdit};
+
+use super::theme;
+use crate::app::RosmApp;
+use crate::osm::{Node, PrimitiveRef, Relation, Tags, Way};
+use crate::tags::{TagEdit, TagField, TagSuggestions};
+use crate::tools::Selection;
+
+pub fn show_left(app: &mut RosmApp, ui: &mut egui::Ui) {
+    if !app.shell.left_dock_open {
+        return;
+    }
+    egui::Panel::left("layers_dock")
+        .frame(
+            egui::Frame::new()
+                .fill(theme::dock_bg(ui.visuals().dark_mode))
+                .inner_margin(Margin::same(8)),
+        )
+        .resizable(true)
+        .default_size(230.0)
+        .min_size(180.0)
+        .max_size(420.0)
+        .show(ui, |ui| left_contents(app, ui));
+}
+
+pub fn show_right(app: &mut RosmApp, ui: &mut egui::Ui) {
+    if !app.shell.right_dock_open {
+        return;
+    }
+    egui::Panel::right("inspector_dock")
+        .frame(
+            egui::Frame::new()
+                .fill(theme::dock_bg(ui.visuals().dark_mode))
+                .inner_margin(Margin::same(8)),
+        )
+        .resizable(true)
+        .default_size(300.0)
+        .min_size(240.0)
+        .max_size(480.0)
+        .show(ui, |ui| right_contents(app, ui));
+}
+
+fn left_contents(app: &mut RosmApp, ui: &mut egui::Ui) {
+    ui.horizontal(|ui| {
+        ui.heading("Layers");
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if ui
+                .small_button("×")
+                .on_hover_text("Hide the layers dock")
+                .clicked()
+            {
+                app.shell.left_dock_open = false;
+            }
+        });
+    });
+    ui.separator();
+    layer_list(app, ui);
+    ui.separator();
+    ui.horizontal(|ui| {
+        ui.label(RichText::new("Data browser").strong());
+        if let Some(selection) = app.shell.selection.single() {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.label(RichText::new(selection.label()).weak())
+                    .on_hover_text("Current selection");
+            });
+        } else if app.shell.selection.len() > 1 {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.label(RichText::new(format!("{} selected", app.shell.selection.len())).weak());
+            });
+        }
+    });
+    data_tree(app, ui);
+}
+
+fn layer_list(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let (nodes, ways, relations) = app.live_counts();
+    let active = app.data_layers.active;
+    let count = app.data_layers.len();
+    let mut switch = None;
+    let mut remove = None;
+    let mut visibility = None;
+    let mut merge = None;
+    for index in 0..count {
+        let layer = &app.data_layers.items[index];
+        let is_active = index == active;
+        let name = layer.name.clone();
+        let dirty = if is_active { app.dirty } else { layer.dirty };
+        let title = if dirty {
+            format!("{name} •")
+        } else {
+            name
+        };
+        let detail = layer
+            .source
+            .as_ref()
+            .map(|source| source.display().to_string())
+            .unwrap_or_else(|| "Unsaved OSM data".to_owned());
+        let mut visible = layer.visible;
+        ui.horizontal(|ui| {
+            if ui
+                .checkbox(&mut visible, "")
+                .on_hover_text("Show or hide this layer on the map")
+                .changed()
+            {
+                visibility = Some((index, visible));
+            }
+            let label = if is_active {
+                RichText::new(title).strong()
+            } else {
+                RichText::new(title)
+            };
+            if ui
+                .selectable_label(is_active, label)
+                .on_hover_text(format!("{detail}\nClick to make this the active layer"))
+                .clicked()
+            {
+                switch = Some(index);
+            }
+            if !is_active
+                && ui
+                    .small_button("⤵")
+                    .on_hover_text("Merge this layer into the active one")
+                    .clicked()
+            {
+                merge = Some(index);
+            }
+            if ui
+                .small_button("×")
+                .on_hover_text("Remove this layer (its unsaved edits are discarded)")
+                .clicked()
+            {
+                remove = Some(index);
+            }
+        });
+        if is_active {
+            ui.indent("active_layer_children", |ui| {
+                ui.checkbox(&mut app.map.show_nodes, format!("Nodes ({nodes})"));
+                ui.checkbox(&mut app.map.show_ways, format!("Ways ({ways})"));
+                ui.label(
+                    RichText::new(format!("Relations ({relations})"))
+                        .weak()
+                        .size(12.0),
+                );
+            });
+        }
+    }
+    if let Some((index, visible)) = visibility {
+        app.set_data_layer_visible(index, visible);
+    }
+    if let Some(index) = switch {
+        app.switch_data_layer(index);
+    }
+    if let Some(index) = remove {
+        app.remove_data_layer(index);
+    }
+    if let Some(index) = merge {
+        if let Err(error) = app.merge_data_layer(index) {
+            app.shell.set_status(error);
+        }
+    }
+    extra_layers(app, ui);
+    ui.horizontal(|ui| {
+        if ui
+            .small_button("+ Data")
+            .on_hover_text("Add an empty OSM data layer")
+            .clicked()
+        {
+            app.add_data_layer();
+        }
+        if ui
+            .small_button("+ Imagery")
+            .on_hover_text("Add a tile background")
+            .clicked()
+        {
+            app.layers.imagery_dialog = true;
+            app.layers.error = None;
+        }
+        if ui
+            .small_button("+ GPX")
+            .on_hover_text("Import a GPX track")
+            .clicked()
+        {
+            app.layers.gpx_dialog = true;
+            app.layers.error = None;
+        }
+    });
+    if ui
+        .button("Fit to data")
+        .on_hover_text("Frame all loaded data (F)")
+        .clicked()
+    {
+        app.request_fit();
+    }
+}
+
+/// The imagery/GPX layers under the OSM data layers, with their toggles and
+/// remove buttons.
+fn extra_layers(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let mut remove = None;
+    for (index, layer) in app.layers.items.iter_mut().enumerate() {
+        ui.horizontal(|ui| {
+            let mut visible = layer.visible();
+            if ui
+                .checkbox(&mut visible, layer.name())
+                .on_hover_text(format!("{} layer: {}", layer.kind_label(), layer.detail()))
+                .changed()
+            {
+                layer.set_visible(visible);
+            }
+            if ui
+                .small_button("×")
+                .on_hover_text("Remove this layer")
+                .clicked()
+            {
+                remove = Some(index);
+            }
+        });
+    }
+    if let Some(index) = remove {
+        app.layers.remove(index);
+    }
+}
+
+fn data_tree(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let (nodes, ways, relations) = app.live_counts();
+    let RosmApp { editor, shell, .. } = app;
+    let data = &editor.data;
+    let selection = &mut shell.selection;
+    let status = &mut shell.status;
+
+    ScrollArea::vertical()
+        .auto_shrink([false, false])
+        .show(ui, |ui| {
+            let total = nodes + ways + relations;
+            CollapsingHeader::new(RichText::new(format!("OSM data ({total} primitives)")).strong())
+                .id_salt("osm_data_tree")
+                .default_open(true)
+                .show(ui, |ui| {
+                    primitive_section(
+                        ui,
+                        "Nodes",
+                        nodes,
+                        selection,
+                        status,
+                        data.nodes
+                            .values()
+                            .filter(|node| !node.deleted)
+                            .map(|node| (PrimitiveRef::Node(node.id), node_label(node))),
+                    );
+                    primitive_section(
+                        ui,
+                        "Ways",
+                        ways,
+                        selection,
+                        status,
+                        data.ways
+                            .values()
+                            .filter(|way| !way.deleted)
+                            .map(|way| (PrimitiveRef::Way(way.id), way_label(way))),
+                    );
+                    primitive_section(
+                        ui,
+                        "Relations",
+                        relations,
+                        selection,
+                        status,
+                        data.relations
+                            .values()
+                            .filter(|relation| !relation.deleted)
+                            .map(|relation| {
+                                (
+                                    PrimitiveRef::Relation(relation.id),
+                                    relation_label(relation),
+                                )
+                            }),
+                    );
+                });
+        });
+}
+
+fn primitive_section(
+    ui: &mut egui::Ui,
+    title: &str,
+    count: usize,
+    selection: &mut Selection,
+    status: &mut String,
+    items: impl Iterator<Item = (PrimitiveRef, String)>,
+) {
+    CollapsingHeader::new(format!("{title} ({count})"))
+        .id_salt(title)
+        .default_open(false)
+        .show(ui, |ui| {
+            if count == 0 {
+                ui.label(RichText::new("none").weak());
+                return;
+            }
+            ScrollArea::vertical()
+                .id_salt(format!("{title}_list"))
+                .max_height(180.0)
+                .auto_shrink([false, true])
+                .show(ui, |ui| {
+                    for (primitive, label) in items {
+                        if ui
+                            .selectable_label(selection.contains(primitive), label)
+                            .clicked()
+                        {
+                            selection.click(Some(primitive), false);
+                            *status = format!("Selected {}", primitive.label());
+                        }
+                    }
+                });
+        });
+}
+
+fn node_label(node: &Node) -> String {
+    with_tags(format!("Node {}", node.id), &node.tags)
+}
+
+fn way_label(way: &Way) -> String {
+    let suffix = if way.is_closed() {
+        format!("{} nodes, closed", way.nodes.len())
+    } else {
+        format!("{} nodes", way.nodes.len())
+    };
+    with_tags(format!("Way {} ({suffix})", way.id), &way.tags)
+}
+
+fn relation_label(relation: &Relation) -> String {
+    with_tags(
+        format!(
+            "Relation {} ({} members)",
+            relation.id,
+            relation.members.len()
+        ),
+        &relation.tags,
+    )
+}
+
+fn with_tags(label: String, tags: &Tags) -> String {
+    let tags = tags
+        .iter()
+        .take(2)
+        .map(|(key, value)| format!("{key}={value}"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    if tags.is_empty() {
+        label
+    } else {
+        format!("{label}  {tags}")
+    }
+}
+
+fn right_contents(app: &mut RosmApp, ui: &mut egui::Ui) {
+    ui.horizontal(|ui| {
+        ui.heading("Properties");
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if ui
+                .small_button("×")
+                .on_hover_text("Hide the inspector dock")
+                .clicked()
+            {
+                app.shell.right_dock_open = false;
+            }
+        });
+    });
+    ui.separator();
+    app.ensure_tags();
+    match app.shell.selection.single() {
+        Some(primitive) => show_primitive(app, ui, primitive),
+        None if app.shell.selection.len() > 1 => multi_inspector(app, ui),
+        None => empty_inspector(ui),
+    }
+}
+
+fn show_primitive(app: &mut RosmApp, ui: &mut egui::Ui, primitive: PrimitiveRef) {
+    ui.horizontal(|ui| {
+        ui.label(RichText::new(primitive.label()).strong());
+        if ui
+            .small_button("Clear")
+            .on_hover_text("Clear the selection (Esc)")
+            .clicked()
+        {
+            app.clear_selection();
+        }
+    });
+
+    match primitive {
+        PrimitiveRef::Node(id) => match app.data().node(id) {
+            Some(node) => {
+                ui.label(format!("{:.7}, {:.7}", node.lat, node.lon));
+            }
+            None => missing(ui, primitive),
+        },
+        PrimitiveRef::Way(id) => match app.data().way(id) {
+            Some(way) => {
+                let shape = if way.is_closed() { "closed" } else { "open" };
+                ui.label(format!("{} nodes, {shape}", way.nodes.len()));
+            }
+            None => missing(ui, primitive),
+        },
+        PrimitiveRef::Relation(id) => match app.data().relation(id) {
+            Some(relation) => {
+                let count = relation.members.len();
+                ui.label(format!("{count} members"));
+                if ui
+                    .button("Edit relation…")
+                    .on_hover_text("Open the member table")
+                    .clicked()
+                {
+                    app.open_relation_editor(id);
+                }
+            }
+            None => missing(ui, primitive),
+        },
+    }
+    ui.add_space(4.0);
+    tag_editor(app, ui);
+}
+
+fn tag_editor(app: &mut RosmApp, ui: &mut egui::Ui) {
+    ui.label(RichText::new("Tags").strong());
+    let data_keys = TagSuggestions::data_keys(app.data());
+    let data_pairs = crate::tags::data_tag_pairs(app.data());
+    let mut edit: Option<TagEdit> = None;
+    // Which text field is focused while the table is drawn.
+    let mut focus: Option<(usize, TagField, String, String)> = None;
+    {
+        let editor = &mut app.tags;
+        egui::Grid::new("tag_edit_grid")
+            .num_columns(3)
+            .striped(true)
+            .spacing([8.0, 4.0])
+            .show(ui, |ui| {
+                for index in 0..editor.rows.len() {
+                    let row = &mut editor.rows[index];
+                    let key_response = ui.add(
+                        TextEdit::singleline(&mut row.key)
+                            .desired_width(88.0)
+                            .font(egui::TextStyle::Monospace),
+                    );
+                    let value_response =
+                        ui.add(TextEdit::singleline(&mut row.value).desired_width(116.0));
+                    let remove = ui
+                        .small_button("×")
+                        .on_hover_text("Remove this tag")
+                        .clicked();
+                    ui.end_row();
+
+                    if key_response.has_focus() {
+                        focus = Some((index, TagField::Key, String::new(), row.key.clone()));
+                    }
+                    if value_response.has_focus() {
+                        focus = Some((index, TagField::Value, row.key.clone(), row.value.clone()));
+                    }
+                    let enter = value_response.has_focus()
+                        && ui.input(|input| input.key_pressed(egui::Key::Enter));
+                    if remove {
+                        edit = editor.remove_row(index);
+                    } else if enter || value_response.lost_focus() {
+                        if let Some(committed) = editor.commit_row(index) {
+                            edit = Some(committed);
+                        }
+                    }
+                }
+
+                let new_index = editor.rows.len();
+                let key_response = ui.add(
+                    TextEdit::singleline(&mut editor.new_key)
+                        .hint_text("key")
+                        .desired_width(88.0)
+                        .font(egui::TextStyle::Monospace),
+                );
+                let new_value = ui.add(
+                    TextEdit::singleline(&mut editor.new_value)
+                        .hint_text("value")
+                        .desired_width(116.0),
+                );
+                let enter =
+                    new_value.has_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
+                if ui.button("Add").clicked() || enter {
+                    if let Some(added) = editor.add_new() {
+                        edit = Some(added);
+                    }
+                }
+                ui.end_row();
+                if key_response.has_focus() {
+                    focus = Some((
+                        new_index,
+                        TagField::Key,
+                        String::new(),
+                        editor.new_key.clone(),
+                    ));
+                }
+                if new_value.has_focus() {
+                    focus = Some((
+                        new_index,
+                        TagField::Value,
+                        editor.new_key.clone(),
+                        editor.new_value.clone(),
+                    ));
+                }
+            });
+        if editor.rows.is_empty() {
+            ui.label(RichText::new("No tags on this primitive.").weak());
+        }
+    }
+
+    // Completion for the focused field: click a suggestion to fill it in.
+    if let Some((index, field, key, text)) = focus {
+        let suggestions = &app.tag_suggestions;
+        let candidates = match field {
+            TagField::Key => suggestions.key_candidates(&text, &data_keys),
+            TagField::Value => {
+                let values: Vec<String> = data_pairs
+                    .iter()
+                    .filter(|(pair_key, _)| *pair_key == key)
+                    .map(|(_, value)| value.clone())
+                    .collect();
+                suggestions.value_candidates(&key, &text, &values)
+            }
+        };
+        if !candidates.is_empty() {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(RichText::new("Suggest:").weak().size(11.5));
+                for candidate in candidates {
+                    if ui.small_button(&candidate).clicked() {
+                        let row = if index < app.tags.rows.len() {
+                            Some(&mut app.tags.rows[index])
+                        } else {
+                            None
+                        };
+                        match (field, row) {
+                            (TagField::Key, Some(row)) => row.key = candidate,
+                            (TagField::Value, Some(row)) => row.value = candidate,
+                            (TagField::Key, None) => app.tags.new_key = candidate,
+                            (TagField::Value, None) => app.tags.new_value = candidate,
+                        }
+                    }
+                }
+            });
+        }
+    }
+
+    // Recent tags: click to apply one to the selection.
+    let recent = app.tag_suggestions.recent.clone();
+    if !recent.is_empty() {
+        ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new("Recent:").weak().size(11.5));
+            for (key, value) in &recent {
+                if ui
+                    .small_button(format!("{key}={value}"))
+                    .on_hover_text("Apply to the selection")
+                    .clicked()
+                {
+                    app.apply_recent_tag(key, value);
+                }
+            }
+            if ui.small_button("clear").clicked() {
+                app.clear_recent_tags();
+            }
+        });
+    }
+
+    if let Some(edit) = edit {
+        app.apply_tag_edit(edit);
+    }
+}
+
+fn multi_inspector(app: &mut RosmApp, ui: &mut egui::Ui) {
+    ui.add_space(4.0);
+    ui.label(RichText::new(format!("{} primitives selected", app.shell.selection.len())).strong());
+    ui.add_space(4.0);
+    for primitive in app.shell.selection.items() {
+        ui.label(RichText::new(primitive.label()).monospace());
+    }
+    ui.add_space(8.0);
+    if ui
+        .button("Create relation from selection")
+        .on_hover_text("Put every selected primitive in a new relation")
+        .clicked()
+    {
+        app.create_relation_from_selection();
+    }
+    ui.add_space(4.0);
+
+    ensure_multi_tags(app);
+    multi_tag_editor(app, ui);
+    ui.add_space(8.0);
+    ui.label(
+        RichText::new(
+            "Delete removes all of them. Click a single primitive (or shift-click to \
+             narrow the selection) to edit its tags one by one.",
+        )
+        .weak(),
+    );
+}
+
+fn ensure_multi_tags(app: &mut RosmApp) {
+    let selection = app.shell.selection.items().to_vec();
+    app.multi_tags.ensure(&app.editor.data, &selection);
+}
+
+fn multi_tag_editor(app: &mut RosmApp, ui: &mut egui::Ui) {
+    ui.label(RichText::new("Tags (all selected)").strong());
+    let mut edit: Option<crate::tags::MultiTagEdit> = None;
+    {
+        let editor = &mut app.multi_tags;
+        egui::Grid::new("multi_tag_grid")
+            .num_columns(3)
+            .striped(true)
+            .spacing([6.0, 4.0])
+            .show(ui, |ui| {
+                for index in 0..editor.rows.len() {
+                    let total = editor.total();
+                    let row = &mut editor.rows[index];
+                    ui.label(
+                        RichText::new(&row.key)
+                            .monospace()
+                            .size(12.5),
+                    )
+                    .on_hover_text(format!(
+                        "{} of {} selected primitives have this key",
+                        row.present,
+                        total
+                    ));
+                    let hint = match &row.common {
+                        Some(_) => "",
+                        None if row.present > 1 => "mixed values",
+                        None => "some primitives only",
+                    };
+                    let response = ui.add(
+                        TextEdit::singleline(&mut row.value)
+                            .desired_width(120.0)
+                            .hint_text(hint),
+                    );
+                    let enter = response.has_focus()
+                        && ui.input(|input| input.key_pressed(egui::Key::Enter));
+                    if ui.small_button("×").on_hover_text("Remove from all").clicked() {
+                        edit = editor.remove_row(index);
+                    } else if enter || response.lost_focus() {
+                        if let Some(committed) = editor.commit_row(index) {
+                            edit = Some(committed);
+                        }
+                    }
+                    ui.end_row();
+                }
+                ui.add(
+                    TextEdit::singleline(&mut editor.new_key)
+                        .hint_text("key")
+                        .desired_width(80.0)
+                        .font(egui::TextStyle::Monospace),
+                );
+                let new_value = ui.add(
+                    TextEdit::singleline(&mut editor.new_value)
+                        .hint_text("value")
+                        .desired_width(120.0),
+                );
+                let enter =
+                    new_value.has_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
+                if ui.button("Add to all").clicked() || enter {
+                    if let Some(added) = editor.add_new() {
+                        edit = Some(added);
+                    }
+                }
+                ui.end_row();
+            });
+        if editor.rows.is_empty() {
+            ui.label(RichText::new("No tags on the selection.").weak());
+        }
+    }
+    if let Some(edit) = edit {
+        app.apply_multi_tag_edit(edit);
+    }
+}
+
+fn empty_inspector(ui: &mut egui::Ui) {
+    ui.add_space(12.0);
+    ui.label(RichText::new("Nothing selected").strong());
+    ui.add_space(4.0);
+    ui.label(
+        "Click a node or way on the map, or pick a primitive in the Layers dock, \
+         to inspect and edit its tags.",
+    );
+    ui.add_space(12.0);
+    ui.separator();
+    ui.label(RichText::new("Map").strong());
+    ui.label(RichText::new("Drag to pan · wheel to zoom · F to fit").weak());
+    ui.label(RichText::new("Way tool: click nodes · Enter finishes · Esc cancels").weak());
+}
+
+fn missing(ui: &mut egui::Ui, primitive: PrimitiveRef) {
+    ui.label(
+        RichText::new(format!(
+            "{} is no longer in the data set.",
+            primitive.label()
+        ))
+        .weak(),
+    );
+}

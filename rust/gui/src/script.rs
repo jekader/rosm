@@ -1,0 +1,795 @@
+//! A tiny scripted-edit language.
+//!
+//! It drives the same `RosmApp` methods the canvas and inspector use, so a
+//! headless screenshot (or a unit test) can reach a real editing state without
+//! synthesising pointer events. One command per line; `#` starts a comment.
+//!
+//! ```text
+//! draw-begin
+//! draw-node node:-128338          # snap to an existing node
+//! draw-at 52.8999 8.4050          # create a node at lat/lon
+//! draw-end                       # create the way and select it
+//! tag highway residential
+//! move-node node:-128339 52.9016 8.4059
+//! ```
+
+use crate::app::RosmApp;
+use crate::osm::PrimitiveRef;
+use crate::tags::{MultiTagEdit, TagEdit, TagOp};
+use crate::ui::Tool;
+
+/// Runs every command in `script`, stopping at the first error.
+pub fn run_script(app: &mut RosmApp, script: &str) -> Result<(), String> {
+    for (number, line) in script.lines().enumerate() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let (command, rest) = match line.split_once(char::is_whitespace) {
+            Some((command, rest)) => (command, rest.trim()),
+            None => (line, ""),
+        };
+        run_command(app, command, rest)
+            .map_err(|error| format!("script line {}: {error}", number + 1))?;
+    }
+    Ok(())
+}
+
+fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), String> {
+    match command {
+        "select" => {
+            let primitive = parse_primitive(rest)?;
+            if !app.select_primitive(primitive) {
+                return Err(format!("{} is not in the data", primitive.label()));
+            }
+        }
+        "select-add" => {
+            let primitive = parse_primitive(rest)?;
+            if !app.add_to_selection(primitive) {
+                return Err(format!("{} is not in the data", primitive.label()));
+            }
+        }
+        "clear" => app.clear_selection(),
+        "select-all" => app.select_all(),
+        "invert-selection" => app.invert_selection(),
+        "tool" => app.shell.tool = parse_tool(rest)?,
+        "draw-begin" => {
+            app.draft.cancel();
+        }
+        "draw-from" => {
+            let mut parts = rest.split_whitespace();
+            let primitive = parse_primitive(parts.next().unwrap_or_default())?;
+            let PrimitiveRef::Way(way) = primitive else {
+                return Err(format!("{} is not a way", primitive.label()));
+            };
+            app.start_way_extension(way, matches!(parts.next(), Some("start")));
+        }
+        "draw-node" => {
+            let id = parse_node(rest)?;
+            app.draw_way_add(0.0, 0.0, Some(id));
+        }
+        "draw-at" => {
+            let (lat, lon) = parse_lat_lon(rest)?;
+            app.draw_way_add(lat, lon, None);
+        }
+        "draw-end" => app.finish_way(),
+        "follow" => app.follow_line(),
+        "select-way-nodes" => {
+            let primitive = parse_primitive(rest)?;
+            let PrimitiveRef::Way(way) = primitive else {
+                return Err(format!("{} is not a way", primitive.label()));
+            };
+            app.select_way_nodes(way);
+        }
+        "align-line" => app.align_selected_nodes(true),
+        "create-circle" => app.create_circle_from_selection(),
+        "orthogonalize" => app.orthogonalize_selected_ways(),
+        "align-circle" => app.align_selected_nodes(false),
+        "multipolygon" => app.create_multipolygon_from_selection(),
+        "join-areas" => app.join_areas_from_selection(),
+        "simplify" => {
+            if rest.is_empty() {
+                app.open_simplify_dialog();
+            } else {
+                let threshold = parse_f64(Some(rest), "maximum error")?;
+                app.simplify_selected_ways(threshold);
+            }
+        }
+        "simplify-apply" => app.apply_simplify_dialog(),
+        "distribute" => app.distribute_selection(),
+        "mirror" => app.mirror_selection(),
+        "rotate" => {
+            let degrees = parse_f64(Some(rest), "angle")?;
+            app.rotate_selection(degrees);
+        }
+        "scale" => {
+            let factor = parse_f64(Some(rest), "scale factor")?;
+            app.scale_selection(factor);
+        }
+        "draw-cancel" => app.cancel_draw(),
+        "lasso" => {
+            // lasso LAT LON LAT LON ...
+            let mut parts = rest.split_whitespace();
+            loop {
+                let Some(lat) = parts.next() else { break };
+                let lat: f64 = lat
+                    .parse()
+                    .map_err(|_| "lasso latitude is not a number".to_owned())?;
+                let lon = parse_f64(parts.next(), "longitude")?;
+                app.lasso_add(lat, lon);
+            }
+        }
+        "lasso-end" => app.lasso_finish(rest.trim() == "add"),
+        "lasso-cancel" => app.lasso_cancel(),
+        "parallel-way" => {
+            // parallel-way way:ID DLAT DLON
+            let mut parts = rest.split_whitespace();
+            let primitive = parse_primitive(parts.next().unwrap_or_default())?;
+            let PrimitiveRef::Way(way) = primitive else {
+                return Err(format!("{} is not a way", primitive.label()));
+            };
+            let dlat = parse_f64(parts.next(), "latitude delta")?;
+            let dlon = parse_f64(parts.next(), "longitude delta")?;
+            app.parallel_way_at(way, dlat, dlon);
+        }
+        "extrude" => {
+            // extrude way:ID SEGMENT DLAT DLON
+            let mut parts = rest.split_whitespace();
+            let primitive = parse_primitive(parts.next().unwrap_or_default())?;
+            let PrimitiveRef::Way(way) = primitive else {
+                return Err(format!("{} is not a way", primitive.label()));
+            };
+            let segment = parts
+                .next()
+                .ok_or_else(|| "missing segment index".to_owned())?
+                .parse()
+                .map_err(|_| "segment index is not a number".to_owned())?;
+            let dlat = parse_f64(parts.next(), "latitude delta")?;
+            let dlon = parse_f64(parts.next(), "longitude delta")?;
+            app.extrude_segment_at(way, segment, dlat, dlon);
+        }
+        "accuracy" => {
+            // accuracy node:ID LAT LON (snaps to a nearby node or segment)
+            let mut parts = rest.split_whitespace();
+            let primitive = parse_primitive(parts.next().unwrap_or_default())?;
+            let PrimitiveRef::Node(node) = primitive else {
+                return Err(format!("{} is not a node", primitive.label()));
+            };
+            let lat = parse_f64(parts.next(), "latitude")?;
+            let lon = parse_f64(parts.next(), "longitude")?;
+            app.accuracy_move_node(node, lat, lon);
+        }
+        "insert" => {
+            // insert way:ID SEGMENT LAT LON
+            let mut parts = rest.split_whitespace();
+            let primitive = parse_primitive(parts.next().unwrap_or_default())?;
+            let PrimitiveRef::Way(way) = primitive else {
+                return Err(format!("{} is not a way", primitive.label()));
+            };
+            let segment = parts
+                .next()
+                .ok_or_else(|| "missing segment index".to_owned())?
+                .parse()
+                .map_err(|_| "segment index is not a number".to_owned())?;
+            let lat = parse_f64(parts.next(), "latitude")?;
+            let lon = parse_f64(parts.next(), "longitude")?;
+            app.insert_node_into_segment(way, segment, lat, lon);
+        }
+        "tag" => {
+            let (key, value) = split_key_value(rest)?;
+            let primitive = selected(app)?;
+            app.apply_tag_edit(TagEdit {
+                primitive,
+                ops: vec![TagOp::Set {
+                    key: key.to_owned(),
+                    value: value.to_owned(),
+                }],
+            });
+        }
+        "multi-tag" => {
+            let (key, value) = split_key_value(rest)?;
+            let primitives = app.shell.selection.items().to_vec();
+            app.apply_multi_tag_edit(MultiTagEdit {
+                primitives,
+                key: key.to_owned(),
+                value: Some(value.to_owned()),
+            });
+        }
+        "untag" => {
+            let primitive = selected(app)?;
+            app.apply_tag_edit(TagEdit {
+                primitive,
+                ops: vec![TagOp::Remove {
+                    key: rest.to_owned(),
+                }],
+            });
+        }
+        "move-node" => {
+            let mut parts = rest.split_whitespace();
+            let primitive = parse_primitive(parts.next().unwrap_or_default())?;
+            let PrimitiveRef::Node(id) = primitive else {
+                return Err(format!("{} is not a node", primitive.label()));
+            };
+            let lat = parse_f64(parts.next(), "latitude")?;
+            let lon = parse_f64(parts.next(), "longitude")?;
+            app.move_node_to(id, lat, lon);
+        }
+        "move-selection" => {
+            let mut parts = rest.split_whitespace();
+            let dlat = parse_f64(parts.next(), "latitude delta")?;
+            let dlon = parse_f64(parts.next(), "longitude delta")?;
+            app.move_selection_by(dlat, dlon);
+        }
+        "set-coords" => {
+            let (lat, lon) = parse_lat_lon(rest)?;
+            app.set_selection_coordinates(lat, lon);
+        }
+        "delete" => {
+            let primitive = parse_primitive(rest)?;
+            app.delete_primitive(primitive);
+        }
+        "delete-refs" => {
+            let primitive = parse_primitive(rest)?;
+            app.delete_primitive_with_references(primitive);
+        }
+        "delete-segment" => {
+            // delete-segment way:ID INDEX
+            let mut parts = rest.split_whitespace();
+            let primitive = parse_primitive(parts.next().unwrap_or_default())?;
+            let PrimitiveRef::Way(way) = primitive else {
+                return Err(format!("{} is not a way", primitive.label()));
+            };
+            let segment = parts
+                .next()
+                .ok_or_else(|| "missing segment index".to_owned())?
+                .parse()
+                .map_err(|_| "segment index is not a number".to_owned())?;
+            app.delete_way_segment(way, segment);
+        }
+        "split" => app.split_selected_way(),
+        "combine" => app.combine_selected_ways(),
+        "close-way" => app.close_selected_way(),
+        "reverse" => app.reverse_selected_ways(),
+        "merge-nodes" => app.merge_selected_nodes(),
+        "join-node" => {
+            // join-node node:ID way:ID SEGMENT [move]
+            let mut parts = rest.split_whitespace();
+            let node = parse_node(parts.next().unwrap_or_default())?;
+            let primitive = parse_primitive(parts.next().unwrap_or_default())?;
+            let PrimitiveRef::Way(way) = primitive else {
+                return Err(format!("{} is not a way", primitive.label()));
+            };
+            let segment = parts
+                .next()
+                .ok_or_else(|| "missing segment index".to_owned())?
+                .parse()
+                .map_err(|_| "segment index is not a number".to_owned())?;
+            let move_node = matches!(parts.next(), Some("move"));
+            app.join_node_to_way_at(node, way, segment, move_node);
+        }
+        "unglue" => {
+            let way = if rest.is_empty() {
+                None
+            } else {
+                let primitive = parse_primitive(rest)?;
+                let PrimitiveRef::Way(way) = primitive else {
+                    return Err(format!("{} is not a way", primitive.label()));
+                };
+                Some(way)
+            };
+            match way {
+                Some(way) => app.unglue_node_from_way(way),
+                None => app.unglue_selected_node(),
+            }
+        }
+        "unjoin" => {
+            let primitive = parse_primitive(rest)?;
+            let PrimitiveRef::Way(way) = primitive else {
+                return Err(format!("{} is not a way", primitive.label()));
+            };
+            app.unjoin_nodes_from_way(way);
+        }
+        "undo" => app.undo(),
+        "redo" => app.redo(),
+        "history" => app.open_history(),
+        "history-to" => {
+            let position: usize = rest
+                .parse()
+                .map_err(|_| "history position is not a number".to_owned())?;
+            app.go_to_history(position);
+        }
+        "copy" => app.copy_selection(),
+        "paste" => app.paste_clipboard(),
+        "duplicate" => app.duplicate_selection(),
+        "search" => {
+            app.shell.search_query = rest.to_owned();
+            app.open_search();
+        }
+        "search-select" => app.select_search_results(rest.trim() == "add"),
+        "relation-edit" => {
+            let primitive = parse_primitive(rest)?;
+            let PrimitiveRef::Relation(id) = primitive else {
+                return Err(format!("{} is not a relation", primitive.label()));
+            };
+            app.open_relation_editor(id);
+        }
+        "relation-edit-selected" => {
+            let Some(PrimitiveRef::Relation(id)) = app.shell.selection.single() else {
+                return Err("select exactly one relation first".to_owned());
+            };
+            app.open_relation_editor(id);
+        }
+        "preset" => {
+            app.shell.preset_query = rest.to_owned();
+            app.open_presets();
+        }
+        "preset-apply" => {
+            let preset = rosm_core::preset::search(rest)
+                .first()
+                .copied()
+                .copied()
+                .ok_or_else(|| format!("no preset matches {rest:?}"))?;
+            app.apply_preset(preset);
+        }
+        "gpx" => {
+            app.layers.import_gpx(std::path::Path::new(rest.trim()))?;
+        }
+        "imagery" => {
+            app.layers
+                .add_imagery_with(rest.trim(), std::rc::Rc::new(NoTileFetcher));
+        }
+        "open-dialog" => {
+            app.shell.open_dialog = true;
+            app.shell.path_input = rest.trim().to_owned();
+        }
+        "layer-add" => {
+            app.add_data_layer();
+        }
+        "layer-open" => {
+            app.open_data_layer(std::path::Path::new(rest.trim()))
+                .map_err(|error| error.to_string())?;
+        }
+        "layer-switch" => {
+            let index: usize = rest
+                .trim()
+                .parse()
+                .map_err(|_| "layer index is not a number".to_owned())?;
+            app.switch_data_layer(index);
+        }
+        "layer-visible" => {
+            // layer-visible INDEX true|false
+            let mut parts = rest.split_whitespace();
+            let index: usize = parts
+                .next()
+                .ok_or_else(|| "missing layer index".to_owned())?
+                .parse()
+                .map_err(|_| "layer index is not a number".to_owned())?;
+            let visible = !matches!(parts.next(), Some("false") | Some("off") | Some("0"));
+            app.set_data_layer_visible(index, visible);
+        }
+        "layer-remove" => {
+            let index: usize = rest
+                .trim()
+                .parse()
+                .map_err(|_| "layer index is not a number".to_owned())?;
+            app.remove_data_layer(index);
+        }
+        "gpx-dialog" => {
+            app.layers.gpx_dialog = true;
+            app.layers.error = None;
+        }
+        "imagery-dialog" => {
+            app.layers.imagery_dialog = true;
+            app.layers.error = None;
+        }
+        "validate" => app.open_validator(),
+        "session-dialog" => {
+            app.session.dialog = true;
+            app.session.error = None;
+        }
+        "session-path" => app.session.path_input = rest.trim().to_owned(),
+        "session-save" => {
+            app.save_session(std::path::Path::new(rest.trim()))?;
+        }
+        "session-load" => {
+            app.load_session(std::path::Path::new(rest.trim()))?;
+        }
+        "download-dialog" => app.open_download_dialog(),
+        "upload-dialog" => app.open_upload_dialog(),
+        "notes-demo" => {
+            use rosm_core::api::{Note, NoteComment};
+            let comment = |action: &str, text: &str, user: &str, when: &str| NoteComment {
+                action: action.to_owned(),
+                text: text.to_owned(),
+                user: Some(user.to_owned()),
+                timestamp: Some(when.to_owned()),
+            };
+            app.services.notes.open = true;
+            app.services.notes.visible = true;
+            app.services.notes.selected = Some(101);
+            app.services.notes.notes = vec![
+                Note {
+                    id: 101,
+                    lat: 52.9008,
+                    lon: 8.4056,
+                    status: "open".to_owned(),
+                    comments: vec![comment(
+                        "opened",
+                        "This building has no name",
+                        "mapper",
+                        "2026-12-01",
+                    )],
+                },
+                Note {
+                    id: 102,
+                    lat: 52.9004,
+                    lon: 8.4060,
+                    status: "open".to_owned(),
+                    comments: vec![
+                        comment("opened", "Highway continues north", "surveyor", "2026-12-02"),
+                        comment("commented", "Checked, it ends here", "mapper", "2026-12-03"),
+                    ],
+                },
+                Note {
+                    id: 103,
+                    lat: 52.9012,
+                    lon: 8.4052,
+                    status: "closed".to_owned(),
+                    comments: vec![comment("closed", "Fixed the tag", "mapper", "2026-12-04")],
+                },
+            ];
+        }
+        "note-new" => app.services.notes.new_text = rest.to_owned(),
+        "note-comment" => app.services.notes.comment_text = rest.to_owned(),
+        "note-select" => {
+            let id: i64 = rest
+                .trim()
+                .parse()
+                .map_err(|_| "note id is not a number".to_owned())?;
+            app.select_note(id);
+        }
+        "changeset-demo" => {
+            // A read-only changeset manager state for screenshots: a plausible
+            // changeset whose contents are the first way and its nodes.
+            app.services.changesets.open = true;
+            app.services.changesets.id_input = "1234567".to_owned();
+            app.services.changesets.info = Some(rosm_core::api::Changeset {
+                id: 1234567,
+                open: true,
+                tags: vec![
+                    ("comment".to_owned(), "Demo changeset".to_owned()),
+                    ("source".to_owned(), "survey".to_owned()),
+                    ("created_by".to_owned(), "ROSM".to_owned()),
+                ],
+                user: Some("rosm".to_owned()),
+                created_at: Some("2026-12-06 10:00".to_owned()),
+                changes_count: Some(3),
+                comments_count: Some(0),
+            });
+            let mut contents = crate::osm::DataSet::default();
+            if let Some(way) = app.data().ways.values().next().cloned() {
+                for node in &way.nodes {
+                    if let Some(node) = app.data().node(*node) {
+                        contents.insert_node(node.clone());
+                    }
+                }
+                contents.insert_way(way);
+            }
+            app.services.changesets.contents = Some(contents);
+        }
+        "conflict-add" => {
+            // conflict-add PRIMITIVE SERVER_VERSION [KEY=VALUE ...]
+            let mut parts = rest.split_whitespace();
+            let primitive = parse_primitive(parts.next().unwrap_or_default())?;
+            let version: u32 = parts
+                .next()
+                .ok_or_else(|| "missing server version".to_owned())?
+                .parse()
+                .map_err(|_| "server version is not a number".to_owned())?;
+            let mut tags = Vec::new();
+            for pair in parts {
+                let (key, value) = pair
+                    .split_once('=')
+                    .ok_or_else(|| format!("expected KEY=VALUE, got {pair:?}"))?;
+                tags.push((key.to_owned(), value.to_owned()));
+            }
+            add_demo_conflict(app, primitive, version, &tags);
+        }
+        "relation-list" => app.open_relation_list(),
+        "relation-new" => app.create_relation_from_selection(),
+        "relation-add" => {
+            app.shell.relation_editor.new_role = rest.trim().to_owned();
+            app.add_selection_to_relation();
+        }
+        "relation-role" => {
+            // relation-role INDEX ROLE
+            let mut parts = rest.splitn(2, char::is_whitespace);
+            let index: usize = parts
+                .next()
+                .unwrap_or_default()
+                .parse()
+                .map_err(|_| "member index is not a number".to_owned())?;
+            let role = parts.next().unwrap_or_default().trim();
+            app.set_relation_member_role(index, role);
+        }
+        "relation-move" => {
+            let mut parts = rest.split_whitespace();
+            let from: usize = parts
+                .next()
+                .ok_or_else(|| "missing from index".to_owned())?
+                .parse()
+                .map_err(|_| "from index is not a number".to_owned())?;
+            let to: usize = parts
+                .next()
+                .ok_or_else(|| "missing to index".to_owned())?
+                .parse()
+                .map_err(|_| "to index is not a number".to_owned())?;
+            app.move_relation_member(from, to);
+        }
+        "relation-remove" => {
+            let indices: Result<Vec<usize>, String> = rest
+                .split_whitespace()
+                .map(|index| {
+                    index
+                        .parse()
+                        .map_err(|_| "member index is not a number".to_owned())
+                })
+                .collect();
+            app.remove_relation_members(&indices?);
+        }
+        other => return Err(format!("unknown command {other}")),
+    }
+    Ok(())
+}
+
+/// Fills a conflict item for the screenshot/test state: the server copy is
+/// the local primitive with a newer version and optional extra tags.
+fn add_demo_conflict(
+    app: &mut RosmApp,
+    primitive: PrimitiveRef,
+    version: u32,
+    tags: &[(String, String)],
+) {
+    let mut server = crate::osm::DataSet::default();
+    let my_version = match primitive {
+        PrimitiveRef::Node(id) => app.data().node(id).map(|node| {
+            let my_version = node.meta.version;
+            let mut node = node.clone();
+            node.meta.version = version;
+            for (key, value) in tags {
+                node.tags.put(key.clone(), value.clone());
+            }
+            server.insert_node(node);
+            my_version
+        }),
+        PrimitiveRef::Way(id) => app.data().way(id).map(|way| {
+            let my_version = way.meta.version;
+            let mut way = way.clone();
+            way.meta.version = version;
+            for (key, value) in tags {
+                way.tags.put(key.clone(), value.clone());
+            }
+            server.insert_way(way);
+            my_version
+        }),
+        PrimitiveRef::Relation(id) => app.data().relation(id).map(|relation| {
+            let my_version = relation.meta.version;
+            let mut relation = relation.clone();
+            relation.meta.version = version;
+            for (key, value) in tags {
+                relation.tags.put(key.clone(), value.clone());
+            }
+            server.insert_relation(relation);
+            my_version
+        }),
+    };
+    let Some(my_version) = my_version else {
+        return;
+    };
+    app.services.conflicts.open = true;
+    app.services.conflicts.items.push(crate::services::ConflictItem::new(
+        primitive,
+        Some(server),
+        version,
+        my_version,
+    ));
+}
+
+/// Scripted imagery never touches the network: a screenshot stays offline
+/// and deterministic, and the failed tiles are remembered like real ones.
+struct NoTileFetcher;
+
+impl crate::layers::TileFetcher for NoTileFetcher {
+    fn fetch(&self, _url: &str) -> Result<Vec<u8>, String> {
+        Err("offline script".to_owned())
+    }
+}
+
+fn selected(app: &RosmApp) -> Result<PrimitiveRef, String> {
+    app.shell
+        .selection
+        .single()
+        .ok_or_else(|| "select exactly one primitive first".to_owned())
+}
+
+fn split_key_value(text: &str) -> Result<(&str, &str), String> {
+    let (key, value) = text
+        .split_once(char::is_whitespace)
+        .ok_or_else(|| format!("expected KEY VALUE, got {text:?}"))?;
+    let key = key.trim();
+    let value = value.trim();
+    if key.is_empty() {
+        return Err("the tag key is empty".to_owned());
+    }
+    Ok((key, value))
+}
+
+fn parse_primitive(text: &str) -> Result<PrimitiveRef, String> {
+    PrimitiveRef::parse(text)
+        .ok_or_else(|| format!("expected node:ID, way:ID or relation:ID, got {text:?}"))
+}
+
+fn parse_node(text: &str) -> Result<i64, String> {
+    match parse_primitive(text)? {
+        PrimitiveRef::Node(id) => Ok(id),
+        primitive => Err(format!("{} is not a node", primitive.label())),
+    }
+}
+
+fn parse_lat_lon(text: &str) -> Result<(f64, f64), String> {
+    let mut parts = text.split_whitespace();
+    let lat = parse_f64(parts.next(), "latitude")?;
+    let lon = parse_f64(parts.next(), "longitude")?;
+    Ok((lat, lon))
+}
+
+fn parse_f64(text: Option<&str>, what: &str) -> Result<f64, String> {
+    text.ok_or_else(|| format!("missing {what}"))?
+        .parse()
+        .map_err(|_| format!("{what} is not a number"))
+}
+
+fn parse_tool(text: &str) -> Result<Tool, String> {
+    match text {
+        "select" => Ok(Tool::Select),
+        "draw-node" | "node" => Ok(Tool::DrawNode),
+        "draw-way" | "way" => Ok(Tool::DrawWay),
+        "insert" => Ok(Tool::Insert),
+        "split" => Ok(Tool::Split),
+        "lasso" => Ok(Tool::Lasso),
+        "extrude" => Ok(Tool::Extrude),
+        "accuracy" => Ok(Tool::Accuracy),
+        "parallel" => Ok(Tool::Parallel),
+        "delete" => Ok(Tool::Delete),
+        other => Err(format!("unknown tool {other}")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn fixture() -> String {
+        r#"<osm version='0.6'>
+          <node id='1' lat='52.90' lon='8.40'/>
+          <node id='2' lat='52.91' lon='8.41'/>
+          <way id='10'><nd ref='1'/><nd ref='2'/></way>
+        </osm>"#
+            .to_owned()
+    }
+
+    fn app() -> RosmApp {
+        RosmApp::new(rosm_core::xml::parse_str(&fixture()))
+    }
+
+    #[test]
+    fn draws_tags_and_moves_through_the_app() {
+        let mut app = app();
+        run_script(
+            &mut app,
+            r#"
+            # draw a new way from node 2, then tag it
+            draw-begin
+            draw-node node:2
+            draw-at 52.92 8.42
+            draw-at 52.93 8.43
+            draw-end
+            tag highway residential
+            tag name Demo road
+            move-node node:1 52.95 8.45
+            "#,
+        )
+        .unwrap();
+
+        let PrimitiveRef::Way(id) = app.shell.selection.single().unwrap() else {
+            panic!("the new way is selected");
+        };
+        let way = app.data().way(id).unwrap();
+        assert_eq!(way.tags.get("highway"), Some("residential"));
+        assert_eq!(way.tags.get("name"), Some("Demo road"));
+        assert_eq!(app.data().node(1).unwrap().lat, 52.95);
+
+        app.undo(); // the move
+        assert_eq!(app.data().node(1).unwrap().lat, 52.90);
+    }
+
+    #[test]
+    fn delete_then_undo_restores_the_primitive() {
+        let mut app = app();
+        run_script(&mut app, "delete way:10\nundo\n").unwrap();
+        assert!(!app.data().way(10).unwrap().deleted);
+    }
+
+    #[test]
+    fn errors_name_the_line() {
+        let mut app = app();
+        let error = run_script(&mut app, "select node:1\nbogus\n").unwrap_err();
+        assert!(error.starts_with("script line 2:"), "{error}");
+        assert!(error.contains("unknown command"), "{error}");
+    }
+
+    #[test]
+    fn tagging_needs_one_selection() {
+        let mut app = app();
+        let error = run_script(&mut app, "tag name X\n").unwrap_err();
+        assert!(error.contains("select exactly one"), "{error}");
+    }
+
+    #[test]
+    fn drawing_can_snap_to_an_existing_node() {
+        let mut app = app();
+        run_script(
+            &mut app,
+            "draw-begin\ndraw-node node:2\ndraw-at 52.92 8.42\ndraw-end\n",
+        )
+        .unwrap();
+        assert!(app.data().ways.values().any(|way| way.nodes.len() == 2));
+    }
+
+    #[test]
+    fn snapping_to_a_missing_node_leaves_the_draft_alone() {
+        let mut app = app();
+        run_script(&mut app, "draw-begin\ndraw-node node:999\n").unwrap();
+        assert!(!app.draft.is_active());
+        assert!(app.shell.status.contains("not in the data"));
+    }
+
+    #[test]
+    fn inserting_a_node_into_a_way_segment() {
+        let mut app = app();
+        run_script(&mut app, "insert way:10 0 52.905 8.405\n").unwrap();
+        assert_eq!(app.data().way(10).unwrap().nodes.len(), 3);
+        run_script(&mut app, "undo\n").unwrap();
+        assert_eq!(app.data().way(10).unwrap().nodes.len(), 2);
+    }
+
+    #[test]
+    fn drawing_extends_a_way_from_the_script() {
+        let mut app = app();
+        run_script(
+            &mut app,
+            "draw-from way:10\ndraw-at 52.92 8.42\ndraw-at 52.93 8.43\ndraw-end\n",
+        )
+        .unwrap();
+        assert_eq!(app.data().way(10).unwrap().nodes.len(), 4);
+        assert_eq!(app.shell.selection.single(), Some(PrimitiveRef::Way(10)));
+    }
+
+    #[test]
+    fn search_script_opens_the_dialog_and_selects() {
+        let mut app = app();
+        run_script(&mut app, "search type:way\nsearch-select\n").unwrap();
+        assert!(app.shell.search_dialog);
+        assert_eq!(app.shell.search_results.len(), 1);
+        assert_eq!(app.shell.selection.single(), Some(PrimitiveRef::Way(10)));
+    }
+
+    #[test]
+    fn way_operations_run_from_the_script() {
+        let mut app = app();
+        run_script(&mut app, "select way:10\nreverse\n").unwrap();
+        assert_eq!(app.data().way(10).unwrap().nodes, vec![2, 1]);
+        run_script(&mut app, "undo\n").unwrap();
+        assert_eq!(app.data().way(10).unwrap().nodes, vec![1, 2]);
+    }
+}

@@ -9,7 +9,9 @@
 use std::io;
 use std::path::Path;
 
-use crate::model::{DataSet, Member, Node, OsmMeta, Relation, Tags, Way, by_id, format_coord};
+use crate::model::{
+    Bounds, DataSet, Member, Node, OsmMeta, Relation, Tags, Way, by_id, format_coord,
+};
 
 /// Parses an OSM XML file.
 pub fn read_file(path: &Path) -> io::Result<DataSet> {
@@ -42,6 +44,17 @@ pub fn write_string(data: &DataSet) -> String {
     let mut out = String::new();
     out.push_str("<?xml version='1.0' encoding='UTF-8'?>\n");
     out.push_str("<osm version='0.6' generator='JOSM'>\n");
+    if let Some(bounds) = data.bounds {
+        out.push_str("  <bounds minlat='");
+        out.push_str(&format_coord(bounds.min_lat));
+        out.push_str("' minlon='");
+        out.push_str(&format_coord(bounds.min_lon));
+        out.push_str("' maxlat='");
+        out.push_str(&format_coord(bounds.max_lat));
+        out.push_str("' maxlon='");
+        out.push_str(&format_coord(bounds.max_lon));
+        out.push_str("' />\n");
+    }
 
     let mut nodes: Vec<&Node> = data.nodes.values().collect();
     nodes.sort_by(|a, b| by_id(*a, *b));
@@ -236,7 +249,23 @@ pub fn parse_str_ordered(text: &str) -> (DataSet, Vec<PrimitiveRef>) {
             }
             continue;
         }
-        match element.name.as_str() {
+        match element.name {
+            "bounds" => {
+                let number = |name| attr(&element, name).and_then(|value| value.parse().ok());
+                if let (Some(min_lat), Some(min_lon), Some(max_lat), Some(max_lon)) = (
+                    number("minlat"),
+                    number("minlon"),
+                    number("maxlat"),
+                    number("maxlon"),
+                ) {
+                    data.bounds = Some(Bounds {
+                        min_lat,
+                        min_lon,
+                        max_lat,
+                        max_lon,
+                    });
+                }
+            }
             "node" => {
                 if let Some(node) = node_from(&element) {
                     if element.self_closing {
@@ -319,7 +348,7 @@ enum Current {
     Relation(Relation),
 }
 
-fn node_from(element: &Element) -> Option<Node> {
+fn node_from(element: &Element<'_>) -> Option<Node> {
     Some(Node {
         id: attr_i64(element, "id")?,
         lat: attr(element, "lat")?.parse().ok()?,
@@ -331,11 +360,11 @@ fn node_from(element: &Element) -> Option<Node> {
     })
 }
 
-fn is_deleted(element: &Element) -> bool {
+fn is_deleted(element: &Element<'_>) -> bool {
     attr(element, "action") == Some("delete") || attr(element, "visible") == Some("false")
 }
 
-fn meta_from(element: &Element) -> OsmMeta {
+fn meta_from(element: &Element<'_>) -> OsmMeta {
     OsmMeta {
         version: attr(element, "version")
             .and_then(|value| value.parse().ok())
@@ -348,33 +377,34 @@ fn meta_from(element: &Element) -> OsmMeta {
     }
 }
 
-fn attr<'a>(element: &'a Element, name: &str) -> Option<&'a str> {
+fn attr<'a>(element: &Element<'a>, name: &str) -> Option<&'a str> {
     element
         .attrs
         .iter()
-        .find(|(key, _)| key == name)
-        .map(|(_, value)| value.as_str())
+        .find(|(key, _)| *key == name)
+        .map(|(_, value)| *value)
 }
 
 fn attr_i64(element: &Element, name: &str) -> Option<i64> {
     attr(element, name)?.parse().ok()
 }
 
-/// One element produced by [`Scanner`]. The API client reuses the scanner for
-/// capabilities and diffResult responses, which are element/attribute only.
-pub(crate) struct Element {
-    pub(crate) name: String,
-    pub(crate) attrs: Vec<(String, String)>,
+/// One XML element as the flat scanner sees it. Shared with the API client,
+/// which parses the small XML documents the OSM server returns (diffResult,
+/// changesets, notes) with the same scanner as OSM files.
+pub(crate) struct Element<'a> {
+    pub(crate) name: &'a str,
+    pub(crate) attrs: Vec<(&'a str, &'a str)>,
     pub(crate) closing: bool,
     pub(crate) self_closing: bool,
 }
 
-impl Element {
+impl Element<'_> {
     pub(crate) fn attr(&self, name: &str) -> Option<&str> {
         self.attrs
             .iter()
-            .find(|(key, _)| key == name)
-            .map(|(_, value)| value.as_str())
+            .find(|(key, _)| *key == name)
+            .map(|(_, value)| *value)
     }
 }
 
@@ -391,12 +421,23 @@ impl<'a> Scanner<'a> {
         }
     }
 
-    pub(crate) fn next_element(&mut self) -> Option<Element> {
+    /// The text between the current position and the next element, for
+    /// elements whose content is character data (`<text>` in a note comment).
+    pub(crate) fn text(&mut self) -> &'a str {
+        let start = self.pos;
+        while self.pos < self.bytes.len() && self.bytes[self.pos] != b'<' {
+            self.pos += 1;
+        }
+        std::str::from_utf8(&self.bytes[start..self.pos]).unwrap_or("")
+    }
+
+    pub(crate) fn next_element(&mut self) -> Option<Element<'a>> {
+        let bytes: &'a [u8] = self.bytes;
         loop {
-            while self.pos < self.bytes.len() && self.bytes[self.pos] != b'<' {
+            while self.pos < bytes.len() && bytes[self.pos] != b'<' {
                 self.pos += 1;
             }
-            if self.pos >= self.bytes.len() {
+            if self.pos >= bytes.len() {
                 return None;
             }
             self.pos += 1;
@@ -423,26 +464,26 @@ impl<'a> Scanner<'a> {
         let mut self_closing = false;
         loop {
             self.skip_space();
-            if self.pos >= self.bytes.len() {
+            if self.pos >= bytes.len() {
                 break;
             }
-            if self.bytes[self.pos] == b'>' {
+            if bytes[self.pos] == b'>' {
                 self.pos += 1;
                 break;
             }
-            if self.bytes[self.pos] == b'/' && self.bytes.get(self.pos + 1) == Some(&b'>') {
+            if bytes[self.pos] == b'/' && bytes.get(self.pos + 1) == Some(&b'>') {
                 self.pos += 2;
                 self_closing = true;
                 break;
             }
             let key = self.read_name();
             self.skip_space();
-            if self.bytes.get(self.pos) != Some(&b'=') {
+            if bytes.get(self.pos) != Some(&b'=') {
                 continue;
             }
             self.pos += 1;
             self.skip_space();
-            let quote = match self.bytes.get(self.pos) {
+            let quote = match bytes.get(self.pos) {
                 Some(&quote) if quote == b'"' || quote == b'\'' => {
                     self.pos += 1;
                     quote
@@ -450,11 +491,11 @@ impl<'a> Scanner<'a> {
                 _ => continue,
             };
             let start = self.pos;
-            while self.pos < self.bytes.len() && self.bytes[self.pos] != quote {
+            while self.pos < bytes.len() && bytes[self.pos] != quote {
                 self.pos += 1;
             }
-            let value = String::from_utf8_lossy(&self.bytes[start..self.pos]).into_owned();
-            if self.pos < self.bytes.len() {
+            let value = std::str::from_utf8(&bytes[start..self.pos]).unwrap_or("");
+            if self.pos < bytes.len() {
                 self.pos += 1;
             }
             attrs.push((key, value));
@@ -487,15 +528,16 @@ impl<'a> Scanner<'a> {
         }
     }
 
-    fn read_name(&mut self) -> String {
+    fn read_name(&mut self) -> &'a str {
+        let bytes: &'a [u8] = self.bytes;
         let start = self.pos;
-        while self.pos < self.bytes.len()
-            && !self.bytes[self.pos].is_ascii_whitespace()
-            && !matches!(self.bytes[self.pos], b'=' | b'>' | b'/')
+        while self.pos < bytes.len()
+            && !bytes[self.pos].is_ascii_whitespace()
+            && !matches!(bytes[self.pos], b'=' | b'>' | b'/')
         {
             self.pos += 1;
         }
-        String::from_utf8_lossy(&self.bytes[start..self.pos]).into_owned()
+        std::str::from_utf8(&bytes[start..self.pos]).unwrap_or("")
     }
 }
 
@@ -593,6 +635,20 @@ mod tests {
             crate::dump::dump_data(&reparsed)
         );
         assert!(written.contains("<tag k='name' v='A &amp; B' />"));
+    }
+
+    #[test]
+    fn reads_and_writes_bounds() {
+        let data = parse_str(
+            "<osm version='0.6'><bounds minlat='1.5' minlon='2.5' maxlat='3.5' maxlon='4.5'/>\
+             <node id='1' lat='2' lon='3'/></osm>",
+        );
+        let bounds = data.bounds.expect("bounds");
+        assert_eq!((bounds.min_lat, bounds.min_lon), (1.5, 2.5));
+        assert_eq!((bounds.max_lat, bounds.max_lon), (3.5, 4.5));
+        let written = write_string(&data);
+        assert!(written.contains("<bounds minlat='1.5' minlon='2.5' maxlat='3.5' maxlon='4.5' />"));
+        assert_eq!(parse_str(&written).bounds, Some(bounds));
     }
 
     #[test]

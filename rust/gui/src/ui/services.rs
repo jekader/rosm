@@ -1,0 +1,792 @@
+//! OSM service windows: download from OSM and upload changes.
+
+use egui::{Button, RichText, TextEdit};
+
+use crate::app::RosmApp;
+use crate::services::ConflictChoice;
+
+pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
+    download_window(app, ui);
+    upload_window(app, ui);
+    conflict_window(app, ui);
+    changeset_window(app, ui);
+    notes_window(app, ui);
+    settings_window(app, ui);
+}
+
+fn notes_window(app: &mut RosmApp, ui: &mut egui::Ui) {
+    if !app.services.notes.open {
+        return;
+    }
+    let mut open = true;
+    egui::Window::new("Notes")
+        .collapsible(false)
+        .resizable(true)
+        .default_width(440.0)
+        .open(&mut open)
+        .show(ui.ctx(), |ui| {
+            ui.horizontal(|ui| {
+                if ui
+                    .button("Download notes in view")
+                    .on_hover_text("Fetch the OSM notes of the visible map")
+                    .clicked()
+                {
+                    app.download_notes();
+                }
+                ui.checkbox(&mut app.services.notes.visible, "Show on map");
+                if ui.button("Clear").clicked() {
+                    app.services.notes.notes.clear();
+                    app.services.notes.selected = None;
+                }
+            });
+            ui.horizontal(|ui| {
+                let response = ui.add(
+                    TextEdit::singleline(&mut app.services.notes.new_text)
+                        .desired_width(260.0)
+                        .hint_text("New note at the map centre"),
+                );
+                let submitted =
+                    response.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
+                if ui.button("Create note").clicked() || submitted {
+                    app.create_note_at_center();
+                }
+            });
+            if let Some(error) = &app.services.notes.error {
+                ui.add_space(4.0);
+                ui.label(RichText::new(error).color(ui.visuals().error_fg_color));
+            }
+            ui.separator();
+            if app.services.notes.notes.is_empty() {
+                ui.label(RichText::new("No notes loaded yet.").weak());
+                return;
+            }
+            let mut clicked = None;
+            egui::ScrollArea::vertical()
+                .max_height(260.0)
+                .auto_shrink([false, true])
+                .show(ui, |ui| {
+                    for note in &app.services.notes.notes {
+                        let state = if note.is_open() { "open" } else { "closed" };
+                        let text = truncate(note.first_text(), 60);
+                        let label = format!(
+                            "note {} ({state}, {} comment(s)): {text}",
+                            note.id,
+                            note.comments.len()
+                        );
+                        if ui
+                            .selectable_label(
+                                app.services.notes.selected == Some(note.id),
+                                label,
+                            )
+                            .clicked()
+                        {
+                            clicked = Some(note.id);
+                        }
+                    }
+                });
+            if let Some(id) = clicked {
+                app.select_note(id);
+            }
+            if let Some(note) = app
+                .services
+                .notes
+                .notes
+                .iter()
+                .find(|note| Some(note.id) == app.services.notes.selected)
+                .cloned()
+            {
+                ui.separator();
+                ui.label(RichText::new(format!("Note {}", note.id)).strong());
+                for comment in &note.comments {
+                    let who = comment.user.as_deref().unwrap_or("anonymous");
+                    let when = comment.timestamp.as_deref().unwrap_or("");
+                    ui.label(
+                        RichText::new(format!("{who} {when} [{}]: {}", comment.action, comment.text))
+                            .weak(),
+                    );
+                }
+                ui.horizontal(|ui| {
+                    ui.add(
+                        TextEdit::singleline(&mut app.services.notes.comment_text)
+                            .desired_width(240.0)
+                            .hint_text("Comment or resolution text"),
+                    );
+                    if ui.button("Comment").clicked() {
+                        app.comment_selected_note();
+                    }
+                    if note.is_open() {
+                        if ui.button("Close note").clicked() {
+                            app.close_selected_note();
+                        }
+                    } else if ui.button("Reopen note").clicked() {
+                        app.reopen_selected_note();
+                    }
+                });
+                ui.label(
+                    RichText::new(
+                        "Creating, commenting, closing and reopening need an OSM token \
+                         (ROSM_OSM_TOKEN or ROSM_OSM_TOKEN_FILE).",
+                    )
+                    .weak()
+                    .size(11.5),
+                );
+            }
+        });
+    if !open {
+        app.services.notes.open = false;
+    }
+}
+
+fn truncate(text: &str, max: usize) -> String {
+    if text.chars().count() <= max {
+        text.to_owned()
+    } else {
+        format!("{}…", text.chars().take(max).collect::<String>())
+    }
+}
+
+fn changeset_window(app: &mut RosmApp, ui: &mut egui::Ui) {
+    if !app.services.changesets.open {
+        return;
+    }
+    let mut open = true;
+    egui::Window::new("Changeset manager")
+        .collapsible(false)
+        .resizable(true)
+        .default_width(420.0)
+        .open(&mut open)
+        .show(ui.ctx(), |ui| {
+            ui.horizontal(|ui| {
+                ui.label("Changeset");
+                let response = ui.add(
+                    egui::TextEdit::singleline(&mut app.services.changesets.id_input)
+                        .desired_width(110.0)
+                        .hint_text("id"),
+                );
+                let submitted =
+                    response.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
+                if ui.button("Load").clicked() || submitted {
+                    app.load_changeset();
+                }
+            });
+            if let Some(error) = &app.services.changesets.error {
+                ui.add_space(4.0);
+                ui.label(RichText::new(error).color(ui.visuals().error_fg_color));
+            }
+            if let Some(info) = &app.services.changesets.info {
+                ui.separator();
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new(format!("Changeset {}", info.id)).strong());
+                    ui.label(
+                        RichText::new(if info.open { "open" } else { "closed" }).weak(),
+                    );
+                    if let Some(user) = &info.user {
+                        ui.label(RichText::new(format!("by {user}")).weak());
+                    }
+                });
+                if let Some(created) = &info.created_at {
+                    ui.label(RichText::new(format!("Created {created}")).weak());
+                }
+                if let Some(count) = info.changes_count {
+                    ui.label(format!("{count} primitive(s) changed"));
+                }
+                if info.tags.is_empty() {
+                    ui.label(RichText::new("No tags").weak());
+                } else {
+                    egui::Grid::new("changeset_tags")
+                        .num_columns(2)
+                        .striped(true)
+                        .spacing([12.0, 3.0])
+                        .show(ui, |ui| {
+                            for (key, value) in &info.tags {
+                                ui.label(RichText::new(key).monospace());
+                                ui.label(value);
+                                ui.end_row();
+                            }
+                        });
+                }
+            }
+            if let Some(contents) = app.services.changesets.contents.clone() {
+                ui.separator();
+                let total =
+                    contents.nodes.len() + contents.ways.len() + contents.relations.len();
+                egui::CollapsingHeader::new(format!("Uploaded contents ({total} primitives)"))
+                    .default_open(true)
+                    .show(ui, |ui| {
+                        let mut clicked = None;
+                        egui::ScrollArea::vertical()
+                            .max_height(240.0)
+                            .auto_shrink([false, true])
+                            .show(ui, |ui| {
+                                for node in contents.nodes.values() {
+                                    let label = format!(
+                                        "node {}  {:.7}, {:.7}",
+                                        node.id, node.lat, node.lon
+                                    );
+                                    if ui.selectable_label(false, label).clicked() {
+                                        clicked = Some(crate::osm::PrimitiveRef::Node(node.id));
+                                    }
+                                }
+                                for way in contents.ways.values() {
+                                    let label =
+                                        format!("way {}  {} nodes", way.id, way.nodes.len());
+                                    if ui.selectable_label(false, label).clicked() {
+                                        clicked = Some(crate::osm::PrimitiveRef::Way(way.id));
+                                    }
+                                }
+                                for relation in contents.relations.values() {
+                                    let label = format!(
+                                        "relation {}  {} members",
+                                        relation.id,
+                                        relation.members.len()
+                                    );
+                                    if ui.selectable_label(false, label).clicked() {
+                                        clicked = Some(crate::osm::PrimitiveRef::Relation(
+                                            relation.id,
+                                        ));
+                                    }
+                                }
+                            });
+                        if let Some(primitive) = clicked {
+                            app.select_primitive(primitive);
+                        }
+                    });
+            }
+            ui.separator();
+            ui.horizontal(|ui| {
+                ui.add(
+                    TextEdit::singleline(&mut app.services.changesets.comment)
+                        .desired_width(260.0)
+                        .hint_text("Comment on this changeset"),
+                );
+                if ui.button("Comment").clicked() {
+                    app.comment_changeset();
+                }
+            });
+            ui.label(
+                RichText::new("Commenting needs an OSM token (ROSM_OSM_TOKEN or OAuth in settings).")
+                    .weak()
+                    .size(11.5),
+            );
+        });
+    if !open {
+        app.services.changesets.open = false;
+    }
+}
+
+fn conflict_window(app: &mut RosmApp, ui: &mut egui::Ui) {
+    if !app.services.conflicts.open {
+        return;
+    }
+    let mut open = true;
+    egui::Window::new("Resolve upload conflicts")
+        .collapsible(false)
+        .resizable(true)
+        .default_width(560.0)
+        .open(&mut open)
+        .show(ui.ctx(), |ui| {
+            ui.label(
+                "The server has newer versions of these primitives. Choose what to keep \
+                 for each one; the resolution goes through the undo stack.",
+            );
+            if let Some(changeset) = app.services.conflicts.changeset {
+                ui.label(RichText::new(format!("Changeset {changeset} stays open for the retry.")).weak());
+            }
+            ui.separator();
+            egui::ScrollArea::vertical()
+                .max_height(320.0)
+                .auto_shrink([false, true])
+                .show(ui, |ui| {
+                    for index in 0..app.services.conflicts.items.len() {
+                        let (primitive, my_version, server_version, server_summary, choice, has_server) = {
+                            let item = &app.services.conflicts.items[index];
+                            (
+                                item.primitive,
+                                item.my_version,
+                                item.server_version,
+                                item.server_summary(),
+                                item.choice,
+                                item.server.is_some(),
+                            )
+                        };
+                        let rows = app.conflict_tag_rows(index);
+                        let tag_choices: Vec<ConflictChoice> = rows
+                            .iter()
+                            .map(|(key, _, _)| {
+                                app.services.conflicts.items[index].tag_choice(key)
+                            })
+                            .collect();
+                        let geometry = app.conflict_geometry(index);
+                        let geometry_choice = app.services.conflicts.items[index].geometry_choice();
+                        let members = app.conflict_members(index);
+                        let member_choices: Vec<ConflictChoice> = members
+                            .iter()
+                            .map(|(member, _, _)| {
+                                app.services.conflicts.items[index].member_choice(*member)
+                            })
+                            .collect();
+                        let mut new_choice = None;
+                        let mut new_tag = None;
+                        let mut new_geometry = None;
+                        let mut new_member = None;
+                        egui::Frame::group(ui.style()).show(ui, |ui| {
+                            ui.horizontal(|ui| {
+                                ui.label(RichText::new(primitive.label()).strong());
+                                ui.label(
+                                    RichText::new(format!(
+                                        "mine v{my_version} / server v{server_version}"
+                                    ))
+                                    .weak(),
+                                );
+                            });
+                            ui.label(RichText::new(format!("Server: {server_summary}")).weak());
+                            ui.horizontal(|ui| {
+                                ui.label(RichText::new("Default:").weak());
+                                for option in
+                                    [ConflictChoice::KeepMine, ConflictChoice::KeepTheirs]
+                                {
+                                    if ui.radio(choice == Some(option), option.label()).clicked() {
+                                        new_choice = Some(option);
+                                    }
+                                }
+                            });
+                            if !has_server {
+                                ui.label(
+                                    RichText::new(
+                                        "The server deleted it; keep mine or keep theirs.",
+                                    )
+                                    .weak(),
+                                );
+                                return;
+                            }
+                            if !rows.is_empty() {
+                                egui::Grid::new(("conflict_fields", index))
+                                    .num_columns(4)
+                                    .spacing([8.0, 3.0])
+                                    .striped(true)
+                                    .show(ui, |ui| {
+                                        ui.label(RichText::new("Tag").strong());
+                                        ui.label(RichText::new("Mine").strong());
+                                        ui.label(RichText::new("Server").strong());
+                                        ui.label(RichText::new("Keep").strong());
+                                        ui.end_row();
+                                        for (row_index, (key, mine, theirs)) in
+                                            rows.iter().enumerate()
+                                        {
+                                            ui.label(key);
+                                            ui.label(mine.as_deref().unwrap_or("-"));
+                                            ui.label(theirs.as_deref().unwrap_or("-"));
+                                            if mine == theirs {
+                                                ui.label("");
+                                            } else {
+                                                ui.horizontal(|ui| {
+                                                    for option in [
+                                                        ConflictChoice::KeepMine,
+                                                        ConflictChoice::KeepTheirs,
+                                                    ] {
+                                                        if ui
+                                                            .radio(
+                                                                tag_choices[row_index] == option,
+                                                                "",
+                                                            )
+                                                            .on_hover_text(option.label())
+                                                            .clicked()
+                                                        {
+                                                            new_tag =
+                                                                Some((key.clone(), option));
+                                                        }
+                                                    }
+                                                });
+                                            }
+                                            ui.end_row();
+                                        }
+                                    });
+                            }
+                            if let Some((mine, theirs)) = &geometry {
+                                ui.horizontal(|ui| {
+                                    let label = match primitive {
+                                        crate::osm::PrimitiveRef::Node(_) => "Position",
+                                        crate::osm::PrimitiveRef::Way(_) => "Nodes",
+                                        crate::osm::PrimitiveRef::Relation(_) => "Members",
+                                    };
+                                    ui.label(RichText::new(format!("{label}:")).weak());
+                                    ui.label(mine);
+                                    ui.label(RichText::new("→").weak());
+                                    ui.label(theirs);
+                                    for option in
+                                        [ConflictChoice::KeepMine, ConflictChoice::KeepTheirs]
+                                    {
+                                        if ui
+                                            .radio(geometry_choice == option, "")
+                                            .on_hover_text(option.label())
+                                            .clicked()
+                                        {
+                                            new_geometry = Some(option);
+                                        }
+                                    }
+                                });
+                            }
+                            if members
+                                .iter()
+                                .any(|(_, mine, theirs)| mine != theirs)
+                            {
+                                egui::Grid::new(("conflict_members", index))
+                                    .num_columns(4)
+                                    .spacing([8.0, 3.0])
+                                    .striped(true)
+                                    .show(ui, |ui| {
+                                        ui.label(RichText::new("Member").strong());
+                                        ui.label(RichText::new("Mine").strong());
+                                        ui.label(RichText::new("Server").strong());
+                                        ui.label(RichText::new("Keep").strong());
+                                        ui.end_row();
+                                        for (row, (member, mine, theirs)) in
+                                            members.iter().enumerate()
+                                        {
+                                            ui.label(format!("#{member}"));
+                                            ui.label(mine.as_deref().unwrap_or("-"));
+                                            ui.label(theirs.as_deref().unwrap_or("-"));
+                                            if mine == theirs {
+                                                ui.label("");
+                                            } else {
+                                                ui.horizontal(|ui| {
+                                                    for option in [
+                                                        ConflictChoice::KeepMine,
+                                                        ConflictChoice::KeepTheirs,
+                                                    ] {
+                                                        if ui
+                                                            .radio(
+                                                                member_choices[row] == option,
+                                                                "",
+                                                            )
+                                                            .on_hover_text(option.label())
+                                                            .clicked()
+                                                        {
+                                                            new_member =
+                                                                Some((*member, option));
+                                                        }
+                                                    }
+                                                });
+                                            }
+                                            ui.end_row();
+                                        }
+                                    });
+                            }
+                        });
+                        if let Some(choice) = new_choice {
+                            app.set_conflict_choice(index, choice);
+                        }
+                        if let Some((key, choice)) = new_tag {
+                            app.set_conflict_tag_choice(index, &key, choice);
+                        }
+                        if let Some(choice) = new_geometry {
+                            app.set_conflict_geometry_choice(index, choice);
+                        }
+                        if let Some((member, choice)) = new_member {
+                            app.set_conflict_member_choice(index, member, choice);
+                        }
+                    }
+                });
+            ui.separator();
+            ui.horizontal(|ui| {
+                if ui.button("Keep mine for all").clicked() {
+                    app.choose_all_conflicts(ConflictChoice::KeepMine);
+                }
+                if ui.button("Keep theirs for all").clicked() {
+                    app.choose_all_conflicts(ConflictChoice::KeepTheirs);
+                }
+                if ui
+                    .add_enabled(
+                        app.conflicts_chosen(),
+                        Button::new("Apply and retry upload"),
+                    )
+                    .clicked()
+                {
+                    app.resolve_conflicts();
+                }
+                if ui.button("Cancel").clicked() {
+                    app.services.conflicts.open = false;
+                }
+            });
+            if let Some(error) = &app.services.conflicts.error {
+                ui.add_space(4.0);
+                ui.label(RichText::new(error).color(ui.visuals().error_fg_color));
+            }
+        });
+    if !open {
+        app.services.conflicts.open = false;
+    }
+}
+
+fn download_window(app: &mut RosmApp, ui: &mut egui::Ui) {
+    if !app.services.download.open {
+        return;
+    }
+    let mut open = true;
+    egui::Window::new("Download from OSM")
+        .collapsible(false)
+        .resizable(false)
+        .open(&mut open)
+        .show(ui.ctx(), |ui| {
+            ui.label("Bounding box to download (degrees):");
+            egui::Grid::new("download_bbox")
+                .num_columns(2)
+                .spacing([8.0, 4.0])
+                .show(ui, |ui| {
+                    for (label, field) in [
+                        ("Min lat", &mut app.services.download.min_lat),
+                        ("Min lon", &mut app.services.download.min_lon),
+                        ("Max lat", &mut app.services.download.max_lat),
+                        ("Max lon", &mut app.services.download.max_lon),
+                    ] {
+                        ui.label(label);
+                        ui.add(egui::TextEdit::singleline(field).desired_width(160.0));
+                        ui.end_row();
+                    }
+                });
+            ui.horizontal(|ui| {
+                if ui
+                    .button("Use current view")
+                    .on_hover_text("Fill the box from the visible map")
+                    .clicked()
+                {
+                    app.download_current_view();
+                }
+                if ui.button("Download").clicked() {
+                    app.download_from_osm();
+                }
+                if ui.button("Cancel").clicked() {
+                    app.services.download.open = false;
+                }
+            });
+            if let Some(error) = &app.services.download.error {
+                ui.add_space(4.0);
+                ui.label(RichText::new(error).color(ui.visuals().error_fg_color));
+            }
+            ui.add_space(4.0);
+            ui.label(
+                RichText::new(
+                    "Downloads every node, way and relation in the box and merges it \
+                     into the current document as one undoable step.",
+                )
+                .weak()
+                .size(11.5),
+            );
+        });
+    if !open {
+        app.services.download.open = false;
+    }
+}
+
+fn upload_window(app: &mut RosmApp, ui: &mut egui::Ui) {
+    if !app.services.upload.open {
+        return;
+    }
+    let mut open = true;
+    egui::Window::new("Upload changes")
+        .collapsible(false)
+        .resizable(false)
+        .open(&mut open)
+        .show(ui.ctx(), |ui| {
+            let pending = app.pending_upload_count();
+            ui.label(format!("{pending} primitive(s) changed since the last upload."));
+            ui.add_space(4.0);
+            ui.label("Changeset tags:");
+            egui::Grid::new("upload_tags")
+                .num_columns(2)
+                .spacing([8.0, 4.0])
+                .show(ui, |ui| {
+                    ui.label("Comment");
+                    ui.add(
+                        egui::TextEdit::singleline(&mut app.services.upload.comment)
+                            .desired_width(300.0)
+                            .hint_text("What did you change?"),
+                    );
+                    ui.end_row();
+                    ui.label("Source");
+                    ui.add(
+                        egui::TextEdit::singleline(&mut app.services.upload.source)
+                            .desired_width(300.0)
+                            .hint_text("survey, Bing, ... (optional)"),
+                    );
+                    ui.end_row();
+                });
+            ui.add_space(4.0);
+            ui.horizontal(|ui| {
+                if ui
+                    .add_enabled(
+                        pending > 0 && app.api.has_token(),
+                        Button::new("Upload"),
+                    )
+                    .on_hover_text("Create a changeset and send the changes")
+                    .clicked()
+                {
+                    app.upload_changes();
+                }
+                if ui.button("Cancel").clicked() {
+                    app.services.upload.open = false;
+                }
+            });
+            if !app.api.has_token() {
+                ui.add_space(4.0);
+                ui.label(
+                    RichText::new(
+                        "No token: set ROSM_OSM_TOKEN or ROSM_OSM_TOKEN_FILE \
+                         (ROSM_OSM_API_URL changes the server).",
+                    )
+                    .weak(),
+                );
+            }
+            if let Some(error) = &app.services.upload.error {
+                ui.add_space(4.0);
+                ui.label(RichText::new(error).color(ui.visuals().error_fg_color));
+            }
+            ui.add_space(4.0);
+            ui.label(
+                RichText::new(
+                    "A 409 answer opens the conflict window; the changeset stays open \
+                     until every conflict is resolved.",
+                )
+                .weak()
+                .size(11.5),
+            );
+        });
+    if !open {
+        app.services.upload.open = false;
+    }
+}
+
+fn settings_window(app: &mut RosmApp, ui: &mut egui::Ui) {
+    if !app.services.settings.open {
+        return;
+    }
+    let mut open = true;
+    egui::Window::new("Settings")
+        .collapsible(false)
+        .resizable(false)
+        .default_width(460.0)
+        .open(&mut open)
+        .show(ui.ctx(), |ui| {
+            ui.label(RichText::new("OSM API").strong());
+            ui.label(format!("Endpoint: {}", app.api.config().base_url));
+            ui.label(format!(
+                "Token: {}",
+                if app.api.has_token() {
+                    "configured"
+                } else {
+                    "not configured"
+                }
+            ));
+            ui.separator();
+            ui.label(RichText::new("OAuth2").strong());
+            ui.label(
+                RichText::new(
+                    "Authorize in the browser, paste the code back and exchange it; the \
+                     access token then replaces the current one for this session. The \
+                     refresh token renews it later.",
+                )
+                .weak()
+                .size(11.5),
+            );
+            egui::Grid::new("settings_oauth")
+                .num_columns(2)
+                .spacing([10.0, 4.0])
+                .show(ui, |ui| {
+                    ui.label("Authorize URL");
+                    ui.add(
+                        TextEdit::singleline(&mut app.services.settings.authorize_url)
+                            .desired_width(320.0),
+                    );
+                    ui.end_row();
+                    ui.label("Token URL");
+                    ui.add(
+                        TextEdit::singleline(&mut app.services.settings.token_url)
+                            .desired_width(320.0),
+                    );
+                    ui.end_row();
+                    ui.label("Client id");
+                    ui.add(
+                        TextEdit::singleline(&mut app.services.settings.client_id)
+                            .desired_width(320.0),
+                    );
+                    ui.end_row();
+                    ui.label("Client secret");
+                    ui.add(
+                        TextEdit::singleline(&mut app.services.settings.client_secret)
+                            .desired_width(320.0)
+                            .password(true),
+                    );
+                    ui.end_row();
+                    ui.label("Redirect URI");
+                    ui.add(
+                        TextEdit::singleline(&mut app.services.settings.redirect_uri)
+                            .desired_width(320.0),
+                    );
+                    ui.end_row();
+                    ui.label("Scope");
+                    ui.add(
+                        TextEdit::singleline(&mut app.services.settings.scope)
+                            .desired_width(320.0),
+                    );
+                    ui.end_row();
+                    ui.label("Refresh token");
+                    ui.add(
+                        TextEdit::singleline(&mut app.services.settings.refresh_token)
+                            .desired_width(320.0)
+                            .password(true),
+                    );
+                    ui.end_row();
+                });
+            if ui.button("Open authorization page").clicked() {
+                app.start_oauth_authorization();
+            }
+            if app.services.settings.redirect.is_some() {
+                ui.label(
+                    RichText::new(
+                        "Listening on the redirect URI for the authorization code…",
+                    )
+                    .weak()
+                    .size(11.5),
+                );
+            }
+            if let Some(link) = app.services.settings.authorize_link.clone() {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(RichText::new("URL:").weak());
+                    ui.add(
+                        egui::Label::new(RichText::new(link).monospace().size(11.0)).wrap(),
+                    );
+                });
+            }
+            ui.horizontal(|ui| {
+                let response = ui.add(
+                    TextEdit::singleline(&mut app.services.settings.code)
+                        .desired_width(240.0)
+                        .hint_text("Authorization code"),
+                );
+                let submitted =
+                    response.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
+                if ui.button("Exchange code").clicked() || submitted {
+                    app.exchange_oauth_code();
+                }
+            });
+            ui.horizontal(|ui| {
+                if ui.button("Refresh token").clicked() {
+                    app.refresh_oauth_token();
+                }
+                if ui.button("Save settings").clicked() {
+                    app.save_oauth_settings();
+                }
+            });
+            if let Some(message) = &app.services.settings.message {
+                ui.add_space(4.0);
+                ui.label(RichText::new(message).color(ui.visuals().hyperlink_color));
+            }
+            if let Some(error) = &app.services.settings.error {
+                ui.add_space(4.0);
+                ui.label(RichText::new(error).color(ui.visuals().error_fg_color));
+            }
+        });
+    if !open {
+        app.services.settings.open = false;
+    }
+}

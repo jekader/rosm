@@ -1,0 +1,543 @@
+//! Persisted OAuth settings and the local redirect listener.
+//!
+//! The Settings window keeps the OAuth parameters in memory; this module is
+//! what survives a restart. The file is a small `key=value` text file (like a
+//! session file) written with owner-only permissions:
+//!
+//! ```text
+//! rosm-settings 1
+//! authorize_url=https://www.openstreetmap.org/oauth2/authorize
+//! token_url=https://www.openstreetmap.org/oauth2/token
+//! client_id=...
+//! redirect_uri=http://127.0.0.1:8111/oauth_authorization
+//! scope=read_prefs write_api
+//! access_token=...
+//! refresh_token=...
+//! ```
+//!
+//! The redirect listener is the second half of the browser flow: the
+//! authorization page sends the code back to the `redirect_uri`, so a small
+//! TCP server on that address receives the `GET` request and hands the code to
+//! the GUI instead of asking the user to paste it.
+
+use std::io::{Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, Receiver, TryRecvError};
+use std::sync::Arc;
+use std::time::Duration;
+
+use crate::services::SettingsDialog;
+
+/// The OAuth fields of the Settings window that are kept across sessions.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SavedSettings {
+    pub authorize_url: String,
+    pub token_url: String,
+    pub client_id: String,
+    pub client_secret: String,
+    pub redirect_uri: String,
+    pub scope: String,
+    pub access_token: String,
+    pub refresh_token: String,
+}
+
+const HEADER: &str = "rosm-settings";
+const VERSION: &str = "1";
+
+impl SavedSettings {
+    /// Copies the fields out of the Settings window.
+    pub fn from_dialog(dialog: &SettingsDialog, access_token: Option<&str>) -> Self {
+        Self {
+            authorize_url: dialog.authorize_url.clone(),
+            token_url: dialog.token_url.clone(),
+            client_id: dialog.client_id.clone(),
+            client_secret: dialog.client_secret.clone(),
+            redirect_uri: dialog.redirect_uri.clone(),
+            scope: dialog.scope.clone(),
+            access_token: access_token.unwrap_or_default().to_owned(),
+            refresh_token: dialog.refresh_token.clone(),
+        }
+    }
+
+    /// Fills the Settings window from the saved values (empty fields keep
+    /// their defaults).
+    pub fn apply_to_dialog(&self, dialog: &mut SettingsDialog) {
+        let pairs = [
+            (&mut dialog.authorize_url, &self.authorize_url),
+            (&mut dialog.token_url, &self.token_url),
+            (&mut dialog.client_id, &self.client_id),
+            (&mut dialog.client_secret, &self.client_secret),
+            (&mut dialog.redirect_uri, &self.redirect_uri),
+            (&mut dialog.scope, &self.scope),
+            (&mut dialog.refresh_token, &self.refresh_token),
+        ];
+        for (target, saved) in pairs {
+            if !saved.is_empty() {
+                *target = saved.clone();
+            }
+        }
+    }
+
+    pub fn to_text(&self) -> String {
+        let mut out = format!("{HEADER} {VERSION}\n");
+        let fields = [
+            ("authorize_url", &self.authorize_url),
+            ("token_url", &self.token_url),
+            ("client_id", &self.client_id),
+            ("client_secret", &self.client_secret),
+            ("redirect_uri", &self.redirect_uri),
+            ("scope", &self.scope),
+            ("access_token", &self.access_token),
+            ("refresh_token", &self.refresh_token),
+        ];
+        for (key, value) in fields {
+            if !value.is_empty() {
+                out.push_str(&format!("{key}={value}\n"));
+            }
+        }
+        out
+    }
+
+    /// Parses a settings file; unknown keys are ignored so the format can
+    /// grow without breaking old files.
+    pub fn parse(text: &str) -> Result<Self, String> {
+        let mut settings = Self::default();
+        let mut header = false;
+        for line in text.lines() {
+            let line = line.trim();
+            if line.is_empty() || line.starts_with('#') {
+                continue;
+            }
+            if let Some(rest) = line.strip_prefix(HEADER) {
+                let version = rest.trim();
+                if version != VERSION {
+                    return Err(format!("Unsupported settings version {version:?}"));
+                }
+                header = true;
+                continue;
+            }
+            let (key, value) = line.split_once('=').unwrap_or((line, ""));
+            match key.trim() {
+                "authorize_url" => settings.authorize_url = value.to_owned(),
+                "token_url" => settings.token_url = value.to_owned(),
+                "client_id" => settings.client_id = value.to_owned(),
+                "client_secret" => settings.client_secret = value.to_owned(),
+                "redirect_uri" => settings.redirect_uri = value.to_owned(),
+                "scope" => settings.scope = value.to_owned(),
+                "access_token" => settings.access_token = value.to_owned(),
+                "refresh_token" => settings.refresh_token = value.to_owned(),
+                _ => {}
+            }
+        }
+        if !header {
+            return Err("Not a ROSM settings file (missing the rosm-settings header)".to_owned());
+        }
+        Ok(settings)
+    }
+
+    /// `$ROSM_SETTINGS_FILE`, else `$XDG_CONFIG_HOME/rosm/settings`, else
+    /// `$HOME/.config/rosm/settings`.
+    pub fn default_path() -> Option<PathBuf> {
+        if let Ok(path) = std::env::var("ROSM_SETTINGS_FILE") {
+            if !path.trim().is_empty() {
+                return Some(PathBuf::from(path));
+            }
+        }
+        let base = std::env::var("XDG_CONFIG_HOME")
+            .ok()
+            .filter(|value| !value.trim().is_empty())
+            .map(PathBuf::from)
+            .or_else(|| {
+                std::env::var("HOME")
+                    .ok()
+                    .filter(|value| !value.trim().is_empty())
+                    .map(|home| PathBuf::from(home).join(".config"))
+            })?;
+        Some(base.join("rosm").join("settings"))
+    }
+
+    pub fn load(path: &Path) -> Result<Self, String> {
+        let text = std::fs::read_to_string(path)
+            .map_err(|error| format!("Could not read {}: {error}", path.display()))?;
+        Self::parse(&text)
+    }
+
+    /// Writes the file with owner-only permissions (0600 on Unix), creating
+    /// the directory as needed.
+    pub fn save(&self, path: &Path) -> Result<(), String> {
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).map_err(|error| {
+                format!("Could not create {}: {error}", parent.display())
+            })?;
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                let _ = std::fs::set_permissions(
+                    parent,
+                    std::fs::Permissions::from_mode(0o700),
+                );
+            }
+        }
+        let mut options = std::fs::OpenOptions::new();
+        options.write(true).create(true).truncate(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        let mut file = options
+            .open(path)
+            .map_err(|error| format!("Could not write {}: {error}", path.display()))?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            // An existing file keeps its mode with open(); enforce 0600.
+            let _ = file.set_permissions(std::fs::Permissions::from_mode(0o600));
+        }
+        file.write_all(self.to_text().as_bytes())
+            .map_err(|error| format!("Could not write {}: {error}", path.display()))
+    }
+}
+
+/// What the authorization server sent back to the redirect URI.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct RedirectResult {
+    pub code: Option<String>,
+    pub state: Option<String>,
+    pub error: Option<String>,
+}
+
+/// Decodes `%XX` escapes and `+` (form encoding) in a query value.
+pub fn percent_decode(value: &str) -> String {
+    let bytes = value.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        match bytes[index] {
+            b'%' if index + 2 < bytes.len() => {
+                let hex = &value[index + 1..index + 3];
+                if let Ok(byte) = u8::from_str_radix(hex, 16) {
+                    out.push(byte);
+                    index += 3;
+                    continue;
+                }
+                out.push(b'%');
+            }
+            b'+' => out.push(b' '),
+            byte => out.push(byte),
+        }
+        index += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// Parses the first line of the redirect request:
+/// `GET /oauth_authorization?code=abc&state=xyz HTTP/1.1`.
+pub fn parse_redirect_request(line: &str) -> Result<RedirectResult, String> {
+    let mut parts = line.split_whitespace();
+    let method = parts.next().unwrap_or_default();
+    let target = parts.next().unwrap_or_default();
+    if method != "GET" {
+        return Err(format!("Unexpected {method} request on the OAuth redirect"));
+    }
+    let query = target.split_once('?').map(|(_, query)| query).unwrap_or("");
+    let mut result = RedirectResult::default();
+    for pair in query.split('&').filter(|pair| !pair.is_empty()) {
+        let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
+        let value = percent_decode(value);
+        match key {
+            "code" => result.code = Some(value),
+            "state" => result.state = Some(value),
+            "error" => result.error = Some(value),
+            "error_description" if result.error.is_none() => result.error = Some(value),
+            _ => {}
+        }
+    }
+    Ok(result)
+}
+
+/// Splits `http://127.0.0.1:8111/path` into host, port and path.
+pub fn parse_redirect_uri(uri: &str) -> Result<(String, u16, String), String> {
+    let rest = uri
+        .strip_prefix("http://")
+        .ok_or_else(|| "The redirect URI must be an http:// address".to_owned())?;
+    let (authority, path) = rest.split_once('/').unwrap_or((rest, ""));
+    let (host, port) = match authority.rsplit_once(':') {
+        Some((host, port)) => (
+            host,
+            port.parse::<u16>()
+                .map_err(|_| format!("Bad port in redirect URI {uri:?}"))?,
+        ),
+        None => (authority, 80),
+    };
+    if host.is_empty() {
+        return Err("The redirect URI has no host".to_owned());
+    }
+    Ok((host.to_owned(), port, format!("/{path}")))
+}
+
+/// A one-shot local HTTP listener for the OAuth redirect.
+pub struct RedirectListener {
+    port: u16,
+    receiver: Receiver<Result<RedirectResult, String>>,
+    stop: Arc<AtomicBool>,
+}
+
+impl RedirectListener {
+    /// Binds the redirect URI's host/port and waits for one request in the
+    /// background. A port of 0 lets the OS choose (used by tests).
+    pub fn start(redirect_uri: &str) -> Result<Self, String> {
+        let (host, port, path) = parse_redirect_uri(redirect_uri)?;
+        let listener = TcpListener::bind((host.as_str(), port)).map_err(|error| {
+            format!("Could not listen on {host}:{port} for the OAuth redirect: {error}")
+        })?;
+        let port = listener
+            .local_addr()
+            .map_err(|error| format!("Could not read the redirect address: {error}"))?
+            .port();
+        listener
+            .set_nonblocking(true)
+            .map_err(|error| format!("Could not configure the redirect listener: {error}"))?;
+        let (sender, receiver) = mpsc::channel();
+        let stop = Arc::new(AtomicBool::new(false));
+        let thread_stop = Arc::clone(&stop);
+        std::thread::spawn(move || {
+            while !thread_stop.load(Ordering::Relaxed) {
+                match listener.accept() {
+                    Ok((stream, _)) => {
+                        let result = serve_redirect(stream, &path);
+                        let _ = sender.send(result);
+                        return;
+                    }
+                    Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                        std::thread::sleep(Duration::from_millis(50));
+                    }
+                    Err(error) => {
+                        let _ = sender.send(Err(format!(
+                            "The OAuth redirect listener failed: {error}"
+                        )));
+                        return;
+                    }
+                }
+            }
+        });
+        Ok(Self {
+            port,
+            receiver,
+            stop,
+        })
+    }
+
+    /// The bound port (the redirect URI may have asked for 0).
+    pub fn port(&self) -> u16 {
+        self.port
+    }
+
+    /// The redirect result once the browser has visited the URI.
+    pub fn try_recv(&self) -> Option<Result<RedirectResult, String>> {
+        match self.receiver.try_recv() {
+            Ok(result) => Some(result),
+            Err(TryRecvError::Empty) => None,
+            Err(TryRecvError::Disconnected) => Some(Err(
+                "The OAuth redirect listener stopped without a request".to_owned(),
+            )),
+        }
+    }
+}
+
+impl Drop for RedirectListener {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+    }
+}
+
+fn serve_redirect(mut stream: TcpStream, expected_path: &str) -> Result<RedirectResult, String> {
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+    let mut request = Vec::new();
+    let mut buffer = [0u8; 1024];
+    loop {
+        let read = stream
+            .read(&mut buffer)
+            .map_err(|error| format!("Could not read the OAuth redirect request: {error}"))?;
+        if read == 0 {
+            break;
+        }
+        request.extend_from_slice(&buffer[..read]);
+        if request.windows(4).any(|window| window == b"\r\n\r\n") || request.len() > 8192 {
+            break;
+        }
+    }
+    let text = String::from_utf8_lossy(&request);
+    let line = text.lines().next().unwrap_or_default();
+    let target = line.split_whitespace().nth(1).unwrap_or_default();
+    let target_path = target.split_once('?').map(|(path, _)| path).unwrap_or(target);
+    let result = if expected_path.is_empty() || expected_path == "/" || target_path == expected_path {
+        parse_redirect_request(line)
+    } else {
+        Err(format!(
+            "The OAuth redirect arrived on {target_path}, expected {expected_path}"
+        ))
+    };
+    let (status, body) = match &result {
+        Ok(RedirectResult { error: Some(error), .. }) => (
+            "400 Bad Request",
+            format!("Authorization failed: {error}. You can close this window."),
+        ),
+        Ok(_) => (
+            "200 OK",
+            "Authorization received. You can close this window and return to ROSM.".to_owned(),
+        ),
+        Err(error) => (
+            "400 Bad Request",
+            format!("{error}. You can close this window."),
+        ),
+    };
+    let response = format!(
+        "HTTP/1.1 {status}\r\nContent-Type: text/html; charset=utf-8\r\nConnection: close\r\nContent-Length: {}\r\n\r\n<html><body><p>{body}</p></body></html>",
+        body.len()
+    );
+    let _ = stream.write_all(response.as_bytes());
+    let _ = stream.flush();
+    result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn settings_text_round_trips() {
+        let settings = SavedSettings {
+            authorize_url: "https://example.test/authorize".to_owned(),
+            token_url: "https://example.test/token".to_owned(),
+            client_id: "my id".to_owned(),
+            client_secret: "s3cret".to_owned(),
+            redirect_uri: "http://127.0.0.1:8111/oauth_authorization".to_owned(),
+            scope: "read_prefs write_api".to_owned(),
+            access_token: "access".to_owned(),
+            refresh_token: "refresh".to_owned(),
+        };
+        assert_eq!(SavedSettings::parse(&settings.to_text()).unwrap(), settings);
+    }
+
+    #[test]
+    fn a_settings_file_needs_the_header_and_a_known_version() {
+        let error = SavedSettings::parse("client_id=x\n").unwrap_err();
+        assert!(error.contains("rosm-settings"), "{error}");
+        let error = SavedSettings::parse("rosm-settings 9\n").unwrap_err();
+        assert!(error.contains("version"), "{error}");
+    }
+
+    #[test]
+    fn unknown_keys_and_empty_values_are_ignored() {
+        let settings =
+            SavedSettings::parse("rosm-settings 1\nclient_id=abc\nfuture=thing\nscope=\n").unwrap();
+        assert_eq!(settings.client_id, "abc");
+        assert_eq!(settings.scope, "");
+    }
+
+    #[test]
+    fn saving_writes_an_owner_only_file() {
+        let path = std::env::temp_dir().join(format!(
+            "rosm-gui-settings-{}.txt",
+            std::process::id()
+        ));
+        let settings = SavedSettings {
+            client_id: "id".to_owned(),
+            access_token: "token".to_owned(),
+            ..SavedSettings::default()
+        };
+        settings.save(&path).unwrap();
+        assert_eq!(SavedSettings::load(&path).unwrap(), settings);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode, 0o600);
+        }
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn the_dialog_and_the_saved_settings_share_the_fields() {
+        let mut dialog = SettingsDialog {
+            client_id: "id".to_owned(),
+            scope: "read_prefs".to_owned(),
+            refresh_token: "refresh".to_owned(),
+            ..SettingsDialog::default()
+        };
+        let saved = SavedSettings::from_dialog(&dialog, Some("access"));
+        assert_eq!(saved.access_token, "access");
+        dialog.client_id.clear();
+        dialog.scope.clear();
+        dialog.refresh_token.clear();
+        saved.apply_to_dialog(&mut dialog);
+        assert_eq!(dialog.client_id, "id");
+        assert_eq!(dialog.scope, "read_prefs");
+        assert_eq!(dialog.refresh_token, "refresh");
+        // The redirect URI default is kept when the file has none.
+        assert_eq!(dialog.redirect_uri, "http://127.0.0.1:8111/oauth_authorization");
+    }
+
+    #[test]
+    fn redirect_requests_are_parsed_and_decoded() {
+        let result =
+            parse_redirect_request("GET /oauth_authorization?code=a%2Bb&state=x%201 HTTP/1.1")
+                .unwrap();
+        assert_eq!(result.code.as_deref(), Some("a+b"));
+        assert_eq!(result.state.as_deref(), Some("x 1"));
+        let result = parse_redirect_request(
+            "GET /oauth_authorization?error=access_denied&error_description=no HTTP/1.1",
+        )
+        .unwrap();
+        assert_eq!(result.error.as_deref(), Some("access_denied"));
+        assert!(parse_redirect_request("POST / HTTP/1.1").is_err());
+    }
+
+    #[test]
+    fn redirect_uris_split_into_host_port_and_path() {
+        assert_eq!(
+            parse_redirect_uri("http://127.0.0.1:8111/oauth_authorization").unwrap(),
+            (
+                "127.0.0.1".to_owned(),
+                8111,
+                "/oauth_authorization".to_owned()
+            )
+        );
+        assert_eq!(
+            parse_redirect_uri("http://localhost/cb").unwrap(),
+            ("localhost".to_owned(), 80, "/cb".to_owned())
+        );
+        assert!(parse_redirect_uri("https://example.test/cb").is_err());
+    }
+
+    #[test]
+    fn the_listener_receives_the_code_from_a_redirect() {
+        let listener =
+            RedirectListener::start("http://127.0.0.1:0/oauth_authorization").unwrap();
+        let port = listener.port();
+        let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        stream
+            .write_all(
+                b"GET /oauth_authorization?code=the-code&state=the-state HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n",
+            )
+            .unwrap();
+        let mut response = String::new();
+        stream.read_to_string(&mut response).unwrap();
+        assert!(response.starts_with("HTTP/1.1 200 OK"), "{response}");
+        assert!(response.contains("Authorization received"));
+        let mut result = None;
+        for _ in 0..100 {
+            if let Some(value) = listener.try_recv() {
+                result = Some(value);
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let result = result.expect("the listener answers").unwrap();
+        assert_eq!(result.code.as_deref(), Some("the-code"));
+        assert_eq!(result.state.as_deref(), Some("the-state"));
+    }
+}

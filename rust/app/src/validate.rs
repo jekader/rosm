@@ -26,6 +26,7 @@ pub mod multipolygon_test;
 pub mod name_mismatch;
 pub mod overlapping_ways;
 pub mod power_lines;
+pub mod presets;
 pub mod public_transport_route;
 pub mod self_intersecting_way;
 pub mod sharp_angles;

@@ -347,7 +347,7 @@ impl<'a> Checker<'a> {
                     .and_then(compile_search_expression);
                 let tags = member_tags(self.ds, member);
                 let matched = match (&expression, tags) {
-                    (Some(expression), Some(tags)) => expression.matches(tags),
+                    (Some(expression), Some(tags)) => expression.matches_tags(tags),
                     _ => false,
                 };
                 if matched {

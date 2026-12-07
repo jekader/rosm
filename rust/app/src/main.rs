@@ -5,6 +5,7 @@ mod log;
 mod original;
 mod osm;
 mod proj;
+mod search;
 mod units;
 mod session;
 mod validate;

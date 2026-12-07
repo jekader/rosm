@@ -35,6 +35,9 @@ pub struct IconStroke {
 pub struct IconShape {
     pub mesh: Mesh,
     pub strokes: Vec<IconStroke>,
+    /// The SVG's declared size in points, used to space `repeat-image` tiles.
+    pub natural_width: f32,
+    pub natural_height: f32,
 }
 
 impl IconShape {
@@ -218,12 +221,27 @@ pub fn load(name: &str) -> Option<Rc<IconShape>> {
 
 /// Draws a cached icon centred at `center`, `size` points tall.
 pub fn paint(painter: &Painter, shape: &IconShape, center: Pos2, size: f32, opacity: f32) {
-    let scale = (size / CANVAS).max(0.01);
+    paint_sized(painter, shape, center, size, size, opacity);
+}
+
+/// Draws a cached icon at an explicit width and height, used for the patterns
+/// tiled by `repeat-image`.
+pub fn paint_sized(
+    painter: &Painter,
+    shape: &IconShape,
+    center: Pos2,
+    width: f32,
+    height: f32,
+    opacity: f32,
+) {
+    let scale_x = (width / CANVAS).max(0.01);
+    let scale_y = (height / CANVAS).max(0.01);
     let opacity = opacity.clamp(0.0, 1.0);
     if !shape.mesh.is_empty() {
         let mut mesh = shape.mesh.clone();
         for vertex in &mut mesh.vertices {
-            vertex.pos = center + (vertex.pos.to_vec2() - Vec2::splat(CANVAS * 0.5)) * scale;
+            let local = vertex.pos.to_vec2() - Vec2::splat(CANVAS * 0.5);
+            vertex.pos = center + Vec2::new(local.x * scale_x, local.y * scale_y);
             vertex.color = with_alpha(vertex.color, opacity);
         }
         painter.add(Shape::mesh(mesh));
@@ -232,13 +250,16 @@ pub fn paint(painter: &Painter, shape: &IconShape, center: Pos2, size: f32, opac
         let points: Vec<Pos2> = stroke
             .points
             .iter()
-            .map(|point| center + (point.to_vec2() - Vec2::splat(CANVAS * 0.5)) * scale)
+            .map(|point| {
+                let local = point.to_vec2() - Vec2::splat(CANVAS * 0.5);
+                center + Vec2::new(local.x * scale_x, local.y * scale_y)
+            })
             .collect();
         if points.len() < 2 {
             continue;
         }
         let stroke_style = Stroke::new(
-            (stroke.width * scale).max(0.5),
+            (stroke.width * scale_x.min(scale_y)).max(0.5),
             with_alpha(stroke.color, opacity),
         );
         if stroke.closed {
@@ -259,7 +280,12 @@ pub fn parse(text: &str) -> Option<IconShape> {
         gradients,
     };
     let root = parser.root_transform()?;
-    let mut out = IconShape::default();
+    let (natural_width, natural_height) = parser.root_size().unwrap_or((32.0, 32.0));
+    let mut out = IconShape {
+        natural_width,
+        natural_height,
+        ..IconShape::default()
+    };
     let mut stack: Vec<(Transform, Paint)> = vec![(root, Paint::default())];
     while let Some(tag) = parser.next_tag() {
         if tag.closing {
@@ -391,7 +417,26 @@ impl Parser<'_> {
         );
     }
     None
+    }
 }
+
+impl Parser<'_> {
+    /// The root SVG's declared width and height in points.
+    fn root_size(&self) -> Option<(f32, f32)> {
+        let mut parser = Parser {
+            text: self.text,
+            position: 0,
+            gradients: HashMap::new(),
+        };
+        while let Some(tag) = parser.next_tag() {
+            if tag.name == "svg" {
+                let width = tag.attr("width").and_then(parse_length).unwrap_or(32.0);
+                let height = tag.attr("height").and_then(parse_length).unwrap_or(32.0);
+                return Some((width.max(1.0), height.max(1.0)));
+            }
+        }
+        None
+    }
 }
 
 /// Collects a solid fallback colour for each gradient: the first stop.

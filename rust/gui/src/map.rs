@@ -10,7 +10,7 @@ use std::rc::Rc;
 
 use egui::{Align2, Color32, FontId, Painter, Pos2, Rect, Stroke, Vec2};
 
-use crate::mappaint::{Geometry, MapStyle, PrimKind, SymbolShape};
+use crate::mappaint::{Geometry, MapStyle, PrimKind, RepeatAlign, SymbolShape};
 use crate::osm::{DataSet, PrimitiveRef};
 use crate::spatial::{
     CachedPoint, CachedWay, MapCache, NODE_DRAW_CAP, WAY_MIN_SCREEN_SIZE, WAY_POINT_MIN_DISTANCE,
@@ -233,8 +233,99 @@ fn paint_dashed_or_line(painter: &Painter, points: &[Pos2], stroke: Stroke, dash
     }
 }
 
-fn paint_dashed_segment(painter: &Painter, from: Pos2, to: Pos2, stroke: Stroke, pattern: &[f32]) {
-    let length = from.distance(to);
+/// Whether a partial (edge-band) fill keeps the unfilled interior visible.
+fn should_use_partial_fill(
+    rings: &[(&[Pos2], bool)],
+    extent: f32,
+    threshold: f32,
+) -> bool {
+    if extent <= 0.0 || threshold <= 0.0 {
+        return false;
+    }
+    let all: Vec<Vec<Pos2>> = rings.iter().map(|(ring, _)| ring.to_vec()).collect();
+    let area = crate::area::ring_area(&all);
+    if area <= 1.0 {
+        return false;
+    }
+    let ratio = crate::area::ring_perimeter(&all) * extent / area;
+    ratio < threshold
+}
+
+/// Draws an area fill, either the whole even-odd area or, when the MapCSS
+/// `fill-extent` band is small enough, only a band along the edges.
+fn paint_area_fill(
+    painter: &Painter,
+    rings: &[(&[Pos2], bool)],
+    style: &crate::mappaint::Style,
+    color: Color32,
+) {
+    if should_use_partial_fill(rings, style.fill_extent, style.fill_extent_threshold) {
+        let mut mesh = egui::Mesh::default();
+        for (ring, outer) in rings {
+            crate::area::fill_band_mesh(&mut mesh, ring, style.fill_extent, *outer, color);
+        }
+        if !mesh.is_empty() {
+            painter.add(egui::Shape::mesh(mesh));
+        }
+        return;
+    }
+    let all: Vec<Vec<Pos2>> = rings.iter().map(|(ring, _)| ring.to_vec()).collect();
+    crate::area::paint_filled_rings(painter, &all, color);
+}
+
+/// Tile centres and directions along a polyline for `repeat-image`.
+fn repeat_positions(points: &[Pos2], spacing: f32, phase: f32) -> Vec<(Pos2, Vec2)> {
+    let spacing = spacing.max(1.0);
+    let mut positions = Vec::new();
+    let mut next = (spacing * (0.5 + phase)).rem_euclid(spacing);
+    for pair in points.windows(2) {
+        let (from, to) = (pair[0], pair[1]);
+        let length = from.distance(to);
+        if length <= f32::EPSILON {
+            continue;
+        }
+        let direction = (to - from) / length;
+        while next <= length {
+            positions.push((from + direction * next, direction));
+            next += spacing;
+            if positions.len() >= 2000 {
+                return positions;
+            }
+        }
+        next -= length;
+    }
+    positions
+}
+
+/// Draws a MapCSS `repeat-image` along a way line.
+fn paint_repeat_image(painter: &Painter, points: &[Pos2], style: &crate::mappaint::Style) {
+    let Some(name) = &style.repeat_image else {
+        return;
+    };
+    let Some(shape) = crate::svg::load(name) else {
+        return;
+    };
+    let width = shape.natural_width.max(2.0);
+    let height = shape.natural_height.max(2.0);
+    let shift = match style.repeat_image_align {
+        RepeatAlign::Top => -height * 0.5,
+        RepeatAlign::Bottom => height * 0.5,
+        RepeatAlign::Center => 0.0,
+    };
+    for (pos, direction) in repeat_positions(points, width, style.repeat_image_offset) {
+        let normal = Vec2::new(-direction.y, direction.x);
+        crate::svg::paint_sized(
+            painter,
+            &shape,
+            pos + normal * shift,
+            width,
+            height,
+            style.opacity,
+        );
+    }
+}
+
+fn paint_dashed_segment(painter: &Painter, from: Pos2, to: Pos2, stroke: Stroke, pattern: &[f32]) {    let length = from.distance(to);
     if length <= f32::EPSILON {
         return;
     }
@@ -949,7 +1040,12 @@ impl MapView {
             stats.relation_rings += screen_rings.len();
             if let Some(fill) = style.fill_color {
                 let colour = with_opacity(fill, style.fill_opacity * style.opacity);
-                crate::area::paint_filled_rings(painter, &screen_rings, colour);
+                let views: Vec<(&[Pos2], bool)> = screen_rings
+                    .iter()
+                    .zip(rings.iter())
+                    .map(|(points, ring)| (points.as_slice(), ring.outer))
+                    .collect();
+                paint_area_fill(painter, &views, &style, colour);
             }
             for ring in &screen_rings {
                 let mut closed = ring.clone();
@@ -1076,11 +1172,7 @@ impl MapView {
                     && let Some(fill) = style.fill_color
                 {
                     let colour = with_opacity(fill, style.fill_opacity * style.opacity);
-                    painter.add(egui::Shape::convex_polygon(
-                        points.clone(),
-                        colour,
-                        Stroke::NONE,
-                    ));
+                    paint_area_fill(painter, &[(&points[..], true)], &style, colour);
                 }
                 let label = style.label(&original.tags);
                 painted.push(PaintedWay {
@@ -1102,6 +1194,7 @@ impl MapView {
                 stats.ways_drawn += 1;
                 stats.way_points += way.points.len();
                 paint_styled_line(painter, &way.points, &way.style);
+                paint_repeat_image(painter, &way.points, &way.style);
             }
             // Labels sit above the lines they name.
             for way in &painted {
@@ -1617,6 +1710,35 @@ mod tests {
         let stats = view.last_stats();
         assert_eq!(stats.relation_areas, 1);
         assert_eq!(stats.relation_rings, 2);
+    }
+
+    #[test]
+    fn partial_fill_is_used_while_the_band_is_small() {
+        let square = vec![
+            Pos2::new(0.0, 0.0),
+            Pos2::new(100.0, 0.0),
+            Pos2::new(100.0, 100.0),
+            Pos2::new(0.0, 100.0),
+        ];
+        let rings = [(&square[..], true)];
+        // Perimeter 400: a 5 point band covers 20% of the area.
+        assert!(should_use_partial_fill(&rings, 5.0, 0.5));
+        // A 30 point band covers more than half and falls back to a plain fill.
+        assert!(!should_use_partial_fill(&rings, 30.0, 0.5));
+        assert!(!should_use_partial_fill(&rings, 0.0, 0.5));
+    }
+
+    #[test]
+    fn repeat_positions_walk_a_line() {
+        let points = [Pos2::new(0.0, 0.0), Pos2::new(30.0, 0.0)];
+        let tiles = repeat_positions(&points, 10.0, 0.0);
+        assert_eq!(tiles.len(), 3);
+        assert!((tiles[0].0.x - 5.0).abs() < 1e-4);
+        assert!((tiles[1].0.x - 15.0).abs() < 1e-4);
+        assert!((tiles[2].0.x - 25.0).abs() < 1e-4);
+        // A phase shifts the tiling by half the spacing (5 + 5 wraps to 0).
+        let phased = repeat_positions(&points, 10.0, 0.5);
+        assert!((phased[0].0.x - 0.0).abs() < 1e-4);
     }
 
     #[test]

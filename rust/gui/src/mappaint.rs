@@ -565,6 +565,15 @@ pub enum SymbolShape {
     None,
 }
 
+/// Where a `repeat-image` pattern sits relative to the way line.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum RepeatAlign {
+    Top,
+    #[default]
+    Center,
+    Bottom,
+}
+
 /// The paint properties of one primitive after the cascade.
 #[derive(Clone, Debug)]
 pub struct Style {
@@ -576,6 +585,14 @@ pub struct Style {
     pub casing_dashes: Option<Vec<f32>>,
     pub fill_color: Option<Color32>,
     pub fill_opacity: f32,
+    /// Width of the band drawn inside an area edge by partial fill, in points.
+    pub fill_extent: f32,
+    /// Partial fill falls back to a plain fill above this band/area ratio.
+    pub fill_extent_threshold: f32,
+    /// An SVG tiled along a line (`repeat-image`).
+    pub repeat_image: Option<String>,
+    pub repeat_image_align: RepeatAlign,
+    pub repeat_image_offset: f32,
     pub opacity: f32,
     pub icon: Option<String>,
     pub icon_opacity: f32,
@@ -608,6 +625,11 @@ impl Default for Style {
             casing_dashes: None,
             fill_color: None,
             fill_opacity: 1.0,
+            fill_extent: 0.0,
+            fill_extent_threshold: 1.0,
+            repeat_image: None,
+            repeat_image_align: RepeatAlign::Center,
+            repeat_image_offset: 0.0,
             opacity: 1.0,
             icon: None,
             icon_opacity: 1.0,
@@ -647,6 +669,24 @@ impl Style {
             "casing-dashes" => self.casing_dashes = parse_dashes(value),
             "fill-color" => self.fill_color = parse_color(value),
             "fill-opacity" => self.fill_opacity = parse_number(value, self.fill_opacity),
+            "fill-extent" => self.fill_extent = parse_number(value, self.fill_extent),
+            "fill-extent-threshold" => {
+                self.fill_extent_threshold =
+                    parse_number_expression(value, self.fill_extent_threshold)
+            }
+            "repeat-image" => {
+                self.repeat_image = parse_name(value).filter(|name| name != "none");
+            }
+            "repeat-image-align" => {
+                self.repeat_image_align = match value {
+                    "top" => RepeatAlign::Top,
+                    "bottom" => RepeatAlign::Bottom,
+                    _ => RepeatAlign::Center,
+                }
+            }
+            "repeat-image-offset" => {
+                self.repeat_image_offset = parse_number(value, self.repeat_image_offset)
+            }
             "opacity" => self.opacity = parse_number(value, self.opacity),
             "icon-image" => {
                 self.icon = parse_name(value).filter(|name| name != "none");
@@ -711,6 +751,13 @@ impl Style {
         if self.fill_color.is_none() {
             self.fill_color = other.fill_color;
             self.fill_opacity = other.fill_opacity;
+            self.fill_extent = other.fill_extent;
+            self.fill_extent_threshold = other.fill_extent_threshold;
+        }
+        if self.repeat_image.is_none() {
+            self.repeat_image = other.repeat_image.clone();
+            self.repeat_image_align = other.repeat_image_align;
+            self.repeat_image_offset = other.repeat_image_offset;
         }
         if self.line_color.is_none() {
             self.line_color = other.line_color;
@@ -785,6 +832,25 @@ fn set_width(value: &str, current: f32) -> f32 {
 
 fn parse_number(value: &str, default: f32) -> f32 {
     value.trim().parse::<f32>().unwrap_or(default)
+}
+
+/// Parses a plain number or the fallback argument of an expression such as
+/// `JOSM_pref("draw.area.extent_threshold", 0.5)`.
+fn parse_number_expression(value: &str, default: f32) -> f32 {
+    let value = value.trim();
+    if let Ok(number) = value.parse::<f32>() {
+        return number;
+    }
+    value
+        .rsplit_once(',')
+        .and_then(|(_, tail)| {
+            tail.trim()
+                .trim_end_matches(')')
+                .trim()
+                .parse::<f32>()
+                .ok()
+        })
+        .unwrap_or(default)
 }
 
 fn parse_dashes(value: &str) -> Option<Vec<f32>> {
@@ -1269,6 +1335,41 @@ mod tests {
             17.0,
         );
         assert_eq!(not_an_area.fill_color, None);
+    }
+
+    #[test]
+    fn repeat_image_and_partial_fill_properties_parse() {
+        let sheet = StyleSheet::parse(
+            r#"
+            way[barrier=city_wall] {
+                repeat-image: "presets/barrier/barrier_pattern.svg";
+                repeat-image-align: top;
+                repeat-image-offset: 0.5;
+            }
+            area[setting("partial_fill")]:closed2 {
+                fill-extent: 25;
+                fill-extent-threshold: JOSM_pref("draw.area.extent_threshold", 0.5);
+            }
+            "#,
+        );
+        let wall = tags(&[("barrier", "city_wall")]);
+        let style = sheet.evaluate(PrimKind::Way, &wall, Geometry::default(), 17.0);
+        assert_eq!(
+            style.repeat_image.as_deref(),
+            Some("presets/barrier/barrier_pattern.svg")
+        );
+        assert_eq!(style.repeat_image_align, RepeatAlign::Top);
+        assert!((style.repeat_image_offset - 0.5).abs() < 1e-6);
+
+        let park = tags(&[("leisure", "park")]);
+        let area = sheet.evaluate(
+            PrimKind::Way,
+            &park,
+            Geometry::for_tags(&park, true),
+            17.0,
+        );
+        assert!((area.fill_extent - 25.0).abs() < 1e-6);
+        assert!((area.fill_extent_threshold - 0.5).abs() < 1e-6);
     }
 
     #[test]

@@ -227,6 +227,34 @@ pub fn edge_bands(ring: &[Pos2], extent: f32, outer: bool) -> Vec<Vec<Pos2>> {
     quads
 }
 
+/// Adds convex polygons (two triangles each) to `mesh`.
+pub fn fill_quads(mesh: &mut Mesh, quads: &[Vec<Pos2>], color: Color32) {
+    for quad in quads {
+        if quad.len() < 3 {
+            continue;
+        }
+        let index = mesh.vertices.len() as u32;
+        for point in quad {
+            mesh.colored_vertex(*point, color);
+        }
+        for corner in 1..quad.len() as u32 - 1 {
+            mesh.add_triangle(index, index + corner, index + corner + 1);
+        }
+    }
+}
+
+/// Adds the partial-fill band along one ring's edges to `mesh`.
+pub fn fill_band_mesh(
+    mesh: &mut Mesh,
+    ring: &[Pos2],
+    extent: f32,
+    outer: bool,
+    color: Color32,
+) {
+    let quads = edge_bands(ring, extent, outer);
+    fill_quads(mesh, &quads, color);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

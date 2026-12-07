@@ -2,3 +2,5 @@ bin.name = "rosm"
 args = ["validate", "--input=test/data/rust-port/together2_crossing.osm"]
 status.code = 0
 fs.sandbox = true
+
+fs.base = "files"

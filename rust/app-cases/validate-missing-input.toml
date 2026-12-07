@@ -2,3 +2,5 @@ bin.name = "rosm"
 args = ["validate"]
 status.code = 1
 fs.sandbox = true
+
+fs.base = "files"

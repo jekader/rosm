@@ -2,3 +2,5 @@ bin.name = "rosm"
 args = ["validate", "--input=test/data/rust-port/multipolygon_inner_inside.osm"]
 status.code = 0
 fs.sandbox = true
+
+fs.base = "files"

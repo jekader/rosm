@@ -166,24 +166,21 @@ fn gui_path(gui: &Path) -> Option<OsString> {
 #[cfg(unix)]
 fn launch(gui: &Path, files: &[OsString]) -> ExitCode {
     use std::os::unix::process::CommandExt;
-    let mut command = Command::new("rosm-gui");
-    command.args(files);
-    if let Some(path) = gui_path(gui) {
-        command.env("PATH", path);
-    }
-    let error = command.exec();
+    let error = Command::new("rosm-gui")
+        .args(files)
+        .env("PATH", gui_path(gui).unwrap_or_default())
+        .exec();
     eprintln!("rosm: cannot run `{}`: {error}", gui.display());
     ExitCode::from(1)
 }
 
 #[cfg(not(unix))]
 fn launch(gui: &Path, files: &[OsString]) -> ExitCode {
-    let mut command = Command::new("rosm-gui");
-    command.args(files);
-    if let Some(path) = gui_path(gui) {
-        command.env("PATH", path);
-    }
-    match command.status() {
+    match Command::new("rosm-gui")
+        .args(files)
+        .env("PATH", gui_path(gui).unwrap_or_default())
+        .status()
+    {
         Ok(status) => ExitCode::from(status.code().map_or(1, |code| (code & 0xff) as u8)),
         Err(error) => {
             eprintln!("rosm: cannot run `{}`: {error}", gui.display());

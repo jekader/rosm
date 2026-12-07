@@ -2,3 +2,5 @@ bin.name = "rosm"
 args = ["project", "+proj=lonlat", "+datum=WGS84", "+to", "+proj=merc", "+a=6378137", "+b=6378137", "日本語"]
 status.code = 1
 fs.sandbox = true
+
+fs.base = "files"

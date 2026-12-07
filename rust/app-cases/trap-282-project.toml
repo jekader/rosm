@@ -2,3 +2,5 @@ bin.name = "rosm"
 args = ["project", "+proj=doesnotexist", "+to", "straße"]
 status.code = 1
 fs.sandbox = true
+
+fs.base = "files"

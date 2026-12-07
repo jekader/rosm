@@ -2,3 +2,5 @@ bin.name = "rosm"
 args = ["project", "-r", "é", "+to", "+init=epsg:3857"]
 status.code = 1
 fs.sandbox = true
+
+fs.base = "files"

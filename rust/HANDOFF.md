@@ -77,3 +77,35 @@ tag correction, PBF write-side metadata + dense nodes, and `rust/app` wired to `
 
 ## Skill to load next
 Whole-app port (rust-anything); Java traps in `docs/languages.md`; per-unit loop in SKILL.md.
+
+## Obligations close-out (2026-12-07, owner item 18)
+
+Owner decision item 18 approved waiving every remaining obligation. `obligations waive` was run on 2026-12-07 in ten category calls; it wrote ADR-020–ADR-029 and `rust/obligations-decisions.toml` (1614 items). `obligations --check` now reports **0 uncovered obligations**.
+
+Each obligation is counted once under its primary blocker, first match in this order: error-path family; standalone `scripts/`; IDNA2003; surrogates; static-init hang; platform; app state; overload; varargs/generic signature; void-only or checked-exception structure; non-scalar class/Swing type. Signatures were read from the compiled tree with `javap`.
+
+| Reason | Count | Waiver | Examples |
+|---|---:|---|---|
+| app state | 211 | ADR-021 | `export:src/.../ExpertToggleAction.java#addExpertModeChangeListener`, `export:src/.../data/Preferences.java#getAllPossiblePreferenceDirs`, `export:src/.../io/OsmApi.java#getOsmApi` |
+| class/Swing types | 573 | ADR-022 | `export:src/.../BufferedImageCacheEntry.java#pngEncoded`, `export:src/.../StyledMapRenderer.java#isGlyphVectorDoubleTranslationBug`, `export:src/.../AutoScaleAction.java#autoScale` |
+| overloads | 156 | ADR-023 | `export:src/.../AbstractMergeAction.java#askTargetLayer`, `export:src/.../DiskAccessAction.java#createAndOpenFileChooser` |
+| variadics/generics | 277 | ADR-024 | `export:src/.../AlignInCircleAction.java#addMoveCommandIfNeeded`, `export:src/.../mappaint/mapcss/Functions.java#any` |
+| platform | 24 | ADR-025 | `export:src/.../PlatformHookWindows.java#getCurrentBuild`, `export:src/.../WinRegistry.java#readString` |
+| IDNA2003 | 1 | ADR-020 | `export:src/.../routines/DomainValidator.java#unicodeToASCII` |
+| surrogates | 1 | ADR-026 | `export:src/.../mappaint/mapcss/Functions.java#split` |
+| static-init hangs | 50 | ADR-027 | `export:src/.../corrector/ReverseWayTagCorrector.java#invertNumber`, `export:src/.../actions/search/SearchAction.java#getSearchExpressionHistory` |
+| structurally unbridgeable | 158 | ADR-028 | `export:scripts/BuildProjectionDefinitions.java#main` (script), `export:src/.../AutoScaleAction.java#zoomToSelection` (void-only), `export:src/.../data/gpx/GpxTimeOffset.java#parseOffset` (checked exception) |
+| error paths on unbridged units | 163 | ADR-029 | `error:src/.../AlignInCircleAction.java#buildCommand:throw new InvalidSelection();` |
+| **total** | **1614** | | |
+
+`app lift` is still blocked by two things that are not obligations and were not waived (the owner approval covers waivers only; attesting a family or editing a recorded case is a separate decision):
+
+**Unattested families (need `obligations attest`):**
+- `export` — partial; 1577 obligations, 2 sites unlisted (first `scripts/since_xxx.py:1`); the Java scan lists public static methods of public top-level classes, not instance methods, constructors, fields or nested types.
+- `error-path` — partial; 164 obligations, 2 sites unscanned (first `scripts/since_xxx.py:1`).
+- `command`, `flag`, `route`, `env` — unknown; 0 obligations each, no Java detector yet (2 sites unlisted each).
+
+**Expected-output wildcards (need the recorded case output tightened, not a waiver):**
+- `wildcard:cli:validate-deprecated-fence#stdout@12339bd903a3a8a8`
+- `wildcard:cli:validate-layer-plus#stdout@e86734046a30db8c`
+- `wildcard:cli:validate-public-transport-route#stdout@89016054b3627a9c`

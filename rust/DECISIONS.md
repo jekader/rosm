@@ -140,3 +140,63 @@ Decision:
 - Workflow oracle: a Java harness (`rust/workflow-cases/java/WorkflowOracle.java`) loads a fixture, runs a line script through JOSM's `AddCommand`, `MoveCommand`, `DeleteCommand`, `ChangePropertyCommand`, `ChangeNodesCommand`, `SplitWayCommand`, `CombineWayAction`, `ReverseWayAction`, `MergeNodesAction` and `UndoRedoHandler`, and prints a canonical dump. `rosm-workflow` prints the same dump; `cargo test` diffs every case. The harness runs headless with expert mode on and disables reverse tag correction; both are documented in `rust/workflow-cases/README.md`.
 - A workflow difference is fixed in the port, not in the recorded case (ADR-018).
 Consequences: M1 has 13 recorded workflow cases passing, plus PBF/XML round-trip tests and a JOSM cross-read of the Rust-written PBF. Known M1 gaps are relation membership updates in split/combine/merge, reverse directional tag correction, and write-side PBF metadata; they are listed in `rust/MAP.md`.
+
+## ADR-020: Waive 1 obligation
+Status: accepted (2026-12-07)
+Context: no recorded case exercises 1 obligation: `export:src/org/openstreetmap/josm/data/validation/routines/DomainValidator.java#unicodeToASCII`
+Decision: waived, because owner-approved waiver 2026-12-07, item 18: IDNA2003
+Consequences: `app lift` no longer stops on them, and nothing proves the lifted program reproduces them; delete the entry from the decisions file to make them block again
+
+## ADR-021: Waive 211 obligations
+Status: accepted (2026-12-07)
+Context: no recorded case exercises 211 obligations: `export:src/org/openstreetmap/josm/actions/ExpertToggleAction.java#addExpertModeChangeListener`, `export:src/org/openstreetmap/josm/actions/ExpertToggleAction.java#addVisibilitySwitcher`, `export:src/org/openstreetmap/josm/actions/ExpertToggleAction.java#getInstance`, `export:src/org/openstreetmap/josm/actions/ExpertToggleAction.java#hasVisibilitySwitcher`, `export:src/org/openstreetmap/josm/actions/ExpertToggleAction.java#isExpert`, `export:src/org/openstreetmap/josm/actions/ExpertToggleAction.java#removeExpertModeChangeListener`, `export:src/org/openstreetmap/josm/actions/ExpertToggleAction.java#removeVisibilitySwitcher`, `export:src/org/openstreetmap/josm/actions/RestartAction.java#getButtonSpecs`, `export:src/org/openstreetmap/josm/actions/RestartAction.java#getCancelButtonSpec`, `export:src/org/openstreetmap/josm/actions/RestartAction.java#getRestartButtonSpec` and 201 more, listed in rust/obligations-decisions.toml
+Decision: waived, because owner-approved waiver 2026-12-07, item 18: app state
+Consequences: `app lift` no longer stops on them, and nothing proves the lifted program reproduces them; delete the entry from the decisions file to make them block again
+
+## ADR-022: Waive 573 obligations
+Status: accepted (2026-12-07)
+Context: no recorded case exercises 573 obligations: `export:src/org/openstreetmap/josm/actions/AlignGridRotationAction.java#rotationOf`, `export:src/org/openstreetmap/josm/actions/AutoScaleAction.java#autoScale`, `export:src/org/openstreetmap/josm/actions/CreateCircleAction.java#runOn`, `export:src/org/openstreetmap/josm/actions/DownloadNotesInViewAction.java#newActionWithDownloadIcon`, `export:src/org/openstreetmap/josm/actions/DownloadNotesInViewAction.java#newActionWithNoteIcon`, `export:src/org/openstreetmap/josm/actions/ExtensionFileFilter.java#addExporter`, `export:src/org/openstreetmap/josm/actions/ExtensionFileFilter.java#addExporterFirst`, `export:src/org/openstreetmap/josm/actions/ExtensionFileFilter.java#addImporter`, `export:src/org/openstreetmap/josm/actions/ExtensionFileFilter.java#addImporterFirst`, `export:src/org/openstreetmap/josm/actions/ExtensionFileFilter.java#getDefaultExportExtensionFileFilter` and 563 more, listed in rust/obligations-decisions.toml
+Decision: waived, because owner-approved waiver 2026-12-07, item 18: class/Swing types
+Consequences: `app lift` no longer stops on them, and nothing proves the lifted program reproduces them; delete the entry from the decisions file to make them block again
+
+## ADR-023: Waive 156 obligations
+Status: accepted (2026-12-07)
+Context: no recorded case exercises 156 obligations: `export:src/org/openstreetmap/josm/actions/AbstractMergeAction.java#askTargetLayer`, `export:src/org/openstreetmap/josm/actions/AddImageryLayerAction.java#getWMSLayerInfo`, `export:src/org/openstreetmap/josm/actions/DiskAccessAction.java#createAndOpenFileChooser`, `export:src/org/openstreetmap/josm/actions/ExtensionFileFilter.java#newFilterWithArchiveExtensions`, `export:src/org/openstreetmap/josm/actions/MergeNodesAction.java#mergeNodes`, `export:src/org/openstreetmap/josm/actions/OpenFileAction.java#openFiles`, `export:src/org/openstreetmap/josm/actions/OrthogonalizeAction.java#orthogonalize`, `export:src/org/openstreetmap/josm/actions/PreferencesAction.java#forPreferenceSubTab`, `export:src/org/openstreetmap/josm/actions/PreferencesAction.java#forPreferenceTab`, `export:src/org/openstreetmap/josm/actions/SaveActionBase.java#createAndOpenSaveFileChooser` and 146 more, listed in rust/obligations-decisions.toml
+Decision: waived, because owner-approved waiver 2026-12-07, item 18: overloads
+Consequences: `app lift` no longer stops on them, and nothing proves the lifted program reproduces them; delete the entry from the decisions file to make them block again
+
+## ADR-024: Waive 277 obligations
+Status: accepted (2026-12-07)
+Context: no recorded case exercises 277 obligations: `export:src/org/openstreetmap/josm/actions/AlignInCircleAction.java#addMoveCommandIfNeeded`, `export:src/org/openstreetmap/josm/actions/AlignInCircleAction.java#moveNodesCommand`, `export:src/org/openstreetmap/josm/actions/AutoScaleAction.java#zoomTo`, `export:src/org/openstreetmap/josm/actions/CombineWayAction.java#combineWaysWorker`, `export:src/org/openstreetmap/josm/actions/CopyAction.java#copy`, `export:src/org/openstreetmap/josm/actions/CreateMultipolygonAction.java#createMultipolygonCommand`, `export:src/org/openstreetmap/josm/actions/CreateMultipolygonAction.java#createMultipolygonRelation`, `export:src/org/openstreetmap/josm/actions/CreateMultipolygonAction.java#removeTagsFromWaysIfNeeded`, `export:src/org/openstreetmap/josm/actions/CreateMultipolygonAction.java#updateMultipolygonRelation`, `export:src/org/openstreetmap/josm/actions/DeleteAction.java#checkAndConfirmOutlyingDelete` and 267 more, listed in rust/obligations-decisions.toml
+Decision: waived, because owner-approved waiver 2026-12-07, item 18: variadics/generics
+Consequences: `app lift` no longer stops on them, and nothing proves the lifted program reproduces them; delete the entry from the decisions file to make them block again
+
+## ADR-025: Waive 24 obligations
+Status: accepted (2026-12-07)
+Context: no recorded case exercises 24 obligations: `export:src/org/openstreetmap/josm/tools/HiDPISupport.java#getBaseImage`, `export:src/org/openstreetmap/josm/tools/HiDPISupport.java#getHiDPIScale`, `export:src/org/openstreetmap/josm/tools/HiDPISupport.java#getMultiResolutionImage`, `export:src/org/openstreetmap/josm/tools/HiDPISupport.java#getResolutionVariant`, `export:src/org/openstreetmap/josm/tools/HiDPISupport.java#getResolutionVariants`, `export:src/org/openstreetmap/josm/tools/HiDPISupport.java#processMRImage`, `export:src/org/openstreetmap/josm/tools/HiDPISupport.java#processMRImages`, `export:src/org/openstreetmap/josm/tools/PlatformHookUnixoid.java#getPackageDetails`, `export:src/org/openstreetmap/josm/tools/PlatformHookUnixoid.java#isDebianOrUbuntu`, `export:src/org/openstreetmap/josm/tools/PlatformHookWindows.java#getCurrentBuild` and 14 more, listed in rust/obligations-decisions.toml
+Decision: waived, because owner-approved waiver 2026-12-07, item 18: platform
+Consequences: `app lift` no longer stops on them, and nothing proves the lifted program reproduces them; delete the entry from the decisions file to make them block again
+
+## ADR-026: Waive 1 obligation
+Status: accepted (2026-12-07)
+Context: no recorded case exercises 1 obligation: `export:src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java#split`
+Decision: waived, because owner-approved waiver 2026-12-07, item 18: surrogates
+Consequences: `app lift` no longer stops on them, and nothing proves the lifted program reproduces them; delete the entry from the decisions file to make them block again
+
+## ADR-027: Waive 50 obligations
+Status: accepted (2026-12-07)
+Context: no recorded case exercises 50 obligations: `export:src/org/openstreetmap/josm/actions/corrector/ReverseWayTagCorrector.java#invertNumber`, `export:src/org/openstreetmap/josm/actions/corrector/ReverseWayTagCorrector.java#irreversibleWays`, `export:src/org/openstreetmap/josm/actions/corrector/ReverseWayTagCorrector.java#isReversible`, `export:src/org/openstreetmap/josm/actions/search/SearchAction.java#getSearchExpressionHistory`, `export:src/org/openstreetmap/josm/actions/search/SearchAction.java#getSearchHistory`, `export:src/org/openstreetmap/josm/actions/search/SearchAction.java#saveToHistory`, `export:src/org/openstreetmap/josm/actions/search/SearchAction.java#search`, `export:src/org/openstreetmap/josm/actions/search/SearchAction.java#searchAndReturn`, `export:src/org/openstreetmap/josm/actions/search/SearchAction.java#searchStateless`, `export:src/org/openstreetmap/josm/actions/search/SearchAction.java#searchWithHistory` and 40 more, listed in rust/obligations-decisions.toml
+Decision: waived, because owner-approved waiver 2026-12-07, item 18: static-init hangs
+Consequences: `app lift` no longer stops on them, and nothing proves the lifted program reproduces them; delete the entry from the decisions file to make them block again
+
+## ADR-028: Waive 158 obligations
+Status: accepted (2026-12-07)
+Context: no recorded case exercises 158 obligations: `export:scripts/BuildProjectionDefinitions.java#main`, `export:scripts/I18nSimilarStrings.java#main`, `export:scripts/SyncEditorLayerIndex.java#main`, `export:scripts/TagInfoExtract.java#main`, `export:scripts/TaggingPresetSchemeWikiGenerator.java#main`, `export:src/org/openstreetmap/josm/actions/AlignInCircleAction.java#buildCommand`, `export:src/org/openstreetmap/josm/actions/AutoScaleAction.java#zoomToSelection`, `export:src/org/openstreetmap/josm/actions/ExtensionFileFilter.java#updateAllFormatsImporter`, `export:src/org/openstreetmap/josm/actions/OpenBrowserAction.java#confirmLaunchMultiple`, `export:src/org/openstreetmap/josm/actions/ReverseWayAction.java#reverseWay` and 148 more, listed in rust/obligations-decisions.toml
+Decision: waived, because owner-approved waiver 2026-12-07, item 18: structurally unbridgeable
+Consequences: `app lift` no longer stops on them, and nothing proves the lifted program reproduces them; delete the entry from the decisions file to make them block again
+
+## ADR-029: Waive 163 obligations
+Status: accepted (2026-12-07)
+Context: no recorded case exercises 163 obligations: `error:src/org/openstreetmap/josm/actions/AlignInCircleAction.java#buildCommand:throw new InvalidSelection();`, `error:src/org/openstreetmap/josm/actions/AlignInCircleAction.java#buildCommand:throw new InvalidSelection();~2`, `error:src/org/openstreetmap/josm/actions/AlignInCircleAction.java#buildCommand:throw new InvalidSelection(tr("Cannot determine center of ci`, `error:src/org/openstreetmap/josm/actions/AlignInCircleAction.java#buildCommand:throw new InvalidSelection(tr("Not enough nodes to calculate`, `error:src/org/openstreetmap/josm/actions/AlignInCircleAction.java#buildCommand:throw new InvalidSelection(tr("One or more nodes involved in`, `error:src/org/openstreetmap/josm/actions/AlignInCircleAction.java#buildCommand:throw new InvalidSelection(tr("Please select only one node a`, `error:src/org/openstreetmap/josm/actions/CombineWayAction.java#combineWaysWorker:throw new IllegalArgumentException("Cannot combine ways of m`, `error:src/org/openstreetmap/josm/actions/JoinAreasAction.java#findBoundaryPolygons:throw new JosmRuntimeException("Join areas internal error.")`, `error:src/org/openstreetmap/josm/actions/JoinAreasAction.java#fixTouchingPolygons:throw new JosmRuntimeException("Join areas internal error.")`, `error:src/org/openstreetmap/josm/actions/MergeNodesAction.java#selectTargetLocationNode:throw new IllegalArgumentException("empty list");` and 153 more, listed in rust/obligations-decisions.toml
+Decision: waived, because owner-approved waiver 2026-12-07, item 18: error paths on unbridged units
+Consequences: `app lift` no longer stops on them, and nothing proves the lifted program reproduces them; delete the entry from the decisions file to make them block again

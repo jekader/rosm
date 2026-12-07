@@ -1,0 +1,53 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "src/org/openstreetmap/josm/tools/HttpClient.java",
+  "language": "java",
+  "kind": "ffi",
+  "crate_name": "httpclient-rs",
+  "exports": [
+    {
+      "name": "isRedirect",
+      "file": "src/org/openstreetmap/josm/tools/HttpClient.java",
+      "line": 875,
+      "params": [
+        {
+          "name": "statusCode",
+          "ts_type": "int",
+          "optional": false,
+          "rest": false,
+          "native_type": "int"
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "boolean",
+      "prototype": "org.openstreetmap.josm.tools.HttpClient.isRedirect(int statusCode)"
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "setFactory",
+      "file": "src/org/openstreetmap/josm/tools/HttpClient.java",
+      "line": 98,
+      "reason": "uses the class `HttpClientFactory`"
+    },
+    {
+      "name": "create",
+      "file": "src/org/openstreetmap/josm/tools/HttpClient.java",
+      "line": 553,
+      "reason": "overloaded: one name, several signatures"
+    },
+    {
+      "name": "getTomcatErrorMatcher",
+      "file": "src/org/openstreetmap/josm/tools/HttpClient.java",
+      "line": 902,
+      "reason": "uses the class `Matcher`"
+    }
+  ],
+  "end_state": "scaffold"
+}

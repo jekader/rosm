@@ -1138,7 +1138,7 @@ impl Proj {
             Proj::CassiniSoldner { e2, ml0, phi0, spherical, en } => {
                 if *spherical {
                     let dd = north + phi0;
-                    let phi = aasin((dd.cos() * east).sin());
+                    let phi = aasin((dd * east.cos()).sin());
                     let lam = east.tan().atan2(dd.cos());
                     (phi, lam)
                 } else {
@@ -2540,6 +2540,18 @@ mod tests {
             let (back_lat, back_lon) = projection.east_north2latlon(east, north);
             assert!((back_lat - lat).abs() < 1e-6 && (back_lon - lon).abs() < 1e-6);
         }
+        // Spherical branch, recorded from JOSM's project CLI.
+        let sphere = build_projection("+proj=cass +lat_0=10 +ellps=sphere").unwrap();
+        assert_close(
+            sphere.latlon2east_north(30.0, 10.0),
+            (961742.8265499035, 3378239.846177829),
+            1e-6,
+        );
+        assert_close(
+            sphere.east_north2latlon(3280104.708538563, 1279674.3535312717),
+            (18.720192197148677, 31.303274307670915),
+            1e-9,
+        );
     }
 
     /// Values recorded from JOSM's `PolarStereographic`, north and south.

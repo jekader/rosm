@@ -439,6 +439,15 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
                 },
             ];
         }
+        "note-new" => app.services.notes.new_text = rest.to_owned(),
+        "note-comment" => app.services.notes.comment_text = rest.to_owned(),
+        "note-select" => {
+            let id: i64 = rest
+                .trim()
+                .parse()
+                .map_err(|_| "note id is not a number".to_owned())?;
+            app.select_note(id);
+        }
         "changeset-demo" => {
             // A read-only changeset manager state for screenshots: a plausible
             // changeset whose contents are the first way and its nodes.

@@ -1,6 +1,6 @@
 //! OSM service windows: download from OSM and upload changes.
 
-use egui::{Button, RichText};
+use egui::{Button, RichText, TextEdit};
 
 use crate::app::RosmApp;
 use crate::services::ConflictChoice;
@@ -36,6 +36,18 @@ fn notes_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 if ui.button("Clear").clicked() {
                     app.services.notes.notes.clear();
                     app.services.notes.selected = None;
+                }
+            });
+            ui.horizontal(|ui| {
+                let response = ui.add(
+                    TextEdit::singleline(&mut app.services.notes.new_text)
+                        .desired_width(260.0)
+                        .hint_text("New note at the map centre"),
+                );
+                let submitted =
+                    response.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
+                if ui.button("Create note").clicked() || submitted {
+                    app.create_note_at_center();
                 }
             });
             if let Some(error) = &app.services.notes.error {
@@ -92,6 +104,31 @@ fn notes_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                             .weak(),
                     );
                 }
+                ui.horizontal(|ui| {
+                    ui.add(
+                        TextEdit::singleline(&mut app.services.notes.comment_text)
+                            .desired_width(240.0)
+                            .hint_text("Comment or resolution text"),
+                    );
+                    if ui.button("Comment").clicked() {
+                        app.comment_selected_note();
+                    }
+                    if note.is_open() {
+                        if ui.button("Close note").clicked() {
+                            app.close_selected_note();
+                        }
+                    } else if ui.button("Reopen note").clicked() {
+                        app.reopen_selected_note();
+                    }
+                });
+                ui.label(
+                    RichText::new(
+                        "Creating, commenting, closing and reopening need an OSM token \
+                         (ROSM_OSM_TOKEN or ROSM_OSM_TOKEN_FILE).",
+                    )
+                    .weak()
+                    .size(11.5),
+                );
             }
         });
     if !open {

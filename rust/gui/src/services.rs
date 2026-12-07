@@ -191,6 +191,10 @@ pub struct NotesState {
     pub visible: bool,
     pub notes: Vec<Note>,
     pub selected: Option<i64>,
+    /// Text of a new note to create at the map centre.
+    pub new_text: String,
+    /// Text of the comment/close/reopen action on the selected note.
+    pub comment_text: String,
     pub error: Option<String>,
 }
 
@@ -445,6 +449,107 @@ impl RosmApp {
         self.map.center_lon = note.lon;
         self.shell
             .set_status(format!("Note {id}: {}", note.last_text()));
+    }
+
+    /// Replaces (or adds) one note from a server answer and selects it.
+    fn update_note(&mut self, note: Note) {
+        match self
+            .services
+            .notes
+            .notes
+            .iter_mut()
+            .find(|existing| existing.id == note.id)
+        {
+            Some(existing) => *existing = note.clone(),
+            None => self.services.notes.notes.push(note.clone()),
+        }
+        self.services.notes.selected = Some(note.id);
+        self.services.notes.error = None;
+    }
+
+    /// Creates a note at the map centre with the composed text.
+    pub fn create_note_at_center(&mut self) {
+        let text = self.services.notes.new_text.trim().to_owned();
+        if text.is_empty() {
+            self.services.notes.error = Some("Enter the note text first".to_owned());
+            return;
+        }
+        match self
+            .api
+            .create_note(self.map.center_lat, self.map.center_lon, &text)
+        {
+            Ok(note) => {
+                let id = note.id;
+                self.services.notes.new_text.clear();
+                self.update_note(note);
+                self.shell.set_status(format!("Created note {id}"));
+            }
+            Err(error) => self.services.notes.error = Some(error.to_string()),
+        }
+    }
+
+    /// Adds the composed comment to the selected note.
+    pub fn comment_selected_note(&mut self) {
+        let Some(id) = self.services.notes.selected else {
+            self.services.notes.error = Some("Select a note first".to_owned());
+            return;
+        };
+        let text = self.services.notes.comment_text.trim().to_owned();
+        if text.is_empty() {
+            self.services.notes.error = Some("Enter the comment text first".to_owned());
+            return;
+        }
+        match self.api.comment_note(id, &text) {
+            Ok(note) => {
+                self.services.notes.comment_text.clear();
+                self.update_note(note);
+                self.shell.set_status(format!("Commented on note {id}"));
+            }
+            Err(error) => self.services.notes.error = Some(error.to_string()),
+        }
+    }
+
+    /// Closes the selected note, with the composed text as the reason.
+    pub fn close_selected_note(&mut self) {
+        let Some(id) = self.services.notes.selected else {
+            self.services.notes.error = Some("Select a note first".to_owned());
+            return;
+        };
+        let text = self.services.notes.comment_text.trim().to_owned();
+        match self.api.close_note(id, &text) {
+            Ok(note) => {
+                self.services.notes.comment_text.clear();
+                self.update_note(note);
+                self.shell.set_status(format!("Closed note {id}"));
+            }
+            Err(error) => self.services.notes.error = Some(error.to_string()),
+        }
+    }
+
+    /// Reopens the selected note, with the composed text as the reason.
+    pub fn reopen_selected_note(&mut self) {
+        let Some(id) = self.services.notes.selected else {
+            self.services.notes.error = Some("Select a note first".to_owned());
+            return;
+        };
+        let text = self.services.notes.comment_text.trim().to_owned();
+        match self.api.reopen_note(id, &text) {
+            Ok(note) => {
+                self.services.notes.comment_text.clear();
+                self.update_note(note);
+                self.shell.set_status(format!("Reopened note {id}"));
+            }
+            Err(error) => self.services.notes.error = Some(error.to_string()),
+        }
+    }
+
+    /// The open note that is selected, for the action buttons.
+    pub fn selected_note(&self) -> Option<&Note> {
+        self.services
+            .notes
+            .notes
+            .iter()
+            .find(|note| Some(note.id) == self.services.notes.selected)
     }
 
     // ------------------------------------------------------------------
@@ -976,6 +1081,97 @@ mod tests {
                 .as_deref()
                 .unwrap()
                 .contains("comment")
+        );
+        assert!(transport.requests.borrow().is_empty());
+    }
+
+    fn note_response(id: i64, status: &str, action: &str, text: &str) -> HttpResponse {
+        HttpResponse::ok(format!(
+            "<osm><note id='{id}' lat='52.9' lon='8.4' status='{status}' comments='1'>\
+               <comment action='{action}' timestamp='2026-01-01' user='u'>\
+                 <text>{text}</text>\
+               </comment>\
+             </note></osm>"
+        ))
+    }
+
+    #[test]
+    fn creating_a_note_adds_it_to_the_list() {
+        let (mut app, transport) = app_with(vec![note_response(55, "open", "opened", "hello")]);
+        app.services.notes.new_text = " hello ".to_owned();
+        app.create_note_at_center();
+        assert_eq!(app.services.notes.selected, Some(55));
+        assert_eq!(app.services.notes.notes.len(), 1);
+        assert_eq!(app.services.notes.notes[0].first_text(), "hello");
+        assert!(app.services.notes.new_text.is_empty());
+        let requests = transport.requests.borrow();
+        assert!(requests[0].url.contains("notes?lat=0&lon=0&text=hello"), "{}", requests[0].url);
+    }
+
+    #[test]
+    fn commenting_then_closing_the_selected_note_updates_it() {
+        let (mut app, transport) = app_with(vec![
+            note_response(7, "open", "commented", "done"),
+            note_response(7, "closed", "closed", "fixed"),
+        ]);
+        app.services.notes.notes = vec![Note {
+            id: 7,
+            lat: 52.9,
+            lon: 8.4,
+            status: "open".to_owned(),
+            comments: vec![rosm_core::api::NoteComment {
+                action: "opened".to_owned(),
+                text: "problem".to_owned(),
+                user: None,
+                timestamp: None,
+            }],
+        }];
+        app.services.notes.selected = Some(7);
+        app.services.notes.comment_text = "done".to_owned();
+        app.comment_selected_note();
+        assert_eq!(app.services.notes.notes[0].comments.len(), 1);
+        assert_eq!(app.services.notes.notes[0].last_text(), "done");
+        assert!(app.services.notes.comment_text.is_empty());
+
+        app.close_selected_note();
+        assert!(!app.services.notes.notes[0].is_open());
+        let requests = transport.requests.borrow();
+        assert_eq!(requests.len(), 2);
+        assert!(requests[0].url.contains("notes/7/comment?text=done"));
+        assert!(requests[1].url.contains("notes/7/close"));
+    }
+
+    #[test]
+    fn note_actions_report_a_missing_token_and_empty_text() {
+        let mut app = RosmApp::new(crate::osm::DataSet::default());
+        app.api = OsmApi::offline(
+            ApiConfig::new("", None),
+            Box::new(Shared(Rc::new(MockTransport {
+                requests: RefCell::new(Vec::new()),
+                responses: RefCell::new(Vec::new()),
+            }))),
+        );
+        app.services.notes.new_text = "x".to_owned();
+        app.create_note_at_center();
+        assert!(
+            app.services
+                .notes
+                .error
+                .as_deref()
+                .unwrap()
+                .contains("ROSM_OSM_TOKEN")
+        );
+
+        let (mut app, transport) = app_with(Vec::new());
+        app.services.notes.new_text = "  ".to_owned();
+        app.create_note_at_center();
+        assert!(
+            app.services
+                .notes
+                .error
+                .as_deref()
+                .unwrap()
+                .contains("note text")
         );
         assert!(transport.requests.borrow().is_empty());
     }

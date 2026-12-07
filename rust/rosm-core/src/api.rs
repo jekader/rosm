@@ -727,6 +727,68 @@ impl OsmApi {
         let response = Self::check(self.send(request)?, &[200])?;
         Ok(parse_notes(&response.body))
     }
+
+    /// Creates a note at a position with its first comment
+    /// (`POST /notes?lat=&lon=&text=`). Needs a token.
+    pub fn create_note(&self, lat: f64, lon: f64, text: &str) -> Result<Note, ApiError> {
+        let text = text.trim();
+        if text.is_empty() {
+            return Err(ApiError::Parse("the note text is empty".to_owned()));
+        }
+        let request = self.authorized(HttpRequest::post(
+            self.config.url(&format!(
+                "notes?lat={lat}&lon={lon}&text={}",
+                percent_encode(text)
+            )),
+            String::new(),
+            "text/plain",
+        ))?;
+        self.read_note_response(self.send(request)?)
+    }
+
+    /// Adds a comment to a note (`POST /notes/{id}/comment?text=`).
+    pub fn comment_note(&self, id: i64, text: &str) -> Result<Note, ApiError> {
+        let text = text.trim();
+        if text.is_empty() {
+            return Err(ApiError::Parse("the comment text is empty".to_owned()));
+        }
+        self.note_action(id, "comment", text)
+    }
+
+    /// Closes an open note (`POST /notes/{id}/close?text=`). The text is
+    /// optional for the API but usually explains the resolution.
+    pub fn close_note(&self, id: i64, text: &str) -> Result<Note, ApiError> {
+        self.note_action(id, "close", text)
+    }
+
+    /// Reopens a closed note (`POST /notes/{id}/reopen?text=`).
+    pub fn reopen_note(&self, id: i64, text: &str) -> Result<Note, ApiError> {
+        self.note_action(id, "reopen", text)
+    }
+
+    /// One authenticated note action, returning the updated note.
+    fn note_action(&self, id: i64, action: &str, text: &str) -> Result<Note, ApiError> {
+        let text = text.trim();
+        let mut path = format!("notes/{id}/{action}");
+        if !text.is_empty() {
+            path.push_str(&format!("?text={}", percent_encode(text)));
+        }
+        let request = self.authorized(HttpRequest::post(
+            self.config.url(&path),
+            String::new(),
+            "text/plain",
+        ))?;
+        self.read_note_response(self.send(request)?)
+    }
+
+    /// Checks a note action's answer and parses the returned note.
+    fn read_note_response(&self, response: HttpResponse) -> Result<Note, ApiError> {
+        let response = Self::check(response, &[200])?;
+        parse_notes(&response.body)
+            .into_iter()
+            .next()
+            .ok_or_else(|| ApiError::Parse("the response contained no note".to_owned()))
+    }
 }
 
 // ----------------------------------------------------------------------
@@ -1036,6 +1098,22 @@ pub fn parse_changeset(body: &str) -> Option<Changeset> {
 }
 
 /// Parses the notes XML returned by `GET /notes`.
+/// Percent-encodes a query parameter value (RFC 3986): everything but the
+/// unreserved characters, with a space as `%20` so Rails decodes it the same
+/// way in any parameter position.
+fn percent_encode(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for byte in text.bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
+                out.push(byte as char);
+            }
+            _ => out.push_str(&format!("%{byte:02X}")),
+        }
+    }
+    out
+}
+
 pub fn parse_notes(body: &str) -> Vec<Note> {
     let mut notes: Vec<Note> = Vec::new();
     let mut scanner = xml::Scanner::new(body);
@@ -1433,6 +1511,73 @@ mod tests {
         assert_eq!(notes[0].first_text(), "First & second");
         assert_eq!(notes[0].last_text(), "Reply");
         assert_eq!(notes[0].comments[0].action, "opened");
+    }
+
+    #[test]
+    fn creating_a_note_posts_an_encoded_text_with_a_token() {
+        let (api, transport) = api_with(
+            Some("secret"),
+            vec![HttpResponse::ok(
+                "<osm><note id='9' lat='52.9' lon='8.4' status='open' comments='1'>\
+                   <comment action='opened' timestamp='2026-01-01' user='a'>\
+                     <text>A &amp; B / 100%</text>\
+                   </comment>\
+                 </note></osm>",
+            )],
+        );
+        let note = api.create_note(52.9, 8.4, " A & B / 100% ").unwrap();
+        assert_eq!(note.id, 9);
+        assert_eq!(note.first_text(), "A & B / 100%");
+        let requests = requests(&transport);
+        assert_eq!(requests.len(), 1);
+        let request = &requests[0];
+        assert_eq!(request.method, "POST");
+        assert!(request.url.contains("notes?lat=52.9&lon=8.4&text="));
+        assert!(request.url.contains("A%20%26%20B%20%2F%20100%25"), "{}", request.url);
+        assert!(
+            request
+                .headers
+                .iter()
+                .any(|(name, value)| name == "Authorization" && value == "Bearer secret")
+        );
+    }
+
+    #[test]
+    fn commenting_closing_and_reopening_a_note_use_the_note_endpoints() {
+        let note_xml = |action: &str, status: &str| {
+            format!(
+                "<osm><note id='7' lat='1' lon='2' status='{status}' comments='1'>\
+                   <comment action='{action}' timestamp='2026-01-01' user='a'>\
+                     <text>done</text>\
+                   </comment>\
+                 </note></osm>"
+            )
+        };
+        let (api, transport) = api_with(
+            Some("t"),
+            vec![
+                HttpResponse::ok(note_xml("commented", "open")),
+                HttpResponse::ok(note_xml("closed", "closed")),
+                HttpResponse::ok(note_xml("reopened", "open")),
+            ],
+        );
+        assert_eq!(api.comment_note(7, "looks done").unwrap().id, 7);
+        assert!(!api.close_note(7, "fixed").unwrap().is_open());
+        assert!(api.reopen_note(7, "").unwrap().is_open());
+        let requests = requests(&transport);
+        assert_eq!(requests.len(), 3);
+        assert!(requests[0].url.ends_with("notes/7/comment?text=looks%20done"), "{}", requests[0].url);
+        assert!(requests[1].url.ends_with("notes/7/close?text=fixed"), "{}", requests[1].url);
+        assert!(requests[2].url.ends_with("notes/7/reopen"), "{}", requests[2].url);
+    }
+
+    #[test]
+    fn note_editing_needs_a_token_and_a_text() {
+        let (api, _) = api_with(None, Vec::new());
+        assert_eq!(api.create_note(1.0, 2.0, "x").unwrap_err(), ApiError::MissingToken);
+        let (api, transport) = api_with(Some("t"), Vec::new());
+        assert!(api.comment_note(1, "  ").is_err());
+        assert!(transport.requests.borrow().is_empty());
     }
 
     #[test]

@@ -69,7 +69,7 @@ the editing core is complete, **P4** long term.
 | Upload to OSM | `actions/upload/UploadAction.java` | ported | P4 | File → Upload changes…: changeset comment/source tags, an osmChange diff of creates/modifies/deletes, and the diffResult applied as one undoable step (new ids remapped). Needs `ROSM_OSM_TOKEN`/`ROSM_OSM_TOKEN_FILE`; a missing token is a dialog message. |
 | Conflict resolution | `gui/conflict/*`, `gui/dialogs/ConflictDialog.java` | ported | P4 | A 409 keeps the changeset open and opens a window with every conflicting primitive, the server version and its tags; keep mine adopts the server version, keep theirs replaces the primitive with the server copy (or removes it when the server deleted it), both through the undo stack, then the upload retries. |
 | Validator | `actions/ValidateAction.java`, `data/validation/*`, `gui/dialogs/validator` | ported | P4 | Edit → Validator… runs `rosm_core::validation` over the data: untagged/unconnected nodes, untagged/empty/one-node ways, unclosed ways and duplicated nodes (ported from the checks in `rust/app/src/validate`). The list shows severity and test; clicking an entry selects its primitive. Fixes are not ported and the full JOSM rule set is not either. |
-| Notes | `actions/DownloadNotesInViewAction.java`, `gui/dialogs/NotesDialog.java` | ported | P4 | File → Notes…: downloads the OSM notes of the view as a read-only list; markers (open amber, closed grey) are drawn on the map layer, clicking a note centres on it and shows its comments. Creating or commenting on notes is not ported. |
+| Notes | `actions/DownloadNotesInViewAction.java`, `gui/dialogs/NotesDialog.java` | ported | P4 | File → Notes…: downloads the OSM notes of the view; markers (open amber, closed grey) are drawn on the map layer, clicking a note centres on it and shows its comments. With a token, a note can be created at the map centre, and the selected note can be commented on, closed or reopened (`rosm_core::api` note endpoints); without one the window shows the API's token message. |
 | Changeset manager | `actions/ChangesetManagerToggleAction.java`, `gui/dialogs/changeset` | ported | P4 | File → Changeset manager…: load a changeset by id, read its tags/open state/change count and list the primitives it contains; clicking one selects it in the editor. Read-only. |
 | Session save / load | `actions/SessionSaveAction.java`, `SessionLoadAction.java` | ported | P4 | File → Session…: a small text file with the open OSM file, map centre/zoom, theme, layer visibility, GPX layer paths and imagery URLs; loading reopens the file and restores all of it. The undo history and unsaved edits are not part of a session. |
 
@@ -136,13 +136,9 @@ the GUI has no second model:
 P1, P2, P3 and the P4 OSM services are ported in a usable, reduced form. What
 remains:
 
-1. **Multiple OSM data layers per window** (`LayerListDialog`,
-   `MergeLayerAction`): the layer list holds imagery and GPX view layers, but
-   there is still one editable OSM document.
-2. **Deeper OSM API work**: per-primitive conflict version choices beyond
-   keep mine/theirs, changeset comments, note editing (create/comment/close),
-   OAuth instead of a bearer token.
-3. **The full validator** (`data/validation`): the rest of JOSM's rules and
+1. **Deeper OSM API work**: per-primitive conflict version choices beyond
+   keep mine/theirs, changeset comments, OAuth instead of a bearer token.
+2. **The full validator** (`data/validation`): the rest of JOSM's rules and
    the automatic fixes.
-4. **PBF in the GUI open dialog**: the core reads PBF, the file dialog only
-   wires OSM XML.
+
+PBF opening and multiple OSM data layers are done; Merge layers is not.

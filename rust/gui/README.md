@@ -166,8 +166,10 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
   data) and `+ GPX` imports a GPX file drawn over the data.
 - **Notes**: File → Notes… downloads the OSM notes in view and lists them;
   open notes are amber markers on the map, closed ones grey. Clicking a note
-  centres the map on it and shows its comments. Read-only: creating notes or
-  commenting is not ported.
+  centres the map on it and shows its comments. With an OSM token you can
+  create a note at the map centre and comment on, close or reopen the selected
+  note; the window shows what the API answered (a missing token is a message,
+  not a panic).
 - **Validator**: Edit → Validator… runs the checks on the current data and
   lists errors and warnings (unconnected nodes, untagged/empty ways, unclosed
   ways, duplicated nodes); clicking an entry selects the primitive it is
@@ -291,8 +293,8 @@ detail (see [DESIGN.md](DESIGN.md#rendering-and-large-data-sets)).
 `docs/simplify.png`, `docs/distribute.png`, `docs/mirror.png`,
 `docs/download.png`, `docs/upload.png`, `docs/conflicts.png`,
 `docs/changeset-manager.png`, `docs/notes.png`, `docs/layers.png`,
-`docs/multi-layer.png`, `docs/open-pbf.png`, `docs/session.png` and
-`docs/validator.png` are the committed results. The
+`docs/multi-layer.png`, `docs/open-pbf.png`, `docs/notes-editing.png`,
+`docs/session.png` and `docs/validator.png` are the committed results. The
 editing screenshots show
 a way drawn from an existing node, tagged in the inspector, with a node moved;
 a way extended, inserted into and split; a selection lasso in progress; the
@@ -306,8 +308,8 @@ into one outline; the command history window; the simplify dialog; three nodes
 distributed evenly; a mirrored way; the download dialog; the upload dialog;
 the conflict window; the changeset manager; the notes layer; a GPX track with
 an imagery layer in the layer list; two OSM data layers in the layer list; the
-open dialog on a PBF path; the session dialog; and the validator with its
-problem list.
+open dialog on a PBF path; the notes window with its compose fields; the
+session dialog; and the validator with its problem list.
 
 ## Tests
 

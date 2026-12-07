@@ -168,11 +168,23 @@ struct LinkNeeds {
     children: [bool; 3],
 }
 
+/// One `setting::name { … }` the stylesheet exposes to `setting("name")`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StyleSetting {
+    pub name: String,
+    /// The `label: tr("…")` text shown by the settings panel.
+    pub label: String,
+    pub default: bool,
+}
+
 /// A parsed mappaint stylesheet plus a tag-key index so rendering a frame does
 /// not test every rule against every primitive.
 #[derive(Clone, Debug, Default)]
 pub struct StyleSheet {
-    pub settings: HashMap<String, bool>,
+    /// The settings the stylesheet declares, in source order.
+    pub settings: Vec<StyleSetting>,
+    /// The value of each setting before any user override.
+    setting_defaults: HashMap<String, bool>,
     rules: Vec<StyleRule>,
     /// Rule indices whose first tag condition requires this literal key.
     by_key: HashMap<String, Vec<usize>>,
@@ -198,13 +210,30 @@ impl StyleSheet {
 
             if let Some(name) = selector_text.strip_prefix("setting::") {
                 let name = name.trim().to_owned();
+                if name.is_empty() {
+                    continue;
+                }
                 let mut default = false;
+                let mut label = String::new();
                 for statement in split_statements(block) {
-                    if let Some(value) = statement.trim().strip_prefix("default:") {
-                        default = value.trim() == "true";
+                    let Some((key, value)) = statement.trim().split_once(':') else {
+                        continue;
+                    };
+                    match key.trim() {
+                        "default" => default = value.trim() == "true",
+                        "label" => label = setting_label(value),
+                        _ => {}
                     }
                 }
-                sheet.settings.insert(name, default);
+                if label.is_empty() {
+                    label.clone_from(&name);
+                }
+                sheet.setting_defaults.insert(name.clone(), default);
+                sheet.settings.push(StyleSetting {
+                    name,
+                    label,
+                    default,
+                });
                 continue;
             }
             if selector_text.is_empty()
@@ -292,6 +321,37 @@ impl StyleSheet {
         zoom: f64,
         links: Links<'_>,
     ) -> Style {
+        self.evaluate_with_links_and_settings(
+            prim,
+            tags,
+            geometry,
+            zoom,
+            links,
+            &self.setting_defaults,
+        )
+    }
+
+    /// The value of one setting before user overrides.
+    pub fn setting(&self, name: &str) -> Option<&StyleSetting> {
+        self.settings.iter().find(|setting| setting.name == name)
+    }
+
+    /// A fresh map of every declared setting at its default.
+    pub fn default_setting_values(&self) -> HashMap<String, bool> {
+        self.setting_defaults.clone()
+    }
+
+    /// Evaluates the cascade with the style's declared settings replaced by
+    /// the user's values.
+    pub(crate) fn evaluate_with_links_and_settings(
+        &self,
+        prim: PrimKind,
+        tags: &Tags,
+        geometry: Geometry,
+        zoom: f64,
+        links: Links<'_>,
+        setting_values: &HashMap<String, bool>,
+    ) -> Style {
         let mut style = Style::default();
         let mut classes = HashSet::new();
 
@@ -313,7 +373,7 @@ impl StyleSheet {
                     tags,
                     geometry,
                     zoom,
-                    &self.settings,
+                    setting_values,
                     &classes,
                     &style.props,
                     links,
@@ -381,6 +441,18 @@ fn parse_action(statement: String) -> Option<Action> {
         return None;
     }
     Some(Action::Set(key.to_owned(), value.trim().to_owned()))
+}
+
+/// Unwraps `label: tr("…")` (or a plain `"…"`) into its display text.
+fn setting_label(value: &str) -> String {
+    let mut text = value.trim();
+    if let Some(inner) = text
+        .strip_prefix("tr(")
+        .and_then(|rest| rest.strip_suffix(')'))
+    {
+        text = inner.trim();
+    }
+    text.trim_matches(['"', '\'']).to_owned()
 }
 
 /// The first tag condition that can narrow the candidate rules for a key.
@@ -1186,6 +1258,10 @@ pub struct MapStyle {
     pub source_id: String,
     pub sheet: Arc<StyleSheet>,
     pub entries: Vec<StyleEntry>,
+    /// User overrides of the style's `setting::*` declarations, per style id.
+    setting_overrides: HashMap<String, HashMap<String, bool>>,
+    /// The effective values for the active style (defaults plus overrides).
+    setting_values: HashMap<String, bool>,
     cache: RefCell<StyleCache>,
 }
 
@@ -1196,6 +1272,8 @@ impl Clone for MapStyle {
             source_id: self.source_id.clone(),
             sheet: self.sheet.clone(),
             entries: self.entries.clone(),
+            setting_overrides: self.setting_overrides.clone(),
+            setting_values: self.setting_values.clone(),
             cache: RefCell::new(StyleCache::default()),
         }
     }
@@ -1223,11 +1301,14 @@ impl Default for MapStyle {
                 source: StyleSource::Builtin("Minimal"),
             },
         ];
+        let sheet = default_sheet();
         Self {
             name: entries[0].name.clone(),
             source_id: entries[0].id(),
-            sheet: default_sheet(),
+            setting_values: sheet.default_setting_values(),
+            sheet,
             entries,
+            setting_overrides: HashMap::new(),
             cache: RefCell::new(StyleCache {
                 revision: u64::MAX,
                 zoom: i32::MIN,
@@ -1259,11 +1340,75 @@ impl MapStyle {
         self.source_id = entry.id();
         self.name = entry.name;
         self.sheet = sheet;
+        self.recompute_setting_values();
         *self.cache.borrow_mut() = StyleCache {
             revision: u64::MAX,
             ..StyleCache::default()
         };
         Ok(())
+    }
+
+    /// The settings the active stylesheet declares.
+    pub fn settings(&self) -> &[StyleSetting] {
+        &self.sheet.settings
+    }
+
+    /// The effective value of one setting (default plus any user override).
+    pub fn setting_value(&self, name: &str) -> Option<bool> {
+        self.setting_values.get(name).copied()
+    }
+
+    /// Changes one setting for the active style. Changing a setting back to
+    /// its default removes the stored override.
+    pub fn set_setting(&mut self, name: &str, value: bool) {
+        let Some(setting) = self.sheet.setting(name) else {
+            return;
+        };
+        let overrides = self
+            .setting_overrides
+            .entry(self.source_id.clone())
+            .or_default();
+        if value == setting.default {
+            overrides.remove(name);
+        } else {
+            overrides.insert(name.to_owned(), value);
+        }
+        if overrides.is_empty() {
+            self.setting_overrides.remove(&self.source_id);
+        }
+        self.setting_values.insert(name.to_owned(), value);
+        self.cache.borrow_mut().styles.clear();
+    }
+
+    /// Restores every setting of the active style to its declared default.
+    pub fn reset_settings(&mut self) {
+        self.setting_overrides.remove(&self.source_id);
+        self.recompute_setting_values();
+        self.cache.borrow_mut().styles.clear();
+    }
+
+    /// Replaces the persisted overrides (loaded from the settings file).
+    pub fn restore_settings(&mut self, saved: &HashMap<String, HashMap<String, bool>>) {
+        self.setting_overrides = saved.clone();
+        self.recompute_setting_values();
+        self.cache.borrow_mut().styles.clear();
+    }
+
+    /// The overrides to write to the settings file, one map per style id.
+    pub fn setting_overrides(&self) -> &HashMap<String, HashMap<String, bool>> {
+        &self.setting_overrides
+    }
+
+    fn recompute_setting_values(&mut self) {
+        let mut values = self.sheet.default_setting_values();
+        if let Some(overrides) = self.setting_overrides.get(&self.source_id) {
+            for (name, value) in overrides {
+                if self.sheet.setting(name).is_some() {
+                    values.insert(name.clone(), *value);
+                }
+            }
+        }
+        self.setting_values = values;
     }
 
     /// Loads a `.mapcss` file, adds it to the chooser and activates it.
@@ -1325,7 +1470,16 @@ impl MapStyle {
         cache
             .styles
             .entry(key)
-            .or_insert_with(|| Rc::new(self.sheet.evaluate_with_links(prim, tags, geometry, zoom, links)))
+            .or_insert_with(|| {
+                Rc::new(self.sheet.evaluate_with_links_and_settings(
+                    prim,
+                    tags,
+                    geometry,
+                    zoom,
+                    links,
+                    &self.setting_values,
+                ))
+            })
             .clone()
     }
 }
@@ -1656,8 +1810,73 @@ mod tests {
         assert_eq!(style.symbol_size, 4.0);
         assert_eq!(style.icon.as_deref(), Some("x.png"));
         assert!(style.props.contains_key("icon-image"));
-        assert_eq!(sheet.settings.get("hide_icons"), Some(&true));
-        assert_eq!(sheet.settings.get("alt"), Some(&false));
+        assert_eq!(sheet.setting("hide_icons").map(|s| s.default), Some(true));
+        assert_eq!(sheet.setting("alt").map(|s| s.default), Some(false));
+    }
+
+    #[test]
+    fn style_settings_expose_their_labels_and_defaults() {
+        let sheet = StyleSheet::parse(
+            r#"
+            setting::hide_icons {
+                type: boolean;
+                label: tr("Hide icons at low zoom");
+                default: true;
+            }
+            setting::alt { type: boolean; default: false; }
+            "#,
+        );
+        assert_eq!(sheet.settings.len(), 2);
+        let hide = sheet.setting("hide_icons").unwrap();
+        assert_eq!(hide.label, "Hide icons at low zoom");
+        assert!(hide.default);
+        let alt = sheet.setting("alt").unwrap();
+        assert_eq!(alt.label, "alt", "a missing label falls back to the name");
+        assert!(!alt.default);
+    }
+
+    #[test]
+    fn map_style_overrides_feed_setting_in_selectors() {
+        let mut style = MapStyle::default();
+        let tags = tags(&[("highway", "residential"), ("name", "Main Street")]);
+        let geometry = Geometry::default();
+        let with_labels = style.style_for(
+            PrimKind::Way,
+            1,
+            &tags,
+            geometry,
+            19.0,
+            1,
+            Links::default(),
+        );
+        assert_eq!(with_labels.label(&tags).as_deref(), Some("Main Street"));
+
+        assert_eq!(style.setting_value("highway_labels"), Some(true));
+        style.set_setting("highway_labels", false);
+        assert_eq!(style.setting_value("highway_labels"), Some(false));
+        let without_labels = style.style_for(
+            PrimKind::Way,
+            1,
+            &tags,
+            geometry,
+            19.0,
+            1,
+            Links::default(),
+        );
+        assert_eq!(without_labels.label(&tags), None);
+
+        style.reset_settings();
+        assert_eq!(style.setting_value("highway_labels"), Some(true));
+        let reset = style.style_for(
+            PrimKind::Way,
+            1,
+            &tags,
+            geometry,
+            19.0,
+            1,
+            Links::default(),
+        );
+        assert_eq!(reset.label(&tags).as_deref(), Some("Main Street"));
     }
 
     #[test]
@@ -1679,7 +1898,10 @@ mod tests {
         let style = sheet.evaluate(PrimKind::Way, &tags, Geometry::default(), 17.0);
         assert_eq!(style.line_width, 3.0);
         assert_eq!(style.line_color, Some(Color32::from_rgb(0x80, 0x9b, 0xc0)));
-        assert!(sheet.settings.get("highway_labels") == Some(&true));
+        assert_eq!(
+            sheet.setting("highway_labels").map(|setting| setting.default),
+            Some(true)
+        );
     }
 
     #[test]

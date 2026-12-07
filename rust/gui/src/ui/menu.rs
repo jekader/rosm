@@ -229,6 +229,11 @@ fn view_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
             app.shell.style_error = None;
             ui.close();
         }
+        if ui.button("Map style settings…").clicked() {
+            app.shell.style_settings_dialog = true;
+            app.shell.style_settings_error = None;
+            ui.close();
+        }
         ui.separator();
         if ui.button("Go to place…").clicked() {
             app.open_geocode_dialog();

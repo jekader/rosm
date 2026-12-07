@@ -41,6 +41,13 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
                 }
             }
             ui.separator();
+            if !app.map.style.settings().is_empty()
+                && ui.button("Style settings…").clicked()
+            {
+                app.shell.style_settings_dialog = true;
+                app.shell.style_settings_error = None;
+            }
+            ui.separator();
             ui.label(RichText::new("Load a stylesheet").strong());
             ui.horizontal(|ui| {
                 let response = ui.add(
@@ -105,4 +112,82 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
             Err(error) => app.shell.style_error = Some(error),
         }
     }
+    settings_window(app, ui);
+}
+
+/// The active style's `setting::*` declarations as checkboxes, with their
+/// current values and their defaults.
+fn settings_window(app: &mut RosmApp, ui: &mut egui::Ui) {
+    if !app.shell.style_settings_dialog {
+        return;
+    }
+    let mut open = true;
+    let settings = app.map.style.settings().to_vec();
+    let style_name = app.map.style.name.clone();
+    let mut changed: Option<(String, bool)> = None;
+    let mut reset = false;
+    egui::Window::new("Map style settings")
+        .collapsible(false)
+        .resizable(true)
+        .default_width(420.0)
+        .open(&mut open)
+        .show(ui.ctx(), |ui| {
+            ui.label(
+                RichText::new(format!("Settings declared by the {style_name} style.")).weak(),
+            );
+            ui.separator();
+            if settings.is_empty() {
+                ui.label("This style does not declare any settings.");
+                return;
+            }
+            for setting in &settings {
+                let mut value = app
+                    .map
+                    .style
+                    .setting_value(&setting.name)
+                    .unwrap_or(setting.default);
+                if ui.checkbox(&mut value, &setting.label).changed() {
+                    changed = Some((setting.name.clone(), value));
+                }
+                ui.horizontal(|ui| {
+                    ui.add_space(18.0);
+                    ui.label(
+                        RichText::new(format!(
+                            "{}  ·  default: {}",
+                            setting.name,
+                            if setting.default { "on" } else { "off" }
+                        ))
+                        .weak()
+                        .size(11.0),
+                    );
+                });
+            }
+            ui.separator();
+            if ui.button("Reset to defaults").clicked() {
+                reset = true;
+            }
+            if let Some(error) = &app.shell.style_settings_error {
+                ui.add_space(4.0);
+                ui.label(RichText::new(error).color(ui.visuals().error_fg_color));
+            }
+        });
+    if !open {
+        app.shell.style_settings_dialog = false;
+    }
+    if let Some((name, value)) = changed {
+        app.map.style.set_setting(&name, value);
+        finish_setting_change(
+            app,
+            format!("Style setting {name}: {}", if value { "on" } else { "off" }),
+        );
+    }
+    if reset {
+        app.map.style.reset_settings();
+        finish_setting_change(app, "Style settings reset to defaults".to_owned());
+    }
+}
+
+fn finish_setting_change(app: &mut RosmApp, message: String) {
+    app.shell.style_settings_error = app.persist_settings().err();
+    app.shell.set_status(message);
 }

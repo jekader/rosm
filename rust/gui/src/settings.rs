@@ -20,6 +20,7 @@
 //! TCP server on that address receives the `GET` request and hands the code to
 //! the GUI instead of asking the user to paste it.
 
+use std::collections::{BTreeMap, HashMap};
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
@@ -43,6 +44,8 @@ pub struct SavedSettings {
     pub refresh_token: String,
     /// The active map style id (`builtin:JOSM default` or `file:/path`).
     pub style: String,
+    /// Map style `setting::*` overrides, keyed by style id then setting name.
+    pub style_settings: BTreeMap<String, BTreeMap<String, bool>>,
 }
 
 const HEADER: &str = "rosm-settings";
@@ -61,7 +64,43 @@ impl SavedSettings {
             access_token: access_token.unwrap_or_default().to_owned(),
             refresh_token: dialog.refresh_token.clone(),
             style: String::new(),
+            style_settings: BTreeMap::new(),
         }
+    }
+
+    /// The style overrides as the `HashMap` shape the map style keeps.
+    pub fn style_setting_map(&self) -> HashMap<String, HashMap<String, bool>> {
+        self.style_settings
+            .iter()
+            .map(|(style, values)| {
+                (
+                    style.clone(),
+                    values
+                        .iter()
+                        .map(|(name, value)| (name.clone(), *value))
+                        .collect(),
+                )
+            })
+            .collect()
+    }
+
+    /// Stores the map style's overrides in the persisted form.
+    pub fn set_style_setting_map(
+        &mut self,
+        values: &HashMap<String, HashMap<String, bool>>,
+    ) {
+        self.style_settings = values
+            .iter()
+            .map(|(style, settings)| {
+                (
+                    style.clone(),
+                    settings
+                        .iter()
+                        .map(|(name, value)| (name.clone(), *value))
+                        .collect(),
+                )
+            })
+            .collect();
     }
 
     /// Fills the Settings window from the saved values (empty fields keep
@@ -101,6 +140,14 @@ impl SavedSettings {
                 out.push_str(&format!("{key}={value}\n"));
             }
         }
+        for (style, settings) in &self.style_settings {
+            for (name, value) in settings {
+                out.push_str(&format!(
+                    "style_setting.{style}.{name}={}\n",
+                    if *value { "true" } else { "false" }
+                ));
+            }
+        }
         out
     }
 
@@ -133,7 +180,27 @@ impl SavedSettings {
                 "access_token" => settings.access_token = value.to_owned(),
                 "refresh_token" => settings.refresh_token = value.to_owned(),
                 "style" => settings.style = value.to_owned(),
-                _ => {}
+                other => {
+                    let Some(rest) = other.strip_prefix("style_setting.") else {
+                        continue;
+                    };
+                    let Some((style, name)) = rest.rsplit_once('.') else {
+                        continue;
+                    };
+                    if style.is_empty() || name.is_empty() {
+                        continue;
+                    }
+                    let parsed = match value.trim() {
+                        "true" => true,
+                        "false" => false,
+                        _ => continue,
+                    };
+                    settings
+                        .style_settings
+                        .entry(style.to_owned())
+                        .or_default()
+                        .insert(name.to_owned(), parsed);
+                }
             }
         }
         if !header {
@@ -424,8 +491,39 @@ mod tests {
             access_token: "access".to_owned(),
             refresh_token: "refresh".to_owned(),
             style: "builtin:Minimal".to_owned(),
+            style_settings: BTreeMap::from([(
+                "builtin:JOSM default".to_owned(),
+                BTreeMap::from([
+                    ("highway_labels".to_owned(), false),
+                    ("hide_icons".to_owned(), true),
+                ]),
+            )]),
         };
         assert_eq!(SavedSettings::parse(&settings.to_text()).unwrap(), settings);
+    }
+
+    #[test]
+    fn style_setting_overrides_round_trip_and_reject_bad_values() {
+        let settings = SavedSettings::parse(
+            "rosm-settings 1\n\
+             style_setting.builtin:Minimal.hide_icons=false\n\
+             style_setting.file:/tmp/my.style.name.mapcss.alt=true\n\
+             style_setting.builtin:Minimal.bogus=maybe\n",
+        )
+        .unwrap();
+        assert_eq!(
+            settings.style_settings["builtin:Minimal"].get("hide_icons"),
+            Some(&false)
+        );
+        assert_eq!(
+            settings.style_settings["file:/tmp/my.style.name.mapcss"].get("alt"),
+            Some(&true)
+        );
+        assert!(!settings.style_settings["builtin:Minimal"].contains_key("bogus"));
+        let map = settings.style_setting_map();
+        let mut copy = SavedSettings::default();
+        copy.set_style_setting_map(&map);
+        assert_eq!(copy.style_settings, settings.style_settings);
     }
 
     #[test]

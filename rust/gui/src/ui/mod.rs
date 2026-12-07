@@ -149,6 +149,9 @@ pub struct Shell {
     pub style_dialog: bool,
     pub style_path_input: String,
     pub style_error: Option<String>,
+    /// The active style's `setting::*` toggles.
+    pub style_settings_dialog: bool,
+    pub style_settings_error: Option<String>,
 }
 
 impl Default for Shell {
@@ -184,6 +187,8 @@ impl Default for Shell {
             style_dialog: false,
             style_path_input: String::new(),
             style_error: None,
+            style_settings_dialog: false,
+            style_settings_error: None,
         }
     }
 }

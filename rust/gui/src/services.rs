@@ -1220,6 +1220,9 @@ impl RosmApp {
             // A style file may have been moved; keep the default style.
             eprintln!("warning: could not restore map style {}: {error}", saved.style);
         }
+        self.map
+            .style
+            .restore_settings(&saved.style_setting_map());
         self.settings_path = Some(path.to_path_buf());
         Ok(())
     }
@@ -1249,6 +1252,7 @@ impl RosmApp {
             self.api.config().token.as_deref(),
         );
         saved.style = self.map.style.source_id.clone();
+        saved.set_style_setting_map(self.map.style.setting_overrides());
         saved.save(path)?;
         self.settings_path = Some(path.to_path_buf());
         Ok(())
@@ -2275,6 +2279,39 @@ mod tests {
         assert_eq!(app.services.settings.scope, "read_prefs");
         assert_eq!(app.services.settings.refresh_token, "saved-refresh");
         assert_eq!(app.settings_path.as_deref(), Some(path.as_path()));
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn style_setting_overrides_are_persisted_and_restored() {
+        let (mut app, _) = app_with(Vec::new());
+        let path = std::env::temp_dir().join(format!(
+            "rosm-gui-style-settings-{}.txt",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_file(&path);
+        app.settings_path = Some(path.clone());
+        app.map.style.select("builtin:JOSM default").unwrap();
+        assert_eq!(app.map.style.setting_value("highway_labels"), Some(true));
+        app.map.style.set_setting("highway_labels", false);
+        app.persist_settings().unwrap();
+
+        let saved = SavedSettings::load(&path).unwrap();
+        assert_eq!(
+            saved.style_settings["builtin:JOSM default"].get("highway_labels"),
+            Some(&false)
+        );
+
+        let (mut restored, _) = app_with(Vec::new());
+        restored.load_settings_from(&path).unwrap();
+        assert_eq!(
+            restored.map.style.source_id,
+            "builtin:JOSM default"
+        );
+        assert_eq!(
+            restored.map.style.setting_value("highway_labels"),
+            Some(false)
+        );
         let _ = std::fs::remove_file(path);
     }
 

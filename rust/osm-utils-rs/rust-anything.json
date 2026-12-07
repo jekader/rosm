@@ -1,0 +1,143 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "src/org/openstreetmap/josm/data/osm/OsmUtils.java",
+  "language": "java",
+  "kind": "ffi",
+  "crate_name": "osm-utils-rs",
+  "exports": [
+    {
+      "name": "getOsmBoolean",
+      "file": "src/org/openstreetmap/josm/data/osm/OsmUtils.java",
+      "line": 47,
+      "params": [
+        {
+          "name": "value",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "Boolean",
+      "prototype": "org.openstreetmap.josm.data.osm.OsmUtils.getOsmBoolean(String value)"
+    },
+    {
+      "name": "getNamedOsmBoolean",
+      "file": "src/org/openstreetmap/josm/data/osm/OsmUtils.java",
+      "line": 62,
+      "params": [
+        {
+          "name": "value",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "String",
+      "prototype": "org.openstreetmap.josm.data.osm.OsmUtils.getNamedOsmBoolean(String value)"
+    },
+    {
+      "name": "isReversed",
+      "file": "src/org/openstreetmap/josm/data/osm/OsmUtils.java",
+      "line": 72,
+      "params": [
+        {
+          "name": "value",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "boolean",
+      "prototype": "org.openstreetmap.josm.data.osm.OsmUtils.isReversed(String value)"
+    },
+    {
+      "name": "isTrue",
+      "file": "src/org/openstreetmap/josm/data/osm/OsmUtils.java",
+      "line": 90,
+      "params": [
+        {
+          "name": "value",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "boolean",
+      "prototype": "org.openstreetmap.josm.data.osm.OsmUtils.isTrue(String value)"
+    },
+    {
+      "name": "isFalse",
+      "file": "src/org/openstreetmap/josm/data/osm/OsmUtils.java",
+      "line": 110,
+      "params": [
+        {
+          "name": "value",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "boolean",
+      "prototype": "org.openstreetmap.josm.data.osm.OsmUtils.isFalse(String value)"
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "createPrimitive",
+      "file": "src/org/openstreetmap/josm/data/osm/OsmUtils.java",
+      "line": 134,
+      "reason": "overloaded: one name, several signatures"
+    },
+    {
+      "name": "getLayer",
+      "file": "src/org/openstreetmap/josm/data/osm/OsmUtils.java",
+      "line": 198,
+      "reason": "uses the class `IPrimitive`"
+    },
+    {
+      "name": "isOsmCollectionEditable",
+      "file": "src/org/openstreetmap/josm/data/osm/OsmUtils.java",
+      "line": 213,
+      "reason": "uses the class `IPrimitive`"
+    },
+    {
+      "name": "splitMultipleValues",
+      "file": "src/org/openstreetmap/josm/data/osm/OsmUtils.java",
+      "line": 230,
+      "reason": "uses `Stream`, a lazy sequence"
+    }
+  ],
+  "end_state": "scaffold"
+}

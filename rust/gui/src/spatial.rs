@@ -8,6 +8,8 @@
 //! zooming do not invalidate it: the cached geometry is in world coordinates
 //! and the view applies its centre and scale when drawing.
 
+use std::collections::HashMap;
+
 use crate::map::project;
 use crate::osm::DataSet;
 
@@ -231,6 +233,10 @@ pub struct MapCache {
     /// De-duplicates ways that span several grid cells during a query.
     way_stamp: Vec<u32>,
     generation: u32,
+    /// Way ids using each node, for `way > node` paint selectors.
+    node_ways: HashMap<i64, Vec<i64>>,
+    /// Relations containing each node/way/relation, keyed by kind and id.
+    member_parents: HashMap<(u8, i64), Vec<i64>>,
     /// Size of the last way query, so tests can prove the grid narrows a search.
     #[cfg(test)]
     last_way_query: std::cell::Cell<usize>,
@@ -331,6 +337,53 @@ impl MapCache {
         self.way_stamp = vec![0; ways.len()];
         self.ways = ways;
         self.way_grid = way_grid;
+
+        self.node_ways.clear();
+        for way in &self.ways {
+            for point in &way.points {
+                self.node_ways.entry(point.node).or_default().push(way.id);
+            }
+        }
+        for values in self.node_ways.values_mut() {
+            values.sort_unstable();
+            values.dedup();
+        }
+        self.member_parents.clear();
+        for relation in data.relations.values().filter(|relation| !relation.deleted) {
+            for member in &relation.members {
+                let kind = match member.kind.as_str() {
+                    "node" => 0,
+                    "way" => 1,
+                    "relation" => 2,
+                    _ => continue,
+                };
+                self.member_parents
+                    .entry((kind, member.id))
+                    .or_default()
+                    .push(relation.id);
+            }
+        }
+    }
+
+    /// Way ids that use `node_id`, in id order.
+    pub fn ways_using_node(&self, node_id: i64) -> &[i64] {
+        self.node_ways
+            .get(&node_id)
+            .map(Vec::as_slice)
+            .unwrap_or(&[])
+    }
+
+    /// Relation ids containing a primitive of `kind`.
+    pub fn relations_using(&self, kind: crate::mappaint::PrimKind, id: i64) -> &[i64] {
+        let key = match kind {
+            crate::mappaint::PrimKind::Node => 0,
+            crate::mappaint::PrimKind::Way => 1,
+            crate::mappaint::PrimKind::Relation => 2,
+        };
+        self.member_parents
+            .get(&(key, id))
+            .map(Vec::as_slice)
+            .unwrap_or(&[])
     }
 
     pub fn node_count(&self) -> usize {

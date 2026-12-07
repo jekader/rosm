@@ -24,8 +24,8 @@ use egui::Color32;
 use crate::mapcss::data::Tags;
 use crate::mapcss::expr::{self, Expr, Value};
 use crate::mapcss::{
-    Base, Cond, KeyPattern, Selector, TagCond, matching_brace, parse_selector, split_selectors,
-    split_statements, strip_comments,
+    Base, Cond, KeyPattern, LinkCond, LinkKind, Op, Selector, TagCond, matching_brace,
+    parse_selector, split_selectors, split_statements, strip_comments,
 };
 
 /// The embedded JOSM default map style (`resources/styles/standard`).
@@ -141,6 +141,26 @@ struct StyleRule {
     actions: Vec<Action>,
 }
 
+/// A neighbouring primitive a child/parent selector can be tested against.
+#[derive(Clone, Copy, Debug)]
+pub struct LinkNeighbor<'a> {
+    pub kind: PrimKind,
+    pub tags: &'a Tags,
+    /// Member role (empty for way nodes).
+    pub role: &'a str,
+    /// Zero-based position among the parent's children.
+    pub index: usize,
+    pub count: usize,
+}
+
+/// Parent (referrer) and child (member) summaries for one primitive. Paint
+/// rules only need one level of `>`/`<`, which is what the default style uses.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Links<'a> {
+    pub parents: &'a [LinkNeighbor<'a>],
+    pub children: &'a [LinkNeighbor<'a>],
+}
+
 /// A parsed mappaint stylesheet plus a tag-key index so rendering a frame does
 /// not test every rule against every primitive.
 #[derive(Clone, Debug, Default)]
@@ -216,6 +236,19 @@ impl StyleSheet {
     /// Evaluates the cascade for one primitive. Rules apply in source order;
     /// `set` classes and earlier properties are visible to later rules.
     pub fn evaluate(&self, prim: PrimKind, tags: &Tags, geometry: Geometry, zoom: f64) -> Style {
+        self.evaluate_with_links(prim, tags, geometry, zoom, Links::default())
+    }
+
+    /// Evaluates the cascade with parent/child summaries for `>` and `<`
+    /// paint selectors.
+    pub fn evaluate_with_links(
+        &self,
+        prim: PrimKind,
+        tags: &Tags,
+        geometry: Geometry,
+        zoom: f64,
+        links: Links<'_>,
+    ) -> Style {
         let mut style = Style::default();
         let mut classes = HashSet::new();
 
@@ -240,6 +273,7 @@ impl StyleSheet {
                     &self.settings,
                     &classes,
                     &style.props,
+                    links,
                 )
             });
             if !matched {
@@ -325,6 +359,7 @@ fn required_key(selector: &Selector) -> Option<&str> {
     })
 }
 
+#[allow(clippy::too_many_arguments)]
 fn selector_matches(
     selector: &Selector,
     prim: PrimKind,
@@ -334,12 +369,25 @@ fn selector_matches(
     settings: &HashMap<String, bool>,
     classes: &HashSet<String>,
     props: &BTreeMap<String, String>,
+    links: Links<'_>,
 ) -> bool {
-    let Selector::General(general) = selector else {
-        // Link selectors need the full data set; the default style's
-        // `way > node` rules only adjust node symbol sizes, which the general
-        // rules already cover.
-        return false;
+    let general = match selector {
+        Selector::General(general) => general,
+        Selector::Link(link) => {
+            // The right-hand side (the primitive itself) must match first.
+            if !selector_matches(
+                &link.right, prim, tags, geometry, zoom, settings, classes, props, links,
+            ) {
+                return false;
+            }
+            let candidates = match link.kind {
+                LinkKind::Child => links.parents,
+                LinkKind::Parent => links.children,
+            };
+            return candidates.iter().any(|neighbor| {
+                neighbor_matches(&link.left, neighbor, zoom, settings, &link.link)
+            });
+        }
     };
     if !prim.matches(general.base) {
         return false;
@@ -362,6 +410,76 @@ fn selector_matches(
         Cond::Pseudo { name, negated } => pseudo_matches(name, prim, tags, geometry) != *negated,
         Cond::Expr(expression) => eval_expr(expression, tags, settings, props).truthy(),
     })
+}
+
+/// Matches the left-hand selector of a `>`/`<` rule against a neighbour. Only
+/// general selectors are supported, which covers the default style; nested
+/// links would need a full referrer walk like the validator's.
+fn neighbor_matches(
+    selector: &Selector,
+    neighbor: &LinkNeighbor<'_>,
+    zoom: f64,
+    settings: &HashMap<String, bool>,
+    conditions: &[LinkCond],
+) -> bool {
+    let Selector::General(general) = selector else {
+        return false;
+    };
+    if !neighbor.kind.matches(general.base) {
+        return false;
+    }
+    if let Some(range) = general.zoom
+        && !(range.min.is_none_or(|min| zoom >= min) && range.max.is_none_or(|max| zoom <= max))
+    {
+        return false;
+    }
+    if !general.conditions.iter().all(|condition| match condition {
+        Cond::Tag(condition) => condition.matches(neighbor.tags),
+        Cond::Class { .. } => false,
+        Cond::Pseudo { name, negated } => {
+            let geometry = Geometry::for_tags(neighbor.tags, false);
+            pseudo_matches(name, neighbor.kind, neighbor.tags, geometry) != *negated
+        }
+        Cond::Expr(expression) => {
+            eval_expr(expression, neighbor.tags, settings, &BTreeMap::new()).truthy()
+        }
+    }) {
+        return false;
+    }
+    conditions.iter().all(|condition| match condition {
+        LinkCond::Role { op, role } => compare_string(op, neighbor.role, role),
+        LinkCond::Index { op, expected } => {
+            let actual = if let Some(_rest) = expected.strip_prefix('-') {
+                neighbor.index as i64 - neighbor.count as i64
+            } else {
+                neighbor.index as i64 + 1
+            };
+            let expected = expected.parse::<i64>().unwrap_or(i64::MIN);
+            match op {
+                Op::Eq => actual == expected,
+                Op::Ne => actual != expected,
+                Op::Greater => actual > expected,
+                Op::GreaterEq => actual >= expected,
+                Op::Less => actual < expected,
+                Op::LessEq => actual <= expected,
+                _ => false,
+            }
+        }
+        LinkCond::Pseudo { name, negated } => {
+            let geometry = Geometry::for_tags(neighbor.tags, false);
+            pseudo_matches(name, neighbor.kind, neighbor.tags, geometry) != *negated
+        }
+    })
+}
+
+fn compare_string(op: &Op, actual: &str, expected: &str) -> bool {
+    match op {
+        Op::Eq => actual == expected,
+        Op::Ne => actual != expected,
+        Op::Regex => actual.contains(expected),
+        Op::NRegex => !actual.contains(expected),
+        _ => false,
+    }
 }
 
 fn pseudo_matches(name: &str, _prim: PrimKind, tags: &Tags, geometry: Geometry) -> bool {
@@ -1138,6 +1256,7 @@ impl MapStyle {
         geometry: Geometry,
         zoom: f64,
         revision: u64,
+        links: Links<'_>,
     ) -> Rc<Style> {
         let bucket = zoom.round() as i32;
         let mut cache = self.cache.borrow_mut();
@@ -1150,7 +1269,7 @@ impl MapStyle {
         cache
             .styles
             .entry(key)
-            .or_insert_with(|| Rc::new(self.sheet.evaluate(prim, tags, geometry, zoom)))
+            .or_insert_with(|| Rc::new(self.sheet.evaluate_with_links(prim, tags, geometry, zoom, links)))
             .clone()
     }
 }
@@ -1370,6 +1489,80 @@ mod tests {
         );
         assert!((area.fill_extent - 25.0).abs() < 1e-6);
         assert!((area.fill_extent_threshold - 0.5).abs() < 1e-6);
+    }
+
+    #[test]
+    fn child_and_parent_paint_selectors_use_neighbour_tags() {
+        let sheet = StyleSheet::parse(
+            r#"
+            node[amenity=bench] { symbol-size: 5; }
+            way > node { symbol-size: 2; }
+            relation[type=enforcement] >[role="device"] node { icon-image: "x.svg"; }
+            node < way { width: 7; }
+            "#,
+        );
+        let node_tags = tags(&[("amenity", "bench")]);
+        let way_tags = tags(&[("highway", "footway")]);
+        let parents = [LinkNeighbor {
+            kind: PrimKind::Way,
+            tags: &way_tags,
+            role: "",
+            index: 0,
+            count: 2,
+        }];
+        let style = sheet.evaluate_with_links(
+            PrimKind::Node,
+            &node_tags,
+            Geometry::default(),
+            17.0,
+            Links {
+                parents: &parents,
+                children: &[],
+            },
+        );
+        assert_eq!(style.symbol_size, 2.0);
+        let alone = sheet.evaluate(PrimKind::Node, &node_tags, Geometry::default(), 17.0);
+        assert_eq!(alone.symbol_size, 5.0);
+
+        let relation_tags = tags(&[("type", "enforcement")]);
+        let parents = [LinkNeighbor {
+            kind: PrimKind::Relation,
+            tags: &relation_tags,
+            role: "device",
+            index: 1,
+            count: 3,
+        }];
+        let style = sheet.evaluate_with_links(
+            PrimKind::Node,
+            &node_tags,
+            Geometry::default(),
+            17.0,
+            Links {
+                parents: &parents,
+                children: &[],
+            },
+        );
+        assert_eq!(style.icon.as_deref(), Some("x.svg"));
+
+        // `node < way`: the way is the primitive and its child node matches.
+        let children = [LinkNeighbor {
+            kind: PrimKind::Node,
+            tags: &node_tags,
+            role: "",
+            index: 1,
+            count: 2,
+        }];
+        let style = sheet.evaluate_with_links(
+            PrimKind::Way,
+            &way_tags,
+            Geometry::default(),
+            17.0,
+            Links {
+                parents: &[],
+                children: &children,
+            },
+        );
+        assert_eq!(style.line_width, 7.0);
     }
 
     #[test]

@@ -10,7 +10,7 @@ use std::rc::Rc;
 
 use egui::{Align2, Color32, FontId, Painter, Pos2, Rect, Stroke, Vec2};
 
-use crate::mappaint::{Geometry, MapStyle, PrimKind, RepeatAlign, SymbolShape};
+use crate::mappaint::{Geometry, LinkNeighbor, Links, MapStyle, PrimKind, RepeatAlign, SymbolShape};
 use crate::osm::{DataSet, PrimitiveRef};
 use crate::spatial::{
     CachedPoint, CachedWay, MapCache, NODE_DRAW_CAP, WAY_MIN_SCREEN_SIZE, WAY_POINT_MIN_DISTANCE,
@@ -387,6 +387,122 @@ fn paint_label(
     painter.text(pos, align, text, font, color);
 }
 
+/// Parent (referrer) summaries for a primitive, used by `>`/`<` paint
+/// selectors. Members keep their role and position for `[role]` and index
+/// conditions.
+fn parent_links<'a>(
+    data: &'a DataSet,
+    cache: &MapCache,
+    kind: PrimKind,
+    id: i64,
+) -> Vec<LinkNeighbor<'a>> {
+    let mut links = Vec::new();
+    if kind == PrimKind::Node {
+        for way_id in cache.ways_using_node(id) {
+            let Some(way) = data.way(*way_id) else {
+                continue;
+            };
+            if way.deleted {
+                continue;
+            }
+            if let Some(index) = way.nodes.iter().position(|node| *node == id) {
+                links.push(LinkNeighbor {
+                    kind: PrimKind::Way,
+                    tags: &way.tags,
+                    role: "",
+                    index,
+                    count: way.nodes.len(),
+                });
+            }
+        }
+    }
+    for relation_id in cache.relations_using(kind, id) {
+        let Some(relation) = data.relation(*relation_id) else {
+            continue;
+        };
+        if relation.deleted {
+            continue;
+        }
+        let member_kind = match kind {
+            PrimKind::Node => "node",
+            PrimKind::Way => "way",
+            PrimKind::Relation => "relation",
+        };
+        if let Some((index, member)) = relation
+            .members
+            .iter()
+            .enumerate()
+            .find(|(_, member)| member.kind == member_kind && member.id == id)
+        {
+            links.push(LinkNeighbor {
+                kind: PrimKind::Relation,
+                tags: &relation.tags,
+                role: &member.role,
+                index,
+                count: relation.members.len(),
+            });
+        }
+    }
+    links
+}
+
+/// Child (member) summaries for a way or relation.
+fn child_links<'a>(
+    data: &'a DataSet,
+    kind: PrimKind,
+    id: i64,
+) -> Vec<LinkNeighbor<'a>> {
+    let mut links = Vec::new();
+    match kind {
+        PrimKind::Way => {
+            let Some(way) = data.way(id) else {
+                return links;
+            };
+            for (index, node_id) in way.nodes.iter().enumerate() {
+                if let Some(node) = data.node(*node_id)
+                    && !node.deleted
+                {
+                    links.push(LinkNeighbor {
+                        kind: PrimKind::Node,
+                        tags: &node.tags,
+                        role: "",
+                        index,
+                        count: way.nodes.len(),
+                    });
+                }
+            }
+        }
+        PrimKind::Relation => {
+            let Some(relation) = data.relation(id) else {
+                return links;
+            };
+            for (index, member) in relation.members.iter().enumerate() {
+                let (kind, tags) = match member.kind.as_str() {
+                    "node" => data.node(member.id).map(|node| (PrimKind::Node, Some(&node.tags))),
+                    "way" => data.way(member.id).map(|way| (PrimKind::Way, Some(&way.tags))),
+                    "relation" => data
+                        .relation(member.id)
+                        .map(|relation| (PrimKind::Relation, Some(&relation.tags))),
+                    _ => None,
+                }
+                .unwrap_or((PrimKind::Node, None));
+                let Some(tags) = tags else {
+                    continue;
+                };
+                links.push(LinkNeighbor {
+                    kind,
+                    tags,
+                    role: &member.role,
+                    index,
+                    count: relation.members.len(),
+                });
+            }
+        }
+        PrimKind::Node => {}
+    }
+    links
+}
+
 /// Draws a node's MapCSS symbol, icon and label.
 fn paint_styled_node(
     painter: &Painter,
@@ -396,11 +512,12 @@ fn paint_styled_node(
     map_style: &MapStyle,
     zoom: f64,
     revision: u64,
+    links: Links<'_>,
 ) {
     let empty = rosm_core::model::Tags::new();
     let tags = tags.unwrap_or(&empty);
     let geometry = Geometry::for_tags(tags, false);
-    let style = map_style.style_for(PrimKind::Node, id, tags, geometry, zoom, revision);
+    let style = map_style.style_for(PrimKind::Node, id, tags, geometry, zoom, revision, links);
     if !style.has_paint() {
         painter.circle_filled(pos, 2.5, NODE_COLOR);
         return;
@@ -977,6 +1094,12 @@ impl MapView {
                 area_style: true,
                 selected: selection.contains(PrimitiveRef::Relation(relation.id)),
             };
+            let parents = parent_links(data, cache, PrimKind::Relation, relation.id);
+            let children = child_links(data, PrimKind::Relation, relation.id);
+            let links = Links {
+                parents: &parents,
+                children: &children,
+            };
             let mut style = (*self.style.style_for(
                 PrimKind::Relation,
                 relation.id,
@@ -984,6 +1107,7 @@ impl MapView {
                 geometry,
                 zoom,
                 revision,
+                links,
             ))
             .clone();
             if style.fill_color.is_none() || style.line_color.is_none() {
@@ -1007,6 +1131,7 @@ impl MapView {
                         member_geometry,
                         zoom,
                         revision,
+                        Links::default(),
                     );
                     style.merge_missing_from(&member);
                 }
@@ -1159,6 +1284,8 @@ impl MapView {
                     && way.points.first().map(|point| point.node)
                         == way.points.last().map(|point| point.node);
                 let geometry = Geometry::for_tags(&original.tags, closed);
+                let parents = parent_links(data, &cache, PrimKind::Way, way.id);
+                let children = child_links(data, PrimKind::Way, way.id);
                 let style = self.style.style_for(
                     PrimKind::Way,
                     way.id,
@@ -1166,6 +1293,10 @@ impl MapView {
                     geometry,
                     zoom,
                     revision,
+                    Links {
+                        parents: &parents,
+                        children: &children,
+                    },
                 );
                 if closed
                     && !multipolygon_members.contains(&way.id)
@@ -1267,6 +1398,8 @@ impl MapView {
                     lod = true;
                 } else {
                     for (id, pos) in &visible {
+                        let parents = parent_links(data, &cache, PrimKind::Node, *id);
+                        let children = child_links(data, PrimKind::Node, *id);
                         paint_styled_node(
                             painter,
                             *id,
@@ -1275,6 +1408,10 @@ impl MapView {
                             &self.style,
                             zoom,
                             revision,
+                            Links {
+                                parents: &parents,
+                                children: &children,
+                            },
                         );
                     }
                     stats.nodes_drawn += visible.len();

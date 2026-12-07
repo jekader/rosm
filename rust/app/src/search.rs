@@ -17,9 +17,10 @@
 //! `timestamp:` ranges use the fixed layouts of JOSM's `DateUtils.parseInstant` (the
 //! locale-dependent fallback and the `ZonedDateTime.parse` slow path are not ported);
 //! `wayLength:` uses `Way.getLength()` (great-circle distances); `areaSize:` uses
-//! `Geometry.computeArea` for closed ways, measured in EPSG:54008 (World Sinusoidal, now
-//! ported) with fields from the model. Not ported: `areaSize:` for multipolygon relations
-//! (needs the polygon assembly), `preset:` (the preset index lives above this module) and
+//! `Geometry.computeArea` for closed ways and multipolygon relations (the area path of
+//! JOSM's `Multipolygon` lives in [`crate::multipolygon`]), measured in EPSG:54008 (World
+//! Sinusoidal, now ported) with fields from the model. Not ported: `preset:` (the preset
+//! index lives above this module) and
 //! MapCSS search. Those expressions come back as a parse error, which callers treat as
 //! "unconstrained", exactly like the subset parser this replaces. Java's `Pattern.CANON_EQ`
 //! and `Normalizer.Form.NFC` have no direct Rust equivalent here; regexes are compiled with
@@ -1195,14 +1196,27 @@ fn range_number(kind: RangeKind, primitive: &PrimitiveRef<'_>, data_set: &DataSe
                 }
                 Some((area.abs() / 2.0) as i64)
             }
-            // Multipolygon areas still need the polygon assembly.
+            // Multipolygon relations use the Multipolygon area port.
+            PrimitiveType::Relation => {
+                let relation = data_set.relation(primitive.id)?;
+                let is_multipolygon = relation
+                    .tags
+                    .get("type")
+                    .is_some_and(|t| t == "multipolygon" || t == "boundary");
+                if !is_multipolygon {
+                    return None;
+                }
+                let projection = epsg54008()?;
+                crate::multipolygon::relation_area(data_set, relation, projection)
+                    .map(|area| area as i64)
+            }
             _ => None,
         },
     }
 }
 
 /// `EPSG:54008` (World Sinusoidal), the projection JOSM measures areas in.
-fn epsg54008() -> Option<&'static crate::proj::Projection> {
+pub(crate) fn epsg54008() -> Option<&'static crate::proj::Projection> {
     static PROJECTION: std::sync::OnceLock<Option<crate::proj::Projection>> =
         std::sync::OnceLock::new();
     PROJECTION
@@ -2077,6 +2091,22 @@ mod tests {
         ds60.ways.push(Way { id: 10, nodes: vec![1, 2, 3, 4, 1], tags: Tags::new() });
         // Recorded from JOSM: 621587.2419433594 m² at latitude 60.
         assert!(matches_primitive("areasize:621587", PrimitiveRef::way(&ds60.ways[0]), &ds60));
+
+        // Multipolygon relations, values recorded from JOSM (multipolygon-area.osm).
+        let mp = crate::osm::open_file(std::path::Path::new(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../fixtures/multipolygon-area.osm"
+        )))
+        .unwrap();
+        let relation = mp.relation(201).unwrap();
+        assert!(matches_primitive("areasize:542220", PrimitiveRef::relation(relation), &mp));
+        assert!(!matches_primitive("areasize:542221", PrimitiveRef::relation(relation), &mp));
+        // An incomplete multipolygon has no area.
+        assert!(!matches_primitive(
+            "areasize:0-100000000",
+            PrimitiveRef::relation(mp.relation(204).unwrap()),
+            &mp
+        ));
     }
 
     #[test]

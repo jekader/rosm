@@ -2,6 +2,7 @@ mod cli;
 mod geojson;
 mod help;
 mod log;
+mod multipolygon;
 mod original;
 mod osm;
 mod proj;

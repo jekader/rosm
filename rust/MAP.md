@@ -57,7 +57,7 @@ The full unit list and port order come from `rust-anything analyze --whole-app` 
 | actions geometry — orthogonalize (`rust/rosm-core/src/orthogonalize.rs`) | `done` (headless) — `OrthogonalizeAction` geometry: main algorithm, single node, heading nodes, groups; recorded against JOSM |
 | actions geometry — align (`rust/rosm-core/src/align.rs`) | `done` (headless) — `AlignInLineAction` line/intersection geometry and selection cases; recorded against JOSM |
 | actions geometry — join-areas (`rust/rosm-core/src/join_areas.rs`) | `partial` (headless assembly core) — `collectMultipolygons`, `markWayInsideSide`, `WayTraverser`, `findBoundaryPolygons`, `fixTouchingPolygons`, `findPolygons`, `wayInsideWay`; the command side (intersection insertion, splitting, relation fixup) stays in the original |
-| search criteria `timestamp:`, `wayLength:`, `areaSize:` | `done` for closed ways (manual, `rust/app/src/search.rs`) — fixed-layout date parser, great-circle way length, EPSG:54008 area; `areaSize:` on multipolygon relations still needs the polygon assembly |
+| search criteria `timestamp:`, `wayLength:`, `areaSize:` | `done` (manual, `rust/app/src/search.rs`) — fixed-layout date parser, great-circle way length, EPSG:54008 area for closed ways and multipolygon relations (`rust/app/src/multipolygon.rs` ports the area path of JOSM's `Multipolygon`: `joinWays`, inner-to-outer matching, holes) |
 
 ### Track B state (editor core)
 | Unit | State |

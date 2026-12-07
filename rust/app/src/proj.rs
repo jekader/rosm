@@ -345,6 +345,24 @@ enum Proj {
         f: f64,
         r0: f64,
     },
+    /// Equidistant Cylindrical (`EquidistantCylindrical.java`), `+proj=eqc`.
+    EquidistantCylindrical {
+        cos_standard_parallel: f64,
+    },
+    /// Sinusoidal (`Sinusoidal.java`), `+proj=sinu`.
+    Sinusoidal {
+        e2: f64,
+        spherical: bool,
+        en: [f64; 5],
+    },
+    /// Cassini-Soldner (`CassiniSoldner.java`), `+proj=cass`.
+    CassiniSoldner {
+        e2: f64,
+        ml0: f64,
+        phi0: f64,
+        spherical: bool,
+        en: [f64; 5],
+    },
 }
 
 impl Proj {
@@ -419,6 +437,40 @@ impl Proj {
                 let gamma = n * lon;
                 (r * gamma.sin(), r0 - r * gamma.cos())
             }
+            Proj::EquidistantCylindrical { cos_standard_parallel } => {
+                (lon * cos_standard_parallel, lat)
+            }
+            Proj::Sinusoidal { e2, spherical, en } => {
+                if *spherical {
+                    (lon * lat.cos(), lat)
+                } else {
+                    let s = lat.sin();
+                    (
+                        lon * lat.cos() / (1.0 - e2 * s * s).sqrt(),
+                        mlfn(lat, s, lat.cos(), en),
+                    )
+                }
+            }
+            Proj::CassiniSoldner { e2, ml0, spherical, en, .. } => {
+                if *spherical {
+                    let x = aasin(lat.cos() * lon.sin());
+                    let y = (lat.tan()).atan2(lon.cos());
+                    (x, y)
+                } else {
+                    let sinphi = lat.sin();
+                    let cosphi = lat.cos();
+                    let n = 1.0 / (1.0 - e2 * sinphi * sinphi).sqrt();
+                    let tn = lat.tan();
+                    let t = tn * tn;
+                    let a1 = lon * cosphi;
+                    let c = cosphi * cosphi * e2 / (1.0 - e2);
+                    let a2 = a1 * a1;
+                    let x = n * a1 * (1.0 - a2 * t * (1.0 / 6.0 - (8.0 - t + 8.0 * c) * a2 * (1.0 / 120.0)));
+                    let y = mlfn(lat, sinphi, cosphi, en) - ml0
+                        + n * tn * a2 * (0.5 + (5.0 - t + 6.0 * c) * a2 * (1.0 / 24.0));
+                    (x, y)
+                }
+            }
         }
     }
 
@@ -489,12 +541,70 @@ impl Proj {
                 let lat_iso = (-1.0 / n) * (r / f).abs().ln();
                 (ellipsoid_latitude(lat_iso, *e, 1e-12), lambda)
             }
+            Proj::EquidistantCylindrical { cos_standard_parallel } => {
+                (north, east / cos_standard_parallel)
+            }
+            Proj::Sinusoidal { e2, spherical, en } => {
+                if *spherical {
+                    (north, east / north.cos())
+                } else {
+                    let phi = inv_mlfn(north, *e2, en);
+                    let s = phi.abs();
+                    let lambda;
+                    if (s - PI / 2.0).abs() < 1e-10 {
+                        lambda = 0.0;
+                    } else if s < PI / 2.0 {
+                        let sinphi = phi.sin();
+                        lambda = (east * (1.0 - e2 * sinphi * sinphi).sqrt() / phi.cos()) % PI;
+                    } else {
+                        return (0.0, 0.0);
+                    }
+                    (phi, lambda)
+                }
+            }
+            Proj::CassiniSoldner { e2, ml0, phi0, spherical, en } => {
+                if *spherical {
+                    let dd = north + phi0;
+                    let phi = aasin((dd.cos() * east).sin());
+                    let lam = east.tan().atan2(dd.cos());
+                    (phi, lam)
+                } else {
+                    let ph1 = inv_mlfn(ml0 + north, *e2, en);
+                    let tn = ph1.tan();
+                    let t = tn * tn;
+                    let n0 = ph1.sin();
+                    let mut r = 1.0 / (1.0 - e2 * n0 * n0);
+                    let n = r.sqrt();
+                    r *= (1.0 - e2) * n;
+                    let dd = east / n;
+                    let d2 = dd * dd;
+                    let phi = ph1 - (n * tn / r) * d2 * (0.5 - (1.0 + 3.0 * t) * d2 * (1.0 / 24.0));
+                    let lam = dd * (1.0 + t * d2 * (-(1.0 / 3.0) + (1.0 + 3.0 * t) * d2 * (1.0 / 15.0)))
+                        / ph1.cos();
+                    (phi, lam)
+                }
+            }
         }
     }
 
     fn is_geographic(&self) -> bool {
         matches!(self, Proj::LonLat { .. })
     }
+}
+
+/// `AbstractProj.aasin`: asin clamped to the output range instead of NaN.
+fn aasin(v: f64) -> f64 {
+    let av = v.abs();
+    if av >= 1.0 {
+        if v < 0.0 { -PI / 2.0 } else { PI / 2.0 }
+    } else {
+        v.asin()
+    }
+}
+
+/// `AbstractProj.msfn`: `c / sqrt(1 - s² e²)`.
+fn msfn(s: f64, c: f64, e2: f64) -> f64 {
+    c / (1.0 - s * s * e2).sqrt()
 }
 
 /// `tsfn(lat, sin(lat))` from AbstractProj.
@@ -828,6 +938,33 @@ pub fn build_projection(pref: &str) -> Result<Projection, String> {
             }
             Proj::LambertConformalConic { e, n, f, r0 }
         }
+        "eqc" => {
+            let cos_standard_parallel = match parameters.get("lat_ts").and_then(|v| v.clone()) {
+                Some(s) => to_radians(parse_angle(&s, "lat_ts")?.abs()).cos(),
+                None => 1.0,
+            };
+            Proj::EquidistantCylindrical { cos_standard_parallel }
+        }
+        "sinu" => Proj::Sinusoidal {
+            e2: ellps.e2,
+            spherical: ellps.spherical,
+            en: mlfn_constants(ellps.e2),
+        },
+        "cass" => {
+            let lat0 = parameters
+                .get("lat_0")
+                .and_then(|v| v.clone())
+                .ok_or_else(|| "Parameter 'lat_0' required.".to_string())?;
+            let lat0 = to_radians(parse_angle(&lat0, "lat_0")?);
+            let en = mlfn_constants(ellps.e2);
+            Proj::CassiniSoldner {
+                e2: ellps.e2,
+                ml0: mlfn(lat0, lat0.sin(), lat0.cos(), &en),
+                phi0: lat0,
+                spherical: ellps.spherical,
+                en,
+            }
+        }
         other => return Err(format!("Unknown projection identifier: '{other}'")),
     };
 
@@ -1056,6 +1193,77 @@ mod tests {
             ((86.0, -30.0), (-223182.21900665818, 123235.20186456983)),
         ] {
             assert_close(two_sp.latlon2east_north(lat, lon), expected, 1e-6);
+        }
+    }
+
+    /// Values recorded from JOSM's `EquidistantCylindrical`.
+    #[test]
+    fn equidistant_cylindrical_matches_the_recorded_cases() {
+        let plain = build_projection("+proj=eqc +ellps=WGS84").unwrap();
+        for ((lat, lon), expected) in [
+            ((30.0, 10.0), (1113194.9079327357, 3339584.723798207)),
+            ((-20.0, -170.0), (-18924313.434856508, -2226389.8158654715)),
+            ((0.0, 0.0), (0.0, 0.0)),
+        ] {
+            assert_close(plain.latlon2east_north(lat, lon), expected, 1e-6);
+        }
+        let plate = build_projection("+proj=eqc +ellps=WGS84 +lat_ts=30").unwrap();
+        for ((lat, lon), expected) in [
+            ((30.0, 10.0), (964055.0696332284, 3339584.723798207)),
+            ((-20.0, -170.0), (-16388936.183764886, -2226389.8158654715)),
+            ((60.0, 100.0), (9640550.696332285, 6679169.447596414)),
+        ] {
+            assert_close(plate.latlon2east_north(lat, lon), expected, 1e-6);
+        }
+        for (lat, lon) in [(30.0, 10.0), (-20.0, -170.0), (60.0, 100.0)] {
+            let (east, north) = plate.latlon2east_north(lat, lon);
+            let (back_lat, back_lon) = plate.east_north2latlon(east, north);
+            assert!((back_lat - lat).abs() < 1e-9 && (back_lon - lon).abs() < 1e-9);
+        }
+    }
+
+    /// Values recorded from JOSM's `Sinusoidal`, ellipsoidal and spherical.
+    #[test]
+    fn sinusoidal_matches_the_recorded_cases() {
+        let ellipsoidal = build_projection("+proj=sinu +ellps=WGS84").unwrap();
+        for ((lat, lon), expected) in [
+            ((30.0, 10.0), (964862.802508965, 3320113.397940422)),
+            ((-20.0, -170.0), (-17790004.672676533, -2212366.2541716346)),
+            ((60.0, 100.0), (5580000.157243614, 6654072.819493812)),
+        ] {
+            assert_close(ellipsoidal.latlon2east_north(lat, lon), expected, 1e-6);
+        }
+        let spherical = build_projection("+proj=sinu +ellps=sphere").unwrap();
+        for ((lat, lon), expected) in [
+            ((30.0, 10.0), (962975.859011509, 3335846.228540435)),
+            ((-20.0, -170.0), (-17763130.481870383, -2223897.4856936233)),
+            ((60.0, 100.0), (5559743.714234061, 6671692.45708087)),
+        ] {
+            assert_close(spherical.latlon2east_north(lat, lon), expected, 1e-6);
+        }
+        for (lat, lon) in [(30.0, 10.0), (-20.0, -170.0), (60.0, 100.0)] {
+            let (east, north) = ellipsoidal.latlon2east_north(lat, lon);
+            let (back_lat, back_lon) = ellipsoidal.east_north2latlon(east, north);
+            assert!((back_lat - lat).abs() < 1e-9 && (back_lon - lon).abs() < 1e-9);
+        }
+    }
+
+    /// Values recorded from JOSM's `CassiniSoldner`.
+    #[test]
+    fn cassini_soldner_matches_the_recorded_cases() {
+        let projection = build_projection("+proj=cass +ellps=WGS84 +lat_0=40").unwrap();
+        for ((lat, lon), expected) in [
+            ((41.0, 2.0), (168255.6658281747, 112971.49780212894)),
+            ((35.0, -3.0), (-273823.36907816865, -550820.8653277672)),
+            ((40.0, 0.0), (0.0, 0.0)),
+        ] {
+            assert_close(projection.latlon2east_north(lat, lon), expected, 1e-6);
+        }
+        // The inverse series is truncated in the original too: round trips to ~1e-7 deg.
+        for (lat, lon) in [(41.0, 2.0), (35.0, -3.0), (40.0, 0.0)] {
+            let (east, north) = projection.latlon2east_north(lat, lon);
+            let (back_lat, back_lon) = projection.east_north2latlon(east, north);
+            assert!((back_lat - lat).abs() < 1e-6 && (back_lon - lon).abs() < 1e-6);
         }
     }
 

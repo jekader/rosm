@@ -1,0 +1,160 @@
+//! The object history window: every server version of one primitive, a tag
+//! comparison and the revert button.
+//!
+//! The state and the revert command live in [`crate::history`]; this module is
+//! only the egui view.
+
+use egui::RichText;
+
+use crate::app::RosmApp;
+
+pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
+    if !app.history.open {
+        return;
+    }
+    let ctx = ui.ctx().clone();
+    let mut open = true;
+    egui::Window::new("Object history")
+        .collapsible(false)
+        .resizable(true)
+        .default_width(560.0)
+        .max_height(620.0)
+        .open(&mut open)
+        .show(&ctx, |ui| {
+            let title = app
+                .history
+                .primitive
+                .map(|primitive| primitive.label())
+                .unwrap_or_else(|| "No primitive".to_owned());
+            ui.heading(title);
+            ui.separator();
+            if let Some(error) = &app.history.error {
+                ui.label(RichText::new(error).color(egui::Color32::from_rgb(240, 120, 120)));
+                ui.separator();
+            }
+            if app.history.versions.is_empty() {
+                ui.label(
+                    RichText::new(
+                        "No versions loaded. Select one primitive and open Edit → Object \
+                         history… (Ctrl+H).",
+                    )
+                    .weak(),
+                );
+                return;
+            }
+            let mut selected = app.history.selected;
+            let mut reference = app.history.reference;
+            egui::ScrollArea::vertical()
+                .max_height(180.0)
+                .auto_shrink([false, true])
+                .show(ui, |ui| {
+                    for (index, version) in app.history.versions.iter().enumerate() {
+                        let label = format!(
+                            "{} · changeset {}",
+                            version.label(),
+                            version
+                                .changeset
+                                .map(|id| id.to_string())
+                                .unwrap_or_else(|| "-".to_owned())
+                        );
+                        if ui.selectable_label(selected == Some(index), label).clicked() {
+                            selected = Some(index);
+                        }
+                    }
+                });
+            app.history.selected = selected;
+            ui.horizontal(|ui| {
+                ui.label("Compare with:");
+                let reference_text = reference
+                    .and_then(|index| app.history.versions.get(index))
+                    .map(|version| version.label())
+                    .unwrap_or_else(|| "(previous version)".to_owned());
+                egui::ComboBox::from_id_salt("history_reference")
+                    .selected_text(reference_text)
+                    .show_ui(ui, |ui| {
+                        if ui
+                            .selectable_label(reference.is_none(), "(previous version)")
+                            .clicked()
+                        {
+                            reference = None;
+                        }
+                        for (index, version) in app.history.versions.iter().enumerate() {
+                            if ui
+                                .selectable_label(reference == Some(index), version.label())
+                                .clicked()
+                            {
+                                reference = Some(index);
+                            }
+                        }
+                    });
+            });
+            app.history.reference = reference;
+            ui.separator();
+            if let Some(index) = app.history.selected {
+                ui.label(RichText::new("Geometry").strong());
+                ui.label(app.history.geometry_summary(index));
+                ui.add_space(4.0);
+            }
+            ui.label(RichText::new("Tags").strong());
+            egui::Grid::new("history_tags")
+                .num_columns(3)
+                .striped(true)
+                .show(ui, |ui| {
+                    ui.label(RichText::new("Key").strong());
+                    ui.label(RichText::new("Reference").strong());
+                    ui.label(RichText::new("Selected").strong());
+                    ui.end_row();
+                    for row in app.history.tag_diff() {
+                        ui.label(&row.key);
+                        ui.label(
+                            row.reference
+                                .as_deref()
+                                .map(|value| value.to_owned())
+                                .unwrap_or_else(|| "-".to_owned()),
+                        );
+                        let selected_text = row
+                            .selected
+                            .as_deref()
+                            .map(|value| value.to_owned())
+                            .unwrap_or_else(|| "-".to_owned());
+                        if row.changed() {
+                            ui.label(RichText::new(selected_text).color(
+                                egui::Color32::from_rgb(240, 180, 90),
+                            ));
+                        } else {
+                            ui.label(selected_text);
+                        }
+                        ui.end_row();
+                    }
+                });
+            ui.separator();
+            ui.horizontal(|ui| {
+                let can_revert = app.history.selected.is_some();
+                if ui
+                    .add_enabled(can_revert, egui::Button::new("Revert to this version"))
+                    .clicked()
+                {
+                    app.revert_history_version();
+                }
+                if ui.button("Close").clicked() {
+                    app.history.close();
+                }
+                if let Some(status) = &app.history.status {
+                    ui.label(RichText::new(status).weak());
+                }
+            });
+            ui.add_space(4.0);
+            ui.label(
+                RichText::new(
+                    "Reverting restores the old tags and geometry as one undoable command; \
+                     the primitive stays at its current server version so the change \
+                     uploads as a normal modification.",
+                )
+                .weak()
+                .size(11.5),
+            );
+        });
+    if !open {
+        app.history.close();
+    }
+}

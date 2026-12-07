@@ -102,6 +102,10 @@ fn edit_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
             app.run_command(Command::History, ui.ctx());
             ui.close();
         }
+        if item(ui, "Object history…", Command::ObjectHistory).clicked() {
+            app.run_command(Command::ObjectHistory, ui.ctx());
+            ui.close();
+        }
         ui.separator();
         if item(ui, "Select all", Command::SelectAll).clicked() {
             app.run_command(Command::SelectAll, ui.ctx());

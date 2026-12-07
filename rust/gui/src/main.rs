@@ -7,6 +7,7 @@
 
 mod app;
 mod data_layers;
+mod history;
 mod layers;
 mod map;
 mod mapcss;

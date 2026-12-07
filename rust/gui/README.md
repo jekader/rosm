@@ -134,7 +134,8 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
   east-west. With the Select tool, Shift-drag rotates the selection around its
   centre and Alt-drag scales it; both preview live and commit one command.
   `Alt+Shift+O` opens the command history, where clicking a command undoes it
-  and everything after it (or redoes it and everything before it).
+  and everything after it (or redoes it and everything before it). `Ctrl+H`
+  opens the object history of the selection (see OSM services).
 - **Copy / paste / duplicate**: `Ctrl+C`, `Ctrl+V`, `Ctrl+D`, with id remapping
   of the referenced nodes and relation members; `Ctrl+Shift+V` applies the
   clipboard's shared tags to the selection.
@@ -204,6 +205,14 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
   layer visibility, GPX layers and imagery URLs to a small text file, and loads
   them back (reopening the OSM file). Unsaved edits and the undo history are
   not part of a session.
+- **Object history / reverter**: `Ctrl+H` (or Edit → Object history…) fetches
+  every server version of the selected primitive and lists them with their
+  user, date, changeset and deleted flag. Two versions are compared in a tag
+  table (reference vs selected) with a geometry summary, and "Revert to this
+  version" restores the old tags and geometry as one undoable command (a deleted
+  version deletes the primitive; missing referenced nodes or members are
+  refused). The primitive keeps its current version, so the revert uploads as a
+  normal modification.
 - **Changeset manager**: File → Changeset manager… loads a changeset by id
   (prefilled after an upload) and shows its tags, open state and the primitives
   it contains; clicking one selects it, and a comment can be posted to it.
@@ -250,6 +259,7 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
 | `Shift+B` | Distribute nodes             |
 | `Shift+M` | Mirror selection             |
 | `Alt+Shift+O` | Command history          |
+| `Ctrl+H` | Object history of the selection |
 | `Ctrl+F` | Search the data set           |
 | `F3`     | Search tagging presets        |
 | `F`      | Fit map to data               |
@@ -387,6 +397,8 @@ lavapipe) is enough, no display is required.
   local redirect listener used by the authorize flow.
 - `src/layers.rs` – the imagery/GPX layer list, tile math and texture cache.
 - `src/session.rs` – the session file format and the save/load operations.
+- `src/history.rs` – the object history browser state, version comparison and
+  the undoable revert command.
 - `src/script.rs` – the small scripted-edit language used by screenshots/tests.
 - `src/app.rs` – `RosmApp`: the core `Editor`, map, shell state and command
   handling.
@@ -401,5 +413,4 @@ The full JOSM inventory, with status and priorities, is in
 
 - Online-service features (internet-tag reachability, WMS, geocoding) and the
   full preset/MapCSS engines.
-- The remaining JOSM GUI subsystems: per-primitive history/reverter,
-  audio/photo mapping, imagery adjustment, remote control, plugins.
+- The remaining JOSM GUI subsystem: audio/photo mapping, then plugins.

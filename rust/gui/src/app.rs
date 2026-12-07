@@ -8,6 +8,7 @@ use rosm_core::Editor;
 use rosm_core::api::gui::OsmApi;
 
 use crate::data_layers::DataLayers;
+use crate::history::HistoryBrowser;
 use crate::layers::Layers;
 use crate::map::{MapView, data_bounds};
 use crate::services::Services;
@@ -69,6 +70,8 @@ pub struct RosmApp {
     pub settings_path: Option<PathBuf>,
     /// The validator panel and its last results.
     pub validator: ValidatorState,
+    /// The object history browser and reverter.
+    pub history: HistoryBrowser,
     /// Imagery and GPX layers shown over the OSM data.
     pub layers: Layers,
     /// The full JOSM-XML preset catalog (built-in plus installed files).
@@ -116,6 +119,7 @@ impl RosmApp {
             session: SessionState::default(),
             settings_path: None,
             validator: ValidatorState::default(),
+            history: HistoryBrowser::default(),
             layers: Layers::default(),
             presets: rosm_core::preset::PresetCatalog::parse(
                 rosm_core::preset::xml::BUILTIN_PRESETS_XML,
@@ -981,6 +985,61 @@ impl RosmApp {
         self.dirty = true;
         self.shell
             .set_status(format!("History: {target} command(s) applied"));
+    }
+
+    /// Opens the object history browser for the single selected primitive and
+    /// loads its versions from the OSM API (JOSM `HistoryBrowserDialog`, Ctrl+H).
+    pub fn open_object_history(&mut self) {
+        let Some(primitive) = self.shell.selection.single() else {
+            self.shell
+                .set_status("Select one primitive to show its history");
+            return;
+        };
+        self.history.open_for(primitive);
+        let kind = match primitive {
+            PrimitiveRef::Node(_) => rosm_core::api::gui::PrimitiveKind::Node,
+            PrimitiveRef::Way(_) => rosm_core::api::gui::PrimitiveKind::Way,
+            PrimitiveRef::Relation(_) => rosm_core::api::gui::PrimitiveKind::Relation,
+        };
+        match self.api.primitive_history(kind, primitive.id()) {
+            Ok(versions) => {
+                let count = versions.len();
+                self.history.set_versions(versions);
+                if count == 0 {
+                    self.history.error = Some(format!(
+                        "The server has no history for {}",
+                        primitive.label()
+                    ));
+                } else {
+                    self.shell.set_status(format!(
+                        "History of {}: {count} version(s)",
+                        primitive.label()
+                    ));
+                }
+            }
+            Err(error) => self.history.error = Some(error.to_string()),
+        }
+    }
+
+    /// Reverts the selected history version as one undoable command.
+    pub fn revert_history_version(&mut self) {
+        let Some(primitive) = self.history.primitive else {
+            return;
+        };
+        let Some(version) = self.history.selected_version().cloned() else {
+            return;
+        };
+        match crate::history::revert_to_version(&mut self.editor, primitive, &version) {
+            Ok(status) => {
+                self.dirty = true;
+                self.history.status = Some(status.clone());
+                self.history.error = None;
+                self.invalidate_caches();
+                self.reload_tags();
+                self.shell.set_status(status);
+            }
+            Err(error) => self.history.error = Some(error),
+        }
     }
 
     pub fn redo(&mut self) {
@@ -2894,6 +2953,7 @@ impl RosmApp {
             Command::DistributeNodes => self.distribute_selection(),
             Command::Mirror => self.mirror_selection(),
             Command::History => self.open_history(),
+            Command::ObjectHistory => self.open_object_history(),
             Command::CloseWay => self.close_selected_way(),
             Command::Presets => self.open_presets(),
             Command::Fit => self.request_fit(),
@@ -2921,6 +2981,10 @@ impl RosmApp {
     /// Closes the top-most shell dialog; returns whether one was open.
     fn close_dialog(&mut self) -> bool {
         if self.preset_form.take().is_some() {
+            return true;
+        }
+        if self.history.open {
+            self.history.close();
             return true;
         }
         if self.shell.relation_editor.is_open() {
@@ -2991,6 +3055,7 @@ impl RosmApp {
         crate::ui::validator::windows(self, ui);
         relations::windows(self, ui);
         presets::windows(self, ui);
+        crate::ui::history::windows(self, ui);
         remote::windows(self, ui);
     }
 }
@@ -3080,6 +3145,90 @@ mod tests {
         app.go_to_history(total);
         assert_eq!(app.data().node(1).unwrap().lat, 52.96);
         assert!(!app.editor.can_redo());
+    }
+
+    fn history_version(
+        kind: rosm_core::api::gui::PrimitiveKind,
+        id: i64,
+        number: u32,
+        tags: &[(&str, &str)],
+        geometry: rosm_core::api::gui::HistoryGeometry,
+    ) -> rosm_core::api::gui::HistoryVersion {
+        let mut tag_map = rosm_core::model::Tags::new();
+        for (key, value) in tags {
+            tag_map.put(*key, *value);
+        }
+        rosm_core::api::gui::HistoryVersion {
+            kind,
+            id,
+            version: number,
+            visible: true,
+            timestamp: None,
+            user: None,
+            uid: None,
+            changeset: None,
+            tags: tag_map,
+            geometry,
+        }
+    }
+
+    #[test]
+    fn object_history_needs_exactly_one_primitive() {
+        let mut app = app();
+        app.open_object_history();
+        assert!(!app.history.open, "no history window without a selection");
+        assert!(
+            app.shell.status.contains("Select one primitive"),
+            "{}",
+            app.shell.status
+        );
+    }
+
+    #[test]
+    fn history_window_reverts_to_an_old_version() {
+        use rosm_core::api::gui::{HistoryGeometry, PrimitiveKind};
+        let mut app = app();
+        app.select_primitive(PrimitiveRef::Node(1));
+        app.history.open_for(PrimitiveRef::Node(1));
+        app.history.set_versions(vec![
+            history_version(
+                PrimitiveKind::Node,
+                1,
+                1,
+                &[("name", "old")],
+                HistoryGeometry::Node {
+                    lat: 1.0,
+                    lon: 2.0,
+                },
+            ),
+            history_version(
+                PrimitiveKind::Node,
+                1,
+                2,
+                &[("name", "A")],
+                HistoryGeometry::Node {
+                    lat: 52.90,
+                    lon: 8.40,
+                },
+            ),
+        ]);
+        app.history.selected = Some(0);
+        app.revert_history_version();
+        let node = app.data().node(1).unwrap();
+        assert_eq!(node.tags.get("name"), Some("old"));
+        assert_eq!((node.lat, node.lon), (1.0, 2.0));
+        assert!(app.dirty);
+        assert!(app.history.status.as_deref().unwrap().contains("version 1"));
+        app.undo();
+        assert_eq!(app.data().node(1).unwrap().tags.get("name"), Some("A"));
+    }
+
+    #[test]
+    fn escape_closes_the_object_history_window() {
+        let mut app = app();
+        app.history.open_for(PrimitiveRef::Node(1));
+        app.run_command(Command::Escape, &egui::Context::default());
+        assert!(!app.history.open);
     }
 
     #[test]
@@ -4196,7 +4345,9 @@ mod tests {
     }
 
     #[test]
-    fn joining_areas_from_the_app_builds_a_multipolygon() {
+    fn joining_nested_areas_without_intersections_changes_nothing() {
+        // JOSM's JoinAreasAction refuses areas that do not intersect at all,
+        // even when one is nested inside the other.
         let mut app = RosmApp::new(rosm_core::xml::parse_str(
             r#"<osm version='0.6'>
               <node id='1' lat='0.000' lon='0.000'/>
@@ -4215,24 +4366,61 @@ mod tests {
             .selection
             .set_many([PrimitiveRef::Way(10), PrimitiveRef::Way(11)]);
         app.join_areas_from_selection();
-        let relation = app
-            .data()
-            .relations
-            .values()
-            .find(|relation| !relation.deleted)
-            .expect("a multipolygon relation");
-        assert_eq!(relation.tags.get("type"), Some("multipolygon"));
-        assert_eq!(relation.tags.get("building"), Some("yes"));
-        assert_eq!(relation.members.len(), 2);
-        assert_eq!(relation.members[0].role, "outer");
-        assert_eq!(relation.members[1].role, "inner");
-        let relation_id = relation.id;
-        assert_eq!(app.shell.selection.len(), 2, "the result ways are selected");
-        assert!(app.shell.status.contains("Joined areas"), "{}", app.shell.status);
+        assert!(
+            app.shell.status.contains("No intersection found"),
+            "{}",
+            app.shell.status
+        );
+        assert!(app.data().relations.is_empty());
+        assert!(!app.editor.can_undo());
+    }
 
+    #[test]
+    fn joining_adjacent_areas_merges_them_into_one_way() {
+        let mut app = RosmApp::new(rosm_core::xml::parse_str(
+            r#"<osm version='0.6'>
+              <node id='1' lat='0.000' lon='0.000'/>
+              <node id='2' lat='0.000' lon='0.002'/>
+              <node id='3' lat='0.002' lon='0.002'/>
+              <node id='4' lat='0.002' lon='0.000'/>
+              <way id='10'><nd ref='1'/><nd ref='2'/><nd ref='3'/><nd ref='4'/><nd ref='1'/><tag k='building' v='yes'/></way>
+              <way id='11'><nd ref='2'/><nd ref='5'/><nd ref='6'/><nd ref='3'/><nd ref='2'/></way>
+              <node id='5' lat='0.000' lon='0.004'/>
+              <node id='6' lat='0.002' lon='0.004'/>
+            </osm>"#,
+        ));
+        app.shell
+            .selection
+            .set_many([PrimitiveRef::Way(10), PrimitiveRef::Way(11)]);
+        app.join_areas_from_selection();
+        assert!(
+            app.shell.status.contains("Joined areas"),
+            "{}",
+            app.shell.status
+        );
+        let live: Vec<_> = app
+            .data()
+            .ways
+            .values()
+            .filter(|way| !way.deleted)
+            .collect();
+        assert_eq!(
+            live.len(),
+            1,
+            "{:?}",
+            live.iter()
+                .map(|way| (&way.nodes, way.tags.get("building")))
+                .collect::<Vec<_>>()
+        );
+        assert_eq!(live[0].tags.get("building"), Some("yes"));
         app.undo();
-        assert!(app.data().relation(relation_id).is_none());
-        assert_eq!(app.data().way(10).unwrap().tags.get("building"), Some("yes"));
+        let live: Vec<_> = app
+            .data()
+            .ways
+            .values()
+            .filter(|way| !way.deleted)
+            .collect();
+        assert_eq!(live.len(), 2);
     }
 
     #[test]

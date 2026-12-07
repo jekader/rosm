@@ -11,7 +11,7 @@
 
 use std::fmt;
 
-use crate::model::{DataSet, Node, Relation, Tags, Way};
+use crate::model::{DataSet, Member, Node, Relation, Tags, Way};
 use crate::xml;
 
 /// The public OSM API used when `ROSM_OSM_API_URL` is not set.
@@ -342,6 +342,151 @@ impl PrimitiveKind {
     }
 }
 
+/// The geometry of one history version. Invisible (deleted) versions usually
+/// carry no geometry, so [`HistoryGeometry::None`] is kept for them.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub enum HistoryGeometry {
+    #[default]
+    None,
+    Node {
+        lat: f64,
+        lon: f64,
+    },
+    Way(Vec<i64>),
+    Relation(Vec<Member>),
+}
+
+/// One version of a primitive from `GET /{type}/{id}/history`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct HistoryVersion {
+    pub kind: PrimitiveKind,
+    pub id: i64,
+    pub version: u32,
+    pub visible: bool,
+    pub timestamp: Option<String>,
+    pub user: Option<String>,
+    pub uid: Option<i64>,
+    pub changeset: Option<i64>,
+    pub tags: Tags,
+    pub geometry: HistoryGeometry,
+}
+
+impl HistoryVersion {
+    /// A short one-line description for lists, e.g. `v3 by alice (2024-01-01)`.
+    pub fn label(&self) -> String {
+        let mut label = format!("v{}", self.version);
+        if let Some(user) = &self.user {
+            label.push_str(&format!(" by {user}"));
+        }
+        if let Some(timestamp) = &self.timestamp {
+            label.push_str(&format!(" ({timestamp})"));
+        }
+        if !self.visible {
+            label.push_str(" · deleted");
+        }
+        label
+    }
+}
+
+/// Parses an OSM history document into its versions, oldest first as the
+/// server returns them. Unknown elements are ignored.
+pub fn parse_history(body: &str) -> Vec<HistoryVersion> {
+    let mut versions: Vec<HistoryVersion> = Vec::new();
+    let mut current: Option<HistoryVersion> = None;
+    let mut scanner = xml::Scanner::new(body);
+    while let Some(element) = scanner.next_element() {
+        if element.closing {
+            if matches!(element.name, "node" | "way" | "relation") {
+                if let Some(version) = current.take() {
+                    versions.push(version);
+                }
+            }
+            continue;
+        }
+        match element.name {
+            "node" | "way" | "relation" => {
+                if let Some(version) = current.take() {
+                    versions.push(version);
+                }
+                let Some(kind) = PrimitiveKind::parse(element.name) else {
+                    continue;
+                };
+                let id = element.attr("id").and_then(|id| id.parse().ok()).unwrap_or(0);
+                let version = element
+                    .attr("version")
+                    .and_then(|version| version.parse().ok())
+                    .unwrap_or(0);
+                let visible = element.attr("visible").is_none_or(|visible| visible != "false");
+                let geometry = match kind {
+                    PrimitiveKind::Node => {
+                        match (element.attr("lat"), element.attr("lon")) {
+                            (Some(lat), Some(lon)) => match (lat.parse(), lon.parse()) {
+                                (Ok(lat), Ok(lon)) => HistoryGeometry::Node { lat, lon },
+                                _ => HistoryGeometry::None,
+                            },
+                            _ => HistoryGeometry::None,
+                        }
+                    }
+                    PrimitiveKind::Way => HistoryGeometry::Way(Vec::new()),
+                    PrimitiveKind::Relation => HistoryGeometry::Relation(Vec::new()),
+                };
+                let entry = HistoryVersion {
+                    kind,
+                    id,
+                    version,
+                    visible,
+                    timestamp: element.attr("timestamp").map(str::to_owned),
+                    user: element.attr("user").map(str::to_owned),
+                    uid: element.attr("uid").and_then(|uid| uid.parse().ok()),
+                    changeset: element
+                        .attr("changeset")
+                        .and_then(|changeset| changeset.parse().ok()),
+                    tags: Tags::new(),
+                    geometry,
+                };
+                if element.self_closing {
+                    versions.push(entry);
+                } else {
+                    current = Some(entry);
+                }
+            }
+            "tag" => {
+                if let Some(version) = &mut current
+                    && let (Some(key), Some(value)) = (element.attr("k"), element.attr("v"))
+                {
+                    version.tags.put(key, value);
+                }
+            }
+            "nd" => {
+                if let Some(version) = &mut current
+                    && let HistoryGeometry::Way(nodes) = &mut version.geometry
+                    && let Some(id) = element.attr("ref").and_then(|id| id.parse().ok())
+                {
+                    nodes.push(id);
+                }
+            }
+            "member" => {
+                if let Some(version) = &mut current
+                    && let HistoryGeometry::Relation(members) = &mut version.geometry
+                    && let (Some(kind), Some(id)) =
+                        (element.attr("type"), element.attr("ref").and_then(|id| id.parse().ok()))
+                {
+                    members.push(Member {
+                        kind: kind.to_owned(),
+                        id,
+                        role: element.attr("role").unwrap_or("").to_owned(),
+                    });
+                }
+            }
+            _ => {}
+        }
+    }
+    if let Some(version) = current.take() {
+        versions.push(version);
+    }
+    versions
+}
+
 /// One successful placeholder mapping from a diffResult: the local (often
 /// negative) id became the server id and version.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -573,6 +718,31 @@ impl OsmApi {
         }
         let response = Self::check(self.send(request)?, &[200])?;
         Ok(xml::parse_str(&response.body))
+    }
+
+    /// Fetches every version of one primitive (`GET /node/1/history`). Read
+    /// access is public, so the token is only attached when one is configured.
+    /// A primitive the server does not know gives an empty list.
+    pub fn primitive_history(
+        &self,
+        kind: PrimitiveKind,
+        id: i64,
+    ) -> Result<Vec<HistoryVersion>, ApiError> {
+        let mut request = HttpRequest::get(
+            self.config
+                .url(&format!("{}/{id}/history", kind.as_str())),
+        );
+        if let Some(token) = &self.config.token {
+            request = request.header("Authorization", format!("Bearer {token}"));
+        }
+        match self.send(request)? {
+            HttpResponse { status: 200, body } => Ok(parse_history(&body)),
+            HttpResponse { status: 404 | 410, .. } => Ok(Vec::new()),
+            response => Err(ApiError::Status {
+                code: response.status,
+                body: response.body,
+            }),
+        }
     }
 
     /// Fetches one primitive by type and id, with its references for ways and
@@ -1664,6 +1834,90 @@ mod tests {
         let (api, _) = api_with(Some("t"), vec![HttpResponse::status(410, "Gone")]);
         let data = api.primitive(PrimitiveKind::Node, 5).unwrap();
         assert!(data.nodes.is_empty());
+    }
+
+    #[test]
+    fn history_requests_the_history_url_without_a_token() {
+        let (api, transport) = api_with(
+            None,
+            vec![HttpResponse::ok(
+                "<osm><node id='5' version='1' lat='1' lon='2'/></osm>",
+            )],
+        );
+        let history = api.primitive_history(PrimitiveKind::Node, 5).unwrap();
+        assert_eq!(history.len(), 1);
+        let request = &requests(&transport)[0];
+        assert!(request.url.ends_with("/node/5/history"), "{}", request.url);
+        assert!(
+            request.headers.iter().all(|(name, _)| name != "Authorization"),
+            "public history reads must not require a token"
+        );
+    }
+
+    #[test]
+    fn history_parses_node_way_and_relation_versions() {
+        let body = r#"<?xml version="1.0"?>
+        <osm version="0.6">
+          <node id="5" version="1" visible="true" timestamp="2020-01-01T00:00:00Z"
+                user="alice" uid="7" changeset="100" lat="52.5" lon="8.5">
+            <tag k="name" v="first"/>
+          </node>
+          <node id="5" version="2" visible="false" timestamp="2020-02-01T00:00:00Z"
+                user="bob" uid="8" changeset="200"/>
+          <way id="9" version="3" visible="true" timestamp="2020-03-01T00:00:00Z">
+            <nd ref="5"/><nd ref="6"/><tag k="highway" v="path"/>
+          </way>
+          <relation id="11" version="1" visible="true">
+            <member type="way" ref="9" role="outer"/>
+            <member type="node" ref="5" role=""/>
+            <tag k="type" v="multipolygon"/>
+          </relation>
+        </osm>"#;
+        let versions = parse_history(body);
+        assert_eq!(versions.len(), 4);
+        assert_eq!(versions[0].kind, PrimitiveKind::Node);
+        assert_eq!(versions[0].version, 1);
+        assert!(versions[0].visible);
+        assert_eq!(versions[0].user.as_deref(), Some("alice"));
+        assert_eq!(versions[0].uid, Some(7));
+        assert_eq!(versions[0].changeset, Some(100));
+        assert_eq!(versions[0].tags.get("name"), Some("first"));
+        assert_eq!(
+            versions[0].geometry,
+            HistoryGeometry::Node {
+                lat: 52.5,
+                lon: 8.5
+            }
+        );
+        assert!(!versions[1].visible);
+        assert_eq!(versions[1].geometry, HistoryGeometry::None);
+        assert_eq!(versions[2].kind, PrimitiveKind::Way);
+        assert_eq!(versions[2].geometry, HistoryGeometry::Way(vec![5, 6]));
+        assert_eq!(versions[2].tags.get("highway"), Some("path"));
+        assert_eq!(versions[3].kind, PrimitiveKind::Relation);
+        assert_eq!(
+            versions[3].geometry,
+            HistoryGeometry::Relation(vec![
+                Member {
+                    kind: "way".to_owned(),
+                    id: 9,
+                    role: "outer".to_owned()
+                },
+                Member {
+                    kind: "node".to_owned(),
+                    id: 5,
+                    role: String::new()
+                },
+            ])
+        );
+        assert!(versions[1].label().contains("deleted"));
+    }
+
+    #[test]
+    fn unknown_history_is_an_empty_list() {
+        let (api, _) = api_with(None, vec![HttpResponse::status(404, "Not Found")]);
+        let history = api.primitive_history(PrimitiveKind::Way, 5).unwrap();
+        assert!(history.is_empty());
     }
 
     #[test]

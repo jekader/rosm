@@ -4542,6 +4542,11 @@ impl Editor {
                     Ok(())
                 })
             }
+            Fix::SetTag {
+                primitive,
+                key,
+                value,
+            } => self.set_tag(to_editor_primitive(*primitive), key, Some(value)),
         }
     }
 }

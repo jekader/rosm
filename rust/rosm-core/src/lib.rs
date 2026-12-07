@@ -9,6 +9,7 @@ pub mod editor;
 pub mod gpx;
 pub mod inflate;
 pub mod model;
+pub mod opening_hours;
 pub mod pbf;
 pub mod preset;
 pub mod search;

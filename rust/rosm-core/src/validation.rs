@@ -98,6 +98,13 @@ pub enum Fix {
         relation: i64,
         members: Vec<Primitive>,
     },
+    /// Replace one tag value (JOSM's `ChangePropertyCommand` fixes, e.g. the
+    /// prettified opening_hours value).
+    SetTag {
+        primitive: Primitive,
+        key: String,
+        value: String,
+    },
 }
 
 impl Fix {
@@ -124,6 +131,11 @@ impl Fix {
                     members.len()
                 )
             }
+            Self::SetTag {
+                primitive,
+                key,
+                value,
+            } => format!("Set {key}={value} on {}", primitive.label()),
         }
     }
 }
@@ -196,6 +208,7 @@ pub fn validate(data: &DataSet) -> Vec<ValidationError> {
     errors.extend(long_segments(data));
     errors.extend(multipolygon::run(data));
     errors.extend(name_mismatch(data));
+    errors.extend(opening_hours_syntax(data));
     errors.extend(overlapping_ways(data));
     errors.extend(power_lines::run(data));
     errors.extend(public_transport_routes(data));
@@ -709,6 +722,98 @@ fn name_mismatch(data: &DataSet) -> Vec<ValidationError> {
         check(Primitive::Relation(relation.id), &relation.tags);
     }
     errors
+}
+
+// ----------------------------------------------------------------------
+// Opening hours
+// ----------------------------------------------------------------------
+
+/// `OpeningHourTest`: checks `opening_hours`, `collection_times` and
+/// `service_times` (and the special `opening_hours:covid19` values) with the
+/// hand-ported grammar in [`crate::opening_hours`].
+fn opening_hours_syntax(data: &DataSet) -> Vec<ValidationError> {
+    let mut errors = Vec::new();
+    let mut check = |primitive: Primitive, tags: &Tags| {
+        for key in ["opening_hours", "collection_times", "service_times"] {
+            if let Some(value) = tags.get(key) {
+                check_opening_hours_value(&mut errors, primitive, key, value);
+            }
+        }
+        if let Some(value) = tags.get("opening_hours:covid19") {
+            if !matches!(value, "same" | "restricted" | "open" | "off") {
+                check_opening_hours_value(
+                    &mut errors,
+                    primitive,
+                    "opening_hours:covid19",
+                    value,
+                );
+            }
+        }
+    };
+    for node in live_nodes(data) {
+        check(Primitive::Node(node.id), &node.tags);
+    }
+    for way in live_ways(data) {
+        check(Primitive::Way(way.id), &way.tags);
+    }
+    for relation in live_relations(data) {
+        check(Primitive::Relation(relation.id), &relation.tags);
+    }
+    errors
+}
+
+fn check_opening_hours_value(
+    errors: &mut Vec<ValidationError>,
+    primitive: Primitive,
+    key: &str,
+    value: &str,
+) {
+    const TEST: &str = "Opening hours syntax";
+    if value.is_empty() {
+        return;
+    }
+    let rules = match crate::opening_hours::parse(value) {
+        Ok(rules) => rules,
+        Err(error) => {
+            errors.push(ValidationError::new(
+                TEST,
+                format!("{key}: {error}"),
+                None,
+                Severity::Warning,
+                vec![primitive],
+            ));
+            return;
+        }
+    };
+    let pretty = crate::opening_hours::rules_to_string(&rules);
+    if pretty == value {
+        return;
+    }
+    // Like JOSM: re-parse strictly to get a detailed message when the value
+    // is not merely non-canonical.
+    if let Err(error) = crate::opening_hours::parse_strict(value) {
+        errors.push(ValidationError::new(
+            TEST,
+            format!("{key}: {error}"),
+            None,
+            Severity::Warning,
+            vec![primitive],
+        ));
+        return;
+    }
+    let mut error = ValidationError::new(
+        TEST,
+        format!("{key} value can be prettified"),
+        None,
+        Severity::Other,
+        vec![primitive],
+    );
+    error.fixes.push(Fix::SetTag {
+        primitive,
+        key: key.to_owned(),
+        value: pretty,
+    });
+    errors.push(error);
 }
 
 // ----------------------------------------------------------------------
@@ -2511,8 +2616,86 @@ mod tests {
     }
 
     #[test]
-    fn a_clean_data_set_has_no_errors() {
+    fn opening_hours_values_are_checked() {
         let data = parse(
+            "<osm><node id='1' lat='1' lon='1'><tag k='opening_hours' v='Mo-Fr 8:00-18:00'/></node></osm>",
+        );
+        let errors = validate(&data);
+        let error = errors
+            .iter()
+            .find(|error| error.test == "Opening hours syntax")
+            .unwrap_or_else(|| panic!("no opening hours error: {errors:?}"));
+        assert_eq!(error.severity, Severity::Other);
+        assert_eq!(error.message, "opening_hours value can be prettified");
+        assert_eq!(
+            error.fixes,
+            vec![Fix::SetTag {
+                primitive: Primitive::Node(1),
+                key: "opening_hours".to_owned(),
+                value: "Mo-Fr 08:00-18:00".to_owned(),
+            }]
+        );
+    }
+
+    #[test]
+    fn a_bad_opening_hours_value_is_a_warning_without_a_fix() {
+        let data = parse(
+            "<osm><node id='1' lat='1' lon='1'><tag k='opening_hours' v='Mo-Fr 25:00-26:00'/></node></osm>",
+        );
+        let errors = validate(&data);
+        let error = errors
+            .iter()
+            .find(|error| error.test == "Opening hours syntax")
+            .unwrap_or_else(|| panic!("no opening hours error: {errors:?}"));
+        assert_eq!(error.severity, Severity::Warning);
+        assert!(error.fixes.is_empty());
+    }
+
+    #[test]
+    fn a_valid_opening_hours_value_is_silent() {
+        let data = parse(
+            "<osm>
+               <node id='1' lat='1' lon='1'><tag k='opening_hours' v='Mo-Fr 08:00-18:00'/></node>
+               <node id='2' lat='2' lon='2'><tag k='opening_hours' v='24/7'/></node>
+               <node id='3' lat='3' lon='3'><tag k='collection_times' v='Mo-Sa 09:00'/></node>
+               <node id='4' lat='4' lon='4'><tag k='opening_hours:covid19' v='same'/></node>
+             </osm>",
+        );
+        let errors = validate(&data);
+        assert!(
+            errors
+                .iter()
+                .all(|error| error.test != "Opening hours syntax"),
+            "{errors:?}"
+        );
+    }
+
+    #[test]
+    fn applying_the_opening_hours_fix_sets_the_tag() {
+        let data = parse(
+            "<osm><node id='1' lat='1' lon='1'><tag k='opening_hours' v='Mo-Fr 8:00-18:00'/></node></osm>",
+        );
+        let mut editor = crate::editor::Editor::from_data(data);
+        editor
+            .apply_validation_fix(&Fix::SetTag {
+                primitive: Primitive::Node(1),
+                key: "opening_hours".to_owned(),
+                value: "Mo-Fr 08:00-18:00".to_owned(),
+            })
+            .unwrap();
+        assert_eq!(
+            editor.data.node(1).unwrap().tags.get("opening_hours"),
+            Some("Mo-Fr 08:00-18:00")
+        );
+        editor.undo();
+        assert_eq!(
+            editor.data.node(1).unwrap().tags.get("opening_hours"),
+            Some("Mo-Fr 8:00-18:00")
+        );
+    }
+
+    #[test]
+    fn a_clean_data_set_has_no_errors() {        let data = parse(
             "<osm><node id='1' lat='1' lon='1'><tag k='amenity' v='bench'/></node>\
              <node id='2' lat='1.001' lon='1.001'><tag k='amenity' v='bench'/></node>\
              <way id='10'><nd ref='1'/><nd ref='2'/><tag k='highway' v='path'/></way></osm>",

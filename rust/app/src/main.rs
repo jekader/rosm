@@ -6,7 +6,10 @@ mod original;
 mod osm;
 mod proj;
 mod units;
+mod session;
 mod validate;
+mod xmltree;
+mod zip;
 
 use std::ffi::OsString;
 use std::process::ExitCode;

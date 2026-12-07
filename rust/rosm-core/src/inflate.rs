@@ -5,6 +5,12 @@
 //! Huffman-compressed blobs. The encoder used by [`crate::pbf`] writes stored blocks (valid
 //! zlib), which keeps the writer small; readers handle all three DEFLATE block types.
 
+/// Decompresses a raw DEFLATE stream (no zlib wrapper), as stored in zip entries.
+pub fn raw_inflate(input: &[u8]) -> Result<Vec<u8>, String> {
+    let mut reader = BitReader::new(input);
+    inflate(&mut reader)
+}
+
 pub fn zlib_decompress(input: &[u8]) -> Result<Vec<u8>, String> {
     if input.len() < 6 {
         return Err("zlib stream too short".to_string());
@@ -348,6 +354,20 @@ mod tests {
         let data = b"OpenStreetMap PBF stored block test".repeat(100);
         let compressed = zlib_store(&data);
         assert_eq!(zlib_decompress(&compressed).unwrap(), data);
+    }
+
+    #[test]
+    fn decodes_raw_deflate() {
+        // zlib.compressobj(wbits=-15): raw deflate of "raw deflate payload " * 8
+        const HEX: &str = "2b4a2c5748494dcb492c49552848acccc94f4c51281a446200";
+        let compressed: Vec<u8> = (0..HEX.len())
+            .step_by(2)
+            .map(|index| u8::from_str_radix(&HEX[index..index + 2], 16).unwrap())
+            .collect();
+        assert_eq!(
+            raw_inflate(&compressed).unwrap(),
+            b"raw deflate payload raw deflate payload raw deflate payload raw deflate payload raw deflate payload raw deflate payload raw deflate payload raw deflate payload ".to_vec()
+        );
     }
 
     #[test]

@@ -17,6 +17,7 @@ use std::fmt;
 /// Token kinds with the same ordinal as JavaCC's `tokenImage` indices.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(usize)]
+#[allow(dead_code)] // DIGIT is shadowed by NUMBER, like JavaCC's declared tokens.
 pub enum Kind {
     Eof = 0,
     Ws = 1,
@@ -2251,7 +2252,6 @@ impl Parser {
         }
         let mut start_plus = false;
         let mut end_plus = false;
-        let mut to = false;
         if self.peek(0) == Kind::Plus {
             self.consume();
             start_plus = true;
@@ -2265,7 +2265,7 @@ impl Parser {
                 }
             });
             if matches {
-                to = self.peek(0) == Kind::To;
+                let to = self.peek(0) == Kind::To;
                 self.consume();
                 match self.peek(0) {
                     Kind::Events | Kind::LParen => {

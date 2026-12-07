@@ -384,8 +384,6 @@ fn punycode_encode(input: &str) -> Option<String> {
     const BASE: u64 = 36;
     const TMIN: u64 = 1;
     const TMAX: u64 = 26;
-    const SKEW: u64 = 38;
-    const DAMP: u64 = 700;
     const INITIAL_BIAS: u64 = 72;
     const INITIAL_N: u32 = 128;
 
@@ -475,8 +473,6 @@ const URL_REGEX: &str = r"^(([^:/?#]+):)?(//([^/?#]*))?([^?#]*)(\?([^#]*))?(#(.*
 const SCHEME_REGEX: &str = r"^[a-zA-Z][a-zA-Z0-9+\-.]*";
 // userinfo = *( unreserved / pct-encoded / sub-delims / ":" )
 // Java parses `[a-zA-Z0-9%-._...]` as a `%`-to-`.` range, so the class is written out.
-const AUTHORITY_CHARS_REGEX: &str = r"[a-zA-Z0-9.-]";
-const IPV6_REGEX: &str = r"[0-9a-fA-F:]+";
 const AUTHORITY_REGEX: &str = r"(?:\[([0-9a-fA-F:]+)]|(?:(?:[a-zA-Z0-9%&'()*+,\-._~!$;=]+:[a-zA-Z0-9%&'()*+,\-._~!$;=]*@)?([a-zA-Z0-9.-]*)))(:[0-9]*)?(.*)?";
 const PATH_REGEX: &str = r"^(/[-a-zA-Z0-9_:@&?=+,.!/~*'%$_;()]*)?$";
 

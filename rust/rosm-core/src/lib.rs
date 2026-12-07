@@ -9,6 +9,7 @@ pub mod editor;
 pub mod inflate;
 pub mod model;
 pub mod pbf;
+pub mod simplify;
 pub mod workflow;
 pub mod xml;
 

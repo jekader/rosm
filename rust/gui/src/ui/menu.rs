@@ -224,6 +224,11 @@ fn view_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
             };
         }
         ui.separator();
+        if ui.button("Go to place…").clicked() {
+            app.open_geocode_dialog();
+            ui.close();
+        }
+        ui.separator();
         if ui.button("Remote control…").clicked() {
             app.remote_control.dialog = true;
             ui.close();

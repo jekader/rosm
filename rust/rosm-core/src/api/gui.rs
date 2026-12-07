@@ -558,6 +558,27 @@ impl UploadConflict {
     }
 }
 
+/// One Nominatim geocoding result.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct GeocodeResult {
+    pub display_name: String,
+    pub lat: f64,
+    pub lon: f64,
+    /// Nominatim's place type (`city`, `house`, ...), when it sends one.
+    pub kind: Option<String>,
+}
+
+impl GeocodeResult {
+    /// The first line of the display name, for a compact list row.
+    pub fn short_name(&self) -> &str {
+        self.display_name
+            .split(',')
+            .next()
+            .unwrap_or(&self.display_name)
+            .trim()
+    }
+}
+
 /// One comment of a changeset's discussion.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ChangesetComment {
@@ -1069,6 +1090,37 @@ impl OsmApi {
         let request = HttpRequest::post(token_url, body, "application/x-www-form-urlencoded");
         let response = Self::check(self.send(request)?, &[200])?;
         parse_oauth_token(&response.body)
+    }
+
+    // ------------------------------------------------------------------
+    // Geocoding
+    // ------------------------------------------------------------------
+
+    /// Searches places with Nominatim at the public endpoint.
+    pub fn geocode(&self, query: &str) -> Result<Vec<GeocodeResult>, ApiError> {
+        self.geocode_at("https://nominatim.openstreetmap.org", query)
+    }
+
+    /// Searches places with Nominatim at `base_url`
+    /// (`GET /search?format=jsonv2&limit=10&q=`). The endpoint is separate
+    /// from the OSM API, so tests and mirrors can point it elsewhere.
+    pub fn geocode_at(
+        &self,
+        base_url: &str,
+        query: &str,
+    ) -> Result<Vec<GeocodeResult>, ApiError> {
+        let query = query.trim();
+        if query.is_empty() {
+            return Err(ApiError::Parse("the place query is empty".to_owned()));
+        }
+        let url = format!(
+            "{}/search?format=jsonv2&limit=10&q={}",
+            base_url.trim_end_matches('/'),
+            percent_encode(query)
+        );
+        let request = HttpRequest::get(url).header("User-Agent", "rosm-gui/0.1");
+        let response = Self::check(self.send(request)?, &[200])?;
+        Ok(parse_nominatim(&response.body))
     }
 
     // ------------------------------------------------------------------
@@ -1606,6 +1658,91 @@ fn json_value<'a>(body: &'a str, key: &str) -> Option<&'a str> {
         .trim_start()
         .strip_prefix(':')
         .map(str::trim_start)
+}
+
+/// Parses a Nominatim `format=jsonv2` result array. Entries without a
+/// position or display name are skipped; the parser only needs the flat
+/// fields the search dialog shows, so it walks the objects instead of pulling
+/// in a JSON dependency.
+pub fn parse_nominatim(body: &str) -> Vec<GeocodeResult> {
+    let mut results = Vec::new();
+    for object in json_objects(body) {
+        let Some(display_name) = json_string(object, "display_name") else {
+            continue;
+        };
+        let Some(lat) = json_f64(object, "lat") else {
+            continue;
+        };
+        let Some(lon) = json_f64(object, "lon") else {
+            continue;
+        };
+        results.push(GeocodeResult {
+            display_name,
+            lat,
+            lon,
+            kind: json_string(object, "type"),
+        });
+    }
+    results
+}
+
+/// The top-level `{...}` objects of a JSON array, honouring strings and
+/// nesting so braces inside a name do not split it.
+fn json_objects(body: &str) -> Vec<&str> {
+    let mut objects = Vec::new();
+    let bytes = body.as_bytes();
+    let mut index = 0;
+    while index < bytes.len() {
+        if bytes[index] != b'{' {
+            index += 1;
+            continue;
+        }
+        let start = index;
+        let mut depth = 0usize;
+        let mut in_string = false;
+        let mut escaped = false;
+        while index < bytes.len() {
+            let byte = bytes[index];
+            if in_string {
+                if escaped {
+                    escaped = false;
+                } else if byte == b'\\' {
+                    escaped = true;
+                } else if byte == b'"' {
+                    in_string = false;
+                }
+            } else if byte == b'"' {
+                in_string = true;
+            } else if byte == b'{' {
+                depth += 1;
+            } else if byte == b'}' {
+                depth -= 1;
+                if depth == 0 {
+                    index += 1;
+                    objects.push(&body[start..index]);
+                    break;
+                }
+            }
+            index += 1;
+        }
+        if depth != 0 {
+            break;
+        }
+    }
+    objects
+}
+
+/// A JSON number or a numeric JSON string.
+fn json_f64(body: &str, key: &str) -> Option<f64> {
+    let rest = json_value(body, key)?;
+    if let Some(string) = rest.strip_prefix('"') {
+        let end = string.find('"')?;
+        return string[..end].trim().parse().ok();
+    }
+    let end = rest
+        .find(|c: char| !c.is_ascii_digit() && c != '.' && c != '-' && c != '+' && c != 'e' && c != 'E')
+        .unwrap_or(rest.len());
+    rest[..end].parse().ok()
 }
 
 pub fn parse_notes(body: &str) -> Vec<Note> {
@@ -2394,6 +2531,46 @@ mod tests {
         let body = server.join().unwrap();
         assert!(body.contains("grant_type=authorization_code"));
         assert!(body.contains("code=abc"));
+    }
+
+    #[test]
+    fn nominatim_results_are_parsed_and_encoded() {
+        let (api, transport) = api_with(
+            None,
+            vec![HttpResponse::ok(
+                r#"[
+                  {"place_id":1,"lat":"52.5170365","lon":"13.3888599",
+                   "display_name":"Berlin, Deutschland","type":"city"},
+                  {"place_id":2,"lat":"52.5","lon":"13.4",
+                   "display_name":"Café \"Zur Post\", Berlin","type":"cafe"},
+                  {"place_id":3,"display_name":"no position"}
+                ]"#,
+            )],
+        );
+        let found = api.geocode_at("https://nominatim.test/", "Berlin Mitte").unwrap();
+        assert_eq!(found.len(), 2);
+        assert_eq!(found[0].lat, 52.5170365);
+        assert_eq!(found[0].lon, 13.3888599);
+        assert_eq!(found[0].short_name(), "Berlin");
+        assert_eq!(found[0].kind.as_deref(), Some("city"));
+        assert_eq!(found[1].display_name, "Café \"Zur Post\", Berlin");
+        let request = &requests(&transport)[0];
+        assert_eq!(
+            request.url,
+            "https://nominatim.test/search?format=jsonv2&limit=10&q=Berlin%20Mitte"
+        );
+        assert!(
+            request
+                .headers
+                .iter()
+                .any(|(name, value)| name == "User-Agent" && value == "rosm-gui/0.1")
+        );
+    }
+
+    #[test]
+    fn an_empty_geocode_query_is_an_error() {
+        let (api, _) = api_with(None, Vec::new());
+        assert!(api.geocode("  ").is_err());
     }
 
     #[test]

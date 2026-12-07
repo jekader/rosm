@@ -71,6 +71,9 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
   to add or remove, Esc clears. `Ctrl+A` selects all, `Ctrl+Shift+A` inverts.
   The inspector follows the selection; with several primitives selected it
   shows a summary.
+- **Place search**: View → Go to place… queries Nominatim for a place,
+  address or postcode (set `ROSM_NOMINATIM_URL` for a mirror), lists the
+  results with their place type and centres the map on the clicked one.
 - **Search**: `Ctrl+F` opens the JOSM-syntax search dialog (`type:`, `key=value`,
   `key~text`, `key`, `-key`, `id:`, `selected`, `modified`, `untagged`, `user:`,
   `uid:`, `role:`, with `and`/`or`/`-`/parentheses). Select or add the results, or

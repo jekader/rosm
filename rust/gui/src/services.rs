@@ -345,6 +345,15 @@ impl NotesState {
     }
 }
 
+/// The Nominatim place search window.
+#[derive(Default)]
+pub struct GeocodeState {
+    pub open: bool,
+    pub query: String,
+    pub results: Vec<rosm_core::api::GeocodeResult>,
+    pub error: Option<String>,
+}
+
 /// The settings window: API endpoint, OAuth2 authorization and token refresh.
 pub struct SettingsDialog {
     pub open: bool,
@@ -402,6 +411,7 @@ pub struct Services {
     pub conflicts: ConflictDialog,
     pub changesets: ChangesetManager,
     pub notes: NotesState,
+    pub geocode: GeocodeState,
     pub settings: SettingsDialog,
 }
 
@@ -948,6 +958,52 @@ impl RosmApp {
             }
             Err(error) => self.services.changesets.error = Some(error.to_string()),
         }
+    }
+
+    // ------------------------------------------------------------------
+    // Geocoding
+    // ------------------------------------------------------------------
+
+    /// Opens the place search window.
+    pub fn open_geocode_dialog(&mut self) {
+        self.services.geocode.open = true;
+        self.services.geocode.error = None;
+    }
+
+    /// Searches places with Nominatim and lists the results.
+    pub fn search_places(&mut self) {
+        let query = self.services.geocode.query.clone();
+        let endpoint = std::env::var("ROSM_NOMINATIM_URL").ok();
+        let found = match endpoint.as_deref() {
+            Some(endpoint) => self.api.geocode_at(endpoint, &query),
+            None => self.api.geocode(&query),
+        };
+        match found {
+            Ok(results) => {
+                let count = results.len();
+                self.services.geocode.results = results;
+                self.services.geocode.error = None;
+                self.shell.set_status(format!("Found {count} place(s)"));
+            }
+            Err(error) => {
+                self.services.geocode.results.clear();
+                self.services.geocode.error = Some(error.to_string());
+            }
+        }
+    }
+
+    /// Centres the map on one geocoding result.
+    pub fn go_to_place(&mut self, index: usize) {
+        let Some(result) = self.services.geocode.results.get(index).cloned() else {
+            return;
+        };
+        self.map.center_lat = result.lat;
+        self.map.center_lon = result.lon;
+        if self.map.zoom < 14.0 {
+            self.map.zoom = 14.0;
+        }
+        self.shell
+            .set_status(format!("Centred on {}", result.short_name()));
     }
 
     // ------------------------------------------------------------------
@@ -2420,6 +2476,23 @@ mod tests {
                 .unwrap()
                 .contains("Choose")
         );
+    }
+
+    #[test]
+    fn place_search_lists_results_and_centres_the_map() {
+        let (mut app, _) = app_with(vec![HttpResponse::ok(
+            r#"[{"lat":"48.1374","lon":"11.5755","display_name":"München, Bayern","type":"city"},
+                {"lat":"48.15","lon":"11.58","display_name":"München Ost","type":"suburb"}]"#,
+        )]);
+        app.services.geocode.query = "München".to_owned();
+        app.search_places();
+        assert_eq!(app.services.geocode.error, None);
+        assert_eq!(app.services.geocode.results.len(), 2);
+        assert_eq!(app.services.geocode.results[0].short_name(), "München");
+        app.go_to_place(1);
+        assert_eq!(app.map.center_lat, 48.15);
+        assert_eq!(app.map.center_lon, 11.58);
+        assert!(app.map.zoom >= 14.0);
     }
 
     #[test]

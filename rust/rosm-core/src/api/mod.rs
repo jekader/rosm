@@ -31,9 +31,10 @@ pub use config::{
 };
 pub use error::ApiError;
 pub use gui::{
-    Bounds, Changeset, DiffError, HttpRequest, HttpResponse, Note, NoteComment, OAuthToken,
-    Transport, UploadConflict, UploadResult, UreqTransport, build_osm_change, http_get_bytes,
-    oauth_authorize_url, parse_changeset, parse_diff_result, parse_notes,
+    Bounds, Changeset, ChangesetComment, DiffError, GeocodeResult, HttpRequest, HttpResponse, Note,
+    NoteComment, OAuthToken, Transport, UploadConflict, UploadResult, UreqTransport,
+    build_osm_change, http_get_bytes, oauth_authorize_url, parse_changeset, parse_changesets,
+    parse_diff_result, parse_nominatim, parse_notes,
 };
 pub use session::{
     Bbox, ConflictItem, ConflictKind, ConflictSummary, UploadOutcome, download, upload,

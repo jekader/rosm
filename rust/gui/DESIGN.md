@@ -174,6 +174,9 @@ style.
   `role:outer`; combine with spaces (and), `or`, `-` and parentheses. Enter or
   the buttons select the results (or add them to the selection); clicking one
   result selects it.
+- **Place search**: View → Go to place… searches Nominatim and centres the map
+  on a clicked result. The JSON array is parsed without a JSON dependency and
+  the endpoint can be overridden with `ROSM_NOMINATIM_URL`.
 - **Lasso**: pick the Lasso tool and drag a polygon around the primitives.
   Nodes inside the polygon and ways whose nodes are all inside are selected;
   Shift adds the result to the current selection.

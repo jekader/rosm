@@ -11,7 +11,73 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
     conflict_window(app, ui);
     changeset_window(app, ui);
     notes_window(app, ui);
+    geocode_window(app, ui);
     settings_window(app, ui);
+}
+
+fn geocode_window(app: &mut RosmApp, ui: &mut egui::Ui) {
+    if !app.services.geocode.open {
+        return;
+    }
+    let mut open = true;
+    let mut go_to: Option<usize> = None;
+    egui::Window::new("Go to place")
+        .collapsible(false)
+        .resizable(true)
+        .default_width(420.0)
+        .open(&mut open)
+        .show(ui.ctx(), |ui| {
+            ui.horizontal(|ui| {
+                let response = ui.add(
+                    TextEdit::singleline(&mut app.services.geocode.query)
+                        .desired_width(300.0)
+                        .hint_text("place, address or postcode"),
+                );
+                let submitted =
+                    response.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
+                if ui.button("Search").clicked() || submitted {
+                    app.search_places();
+                }
+            });
+            if let Some(error) = &app.services.geocode.error {
+                ui.add_space(4.0);
+                ui.label(RichText::new(error).color(ui.visuals().error_fg_color));
+            }
+            if !app.services.geocode.results.is_empty() {
+                ui.separator();
+                egui::ScrollArea::vertical()
+                    .id_salt("geocode_results")
+                    .max_height(260.0)
+                    .auto_shrink([false, true])
+                    .show(ui, |ui| {
+                        for (index, result) in
+                            app.services.geocode.results.iter().enumerate()
+                        {
+                            let label = match &result.kind {
+                                Some(kind) => format!("{} [{}]", result.display_name, kind),
+                                None => result.display_name.clone(),
+                            };
+                            if ui.selectable_label(false, label).clicked() {
+                                go_to = Some(index);
+                            }
+                        }
+                    });
+            }
+            ui.separator();
+            ui.label(
+                RichText::new(
+                    "Place search uses Nominatim; set ROSM_NOMINATIM_URL to use a mirror.",
+                )
+                .weak()
+                .size(11.5),
+            );
+        });
+    if !open {
+        app.services.geocode.open = false;
+    }
+    if let Some(index) = go_to {
+        app.go_to_place(index);
+    }
 }
 
 fn notes_window(app: &mut RosmApp, ui: &mut egui::Ui) {

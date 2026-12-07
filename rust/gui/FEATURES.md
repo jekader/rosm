@@ -44,6 +44,7 @@ the editing core is complete, **P4** long term.
 | Select all / invert / none | `actions/SelectAllAction.java`, `InvertSelectionAction.java`, `UnselectAllAction.java` | ported | P2 | Ctrl+A selects every live primitive, Ctrl+Shift+A inverts, Edit → Unselect all (or Esc) clears. |
 | Lasso selection | `actions/mapmode/SelectLassoAction.java` | ported | P2 | Lasso tool: drag a polygon; nodes inside and ways fully inside are selected (Shift adds), testing only the polygon's bounding box through the spatial index. |
 | Search / filter | `actions/search/SearchAction.java`, `gui/dialogs/SearchDialog.java` | ported | P3 | Ctrl+F dialog over `rosm_core::search`: `type:`, `key=value`, `key~text`, `key`, `-key`, `id:`, `selected`, `modified`, `untagged`, `user:`, `uid:`, `role:`, with `and`/`or`/`-`/parentheses; results are selected or added. |
+| Place search | `io/nominatim/NominatimGeocoder.java` | ported | P3 | View → Go to place… searches Nominatim (`GET /search?format=jsonv2`) for a place, address or postcode, lists the results with their place type and centres the map on the clicked one. `ROSM_NOMINATIM_URL` points the client at a mirror; the parser and request building are tested offline. |
 | Relation editor | `gui/dialogs/relation/GenericRelationEditor.java` | ported | P3 | Member table with add/remove/reorder/roles; every action is one core command. |
 | Relation list | `actions/relation/*`, `gui/dialogs/RelationListDialog.java` | ported | P3 | Edit → Relations… lists every relation with a filter, creates one from the selection and opens the editor. |
 | Tag presets | `actions/TaggingPresetSearchAction.java`, `gui/tagging` | ported | P3 | The JOSM preset XML engine lives in `rosm_core::preset::xml`: `<group>`/`<item>` definitions, reusable `<chunk>` fragments with `<reference>`, fixed `<key>` tags, form fields (`combo`, `multiselect`, `check`, `text`), JOSM's matching rules (types plus required/positive tag conditions) and search over name, group, tags and field values. The GUI loads the embedded catalog plus installed preset files (`ROSM_PRESETS`, else `~/.config/rosm/presets` and `~/.josm/presets`); F3 searches them, a preset with fields opens a form and applying tags the selection as one core command per primitive. Relation presets also carry their `<roles>` list (`key`, display text, member types, `regexp`, `requisite`, `count` and `member_expression`): the relation editor offers the roles of the matching preset as one-click chips for new members. The static built-in catalog stays for the validator's relation roles. |
@@ -149,9 +150,9 @@ subsystem, or exact-parity depth:
 
 1. **Online services** (need network or external servers): the internet-tag
    reachability check, downloading JOSM's online imagery index (the local
-   imagery XML reader, service presets and WMS templates are done), geocoding
-   (Nominatim), and OSM API features that only a real server can exercise. The
-   API client is complete for map/changeset/note traffic.
+   imagery XML reader, service presets, WMS templates and Nominatim place
+   search are done), and OSM API features that only a real server can
+   exercise. The API client is complete for map/changeset/note traffic.
 2. **The full preset engine**: JOSM's XML tagging-preset schema is parsed and
    applied (`rosm_core::preset::xml`), including preset-driven relation roles,
    but the GUI form is a reduced view: no icons and no nested preset menus.

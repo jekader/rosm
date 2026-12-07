@@ -518,7 +518,7 @@ impl Proj {
                 let y = if *spherical {
                     (PI / 4.0 + 0.5 * lat).tan().ln()
                 } else {
-                    -tsfn(lat, lat.sin(), *e)
+                    -tsfn(lat, lat.sin(), *e).ln()
                 };
                 (lon, y)
             }
@@ -1920,38 +1920,67 @@ pub fn build_projection(pref: &str) -> Result<Projection, String> {
         other => return Err(format!("Unknown projection identifier: '{other}'")),
     };
 
-    // False easting/northing, central meridian, scale factor, units.
-    let x0 = match parameters.get("x_0").and_then(|v| v.clone()) {
-        Some(s) => parse_double_units(&s, "x_0")?,
-        None => 0.0,
-    };
-    let y0 = match parameters.get("y_0").and_then(|v| v.clone()) {
-        Some(s) => parse_double_units(&s, "y_0")?,
-        None => 0.0,
-    };
-    let mut lon0 = match parameters.get("lon_0").and_then(|v| v.clone()) {
-        Some(s) => parse_angle(&s, "lon_0")?,
-        None => 0.0,
-    };
+    // "utm" is a shortcut for a set of parameters (CustomProjection.update).
+    let is_utm = parameters.get("proj").and_then(|v| v.clone()).as_deref() == Some("utm");
+    let mut lon0 = 0.0;
+    let mut k0 = 1.0;
+    let mut x0 = 0.0;
+    let mut y0 = 0.0;
+    if is_utm {
+        let zone = parameters
+            .get("zone")
+            .and_then(|v| v.clone())
+            .ok_or_else(|| {
+                "UTM projection ('+proj=utm') requires '+zone=...' parameter.".to_string()
+            })?;
+        let zone: i32 = zone.parse().unwrap_or(0);
+        if !(1..=60).contains(&zone) {
+            return Err(
+                "Expected integer value in range 1-60 for '+zone=...' parameter.".to_string(),
+            );
+        }
+        lon0 = 6.0 * f64::from(zone) - 183.0;
+        k0 = 0.9996;
+        x0 = 500_000.0;
+        y0 = if parameters.contains_key("south") {
+            10_000_000.0
+        } else {
+            0.0
+        };
+    }
+    if let Some(s) = parameters.get("x_0").and_then(|v| v.clone()) {
+        x0 = parse_double_units(&s, "x_0")?;
+    }
+    if let Some(s) = parameters.get("y_0").and_then(|v| v.clone()) {
+        y0 = parse_double_units(&s, "y_0")?;
+    }
+    if let Some(s) = parameters.get("lon_0").and_then(|v| v.clone()) {
+        lon0 = parse_angle(&s, "lon_0")?;
+    }
     // ICentralMeridianProvider: the oblique mercator's computed meridian wins over +lon_0.
     if let Proj::ObliqueMercator { central_meridian, .. } = &proj {
         lon0 = to_degrees(*central_meridian);
     }
     let pm = match parameters.get("pm").and_then(|v| v.clone()) {
-        Some(s) => parse_angle(&s, "pm")?,
+        Some(s) => match prime_meridian(&s) {
+            Some(v) => v,
+            None => parse_angle(&s, "pm")?,
+        },
         None => 0.0,
     };
-    let mut k0 = match parameters.get("k_0").and_then(|v| v.clone()) {
-        Some(s) => parse_double_units(&s, "k_0")?,
-        None => 1.0,
-    };
+    if let Some(s) = parameters.get("k_0").and_then(|v| v.clone()) {
+        k0 = parse_double_units(&s, "k_0")?;
+    }
     if let Proj::Mercator { scale_factor, .. } = &proj {
         k0 *= scale_factor;
     }
     let to_meter = match parameters.get("to_meter").and_then(|v| v.clone()) {
         Some(s) => parse_double_units(&s, "to_meter")?,
         None => match parameters.get("units").and_then(|v| v.clone()) {
-            Some(u) => units_to_meters(&u).ok_or_else(|| format!("No unit found for: {u}"))?,
+            Some(u) => {
+                let u = u.trim_matches('"');
+                units_to_meters(u).ok_or_else(|| format!("No unit found for: {u}"))?
+            }
             None => 1.0,
         },
     };
@@ -1969,12 +1998,36 @@ pub fn build_projection(pref: &str) -> Result<Projection, String> {
 }
 
 fn ellipsoid_by_id(id: &str) -> Option<Ellipsoid> {
-    match id {
-        "WGS84" => Some(Ellipsoid::wgs84()),
-        "GRS80" => Some(Ellipsoid::create_arf(6_378_137.0, 298.257_222_101)),
-        "sphere" => Some(Ellipsoid::create_ab(6_370_997.0, 6_370_997.0)),
-        _ => None,
-    }
+    Some(match id {
+        "airy" => Ellipsoid::create_ab(6_377_563.396, 6_356_256.910),
+        "mod_airy" => Ellipsoid::create_ab(6_377_340.189, 6_356_034.446),
+        "aust_SA" => Ellipsoid::create_arf(6_378_160.0, 298.25),
+        "bessel" => Ellipsoid::create_arf(6_377_397.155, 299.152_812_8),
+        "bess_nam" => Ellipsoid::create_arf(6_377_483.865, 299.152_812_8),
+        "clrk66" => Ellipsoid::create_ab(6_378_206.4, 6_356_583.8),
+        "clrk80" => Ellipsoid::create_arf(6_378_249.145, 293.466_3),
+        "clrk80ign" => Ellipsoid::create_ab(6_378_249.2, 6_356_515.0),
+        "evrst30" => Ellipsoid::create_arf(6_377_276.345, 300.801_7),
+        "evrst48" => Ellipsoid::create_arf(6_377_304.063, 300.801_7),
+        "evrst56" => Ellipsoid::create_arf(6_377_301.243, 300.801_7),
+        "evrst69" => Ellipsoid::create_arf(6_377_295.664, 300.801_7),
+        "evrstSS" => Ellipsoid::create_arf(6_377_298.556, 300.801_7),
+        "fschr60" => Ellipsoid::create_arf(6_378_166.0, 298.3),
+        "fschr60m" => Ellipsoid::create_arf(6_378_155.0, 298.3),
+        "fschr68" => Ellipsoid::create_arf(6_378_150.0, 298.3),
+        "GRS67" => Ellipsoid::create_arf(6_378_160.0, 298.247_167_427),
+        "GRS80" => Ellipsoid::create_arf(6_378_137.0, 298.257_222_101),
+        "intl" => Ellipsoid::create_arf(6_378_388.0, 297.0),
+        "helmert" => Ellipsoid::create_arf(6_378_200.0, 298.3),
+        "hough" => Ellipsoid::create_arf(6_378_270.0, 297.0),
+        "krass" => Ellipsoid::create_arf(6_378_245.0, 298.3),
+        "sphere" => Ellipsoid::create_ab(6_370_997.0, 6_370_997.0),
+        "walbeck" => Ellipsoid::create_ab(6_376_896.0, 6_355_834.846_7),
+        "WGS66" => Ellipsoid::create_arf(6_378_145.0, 298.25),
+        "WGS72" => Ellipsoid::create_arf(6_378_135.0, 298.26),
+        "WGS84" => Ellipsoid::wgs84(),
+        _ => return None,
+    })
 }
 
 /// The ellipsoid a named datum implies (WGS84 for `+datum=WGS84`; identity transform).
@@ -2010,6 +2063,26 @@ fn units_to_meters(u: &str) -> Option<f64> {
         "ind-ft" => 0.304_798_41,
         "ind-ch" => 20.116_695_06,
         "degree" => 2.0 * PI * 6_378_137.0 / 360.0,
+        _ => return None,
+    })
+}
+
+fn prime_meridian(name: &str) -> Option<f64> {
+    // CustomProjection.PRIME_MERIDANS, keyed by name.
+    Some(match name {
+        "greenwich" => 0.0,
+        "lisbon" => parse_angle("9d07'54.862\"W", "pm").ok()?,
+        "paris" => parse_angle("2d20'14.025\"E", "pm").ok()?,
+        "bogota" => parse_angle("74d04'51.3\"W", "pm").ok()?,
+        "madrid" => parse_angle("3d41'16.58\"W", "pm").ok()?,
+        "rome" => parse_angle("12d27'8.4\"E", "pm").ok()?,
+        "bern" => parse_angle("7d26'22.5\"E", "pm").ok()?,
+        "jakarta" => parse_angle("106d48'27.79\"E", "pm").ok()?,
+        "ferro" => parse_angle("17d40'W", "pm").ok()?,
+        "brussels" => parse_angle("4d22'4.71\"E", "pm").ok()?,
+        "stockholm" => parse_angle("18d3'29.8\"E", "pm").ok()?,
+        "athens" => parse_angle("23d42'58.815\"E", "pm").ok()?,
+        "oslo" => parse_angle("10d43'22.5\"E", "pm").ok()?,
         _ => return None,
     })
 }
@@ -2436,5 +2509,115 @@ mod tests {
             assert!((back_lat - lat).abs() < 1e-9, "{back_lat} != {lat}");
             assert!((back_lon - lon).abs() < 1e-9, "{back_lon} != {lon}");
         }
+    }
+
+    /// Values recorded from JOSM's `Mercator` (`+proj=merc +datum=WGS84`).
+    #[test]
+    fn mercator_matches_the_recorded_cases() {
+        let projection = build_projection("+proj=merc +datum=WGS84").unwrap();
+        for ((lat, lon), expected) in [
+            ((50.5685716, 11.232274), (1250371.0221305261, 6512307.8832437685)),
+            ((-33.0, -70.0), (-7792364.355529149, -3872033.732897177)),
+            ((4.5, 52.0), (5788613.521250226, 498103.4433293763)),
+        ] {
+            assert_close(projection.latlon2east_north(lat, lon), expected, 1e-6);
+        }
+        for (lat, lon) in [(50.5685716, 11.232274), (-33.0, -70.0)] {
+            let (east, north) = projection.latlon2east_north(lat, lon);
+            let (back_lat, back_lon) = projection.east_north2latlon(east, north);
+            assert!((back_lat - lat).abs() < 1e-9 && (back_lon - lon).abs() < 1e-9);
+        }
+    }
+
+    /// Values recorded from JOSM's `CustomProjection` UTM shortcut (`+proj=utm +zone=`).
+    #[test]
+    fn utm_zone_shortcut_matches_the_recorded_cases() {
+        let north = build_projection("+proj=utm +zone=32 +datum=WGS84").unwrap();
+        for ((lat, lon), expected) in [
+            ((50.5685716, 11.232274), (658078.2158046364, 5604229.237195034)),
+            ((0.0, 9.0), (500000.0, 0.0)),
+            ((4.5, 52.0), (5787093.639098755, 680248.6779080002)),
+        ] {
+            assert_close(north.latlon2east_north(lat, lon), expected, 1e-6);
+        }
+        let south = build_projection("+proj=utm +zone=33 +south +datum=WGS84").unwrap();
+        for ((lat, lon), expected) in [
+            ((50.5685716, 11.232274), (233213.02064911427, 1.5608629886125974e7)),
+            ((15.0, -33.0), (-5264170.5500596855, 1.2417946679041013e7)),
+        ] {
+            assert_close(south.latlon2east_north(lat, lon), expected, 1e-6);
+        }
+        assert_eq!(
+            build_projection("+proj=utm +datum=WGS84").map(|_| ()).unwrap_err(),
+            "UTM projection ('+proj=utm') requires '+zone=...' parameter."
+        );
+        assert_eq!(
+            build_projection("+proj=utm +zone=61 +datum=WGS84").map(|_| ()).unwrap_err(),
+            "Expected integer value in range 1-60 for '+zone=...' parameter."
+        );
+    }
+
+    /// Values recorded from JOSM's `CustomProjection` named prime meridians and units.
+    #[test]
+    fn prime_meridians_and_units_match_the_recorded_cases() {
+        let paris = build_projection("+proj=merc +pm=paris +datum=WGS84").unwrap();
+        assert_close(
+            paris.latlon2east_north(50.5685716, 11.232274),
+            (990191.8614300056, 6512307.8832437685),
+            1e-6,
+        );
+        assert_close(
+            paris.east_north2latlon(990191.8614300056, 6512307.8832437685),
+            (50.5685716, 11.232274),
+            1e-9,
+        );
+        let feet = build_projection("+proj=merc +units=ft +datum=WGS84").unwrap();
+        assert_close(
+            feet.latlon2east_north(50.5685716, 11.232274),
+            (4102267.132974167, 2.136583951195462e7),
+            1e-6,
+        );
+        let quoted = build_projection("+proj=merc +units=\"ft\" +datum=WGS84").unwrap();
+        assert_close(
+            quoted.latlon2east_north(50.5685716, 11.232274),
+            (4102267.132974167, 2.136583951195462e7),
+            1e-6,
+        );
+    }
+
+    /// Values recorded from JOSM's `DoubleStereographic` and `SwissObliqueMercator` on the
+    /// Bessel ellipsoid.
+    #[test]
+    fn bessel_ellipsoid_matches_the_recorded_cases() {
+        let sterea = build_projection(
+            "+proj=sterea +lat_0=52.15616055555555 +lon_0=5.38763888888889 +k_0=0.9999079 \
+             +x_0=155000 +y_0=463000 +ellps=bessel",
+        )
+        .unwrap();
+        assert_close(
+            sterea.latlon2east_north(52.0, 4.5),
+            (94052.73017987664, 446000.2043564921),
+            1e-6,
+        );
+        assert_close(
+            sterea.latlon2east_north(51.0, 5.0),
+            (127791.80226979894, 334460.68468185107),
+            1e-6,
+        );
+        let somerc = build_projection(
+            "+proj=somerc +lat_0=46.95240555555556 +lon_0=7.439583333333333 +k_0=1 \
+             +x_0=600000 +y_0=200000 +ellps=bessel",
+        )
+        .unwrap();
+        assert_close(
+            somerc.latlon2east_north(46.9, 7.4),
+            (596984.2025216725, 194175.51828952035),
+            1e-6,
+        );
+        assert_close(
+            somerc.latlon2east_north(47.2, 8.0),
+            (642458.6165234176, 227674.39980871003),
+            1e-6,
+        );
     }
 }

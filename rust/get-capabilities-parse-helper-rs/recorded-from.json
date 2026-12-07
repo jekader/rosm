@@ -1,0 +1,15 @@
+{
+  "unit": "src/org/openstreetmap/josm/data/imagery/GetCapabilitiesParseHelper.java",
+  "files": 1,
+  "fingerprint": "cc1d49b72d8ea9d9",
+  "loosened": {
+    "float_tolerance": null,
+    "ignore_key_order": false,
+    "messages": false
+  },
+  "cases": 224,
+  "cases_hash": "a140c9382d750730",
+  "generated": 224,
+  "dropped": 0,
+  "inapplicable": 0
+}

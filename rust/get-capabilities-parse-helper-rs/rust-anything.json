@@ -1,0 +1,71 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "src/org/openstreetmap/josm/data/imagery/GetCapabilitiesParseHelper.java",
+  "language": "java",
+  "kind": "ffi",
+  "crate_name": "get-capabilities-parse-helper-rs",
+  "exports": [
+    {
+      "name": "crsToCode",
+      "file": "src/org/openstreetmap/josm/data/imagery/GetCapabilitiesParseHelper.java",
+      "line": 254,
+      "params": [
+        {
+          "name": "crsIdentifier",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "String",
+      "prototype": "org.openstreetmap.josm.data.imagery.GetCapabilitiesParseHelper.crsToCode(String crsIdentifier)"
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "getReader",
+      "file": "src/org/openstreetmap/josm/data/imagery/GetCapabilitiesParseHelper.java",
+      "line": 84,
+      "reason": "uses the class `InputStream`"
+    },
+    {
+      "name": "moveReaderToEndCurrentTag",
+      "file": "src/org/openstreetmap/josm/data/imagery/GetCapabilitiesParseHelper.java",
+      "line": 93,
+      "reason": "uses the class `XMLStreamReader`"
+    },
+    {
+      "name": "getElementTextWithSubtags",
+      "file": "src/org/openstreetmap/josm/data/imagery/GetCapabilitiesParseHelper.java",
+      "line": 119,
+      "reason": "uses the class `XMLStreamReader`"
+    },
+    {
+      "name": "moveReaderToTag",
+      "file": "src/org/openstreetmap/josm/data/imagery/GetCapabilitiesParseHelper.java",
+      "line": 154,
+      "reason": "overloaded: one name, several signatures"
+    },
+    {
+      "name": "getTransferMode",
+      "file": "src/org/openstreetmap/josm/data/imagery/GetCapabilitiesParseHelper.java",
+      "line": 216,
+      "reason": "uses the class `XMLStreamReader`"
+    },
+    {
+      "name": "normalizeCapabilitiesUrl",
+      "file": "src/org/openstreetmap/josm/data/imagery/GetCapabilitiesParseHelper.java",
+      "line": 241,
+      "reason": "throws java.net.MalformedURLException, a checked exception the bridge cannot raise"
+    }
+  ],
+  "end_state": "scaffold"
+}

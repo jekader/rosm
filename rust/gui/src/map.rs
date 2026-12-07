@@ -1094,8 +1094,16 @@ impl MapView {
                 area_style: true,
                 selected: selection.contains(PrimitiveRef::Relation(relation.id)),
             };
-            let parents = parent_links(data, cache, PrimKind::Relation, relation.id);
-            let children = child_links(data, PrimKind::Relation, relation.id);
+            let parents = if self.style.sheet.needs_parent_links(PrimKind::Relation) {
+                parent_links(data, cache, PrimKind::Relation, relation.id)
+            } else {
+                Vec::new()
+            };
+            let children = if self.style.sheet.needs_child_links(PrimKind::Relation) {
+                child_links(data, PrimKind::Relation, relation.id)
+            } else {
+                Vec::new()
+            };
             let links = Links {
                 parents: &parents,
                 children: &children,
@@ -1284,8 +1292,16 @@ impl MapView {
                     && way.points.first().map(|point| point.node)
                         == way.points.last().map(|point| point.node);
                 let geometry = Geometry::for_tags(&original.tags, closed);
-                let parents = parent_links(data, &cache, PrimKind::Way, way.id);
-                let children = child_links(data, PrimKind::Way, way.id);
+                let parents = if self.style.sheet.needs_parent_links(PrimKind::Way) {
+                    parent_links(data, &cache, PrimKind::Way, way.id)
+                } else {
+                    Vec::new()
+                };
+                let children = if self.style.sheet.needs_child_links(PrimKind::Way) {
+                    child_links(data, PrimKind::Way, way.id)
+                } else {
+                    Vec::new()
+                };
                 let style = self.style.style_for(
                     PrimKind::Way,
                     way.id,
@@ -1398,8 +1414,16 @@ impl MapView {
                     lod = true;
                 } else {
                     for (id, pos) in &visible {
-                        let parents = parent_links(data, &cache, PrimKind::Node, *id);
-                        let children = child_links(data, PrimKind::Node, *id);
+                        let parents = if self.style.sheet.needs_parent_links(PrimKind::Node) {
+                            parent_links(data, &cache, PrimKind::Node, *id)
+                        } else {
+                            Vec::new()
+                        };
+                        let children = if self.style.sheet.needs_child_links(PrimKind::Node) {
+                            child_links(data, PrimKind::Node, *id)
+                        } else {
+                            Vec::new()
+                        };
                         paint_styled_node(
                             painter,
                             *id,

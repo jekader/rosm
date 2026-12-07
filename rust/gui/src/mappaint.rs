@@ -161,6 +161,13 @@ pub struct Links<'a> {
     pub children: &'a [LinkNeighbor<'a>],
 }
 
+/// Which primitive kinds need parent/child summaries for link selectors.
+#[derive(Clone, Copy, Debug, Default)]
+struct LinkNeeds {
+    parents: [bool; 3],
+    children: [bool; 3],
+}
+
 /// A parsed mappaint stylesheet plus a tag-key index so rendering a frame does
 /// not test every rule against every primitive.
 #[derive(Clone, Debug, Default)]
@@ -171,6 +178,8 @@ pub struct StyleSheet {
     by_key: HashMap<String, Vec<usize>>,
     /// Rules without an indexable tag condition.
     general: Vec<usize>,
+    /// Directions the stylesheet's `>`/`<` selectors actually need.
+    link_needs: LinkNeeds,
 }
 
 impl StyleSheet {
@@ -228,9 +237,43 @@ impl StyleSheet {
                     None => sheet.general.push(index),
                 }
             }
+            sheet.note_link_needs(&selectors);
             sheet.rules.push(StyleRule { selectors, actions });
         }
         sheet
+    }
+
+    /// Records whether a link selector needs a primitive's parents or its
+    /// children, so a frame only builds the summaries the style can use.
+    fn note_link_needs(&mut self, selectors: &[Selector]) {
+        for selector in selectors {
+            let Selector::Link(link) = selector else {
+                continue;
+            };
+            let kinds: &[PrimKind] = match link_right_prim(&link.right) {
+                Some(PrimKind::Node) => &[PrimKind::Node],
+                Some(PrimKind::Way) => &[PrimKind::Way],
+                Some(PrimKind::Relation) => &[PrimKind::Relation],
+                None => &[PrimKind::Node, PrimKind::Way, PrimKind::Relation],
+            };
+            for kind in kinds {
+                let slot = *kind as usize;
+                match link.kind {
+                    LinkKind::Child => self.link_needs.parents[slot] = true,
+                    LinkKind::Parent => self.link_needs.children[slot] = true,
+                }
+            }
+        }
+    }
+
+    /// Whether paint rules for `prim` test any of its parents (`X > prim`).
+    pub fn needs_parent_links(&self, prim: PrimKind) -> bool {
+        self.link_needs.parents[prim as usize]
+    }
+
+    /// Whether paint rules for `prim` test any of its children (`prim > X`).
+    pub fn needs_child_links(&self, prim: PrimKind) -> bool {
+        self.link_needs.children[prim as usize]
     }
 
     /// Evaluates the cascade for one primitive. Rules apply in source order;
@@ -357,6 +400,19 @@ fn required_key(selector: &Selector) -> Option<&str> {
         }) => Some(key.as_str()),
         _ => None,
     })
+}
+
+/// The primitive kind a general selector is rooted at, or `None` for `*`/area.
+fn link_right_prim(selector: &Selector) -> Option<PrimKind> {
+    match selector {
+        Selector::General(general) => match general.base {
+            Base::Node => Some(PrimKind::Node),
+            Base::Way => Some(PrimKind::Way),
+            Base::Relation => Some(PrimKind::Relation),
+            Base::Any | Base::Area => None,
+        },
+        Selector::Link(link) => link_right_prim(&link.right),
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1563,6 +1619,23 @@ mod tests {
             },
         );
         assert_eq!(style.line_width, 7.0);
+    }
+
+    #[test]
+    fn link_needs_are_recorded_per_primitive_kind() {
+        let sheet = StyleSheet::parse(
+            r#"
+            way > node { symbol-size: 2; }
+            relation[type=enforcement] > node { symbol-size: 3; }
+            node < way { width: 4; }
+            "#,
+        );
+        assert!(sheet.needs_parent_links(PrimKind::Node));
+        assert!(!sheet.needs_parent_links(PrimKind::Way));
+        assert!(!sheet.needs_child_links(PrimKind::Node));
+        assert!(sheet.needs_child_links(PrimKind::Way));
+        let plain = StyleSheet::parse("node { symbol-size: 2; }");
+        assert!(!plain.needs_parent_links(PrimKind::Node));
     }
 
     #[test]

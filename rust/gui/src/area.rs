@@ -18,6 +18,12 @@ pub const SCAN_STEP: f32 = 0.5;
 /// crosses the scanline strictly (`y0 <= y < y1` or `y1 <= y < y0`), the
 /// standard rule that avoids double counting shared endpoints.
 pub fn spans_at(rings: &[Vec<Pos2>], y: f32) -> Vec<(f32, f32)> {
+    spans_at_rule(rings, y, true)
+}
+
+/// Horizontal spans at one scanline with either the even-odd or the non-zero
+/// winding rule. SVG `fill-rule="nonzero"` uses the latter.
+pub fn spans_at_rule(rings: &[Vec<Pos2>], y: f32, even_odd: bool) -> Vec<(f32, f32)> {
     let mut crossings = Vec::new();
     for ring in rings {
         if ring.len() < 3 {
@@ -32,14 +38,32 @@ pub fn spans_at(rings: &[Vec<Pos2>], y: f32) -> Vec<(f32, f32)> {
                 continue;
             }
             let t = (y - y0) / (y1 - y0);
-            crossings.push(a.x + (b.x - a.x) * t);
+            let direction = if y1 > y0 { 1 } else { -1 };
+            crossings.push((a.x + (b.x - a.x) * t, direction));
         }
     }
-    crossings.sort_by(f32::total_cmp);
+    crossings.sort_by(|left, right| left.0.total_cmp(&right.0));
     let mut spans = Vec::with_capacity(crossings.len() / 2);
-    for pair in crossings.chunks_exact(2) {
-        if pair[1] - pair[0] > 0.01 {
-            spans.push((pair[0], pair[1]));
+    if even_odd {
+        for pair in crossings.chunks_exact(2) {
+            if pair[1].0 - pair[0].0 > 0.01 {
+                spans.push((pair[0].0, pair[1].0));
+            }
+        }
+    } else {
+        let mut winding = 0;
+        for pair in crossings.windows(2) {
+            winding += pair[0].1;
+            if winding != 0 && pair[1].0 - pair[0].0 > 0.01 {
+                let (left, right) = (pair[0].0, pair[1].0);
+                if let Some(last) = spans.last_mut()
+                    && left <= last.1 + 0.01
+                {
+                    last.1 = last.1.max(right);
+                } else {
+                    spans.push((left, right));
+                }
+            }
         }
     }
     spans
@@ -55,6 +79,19 @@ pub fn contains_point(rings: &[Vec<Pos2>], point: Pos2) -> bool {
 /// Adds the even-odd fill of `rings` to `mesh`, tinting every triangle with
 /// `color`. The caller can paint the mesh with [`Painter::add`].
 pub fn fill_mesh(mesh: &mut Mesh, rings: &[Vec<Pos2>], color: Color32) {
+    fill_mesh_step(mesh, rings, color, SCAN_STEP, true);
+}
+
+/// [`fill_mesh`] with an explicit scanline step and fill rule. SVG icons pass
+/// a finer step because they are rasterised in a 32 unit box.
+pub fn fill_mesh_step(
+    mesh: &mut Mesh,
+    rings: &[Vec<Pos2>],
+    color: Color32,
+    step: f32,
+    even_odd: bool,
+) {
+    let step = step.max(0.01);
     let mut min_y = f32::INFINITY;
     let mut max_y = f32::NEG_INFINITY;
     for ring in rings {
@@ -66,15 +103,15 @@ pub fn fill_mesh(mesh: &mut Mesh, rings: &[Vec<Pos2>], color: Color32) {
     if !min_y.is_finite() || !max_y.is_finite() || max_y <= min_y {
         return;
     }
-    let mut y = min_y + SCAN_STEP * 0.5;
+    let mut y = min_y + step * 0.5;
     while y < max_y {
-        let spans = spans_at(rings, y);
+        let spans = spans_at_rule(rings, y, even_odd);
         for (left, right) in spans {
             if right - left <= 0.01 {
                 continue;
             }
-            let top = y - SCAN_STEP * 0.5;
-            let bottom = y + SCAN_STEP * 0.5;
+            let top = y - step * 0.5;
+            let bottom = y + step * 0.5;
             let index = mesh.vertices.len() as u32;
             mesh.colored_vertex(Pos2::new(left, top), color);
             mesh.colored_vertex(Pos2::new(right, top), color);
@@ -83,7 +120,7 @@ pub fn fill_mesh(mesh: &mut Mesh, rings: &[Vec<Pos2>], color: Color32) {
             mesh.add_triangle(index, index + 1, index + 2);
             mesh.add_triangle(index, index + 2, index + 3);
         }
-        y += SCAN_STEP;
+        y += step;
     }
 }
 
@@ -214,6 +251,16 @@ mod tests {
         assert_eq!(top.len(), 1);
         assert!(contains_point(&rings, Pos2::new(1.0, 1.0)));
         assert!(!contains_point(&rings, Pos2::new(5.0, 5.0)));
+    }
+
+    #[test]
+    fn nonzero_spans_keep_overlapping_rings_filled() {
+        let rings = vec![square(0.0, 10.0), square(3.0, 7.0)];
+        let even_odd = spans_at_rule(&rings, 5.0, true);
+        assert_eq!(even_odd.len(), 2);
+        let nonzero = spans_at_rule(&rings, 5.0, false);
+        assert_eq!(nonzero.len(), 1);
+        assert!(nonzero[0].0 <= 0.0 && nonzero[0].1 >= 10.0);
     }
 
     #[test]

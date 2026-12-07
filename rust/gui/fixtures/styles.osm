@@ -26,8 +26,7 @@
 
   <node id='19' lat='52.5049' lon='13.4035'>
     <tag k='amenity' v='bench' />
-  </node>
-  <node id='20' lat='52.5050' lon='13.4055'>
+  </node>  <node id='20' lat='52.5050' lon='13.4055'>
     <tag k='tourism' v='viewpoint' />
     <tag k='name' v='Aussicht' />
   </node>
@@ -35,6 +34,16 @@
     <tag k='place' v='locality' />
     <tag k='name' v='Mitte' />
   </node>
+
+  <!-- A multipolygon with an inner ring, so a hole is visible in the fill. -->
+  <node id='30' lat='52.5060' lon='13.4045' />
+  <node id='31' lat='52.5060' lon='13.4080' />
+  <node id='32' lat='52.5069' lon='13.4080' />
+  <node id='33' lat='52.5069' lon='13.4045' />
+  <node id='34' lat='52.5063' lon='13.4055' />
+  <node id='35' lat='52.5063' lon='13.4070' />
+  <node id='36' lat='52.5067' lon='13.4070' />
+  <node id='37' lat='52.5067' lon='13.4055' />
 
   <way id='100'>
     <nd ref='1' />
@@ -86,4 +95,26 @@
     <nd ref='17' />
     <tag k='waterway' v='river' />
   </way>
+
+  <way id='107'>
+    <nd ref='30' />
+    <nd ref='31' />
+    <nd ref='32' />
+    <nd ref='33' />
+    <nd ref='30' />
+  </way>
+  <way id='108'>
+    <nd ref='34' />
+    <nd ref='35' />
+    <nd ref='36' />
+    <nd ref='37' />
+    <nd ref='34' />
+  </way>
+  <relation id='200'>
+    <member type='way' ref='107' role='outer' />
+    <member type='way' ref='108' role='inner' />
+    <tag k='type' v='multipolygon' />
+    <tag k='natural' v='water' />
+    <tag k='name' v='See' />
+  </relation>
 </osm>

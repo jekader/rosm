@@ -358,10 +358,13 @@ fn paint_styled_node(
     }
 }
 
-/// A compact marker for a MapCSS `icon-image`. The bundled JOSM icons are
-/// SVG and there is no SVG rasterizer in this build, so the marker keeps the
-/// icon's category colour and position; see FEATURES.md.
+/// Draws a MapCSS `icon-image`, rasterising the bundled SVG when it can be
+/// parsed and falling back to a category marker otherwise.
 fn paint_icon_marker(painter: &Painter, pos: Pos2, icon: &str, opacity: f32) {
+    if let Some(shape) = crate::svg::load(icon) {
+        crate::svg::paint(painter, &shape, pos, 16.0, opacity);
+        return;
+    }
     let color = icon_color(icon);
     let outer = Rect::from_center_size(pos, Vec2::splat(14.0));
     painter.rect_filled(outer, 3.0, with_opacity(Color32::from_black_alpha(170), opacity));

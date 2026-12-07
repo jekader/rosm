@@ -24,6 +24,7 @@ mod session;
 mod settings;
 mod script;
 mod spatial;
+mod svg;
 mod tags;
 mod tools;
 mod ui;

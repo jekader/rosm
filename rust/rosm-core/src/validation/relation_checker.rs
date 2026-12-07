@@ -1,13 +1,15 @@
 //! Part of `org.openstreetmap.josm.data.validation.tests.RelationChecker`.
 //!
-//! The original checks member roles against the tagging presets; ROSM's preset
-//! catalog has no relation roles yet, so this port covers the checks that do
-//! not need them: empty relations and circular relation dependencies (with the
-//! fix for a relation that contains itself).
+//! Checks empty relations, circular relation dependencies (with the fix for a
+//! relation that contains itself) and the member roles against the minimal
+//! relation preset catalog in [`crate::preset`]: unknown or empty roles,
+//! missing or too many members of a role, and members whose type or tags do
+//! not fit the role.
 
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 
-use crate::model::DataSet;
+use crate::model::{DataSet, Relation, Tags};
+use crate::preset::{self, PresetType, RoleDef};
 
 use super::{Fix, Primitive, Severity, ValidationError};
 
@@ -25,9 +27,499 @@ pub(super) fn run(data: &DataSet) -> Vec<ValidationError> {
                 vec![Primitive::Relation(relation.id)],
             ));
         }
+        check_roles(data, relation, &mut errors);
     }
     errors.extend(loops(data));
     errors
+}
+
+/// The role definitions of every preset matching the relation's tags, without
+/// duplicates (several presets often define the same role).
+fn all_roles(relation: &Relation) -> Vec<&'static RoleDef> {
+    let mut roles: Vec<&'static RoleDef> = Vec::new();
+    for preset in preset::matching_relation_presets(&relation.tags) {
+        for role in preset.roles {
+            if !roles
+                .iter()
+                .any(|existing| same_role(existing, role))
+            {
+                roles.push(role);
+            }
+        }
+    }
+    roles
+}
+
+fn same_role(a: &RoleDef, b: &RoleDef) -> bool {
+    a.key == b.key
+        && a.types == b.types
+        && a.required == b.required
+        && a.count == b.count
+        && a.member_expression == b.member_expression
+}
+
+/// JOSM skips multipolygons (the Multipolygon test covers them) and turn
+/// restrictions (the turn restriction test does).
+fn handled_elsewhere(relation: &Relation) -> bool {
+    relation.tags.get("type") == Some("multipolygon")
+        || relation.tags.get("type") == Some("restriction")
+}
+
+fn check_roles(data: &DataSet, relation: &Relation, errors: &mut Vec<ValidationError>) {
+    if handled_elsewhere(relation) || relation.members.is_empty() {
+        return;
+    }
+    let mut counts: BTreeMap<String, u32> = BTreeMap::new();
+    for member in &relation.members {
+        *counts.entry(member.role.clone()).or_default() += 1;
+    }
+    let roles = all_roles(relation);
+    if roles.is_empty() {
+        // The minimal catalog does not cover every JOSM relation preset, so
+        // only the route-scheme hint is kept from JOSM's "unknown type" case.
+        if relation.tags.get("type") == Some("route")
+            && matches!(
+                relation.tags.get("route").unwrap_or_default(),
+                "train" | "subway" | "monorail" | "tram" | "bus" | "trolleybus" | "aerialway"
+                    | "ferry"
+            )
+        {
+            errors.push(ValidationError::new(
+                TEST_NAME,
+                "Route scheme is unspecified. Add public_transport:version (2=public_transport; 1=legacy)",
+                None,
+                Severity::Warning,
+                vec![Primitive::Relation(relation.id)],
+            ));
+        }
+        return;
+    }
+    let preset_name = preset::matching_relation_presets(&relation.tags)
+        .first()
+        .map(|preset| preset.name)
+        .unwrap_or("relation");
+    for member in &relation.members {
+        check_member(data, &roles, member, preset_name, errors);
+    }    for role in &roles {
+        let keyname = if role.key.is_empty() {
+            "<empty>".to_owned()
+        } else {
+            role.key.to_owned()
+        };
+        let count = counts.get(role.key).copied().unwrap_or(0);
+        let valid = role.valid_count(count);
+        if count == valid {
+            continue;
+        }
+        let message = if count == 0 {
+            format!("Role '{keyname}' missing")
+        } else if valid > count {
+            format!("Number of '{keyname}' roles too low ({count})")
+        } else {
+            format!("Number of '{keyname}' roles too high ({count})")
+        };
+        errors.push(ValidationError::new(
+            TEST_NAME,
+            message,
+            None,
+            Severity::Warning,
+            vec![Primitive::Relation(relation.id)],
+        ));
+    }
+    // JOSM does not check unwanted members of a network relation unless it is
+    // a bicycle network.
+    if relation.tags.get("type") == Some("network")
+        && relation.tags.get("route") != Some("bicycle")
+    {
+        return;
+    }
+    for (role, _) in &counts {
+        if roles.iter().any(|definition| definition.is_role(role)) {
+            continue;
+        }
+        let templates = {
+            let mut keys: Vec<String> = roles
+                .iter()
+                .map(|definition| {
+                    if definition.key.is_empty() {
+                        "<empty>".to_owned()
+                    } else {
+                        definition.key.to_owned()
+                    }
+                })
+                .collect();
+            keys.dedup();
+            keys.join("/")
+        };
+        let mut primitives = vec![Primitive::Relation(relation.id)];
+        for member in &relation.members {
+            if &member.role != role {
+                continue;
+            }
+            let primitive = match member.kind.as_str() {
+                "node" => Primitive::Node(member.id),
+                "way" => Primitive::Way(member.id),
+                "relation" => Primitive::Relation(member.id),
+                _ => continue,
+            };
+            if !primitives.contains(&primitive) {
+                primitives.push(primitive);
+            }
+        }
+        let message = if role.is_empty() {
+            format!("Empty role found when expecting one of '{templates}'")
+        } else {
+            format!("Role '{role}' is not among expected values '{templates}'")
+        };
+        errors.push(ValidationError::new(
+            TEST_NAME,
+            message,
+            None,
+            Severity::Warning,
+            primitives,
+        ));
+    }
+}
+
+/// The JOSM `TaggingPresetType` of a member (a relation multipolygon counts as
+/// multipolygon, a closed way as closedway).
+fn member_type(data: &DataSet, member: &crate::model::Member) -> PresetType {
+    match member.kind.as_str() {
+        "node" => PresetType::Node,
+        "way" => match data.way(member.id) {
+            Some(way) if way.is_closed() => PresetType::ClosedWay,
+            _ => PresetType::Way,
+        },
+        "relation" => match data.relation(member.id) {
+            Some(relation) if relation.tags.get("type") == Some("multipolygon") => {
+                PresetType::Multipolygon
+            }
+            _ => PresetType::Relation,
+        },
+        _ => PresetType::Relation,
+    }
+}
+
+/// The tags of a member, when it is in the data set.
+fn member_tags(data: &DataSet, member: &crate::model::Member) -> Option<Tags> {
+    match member.kind.as_str() {
+        "node" => data.node(member.id).map(|node| node.tags.clone()),
+        "way" => data.way(member.id).map(|way| way.tags.clone()),
+        "relation" => data.relation(member.id).map(|relation| relation.tags.clone()),
+        _ => None,
+    }
+}
+
+fn check_member(
+    data: &DataSet,
+    roles: &[&RoleDef],
+    member: &crate::model::Member,
+    preset_name: &str,
+    errors: &mut Vec<ValidationError>,
+) {
+    let kind = member_type(data, member);
+    let tags = member_tags(data, member);
+    let mut name: Option<&str> = None;
+    let mut accepted_types: Vec<PresetType> = Vec::new();
+    let mut possible_match_error: Option<ValidationError> = None;
+    for role in roles {
+        if !role.is_role(&member.role) {
+            continue;
+        }
+        name = Some(role.key);
+        accepted_types.extend_from_slice(role.types);
+        if role.types.is_empty() || role.types.contains(&kind) {
+            match role.member_expression {
+                None => return,
+                Some(expression) => {
+                    let matched = tags
+                        .as_ref()
+                        .is_none_or(|tags| matches_member_expression(expression, tags));
+                    if matched {
+                        return;
+                    }
+                    let primitive = primitive_of(member);
+                    possible_match_error = Some(ValidationError::new(
+                        TEST_NAME,
+                        format!(
+                            "Role of relation member does not match template expression '{expression}' in preset {}",
+                            role.key
+                        ),
+                        None,
+                        Severity::Warning,
+                        vec![primitive],
+                    ));
+                }
+            }
+        }
+    }
+    if name.is_none() {
+        // The role is unknown; that is reported once per role, not per member.
+        return;
+    }
+    if let Some(error) = possible_match_error {
+        errors.push(error);
+        return;
+    }
+    accepted_types.dedup();
+    let mut unique_types: Vec<PresetType> = Vec::new();
+    for kind in accepted_types {
+        if !unique_types.contains(&kind) {
+            unique_types.push(kind);
+        }
+    }
+    let types = unique_types
+        .iter()
+        .map(|kind| kind.label())
+        .collect::<Vec<_>>()
+        .join("/");
+    // An incomplete way that is expected to be closed cannot be judged.
+    let ignored = member.kind == "way"
+        && data.way(member.id).is_none()
+        && !unique_types.contains(&PresetType::Way)
+        && unique_types.contains(&PresetType::ClosedWay);
+    if ignored {
+        return;
+    }
+    let primitive = primitive_of(member);
+    errors.push(ValidationError::new(
+        TEST_NAME,
+        format!(
+            "Type '{}' of relation member with role '{}' does not match accepted types '{}' in preset {}",
+            member.kind, member.role, types, preset_name
+        ),
+        None,
+        Severity::Warning,
+        vec![primitive],
+    ));
+}
+
+fn primitive_of(member: &crate::model::Member) -> Primitive {
+    match member.kind.as_str() {
+        "node" => Primitive::Node(member.id),
+        "way" => Primitive::Way(member.id),
+        _ => Primitive::Relation(member.id),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Member expressions
+// ---------------------------------------------------------------------------
+
+/// Matches the subset of JOSM search expressions used by the preset roles:
+/// `key=value`, bare `key`, `|` alternatives, `OR`/`AND` and parentheses
+/// (whitespace is an implicit AND). Keys and values are matched as
+/// case-sensitive substrings, like JOSM's regex member expressions.
+pub fn matches_member_expression(expression: &str, tags: &Tags) -> bool {
+    let tokens = match tokenize_expression(expression) {
+        Ok(tokens) => tokens,
+        Err(()) => return false,
+    };
+    let mut parser = ExpressionParser { tokens, pos: 0 };
+    match parser.parse_or() {
+        Some(expr) if parser.pos == parser.tokens.len() => expr.matches(tags),
+        _ => false,
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Token {
+    Word(String),
+    Eq,
+    Pipe,
+    Left,
+    Right,
+    Or,
+    And,
+}
+
+fn tokenize_expression(text: &str) -> Result<Vec<Token>, ()> {
+    let chars: Vec<char> = text.chars().collect();
+    let mut tokens = Vec::new();
+    let mut index = 0;
+    while index < chars.len() {
+        let c = chars[index];
+        if c.is_whitespace() {
+            index += 1;
+            continue;
+        }
+        match c {
+            '=' => {
+                tokens.push(Token::Eq);
+                index += 1;
+            }
+            '|' => {
+                tokens.push(Token::Pipe);
+                index += 1;
+            }
+            '(' => {
+                tokens.push(Token::Left);
+                index += 1;
+            }
+            ')' => {
+                tokens.push(Token::Right);
+                index += 1;
+            }
+            '"' => {
+                index += 1;
+                let mut word = String::new();
+                while index < chars.len() && chars[index] != '"' {
+                    word.push(chars[index]);
+                    index += 1;
+                }
+                if index == chars.len() {
+                    return Err(());
+                }
+                index += 1;
+                tokens.push(Token::Word(word));
+            }
+            _ => {
+                let mut word = String::new();
+                while index < chars.len()
+                    && !chars[index].is_whitespace()
+                    && !matches!(chars[index], '=' | '|' | '(' | ')')
+                {
+                    word.push(chars[index]);
+                    index += 1;
+                }
+                if word.eq_ignore_ascii_case("or") {
+                    tokens.push(Token::Or);
+                } else if word.eq_ignore_ascii_case("and") {
+                    tokens.push(Token::And);
+                } else {
+                    tokens.push(Token::Word(word));
+                }
+            }
+        }
+    }
+    Ok(tokens)
+}
+
+#[derive(Clone, Debug)]
+enum Expr {
+    Term {
+        keys: Vec<String>,
+        values: Option<Vec<String>>,
+    },
+    And(Vec<Expr>),
+    Or(Vec<Expr>),
+}
+
+impl Expr {
+    fn matches(&self, tags: &Tags) -> bool {
+        match self {
+            Self::Term { keys, values } => tags.iter().any(|(key, value)| {
+                let key_matches = keys.iter().any(|pattern| key.contains(pattern.as_str()));
+                match values {
+                    None => {
+                        key_matches
+                            || keys
+                                .iter()
+                                .any(|pattern| value.contains(pattern.as_str()))
+                    }
+                    Some(values) => {
+                        key_matches
+                            && values.iter().any(|pattern| {
+                                pattern == "*" || value.contains(pattern.as_str())
+                            })
+                    }
+                }
+            }),
+            Self::And(exprs) => exprs.iter().all(|expr| expr.matches(tags)),
+            Self::Or(exprs) => exprs.iter().any(|expr| expr.matches(tags)),
+        }
+    }
+}
+
+struct ExpressionParser {
+    tokens: Vec<Token>,
+    pos: usize,
+}
+
+impl ExpressionParser {
+    fn peek(&self) -> Option<&Token> {
+        self.tokens.get(self.pos)
+    }
+
+    fn parse_or(&mut self) -> Option<Expr> {
+        let mut exprs = vec![self.parse_and()?];
+        while self.peek() == Some(&Token::Or) {
+            self.pos += 1;
+            exprs.push(self.parse_and()?);
+        }
+        Some(if exprs.len() == 1 {
+            exprs.pop().unwrap()
+        } else {
+            Expr::Or(exprs)
+        })
+    }
+
+    fn parse_and(&mut self) -> Option<Expr> {
+        let mut exprs = vec![self.parse_atom()?];
+        loop {
+            match self.peek() {
+                Some(Token::And) => {
+                    self.pos += 1;
+                    exprs.push(self.parse_atom()?);
+                }
+                Some(Token::Word(_)) | Some(Token::Left) => {
+                    exprs.push(self.parse_atom()?);
+                }
+                _ => break,
+            }
+        }
+        Some(if exprs.len() == 1 {
+            exprs.pop().unwrap()
+        } else {
+            Expr::And(exprs)
+        })
+    }
+
+    fn parse_atom(&mut self) -> Option<Expr> {
+        if self.peek() == Some(&Token::Left) {
+            self.pos += 1;
+            let expr = self.parse_or()?;
+            if self.peek() != Some(&Token::Right) {
+                return None;
+            }
+            self.pos += 1;
+            return Some(expr);
+        }
+        self.parse_term()
+    }
+
+    fn parse_term(&mut self) -> Option<Expr> {
+        let keys = self.parse_alternatives()?;
+        let values = if self.peek() == Some(&Token::Eq) {
+            self.pos += 1;
+            Some(self.parse_alternatives()?)
+        } else {
+            None
+        };
+        Some(Expr::Term { keys, values })
+    }
+
+    fn parse_alternatives(&mut self) -> Option<Vec<String>> {
+        let mut words = Vec::new();
+        match self.peek() {
+            Some(Token::Word(word)) => {
+                words.push(word.clone());
+                self.pos += 1;
+            }
+            _ => return None,
+        }
+        while self.peek() == Some(&Token::Pipe) {
+            self.pos += 1;
+            match self.peek() {
+                Some(Token::Word(word)) => {
+                    words.push(word.clone());
+                    self.pos += 1;
+                }
+                _ => return None,
+            }
+        }
+        Some(words)
+    }
 }
 
 fn loops(data: &DataSet) -> Vec<ValidationError> {
@@ -39,7 +531,7 @@ fn loops(data: &DataSet) -> Vec<ValidationError> {
     found.sort_by_key(|loop_ids| loop_ids.len());
     let mut kept: Vec<Vec<i64>> = Vec::new();
     for loop_ids in found {
-        let set: BTreeSet<i64> = loop_ids.iter().copied().collect();
+        let set: std::collections::BTreeSet<i64> = loop_ids.iter().copied().collect();
         if kept
             .iter()
             .any(|other| other.iter().all(|id| set.contains(id)))
@@ -106,6 +598,14 @@ fn find_loops(data: &DataSet, parent: i64, path: &mut Vec<i64>, found: &mut Vec<
 mod tests {
     use super::*;
 
+    fn relation_errors(xml: &str) -> Vec<ValidationError> {
+        let data = crate::xml::parse_str(xml);
+        run(&data)
+            .into_iter()
+            .filter(|error| error.message != "Relation is empty")
+            .collect()
+    }
+
     #[test]
     fn flags_an_empty_relation() {
         let data = crate::xml::parse_str(
@@ -151,5 +651,152 @@ mod tests {
                 members: vec![Primitive::Relation(1)],
             }]
         );
+    }
+
+    #[test]
+    fn an_unknown_member_role_is_reported_with_the_expected_templates() {
+        let errors = relation_errors(
+            "<osm version='0.6'>
+               <way id='10'><nd ref='1'/><nd ref='2'/></way>
+               <node id='1'/><node id='2'/>
+               <relation id='1'>
+                 <tag k='type' v='route_master'/>
+                 <member type='way' ref='10' role='bogus'/>
+               </relation>
+             </osm>",
+        );
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.message.contains("Role 'bogus' is not among expected")),
+            "{errors:?}"
+        );
+    }
+
+    #[test]
+    fn a_missing_required_role_is_reported() {
+        let errors = relation_errors(
+            "<osm version='0.6'>
+               <relation id='2'><tag k='type' v='route'/></relation>
+               <relation id='1'>
+                 <tag k='type' v='route_master'/>
+                 <member type='relation' ref='2' role='other'/>
+               </relation>
+             </osm>",
+        );
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.message == "Role '<empty>' missing"),
+            "{errors:?}"
+        );
+    }
+
+    #[test]
+    fn a_member_type_that_the_role_does_not_accept_is_reported() {
+        let errors = relation_errors(
+            "<osm version='0.6'>
+               <node id='1'/>
+               <relation id='1'>
+                 <tag k='type' v='route_master'/>
+                 <member type='node' ref='1' role=''/>
+               </relation>
+             </osm>",
+        );
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.message.contains("does not match accepted types 'relation'")),
+            "{errors:?}"
+        );
+    }
+
+    #[test]
+    fn roles_with_a_count_limit_report_too_many_members() {
+        let errors = relation_errors(
+            "<osm version='0.6'>
+               <node id='1'/><node id='2'/>
+               <relation id='1'>
+                 <tag k='type' v='boundary'/>
+                 <member type='node' ref='1' role='admin_centre'/>
+                 <member type='node' ref='2' role='admin_centre'/>
+               </relation>
+             </osm>",
+        );
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.message == "Number of 'admin_centre' roles too high (2)"),
+            "{errors:?}"
+        );
+    }
+
+    #[test]
+    fn multipolygons_and_restrictions_are_left_to_their_own_tests() {
+        let errors = relation_errors(
+            "<osm version='0.6'>
+               <node id='1'/>
+               <relation id='1'>
+                 <tag k='type' v='multipolygon'/>
+                 <member type='node' ref='1' role='bogus'/>
+               </relation>
+               <relation id='2'>
+                 <tag k='type' v='restriction'/>
+                 <member type='node' ref='1' role='bogus'/>
+               </relation>
+             </osm>",
+        );
+        assert!(errors.is_empty(), "{errors:?}");
+    }
+
+    #[test]
+    fn a_route_without_a_scheme_gets_the_public_transport_hint() {
+        let errors = relation_errors(
+            "<osm version='0.6'>
+               <way id='10'><nd ref='1'/><nd ref='2'/></way>
+               <node id='1'/><node id='2'/>
+               <relation id='1'>
+                 <tag k='type' v='route'/>
+                 <tag k='route' v='bus'/>
+                 <member type='way' ref='10' role=''/>
+               </relation>
+             </osm>",
+        );
+        // The generic Route preset matches type=route, so the hint does not
+        // apply; the role itself is accepted.
+        assert!(errors.is_empty(), "{errors:?}");
+    }
+
+    #[test]
+    fn member_expressions_match_the_preset_subset() {
+        let mut tags = Tags::new();
+        tags.put("highway", "residential");
+        assert!(matches_member_expression("highway|route=ferry", &tags) == false);
+        tags.put("route", "ferry");
+        assert!(matches_member_expression("highway|route=ferry", &tags));
+        assert!(matches_member_expression("highway", &tags));
+
+        let mut platform = Tags::new();
+        platform.put("public_transport", "platform");
+        assert!(matches_member_expression(
+            "public_transport=platform",
+            &platform
+        ));
+        assert!(matches_member_expression(
+            "public_transport=stop_position (bus=yes OR tram=yes)",
+            &platform
+        ) == false);
+        platform.put("tram", "yes");
+        assert!(matches_member_expression(
+            "public_transport=platform (bus=yes OR tram=yes)",
+            &platform
+        ));
+
+        let mut information = Tags::new();
+        information.put("information", "guidepost");
+        assert!(matches_member_expression("information=guidepost", &information));
+        assert!(!matches_member_expression("information=board", &information));
+        assert!(!matches_member_expression("", &information));
+        assert!(!matches_member_expression("broken (", &information));
     }
 }

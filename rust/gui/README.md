@@ -182,7 +182,9 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
   similarly named ways/highways, multipolygon members/rings/roles,
   almost-right-angle buildings, power lines, turn restrictions, addresses,
   coastlines, waterway cycles, wrongly ordered coastline/land ways,
-  connectivity relations and relation loops). Clicking an entry selects the
+  connectivity relations and relation loops). Relation member roles are checked
+  against the preset catalog (unknown/empty roles, missing or surplus members,
+  accepted member types and simple member expressions). Clicking an entry selects the
   primitive it is about.
   Repairable errors show a Fix button (and there is Fix all): each fix is one
   undoable command. The checks are a ported subset of JOSM's validator, plus

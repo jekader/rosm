@@ -10,6 +10,7 @@ pub mod layers;
 pub mod menu;
 pub mod presets;
 pub mod relations;
+pub mod remote;
 pub mod services;
 pub mod session;
 pub mod shortcuts;

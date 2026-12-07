@@ -195,6 +195,11 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
   Repairable errors show a Fix button (and there is Fix all): each fix is one
   undoable command. The checks are a ported subset of JOSM's validator, plus
   the MapCSS tag checker over the JOSM validator stylesheets.
+- **Remote control**: View → Remote control… enables JOSM's remote-control HTTP
+  endpoint on 127.0.0.1 (default port 8111). It accepts `load_and_zoom` /
+  `zoom` bounding boxes, `add_node`, `imagery`, `load_object`, `select`,
+  `features` and `version`, and applies each queued command to the map,
+  selection or editor.
 - **Sessions**: File → Session… saves the open file, map centre/zoom, theme,
   layer visibility, GPX layers and imagery URLs to a small text file, and loads
   them back (reopening the OSM file). Unsaved edits and the undo history are

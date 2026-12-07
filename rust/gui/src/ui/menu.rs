@@ -215,6 +215,11 @@ fn view_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
                 ThemeMode::Light
             };
         }
+        ui.separator();
+        if ui.button("Remote control…").clicked() {
+            app.remote_control.dialog = true;
+            ui.close();
+        }
     });
 }
 

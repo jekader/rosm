@@ -12,6 +12,7 @@ mod map;
 mod mapcss;
 mod osm;
 mod relations;
+mod remote_control;
 mod screenshot;
 mod services;
 mod session;

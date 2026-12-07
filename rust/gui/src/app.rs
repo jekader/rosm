@@ -21,7 +21,8 @@ use crate::tools::{
 };
 use crate::ui::shortcuts::{self, Command};
 use crate::ui::{
-    Shell, ThemeMode, canvas, docks, menu, presets, relations, services, status, theme, toolbar,
+    Shell, ThemeMode, canvas, docks, menu, presets, relations, remote, services, status, theme,
+    toolbar,
 };
 
 /// The whole GUI state. Everything except [`RosmApp::show`] is window-free.
@@ -76,6 +77,10 @@ pub struct RosmApp {
     pub preset_form: Option<crate::ui::presets::PresetForm>,
     /// The OSM data layers and which one the tools edit.
     pub data_layers: DataLayers,
+    /// The JOSM-style remote-control HTTP endpoint.
+    pub remote_control: crate::remote_control::RemoteControl,
+    /// A bounding box received from remote control, framed on the next canvas.
+    remote_bounds: Option<(f64, f64, f64, f64)>,
     /// The map canvas rectangle of the last frame, for "download the current view".
     pub last_map_rect: Option<egui::Rect>,
     /// True when there are edits that have not been saved.
@@ -117,6 +122,8 @@ impl RosmApp {
             ),
             preset_form: None,
             data_layers: DataLayers::default(),
+            remote_control: crate::remote_control::RemoteControl::default(),
+            remote_bounds: None,
             last_map_rect: None,
             dirty: false,
             needs_fit: true,
@@ -665,6 +672,12 @@ impl RosmApp {
 
     /// Frames the data once; the canvas calls this before painting.
     pub fn fit_if_needed(&mut self, rect: egui::Rect) {
+        if let Some((min_lat, min_lon, max_lat, max_lon)) = self.remote_bounds.take() {
+            self.map
+                .fit_bounds(rect, min_lat, min_lon, max_lat, max_lon);
+            self.needs_fit = false;
+            return;
+        }
         if !self.needs_fit {
             return;
         }
@@ -673,6 +686,151 @@ impl RosmApp {
                 .fit_bounds(rect, min_lat, min_lon, max_lat, max_lon);
         }
         self.needs_fit = false;
+    }
+
+    // ------------------------------------------------------------------
+    // Remote control
+    // ------------------------------------------------------------------
+
+    /// Applies the commands the remote-control listener received.
+    pub fn poll_remote_control(&mut self) {
+        for command in self.remote_control.poll() {
+            self.apply_remote_command(command);
+        }
+    }
+
+    /// Applies one remote-control command, as JOSM's request handlers do.
+    pub fn apply_remote_command(&mut self, command: crate::remote_control::RemoteCommand) {
+        use crate::remote_control::RemoteCommand;
+        match command {
+            RemoteCommand::Zoom {
+                min_lat,
+                min_lon,
+                max_lat,
+                max_lon,
+                select,
+            } => {
+                self.remote_bounds = Some((min_lat, min_lon, max_lat, max_lon));
+                self.select_remote_objects(&select);
+                self.shell.set_status(format!(
+                    "Remote control: zoomed to {min_lat:.5},{min_lon:.5},{max_lat:.5},{max_lon:.5}"
+                ));
+            }
+            RemoteCommand::AddNode { lat, lon } => match self.editor.add_node(lat, lon) {
+                Ok(id) => {
+                    self.dirty = true;
+                    self.shell.selection.set(PrimitiveRef::Node(id));
+                    self.reload_tags();
+                    self.shell
+                        .set_status(format!("Remote control: added node {id} at {lat},{lon}"));
+                }
+                Err(error) => self.shell.set_status(error.to_string()),
+            },
+            RemoteCommand::Imagery { url } => {
+                if !url.contains("{z}") || !url.contains("{x}") || !url.contains("{y}") {
+                    self.shell
+                        .set_status("Remote control: the imagery URL needs {z}, {x} and {y}");
+                } else {
+                    self.layers.add_imagery(&url);
+                    self.shell
+                        .set_status(format!("Remote control: added imagery {url}"));
+                }
+            }
+            RemoteCommand::LoadObject { objects } => {
+                self.select_remote_objects(&objects);
+                if let Some((min_lat, min_lon, max_lat, max_lon)) = self.remote_selection_bounds()
+                {
+                    self.remote_bounds = Some((min_lat, min_lon, max_lat, max_lon));
+                }
+            }
+            RemoteCommand::Select { objects } => self.select_remote_objects(&objects),
+        }
+    }
+
+    /// Selects every remote object that is in the document; missing ids are
+    /// ignored like JOSM's `LoadObjectHandler`.
+    fn select_remote_objects(&mut self, objects: &[crate::remote_control::RemoteObject]) {
+        use crate::remote_control::RemoteObject;
+        let mut refs = Vec::new();
+        for object in objects {
+            let primitive = match *object {
+                RemoteObject::Node(id) if self.editor.data.node(id).is_some() => {
+                    PrimitiveRef::Node(id)
+                }
+                RemoteObject::Way(id) if self.editor.data.way(id).is_some() => {
+                    PrimitiveRef::Way(id)
+                }
+                RemoteObject::Relation(id) if self.editor.data.relation(id).is_some() => {
+                    PrimitiveRef::Relation(id)
+                }
+                _ => continue,
+            };
+            refs.push(primitive);
+        }
+        if refs.is_empty() {
+            if !objects.is_empty() {
+                self.shell.set_status("Remote control: no such object in the data");
+            }
+            return;
+        }
+        self.shell.selection.set_many(refs);
+        self.reload_tags();
+    }
+
+    /// The geographic bounds of the selected primitives, for `load_object`.
+    fn remote_selection_bounds(&self) -> Option<(f64, f64, f64, f64)> {
+        let mut bounds: Option<(f64, f64, f64, f64)> = None;
+        let mut include = |lat: f64, lon: f64| match &mut bounds {
+            Some((min_lat, min_lon, max_lat, max_lon)) => {
+                *min_lat = min_lat.min(lat);
+                *min_lon = min_lon.min(lon);
+                *max_lat = max_lat.max(lat);
+                *max_lon = max_lon.max(lon);
+            }
+            None => bounds = Some((lat, lon, lat, lon)),
+        };
+        for primitive in self.shell.selection.items() {
+            match *primitive {
+                PrimitiveRef::Node(id) => {
+                    if let Some(node) = self.editor.data.node(id) {
+                        include(node.lat, node.lon);
+                    }
+                }
+                PrimitiveRef::Way(id) => {
+                    if let Some(way) = self.editor.data.way(id) {
+                        for node in &way.nodes {
+                            if let Some(node) = self.editor.data.node(*node) {
+                                include(node.lat, node.lon);
+                            }
+                        }
+                    }
+                }
+                PrimitiveRef::Relation(id) => {
+                    if let Some(relation) = self.editor.data.relation(id) {
+                        for member in &relation.members {
+                            match member.kind.as_str() {
+                                "node" => {
+                                    if let Some(node) = self.editor.data.node(member.id) {
+                                        include(node.lat, node.lon);
+                                    }
+                                }
+                                "way" => {
+                                    if let Some(way) = self.editor.data.way(member.id) {
+                                        for node in &way.nodes {
+                                            if let Some(node) = self.editor.data.node(*node) {
+                                                include(node.lat, node.lon);
+                                            }
+                                        }
+                                    }
+                                }
+                                _ => {}
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        bounds
     }
 
     // ------------------------------------------------------------------
@@ -2773,6 +2931,7 @@ impl RosmApp {
         let services = &mut self.services;
         let session = &mut self.session;
         let validator = &mut self.validator;
+        let remote = &mut self.remote_control;
         for open in [
             &mut shell.presets_dialog,
             &mut shell.search_dialog,
@@ -2790,6 +2949,7 @@ impl RosmApp {
             &mut shell.about_dialog,
             &mut shell.shortcuts_dialog,
             &mut shell.history_dialog,
+            &mut remote.dialog,
         ] {
             if *open {
                 *open = false;
@@ -2816,6 +2976,7 @@ impl RosmApp {
             self.applied_title = Some(title.to_owned());
         }
         shortcuts::handle(self, ui.ctx());
+        self.poll_remote_control();
         self.poll_oauth_redirect();
         menu::show(self, ui);
         toolbar::show(self, ui);
@@ -2830,6 +2991,7 @@ impl RosmApp {
         crate::ui::validator::windows(self, ui);
         relations::windows(self, ui);
         presets::windows(self, ui);
+        remote::windows(self, ui);
     }
 }
 
@@ -3659,6 +3821,52 @@ mod tests {
             .unwrap();
         let form = crate::ui::presets::PresetForm::new(&app, item);
         assert_eq!(form.values.get("surface").map(String::as_str), Some(""));
+    }
+
+    #[test]
+    fn remote_control_commands_edit_select_and_frame() {
+        use crate::remote_control::{RemoteCommand, RemoteObject};
+        let mut app = app();
+        app.apply_remote_command(RemoteCommand::AddNode {
+            lat: 1.0,
+            lon: 2.0,
+        });
+        let Some(PrimitiveRef::Node(id)) = app.shell.selection.single() else {
+            panic!("the new node is selected");
+        };
+        assert_eq!(app.data().node(id).unwrap().lat, 1.0);
+        assert_eq!(app.data().node(id).unwrap().lon, 2.0);
+
+        app.apply_remote_command(RemoteCommand::Select {
+            objects: vec![RemoteObject::Way(10), RemoteObject::Node(999)],
+        });
+        assert_eq!(app.shell.selection.items(), &[PrimitiveRef::Way(10)]);
+        // A request with only missing objects leaves the selection alone.
+        app.apply_remote_command(RemoteCommand::Select {
+            objects: vec![RemoteObject::Node(999)],
+        });
+        assert_eq!(app.shell.selection.items(), &[PrimitiveRef::Way(10)]);
+
+        app.apply_remote_command(RemoteCommand::Imagery {
+            url: "https://tiles.test/{z}/{x}/{y}.png".to_owned(),
+        });
+        assert_eq!(app.layers.items.len(), 1);
+        app.apply_remote_command(RemoteCommand::Imagery {
+            url: "https://tiles.test/plain.png".to_owned(),
+        });
+        assert_eq!(app.layers.items.len(), 1, "an invalid template is refused");
+
+        let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(800.0, 600.0));
+        app.apply_remote_command(RemoteCommand::Zoom {
+            min_lat: 0.0,
+            min_lon: 0.0,
+            max_lat: 1.0,
+            max_lon: 1.0,
+            select: Vec::new(),
+        });
+        app.fit_if_needed(rect);
+        assert!(app.map.center_lat > 0.0 && app.map.center_lat < 1.0);
+        assert!(app.map.center_lon > 0.0 && app.map.center_lon < 1.0);
     }
 
     #[test]

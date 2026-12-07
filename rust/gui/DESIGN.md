@@ -141,7 +141,7 @@ tag-condition and expression parser (`mapcss::parse_selector`,
   entry. `--style NAME|FILE` and View → Map style… load a `.mapcss` file, with
   `@import` expanded relative to it; discovered files live in
   `ROSM_STYLES_DIR` or `$XDG_CONFIG_HOME/rosm/styles`. The active style's
-  stable id (`builtin:…` or `file:…`) is written to the settings file and
+  stable id (`builtin:…` or `file:…`) is written to the config file and
   restored on start. View → Map style settings… shows the style's
   `setting::*` declarations with their label, current value and default;
   overrides are stored per style id (`style_setting.<style>.<name>=true`) and

@@ -62,7 +62,7 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
 - **Map styles**: View → Map style… picks the embedded JOSM default MapCSS
   style, a small embedded Minimal style, or a `.mapcss` file you load (with
   `@import`). Styles are also discovered in `ROSM_STYLES_DIR` or
-  `~/.config/rosm/styles`; the choice is saved in the settings file. The
+  `~/.config/rosm/styles`; the choice is saved in the config file. The
   stylesheet paints fills, line colour/width/dashes, casings, node symbols,
   icons and labels, respecting zoom ranges and `z-index` order, nested
   child/parent selectors and SVG icons with text, `<use>`, clip paths and blur
@@ -445,7 +445,7 @@ lavapipe) is enough, no display is required.
 - `src/services.rs` – OSM service state (download/upload dialogs) and the
   `RosmApp` operations that call `rosm_core::api` and apply the results
   through the editor.
-- `src/settings.rs` – the persisted OAuth settings file (owner-only) and the
+- `src/settings.rs` – the persisted config file (owner-only) and the
   local redirect listener used by the authorize flow.
 - `src/layers.rs` – the imagery/GPX layer list, tile math and texture cache.
 - `src/media.rs` – photo/audio entries: JPEG EXIF and WAV readers, file-name

@@ -1,0 +1,2 @@
+# Join two squares sharing an edge through duplicate nodes at the same position
+join_areas w200 w201

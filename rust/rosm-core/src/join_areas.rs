@@ -1917,18 +1917,20 @@ pub fn join_areas_command(
         starting.push(area.outer_way);
     }
 
-    let mut has_changes = remove_duplicate_nodes(data, &starting);
-    if has_changes {
-        let mut old_nodes: Vec<i64> = Vec::new();
-        for way in &starting {
-            if let Some(way) = data.way(*way) {
-                for node in &way.nodes {
-                    if !old_nodes.contains(node) {
-                        old_nodes.push(*node);
-                    }
+    // `removeDuplicateNodes` queues its node changes first and reads the old node lists
+    // before committing them; the now unconnected nodes are deleted afterwards.
+    let mut old_nodes: Vec<i64> = Vec::new();
+    for way in &starting {
+        if let Some(way) = data.way(*way) {
+            for node in &way.nodes {
+                if !old_nodes.contains(node) {
+                    old_nodes.push(*node);
                 }
             }
         }
+    }
+    let has_changes = remove_duplicate_nodes(data, &starting);
+    if has_changes {
         for node in old_nodes {
             let Some(source) = data.node(node) else {
                 continue;

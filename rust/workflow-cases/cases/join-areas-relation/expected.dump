@@ -1,0 +1,25 @@
+dataset
+node -2 10.0020000 20.0010000
+node -3 10.0010000 20.0020000
+node 100 10.0000000 20.0000000
+node 101 10.0020000 20.0000000
+node 102 10.0020000 20.0020000 deleted
+node 103 10.0000000 20.0020000
+node 104 10.0005000 20.0005000
+node 105 10.0005000 20.0015000
+node 106 10.0015000 20.0015000
+node 107 10.0015000 20.0005000
+node 108 10.0010000 20.0010000 deleted
+node 109 10.0030000 20.0010000
+node 110 10.0030000 20.0030000
+node 111 10.0010000 20.0030000
+way -4  [building=yes] deleted
+way -5  [building=yes] deleted
+way -8  [building=yes] deleted
+way -9  [building=yes] deleted
+way 200 100,101,-2,109,110,111,-3,103,100 [building=yes]
+way 201 104,105,106,107,104 [landuse=grass]
+way 202  [building=yes] deleted
+relation 300 way:201:inner way:200:outer [type=multipolygon]
+undo 0
+redo 0

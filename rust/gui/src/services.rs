@@ -939,6 +939,29 @@ impl RosmApp {
         self.update_loaded_changeset(tags);
     }
 
+    /// Merges the loaded changeset's contents into the edited data as one
+    /// undoable step, so its primitives can be selected and inspected.
+    pub fn merge_changeset_contents(&mut self) {
+        let Some(contents) = self.services.changesets.contents.clone() else {
+            self.services.changesets.error =
+                Some("Load a changeset before merging its contents".to_owned());
+            return;
+        };
+        match self.editor.merge_download(&contents) {
+            Ok(report) => {
+                self.invalidate_caches();
+                self.services.changesets.error = None;
+                self.shell.set_status(format!(
+                    "Merged changeset contents: {} added, {} updated, {} kept",
+                    report.added,
+                    report.updated,
+                    report.kept_local.len()
+                ));
+            }
+            Err(error) => self.services.changesets.error = Some(error.to_string()),
+        }
+    }
+
     /// Closes the loaded changeset (`POST /changeset/{id}/close`).
     pub fn close_loaded_changeset(&mut self) {
         let id = match self.services.changesets.id() {
@@ -2456,6 +2479,22 @@ mod tests {
         assert_eq!(requests.len(), 4);
         assert!(requests[0].url.ends_with("/changeset/9"));
         assert!(requests[2].url.ends_with("/changeset/9/close"));
+    }
+
+    #[test]
+    fn changeset_contents_can_be_merged_into_the_data() {
+        let (mut app, _) = app_with(Vec::new());
+        let mut contents = rosm_core::model::DataSet::default();
+        contents.insert_node(crate::osm::Node::new(42, 52.5, 13.4));
+        app.services.changesets.contents = Some(contents);
+        app.merge_changeset_contents();
+        assert_eq!(app.services.changesets.error, None);
+        let node = app.data().node(42).expect("merged node");
+        assert_eq!(node.lat, 52.5);
+        // The merge is one undoable command like a download.
+        assert!(app.editor.can_undo());
+        app.undo();
+        assert!(app.data().node(42).is_none());
     }
 
     #[test]

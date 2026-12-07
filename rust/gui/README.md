@@ -232,8 +232,9 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
   (prefilled after an upload) and shows its tags, open state, discussion and
   the primitives it contains; clicking one selects it, and a comment can be
   posted to it. Search lists changesets by user, open state and the current
-  view, the loaded changeset's tags can be set or removed (PUT /changeset/{id})
-  and an open changeset can be closed.
+  view, the loaded changeset's tags can be set or removed (PUT /changeset/{id}),
+  an open changeset can be closed, and its contents can be merged into the
+  edited data as one undoable step so they can be selected.
 - **Authentication**: `ROSM_OSM_TOKEN` (an OAuth2 bearer token) or
   `ROSM_OSM_TOKEN_FILE` (a file containing it); `ROSM_OSM_API_URL` changes the
   server (default `https://api.openstreetmap.org/api/0.6`). The Settings window

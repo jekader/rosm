@@ -253,6 +253,7 @@ fn changeset_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     let mut remove_tag: Option<String> = None;
     let mut save_tag = false;
     let mut close_changeset = false;
+    let mut merge_contents = false;
     egui::Window::new("Changeset manager")
         .collapsible(false)
         .resizable(true)
@@ -394,6 +395,18 @@ fn changeset_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 ui.separator();
                 let total =
                     contents.nodes.len() + contents.ways.len() + contents.relations.len();
+                ui.horizontal(|ui| {
+                    ui.label(format!("{total} primitive(s) in the changeset"));
+                    if ui
+                        .small_button("Merge into data")
+                        .on_hover_text(
+                            "Add the changeset's primitives to the edited data as one undoable step",
+                        )
+                        .clicked()
+                    {
+                        merge_contents = true;
+                    }
+                });
                 egui::CollapsingHeader::new(format!("Uploaded contents ({total} primitives)"))
                     .default_open(true)
                     .show(ui, |ui| {
@@ -464,6 +477,9 @@ fn changeset_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     }
     if close_changeset {
         app.close_loaded_changeset();
+    }
+    if merge_contents {
+        app.merge_changeset_contents();
     }
 }
 

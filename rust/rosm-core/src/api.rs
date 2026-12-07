@@ -769,14 +769,57 @@ impl OsmApi {
             "application/x-www-form-urlencoded",
         );
         let response = Self::check(self.send(request)?, &[200])?;
-        let access_token = json_string(&response.body, "access_token")
-            .filter(|token| !token.is_empty())
-            .ok_or_else(|| ApiError::Parse("no access_token in the token response".to_owned()))?;
-        Ok(OAuthToken {
-            access_token,
-            refresh_token: json_string(&response.body, "refresh_token"),
-            expires_in: json_number(&response.body, "expires_in"),
-        })
+        parse_oauth_token(&response.body)
+    }
+
+    /// Trades an authorization code for an access token
+    /// (`grant_type=authorization_code`), the second half of the OAuth2 flow
+    /// started by [`oauth_authorize_url`]. The caller stores the access token
+    /// with [`OsmApi::set_config`] and keeps the refresh token.
+    pub fn exchange_oauth_code(
+        &self,
+        token_url: &str,
+        client_id: &str,
+        client_secret: &str,
+        code: &str,
+        redirect_uri: &str,
+    ) -> Result<OAuthToken, ApiError> {
+        let token_url = token_url.trim();
+        let client_id = client_id.trim();
+        let code = code.trim();
+        if token_url.is_empty() {
+            return Err(ApiError::Parse("the OAuth token URL is empty".to_owned()));
+        }
+        if client_id.is_empty() {
+            return Err(ApiError::Parse("the OAuth client id is empty".to_owned()));
+        }
+        if code.is_empty() {
+            return Err(ApiError::Parse("the OAuth authorization code is empty".to_owned()));
+        }
+        let mut body = format!(
+            "grant_type=authorization_code&client_id={}&code={}",
+            percent_encode(client_id),
+            percent_encode(code),
+        );
+        if !client_secret.trim().is_empty() {
+            body.push_str(&format!(
+                "&client_secret={}",
+                percent_encode(client_secret.trim())
+            ));
+        }
+        if !redirect_uri.trim().is_empty() {
+            body.push_str(&format!(
+                "&redirect_uri={}",
+                percent_encode(redirect_uri.trim())
+            ));
+        }
+        let request = HttpRequest::post(
+            token_url,
+            body,
+            "application/x-www-form-urlencoded",
+        );
+        let response = Self::check(self.send(request)?, &[200])?;
+        parse_oauth_token(&response.body)
     }
 
     // ------------------------------------------------------------------
@@ -1170,6 +1213,45 @@ pub fn parse_changeset(body: &str) -> Option<Changeset> {
 /// Percent-encodes a query parameter value (RFC 3986): everything but the
 /// unreserved characters, with a space as `%20` so Rails decodes it the same
 /// way in any parameter position.
+/// Builds the browser URL of the OAuth2 authorization-code flow
+/// (`response_type=code`) for `authorize_url`, e.g.
+/// `https://www.openstreetmap.org/oauth2/authorize`. The user authorizes the
+/// application there and the returned code goes to
+/// [`OsmApi::exchange_oauth_code`]. `redirect_uri`, `scope` and `state` are
+/// added when they are not empty.
+pub fn oauth_authorize_url(
+    authorize_url: &str,
+    client_id: &str,
+    redirect_uri: &str,
+    scope: &str,
+    state: &str,
+) -> Result<String, ApiError> {
+    let authorize_url = authorize_url.trim();
+    let client_id = client_id.trim();
+    if authorize_url.is_empty() {
+        return Err(ApiError::Parse(
+            "the OAuth authorization URL is empty".to_owned(),
+        ));
+    }
+    if client_id.is_empty() {
+        return Err(ApiError::Parse("the OAuth client id is empty".to_owned()));
+    }
+    let mut url = format!(
+        "{authorize_url}?response_type=code&client_id={}",
+        percent_encode(client_id)
+    );
+    if !redirect_uri.trim().is_empty() {
+        url.push_str(&format!("&redirect_uri={}", percent_encode(redirect_uri.trim())));
+    }
+    if !scope.trim().is_empty() {
+        url.push_str(&format!("&scope={}", percent_encode(scope.trim())));
+    }
+    if !state.trim().is_empty() {
+        url.push_str(&format!("&state={}", percent_encode(state.trim())));
+    }
+    Ok(url)
+}
+
 fn percent_encode(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for byte in text.bytes() {
@@ -1181,6 +1263,18 @@ fn percent_encode(text: &str) -> String {
         }
     }
     out
+}
+
+/// Parses the token endpoint's JSON answer into an [`OAuthToken`].
+fn parse_oauth_token(body: &str) -> Result<OAuthToken, ApiError> {
+    let access_token = json_string(body, "access_token")
+        .filter(|token| !token.is_empty())
+        .ok_or_else(|| ApiError::Parse("no access_token in the token response".to_owned()))?;
+    Ok(OAuthToken {
+        access_token,
+        refresh_token: json_string(body, "refresh_token"),
+        expires_in: json_number(body, "expires_in"),
+    })
 }
 
 /// The string value of `key` in a flat JSON object, without pulling in a JSON
@@ -1673,6 +1767,155 @@ mod tests {
         assert!(api.refresh_oauth_token("", "id", "", "r").is_err());
         assert!(api.refresh_oauth_token("https://t", "", "", "r").is_err());
         assert!(api.refresh_oauth_token("https://t", "id", "", "").is_err());
+    }
+
+    #[test]
+    fn the_authorization_url_carries_the_oauth_parameters() {
+        let url = oauth_authorize_url(
+            "https://www.openstreetmap.org/oauth2/authorize",
+            "client id",
+            "http://127.0.0.1:8111/oauth_authorization",
+            "read_prefs write_api",
+            "xyz",
+        )
+        .unwrap();
+        assert_eq!(
+            url,
+            "https://www.openstreetmap.org/oauth2/authorize?response_type=code&client_id=client%20id\
+             &redirect_uri=http%3A%2F%2F127.0.0.1%3A8111%2Foauth_authorization\
+             &scope=read_prefs%20write_api&state=xyz"
+        );
+        // Empty optional parameters are left out.
+        let url = oauth_authorize_url("https://example.test/authorize", "id", "", "", "").unwrap();
+        assert_eq!(url, "https://example.test/authorize?response_type=code&client_id=id");
+        assert!(oauth_authorize_url("", "id", "", "", "").is_err());
+        assert!(oauth_authorize_url("https://t", "", "", "", "").is_err());
+    }
+
+    #[test]
+    fn exchanging_a_code_posts_the_authorization_code_grant() {
+        let (api, transport) = api_with(
+            None,
+            vec![HttpResponse::ok(
+                r#"{"access_token":"access","refresh_token":"refresh","expires_in":7200}"#,
+            )],
+        );
+        let token = api
+            .exchange_oauth_code(
+                "https://www.openstreetmap.org/oauth2/token",
+                "client-id",
+                "secret",
+                "the code",
+                "http://127.0.0.1:8111/oauth_authorization",
+            )
+            .unwrap();
+        assert_eq!(token.access_token, "access");
+        assert_eq!(token.refresh_token.as_deref(), Some("refresh"));
+        assert_eq!(token.expires_in, Some(7200));
+        let requests = requests(&transport);
+        assert_eq!(requests.len(), 1);
+        assert_eq!(
+            requests[0].url,
+            "https://www.openstreetmap.org/oauth2/token"
+        );
+        assert_eq!(
+            requests[0].body.as_deref(),
+            Some(
+                "grant_type=authorization_code&client_id=client-id&code=the%20code\
+                 &client_secret=secret&redirect_uri=http%3A%2F%2F127.0.0.1%3A8111%2Foauth_authorization"
+            )
+        );
+    }
+
+    #[test]
+    fn exchanging_a_code_leaves_out_an_empty_secret_and_validates_its_inputs() {
+        let (api, transport) = api_with(
+            None,
+            vec![HttpResponse::ok(r#"{"access_token":"public"}"#)],
+        );
+        let token = api
+            .exchange_oauth_code("https://t", "id", "", "code", "")
+            .unwrap();
+        assert_eq!(token.access_token, "public");
+        assert_eq!(
+            requests(&transport)[0].body.as_deref(),
+            Some("grant_type=authorization_code&client_id=id&code=code")
+        );
+        assert!(api.exchange_oauth_code("", "id", "", "code", "").is_err());
+        assert!(api.exchange_oauth_code("https://t", "", "", "code", "").is_err());
+        assert!(api.exchange_oauth_code("https://t", "id", "", "", "").is_err());
+    }
+
+    #[test]
+    fn a_token_answer_without_an_access_token_is_an_error() {
+        let (api, _) = api_with(
+            None,
+            vec![HttpResponse::ok(r#"{"refresh_token":"only"}"#)],
+        );
+        let error = api
+            .exchange_oauth_code("https://t", "id", "", "code", "")
+            .unwrap_err();
+        assert!(error.to_string().contains("access_token"));
+    }
+
+    #[test]
+    fn the_oauth_exchange_works_against_a_mock_http_server() {
+        use std::io::{BufRead, BufReader, Read, Write};
+        use std::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = std::thread::spawn(move || {
+            let (stream, _) = listener.accept().unwrap();
+            let mut reader = BufReader::new(stream.try_clone().unwrap());
+            let mut line = String::new();
+            reader.read_line(&mut line).unwrap(); // request line
+            let mut content_length = 0;
+            loop {
+                let mut header = String::new();
+                reader.read_line(&mut header).unwrap();
+                if header == "\r\n" || header.is_empty() {
+                    break;
+                }
+                if let Some(value) = header.to_ascii_lowercase().strip_prefix("content-length:") {
+                    content_length = value.trim().parse().unwrap();
+                }
+            }
+            let mut body = vec![0; content_length];
+            reader.read_exact(&mut body).unwrap();
+            let body = String::from_utf8(body).unwrap();
+            let (status, response) = if body.contains("grant_type=authorization_code")
+                && body.contains("code=abc")
+            {
+                (200, r#"{"access_token":"from-server","refresh_token":"r2"}"#)
+            } else {
+                (400, r#"{"error":"invalid_grant"}"#)
+            };
+            write!(
+                stream.try_clone().unwrap(),
+                "HTTP/1.1 {status} X\r\nContent-Type: application/json\r\n\
+                 Content-Length: {}\r\nConnection: close\r\n\r\n{response}",
+                response.len()
+            )
+            .unwrap();
+            body
+        });
+
+        let api = OsmApi::new(ApiConfig::default(), Box::new(UreqTransport));
+        let token = api
+            .exchange_oauth_code(
+                &format!("http://{address}/oauth2/token"),
+                "id",
+                "secret",
+                "abc",
+                "http://127.0.0.1:8111/oauth_authorization",
+            )
+            .unwrap();
+        assert_eq!(token.access_token, "from-server");
+        assert_eq!(token.refresh_token.as_deref(), Some("r2"));
+        let body = server.join().unwrap();
+        assert!(body.contains("grant_type=authorization_code"));
+        assert!(body.contains("code=abc"));
     }
 
     #[test]

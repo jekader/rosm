@@ -678,11 +678,12 @@ fn settings_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 }
             ));
             ui.separator();
-            ui.label(RichText::new("OAuth token refresh").strong());
+            ui.label(RichText::new("OAuth2").strong());
             ui.label(
                 RichText::new(
-                    "Paste the OAuth2 client and refresh token; the refreshed access \
-                     token replaces the current one for this session.",
+                    "Authorize in the browser, paste the code back and exchange it; the \
+                     access token then replaces the current one for this session. The \
+                     refresh token renews it later.",
                 )
                 .weak()
                 .size(11.5),
@@ -691,6 +692,12 @@ fn settings_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 .num_columns(2)
                 .spacing([10.0, 4.0])
                 .show(ui, |ui| {
+                    ui.label("Authorize URL");
+                    ui.add(
+                        TextEdit::singleline(&mut app.services.settings.authorize_url)
+                            .desired_width(320.0),
+                    );
+                    ui.end_row();
                     ui.label("Token URL");
                     ui.add(
                         TextEdit::singleline(&mut app.services.settings.token_url)
@@ -710,6 +717,18 @@ fn settings_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                             .password(true),
                     );
                     ui.end_row();
+                    ui.label("Redirect URI");
+                    ui.add(
+                        TextEdit::singleline(&mut app.services.settings.redirect_uri)
+                            .desired_width(320.0),
+                    );
+                    ui.end_row();
+                    ui.label("Scope");
+                    ui.add(
+                        TextEdit::singleline(&mut app.services.settings.scope)
+                            .desired_width(320.0),
+                    );
+                    ui.end_row();
                     ui.label("Refresh token");
                     ui.add(
                         TextEdit::singleline(&mut app.services.settings.refresh_token)
@@ -718,6 +737,29 @@ fn settings_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                     );
                     ui.end_row();
                 });
+            if ui.button("Open authorization page").clicked() {
+                app.start_oauth_authorization();
+            }
+            if let Some(link) = app.services.settings.authorize_link.clone() {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(RichText::new("URL:").weak());
+                    ui.add(
+                        egui::Label::new(RichText::new(link).monospace().size(11.0)).wrap(),
+                    );
+                });
+            }
+            ui.horizontal(|ui| {
+                let response = ui.add(
+                    TextEdit::singleline(&mut app.services.settings.code)
+                        .desired_width(240.0)
+                        .hint_text("Authorization code"),
+                );
+                let submitted =
+                    response.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
+                if ui.button("Exchange code").clicked() || submitted {
+                    app.exchange_oauth_code();
+                }
+            });
             ui.horizontal(|ui| {
                 if ui.button("Refresh token").clicked() {
                     app.refresh_oauth_token();

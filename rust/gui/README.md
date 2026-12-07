@@ -194,8 +194,11 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
   it contains; clicking one selects it, and a comment can be posted to it.
 - **Authentication**: `ROSM_OSM_TOKEN` (an OAuth2 bearer token) or
   `ROSM_OSM_TOKEN_FILE` (a file containing it); `ROSM_OSM_API_URL` changes the
-  server (default `https://api.openstreetmap.org/api/0.6`). Without a token the
-  upload dialog says so instead of panicking.
+  server (default `https://api.openstreetmap.org/api/0.6`). The Settings window
+  can also run the OAuth2 authorization-code flow (open the authorize URL with
+  a client id, exchange the pasted code for an access token) and refresh it
+  with a saved refresh token. Without a token the upload dialog says so
+  instead of panicking.
 
 ## Keyboard shortcuts
 
@@ -375,6 +378,6 @@ lavapipe) is enough, no display is required.
 The full JOSM inventory, with status and priorities, is in
 [FEATURES.md](FEATURES.md). The next slices:
 
-- More OSM API work: the full OAuth authorization flow (the settings window
-  refreshes a token with a saved refresh token).
+- More OSM API work and OAuth polish (token persistence, a local redirect
+  listener).
 - The rest of the JOSM validator rules and automatic fixes.

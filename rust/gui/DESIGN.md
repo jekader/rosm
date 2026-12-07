@@ -63,8 +63,12 @@ the dialog state (`src/services.rs`) and calls it. The client is configured from
 the environment - `ROSM_OSM_API_URL`, `ROSM_OSM_TOKEN` or `ROSM_OSM_TOKEN_FILE`
 - and keeps the network behind a `Transport` trait so request building, the
 osmChange diff, diffResult/conflict parsing and note parsing are tested without
-a server. The Settings window can replace the bearer token by refreshing an
-OAuth2 access token from a saved refresh token (`POST` to the token endpoint).
+a server. The Settings window runs the OAuth2 authorization-code flow: it
+builds the authorize URL (`response_type=code`, client id, redirect URI, scope),
+opens it in the browser, trades the pasted code for an access token
+(`grant_type=authorization_code`) and refreshes it later from the saved refresh
+token (`grant_type=refresh_token`). The token exchange is tested against a mock
+HTTP server as well as canned transports.
 
 - **Download** (`GET /map?bbox=`) merges the result through
   `Editor::merge_download`, one undoable command. Local primitives with unsaved
@@ -339,8 +343,7 @@ slices are:
 
 - **Layers/data**: the remaining layer dialogs (multiple data layers, merging
   layers, GPX and imagery layers are in).
-- **Upload**: the full OAuth authorization flow (the settings window refreshes
-  a token with a saved refresh token).
+- **Upload**: OAuth polish (token persistence, a local redirect listener).
 - **Validator**: the rest of JOSM's rules and more automatic fixes.
 
 ## Module structure

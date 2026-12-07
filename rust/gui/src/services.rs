@@ -4,7 +4,9 @@
 //! [`RosmApp`] call the `rosm_core::api` client and apply the result through
 //! the core editor, so a download or upload is undoable like any other edit.
 
-use rosm_core::api::{ApiError, Bounds, Changeset, Note, PrimitiveKind, UploadConflict};
+use rosm_core::api::{
+    ApiError, Bounds, Changeset, Note, OAuthToken, PrimitiveKind, UploadConflict,
+};
 use rosm_core::model::DataSet;
 
 use crate::app::RosmApp;
@@ -301,13 +303,23 @@ pub struct NotesState {
     pub error: Option<String>,
 }
 
-/// The settings window: API endpoint and OAuth token refresh.
+/// The settings window: API endpoint, OAuth2 authorization and token refresh.
 pub struct SettingsDialog {
     pub open: bool,
+    /// The OAuth2 authorization endpoint opened in the browser.
+    pub authorize_url: String,
     /// The OAuth2 token endpoint.
     pub token_url: String,
     pub client_id: String,
     pub client_secret: String,
+    /// Where the authorization server sends the code back.
+    pub redirect_uri: String,
+    /// The requested OAuth2 scopes, space separated.
+    pub scope: String,
+    /// The authorization code pasted back from the browser.
+    pub code: String,
+    /// The last authorization URL built, shown for copying.
+    pub authorize_link: Option<String>,
     pub refresh_token: String,
     /// What the last refresh did.
     pub message: Option<String>,
@@ -318,9 +330,14 @@ impl Default for SettingsDialog {
     fn default() -> Self {
         Self {
             open: false,
+            authorize_url: "https://www.openstreetmap.org/oauth2/authorize".to_owned(),
             token_url: "https://www.openstreetmap.org/oauth2/token".to_owned(),
             client_id: String::new(),
             client_secret: String::new(),
+            redirect_uri: "http://127.0.0.1:8111/oauth_authorization".to_owned(),
+            scope: "read_prefs write_api".to_owned(),
+            code: String::new(),
+            authorize_link: None,
             refresh_token: String::new(),
             message: None,
             error: None,
@@ -765,6 +782,82 @@ impl RosmApp {
         self.services.settings.message = None;
     }
 
+    /// Builds the OAuth2 authorization URL from the dialog and keeps it for
+    /// display.
+    pub fn oauth_authorize_url(&mut self) -> Result<String, String> {
+        let settings = &self.services.settings;
+        let url = rosm_core::api::oauth_authorize_url(
+            &settings.authorize_url,
+            &settings.client_id,
+            &settings.redirect_uri,
+            &settings.scope,
+            "",
+        )
+        .map_err(|error| error.to_string())?;
+        self.services.settings.authorize_link = Some(url.clone());
+        Ok(url)
+    }
+
+    /// Opens the authorization page in the system browser (best effort) and
+    /// keeps its URL in the dialog so it can be copied.
+    pub fn start_oauth_authorization(&mut self) {
+        match self.oauth_authorize_url() {
+            Ok(url) => match open_in_browser(&url) {
+                Ok(()) => {
+                    self.services.settings.error = None;
+                    self.services.settings.message = Some(
+                        "Authorize the application in the browser, then paste the code below."
+                            .to_owned(),
+                    );
+                }
+                Err(error) => {
+                    self.services.settings.error = Some(format!(
+                        "Could not open a browser ({error}); open the URL below manually"
+                    ));
+                }
+            },
+            Err(error) => self.services.settings.error = Some(error),
+        }
+    }
+
+    /// Stores a token endpoint answer in the API client and the dialog.
+    fn store_oauth_token(&mut self, token: OAuthToken, what: &str) {
+        let mut config = self.api.config().clone();
+        config.token = Some(token.access_token);
+        self.api.set_config(config);
+        let settings = &mut self.services.settings;
+        if let Some(refresh) = token.refresh_token {
+            settings.refresh_token = refresh;
+        }
+        settings.code.clear();
+        settings.error = None;
+        settings.message = Some(match token.expires_in {
+            Some(seconds) => format!("{what}, valid for {seconds} s"),
+            None => what.to_owned(),
+        });
+        self.shell.set_status(what.to_owned());
+    }
+
+    /// Trades the pasted authorization code for an access token.
+    pub fn exchange_oauth_code(&mut self) {
+        let settings = &self.services.settings;
+        let token_url = settings.token_url.clone();
+        let client_id = settings.client_id.clone();
+        let client_secret = settings.client_secret.clone();
+        let code = settings.code.clone();
+        let redirect_uri = settings.redirect_uri.clone();
+        match self.api.exchange_oauth_code(
+            &token_url,
+            &client_id,
+            &client_secret,
+            &code,
+            &redirect_uri,
+        ) {
+            Ok(token) => self.store_oauth_token(token, "OAuth token obtained"),
+            Err(error) => self.services.settings.error = Some(error.to_string()),
+        }
+    }
+
     /// Refreshes the OAuth access token with the saved refresh token and
     /// stores it in the API client.
     pub fn refresh_oauth_token(&mut self) {
@@ -777,21 +870,7 @@ impl RosmApp {
             .api
             .refresh_oauth_token(&token_url, &client_id, &client_secret, &refresh_token)
         {
-            Ok(token) => {
-                let mut config = self.api.config().clone();
-                config.token = Some(token.access_token);
-                self.api.set_config(config);
-                let settings = &mut self.services.settings;
-                if let Some(refresh) = token.refresh_token {
-                    settings.refresh_token = refresh;
-                }
-                settings.error = None;
-                settings.message = Some(match token.expires_in {
-                    Some(seconds) => format!("Token refreshed, valid for {seconds} s"),
-                    None => "Token refreshed".to_owned(),
-                });
-                self.shell.set_status("OAuth token refreshed");
-            }
+            Ok(token) => self.store_oauth_token(token, "OAuth token refreshed"),
             Err(error) => self.services.settings.error = Some(error.to_string()),
         }
     }
@@ -1260,6 +1339,24 @@ fn merged_tags(
     tags
 }
 
+/// Opens `url` in the system browser. Best effort: a headless session has no
+/// browser, and the caller shows the URL for copying instead.
+fn open_in_browser(url: &str) -> Result<(), String> {
+    let (program, args): (&str, &[&str]) = if cfg!(target_os = "macos") {
+        ("open", &[])
+    } else if cfg!(target_os = "windows") {
+        ("cmd", &["/C", "start", ""])
+    } else {
+        ("xdg-open", &[])
+    };
+    std::process::Command::new(program)
+        .args(args)
+        .arg(url)
+        .status()
+        .map(|_| ())
+        .map_err(|error| error.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use std::cell::RefCell;
@@ -1654,6 +1751,72 @@ mod tests {
         app.services.settings.client_id = "id".to_owned();
         app.services.settings.refresh_token = "bad".to_owned();
         app.refresh_oauth_token();
+        assert_eq!(app.api.config().token.as_deref(), Some("token"));
+        assert!(
+            app.services
+                .settings
+                .error
+                .as_deref()
+                .unwrap()
+                .contains("400")
+        );
+    }
+
+    #[test]
+    fn the_authorization_url_uses_the_settings() {
+        let (mut app, _) = app_with(Vec::new());
+        app.services.settings.client_id = "my id".to_owned();
+        app.services.settings.scope = "read_prefs".to_owned();
+        let url = app.oauth_authorize_url().unwrap();
+        assert!(
+            url.starts_with(
+                "https://www.openstreetmap.org/oauth2/authorize?response_type=code"
+            )
+        );
+        assert!(url.contains("client_id=my%20id"));
+        assert!(url.contains("scope=read_prefs"));
+        assert!(
+            url.contains("redirect_uri=http%3A%2F%2F127.0.0.1%3A8111%2Foauth_authorization")
+        );
+        assert_eq!(app.services.settings.authorize_link.as_deref(), Some(url.as_str()));
+    }
+
+    #[test]
+    fn the_authorization_url_needs_a_client_id() {
+        let (mut app, _) = app_with(Vec::new());
+        assert!(app.oauth_authorize_url().is_err());
+    }
+
+    #[test]
+    fn exchanging_the_code_stores_the_access_and_refresh_tokens() {
+        let (mut app, transport) = app_with(vec![HttpResponse::ok(
+            r#"{"access_token":"from-code","refresh_token":"rotated","expires_in":900}"#,
+        )]);
+        app.services.settings.client_id = "id".to_owned();
+        app.services.settings.client_secret = "secret".to_owned();
+        app.services.settings.code = "the-code".to_owned();
+        app.exchange_oauth_code();
+        assert_eq!(app.services.settings.error, None);
+        assert_eq!(app.api.config().token.as_deref(), Some("from-code"));
+        assert_eq!(app.services.settings.refresh_token, "rotated");
+        assert!(app.services.settings.code.is_empty());
+        assert!(app.services.settings.message.as_deref().unwrap().contains("900"));
+        let requests = transport.requests.borrow();
+        assert_eq!(requests.len(), 1);
+        let body = requests[0].body.as_deref().unwrap();
+        assert!(body.contains("grant_type=authorization_code"));
+        assert!(body.contains("code=the-code"));
+    }
+
+    #[test]
+    fn a_failed_code_exchange_shows_the_error_and_keeps_the_token() {
+        let (mut app, _) = app_with(vec![HttpResponse::status(
+            400,
+            r#"{"error":"invalid_grant"}"#,
+        )]);
+        app.services.settings.client_id = "id".to_owned();
+        app.services.settings.code = "bad".to_owned();
+        app.exchange_oauth_code();
         assert_eq!(app.api.config().token.as_deref(), Some("token"));
         assert!(
             app.services

@@ -1,0 +1,255 @@
+//! Filled polygons with holes.
+//!
+//! MapCSS area fills need concave outlines and cut-outs (multipolygon inner
+//! rings), which egui's convex polygon shape cannot express. This module turns
+//! a set of closed rings into a triangle mesh with the even-odd rule: rings
+//! that lie inside another ring punch holes, so a multipolygon's outer and
+//! inner rings can simply be fed in together.
+
+use egui::{Color32, Mesh, Painter, Pos2, Shape};
+
+/// Vertical distance between two scanlines, in screen points. Half a point
+/// keeps diagonal edges smooth without producing a triangle per pixel row.
+pub const SCAN_STEP: f32 = 0.5;
+
+/// Horizontal spans of the even-odd area at one scanline `y`.
+///
+/// Intersections at a vertex are counted once: an edge contributes when it
+/// crosses the scanline strictly (`y0 <= y < y1` or `y1 <= y < y0`), the
+/// standard rule that avoids double counting shared endpoints.
+pub fn spans_at(rings: &[Vec<Pos2>], y: f32) -> Vec<(f32, f32)> {
+    let mut crossings = Vec::new();
+    for ring in rings {
+        if ring.len() < 3 {
+            continue;
+        }
+        for index in 0..ring.len() {
+            let a = ring[index];
+            let b = ring[(index + 1) % ring.len()];
+            let (y0, y1) = (a.y, b.y);
+            let crosses = (y0 <= y && y < y1) || (y1 <= y && y < y0);
+            if !crosses || (y1 - y0).abs() <= f32::EPSILON {
+                continue;
+            }
+            let t = (y - y0) / (y1 - y0);
+            crossings.push(a.x + (b.x - a.x) * t);
+        }
+    }
+    crossings.sort_by(f32::total_cmp);
+    let mut spans = Vec::with_capacity(crossings.len() / 2);
+    for pair in crossings.chunks_exact(2) {
+        if pair[1] - pair[0] > 0.01 {
+            spans.push((pair[0], pair[1]));
+        }
+    }
+    spans
+}
+
+/// Whether the even-odd area covers `point`.
+pub fn contains_point(rings: &[Vec<Pos2>], point: Pos2) -> bool {
+    spans_at(rings, point.y)
+        .iter()
+        .any(|(left, right)| point.x >= *left && point.x <= *right)
+}
+
+/// Adds the even-odd fill of `rings` to `mesh`, tinting every triangle with
+/// `color`. The caller can paint the mesh with [`Painter::add`].
+pub fn fill_mesh(mesh: &mut Mesh, rings: &[Vec<Pos2>], color: Color32) {
+    let mut min_y = f32::INFINITY;
+    let mut max_y = f32::NEG_INFINITY;
+    for ring in rings {
+        for point in ring {
+            min_y = min_y.min(point.y);
+            max_y = max_y.max(point.y);
+        }
+    }
+    if !min_y.is_finite() || !max_y.is_finite() || max_y <= min_y {
+        return;
+    }
+    let mut y = min_y + SCAN_STEP * 0.5;
+    while y < max_y {
+        let spans = spans_at(rings, y);
+        for (left, right) in spans {
+            if right - left <= 0.01 {
+                continue;
+            }
+            let top = y - SCAN_STEP * 0.5;
+            let bottom = y + SCAN_STEP * 0.5;
+            let index = mesh.vertices.len() as u32;
+            mesh.colored_vertex(Pos2::new(left, top), color);
+            mesh.colored_vertex(Pos2::new(right, top), color);
+            mesh.colored_vertex(Pos2::new(right, bottom), color);
+            mesh.colored_vertex(Pos2::new(left, bottom), color);
+            mesh.add_triangle(index, index + 1, index + 2);
+            mesh.add_triangle(index, index + 2, index + 3);
+        }
+        y += SCAN_STEP;
+    }
+}
+
+/// Draws the even-odd fill of `rings`.
+pub fn paint_filled_rings(painter: &Painter, rings: &[Vec<Pos2>], color: Color32) {
+    let mut mesh = Mesh::default();
+    fill_mesh(&mut mesh, rings, color);
+    if !mesh.is_empty() {
+        painter.add(Shape::mesh(mesh));
+    }
+}
+
+/// Total area enclosed by the rings under the even-odd rule, approximated
+/// from horizontal spans. Used to decide whether a partial fill would cover
+/// the whole area.
+pub fn ring_area(rings: &[Vec<Pos2>]) -> f32 {
+    let mut min_y = f32::INFINITY;
+    let mut max_y = f32::NEG_INFINITY;
+    for ring in rings {
+        for point in ring {
+            min_y = min_y.min(point.y);
+            max_y = max_y.max(point.y);
+        }
+    }
+    if !min_y.is_finite() || max_y <= min_y {
+        return 0.0;
+    }
+    let mut area = 0.0;
+    let mut y = min_y + SCAN_STEP * 0.5;
+    while y < max_y {
+        for (left, right) in spans_at(rings, y) {
+            area += (right - left) * SCAN_STEP;
+        }
+        y += SCAN_STEP;
+    }
+    area
+}
+
+/// Perimeter of all rings, used by the partial-fill estimate.
+pub fn ring_perimeter(rings: &[Vec<Pos2>]) -> f32 {
+    let mut total = 0.0;
+    for ring in rings {
+        if ring.len() < 2 {
+            continue;
+        }
+        for index in 0..ring.len() {
+            total += ring[index].distance(ring[(index + 1) % ring.len()]);
+        }
+    }
+    total
+}
+
+/// Signed area of one ring (shoelace). In screen coordinates (y down) a
+/// positive value means the ring is wound clockwise on screen.
+pub fn signed_area(ring: &[Pos2]) -> f32 {
+    if ring.len() < 3 {
+        return 0.0;
+    }
+    let mut sum = 0.0;
+    for index in 0..ring.len() {
+        let a = ring[index];
+        let b = ring[(index + 1) % ring.len()];
+        sum += a.x * b.y - b.x * a.y;
+    }
+    sum * 0.5
+}
+
+/// An inward (material-side) band along every edge of a ring.
+///
+/// `outer` rings keep their interior on the material side. Inner rings are
+/// reversed first so the material side is outside the hole. The band is a
+/// quad per edge, which is enough for the JOSM default style's `fill-extent`
+/// look and never needs a polygon offset.
+pub fn edge_bands(ring: &[Pos2], extent: f32, outer: bool) -> Vec<Vec<Pos2>> {
+    if ring.len() < 3 || extent <= 0.0 {
+        return Vec::new();
+    }
+    let mut points = ring.to_vec();
+    let area = signed_area(&points);
+    let want_positive = outer;
+    if (area > 0.0) != want_positive {
+        points.reverse();
+    }
+    let area_positive = signed_area(&points) > 0.0;
+    let mut quads = Vec::with_capacity(points.len());
+    for index in 0..points.len() {
+        let a = points[index];
+        let b = points[(index + 1) % points.len()];
+        let (dx, dy) = (b.x - a.x, b.y - a.y);
+        let length = (dx * dx + dy * dy).sqrt();
+        if length <= f32::EPSILON {
+            continue;
+        }
+        // Material side: the interior for a clockwise outer ring, the outside
+        // for a counter-clockwise hole.
+        let (nx, ny) = if area_positive {
+            (-dy / length, dx / length)
+        } else {
+            (dy / length, -dx / length)
+        };
+        let offset = egui::vec2(nx * extent, ny * extent);
+        quads.push(vec![a, b, b + offset, a + offset]);
+    }
+    quads
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn square(min: f32, max: f32) -> Vec<Pos2> {
+        vec![
+            Pos2::new(min, min),
+            Pos2::new(max, min),
+            Pos2::new(max, max),
+            Pos2::new(min, max),
+        ]
+    }
+
+    #[test]
+    fn even_odd_spans_cut_a_hole() {
+        let rings = vec![square(0.0, 10.0), square(3.0, 7.0)];
+        let middle = spans_at(&rings, 5.0);
+        assert_eq!(middle.len(), 2);
+        assert!(middle[0].0 <= 0.0 && middle[0].1 >= 3.0);
+        assert!(middle[1].0 <= 7.0 && middle[1].1 >= 10.0);
+        let top = spans_at(&rings, 1.0);
+        assert_eq!(top.len(), 1);
+        assert!(contains_point(&rings, Pos2::new(1.0, 1.0)));
+        assert!(!contains_point(&rings, Pos2::new(5.0, 5.0)));
+    }
+
+    #[test]
+    fn fill_mesh_triangulates_the_spans() {
+        let rings = vec![square(0.0, 10.0)];
+        let mut mesh = Mesh::default();
+        fill_mesh(&mut mesh, &rings, Color32::RED);
+        assert!(!mesh.is_empty());
+        assert!(mesh.indices.len() % 3 == 0);
+        // The scanlines at y=0.25 .. 9.75 give 20 rows of two triangles.
+        assert!(mesh.indices.len() >= 2 * 2 * 19);
+    }
+
+    #[test]
+    fn edge_bands_stay_on_the_material_side() {
+        let bands = edge_bands(&square(0.0, 10.0), 2.0, true);
+        assert_eq!(bands.len(), 4);
+        // The top edge band lies inside the square.
+        let top = &bands[0];
+        assert!(top.iter().all(|point| point.y >= 0.0 && point.y <= 2.0));
+        // A hole's band lies outside the hole ring.
+        let hole = vec![
+            Pos2::new(3.0, 3.0),
+            Pos2::new(7.0, 3.0),
+            Pos2::new(7.0, 7.0),
+            Pos2::new(3.0, 7.0),
+        ];
+        let bands = edge_bands(&hole, 1.0, false);
+        assert!(bands.iter().flatten().all(|point| point.y <= 8.0));
+    }
+
+    #[test]
+    fn area_and_perimeter_are_measured() {
+        let rings = vec![square(0.0, 10.0)];
+        assert!((ring_area(&rings) - 100.0).abs() < 1.0);
+        assert!((ring_perimeter(&rings) - 40.0).abs() < 0.01);
+        assert!(signed_area(&square(0.0, 10.0)) > 0.0);
+    }
+}

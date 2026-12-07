@@ -5,14 +5,16 @@
 //! paint methods need an egui painter, and egui itself needs no window.
 
 use std::cell::{Cell, RefCell};
+use std::collections::HashSet;
 use std::rc::Rc;
 
 use egui::{Align2, Color32, FontId, Painter, Pos2, Rect, Stroke, Vec2};
 
-use crate::mappaint::{Geometry, MapStyle, PrimKind, SymbolShape, TextValue};
+use crate::mappaint::{Geometry, MapStyle, PrimKind, SymbolShape};
 use crate::osm::{DataSet, PrimitiveRef};
 use crate::spatial::{
-    CachedWay, MapCache, NODE_DRAW_CAP, WAY_MIN_SCREEN_SIZE, WAY_POINT_MIN_DISTANCE, WorldBounds,
+    CachedPoint, CachedWay, MapCache, NODE_DRAW_CAP, WAY_MIN_SCREEN_SIZE, WAY_POINT_MIN_DISTANCE,
+    WorldBounds,
 };
 use crate::tools::{DrawState, MovePreview, Selection};
 
@@ -117,6 +119,10 @@ pub struct PaintStats {
     pub nodes_drawn: usize,
     /// True when the node level of detail hid unselected nodes.
     pub node_lod: bool,
+    /// Multipolygon relations whose area fill was drawn.
+    pub relation_areas: usize,
+    /// Rings (outer plus inner) handed to the relation fill.
+    pub relation_rings: usize,
 }
 
 /// One way's staged paint data between the fill pass and the z-index line pass.
@@ -125,6 +131,64 @@ struct PaintedWay {
     points: Vec<Pos2>,
     style: Rc<crate::mappaint::Style>,
     label: Option<String>,
+}
+
+/// An assembled multipolygon ring in projected coordinates.
+#[derive(Clone, Debug)]
+struct RelationRing {
+    outer: bool,
+    points: Vec<CachedPoint>,
+}
+
+/// Joins open member ways end to end into closed rings. Closed ways stay as
+/// they are; a chain that cannot close is dropped, like an incomplete
+/// multipolygon in JOSM.
+fn assemble_rings(mut segments: Vec<(bool, Vec<CachedPoint>)>) -> Vec<RelationRing> {
+    let mut rings = Vec::new();
+    let mut pending: Vec<(bool, Vec<CachedPoint>)> = Vec::new();
+    segments.reverse();
+    pending.append(&mut segments);
+
+    while let Some((outer, mut points)) = pending.pop() {
+        if points.len() >= 4
+            && points.first().map(|point| point.node) == points.last().map(|point| point.node)
+        {
+            points.pop();
+            if points.len() >= 3 {
+                rings.push(RelationRing { outer, points });
+            }
+            continue;
+        }
+        if points.len() < 2 {
+            continue;
+        }
+        let start = points.first().map(|point| point.node);
+        loop {
+            let Some(end) = points.last().map(|point| point.node) else {
+                break;
+            };
+            if Some(end) == start && points.len() >= 4 {
+                points.pop();
+                if points.len() >= 3 {
+                    rings.push(RelationRing { outer, points });
+                }
+                break;
+            }
+            let Some(index) = pending.iter().position(|(_, candidate)| {
+                candidate.first().map(|point| point.node) == Some(end)
+                    || candidate.last().map(|point| point.node) == Some(end)
+            }) else {
+                break;
+            };
+            let (_, mut next) = pending.remove(index);
+            if next.last().map(|point| point.node) == Some(end) {
+                next.reverse();
+            }
+            // Skip the shared endpoint; the previous ring already has it.
+            points.extend(next.into_iter().skip(1));
+        }
+    }
+    rings
 }
 
 /// Multiplies a colour's alpha by a 0..1 opacity.
@@ -765,6 +829,151 @@ impl MapView {
         self.paint_data(painter, rect, data, selection, preview, hovered);
     }
 
+    /// Draws the fills and outlines of multipolygon (and boundary) relation
+    /// areas. Inner rings punch holes through the even-odd fill; the relation
+    /// style wins and any unset paint property falls back to the largest outer
+    /// member way's style.
+    #[allow(clippy::too_many_arguments)]
+    fn paint_relation_areas(
+        &self,
+        painter: &Painter,
+        rect: Rect,
+        center: (f64, f64),
+        data: &DataSet,
+        selection: &Selection,
+        preview: Option<&MovePreview>,
+        zoom: f64,
+        revision: u64,
+        cache: &MapCache,
+        stats: &mut PaintStats,
+    ) {
+        for relation in data.relations.values() {
+            if relation.deleted
+                || !matches!(
+                    relation.tags.get("type"),
+                    Some("multipolygon") | Some("boundary")
+                )
+            {
+                continue;
+            }
+            let mut segments = Vec::new();
+            let mut outer_ways = Vec::new();
+            for member in &relation.members {
+                if member.kind != "way" {
+                    continue;
+                }
+                let Some(way) = cache.way_by_id(member.id) else {
+                    continue;
+                };
+                if way.points.len() < 2 {
+                    continue;
+                }
+                let outer = member.role != "inner";
+                if outer {
+                    outer_ways.push(member.id);
+                }
+                segments.push((outer, way.points.clone()));
+            }
+            let rings = assemble_rings(segments);
+            if rings.is_empty() || !rings.iter().any(|ring| ring.outer) {
+                continue;
+            }
+            let geometry = Geometry {
+                closed: true,
+                area_style: true,
+                selected: selection.contains(PrimitiveRef::Relation(relation.id)),
+            };
+            let mut style = (*self.style.style_for(
+                PrimKind::Relation,
+                relation.id,
+                &relation.tags,
+                geometry,
+                zoom,
+                revision,
+            ))
+            .clone();
+            if style.fill_color.is_none() || style.line_color.is_none() {
+                // Fall back to the member way that carries the tags, usually
+                // the largest outer ring.
+                if let Some(way_id) = outer_ways
+                    .iter()
+                    .max_by_key(|id| cache.way_by_id(**id).map_or(0, |way| way.points.len()))
+                    && let Some(original) = data.way(*way_id)
+                    && !original.deleted
+                {
+                    let member_closed = cache.way_by_id(*way_id).is_some_and(|way| {
+                        way.points.first().map(|point| point.node)
+                            == way.points.last().map(|point| point.node)
+                    });
+                    let member_geometry = Geometry::for_tags(&original.tags, member_closed);
+                    let member = self.style.style_for(
+                        PrimKind::Way,
+                        *way_id,
+                        &original.tags,
+                        member_geometry,
+                        zoom,
+                        revision,
+                    );
+                    style.merge_missing_from(&member);
+                }
+            }
+
+            let screen_rings: Vec<Vec<Pos2>> = rings
+                .iter()
+                .map(|ring| {
+                    ring.points
+                        .iter()
+                        .map(|point| {
+                            let mut pos =
+                                self.screen_from_world(rect, center, point.x, point.y);
+                            if let Some(preview) = preview {
+                                pos += preview.offset(point.node);
+                            }
+                            pos
+                        })
+                        .collect()
+                })
+                .collect();
+            let mut bounds = Rect::NOTHING;
+            for point in screen_rings.iter().flatten() {
+                bounds = bounds.union(Rect::from_center_size(*point, Vec2::ZERO));
+            }
+            if !bounds.intersects(rect) || bounds.width().max(bounds.height()) < 2.0 {
+                continue;
+            }
+
+            stats.relation_areas += 1;
+            stats.relation_rings += screen_rings.len();
+            if let Some(fill) = style.fill_color {
+                let colour = with_opacity(fill, style.fill_opacity * style.opacity);
+                crate::area::paint_filled_rings(painter, &screen_rings, colour);
+            }
+            for ring in &screen_rings {
+                let mut closed = ring.clone();
+                if closed.first().is_some_and(|first| {
+                    closed.last().is_some_and(|last| first.distance(*last) > 0.01)
+                }) {
+                    closed.push(closed[0]);
+                }
+                paint_styled_line(painter, &closed, &style);
+            }
+            if let Some(label) = style.label(&relation.tags) {
+                let colour = style.text_color.unwrap_or(Color32::WHITE);
+                paint_label(
+                    painter,
+                    bounds.center(),
+                    &label,
+                    style.font_size,
+                    with_opacity(colour, style.opacity),
+                    style.halo_color,
+                    style.halo_radius,
+                    Align2::CENTER_CENTER,
+                    Vec2::new(style.text_offset.0, style.text_offset.1),
+                );
+            }
+        }
+    }
+
     /// Draws only the OSM ways and nodes, without the background fill, so
     /// several data layers can be painted over each other.
     pub fn paint_data(
@@ -796,6 +1005,33 @@ impl MapView {
         let revision = cache.revision();
         if self.show_ways {
             stats.ways = cache.way_count();
+            let mut multipolygon_members = HashSet::new();
+            for relation in data.relations.values() {
+                if !relation.deleted
+                    && matches!(
+                        relation.tags.get("type"),
+                        Some("multipolygon") | Some("boundary")
+                    )
+                {
+                    for member in &relation.members {
+                        if member.kind == "way" {
+                            multipolygon_members.insert(member.id);
+                        }
+                    }
+                }
+            }
+            self.paint_relation_areas(
+                painter,
+                rect,
+                center,
+                data,
+                selection,
+                preview,
+                zoom,
+                revision,
+                &cache,
+                &mut stats,
+            );
             let mut visible = Vec::new();
             cache.query_ways(&world, &mut visible);
             // The grid reports ways in cell order; draw them in id order like
@@ -833,6 +1069,7 @@ impl MapView {
                     revision,
                 );
                 if closed
+                    && !multipolygon_members.contains(&way.id)
                     && let Some(fill) = style.fill_color
                 {
                     let colour = with_opacity(fill, style.fill_opacity * style.opacity);
@@ -1293,6 +1530,90 @@ mod tests {
         let level = view.zoom_level();
         view.zoom *= 2.0;
         assert!((view.zoom_level() - level - 1.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn open_member_ways_are_assembled_into_rings() {
+        let point = |node| CachedPoint {
+            node,
+            x: node as f64,
+            y: node as f64,
+        };
+        // Two ways that only close when joined: 1-2-3 and 3-4-1.
+        let segments = vec![
+            (true, vec![point(1), point(2), point(3)]),
+            (true, vec![point(3), point(4), point(1)]),
+        ];
+        let rings = assemble_rings(segments);
+        assert_eq!(rings.len(), 1);
+        assert_eq!(rings[0].points.len(), 4);
+        assert!(rings[0].outer);
+    }
+
+    #[test]
+    fn a_closed_way_is_already_a_ring() {
+        let point = |node| CachedPoint {
+            node,
+            x: node as f64,
+            y: node as f64,
+        };
+        let rings = assemble_rings(vec![(false, vec![
+            point(1),
+            point(2),
+            point(3),
+            point(1),
+        ])]);
+        assert_eq!(rings.len(), 1);
+        assert_eq!(rings[0].points.len(), 3);
+        assert!(!rings[0].outer);
+    }
+
+    #[test]
+    fn multipolygon_fill_counts_outer_and_inner_rings() {
+        let data = parse_str(
+            r#"<osm version='0.6'>
+              <node id='1' lat='52.5000' lon='13.4000'/>
+              <node id='2' lat='52.5000' lon='13.4100'/>
+              <node id='3' lat='52.5100' lon='13.4100'/>
+              <node id='4' lat='52.5100' lon='13.4000'/>
+              <node id='5' lat='52.5020' lon='13.4030'/>
+              <node id='6' lat='52.5020' lon='13.4070'/>
+              <node id='7' lat='52.5080' lon='13.4070'/>
+              <node id='8' lat='52.5080' lon='13.4030'/>
+              <way id='10'><nd ref='1'/><nd ref='2'/><nd ref='3'/><nd ref='4'/><nd ref='1'/></way>
+              <way id='11'><nd ref='5'/><nd ref='6'/><nd ref='7'/><nd ref='8'/><nd ref='5'/></way>
+              <relation id='20'>
+                <member type='way' ref='10' role='outer'/>
+                <member type='way' ref='11' role='inner'/>
+                <tag k='type' v='multipolygon'/>
+                <tag k='natural' v='water'/>
+              </relation>
+            </osm>"#,
+        );
+        let mut view = MapView::default();
+        let (min_lat, min_lon, max_lat, max_lon) = data_bounds(&data).unwrap();
+        view.fit_bounds(rect(), min_lat, min_lon, max_lat, max_lon);
+        view.zoom *= 2.0;
+        let context = egui::Context::default();
+        let input = egui::RawInput {
+            screen_rect: Some(rect()),
+            ..Default::default()
+        };
+        context.begin_pass(input);
+        let painter = context.layer_painter(egui::LayerId::background());
+        view.paint_data(
+            &painter,
+            rect(),
+            &data,
+            &Selection::default(),
+            None,
+            None,
+        );
+        let mut output = context.end_pass();
+        output.textures_delta.clear();
+        let stats = view.last_stats();
+        assert_eq!(stats.relation_areas, 1);
+        assert_eq!(stats.relation_rings, 2);
     }
 
     #[test]

@@ -345,7 +345,9 @@ fn selector_matches(
         return false;
     }
     if general.base == Base::Area
-        && !(prim == PrimKind::Way && geometry.closed && geometry.area_style)
+        && !(geometry.closed
+            && geometry.area_style
+            && matches!(prim, PrimKind::Way | PrimKind::Relation))
     {
         return false;
     }
@@ -700,6 +702,37 @@ impl Style {
             || self.icon.is_some()
             || self.symbol_size > 0.0
             || !matches!(self.text, TextValue::None)
+    }
+
+    /// Fills paint properties the relation style left unset from a member
+    /// way's style. Multipolygon relations usually carry only the area tags,
+    /// while the line and casing come from the tagged outer way.
+    pub fn merge_missing_from(&mut self, other: &Style) {
+        if self.fill_color.is_none() {
+            self.fill_color = other.fill_color;
+            self.fill_opacity = other.fill_opacity;
+        }
+        if self.line_color.is_none() {
+            self.line_color = other.line_color;
+            self.line_width = other.line_width;
+            self.line_dashes = other.line_dashes.clone();
+        }
+        if self.casing_color.is_none() {
+            self.casing_color = other.casing_color;
+            self.casing_width = other.casing_width;
+            self.casing_dashes = other.casing_dashes.clone();
+        }
+        if matches!(self.text, TextValue::None) {
+            self.text = other.text.clone();
+        }
+        if self.text_color.is_none() {
+            self.text_color = other.text_color;
+            self.halo_color = other.halo_color;
+            self.halo_radius = other.halo_radius;
+        }
+        if self.z_index == 0.0 {
+            self.z_index = other.z_index;
+        }
     }
 }
 
@@ -1212,6 +1245,30 @@ mod tests {
         let line = sheet.evaluate(PrimKind::Way, &tags, open, 17.0);
         assert_eq!(line.fill_color, None);
         assert_eq!(line.line_color, Some(Color32::WHITE));
+    }
+
+    #[test]
+    fn area_selectors_match_multipolygon_relations() {
+        let sheet = StyleSheet::parse("area[natural=water] { fill-color: #0000ff; }");
+        let tags = tags(&[("type", "multipolygon"), ("natural", "water")]);
+        let geometry = Geometry {
+            closed: true,
+            area_style: true,
+            selected: false,
+        };
+        let relation = sheet.evaluate(PrimKind::Relation, &tags, geometry, 17.0);
+        assert_eq!(relation.fill_color, Some(Color32::BLUE));
+        let not_an_area = sheet.evaluate(
+            PrimKind::Relation,
+            &tags,
+            Geometry {
+                closed: true,
+                area_style: false,
+                selected: false,
+            },
+            17.0,
+        );
+        assert_eq!(not_an_area.fill_color, None);
     }
 
     #[test]

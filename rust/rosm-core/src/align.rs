@@ -177,9 +177,10 @@ fn node_furthest_apart(points: &[Point], nodes: &[usize]) -> Result<(usize, usiz
 /// `alignOnlyNodes`: project the selected nodes onto the line through the most distant pair.
 fn align_only_nodes(
     points: &[Point],
+    ways: &[Vec<usize>],
     nodes: &[usize],
 ) -> Result<Vec<(usize, f64, f64)>, AlignError> {
-    let (anchor0, anchor1) = node_furthest_apart(points, nodes)?;
+    let (anchor0, anchor1) = node_pair_furthest_apart(points, ways, nodes)?;
     let line = Line::new(points[anchor0], points[anchor1])?;
     let mut moves = Vec::new();
     for &node in nodes {
@@ -344,7 +345,7 @@ pub fn align_in_line(
         }
         align_single_node(node, points[node], &lines)
     } else if selected_nodes.len() >= 3 {
-        align_only_nodes(points, selected_nodes)
+        align_only_nodes(points, ways, selected_nodes)
     } else {
         Err(AlignError::selection())
     }

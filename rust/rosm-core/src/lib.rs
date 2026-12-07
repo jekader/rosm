@@ -8,6 +8,7 @@ pub mod api;
 pub mod dump;
 pub mod editor;
 pub mod inflate;
+pub mod join_areas;
 pub mod model;
 pub mod orthogonalize;
 pub mod pbf;

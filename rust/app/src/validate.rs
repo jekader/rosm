@@ -11,6 +11,7 @@ pub mod addresses;
 pub mod barriers_entrances;
 pub mod coastlines;
 pub mod conditional_keys;
+pub mod connectivity_relations;
 pub mod crossing_ways;
 pub mod cycle_detector;
 pub mod direction_nodes;
@@ -165,6 +166,7 @@ pub fn run_all(ds: &DataSet) -> Vec<TestError> {
     errors.extend(barriers_entrances::run(ds));
     errors.extend(coastlines::run(ds));
     errors.extend(conditional_keys::run(ds));
+    errors.extend(connectivity_relations::run(ds));
     errors.extend(crossing_ways::run_boundaries(ds));
     errors.extend(crossing_ways::run_self_crossing(ds));
     errors.extend(crossing_ways::run_ways(ds));

@@ -13,6 +13,7 @@ use crate::model::{DataSet, Tags, Way};
 mod addresses;
 mod coastlines;
 mod conditional_keys;
+mod connectivity_relations;
 mod crossing_ways;
 mod cycle_detector;
 mod highways;
@@ -182,6 +183,7 @@ pub fn validate(data: &DataSet) -> Vec<ValidationError> {
     errors.extend(addresses::run(data));
     errors.extend(coastlines::run(data));
     errors.extend(conditional_keys::run(data));
+    errors.extend(connectivity_relations::run(data));
     errors.extend(crossing_ways::run(data));
     errors.extend(cycle_detector::run(data));
     errors.extend(direction_nodes(data));

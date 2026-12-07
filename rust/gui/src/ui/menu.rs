@@ -139,6 +139,7 @@ fn edit_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
         for (label, command) in [
             ("Copy", Command::Copy),
             ("Paste", Command::Paste),
+            ("Paste tags", Command::PasteTags),
             ("Duplicate", Command::Duplicate),
         ] {
             if item(ui, label, command).clicked() {

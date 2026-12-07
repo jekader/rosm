@@ -239,7 +239,8 @@ style.
 - **Copy / paste / duplicate**: `Ctrl+C` copies the selection with its referenced
   nodes and relation members, `Ctrl+V` pastes it with fresh ids (at the map
   cursor when it is over the canvas), `Ctrl+D` duplicates without touching the
-  clipboard.
+  clipboard. `Ctrl+Shift+V` pastes only the tags shared by the clipboard
+  primitives onto the selection, as one undoable command.
 - **Tags**: each row is a draft; Enter or losing focus commits one core command,
   `×` removes, the last row adds a new tag. An empty value removes the tag.
   While a key or value field has focus, matching suggestions from the data set
@@ -289,6 +290,7 @@ Keyboard shortcuts (also shown in the menus and Help → Keyboard shortcuts):
 | `Ctrl+Shift+A` | Invert selection          |
 | `Ctrl+C` | Copy selection                  |
 | `Ctrl+V` | Paste                           |
+| `Ctrl+Shift+V` | Paste tags onto the selection |
 | `Ctrl+D` | Duplicate selection             |
 | `Delete` | Delete selection                |
 | `Ctrl+Delete` | Delete selection and its referrers |

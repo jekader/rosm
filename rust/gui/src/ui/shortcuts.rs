@@ -20,6 +20,7 @@ pub enum Command {
     InvertSelection,
     Copy,
     Paste,
+    PasteTags,
     Duplicate,
     Delete,
     DeleteWithReferences,
@@ -51,7 +52,7 @@ pub enum Command {
 }
 
 impl Command {
-    pub const ALL: [Self; 37] = [
+    pub const ALL: [Self; 38] = [
         Self::Open,
         Self::Save,
         Self::Quit,
@@ -61,6 +62,7 @@ impl Command {
         Self::InvertSelection,
         Self::Copy,
         Self::Paste,
+        Self::PasteTags,
         Self::Duplicate,
         Self::Delete,
         Self::DeleteWithReferences,
@@ -109,6 +111,14 @@ impl Command {
             ),
             Self::Copy => KeyboardShortcut::new(Modifiers::CTRL, Key::C),
             Self::Paste => KeyboardShortcut::new(Modifiers::CTRL, Key::V),
+            Self::PasteTags => KeyboardShortcut::new(
+                Modifiers {
+                    ctrl: true,
+                    shift: true,
+                    ..Modifiers::NONE
+                },
+                Key::V,
+            ),
             Self::Duplicate => KeyboardShortcut::new(Modifiers::CTRL, Key::D),
             Self::Delete => KeyboardShortcut::new(Modifiers::NONE, Key::Delete),
             Self::DeleteWithReferences => KeyboardShortcut::new(Modifiers::CTRL, Key::Delete),
@@ -212,6 +222,7 @@ impl Command {
             Self::InvertSelection => "Ctrl+Shift+A",
             Self::Copy => "Ctrl+C",
             Self::Paste => "Ctrl+V",
+            Self::PasteTags => "Ctrl+Shift+V",
             Self::Duplicate => "Ctrl+D",
             Self::Delete => "Del",
             Self::DeleteWithReferences => "Ctrl+Del",
@@ -255,6 +266,7 @@ impl Command {
             Self::InvertSelection => "Invert selection",
             Self::Copy => "Copy selection",
             Self::Paste => "Paste",
+            Self::PasteTags => "Paste tags onto the selection",
             Self::Duplicate => "Duplicate selection",
             Self::Delete => "Delete selection",
             Self::DeleteWithReferences => "Delete selection and its referrers",

@@ -115,6 +115,36 @@ impl Clipboard {
         }
         Some(((min_lat + max_lat) / 2.0, (min_lon + max_lon) / 2.0))
     }
+
+    /// The tags shared by every copied primitive (same key and value everywhere),
+    /// the tags JOSM's tag-only paste applies without asking about conflicts.
+    pub fn common_tags(&self) -> Tags {
+        let all = self
+            .nodes
+            .iter()
+            .map(|node| &node.tags)
+            .chain(self.ways.iter().map(|way| &way.tags))
+            .chain(self.relations.iter().map(|relation| &relation.tags));
+        let mut common: Option<Vec<(String, String)>> = None;
+        for tags in all {
+            let entries: Vec<(String, String)> = tags
+                .iter()
+                .map(|(key, value)| (key.to_string(), value.to_string()))
+                .collect();
+            common = Some(match common {
+                None => entries,
+                Some(previous) => previous
+                    .into_iter()
+                    .filter(|entry| entries.contains(entry))
+                    .collect(),
+            });
+        }
+        let mut result = Tags::new();
+        for (key, value) in common.unwrap_or_default() {
+            result.put(key, value);
+        }
+        result
+    }
 }
 
 /// What a reference-aware delete changed, for the GUI status line and tests.
@@ -766,9 +796,28 @@ impl Editor {
         primitives: &[Primitive],
         tags: &Tags,
     ) -> Result<(), EditError> {
-        self.apply("Apply preset", |data, _| {
+        self.apply_tags("Apply preset", primitives, tags)
+    }
+
+    /// JOSM's `PasteTagsAction`: applies the clipboard's shared tags to the
+    /// selection as one undoable command.
+    pub fn paste_tags(
+        &mut self,
+        primitives: &[Primitive],
+        tags: &Tags,
+    ) -> Result<(), EditError> {
+        self.apply_tags("Paste tags", primitives, tags)
+    }
+
+    fn apply_tags(
+        &mut self,
+        command: &str,
+        primitives: &[Primitive],
+        tags: &Tags,
+    ) -> Result<(), EditError> {
+        self.apply(command, |data, _| {
             if tags.is_empty() {
-                return err("the preset has no tags");
+                return err("there are no tags to apply");
             }
             if primitives.is_empty() {
                 return err("no primitives selected");
@@ -4978,6 +5027,36 @@ mod tests {
 
         assert!(editor.undo());
         assert!(editor.data.way(new_way).is_none_or(|way| way.deleted || way.nodes.is_empty()));
+    }
+
+    #[test]
+    fn pasting_tags_applies_the_shared_clipboard_tags_once() {
+        let mut editor = Editor::default();
+        let a = editor.add_node(0.0, 0.0).unwrap();
+        let b = editor.add_node(0.0, 1.0).unwrap();
+        let c = editor.add_node(0.0, 2.0).unwrap();
+        let mut tags = Tags::new();
+        tags.put("amenity", "bench");
+        tags.put("name", "A");
+        editor.set_tags(Primitive::Node(a), &tags).unwrap();
+        let mut other = Tags::new();
+        other.put("amenity", "bench");
+        other.put("name", "B");
+        editor.set_tags(Primitive::Node(b), &other).unwrap();
+        let clipboard =
+            Clipboard::copy(&editor.data, &[Primitive::Node(a), Primitive::Node(b)]).unwrap();
+        let common = clipboard.common_tags();
+        assert_eq!(common.get("amenity"), Some("bench"));
+        assert_eq!(common.get("name"), None, "conflicting values are dropped");
+
+        let undo = editor.undo_len();
+        editor
+            .paste_tags(&[Primitive::Node(c)], &common)
+            .unwrap();
+        assert_eq!(editor.undo_len(), undo + 1);
+        assert_eq!(editor.data.node(c).unwrap().tags.get("amenity"), Some("bench"));
+        assert!(editor.undo());
+        assert_eq!(editor.data.node(c).unwrap().tags.get("amenity"), None);
     }
 
     #[test]

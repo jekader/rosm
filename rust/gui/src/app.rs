@@ -2298,6 +2298,39 @@ impl RosmApp {
         self.paste_from(&clipboard);
     }
 
+    /// Applies the clipboard's shared tags to the selection (JOSM
+    /// `PasteTagsAction`, Ctrl+Shift+V) as one undoable command.
+    pub fn paste_tags_to_selection(&mut self) {
+        let tags = self.clipboard.common_tags();
+        if tags.is_empty() {
+            self.shell.set_status("The clipboard has no tags to paste");
+            return;
+        }
+        let items: Vec<rosm_core::Primitive> = self
+            .shell
+            .selection
+            .items()
+            .iter()
+            .map(|primitive| (*primitive).into())
+            .collect();
+        if items.is_empty() {
+            self.shell.set_status("Nothing selected to paste tags onto");
+            return;
+        }
+        match self.editor.paste_tags(&items, &tags) {
+            Ok(()) => {
+                self.dirty = true;
+                self.reload_tags();
+                self.shell.set_status(format!(
+                    "Pasted {} tag(s) onto {} primitive(s)",
+                    tags.len(),
+                    items.len()
+                ));
+            }
+            Err(error) => self.shell.set_status(error.to_string()),
+        }
+    }
+
     /// Pastes a copy of the selection without touching the clipboard (JOSM
     /// `DuplicateAction`, Ctrl+D).
     pub fn duplicate_selection(&mut self) {
@@ -2575,6 +2608,7 @@ impl RosmApp {
             Command::InvertSelection => self.invert_selection(),
             Command::Copy => self.copy_selection(),
             Command::Paste => self.paste_clipboard(),
+            Command::PasteTags => self.paste_tags_to_selection(),
             Command::Duplicate => self.duplicate_selection(),
             Command::Delete => self.delete_selection(),
             Command::DeleteWithReferences => self.delete_selection_with_references(),
@@ -3234,6 +3268,27 @@ mod tests {
         app.duplicate_selection();
         assert_eq!(app.clipboard.ways.len(), 1);
         assert_eq!(app.clipboard.nodes.len(), 3);
+    }
+
+    #[test]
+    fn pasting_tags_applies_the_clipboard_tags_to_the_selection() {
+        let mut app = RosmApp::new(rosm_core::xml::parse_str(
+            r#"<osm version='0.6'>
+              <node id='1' lat='1' lon='1'><tag k='amenity' v='bench'/></node>
+              <node id='2' lat='2' lon='2'/>
+              <node id='3' lat='3' lon='3'/>
+            </osm>"#,
+        ));
+        app.select_primitive(PrimitiveRef::Node(1));
+        app.copy_selection();
+        app.shell
+            .selection
+            .set_many([PrimitiveRef::Node(2), PrimitiveRef::Node(3)]);
+        app.paste_tags_to_selection();
+        assert_eq!(app.data().node(2).unwrap().tags.get("amenity"), Some("bench"));
+        assert_eq!(app.data().node(3).unwrap().tags.get("amenity"), Some("bench"));
+        app.undo();
+        assert_eq!(app.data().node(2).unwrap().tags.get("amenity"), None);
     }
 
     #[test]

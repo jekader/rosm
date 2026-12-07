@@ -132,7 +132,8 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
   `Alt+Shift+O` opens the command history, where clicking a command undoes it
   and everything after it (or redoes it and everything before it).
 - **Copy / paste / duplicate**: `Ctrl+C`, `Ctrl+V`, `Ctrl+D`, with id remapping
-  of the referenced nodes and relation members.
+  of the referenced nodes and relation members; `Ctrl+Shift+V` applies the
+  clipboard's shared tags to the selection.
 - **Undo/redo** (`Ctrl+Z` / `Ctrl+Y`, toolbar and Edit menu), **delete**
   (`Del`, `Ctrl+Del` to delete the referrers too, Shift-click on a segment with
   the Delete tool to remove just that segment), **save** (`Ctrl+S`, writes with
@@ -206,6 +207,7 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
 | `Ctrl+Shift+A` | Invert selection        |
 | `Ctrl+C` | Copy selection                |
 | `Ctrl+V` | Paste                         |
+| `Ctrl+Shift+V` | Paste tags onto the selection |
 | `Ctrl+D` | Duplicate selection           |
 | `Delete` | Delete selection              |
 | `Ctrl+Delete` | Delete selection and its referrers |

@@ -929,10 +929,10 @@ fn parse_role(node: &XmlNode) -> Option<PresetRole> {
     let mut types = Vec::new();
     if let Some(names) = node.attr("type") {
         for name in names.split(',') {
-            if let Some(kind) = PresetKind::from_name(name) {
-                if !types.contains(&kind) {
-                    types.push(kind);
-                }
+            if let Some(kind) = PresetKind::from_name(name)
+                && !types.contains(&kind)
+            {
+                types.push(kind);
             }
         }
     }
@@ -1324,17 +1324,31 @@ mod tests {
         assert_eq!(street[0].key, "street");
         let route = catalog.relation_roles(&tags(&[("type", "route")]));
         assert_eq!(
-            route.iter().map(|role| role.key.as_str()).collect::<Vec<_>>(),
+            route
+                .iter()
+                .map(|role| role.key.as_str())
+                .collect::<Vec<_>>(),
             vec!["stop", "platform"]
         );
         // A role already supplied by a more specific preset is not repeated.
         let boundary = catalog.relation_roles(&tags(&[("type", "boundary")]));
         assert_eq!(
-            boundary.iter().map(|role| role.key.as_str()).collect::<Vec<_>>(),
+            boundary
+                .iter()
+                .map(|role| role.key.as_str())
+                .collect::<Vec<_>>(),
             vec!["outer", "street"]
         );
-        assert!(catalog.relation_roles(&tags(&[("type", "unknown")])).is_empty());
-        assert!(catalog.relation_roles(&tags(&[("amenity", "cafe")])).is_empty());
+        assert!(
+            catalog
+                .relation_roles(&tags(&[("type", "unknown")]))
+                .is_empty()
+        );
+        assert!(
+            catalog
+                .relation_roles(&tags(&[("amenity", "cafe")]))
+                .is_empty()
+        );
     }
 
     #[test]

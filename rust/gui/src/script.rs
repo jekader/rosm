@@ -465,6 +465,7 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
                 created_at: Some("2026-12-06 10:00".to_owned()),
                 changes_count: Some(3),
                 comments_count: Some(0),
+                comments: Vec::new(),
             });
             let mut contents = crate::osm::DataSet::default();
             if let Some(way) = app.data().ways.values().next().cloned() {

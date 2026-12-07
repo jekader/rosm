@@ -558,6 +558,15 @@ impl UploadConflict {
     }
 }
 
+/// One comment of a changeset's discussion.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ChangesetComment {
+    pub date: Option<String>,
+    pub user: Option<String>,
+    pub uid: Option<u64>,
+    pub text: String,
+}
+
 /// A changeset as the API describes it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Changeset {
@@ -568,6 +577,8 @@ pub struct Changeset {
     pub created_at: Option<String>,
     pub changes_count: Option<u64>,
     pub comments_count: Option<u64>,
+    /// The discussion comments, when the read asked for them.
+    pub comments: Vec<ChangesetComment>,
 }
 
 impl Changeset {
@@ -880,9 +891,12 @@ impl OsmApi {
         }
     }
 
-    /// Reads one changeset (`GET /changeset/{id}`).
+    /// Reads one changeset with its discussion (`GET /changeset/{id}`).
     pub fn changeset(&self, id: i64) -> Result<Changeset, ApiError> {
-        let mut request = HttpRequest::get(self.config.url(&format!("changeset/{id}")));
+        let mut request = HttpRequest::get(
+            self.config
+                .url(&format!("changeset/{id}?include_discussion=true")),
+        );
         if let Some(token) = &self.config.token {
             request = request.header("Authorization", format!("Bearer {token}"));
         }
@@ -911,6 +925,64 @@ impl OsmApi {
             self.config.url(&format!("changeset/{id}/comment")),
             format!("text={}", percent_encode(text)),
             "application/x-www-form-urlencoded",
+        ))?;
+        Self::check(self.send(request)?, &[200])?;
+        Ok(())
+    }
+
+    /// Searches changesets (`GET /changesets?user=&bbox=&open=true`). Every
+    /// filter is optional; without one the server returns the newest
+    /// changesets.
+    pub fn search_changesets(
+        &self,
+        user: &str,
+        bounds: Option<Bounds>,
+        open_only: bool,
+    ) -> Result<Vec<Changeset>, ApiError> {
+        let mut params: Vec<String> = Vec::new();
+        let user = user.trim();
+        if !user.is_empty() {
+            params.push(format!("user={}", percent_encode(user)));
+        }
+        if let Some(bounds) = bounds {
+            let bounds = bounds.clamped();
+            if bounds.is_empty() {
+                return Err(ApiError::Parse("the changeset area is empty".to_owned()));
+            }
+            params.push(format!("bbox={}", bounds.bbox_param()));
+        }
+        if open_only {
+            params.push("open=true".to_owned());
+        }
+        let path = if params.is_empty() {
+            "changesets".to_owned()
+        } else {
+            format!("changesets?{}", params.join("&"))
+        };
+        let mut request = HttpRequest::get(self.config.url(&path));
+        if let Some(token) = &self.config.token {
+            request = request.header("Authorization", format!("Bearer {token}"));
+        }
+        let response = Self::check(self.send(request)?, &[200])?;
+        Ok(parse_changesets(&response.body))
+    }
+
+    /// Updates the tags of a changeset (`PUT /changeset/{id}`). Only the
+    /// user's own changesets can be changed; needs a token.
+    pub fn update_changeset(&self, id: i64, tags: &[(String, String)]) -> Result<(), ApiError> {
+        let mut body = String::from("<osm><changeset>");
+        for (key, value) in tags {
+            body.push_str(&format!(
+                "<tag k='{}' v='{}'/>",
+                xml::escape(key),
+                xml::escape(value)
+            ));
+        }
+        body.push_str("</changeset></osm>");
+        let request = self.authorized(HttpRequest::put(
+            self.config.url(&format!("changeset/{id}")),
+            body,
+            "text/xml",
         ))?;
         Self::check(self.send(request)?, &[200])?;
         Ok(())
@@ -1353,41 +1425,69 @@ fn parse_mismatch(message: &str) -> (Option<u32>, Option<i64>) {
     (version, id)
 }
 
-/// Parses a changeset XML document (`GET /changeset/{id}`).
+/// Parses one changeset XML document (`GET /changeset/{id}`).
 pub fn parse_changeset(body: &str) -> Option<Changeset> {
+    parse_changesets(body).into_iter().next()
+}
+
+/// Parses a changeset list (`GET /changesets`) or one changeset document,
+/// including the `<discussion>` comments when the answer carries them.
+pub fn parse_changesets(body: &str) -> Vec<Changeset> {
+    let mut changesets: Vec<Changeset> = Vec::new();
     let mut scanner = xml::Scanner::new(body);
-    let mut changeset: Option<Changeset> = None;
     while let Some(element) = scanner.next_element() {
+        if element.closing {
+            continue;
+        }
         match element.name {
-            "changeset" if !element.closing => {
-                let mut info = Changeset {
-                    id: element.attr("id").and_then(|id| id.parse().ok())?,
+            "changeset" => {
+                let Some(id) = element.attr("id").and_then(|id| id.parse().ok()) else {
+                    continue;
+                };
+                changesets.push(Changeset {
+                    id,
                     open: element.attr("open") == Some("true"),
                     user: element.attr("user").map(str::to_owned),
                     created_at: element.attr("created_at").map(str::to_owned),
                     changes_count: element.attr("changes_count").and_then(|v| v.parse().ok()),
                     comments_count: element.attr("comments_count").and_then(|v| v.parse().ok()),
                     tags: Vec::new(),
-                };
-                if element.self_closing {
-                    changeset = Some(info);
-                } else {
-                    // Tags follow as children.
-                    info.tags = Vec::new();
-                    changeset = Some(info);
-                }
+                    comments: Vec::new(),
+                });
             }
-            "tag" if !element.closing => {
+            "tag" => {
                 if let (Some(info), Some(key), Some(value)) =
-                    (changeset.as_mut(), element.attr("k"), element.attr("v"))
+                    (changesets.last_mut(), element.attr("k"), element.attr("v"))
                 {
                     info.tags.push((xml::unescape(key), xml::unescape(value)));
+                }
+            }
+            "comment" => {
+                if let Some(info) = changesets.last_mut() {
+                    info.comments.push(ChangesetComment {
+                        date: element
+                            .attr("date")
+                            .or_else(|| element.attr("timestamp"))
+                            .map(str::to_owned),
+                        user: element.attr("user").map(str::to_owned),
+                        uid: element.attr("uid").and_then(|uid| uid.parse().ok()),
+                        text: String::new(),
+                    });
+                }
+            }
+            "text" => {
+                let text = xml::unescape(scanner.text()).trim().to_owned();
+                if let Some(comment) = changesets
+                    .last_mut()
+                    .and_then(|info| info.comments.last_mut())
+                {
+                    comment.text = text;
                 }
             }
             _ => {}
         }
     }
-    changeset
+    changesets
 }
 
 /// Parses the notes XML returned by `GET /notes`.
@@ -1961,6 +2061,100 @@ mod tests {
         assert!(changeset.open);
         assert_eq!(changeset.tag("comment"), Some("Hello"));
         assert_eq!(changeset.changes_count, Some(3));
+    }
+
+    #[test]
+    fn changeset_discussions_and_lists_are_parsed() {
+        let body = "<osm>\
+            <changeset id='9' open='true' user='me' comments_count='1'>\
+              <tag k='comment' v='Hello'/>\
+              <discussion>\
+                <comment date='2026-01-02' uid='7' user='bob'>\
+                  <text>Looks &amp; good</text>\
+                </comment>\
+              </discussion>\
+            </changeset>\
+            <changeset id='10' open='false' user='other'>\
+              <tag k='comment' v='Second'/>\
+            </changeset>\
+          </osm>";
+        let changesets = parse_changesets(body);
+        assert_eq!(changesets.len(), 2);
+        assert_eq!(changesets[0].tag("comment"), Some("Hello"));
+        assert_eq!(changesets[0].comments.len(), 1);
+        assert_eq!(changesets[0].comments[0].user.as_deref(), Some("bob"));
+        assert_eq!(changesets[0].comments[0].uid, Some(7));
+        assert_eq!(
+            changesets[0].comments[0].date.as_deref(),
+            Some("2026-01-02")
+        );
+        assert_eq!(changesets[0].comments[0].text, "Looks & good");
+        assert_eq!(changesets[1].id, 10);
+        assert!(!changesets[1].open);
+        assert_eq!(changesets[1].tag("comment"), Some("Second"));
+        assert!(changesets[1].comments.is_empty());
+    }
+
+    #[test]
+    fn searching_changesets_builds_the_query_and_reads_the_list() {
+        let (api, transport) = api_with(
+            Some("secret"),
+            vec![HttpResponse::ok(
+                "<osm><changeset id='3' open='true' user='Ann Lee'/>\
+                 <changeset id='4' open='false' user='Ann Lee'/></osm>",
+            )],
+        );
+        let bounds = Bounds::new((52.0, 8.0), (52.5, 8.5));
+        let found = api
+            .search_changesets("Ann Lee", Some(bounds), true)
+            .unwrap();
+        assert_eq!(found.len(), 2);
+        assert_eq!(found[0].id, 3);
+        let request = &requests(&transport)[0];
+        assert!(
+            request
+                .url
+                .contains("changesets?user=Ann%20Lee&bbox=8,52,8.5,52.5")
+        );
+        assert!(request.url.contains("&open=true"));
+        assert!(
+            request
+                .headers
+                .iter()
+                .any(|(name, value)| name == "Authorization" && value == "Bearer secret")
+        );
+        // No filter at all still asks the server for the newest changesets.
+        let (api, transport) = api_with(None, vec![HttpResponse::ok("<osm/>")]);
+        assert!(api.search_changesets("", None, false).unwrap().is_empty());
+        assert!(requests(&transport)[0].url.ends_with("/changesets"));
+    }
+
+    #[test]
+    fn updating_changeset_tags_puts_xml_and_needs_a_token() {
+        let (api, transport) = api_with(
+            Some("secret"),
+            vec![HttpResponse::ok("<osm><changeset id='9'/></osm>")],
+        );
+        api.update_changeset(
+            9,
+            &[
+                ("comment".to_owned(), "A & B".to_owned()),
+                ("source".to_owned(), "survey".to_owned()),
+            ],
+        )
+        .unwrap();
+        let request = &requests(&transport)[0];
+        assert_eq!(request.method, "PUT");
+        assert!(request.url.ends_with("/changeset/9"));
+        assert_eq!(
+            Some(request.body.as_deref().unwrap()),
+            Some(
+                "<osm><changeset><tag k='comment' v='A &amp; B'/>\
+                 <tag k='source' v='survey'/></changeset></osm>"
+            )
+        );
+        let (api, _) = api_with(None, Vec::new());
+        assert_eq!(api.update_changeset(9, &[]), Err(ApiError::MissingToken));
     }
 
     #[test]

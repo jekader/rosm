@@ -184,6 +184,9 @@ fn changeset_window(app: &mut RosmApp, ui: &mut egui::Ui) {
         return;
     }
     let mut open = true;
+    let mut remove_tag: Option<String> = None;
+    let mut save_tag = false;
+    let mut close_changeset = false;
     egui::Window::new("Changeset manager")
         .collapsible(false)
         .resizable(true)
@@ -203,9 +206,54 @@ fn changeset_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                     app.load_changeset();
                 }
             });
+            ui.horizontal(|ui| {
+                ui.add(
+                    egui::TextEdit::singleline(&mut app.services.changesets.search_user)
+                        .desired_width(130.0)
+                        .hint_text("user"),
+                );
+                ui.checkbox(&mut app.services.changesets.search_open_only, "open only");
+                ui.checkbox(&mut app.services.changesets.search_in_view, "in view");
+                if ui.button("Search").clicked() {
+                    app.find_changesets();
+                }
+            });
             if let Some(error) = &app.services.changesets.error {
                 ui.add_space(4.0);
                 ui.label(RichText::new(error).color(ui.visuals().error_fg_color));
+            }
+            if !app.services.changesets.results.is_empty() {
+                let mut load = None;
+                egui::CollapsingHeader::new(format!(
+                    "Search results ({})",
+                    app.services.changesets.results.len()
+                ))
+                .default_open(true)
+                .show(ui, |ui| {
+                    egui::ScrollArea::vertical()
+                        .id_salt("changeset_results")
+                        .max_height(140.0)
+                        .auto_shrink([false, true])
+                        .show(ui, |ui| {
+                            for changeset in &app.services.changesets.results {
+                                let comment = changeset.tag("comment").unwrap_or("");
+                                let label = format!(
+                                    "{} [{}] {} {}",
+                                    changeset.id,
+                                    if changeset.open { "open" } else { "closed" },
+                                    changeset.user.as_deref().unwrap_or("anonymous"),
+                                    truncate(comment, 40)
+                                );
+                                if ui.selectable_label(false, label).clicked() {
+                                    load = Some(changeset.id);
+                                }
+                            }
+                        });
+                });
+                if let Some(id) = load {
+                    app.services.changesets.id_input = id.to_string();
+                    app.load_changeset();
+                }
             }
             if let Some(info) = &app.services.changesets.info {
                 ui.separator();
@@ -228,16 +276,52 @@ fn changeset_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                     ui.label(RichText::new("No tags").weak());
                 } else {
                     egui::Grid::new("changeset_tags")
-                        .num_columns(2)
+                        .num_columns(3)
                         .striped(true)
                         .spacing([12.0, 3.0])
                         .show(ui, |ui| {
                             for (key, value) in &info.tags {
                                 ui.label(RichText::new(key).monospace());
                                 ui.label(value);
+                                if ui
+                                    .small_button("×")
+                                    .on_hover_text("Remove this tag")
+                                    .clicked()
+                                {
+                                    remove_tag = Some(key.clone());
+                                }
                                 ui.end_row();
                             }
                         });
+                }
+                ui.horizontal(|ui| {
+                    ui.add(
+                        egui::TextEdit::singleline(&mut app.services.changesets.tag_key)
+                            .desired_width(120.0)
+                            .hint_text("key"),
+                    );
+                    ui.add(
+                        egui::TextEdit::singleline(&mut app.services.changesets.tag_value)
+                            .desired_width(150.0)
+                            .hint_text("value (empty removes)"),
+                    );
+                    if ui.button("Set tag").clicked() {
+                        save_tag = true;
+                    }
+                    if info.open && ui.button("Close changeset").clicked() {
+                        close_changeset = true;
+                    }
+                });
+                if !info.comments.is_empty() {
+                    ui.separator();
+                    ui.label(RichText::new("Discussion").strong());
+                    for comment in &info.comments {
+                        let who = comment.user.as_deref().unwrap_or("anonymous");
+                        let when = comment.date.as_deref().unwrap_or("");
+                        ui.label(
+                            RichText::new(format!("{who} {when}: {}", comment.text)).weak(),
+                        );
+                    }
                 }
             }
             if let Some(contents) = app.services.changesets.contents.clone() {
@@ -305,6 +389,15 @@ fn changeset_window(app: &mut RosmApp, ui: &mut egui::Ui) {
         });
     if !open {
         app.services.changesets.open = false;
+    }
+    if let Some(key) = remove_tag {
+        app.remove_changeset_tag(&key);
+    }
+    if save_tag {
+        app.save_changeset_tag();
+    }
+    if close_changeset {
+        app.close_loaded_changeset();
     }
 }
 

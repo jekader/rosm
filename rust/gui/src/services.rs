@@ -264,7 +264,7 @@ pub struct ConflictDialog {
     pub error: Option<String>,
 }
 
-/// The read-only changeset manager window.
+/// The changeset manager window.
 #[derive(Default)]
 pub struct ChangesetManager {
     pub open: bool,
@@ -275,6 +275,17 @@ pub struct ChangesetManager {
     pub contents: Option<DataSet>,
     /// Text of a comment to add to the loaded changeset.
     pub comment: String,
+    /// User name for the changeset search.
+    pub search_user: String,
+    /// Only list still-open changesets.
+    pub search_open_only: bool,
+    /// Restrict the search to the current map view or loaded data.
+    pub search_in_view: bool,
+    /// The last search's changesets.
+    pub results: Vec<Changeset>,
+    /// Draft key and value for a tag edit on the loaded changeset.
+    pub tag_key: String,
+    pub tag_value: String,
     pub error: Option<String>,
 }
 
@@ -817,6 +828,120 @@ impl RosmApp {
                 self.services.changesets.comment.clear();
                 self.services.changesets.error = None;
                 self.shell.set_status(format!("Commented on changeset {id}"));
+                if let Ok(info) = self.api.changeset(id) {
+                    self.services.changesets.info = Some(info);
+                }
+            }
+            Err(error) => self.services.changesets.error = Some(error.to_string()),
+        }
+    }
+
+    /// Searches changesets by user, open state and area (`GET /changesets`).
+    pub fn find_changesets(&mut self) {
+        let bounds = if self.services.changesets.search_in_view {
+            match self.view_bounds().or_else(|| self.data_bounds()) {
+                Some(bounds) => Some(bounds),
+                None => {
+                    self.services.changesets.error =
+                        Some("The map view is not known yet".to_owned());
+                    return;
+                }
+            }
+        } else {
+            None
+        };
+        let user = self.services.changesets.search_user.clone();
+        match self
+            .api
+            .search_changesets(&user, bounds, self.services.changesets.search_open_only)
+        {
+            Ok(results) => {
+                let count = results.len();
+                self.services.changesets.results = results;
+                self.services.changesets.error = None;
+                self.shell
+                    .set_status(format!("Found {count} changeset(s)"));
+            }
+            Err(error) => {
+                self.services.changesets.results.clear();
+                self.services.changesets.error = Some(error.to_string());
+            }
+        }
+    }
+
+    /// Writes the edited tag list of the loaded changeset and reloads it.
+    fn update_loaded_changeset(&mut self, tags: Vec<(String, String)>) {
+        let id = match self.services.changesets.id() {
+            Ok(id) => id,
+            Err(error) => {
+                self.services.changesets.error = Some(error);
+                return;
+            }
+        };
+        match self.api.update_changeset(id, &tags) {
+            Ok(()) => {
+                self.services.changesets.error = None;
+                self.shell
+                    .set_status(format!("Updated changeset {id}"));
+                if let Ok(info) = self.api.changeset(id) {
+                    self.services.changesets.info = Some(info);
+                }
+            }
+            Err(error) => self.services.changesets.error = Some(error.to_string()),
+        }
+    }
+
+    /// Sets (or, with an empty value, removes) one tag of the loaded
+    /// changeset.
+    pub fn save_changeset_tag(&mut self) {
+        let key = self.services.changesets.tag_key.trim().to_owned();
+        if key.is_empty() {
+            self.services.changesets.error = Some("Enter a tag key first".to_owned());
+            return;
+        }
+        let value = self.services.changesets.tag_value.trim().to_owned();
+        let mut tags = self
+            .services
+            .changesets
+            .info
+            .as_ref()
+            .map(|info| info.tags.clone())
+            .unwrap_or_default();
+        tags.retain(|(existing, _)| existing != &key);
+        if !value.is_empty() {
+            tags.push((key, value));
+        }
+        self.update_loaded_changeset(tags);
+        self.services.changesets.tag_key.clear();
+        self.services.changesets.tag_value.clear();
+    }
+
+    /// Removes one tag of the loaded changeset.
+    pub fn remove_changeset_tag(&mut self, key: &str) {
+        let mut tags = self
+            .services
+            .changesets
+            .info
+            .as_ref()
+            .map(|info| info.tags.clone())
+            .unwrap_or_default();
+        tags.retain(|(existing, _)| existing != key);
+        self.update_loaded_changeset(tags);
+    }
+
+    /// Closes the loaded changeset (`POST /changeset/{id}/close`).
+    pub fn close_loaded_changeset(&mut self) {
+        let id = match self.services.changesets.id() {
+            Ok(id) => id,
+            Err(error) => {
+                self.services.changesets.error = Some(error);
+                return;
+            }
+        };
+        match self.api.close_changeset(id) {
+            Ok(()) => {
+                self.services.changesets.error = None;
+                self.shell.set_status(format!("Closed changeset {id}"));
                 if let Ok(info) = self.api.changeset(id) {
                     self.services.changesets.info = Some(info);
                 }

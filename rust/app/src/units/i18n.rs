@@ -164,12 +164,10 @@ fn gui_path(gui: &Path) -> Option<OsString> {
 
 /// Replaces this process with the GUI (Unix), so its exit code is the GUI's.
 #[cfg(unix)]
+#[rustfmt::skip]
 fn launch(gui: &Path, files: &[OsString]) -> ExitCode {
     use std::os::unix::process::CommandExt;
-    let error = Command::new("rosm-gui")
-        .args(files)
-        .env("PATH", gui_path(gui).unwrap_or_default())
-        .exec();
+    let error = Command::new("rosm-gui").args(files).env("PATH", gui_path(gui).unwrap_or_default()).exec();
     eprintln!("rosm: cannot run `{}`: {error}", gui.display());
     ExitCode::from(1)
 }

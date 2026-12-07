@@ -638,6 +638,20 @@ mod tests {
     }
 
     #[test]
+    fn reads_and_writes_bounds() {
+        let data = parse_str(
+            "<osm version='0.6'><bounds minlat='1.5' minlon='2.5' maxlat='3.5' maxlon='4.5'/>\
+             <node id='1' lat='2' lon='3'/></osm>",
+        );
+        let bounds = data.bounds.expect("bounds");
+        assert_eq!((bounds.min_lat, bounds.min_lon), (1.5, 2.5));
+        assert_eq!((bounds.max_lat, bounds.max_lon), (3.5, 4.5));
+        let written = write_string(&data);
+        assert!(written.contains("<bounds minlat='1.5' minlon='2.5' maxlat='3.5' maxlon='4.5' />"));
+        assert_eq!(parse_str(&written).bounds, Some(bounds));
+    }
+
+    #[test]
     fn keeps_document_order() {
         let (_, order) = parse_str_ordered(SAMPLE);
         assert_eq!(

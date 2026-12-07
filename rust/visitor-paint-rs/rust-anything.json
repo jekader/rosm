@@ -1,0 +1,130 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "src/org/openstreetmap/josm/data/osm/visitor/paint/",
+  "language": "java",
+  "kind": "ffi",
+  "crate_name": "visitor-paint-rs",
+  "exports": [
+    {
+      "name": "xToLon",
+      "file": "src/org/openstreetmap/josm/data/osm/visitor/paint/TileZXY.java",
+      "line": 124,
+      "params": [
+        {
+          "name": "x",
+          "ts_type": "int",
+          "optional": false,
+          "rest": false,
+          "native_type": "int"
+        },
+        {
+          "name": "zoom",
+          "ts_type": "int",
+          "optional": false,
+          "rest": false,
+          "native_type": "int"
+        }
+      ],
+      "returns": "number",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "double",
+      "prototype": "org.openstreetmap.josm.data.osm.visitor.paint.TileZXY.xToLon(int x, int zoom)"
+    },
+    {
+      "name": "yToLat",
+      "file": "src/org/openstreetmap/josm/data/osm/visitor/paint/TileZXY.java",
+      "line": 134,
+      "params": [
+        {
+          "name": "y",
+          "ts_type": "int",
+          "optional": false,
+          "rest": false,
+          "native_type": "int"
+        },
+        {
+          "name": "zoom",
+          "ts_type": "int",
+          "optional": false,
+          "rest": false,
+          "native_type": "int"
+        }
+      ],
+      "returns": "number",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "double",
+      "prototype": "org.openstreetmap.josm.data.osm.visitor.paint.TileZXY.yToLat(int y, int zoom)"
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "isLargeSegment",
+      "file": "src/org/openstreetmap/josm/data/osm/visitor/paint/AbstractMapRenderer.java",
+      "line": 206,
+      "reason": "uses the class `MapViewPoint`"
+    },
+    {
+      "name": "createSettings",
+      "file": "src/org/openstreetmap/josm/data/osm/visitor/paint/MapPaintSettings.java",
+      "line": 83,
+      "reason": "uses the class `MapPaintSettings`"
+    },
+    {
+      "name": "getInstance",
+      "file": "src/org/openstreetmap/josm/data/osm/visitor/paint/MapRendererFactory.java",
+      "line": 127,
+      "reason": "uses the class `MapRendererFactory`"
+    },
+    {
+      "name": "getCurrentTimeMilliseconds",
+      "file": "src/org/openstreetmap/josm/data/osm/visitor/paint/RenderBenchmarkCollector.java",
+      "line": 114,
+      "reason": "reads the clock (`System.nanoTime`)"
+    },
+    {
+      "name": "defaultBenchmarkSupplier",
+      "file": "src/org/openstreetmap/josm/data/osm/visitor/paint/RenderBenchmarkCollector.java",
+      "line": 153,
+      "reason": "takes or returns a function"
+    },
+    {
+      "name": "isGlyphVectorDoubleTranslationBug",
+      "file": "src/org/openstreetmap/josm/data/osm/visitor/paint/StyledMapRenderer.java",
+      "line": 268,
+      "reason": "uses the class `Font`"
+    },
+    {
+      "name": "computeFlags",
+      "file": "src/org/openstreetmap/josm/data/osm/visitor/paint/StyledMapRenderer.java",
+      "line": 1633,
+      "reason": "uses the class `IPrimitive`"
+    },
+    {
+      "name": "boundsToTiles",
+      "file": "src/org/openstreetmap/josm/data/osm/visitor/paint/TileZXY.java",
+      "line": 85,
+      "reason": "overloaded: one name, several signatures"
+    },
+    {
+      "name": "tileToBounds",
+      "file": "src/org/openstreetmap/josm/data/osm/visitor/paint/TileZXY.java",
+      "line": 113,
+      "reason": "uses the class `TileZXY`"
+    },
+    {
+      "name": "latLonToTile",
+      "file": "src/org/openstreetmap/josm/data/osm/visitor/paint/TileZXY.java",
+      "line": 146,
+      "reason": "uses the class `TileZXY`"
+    }
+  ],
+  "end_state": "scaffold"
+}

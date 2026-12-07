@@ -1,0 +1,15 @@
+{
+  "unit": "src/org/openstreetmap/josm/data/osm/visitor/paint/",
+  "files": 18,
+  "fingerprint": "ac085207117e97e8",
+  "loosened": {
+    "float_tolerance": null,
+    "ignore_key_order": false,
+    "messages": false
+  },
+  "cases": 245,
+  "cases_hash": "0f43708fc8b23e62",
+  "generated": 308,
+  "dropped": 0,
+  "inapplicable": 63
+}

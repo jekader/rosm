@@ -12,6 +12,7 @@ use egui::{Align2, Color32, FontId, Painter, Pos2, Rect, Stroke, Vec2};
 
 use crate::mappaint::{Geometry, LinkNeighbor, Links, MapStyle, PrimKind, RepeatAlign, SymbolShape};
 use crate::osm::{DataSet, PrimitiveRef};
+use rosm_core::model::Tags;
 use crate::spatial::{
     CachedPoint, CachedWay, MapCache, NODE_DRAW_CAP, WAY_MIN_SCREEN_SIZE, WAY_POINT_MIN_DISTANCE,
     WorldBounds,
@@ -395,6 +396,7 @@ fn parent_links<'a>(
     cache: &MapCache,
     kind: PrimKind,
     id: i64,
+    depth: usize,
 ) -> Vec<LinkNeighbor<'a>> {
     let mut links = Vec::new();
     if kind == PrimKind::Node {
@@ -406,13 +408,17 @@ fn parent_links<'a>(
                 continue;
             }
             if let Some(index) = way.nodes.iter().position(|node| *node == id) {
-                links.push(LinkNeighbor {
-                    kind: PrimKind::Way,
-                    tags: &way.tags,
-                    role: "",
+                links.push(nested_neighbor(
+                    data,
+                    cache,
+                    PrimKind::Way,
+                    *way_id,
+                    &way.tags,
+                    "",
                     index,
-                    count: way.nodes.len(),
-                });
+                    way.nodes.len(),
+                    depth,
+                ));
             }
         }
     }
@@ -434,13 +440,17 @@ fn parent_links<'a>(
             .enumerate()
             .find(|(_, member)| member.kind == member_kind && member.id == id)
         {
-            links.push(LinkNeighbor {
-                kind: PrimKind::Relation,
-                tags: &relation.tags,
-                role: &member.role,
+            links.push(nested_neighbor(
+                data,
+                cache,
+                PrimKind::Relation,
+                *relation_id,
+                &relation.tags,
+                &member.role,
                 index,
-                count: relation.members.len(),
-            });
+                relation.members.len(),
+                depth,
+            ));
         }
     }
     links
@@ -449,8 +459,10 @@ fn parent_links<'a>(
 /// Child (member) summaries for a way or relation.
 fn child_links<'a>(
     data: &'a DataSet,
+    cache: &MapCache,
     kind: PrimKind,
     id: i64,
+    depth: usize,
 ) -> Vec<LinkNeighbor<'a>> {
     let mut links = Vec::new();
     match kind {
@@ -462,13 +474,17 @@ fn child_links<'a>(
                 if let Some(node) = data.node(*node_id)
                     && !node.deleted
                 {
-                    links.push(LinkNeighbor {
-                        kind: PrimKind::Node,
-                        tags: &node.tags,
-                        role: "",
+                    links.push(nested_neighbor(
+                        data,
+                        cache,
+                        PrimKind::Node,
+                        *node_id,
+                        &node.tags,
+                        "",
                         index,
-                        count: way.nodes.len(),
-                    });
+                        way.nodes.len(),
+                        depth,
+                    ));
                 }
             }
         }
@@ -489,18 +505,53 @@ fn child_links<'a>(
                 let Some(tags) = tags else {
                     continue;
                 };
-                links.push(LinkNeighbor {
+                links.push(nested_neighbor(
+                    data,
+                    cache,
                     kind,
+                    member.id,
                     tags,
-                    role: &member.role,
+                    &member.role,
                     index,
-                    count: relation.members.len(),
-                });
+                    relation.members.len(),
+                    depth,
+                ));
             }
         }
         PrimKind::Node => {}
     }
     links
+}
+
+/// One neighbour with its own parents/children filled when a nested `>`/`<`
+/// chain needs another level. The recursion stops at `depth`, so a cyclic
+/// relation cannot loop forever.
+#[allow(clippy::too_many_arguments)]
+fn nested_neighbor<'a>(
+    data: &'a DataSet,
+    cache: &MapCache,
+    kind: PrimKind,
+    id: i64,
+    tags: &'a Tags,
+    role: &'a str,
+    index: usize,
+    count: usize,
+    depth: usize,
+) -> LinkNeighbor<'a> {
+    let mut neighbor = LinkNeighbor {
+        kind,
+        tags,
+        role,
+        index,
+        count,
+        parents: Vec::new(),
+        children: Vec::new(),
+    };
+    if depth > 1 {
+        neighbor.parents = parent_links(data, cache, kind, id, depth - 1);
+        neighbor.children = child_links(data, cache, kind, id, depth - 1);
+    }
+    neighbor
 }
 
 /// Draws a node's MapCSS symbol, icon and label.
@@ -1094,13 +1145,14 @@ impl MapView {
                 area_style: true,
                 selected: selection.contains(PrimitiveRef::Relation(relation.id)),
             };
+            let depth = self.style.sheet.link_depth().clamp(1, 4);
             let parents = if self.style.sheet.needs_parent_links(PrimKind::Relation) {
-                parent_links(data, cache, PrimKind::Relation, relation.id)
+                parent_links(data, cache, PrimKind::Relation, relation.id, depth)
             } else {
                 Vec::new()
             };
             let children = if self.style.sheet.needs_child_links(PrimKind::Relation) {
-                child_links(data, PrimKind::Relation, relation.id)
+                child_links(data, cache, PrimKind::Relation, relation.id, depth)
             } else {
                 Vec::new()
             };
@@ -1292,13 +1344,14 @@ impl MapView {
                     && way.points.first().map(|point| point.node)
                         == way.points.last().map(|point| point.node);
                 let geometry = Geometry::for_tags(&original.tags, closed);
+                let depth = self.style.sheet.link_depth().clamp(1, 4);
                 let parents = if self.style.sheet.needs_parent_links(PrimKind::Way) {
-                    parent_links(data, &cache, PrimKind::Way, way.id)
+                    parent_links(data, &cache, PrimKind::Way, way.id, depth)
                 } else {
                     Vec::new()
                 };
                 let children = if self.style.sheet.needs_child_links(PrimKind::Way) {
-                    child_links(data, PrimKind::Way, way.id)
+                    child_links(data, &cache, PrimKind::Way, way.id, depth)
                 } else {
                     Vec::new()
                 };
@@ -1414,13 +1467,14 @@ impl MapView {
                     lod = true;
                 } else {
                     for (id, pos) in &visible {
+                        let depth = self.style.sheet.link_depth().clamp(1, 4);
                         let parents = if self.style.sheet.needs_parent_links(PrimKind::Node) {
-                            parent_links(data, &cache, PrimKind::Node, *id)
+                            parent_links(data, &cache, PrimKind::Node, *id, depth)
                         } else {
                             Vec::new()
                         };
                         let children = if self.style.sheet.needs_child_links(PrimKind::Node) {
-                            child_links(data, PrimKind::Node, *id)
+                            child_links(data, &cache, PrimKind::Node, *id, depth)
                         } else {
                             Vec::new()
                         };
@@ -1823,6 +1877,43 @@ mod tests {
         assert_eq!(rings.len(), 1);
         assert_eq!(rings[0].points.len(), 3);
         assert!(!rings[0].outer);
+    }
+
+    #[test]
+    fn nested_link_summaries_reach_the_second_level() {
+        let data = parse_str(
+            r#"<osm version='0.6'>
+              <node id='1' lat='52.5000' lon='13.4000'/>
+              <node id='2' lat='52.5000' lon='13.4100'/>
+              <way id='10'><nd ref='1'/><nd ref='2'/></way>
+              <relation id='30'>
+                <member type='way' ref='10' role='outer'/>
+                <tag k='boundary' v='protected_area'/>
+              </relation>
+            </osm>"#,
+        );
+        let mut cache = MapCache::default();
+        cache.ensure(&data);
+        let parents = parent_links(&data, &cache, PrimKind::Node, 1, 2);
+        assert_eq!(parents.len(), 1);
+        assert_eq!(parents[0].kind, PrimKind::Way);
+        assert!(
+            parents[0]
+                .parents
+                .iter()
+                .any(|parent| parent.kind == PrimKind::Relation
+                    && parent.tags.get("boundary") == Some("protected_area")),
+            "the node's parent way carries its own relation parent"
+        );
+        let children = child_links(&data, &cache, PrimKind::Way, 10, 3);
+        assert_eq!(children.len(), 2);
+        assert!(
+            children[0].parents.iter().any(|parent| parent.kind == PrimKind::Way
+                && parent
+                    .parents
+                    .iter()
+                    .any(|grandparent| grandparent.kind == PrimKind::Relation))
+        );
     }
 
     #[test]

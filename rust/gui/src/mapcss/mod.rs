@@ -1028,13 +1028,15 @@ pub(crate) fn parse_selector(text: &str) -> Option<Selector> {
     match split_chain(text) {
         Some(Chain::Single(text)) => parse_general(text).map(Selector::General),
         Some(Chain::Link { left, op, right }) => {
-            let left = parse_general(left)?;
+            // Split at the last top-level operator so chains are left
+            // associative: `A > B > C` matches C whose parent matches `A > B`.
+            let left = parse_selector(left)?;
             let (link, right_text) = parse_link_prefix(right)?;
-            let right = parse_general(right_text)?;
+            let right = parse_selector(right_text)?;
             Some(Selector::Link(LinkSelector {
-                left: Box::new(Selector::General(left)),
+                left: Box::new(left),
                 link,
-                right: Box::new(Selector::General(right)),
+                right: Box::new(right),
                 kind: match op {
                     '>' => LinkKind::Child,
                     '<' => LinkKind::Parent,
@@ -1059,6 +1061,7 @@ fn split_chain(text: &str) -> Option<Chain<'_>> {
     let mut quote: Option<u8> = None;
     let mut in_regex = false;
     let mut escaped = false;
+    let mut link: Option<(usize, char)> = None;
     while index < bytes.len() {
         let c = bytes[index];
         if let Some(q) = quote {
@@ -1083,18 +1086,19 @@ fn split_chain(text: &str) -> Option<Chain<'_>> {
                 b'[' => depth += 1,
                 b']' => depth = depth.saturating_sub(1),
                 b'/' if depth > 0 && regex_can_start(bytes, index) => in_regex = true,
-                b'>' | b'<' if depth == 0 => {
-                    return Some(Chain::Link {
-                        left: text[..index].trim(),
-                        op: c as char,
-                        right: &text[index + 1..],
-                    });
-                }
+                b'>' | b'<' if depth == 0 => link = Some((index, c as char)),
                 b'+' | b'~' if depth == 0 => return None,
                 _ => {}
             }
         }
         index += 1;
+    }
+    if let Some((index, op)) = link {
+        return Some(Chain::Link {
+            left: text[..index].trim(),
+            op,
+            right: &text[index + 1..],
+        });
     }
     if text.is_empty() {
         None

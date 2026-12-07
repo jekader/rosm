@@ -142,7 +142,7 @@ struct StyleRule {
 }
 
 /// A neighbouring primitive a child/parent selector can be tested against.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct LinkNeighbor<'a> {
     pub kind: PrimKind,
     pub tags: &'a Tags,
@@ -151,6 +151,9 @@ pub struct LinkNeighbor<'a> {
     /// Zero-based position among the parent's children.
     pub index: usize,
     pub count: usize,
+    /// This neighbour's own parents/children, filled for nested selectors.
+    pub parents: Vec<LinkNeighbor<'a>>,
+    pub children: Vec<LinkNeighbor<'a>>,
 }
 
 /// Parent (referrer) and child (member) summaries for one primitive. Paint
@@ -192,6 +195,8 @@ pub struct StyleSheet {
     general: Vec<usize>,
     /// Directions the stylesheet's `>`/`<` selectors actually need.
     link_needs: LinkNeeds,
+    /// Deepest `>`/`<` chain in the stylesheet (0 without links).
+    link_depth: usize,
 }
 
 impl StyleSheet {
@@ -267,6 +272,9 @@ impl StyleSheet {
                 }
             }
             sheet.note_link_needs(&selectors);
+            sheet.link_depth = sheet
+                .link_depth
+                .max(selectors.iter().map(selector_link_depth).max().unwrap_or(0));
             sheet.rules.push(StyleRule { selectors, actions });
         }
         sheet
@@ -303,6 +311,12 @@ impl StyleSheet {
     /// Whether paint rules for `prim` test any of its children (`prim > X`).
     pub fn needs_child_links(&self, prim: PrimKind) -> bool {
         self.link_needs.children[prim as usize]
+    }
+
+    /// The deepest `>`/`<` chain in the stylesheet, so the map only builds
+    /// nested neighbour summaries when a rule actually uses them.
+    pub fn link_depth(&self) -> usize {
+        self.link_depth
     }
 
     /// Evaluates the cascade for one primitive. Rules apply in source order;
@@ -474,6 +488,16 @@ fn required_key(selector: &Selector) -> Option<&str> {
     })
 }
 
+/// The number of `>`/`<` operators in a selector chain.
+fn selector_link_depth(selector: &Selector) -> usize {
+    match selector {
+        Selector::General(_) => 0,
+        Selector::Link(link) => {
+            1 + selector_link_depth(&link.left).max(selector_link_depth(&link.right))
+        }
+    }
+}
+
 /// The primitive kind a general selector is rooted at, or `None` for `*`/area.
 fn link_right_prim(selector: &Selector) -> Option<PrimKind> {
     match selector {
@@ -540,9 +564,8 @@ fn selector_matches(
     })
 }
 
-/// Matches the left-hand selector of a `>`/`<` rule against a neighbour. Only
-/// general selectors are supported, which covers the default style; nested
-/// links would need a full referrer walk like the validator's.
+/// Matches a selector against a neighbour, recursing through nested `>`/`<`
+/// chains. `conditions` belong to the link that produced `neighbor`.
 fn neighbor_matches(
     selector: &Selector,
     neighbor: &LinkNeighbor<'_>,
@@ -550,9 +573,56 @@ fn neighbor_matches(
     settings: &HashMap<String, bool>,
     conditions: &[LinkCond],
 ) -> bool {
-    let Selector::General(general) = selector else {
-        return false;
+    let matches = match selector {
+        Selector::General(general) => {
+            neighbor_general_matches(general, neighbor, zoom, settings)
+        }
+        Selector::Link(link) => {
+            if !neighbor_matches(&link.right, neighbor, zoom, settings, &[]) {
+                return false;
+            }
+            let candidates = match link.kind {
+                LinkKind::Child => &neighbor.parents,
+                LinkKind::Parent => &neighbor.children,
+            };
+            candidates.iter().any(|candidate| {
+                neighbor_matches(&link.left, candidate, zoom, settings, &link.link)
+            })
+        }
     };
+    matches
+        && conditions.iter().all(|condition| match condition {
+            LinkCond::Role { op, role } => compare_string(op, neighbor.role, role),
+            LinkCond::Index { op, expected } => {
+                let actual = if expected.strip_prefix('-').is_some() {
+                    neighbor.index as i64 - neighbor.count as i64
+                } else {
+                    neighbor.index as i64 + 1
+                };
+                let expected = expected.parse::<i64>().unwrap_or(i64::MIN);
+                match op {
+                    Op::Eq => actual == expected,
+                    Op::Ne => actual != expected,
+                    Op::Greater => actual > expected,
+                    Op::GreaterEq => actual >= expected,
+                    Op::Less => actual < expected,
+                    Op::LessEq => actual <= expected,
+                    _ => false,
+                }
+            }
+            LinkCond::Pseudo { name, negated } => {
+                let geometry = Geometry::for_tags(neighbor.tags, false);
+                pseudo_matches(name, neighbor.kind, neighbor.tags, geometry) != *negated
+            }
+        })
+}
+
+fn neighbor_general_matches(
+    general: &crate::mapcss::GeneralSelector,
+    neighbor: &LinkNeighbor<'_>,
+    zoom: f64,
+    settings: &HashMap<String, bool>,
+) -> bool {
     if !neighbor.kind.matches(general.base) {
         return false;
     }
@@ -561,7 +631,7 @@ fn neighbor_matches(
     {
         return false;
     }
-    if !general.conditions.iter().all(|condition| match condition {
+    general.conditions.iter().all(|condition| match condition {
         Cond::Tag(condition) => condition.matches(neighbor.tags),
         Cond::Class { .. } => false,
         Cond::Pseudo { name, negated } => {
@@ -570,32 +640,6 @@ fn neighbor_matches(
         }
         Cond::Expr(expression) => {
             eval_expr(expression, neighbor.tags, settings, &BTreeMap::new()).truthy()
-        }
-    }) {
-        return false;
-    }
-    conditions.iter().all(|condition| match condition {
-        LinkCond::Role { op, role } => compare_string(op, neighbor.role, role),
-        LinkCond::Index { op, expected } => {
-            let actual = if let Some(_rest) = expected.strip_prefix('-') {
-                neighbor.index as i64 - neighbor.count as i64
-            } else {
-                neighbor.index as i64 + 1
-            };
-            let expected = expected.parse::<i64>().unwrap_or(i64::MIN);
-            match op {
-                Op::Eq => actual == expected,
-                Op::Ne => actual != expected,
-                Op::Greater => actual > expected,
-                Op::GreaterEq => actual >= expected,
-                Op::Less => actual < expected,
-                Op::LessEq => actual <= expected,
-                _ => false,
-            }
-        }
-        LinkCond::Pseudo { name, negated } => {
-            let geometry = Geometry::for_tags(neighbor.tags, false);
-            pseudo_matches(name, neighbor.kind, neighbor.tags, geometry) != *negated
         }
     })
 }
@@ -1719,6 +1763,8 @@ mod tests {
             role: "",
             index: 0,
             count: 2,
+            parents: Vec::new(),
+            children: Vec::new(),
         }];
         let style = sheet.evaluate_with_links(
             PrimKind::Node,
@@ -1741,6 +1787,8 @@ mod tests {
             role: "device",
             index: 1,
             count: 3,
+            parents: Vec::new(),
+            children: Vec::new(),
         }];
         let style = sheet.evaluate_with_links(
             PrimKind::Node,
@@ -1761,6 +1809,8 @@ mod tests {
             role: "",
             index: 1,
             count: 2,
+            parents: Vec::new(),
+            children: Vec::new(),
         }];
         let style = sheet.evaluate_with_links(
             PrimKind::Way,
@@ -1790,6 +1840,68 @@ mod tests {
         assert!(sheet.needs_child_links(PrimKind::Way));
         let plain = StyleSheet::parse("node { symbol-size: 2; }");
         assert!(!plain.needs_parent_links(PrimKind::Node));
+    }
+
+    #[test]
+    fn nested_link_selectors_walk_two_levels() {
+        let sheet = StyleSheet::parse(
+            r#"
+            node[amenity=bench] { symbol-size: 5; }
+            relation[boundary=protected_area] > way > node { symbol-size: 3; }
+            "#,
+        );
+        assert_eq!(sheet.link_depth(), 2);
+        let node_tags = tags(&[("amenity", "bench")]);
+        let way_tags = tags(&[("barrier", "fence")]);
+        let relation_tags = tags(&[("boundary", "protected_area")]);
+        let parents = [LinkNeighbor {
+            kind: PrimKind::Way,
+            tags: &way_tags,
+            role: "outer",
+            index: 0,
+            count: 1,
+            parents: vec![LinkNeighbor {
+                kind: PrimKind::Relation,
+                tags: &relation_tags,
+                role: "",
+                index: 0,
+                count: 1,
+                parents: Vec::new(),
+                children: Vec::new(),
+            }],
+            children: Vec::new(),
+        }];
+        let style = sheet.evaluate_with_links(
+            PrimKind::Node,
+            &node_tags,
+            Geometry::default(),
+            17.0,
+            Links {
+                parents: &parents,
+                children: &[],
+            },
+        );
+        assert_eq!(style.symbol_size, 3.0);
+        let without_relation = [LinkNeighbor {
+            kind: PrimKind::Way,
+            tags: &way_tags,
+            role: "outer",
+            index: 0,
+            count: 1,
+            parents: Vec::new(),
+            children: Vec::new(),
+        }];
+        let style = sheet.evaluate_with_links(
+            PrimKind::Node,
+            &node_tags,
+            Geometry::default(),
+            17.0,
+            Links {
+                parents: &without_relation,
+                children: &[],
+            },
+        );
+        assert_eq!(style.symbol_size, 5.0);
     }
 
     #[test]

@@ -304,7 +304,7 @@ fn pseudo_applies(env: &Env, osm: Prim, state: &MatchState, name: &str) -> bool 
             _ => false,
         },
         "completelydownloaded" => completely_downloaded(ds, osm),
-        "indownloadedarea" => false,
+        "indownloadedarea" => in_downloaded_area(ds, osm),
         "righthandtraffic" => expr::is_right_hand_traffic(ds, osm),
         "clockwise" | "anticlockwise" => {
             let clockwise = expr::way_is_clockwise(ds, osm).unwrap_or(false);
@@ -344,6 +344,43 @@ fn completely_downloaded(ds: &DataSet, prim: Prim) -> bool {
             })
         }),
     }
+}
+
+/// `ConditionFactory.inDownloadedArea`: `InDataSourceArea(false)`, i.e. a node is in the
+/// area when one of its points is; a way when one node is; a relation when one member is.
+fn in_downloaded_area(ds: &DataSet, prim: Prim) -> bool {
+    let Some(bounds) = ds.bounds else {
+        return false;
+    };
+    fn in_area(ds: &DataSet, bounds: crate::osm::Bounds, prim: Prim, seen: &mut HashSet<i64>) -> bool {
+        match prim {
+            Prim::Node(id) => ds
+                .node(id)
+                .is_some_and(|node| bounds.contains(node.lon, node.lat)),
+            Prim::Way(id) => ds.way(id).is_some_and(|way| {
+                way.nodes
+                    .iter()
+                    .any(|node| in_area(ds, bounds, Prim::Node(*node), seen))
+            }),
+            Prim::Relation(id) => {
+                if !seen.insert(id) {
+                    return false;
+                }
+                ds.relation(id).is_some_and(|relation| {
+                    relation.members.iter().any(|(kind, member, _)| {
+                        let prim = match kind.as_str() {
+                            "node" => Prim::Node(*member),
+                            "way" => Prim::Way(*member),
+                            "relation" => Prim::Relation(*member),
+                            _ => return false,
+                        };
+                        in_area(ds, bounds, prim, seen)
+                    })
+                })
+            }
+        }
+    }
+    in_area(ds, bounds, prim, &mut HashSet::new())
 }
 
 /// `OsmPrimitive.hasSameInterestingTags`: every interesting key of either object has the
@@ -1598,7 +1635,7 @@ fn parse_tr(text: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::osm::{Node, Relation, Way};
+    use crate::osm::{Bounds, Node, Relation, Way};
 
     fn dataset() -> DataSet {
         let mut ds = DataSet::default();
@@ -1717,6 +1754,26 @@ mod tests {
         let ds = dataset();
         assert_eq!(matches(&rule, &ds, Prim::Way(10)).len(), 1);
         assert!(matches(&rule, &ds, Prim::Way(11)).is_empty());
+    }
+
+    #[test]
+    fn in_downloaded_area_uses_bounds() {
+        let node_rule = parse_one(r#"node:in-downloaded-area { throwWarning: "inside"; }"#);
+        let way_rule = parse_one(r#"way:in-downloaded-area { throwWarning: "inside"; }"#);
+        let mut ds = dataset();
+        // No bounds: the source area is empty, so nothing matches.
+        assert!(matches(&node_rule, &ds, Prim::Node(1)).is_empty());
+        assert!(matches(&way_rule, &ds, Prim::Way(10)).is_empty());
+        ds.bounds = Some(Bounds {
+            min_lat: -1.0,
+            min_lon: -1.0,
+            max_lat: 1.0,
+            max_lon: 1.5,
+        });
+        assert_eq!(matches(&node_rule, &ds, Prim::Node(1)).len(), 1);
+        assert!(matches(&node_rule, &ds, Prim::Node(3)).is_empty());
+        // A way is in the area when one of its nodes is.
+        assert_eq!(matches(&way_rule, &ds, Prim::Way(10)).len(), 1);
     }
 
     #[test]

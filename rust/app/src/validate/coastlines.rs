@@ -5,10 +5,9 @@
 //! a chain of them does not enclose land clockwise. WronglyOrderedWays reports closed
 //! `natural=coastline`/`natural=land` ways that are clockwise (land would be on the right).
 //!
-//! The download area is not modelled: `osm::DataSet` carries no `<bounds>`, so
-//! `getDataSourceArea()` is null here. `LatLon.isIn(null)` returns true in the original, so
-//! every node counts as inside the download area (the "unconnected coastline" check fires at
-//! free ends). A file with `<bounds>` would restrict that check in Java but not here.
+//! The download area comes from the file's `<bounds>`: `LatLon.isIn(Area)` is true when the
+//! area is null (no bounds), and `Area.contains` is half-open on the rectangle's maximum
+//! edges. Coastline ends outside the download area are not reported as unconnected.
 
 use crate::osm::{DataSet, Way};
 use crate::validate::{java_string_hash, Prim, Severity, TestError};
@@ -135,10 +134,16 @@ impl Coastlines<'_> {
         }
     }
 
-    /// `LatLon.isIn(Area)`: true when the area is null. The CLI's data model does not carry
-    /// `<bounds>`, so the download area is always null and every node is inside it.
-    fn in_downloaded_area(&self, _node: i64) -> bool {
-        true
+    /// `LatLon.isIn(Area)`: true when the area is null (no `<bounds>`), otherwise the
+    /// half-open containment of the bounds rectangle.
+    fn in_downloaded_area(&self, node: i64) -> bool {
+        match self.ds.bounds {
+            Some(bounds) => self
+                .ds
+                .node(node)
+                .is_some_and(|node| bounds.area_contains(node.lon, node.lat)),
+            None => true,
+        }
     }
 
     /// `checkDirection`: a chain of coastline ways that closes clockwise is reversed.
@@ -512,6 +517,26 @@ mod tests {
         // set), so the original's repeated-error check keeps only one.
         assert_eq!(count("Unordered coastline"), 1, "{errors:?}");
         assert_eq!(count("Unconnected coastline"), 4, "{errors:?}");
+    }
+
+    #[test]
+    fn unconnected_end_outside_bounds_is_not_reported() {
+        let mut ds = DataSet::default();
+        add_node(&mut ds, 1, 0.0, 0.0);
+        add_node(&mut ds, 2, 5.0, 5.0);
+        add_coastline(&mut ds, 10, &[1, 2]);
+        ds.bounds = Some(crate::osm::Bounds {
+            min_lat: -1.0,
+            min_lon: -1.0,
+            max_lat: 1.0,
+            max_lon: 1.0,
+        });
+        let errors = run_coastlines(&ds);
+        let unconnected = errors
+            .iter()
+            .filter(|error| error.message == "Unconnected coastline")
+            .count();
+        assert_eq!(unconnected, 1, "{errors:?}");
     }
 
     #[test]

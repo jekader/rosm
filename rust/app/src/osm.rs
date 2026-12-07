@@ -78,12 +78,54 @@ pub struct Relation {
     pub tags: Tags,
 }
 
+/// The `<bounds>` rectangle of a data source (`org.openstreetmap.josm.data.Bounds`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Bounds {
+    pub min_lat: f64,
+    pub min_lon: f64,
+    pub max_lat: f64,
+    pub max_lon: f64,
+}
+
+impl Bounds {
+    fn crosses_180th_meridian(&self) -> bool {
+        self.min_lon > self.max_lon
+    }
+
+    /// `Bounds.contains(ILatLon)`: inclusive on every edge.
+    pub fn contains(&self, lon: f64, lat: f64) -> bool {
+        if lat < self.min_lat || lat > self.max_lat {
+            return false;
+        }
+        if self.crosses_180th_meridian() {
+            !(lon > self.max_lon && lon < self.min_lon)
+        } else {
+            lon >= self.min_lon && lon <= self.max_lon
+        }
+    }
+
+    /// `LatLon.isIn(Area)` for `Bounds.asRect()`: `Area.contains` is half-open on the
+    /// maximum edges (min inclusive, max exclusive).
+    pub fn area_contains(&self, lon: f64, lat: f64) -> bool {
+        if lat < self.min_lat || lat >= self.max_lat {
+            return false;
+        }
+        if self.crosses_180th_meridian() {
+            !(lon > self.max_lon && lon < self.min_lon)
+        } else {
+            lon >= self.min_lon && lon < self.max_lon
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct DataSet {
     /// Insertion order, which is the order JOSM visits primitives in.
     pub nodes: Vec<Node>,
     pub ways: Vec<Way>,
     pub relations: Vec<Relation>,
+    /// The data source bounds (`<bounds>`); `None` when the file has none.
+    pub bounds: Option<Bounds>,
 }
 
 impl DataSet {
@@ -202,10 +244,48 @@ impl Way {
 }
 
 /// Opens an OSM XML file through the `rosm-core` reader (`rosm_core::xml`), keeping the
-/// document order of primitives because the validator visits them in file order.
+/// document order of primitives because the validator visits them in file order. The
+/// `<bounds>` element is read here: the core model does not carry data source bounds.
 pub fn open_file(path: &Path) -> io::Result<DataSet> {
     let (data, order) = rosm_core::xml::read_file_ordered(path)?;
-    Ok(from_core(&data, &order))
+    let mut out = from_core(&data, &order);
+    out.bounds = std::fs::read(path)
+        .ok()
+        .and_then(|bytes| parse_bounds(&String::from_utf8_lossy(&bytes)));
+    Ok(out)
+}
+
+/// Reads the first `<bounds>` element's `minlat`/`minlon`/`maxlat`/`maxlon` attributes.
+fn parse_bounds(text: &str) -> Option<Bounds> {
+    let start = text.find("<bounds")?;
+    let rest = &text[start + "<bounds".len()..];
+    let end = rest.find('>')?;
+    let tag = &rest[..end];
+    Some(Bounds {
+        min_lat: attribute(tag, "minlat")?,
+        min_lon: attribute(tag, "minlon")?,
+        max_lat: attribute(tag, "maxlat")?,
+        max_lon: attribute(tag, "maxlon")?,
+    })
+}
+
+fn attribute(tag: &str, name: &str) -> Option<f64> {
+    let mut search = 0;
+    while let Some(position) = tag[search..].find(name) {
+        let position = search + position;
+        let starts_word = position == 0 || tag.as_bytes()[position - 1].is_ascii_whitespace();
+        let after = tag[position + name.len()..].trim_start();
+        if starts_word && after.starts_with('=') {
+            let value = after[1..].trim_start();
+            let quote = value.chars().next()?;
+            if quote == '\'' || quote == '"' {
+                let end = value[1..].find(quote)?;
+                return value[1..1 + end].parse().ok();
+            }
+        }
+        search = position + name.len();
+    }
+    None
 }
 
 fn from_core(
@@ -299,5 +379,41 @@ mod tests {
     fn decodes_entities_through_the_core_reader() {
         let ds = parse_str("<osm><node id='1' lat='1' lon='2'><tag k='name' v='a&amp;b&#65;&#x42;'/></node></osm>");
         assert_eq!(ds.nodes[0].tags.get("name"), Some("a&bAB"));
+    }
+
+    #[test]
+    fn parses_bounds_attributes() {
+        let bounds = parse_bounds(
+            r#"<osm><bounds minlat='-22.95' minlon='-42.59' maxlat='-22.93' maxlon='-42.58' origin='JOSM'/></osm>"#,
+        )
+        .unwrap();
+        assert_eq!(
+            bounds,
+            Bounds {
+                min_lat: -22.95,
+                min_lon: -42.59,
+                max_lat: -22.93,
+                max_lon: -42.58,
+            }
+        );
+        assert!(parse_bounds("<osm><node id='1'/></osm>").is_none());
+        assert!(parse_bounds("<bounds minlat='1'/>").is_none());
+    }
+
+    #[test]
+    fn bounds_containment_is_inclusive_but_area_is_half_open() {
+        let bounds = Bounds {
+            min_lat: 0.0,
+            min_lon: 0.0,
+            max_lat: 10.0,
+            max_lon: 10.0,
+        };
+        assert!(bounds.contains(5.0, 5.0));
+        assert!(bounds.contains(10.0, 10.0));
+        assert!(!bounds.contains(-0.1, 5.0));
+        // `Area.contains` excludes the maximum edges.
+        assert!(bounds.area_contains(0.0, 0.0));
+        assert!(!bounds.area_contains(10.0, 5.0));
+        assert!(!bounds.area_contains(5.0, 10.0));
     }
 }

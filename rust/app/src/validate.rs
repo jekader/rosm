@@ -30,6 +30,7 @@ pub mod overlapping_ways;
 pub mod power_lines;
 pub mod presets;
 pub mod public_transport_route;
+pub mod right_angle_building;
 pub mod self_intersecting_way;
 pub mod sharp_angles;
 pub mod similar_named_ways;
@@ -185,6 +186,7 @@ pub fn run_all(ds: &DataSet) -> Vec<TestError> {
     errors.extend(overlapping_ways::run(ds));
     errors.extend(power_lines::run(ds));
     errors.extend(public_transport_route::run(ds));
+    errors.extend(right_angle_building::run(ds));
     errors.extend(self_intersecting_way::run(ds));
     errors.extend(sharp_angles::run(ds));
     errors.extend(similar_named_ways::run(ds));

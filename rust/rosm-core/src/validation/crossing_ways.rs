@@ -10,10 +10,10 @@ use crate::model::{DataSet, Tags, Way};
 use super::{project_web_mercator, Primitive, Severity, ValidationError};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-struct Segment {
-    way: i64,
-    first: i64,
-    second: i64,
+pub(super) struct Segment {
+    pub(super) way: i64,
+    pub(super) first: i64,
+    pub(super) second: i64,
 }
 
 pub(super) fn run(data: &DataSet) -> Vec<ValidationError> {
@@ -174,7 +174,7 @@ fn run_ways(data: &DataSet) -> Vec<ValidationError> {
     errors
 }
 
-fn segments(way: &Way) -> impl Iterator<Item = Segment> + '_ {
+pub(super) fn segments(way: &Way) -> impl Iterator<Item = Segment> + '_ {
     way.nodes.windows(2).map(|pair| Segment {
         way: way.id,
         first: pair[0],
@@ -187,7 +187,7 @@ fn east_north(data: &DataSet, id: i64) -> Option<(f64, f64)> {
     Some(project_web_mercator(node.lat, node.lon))
 }
 
-fn intersects(data: &DataSet, a: &Segment, b: &Segment) -> bool {
+pub(super) fn intersects(data: &DataSet, a: &Segment, b: &Segment) -> bool {
     if a.first == b.first || a.second == b.second || a.first == b.second || a.second == b.first {
         return false;
     }

@@ -13,6 +13,7 @@ use crate::model::{DataSet, Tags, Way};
 mod conditional_keys;
 mod crossing_ways;
 mod highways;
+mod multipolygon;
 mod similar_named_ways;
 
 /// JOSM's error levels.
@@ -155,6 +156,7 @@ pub fn validate(data: &DataSet) -> Vec<ValidationError> {
     errors.extend(highways::run(data));
     errors.extend(lanes(data));
     errors.extend(long_segments(data));
+    errors.extend(multipolygon::run(data));
     errors.extend(name_mismatch(data));
     errors.extend(overlapping_ways(data));
     errors.extend(public_transport_routes(data));

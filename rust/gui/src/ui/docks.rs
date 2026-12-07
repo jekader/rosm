@@ -4,6 +4,7 @@ use egui::{CollapsingHeader, Margin, RichText, ScrollArea, TextEdit};
 
 use super::theme;
 use crate::app::RosmApp;
+use crate::layers::Layer;
 use crate::osm::{Node, PrimitiveRef, Relation, Tags, Way};
 use crate::tags::{TagEdit, TagField, TagSuggestions};
 use crate::tools::Selection;
@@ -217,6 +218,35 @@ fn extra_layers(app: &mut RosmApp, ui: &mut egui::Ui) {
                 remove = Some(index);
             }
         });
+        if let Layer::Imagery(imagery) = layer {
+            egui::CollapsingHeader::new(RichText::new("Adjust").weak().size(12.0))
+                .id_salt(("imagery-adjust", index))
+                .show(ui, |ui| {
+                    ui.add(
+                        egui::Slider::new(&mut imagery.opacity, 0.0..=1.0)
+                            .text("Opacity")
+                            .fixed_decimals(2),
+                    );
+                    ui.add(
+                        egui::Slider::new(&mut imagery.adjustment.brightness, -1.0..=1.0)
+                            .text("Brightness")
+                            .fixed_decimals(2),
+                    );
+                    ui.add(
+                        egui::Slider::new(&mut imagery.adjustment.contrast, 0.0..=2.0)
+                            .text("Contrast")
+                            .fixed_decimals(2),
+                    );
+                    ui.add(
+                        egui::Slider::new(&mut imagery.adjustment.gamma, 0.1..=3.0)
+                            .text("Gamma")
+                            .fixed_decimals(2),
+                    );
+                    if ui.small_button("Reset").clicked() {
+                        imagery.reset_adjustment();
+                    }
+                });
+        }
     }
     if let Some(index) = remove {
         app.layers.remove(index);

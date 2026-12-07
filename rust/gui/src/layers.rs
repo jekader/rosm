@@ -31,6 +31,68 @@ impl TileFetcher for HttpTileFetcher {
     }
 }
 
+/// The colour adjustments of an imagery layer. Opacity is separate because it
+/// is applied as a paint tint instead of baking it into the texture.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ImageryAdjustment {
+    /// Added to every channel, `-1.0..=1.0` (0 is unchanged).
+    pub brightness: f32,
+    /// Scales the distance from mid grey, `0.0..=2.0` (1 is unchanged).
+    pub contrast: f32,
+    /// The exponent applied to every channel, `0.1..=3.0` (1 is unchanged).
+    pub gamma: f32,
+}
+
+impl Default for ImageryAdjustment {
+    fn default() -> Self {
+        Self {
+            brightness: 0.0,
+            contrast: 1.0,
+            gamma: 1.0,
+        }
+    }
+}
+
+impl ImageryAdjustment {
+    pub fn is_identity(self) -> bool {
+        self.brightness == 0.0 && self.contrast == 1.0 && self.gamma == 1.0
+    }
+
+    /// Adjusts one 0-255 channel: brightness, then contrast around 128, then
+    /// gamma as in JOSM's `GammaImageProcessor` (`255 * (v/255)^gamma`).
+    pub fn channel(self, value: u8) -> u8 {
+        let mut v = f32::from(value) / 255.0;
+        v += self.brightness;
+        v = (v - 0.5) * self.contrast + 0.5;
+        v = v.clamp(0.0, 1.0);
+        if self.gamma != 1.0 {
+            v = v.powf(self.gamma);
+        }
+        (v.clamp(0.0, 1.0) * 255.0).round() as u8
+    }
+
+    /// Adjusts an RGBA buffer in place, leaving alpha untouched.
+    pub fn adjust_rgba(self, rgba: &mut [u8]) {
+        if self.is_identity() {
+            return;
+        }
+        for pixel in rgba.chunks_exact_mut(4) {
+            pixel[0] = self.channel(pixel[0]);
+            pixel[1] = self.channel(pixel[1]);
+            pixel[2] = self.channel(pixel[2]);
+        }
+    }
+}
+
+/// One fetched tile: its original pixels so a slider change can re-render the
+/// texture without another HTTP request.
+struct ImageryTile {
+    rgba: Vec<u8>,
+    size: [usize; 2],
+    texture: TextureHandle,
+    adjustment: ImageryAdjustment,
+}
+
 /// One imagery background: a tile URL template and its texture cache.
 pub struct ImageryLayer {
     pub name: String,
@@ -39,9 +101,11 @@ pub struct ImageryLayer {
     pub url_template: String,
     pub visible: bool,
     pub opacity: f32,
+    /// Brightness/contrast/gamma applied to every tile.
+    pub adjustment: ImageryAdjustment,
     fetcher: Rc<dyn TileFetcher>,
     /// Fetched tiles; `None` remembers a failed tile so it is not retried.
-    tiles: HashMap<(u32, u32, u32), Option<TextureHandle>>,
+    tiles: HashMap<(u32, u32, u32), Option<ImageryTile>>,
 }
 
 impl ImageryLayer {
@@ -55,6 +119,7 @@ impl ImageryLayer {
             url_template: url_template.into(),
             visible: true,
             opacity: 1.0,
+            adjustment: ImageryAdjustment::default(),
             fetcher,
             tiles: HashMap::new(),
         }
@@ -71,6 +136,21 @@ impl ImageryLayer {
     /// How many tiles have been fetched (successfully or not), for tests.
     pub fn cached_tiles(&self) -> usize {
         self.tiles.len()
+    }
+
+    /// The adjustment baked into one cached tile, for tests.
+    #[cfg(test)]
+    pub fn tile_adjustment(&self, key: (u32, u32, u32)) -> Option<ImageryAdjustment> {
+        match self.tiles.get(&key) {
+            Some(Some(tile)) => Some(tile.adjustment),
+            _ => None,
+        }
+    }
+
+    /// Restores the default opacity and colour adjustment.
+    pub fn reset_adjustment(&mut self) {
+        self.opacity = 1.0;
+        self.adjustment = ImageryAdjustment::default();
     }
 
     /// Draws the visible tiles, fetching at most `max_fetches` new ones.
@@ -100,6 +180,8 @@ impl ImageryLayer {
         }
 
         let fetcher = self.fetcher.clone();
+        let adjustment = self.adjustment;
+        let opacity = self.opacity.clamp(0.0, 1.0);
         let mut fetches = 0;
         for y in y0..=y1 {
             for x in x0..=x1 {
@@ -109,15 +191,33 @@ impl ImageryLayer {
                         continue;
                     }
                     fetches += 1;
-                    let texture = fetcher
+                    let tile = fetcher
                         .fetch(&self.tile_url(z, x, y))
                         .ok()
-                        .and_then(|bytes| texture_from_bytes(ctx, &bytes, key));
-                    self.tiles.insert(key, texture);
+                        .and_then(|bytes| decode_tile(&bytes))
+                        .map(|(rgba, size)| {
+                            let image = color_image(&rgba, size, adjustment);
+                            ImageryTile {
+                                rgba,
+                                size,
+                                texture: ctx.load_texture(
+                                    format!("tile-{z}-{x}-{y}"),
+                                    image,
+                                    TextureOptions::LINEAR,
+                                ),
+                                adjustment,
+                            }
+                        });
+                    self.tiles.insert(key, tile);
                 }
-                let Some(Some(texture)) = self.tiles.get(&key) else {
+                let Some(Some(tile)) = self.tiles.get_mut(&key) else {
                     continue;
                 };
+                if tile.adjustment != adjustment {
+                    tile.texture
+                        .set(color_image(&tile.rgba, tile.size, adjustment), TextureOptions::LINEAR);
+                    tile.adjustment = adjustment;
+                }
                 let (min_lat, min_lon, max_lat, max_lon) = tile_bounds(x, y, z);
                 let corner_a = map.screen_pos(rect, max_lat, min_lon);
                 let corner_b = map.screen_pos(rect, min_lat, max_lon);
@@ -125,9 +225,9 @@ impl ImageryLayer {
                 if !tile_rect.intersects(rect) {
                     continue;
                 }
-                let tint = Color32::from_white_alpha((self.opacity.clamp(0.0, 1.0) * 255.0) as u8);
+                let tint = Color32::from_white_alpha((opacity * 255.0) as u8);
                 painter.image(
-                    texture.id(),
+                    tile.texture.id(),
                     tile_rect,
                     Rect::from_min_max(Pos2::new(0.0, 0.0), Pos2::new(1.0, 1.0)),
                     tint,
@@ -137,16 +237,20 @@ impl ImageryLayer {
     }
 }
 
-fn texture_from_bytes(
-    ctx: &egui::Context,
-    bytes: &[u8],
-    key: (u32, u32, u32),
-) -> Option<TextureHandle> {
+/// The original RGBA pixels and their size of one fetched tile.
+fn decode_tile(bytes: &[u8]) -> Option<(Vec<u8>, [usize; 2])> {
     let image = image::load_from_memory(bytes).ok()?.to_rgba8();
-    let size = [image.width() as usize, image.height() as usize];
-    let pixels = egui::ColorImage::from_rgba_unmultiplied(size, image.as_raw());
-    let (z, x, y) = key;
-    Some(ctx.load_texture(format!("tile-{z}-{x}-{y}"), pixels, TextureOptions::LINEAR))
+    Some((
+        image.as_raw().clone(),
+        [image.width() as usize, image.height() as usize],
+    ))
+}
+
+/// A texture image from original pixels with the layer's adjustments applied.
+fn color_image(rgba: &[u8], size: [usize; 2], adjustment: ImageryAdjustment) -> egui::ColorImage {
+    let mut pixels = rgba.to_vec();
+    adjustment.adjust_rgba(&mut pixels);
+    egui::ColorImage::from_rgba_unmultiplied(size, &pixels)
 }
 
 /// A GPX layer: tracks, routes and waypoints from one file.
@@ -441,6 +545,71 @@ mod tests {
             fake(),
         );
         assert_eq!(layer.tile_url(3, 4, 5), "https://tiles.test/3/4/5.png");
+    }
+
+    #[test]
+    fn imagery_adjustment_changes_channels_but_not_alpha() {
+        let identity = ImageryAdjustment::default();
+        for value in [0u8, 1, 64, 128, 200, 255] {
+            assert_eq!(identity.channel(value), value);
+        }
+        let brighter = ImageryAdjustment {
+            brightness: 0.1,
+            ..ImageryAdjustment::default()
+        };
+        assert!(brighter.channel(100) > 100);
+        assert_eq!(brighter.channel(255), 255, "clamped");
+        let darker = ImageryAdjustment {
+            brightness: -0.5,
+            ..ImageryAdjustment::default()
+        };
+        assert_eq!(darker.channel(10), 0, "clamped");
+
+        let high_contrast = ImageryAdjustment {
+            contrast: 1.5,
+            ..ImageryAdjustment::default()
+        };
+        assert!(high_contrast.channel(64) < 64);
+        assert!(high_contrast.channel(192) > 192);
+
+        let gamma = ImageryAdjustment {
+            gamma: 2.0,
+            ..ImageryAdjustment::default()
+        };
+        assert!(gamma.channel(128) < 128);
+
+        let mut rgba = vec![10, 20, 30, 40, 50, 60, 70, 80];
+        brighter.adjust_rgba(&mut rgba);
+        assert_eq!(rgba[3], 40, "alpha is untouched");
+        assert_eq!(rgba[7], 80);
+        assert_ne!(rgba[0], 10);
+    }
+
+    #[test]
+    fn changing_the_adjustment_reuses_the_cached_tile() {
+        let ctx = egui::Context::default();
+        let fetcher = fake();
+        let mut layer =
+            ImageryLayer::new("test", "https://tiles.test/{z}/{x}/{y}.png", fetcher.clone());
+        let map = MapView::default();
+        let rect = Rect::from_min_size(Pos2::ZERO, egui::vec2(640.0, 480.0));
+        let mut output = ctx.run_ui(Default::default(), |ui| {
+            layer.paint(ui.ctx(), ui.painter(), rect, &map, 8);
+        });
+        output.textures_delta.clear();
+        let calls = fetcher.calls.borrow().len();
+        let key = *layer.tiles.keys().next().unwrap();
+        assert_eq!(layer.tile_adjustment(key), Some(ImageryAdjustment::default()));
+        layer.adjustment.brightness = 0.2;
+        let mut output = ctx.run_ui(Default::default(), |ui| {
+            layer.paint(ui.ctx(), ui.painter(), rect, &map, 8);
+        });
+        output.textures_delta.clear();
+        assert_eq!(fetcher.calls.borrow().len(), calls, "no tile is refetched");
+        assert_eq!(layer.tile_adjustment(key).unwrap().brightness, 0.2);
+        layer.reset_adjustment();
+        assert_eq!(layer.adjustment, ImageryAdjustment::default());
+        assert_eq!(layer.opacity, 1.0);
     }
 
     #[test]

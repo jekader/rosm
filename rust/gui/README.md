@@ -170,7 +170,8 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
   undo stack, while the other layers keep their data and history. `+ Data` adds
   an empty layer, the open dialog adds a file as a new layer, `+ Imagery` adds a
   `{z}/{x}/{y}` tile background (fetched on demand, cached, drawn under the
-  data) and `+ GPX` imports a GPX file drawn over the data.
+  data; opacity, brightness, contrast and gamma sliders per imagery layer)
+  and `+ GPX` imports a GPX file drawn over the data.
 - **Notes**: File → Notes… downloads the OSM notes in view and lists them;
   open notes are amber markers on the map, closed ones grey. Clicking a note
   centres the map on it and shows its comments. With an OSM token you can

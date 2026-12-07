@@ -69,24 +69,31 @@ fn search_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 .max_height(320.0)
                 .auto_shrink([false, true])
                 .show(ui, |ui| {
-                    for preset in found {
-                        let summary = preset.tag_summary();
-                        let label = if summary.is_empty() {
-                            preset.label()
-                        } else {
-                            format!("{}  {summary}", preset.label())
-                        };
-                        let response = ui.add(
-                            egui::Button::new(label).min_size(egui::vec2(350.0, 0.0)),
-                        );
-                        if response.clicked() {
-                            if preset.fields.is_empty() {
-                                apply = Some(preset.clone());
-                            } else {
-                                configure = Some(preset.clone());
-                            }
-                        }
-                        first.get_or_insert(preset);
+                    for (group, presets) in group_presets(found) {
+                        egui::CollapsingHeader::new(group)
+                            .default_open(true)
+                            .show(ui, |ui| {
+                                for preset in presets {
+                                    let summary = preset.tag_summary();
+                                    let label = if summary.is_empty() {
+                                        preset.name.clone()
+                                    } else {
+                                        format!("{}  {summary}", preset.name)
+                                    };
+                                    let response = ui.add(
+                                        egui::Button::new(label)
+                                            .min_size(egui::vec2(330.0, 0.0)),
+                                    );
+                                    if response.clicked() {
+                                        if preset.fields.is_empty() {
+                                            apply = Some(preset.clone());
+                                        } else {
+                                            configure = Some(preset.clone());
+                                        }
+                                    }
+                                    first.get_or_insert(preset);
+                                }
+                            });
                     }
                 });
             if enter {
@@ -125,6 +132,24 @@ fn search_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     if let Some(item) = configure {
         app.preset_form = Some(PresetForm::new(app, item));
     }
+}
+
+/// The search results grouped by their full preset group path, in the order
+/// the groups first appear (JOSM's nested preset menu).
+fn group_presets<'a>(found: Vec<&'a PresetItem>) -> Vec<(String, Vec<&'a PresetItem>)> {
+    let mut groups: Vec<(String, Vec<&'a PresetItem>)> = Vec::new();
+    for preset in found {
+        let group = if preset.group.is_empty() {
+            "Ungrouped".to_owned()
+        } else {
+            preset.group.clone()
+        };
+        match groups.iter_mut().find(|(name, _)| name == &group) {
+            Some((_, items)) => items.push(preset),
+            None => groups.push((group, vec![preset])),
+        }
+    }
+    groups
 }
 
 fn form_window(app: &mut RosmApp, ui: &mut egui::Ui) {
@@ -220,5 +245,33 @@ fn form_window(app: &mut RosmApp, ui: &mut egui::Ui) {
         }
     } else if cancel || !open {
         app.preset_form = None;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn search_results_are_grouped_in_first_seen_order() {
+        let catalog = rosm_core::preset::PresetCatalog::parse(
+            r#"<presets>
+              <item name="Cafe" type="node"><key key="amenity" value="cafe"/></item>
+              <group name="Roads">
+                <item name="Residential" type="way"><key key="highway" value="residential"/></item>
+                <group name="Minor">
+                  <item name="Service" type="way"><key key="highway" value="service"/></item>
+                </group>
+              </group>
+              <item name="Bench" type="node"><key key="amenity" value="bench"/></item>
+            </presets>"#,
+        );
+        let found = catalog.search("");
+        let groups = group_presets(found);
+        let names: Vec<&str> = groups.iter().map(|(name, _)| name.as_str()).collect();
+        assert_eq!(names, vec!["Ungrouped", "Roads", "Roads / Minor"]);
+        assert_eq!(groups[0].1.len(), 2);
+        assert_eq!(groups[1].1[0].name, "Residential");
+        assert_eq!(groups[2].1[0].name, "Service");
     }
 }

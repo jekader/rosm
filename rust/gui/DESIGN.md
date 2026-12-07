@@ -271,8 +271,9 @@ style.
   expected role values as one-click chips. Every change is one undoable core
   command; `Esc` closes the editor, then the list.
 - **Presets**: `F3` (or Edit → Presets…) searches the built-in preset catalog
-  by name, group or tag; clicking one (or Enter on the first match) applies its
-  tags to every selected primitive as one undoable command each.
+  by name, group or tag and groups the results by their nested group path;
+  clicking one (or Enter on the first match) applies its tags to every selected
+  primitive as one undoable command each.
 - **Layers**: the Layers dock holds every OSM data layer plus imagery and GPX
   view layers. Each OSM data layer has its own `Editor` (data set and undo
   stack): the active one lives in `RosmApp::editor` and the others keep theirs

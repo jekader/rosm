@@ -9,6 +9,7 @@ mod app;
 mod data_layers;
 mod layers;
 mod map;
+mod mapcss;
 mod osm;
 mod relations;
 mod screenshot;

@@ -39,7 +39,9 @@ impl RosmApp {
     /// Runs every validator check over the editor's data.
     pub fn run_validator(&mut self) {
         let start = std::time::Instant::now();
-        self.validator.errors = rosm_core::validation::validate(&self.editor.data);
+        let mut errors = rosm_core::validation::validate(&self.editor.data);
+        errors.extend(crate::mapcss::checker::run(&self.editor.data));
+        self.validator.errors = errors;
         self.validator.selected = None;
         let elapsed = start.elapsed().as_secs_f64() * 1000.0;
         self.shell.set_status(format!(

@@ -33,6 +33,7 @@ pub mod opening_hours;
 pub mod power_lines;
 pub mod presets;
 pub mod public_transport_route;
+pub mod relation_checker;
 pub mod right_angle_building;
 pub mod routines;
 pub mod self_intersecting_way;
@@ -202,6 +203,7 @@ pub fn run_all(ds: &DataSet) -> Vec<TestError> {
     errors.extend(overlapping_ways::run(ds));
     errors.extend(power_lines::run(ds));
     errors.extend(public_transport_route::run(ds));
+    errors.extend(relation_checker::run(ds));
     errors.extend(right_angle_building::run(ds));
     errors.extend(self_intersecting_way::run(ds));
     errors.extend(sharp_angles::run(ds));

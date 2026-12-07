@@ -39,6 +39,11 @@ fn normalize_lon(lon: f64) -> f64 {
     }
 }
 
+/// `ObliqueMercator.normalizeLonRad`.
+fn normalize_lon_rad(a: f64) -> f64 {
+    to_radians(normalize_lon(to_degrees(a)))
+}
+
 // ---------------------------------------------------------------------------
 // Float output: Java's `Double.toString`, byte-for-byte.
 // ---------------------------------------------------------------------------
@@ -412,6 +417,36 @@ enum Proj {
         e: f64,
         e2: f64,
     },
+    /// Azimuthal Equidistant (`AzimuthalEquidistant.java`), `+proj=aeqd`. Only the polar
+    /// aspects initialize; the equatorial and oblique aspects are rejected like in the original.
+    AzimuthalEquidistant {
+        mode: AeqdMode,
+        central_meridian: f64,
+        latitude_of_origin: f64,
+        sinph0: f64,
+        cosph0: f64,
+        mp: f64,
+        spherical: bool,
+        e2: f64,
+        en: [f64; 5],
+    },
+    /// Oblique Mercator (`ObliqueMercator.java`), `+proj=omerc`.
+    ObliqueMercator {
+        b: f64,
+        g: f64,
+        arb: f64,
+        ab: f64,
+        bra: f64,
+        v_pole_n: f64,
+        v_pole_s: f64,
+        sin_gamma0: f64,
+        cos_gamma0: f64,
+        sin_rot: f64,
+        cos_rot: f64,
+        uc: f64,
+        central_meridian: f64,
+        e: f64,
+    },
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -420,6 +455,14 @@ enum LaeaMode {
     Equatorial,
     NorthPole,
     SouthPole,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum AeqdMode {
+    NorthPolar,
+    SouthPolar,
+    Equatorial,
+    Oblique,
 }
 
 /// Snyder equation (3-12), shared by `AlbersEqualArea` and `LambertAzimuthalEqualArea`.
@@ -664,6 +707,109 @@ impl Proj {
                     return (0.0, 0.0);
                 }
                 (x, y)
+            }
+            Proj::AzimuthalEquidistant {
+                mode, sinph0, cosph0, mp, spherical, en, ..
+            } => {
+                if *spherical {
+                    let x;
+                    let mut y;
+                    let sinphi = lat.sin();
+                    let cosphi = lat.cos();
+                    let coslam = lon.cos();
+                    match mode {
+                        AeqdMode::Equatorial | AeqdMode::Oblique => {
+                            y = if *mode == AeqdMode::Equatorial {
+                                cosphi * coslam
+                            } else {
+                                sinph0 * sinphi + cosph0 * cosphi * coslam
+                            };
+                            if (y.abs() - 1.0).abs() < 1e-14 {
+                                if y < 0.0 {
+                                    // JOSM throws JosmRuntimeException("TOLERANCE_ERROR").
+                                    return (f64::NAN, f64::NAN);
+                                }
+                                x = 0.0;
+                                y = 0.0;
+                            } else {
+                                y = y.acos();
+                                y /= y.sin();
+                                x = y * cosphi * lon.sin();
+                                y *= if *mode == AeqdMode::Equatorial {
+                                    sinphi
+                                } else {
+                                    cosph0 * sinphi - sinph0 * cosphi * coslam
+                                };
+                            }
+                        }
+                        AeqdMode::NorthPolar | AeqdMode::SouthPolar => {
+                            let (lat, coslam2) = if *mode == AeqdMode::NorthPolar {
+                                (-lat, -coslam)
+                            } else {
+                                (lat, coslam)
+                            };
+                            if (lat - PI / 2.0).abs() < 1e-10 {
+                                return (f64::NAN, f64::NAN);
+                            }
+                            y = PI / 2.0 + lat;
+                            x = y * lon.sin();
+                            y *= coslam2;
+                        }
+                    }
+                    (x, y)
+                } else {
+                    let mut x = 0.0;
+                    let mut y = 0.0;
+                    let mut coslam = lon.cos();
+                    let cosphi = lat.cos();
+                    let sinphi = lat.sin();
+                    match mode {
+                        AeqdMode::NorthPolar => {
+                            coslam = -coslam;
+                            let rho = (mp - mlfn(lat, sinphi, cosphi, en)).abs();
+                            x = rho * lon.sin();
+                            y = rho * coslam;
+                        }
+                        AeqdMode::SouthPolar => {
+                            let rho = (mp - mlfn(lat, sinphi, cosphi, en)).abs();
+                            x = rho * lon.sin();
+                            y = rho * coslam;
+                        }
+                        AeqdMode::Equatorial | AeqdMode::Oblique => {
+                            // The geodesic form is not implemented in the original.
+                        }
+                    }
+                    (x, y)
+                }
+            }
+            Proj::ObliqueMercator {
+                b, g, arb, ab, v_pole_n, v_pole_s, sin_gamma0, cos_gamma0, sin_rot, cos_rot, uc, e, ..
+            } => {
+                let mut u;
+                let v;
+                if (lat.abs() - PI / 2.0).abs() > 1e-6 {
+                    let q = g / tsfn(lat, lat.sin(), *e).powf(*b);
+                    let temp = 1.0 / q;
+                    let s = 0.5 * (q - temp);
+                    let v2 = (b * lon).sin();
+                    let u2 = (s * sin_gamma0 - v2 * cos_gamma0) / (0.5 * (q + temp));
+                    if (u2.abs() - 1.0).abs() < 1e-6 {
+                        v = 0.0;
+                    } else {
+                        v = 0.5 * arb * ((1.0 - u2) / (1.0 + u2)).ln();
+                    }
+                    let temp = (b * lon).cos();
+                    if temp.abs() < 1e-10 {
+                        u = ab * lon;
+                    } else {
+                        u = arb * (s * cos_gamma0 + v2 * sin_gamma0).atan2(temp);
+                    }
+                } else {
+                    v = if lat > 0.0 { *v_pole_n } else { *v_pole_s };
+                    u = arb * lat;
+                }
+                u -= uc;
+                (v * cos_rot + u * sin_rot, u * cos_rot - v * sin_rot)
             }
         }
     }
@@ -921,6 +1067,95 @@ impl Proj {
                     (phi, lambda)
                 }
             },
+            Proj::AzimuthalEquidistant {
+                mode, central_meridian, latitude_of_origin, sinph0, cosph0, mp, spherical, e2, en,
+            } => {
+                if *spherical {
+                    let mut x = east;
+                    let mut y = north;
+                    let mut lambda = 0.0;
+                    let mut phi = 0.0;
+                    let c_rh = (x * x + y * y).sqrt();
+                    if c_rh > PI {
+                        if c_rh - 1e-10 > PI {
+                            return (f64::NAN, f64::NAN);
+                        }
+                    } else if c_rh < 1e-10 {
+                        phi = *latitude_of_origin;
+                        lambda = 0.0;
+                    } else {
+                        match mode {
+                            AeqdMode::Oblique | AeqdMode::Equatorial => {
+                                let sinc = c_rh.sin();
+                                let cosc = c_rh.cos();
+                                if *mode == AeqdMode::Equatorial {
+                                    phi = aasin(y * sinc / c_rh);
+                                    x *= sinc;
+                                    y = cosc * c_rh;
+                                } else {
+                                    phi = aasin(cosc * sinph0 + y * sinc * cosph0 / c_rh);
+                                    y = (cosc - sinph0 * phi.sin()) * c_rh;
+                                    x *= sinc * cosph0;
+                                }
+                                lambda = if y == 0.0 { 0.0 } else { x.atan2(y) };
+                            }
+                            AeqdMode::NorthPolar => {
+                                phi = PI / 2.0 - c_rh;
+                                lambda = x.atan2(-y);
+                            }
+                            AeqdMode::SouthPolar => {
+                                phi = c_rh - PI / 2.0;
+                                lambda = x.atan2(y);
+                            }
+                        }
+                    }
+                    (phi, lambda)
+                } else {
+                    let x = east;
+                    let y = north;
+                    let mut lambda = 0.0;
+                    let mut phi = 0.0;
+                    let c = (x * x + y * y).sqrt();
+                    if c < 1e-10 {
+                        phi = *latitude_of_origin;
+                        lambda = 0.0;
+                    } else {
+                        match mode {
+                            AeqdMode::Oblique | AeqdMode::Equatorial => {
+                                lambda -= central_meridian;
+                            }
+                            AeqdMode::NorthPolar | AeqdMode::SouthPolar => {
+                                phi = inv_mlfn(
+                                    if *mode == AeqdMode::NorthPolar { mp - c } else { mp + c },
+                                    *e2,
+                                    en,
+                                );
+                                lambda = x.atan2(if *mode == AeqdMode::NorthPolar { -y } else { y });
+                            }
+                        }
+                    }
+                    (phi, lambda)
+                }
+            }
+            Proj::ObliqueMercator {
+                b, g, bra, sin_gamma0, cos_gamma0, sin_rot, cos_rot, uc, e, ..
+            } => {
+                let v = east * cos_rot - north * sin_rot;
+                let u = north * cos_rot + east * sin_rot + uc;
+                let qp = (-bra * v).exp();
+                let temp = 1.0 / qp;
+                let sp = 0.5 * (qp - temp);
+                let vp = (bra * u).sin();
+                let up = (vp * cos_gamma0 + sp * sin_gamma0) / (0.5 * (qp + temp));
+                if (up.abs() - 1.0).abs() < 1e-6 {
+                    (if up < 0.0 { -PI / 2.0 } else { PI / 2.0 }, 0.0)
+                } else {
+                    (
+                        cphi2((g / ((1.0 + up) / (1.0 - up)).sqrt()).powf(1.0 / b), *e),
+                        -(sp * cos_gamma0 - vp * sin_gamma0).atan2((bra * u).cos()) / b,
+                    )
+                }
+            }
         }
     }
 
@@ -1479,6 +1714,208 @@ pub fn build_projection(pref: &str) -> Result<Projection, String> {
                 e2,
             }
         }
+        "aeqd" => {
+            let lon0 = parameters
+                .get("lon_0")
+                .and_then(|v| v.clone())
+                .ok_or_else(|| "Parameter 'lon_0' required.".to_string())?;
+            let lat0 = parameters
+                .get("lat_0")
+                .and_then(|v| v.clone())
+                .ok_or_else(|| "Parameter 'lat_0' required.".to_string())?;
+            let central_meridian = to_radians(parse_angle(&lon0, "lon_0")?);
+            let latitude_of_origin = to_radians(parse_angle(&lat0, "lat_0")?);
+            let en = mlfn_constants(ellps.e2);
+            let (mode, mp, sinph0, cosph0);
+            if (latitude_of_origin - PI / 2.0).abs() < 1e-10 {
+                mode = AeqdMode::NorthPolar;
+                mp = mlfn(PI / 2.0, 1.0, 0.0, &en);
+                sinph0 = 1.0;
+                cosph0 = 0.0;
+            } else if (latitude_of_origin + PI / 2.0).abs() < 1e-10 {
+                mode = AeqdMode::SouthPolar;
+                mp = mlfn(-PI / 2.0, -1.0, 0.0, &en);
+                sinph0 = -1.0;
+                cosph0 = 0.0;
+            } else if latitude_of_origin.abs() < 1e-10 {
+                return Err("Equatorial AzimuthalEquidistant not yet supported".to_string());
+            } else {
+                return Err("Oblique AzimuthalEquidistant not yet supported".to_string());
+            }
+            Proj::AzimuthalEquidistant {
+                mode,
+                central_meridian,
+                latitude_of_origin,
+                sinph0,
+                cosph0,
+                mp,
+                spherical: ellps.spherical,
+                e2: ellps.e2,
+                en,
+            }
+        }
+        "omerc" => {
+            let e = ellps.e;
+            let e2 = ellps.e2;
+            let two_point = parameters.get("alpha").and_then(|v| v.clone()).is_none();
+            let lat_center = match parameters.get("lat_0").and_then(|v| v.clone()) {
+                Some(s) => to_radians(parse_angle(&s, "lat_0")?),
+                None => 0.0,
+            };
+            let com = (1.0 - e2).sqrt();
+            let sinph0 = lat_center.sin();
+            let cosph0 = lat_center.cos();
+            let con = 1.0 - e2 * sinph0 * sinph0;
+            let mut temp = cosph0 * cosph0;
+            let b = (1.0 + e2 * (temp * temp) / (1.0 - e2)).sqrt();
+            let a = b * com / con;
+            let d = b * com / (cosph0 * con.sqrt());
+            let mut f = d * d - 1.0;
+            if f < 0.0 {
+                f = 0.0;
+            } else {
+                f = f.sqrt();
+                if lat_center < 0.0 {
+                    f = -f;
+                }
+            }
+            f += d;
+            let g = f * tsfn(lat_center, sinph0, e).powf(b);
+
+            let gamma0;
+            let rectified_grid_angle;
+            let azimuth;
+            let central_meridian;
+            let mut lon_center: Option<f64> = None;
+            if two_point {
+                let lon1 = parameters
+                    .get("lon_1")
+                    .and_then(|v| v.clone())
+                    .ok_or_else(|| "Parameter 'lon_1' required.".to_string())?;
+                let lat1 = parameters
+                    .get("lat_1")
+                    .and_then(|v| v.clone())
+                    .ok_or_else(|| "Parameter 'lat_1' required.".to_string())?;
+                let lon2 = parameters
+                    .get("lon_2")
+                    .and_then(|v| v.clone())
+                    .ok_or_else(|| "Parameter 'lon_2' required.".to_string())?;
+                let lat2 = parameters
+                    .get("lat_2")
+                    .and_then(|v| v.clone())
+                    .ok_or_else(|| "Parameter 'lat_2' required.".to_string())?;
+                let lon1 = to_radians(parse_angle(&lon1, "lon_1")?);
+                let lat1 = to_radians(parse_angle(&lat1, "lat_1")?);
+                let mut lon2 = to_radians(parse_angle(&lon2, "lon_2")?);
+                let lat2 = to_radians(parse_angle(&lat2, "lat_2")?);
+                if (lat1 - lat2).abs() <= 1e-6
+                    || lat1.abs() <= 1e-6
+                    || (lat1.abs() - PI / 2.0).abs() <= 1e-6
+                    || (lat_center.abs() - PI / 2.0).abs() <= 1e-6
+                    || (lat2.abs() - PI / 2.0).abs() <= 1e-6
+                {
+                    return Err(
+                        "Unsuitable parameters 'lat_1' and 'lat_2' for two point method.".to_string()
+                    );
+                }
+                let h = tsfn(lat1, lat1.sin(), e).powf(b);
+                let l = tsfn(lat2, lat2.sin(), e).powf(b);
+                let fp = g / h;
+                let p = (l - h) / (l + h);
+                let mut j = g * g;
+                j = (j - l * h) / (j + l * h);
+                let diff = lon1 - lon2;
+                if diff < -PI {
+                    lon2 -= 2.0 * PI;
+                } else if diff > PI {
+                    lon2 += 2.0 * PI;
+                }
+                central_meridian = normalize_lon_rad(
+                    0.5 * (lon1 + lon2)
+                        - (j * (0.5 * b * (lon1 - lon2)).tan() / p).atan() / b,
+                );
+                gamma0 = (2.0 * (b * normalize_lon_rad(lon1 - central_meridian)).sin()
+                    / (fp - 1.0 / fp))
+                    .atan();
+                azimuth = (d * gamma0.sin()).asin();
+                rectified_grid_angle = azimuth;
+            } else {
+                let lonc = parameters
+                    .get("lonc")
+                    .and_then(|v| v.clone())
+                    .ok_or_else(|| "Parameter 'lonc' required.".to_string())?;
+                if !parameters.contains_key("lat_0") {
+                    return Err("Parameter 'lat_0' required.".to_string());
+                }
+                let alpha = parameters
+                    .get("alpha")
+                    .and_then(|v| v.clone())
+                    .ok_or_else(|| "Parameter 'alpha' required.".to_string())?;
+                let lc = to_radians(parse_angle(&lonc, "lonc")?);
+                lon_center = Some(lc);
+                azimuth = to_radians(parse_angle(&alpha, "alpha")?);
+                if (azimuth > -1.5 * PI && azimuth < -0.5 * PI)
+                    || (azimuth > 0.5 * PI && azimuth < 1.5 * PI)
+                {
+                    return Err(format!("Illegal value for parameter 'alpha': {alpha}"));
+                }
+                rectified_grid_angle = match parameters.get("gamma").and_then(|v| v.clone()) {
+                    Some(s) => to_radians(parse_angle(&s, "gamma")?),
+                    None => azimuth,
+                };
+                gamma0 = (azimuth.sin() / d).asin();
+                temp = 0.5 * (f - 1.0 / f) * gamma0.tan();
+                if temp.abs() > 1.0 {
+                    if (temp.abs() - 1.0).abs() > 1e-6 {
+                        return Err("error in initialization".to_string());
+                    }
+                    temp = if temp > 0.0 { 1.0 } else { -1.0 };
+                }
+                central_meridian = lc - temp.asin() / b;
+            }
+
+            let singamma0 = gamma0.sin();
+            let cosgamma0 = gamma0.cos();
+            let sinrot = rectified_grid_angle.sin();
+            let cosrot = rectified_grid_angle.cos();
+            let arb = a / b;
+            let ab = a * b;
+            let bra = b / a;
+            let v_pole_n = arb * (0.5 * (PI / 2.0 - gamma0)).tan().ln();
+            let v_pole_s = arb * (0.5 * (PI / 2.0 + gamma0)).tan().ln();
+            let hotine =
+                parameters.contains_key("no_off") || parameters.contains_key("no_uoff");
+            let uc = if hotine {
+                0.0
+            } else if (azimuth.abs() - PI / 2.0).abs() < 1e-10 {
+                match lon_center {
+                    Some(lc) => a * (lc - central_meridian),
+                    None => return Err("assertion error".to_string()),
+                }
+            } else {
+                let mut uc = (arb * ((d * d - 1.0).sqrt()).atan2(azimuth.cos())).abs();
+                if lat_center < 0.0 {
+                    uc = -uc;
+                }
+                uc
+            };
+            Proj::ObliqueMercator {
+                b,
+                g,
+                arb,
+                ab,
+                bra,
+                v_pole_n,
+                v_pole_s,
+                sin_gamma0: singamma0,
+                cos_gamma0: cosgamma0,
+                sin_rot: sinrot,
+                cos_rot: cosrot,
+                uc,
+                central_meridian,
+                e,
+            }
+        }
         other => return Err(format!("Unknown projection identifier: '{other}'")),
     };
 
@@ -1491,10 +1928,14 @@ pub fn build_projection(pref: &str) -> Result<Projection, String> {
         Some(s) => parse_double_units(&s, "y_0")?,
         None => 0.0,
     };
-    let lon0 = match parameters.get("lon_0").and_then(|v| v.clone()) {
+    let mut lon0 = match parameters.get("lon_0").and_then(|v| v.clone()) {
         Some(s) => parse_angle(&s, "lon_0")?,
         None => 0.0,
     };
+    // ICentralMeridianProvider: the oblique mercator's computed meridian wins over +lon_0.
+    if let Proj::ObliqueMercator { central_meridian, .. } = &proj {
+        lon0 = to_degrees(*central_meridian);
+    }
     let pm = match parameters.get("pm").and_then(|v| v.clone()) {
         Some(s) => parse_angle(&s, "pm")?,
         None => 0.0,
@@ -1919,6 +2360,69 @@ mod tests {
             let (east, north) = oblique.latlon2east_north(lat, lon);
             let (back_lat, back_lon) = oblique.east_north2latlon(east, north);
             assert!((back_lat - lat).abs() < 1e-7 && (back_lon - lon).abs() < 1e-7);
+        }
+    }
+
+    /// Values recorded from JOSM's `AzimuthalEquidistant` (polar aspects only).
+    #[test]
+    fn azimuthal_equidistant_matches_the_recorded_cases() {
+        let north = build_projection("+proj=aeqd +ellps=WGS84 +lat_0=90 +lon_0=0").unwrap();
+        for ((lat, lon), expected) in [
+            ((80.0, 10.0), (193934.77490407167, -1099858.7631051145)),
+            ((60.0, -40.0), (-2151984.0809895955, -2564634.7597248997)),
+        ] {
+            assert_close(north.latlon2east_north(lat, lon), expected, 1e-6);
+        }
+        let south = build_projection("+proj=aeqd +ellps=WGS84 +lat_0=-90 +lon_0=0").unwrap();
+        for ((lat, lon), expected) in [
+            ((-80.0, 10.0), (193934.77490407167, 1099858.7631051145)),
+            ((-60.0, -40.0), (-2151984.0809895955, 2564634.7597248997)),
+        ] {
+            assert_close(south.latlon2east_north(lat, lon), expected, 1e-6);
+        }
+        let north_sphere = build_projection("+proj=aeqd +ellps=sphere +lat_0=90 +lon_0=0").unwrap();
+        for ((lat, lon), expected) in [
+            ((80.0, 10.0), (193087.87285438302, -1095055.7429077183)),
+            ((60.0, -40.0), (-2144240.623525364, -2555406.4664728013)),
+        ] {
+            assert_close(north_sphere.latlon2east_north(lat, lon), expected, 1e-6);
+        }
+        for (lat, lon) in [(80.0, 10.0), (60.0, -40.0)] {
+            let (east, north_) = north.latlon2east_north(lat, lon);
+            let (back_lat, back_lon) = north.east_north2latlon(east, north_);
+            assert!((back_lat - lat).abs() < 1e-9 && (back_lon - lon).abs() < 1e-9);
+        }
+        assert!(build_projection("+proj=aeqd +ellps=WGS84 +lat_0=0 +lon_0=0").is_err());
+        assert!(build_projection("+proj=aeqd +ellps=WGS84 +lat_0=45 +lon_0=0").is_err());
+    }
+
+    /// Values recorded from JOSM's `ObliqueMercator`, azimuth and two-point forms.
+    #[test]
+    fn oblique_mercator_matches_the_recorded_cases() {
+        let azimuth =
+            build_projection("+proj=omerc +ellps=WGS84 +lat_0=45 +lonc=0 +alpha=30").unwrap();
+        for ((lat, lon), expected) in [
+            ((45.0, 0.0), (0.0, 0.0)),
+            ((47.0, 2.0), (152122.15495467003, 224205.78127142298)),
+            ((43.0, -2.0), (-163091.95992865396, -220241.39312326838)),
+        ] {
+            assert_close(azimuth.latlon2east_north(lat, lon), expected, 1e-6);
+        }
+        let two_point = build_projection(
+            "+proj=omerc +ellps=WGS84 +lat_0=45 +lat_1=40 +lon_1=0 +lat_2=50 +lon_2=3",
+        )
+        .unwrap();
+        for ((lat, lon), expected) in [
+            ((45.0, 0.0), (-107674.35648982004, 906.3981319881551)),
+            ((47.0, 2.0), (48257.648020352455, 222493.79903390264)),
+            ((43.0, -2.0), (-274417.93188023224, -216702.1981980817)),
+        ] {
+            assert_close(two_point.latlon2east_north(lat, lon), expected, 1e-6);
+        }
+        for (lat, lon) in [(45.0, 0.0), (47.0, 2.0), (43.0, -2.0)] {
+            let (east, north) = azimuth.latlon2east_north(lat, lon);
+            let (back_lat, back_lon) = azimuth.east_north2latlon(east, north);
+            assert!((back_lat - lat).abs() < 1e-9 && (back_lon - lon).abs() < 1e-9);
         }
     }
 

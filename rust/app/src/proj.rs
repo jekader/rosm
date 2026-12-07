@@ -1,9 +1,10 @@
 //! Manual Rust port of JOSM's projection core, for the `project` CLI command.
 //!
 //! This is a hand-written port (the Java bridge only takes `public static` methods, and the
-//! projection math is OO). It covers the projections the recorded `project` cases use —
-//! `lonlat`/`longlat` (geographic) and `merc` (Mercator) — plus the WGS84/spherical ellipsoids,
-//! EPSG resolution from the embedded `custom-epsg`, and the `+proj=…` parameter parser.
+//! projection math is OO). All 14 `Proj` classes of `data/projection/proj` are ported:
+//! lonlat, merc, tmerc, lcc, eqc, sinu, cass, stere, sterea, somerc, aea, laea, aeqd and
+//! omerc, plus the WGS84/spherical ellipsoids, EPSG resolution from the embedded
+//! `custom-epsg`, and the `+proj=…` parameter parser.
 //!
 //! Behavior is held to the original by `app replay` (CLI stdout/stderr/exit code), not by the
 //! per-unit bridge.

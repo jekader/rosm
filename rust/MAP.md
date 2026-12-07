@@ -53,7 +53,11 @@ The full unit list and port order come from `rust-anything analyze --whole-app` 
 | MapCSS engine (`rust/app/src/validate/mapcss`) | `done` for the validator subset — base/tag/class/pseudo-class conditions, expressions (`eval`, `inside`, functions), and child, parent, sibling, subset/superset and crossing selectors; every rule of every validator stylesheet parses |
 | `data/validation/util` | `partial` (manual, in `rust/app/src/validate/util.rs`) — Entities.unescape, AggregatePrimitivesVisitor, ValUtil.getSegmentCells; NameVisitor/MultipleNameVisitor (Swing icons, display names) and ValUtil.getWaysInCell stay in the original |
 | `io/session` | `done` (manual, in `rust/app/src/session.rs`) — `.jos`/`.joz` read/write for OSM data layers, viewport/projection metadata, zip archive reader/writer; GPX/imagery/marker/note layers stay in the original |
-| `project` command math (CustomProjection, Proj) | `manual` — OO, non-bridgeable; needs a hand-written Rust port |
+| `project` command math (CustomProjection, Proj) | `done` (manual, `rust/app/src/proj.rs`) — all 14 `Proj` classes hand-ported and recorded against JOSM: lonlat, merc, tmerc, lcc, eqc, sinu, cass, stere, sterea, somerc, aea, laea, aeqd, omerc |
+| actions geometry — orthogonalize (`rust/rosm-core/src/orthogonalize.rs`) | `done` (headless) — `OrthogonalizeAction` geometry: main algorithm, single node, heading nodes, groups; recorded against JOSM |
+| actions geometry — align (`rust/rosm-core/src/align.rs`) | `done` (headless) — `AlignInLineAction` line/intersection geometry and selection cases; recorded against JOSM |
+| actions geometry — join-areas (`rust/rosm-core/src/join_areas.rs`) | `partial` (headless assembly core) — `markWayInsideSide`, `WayTraverser`, `findBoundaryPolygons`, `fixTouchingPolygons`, `findPolygons`, `wayInsideWay`; the command side (intersection insertion, splitting, relation fixup) stays in the original |
+| search criteria `timestamp:`, `wayLength:`, `areaSize:` | `done` for closed ways (manual, `rust/app/src/search.rs`) — fixed-layout date parser, great-circle way length, EPSG:54008 area; `areaSize:` on multipolygon relations still needs the polygon assembly |
 
 ### Track B state (editor core)
 | Unit | State |

@@ -98,7 +98,13 @@ Each obligation is counted once under its primary blocker, first match in this o
 | error paths on unbridged units | 163 | ADR-029 | `error:src/.../AlignInCircleAction.java#buildCommand:throw new InvalidSelection();` |
 | **total** | **1614** | | |
 
-`app lift` is still blocked by two things that are not obligations and were not waived (the owner approval covers waivers only; attesting a family or editing a recorded case is a separate decision):
+`app lift` was attempted on 2026-12-07 and refused with four blockers, in its own words:
+1. `no unit is wired yet: run \`rust-anything app wire\` first`
+2. `src/main.rs was changed and still calls the original: remove \`mod original\`, \`original::report_fallbacks()\` and \`original::run\` by hand, then lift again`
+3. `6 families the ledger cannot prove complete and nobody attested: \`rust-anything obligations attest export command flag route env error-path --reason "<why>" --repo /home/jekader/code/josm-rust\``
+4. `3 files in the recorded expected output hold a \`...\` line that matches any number of lines, or could not be read: wildcard:cli:validate-deprecated-fence#stdout@12339bd903a3a8a8, wildcard:cli:validate-layer-plus#stdout@e86734046a30db8c, wildcard:cli:validate-public-transport-route#stdout@89016054b3627a9c`
+
+The first two are structural: `rust/app/rust-anything.json` still has `"units": []`, so `units/dispatch` routes `project`/`validate`/`edit` by hand but no unit is registered as wired, and `main.rs` still calls `original::run`. The last two are not obligations and were not waived (the owner approval covers waivers only; attesting a family or editing a recorded case is a separate decision):
 
 **Unattested families (need `obligations attest`):**
 - `export` — partial; 1577 obligations, 2 sites unlisted (first `scripts/since_xxx.py:1`); the Java scan lists public static methods of public top-level classes, not instance methods, constructors, fields or nested types.

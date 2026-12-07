@@ -132,7 +132,7 @@ fn validate_value(key: &str, value: &str) -> Option<String> {
 }
 
 /// Splits `value @ condition[; value @ condition]` into `(value, conditions)`.
-fn parse_conditional(value: &str) -> Result<Vec<(String, Vec<String>)>, String> {
+pub(crate) fn parse_conditional(value: &str) -> Result<Vec<(String, Vec<String>)>, String> {
     const PATTERN_ERROR: &str = "Does not match pattern 'restriction value @ condition'";
     let mut result = Vec::new();
     for part in split_outside_parentheses(value) {

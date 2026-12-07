@@ -33,6 +33,7 @@ pub mod self_intersecting_way;
 pub mod sharp_angles;
 pub mod similar_named_ways;
 pub mod tag_checker;
+pub mod turnrestrictions;
 pub mod unclosed_ways;
 pub mod unconnected_ways;
 pub mod untagged_node;
@@ -186,6 +187,7 @@ pub fn run_all(ds: &DataSet) -> Vec<TestError> {
     errors.extend(sharp_angles::run(ds));
     errors.extend(similar_named_ways::run(ds));
     errors.extend(tag_checker::run(ds));
+    errors.extend(turnrestrictions::run(ds));
     errors.extend(unclosed_ways::run(ds));
     errors.extend(unconnected_ways::run(ds));
     errors.extend(untagged_node::run(ds));

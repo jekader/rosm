@@ -68,6 +68,56 @@ impl RosmApp {
                 .set_status(format!("{} is no longer in the data", primitive.label()));
         }
     }
+
+    /// Applies the first automatic fix of one validator row as one undoable
+    /// command, then validates again.
+    pub fn fix_validation_error(&mut self, index: usize) {
+        let Some(error) = self.validator.errors.get(index).cloned() else {
+            return;
+        };
+        let Some(fix) = error.fixes.first().cloned() else {
+            return;
+        };
+        match self.editor.apply_validation_fix(&fix) {
+            Ok(()) => {
+                self.invalidate_caches();
+                self.run_validator();
+                self.shell.set_status(format!("Validator: {}", fix.label()));
+            }
+            Err(error) => self
+                .shell
+                .set_status(format!("Validator fix failed: {error}")),
+        }
+    }
+
+    /// Applies every automatic fix, one undoable command each, and validates
+    /// again. Failing fixes (their primitive was already changed) are skipped.
+    pub fn fix_all_validation_errors(&mut self) {
+        let fixes: Vec<rosm_core::validation::Fix> = self
+            .validator
+            .errors
+            .iter()
+            .filter_map(|error| error.fixes.first().cloned())
+            .collect();
+        let mut applied = 0;
+        let mut failed = 0;
+        for fix in fixes {
+            match self.editor.apply_validation_fix(&fix) {
+                Ok(()) => applied += 1,
+                Err(_) => failed += 1,
+            }
+        }
+        self.invalidate_caches();
+        self.run_validator();
+        self.shell.set_status(format!(
+            "Validator: {applied} fix(es) applied{}",
+            if failed > 0 {
+                format!(", {failed} skipped")
+            } else {
+                String::new()
+            }
+        ));
+    }
 }
 
 #[cfg(test)]
@@ -113,5 +163,41 @@ mod tests {
         app.select_validation_error(index);
         assert_eq!(app.validator.selected, Some(index));
         assert_eq!(app.shell.selection.single(), Some(PrimitiveRef::Way(10)));
+    }
+
+    #[test]
+    fn fixing_an_error_runs_one_undoable_command() {
+        let mut app = app();
+        app.open_validator();
+        let index = app
+            .validator
+            .errors
+            .iter()
+            .position(|error| error.test == "Unclosed Ways")
+            .unwrap();
+        app.fix_validation_error(index);
+        assert!(
+            !app.validator
+                .errors
+                .iter()
+                .any(|error| error.test == "Unclosed Ways")
+        );
+        assert!(app.data().way(10).unwrap().is_closed());
+        assert!(app.editor.undo());
+        assert!(!app.data().way(10).unwrap().is_closed());
+    }
+
+    #[test]
+    fn fixing_all_applies_every_offered_fix() {
+        let mut app = app();
+        app.open_validator();
+        assert!(app.validator.errors.iter().any(|error| !error.fixes.is_empty()));
+        app.fix_all_validation_errors();
+        assert!(
+            app.validator
+                .errors
+                .iter()
+                .all(|error| error.fixes.is_empty())
+        );
     }
 }

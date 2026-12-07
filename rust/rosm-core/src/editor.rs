@@ -273,6 +273,15 @@ impl Primitive {
     }
 }
 
+/// Bridges a validator primitive to the editor's own reference type.
+fn to_editor_primitive(primitive: crate::validation::Primitive) -> Primitive {
+    match primitive {
+        crate::validation::Primitive::Node(id) => Primitive::Node(id),
+        crate::validation::Primitive::Way(id) => Primitive::Way(id),
+        crate::validation::Primitive::Relation(id) => Primitive::Relation(id),
+    }
+}
+
 #[derive(Clone, Debug)]
 struct UndoEntry {
     label: String,
@@ -4352,6 +4361,52 @@ impl Editor {
             Ok(())
         })
     }
+
+    /// Applies one validator fix as a single undoable command. The fixes come
+    /// from [`crate::validation::validate`], so the validator and the editor
+    /// share the same description of what can be repaired automatically.
+    pub fn apply_validation_fix(&mut self, fix: &crate::validation::Fix) -> Result<(), EditError> {
+        use crate::validation::Fix;
+        match fix {
+            Fix::Delete(primitive) => {
+                self.delete_detaching(&[to_editor_primitive(*primitive)], false)?;
+                Ok(())
+            }
+            Fix::DeleteAll(primitives) => {
+                let primitives: Vec<Primitive> =
+                    primitives.iter().map(|primitive| to_editor_primitive(*primitive)).collect();
+                self.delete_detaching(&primitives, false)?;
+                Ok(())
+            }
+            Fix::CloseWay(way) => self.close_way(*way),
+            Fix::MergeNodes(nodes) => match nodes.split_first() {
+                Some((target, sources)) if !sources.is_empty() => {
+                    self.merge_nodes(*target, sources)
+                }
+                _ => Ok(()),
+            },
+            Fix::RemoveWayNode { way, node } => self.apply("Remove duplicated node", |data, _| {
+                let Some(target) = data.way_mut(*way) else {
+                    return err(format!("way {way} does not exist"));
+                };
+                if target.deleted {
+                    return err(format!("way {way} is deleted"));
+                }
+                // Drop the second node of the first repeated pair.
+                if let Some(index) = target
+                    .nodes
+                    .windows(2)
+                    .position(|pair| pair[0] == *node && pair[1] == *node)
+                {
+                    target.nodes.remove(index + 1);
+                    target.modified = true;
+                    Ok(())
+                } else {
+                    err(format!("way {way} has no duplicated node {node}"))
+                }
+            }),
+        }
+    }
 }
 
 #[cfg(test)]
@@ -5709,5 +5764,48 @@ mod tests {
         editor.resolve_primitive(Primitive::Way(way), &resolved).unwrap();
         assert_eq!(editor.data.way(way).unwrap().nodes, vec![start, 99]);
         assert!(editor.data.node(99).is_some());
+    }
+
+    #[test]
+    fn a_validator_fix_is_one_undoable_command() {
+        let mut editor = Editor::default();
+        let a = editor.add_node(0.0, 0.0).unwrap();
+        let b = editor.add_node(0.0, 1.0).unwrap();
+        let c = editor.add_node(0.0, 2.0).unwrap();
+        let way = editor.add_way(&[a, b, c]).unwrap();
+        let undo = editor.undo_len();
+        editor
+            .apply_validation_fix(&crate::validation::Fix::CloseWay(way))
+            .unwrap();
+        assert_eq!(editor.undo_len(), undo + 1);
+        assert!(editor.data.way(way).unwrap().is_closed());
+        editor.undo();
+        assert!(!editor.data.way(way).unwrap().is_closed());
+    }
+
+    #[test]
+    fn merging_duplicate_nodes_rewrites_their_ways() {
+        let mut editor = Editor::default();
+        let a = editor.add_node(0.0, 0.0).unwrap();
+        let b = editor.add_node(0.0, 0.0).unwrap();
+        let c = editor.add_node(0.0, 1.0).unwrap();
+        let way = editor.add_way(&[a, b, c]).unwrap();
+        editor
+            .apply_validation_fix(&crate::validation::Fix::MergeNodes(vec![a, b]))
+            .unwrap();
+        assert!(editor.data.node(b).unwrap().deleted);
+        assert_eq!(editor.data.way(way).unwrap().nodes, vec![a, c]);
+    }
+
+    #[test]
+    fn removing_a_duplicated_way_node_keeps_the_first_occurrence() {
+        let mut editor = Editor::default();
+        let a = editor.add_node(0.0, 0.0).unwrap();
+        let b = editor.add_node(0.0, 1.0).unwrap();
+        let way = editor.add_way(&[a, b, b]).unwrap();
+        editor
+            .apply_validation_fix(&crate::validation::Fix::RemoveWayNode { way, node: b })
+            .unwrap();
+        assert_eq!(editor.data.way(way).unwrap().nodes, vec![a, b]);
     }
 }

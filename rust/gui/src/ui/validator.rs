@@ -1,6 +1,6 @@
 //! The validator window: run the checks and click an error to select it.
 
-use egui::{RichText, ScrollArea};
+use egui::{Button, RichText, ScrollArea};
 
 use crate::app::RosmApp;
 
@@ -34,6 +34,7 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
                 return;
             }
             let mut clicked = None;
+            let mut fixed = None;
             ScrollArea::vertical()
                 .max_height(340.0)
                 .auto_shrink([false, true])
@@ -59,26 +60,53 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
                             error.test,
                             error.summary()
                         );
-                        if ui
-                            .selectable_label(
-                                app.validator.selected == Some(index),
-                                RichText::new(label).color(color),
-                            )
-                            .clicked()
-                        {
-                            clicked = Some(index);
-                        }
+                        ui.horizontal(|ui| {
+                            if ui
+                                .selectable_label(
+                                    app.validator.selected == Some(index),
+                                    RichText::new(label).color(color),
+                                )
+                                .clicked()
+                            {
+                                clicked = Some(index);
+                            }
+                            if let Some(fix) = error.fixes.first()
+                                && ui
+                                    .small_button("Fix")
+                                    .on_hover_text(fix.label())
+                                    .clicked()
+                            {
+                                fixed = Some(index);
+                            }
+                        });
                     }
                 });
             if let Some(index) = clicked {
                 app.select_validation_error(index);
             }
+            if let Some(index) = fixed {
+                app.fix_validation_error(index);
+            }
             ui.separator();
-            ui.label(
-                RichText::new("Click an entry to select the primitive it is about.")
-                    .weak()
-                    .size(11.5),
-            );
+            ui.horizontal(|ui| {
+                if ui
+                    .add_enabled(
+                        app.validator
+                            .errors
+                            .iter()
+                            .any(|error| !error.fixes.is_empty()),
+                        Button::new("Fix all"),
+                    )
+                    .clicked()
+                {
+                    app.fix_all_validation_errors();
+                }
+                ui.label(
+                    RichText::new("Click an entry to select the primitive it is about.")
+                        .weak()
+                        .size(11.5),
+                );
+            });
         });
     if !open {
         app.validator.open = false;

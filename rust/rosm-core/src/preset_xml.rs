@@ -405,6 +405,52 @@ pub struct PresetItem {
     pub fields: Vec<PresetField>,
     /// Conditions every primitive must satisfy, in document order.
     pub conditions: Vec<PresetCondition>,
+    /// Expected relation member roles (`<roles><role .../></roles>`).
+    pub roles: Vec<PresetRole>,
+}
+
+/// One expected relation member role of a preset (`<role>`).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PresetRole {
+    /// The role value written into the relation.
+    pub key: String,
+    /// The human-readable label; falls back to `key`.
+    pub text: String,
+    /// Accepted primitive types for members with this role.
+    pub types: Vec<PresetKind>,
+    /// Whether `key` is a regular expression (JOSM's `regexp` attribute).
+    pub regexp: bool,
+    /// At least one member must carry the role (`requisite="required"`).
+    pub required: bool,
+    /// An exact member count (`count` attribute), when given.
+    pub count: Option<u16>,
+    /// A search expression the member must match.
+    pub member_expression: Option<String>,
+}
+
+impl PresetRole {
+    /// The label shown in the relation editor: the text, with the role value
+    /// in parentheses when they differ.
+    pub fn label(&self) -> String {
+        if self.text.is_empty() || self.text == self.key {
+            self.key.clone()
+        } else {
+            format!("{} ({})", self.text, self.key)
+        }
+    }
+
+    /// Whether `role` names this entry (exact, or by the `regexp` key).
+    ///
+    /// The `<role regexp="true" key="...">` case supports JOSM's common
+    /// patterns (literals, `.`, `.*`, `^` and `$`); a richer expression than
+    /// that is matched only when it is equal to the role.
+    pub fn is_role(&self, role: &str) -> bool {
+        if self.regexp {
+            simple_regex_matches(&self.key, role)
+        } else {
+            self.key == role
+        }
+    }
 }
 
 /// One matching condition of a preset, mirroring `TaggingPresetItem.matches`.
@@ -699,6 +745,40 @@ impl PresetCatalog {
         matched.into_iter().map(|(_, item)| item).collect()
     }
 
+    /// The member roles a relation with `tags` is expected to have: every
+    /// `<roles>` list of the matching relation/multipolygon presets, most
+    /// specific preset first, without repeating a role value.
+    pub fn relation_roles<'a>(&'a self, tags: &Tags) -> Vec<&'a PresetRole> {
+        let mut matched: Vec<(usize, &PresetItem)> = self
+            .items
+            .iter()
+            .filter(|item| {
+                !item.roles.is_empty()
+                    && (item.matches_kind(PresetKind::Relation)
+                        || item.matches_kind(PresetKind::Multipolygon))
+                    && item.matches_tags(tags)
+            })
+            .map(|item| {
+                let score = item
+                    .conditions
+                    .iter()
+                    .filter(|condition| matches!(condition.evaluate(tags), Some(true)))
+                    .count();
+                (score, item)
+            })
+            .collect();
+        matched.sort_by_key(|a| std::cmp::Reverse(a.0));
+        let mut roles: Vec<&PresetRole> = Vec::new();
+        for (_, item) in matched {
+            for role in &item.roles {
+                if !roles.iter().any(|known| known.key == role.key) {
+                    roles.push(role);
+                }
+            }
+        }
+        roles
+    }
+
     fn walk(
         &mut self,
         node: &XmlNode,
@@ -801,6 +881,22 @@ impl PresetCatalog {
                         item.fields.push(field);
                     }
                 }
+                "roles" => {
+                    for role in part.children_named("role") {
+                        match parse_role(role) {
+                            Some(role) => {
+                                if !item.roles.iter().any(|existing| {
+                                    existing.key == role.key && existing.text == role.text
+                                }) {
+                                    item.roles.push(role);
+                                }
+                            }
+                            None => self
+                                .warnings
+                                .push("<role> without a key attribute".to_owned()),
+                        }
+                    }
+                }
                 "reference" => {
                     let Some(reference) = part.attr("ref") else {
                         continue;
@@ -820,6 +916,113 @@ impl PresetCatalog {
             }
         }
     }
+}
+
+/// Reads one `<role>` of a preset's `<roles>` list.
+fn parse_role(node: &XmlNode) -> Option<PresetRole> {
+    let key = node.attr("key")?.to_owned();
+    let text = node
+        .attr("text")
+        .map(str::to_owned)
+        .filter(|text| !text.is_empty())
+        .unwrap_or_else(|| key.clone());
+    let mut types = Vec::new();
+    if let Some(names) = node.attr("type") {
+        for name in names.split(',') {
+            if let Some(kind) = PresetKind::from_name(name) {
+                if !types.contains(&kind) {
+                    types.push(kind);
+                }
+            }
+        }
+    }
+    Some(PresetRole {
+        key,
+        text,
+        types,
+        regexp: node.attr("regexp") == Some("true"),
+        required: node.attr("requisite") == Some("required"),
+        count: node.attr("count").and_then(|count| count.parse().ok()),
+        member_expression: node.attr("member_expression").map(str::to_owned),
+    })
+}
+
+/// Matches a role pattern against a value: JOSM's `regexp` roles are regular
+/// expressions, but the preset files only need literals, `.`, `.*`, `^` and
+/// `$`, so no regex dependency is pulled in.
+fn simple_regex_matches(pattern: &str, text: &str) -> bool {
+    let anchored_start = pattern.starts_with('^');
+    let anchored_end = pattern.ends_with('$');
+    let mut pattern = pattern;
+    if anchored_start {
+        pattern = &pattern[1..];
+    }
+    if anchored_end && !pattern.is_empty() {
+        pattern = &pattern[..pattern.len() - 1];
+    }
+    // Split the pattern into literal runs and single-character wildcards.
+    let mut parts = Vec::new();
+    let mut literal = String::new();
+    let mut chars = pattern.chars().peekable();
+    while let Some(ch) = chars.next() {
+        match ch {
+            '.' if chars.peek() == Some(&'*') => {
+                chars.next();
+                if !literal.is_empty() {
+                    parts.push(literal.clone());
+                    literal.clear();
+                }
+                parts.push("\u{0}*".to_owned());
+            }
+            '.' => {
+                if !literal.is_empty() {
+                    parts.push(literal.clone());
+                    literal.clear();
+                }
+                parts.push("\u{0}?".to_owned());
+            }
+            _ => literal.push(ch),
+        }
+    }
+    if !literal.is_empty() {
+        parts.push(literal);
+    }
+    if parts.is_empty() {
+        return text.is_empty();
+    }
+    let mut rest = text;
+    for (index, part) in parts.iter().enumerate() {
+        let last = index + 1 == parts.len();
+        if part == "\u{0}*" {
+            if last {
+                return true;
+            }
+            let next = &parts[index + 1];
+            // Greedy enough for role patterns: the shortest suffix that lets
+            // the remaining literal part match.
+            let Some(position) = rest.find(next) else {
+                return false;
+            };
+            rest = &rest[position..];
+        } else if part == "\u{0}?" {
+            let mut chars = rest.chars();
+            if chars.next().is_none() {
+                return false;
+            }
+            rest = chars.as_str();
+        } else {
+            let matches = if index == 0 && !anchored_start {
+                rest.find(part.as_str()).map(|position| &rest[position..])
+            } else {
+                rest.strip_prefix(part.as_str())
+            };
+            let Some(after) = matches else {
+                return false;
+            };
+            rest = &after[part.len()..];
+        }
+    }
+    !anchored_end || rest.is_empty()
 }
 
 fn parse_field(node: &XmlNode) -> Option<PresetField> {
@@ -1110,6 +1313,89 @@ mod tests {
             r#"<presets><item name="X" type="node"><combo key="surface"/></item></presets>"#,
         );
         assert!(!neutral.items[0].matches(&tags(&[("surface", "gravel")]), PresetKind::Node));
+    }
+
+    #[test]
+    fn relation_roles_are_parsed_with_their_attributes() {
+        let catalog = PresetCatalog::parse(
+            r#"<presets><item name="Street" type="relation">
+                 <key key="type" value="street"/>
+                 <roles>
+                   <role key="street" text="Street" type="way" requisite="required" count="1"/>
+                   <role key="house" text="House" type="node,way"/>
+                   <role key=".*" text="Anything" regexp="true"
+                         member_expression="type:node"/>
+                 </roles>
+               </item></presets>"#,
+        );
+        assert!(catalog.warnings.is_empty(), "{:?}", catalog.warnings);
+        let item = &catalog.items[0];
+        assert_eq!(item.roles.len(), 3);
+        assert_eq!(item.roles[0].key, "street");
+        assert_eq!(item.roles[0].text, "Street");
+        assert_eq!(item.roles[0].types, vec![PresetKind::Way]);
+        assert!(item.roles[0].required);
+        assert_eq!(item.roles[0].count, Some(1));
+        assert_eq!(item.roles[1].types, vec![PresetKind::Node, PresetKind::Way]);
+        assert!(!item.roles[1].required);
+        assert_eq!(item.roles[1].label(), "House (house)");
+        assert!(item.roles[2].regexp);
+        assert_eq!(
+            item.roles[2].member_expression.as_deref(),
+            Some("type:node")
+        );
+        assert!(item.roles[2].is_role("anything"));
+        assert!(item.roles[0].is_role("street"));
+        assert!(!item.roles[0].is_role("houses"));
+    }
+
+    #[test]
+    fn relation_roles_come_from_the_matching_preset_only() {
+        let catalog = PresetCatalog::parse(
+            r#"<presets>
+              <item name="Street" type="relation">
+                <key key="type" value="street"/>
+                <roles><role key="street" text="Street"/></roles>
+              </item>
+              <item name="Public transport" type="relation">
+                <key key="type" value="route"/>
+                <roles><role key="stop" text="Stop"/><role key="platform" text="Platform"/></roles>
+              </item>
+              <item name="Boundary" type="relation">
+                <key key="type" value="boundary"/>
+                <roles><role key="outer" text="Outer"/><role key="street" text="Street"/></roles>
+              </item>
+            </presets>"#,
+        );
+        let street = catalog.relation_roles(&tags(&[("type", "street")]));
+        assert_eq!(street.len(), 1);
+        assert_eq!(street[0].key, "street");
+        let route = catalog.relation_roles(&tags(&[("type", "route")]));
+        assert_eq!(
+            route.iter().map(|role| role.key.as_str()).collect::<Vec<_>>(),
+            vec!["stop", "platform"]
+        );
+        // A role already supplied by a more specific preset is not repeated.
+        let boundary = catalog.relation_roles(&tags(&[("type", "boundary")]));
+        assert_eq!(
+            boundary.iter().map(|role| role.key.as_str()).collect::<Vec<_>>(),
+            vec!["outer", "street"]
+        );
+        assert!(catalog.relation_roles(&tags(&[("type", "unknown")])).is_empty());
+        assert!(catalog.relation_roles(&tags(&[("amenity", "cafe")])).is_empty());
+    }
+
+    #[test]
+    fn role_regexps_support_the_common_patterns() {
+        assert!(simple_regex_matches("street", "street"));
+        assert!(!simple_regex_matches("street", "streets"));
+        assert!(simple_regex_matches("stre.*", "street"));
+        assert!(simple_regex_matches("^street$", "street"));
+        assert!(!simple_regex_matches("^street$", "street side"));
+        assert!(simple_regex_matches("^street", "street side"));
+        assert!(simple_regex_matches("side$", "street side"));
+        assert!(simple_regex_matches("a.c", "abc"));
+        assert!(!simple_regex_matches("a.c", "abbc"));
     }
 
     #[test]

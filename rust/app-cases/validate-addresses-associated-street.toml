@@ -2,5 +2,3 @@ bin.name = "rosm"
 args = ["validate", "--input=test/data/rust-port/addresses_associated_street.osm"]
 status.code = 0
 fs.sandbox = true
-
-fs.base = "files"

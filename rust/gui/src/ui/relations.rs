@@ -100,6 +100,15 @@ fn editor_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     };
     app.shell.relation_editor.sync(&relation);
 
+    // The roles the matching JOSM presets expect, shown as one-click chips
+    // for the draft role of a new member.
+    let preset_roles: Vec<(String, String)> = app
+        .presets
+        .relation_roles(&relation.tags)
+        .into_iter()
+        .map(|role| (role.key.clone(), role.label()))
+        .collect();
+
     let ctx = ui.ctx().clone();
     let mut open = true;
     let mut remove: Option<usize> = None;
@@ -204,6 +213,20 @@ fn editor_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                     add_members = true;
                 }
             });
+            if !preset_roles.is_empty() {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(RichText::new("Preset roles:").weak());
+                    for (key, label) in &preset_roles {
+                        if ui
+                            .small_button(label)
+                            .on_hover_text(format!("Use the role {key:?}"))
+                            .clicked()
+                        {
+                            app.shell.relation_editor.new_role = key.clone();
+                        }
+                    }
+                });
+            }
             ui.horizontal(|ui| {
                 let ticks = app.shell.relation_editor.selected.len();
                 if ui

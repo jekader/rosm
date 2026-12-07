@@ -2,5 +2,3 @@ bin.name = "rosm"
 args = ["validate", "--input=test/data/rust-port/layer_range.osm"]
 status.code = 0
 fs.sandbox = true
-
-fs.base = "files"

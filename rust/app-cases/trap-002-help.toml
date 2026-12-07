@@ -2,5 +2,3 @@ bin.name = "rosm"
 args = ["--help"]
 status.code = 0
 fs.sandbox = true
-
-fs.base = "files"

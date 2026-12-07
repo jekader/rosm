@@ -2,5 +2,3 @@ bin.name = "rosm"
 args = ["validate", "--input=test/data/rust-port/source_maxspeed.osm"]
 status.code = 0
 fs.sandbox = true
-
-fs.base = "files"

@@ -2,5 +2,3 @@ bin.name = "rosm"
 args = ["project", "+proj=merc", "👍🏽 thumbs", "+b=6378137", "+nadgrids=@null", "+to", "+proj=longlat", "+datum=WGS84", "+no_defs"]
 status.code = 1
 fs.sandbox = true
-
-fs.base = "files"

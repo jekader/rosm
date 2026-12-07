@@ -1,0 +1,2 @@
+# Join two adjacent squares sharing an edge (JOSM JoinAreasAction)
+join_areas w200 w201

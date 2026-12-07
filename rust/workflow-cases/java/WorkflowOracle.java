@@ -4,6 +4,7 @@ import java.nio.file.*;
 import java.util.*;
 
 import org.openstreetmap.josm.actions.CombineWayAction;
+import org.openstreetmap.josm.actions.JoinAreasAction;
 import org.openstreetmap.josm.actions.ExpertToggleAction;
 import org.openstreetmap.josm.actions.MergeNodesAction;
 import org.openstreetmap.josm.actions.corrector.HeadlessReverseWay;
@@ -162,6 +163,22 @@ public final class WorkflowOracle {
             for (int i = 2; i < t.length; i++) nodes.add(node(t[i]));
             Command cmd = MergeNodesAction.mergeNodes(nodes, target, target);
             if (cmd != null) execute(cmd);
+            break;
+        }
+        case "join_areas": {
+            // JoinAreasAction asks about outlying/incomplete data and relation deletion through
+            // dialogs; answer them like a user accepting the defaults.
+            for (Node n : ds.getNodes()) n.setReferrersDownloaded(true);
+            for (Way w : ds.getWays()) w.setReferrersDownloaded(true);
+            for (Relation r : ds.getRelations()) r.setReferrersDownloaded(true);
+            DeleteCommand.setDeletionCallback(new DeleteCommand.DeletionCallback() {
+                public boolean checkAndConfirmOutlyingDelete(Collection<? extends OsmPrimitive> p, Collection<? extends OsmPrimitive> ignore) { return true; }
+                public boolean confirmRelationDeletion(Collection<Relation> relations) { return true; }
+                public boolean confirmDeletionFromRelation(Collection<RelationToChildReference> references) { return true; }
+            });
+            List<Way> ways = new ArrayList<>();
+            for (int i = 1; i < t.length; i++) ways.add(way(t[i]));
+            new JoinAreasAction(false).join(ways);
             break;
         }
         case "delete": {

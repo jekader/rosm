@@ -1,19 +1,24 @@
 //! Headless core of JOSM's `JoinAreasAction` (`src/org/openstreetmap/josm/actions/JoinAreasAction.java`):
 //! the polygon assembly that turns the boundary ways of joined areas into oriented rings and
-//! nested multipolygons.
+//! nested multipolygons, plus the command side (`join`) that inserts intersections, splits the
+//! ways there, reassembles the rings and fixes the relations.
 //!
-//! Ported: `collectMultipolygons`, `markWayInsideSide`, `revertDuplicateTwoNodeWays`,
-//! `WayTraverser` (`walk`, `leftComingWay`), `findBoundaryPolygons`, `fixTouchingPolygons`,
-//! `findPolygons` / `findOuterWaysImpl`, `wayInsideWay` and `Geometry.nodeInsidePolygon`.
+//! Ported: `join` / `joinAreas`, `testJoin`, `removeDuplicateNodes`, `Geometry.addIntersections`
+//! (with `Line2D.linesIntersect` and the segment intersection), `removeFromAllRelations`,
+//! `splitWayOnNodes` / `buildNodeChunks` (SplitWayCommand, keepFirstChunk), `markWayInsideSide`,
+//! `revertDuplicateTwoNodeWays`, `WayTraverser` (`walk`, `leftComingWay`),
+//! `findBoundaryPolygons`, `fixTouchingPolygons`, `findPolygons` / `findOuterWaysImpl`,
+//! `wayInsideWay`, `keepOlder`, `joinPolygon` / `joinWays` / `joinOrientedWays`,
+//! `addOwnMultipolygonRelation`, `fixRelations`, `stripTags`,
+//! `CreateMultipolygonAction.removeTagsFromWaysIfNeeded` and `Geometry.nodeInsidePolygon`.
 //!
-//! Not ported here (still in the original): the command side of the action - intersection
-//! insertion (`Geometry.addIntersections`), way splitting/merging and relation fixup.
-//!
-//! Coordinates are projected EastNorth values; ways are point-index lists.
+//! Coordinates are EPSG:3857 values (the projection the recordings use); the assembly helpers
+//! take point-index lists, the command side works on a [`DataSet`].
 
-use std::collections::{HashMap, HashSet};
+use std::cmp::Ordering;
+use std::collections::{BTreeSet, HashMap, HashSet};
 
-use crate::model::DataSet;
+use crate::model::{DataSet, IdGenerator, Member, Node, Relation, Tags, Way};
 
 /// A projected coordinate (JOSM `EastNorth`): (east, north).
 pub type Point = (f64, f64);
@@ -764,6 +769,1301 @@ fn find_outer_ways_impl(
         result.push(PolygonLevel { level, pol });
     }
     result
+}
+
+// ---------------------------------------------------------------------------
+// Command side: `JoinAreasAction.join` / `joinAreas` and its helpers.
+// ---------------------------------------------------------------------------
+
+const EARTH_RADIUS: f64 = 6_378_137.0;
+
+/// EPSG:3857 EastNorth of a WGS84 coordinate (the projection the recordings use).
+pub fn project(lat: f64, lon: f64) -> Point {
+    (
+        lon.to_radians() * EARTH_RADIUS,
+        (std::f64::consts::FRAC_PI_4 + lat.to_radians() / 2.0).tan().ln() * EARTH_RADIUS,
+    )
+}
+
+/// Inverse of [`project`].
+pub fn unproject((x, y): Point) -> (f64, f64) {
+    let lon = (x / EARTH_RADIUS).to_degrees();
+    let lat = (2.0 * (y / EARTH_RADIUS).exp().atan() - std::f64::consts::FRAC_PI_2).to_degrees();
+    (lat, lon)
+}
+
+/// What a join-areas command produced.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct JoinAreasOutcome {
+    /// The multipolygon relation created for inner rings, when the result needed one.
+    pub relation: Option<i64>,
+    /// The outer and inner ways of the result, in polygon order.
+    pub ways: Vec<i64>,
+}
+
+/// A `WayInPolygon` that refers to a dataset way id.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WayInPolygonId {
+    pub way: i64,
+    pub inside_to_the_right: bool,
+}
+
+fn is_new(id: i64) -> bool {
+    id <= 0
+}
+
+fn internal_error() -> JoinError {
+    JoinError("Join areas internal error.".to_string())
+}
+
+/// `NodePositionComparator`: coordinates within the server precision compare equal,
+/// otherwise latitude first, then longitude.
+fn position_cmp(a: (f64, f64), b: (f64, f64)) -> Ordering {
+    const HALF_PRECISION: f64 = 5e-8;
+    if (a.0 - b.0).abs() <= HALF_PRECISION && (a.1 - b.1).abs() <= HALF_PRECISION {
+        return Ordering::Equal;
+    }
+    let lat = a.0.total_cmp(&b.0);
+    if lat != Ordering::Equal {
+        lat
+    } else {
+        a.1.total_cmp(&b.1)
+    }
+}
+
+/// The `TreeMap<Node, Node>` of `removeDuplicateNodes`, keyed by position with the
+/// comparator above.
+#[derive(Default)]
+struct PositionMap(Vec<((f64, f64), i64)>);
+
+impl PositionMap {
+    fn get(&self, key: (f64, f64)) -> Option<i64> {
+        let mut low = 0usize;
+        let mut high = self.0.len();
+        while low < high {
+            let mid = (low + high) / 2;
+            match position_cmp(key, self.0[mid].0) {
+                Ordering::Less => high = mid,
+                Ordering::Greater => low = mid + 1,
+                Ordering::Equal => return Some(self.0[mid].1),
+            }
+        }
+        None
+    }
+
+    fn put(&mut self, key: (f64, f64), value: i64) {
+        let mut low = 0usize;
+        let mut high = self.0.len();
+        while low < high {
+            let mid = (low + high) / 2;
+            match position_cmp(key, self.0[mid].0) {
+                Ordering::Less => high = mid,
+                Ordering::Greater => low = mid + 1,
+                Ordering::Equal => {
+                    self.0[mid].1 = value;
+                    return;
+                }
+            }
+        }
+        self.0.insert(low, (key, value));
+    }
+}
+
+/// `java.awt.geom.Line2D.relativeCCW`.
+fn relative_ccw(x1: f64, y1: f64, x2: f64, y2: f64, px: f64, py: f64) -> i32 {
+    let x2 = x2 - x1;
+    let y2 = y2 - y1;
+    let px = px - x1;
+    let py = py - y1;
+    let mut ccw = px * y2 - py * x2;
+    if ccw == 0.0 {
+        ccw = px * x2 + py * y2;
+        if ccw > 0.0 {
+            let px = px - x2;
+            let py = py - y2;
+            ccw = px * x2 + py * y2;
+            if ccw < 0.0 {
+                ccw = 0.0;
+            }
+        }
+    }
+    if ccw < 0.0 {
+        -1
+    } else if ccw > 0.0 {
+        1
+    } else {
+        0
+    }
+}
+
+/// `java.awt.geom.Line2D.linesIntersect`.
+#[allow(clippy::too_many_arguments)]
+fn lines_intersect(x1: f64, y1: f64, x2: f64, y2: f64, x3: f64, y3: f64, x4: f64, y4: f64) -> bool {
+    relative_ccw(x1, y1, x2, y2, x3, y3) * relative_ccw(x1, y1, x2, y2, x4, y4) <= 0
+        && relative_ccw(x3, y3, x4, y4, x1, y1) * relative_ccw(x3, y3, x4, y4, x2, y2) <= 0
+}
+
+/// `Geometry.getSegmentSegmentIntersection`.
+fn segment_segment_intersection(p1: Point, p2: Point, p3: Point, p4: Point) -> Option<Point> {
+    let (x1, y1) = p1;
+    let (x2, y2) = p2;
+    let (x3, y3) = p3;
+    let (x4, y4) = p4;
+    if !lines_intersect(x1, y1, x2, y2, x3, y3, x4, y4) {
+        return None;
+    }
+    let a1 = x2 - x1;
+    let b1 = x3 - x4;
+    let c1 = x3 - x1;
+    let a2 = y2 - y1;
+    let b2 = y3 - y4;
+    let c2 = y3 - y1;
+    let det = a1 * b2 - a2 * b1;
+    let uu = b2 * c1 - b1 * c2;
+    let vv = a1 * c2 - a2 * c1;
+    let mag = uu.abs() + vv.abs();
+    if det.abs() > 1e-12 * mag {
+        let mut u = uu / det;
+        let v = vv / det;
+        if u > -1e-8 && u < 1.0 + 1e-8 && v > -1e-8 && v < 1.0 + 1e-8 {
+            if u < 0.0 {
+                u = 0.0;
+            }
+            if u > 1.0 {
+                u = 1.0;
+            }
+            return Some((x1 + a1 * u, y1 + a2 * u));
+        }
+        None
+    } else {
+        None
+    }
+}
+
+fn push_unique(nodes: &mut Vec<i64>, node: i64) {
+    if !nodes.contains(&node) {
+        nodes.push(node);
+    }
+}
+
+fn bounds_intersect(a: (f64, f64, f64, f64), b: (f64, f64, f64, f64)) -> bool {
+    // (min_lat, min_lon, max_lat, max_lon), inclusive like BBox.intersects.
+    a.0 <= b.2 && a.2 >= b.0 && a.1 <= b.3 && a.3 >= b.1
+}
+
+/// `Geometry.addIntersections`: insert a node at every segment intersection of the ways.
+/// Returns the intersection nodes in insertion order. In `test` mode it stops at the first
+/// intersection (JOSM's `testJoin`) but still allocates the node id, like the original.
+fn add_intersections(
+    data: &mut DataSet,
+    ids: &mut IdGenerator,
+    ways: &[i64],
+    test: bool,
+) -> Vec<i64> {
+    let n = ways.len();
+    if n == 0 {
+        return Vec::new();
+    }
+    let mut new_nodes: Vec<Vec<i64>> = ways
+        .iter()
+        .map(|way| data.way(*way).expect("starting way exists").nodes.clone())
+        .collect();
+    let mut coords: HashMap<i64, (f64, f64)> = HashMap::new();
+    for node in data.nodes.values() {
+        coords.insert(node.id, (node.lat, node.lon));
+    }
+    let mut way_bounds: Vec<(f64, f64, f64, f64)> = Vec::with_capacity(n);
+    for nodes in &new_nodes {
+        let mut bounds = (
+            f64::INFINITY,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+            f64::NEG_INFINITY,
+        );
+        for id in nodes {
+            let (lat, lon) = coords[id];
+            bounds.0 = bounds.0.min(lat);
+            bounds.1 = bounds.1.min(lon);
+            bounds.2 = bounds.2.max(lat);
+            bounds.3 = bounds.3.max(lon);
+        }
+        way_bounds.push(bounds);
+    }
+    let mut changed = vec![false; n];
+    let mut intersection_nodes: Vec<i64> = Vec::new();
+    let mut pending: Vec<(i64, f64, f64)> = Vec::new();
+
+    for seg1_way in 0..n {
+        for seg2_way in seg1_way..n {
+            if !bounds_intersect(way_bounds[seg1_way], way_bounds[seg2_way]) {
+                continue;
+            }
+            if seg1_way == seg2_way {
+                let mut list = std::mem::take(&mut new_nodes[seg1_way]);
+                let mut seg1_pos = 0usize;
+                while seg1_pos + 1 < list.len() {
+                    let mut seg2_pos = seg1_pos + 2;
+                    while seg2_pos + 1 < list.len() {
+                        let seg1_node1 = list[seg1_pos];
+                        let seg1_node2 = list[seg1_pos + 1];
+                        let seg2_node1 = list[seg2_pos];
+                        let seg2_node2 = list[seg2_pos + 1];
+                        let mut common = 0;
+                        if seg1_node1 == seg2_node1 || seg1_node1 == seg2_node2 {
+                            common += 1;
+                            if !(seg1_pos == 0 && seg2_pos == list.len() - 2) {
+                                push_unique(&mut intersection_nodes, seg1_node1);
+                            }
+                        }
+                        if seg1_node2 == seg2_node1 || seg1_node2 == seg2_node2 {
+                            common += 1;
+                            push_unique(&mut intersection_nodes, seg1_node2);
+                        }
+                        if common == 0 {
+                            if let Some(intersection) = segment_segment_intersection(
+                                project(coords[&seg1_node1].0, coords[&seg1_node1].1),
+                                project(coords[&seg1_node2].0, coords[&seg1_node2].1),
+                                project(coords[&seg2_node1].0, coords[&seg2_node1].1),
+                                project(coords[&seg2_node2].0, coords[&seg2_node2].1),
+                            ) {
+                                let (lat, lon) = unproject(intersection);
+                                let new_id = ids.new_node();
+                                coords.insert(new_id, (lat, lon));
+                                let mut int_node = new_id;
+                                let mut insert1 = false;
+                                let mut insert2 = false;
+                                let position = (lat, lon);
+                                if position_cmp(position, coords[&seg1_node1]) == Ordering::Equal
+                                {
+                                    int_node = seg1_node1;
+                                } else if position_cmp(position, coords[&seg1_node2])
+                                    == Ordering::Equal
+                                {
+                                    int_node = seg1_node2;
+                                } else {
+                                    insert1 = true;
+                                }
+                                if position_cmp(position, coords[&seg2_node1]) == Ordering::Equal
+                                {
+                                    int_node = seg2_node1;
+                                } else if position_cmp(position, coords[&seg2_node2])
+                                    == Ordering::Equal
+                                {
+                                    int_node = seg2_node2;
+                                } else {
+                                    insert2 = true;
+                                }
+                                if test {
+                                    push_unique(&mut intersection_nodes, int_node);
+                                    return intersection_nodes;
+                                }
+                                if insert1 {
+                                    list.insert(seg1_pos + 1, int_node);
+                                    changed[seg1_way] = true;
+                                    seg2_pos += 1;
+                                }
+                                if insert2 {
+                                    list.insert(seg2_pos + 1, int_node);
+                                    changed[seg1_way] = true;
+                                    seg2_pos += 1;
+                                }
+                                push_unique(&mut intersection_nodes, int_node);
+                                if int_node == new_id {
+                                    pending.push((new_id, lat, lon));
+                                }
+                            }
+                        } else if test && !intersection_nodes.is_empty() {
+                            return intersection_nodes;
+                        }
+                        seg2_pos += 1;
+                    }
+                    seg1_pos += 1;
+                }
+                new_nodes[seg1_way] = list;
+            } else {
+                let mut list1 = std::mem::take(&mut new_nodes[seg1_way]);
+                let mut list2 = std::mem::take(&mut new_nodes[seg2_way]);
+                let mut seg1_pos = 0usize;
+                while seg1_pos + 1 < list1.len() {
+                    let mut seg2_pos = 0usize;
+                    while seg2_pos + 1 < list2.len() {
+                        let seg1_node1 = list1[seg1_pos];
+                        let seg1_node2 = list1[seg1_pos + 1];
+                        let seg2_node1 = list2[seg2_pos];
+                        let seg2_node2 = list2[seg2_pos + 1];
+                        let mut common = 0;
+                        if seg1_node1 == seg2_node1 || seg1_node1 == seg2_node2 {
+                            common += 1;
+                            push_unique(&mut intersection_nodes, seg1_node1);
+                        }
+                        if seg1_node2 == seg2_node1 || seg1_node2 == seg2_node2 {
+                            common += 1;
+                            push_unique(&mut intersection_nodes, seg1_node2);
+                        }
+                        if common == 0 {
+                            if let Some(intersection) = segment_segment_intersection(
+                                project(coords[&seg1_node1].0, coords[&seg1_node1].1),
+                                project(coords[&seg1_node2].0, coords[&seg1_node2].1),
+                                project(coords[&seg2_node1].0, coords[&seg2_node1].1),
+                                project(coords[&seg2_node2].0, coords[&seg2_node2].1),
+                            ) {
+                                let (lat, lon) = unproject(intersection);
+                                let new_id = ids.new_node();
+                                coords.insert(new_id, (lat, lon));
+                                let mut int_node = new_id;
+                                let mut insert1 = false;
+                                let mut insert2 = false;
+                                let position = (lat, lon);
+                                if position_cmp(position, coords[&seg1_node1]) == Ordering::Equal
+                                {
+                                    int_node = seg1_node1;
+                                } else if position_cmp(position, coords[&seg1_node2])
+                                    == Ordering::Equal
+                                {
+                                    int_node = seg1_node2;
+                                } else {
+                                    insert1 = true;
+                                }
+                                if position_cmp(position, coords[&seg2_node1]) == Ordering::Equal
+                                {
+                                    int_node = seg2_node1;
+                                } else if position_cmp(position, coords[&seg2_node2])
+                                    == Ordering::Equal
+                                {
+                                    int_node = seg2_node2;
+                                } else {
+                                    insert2 = true;
+                                }
+                                if test {
+                                    push_unique(&mut intersection_nodes, int_node);
+                                    return intersection_nodes;
+                                }
+                                if insert1 {
+                                    list1.insert(seg1_pos + 1, int_node);
+                                    changed[seg1_way] = true;
+                                }
+                                if insert2 {
+                                    list2.insert(seg2_pos + 1, int_node);
+                                    changed[seg2_way] = true;
+                                    seg2_pos += 1;
+                                }
+                                push_unique(&mut intersection_nodes, int_node);
+                                if int_node == new_id {
+                                    pending.push((new_id, lat, lon));
+                                }
+                            }
+                        } else if test && !intersection_nodes.is_empty() {
+                            return intersection_nodes;
+                        }
+                        seg2_pos += 1;
+                    }
+                    seg1_pos += 1;
+                }
+                new_nodes[seg1_way] = list1;
+                new_nodes[seg2_way] = list2;
+            }
+        }
+    }
+
+    for (id, lat, lon) in pending {
+        let mut node = Node::new(id, lat, lon);
+        node.modified = true;
+        data.insert_node(node);
+    }
+    for (pos, nodes) in new_nodes.into_iter().enumerate() {
+        if changed[pos] {
+            if let Some(way) = data.way_mut(ways[pos]) {
+                way.nodes = nodes;
+                way.modified = true;
+            }
+        }
+    }
+    intersection_nodes
+}
+
+/// `JoinAreasAction.removeDuplicateNodes`.
+fn remove_duplicate_nodes(data: &mut DataSet, ways: &[i64]) -> bool {
+    let mut node_map = PositionMap::default();
+    let mut total_ways_modified = 0usize;
+    for way_id in ways {
+        let Some(way) = data.way(*way_id) else {
+            continue;
+        };
+        if way.nodes.len() < 2 {
+            continue;
+        }
+        let nodes = way.nodes.clone();
+        let mut new_nodes: Vec<i64> = Vec::new();
+        let mut prev_node: Option<i64> = None;
+        let mut modify_way = false;
+        for node in nodes {
+            let Some(target) = data.node(node) else {
+                continue;
+            };
+            let position = (target.lat, target.lon);
+            let representator = match node_map.get(position) {
+                Some(representator) => {
+                    if representator != node {
+                        modify_way = true;
+                    }
+                    representator
+                }
+                None => {
+                    node_map.put(position, node);
+                    node
+                }
+            };
+            if prev_node != Some(representator) {
+                new_nodes.push(representator);
+                prev_node = Some(representator);
+            } else {
+                modify_way = true;
+            }
+        }
+        if modify_way {
+            if new_nodes.len() == 1 {
+                new_nodes.push(new_nodes[0]);
+            }
+            if let Some(target) = data.way_mut(*way_id) {
+                target.nodes = new_nodes;
+                target.modified = true;
+            }
+            total_ways_modified += 1;
+        }
+    }
+    total_ways_modified > 0
+}
+
+fn node_is_referenced(data: &DataSet, node: i64) -> bool {
+    data.ways
+        .values()
+        .any(|way| !way.deleted && way.nodes.contains(&node))
+        || data
+            .relations
+            .values()
+            .any(|relation| {
+                !relation.deleted
+                    && relation
+                        .members
+                        .iter()
+                        .any(|member| member.kind == "node" && member.id == node)
+            })
+}
+
+/// `JoinAreasAction.removeFromAllRelations`: take the way out of every relation, recording
+/// the relation and role for `fixRelations`.
+fn remove_from_all_relations(data: &mut DataSet, way: i64, result: &mut Vec<(i64, String)>) {
+    let relation_ids: Vec<i64> = data.relation_ids().collect();
+    for relation_id in relation_ids {
+        let Some(relation) = data.relation(relation_id) else {
+            continue;
+        };
+        if relation.deleted {
+            continue;
+        }
+        let Some(position) = relation
+            .members
+            .iter()
+            .position(|member| member.kind == "way" && member.id == way)
+        else {
+            continue;
+        };
+        let role = relation.members[position].role.clone();
+        if let Some(relation) = data.relation_mut(relation_id) {
+            relation.members.remove(position);
+            relation.modified = true;
+        }
+        if !result.contains(&(relation_id, role.clone())) {
+            result.push((relation_id, role));
+        }
+    }
+}
+
+/// `JoinAreasAction.buildNodeChunks`.
+fn build_node_chunks(nodes: &[i64], split_nodes: &HashSet<i64>) -> Vec<Vec<i64>> {
+    let mut result: Vec<Vec<i64>> = Vec::new();
+    let mut current: Vec<i64> = Vec::new();
+    for node in nodes {
+        current.push(*node);
+        if current.len() > 1 && split_nodes.contains(node) {
+            result.push(std::mem::take(&mut current));
+            current.push(*node);
+        }
+    }
+    if current.len() > 1 {
+        result.push(current);
+    }
+    result
+}
+
+/// `JoinAreasAction.splitWayOnNodes`: split the way at the given nodes, keeping the first
+/// chunk's id (`SplitWayCommand.Strategy.keepFirstChunk`).
+fn split_way_on_nodes(
+    data: &mut DataSet,
+    ids: &mut IdGenerator,
+    way: i64,
+    split_nodes: &HashSet<i64>,
+    oldest_way_map: &mut HashMap<i64, i64>,
+) -> Vec<i64> {
+    let Some(original) = data.way(way).cloned() else {
+        return vec![way];
+    };
+    let chunks = build_node_chunks(&original.nodes, split_nodes);
+    let mut result: Vec<i64> = Vec::new();
+    if chunks.len() > 1 {
+        // JOSM creates a Way object (and thus an id) for every chunk, then discards the
+        // kept one.
+        let allocated: Vec<i64> = chunks.iter().map(|_| ids.new_way()).collect();
+        if let Some(target) = data.way_mut(way) {
+            target.nodes = chunks[0].clone();
+            target.modified = true;
+        }
+        for (index, chunk) in chunks.iter().enumerate().skip(1) {
+            let mut part = Way::new(allocated[index]);
+            part.nodes = chunk.clone();
+            part.tags = original.tags.clone();
+            part.modified = true;
+            data.insert_way(part);
+        }
+        result.push(way);
+        result.extend(allocated.iter().skip(1).copied());
+        if !is_new(way) {
+            for part in &result {
+                let Some(first) = data.way(*part).and_then(|way| way.nodes.first().copied())
+                else {
+                    continue;
+                };
+                match oldest_way_map.get(&first) {
+                    Some(old) if *old <= way => {}
+                    _ => {
+                        oldest_way_map.insert(first, way);
+                    }
+                }
+            }
+        }
+    }
+    if result.is_empty() {
+        result.push(way);
+    }
+    result
+}
+
+/// `markWayInsideSide` on split ways of a dataset, keeping JOSM's node-id allocation.
+fn mark_way_inside_side_ways(
+    data: &DataSet,
+    ids: &mut IdGenerator,
+    parts: &[i64],
+    is_inner: bool,
+) -> Result<Vec<WayInPolygonId>, JoinError> {
+    let mut node_index: HashMap<i64, usize> = HashMap::new();
+    let mut points: Vec<Point> = Vec::new();
+    let mut ways: Vec<Vec<usize>> = Vec::new();
+    for way in parts {
+        let mut indices = Vec::new();
+        if let Some(target) = data.way(*way) {
+            for node in &target.nodes {
+                let index = match node_index.get(node) {
+                    Some(index) => *index,
+                    None => {
+                        let Some(source) = data.node(*node) else {
+                            continue;
+                        };
+                        points.push(project(source.lat, source.lon));
+                        let index = points.len() - 1;
+                        node_index.insert(*node, index);
+                        index
+                    }
+                };
+                indices.push(index);
+            }
+        }
+        ways.push(indices);
+    }
+
+    // JOSM constructs a fake node downwards from the top node when it is a split point;
+    // that allocates a node id even though the node is never added.
+    let mut min_y = f64::INFINITY;
+    let mut top: Option<(usize, usize)> = None;
+    for (way_pos, way) in ways.iter().enumerate() {
+        for (node_pos, node) in way.iter().enumerate() {
+            if points[*node].1 < min_y {
+                min_y = points[*node].1;
+                top = Some((way_pos, node_pos));
+            }
+        }
+    }
+    if let Some((way_pos, node_pos)) = top {
+        if node_pos == 0 || node_pos == ways[way_pos].len() - 1 {
+            let _ = ids.new_node();
+        }
+    }
+
+    let part_indices: Vec<usize> = (0..ways.len()).collect();
+    let prepared = mark_way_inside_side(&points, &ways, &part_indices, is_inner)?;
+    Ok(prepared
+        .into_iter()
+        .map(|way| WayInPolygonId {
+            way: parts[way.way],
+            inside_to_the_right: way.inside_to_the_right,
+        })
+        .collect())
+}
+
+/// Points and node lists of all prepared ways, indexed for the assembly helpers.
+struct Assembly {
+    points: Vec<Point>,
+    node_index: HashMap<i64, usize>,
+    way_ids: Vec<i64>,
+    way_index: HashMap<i64, usize>,
+    ways: Vec<Vec<usize>>,
+}
+
+impl Assembly {
+    fn new(data: &DataSet, way_ids: &[i64]) -> Self {
+        let mut assembly = Assembly {
+            points: Vec::new(),
+            node_index: HashMap::new(),
+            way_ids: way_ids.to_vec(),
+            way_index: HashMap::new(),
+            ways: Vec::new(),
+        };
+        for (position, way_id) in way_ids.iter().enumerate() {
+            assembly.way_index.insert(*way_id, position);
+            let mut indices = Vec::new();
+            if let Some(way) = data.way(*way_id) {
+                for node in &way.nodes {
+                    let index = match assembly.node_index.get(node) {
+                        Some(index) => *index,
+                        None => {
+                            let Some(source) = data.node(*node) else {
+                                continue;
+                            };
+                            assembly.points.push(project(source.lat, source.lon));
+                            let index = assembly.points.len() - 1;
+                            assembly.node_index.insert(*node, index);
+                            index
+                        }
+                    };
+                    indices.push(index);
+                }
+            }
+            assembly.ways.push(indices);
+        }
+        assembly
+    }
+
+    fn local(&self, way: WayInPolygonId) -> WayInPolygon {
+        WayInPolygon {
+            way: self.way_index[&way.way],
+            inside_to_the_right: way.inside_to_the_right,
+        }
+    }
+
+    fn id(&self, way: WayInPolygon) -> WayInPolygonId {
+        WayInPolygonId {
+            way: self.way_ids[way.way],
+            inside_to_the_right: way.inside_to_the_right,
+        }
+    }
+
+    fn polygon_id(&self, polygon: &AssembledPolygon) -> Vec<WayInPolygonId> {
+        polygon.ways.iter().map(|way| self.id(*way)).collect()
+    }
+}
+
+/// `JoinAreasAction.keepOlder` (#9599).
+fn keep_older(
+    data: &mut DataSet,
+    way: i64,
+    oldest_way_map: &HashMap<i64, i64>,
+    discarded: &mut Vec<i64>,
+) -> Option<i64> {
+    let nodes = data.way(way)?.nodes.clone();
+    let mut oldest: Option<i64> = None;
+    for node in &nodes {
+        if let Some(original) = oldest_way_map.get(node).copied() {
+            if (oldest.is_none() || oldest.is_some_and(|current| current > original))
+                && discarded.contains(&original)
+            {
+                oldest = Some(original);
+            }
+        }
+    }
+    if let Some(oldest) = oldest {
+        if let Some(position) = discarded.iter().position(|way| *way == oldest) {
+            discarded.remove(position);
+        }
+        discarded.push(way);
+        if let Some(source) = data.way(way) {
+            let nodes = source.nodes.clone();
+            if let Some(target) = data.way_mut(oldest) {
+                target.nodes = nodes;
+                target.modified = true;
+            }
+        }
+    }
+    oldest
+}
+
+/// `JoinAreasAction.joinWays` + `joinOrientedWays`: the assembled ring becomes one closed way.
+fn join_polygon_ways(
+    data: &mut DataSet,
+    _ids: &mut IdGenerator,
+    ways: &[WayInPolygonId],
+) -> Result<i64, JoinError> {
+    if ways.len() < 2 {
+        return Ok(ways[0].way);
+    }
+
+    // JOSM joins the oriented ways with `CombineWayAction`; the result is the ring itself.
+    // `AssembledPolygon.nodes` gives that ring, with the closing node appended.
+    let mut path: Vec<i64> = Vec::new();
+    for way in ways {
+        let Some(nodes) = data.way(way.way).map(|way| way.nodes.clone()) else {
+            return Err(internal_error());
+        };
+        if way.inside_to_the_right {
+            path.extend(nodes.iter().take(nodes.len().saturating_sub(1)).copied());
+        } else {
+            path.extend(nodes.iter().skip(1).rev().copied());
+        }
+    }
+    if let Some(first) = path.first().copied() {
+        path.push(first);
+    }
+    if path.len() < 3 || path.first() != path.last() {
+        return Err(internal_error());
+    }
+
+    // `joinOrientedWays` picks the oldest way as the combine target.
+    let mut action: Vec<i64> = Vec::with_capacity(ways.len());
+    let mut oldest_pos = 0usize;
+    let mut oldest = ways[0].way;
+    for way in ways {
+        action.push(way.way);
+        if is_new(oldest) || (!is_new(way.way) && oldest > way.way) {
+            oldest = way.way;
+            oldest_pos = action.len() - 1;
+        }
+    }
+    action.rotate_left(oldest_pos);
+    let target = get_target_way(data, &action);
+    if let Some(way) = data.way_mut(target) {
+        way.nodes = path;
+        way.modified = true;
+    }
+    for way in &action {
+        if *way == target {
+            continue;
+        }
+        if let Some(target) = data.way_mut(*way) {
+            target.deleted = true;
+            target.nodes.clear();
+            target.modified = true;
+        }
+    }
+    Ok(target)
+}
+
+/// `CombineWayAction.getTargetWay`.
+fn get_target_way(data: &DataSet, ways: &[i64]) -> i64 {
+    let mut target = ways[0];
+    for way in ways {
+        target = *way;
+        if !data.way(*way).is_some_and(|way| is_new(way.id)) {
+            break;
+        }
+    }
+    target
+}
+
+fn is_multipolygon(relation: &Relation) -> bool {
+    relation
+        .tags
+        .get("type")
+        .is_some_and(|kind| kind == "multipolygon" || kind == "boundary")
+}
+
+/// `JoinAreasAction.addOwnMultipolygonRelation`.
+fn add_own_multipolygon_relation(
+    data: &mut DataSet,
+    ids: &mut IdGenerator,
+    inner: &[i64],
+    added: &mut Vec<i64>,
+) -> Option<(i64, String)> {
+    if inner.is_empty() {
+        return None;
+    }
+    let id = ids.new_relation();
+    let mut relation = Relation::new(id);
+    relation.tags.put("type", "multipolygon");
+    relation.members = inner
+        .iter()
+        .map(|way| Member {
+            kind: "way".to_string(),
+            id: *way,
+            role: "inner".to_string(),
+        })
+        .collect();
+    relation.modified = true;
+    data.insert_relation(relation);
+    added.push(id);
+    Some((id, "outer".to_string()))
+}
+
+/// `JoinAreasAction.fixRelations`.
+fn fix_relations(
+    data: &mut DataSet,
+    ids: &mut IdGenerator,
+    relations: &[(i64, String)],
+    outer: i64,
+    own: Option<(i64, String)>,
+    relations_to_delete: &mut Vec<i64>,
+    created: &mut Vec<i64>,
+) {
+    let mut multiouters: Vec<(i64, String)> = Vec::new();
+    if let Some(own) = own {
+        multiouters.push(own);
+    }
+    for (relation_id, role) in relations {
+        let is_outer_multipolygon = data
+            .relation(*relation_id)
+            .is_some_and(|relation| {
+                !relation.deleted && is_multipolygon(relation) && role.eq_ignore_ascii_case("outer")
+            });
+        if is_outer_multipolygon {
+            multiouters.push((*relation_id, role.clone()));
+            continue;
+        }
+        if let Some(relation) = data.relation_mut(*relation_id) {
+            relation.members.push(Member {
+                kind: "way".to_string(),
+                id: outer,
+                role: role.clone(),
+            });
+            relation.modified = true;
+        }
+    }
+
+    match multiouters.len() {
+        0 => {}
+        1 => {
+            let (relation_id, role) = &multiouters[0];
+            let (relation_id, role) = (*relation_id, role.clone());
+            if let Some(relation) = data.relation_mut(relation_id) {
+                relation.members.push(Member {
+                    kind: "way".to_string(),
+                    id: outer,
+                    role,
+                });
+                relation.modified = true;
+            }
+        }
+        _ => {
+            let id = ids.new_relation();
+            let mut merged = Relation::new(id);
+            for (relation_id, _) in &multiouters {
+                if let Some(relation) = data.relation(*relation_id) {
+                    for member in &relation.members {
+                        if !merged.members.contains(member) {
+                            merged.members.push(member.clone());
+                        }
+                    }
+                    for (key, value) in relation.tags.iter() {
+                        merged.tags.put(key, value);
+                    }
+                }
+                relations_to_delete.push(*relation_id);
+            }
+            merged.members.push(Member {
+                kind: "way".to_string(),
+                id: outer,
+                role: "outer".to_string(),
+            });
+            merged.modified = true;
+            data.insert_relation(merged);
+            created.push(id);
+        }
+    }
+}
+
+/// `JoinAreasAction.stripTags`.
+fn strip_tags(data: &mut DataSet, ways: &[i64]) {
+    let mut keys: Vec<String> = Vec::new();
+    for way in ways {
+        if let Some(way) = data.way(*way) {
+            for (key, _) in way.tags.iter() {
+                if !keys.iter().any(|known| known == key) {
+                    keys.push(key.to_string());
+                }
+            }
+        }
+    }
+    if keys.is_empty() {
+        return;
+    }
+    for way in ways {
+        if let Some(way) = data.way_mut(*way) {
+            for key in &keys {
+                way.tags.remove(key);
+            }
+            way.modified = true;
+        }
+    }
+}
+
+/// `DeleteCommand.delete(discardedWays, true)`: delete the ways and their untagged,
+/// otherwise unreferenced nodes.
+fn delete_discarded_ways(data: &mut DataSet, discarded: &[i64]) {
+    let mut nodes: Vec<i64> = Vec::new();
+    for way in discarded {
+        if let Some(way) = data.way(*way) {
+            for node in &way.nodes {
+                if !nodes.contains(node) {
+                    nodes.push(*node);
+                }
+            }
+        }
+    }
+    let mut nodes_to_delete: Vec<i64> = Vec::new();
+    for node in nodes {
+        let Some(source) = data.node(node) else {
+            continue;
+        };
+        if !source.tags.is_empty() {
+            continue;
+        }
+        let referenced = data.ways.values().any(|way| {
+            !way.deleted && !discarded.contains(&way.id) && way.nodes.contains(&node)
+        }) || data.relations.values().any(|relation| {
+            !relation.deleted
+                && relation
+                    .members
+                    .iter()
+                    .any(|member| member.kind == "node" && member.id == node)
+        });
+        if !referenced {
+            nodes_to_delete.push(node);
+        }
+    }
+    for way in discarded {
+        if let Some(way) = data.way_mut(*way) {
+            way.deleted = true;
+            way.nodes.clear();
+            way.modified = true;
+        }
+    }
+    for node in nodes_to_delete {
+        if let Some(node) = data.node_mut(node) {
+            node.deleted = true;
+            node.modified = true;
+        }
+    }
+}
+
+/// `CreateMultipolygonAction.removeTagsFromWaysIfNeeded` with JOSM's default preferences.
+fn remove_tags_from_ways_if_needed(data: &mut DataSet, relation_id: i64) {
+    let Some(relation) = data.relation(relation_id).cloned() else {
+        return;
+    };
+    let mut values: Tags = relation.tags.clone();
+    let mut inner_ways: Vec<i64> = Vec::new();
+    let mut outer_ways: Vec<i64> = Vec::new();
+    let mut conflicting: BTreeSet<String> = BTreeSet::new();
+
+    for member in &relation.members {
+        if member.kind != "way" {
+            continue;
+        }
+        let Some(way) = data.way(member.id) else {
+            continue;
+        };
+        if member.role.eq_ignore_ascii_case("inner") && !way.tags.is_empty() {
+            inner_ways.push(member.id);
+        }
+        if member.role.eq_ignore_ascii_case("outer") && !way.tags.is_empty() {
+            outer_ways.push(member.id);
+            for (key, value) in way.tags.iter() {
+                match values.get(key) {
+                    None => {
+                        values.put(key, value);
+                    }
+                    Some(existing) if existing != value => {
+                        conflicting.insert(key.to_string());
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+
+    // `multipoly.alltags` defaults to false.
+    for member in &relation.members {
+        if member.role.eq_ignore_ascii_case("outer") && member.kind == "way" {
+            let Some(way) = data.way(member.id) else {
+                continue;
+            };
+            for (key, _) in values.iter() {
+                if way.tags.get(key).is_none() && relation.tags.get(key).is_none() {
+                    conflicting.insert(key.to_string());
+                }
+            }
+        }
+    }
+    for key in &conflicting {
+        values.remove(key);
+    }
+    for linear in ["barrier", "fence_type", "source"] {
+        values.remove(linear);
+    }
+    if values.get("natural") == Some("coastline") {
+        values.remove("natural");
+    }
+    values.put("area", "yes");
+
+    let entries: Vec<(String, String)> = values
+        .iter()
+        .map(|(key, value)| (key.to_string(), value.to_string()))
+        .collect();
+    for (key, value) in &entries {
+        let mut affected: Vec<i64> = Vec::new();
+        if key == "area" {
+            affected.extend(inner_ways.iter().copied().filter(|way| {
+                data.way(*way)
+                    .is_some_and(|way| way.tags.get("area") == Some(value))
+            }));
+        }
+        for way in &outer_ways {
+            if data
+                .way(*way)
+                .is_some_and(|way| way.tags.contains_key(key))
+            {
+                affected.push(*way);
+            }
+        }
+        for way in affected {
+            if let Some(way) = data.way_mut(way) {
+                way.tags.remove(key);
+                way.modified = true;
+            }
+        }
+    }
+    values.remove("area");
+    let mut tags_to_add: Vec<(String, String)> = Vec::new();
+    for (key, value) in values.iter() {
+        if relation.tags.get(key).is_none() {
+            tags_to_add.push((key.to_string(), value.to_string()));
+        }
+    }
+    if !tags_to_add.is_empty() {
+        if let Some(relation) = data.relation_mut(relation_id) {
+            for (key, value) in tags_to_add {
+                relation.tags.put(key, value);
+            }
+            relation.modified = true;
+        }
+    }
+}
+
+/// The command side of JOSM's `JoinAreasAction.join`: joins the closed ways (and the
+/// inner/outer ways of the multipolygon relations among them) into their union.
+pub fn join_areas_command(
+    data: &mut DataSet,
+    ids: &mut IdGenerator,
+    selected_ways: &[i64],
+) -> Result<JoinAreasOutcome, JoinError> {
+    if selected_ways.is_empty() {
+        return Err(JoinError(
+            "Please select at least one closed way that should be joined.".to_string(),
+        ));
+    }
+    let mut input: Vec<i64> = Vec::new();
+    for id in selected_ways {
+        let Some(way) = data.way(*id) else {
+            return Err(JoinError(format!("way {id} does not exist")));
+        };
+        if way.deleted {
+            return Err(JoinError(format!("way {id} is deleted")));
+        }
+        if !way.is_closed() {
+            return Err(JoinError(format!(
+                "way {id} is not closed and therefore cannot be joined"
+            )));
+        }
+        if !input.contains(id) {
+            input.push(*id);
+        }
+    }
+    let areas = collect_multipolygons(data, &input)?;
+
+    // `testJoin`: outer ways first, then inner ways.
+    let mut test_ways: Vec<i64> = Vec::new();
+    for area in &areas {
+        test_ways.push(area.outer_way);
+        test_ways.extend(area.inner_ways.iter().copied());
+    }
+    if add_intersections(data, ids, &test_ways, true).is_empty() {
+        return Err(JoinError(
+            "No intersection found. Nothing was changed.".to_string(),
+        ));
+    }
+
+    // `joinAreas`: all starting ways are the inner ways, then the outer ways.
+    let mut starting: Vec<i64> = Vec::new();
+    for area in &areas {
+        starting.extend(area.inner_ways.iter().copied());
+    }
+    for area in &areas {
+        starting.push(area.outer_way);
+    }
+
+    let mut has_changes = remove_duplicate_nodes(data, &starting);
+    if has_changes {
+        let mut old_nodes: Vec<i64> = Vec::new();
+        for way in &starting {
+            if let Some(way) = data.way(*way) {
+                for node in &way.nodes {
+                    if !old_nodes.contains(node) {
+                        old_nodes.push(*node);
+                    }
+                }
+            }
+        }
+        for node in old_nodes {
+            let Some(source) = data.node(node) else {
+                continue;
+            };
+            if source.deleted || !source.tags.is_empty() {
+                continue;
+            }
+            if !node_is_referenced(data, node) {
+                if let Some(node) = data.node_mut(node) {
+                    node.deleted = true;
+                    node.modified = true;
+                }
+            }
+        }
+    }
+
+    let intersection_nodes = add_intersections(data, ids, &starting, false);
+    if intersection_nodes.is_empty() {
+        if has_changes {
+            return Ok(JoinAreasOutcome::default());
+        }
+        return Err(JoinError(
+            "No intersection found. Nothing was changed.".to_string(),
+        ));
+    }
+    let node_set: HashSet<i64> = intersection_nodes.iter().copied().collect();
+
+    // Remove the ways from all relations so they can be split and combined quietly.
+    let mut relation_roles: Vec<(i64, String)> = Vec::new();
+    for way in &starting {
+        remove_from_all_relations(data, *way, &mut relation_roles);
+    }
+
+    let outer_ways: Vec<i64> = areas.iter().map(|area| area.outer_way).collect();
+    let inner_ways: Vec<i64> = areas
+        .iter()
+        .flat_map(|area| area.inner_ways.iter().copied())
+        .collect();
+
+    let mut prepared: Vec<WayInPolygonId> = Vec::new();
+    let mut oldest_way_map: HashMap<i64, i64> = HashMap::new();
+    for way in &outer_ways {
+        let parts = split_way_on_nodes(data, ids, *way, &node_set, &mut oldest_way_map);
+        prepared.extend(mark_way_inside_side_ways(data, ids, &parts, false)?);
+    }
+    for way in &inner_ways {
+        let parts = split_way_on_nodes(data, ids, *way, &node_set, &mut oldest_way_map);
+        prepared.extend(mark_way_inside_side_ways(data, ids, &parts, true)?);
+    }
+
+    let way_ids: Vec<i64> = prepared.iter().map(|way| way.way).collect();
+    let assembly = Assembly::new(data, &way_ids);
+    let local_prepared: Vec<WayInPolygon> = prepared
+        .iter()
+        .map(|way| assembly.local(*way))
+        .collect();
+    let mut discarded_local: Vec<usize> = Vec::new();
+    let mut boundaries = find_boundary_polygons(
+        &assembly.points,
+        &assembly.ways,
+        &local_prepared,
+        &mut discarded_local,
+    )?;
+    let mut discarded: Vec<i64> = discarded_local
+        .iter()
+        .map(|index| assembly.way_ids[*index])
+        .collect();
+
+    // Keep older versions of the ways (#9599).
+    if discarded.iter().any(|way| !is_new(*way)) {
+        for ring in &mut boundaries {
+            for position in 0..ring.ways.len() {
+                let ring_way = ring.ways[position];
+                let way_id = assembly.way_ids[ring_way.way];
+                if let Some(older) = keep_older(data, way_id, &oldest_way_map, &mut discarded) {
+                    if older != way_id {
+                        ring.ways[position] = WayInPolygon {
+                            way: assembly.way_index[&older],
+                            inside_to_the_right: ring_way.inside_to_the_right,
+                        };
+                    }
+                }
+            }
+        }
+    }
+
+    let polygons = find_polygons(&assembly.points, &assembly.ways, &boundaries);
+
+    let mut relations_to_delete: Vec<i64> = Vec::new();
+    let mut added_relations: Vec<i64> = Vec::new();
+    let mut created_relations: Vec<i64> = Vec::new();
+    let mut result_polygons: Vec<(i64, Vec<i64>)> = Vec::new();
+    for polygon in polygons {
+        let outer = join_polygon_ways(data, ids, &assembly.polygon_id(&polygon.outer_way))?;
+        let mut inner: Vec<i64> = Vec::new();
+        for inner_way in &polygon.inner_ways {
+            inner.push(join_polygon_ways(data, ids, &assembly.polygon_id(inner_way))?);
+        }
+        let own = add_own_multipolygon_relation(data, ids, &inner, &mut added_relations);
+        fix_relations(
+            data,
+            ids,
+            &relation_roles,
+            outer,
+            own,
+            &mut relations_to_delete,
+            &mut created_relations,
+        );
+        strip_tags(data, &inner);
+        result_polygons.push((outer, inner));
+    }
+
+    for relation in relations_to_delete {
+        if let Some(relation) = data.relation_mut(relation) {
+            relation.deleted = true;
+            relation.members.clear();
+            relation.modified = true;
+        }
+    }
+
+    delete_discarded_ways(data, &discarded);
+
+    for relation in &added_relations {
+        remove_tags_from_ways_if_needed(data, *relation);
+    }
+
+    let mut ways: Vec<i64> = Vec::new();
+    for (outer, inner) in result_polygons {
+        ways.push(outer);
+        ways.extend(inner);
+    }
+    Ok(JoinAreasOutcome {
+        relation: added_relations.first().copied().or_else(|| created_relations.first().copied()),
+        ways,
+    })
 }
 
 #[cfg(test)]

@@ -1813,296 +1813,46 @@ impl Editor {
     /// are assembled into rings, and nested rings become `inner` members of
     /// one multipolygon relation. Ways must share whole segments or nodes;
     /// crossings between segments are not split yet.
+    /// JOSM's `JoinAreasAction.join`: joins the selected closed ways (and the ways of the
+    /// selected multipolygon relations) into their union, inserting intersections, splitting
+    /// the ways there, reassembling the rings and fixing the relations.
     pub fn join_areas(
         &mut self,
         ways: &[i64],
         relations: &[i64],
     ) -> Result<JoinAreasReport, EditError> {
         self.apply("Join areas", |data, ids| {
-            if ways.is_empty() && relations.is_empty() {
-                return err("select at least one closed way or multipolygon");
-            }
-            let mut input: Vec<Way> = Vec::new();
+            let mut input: Vec<i64> = Vec::new();
             for id in ways {
-                match data.way(*id) {
-                    Some(way) if !way.deleted => {
-                        if !way.is_closed() {
-                            return err(format!("way {id} is not closed"));
-                        }
-                        if !input.iter().any(|known| known.id == way.id) {
-                            input.push(way.clone());
-                        }
-                    }
-                    Some(_) => return err(format!("way {id} is deleted")),
-                    None => return err(format!("way {id} does not exist")),
+                if !input.contains(id) {
+                    input.push(*id);
                 }
             }
-            let mut old_relations = Vec::new();
-            let mut old_relation_tags = Tags::new();
             for id in relations {
                 let Some(relation) = data.relation(*id).filter(|relation| !relation.deleted)
                 else {
                     continue;
                 };
-                old_relations.push(*id);
-                for (key, value) in relation.tags.iter() {
-                    old_relation_tags.put(key, value);
-                }
                 for member in &relation.members {
-                    if member.kind != "way" {
+                    if member.kind != "way" || input.contains(&member.id) {
                         continue;
                     }
                     if let Some(way) = data
                         .way(member.id)
                         .filter(|way| !way.deleted && way.is_closed())
                     {
-                        if !input.iter().any(|known| known.id == way.id) {
-                            input.push(way.clone());
-                        }
+                        input.push(way.id);
                     }
                 }
             }
             if input.is_empty() {
                 return err("the selection has no closed ways to join");
             }
-
-            // Every undirected segment; a segment used twice is an internal
-            // boundary and drops out of the union's outline.
-            let mut edge_uses: BTreeMap<(i64, i64), usize> = BTreeMap::new();
-            for way in &input {
-                let unique = &way.nodes[..way.nodes.len() - 1];
-                for index in 0..unique.len() {
-                    let (a, b) = (unique[index], unique[(index + 1) % unique.len()]);
-                    *edge_uses.entry((a.min(b), a.max(b))).or_insert(0) += 1;
-                }
-            }
-            let mut remaining: BTreeSet<(i64, i64)> = BTreeSet::new();
-            for (edge, uses) in &edge_uses {
-                match uses {
-                    0 | 2 => {}
-                    1 => {
-                        remaining.insert(*edge);
-                    }
-                    count => {
-                        return err(format!(
-                            "segment {} - {} is used {count} times; cannot join",
-                            edge.0, edge.1
-                        ));
-                    }
-                }
-            }
-            if remaining.is_empty() {
-                return err("the areas have no boundary left");
-            }
-
-            // Walk the remaining edges into closed rings.
-            let mut rings: Vec<Vec<i64>> = Vec::new();
-            while let Some(&(a, b)) = remaining.iter().next() {
-                remaining.remove(&(a, b));
-                let mut ring = vec![a, b];
-                let mut current = b;
-                while current != a {
-                    let Some(edge) = remaining
-                        .iter()
-                        .copied()
-                        .find(|(x, y)| *x == current || *y == current)
-                    else {
-                        return err("the joined ways do not form closed rings");
-                    };
-                    remaining.remove(&edge);
-                    current = if edge.0 == current { edge.1 } else { edge.0 };
-                    ring.push(current);
-                }
-                if ring.len() >= 4 {
-                    rings.push(ring);
-                }
-            }
-            if rings.is_empty() {
-                return err("the joined ways do not form closed rings");
-            }
-            rings.sort_by(|a, b| {
-                node_ring_area(data, b)
-                    .total_cmp(&node_ring_area(data, a))
-                    .then(a[0].cmp(&b[0]))
-            });
-
-            // Nesting depth: even is an outer ring, odd an inner one.
-            let mut depths = Vec::with_capacity(rings.len());
-            for (index, ring) in rings.iter().enumerate() {
-                let sample = node_ring_sample(data, ring)?;
-                let depth = rings
-                    .iter()
-                    .enumerate()
-                    .filter(|(other, candidate)| {
-                        *other != index && node_ring_contains(data, candidate, sample)
-                    })
-                    .count();
-                depths.push(depth);
-            }
-
-            // Reuse an original way when a ring is exactly its outline.
-            let mut used: Vec<i64> = Vec::new();
-            let mut results: Vec<RingResult> = Vec::new();
-            for (index, ring) in rings.iter().enumerate() {
-                let reused = input
-                    .iter()
-                    .find(|way| {
-                        !used.contains(&way.id) && ring_matches_way(ring, &way.nodes)
-                    })
-                    .map(|way| way.id);
-                let way = match reused {
-                    Some(id) => {
-                        used.push(id);
-                        id
-                    }
-                    None => ids.new_way(),
-                };
-                results.push(RingResult {
-                    way,
-                    nodes: ring.clone(),
-                    outer: depths[index] % 2 == 0,
-                    reused: reused.is_some(),
-                });
-            }
-
-            let outer_sources: Vec<Way> = input
-                .iter()
-                .filter(|way| {
-                    let Ok(sample) = way_sample_point(data, way) else {
-                        return false;
-                    };
-                    // A ring assembled from this way shares nodes with it;
-                    // it must not count as containing the way.
-                    let depth = rings
-                        .iter()
-                        .filter(|ring| {
-                            !ring.iter().any(|id| way.nodes.contains(id))
-                                && node_ring_contains(data, ring, sample)
-                        })
-                        .count();
-                    depth % 2 == 0
-                })
-                .cloned()
-                .collect();
-            let needs_relation = rings.len() > 1;
-
-            for result in &results {
-                match data.way_mut(result.way) {
-                    Some(way) if result.reused => {
-                        way.modified = true;
-                    }
-                    Some(_) => {}
-                    None => {
-                        let mut way = Way::new(result.way);
-                        way.nodes = result.nodes.clone();
-                        way.modified = true;
-                        data.insert_way(way);
-                    }
-                }
-            }
-
-            let relation = if needs_relation {
-                let mut tags = multipolygon_tags(&outer_sources);
-                for (key, value) in old_relation_tags.iter() {
-                    if key != "type" && tags.get(key).is_none() {
-                        tags.put(key, value);
-                    }
-                }
-                for (key, _) in tags.iter() {
-                    if key == "type" {
-                        continue;
-                    }
-                    for result in results.iter().filter(|result| result.outer) {
-                        if let Some(way) = data.way_mut(result.way) {
-                            way.tags.remove(key);
-                            way.modified = true;
-                        }
-                    }
-                }
-                for result in results.iter().filter(|result| !result.outer) {
-                    if let Some(way) = data.way_mut(result.way) {
-                        if !way.tags.is_empty() {
-                            way.tags = Tags::new();
-                            way.modified = true;
-                        }
-                    }
-                }
-                let id = ids.new_relation();
-                let mut relation = Relation::new(id);
-                relation.tags = tags;
-                relation.members = results
-                    .iter()
-                    .map(|result| Member {
-                        kind: "way".to_owned(),
-                        id: result.way,
-                        role: if result.outer { "outer" } else { "inner" }.to_owned(),
-                    })
-                    .collect();
-                relation.modified = true;
-                data.insert_relation(relation);
-                Some(id)
-            } else {
-                if let Some(result) = results.first() {
-                    if !result.reused {
-                        if let Some(source) = input.first() {
-                            if let Some(way) = data.way_mut(result.way) {
-                                way.tags = source.tags.clone();
-                            }
-                        }
-                    }
-                }
-                None
-            };
-
-            // The original ways are consumed by the rings; nodes no longer
-            // referenced anywhere and without tags go too.
-            let kept: Vec<i64> = results.iter().map(|result| result.way).collect();
-            let mut orphan_nodes = Vec::new();
-            for way in &input {
-                if kept.contains(&way.id) {
-                    continue;
-                }
-                orphan_nodes.extend(way.nodes.iter().copied());
-                if let Some(target) = data.way_mut(way.id) {
-                    target.deleted = true;
-                    target.nodes.clear();
-                    target.modified = true;
-                }
-            }
-            for id in old_relations {
-                if let Some(relation) = data.relation_mut(id) {
-                    relation.deleted = true;
-                    relation.members.clear();
-                    relation.modified = true;
-                }
-            }
-            orphan_nodes.sort_unstable();
-            orphan_nodes.dedup();
-            for node in orphan_nodes {
-                let referenced = data
-                    .ways
-                    .values()
-                    .any(|way| !way.deleted && way.nodes.contains(&node))
-                    || data.relations.values().any(|relation| {
-                        !relation.deleted
-                            && relation
-                                .members
-                                .iter()
-                                .any(|member| member.kind == "node" && member.id == node)
-                    });
-                let tagged = data
-                    .node(node)
-                    .is_some_and(|candidate| !candidate.tags.is_empty());
-                if !referenced && !tagged {
-                    if let Some(candidate) = data.node_mut(node) {
-                        candidate.deleted = true;
-                        candidate.modified = true;
-                    }
-                }
-            }
+            let outcome = crate::join_areas::join_areas_command(data, ids, &input)
+                .map_err(|error| EditError(error.0))?;
             Ok(JoinAreasReport {
-                relation,
-                ways: results.iter().map(|result| result.way).collect(),
+                relation: outcome.relation,
+                ways: outcome.ways,
             })
         })
     }
@@ -3059,7 +2809,7 @@ fn build_split_chunks(nodes: &[i64], at_nodes: &[i64]) -> Result<Vec<Vec<i64>>, 
 
 /// Joins ways into a single node path, reversing as needed. Mirrors the observable result of
 /// `Multipolygon.joinWays` for the simple connected ways used by edit workflows.
-fn join_ways(ways: &[Way]) -> Result<Vec<i64>, EditError> {
+pub(crate) fn join_ways(ways: &[Way]) -> Result<Vec<i64>, EditError> {
     let mut ordered: Vec<Way> = ways.to_vec();
     // JOSM sorts old unclosed first, then old closed, new unclosed, new closed.
     ordered.sort_by_key(|way| (way.id < 0, way.is_closed()));
@@ -6273,7 +6023,7 @@ mod tests {
     }
 
     #[test]
-    fn joining_nested_areas_creates_a_multipolygon() {
+    fn joining_nested_areas_without_intersection_changes_nothing() {
         let mut editor = Editor::default();
         let mut tags = Tags::new();
         tags.put("building", "yes");
@@ -6281,16 +6031,54 @@ mod tests {
         let mut inner_tags = Tags::new();
         inner_tags.put("landuse", "grass");
         let inner = square(&mut editor, 0.001, 0.001, 0.002, &inner_tags);
+        // JOSM's testJoin: no shared node and no crossing segment, so nothing is joined.
+        let error = editor.join_areas(&[outer, inner], &[]).unwrap_err();
+        assert!(error.to_string().contains("No intersection found"), "{error}");
+        assert!(editor.data.relation_ids().next().is_none());
+        assert!(!editor.data.way(outer).unwrap().deleted);
+        assert!(!editor.data.way(inner).unwrap().deleted);
+    }
+
+    #[test]
+    fn joining_nested_touching_areas_creates_a_multipolygon() {
+        let mut editor = Editor::default();
+        let mut tags = Tags::new();
+        tags.put("building", "yes");
+        // Outer square a,b,c,d and an inner square sharing the node a.
+        let a = editor.add_node(0.0, 0.0).unwrap();
+        let b = editor.add_node(0.0, 0.004).unwrap();
+        let c = editor.add_node(0.004, 0.004).unwrap();
+        let d = editor.add_node(0.004, 0.0).unwrap();
+        let outer = editor.add_way(&[a, b, c, d, a]).unwrap();
+        let e = editor.add_node(0.001, 0.001).unwrap();
+        let f = editor.add_node(0.001, 0.002).unwrap();
+        let g = editor.add_node(0.002, 0.002).unwrap();
+        let h = editor.add_node(0.002, 0.001).unwrap();
+        let inner = editor.add_way(&[a, e, f, g, h, a]).unwrap();
+        editor.set_tags(Primitive::Way(outer), &tags).unwrap();
+        let mut inner_tags = Tags::new();
+        inner_tags.put("landuse", "grass");
+        editor.set_tags(Primitive::Way(inner), &inner_tags).unwrap();
+
         let report = editor.join_areas(&[outer, inner], &[]).unwrap();
         let relation_id = report.relation.expect("a multipolygon is needed");
         let relation = editor.data.relation(relation_id).unwrap();
         assert_eq!(relation.tags.get("type"), Some("multipolygon"));
         assert_eq!(relation.tags.get("building"), Some("yes"));
-        assert_eq!(relation.members.len(), 2);
-        assert_eq!(relation.members[0].role, "outer");
-        assert_eq!(relation.members[1].role, "inner");
-        assert_eq!(editor.data.way(outer).unwrap().tags.get("building"), None);
-        assert!(editor.data.way(inner).unwrap().tags.is_empty(), "inner tags are stripped");
+        let outer_member = relation
+            .members
+            .iter()
+            .find(|member| member.role == "outer")
+            .expect("outer member");
+        let inner_member = relation
+            .members
+            .iter()
+            .find(|member| member.role == "inner")
+            .expect("inner member");
+        assert!(editor.data.way(outer_member.id).unwrap().is_closed());
+        assert!(editor.data.way(inner_member.id).unwrap().is_closed());
+        assert_eq!(editor.data.way(outer_member.id).unwrap().tags.get("building"), None);
+        assert!(editor.data.way(inner_member.id).unwrap().tags.is_empty(), "inner tags are stripped");
     }
 
     #[test]

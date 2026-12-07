@@ -211,6 +211,15 @@ impl Runner {
                 let result = self.editor.merge_nodes(target, &sources);
                 self.edit(line, result)?;
             }
+            "join_areas" => {
+                need(2).map_err(|_| line_error(line, "usage: join_areas <way> <way>..."))?;
+                let mut ways = Vec::new();
+                for symbol in &tokens[1..] {
+                    ways.push(self.way(line, symbol)?);
+                }
+                let result = self.editor.join_areas(&ways, &[]).map(|_| ());
+                self.edit(line, result)?;
+            }
             "delete" => {
                 need(2).map_err(|_| line_error(line, "usage: delete <primitive>"))?;
                 let primitive = self.primitive(line, tokens[1])?;

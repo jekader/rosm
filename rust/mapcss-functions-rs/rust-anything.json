@@ -1,0 +1,1200 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+  "language": "java",
+  "kind": "ffi",
+  "crate_name": "mapcss-functions-rs",
+  "exports": [
+    {
+      "name": "plus",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 85,
+      "params": [
+        {
+          "name": "a",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false,
+          "native_type": "double"
+        },
+        {
+          "name": "b",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false,
+          "native_type": "double"
+        }
+      ],
+      "returns": "number",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "double",
+      "prototype": "org.openstreetmap.josm.gui.mappaint.mapcss.Functions.plus(double a, double b)"
+    },
+    {
+      "name": "minus",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 95,
+      "params": [
+        {
+          "name": "a",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false,
+          "native_type": "double"
+        },
+        {
+          "name": "b",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false,
+          "native_type": "double"
+        }
+      ],
+      "returns": "number",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "double",
+      "prototype": "org.openstreetmap.josm.gui.mappaint.mapcss.Functions.minus(double a, double b)"
+    },
+    {
+      "name": "times",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 105,
+      "params": [
+        {
+          "name": "a",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false,
+          "native_type": "double"
+        },
+        {
+          "name": "b",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false,
+          "native_type": "double"
+        }
+      ],
+      "returns": "number",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "double",
+      "prototype": "org.openstreetmap.josm.gui.mappaint.mapcss.Functions.times(double a, double b)"
+    },
+    {
+      "name": "divided_by",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 115,
+      "params": [
+        {
+          "name": "a",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false,
+          "native_type": "double"
+        },
+        {
+          "name": "b",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false,
+          "native_type": "double"
+        }
+      ],
+      "returns": "number",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "double",
+      "prototype": "org.openstreetmap.josm.gui.mappaint.mapcss.Functions.divided_by(double a, double b)"
+    },
+    {
+      "name": "mod",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 125,
+      "params": [
+        {
+          "name": "a",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false,
+          "native_type": "float"
+        },
+        {
+          "name": "b",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false,
+          "native_type": "float"
+        }
+      ],
+      "returns": "number",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "float",
+      "prototype": "org.openstreetmap.josm.gui.mappaint.mapcss.Functions.mod(float a, float b)"
+    },
+    {
+      "name": "join_list",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 333,
+      "params": [
+        {
+          "name": "separator",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        },
+        {
+          "name": "values",
+          "ts_type": "string[]",
+          "optional": false,
+          "rest": false,
+          "native_type": "List<String>"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "String",
+      "prototype": "org.openstreetmap.josm.gui.mappaint.mapcss.Functions.join_list(String separator, List<String> values)"
+    },
+    {
+      "name": "sort_list",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 664,
+      "params": [
+        {
+          "name": "sortables",
+          "ts_type": "string[]",
+          "optional": false,
+          "rest": false,
+          "native_type": "List<String>"
+        }
+      ],
+      "returns": "string[]",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "mutates": [
+        "sortables"
+      ],
+      "native_return": "List<String>",
+      "prototype": "org.openstreetmap.josm.gui.mappaint.mapcss.Functions.sort_list(List<String> sortables)"
+    },
+    {
+      "name": "uniq_list",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 686,
+      "params": [
+        {
+          "name": "values",
+          "ts_type": "string[]",
+          "optional": false,
+          "rest": false,
+          "native_type": "List<String>"
+        }
+      ],
+      "returns": "string[]",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "List<String>",
+      "prototype": "org.openstreetmap.josm.gui.mappaint.mapcss.Functions.uniq_list(List<String> values)"
+    },
+    {
+      "name": "not",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 749,
+      "params": [
+        {
+          "name": "b",
+          "ts_type": "boolean",
+          "optional": false,
+          "rest": false,
+          "native_type": "boolean"
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "boolean",
+      "prototype": "org.openstreetmap.josm.gui.mappaint.mapcss.Functions.not(boolean b)"
+    },
+    {
+      "name": "greater_equal",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 759,
+      "params": [
+        {
+          "name": "a",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false,
+          "native_type": "float"
+        },
+        {
+          "name": "b",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false,
+          "native_type": "float"
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "boolean",
+      "prototype": "org.openstreetmap.josm.gui.mappaint.mapcss.Functions.greater_equal(float a, float b)"
+    },
+    {
+      "name": "less_equal",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 769,
+      "params": [
+        {
+          "name": "a",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false,
+          "native_type": "float"
+        },
+        {
+          "name": "b",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false,
+          "native_type": "float"
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "boolean",
+      "prototype": "org.openstreetmap.josm.gui.mappaint.mapcss.Functions.less_equal(float a, float b)"
+    },
+    {
+      "name": "greater",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 779,
+      "params": [
+        {
+          "name": "a",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false,
+          "native_type": "float"
+        },
+        {
+          "name": "b",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false,
+          "native_type": "float"
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "boolean",
+      "prototype": "org.openstreetmap.josm.gui.mappaint.mapcss.Functions.greater(float a, float b)"
+    },
+    {
+      "name": "less",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 789,
+      "params": [
+        {
+          "name": "a",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false,
+          "native_type": "float"
+        },
+        {
+          "name": "b",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false,
+          "native_type": "float"
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "boolean",
+      "prototype": "org.openstreetmap.josm.gui.mappaint.mapcss.Functions.less(float a, float b)"
+    },
+    {
+      "name": "degree_to_radians",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 799,
+      "params": [
+        {
+          "name": "degree",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false,
+          "native_type": "double"
+        }
+      ],
+      "returns": "number",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "double",
+      "prototype": "org.openstreetmap.josm.gui.mappaint.mapcss.Functions.degree_to_radians(double degree)"
+    },
+    {
+      "name": "cardinal_to_radians",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 812,
+      "params": [
+        {
+          "name": "cardinal",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        }
+      ],
+      "returns": "number",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "Double",
+      "prototype": "org.openstreetmap.josm.gui.mappaint.mapcss.Functions.cardinal_to_radians(String cardinal)"
+    },
+    {
+      "name": "replace",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 1053,
+      "params": [
+        {
+          "name": "s",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        },
+        {
+          "name": "target",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        },
+        {
+          "name": "replacement",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "String",
+      "prototype": "org.openstreetmap.josm.gui.mappaint.mapcss.Functions.replace(String s, String target, String replacement)"
+    },
+    {
+      "name": "upper",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 1064,
+      "params": [
+        {
+          "name": "s",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "String",
+      "prototype": "org.openstreetmap.josm.gui.mappaint.mapcss.Functions.upper(String s)"
+    },
+    {
+      "name": "lower",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 1075,
+      "params": [
+        {
+          "name": "s",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "String",
+      "prototype": "org.openstreetmap.josm.gui.mappaint.mapcss.Functions.lower(String s)"
+    },
+    {
+      "name": "title",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 1088,
+      "params": [
+        {
+          "name": "str",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "String",
+      "prototype": "org.openstreetmap.josm.gui.mappaint.mapcss.Functions.title(String str)"
+    },
+    {
+      "name": "trim",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 1116,
+      "params": [
+        {
+          "name": "s",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "String",
+      "prototype": "org.openstreetmap.josm.gui.mappaint.mapcss.Functions.trim(String s)"
+    },
+    {
+      "name": "trim_list",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 1128,
+      "params": [
+        {
+          "name": "strings",
+          "ts_type": "string[]",
+          "optional": false,
+          "rest": false,
+          "native_type": "List<String>"
+        }
+      ],
+      "returns": "string[]",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "List<String>",
+      "prototype": "org.openstreetmap.josm.gui.mappaint.mapcss.Functions.trim_list(List<String> strings)"
+    },
+    {
+      "name": "is_similar",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 1140,
+      "params": [
+        {
+          "name": "string1",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        },
+        {
+          "name": "string2",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "boolean",
+      "prototype": "org.openstreetmap.josm.gui.mappaint.mapcss.Functions.is_similar(String string1, String string2)"
+    },
+    {
+      "name": "URL_decode",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 1153,
+      "params": [
+        {
+          "name": "s",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "String",
+      "prototype": "org.openstreetmap.josm.gui.mappaint.mapcss.Functions.URL_decode(String s)"
+    },
+    {
+      "name": "URL_encode",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 1172,
+      "params": [
+        {
+          "name": "s",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "String",
+      "prototype": "org.openstreetmap.josm.gui.mappaint.mapcss.Functions.URL_encode(String s)"
+    },
+    {
+      "name": "XML_encode",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 1183,
+      "params": [
+        {
+          "name": "s",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "String",
+      "prototype": "org.openstreetmap.josm.gui.mappaint.mapcss.Functions.XML_encode(String s)"
+    },
+    {
+      "name": "siunit_length",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 1195,
+      "params": [
+        {
+          "name": "s",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "String",
+      "prototype": "org.openstreetmap.josm.gui.mappaint.mapcss.Functions.siunit_length(String s)"
+    },
+    {
+      "name": "CRC32_checksum",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 1211,
+      "params": [
+        {
+          "name": "s",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        }
+      ],
+      "returns": "int",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "long",
+      "prototype": "org.openstreetmap.josm.gui.mappaint.mapcss.Functions.CRC32_checksum(String s)"
+    },
+    {
+      "name": "to_boolean",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 1366,
+      "params": [
+        {
+          "name": "value",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "boolean",
+      "prototype": "org.openstreetmap.josm.gui.mappaint.mapcss.Functions.to_boolean(String value)"
+    },
+    {
+      "name": "to_byte",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 1377,
+      "params": [
+        {
+          "name": "value",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        }
+      ],
+      "returns": "int",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "byte",
+      "prototype": "org.openstreetmap.josm.gui.mappaint.mapcss.Functions.to_byte(String value)"
+    },
+    {
+      "name": "to_short",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 1388,
+      "params": [
+        {
+          "name": "value",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        }
+      ],
+      "returns": "int",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "short",
+      "prototype": "org.openstreetmap.josm.gui.mappaint.mapcss.Functions.to_short(String value)"
+    },
+    {
+      "name": "to_int",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 1399,
+      "params": [
+        {
+          "name": "value",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        }
+      ],
+      "returns": "int",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "int",
+      "prototype": "org.openstreetmap.josm.gui.mappaint.mapcss.Functions.to_int(String value)"
+    },
+    {
+      "name": "to_long",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 1410,
+      "params": [
+        {
+          "name": "value",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        }
+      ],
+      "returns": "int",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "long",
+      "prototype": "org.openstreetmap.josm.gui.mappaint.mapcss.Functions.to_long(String value)"
+    },
+    {
+      "name": "to_float",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 1421,
+      "params": [
+        {
+          "name": "value",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        }
+      ],
+      "returns": "number",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "float",
+      "prototype": "org.openstreetmap.josm.gui.mappaint.mapcss.Functions.to_float(String value)"
+    },
+    {
+      "name": "to_double",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 1432,
+      "params": [
+        {
+          "name": "value",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        }
+      ],
+      "returns": "number",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "double",
+      "prototype": "org.openstreetmap.josm.gui.mappaint.mapcss.Functions.to_double(String value)"
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "eval",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 74,
+      "reason": "takes or returns `Object`: values of any type"
+    },
+    {
+      "name": "list",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 136,
+      "reason": "uses the class `Environment`"
+    },
+    {
+      "name": "count",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 145,
+      "reason": "takes or returns `Object`: values of any type"
+    },
+    {
+      "name": "any",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 157,
+      "reason": "uses the class `Environment`"
+    },
+    {
+      "name": "get",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 169,
+      "reason": "takes or returns `Object`: values of any type"
+    },
+    {
+      "name": "split",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 185,
+      "reason": "the empty separator splits UTF-16 halves, which the Rust wire cannot represent"
+    },
+    {
+      "name": "rgb",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 197,
+      "reason": "uses the class `Color`"
+    },
+    {
+      "name": "rgba",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 216,
+      "reason": "uses the class `Color`"
+    },
+    {
+      "name": "hsb_color",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 232,
+      "reason": "uses the class `Color`"
+    },
+    {
+      "name": "html2color",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 246,
+      "reason": "uses the class `Color`"
+    },
+    {
+      "name": "color2html",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 255,
+      "reason": "uses the class `Color`"
+    },
+    {
+      "name": "red",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 265,
+      "reason": "uses the class `Color`"
+    },
+    {
+      "name": "green",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 275,
+      "reason": "uses the class `Color`"
+    },
+    {
+      "name": "blue",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 285,
+      "reason": "uses the class `Color`"
+    },
+    {
+      "name": "alpha",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 295,
+      "reason": "uses the class `Color`"
+    },
+    {
+      "name": "concat",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 306,
+      "reason": "uses the class `Environment`"
+    },
+    {
+      "name": "join",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 321,
+      "reason": "uses the class `Environment`"
+    },
+    {
+      "name": "prop",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 343,
+      "reason": "overloaded: one name, several signatures"
+    },
+    {
+      "name": "is_prop_set",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 364,
+      "reason": "overloaded: one name, several signatures"
+    },
+    {
+      "name": "tag",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 385,
+      "reason": "uses the class `Environment`"
+    },
+    {
+      "name": "tag_regex",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 397,
+      "reason": "overloaded: one name, several signatures"
+    },
+    {
+      "name": "parent_tag",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 451,
+      "reason": "uses the class `Environment`"
+    },
+    {
+      "name": "parent_tags",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 473,
+      "reason": "uses the class `Environment`"
+    },
+    {
+      "name": "parent_way_angle",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 499,
+      "reason": "uses the class `Environment`"
+    },
+    {
+      "name": "child_tag",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 512,
+      "reason": "uses the class `Environment`"
+    },
+    {
+      "name": "parent_osm_id",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 524,
+      "reason": "uses the class `Environment`"
+    },
+    {
+      "name": "parent_osm_primitives",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 537,
+      "reason": "overloaded: one name, several signatures"
+    },
+    {
+      "name": "convert_primitives_to_string",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 587,
+      "reason": "uses the class `PrimitiveId`"
+    },
+    {
+      "name": "convert_primitive_to_string",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 604,
+      "reason": "uses the class `PrimitiveId`"
+    },
+    {
+      "name": "gpx_distance",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 615,
+      "reason": "uses the class `Environment`"
+    },
+    {
+      "name": "has_tag_key",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 630,
+      "reason": "uses the class `Environment`"
+    },
+    {
+      "name": "index",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 639,
+      "reason": "uses the class `Environment`"
+    },
+    {
+      "name": "sort",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 653,
+      "reason": "uses the class `Environment`"
+    },
+    {
+      "name": "uniq",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 676,
+      "reason": "uses the class `Environment`"
+    },
+    {
+      "name": "role",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 696,
+      "reason": "uses the class `Environment`"
+    },
+    {
+      "name": "count_roles",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 707,
+      "reason": "uses the class `Environment`"
+    },
+    {
+      "name": "areasize",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 725,
+      "reason": "uses the class `Environment`"
+    },
+    {
+      "name": "waylength",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 736,
+      "reason": "uses the class `Environment`"
+    },
+    {
+      "name": "equal",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 828,
+      "reason": "takes or returns `Object`: values of any type"
+    },
+    {
+      "name": "not_equal",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 842,
+      "reason": "takes or returns `Object`: values of any type"
+    },
+    {
+      "name": "JOSM_search",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 853,
+      "reason": "uses the class `Environment`"
+    },
+    {
+      "name": "JOSM_pref",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 879,
+      "reason": "uses the class `Environment`"
+    },
+    {
+      "name": "regexp_test",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 891,
+      "reason": "overloaded: one name, several signatures"
+    },
+    {
+      "name": "regexp_match",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 924,
+      "reason": "overloaded: one name, several signatures"
+    },
+    {
+      "name": "osm_id",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 948,
+      "reason": "uses the class `Environment`"
+    },
+    {
+      "name": "osm_user_name",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 959,
+      "reason": "uses the class `Environment`"
+    },
+    {
+      "name": "osm_user_id",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 970,
+      "reason": "uses the class `Environment`"
+    },
+    {
+      "name": "osm_version",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 981,
+      "reason": "uses the class `Environment`"
+    },
+    {
+      "name": "osm_changeset_id",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 992,
+      "reason": "uses the class `Environment`"
+    },
+    {
+      "name": "osm_timestamp",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 1003,
+      "reason": "uses the class `Environment`"
+    },
+    {
+      "name": "tr",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 1014,
+      "reason": "uses the class `Environment`"
+    },
+    {
+      "name": "substring",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 1028,
+      "reason": "overloaded: one name, several signatures"
+    },
+    {
+      "name": "is_right_hand_traffic",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 1223,
+      "reason": "uses the class `Environment`"
+    },
+    {
+      "name": "is_clockwise",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 1238,
+      "reason": "uses the class `Environment`"
+    },
+    {
+      "name": "is_anticlockwise",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 1254,
+      "reason": "uses the class `Environment`"
+    },
+    {
+      "name": "print",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 1268,
+      "reason": "takes or returns `Object`: values of any type"
+    },
+    {
+      "name": "println",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 1280,
+      "reason": "takes or returns `Object`: values of any type"
+    },
+    {
+      "name": "number_of_tags",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 1291,
+      "reason": "uses the class `Environment`"
+    },
+    {
+      "name": "setting",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 1301,
+      "reason": "uses the class `Environment`"
+    },
+    {
+      "name": "center",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 1311,
+      "reason": "uses the class `Environment`"
+    },
+    {
+      "name": "inside",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 1327,
+      "reason": "uses the class `Environment`"
+    },
+    {
+      "name": "outside",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 1339,
+      "reason": "uses the class `Environment`"
+    },
+    {
+      "name": "at",
+      "file": "src/org/openstreetmap/josm/gui/mappaint/mapcss/Functions.java",
+      "line": 1351,
+      "reason": "uses the class `Environment`"
+    }
+  ],
+  "end_state": "scaffold"
+}

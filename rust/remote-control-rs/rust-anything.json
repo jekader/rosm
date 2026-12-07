@@ -1,0 +1,57 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "src/org/openstreetmap/josm/io/remotecontrol/RemoteControl.java",
+  "language": "java",
+  "kind": "ffi",
+  "crate_name": "remote-control-rs",
+  "exports": [
+    {
+      "name": "getVersion",
+      "file": "src/org/openstreetmap/josm/io/remotecontrol/RemoteControl.java",
+      "line": 106,
+      "params": [],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "String",
+      "prototype": "org.openstreetmap.josm.io.remotecontrol.RemoteControl.getVersion()"
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "start",
+      "file": "src/org/openstreetmap/josm/io/remotecontrol/RemoteControl.java",
+      "line": 39,
+      "reason": "returns nothing: the recording only compares return values, so a port that does nothing would pass"
+    },
+    {
+      "name": "stop",
+      "file": "src/org/openstreetmap/josm/io/remotecontrol/RemoteControl.java",
+      "line": 47,
+      "reason": "returns nothing: the recording only compares return values, so a port that does nothing would pass"
+    },
+    {
+      "name": "getInet6Address",
+      "file": "src/org/openstreetmap/josm/io/remotecontrol/RemoteControl.java",
+      "line": 77,
+      "reason": "uses the class `InetAddress`"
+    },
+    {
+      "name": "getInet4Address",
+      "file": "src/org/openstreetmap/josm/io/remotecontrol/RemoteControl.java",
+      "line": 92,
+      "reason": "uses the class `InetAddress`"
+    },
+    {
+      "name": "getRemoteControlDir",
+      "file": "src/org/openstreetmap/josm/io/remotecontrol/RemoteControl.java",
+      "line": 67,
+      "reason": "calls `Config.getDirs`, which uses the class `IBaseDirectories`"
+    }
+  ],
+  "end_state": "scaffold"
+}

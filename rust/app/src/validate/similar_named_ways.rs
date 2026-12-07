@@ -6,7 +6,7 @@
 use std::collections::HashMap;
 
 use crate::osm::{DataSet, Way};
-use crate::validate::{java_string_hash, Prim, Severity, TestError};
+use crate::validate::{Prim, Severity, TestError, java_string_hash};
 
 const TEST_CLASS: &str = "org.openstreetmap.josm.data.validation.tests.SimilarNamedWays";
 const TEST_NAME: &str = "Similarly named ways";
@@ -79,8 +79,14 @@ fn way_cells(projection: &crate::proj::Projection, ds: &DataSet, way: &Way) -> V
         };
         let (east, north) = projection.latlon2east_north(node.lat, node.lon);
         for (x, y) in [
-            ((east * GRID_DETAIL).round() as i64, (north * GRID_DETAIL).round() as i64),
-            ((east * GRID_DETAIL).floor() as i64, (north * GRID_DETAIL).floor() as i64),
+            (
+                (east * GRID_DETAIL).round() as i64,
+                (north * GRID_DETAIL).round() as i64,
+            ),
+            (
+                (east * GRID_DETAIL).floor() as i64,
+                (north * GRID_DETAIL).floor() as i64,
+            ),
         ] {
             if !keys.contains(&(x, y)) {
                 keys.push((x, y));
@@ -141,10 +147,8 @@ fn replace_unicode_numbers(name: &str) -> String {
 }
 
 fn replace_roman(name: &str) -> String {
-    let regex = fancy_regex::Regex::new(
-        "M{0,4}(CM|CD|D?C{0,3})(XC|XL|L?X{0,3})(IX|IV|V?I{0,3})$",
-    )
-    .expect("roman regex");
+    let regex = fancy_regex::Regex::new("M{0,4}(CM|CD|D?C{0,3})(XC|XL|L?X{0,3})(IX|IV|V?I{0,3})$")
+        .expect("roman regex");
     regex.replace_all(name, "0").into_owned()
 }
 

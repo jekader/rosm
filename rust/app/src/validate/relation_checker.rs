@@ -27,9 +27,7 @@ pub const RELATION_EMPTY: i32 = 1711;
 fn relation_presets() -> &'static [Preset] {
     static PRESETS: OnceLock<Vec<Preset>> = OnceLock::new();
     PRESETS.get_or_init(|| {
-        let index = PresetIndex::from_xml(include_str!(
-            "../../../../resources/data/defaultpresets.xml"
-        ));
+        let index = PresetIndex::from_xml(include_str!("../../resources/data/defaultpresets.xml"));
         index
             .presets()
             .iter()
@@ -48,18 +46,6 @@ enum DisplayType {
     Relation,
 }
 
-impl DisplayType {
-    fn name(self) -> &'static str {
-        match self {
-            DisplayType::Node => "node",
-            DisplayType::Way => "way",
-            DisplayType::ClosedWay => "closedway",
-            DisplayType::Multipolygon => "multipolygon",
-            DisplayType::Relation => "relation",
-        }
-    }
-}
-
 fn is_boundary(relation: &Relation) -> bool {
     relation.tags.get("type") == Some("boundary")
 }
@@ -71,9 +57,13 @@ fn is_multipolygon(relation: &Relation) -> bool {
 fn display_type(ds: &DataSet, member: &(String, i64, String)) -> Option<DisplayType> {
     match member.0.as_str() {
         "node" => ds.node(member.1).map(|_| DisplayType::Node),
-        "way" => ds
-            .way(member.1)
-            .map(|way| if way.is_closed() { DisplayType::ClosedWay } else { DisplayType::Way }),
+        "way" => ds.way(member.1).map(|way| {
+            if way.is_closed() {
+                DisplayType::ClosedWay
+            } else {
+                DisplayType::Way
+            }
+        }),
         "relation" => ds.relation(member.1).map(|relation| {
             if is_multipolygon(relation) && !is_boundary(relation) {
                 DisplayType::Multipolygon
@@ -95,12 +85,10 @@ fn is_incomplete(ds: &DataSet, member: &(String, i64, String)) -> bool {
             None => true,
         },
         "relation" => match ds.relation(member.1) {
-            Some(relation) => relation.members.iter().any(|child| {
-                is_incomplete(
-                    ds,
-                    &(child.0.clone(), child.1, child.2.clone()),
-                )
-            }),
+            Some(relation) => relation
+                .members
+                .iter()
+                .any(|child| is_incomplete(ds, &(child.0.clone(), child.1, child.2.clone()))),
             None => true,
         },
         _ => true,
@@ -200,7 +188,13 @@ impl<'a> Checker<'a> {
         }
     }
 
-    fn plain_error(&self, severity: Severity, code: i32, message: &str, primitives: Vec<Prim>) -> TestError {
+    fn plain_error(
+        &self,
+        severity: Severity,
+        code: i32,
+        message: &str,
+        primitives: Vec<Prim>,
+    ) -> TestError {
         TestError {
             message: message.to_string(),
             description: None,
@@ -370,7 +364,10 @@ impl<'a> Checker<'a> {
                 ));
             } else if member.0 == "relation"
                 && !usable
-                && role.types.as_ref().is_some_and(|types| types.iter().any(|t| t == "multipolygon"))
+                && role
+                    .types
+                    .as_ref()
+                    .is_some_and(|types| types.iter().any(|t| t == "multipolygon"))
             {
                 // An incomplete relation cannot be checked for being a multipolygon.
                 return true;
@@ -433,7 +430,9 @@ impl<'a> Checker<'a> {
                 .unwrap_or(0);
             self.check_role_counts(relation, role, &keyname, count);
         }
-        if relation.tags.get("type") == Some("network") && relation.tags.get("route") != Some("bicycle") {
+        if relation.tags.get("type") == Some("network")
+            && relation.tags.get("route") != Some("bicycle")
+        {
             return;
         }
         for (key, _) in map {
@@ -561,12 +560,8 @@ impl<'a> Checker<'a> {
             } else {
                 "Relations generate circular dependency of parent/child elements"
             };
-            self.errors.push(self.plain_error(
-                Severity::Error,
-                RELATION_LOOP,
-                message,
-                primitives,
-            ));
+            self.errors
+                .push(self.plain_error(Severity::Error, RELATION_LOOP, message, primitives));
         }
         self.loops.clear();
     }
@@ -712,7 +707,9 @@ mod tests {
         assert_eq!(errors.len(), 1);
         assert_eq!(
             errors[0].description.as_deref(),
-            Some("Type 'relation' of relation member with role 'via' does not match accepted types 'node/way' in preset Turn Restriction")
+            Some(
+                "Type 'relation' of relation member with role 'via' does not match accepted types 'node/way' in preset Turn Restriction"
+            )
         );
     }
 
@@ -790,12 +787,19 @@ mod tests {
         // The outline is closed but references a missing node, so it is incomplete and
         // its member expression is not checked (like JOSM's new Way in the Java test).
         add_way(&mut ds, 10, vec![0, 1, 2, 3, 99, 0], Tags::new());
-        add_way(&mut ds, 11, vec![0, 1, 2, 0], tagged(&[("building:part", "yes")]));
+        add_way(
+            &mut ds,
+            11,
+            vec![0, 1, 2, 0],
+            tagged(&[("building:part", "yes")]),
+        );
         add_relation(&mut ds, 50, Tags::new(), Vec::new());
         let mut relation = relation_with(&[("type", "building")]);
         relation.members.push(("way".into(), 10, "outline".into()));
         relation.members.push(("way".into(), 11, "part".into()));
-        relation.members.push(("relation".into(), 50, "level_-12".into()));
+        relation
+            .members
+            .push(("relation".into(), 50, "level_-12".into()));
         let errors = check(&ds, &relation);
         assert_eq!(errors.len(), 1, "{errors:?}");
         assert_eq!(
@@ -813,16 +817,22 @@ mod tests {
         let mut relation = relation_with(&[("type", "route"), ("route", "hiking")]);
         relation.members.push(("way".into(), 1, String::new()));
         relation.members.push(("way".into(), 2, "route".into()));
-        relation.members.push(("node".into(), 3, "guidepost".into()));
+        relation
+            .members
+            .push(("node".into(), 3, "guidepost".into()));
         let errors = check(&ds, &relation);
         assert_eq!(errors.len(), 2, "{errors:?}");
         assert_eq!(
             errors[0].description.as_deref(),
-            Some("Role of relation member does not match template expression 'information=guidepost' in preset Hiking Route")
+            Some(
+                "Role of relation member does not match template expression 'information=guidepost' in preset Hiking Route"
+            )
         );
         assert_eq!(
             errors[1].description.as_deref(),
-            Some("Role 'route' is not among expected values '<empty>/alternative/approach/excursion/connection/guidepost'")
+            Some(
+                "Role 'route' is not among expected values '<empty>/alternative/approach/excursion/connection/guidepost'"
+            )
         );
     }
 
@@ -834,10 +844,7 @@ mod tests {
             id: 2,
             lon: 0.0,
             lat: 0.0,
-            tags: tagged(&[
-                ("public_transport", "stop_position"),
-                ("tram", "yes"),
-            ]),
+            tags: tagged(&[("public_transport", "stop_position"), ("tram", "yes")]),
         });
         ds.nodes.push(Node {
             id: 3,
@@ -851,12 +858,8 @@ mod tests {
             ("public_transport:version", "2"),
         ]);
         relation.members.push(("way".into(), 1, String::new()));
-        relation
-            .members
-            .push(("node".into(), 2, "stop".into()));
-        relation
-            .members
-            .push(("node".into(), 3, "platform".into()));
+        relation.members.push(("node".into(), 2, "stop".into()));
+        relation.members.push(("node".into(), 3, "platform".into()));
         assert!(check(&ds, &relation).is_empty());
     }
 }

@@ -40,10 +40,7 @@ fn run_validate(matches: &ArgMatches) -> Option<ExitCode> {
         })
         .unwrap_or_default();
 
-    let options = match parse_arguments(&arguments) {
-        Some(options) => options,
-        None => return None,
-    };
+    let options = parse_arguments(&arguments)?;
     if options.help {
         print!("{}", crate::help::validate_help());
         return Some(ExitCode::SUCCESS);

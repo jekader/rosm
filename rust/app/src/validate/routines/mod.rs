@@ -35,7 +35,10 @@ pub struct RegexValidator {
 impl RegexValidator {
     pub fn new(patterns: &[&str]) -> RegexValidator {
         RegexValidator {
-            patterns: patterns.iter().map(|pattern| full_pattern(pattern)).collect(),
+            patterns: patterns
+                .iter()
+                .map(|pattern| full_pattern(pattern))
+                .collect(),
         }
     }
 
@@ -43,7 +46,9 @@ impl RegexValidator {
         let Some(value) = value else {
             return false;
         };
-        self.patterns.iter().any(|pattern| full_match(pattern, value))
+        self.patterns
+            .iter()
+            .any(|pattern| full_match(pattern, value))
     }
 
     /// `RegexValidator.match`: the matched groups 1..N, `None` for a group that did not
@@ -549,7 +554,10 @@ impl UrlValidator {
 
         if scheme.as_deref() == Some("file") {
             // file: allows an empty authority, but not a trailing ":".
-            if authority.as_deref().is_some_and(|a| !a.is_empty() && a.contains(':')) {
+            if authority
+                .as_deref()
+                .is_some_and(|a| !a.is_empty() && a.contains(':'))
+            {
                 return Err(format!(
                     "URL contains an invalid authority: {}",
                     authority.as_deref().unwrap_or("null")
@@ -594,18 +602,24 @@ impl UrlValidator {
         let Some(authority) = authority else {
             return false;
         };
-        if let Some(validator) = &self.authority_validator {
-            if validator.is_valid(Some(authority)) {
-                return true;
-            }
+        if let Some(validator) = &self.authority_validator
+            && validator.is_valid(Some(authority))
+        {
+            return true;
         }
         let authority_ascii = unicode_to_ascii(authority);
         let Ok(Some(captures)) = self.authority_pattern.captures(&authority_ascii) else {
             return false;
         };
         let ipv6 = captures.get(1).map(|m| m.as_str().to_string());
-        let host = captures.get(2).map(|m| m.as_str().to_string()).unwrap_or_default();
-        let extra = captures.get(4).map(|m| m.as_str().to_string()).unwrap_or_default();
+        let host = captures
+            .get(2)
+            .map(|m| m.as_str().to_string())
+            .unwrap_or_default();
+        let extra = captures
+            .get(4)
+            .map(|m| m.as_str().to_string())
+            .unwrap_or_default();
         drop(captures);
 
         if let Some(ipv6) = ipv6 {
@@ -631,7 +645,7 @@ impl UrlValidator {
         if normalized.starts_with("/../") || normalized == "/.." {
             return false;
         }
-        self.is_on(ALLOW_2_SLASHES) || count_token("//", path) <= 0
+        self.is_on(ALLOW_2_SLASHES) || count_token("//", path) == 0
     }
 
     /// `UrlValidator.isValidQuery`: a query that contains no line terminator.
@@ -653,14 +667,9 @@ impl UrlValidator {
 fn count_token(token: &str, target: &str) -> usize {
     let mut token_index = 0;
     let mut count = 0;
-    loop {
-        match target[token_index..].find(token) {
-            Some(position) => {
-                token_index += position + 1;
-                count += 1;
-            }
-            None => break,
-        }
+    while let Some(position) = target[token_index..].find(token) {
+        token_index += position + 1;
+        count += 1;
         if token_index >= target.len() {
             break;
         }
@@ -679,18 +688,16 @@ fn normalize_path(path: &str) -> String {
         match segment {
             "" => {}
             "." => append_slash = true,
-            ".." => {
-                match segments.last() {
-                    Some(&last) if last != ".." => {
-                        segments.pop();
-                        append_slash = true;
-                    }
-                    _ => {
-                        segments.push("..");
-                        append_slash = path.ends_with('/');
-                    }
+            ".." => match segments.last() {
+                Some(&last) if last != ".." => {
+                    segments.pop();
+                    append_slash = true;
                 }
-            }
+                _ => {
+                    segments.push("..");
+                    append_slash = path.ends_with('/');
+                }
+            },
             other => {
                 append_slash = false;
                 segments.push(other);
@@ -754,8 +761,14 @@ impl EmailValidator {
         let Ok(Some(captures)) = self.email_pattern.captures(email) else {
             return Err("E-mail address is invalid".to_string());
         };
-        let username = captures.get(1).map(|m| m.as_str().to_string()).unwrap_or_default();
-        let domain = captures.get(2).map(|m| m.as_str().to_string()).unwrap_or_default();
+        let username = captures
+            .get(1)
+            .map(|m| m.as_str().to_string())
+            .unwrap_or_default();
+        let domain = captures
+            .get(2)
+            .map(|m| m.as_str().to_string())
+            .unwrap_or_default();
         drop(captures);
         if !self.is_valid_user(&username) {
             return Err(format!(
@@ -799,11 +812,26 @@ mod tests {
     #[test]
     fn punycode_matches_java_idn() {
         // Values from java.net.IDN.toASCII on the same labels.
-        assert_eq!(idn_to_ascii("золотаяцепь.рф"), Ok("xn--80akeqobjv1b0d3a.xn--p1ai".to_string()));
-        assert_eq!(idn_to_ascii("пример.испытание"), Ok("xn--e1afmkfd.xn--80akhbyknj4f".to_string()));
-        assert_eq!(idn_to_ascii("münchen.de"), Ok("xn--mnchen-3ya.de".to_string()));
-        assert_eq!(idn_to_ascii("www.example.com"), Ok("www.example.com".to_string()));
-        assert_eq!(idn_to_ascii("золотаяцепь.рф."), Ok("xn--80akeqobjv1b0d3a.xn--p1ai.".to_string()));
+        assert_eq!(
+            idn_to_ascii("золотаяцепь.рф"),
+            Ok("xn--80akeqobjv1b0d3a.xn--p1ai".to_string())
+        );
+        assert_eq!(
+            idn_to_ascii("пример.испытание"),
+            Ok("xn--e1afmkfd.xn--80akhbyknj4f".to_string())
+        );
+        assert_eq!(
+            idn_to_ascii("münchen.de"),
+            Ok("xn--mnchen-3ya.de".to_string())
+        );
+        assert_eq!(
+            idn_to_ascii("www.example.com"),
+            Ok("www.example.com".to_string())
+        );
+        assert_eq!(
+            idn_to_ascii("золотаяцепь.рф."),
+            Ok("xn--80akeqobjv1b0d3a.xn--p1ai.".to_string())
+        );
         assert!(idn_to_ascii(".a").is_err());
         assert!(idn_to_ascii("a..b").is_err());
     }

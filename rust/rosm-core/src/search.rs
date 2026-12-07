@@ -24,18 +24,9 @@ enum Term {
     All,
     Type(Vec<&'static str>),
     Id(i64),
-    Tag {
-        key: String,
-        value: Option<String>,
-    },
-    TagNot {
-        key: String,
-        value: Option<String>,
-    },
-    TagContains {
-        key: String,
-        value: String,
-    },
+    Tag { key: String, value: Option<String> },
+    TagNot { key: String, value: Option<String> },
+    TagContains { key: String, value: String },
     Selected,
     Modified,
     Untagged,
@@ -110,9 +101,7 @@ fn is_live(data: &DataSet, primitive: Primitive) -> bool {
     match primitive {
         Primitive::Node(id) => data.node(id).is_some_and(|node| !node.deleted),
         Primitive::Way(id) => data.way(id).is_some_and(|way| !way.deleted),
-        Primitive::Relation(id) => data
-            .relation(id)
-            .is_some_and(|relation| !relation.deleted),
+        Primitive::Relation(id) => data.relation(id).is_some_and(|relation| !relation.deleted),
     }
 }
 
@@ -192,8 +181,9 @@ fn match_primitive(
             Term::Selected => selected.contains(&primitive),
             Term::Modified => meta_of(data, primitive).is_some_and(|(_, _, modified)| modified),
             Term::Untagged => tags_of(data, primitive).is_empty(),
-            Term::User(name) => meta_of(data, primitive)
-                .is_some_and(|(user, _, _)| user == name.as_str()),
+            Term::User(name) => {
+                meta_of(data, primitive).is_some_and(|(user, _, _)| user == name.as_str())
+            }
             Term::Uid(uid) => {
                 meta_of(data, primitive).is_some_and(|(_, actual, _)| actual == Some(*uid))
             }
@@ -331,10 +321,10 @@ impl Parser {
 
     fn parse_term(&mut self, token: &str) -> Result<Expr, String> {
         // A leading '-' inside a tag expression is a negation, e.g. `-highway`.
-        if let Some(rest) = token.strip_prefix('-') {
-            if !rest.is_empty() {
-                return Ok(Expr::Not(Box::new(self.parse_term(rest)?)));
-            }
+        if let Some(rest) = token.strip_prefix('-')
+            && !rest.is_empty()
+        {
+            return Ok(Expr::Not(Box::new(self.parse_term(rest)?)));
         }
         if token == "all" {
             return Ok(Expr::Term(Term::All));
@@ -437,28 +427,19 @@ mod tests {
     }
 
     fn run_selected(query: &str, selected: &[Primitive]) -> Vec<Primitive> {
-        SearchQuery::parse(query)
-            .unwrap()
-            .select(&data(), selected)
+        SearchQuery::parse(query).unwrap().select(&data(), selected)
     }
 
     #[test]
     fn type_and_key_terms() {
         assert_eq!(
             run("type:node"),
-            vec![
-                Primitive::Node(1),
-                Primitive::Node(2),
-                Primitive::Node(3)
-            ]
+            vec![Primitive::Node(1), Primitive::Node(2), Primitive::Node(3)]
         );
         assert_eq!(run("highway"), vec![Primitive::Node(1), Primitive::Way(11)]);
         assert_eq!(run("highway=residential"), vec![Primitive::Way(11)]);
         assert_eq!(run("highway~cross"), vec![Primitive::Node(1)]);
-        assert_eq!(
-            run("type:way highway"),
-            vec![Primitive::Way(11)]
-        );
+        assert_eq!(run("type:way highway"), vec![Primitive::Way(11)]);
     }
 
     #[test]

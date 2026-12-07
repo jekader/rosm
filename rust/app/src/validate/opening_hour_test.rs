@@ -38,15 +38,15 @@ fn add_errors_for_primitive(primitive: Prim, tags: &Tags, errors: &mut Vec<TestE
     }
     // COVID-19 values have their own key with a few allowed free-form values.
     let covid_key = "opening_hours:covid19";
-    if let Some(value) = tags.get(covid_key) {
-        if !matches!(value, "same" | "restricted" | "open" | "off") {
-            errors.extend(check_opening_hour_syntax(
-                Some(covid_key),
-                Some(value),
-                Some(primitive),
-                Locale::En,
-            ));
-        }
+    if let Some(value) = tags.get(covid_key)
+        && !matches!(value, "same" | "restricted" | "open" | "off")
+    {
+        errors.extend(check_opening_hour_syntax(
+            Some(covid_key),
+            Some(value),
+            Some(primitive),
+            Locale::En,
+        ));
     }
 }
 
@@ -148,15 +148,15 @@ fn create_test_error(
         highlighted: Vec::new(),
         highlighted_segments: Vec::new(),
     };
-    if let (Some(primitive), Some(prettified)) = (primitive, prettified) {
-        if prettified != value {
-            error.fixable = true;
-            error.fix = Some(Fix::ChangeProperty {
-                key: key.unwrap_or("").to_string(),
-                value: prettified.to_string(),
-            });
-            let _ = primitive;
-        }
+    if let (Some(primitive), Some(prettified)) = (primitive, prettified)
+        && prettified != value
+    {
+        error.fixable = true;
+        error.fix = Some(Fix::ChangeProperty {
+            key: key.unwrap_or("").to_string(),
+            value: prettified.to_string(),
+        });
+        let _ = primitive;
     }
     error
 }
@@ -189,7 +189,13 @@ mod tests {
         assert!(check(key, "Mo-Fr 08:30-20:00").is_empty());
         assert!(check(key, "Mo-Fr sunrise-sunset").is_empty());
         assert!(check(key, "09:00-21:00").is_empty());
-        assert!(check(key, "Su-Th sunset-24:00,04:00-sunrise; Fr-Sa sunset-sunrise").is_empty());
+        assert!(
+            check(
+                key,
+                "Su-Th sunset-24:00,04:00-sunrise; Fr-Sa sunset-sunrise"
+            )
+            .is_empty()
+        );
         assert!(check(key, "PH Su 10:00-12:00").is_empty());
         assert!(check(key, "SH Mo-Fr 09:33-15:35").is_empty());
     }
@@ -210,12 +216,16 @@ mod tests {
         let errors = check_locale(key, "Mon-Thu 12-18", Locale::De);
         assert_eq!(
             errors[0].description.as_deref(),
-            Some("Wochentag mit 3 Buchstaben in Zeile 1, Spalte 4; Wochentag mit 3 Buchstaben in Zeile 1, Spalte 9; Stunden ohne Minuten")
+            Some(
+                "Wochentag mit 3 Buchstaben in Zeile 1, Spalte 4; Wochentag mit 3 Buchstaben in Zeile 1, Spalte 9; Stunden ohne Minuten"
+            )
         );
         let errors = check_locale(key, "Mon-Thu 12-18", Locale::En);
         assert_eq!(
             errors[0].description.as_deref(),
-            Some("Three character weekday at line 1, column 4; Three character weekday at line 1, column 9; Hours without minutes")
+            Some(
+                "Three character weekday at line 1, column 4; Three character weekday at line 1, column 9; Hours without minutes"
+            )
         );
     }
 
@@ -245,9 +255,7 @@ mod tests {
 
     #[test]
     fn syntax_4() {
-        assert!(
-            check_opening_hour_syntax(None, None, Some(Prim::Node(1)), Locale::En).is_empty()
-        );
+        assert!(check_opening_hour_syntax(None, None, Some(Prim::Node(1)), Locale::En).is_empty());
         assert!(
             check_opening_hour_syntax(None, Some(""), Some(Prim::Node(1)), Locale::En).is_empty()
         );
@@ -269,7 +277,9 @@ mod tests {
         assert_eq!(errors.len(), 1);
         assert_eq!(
             errors[0].description.as_deref().map(str::trim),
-            Some("Encountered:  <UNEXPECTED_CHAR> \"b \" at line 0, column 0\nWas expecting: <EOF>")
+            Some(
+                "Encountered:  <UNEXPECTED_CHAR> \"b \" at line 0, column 0\nWas expecting: <EOF>"
+            )
         );
         let errors = check("opening_hours", "5.00 p.m-11.00 p.m");
         assert_eq!(errors.len(), 1);
@@ -281,7 +291,13 @@ mod tests {
 
     #[test]
     fn syntax_6() {
-        assert!(check("opening_hours", "PH open \"always open on public holidays\"").is_empty());
+        assert!(
+            check(
+                "opening_hours",
+                "PH open \"always open on public holidays\""
+            )
+            .is_empty()
+        );
     }
 
     #[test]
@@ -296,7 +312,10 @@ mod tests {
     fn ticket_9367() {
         let errors = check("opening_hours", "Mo,Tu 04-17");
         assert_eq!(errors[0].severity, Severity::Warning);
-        assert_eq!(errors[0].description.as_deref(), Some("Hours without minutes"));
+        assert_eq!(
+            errors[0].description.as_deref(),
+            Some("Hours without minutes")
+        );
     }
 
     #[test]
@@ -308,7 +327,10 @@ mod tests {
         assert!(check(key, "Su 09:30; We 19:30").is_empty());
         let errors = check(key, "Mo-Fr 0:00-0:30,4:00-00:30; Sa,Su,PH 0:00-24:00");
         assert_eq!(errors.len(), 1);
-        assert_fix("Mo-Fr 00:00-00:30,04:00-00:30; Sa,Su,PH 00:00-24:00", &errors[0]);
+        assert_fix(
+            "Mo-Fr 00:00-00:30,04:00-00:30; Sa,Su,PH 00:00-24:00",
+            &errors[0],
+        );
     }
 
     #[test]
@@ -331,9 +353,7 @@ mod tests {
 
     #[test]
     fn preset_values() {
-        let index = PresetIndex::from_xml(include_str!(
-            "../../../../resources/data/defaultpresets.xml"
-        ));
+        let index = PresetIndex::from_xml(include_str!("../../resources/data/defaultpresets.xml"));
         let mut checked = 0;
         for key in ["opening_hours", "service_times", "collection_times"] {
             let Some(values) = index.preset_values(key) else {

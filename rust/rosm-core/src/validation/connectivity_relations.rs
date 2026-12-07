@@ -119,7 +119,11 @@ fn is_missing_comma(value: &str) -> bool {
 }
 
 fn has_roles(relation: &Relation, roles: &[&str]) -> bool {
-    let present: Vec<&str> = relation.members.iter().map(|member| member.role.as_str()).collect();
+    let present: Vec<&str> = relation
+        .members
+        .iter()
+        .map(|member| member.role.as_str())
+        .collect();
     roles.iter().all(|role| present.contains(role))
 }
 
@@ -201,7 +205,11 @@ fn check_inconsistent_lanes(
         let mut to_check = false;
         for connections in connectivity.values() {
             if !connections.keys().any(Option::is_none) {
-                let to_lane = connections.keys().filter_map(|lane| *lane).max().unwrap_or(0);
+                let to_lane = connections
+                    .keys()
+                    .filter_map(|lane| *lane)
+                    .max()
+                    .unwrap_or(0);
                 to_check |= role_lanes.get(TO).copied().unwrap_or(0) < to_lane;
             } else if connections.values().any(|optional| *optional == Some(true)) {
                 errors.push(error(
@@ -325,7 +333,10 @@ fn intersection_at_members(data: &DataSet, relation: &Relation) -> bool {
         let ways = parent_ways(via.id);
         ways.len() > 2 && has_extra_highway(ways)
     } else if via.kind == "way" {
-        let nodes = data.way(via.id).map(|way| way.nodes.clone()).unwrap_or_default();
+        let nodes = data
+            .way(via.id)
+            .map(|way| way.nodes.clone())
+            .unwrap_or_default();
         let mut collected = Vec::new();
         for node in nodes {
             let ways = parent_ways(node);

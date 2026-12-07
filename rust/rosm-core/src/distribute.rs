@@ -53,7 +53,10 @@ fn distribute_way(points: &[Point], way: &[usize], nodes: &[usize]) -> Vec<Move>
         dy = (points[nb].1 - ya) / (way.len() - 1) as f64;
     } else if nodes.len() == 1 {
         let n = nodes[0];
-        let n_idx = way.iter().position(|node| *node == n).expect("selected node on way");
+        let n_idx = way
+            .iter()
+            .position(|node| *node == n)
+            .expect("selected node on way");
         let na = way[0];
         let nb = *way.last().expect("non-empty");
         dx = (points[nb].0 - points[na].0) / (way.len() - 1) as f64;
@@ -63,8 +66,14 @@ fn distribute_way(points: &[Point], way: &[usize], nodes: &[usize]) -> Vec<Move>
     } else {
         let na = nodes[0];
         let nb = nodes[1];
-        let na_idx = way.iter().position(|node| *node == na).expect("selected node on way");
-        let nb_idx = way.iter().position(|node| *node == nb).expect("selected node on way");
+        let na_idx = way
+            .iter()
+            .position(|node| *node == na)
+            .expect("selected node on way");
+        let nb_idx = way
+            .iter()
+            .position(|node| *node == nb)
+            .expect("selected node on way");
         dx = (points[nb].0 - points[na].0) / (nb_idx as f64 - na_idx as f64);
         dy = (points[nb].1 - points[na].1) / (nb_idx as f64 - na_idx as f64);
         xa = points[na].0 - dx * na_idx as f64;
@@ -112,7 +121,11 @@ fn distribute_nodes(points: &[Point], nodes: &[usize]) -> Vec<Move> {
     };
 
     // Remove the nodes A and B from the list of nodes to move.
-    let mut remaining: Vec<usize> = nodes.iter().copied().filter(|n| *n != nodea && *n != nodeb).collect();
+    let mut remaining: Vec<usize> = nodes
+        .iter()
+        .copied()
+        .filter(|n| *n != nodea && *n != nodeb)
+        .collect();
 
     let ax = points[nodea].0;
     let ay = points[nodea].1;
@@ -187,7 +200,9 @@ mod tests {
         let a = 6_378_137.0;
         (
             a * lon.to_radians(),
-            a * (std::f64::consts::FRAC_PI_4 + lat.to_radians() / 2.0).tan().ln(),
+            a * (std::f64::consts::FRAC_PI_4 + lat.to_radians() / 2.0)
+                .tan()
+                .ln(),
         )
     }
 
@@ -215,11 +230,7 @@ mod tests {
     }
 
     /// Runs the port and compares moved nodes with the JOSM recording.
-    fn check(
-        selected_ways: &[usize],
-        selected_nodes: &[usize],
-        expected: &[(usize, f64, f64)],
-    ) {
+    fn check(selected_ways: &[usize], selected_nodes: &[usize], expected: &[(usize, f64, f64)]) {
         let (points, ways) = fixture();
         let moves = distribute(&points, &ways, selected_ways, selected_nodes).expect("distribute");
         let mut out = points.clone();

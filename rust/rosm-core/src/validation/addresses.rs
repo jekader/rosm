@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::model::{DataSet, Relation, Tags};
 
-use super::{great_circle_distance, Primitive, Severity, ValidationError};
+use super::{Primitive, Severity, ValidationError, great_circle_distance};
 
 const TEST_NAME: &str = "Addresses";
 
@@ -80,8 +80,19 @@ fn has_key(tags: &Tags, keys: &[&str]) -> bool {
 fn is_poi(tags: &Tags) -> bool {
     has_key(
         tags,
-        &["shop", "amenity", "tourism", "leisure", "emergency", "craft", "office", "name"],
-    ) || tags.get("barrier").is_some_and(|value| value == "entrance" || value == "gate")
+        &[
+            "shop",
+            "amenity",
+            "tourism",
+            "leisure",
+            "emergency",
+            "craft",
+            "office",
+            "name",
+        ],
+    ) || tags
+        .get("barrier")
+        .is_some_and(|value| value == "entrance" || value == "gate")
 }
 
 fn has_address(tags: &Tags) -> bool {
@@ -154,12 +165,14 @@ fn check_house_number_without_street(
     if !associated_streets(data, primitive).is_empty() {
         return;
     }
-    let in_interpolation = referrers(data, primitive).into_iter().any(|referrer| match referrer {
-        Primitive::Way(id) => data.way(id).is_some_and(|way| {
-            way.tags.get(ADDR_INTERPOLATION).is_some() && way.tags.get(ADDR_STREET).is_some()
-        }),
-        _ => false,
-    });
+    let in_interpolation = referrers(data, primitive)
+        .into_iter()
+        .any(|referrer| match referrer {
+            Primitive::Way(id) => data.way(id).is_some_and(|way| {
+                way.tags.get(ADDR_INTERPOLATION).is_some() && way.tags.get(ADDR_STREET).is_some()
+            }),
+            _ => false,
+        });
     if in_interpolation {
         return;
     }
@@ -328,7 +341,7 @@ fn check_for_duplicate(
                         Severity::Other
                     }
                 }
-                (Some(city1), Some(city2)) => {
+                (Some(_), Some(_)) => {
                     if distance < MAX_DUPLICATE_DISTANCE {
                         Severity::Other
                     } else {
@@ -364,11 +377,7 @@ fn check_for_duplicate(
     }
 }
 
-fn check_associated_street(
-    data: &DataSet,
-    relation: &Relation,
-    errors: &mut Vec<ValidationError>,
-) {
+fn check_associated_street(data: &DataSet, relation: &Relation, errors: &mut Vec<ValidationError>) {
     let relation_name = relation.tags.get(NAME_TAG);
     let mut numbers: BTreeMap<String, Vec<Primitive>> = BTreeMap::new();
     let mut wrong_street_names: Vec<Primitive> = Vec::new();
@@ -455,9 +464,15 @@ fn check_distance(
     if let Primitive::Way(id) = house
         && tags.get(ADDR_INTERPOLATION).is_some()
     {
-        let nodes = data.way(id).map(|way| way.nodes.clone()).unwrap_or_default();
+        let nodes = data
+            .way(id)
+            .map(|way| way.nodes.clone())
+            .unwrap_or_default();
         for node in nodes {
-            if data.node(node).is_some_and(|node| node.tags.get(ADDR_HOUSE_NUMBER).is_some()) {
+            if data
+                .node(node)
+                .is_some_and(|node| node.tags.get(ADDR_HOUSE_NUMBER).is_some())
+            {
                 check_distance(data, Primitive::Node(node), streets, errors);
             }
         }
@@ -609,7 +624,13 @@ mod tests {
 
     #[test]
     fn the_point_segment_distance_clamps_to_the_segment() {
-        assert_eq!(point_segment_distance((0.0, 5.0), (0.0, 0.0), (10.0, 0.0)), 5.0);
-        assert_eq!(point_segment_distance((20.0, 0.0), (0.0, 0.0), (10.0, 0.0)), 10.0);
+        assert_eq!(
+            point_segment_distance((0.0, 5.0), (0.0, 0.0), (10.0, 0.0)),
+            5.0
+        );
+        assert_eq!(
+            point_segment_distance((20.0, 0.0), (0.0, 0.0), (10.0, 0.0)),
+            10.0
+        );
     }
 }

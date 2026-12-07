@@ -5,25 +5,79 @@
 //! yet, so such conditions are accepted here (the rest of the check is independent of it).
 
 use crate::osm::{DataSet, Tags};
-use crate::validate::{is_tagged, java_string_hash, Prim, Severity, TestError};
+use crate::validate::{Prim, Severity, TestError, is_tagged, java_string_hash};
 
 const TEST_CLASS: &str = "org.openstreetmap.josm.data.validation.tests.ConditionalKeys";
 const TEST_NAME: &str = "Conditional Keys";
 
 const RESTRICTION_TYPES: &[&str] = &[
-    "oneway", "toll", "noexit", "maxspeed", "minspeed", "maxstay", "maxweight", "maxaxleload",
-    "maxheight", "maxwidth", "maxlength", "overtaking", "maxgcweight", "maxgcweightrating", "fee",
-    "restriction", "interval", "duration", "dog", "maxweightrating",
+    "oneway",
+    "toll",
+    "noexit",
+    "maxspeed",
+    "minspeed",
+    "maxstay",
+    "maxweight",
+    "maxaxleload",
+    "maxheight",
+    "maxwidth",
+    "maxlength",
+    "overtaking",
+    "maxgcweight",
+    "maxgcweightrating",
+    "fee",
+    "restriction",
+    "interval",
+    "duration",
+    "dog",
+    "maxweightrating",
 ];
 const RESTRICTION_VALUES: &[&str] = &[
-    "yes", "official", "designated", "destination", "delivery", "customers", "permissive",
-    "private", "agricultural", "forestry", "no", "permit",
+    "yes",
+    "official",
+    "designated",
+    "destination",
+    "delivery",
+    "customers",
+    "permissive",
+    "private",
+    "agricultural",
+    "forestry",
+    "no",
+    "permit",
 ];
 const TRANSPORT_MODES: &[&str] = &[
-    "access", "foot", "ski", "inline_skates", "ice_skates", "horse", "vehicle", "bicycle",
-    "carriage", "trailer", "caravan", "motor_vehicle", "motorcycle", "moped", "mofa", "motorcar",
-    "motorhome", "psv", "bus", "taxi", "tourist_bus", "goods", "hgv", "agricultural", "atv",
-    "snowmobile", "hgv_articulated", "ski:nordic", "ski:alpine", "ski:telemark", "coach",
+    "access",
+    "foot",
+    "ski",
+    "inline_skates",
+    "ice_skates",
+    "horse",
+    "vehicle",
+    "bicycle",
+    "carriage",
+    "trailer",
+    "caravan",
+    "motor_vehicle",
+    "motorcycle",
+    "moped",
+    "mofa",
+    "motorcar",
+    "motorhome",
+    "psv",
+    "bus",
+    "taxi",
+    "tourist_bus",
+    "goods",
+    "hgv",
+    "agricultural",
+    "atv",
+    "snowmobile",
+    "hgv_articulated",
+    "ski:nordic",
+    "ski:alpine",
+    "ski:telemark",
+    "coach",
     "golf_cart",
 ];
 
@@ -50,17 +104,11 @@ fn check(errors: &mut Vec<TestError>, primitive: Prim, tags: &Tags) {
             continue;
         }
         if !is_key_valid(key) {
-            errors.push(error(
-                primitive,
-                format!("Wrong syntax in {key} key"),
-            ));
+            errors.push(error(primitive, format!("Wrong syntax in {key} key")));
             continue;
         }
         if let Some(problem) = validate_value(key, value) {
-            errors.push(error(
-                primitive,
-                format!("Error in {key} value: {problem}"),
-            ));
+            errors.push(error(primitive, format!("Error in {key} value: {problem}")));
         }
     }
 }
@@ -121,7 +169,8 @@ fn validate_value(key: &str, value: &str) -> Option<String> {
     };
     let first = key.split(':').next().unwrap_or("");
     for (restriction_value, _conditions) in parts {
-        if is_transportation_mode(first) && !RESTRICTION_VALUES.contains(&restriction_value.as_str())
+        if is_transportation_mode(first)
+            && !RESTRICTION_VALUES.contains(&restriction_value.as_str())
         {
             return Some(format!(
                 "{restriction_value} is not a valid restriction value"
@@ -169,8 +218,7 @@ pub(crate) fn parse_conditional(value: &str) -> Result<Vec<(String, Vec<String>)
             .and_then(|rest| rest.strip_suffix(')'))
             .unwrap_or(condition);
         let conditions = inner
-            .replace('(', "")
-            .replace(')', "")
+            .replace(['(', ')'], "")
             .split(" AND ")
             .map(|part| part.to_string())
             .collect();

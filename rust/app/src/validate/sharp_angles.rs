@@ -5,7 +5,7 @@
 //! severity, so only corners below 30° become warnings; 30°..45° stays silent.
 
 use crate::osm::{DataSet, Tags, Way};
-use crate::validate::{java_string_hash, Prim, Severity, TestError};
+use crate::validate::{Prim, Severity, TestError, java_string_hash};
 
 const TEST_CLASS: &str = "org.openstreetmap.josm.data.validation.tests.SharpAngles";
 const TEST_NAME: &str = "Sharp angles";
@@ -42,9 +42,13 @@ fn should_test(tags: &Tags) -> bool {
     }
     (tags.contains_key("highway")
         && !tags.contains_key("via_ferrata_scale")
-        && !tags.get("highway").is_some_and(|value| IGNORE_HIGHWAYS.contains(&value)))
+        && !tags
+            .get("highway")
+            .is_some_and(|value| IGNORE_HIGHWAYS.contains(&value)))
         || (tags.contains_key("railway")
-            && !tags.get("railway").is_some_and(|value| IGNORE_RAILWAY.contains(&value)))
+            && !tags
+                .get("railway")
+                .is_some_and(|value| IGNORE_RAILWAY.contains(&value)))
 }
 
 #[allow(unused_assignments)]
@@ -139,21 +143,12 @@ fn check_angle(
     });
 }
 
-fn east_north(
-    ds: &DataSet,
-    projection: &crate::proj::Projection,
-    id: i64,
-) -> Option<(f64, f64)> {
+fn east_north(ds: &DataSet, projection: &crate::proj::Projection, id: i64) -> Option<(f64, f64)> {
     let node = ds.node(id)?;
     Some(projection.latlon2east_north(node.lat, node.lon))
 }
 
-fn distance(
-    ds: &DataSet,
-    projection: &crate::proj::Projection,
-    a: i64,
-    b: i64,
-) -> Option<f64> {
+fn distance(ds: &DataSet, projection: &crate::proj::Projection, a: i64, b: i64) -> Option<f64> {
     let (ax, ay) = east_north(ds, projection, a)?;
     let (bx, by) = east_north(ds, projection, b)?;
     let dx = ax - bx;

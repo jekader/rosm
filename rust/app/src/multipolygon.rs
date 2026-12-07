@@ -23,7 +23,10 @@ struct PolyData {
 
 impl PolyData {
     fn new(nodes: Vec<i64>) -> Self {
-        Self { nodes, inners: Vec::new() }
+        Self {
+            nodes,
+            inners: Vec::new(),
+        }
     }
 
     /// Every ring of the path: own nodes, then the inners recursively.
@@ -55,7 +58,9 @@ impl PolyData {
         let mut total = 0;
         for ring in other.rings_all() {
             for id in ring {
-                let Some(point) = coords.get(id) else { continue };
+                let Some(point) = coords.get(id) else {
+                    continue;
+                };
                 total += 1;
                 if point_inside(&rings, coords, *point) {
                     contains += 1;
@@ -105,7 +110,12 @@ struct Rect {
 impl Rect {
     fn from_points(points: Vec<Point>) -> Self {
         if points.is_empty() {
-            return Self { x: 0.0, y: 0.0, w: 0.0, h: 0.0 };
+            return Self {
+                x: 0.0,
+                y: 0.0,
+                w: 0.0,
+                h: 0.0,
+            };
         }
         let mut min_x = f64::INFINITY;
         let mut min_y = f64::INFINITY;
@@ -117,7 +127,12 @@ impl Rect {
             max_x = max_x.max(x);
             max_y = max_y.max(y);
         }
-        Self { x: min_x, y: min_y, w: max_x - min_x, h: max_y - min_y }
+        Self {
+            x: min_x,
+            y: min_y,
+            w: max_x - min_x,
+            h: max_y - min_y,
+        }
     }
 
     fn is_empty(&self) -> bool {
@@ -211,15 +226,15 @@ fn join_ways(ways: &[&Way]) -> Vec<Vec<i64>> {
         let mut joined = true;
         while joined && left > 0 {
             joined = false;
-            for i in 0..join_array.len() {
-                let Some(c) = join_array[i] else { continue };
+            for slot in join_array.iter_mut() {
+                let Some(c) = *slot else { continue };
                 if c.nodes.is_empty() {
-                    join_array[i] = None;
+                    *slot = None;
                     left -= 1;
                     continue;
                 }
                 let Some(current) = nodes.as_mut() else {
-                    join_array[i] = None;
+                    *slot = None;
                     left -= 1;
                     nodes = Some(c.nodes.clone());
                     continue;
@@ -240,7 +255,7 @@ fn join_ways(ways: &[&Way]) -> Vec<Vec<i64>> {
                 if mode == 0 {
                     continue;
                 }
-                join_array[i] = None;
+                *slot = None;
                 joined = true;
                 left -= 1;
                 let mut cn = c.nodes.clone();
@@ -338,7 +353,7 @@ fn add_inner_to_outers(
         combined.inners.extend(inner_polygons);
         vec![combined]
     } else {
-        let mut combined: Vec<PolyData> = outer_polygons.iter().cloned().collect();
+        let mut combined: Vec<PolyData> = outer_polygons.to_vec();
         for inner in inner_polygons {
             let index = find_outer_polygon(&inner, &combined, coords).unwrap_or(0);
             combined[index].inners.push(inner);

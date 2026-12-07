@@ -6,7 +6,7 @@
 
 use crate::model::{DataSet, Way};
 
-use super::{is_clockwise, Fix, Primitive, Severity, ValidationError};
+use super::{Fix, Primitive, Severity, ValidationError, is_clockwise};
 
 const TEST_NAME: &str = "Coastlines";
 
@@ -51,10 +51,9 @@ fn error(message: &str, ways: &[&Way], node: Option<i64>) -> ValidationError {
 }
 
 fn add(error: ValidationError, errors: &mut Vec<ValidationError>) {
-    if errors
-        .iter()
-        .any(|existing| existing.message == error.message && existing.primitives == error.primitives)
-    {
+    if errors.iter().any(|existing| {
+        existing.message == error.message && existing.primitives == error.primitives
+    }) {
         return;
     }
     errors.push(error);

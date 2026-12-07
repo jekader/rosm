@@ -383,7 +383,10 @@ fn unauthorized_response_triggers_refresh_and_retry() {
 
     let requests = server.requests();
     assert_eq!(requests.len(), 3);
-    assert_eq!(requests[0].header("authorization"), Some("Bearer old-access"));
+    assert_eq!(
+        requests[0].header("authorization"),
+        Some("Bearer old-access")
+    );
     assert_eq!(requests[1].path, "/oauth2/token");
     assert_eq!(
         requests[2].header("authorization"),
@@ -414,7 +417,10 @@ fn failed_refresh_surfaces_the_server_error() {
     ]);
     let api = OsmApi::new(oauth_config(&server));
     let error = api.capabilities().unwrap_err();
-    assert!(matches!(error, ApiError::Api { status: 400, .. }), "{error:?}");
+    assert!(
+        matches!(error, ApiError::Api { status: 400, .. }),
+        "{error:?}"
+    );
     assert_eq!(server.requests().len(), 2);
 }
 
@@ -424,6 +430,9 @@ fn bearer_token_is_still_used_without_oauth() {
     let api = authenticated(&server);
     api.capabilities().unwrap();
     let requests = server.requests();
-    assert_eq!(requests[0].header("authorization"), Some("Bearer test-token"));
+    assert_eq!(
+        requests[0].header("authorization"),
+        Some("Bearer test-token")
+    );
     assert_eq!(requests.len(), 1);
 }

@@ -85,7 +85,12 @@ impl Line {
     }
 
     /// `intersectionCommand`: move the node to the intersection with `other`.
-    fn intersection(&self, node: usize, p: Point, other: &Line) -> Result<(usize, f64, f64), AlignError> {
+    fn intersection(
+        &self,
+        node: usize,
+        p: Point,
+        other: &Line,
+    ) -> Result<(usize, f64, f64), AlignError> {
         let d = self.a * other.b - other.a * self.b;
         if d.abs() < 10e-6 {
             return Err(AlignError("Two parallels ways found. Abort.".to_string()));
@@ -223,7 +228,11 @@ fn align_multi_way(
             .filter(|&w| all_ways[w].contains(&n))
             .collect();
         let line_of = |w: usize| -> &Line {
-            &lines.iter().find(|(index, _)| *index == w).expect("selected way").1
+            &lines
+                .iter()
+                .find(|(index, _)| *index == w)
+                .expect("selected way")
+                .1
         };
         if referrers.len() == 1 {
             let way = referrers[0];
@@ -233,11 +242,7 @@ fn align_multi_way(
             }
             moves.push(line_of(way).projection(n, points[n]));
         } else if referrers.len() == 2 {
-            moves.push(line_of(referrers[0]).intersection(
-                n,
-                points[n],
-                line_of(referrers[1]),
-            )?);
+            moves.push(line_of(referrers[0]).intersection(n, points[n], line_of(referrers[1]))?);
         } else {
             return Err(AlignError(
                 "Intersection of three or more ways can not be solved. Abort.".to_string(),
@@ -410,7 +415,13 @@ mod tests {
             (1113669.794852224, 6446752.218429158),
             (1113851.692928416, 6446830.043091024),
         ];
-        check(&input, &[vec![0, 1, 2], vec![2, 3, 4]], &[0, 1], &[], &expected);
+        check(
+            &input,
+            &[vec![0, 1, 2], vec![2, 3, 4]],
+            &[0, 1],
+            &[],
+            &expected,
+        );
     }
 
     #[test]
@@ -447,11 +458,7 @@ mod tests {
 
     #[test]
     fn rejects_a_closed_way() {
-        let input = [
-            (0.0, 0.0),
-            (10.0, 0.0),
-            (10.0, 10.0),
-        ];
+        let input = [(0.0, 0.0), (10.0, 0.0), (10.0, 10.0)];
         let error = align_in_line(&input, &[vec![0, 1, 2, 0]], &[0], &[]).unwrap_err();
         assert_eq!(error.0, "Can not align a polygon. Abort.");
     }

@@ -232,7 +232,7 @@ pub fn parse_str_ordered(text: &str) -> (DataSet, Vec<PrimitiveRef>) {
     };
     while let Some(element) = scanner.next_element() {
         if element.closing {
-            match (&element.name[..], current.take()) {
+            match (element.name, current.take()) {
                 ("node", Some(Current::Node(node))) => {
                     order.push(PrimitiveRef::Node(node.id));
                     data.insert_node(node);

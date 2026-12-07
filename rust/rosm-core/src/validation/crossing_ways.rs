@@ -7,7 +7,7 @@ use std::collections::HashMap;
 
 use crate::model::{DataSet, Tags, Way};
 
-use super::{project_web_mercator, Primitive, Severity, ValidationError};
+use super::{Primitive, Severity, ValidationError, project_web_mercator};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) struct Segment {
@@ -58,7 +58,7 @@ fn run_boundaries(data: &DataSet) -> Vec<ValidationError> {
                     continue;
                 }
                 let primitives = [segment.way, other.way];
-                if seen.contains_key(&primitives.to_vec()) {
+                if seen.contains_key(primitives.as_slice()) {
                     continue;
                 }
                 seen.insert(primitives.to_vec(), errors.len());
@@ -90,10 +90,10 @@ fn share_boundary_tags(data: &DataSet, w1: i64, w2: i64) -> bool {
 
 fn boundary_tags(data: &DataSet, way_id: i64) -> Vec<String> {
     let mut types = Vec::new();
-    if let Some(way) = data.way(way_id) {
-        if let Some(value) = way.tags.get("boundary") {
-            types.push(value.to_string());
-        }
+    if let Some(way) = data.way(way_id)
+        && let Some(value) = way.tags.get("boundary")
+    {
+        types.push(value.to_string());
     }
     for relation in data.relations.values() {
         if relation.tags.get("type") != Some("multipolygon") {
@@ -151,11 +151,12 @@ fn run_ways(data: &DataSet) -> Vec<ValidationError> {
                 if !intersects(data, &segment, other) {
                     continue;
                 }
-                if segment.way == other.way || ignore_way_segment_combination(data, way, other.way) {
+                if segment.way == other.way || ignore_way_segment_combination(data, way, other.way)
+                {
                     continue;
                 }
                 let primitives = [segment.way, other.way];
-                if seen.contains_key(&primitives.to_vec()) {
+                if seen.contains_key(primitives.as_slice()) {
                     continue;
                 }
                 let message = create_message(data, segment.way, other.way);
@@ -252,7 +253,8 @@ fn is_primitive_usable(way: &Way) -> bool {
 }
 
 fn is_building(tags: &Tags) -> bool {
-    tags.get("building").is_some_and(|value| value != "no" && value != "entrance")
+    tags.get("building")
+        .is_some_and(|value| value != "no" && value != "entrance")
 }
 
 fn is_residential_area(tags: &Tags) -> bool {

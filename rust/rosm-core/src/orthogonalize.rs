@@ -160,7 +160,12 @@ impl Direction {
         if tmp < 0 {
             tmp += 4;
         }
-        [Direction::Right, Direction::Up, Direction::Left, Direction::Down][tmp as usize]
+        [
+            Direction::Right,
+            Direction::Up,
+            Direction::Left,
+            Direction::Down,
+        ][tmp as usize]
     }
 }
 
@@ -197,10 +202,10 @@ impl<'a> WayData<'a> {
         for i in 0..n_seg.saturating_sub(1) {
             let h1 = polar(en[i], en[i + 1]);
             let h2 = polar(en[i + 1], en[i + 2]);
-            direction =
-                direction.change_by(angle_to_direction_change(h2 - h1, TOLERANCE1).map_err(
-                    |_| OrthoError::RejectedAngle,
-                )?);
+            direction = direction.change_by(
+                angle_to_direction_change(h2 - h1, TOLERANCE1)
+                    .map_err(|_| OrthoError::RejectedAngle)?,
+            );
             self.seg_directions[i + 1] = direction;
         }
 
@@ -374,9 +379,7 @@ fn orthogonalize_ways(
             }
 
             // Pathological case #7889: both heading nodes in one vertical string.
-            if vertical
-                && heading_nodes.len() == 2
-                && heading_nodes.iter().all(|h| cs.contains(h))
+            if vertical && heading_nodes.len() == 2 && heading_nodes.iter().all(|h| cs.contains(h))
             {
                 continue;
             }
@@ -465,11 +468,11 @@ fn build_groups(ways: &[Vec<usize>]) -> Vec<Vec<Vec<usize>>> {
     ) {
         group.push(member);
         for i in 0..remaining.len() {
-            if let Some(candidate) = remaining[i] {
-                if candidate.iter().any(|node| member.contains(node)) {
-                    remaining[i] = None;
-                    extend(group, candidate, remaining);
-                }
+            if let Some(candidate) = remaining[i]
+                && candidate.iter().any(|node| member.contains(node))
+            {
+                remaining[i] = None;
+                extend(group, candidate, remaining);
             }
         }
     }

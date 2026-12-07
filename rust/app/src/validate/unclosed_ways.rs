@@ -5,7 +5,7 @@
 //! original table so the produced errors match.
 
 use crate::osm::{DataSet, Way};
-use crate::validate::{osm_boolean, Prim, Severity, TestError};
+use crate::validate::{Prim, Severity, TestError, osm_boolean};
 
 const TEST_CLASS: &str = "org.openstreetmap.josm.data.validation.tests.UnclosedWays";
 const TEST_NAME: &str = "Unclosed Ways";
@@ -27,14 +27,35 @@ const CHECKS: &[Check] = &[
         key: "natural",
         message: "natural type {0}",
         special: &[
-            "arete", "bay", "cave", "cliff", "coastline", "earth_bank", "gorge", "gully",
-            "mountain_range", "peak", "ridge", "saddle", "strait", "tree", "tree_row", "valley",
+            "arete",
+            "bay",
+            "cave",
+            "cliff",
+            "coastline",
+            "earth_bank",
+            "gorge",
+            "gully",
+            "mountain_range",
+            "peak",
+            "ridge",
+            "saddle",
+            "strait",
+            "tree",
+            "tree_row",
+            "valley",
             "volcano",
         ],
         ignore: true,
         boolean: false,
     },
-    Check { code: 1102, key: "landuse", message: "landuse type {0}", special: &[], ignore: true, boolean: false },
+    Check {
+        code: 1102,
+        key: "landuse",
+        message: "landuse type {0}",
+        special: &[],
+        ignore: true,
+        boolean: false,
+    },
     Check {
         code: 1103,
         key: "amenity",
@@ -48,8 +69,16 @@ const CHECKS: &[Check] = &[
         key: "sport",
         message: "sport type {0}",
         special: &[
-            "water_slide", "climbing", "skiing", "toboggan", "bobsleigh", "karting", "motor",
-            "motocross", "cycling", "running",
+            "water_slide",
+            "climbing",
+            "skiing",
+            "toboggan",
+            "bobsleigh",
+            "karting",
+            "motor",
+            "motocross",
+            "cycling",
+            "running",
         ],
         ignore: true,
         boolean: false,
@@ -62,7 +91,14 @@ const CHECKS: &[Check] = &[
         ignore: true,
         boolean: false,
     },
-    Check { code: 1106, key: "shop", message: "shop type {0}", special: &[], ignore: true, boolean: false },
+    Check {
+        code: 1106,
+        key: "shop",
+        message: "shop type {0}",
+        special: &[],
+        ignore: true,
+        boolean: false,
+    },
     Check {
         code: 1107,
         key: "leisure",
@@ -79,7 +115,14 @@ const CHECKS: &[Check] = &[
         ignore: false,
         boolean: false,
     },
-    Check { code: 1109, key: "boundary", message: "boundary type {0}", special: &[], ignore: true, boolean: false },
+    Check {
+        code: 1109,
+        key: "boundary",
+        message: "boundary type {0}",
+        special: &[],
+        ignore: true,
+        boolean: false,
+    },
     Check {
         code: 1110,
         key: "area:highway",
@@ -88,9 +131,30 @@ const CHECKS: &[Check] = &[
         ignore: true,
         boolean: false,
     },
-    Check { code: 1111, key: "place", message: "place type {0}", special: &[], ignore: true, boolean: false },
-    Check { code: 1120, key: "building", message: "building", special: &[], ignore: true, boolean: true },
-    Check { code: 1130, key: "area", message: "area", special: &[], ignore: true, boolean: true },
+    Check {
+        code: 1111,
+        key: "place",
+        message: "place type {0}",
+        special: &[],
+        ignore: true,
+        boolean: false,
+    },
+    Check {
+        code: 1120,
+        key: "building",
+        message: "building",
+        special: &[],
+        ignore: true,
+        boolean: true,
+    },
+    Check {
+        code: 1130,
+        key: "area",
+        message: "area",
+        special: &[],
+        ignore: true,
+        boolean: true,
+    },
 ];
 
 pub fn run(ds: &DataSet) -> Vec<TestError> {

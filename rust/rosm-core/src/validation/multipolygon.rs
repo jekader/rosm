@@ -207,21 +207,21 @@ fn join_ways(ways: &[&Way]) -> Vec<(Vec<i64>, Vec<i64>)> {
         let mut joined = true;
         while joined && left > 0 {
             joined = false;
-            for index in 0..remaining.len() {
+            for slot in remaining.iter_mut() {
                 if left == 0 {
                     break;
                 }
-                let Some(candidate) = remaining[index] else {
+                let Some(candidate) = *slot else {
                     continue;
                 };
                 if candidate.nodes.is_empty() {
-                    remaining[index] = None;
+                    *slot = None;
                     left -= 1;
                     continue;
                 }
                 match nodes.as_mut() {
                     None => {
-                        remaining[index] = None;
+                        *slot = None;
                         left -= 1;
                         nodes = Some(candidate.nodes.clone());
                         way_ids.push(candidate.id);
@@ -243,7 +243,7 @@ fn join_ways(ways: &[&Way]) -> Vec<(Vec<i64>, Vec<i64>)> {
                         if mode == 0 {
                             continue;
                         }
-                        remaining[index] = None;
+                        *slot = None;
                         joined = true;
                         left -= 1;
                         match mode {
@@ -332,8 +332,7 @@ fn check_geometry_and_roles(ds: &DataSet, relation: &Relation, errors: &mut Vec<
             if !has_intersection_way(pd1, &intersection_ways) {
                 continue;
             }
-            for j in (i + 1)..all_polygons.len() {
-                let pd2 = &all_polygons[j];
+            for (j, pd2) in all_polygons.iter().enumerate().skip(i + 1) {
                 if !crossing_pairs.contains(&(i, j))
                     && has_intersection_way(pd2, &intersection_ways)
                 {
@@ -473,10 +472,10 @@ fn check_ring_segments(
     let mut crossing_pairs = HashSet::new();
     let mut blocking = false;
     for (ways, ()) in &crossings {
-        if ways.len() == 2 {
-            if let (Some(a), Some(b)) = (ring_of(ways[0]), ring_of(ways[1])) {
-                crossing_pairs.insert((a.min(b), a.max(b)));
-            }
+        if ways.len() == 2
+            && let (Some(a), Some(b)) = (ring_of(ways[0]), ring_of(ways[1]))
+        {
+            crossing_pairs.insert((a.min(b), a.max(b)));
         }
         errors.push(ring_segment_error(
             relation.id,
@@ -729,9 +728,7 @@ fn find_inner_ways_candidates(
         } else {
             let unshared_outer_node =
                 get_non_intersecting_node(shared_nodes, inner, outer_candidate);
-            let Some(outer_node) = unshared_outer_node else {
-                return None;
-            };
+            let outer_node = unshared_outer_node?;
             if check_if_node_inside_polygon(ds, outer_node, inner) {
                 return None;
             }

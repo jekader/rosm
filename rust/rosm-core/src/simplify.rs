@@ -38,10 +38,10 @@ fn is_uninteresting_key(key: &str) -> bool {
     if UNINTERESTING.contains(&key) {
         return true;
     }
-    if let Some(position) = key.find(':') {
-        if position > 0 {
-            return UNINTERESTING.contains(&&key[..=position]);
-        }
+    if let Some(position) = key.find(':')
+        && position > 0
+    {
+        return UNINTERESTING.contains(&&key[..=position]);
     }
     false
 }
@@ -54,7 +54,10 @@ fn is_tagged(node: &Node) -> bool {
 /// `Node.getEastNorth()` under the default EPSG:3857 projection, as (x, y) in metres.
 fn east_north(node: &Node) -> (f64, f64) {
     let x = node.lon.to_radians() * EARTH_RADIUS;
-    let y = (std::f64::consts::FRAC_PI_4 + node.lat.to_radians() / 2.0).tan().ln() * EARTH_RADIUS;
+    let y = (std::f64::consts::FRAC_PI_4 + node.lat.to_radians() / 2.0)
+        .tan()
+        .ln()
+        * EARTH_RADIUS;
     (x, y)
 }
 
@@ -105,8 +108,8 @@ fn build_simplified_node_list(
     let (p2x, p2y) = east_north(to_node);
     let mut imax: Option<usize> = None;
     let mut xtemax = 0.0_f64;
-    for i in from + 1..to {
-        let Some(node) = data.node(nodes[i]) else {
+    for (i, &node_id) in nodes.iter().enumerate().take(to).skip(from + 1) {
+        let Some(node) = data.node(node_id) else {
             continue;
         };
         let (px, py) = east_north(node);
@@ -135,12 +138,12 @@ fn build_simplified_node_list(
             imax = Some(i);
         }
     }
-    if let Some(imax) = imax {
-        if EARTH_RADIUS * xtemax >= threshold {
-            build_simplified_node_list(data, nodes, from, imax, threshold, out);
-            build_simplified_node_list(data, nodes, imax, to, threshold, out);
-            return;
-        }
+    if let Some(imax) = imax
+        && EARTH_RADIUS * xtemax >= threshold
+    {
+        build_simplified_node_list(data, nodes, from, imax, threshold, out);
+        build_simplified_node_list(data, nodes, imax, to, threshold, out);
+        return;
     }
     if out.last() != Some(&nodes[from]) {
         out.push(nodes[from]);
@@ -153,7 +156,11 @@ fn build_simplified_node_list(
 /// `getMultiUseNodes`: nodes occurring more than once in the way.
 fn multi_use_nodes(way: &Way) -> HashSet<i64> {
     let mut all = HashSet::new();
-    way.nodes.iter().filter(|node| !all.insert(**node)).copied().collect()
+    way.nodes
+        .iter()
+        .filter(|node| !all.insert(**node))
+        .copied()
+        .collect()
 }
 
 /// Primitives referring to `node_id` other than `way_id`.
@@ -219,7 +226,14 @@ pub fn simplify_way(data: &DataSet, way_id: i64, threshold: f64) -> Option<Vec<i
         while i < nodes.len() && !is_required_node(data, way, nodes[i], &multiple_use) {
             i += 1;
         }
-        build_simplified_node_list(data, nodes, lower, (nodes.len() - 1).min(i), threshold, &mut new_nodes);
+        build_simplified_node_list(
+            data,
+            nodes,
+            lower,
+            (nodes.len() - 1).min(i),
+            threshold,
+            &mut new_nodes,
+        );
         lower = i;
         i += 1;
     }
@@ -301,7 +315,10 @@ mod tests {
         coordinates.sort_unstable();
         expected_coordinates.sort_unstable();
         assert_eq!(expected_coordinates, coordinates);
-        assert_eq!(expected.nodes.len() + expected.ways.len(), data.nodes.len() + data.ways.len());
+        assert_eq!(
+            expected.nodes.len() + expected.ways.len(),
+            data.nodes.len() + data.ways.len()
+        );
     }
 
     #[test]

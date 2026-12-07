@@ -69,8 +69,8 @@ fn parse_f64(element: Option<&Element>, attribute: &str) -> Option<f64> {
 /// loaded from disk or from the archive.
 pub fn read_file(path: &Path) -> io::Result<Session> {
     let bytes = std::fs::read(path)?;
-    let zipped = path.extension().is_some_and(|extension| extension == "joz")
-        || bytes.starts_with(b"PK");
+    let zipped =
+        path.extension().is_some_and(|extension| extension == "joz") || bytes.starts_with(b"PK");
     if zipped {
         read_zip(&bytes, path.parent())
     } else {
@@ -81,8 +81,7 @@ pub fn read_file(path: &Path) -> io::Result<Session> {
 }
 
 fn read_zip(bytes: &[u8], directory: Option<&Path>) -> io::Result<Session> {
-    let archive = crate::zip::ZipArchive::read(bytes)
-        .map_err(|error| invalid(&error))?;
+    let archive = crate::zip::ZipArchive::read(bytes).map_err(|error| invalid(&error))?;
     let session_bytes = archive
         .read_entry(bytes, "session.jos")
         .map_err(|error| invalid(&error))?;
@@ -92,7 +91,9 @@ fn read_zip(bytes: &[u8], directory: Option<&Path>) -> io::Result<Session> {
         if let Some(relative) = file.strip_prefix("../") {
             return std::fs::read(directory.join(relative));
         }
-        archive.read_entry(bytes, file).map_err(|error| invalid(&error))
+        archive
+            .read_entry(bytes, file)
+            .map_err(|error| invalid(&error))
     })
 }
 
@@ -122,10 +123,7 @@ fn file_uri_to_path(file: &str) -> PathBuf {
 }
 
 /// Parses a session XML document. `resolve` returns the bytes of a referenced layer file.
-pub fn read_jos(
-    text: &str,
-    resolve: &dyn Fn(&str) -> io::Result<Vec<u8>>,
-) -> io::Result<Session> {
+pub fn read_jos(text: &str, resolve: &dyn Fn(&str) -> io::Result<Vec<u8>>) -> io::Result<Session> {
     let root = parse_xml(text).ok_or_else(|| invalid("malformed session XML"))?;
     if root.name != "josm-session" {
         return Err(invalid(&format!(
@@ -242,7 +240,10 @@ pub fn write_file(session: &Session, path: &Path) -> io::Result<()> {
             match &layer.data {
                 Some(data) => {
                     let name = format!("layers/{:02}/data.osm", position + 1);
-                    files.push((name.clone(), rosm_core::xml::write_string(data).into_bytes()));
+                    files.push((
+                        name.clone(),
+                        rosm_core::xml::write_string(data).into_bytes(),
+                    ));
                     layer_files.push(Some(name));
                 }
                 None => layer_files.push(None),
@@ -322,7 +323,10 @@ pub fn write_jos(session: &Session, layer_files: &[Option<String>]) -> String {
                 escape_attr(&layer.version),
                 layer.visible
             ));
-            out.push_str(&format!("            <file>{}</file>\n", escape_text(&file)));
+            out.push_str(&format!(
+                "            <file>{}</file>\n",
+                escape_text(&file)
+            ));
             out.push_str("        </layer>\n");
         }
         out.push_str("    </layers>\n");
@@ -332,7 +336,9 @@ pub fn write_jos(session: &Session, layer_files: &[Option<String>]) -> String {
 }
 
 fn escape_text(text: &str) -> String {
-    text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
+    text.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
 }
 
 fn escape_attr(text: &str) -> String {
@@ -347,7 +353,7 @@ mod tests {
     use super::*;
 
     fn sessions_dir() -> PathBuf {
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../test/data/sessions")
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/sessions")
     }
 
     #[test]
@@ -446,7 +452,8 @@ mod tests {
             r#"<osm version='0.6'><node id='1' lat='1.5' lon='2.5'><tag k='name' v='A node'/></node>
                <way id='2'><nd ref='1'/><nd ref='1'/><tag k='highway' v='path'/></way></osm>"#,
         );
-        let directory = std::env::temp_dir().join(format!("rosm-session-test-{}", std::process::id()));
+        let directory =
+            std::env::temp_dir().join(format!("rosm-session-test-{}", std::process::id()));
         std::fs::create_dir_all(&directory).unwrap();
         let osm_path = directory.join("data.osm");
         rosm_core::xml::write_file(&osm_path, &data).unwrap();
@@ -481,10 +488,7 @@ mod tests {
         let read_data = read_back.layers[0].data.as_ref().unwrap();
         assert_eq!(read_data.nodes.len(), 1);
         assert_eq!(read_data.ways.len(), 1);
-        assert_eq!(
-            read_data.node(1).unwrap().tags.get("name"),
-            Some("A node")
-        );
+        assert_eq!(read_data.node(1).unwrap().tags.get("name"), Some("A node"));
 
         let joz_path = directory.join("session.joz");
         write_file(&session, &joz_path).unwrap();

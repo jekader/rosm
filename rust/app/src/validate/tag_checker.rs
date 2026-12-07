@@ -103,10 +103,10 @@ fn check_primitive(
             categories.push("FIXME");
         }
     }
-    if let Prim::Relation(id) = prim {
-        if tags.get("type") == Some("multipolygon") {
-            check_multipolygon_tags(ds, id, tags, errors);
-        }
+    if let Prim::Relation(id) = prim
+        && tags.get("type") == Some("multipolygon")
+    {
+        check_multipolygon_tags(ds, id, tags, errors);
     }
 }
 
@@ -196,17 +196,17 @@ fn check_value_simple(
         ));
         categories.push("ICV");
     }
-    if let Some(character) = unusual_unicode_character(key, value) {
-        if !categories.contains(&"UUCV") {
-            errors.push(simple(
-                format!("Tag value contains unusual Unicode character U+{character:04X}"),
-                Some(format!("Tag '{key}' invalid.")),
-                Severity::Warning,
-                prim,
-                false,
-            ));
-            categories.push("UUCV");
-        }
+    if let Some(character) = unusual_unicode_character(key, value)
+        && !categories.contains(&"UUCV")
+    {
+        errors.push(simple(
+            format!("Tag value contains unusual Unicode character U+{character:04X}"),
+            Some(format!("Tag '{key}' invalid.")),
+            Severity::Warning,
+            prim,
+            false,
+        ));
+        categories.push("UUCV");
     }
     let code_points = value.chars().count();
     if code_points > MAX_TAG_LENGTH && !categories.contains(&"LV") {
@@ -277,9 +277,7 @@ fn is_fixme(key: &str, value: &str) -> bool {
 /// `harmonizeKey`: lowercase, `-`/`:`/space to `_`, strip `-_;:,`.
 fn harmonize_key(key: &str) -> String {
     key.to_lowercase()
-        .replace('-', "_")
-        .replace(':', "_")
-        .replace(' ', "_")
+        .replace(['-', ':', ' '], "_")
         .trim_matches(['-', '_', ';', ':', ','])
         .to_string()
 }
@@ -288,12 +286,12 @@ fn harmonize_key(key: &str) -> String {
 fn harmonize_value(value: &str) -> String {
     value
         .to_lowercase()
-        .replace('-', "_")
-        .replace(' ', "_")
+        .replace(['-', ' '], "_")
         .trim_matches(['-', '_', ';', ':', ','])
         .to_string()
 }
 
+#[allow(clippy::too_many_arguments)]
 fn check_value_complex(
     prim: Prim,
     tags: &Tags,
@@ -796,8 +794,8 @@ fn has_accepted_primary_tag(tags: &Tags) -> bool {
     {
         return true;
     }
-    if let Some(seamark) = tags.get("seamark:type") {
-        if [
+    if let Some(seamark) = tags.get("seamark:type")
+        && ([
             "harbour",
             "fairway",
             "anchorage",
@@ -808,10 +806,9 @@ fn has_accepted_primary_tag(tags: &Tags) -> bool {
         ]
         .contains(&seamark)
             || seamark.ends_with("_area")
-            || seamark.ends_with("_zone")
-        {
-            return true;
-        }
+            || seamark.ends_with("_zone"))
+    {
+        return true;
     }
     ["harbour", "flood_prone", "bridge", "ruins", "junction"]
         .iter()

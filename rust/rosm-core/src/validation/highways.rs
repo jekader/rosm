@@ -2,7 +2,7 @@
 
 use crate::model::{DataSet, Node, Tags, Way};
 
-use super::{has_area_tags, Primitive, Severity, ValidationError};
+use super::{Primitive, Severity, ValidationError, has_area_tags};
 
 const TEST_NAME: &str = "Highways";
 const SOURCE_MAXSPEED: &str = "source:maxspeed";
@@ -80,7 +80,10 @@ pub(super) fn run(data: &DataSet) -> Vec<ValidationError> {
 fn visit_node(data: &DataSet, node: &Node, errors: &mut Vec<ValidationError>) {
     if !node.tags.get("crossing").is_some_and(|value| value == "no")
         && !(node.tags.contains_key("crossing")
-            && matches!(node.tags.get("highway"), Some("crossing") | Some("traffic_signals")))
+            && matches!(
+                node.tags.get("highway"),
+                Some("crossing") | Some("traffic_signals")
+            ))
         && referred_by_ways(data, node.id) >= 2
     {
         test_missing_pedestrian_crossing(data, node, errors);
@@ -171,11 +174,7 @@ fn is_first_last_node(way: &Way, node_id: i64) -> bool {
     way.nodes.first() == Some(&node_id) || way.nodes.last() == Some(&node_id)
 }
 
-fn test_source_maxspeed(
-    prim: Primitive,
-    tags: &Tags,
-    errors: &mut Vec<ValidationError>,
-) {
+fn test_source_maxspeed(prim: Primitive, tags: &Tags, errors: &mut Vec<ValidationError>) {
     let Some(value) = tags.get(SOURCE_MAXSPEED) else {
         return;
     };
@@ -214,7 +213,11 @@ fn test_different_layers(data: &DataSet, node: &Node, errors: &mut Vec<Validatio
         .ways
         .values()
         .filter(|way| way.nodes.contains(&node.id))
-        .filter(|way| way.tags.get("highway").is_some_and(|value| !value.is_empty()))
+        .filter(|way| {
+            way.tags
+                .get("highway")
+                .is_some_and(|value| !value.is_empty())
+        })
         .filter(|way| way.tags.get("highway") != Some("steps"))
         .filter(|way| !is_special_area(way))
         .collect();
@@ -250,11 +253,7 @@ fn test_different_layers(data: &DataSet, node: &Node, errors: &mut Vec<Validatio
 
 fn is_special_area(way: &Way) -> bool {
     // `OsmUtils.getLayer` treats a missing layer and "0" alike.
-    has_area_tags(&way.tags)
-        && way
-            .tags
-            .get("layer")
-            .is_some_and(|value| value != "0")
+    has_area_tags(&way.tags) && way.tags.get("layer").is_some_and(|value| value != "0")
 }
 
 fn check_layer(connection: i64, ways: &[&Way]) -> bool {
@@ -302,9 +301,12 @@ fn is_highway_link_okay(data: &DataSet, way: &Way) -> bool {
         })
         .collect();
     if same_class.len() > 1
-        && same_class
-            .iter()
-            .any(|other| matches!(other.tags.get("junction"), Some("circular") | Some("roundabout")))
+        && same_class.iter().any(|other| {
+            matches!(
+                other.tags.get("junction"),
+                Some("circular") | Some("roundabout")
+            )
+        })
     {
         return false;
     }

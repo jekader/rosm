@@ -34,57 +34,57 @@ pub fn parse_xml(text: &str) -> Option<Element> {
         }
         let start = 0;
         {
-        rest = &rest[start..];
-        if rest.starts_with("<!--") {
-            let end = rest.find("-->")?;
-            rest = &rest[end + 3..];
-            continue;
-        }
-        if rest.starts_with("<?") {
-            let end = rest.find("?>")?;
-            rest = &rest[end + 2..];
-            continue;
-        }
-        if rest.starts_with("<!") {
-            let end = rest.find('>')?;
+            rest = &rest[start..];
+            if rest.starts_with("<!--") {
+                let end = rest.find("-->")?;
+                rest = &rest[end + 3..];
+                continue;
+            }
+            if rest.starts_with("<?") {
+                let end = rest.find("?>")?;
+                rest = &rest[end + 2..];
+                continue;
+            }
+            if rest.starts_with("<!") {
+                let end = rest.find('>')?;
+                rest = &rest[end + 1..];
+                continue;
+            }
+            if let Some(closing) = rest.strip_prefix("</") {
+                let end = closing.find('>')?;
+                let element = stack.pop()?;
+                if let Some(parent) = stack.last_mut() {
+                    parent.children.push(element);
+                } else {
+                    root = Some(element);
+                }
+                rest = &closing[end + 1..];
+                continue;
+            }
+            let end = find_tag_end(rest)?;
+            let tag = &rest[1..end];
             rest = &rest[end + 1..];
-            continue;
-        }
-        if let Some(closing) = rest.strip_prefix("</") {
-            let end = closing.find('>')?;
-            let element = stack.pop()?;
-            if let Some(parent) = stack.last_mut() {
-                parent.children.push(element);
+            let self_closing = tag.ends_with('/');
+            let tag = tag.trim_end_matches('/');
+            let (name, attrs_text) = match tag.find(char::is_whitespace) {
+                Some(index) => (&tag[..index], &tag[index..]),
+                None => (tag, ""),
+            };
+            let mut element = Element {
+                name: name.to_string(),
+                attrs: parse_attrs(attrs_text),
+                children: Vec::new(),
+                text: String::new(),
+            };
+            if self_closing {
+                if let Some(parent) = stack.last_mut() {
+                    parent.children.push(element);
+                } else {
+                    root = Some(element);
+                }
             } else {
-                root = Some(element);
+                stack.push(std::mem::take(&mut element));
             }
-            rest = &closing[end + 1..];
-            continue;
-        }
-        let end = find_tag_end(rest)?;
-        let tag = &rest[1..end];
-        rest = &rest[end + 1..];
-        let self_closing = tag.ends_with('/');
-        let tag = tag.trim_end_matches('/');
-        let (name, attrs_text) = match tag.find(char::is_whitespace) {
-            Some(index) => (&tag[..index], &tag[index..]),
-            None => (tag, ""),
-        };
-        let mut element = Element {
-            name: name.to_string(),
-            attrs: parse_attrs(attrs_text),
-            children: Vec::new(),
-            text: String::new(),
-        };
-        if self_closing {
-            if let Some(parent) = stack.last_mut() {
-                parent.children.push(element);
-            } else {
-                root = Some(element);
-            }
-        } else {
-            stack.push(std::mem::take(&mut element));
-        }
         }
     }
     root.or_else(|| stack.pop())
@@ -163,4 +163,3 @@ fn decode_entities(text: &str) -> String {
         .replace("&apos;", "'")
         .replace("&amp;", "&")
 }
-

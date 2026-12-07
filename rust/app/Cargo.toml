@@ -18,4 +18,7 @@ validation-util-rs = { path = "../validation-util-rs" }
 osm-utils-rs = { path = "../osm-utils-rs" }
 i18n-rs = { path = "../i18n-rs" }
 
+[dev-dependencies]
+trycmd = "1"
+
 [workspace]

@@ -26,7 +26,8 @@ pub use changes::{ChangesetTags, DiffEntry, DiffResult, PrimitiveKind, has_chang
 pub use client::{Capabilities, OsmApi};
 pub use config::{
     ACCESS_TOKEN_ENV, ApiConfig, BASE_URL_ENV, CLIENT_ID_ENV, CLIENT_SECRET_ENV, DEFAULT_BASE_URL,
-    OAuthSession, REFRESH_TOKEN_ENV, TOKEN_ENV, TOKEN_EXPIRES_AT_ENV, TOKEN_FILE_ENV, TOKEN_URL_ENV,
+    OAuthSession, REFRESH_TOKEN_ENV, TOKEN_ENV, TOKEN_EXPIRES_AT_ENV, TOKEN_FILE_ENV,
+    TOKEN_URL_ENV,
 };
 pub use error::ApiError;
 pub use gui::{
@@ -37,4 +38,3 @@ pub use gui::{
 pub use session::{
     Bbox, ConflictItem, ConflictKind, ConflictSummary, UploadOutcome, download, upload,
 };
-

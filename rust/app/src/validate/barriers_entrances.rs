@@ -1,7 +1,7 @@
 //! Port of `org.openstreetmap.josm.data.validation.tests.BarriersEntrances`.
 
 use crate::osm::DataSet;
-use crate::validate::{java_string_hash, Prim, Severity, TestError};
+use crate::validate::{Prim, Severity, TestError, java_string_hash};
 
 const TEST_CLASS: &str = "org.openstreetmap.josm.data.validation.tests.BarriersEntrances";
 const TEST_NAME: &str = "Barriers and entrances";

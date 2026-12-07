@@ -1,9 +1,7 @@
 //! TLD tables from JOSM's `DomainValidator` (IANA data snapshot 2026112503).
 //! Generated from the Java source; entries are lower-case and sorted for binary search.
 
-pub static INFRASTRUCTURE_TLDS: &[&str] = &[
-    "arpa",
-];
+pub static INFRASTRUCTURE_TLDS: &[&str] = &["arpa"];
 
 pub static GENERIC_TLDS: &[&str] = &[
     "aaa",
@@ -1445,7 +1443,4 @@ pub static COUNTRY_CODE_TLDS: &[&str] = &[
     "zw",
 ];
 
-pub static LOCAL_TLDS: &[&str] = &[
-    "localdomain",
-    "localhost",
-];
+pub static LOCAL_TLDS: &[&str] = &["localdomain", "localhost"];

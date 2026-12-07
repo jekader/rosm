@@ -10,7 +10,9 @@ pub fn info(message: &str) {
 }
 
 pub fn timestamp() -> String {
-    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default();
     let millis = now.as_millis() as i64;
     let seconds = millis.div_euclid(1000);
     let millis_part = millis.rem_euclid(1000);
@@ -20,9 +22,7 @@ pub fn timestamp() -> String {
     let hour = seconds_of_day / 3600;
     let minute = (seconds_of_day % 3600) / 60;
     let second = seconds_of_day % 60;
-    format!(
-        "{year:04}-{month:02}-{day:02} {hour:02}:{minute:02}:{second:02}.{millis_part:03}"
-    )
+    format!("{year:04}-{month:02}-{day:02} {hour:02}:{minute:02}:{second:02}.{millis_part:03}")
 }
 
 /// Howard Hinnant's `civil_from_days` (days since 1970-01-01).

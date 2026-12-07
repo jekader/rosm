@@ -55,7 +55,11 @@ impl Gpx {
             .flat_map(|track| &track.segments)
             .map(Vec::len)
             .sum::<usize>()
-            + self.routes.iter().map(|route| route.points.len()).sum::<usize>()
+            + self
+                .routes
+                .iter()
+                .map(|route| route.points.len())
+                .sum::<usize>()
             + self.waypoints.len()
     }
 
@@ -214,8 +218,7 @@ fn days_from_civil(year: i64, month: u32, day: u32) -> i64 {
     let year_of_era = year - era * 400;
     let month_prime = (i64::from(month) + 9) % 12;
     let day_of_year = (153 * month_prime + 2) / 5 + i64::from(day) - 1;
-    let day_of_era =
-        year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
+    let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
     era * 146_097 + day_of_era - 719_468
 }
 
@@ -227,9 +230,7 @@ pub fn parse_time(text: &str) -> Option<i64> {
     if bytes.len() < 19 {
         return None;
     }
-    let number = |range: std::ops::Range<usize>| -> Option<i64> {
-        text.get(range)?.parse().ok()
-    };
+    let number = |range: std::ops::Range<usize>| -> Option<i64> { text.get(range)?.parse().ok() };
     if bytes[4] != b'-' || bytes[7] != b'-' || bytes[13] != b':' || bytes[16] != b':' {
         return None;
     }
@@ -245,10 +246,8 @@ pub fn parse_time(text: &str) -> Option<i64> {
     if !(1..=12).contains(&month) || !(1..=31).contains(&day) {
         return None;
     }
-    let mut seconds = days_from_civil(year, month, day) * 86_400
-        + hour * 3_600
-        + minute * 60
-        + second;
+    let mut seconds =
+        days_from_civil(year, month, day) * 86_400 + hour * 3_600 + minute * 60 + second;
     let rest = &text[19..];
     let zone = rest.find(['+', '-']).map(|index| &rest[index..]);
     if let Some(zone) = zone {

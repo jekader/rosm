@@ -6,10 +6,9 @@
 //! `EastNorth`; only ways whose every node is inside the download area are checked.
 
 use crate::osm::{DataSet, Tags, Way};
-use crate::validate::{java_string_hash, Prim, Severity, TestError};
+use crate::validate::{Prim, Severity, TestError, java_string_hash};
 
-const TEST_CLASS: &str =
-    "org.openstreetmap.josm.data.validation.tests.RightAngleBuildingTest";
+const TEST_CLASS: &str = "org.openstreetmap.josm.data.validation.tests.RightAngleBuildingTest";
 const TEST_NAME: &str = "Almost right angle buildings";
 const MAX_ANGLE_DELTA: f64 = 10.0;
 const MIN_ANGLE_DELTA: f64 = 1.0;
@@ -18,10 +17,7 @@ pub fn run(ds: &DataSet) -> Vec<TestError> {
     let projection = crate::proj::build_projection("+init=epsg:3857").expect("EPSG:3857");
     let mut errors = Vec::new();
     for way in &ds.ways {
-        if !way.is_closed()
-            || !is_building(&way.tags)
-            || !in_downloaded_area_strict(ds, way)
-        {
+        if !way.is_closed() || !is_building(&way.tags) || !in_downloaded_area_strict(ds, way) {
             continue;
         }
         for (angle, node) in way_angles(ds, &projection, way) {
@@ -69,11 +65,7 @@ fn check_angle(angle: f64) -> bool {
 
 /// `Way.getAngles`: the corner at every inner node, then the corner at the first node
 /// between the second-to-last node and the second node.
-fn way_angles(
-    ds: &DataSet,
-    projection: &crate::proj::Projection,
-    way: &Way,
-) -> Vec<(f64, i64)> {
+fn way_angles(ds: &DataSet, projection: &crate::proj::Projection, way: &Way) -> Vec<(f64, i64)> {
     let mut angles = Vec::new();
     if way.nodes.len() < 2 {
         return angles;
@@ -99,11 +91,7 @@ fn way_angles(
     angles
 }
 
-fn east_north(
-    ds: &DataSet,
-    projection: &crate::proj::Projection,
-    id: i64,
-) -> Option<(f64, f64)> {
+fn east_north(ds: &DataSet, projection: &crate::proj::Projection, id: i64) -> Option<(f64, f64)> {
     let node = ds.node(id)?;
     Some(projection.latlon2east_north(node.lat, node.lon))
 }
@@ -165,8 +153,10 @@ mod tests {
 
     #[test]
     fn right_angle_building_is_fine() {
-        let mut ds = DataSet::default();
-        ds.bounds = Some(world_bounds());
+        let mut ds = DataSet {
+            bounds: Some(world_bounds()),
+            ..Default::default()
+        };
         add_node(&mut ds, 1, 0.0, 0.0);
         add_node(&mut ds, 2, 0.0, 1.0);
         add_node(&mut ds, 3, 1.0, 1.0);
@@ -177,8 +167,10 @@ mod tests {
 
     #[test]
     fn almost_square_angle_is_reported() {
-        let mut ds = DataSet::default();
-        ds.bounds = Some(world_bounds());
+        let mut ds = DataSet {
+            bounds: Some(world_bounds()),
+            ..Default::default()
+        };
         add_node(&mut ds, 1, 0.0, 0.0);
         add_node(&mut ds, 2, 0.0, 1.0);
         add_node(&mut ds, 3, 1.0, 1.09);
@@ -194,13 +186,15 @@ mod tests {
 
     #[test]
     fn building_outside_bounds_is_ignored() {
-        let mut ds = DataSet::default();
-        ds.bounds = Some(Bounds {
-            min_lat: 10.0,
-            min_lon: 10.0,
-            max_lat: 20.0,
-            max_lon: 20.0,
-        });
+        let mut ds = DataSet {
+            bounds: Some(Bounds {
+                min_lat: 10.0,
+                min_lon: 10.0,
+                max_lat: 20.0,
+                max_lon: 20.0,
+            }),
+            ..Default::default()
+        };
         add_node(&mut ds, 1, 0.0, 0.0);
         add_node(&mut ds, 2, 0.0, 1.0);
         add_node(&mut ds, 3, 1.0, 1.2);
@@ -214,8 +208,10 @@ mod tests {
 
     #[test]
     fn non_building_is_ignored() {
-        let mut ds = DataSet::default();
-        ds.bounds = Some(world_bounds());
+        let mut ds = DataSet {
+            bounds: Some(world_bounds()),
+            ..Default::default()
+        };
         add_node(&mut ds, 1, 0.0, 0.0);
         add_node(&mut ds, 2, 0.0, 1.0);
         add_node(&mut ds, 3, 1.0, 1.2);

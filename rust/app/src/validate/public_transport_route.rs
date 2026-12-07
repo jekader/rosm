@@ -6,7 +6,7 @@
 //! share a node"; the recorded fixture is a connected route.
 
 use crate::osm::{DataSet, Relation};
-use crate::validate::{java_string_hash, Prim, Severity, TestError};
+use crate::validate::{Prim, Severity, TestError, java_string_hash};
 
 const TEST_CLASS: &str = "org.openstreetmap.josm.data.validation.tests.PublicTransportRouteTest";
 const TEST_NAME: &str = "Public Transport Route";
@@ -14,7 +14,10 @@ const TEST_NAME: &str = "Public Transport Route";
 pub fn run(ds: &DataSet) -> Vec<TestError> {
     let mut errors = Vec::new();
     for relation in &ds.relations {
-        if !relation.tags.get("type").is_some_and(|value| value == "route")
+        if !relation
+            .tags
+            .get("type")
+            .is_some_and(|value| value == "route")
             || !relation.tags.contains_key("route")
             || relation.tags.get("public_transport:version") != Some("2")
         {
@@ -25,7 +28,8 @@ pub fn run(ds: &DataSet) -> Vec<TestError> {
             if matches!(role.as_str(), "forward" | "backward" | "alternate") {
                 let _ = kind;
                 errors.push(TestError {
-                    message: "Route relation contains a 'forward/backward/alternate' role".to_string(),
+                    message: "Route relation contains a 'forward/backward/alternate' role"
+                        .to_string(),
                     description: None,
                     code: java_string_hash(TEST_CLASS),
                     fixable: false,

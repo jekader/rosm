@@ -191,10 +191,11 @@ mod tests {
     #[test]
     fn reports_a_waterway_cycle() {
         let xml = format!(
-            "<osm version='0.6'>{}{}{}</osm>",
+            "<osm version='0.6'>{}{}{}{}</osm>",
             nodes(&[1, 2, 3]),
             waterway(10, &[1, 2]),
-            format!("{}{}", waterway(11, &[2, 3]), waterway(12, &[3, 1])),
+            waterway(11, &[2, 3]),
+            waterway(12, &[3, 1]),
         );
         let data = crate::xml::parse_str(&xml);
         let errors = run(&data);

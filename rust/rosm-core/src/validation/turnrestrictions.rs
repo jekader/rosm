@@ -59,12 +59,12 @@ fn has_supported_restriction_tag(relation: &Relation) -> bool {
     {
         return true;
     }
-    if let Some(conditional) = relation.tags.get("restriction:conditional") {
-        if let Ok(values) = parse_conditional(conditional) {
-            return values
-                .first()
-                .is_some_and(|(value, _)| SUPPORTED_RESTRICTIONS.contains(&value.as_str()));
-        }
+    if let Some(conditional) = relation.tags.get("restriction:conditional")
+        && let Ok(values) = parse_conditional(conditional)
+    {
+        return values
+            .first()
+            .is_some_and(|(value, _)| SUPPORTED_RESTRICTIONS.contains(&value.as_str()));
     }
     false
 }

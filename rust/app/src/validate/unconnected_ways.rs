@@ -6,7 +6,7 @@
 //! near-middle-node checks are later slices.
 
 use crate::osm::{DataSet, Node, Tags, Way};
-use crate::validate::{java_string_hash, osm_boolean, Prim, Severity, TestError};
+use crate::validate::{Prim, Severity, TestError, java_string_hash, osm_boolean};
 
 const MINDIST: f64 = 10.0;
 const DETOUR_FACTOR: f64 = 4.0;
@@ -40,7 +40,9 @@ impl Class {
             Class::Waterway => {
                 "org.openstreetmap.josm.data.validation.tests.UnconnectedWays$UnconnectedWaterways"
             }
-            Class::NaturalOrLanduse => "org.openstreetmap.josm.data.validation.tests.UnconnectedWays$UnconnectedNaturalOrLanduse",
+            Class::NaturalOrLanduse => {
+                "org.openstreetmap.josm.data.validation.tests.UnconnectedWays$UnconnectedNaturalOrLanduse"
+            }
             Class::Power => {
                 "org.openstreetmap.josm.data.validation.tests.UnconnectedWays$UnconnectedPower"
             }
@@ -73,10 +75,14 @@ impl Class {
         match self {
             Class::Highway => tags.contains_key("highway"),
             Class::Railway => {
-                if tags.get("railway") == Some("construction") && tags.contains_key("construction") {
+                if tags.get("railway") == Some("construction") && tags.contains_key("construction")
+                {
                     !matches!(
                         tags.get("construction"),
-                        Some("platform") | Some("platform_edge") | Some("service_station") | Some("station")
+                        Some("platform")
+                            | Some("platform_edge")
+                            | Some("service_station")
+                            | Some("station")
                     )
                 } else {
                     tags.get("railway").is_some_and(|value| {
@@ -101,9 +107,9 @@ impl Class {
                 .is_some_and(|value| !["dam", "lock_gate", "weir"].contains(&value)),
             Class::NaturalOrLanduse => {
                 tags.contains_key("landuse")
-                    || tags
-                        .get("natural")
-                        .is_some_and(|value| !["arete", "cliff", "ridge", "tree_row"].contains(&value))
+                    || tags.get("natural").is_some_and(|value| {
+                        !["arete", "cliff", "ridge", "tree_row"].contains(&value)
+                    })
             }
             Class::Power => tags
                 .get("power")
@@ -137,7 +143,10 @@ impl Class {
             Class::Power => {
                 node.tags.get("power") == Some("terminal")
                     || node.tags.get("location:transition") == Some("yes")
-                    || matches!(node.tags.get("line_management"), Some("transition") | Some("termination"))
+                    || matches!(
+                        node.tags.get("line_management"),
+                        Some("transition") | Some("termination")
+                    )
             }
             Class::Waterway | Class::NaturalOrLanduse => false,
         }
@@ -153,7 +162,11 @@ pub fn run(ds: &DataSet) -> Vec<TestError> {
 }
 
 fn run_class(ds: &DataSet, class: Class) -> Vec<TestError> {
-    let mindist = if class == Class::Railway { 1.0 } else { MINDIST };
+    let mindist = if class == Class::Railway {
+        1.0
+    } else {
+        MINDIST
+    };
     let projection = crate::proj::build_projection("+init=epsg:3857").expect("EPSG:3857");
     let wanted: Vec<&Way> = ds
         .ways
@@ -267,9 +280,13 @@ fn real_nodes(way: &Way) -> usize {
 }
 
 fn highway_ignore(ds: &DataSet, node: &Node) -> bool {
-    if matches!(node.tags.get("highway"), Some("turning_circle") | Some("bus_stop") | Some("elevator"))
-        || matches!(node.tags.get("amenity"), Some("parking_entrance") | Some("ferry_terminal"))
-        || osm_boolean(node.tags.get("noexit").unwrap_or("")) == Some(true)
+    if matches!(
+        node.tags.get("highway"),
+        Some("turning_circle") | Some("bus_stop") | Some("elevator")
+    ) || matches!(
+        node.tags.get("amenity"),
+        Some("parking_entrance") | Some("ferry_terminal")
+    ) || osm_boolean(node.tags.get("noexit").unwrap_or("")) == Some(true)
         || node.tags.contains_key("entrance")
         || node.tags.contains_key("barrier")
     {
@@ -280,12 +297,16 @@ fn highway_ignore(ds: &DataSet, node: &Node) -> bool {
         .filter(|way| way.nodes.contains(&node.id))
         .any(|way| {
             is_building(&way.tags)
-                || matches!(way.tags.get("railway"), Some("platform") | Some("platform_edge"))
+                || matches!(
+                    way.tags.get("railway"),
+                    Some("platform") | Some("platform_edge")
+                )
         })
 }
 
 fn is_building(tags: &Tags) -> bool {
-    tags.get("building").is_some_and(|value| value != "no" && value != "entrance")
+    tags.get("building")
+        .is_some_and(|value| value != "no" && value != "entrance")
 }
 
 fn has_area_tags(tags: &Tags) -> bool {
@@ -300,9 +321,14 @@ fn has_area_tags(tags: &Tags) -> bool {
         || tags.contains_key("area:highway")
         || tags.get("area") == Some("yes")
         || tags.get("waterway") == Some("riverbank")
-        || matches!(tags.get("highway"), Some("rest_area") | Some("services") | Some("platform"))
+        || matches!(
+            tags.get("highway"),
+            Some("rest_area") | Some("services") | Some("platform")
+        )
         || tags.get("railway") == Some("platform")
-        || tags.get("leisure").is_some_and(|value| !["picnic_table", "slipway", "firepit"].contains(&value))
+        || tags
+            .get("leisure")
+            .is_some_and(|value| !["picnic_table", "slipway", "firepit"].contains(&value))
         || matches!(
             tags.get("natural"),
             Some("water")
@@ -370,9 +396,19 @@ fn connected(
         return false;
     };
     let mut visited = vec![start];
-    connected_rec(ds, projection, *first, *second, start, &mut visited, 0.0, mindist)
+    connected_rec(
+        ds,
+        projection,
+        *first,
+        *second,
+        start,
+        &mut visited,
+        0.0,
+        mindist,
+    )
 }
 
+#[allow(clippy::too_many_arguments)]
 fn connected_rec(
     ds: &DataSet,
     projection: &crate::proj::Projection,
@@ -405,9 +441,12 @@ fn connected_rec(
         let Some(position) = way.nodes.iter().position(|id| *id == node) else {
             continue;
         };
-        for next_index in [position.checked_sub(1), (position + 1 < way.nodes.len()).then_some(position + 1)]
-            .into_iter()
-            .flatten()
+        for next_index in [
+            position.checked_sub(1),
+            (position + 1 < way.nodes.len()).then_some(position + 1),
+        ]
+        .into_iter()
+        .flatten()
         {
             let next = way.nodes[next_index];
             if visited.contains(&next) {
@@ -422,7 +461,16 @@ fn connected_rec(
                 ((ax - bx).powi(2) + (ay - by).powi(2)).sqrt()
             };
             visited.push(next);
-            if connected_rec(ds, projection, target1, target2, next, visited, length + step, mindist) {
+            if connected_rec(
+                ds,
+                projection,
+                target1,
+                target2,
+                next,
+                visited,
+                length + step,
+                mindist,
+            ) {
                 return true;
             }
         }

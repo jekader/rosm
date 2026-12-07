@@ -79,7 +79,11 @@ fn canonical_ring(nodes: &mut Vec<i64>, labels: &Labels) {
     nodes.rotate_left(min_position);
     let mut reversed = vec![nodes[0]];
     reversed.extend(nodes[1..].iter().rev().copied());
-    let key = |ring: &Vec<i64>| ring.iter().map(|node| node_key(*node, labels)).collect::<Vec<_>>();
+    let key = |ring: &Vec<i64>| {
+        ring.iter()
+            .map(|node| node_key(*node, labels))
+            .collect::<Vec<_>>()
+    };
     if key(&reversed) < key(nodes) {
         *nodes = reversed;
     }
@@ -119,12 +123,11 @@ fn canonical_dump(dump: &str) -> String {
             }
             "way" => {
                 let id: i64 = tokens[1].parse().unwrap();
-                let mut nodes: Vec<i64> =
-                    tokens.get(2).map_or(Vec::new(), |refs| {
-                        refs.split(',')
-                            .filter_map(|node| node.parse().ok())
-                            .collect()
-                    });
+                let mut nodes: Vec<i64> = tokens.get(2).map_or(Vec::new(), |refs| {
+                    refs.split(',')
+                        .filter_map(|node| node.parse().ok())
+                        .collect()
+                });
                 canonical_ring(&mut nodes, &labels);
                 let refs = nodes
                     .iter()

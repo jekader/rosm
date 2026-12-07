@@ -1,7 +1,7 @@
 //! Port of `org.openstreetmap.josm.data.validation.tests.UntaggedNode`.
 
 use crate::osm::DataSet;
-use crate::validate::{is_tagged, java_string_hash, referrer_nodes, Prim, Severity, TestError};
+use crate::validate::{Prim, Severity, TestError, is_tagged, java_string_hash, referrer_nodes};
 
 const TEST_CLASS: &str = "org.openstreetmap.josm.data.validation.tests.UntaggedNode";
 const TEST_NAME: &str = "Untagged and unconnected nodes";
@@ -21,22 +21,26 @@ pub fn run(ds: &DataSet) -> Vec<TestError> {
         for (key, value) in node.tags.iter() {
             let lower_key = key.to_lowercase();
             let lower_value = value.to_lowercase();
-            let (description, fixable) = if lower_key.contains("fixme") || lower_value.contains("fixme") {
-                ("Has tag containing 'fixme'".to_string(), false)
-            } else if key.starts_with("note")
-                || key.starts_with("comment")
-                || key.starts_with("description")
-            {
-                ("Has key 'note' or 'comment' or 'description'".to_string(), false)
-            } else if key.starts_with("created_by") {
-                ("Has key 'created_by'".to_string(), true)
-            } else if key.starts_with("watch") {
-                ("Has key 'watch'".to_string(), true)
-            } else if key.starts_with("source") {
-                ("Has key 'source'".to_string(), true)
-            } else {
-                ("Other".to_string(), false)
-            };
+            let (description, fixable) =
+                if lower_key.contains("fixme") || lower_value.contains("fixme") {
+                    ("Has tag containing 'fixme'".to_string(), false)
+                } else if key.starts_with("note")
+                    || key.starts_with("comment")
+                    || key.starts_with("description")
+                {
+                    (
+                        "Has key 'note' or 'comment' or 'description'".to_string(),
+                        false,
+                    )
+                } else if key.starts_with("created_by") {
+                    ("Has key 'created_by'".to_string(), true)
+                } else if key.starts_with("watch") {
+                    ("Has key 'watch'".to_string(), true)
+                } else if key.starts_with("source") {
+                    ("Has key 'source'".to_string(), true)
+                } else {
+                    ("Other".to_string(), false)
+                };
             errors.push(error(Prim::Node(node.id), &description, fixable));
         }
     }

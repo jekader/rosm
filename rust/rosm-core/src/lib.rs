@@ -23,6 +23,6 @@ pub mod workflow;
 pub mod xml;
 
 pub use editor::{Clipboard, DeleteReport, EditError, Editor, Primitive};
+pub use model::{DataSet, IdGenerator};
 pub use preset::Preset;
 pub use search::SearchQuery;
-pub use model::{DataSet, IdGenerator};

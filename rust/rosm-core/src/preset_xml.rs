@@ -378,7 +378,11 @@ impl PresetField {
             FieldKind::Combo { values, .. } | FieldKind::MultiSelect { values, .. } => {
                 values.clone()
             }
-            FieldKind::Check { value_on, value_off, .. } => {
+            FieldKind::Check {
+                value_on,
+                value_off,
+                ..
+            } => {
                 vec![value_on.clone(), value_off.clone()]
             }
             FieldKind::Text { .. } => Vec::new(),
@@ -504,7 +508,10 @@ impl PresetItem {
             .map(|(key, value)| format!("{key}={value}"))
             .collect();
         for field in &self.fields {
-            if !parts.iter().any(|part| part.starts_with(&format!("{}==", field.key))) {
+            if !parts
+                .iter()
+                .any(|part| part.starts_with(&format!("{}==", field.key)))
+            {
                 parts.push(format!("{}=", field.key));
             }
         }
@@ -545,16 +552,12 @@ impl PresetItem {
             let value = existing
                 .map(str::to_owned)
                 .or_else(|| match &field.kind {
-                    FieldKind::Combo { default, .. } | FieldKind::Text { default } => default.clone(),
+                    FieldKind::Combo { default, .. } | FieldKind::Text { default } => {
+                        default.clone()
+                    }
                     FieldKind::Check {
                         default, value_on, ..
-                    } => default.map(|on| {
-                        if on {
-                            value_on.clone()
-                        } else {
-                            String::new()
-                        }
-                    }),
+                    } => default.map(|on| if on { value_on.clone() } else { String::new() }),
                     FieldKind::MultiSelect { default, .. } => default.clone(),
                 })
                 .unwrap_or_default();
@@ -578,7 +581,9 @@ impl PresetCatalog {
     pub fn parse(text: &str) -> Self {
         let mut catalog = Self::default();
         let Some(root) = XmlParser::new(text).parse_document() else {
-            catalog.warnings.push("empty or malformed preset XML".to_owned());
+            catalog
+                .warnings
+                .push("empty or malformed preset XML".to_owned());
             return catalog;
         };
         if root.name != "presets" {
@@ -690,7 +695,7 @@ impl PresetCatalog {
                 (score, item)
             })
             .collect();
-        matched.sort_by(|a, b| b.0.cmp(&a.0));
+        matched.sort_by_key(|a| std::cmp::Reverse(a.0));
         matched.into_iter().map(|(_, item)| item).collect()
     }
 
@@ -747,9 +752,7 @@ impl PresetCatalog {
                 match PresetKind::from_name(name) {
                     Some(kind) if !item.types.contains(&kind) => item.types.push(kind),
                     Some(_) => {}
-                    None => self
-                        .warnings
-                        .push(format!("unknown preset type {name:?}")),
+                    None => self.warnings.push(format!("unknown preset type {name:?}")),
                 }
             }
         }
@@ -771,9 +774,14 @@ impl PresetCatalog {
         for part in parts {
             match part.name.as_str() {
                 "key" => {
-                    let Some(key) = part.attr("key") else { continue };
+                    let Some(key) = part.attr("key") else {
+                        continue;
+                    };
                     let value = part.attr("value").map(str::to_owned);
-                    let mode = MatchMode::parse(part.attr("match").unwrap_or(""), MatchMode::KeyValueRequired);
+                    let mode = MatchMode::parse(
+                        part.attr("match").unwrap_or(""),
+                        MatchMode::KeyValueRequired,
+                    );
                     if let Some(value) = &value {
                         item.fixed_tags.push((key.to_owned(), value.clone()));
                     }
@@ -862,7 +870,9 @@ fn parse_field(node: &XmlNode) -> Option<PresetField> {
                     Some("off") | Some("false") | Some("no") => Some(false),
                     _ => None,
                 },
-                disable_off: node.attr("disable_off").is_some_and(|value| value == "true"),
+                disable_off: node
+                    .attr("disable_off")
+                    .is_some_and(|value| value == "true"),
             },
             MatchMode::None,
         ),
@@ -1016,7 +1026,11 @@ mod tests {
             vec![("highway".to_owned(), "residential".to_owned())]
         );
         // The chunk's fields were expanded in place.
-        let keys: Vec<&str> = residential.fields.iter().map(|field| field.key.as_str()).collect();
+        let keys: Vec<&str> = residential
+            .fields
+            .iter()
+            .map(|field| field.key.as_str())
+            .collect();
         assert_eq!(keys, vec!["surface", "bridge", "name"]);
         assert_eq!(residential.label(), "Residential (Roads / Minor)");
     }
@@ -1030,7 +1044,11 @@ mod tests {
               <item name="X" type="node"><reference ref="b"/></item>
             </presets>"#,
         );
-        let keys: Vec<&str> = catalog.items[0].fields.iter().map(|f| f.key.as_str()).collect();
+        let keys: Vec<&str> = catalog.items[0]
+            .fields
+            .iter()
+            .map(|f| f.key.as_str())
+            .collect();
         assert_eq!(keys, vec!["a", "b"]);
     }
 
@@ -1048,19 +1066,10 @@ mod tests {
         let catalog = PresetCatalog::parse(SAMPLE);
         let residential = &catalog.items[0];
         // A fixed key is a required key/value match.
-        assert!(residential.matches(
-            &tags(&[("highway", "residential")]),
-            PresetKind::Way
-        ));
-        assert!(!residential.matches(
-            &tags(&[("highway", "service")]),
-            PresetKind::ClosedWay
-        ));
+        assert!(residential.matches(&tags(&[("highway", "residential")]), PresetKind::Way));
+        assert!(!residential.matches(&tags(&[("highway", "service")]), PresetKind::ClosedWay));
         // The type list must contain the primitive's type.
-        assert!(!residential.matches(
-            &tags(&[("highway", "residential")]),
-            PresetKind::Node
-        ));
+        assert!(!residential.matches(&tags(&[("highway", "residential")]), PresetKind::Node));
         // A combo is neutral: it neither matches on its own nor vetoes.
         let footway = &catalog.items[1];
         assert!(!footway.matches(&tags(&[]), PresetKind::Way));
@@ -1068,10 +1077,7 @@ mod tests {
             &tags(&[("highway", "footway"), ("surface", "gravel")]),
             PresetKind::Way
         ));
-        assert!(!footway.matches(
-            &tags(&[("highway", "footway")]),
-            PresetKind::ClosedWay
-        ));
+        assert!(!footway.matches(&tags(&[("highway", "footway")]), PresetKind::ClosedWay));
     }
 
     #[test]
@@ -1082,7 +1088,10 @@ mod tests {
               <item name="Narrow" type="node"><key key="amenity" value="cafe"/><key key="cuisine" value="pizza"/></item>
             </presets>"#,
         );
-        let found = catalog.matching(&tags(&[("amenity", "cafe"), ("cuisine", "pizza")]), PresetKind::Node);
+        let found = catalog.matching(
+            &tags(&[("amenity", "cafe"), ("cuisine", "pizza")]),
+            PresetKind::Node,
+        );
         assert_eq!(found[0].name, "Narrow");
         assert_eq!(found[1].name, "Broad");
     }
@@ -1109,7 +1118,11 @@ mod tests {
         assert_eq!(catalog.search("residential").len(), 1);
         assert_eq!(catalog.search("Roads").len(), 2);
         assert_eq!(catalog.search("highway=footway").len(), 1);
-        assert_eq!(catalog.search("gravel").len(), 1, "a combo value is searchable");
+        assert_eq!(
+            catalog.search("gravel").len(),
+            1,
+            "a combo value is searchable"
+        );
         assert_eq!(catalog.search("").len(), 3);
         assert!(catalog.search("no such preset").is_empty());
     }
@@ -1168,7 +1181,9 @@ mod tests {
         let item = &catalog.items[0];
         assert_eq!(item.fields[0].values(), vec!["x", "y"]);
         assert_eq!(item.fields[1].values(), vec!["p", "q"]);
-        assert!(matches!(&item.fields[1].kind, FieldKind::MultiSelect { delimiter, .. } if delimiter == ","));
+        assert!(
+            matches!(&item.fields[1].kind, FieldKind::MultiSelect { delimiter, .. } if delimiter == ",")
+        );
     }
 
     #[test]
@@ -1190,8 +1205,10 @@ mod tests {
 
     #[test]
     fn xml_entities_are_decoded() {
-        assert_eq!(unescape_xml("a &amp; b &lt;c&gt; &#65; &#x42; &unknown;"),
-                   "a & b <c> A B &unknown;");
+        assert_eq!(
+            unescape_xml("a &amp; b &lt;c&gt; &#65; &#x42; &unknown;"),
+            "a & b <c> A B &unknown;"
+        );
     }
 
     #[test]
@@ -1199,7 +1216,9 @@ mod tests {
         let catalog = PresetCatalog::parse("not xml");
         assert!(catalog.is_empty());
         assert!(!catalog.warnings.is_empty());
-        let catalog = PresetCatalog::parse("<presets><item name='X' type='node'><key key='a' value='b'/></item>");
+        let catalog = PresetCatalog::parse(
+            "<presets><item name='X' type='node'><key key='a' value='b'/></item>",
+        );
         assert_eq!(catalog.items.len(), 1);
     }
 
@@ -1208,7 +1227,11 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("rosm-preset-test-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("a.xml"), SAMPLE).unwrap();
-        std::fs::write(dir.join("b.xml"), r#"<presets><item name="B" type="node"><key key="b" value="1"/></item></presets>"#).unwrap();
+        std::fs::write(
+            dir.join("b.xml"),
+            r#"<presets><item name="B" type="node"><key key="b" value="1"/></item></presets>"#,
+        )
+        .unwrap();
         std::fs::write(dir.join("ignored.txt"), "not xml").unwrap();
         let mut catalog = PresetCatalog::default();
         assert_eq!(catalog.add_path(&dir), 4);

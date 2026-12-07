@@ -137,7 +137,10 @@ impl OAuthSession {
     pub fn refresh_form(&self) -> Option<String> {
         let state = self.inner.lock().expect("oauth lock");
         let refresh = state.refresh_token.as_ref()?;
-        let mut form = format!("grant_type=refresh_token&refresh_token={}", url_encode(refresh));
+        let mut form = format!(
+            "grant_type=refresh_token&refresh_token={}",
+            url_encode(refresh)
+        );
         if !state.scopes.is_empty() {
             form.push_str("&scope=");
             form.push_str(&url_encode(&state.scopes.join(" ")));
@@ -213,29 +216,29 @@ impl ApiConfig {
         let token = std::env::var(TOKEN_ENV).ok();
         let token_file = std::env::var(TOKEN_FILE_ENV).ok().map(PathBuf::from);
         let mut config = Self::from_values(base_url, token, token_file)?;
-        if let Ok(refresh_token) = std::env::var(REFRESH_TOKEN_ENV) {
-            if !refresh_token.trim().is_empty() {
-                let mut session = OAuthSession::new(refresh_token.trim());
-                if let Ok(access) = std::env::var(ACCESS_TOKEN_ENV) {
-                    if !access.trim().is_empty() {
-                        session = session.with_access_token(access.trim());
-                    }
-                }
-                if let Ok(client_id) = std::env::var(CLIENT_ID_ENV) {
-                    let secret = std::env::var(CLIENT_SECRET_ENV).ok();
-                    session = session.with_client(client_id, secret);
-                }
-                if let Ok(url) = std::env::var(TOKEN_URL_ENV) {
-                    session = session.with_token_url(url);
-                }
-                if let Some(expires_at) = std::env::var(TOKEN_EXPIRES_AT_ENV)
-                    .ok()
-                    .and_then(|value| value.parse::<u64>().ok())
-                {
-                    session = session.with_expires_at(expires_at);
-                }
-                config.oauth = Some(session);
+        if let Ok(refresh_token) = std::env::var(REFRESH_TOKEN_ENV)
+            && !refresh_token.trim().is_empty()
+        {
+            let mut session = OAuthSession::new(refresh_token.trim());
+            if let Ok(access) = std::env::var(ACCESS_TOKEN_ENV)
+                && !access.trim().is_empty()
+            {
+                session = session.with_access_token(access.trim());
             }
+            if let Ok(client_id) = std::env::var(CLIENT_ID_ENV) {
+                let secret = std::env::var(CLIENT_SECRET_ENV).ok();
+                session = session.with_client(client_id, secret);
+            }
+            if let Ok(url) = std::env::var(TOKEN_URL_ENV) {
+                session = session.with_token_url(url);
+            }
+            if let Some(expires_at) = std::env::var(TOKEN_EXPIRES_AT_ENV)
+                .ok()
+                .and_then(|value| value.parse::<u64>().ok())
+            {
+                session = session.with_expires_at(expires_at);
+            }
+            config.oauth = Some(session);
         }
         Ok(config)
     }
@@ -299,20 +302,19 @@ impl ApiConfig {
     /// The token a request would send: the bearer token first, then the OAuth access
     /// token.
     pub fn effective_token(&self) -> Option<String> {
-        self.token
-            .clone()
-            .or_else(|| self.oauth.as_ref().and_then(|session| session.access_token()))
+        self.token.clone().or_else(|| {
+            self.oauth
+                .as_ref()
+                .and_then(|session| session.access_token())
+        })
     }
 
     /// Whether a token is configured or can be obtained by refreshing.
     pub fn has_auth(&self) -> bool {
         self.token.is_some()
-            || self
-                .oauth
-                .as_ref()
-                .is_some_and(|session| {
-                    session.access_token().is_some() || session.refresh_token().is_some()
-                })
+            || self.oauth.as_ref().is_some_and(|session| {
+                session.access_token().is_some() || session.refresh_token().is_some()
+            })
     }
 
     /// The OAuth2 token endpoint: an explicit URL, else the base URL without its `/api`
@@ -321,10 +323,7 @@ impl ApiConfig {
         if let Some(url) = self.oauth.as_ref().and_then(|session| session.token_url()) {
             return url;
         }
-        let root = self
-            .base_url
-            .strip_suffix("/api")
-            .unwrap_or(&self.base_url);
+        let root = self.base_url.strip_suffix("/api").unwrap_or(&self.base_url);
         format!("{root}/oauth2/token")
     }
 

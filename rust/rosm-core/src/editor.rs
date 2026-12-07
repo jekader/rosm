@@ -50,25 +50,24 @@ impl Clipboard {
                     }
                 }
                 Primitive::Way(id) => {
-                    if let Some(way) = data.way(id).filter(|way| !way.deleted) {
-                        if !ways.contains(&id) {
-                            ways.push(id);
-                            queue.extend(way.nodes.iter().map(|node| Primitive::Node(*node)));
-                        }
+                    if let Some(way) = data.way(id).filter(|way| !way.deleted)
+                        && !ways.contains(&id)
+                    {
+                        ways.push(id);
+                        queue.extend(way.nodes.iter().map(|node| Primitive::Node(*node)));
                     }
                 }
                 Primitive::Relation(id) => {
                     if let Some(relation) = data.relation(id).filter(|relation| !relation.deleted)
+                        && !relations.contains(&id)
                     {
-                        if !relations.contains(&id) {
-                            relations.push(id);
-                            for member in &relation.members {
-                                queue.push(match member.kind.as_str() {
-                                    "way" => Primitive::Way(member.id),
-                                    "relation" => Primitive::Relation(member.id),
-                                    _ => Primitive::Node(member.id),
-                                });
-                            }
+                        relations.push(id);
+                        for member in &relation.members {
+                            queue.push(match member.kind.as_str() {
+                                "way" => Primitive::Way(member.id),
+                                "relation" => Primitive::Relation(member.id),
+                                _ => Primitive::Node(member.id),
+                            });
                         }
                     }
                 }
@@ -86,7 +85,10 @@ impl Clipboard {
                 .into_iter()
                 .filter_map(|id| data.node(id).cloned())
                 .collect(),
-            ways: ways.into_iter().filter_map(|id| data.way(id).cloned()).collect(),
+            ways: ways
+                .into_iter()
+                .filter_map(|id| data.way(id).cloned())
+                .collect(),
             relations: relations
                 .into_iter()
                 .filter_map(|id| data.relation(id).cloned())
@@ -581,10 +583,7 @@ impl Editor {
                     other => return err(format!("unknown member type '{other}'")),
                 };
                 if !exists {
-                    return err(format!(
-                        "{} {} does not exist",
-                        member.kind, member.id
-                    ));
+                    return err(format!("{} {} does not exist", member.kind, member.id));
                 }
             }
             let Some(target) = data.relation_mut(relation) else {
@@ -625,12 +624,12 @@ impl Editor {
             if sorted.is_empty() {
                 return err("no members to remove");
             }
-            if let Some(last) = sorted.last() {
-                if *last >= target.members.len() {
-                    return err(format!(
-                        "member index {last} is past the end of relation {relation}"
-                    ));
-                }
+            if let Some(last) = sorted.last()
+                && *last >= target.members.len()
+            {
+                return err(format!(
+                    "member index {last} is past the end of relation {relation}"
+                ));
             }
             for index in sorted.into_iter().rev() {
                 target.members.remove(index);
@@ -741,7 +740,8 @@ impl Editor {
         primitive: Primitive,
         key: &str,
         value: Option<&str>,
-    ) -> Result<(), EditError> {        self.apply("Change tags", |data, _| {
+    ) -> Result<(), EditError> {
+        self.apply("Change tags", |data, _| {
             let tags = match primitive {
                 Primitive::Node(id) => data
                     .node_mut(id)
@@ -835,11 +835,7 @@ impl Editor {
 
     /// JOSM's `PasteTagsAction`: applies the clipboard's shared tags to the
     /// selection as one undoable command.
-    pub fn paste_tags(
-        &mut self,
-        primitives: &[Primitive],
-        tags: &Tags,
-    ) -> Result<(), EditError> {
+    pub fn paste_tags(&mut self, primitives: &[Primitive], tags: &Tags) -> Result<(), EditError> {
         self.apply_tags("Paste tags", primitives, tags)
     }
 
@@ -957,8 +953,8 @@ impl Editor {
             let (mut a, mut b, mut best) = (points[0], points[1], -1.0);
             for i in 0..points.len() {
                 for j in i + 1..points.len() {
-                    let distance = (points[i].1 - points[j].1).powi(2)
-                        + (points[i].2 - points[j].2).powi(2);
+                    let distance =
+                        (points[i].1 - points[j].1).powi(2) + (points[i].2 - points[j].2).powi(2);
                     if distance > best {
                         best = distance;
                         a = points[i];
@@ -1116,7 +1112,7 @@ impl Editor {
             }
             let radius_m = radius * 111_320.0;
             let mut count = (6.0 * radius_m.sqrt()).ceil() as usize;
-            if count % 2 != 0 {
+            if !count.is_multiple_of(2) {
                 count += 1;
             }
             count = count.clamp(6, 1000);
@@ -1246,10 +1242,7 @@ impl Editor {
             let (dx, dy) = if closed {
                 (xy[1].0 - xy[0].0, xy[1].1 - xy[0].1)
             } else {
-                (
-                    xy[xy.len() - 1].0 - xy[0].0,
-                    xy[xy.len() - 1].1 - xy[0].1,
-                )
+                (xy[xy.len() - 1].0 - xy[0].0, xy[xy.len() - 1].1 - xy[0].1)
             };
             if dx.abs() < 1e-15 && dy.abs() < 1e-15 {
                 return err("the way has no direction");
@@ -1354,7 +1347,10 @@ impl Editor {
         if coords.is_empty() {
             return err("select at least one node or way to mirror");
         }
-        let min = coords.iter().map(|(_, lon)| *lon).fold(f64::INFINITY, f64::min);
+        let min = coords
+            .iter()
+            .map(|(_, lon)| *lon)
+            .fold(f64::INFINITY, f64::min);
         let max = coords
             .iter()
             .map(|(_, lon)| *lon)
@@ -1384,7 +1380,7 @@ impl Editor {
     /// Scales the nodes around their centre by `factor` (JOSM's
     /// `ScaleCommand`).
     pub fn scale_nodes(&mut self, nodes: &[i64], factor: f64) -> Result<usize, EditError> {
-        if !(factor > 0.0) {
+        if factor.partial_cmp(&0.0) != Some(std::cmp::Ordering::Greater) {
             return err("the scale factor must be positive");
         }
         let pivot = self.selection_center(nodes)?;
@@ -1454,7 +1450,11 @@ impl Editor {
         }
         let coords: Vec<(i64, (f64, f64))> = nodes
             .iter()
-            .filter_map(|id| self.data.node(*id).map(|node| (*id, planar(node.lat, node.lon))))
+            .filter_map(|id| {
+                self.data
+                    .node(*id)
+                    .map(|node| (*id, planar(node.lat, node.lon)))
+            })
             .collect();
         if coords.len() < 3 {
             return err("the nodes do not exist");
@@ -1462,9 +1462,8 @@ impl Editor {
         let mut best = (f64::NEG_INFINITY, coords[0], coords[1]);
         for (index, first) in coords.iter().enumerate() {
             for second in coords.iter().skip(index + 1) {
-                let distance = ((first.1.0 - second.1.0).powi(2)
-                    + (first.1.1 - second.1.1).powi(2))
-                .sqrt();
+                let distance =
+                    ((first.1.0 - second.1.0).powi(2) + (first.1.1 - second.1.1).powi(2)).sqrt();
                 if distance > best.0 {
                     best = (distance, *first, *second);
                 }
@@ -1502,18 +1501,17 @@ impl Editor {
     /// JOSM's `DistributeAction` way case: one non-self-crossing way with at
     /// most two of its nodes selected; all its nodes are spread evenly along
     /// the line between the first and last (or between the selected anchors).
-    pub fn distribute_along_way(
-        &mut self,
-        way: i64,
-        keep: &[i64],
-    ) -> Result<usize, EditError> {
+    pub fn distribute_along_way(&mut self, way: i64, keep: &[i64]) -> Result<usize, EditError> {
         let target = self.require_way(way)?.clone();
         if target.nodes.len() <= 2 {
             return Ok(0);
         }
-        if target.nodes.iter().enumerate().any(|(index, node)| {
-            target.nodes[..index].contains(node)
-        }) {
+        if target
+            .nodes
+            .iter()
+            .enumerate()
+            .any(|(index, node)| target.nodes[..index].contains(node))
+        {
             return err("the way crosses itself; cannot distribute along it");
         }
         if keep.len() > 2 || keep.iter().any(|node| !target.nodes.contains(node)) {
@@ -1538,8 +1536,8 @@ impl Editor {
             let last = positions[count - 1].1;
             (first.0, (last.0 - first.0) / (count - 1) as f64)
         };
-        let mut ya = positions[0].1 .1;
-        let dy = (positions[count - 1].1 .1 - ya) / (count - 1) as f64;
+        let mut ya = positions[0].1.1;
+        let dy = (positions[count - 1].1.1 - ya) / (count - 1) as f64;
         match keep {
             [] => {}
             [one] => {
@@ -1568,10 +1566,10 @@ impl Editor {
                         continue;
                     }
                     let (lat, lon) = from_planar(xa + dx * index as f64, ya + dy2 * index as f64);
-                    if let Some(node) = self.data.node(*id) {
-                        if (node.lat - lat).abs() > 1e-12 || (node.lon - lon).abs() > 1e-12 {
-                            moves.push((*id, lat, lon));
-                        }
+                    if let Some(node) = self.data.node(*id)
+                        && ((node.lat - lat).abs() > 1e-12 || (node.lon - lon).abs() > 1e-12)
+                    {
+                        moves.push((*id, lat, lon));
                     }
                 }
                 let moved = moves.len();
@@ -1589,10 +1587,10 @@ impl Editor {
                 continue;
             }
             let (lat, lon) = from_planar(xa + dx * index as f64, ya + dy * index as f64);
-            if let Some(node) = self.data.node(*id) {
-                if (node.lat - lat).abs() > 1e-12 || (node.lon - lon).abs() > 1e-12 {
-                    moves.push((*id, lat, lon));
-                }
+            if let Some(node) = self.data.node(*id)
+                && ((node.lat - lat).abs() > 1e-12 || (node.lon - lon).abs() > 1e-12)
+            {
+                moves.push((*id, lat, lon));
             }
         }
         let moved = moves.len();
@@ -1608,7 +1606,7 @@ impl Editor {
     /// relations, and nodes used more than once. `threshold` is the maximum
     /// error in meters. Returns how many nodes were removed.
     pub fn simplify_way(&mut self, way: i64, threshold: f64) -> Result<usize, EditError> {
-        if !(threshold > 0.0) {
+        if threshold.partial_cmp(&0.0) != Some(std::cmp::Ordering::Greater) {
             return err("the maximum error must be positive");
         }
         let target = self.require_way(way)?.clone();
@@ -1640,11 +1638,9 @@ impl Editor {
                             .iter()
                             .any(|member| member.kind == "node" && member.id == *node)
                 });
-                if !still_used {
-                    if let Some(candidate) = data.node_mut(*node) {
-                        candidate.deleted = true;
-                        candidate.modified = true;
-                    }
+                if !still_used && let Some(candidate) = data.node_mut(*node) {
+                    candidate.deleted = true;
+                    candidate.modified = true;
                 }
             }
             Ok(count)
@@ -1703,7 +1699,9 @@ impl Editor {
                 return err(format!("way {way} does not exist"));
             };
             let insert_at = segment + 1;
-            target.nodes.splice(insert_at..insert_at, [new_first, new_second]);
+            target
+                .nodes
+                .splice(insert_at..insert_at, [new_first, new_second]);
             if len == 2 && !closed {
                 let first = target.nodes[0];
                 target.nodes.push(first);
@@ -1829,8 +1827,7 @@ impl Editor {
                 }
             }
             for id in relations {
-                let Some(relation) = data.relation(*id).filter(|relation| !relation.deleted)
-                else {
+                let Some(relation) = data.relation(*id).filter(|relation| !relation.deleted) else {
                     continue;
                 };
                 for member in &relation.members {
@@ -1911,7 +1908,10 @@ impl Editor {
             let position_after = insert_position(data, way, index)?;
             if let Some(nodes) = data.way(way).map(|target| &target.nodes) {
                 let first = nodes.get(index).copied();
-                let second = nodes.get(index + 1).copied().or_else(|| nodes.first().copied());
+                let second = nodes
+                    .get(index + 1)
+                    .copied()
+                    .or_else(|| nodes.first().copied());
                 if first == Some(node) || second == Some(node) {
                     return err(format!("way {way} already contains node {node} here"));
                 }
@@ -2013,9 +2013,10 @@ impl Editor {
                                 && parent.nodes.contains(&node)
                         }) || data.relations.values().any(|relation| {
                             !relation.deleted
-                                && relation.members.iter().any(|member| {
-                                    member.kind == "node" && member.id == node
-                                })
+                                && relation
+                                    .members
+                                    .iter()
+                                    .any(|member| member.kind == "node" && member.id == node)
                         });
                         if !used_outside {
                             to_delete.push(Primitive::Node(node));
@@ -2064,9 +2065,10 @@ impl Editor {
                 .filter(|relation| {
                     !relation.deleted
                         && !to_delete.contains(&Primitive::Relation(relation.id))
-                        && relation.members.iter().any(|member| {
-                            to_delete.contains(&member_primitive(member))
-                        })
+                        && relation
+                            .members
+                            .iter()
+                            .any(|member| to_delete.contains(&member_primitive(member)))
                 })
                 .map(|relation| relation.id)
                 .collect();
@@ -2143,9 +2145,7 @@ impl Editor {
                     }
                 }
                 for relation in data.relations.values() {
-                    if relation.deleted
-                        || to_delete.contains(&Primitive::Relation(relation.id))
-                    {
+                    if relation.deleted || to_delete.contains(&Primitive::Relation(relation.id)) {
                         continue;
                     }
                     if relation
@@ -2254,14 +2254,9 @@ impl Editor {
             let way_ids: Vec<i64> = input.iter().map(|way| way.id).collect();
             let way_tags: Vec<&Tags> = input.iter().map(|way| &way.tags).collect();
             let tags_resolved = !tags_conflict(&way_tags);
-            for (id, members) in relation_updates(
-                data,
-                "way",
-                &way_ids,
-                target_id,
-                false,
-                tags_resolved,
-            ) {
+            for (id, members) in
+                relation_updates(data, "way", &way_ids, target_id, false, tags_resolved)
+            {
                 if let Some(relation) = data.relation_mut(id) {
                     relation.members = members;
                     relation.modified = true;
@@ -2396,14 +2391,7 @@ impl Editor {
             // combine, a single undecided member conflict means no relation is changed.
             let node_tags: Vec<&Tags> = nodes.iter().collect();
             let tags_resolved = !tags_conflict(&node_tags);
-            for (id, members) in relation_updates(
-                data,
-                "node",
-                &all,
-                target,
-                true,
-                tags_resolved,
-            ) {
+            for (id, members) in relation_updates(data, "node", &all, target, true, tags_resolved) {
                 if let Some(relation) = data.relation_mut(id) {
                     relation.members = members;
                     relation.modified = true;
@@ -2484,7 +2472,11 @@ impl Editor {
                         .count();
                     let endpoint =
                         way.nodes.first() == Some(&node) || way.nodes.last() == Some(&node);
-                    (!(way.id > 0 && !way.modified), std::cmp::Reverse(referrers), endpoint)
+                    (
+                        !(way.id > 0 && !way.modified),
+                        std::cmp::Reverse(referrers),
+                        endpoint,
+                    )
                 });
             }
 
@@ -2895,7 +2887,10 @@ fn ring_sample_point(data: &DataSet, way: &Way) -> Result<(f64, f64), EditError>
         .get(1)
         .and_then(|id| data.node(*id))
         .ok_or_else(|| EditError(format!("way {} has no usable nodes", way.id)))?;
-    Ok(((first.lon + second.lon) / 2.0, (first.lat + second.lat) / 2.0))
+    Ok((
+        (first.lon + second.lon) / 2.0,
+        (first.lat + second.lat) / 2.0,
+    ))
 }
 
 fn ring_contains(data: &DataSet, ring: &Way, point: (f64, f64)) -> bool {
@@ -2954,9 +2949,7 @@ fn multipolygon_tags(outer: &[Way]) -> Tags {
         if key == "type" {
             continue;
         }
-        if outer.iter().any(|way| !way.tags.contains_key(&key))
-            && !conflicts.iter().any(|known| *known == key)
-        {
+        if outer.iter().any(|way| !way.tags.contains_key(&key)) && !conflicts.contains(&key) {
             conflicts.push(key);
         }
     }
@@ -2990,8 +2983,7 @@ fn haversine_m(a: (f64, f64), b: (f64, f64)) -> f64 {
     let (lat2, lon2) = (b.0.to_radians(), b.1.to_radians());
     let dlat = lat2 - lat1;
     let dlon = lon2 - lon1;
-    let h = (dlat / 2.0).sin().powi(2)
-        + lat1.cos() * lat2.cos() * (dlon / 2.0).sin().powi(2);
+    let h = (dlat / 2.0).sin().powi(2) + lat1.cos() * lat2.cos() * (dlon / 2.0).sin().powi(2);
     2.0 * EARTH_RADIUS_M * h.sqrt().asin()
 }
 
@@ -2999,8 +2991,7 @@ fn bearing(a: (f64, f64), b: (f64, f64)) -> f64 {
     let lat1 = a.0.to_radians();
     let lat2 = b.0.to_radians();
     let dlon = (b.1 - a.1).to_radians();
-    (dlon.sin() * lat2.cos())
-        .atan2(lat1.cos() * lat2.sin() - lat1.sin() * lat2.cos() * dlon.cos())
+    (dlon.sin() * lat2.cos()).atan2(lat1.cos() * lat2.sin() - lat1.sin() * lat2.cos() * dlon.cos())
 }
 
 /// Distance in meters from `p` to the great-circle segment `a`-`b`
@@ -3041,7 +3032,10 @@ fn simplify_nodes(data: &DataSet, way: &Way, threshold: f64) -> Vec<i64> {
         repeated
     };
     let required = |node: i64| -> bool {
-        if data.node(node).is_some_and(|candidate| !candidate.tags.is_empty()) {
+        if data
+            .node(node)
+            .is_some_and(|candidate| !candidate.tags.is_empty())
+        {
             return true;
         }
         if multiple.contains(&node) {
@@ -3053,15 +3047,16 @@ fn simplify_nodes(data: &DataSet, way: &Way, threshold: f64) -> Vec<i64> {
                 return true;
             }
         }
-        data.ways.values().any(|parent| {
-            !parent.deleted && parent.id != way.id && parent.nodes.contains(&node)
-        }) || data.relations.values().any(|relation| {
-            !relation.deleted
-                && relation
-                    .members
-                    .iter()
-                    .any(|member| member.kind == "node" && member.id == node)
-        })
+        data.ways
+            .values()
+            .any(|parent| !parent.deleted && parent.id != way.id && parent.nodes.contains(&node))
+            || data.relations.values().any(|relation| {
+                !relation.deleted
+                    && relation
+                        .members
+                        .iter()
+                        .any(|member| member.kind == "node" && member.id == node)
+            })
     };
 
     let mut simplified = Vec::with_capacity(way.nodes.len());
@@ -3091,10 +3086,7 @@ fn simplify_nodes(data: &DataSet, way: &Way, threshold: f64) -> Vec<i64> {
     }
 
     // A closed way's first node is also its last: simplify it like any node.
-    if simplified.len() > 3
-        && simplified.first() == simplified.last()
-        && !required(simplified[0])
-    {
+    if simplified.len() > 3 && simplified.first() == simplified.last() && !required(simplified[0]) {
         let triangle = [
             simplified[simplified.len() - 2],
             simplified[0],
@@ -3120,16 +3112,15 @@ fn douglas_peucker(
     threshold: f64,
     out: &mut Vec<i64>,
 ) {
-    let (Some(from_node), Some(to_node)) = (data.node(nodes[from]), data.node(nodes[to]))
-    else {
+    let (Some(from_node), Some(to_node)) = (data.node(nodes[from]), data.node(nodes[to])) else {
         return;
     };
     let a = (from_node.lat, from_node.lon);
     let b = (to_node.lat, to_node.lon);
     let mut farthest = None;
     let mut max_distance = 0.0;
-    for index in from + 1..to {
-        let Some(node) = data.node(nodes[index]) else {
+    for (index, &node_id) in nodes.iter().enumerate().take(to).skip(from + 1) {
+        let Some(node) = data.node(node_id) else {
             continue;
         };
         let distance = point_segment_distance_m(a, b, (node.lat, node.lon));
@@ -3152,80 +3143,6 @@ fn douglas_peucker(
             }
         }
     }
-}
-
-/// One assembled ring of a join-areas result.
-struct RingResult {
-    way: i64,
-    nodes: Vec<i64>,
-    outer: bool,
-    reused: bool,
-}
-
-/// Shoelace area of a ring given by node ids.
-fn node_ring_area(data: &DataSet, ring: &[i64]) -> f64 {
-    let coords: Vec<(f64, f64)> = ring
-        .iter()
-        .filter_map(|id| data.node(*id))
-        .map(|node| (node.lon, node.lat))
-        .collect();
-    if coords.len() < 3 {
-        return 0.0;
-    }
-    let mean_lat = coords.iter().map(|(_, lat)| *lat).sum::<f64>() / coords.len() as f64;
-    let scale = mean_lat.to_radians().cos().max(1e-6);
-    let mut area = 0.0;
-    for index in 0..coords.len() {
-        let (x1, y1) = (coords[index].0 * scale, coords[index].1);
-        let (x2, y2) = (
-            coords[(index + 1) % coords.len()].0 * scale,
-            coords[(index + 1) % coords.len()].1,
-        );
-        area += x1 * y2 - x2 * y1;
-    }
-    (area / 2.0).abs()
-}
-
-/// Midpoint of a ring's first segment, for containment tests.
-fn node_ring_sample(data: &DataSet, ring: &[i64]) -> Result<(f64, f64), EditError> {
-    let first = ring
-        .first()
-        .and_then(|id| data.node(*id))
-        .ok_or_else(|| EditError("the ring has no usable nodes".to_owned()))?;
-    let second = ring
-        .get(1)
-        .and_then(|id| data.node(*id))
-        .ok_or_else(|| EditError("the ring has no usable nodes".to_owned()))?;
-    Ok(((first.lon + second.lon) / 2.0, (first.lat + second.lat) / 2.0))
-}
-
-fn node_ring_contains(data: &DataSet, ring: &[i64], point: (f64, f64)) -> bool {
-    let coords: Vec<(f64, f64)> = ring
-        .iter()
-        .filter_map(|id| data.node(*id))
-        .map(|node| (node.lon, node.lat))
-        .collect();
-    point_in_ring(point, &coords)
-}
-
-/// Midpoint of a way's first segment.
-fn way_sample_point(data: &DataSet, way: &Way) -> Result<(f64, f64), EditError> {
-    node_ring_sample(data, &way.nodes)
-}
-
-/// True when a ring is exactly a way's outline, in either direction and at
-/// any rotation.
-fn ring_matches_way(ring: &[i64], nodes: &[i64]) -> bool {
-    if nodes.len() != ring.len() || nodes.len() < 4 || ring.first() != ring.last() {
-        return false;
-    }
-    let count = nodes.len() - 1;
-    let Some(start) = nodes[..count].iter().position(|id| *id == ring[0]) else {
-        return false;
-    };
-    let forward = (0..=count).all(|index| ring[index] == nodes[(start + index) % count]);
-    let backward = (0..=count).all(|index| ring[index] == nodes[(start + count - index) % count]);
-    forward || backward
 }
 
 fn union_tags(ways: &[Way]) -> Vec<(&str, &str)> {
@@ -3276,10 +3193,10 @@ fn tag_corrections(tags: &Tags) -> Vec<TagCorrection> {
         let (new_key, new_value) = switch_tag(key, value);
         let mut needs_correction = key != new_key;
         // A correction that would only duplicate an existing tag is skipped.
-        if let Some(existing) = tags.get(&new_key) {
-            if existing == new_value {
-                needs_correction = false;
-            }
+        if let Some(existing) = tags.get(&new_key)
+            && existing == new_value
+        {
+            needs_correction = false;
         }
         if value != new_value {
             needs_correction = true;
@@ -3299,9 +3216,7 @@ fn apply_tag_corrections(tags: &mut Tags, corrections: &[TagCorrection]) {
     let mut keys_changed: Vec<String> = Vec::new();
     let mut tag_map: Vec<(String, Option<String>)> = Vec::new();
     for correction in corrections {
-        if correction.old_key != correction.new_key
-            && !keys_changed.contains(&correction.old_key)
-        {
+        if correction.old_key != correction.new_key && !keys_changed.contains(&correction.old_key) {
             tag_map.push((correction.old_key.clone(), None));
         }
         tag_map.push((
@@ -3553,22 +3468,22 @@ fn split_direction(
     }
     let mut direction = Direction::Unknown;
     if ordered {
-        if index > 0 {
-            if let Some((first, last)) = way_endpoints(data, &relation.members[index - 1]) {
-                if last == way_first || first == way_first {
-                    direction = direction.merge(Direction::Forwards);
-                } else if first == way_last || last == way_last {
-                    direction = direction.merge(Direction::Backwards);
-                }
+        if index > 0
+            && let Some((first, last)) = way_endpoints(data, &relation.members[index - 1])
+        {
+            if last == way_first || first == way_first {
+                direction = direction.merge(Direction::Forwards);
+            } else if first == way_last || last == way_last {
+                direction = direction.merge(Direction::Backwards);
             }
         }
-        if index + 1 < relation.members.len() {
-            if let Some((first, last)) = way_endpoints(data, &relation.members[index + 1]) {
-                if last == way_first || first == way_first {
-                    direction = direction.merge(Direction::Backwards);
-                } else if first == way_last || last == way_last {
-                    direction = direction.merge(Direction::Forwards);
-                }
+        if index + 1 < relation.members.len()
+            && let Some((first, last)) = way_endpoints(data, &relation.members[index + 1])
+        {
+            if last == way_first || first == way_first {
+                direction = direction.merge(Direction::Backwards);
+            } else if first == way_last || last == way_last {
+                direction = direction.merge(Direction::Forwards);
             }
         }
         if direction == Direction::Unknown {
@@ -3578,25 +3493,25 @@ fn split_direction(
     } else {
         let mut k = 1;
         while index >= k || index + k < relation.members.len() {
-            if index >= k {
-                if let Some((first, last)) = way_endpoints(data, &relation.members[index - k]) {
-                    if last == way_first || first == way_first {
-                        direction = direction.merge(Direction::Forwards);
-                    } else if first == way_last || last == way_last {
-                        direction = direction.merge(Direction::Backwards);
-                    }
-                    break;
+            if index >= k
+                && let Some((first, last)) = way_endpoints(data, &relation.members[index - k])
+            {
+                if last == way_first || first == way_first {
+                    direction = direction.merge(Direction::Forwards);
+                } else if first == way_last || last == way_last {
+                    direction = direction.merge(Direction::Backwards);
                 }
+                break;
             }
-            if index + k < relation.members.len() {
-                if let Some((first, last)) = way_endpoints(data, &relation.members[index + k]) {
-                    if last == way_first || first == way_first {
-                        direction = direction.merge(Direction::Backwards);
-                    } else if first == way_last || last == way_last {
-                        direction = direction.merge(Direction::Forwards);
-                    }
-                    break;
+            if index + k < relation.members.len()
+                && let Some((first, last)) = way_endpoints(data, &relation.members[index + k])
+            {
+                if last == way_first || first == way_first {
+                    direction = direction.merge(Direction::Backwards);
+                } else if first == way_last || last == way_last {
+                    direction = direction.merge(Direction::Forwards);
                 }
+                break;
             }
             k += 1;
         }
@@ -3619,7 +3534,12 @@ fn split_relation_updates(
     };
     let mut updates = Vec::new();
     for relation in data.relations.values() {
-        if relation.deleted || !relation.members.iter().any(|m| m.kind == "way" && m.id == way) {
+        if relation.deleted
+            || !relation
+                .members
+                .iter()
+                .any(|m| m.kind == "way" && m.id == way)
+        {
             continue;
         }
         let ordered = is_ordered_relation(relation);
@@ -3782,10 +3702,12 @@ fn relation_updates(
         }
     }
 
-    if relations
-        .iter()
-        .any(|relation| relation.decisions.iter().any(|d| d.3 == Decision::Undecided))
-    {
+    if relations.iter().any(|relation| {
+        relation
+            .decisions
+            .iter()
+            .any(|d| d.3 == Decision::Undecided)
+    }) {
         return Vec::new();
     }
 
@@ -3797,7 +3719,11 @@ fn relation_updates(
         let mut members = Vec::new();
         let mut changed = false;
         for (index, member) in original.members.iter().enumerate() {
-            match relation.decisions.iter().find(|decision| decision.0 == index) {
+            match relation
+                .decisions
+                .iter()
+                .find(|decision| decision.0 == index)
+            {
                 None => members.push(member.clone()),
                 Some((_, _, role, Decision::Keep)) => {
                     let replacement = Member {
@@ -3930,7 +3856,10 @@ impl Editor {
     /// primitives take their server ids (references are remapped), every
     /// uploaded primitive takes its new version, modifications are cleared
     /// and deleted primitives are purged. One undoable command.
-    pub fn apply_upload(&mut self, result: &crate::api::gui::DiffResult) -> Result<usize, EditError> {
+    pub fn apply_upload(
+        &mut self,
+        result: &crate::api::gui::DiffResult,
+    ) -> Result<usize, EditError> {
         use crate::api::gui::PrimitiveKind;
         self.apply("Upload to OSM", |data, _| {
             let mut renames: Vec<(PrimitiveKind, i64, i64)> = Vec::new();
@@ -3961,11 +3890,7 @@ impl Editor {
                     PrimitiveKind::Relation => {
                         if let Some(mut relation) = data.relations.remove(&entry.old_id) {
                             if entry.old_id < 0 {
-                                renames.push((
-                                    PrimitiveKind::Relation,
-                                    entry.old_id,
-                                    entry.new_id,
-                                ));
+                                renames.push((PrimitiveKind::Relation, entry.old_id, entry.new_id));
                             }
                             relation.id = entry.new_id;
                             relation.meta.version = entry.new_version;
@@ -4093,7 +4018,10 @@ impl Editor {
                     }
                 }
                 Primitive::Relation(id) => {
-                    if !server.relation(id).is_some_and(|relation| !relation.deleted) {
+                    if !server
+                        .relation(id)
+                        .is_some_and(|relation| !relation.deleted)
+                    {
                         data.relations.remove(&id);
                         for relation in data.relations.values_mut() {
                             relation
@@ -4195,9 +4123,9 @@ impl Editor {
                     None => {
                         data.relations.remove(&id);
                         for relation in data.relations.values_mut() {
-                            relation.members.retain(|member| {
-                                !(member.kind == "relation" && member.id == id)
-                            });
+                            relation
+                                .members
+                                .retain(|member| !(member.kind == "relation" && member.id == id));
                         }
                     }
                 },
@@ -4217,8 +4145,10 @@ impl Editor {
                 Ok(())
             }
             Fix::DeleteAll(primitives) => {
-                let primitives: Vec<Primitive> =
-                    primitives.iter().map(|primitive| to_editor_primitive(*primitive)).collect();
+                let primitives: Vec<Primitive> = primitives
+                    .iter()
+                    .map(|primitive| to_editor_primitive(*primitive))
+                    .collect();
                 self.delete_detaching(&primitives, false)?;
                 Ok(())
             }
@@ -4282,12 +4212,7 @@ impl Editor {
                     }
                     let repeated: BTreeSet<(String, i64)> = members
                         .iter()
-                        .map(|primitive| {
-                            (
-                                primitive.kind().to_string(),
-                                primitive.id(),
-                            )
-                        })
+                        .map(|primitive| (primitive.kind().to_string(), primitive.id()))
                         .collect();
                     let mut kept = BTreeSet::new();
                     let before = target.members.len();
@@ -4426,9 +4351,7 @@ fn merge_decision(input: MergeInput) -> Result<MergeDecision, EditError> {
         } else {
             MergeDecision::Keep
         }
-    } else if !modified && source_modified {
-        MergeDecision::TakeSource
-    } else if !modified && !source_modified {
+    } else if !modified {
         MergeDecision::TakeSource
     } else if modified && !source_modified && same_version {
         if semantically_equal {
@@ -4436,9 +4359,7 @@ fn merge_decision(input: MergeInput) -> Result<MergeDecision, EditError> {
         } else {
             MergeDecision::Keep
         }
-    } else if source_deleted != deleted {
-        MergeDecision::Conflict
-    } else if !semantically_equal {
+    } else if source_deleted != deleted || !semantically_equal {
         MergeDecision::Conflict
     } else {
         MergeDecision::TakeSource
@@ -4506,9 +4427,7 @@ fn merge_data(
             let candidate = data
                 .nodes
                 .values()
-                .find(|target| {
-                    target.id < 0 && !target.deleted && same_node(target, source_node)
-                })
+                .find(|target| target.id < 0 && !target.deleted && same_node(target, source_node))
                 .map(|target| target.id);
             let target_id = match candidate {
                 Some(id) => {
@@ -4669,10 +4588,9 @@ fn merge_data(
                             kind: member.kind.clone(),
                             id: match member.kind.as_str() {
                                 "way" => way_map.get(&member.id).copied().unwrap_or(member.id),
-                                "relation" => relation_map
-                                    .get(&member.id)
-                                    .copied()
-                                    .unwrap_or(member.id),
+                                "relation" => {
+                                    relation_map.get(&member.id).copied().unwrap_or(member.id)
+                                }
                                 _ => node_map.get(&member.id).copied().unwrap_or(member.id),
                             },
                             role: member.role.clone(),
@@ -4940,8 +4858,16 @@ mod tests {
         editor.move_node(node, 1.0, 2.0).unwrap();
         let history = editor.history();
         assert_eq!(history.len(), start + 2);
-        assert!(history[start].label.contains("Reverse"), "{:?}", history[start]);
-        assert!(history[start + 1].label.contains("Move"), "{:?}", history[start + 1]);
+        assert!(
+            history[start].label.contains("Reverse"),
+            "{:?}",
+            history[start]
+        );
+        assert!(
+            history[start + 1].label.contains("Move"),
+            "{:?}",
+            history[start + 1]
+        );
         assert!(history.iter().all(|entry| !entry.undone));
 
         assert_eq!(editor.go_to_history(start), start);
@@ -5028,7 +4954,10 @@ mod tests {
         );
         editor.distribute_along_way(way, &[b]).unwrap();
         assert_eq!(
-            (editor.data.node(b).unwrap().lat, editor.data.node(b).unwrap().lon),
+            (
+                editor.data.node(b).unwrap().lat,
+                editor.data.node(b).unwrap().lon
+            ),
             before
         );
         assert!(editor.distribute_along_way(way, &[a, b, c]).is_err());
@@ -5058,9 +4987,7 @@ mod tests {
             .set_tag(Primitive::Node(flat), "name", Some("corner"))
             .unwrap();
         assert_eq!(editor.simplify_way(way, 100.0).unwrap(), 0);
-        editor
-            .set_tag(Primitive::Node(flat), "name", None)
-            .unwrap();
+        editor.set_tag(Primitive::Node(flat), "name", None).unwrap();
         let d = editor.add_node(0.001, 0.001).unwrap();
         editor.add_way(&[flat, d]).unwrap();
         assert_eq!(editor.simplify_way(way, 100.0).unwrap(), 0);
@@ -5192,11 +5119,15 @@ mod tests {
         let b = editor.add_node(1.0, 0.0).unwrap();
         let c = editor.add_node(2.0, 0.0).unwrap();
         let d = editor.add_node(3.0, 0.0).unwrap();
-        editor.set_tag(Primitive::Node(b), "name", Some("kept")).unwrap();
+        editor
+            .set_tag(Primitive::Node(b), "name", Some("kept"))
+            .unwrap();
         let way = editor.add_way(&[a, b, c]).unwrap();
         let other = editor.add_way(&[c, d]).unwrap();
 
-        let report = editor.delete_detaching(&[Primitive::Way(way)], true).unwrap();
+        let report = editor
+            .delete_detaching(&[Primitive::Way(way)], true)
+            .unwrap();
         assert!(editor.data.node(a).unwrap().deleted);
         assert!(!editor.data.node(b).unwrap().deleted, "tagged node stays");
         assert!(
@@ -5228,10 +5159,7 @@ mod tests {
             role: String::new(),
         };
         let relation = editor
-            .add_relation(
-                &[member("way", way), member("node", a)],
-                &Tags::new(),
-            )
+            .add_relation(&[member("way", way), member("node", a)], &Tags::new())
             .unwrap();
 
         let report = editor
@@ -5276,7 +5204,7 @@ mod tests {
         ] {
             assert!(report.deleted.contains(&primitive), "{primitive:?}");
         }
-        assert!(editor.data.node(b).map_or(true, |node| !node.deleted));
+        assert!(editor.data.node(b).is_none_or(|node| !node.deleted));
     }
 
     #[test]
@@ -5317,7 +5245,9 @@ mod tests {
         let b = editor.add_node(0.0, 3.0).unwrap();
         let way1 = editor.add_way(&[a, shared, b]).unwrap();
         let way2 = editor.add_way(&[shared, a]).unwrap();
-        editor.set_tag(Primitive::Node(shared), "name", Some("crossing")).unwrap();
+        editor
+            .set_tag(Primitive::Node(shared), "name", Some("crossing"))
+            .unwrap();
         let relation = editor
             .add_relation(
                 &[Member {
@@ -5343,7 +5273,10 @@ mod tests {
         assert_eq!(copied.tags.get("name"), Some("crossing"));
         // Relation membership stays on the original node.
         assert_eq!(editor.data.relation(relation).unwrap().members.len(), 1);
-        assert_eq!(editor.data.relation(relation).unwrap().members[0].id, shared);
+        assert_eq!(
+            editor.data.relation(relation).unwrap().members[0].id,
+            shared
+        );
 
         assert!(editor.undo());
         assert_eq!(editor.data.way(way2).unwrap().nodes, vec![shared, a]);
@@ -5375,10 +5308,11 @@ mod tests {
         let mut editor = three_node_way();
         let way = editor.data.way_ids().next().unwrap();
         let nodes = editor.data.way(way).unwrap().nodes.clone();
-        editor
-            .remove_nodes_from_way(way, &[nodes[1]])
-            .unwrap();
-        assert_eq!(editor.data.way(way).unwrap().nodes, vec![nodes[0], nodes[2]]);
+        editor.remove_nodes_from_way(way, &[nodes[1]]).unwrap();
+        assert_eq!(
+            editor.data.way(way).unwrap().nodes,
+            vec![nodes[0], nodes[2]]
+        );
         assert!(!editor.data.node(nodes[1]).unwrap().deleted);
         assert!(editor.remove_nodes_from_way(way, &[nodes[1]]).is_err());
         assert!(editor.undo());
@@ -5389,8 +5323,7 @@ mod tests {
     fn copying_a_way_brings_its_nodes_and_paste_remaps_them() {
         let mut editor = three_node_way();
         let way = editor.data.way_ids().next().unwrap();
-        let clipboard =
-            Clipboard::copy(&editor.data, &[Primitive::Way(way)]).unwrap();
+        let clipboard = Clipboard::copy(&editor.data, &[Primitive::Way(way)]).unwrap();
         assert_eq!(clipboard.nodes.len(), 3);
         assert_eq!(clipboard.ways.len(), 1);
         assert!(!clipboard.is_empty());
@@ -5420,7 +5353,12 @@ mod tests {
         assert_eq!(editor.data.way(way).unwrap().nodes.len(), 3);
 
         assert!(editor.undo());
-        assert!(editor.data.way(new_way).is_none_or(|way| way.deleted || way.nodes.is_empty()));
+        assert!(
+            editor
+                .data
+                .way(new_way)
+                .is_none_or(|way| way.deleted || way.nodes.is_empty())
+        );
     }
 
     #[test]
@@ -5444,11 +5382,12 @@ mod tests {
         assert_eq!(common.get("name"), None, "conflicting values are dropped");
 
         let undo = editor.undo_len();
-        editor
-            .paste_tags(&[Primitive::Node(c)], &common)
-            .unwrap();
+        editor.paste_tags(&[Primitive::Node(c)], &common).unwrap();
         assert_eq!(editor.undo_len(), undo + 1);
-        assert_eq!(editor.data.node(c).unwrap().tags.get("amenity"), Some("bench"));
+        assert_eq!(
+            editor.data.node(c).unwrap().tags.get("amenity"),
+            Some("bench")
+        );
         assert!(editor.undo());
         assert_eq!(editor.data.node(c).unwrap().tags.get("amenity"), None);
     }
@@ -5467,8 +5406,7 @@ mod tests {
                 &Tags::new(),
             )
             .unwrap();
-        let clipboard =
-            Clipboard::copy(&editor.data, &[Primitive::Relation(relation)]).unwrap();
+        let clipboard = Clipboard::copy(&editor.data, &[Primitive::Relation(relation)]).unwrap();
         assert_eq!(clipboard.ways.len(), 1);
         assert_eq!(clipboard.nodes.len(), 3);
 
@@ -5503,7 +5441,9 @@ mod tests {
         let c = editor.add_node(0.0, 2.0).unwrap();
         let d = editor.add_node(0.0, 3.0).unwrap();
         let way = editor.add_way(&[a, b, c, d]).unwrap();
-        editor.set_tag(Primitive::Way(way), "highway", Some("path")).unwrap();
+        editor
+            .set_tag(Primitive::Way(way), "highway", Some("path"))
+            .unwrap();
 
         let new_ways = editor.delete_way_segment(way, 1).unwrap();
         assert_eq!(new_ways.len(), 1);
@@ -5561,9 +5501,7 @@ mod tests {
         assert_eq!(way_tags.get("highway"), None);
         assert_eq!(way_tags.get("name"), Some("Main"));
         assert!(editor.set_tags(Primitive::Way(999), &tags).is_err());
-        assert!(editor
-            .set_tags(Primitive::Way(way), &Tags::new())
-            .is_err());
+        assert!(editor.set_tags(Primitive::Way(way), &Tags::new()).is_err());
     }
 
     #[test]
@@ -5581,7 +5519,10 @@ mod tests {
             .set_tag_many(&primitives, "source", Some("survey"))
             .unwrap();
         assert_eq!(editor.undo_len(), undo_before + 1);
-        assert_eq!(editor.data.way(way).unwrap().tags.get("source"), Some("survey"));
+        assert_eq!(
+            editor.data.way(way).unwrap().tags.get("source"),
+            Some("survey")
+        );
         assert_eq!(
             editor.data.node(nodes[0]).unwrap().tags.get("source"),
             Some("survey")
@@ -5595,9 +5536,11 @@ mod tests {
         editor.set_tag_many(&primitives, "source", None).unwrap();
         assert_eq!(editor.data.node(nodes[1]).unwrap().tags.get("source"), None);
         assert!(editor.set_tag_many(&[], "x", Some("y")).is_err());
-        assert!(editor
-            .set_tag_many(&[Primitive::Node(999)], "x", Some("y"))
-            .is_err());
+        assert!(
+            editor
+                .set_tag_many(&[Primitive::Node(999)], "x", Some("y"))
+                .is_err()
+        );
     }
 
     #[test]
@@ -5606,24 +5549,46 @@ mod tests {
         let way = editor.data.way_ids().next().unwrap();
         let node = editor.data.way(way).unwrap().nodes[0];
         let relation = editor
-            .add_relation(&[Member { kind: "way".into(), id: way, role: "outer".into() }], &Tags::new())
+            .add_relation(
+                &[Member {
+                    kind: "way".into(),
+                    id: way,
+                    role: "outer".into(),
+                }],
+                &Tags::new(),
+            )
             .unwrap();
 
         editor
             .add_relation_members(
                 relation,
-                &[Member { kind: "node".into(), id: node, role: String::new() }],
+                &[Member {
+                    kind: "node".into(),
+                    id: node,
+                    role: String::new(),
+                }],
                 Some(0),
             )
             .unwrap();
         assert_eq!(editor.data.relation(relation).unwrap().members.len(), 2);
-        assert_eq!(editor.data.relation(relation).unwrap().members[0].kind, "node");
+        assert_eq!(
+            editor.data.relation(relation).unwrap().members[0].kind,
+            "node"
+        );
 
-        editor.set_relation_member_role(relation, 0, "label").unwrap();
-        assert_eq!(editor.data.relation(relation).unwrap().members[0].role, "label");
+        editor
+            .set_relation_member_role(relation, 0, "label")
+            .unwrap();
+        assert_eq!(
+            editor.data.relation(relation).unwrap().members[0].role,
+            "label"
+        );
 
         editor.move_relation_member(relation, 0, 1).unwrap();
-        assert_eq!(editor.data.relation(relation).unwrap().members[1].kind, "node");
+        assert_eq!(
+            editor.data.relation(relation).unwrap().members[1].kind,
+            "node"
+        );
 
         editor.remove_relation_members(relation, &[1]).unwrap();
         assert_eq!(editor.data.relation(relation).unwrap().members.len(), 1);
@@ -5631,7 +5596,10 @@ mod tests {
         assert!(editor.undo());
         assert_eq!(editor.data.relation(relation).unwrap().members.len(), 2);
         assert!(editor.undo());
-        assert_eq!(editor.data.relation(relation).unwrap().members[0].kind, "node");
+        assert_eq!(
+            editor.data.relation(relation).unwrap().members[0].kind,
+            "node"
+        );
         assert!(editor.undo());
         assert_eq!(editor.data.relation(relation).unwrap().members[0].role, "");
 
@@ -5639,13 +5607,19 @@ mod tests {
         assert!(editor.remove_relation_members(relation, &[9]).is_err());
         assert!(editor.move_relation_member(relation, 0, 9).is_err());
         assert!(editor.set_relation_member_role(relation, 9, "x").is_err());
-        assert!(editor
-            .add_relation_members(
-                relation,
-                &[Member { kind: "way".into(), id: 999, role: String::new() }],
-                None,
-            )
-            .is_err());
+        assert!(
+            editor
+                .add_relation_members(
+                    relation,
+                    &[Member {
+                        kind: "way".into(),
+                        id: 999,
+                        role: String::new()
+                    }],
+                    None,
+                )
+                .is_err()
+        );
     }
 
     #[test]
@@ -5656,7 +5630,9 @@ mod tests {
             .iter()
             .map(|(lat, lon)| editor.add_node(*lat, *lon).unwrap())
             .collect();
-        let way = editor.add_way(&[ids[0], ids[1], ids[2], ids[3], ids[0]]).unwrap();
+        let way = editor
+            .add_way(&[ids[0], ids[1], ids[2], ids[3], ids[0]])
+            .unwrap();
         let original = editor.data.way(way).unwrap().nodes.clone();
         let undo_before = editor.undo_len();
         let moved = editor.orthogonalize_way(way).unwrap();
@@ -5679,7 +5655,10 @@ mod tests {
             let (u, v) = ((b.0 - a.0, b.1 - a.1), (c.0 - b.0, c.1 - b.1));
             let dot = u.0 * v.0 + u.1 * v.1;
             let lengths = (u.0.hypot(u.1) * v.0.hypot(v.1)).max(1e-15);
-            assert!((dot / lengths).abs() < 1e-6, "corner {index} is a right angle");
+            assert!(
+                (dot / lengths).abs() < 1e-6,
+                "corner {index} is a right angle"
+            );
         }
         assert!(editor.undo());
         assert_eq!(editor.data.way(way).unwrap().nodes, original);
@@ -5695,13 +5674,17 @@ mod tests {
         assert_eq!(editor.undo_len(), undo_before + 1);
         let circle = editor.data.way(way).unwrap();
         assert!(circle.is_closed());
-        assert!(circle.nodes.len() >= 7, "at least six nodes plus the closure");
+        assert!(
+            circle.nodes.len() >= 7,
+            "at least six nodes plus the closure"
+        );
         let center: (f64, f64) = (0.0, 0.001);
         let radius = 0.001;
         for id in &circle.nodes {
             let n = editor.data.node(*id).unwrap();
             let scale = center.0.to_radians().cos();
-            let distance = ((n.lat - center.0).powi(2) + ((n.lon - center.1) * scale).powi(2)).sqrt();
+            let distance =
+                ((n.lat - center.0).powi(2) + ((n.lon - center.1) * scale).powi(2)).sqrt();
             assert!((distance - radius).abs() < 1e-9, "{distance} vs {radius}");
         }
         assert!(circle.nodes.contains(&a));
@@ -5722,7 +5705,10 @@ mod tests {
             assert!(circle.nodes.contains(id));
         }
         // Center of the circumcircle in the same local planar frame.
-        let scale = (input.iter().map(|(lat, _)| lat.to_radians().cos()).sum::<f64>()
+        let scale = (input
+            .iter()
+            .map(|(lat, _)| lat.to_radians().cos())
+            .sum::<f64>()
             / input.len() as f64)
             .max(1e-6);
         let (ax, ay) = (input[0].1 * scale, input[0].0);
@@ -5811,22 +5797,29 @@ mod tests {
         assert!(moved > 0);
         assert_eq!(editor.undo_len(), undo_before + 1);
         let center = (
-            ids.iter().map(|id| editor.data.node(*id).unwrap().lat).sum::<f64>() / 4.0,
-            ids.iter().map(|id| editor.data.node(*id).unwrap().lon).sum::<f64>() / 4.0,
+            ids.iter()
+                .map(|id| editor.data.node(*id).unwrap().lat)
+                .sum::<f64>()
+                / 4.0,
+            ids.iter()
+                .map(|id| editor.data.node(*id).unwrap().lon)
+                .sum::<f64>()
+                / 4.0,
         );
         let radii: Vec<f64> = ids
             .iter()
             .map(|id| {
                 let n = editor.data.node(*id).unwrap();
                 let scale = center.0.to_radians().cos();
-                ((n.lat - center.0).powi(2)
-                    + ((n.lon - center.1) * scale).powi(2))
-                .sqrt()
+                ((n.lat - center.0).powi(2) + ((n.lon - center.1) * scale).powi(2)).sqrt()
             })
             .collect();
         let mean = radii.iter().sum::<f64>() / 4.0;
         for radius in &radii {
-            assert!((radius - mean).abs() < 1e-6, "all on one circle: {radius} vs {mean}");
+            assert!(
+                (radius - mean).abs() < 1e-6,
+                "all on one circle: {radius} vs {mean}"
+            );
         }
         assert!(editor.align_in_circle(&ids[..2]).is_err());
     }
@@ -5912,7 +5905,9 @@ mod tests {
         let closed = editor.data.way(way).unwrap().nodes.clone();
         assert!(editor.data.way(way).unwrap().is_closed());
         let last_segment = closed.len() - 2;
-        let (first, second) = editor.extrude_segment(way, last_segment, 0.001, 0.001).unwrap();
+        let (first, second) = editor
+            .extrude_segment(way, last_segment, 0.001, 0.001)
+            .unwrap();
         let after = editor.data.way(way).unwrap().nodes.clone();
         assert_eq!(after[after.len() - 3], first);
         assert_eq!(after[after.len() - 2], second);
@@ -5968,16 +5963,13 @@ mod tests {
         let o4 = editor.add_node(0.004, 0.0).unwrap();
         let outer = editor.add_way(&[o1, o2, o3, o4, o1]).unwrap();
         editor
-            .set_tags(
-                Primitive::Way(outer),
-                &{
-                    let mut tags = Tags::new();
-                    tags.put("building", "yes");
-                    tags.put("name", "Block");
-                    tags.put("source", "survey");
-                    tags
-                },
-            )
+            .set_tags(Primitive::Way(outer), &{
+                let mut tags = Tags::new();
+                tags.put("building", "yes");
+                tags.put("name", "Block");
+                tags.put("source", "survey");
+                tags
+            })
             .unwrap();
         let i1 = editor.add_node(0.001, 0.001).unwrap();
         let i2 = editor.add_node(0.001, 0.002).unwrap();
@@ -5990,19 +5982,37 @@ mod tests {
         assert_eq!(relation_data.tags.get("type"), Some("multipolygon"));
         assert_eq!(relation_data.tags.get("building"), Some("yes"));
         assert_eq!(relation_data.tags.get("name"), Some("Block"));
-        assert_eq!(relation_data.tags.get("source"), None, "linear tags stay on the way");
+        assert_eq!(
+            relation_data.tags.get("source"),
+            None,
+            "linear tags stay on the way"
+        );
         assert_eq!(
             relation_data.members,
             vec![
-                Member { kind: "way".to_owned(), id: outer, role: "outer".to_owned() },
-                Member { kind: "way".to_owned(), id: inner, role: "inner".to_owned() },
+                Member {
+                    kind: "way".to_owned(),
+                    id: outer,
+                    role: "outer".to_owned()
+                },
+                Member {
+                    kind: "way".to_owned(),
+                    id: inner,
+                    role: "inner".to_owned()
+                },
             ]
         );
         assert_eq!(editor.data.way(outer).unwrap().tags.get("building"), None);
-        assert_eq!(editor.data.way(outer).unwrap().tags.get("source"), Some("survey"));
+        assert_eq!(
+            editor.data.way(outer).unwrap().tags.get("source"),
+            Some("survey")
+        );
 
         assert!(editor.undo());
-        assert_eq!(editor.data.way(outer).unwrap().tags.get("building"), Some("yes"));
+        assert_eq!(
+            editor.data.way(outer).unwrap().tags.get("building"),
+            Some("yes")
+        );
         assert!(editor.data.relation(relation).is_none());
     }
 
@@ -6059,8 +6069,18 @@ mod tests {
         assert!(way.is_closed());
         assert_eq!(way.nodes.len(), 7, "six distinct corners plus the closure");
         assert_eq!(way.tags.get("building"), Some("yes"));
-        assert!(editor.data.way(left).is_none_or(|old| old.deleted || old.id == way.id));
-        assert!(editor.data.way(right).is_none_or(|old| old.deleted || old.id == way.id));
+        assert!(
+            editor
+                .data
+                .way(left)
+                .is_none_or(|old| old.deleted || old.id == way.id)
+        );
+        assert!(
+            editor
+                .data
+                .way(right)
+                .is_none_or(|old| old.deleted || old.id == way.id)
+        );
         assert!(editor.undo());
         assert!(!editor.data.way(left).unwrap().deleted);
         assert!(!editor.data.way(right).unwrap().deleted);
@@ -6077,7 +6097,10 @@ mod tests {
         let inner = square(&mut editor, 0.001, 0.001, 0.002, &inner_tags);
         // JOSM's testJoin: no shared node and no crossing segment, so nothing is joined.
         let error = editor.join_areas(&[outer, inner], &[]).unwrap_err();
-        assert!(error.to_string().contains("No intersection found"), "{error}");
+        assert!(
+            error.to_string().contains("No intersection found"),
+            "{error}"
+        );
         assert!(editor.data.relation_ids().next().is_none());
         assert!(!editor.data.way(outer).unwrap().deleted);
         assert!(!editor.data.way(inner).unwrap().deleted);
@@ -6121,8 +6144,19 @@ mod tests {
             .expect("inner member");
         assert!(editor.data.way(outer_member.id).unwrap().is_closed());
         assert!(editor.data.way(inner_member.id).unwrap().is_closed());
-        assert_eq!(editor.data.way(outer_member.id).unwrap().tags.get("building"), None);
-        assert!(editor.data.way(inner_member.id).unwrap().tags.is_empty(), "inner tags are stripped");
+        assert_eq!(
+            editor
+                .data
+                .way(outer_member.id)
+                .unwrap()
+                .tags
+                .get("building"),
+            None
+        );
+        assert!(
+            editor.data.way(inner_member.id).unwrap().tags.is_empty(),
+            "inner tags are stripped"
+        );
     }
 
     #[test]
@@ -6139,7 +6173,10 @@ mod tests {
     #[test]
     fn switches_directional_tags_like_josm() {
         let check = |key: &str, value: &str, expected: (&str, &str)| {
-            assert_eq!(switch_tag(key, value), (expected.0.to_string(), expected.1.to_string()));
+            assert_eq!(
+                switch_tag(key, value),
+                (expected.0.to_string(), expected.1.to_string())
+            );
         };
         check("oneway", "yes", ("oneway", "-1"));
         check("oneway", "true", ("oneway", "-1"));
@@ -6152,10 +6189,22 @@ mod tests {
         check("incline", "-10.0%", ("incline", "10.0%"));
         check("incline", "0,6°", ("incline", "-0.6°"));
         check("direction", "forward", ("direction", "backward"));
-        check("cycleway:left:oneway", "-1", ("cycleway:right:oneway", "yes"));
+        check(
+            "cycleway:left:oneway",
+            "-1",
+            ("cycleway:right:oneway", "yes"),
+        );
         check("turn:forward", "right", ("turn:backward", "right"));
-        check("change:forward", "not_right", ("change:backward", "not_right"));
-        check("turn:lanes:forward", "left|right", ("turn:lanes:backward", "left|right"));
+        check(
+            "change:forward",
+            "not_right",
+            ("change:backward", "not_right"),
+        );
+        check(
+            "turn:lanes:forward",
+            "left|right",
+            ("turn:lanes:backward", "left|right"),
+        );
         check("forward", "something", ("backward", "something"));
         check("something", "up:suffix", ("something", "down:suffix"));
         check("type", "drawdown", ("type", "drawdown"));
@@ -6223,11 +6272,18 @@ mod tests {
 
         let report = editor.merge_layer(&source).unwrap();
         assert_eq!(report.added, 1, "node 3 is new");
-        assert_eq!(report.updated, 2, "node 1 and way 10 take the source version");
+        assert_eq!(
+            report.updated, 2,
+            "node 1 and way 10 take the source version"
+        );
         assert!(report.conflicts.is_empty());
         assert_eq!(editor.data.node(1).unwrap().lat, 1.5);
         assert_eq!(editor.data.node(1).unwrap().meta.version, 2);
-        assert_eq!(editor.data.node(2).unwrap().lat, 2.5, "the modified target stays");
+        assert_eq!(
+            editor.data.node(2).unwrap().lat,
+            2.5,
+            "the modified target stays"
+        );
         assert!(editor.data.node(3).is_some());
         assert_eq!(editor.data.way(10).unwrap().nodes, vec![1, 3]);
 
@@ -6320,7 +6376,10 @@ mod tests {
 
         let report = editor.merge_layer(&source).unwrap();
         assert_eq!(report.conflicts, vec![Primitive::Node(1)]);
-        assert!(!editor.data.node(1).unwrap().deleted, "the way still uses it");
+        assert!(
+            !editor.data.node(1).unwrap().deleted,
+            "the way still uses it"
+        );
     }
 
     #[test]
@@ -6362,7 +6421,9 @@ mod tests {
     fn keeping_mine_adopts_the_server_version() {
         let mut editor = Editor::default();
         let node = editor.add_node(1.0, 2.0).unwrap();
-        editor.adopt_server_version(Primitive::Node(node), 7).unwrap();
+        editor
+            .adopt_server_version(Primitive::Node(node), 7)
+            .unwrap();
         assert_eq!(editor.data.node(node).unwrap().meta.version, 7);
         editor.undo();
         assert_eq!(editor.data.node(node).unwrap().meta.version, 0);
@@ -6399,8 +6460,12 @@ mod tests {
     fn resolving_a_conflict_with_a_merged_version_is_one_undo_step() {
         let mut editor = Editor::default();
         let node = editor.add_node(1.0, 2.0).unwrap();
-        editor.set_tag(Primitive::Node(node), "name", Some("mine")).unwrap();
-        editor.set_tag(Primitive::Node(node), "amenity", Some("bench")).unwrap();
+        editor
+            .set_tag(Primitive::Node(node), "name", Some("mine"))
+            .unwrap();
+        editor
+            .set_tag(Primitive::Node(node), "amenity", Some("bench"))
+            .unwrap();
         let mut merged = DataSet::default();
         let mut resolved = Node::new(node, 3.5, 4.5);
         resolved.meta.version = 9;
@@ -6418,7 +6483,10 @@ mod tests {
         assert_eq!(node_data.tags.get("name"), Some("theirs"));
         assert_eq!(node_data.tags.get("amenity"), Some("bench"));
         editor.undo();
-        assert_eq!(editor.data.node(node).unwrap().tags.get("name"), Some("mine"));
+        assert_eq!(
+            editor.data.node(node).unwrap().tags.get("name"),
+            Some("mine")
+        );
     }
 
     #[test]
@@ -6433,7 +6501,9 @@ mod tests {
         way_data.meta.version = 4;
         resolved.insert_way(way_data);
         resolved.insert_node(Node::new(99, 1.0, 1.0));
-        editor.resolve_primitive(Primitive::Way(way), &resolved).unwrap();
+        editor
+            .resolve_primitive(Primitive::Way(way), &resolved)
+            .unwrap();
         assert_eq!(editor.data.way(way).unwrap().nodes, vec![start, 99]);
         assert!(editor.data.node(99).is_some());
     }

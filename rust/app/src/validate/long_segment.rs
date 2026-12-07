@@ -1,7 +1,9 @@
 //! Port of `org.openstreetmap.josm.data.validation.tests.LongSegment`.
 
 use crate::osm::DataSet;
-use crate::validate::{great_circle_distance, java_string_hash, Prim, SegmentRef, Severity, TestError};
+use crate::validate::{
+    Prim, SegmentRef, Severity, TestError, great_circle_distance, java_string_hash,
+};
 
 const TEST_CLASS: &str = "org.openstreetmap.josm.data.validation.tests.LongSegment";
 const TEST_NAME: &str = "Long segments";
@@ -15,7 +17,8 @@ pub fn run(ds: &DataSet) -> Vec<TestError> {
             continue;
         }
         for index in 0..way.nodes.len().saturating_sub(1) {
-            let (Some(first), Some(second)) = (ds.node(way.nodes[index]), ds.node(way.nodes[index + 1]))
+            let (Some(first), Some(second)) =
+                (ds.node(way.nodes[index]), ds.node(way.nodes[index + 1]))
             else {
                 continue;
             };
@@ -32,7 +35,11 @@ pub fn run(ds: &DataSet) -> Vec<TestError> {
                     test: TEST_NAME,
                     primitives: vec![Prim::Way(way.id)],
                     highlighted: Vec::new(),
-                    highlighted_segments: vec![SegmentRef { way: way.id, first: way.nodes[index], second: way.nodes[index + 1] }],
+                    highlighted_segments: vec![SegmentRef {
+                        way: way.id,
+                        first: way.nodes[index],
+                        second: way.nodes[index + 1],
+                    }],
                 });
             }
         }
@@ -46,4 +53,3 @@ fn ignore_way(way: &crate::osm::Way) -> bool {
         || way.tags.get("bay") == Some("fjord")
         || way.tags.get("natural") == Some("strait")
 }
-

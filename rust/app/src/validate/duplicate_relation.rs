@@ -8,7 +8,7 @@
 
 use crate::osm::{DataSet, Relation, Tags};
 use crate::validate::duplicate_way::DISCARDABLE;
-use crate::validate::{java_string_hash, Prim, Severity, TestError};
+use crate::validate::{Prim, Severity, TestError, java_string_hash};
 
 const TEST_CLASS: &str = "org.openstreetmap.josm.data.validation.tests.DuplicateRelation";
 const TEST_NAME: &str = "Duplicated relations";
@@ -73,7 +73,8 @@ pub fn run(ds: &DataSet) -> Vec<TestError> {
 
 fn check_order_and_tags(group: &[&Relation], errors: &mut Vec<TestError>) {
     // sameKeys: cleaned tags -> relations.
-    let mut by_keys: Vec<(Vec<(String, String)>, Vec<&Relation>)> = Vec::new();
+    type TaggedRelations<'a> = (Vec<(String, String)>, Vec<&'a Relation>);
+    let mut by_keys: Vec<TaggedRelations> = Vec::new();
     for relation in group {
         let key = cleaned_tags(&relation.tags);
         if let Some((_, list)) = by_keys.iter_mut().find(|(k, _)| *k == key) {
@@ -120,9 +121,9 @@ fn check_order_and_tags(group: &[&Relation], errors: &mut Vec<TestError>) {
 }
 
 fn report_duplicate_keys(duplicated: &[&Relation], errors: &mut Vec<TestError>) {
-    let order_matters = duplicated
-        .first()
-        .is_some_and(|relation| matches!(relation.tags.get("type"), Some("route") | Some("waterway")));
+    let order_matters = duplicated.first().is_some_and(|relation| {
+        matches!(relation.tags.get("type"), Some("route") | Some("waterway"))
+    });
     if order_matters {
         let mut remaining: Vec<&Relation> = duplicated.to_vec();
         while remaining.len() > 1 {
@@ -133,12 +134,22 @@ fn report_duplicate_keys(duplicated: &[&Relation], errors: &mut Vec<TestError>) 
                 .filter(|relation| relation.members == reference.members)
                 .collect();
             if same.len() > 1 {
-                errors.push(relation_error("Duplicated relations", Severity::Error, &same, true));
+                errors.push(relation_error(
+                    "Duplicated relations",
+                    Severity::Error,
+                    &same,
+                    true,
+                ));
             }
             remaining.retain(|relation| !same.iter().any(|other| std::ptr::eq(*relation, *other)));
         }
     } else {
-        errors.push(relation_error("Duplicated relations", Severity::Error, duplicated, true));
+        errors.push(relation_error(
+            "Duplicated relations",
+            Severity::Error,
+            duplicated,
+            true,
+        ));
     }
 }
 
@@ -159,18 +170,24 @@ fn report_duplicate_members(duplicated: &[&Relation], errors: &mut Vec<TestError
 }
 
 fn ignored_type(relation: &Relation) -> bool {
-    matches!(relation.tags.get("type"), Some("tmc") | Some("TMC") | Some("destination_sign"))
+    matches!(
+        relation.tags.get("type"),
+        Some("tmc") | Some("TMC") | Some("destination_sign")
+    )
 }
 
 fn contains_all(error: &TestError, relations: &[&Relation]) -> bool {
-    relations.iter().all(|relation| {
-        error
-            .primitives
-            .contains(&Prim::Relation(relation.id))
-    })
+    relations
+        .iter()
+        .all(|relation| error.primitives.contains(&Prim::Relation(relation.id)))
 }
 
-fn relation_error(message: &str, severity: Severity, relations: &[&Relation], fixable: bool) -> TestError {
+fn relation_error(
+    message: &str,
+    severity: Severity,
+    relations: &[&Relation],
+    fixable: bool,
+) -> TestError {
     let primitives: Vec<Prim> = relations
         .iter()
         .map(|relation| Prim::Relation(relation.id))

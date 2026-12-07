@@ -22,7 +22,7 @@ pub mod expr;
 use std::collections::HashSet;
 
 use crate::osm::{DataSet, Tags};
-use crate::validate::{is_tagged, Prim, Severity};
+use crate::validate::{Prim, Severity, is_tagged};
 
 use self::expr::{EvalEnv, Expr};
 
@@ -72,8 +72,7 @@ impl Op {
                 Op::Eq => test == prototype,
                 Op::Ne => test != prototype,
                 Op::Greater | Op::GreaterEq | Op::Less | Op::LessEq => {
-                    let (Ok(test), Ok(prototype)) =
-                        (test.parse::<f64>(), prototype.parse::<f64>())
+                    let (Ok(test), Ok(prototype)) = (test.parse::<f64>(), prototype.parse::<f64>())
                     else {
                         return false;
                     };
@@ -88,16 +87,9 @@ impl Op {
                     let matches = fancy_regex::Regex::new(prototype)
                         .map(|regex| regex.is_match(test).unwrap_or(false))
                         .unwrap_or(false);
-                    if self == Op::Regex {
-                        matches
-                    } else {
-                        !matches
-                    }
+                    if self == Op::Regex { matches } else { !matches }
                 }
-                Op::OneOf => test
-                    .split(';')
-                    .map(str::trim)
-                    .any(|part| part == prototype),
+                Op::OneOf => test.split(';').map(str::trim).any(|part| part == prototype),
                 Op::BeginsWith => test.starts_with(prototype),
                 Op::EndsWith => test.ends_with(prototype),
                 Op::Contains => test.contains(prototype),
@@ -197,8 +189,7 @@ impl TagCond {
                     let regex = fancy_regex::Regex::new(pattern).ok();
                     regex.is_some_and(|regex| {
                         tags.iter().any(|(key, tag_value)| {
-                            regex.is_match(key).unwrap_or(false)
-                                && op.eval(Some(tag_value), value)
+                            regex.is_match(key).unwrap_or(false) && op.eval(Some(tag_value), value)
                         })
                     })
                 }
@@ -222,15 +213,9 @@ impl Cond {
             Cond::Tag(condition) => expr::tags_of(env.ds, osm)
                 .map(|tags| condition.matches(tags))
                 .unwrap_or(false),
-            Cond::Class { name, negated } => {
-                env.classes.contains(name) != *negated
-            }
-            Cond::Pseudo { name, negated } => {
-                pseudo_applies(env, osm, state, name) != *negated
-            }
-            Cond::Expr(expression) => {
-                expr::eval(expression, &eval_env(env, osm, state)).truthy()
-            }
+            Cond::Class { name, negated } => env.classes.contains(name) != *negated,
+            Cond::Pseudo { name, negated } => pseudo_applies(env, osm, state, name) != *negated,
+            Cond::Expr(expression) => expr::eval(expression, &eval_env(env, osm, state)).truthy(),
         }
     }
 
@@ -283,7 +268,10 @@ fn pseudo_applies(env: &Env, osm: Prim, state: &MatchState, name: &str) -> bool 
         "tagged" => expr::tags_of(ds, osm).is_some_and(is_tagged),
         "sametags" => {
             let other = state.child.or(state.parent);
-            match (expr::tags_of(ds, osm), other.and_then(|other| expr::tags_of(ds, other))) {
+            match (
+                expr::tags_of(ds, osm),
+                other.and_then(|other| expr::tags_of(ds, other)),
+            ) {
                 (Some(tags), Some(other)) => same_interesting_tags(tags, other),
                 _ => false,
             }
@@ -298,9 +286,7 @@ fn pseudo_applies(env: &Env, osm: Prim, state: &MatchState, name: &str) -> bool 
             _ => false,
         },
         "connection" => match osm {
-            Prim::Node(id) => {
-                ds.ways.iter().filter(|way| way.nodes.contains(&id)).count() >= 2
-            }
+            Prim::Node(id) => ds.ways.iter().filter(|way| way.nodes.contains(&id)).count() >= 2,
             _ => false,
         },
         "completelydownloaded" => completely_downloaded(ds, osm),
@@ -330,18 +316,19 @@ fn is_multipolygon(relation: &crate::osm::Relation) -> bool {
 fn completely_downloaded(ds: &DataSet, prim: Prim) -> bool {
     match prim {
         Prim::Node(id) => ds.node(id).is_some(),
-        Prim::Way(id) => ds.way(id).is_some_and(|way| {
-            way.nodes.iter().all(|node| ds.node(*node).is_some())
-        }),
+        Prim::Way(id) => ds
+            .way(id)
+            .is_some_and(|way| way.nodes.iter().all(|node| ds.node(*node).is_some())),
         Prim::Relation(id) => ds.relation(id).is_some_and(|relation| {
-            relation.members.iter().all(|(kind, member, _)| {
-                match kind.as_str() {
+            relation
+                .members
+                .iter()
+                .all(|(kind, member, _)| match kind.as_str() {
                     "node" => ds.node(*member).is_some(),
                     "way" => ds.way(*member).is_some(),
                     "relation" => ds.relation(*member).is_some(),
                     _ => false,
-                }
-            })
+                })
         }),
     }
 }
@@ -352,7 +339,12 @@ fn in_downloaded_area(ds: &DataSet, prim: Prim) -> bool {
     let Some(bounds) = ds.bounds else {
         return false;
     };
-    fn in_area(ds: &DataSet, bounds: crate::osm::Bounds, prim: Prim, seen: &mut HashSet<i64>) -> bool {
+    fn in_area(
+        ds: &DataSet,
+        bounds: crate::osm::Bounds,
+        prim: Prim,
+        seen: &mut HashSet<i64>,
+    ) -> bool {
         match prim {
             Prim::Node(id) => ds
                 .node(id)
@@ -401,18 +393,9 @@ fn same_interesting_tags(tags: &Tags, other: &Tags) -> bool {
 /// Link conditions inside a child/parent selector (`[index=1]`, `[role=inner]`, `:sameTags`).
 #[derive(Clone, Debug)]
 pub enum LinkCond {
-    Index {
-        op: Op,
-        expected: String,
-    },
-    Role {
-        op: Op,
-        role: String,
-    },
-    Pseudo {
-        name: String,
-        negated: bool,
-    },
+    Index { op: Op, expected: String },
+    Role { op: Op, role: String },
+    Pseudo { name: String, negated: bool },
 }
 
 impl LinkCond {
@@ -436,9 +419,7 @@ impl LinkCond {
                     Some(test) => op.eval(Some(&test), role),
                 }
             }
-            LinkCond::Pseudo { name, negated } => {
-                pseudo_applies(env, osm, state, name) != *negated
-            }
+            LinkCond::Pseudo { name, negated } => pseudo_applies(env, osm, state, name) != *negated,
         }
     }
 }
@@ -450,11 +431,11 @@ fn role_of(ds: &DataSet, osm: Prim, state: &MatchState) -> Option<String> {
         let relation = ds.relation(id)?;
         return relation.members.get(index).map(|(_, _, role)| role.clone());
     }
-    if state.child.is_some() {
-        if let Prim::Relation(id) = osm {
-            let relation = ds.relation(id)?;
-            return relation.members.get(index).map(|(_, _, role)| role.clone());
-        }
+    if state.child.is_some()
+        && let Prim::Relation(id) = osm
+    {
+        let relation = ds.relation(id)?;
+        return relation.members.get(index).map(|(_, _, role)| role.clone());
     }
     None
 }
@@ -544,9 +525,7 @@ fn base_matches(base: Base, ds: &DataSet, osm: Prim) -> bool {
         (Base::Way, Prim::Way(_)) => true,
         (Base::Area, Prim::Way(_)) => true,
         (Base::Relation, Prim::Relation(_)) => true,
-        (Base::Area, Prim::Relation(id)) => {
-            ds.relation(id).is_some_and(is_multipolygon)
-        }
+        (Base::Area, Prim::Relation(id)) => ds.relation(id).is_some_and(is_multipolygon),
         _ => false,
     }
 }
@@ -557,7 +536,11 @@ fn all_primitives(ds: &DataSet) -> impl Iterator<Item = Prim> + '_ {
         .iter()
         .map(|node| Prim::Node(node.id))
         .chain(ds.ways.iter().map(|way| Prim::Way(way.id)))
-        .chain(ds.relations.iter().map(|relation| Prim::Relation(relation.id)))
+        .chain(
+            ds.relations
+                .iter()
+                .map(|relation| Prim::Relation(relation.id)),
+        )
 }
 
 fn way_coords(ds: &DataSet, id: i64) -> Vec<(f64, f64)> {
@@ -576,7 +559,10 @@ fn way_coords(ds: &DataSet, id: i64) -> Vec<(f64, f64)> {
 /// and way nodes).
 fn primitive_coords(ds: &DataSet, prim: Prim) -> Vec<(f64, f64)> {
     match prim {
-        Prim::Node(id) => ds.node(id).map(|node| vec![(node.lon, node.lat)]).unwrap_or_default(),
+        Prim::Node(id) => ds
+            .node(id)
+            .map(|node| vec![(node.lon, node.lat)])
+            .unwrap_or_default(),
         Prim::Way(id) => way_coords(ds, id),
         Prim::Relation(id) => match ds.relation(id) {
             Some(relation) => {
@@ -600,12 +586,15 @@ fn primitive_coords(ds: &DataSet, prim: Prim) -> Vec<(f64, f64)> {
 }
 
 fn relation_incomplete(ds: &DataSet, relation: &crate::osm::Relation) -> bool {
-    relation.members.iter().any(|(kind, id, _)| match kind.as_str() {
-        "node" => ds.node(*id).is_none(),
-        "way" => ds.way(*id).is_none(),
-        "relation" => ds.relation(*id).is_none(),
-        _ => true,
-    })
+    relation
+        .members
+        .iter()
+        .any(|(kind, id, _)| match kind.as_str() {
+            "node" => ds.node(*id).is_none(),
+            "way" => ds.way(*id).is_none(),
+            "relation" => ds.relation(*id).is_none(),
+            _ => true,
+        })
 }
 
 /// `Selector.isArea`: a closed way with at least four nodes, or a complete multipolygon
@@ -615,9 +604,9 @@ fn is_area_prim(ds: &DataSet, prim: Prim) -> bool {
         Prim::Way(id) => ds
             .way(id)
             .is_some_and(|way| way.is_closed() && way.nodes.len() >= 4),
-        Prim::Relation(id) => ds
-            .relation(id)
-            .is_some_and(|relation| is_multipolygon(relation) && !relation_incomplete(ds, relation)),
+        Prim::Relation(id) => ds.relation(id).is_some_and(|relation| {
+            is_multipolygon(relation) && !relation_incomplete(ds, relation)
+        }),
         Prim::Node(_) => false,
     }
 }
@@ -628,7 +617,11 @@ fn area_rings(ds: &DataSet, prim: Prim) -> Vec<Vec<(f64, f64)>> {
     match prim {
         Prim::Way(id) => {
             let ring = way_coords(ds, id);
-            if ring.len() >= 3 { vec![ring] } else { Vec::new() }
+            if ring.len() >= 3 {
+                vec![ring]
+            } else {
+                Vec::new()
+            }
         }
         Prim::Relation(id) => ds
             .relation(id)
@@ -703,7 +696,10 @@ fn areas_cross(a: &[Vec<(f64, f64)>], b: &[Vec<(f64, f64)>]) -> bool {
 fn child_count(ds: &DataSet, prim: Prim) -> usize {
     match prim {
         Prim::Way(id) => ds.way(id).map(|way| way.nodes.len()).unwrap_or(0),
-        Prim::Relation(id) => ds.relation(id).map(|relation| relation.members.len()).unwrap_or(0),
+        Prim::Relation(id) => ds
+            .relation(id)
+            .map(|relation| relation.members.len())
+            .unwrap_or(0),
         Prim::Node(_) => 0,
     }
 }
@@ -987,7 +983,8 @@ impl Rule {
                 ds,
                 classes: &*classes,
             };
-            let resolved = message_format_quotes(&resolve_placeholders(selector, template, &env, osm));
+            let resolved =
+                message_format_quotes(&resolve_placeholders(selector, template, &env, osm));
             let mut text = resolved.clone();
             if !self.declaration.suggestions.is_empty() {
                 text.push_str(", use ");
@@ -1261,7 +1258,11 @@ fn regex_can_start(bytes: &[u8], index: usize) -> bool {
     while previous > 0 && bytes[previous - 1].is_ascii_whitespace() {
         previous -= 1;
     }
-    previous > 0 && matches!(bytes[previous - 1], b'[' | b'=' | b'~' | b'!' | b'^' | b'$' | b'*')
+    previous > 0
+        && matches!(
+            bytes[previous - 1],
+            b'[' | b'=' | b'~' | b'!' | b'^' | b'$' | b'*'
+        )
 }
 
 fn parse_selector(text: &str) -> Option<Selector> {
@@ -1379,9 +1380,7 @@ fn parse_link_prefix(text: &str) -> Option<(Vec<LinkCond>, &str)> {
                 Some(body) => (true, body),
                 None => (false, rest),
             };
-            let Some(name_end) = ident_end(&body[1..]) else {
-                return None;
-            };
+            let name_end = ident_end(&body[1..])?;
             conditions.push(LinkCond::Pseudo {
                 name: body[1..1 + name_end].to_string(),
                 negated,
@@ -1412,11 +1411,7 @@ fn ident_end(text: &str) -> Option<usize> {
             break;
         }
     }
-    if end == 0 {
-        None
-    } else {
-        Some(end)
-    }
+    if end == 0 { None } else { Some(end) }
 }
 
 fn parse_link_condition(content: &str) -> Option<LinkCond> {
@@ -1467,17 +1462,16 @@ fn parse_general(text: &str) -> Option<GeneralSelector> {
             pos += rest.chars().next()?.len_utf8();
             continue;
         }
-        if rest.starts_with('|') {
+        if let Some(after) = rest.strip_prefix('|') {
             // Zoom range (`|z13`, `|z17-`) is irrelevant for validation.
-            let end = rest[1..]
+            let end = after
                 .find(|c: char| !(c.is_ascii_alphanumeric() || c == '-' || c == '.'))
                 .map(|index| index + 1)
                 .unwrap_or(rest.len());
             pos += end;
             continue;
         }
-        if rest.starts_with("::") {
-            let after = &rest[2..];
+        if let Some(after) = rest.strip_prefix("::") {
             if after.starts_with('*') {
                 pos += 3;
             } else if after.starts_with('(') {
@@ -1505,15 +1499,9 @@ fn parse_general(text: &str) -> Option<GeneralSelector> {
             let name_end = ident_end(&body[1..])?;
             let name = body[1..1 + name_end].to_string();
             conditions.push(if is_pseudo {
-                Cond::Pseudo {
-                    name,
-                    negated,
-                }
+                Cond::Pseudo { name, negated }
             } else {
-                Cond::Class {
-                    name,
-                    negated,
-                }
+                Cond::Class { name, negated }
             });
             pos += (rest.len() - body.len()) + 1 + name_end;
         } else {
@@ -1688,9 +1676,10 @@ impl TagConditionParser {
             return self.quoted().map(KeyPattern::Literal);
         }
         let start = self.pos;
-        while self.peek().is_some_and(|c| {
-            c.is_alphanumeric() || matches!(c, '_' | '-' | ':' | '.')
-        }) {
+        while self
+            .peek()
+            .is_some_and(|c| c.is_alphanumeric() || matches!(c, '_' | '-' | ':' | '.'))
+        {
             self.pos += 1;
         }
         if self.pos == start {
@@ -1965,10 +1954,9 @@ fn parse_tr(text: &str) -> Option<String> {
     let text = text.trim().trim_end_matches(';').trim();
     let inner = if let Some(rest) = text.strip_prefix("tr(") {
         rest.strip_suffix(')')?
-    } else if let Some(rest) = text.strip_prefix('"') {
-        rest.strip_suffix('"')?
     } else {
-        return None;
+        let rest = text.strip_prefix('"')?;
+        rest.strip_suffix('"')?
     };
     let args = split_args(inner)
         .into_iter()
@@ -2136,7 +2124,11 @@ mod tests {
         assert_eq!(rules.len(), 3);
         let ds = dataset();
         let mut classes = HashSet::new();
-        assert!(rules[0].evaluate_all(&ds, Prim::Way(10), &mut classes).is_empty());
+        assert!(
+            rules[0]
+                .evaluate_all(&ds, Prim::Way(10), &mut classes)
+                .is_empty()
+        );
         assert!(classes.contains("major_road"));
         let found = rules[1].evaluate_all(&ds, Prim::Way(10), &mut classes);
         assert_eq!(found.len(), 1);
@@ -2161,9 +2153,8 @@ mod tests {
 
     #[test]
     fn expression_condition_with_tag_and_parent_tag() {
-        let rule = parse_one(
-            r#"way[lanes][mod(tag("lanes"), 2) = 1] { throwWarning: "odd lanes"; }"#,
-        );
+        let rule =
+            parse_one(r#"way[lanes][mod(tag("lanes"), 2) = 1] { throwWarning: "odd lanes"; }"#);
         let mut ds = dataset();
         ds.ways[0].tags.put("lanes", "3");
         assert_eq!(matches(&rule, &ds, Prim::Way(10)).len(), 1);
@@ -2173,9 +2164,7 @@ mod tests {
 
     #[test]
     fn eval_expression_counts_tags() {
-        let rule = parse_one(
-            r#"node[eval(number_of_tags()) = 1] { throwWarning: "one tag"; }"#,
-        );
+        let rule = parse_one(r#"node[eval(number_of_tags()) = 1] { throwWarning: "one tag"; }"#);
         let ds = dataset();
         assert_eq!(matches(&rule, &ds, Prim::Node(3)).len(), 1);
         assert!(matches(&rule, &ds, Prim::Node(1)).is_empty());
@@ -2229,7 +2218,9 @@ mod tests {
         assert_eq!(found[0].message, "deprecated tagging");
         assert_eq!(
             found[0].description.as_deref(),
-            Some("barrier=wire_fence is deprecated, use barrier=fence + fence_type=chain_link instead")
+            Some(
+                "barrier=wire_fence is deprecated, use barrier=fence + fence_type=chain_link instead"
+            )
         );
         assert!(found[0].fixable);
     }
@@ -2308,7 +2299,7 @@ mod tests {
     #[test]
     fn parses_validator_stylesheets() {
         let deprecated = parse_stylesheet(include_str!(
-            "../../../../resources/data/validator/deprecated.mapcss"
+            "../../resources/data/validator/deprecated.mapcss"
         ));
         assert!(
             deprecated.len() > 150,
@@ -2318,43 +2309,43 @@ mod tests {
         for (name, source) in [
             (
                 "unnecessary",
-                include_str!("../../../../resources/data/validator/unnecessary.mapcss"),
+                include_str!("../../resources/data/validator/unnecessary.mapcss"),
             ),
             (
                 "numeric",
-                include_str!("../../../../resources/data/validator/numeric.mapcss"),
+                include_str!("../../resources/data/validator/numeric.mapcss"),
             ),
             (
                 "combinations",
-                include_str!("../../../../resources/data/validator/combinations.mapcss"),
+                include_str!("../../resources/data/validator/combinations.mapcss"),
             ),
             (
                 "addresses",
-                include_str!("../../../../resources/data/validator/addresses.mapcss"),
+                include_str!("../../resources/data/validator/addresses.mapcss"),
             ),
             (
                 "geometry",
-                include_str!("../../../../resources/data/validator/geometry.mapcss"),
+                include_str!("../../resources/data/validator/geometry.mapcss"),
             ),
             (
                 "highway",
-                include_str!("../../../../resources/data/validator/highway.mapcss"),
+                include_str!("../../resources/data/validator/highway.mapcss"),
             ),
             (
                 "multiple",
-                include_str!("../../../../resources/data/validator/multiple.mapcss"),
+                include_str!("../../resources/data/validator/multiple.mapcss"),
             ),
             (
                 "relation",
-                include_str!("../../../../resources/data/validator/relation.mapcss"),
+                include_str!("../../resources/data/validator/relation.mapcss"),
             ),
             (
                 "religion",
-                include_str!("../../../../resources/data/validator/religion.mapcss"),
+                include_str!("../../resources/data/validator/religion.mapcss"),
             ),
             (
                 "wikipedia",
-                include_str!("../../../../resources/data/validator/wikipedia.mapcss"),
+                include_str!("../../resources/data/validator/wikipedia.mapcss"),
             ),
         ] {
             assert!(
@@ -2368,20 +2359,48 @@ mod tests {
         let mut ds = DataSet::default();
         // Square building A: (0,0)-(0,2)-(2,2)-(2,0), closed.
         for (id, lon, lat) in [(1, 0.0, 0.0), (2, 0.0, 2.0), (3, 2.0, 2.0), (4, 2.0, 0.0)] {
-            ds.nodes.push(Node { id, lon, lat, tags: Tags::new() });
+            ds.nodes.push(Node {
+                id,
+                lon,
+                lat,
+                tags: Tags::new(),
+            });
         }
         // Square building B overlaps A: (1,1)-(1,3)-(3,3)-(3,1), closed.
         for (id, lon, lat) in [(5, 1.0, 1.0), (6, 1.0, 3.0), (7, 3.0, 3.0), (8, 3.0, 1.0)] {
-            ds.nodes.push(Node { id, lon, lat, tags: Tags::new() });
+            ds.nodes.push(Node {
+                id,
+                lon,
+                lat,
+                tags: Tags::new(),
+            });
         }
         let mut building = Tags::new();
         building.put("building", "yes");
-        ds.ways.push(Way { id: 10, nodes: vec![1, 2, 3, 4, 1], tags: building.clone() });
-        ds.ways.push(Way { id: 11, nodes: vec![5, 6, 7, 8, 5], tags: building });
+        ds.ways.push(Way {
+            id: 10,
+            nodes: vec![1, 2, 3, 4, 1],
+            tags: building.clone(),
+        });
+        ds.ways.push(Way {
+            id: 11,
+            nodes: vec![5, 6, 7, 8, 5],
+            tags: building,
+        });
         let mut bench = Tags::new();
         bench.put("amenity", "bench");
-        ds.nodes.push(Node { id: 20, lon: 1.0, lat: 1.0, tags: bench.clone() });
-        ds.nodes.push(Node { id: 21, lon: 5.0, lat: 5.0, tags: bench });
+        ds.nodes.push(Node {
+            id: 20,
+            lon: 1.0,
+            lat: 1.0,
+            tags: bench.clone(),
+        });
+        ds.nodes.push(Node {
+            id: 21,
+            lon: 5.0,
+            lat: 5.0,
+            tags: bench,
+        });
         ds
     }
 
@@ -2391,7 +2410,8 @@ mod tests {
         let mut tagged = Tags::new();
         tagged.put("foo", "bar");
         ds.nodes[1].tags = tagged;
-        let rule = parse_one(r#"node[foo=bar] + node[barrier=bollard] { throwWarning: "previous"; }"#);
+        let rule =
+            parse_one(r#"node[foo=bar] + node[barrier=bollard] { throwWarning: "previous"; }"#);
         // Node 3 (barrier=bollard) follows node 2 (foo=bar) in way 10.
         let found = matches(&rule, &ds, Prim::Node(3));
         assert_eq!(found.len(), 1, "{found:?}");
@@ -2412,10 +2432,14 @@ mod tests {
     #[test]
     fn superset_selector_finds_containing_areas() {
         let ds = spatial_dataset();
-        let rule = parse_one(r#"area[building] ⊇ node[amenity=bench] { throwWarning: "contains"; }"#);
+        let rule =
+            parse_one(r#"area[building] ⊇ node[amenity=bench] { throwWarning: "contains"; }"#);
         let found = matches(&rule, &ds, Prim::Node(20));
         let mut parents: Vec<Prim> = found.iter().map(|m| m.primitives[1]).collect();
-        parents.sort_by_key(|p| match p { Prim::Way(id) => *id, _ => 0 });
+        parents.sort_by_key(|p| match p {
+            Prim::Way(id) => *id,
+            _ => 0,
+        });
         assert_eq!(parents, vec![Prim::Way(10), Prim::Way(11)]);
     }
 
@@ -2432,18 +2456,66 @@ mod tests {
     fn parses_every_validator_stylesheet_rule() {
         // Rule counts per stylesheet; a drop means a selector or declaration stopped parsing.
         let expected = [
-            ("addresses", include_str!("../../../../resources/data/validator/addresses.mapcss"), 8),
-            ("combinations", include_str!("../../../../resources/data/validator/combinations.mapcss"), 129),
-            ("deprecated", include_str!("../../../../resources/data/validator/deprecated.mapcss"), 346),
-            ("geometry", include_str!("../../../../resources/data/validator/geometry.mapcss"), 56),
-            ("highway", include_str!("../../../../resources/data/validator/highway.mapcss"), 27),
-            ("multiple", include_str!("../../../../resources/data/validator/multiple.mapcss"), 2),
-            ("numeric", include_str!("../../../../resources/data/validator/numeric.mapcss"), 42),
-            ("relation", include_str!("../../../../resources/data/validator/relation.mapcss"), 6),
-            ("religion", include_str!("../../../../resources/data/validator/religion.mapcss"), 5),
-            ("territories", include_str!("../../../../resources/data/validator/territories.mapcss"), 5),
-            ("unnecessary", include_str!("../../../../resources/data/validator/unnecessary.mapcss"), 12),
-            ("wikipedia", include_str!("../../../../resources/data/validator/wikipedia.mapcss"), 17),
+            (
+                "addresses",
+                include_str!("../../resources/data/validator/addresses.mapcss"),
+                8,
+            ),
+            (
+                "combinations",
+                include_str!("../../resources/data/validator/combinations.mapcss"),
+                129,
+            ),
+            (
+                "deprecated",
+                include_str!("../../resources/data/validator/deprecated.mapcss"),
+                346,
+            ),
+            (
+                "geometry",
+                include_str!("../../resources/data/validator/geometry.mapcss"),
+                56,
+            ),
+            (
+                "highway",
+                include_str!("../../resources/data/validator/highway.mapcss"),
+                27,
+            ),
+            (
+                "multiple",
+                include_str!("../../resources/data/validator/multiple.mapcss"),
+                2,
+            ),
+            (
+                "numeric",
+                include_str!("../../resources/data/validator/numeric.mapcss"),
+                42,
+            ),
+            (
+                "relation",
+                include_str!("../../resources/data/validator/relation.mapcss"),
+                6,
+            ),
+            (
+                "religion",
+                include_str!("../../resources/data/validator/religion.mapcss"),
+                5,
+            ),
+            (
+                "territories",
+                include_str!("../../resources/data/validator/territories.mapcss"),
+                5,
+            ),
+            (
+                "unnecessary",
+                include_str!("../../resources/data/validator/unnecessary.mapcss"),
+                12,
+            ),
+            (
+                "wikipedia",
+                include_str!("../../resources/data/validator/wikipedia.mapcss"),
+                17,
+            ),
         ];
         for (name, source, count) in expected {
             assert_eq!(parse_stylesheet(source).len(), count, "{name}");

@@ -1,7 +1,7 @@
 //! Port of `org.openstreetmap.josm.data.validation.tests.WayConnectedToArea`.
 
 use crate::osm::{DataSet, Node, Way};
-use crate::validate::{java_string_hash, Prim, Severity, TestError};
+use crate::validate::{Prim, Severity, TestError, java_string_hash};
 
 const TEST_CLASS: &str = "org.openstreetmap.josm.data.validation.tests.WayConnectedToArea";
 const TEST_NAME: &str = "Way connected to Area";

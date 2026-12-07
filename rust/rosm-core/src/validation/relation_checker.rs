@@ -39,10 +39,7 @@ fn all_roles(relation: &Relation) -> Vec<&'static RoleDef> {
     let mut roles: Vec<&'static RoleDef> = Vec::new();
     for preset in preset::matching_relation_presets(&relation.tags) {
         for role in preset.roles {
-            if !roles
-                .iter()
-                .any(|existing| same_role(existing, role))
-            {
+            if !roles.iter().any(|existing| same_role(existing, role)) {
                 roles.push(role);
             }
         }
@@ -80,7 +77,13 @@ fn check_roles(data: &DataSet, relation: &Relation, errors: &mut Vec<ValidationE
         if relation.tags.get("type") == Some("route")
             && matches!(
                 relation.tags.get("route").unwrap_or_default(),
-                "train" | "subway" | "monorail" | "tram" | "bus" | "trolleybus" | "aerialway"
+                "train"
+                    | "subway"
+                    | "monorail"
+                    | "tram"
+                    | "bus"
+                    | "trolleybus"
+                    | "aerialway"
                     | "ferry"
             )
         {
@@ -100,7 +103,8 @@ fn check_roles(data: &DataSet, relation: &Relation, errors: &mut Vec<ValidationE
         .unwrap_or("relation");
     for member in &relation.members {
         check_member(data, &roles, member, preset_name, errors);
-    }    for role in &roles {
+    }
+    for role in &roles {
         let keyname = if role.key.is_empty() {
             "<empty>".to_owned()
         } else {
@@ -128,12 +132,11 @@ fn check_roles(data: &DataSet, relation: &Relation, errors: &mut Vec<ValidationE
     }
     // JOSM does not check unwanted members of a network relation unless it is
     // a bicycle network.
-    if relation.tags.get("type") == Some("network")
-        && relation.tags.get("route") != Some("bicycle")
+    if relation.tags.get("type") == Some("network") && relation.tags.get("route") != Some("bicycle")
     {
         return;
     }
-    for (role, _) in &counts {
+    for role in counts.keys() {
         if roles.iter().any(|definition| definition.is_role(role)) {
             continue;
         }
@@ -205,7 +208,9 @@ fn member_tags(data: &DataSet, member: &crate::model::Member) -> Option<Tags> {
     match member.kind.as_str() {
         "node" => data.node(member.id).map(|node| node.tags.clone()),
         "way" => data.way(member.id).map(|way| way.tags.clone()),
-        "relation" => data.relation(member.id).map(|relation| relation.tags.clone()),
+        "relation" => data
+            .relation(member.id)
+            .map(|relation| relation.tags.clone()),
         _ => None,
     }
 }
@@ -412,16 +417,13 @@ impl Expr {
                 let key_matches = keys.iter().any(|pattern| key.contains(pattern.as_str()));
                 match values {
                     None => {
-                        key_matches
-                            || keys
-                                .iter()
-                                .any(|pattern| value.contains(pattern.as_str()))
+                        key_matches || keys.iter().any(|pattern| value.contains(pattern.as_str()))
                     }
                     Some(values) => {
                         key_matches
-                            && values.iter().any(|pattern| {
-                                pattern == "*" || value.contains(pattern.as_str())
-                            })
+                            && values
+                                .iter()
+                                .any(|pattern| pattern == "*" || value.contains(pattern.as_str()))
                     }
                 }
             }),
@@ -552,11 +554,7 @@ fn loops(data: &DataSet) -> Vec<ValidationError> {
                 message,
                 None,
                 Severity::Error,
-                loop_ids
-                    .iter()
-                    .copied()
-                    .map(Primitive::Relation)
-                    .collect(),
+                loop_ids.iter().copied().map(Primitive::Relation).collect(),
             );
             if loop_ids.len() == 1 {
                 error.fixes.push(Fix::RemoveRelationMembers {
@@ -704,9 +702,9 @@ mod tests {
              </osm>",
         );
         assert!(
-            errors
-                .iter()
-                .any(|error| error.message.contains("does not match accepted types 'relation'")),
+            errors.iter().any(|error| error
+                .message
+                .contains("does not match accepted types 'relation'")),
             "{errors:?}"
         );
     }
@@ -771,7 +769,7 @@ mod tests {
     fn member_expressions_match_the_preset_subset() {
         let mut tags = Tags::new();
         tags.put("highway", "residential");
-        assert!(matches_member_expression("highway|route=ferry", &tags) == false);
+        assert!(!matches_member_expression("highway|route=ferry", &tags));
         tags.put("route", "ferry");
         assert!(matches_member_expression("highway|route=ferry", &tags));
         assert!(matches_member_expression("highway", &tags));
@@ -782,10 +780,10 @@ mod tests {
             "public_transport=platform",
             &platform
         ));
-        assert!(matches_member_expression(
+        assert!(!matches_member_expression(
             "public_transport=stop_position (bus=yes OR tram=yes)",
             &platform
-        ) == false);
+        ));
         platform.put("tram", "yes");
         assert!(matches_member_expression(
             "public_transport=platform (bus=yes OR tram=yes)",
@@ -794,8 +792,14 @@ mod tests {
 
         let mut information = Tags::new();
         information.put("information", "guidepost");
-        assert!(matches_member_expression("information=guidepost", &information));
-        assert!(!matches_member_expression("information=board", &information));
+        assert!(matches_member_expression(
+            "information=guidepost",
+            &information
+        ));
+        assert!(!matches_member_expression(
+            "information=board",
+            &information
+        ));
         assert!(!matches_member_expression("", &information));
         assert!(!matches_member_expression("broken (", &information));
     }

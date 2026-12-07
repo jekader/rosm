@@ -10,7 +10,7 @@
 //! edges. Coastline ends outside the download area are not reported as unconnected.
 
 use crate::osm::{DataSet, Way};
-use crate::validate::{java_string_hash, Prim, Severity, TestError};
+use crate::validate::{Prim, Severity, TestError, java_string_hash};
 
 const COASTLINES_CLASS: &str = "org.openstreetmap.josm.data.validation.tests.Coastlines";
 const COASTLINES_NAME: &str = "Coastlines";
@@ -105,12 +105,7 @@ impl Coastlines<'_> {
                     if connected.len() == 1 && closed {
                         let other_closed = self.way(connected[0]).is_some_and(Way::is_closed);
                         if other_closed {
-                            self.add_error(
-                                UNORDERED_COASTLINE,
-                                way_id,
-                                &connected,
-                                Some(*node),
-                            );
+                            self.add_error(UNORDERED_COASTLINE, way_id, &connected, Some(*node));
                         }
                     }
                 } else if index == num_nodes - 1 {
@@ -121,8 +116,9 @@ impl Coastlines<'_> {
                         self.add_error(UNCONNECTED_COASTLINE, way_id, &[], Some(*node));
                     }
                     if connected.len() == 1 {
-                        let other_first =
-                            self.way(connected[0]).and_then(|way| way.nodes.first().copied());
+                        let other_first = self
+                            .way(connected[0])
+                            .and_then(|way| way.nodes.first().copied());
                         if Some(*node) != other_first {
                             self.check_if_reversed(way_id, connected[0], *node);
                         }
@@ -269,7 +265,10 @@ impl Coastlines<'_> {
                 continue;
             }
             if error.primitives.len() != primitives.len()
-                || !error.primitives.iter().all(|prim| primitives.contains(prim))
+                || !error
+                    .primitives
+                    .iter()
+                    .all(|prim| primitives.contains(prim))
             {
                 continue;
             }
@@ -300,12 +299,17 @@ pub fn run_wrongly_ordered(ds: &DataSet) -> Vec<TestError> {
         }
         let message = match way.tags.get("natural") {
             Some("coastline")
-                if crate::validate::mapcss::expr::ring_is_clockwise(ds, &way.nodes) == Some(true) =>
+                if crate::validate::mapcss::expr::ring_is_clockwise(ds, &way.nodes)
+                    == Some(true) =>
             {
-                Some(("Reversed coastline: land not on left side", WRONGLY_ORDERED_COAST))
+                Some((
+                    "Reversed coastline: land not on left side",
+                    WRONGLY_ORDERED_COAST,
+                ))
             }
             Some("land")
-                if crate::validate::mapcss::expr::ring_is_clockwise(ds, &way.nodes) == Some(true) =>
+                if crate::validate::mapcss::expr::ring_is_clockwise(ds, &way.nodes)
+                    == Some(true) =>
             {
                 Some(("Reversed land: land not on left side", WRONGLY_ORDERED_LAND))
             }
@@ -367,7 +371,10 @@ mod tests {
         ds.ways[0].tags.put("natural", "coastline");
         let errors = run_wrongly_ordered(&ds);
         assert_eq!(errors.len(), 1);
-        assert_eq!(errors[0].message, "Reversed coastline: land not on left side");
+        assert_eq!(
+            errors[0].message,
+            "Reversed coastline: land not on left side"
+        );
         assert_eq!(errors[0].primitives, vec![Prim::Way(id)]);
     }
 
@@ -422,7 +429,9 @@ mod tests {
         add_coastline(&mut ds, 11, &[1, 2]);
         let errors = run_coastlines(&ds);
         assert!(
-            errors.iter().any(|error| error.message == "Unordered coastline"),
+            errors
+                .iter()
+                .any(|error| error.message == "Unordered coastline"),
             "{errors:?}"
         );
     }
@@ -460,7 +469,9 @@ mod tests {
         add_coastline(&mut ds, 11, &[1, 2]);
         let errors = run_coastlines(&ds);
         assert!(
-            errors.iter().any(|error| error.message == "Unordered coastline"),
+            errors
+                .iter()
+                .any(|error| error.message == "Unordered coastline"),
             "{errors:?}"
         );
     }
@@ -498,12 +509,12 @@ mod tests {
         add_coastline(&mut ds, 11, &[3, 4, 1]);
         let errors = run_coastlines(&ds);
         assert_eq!(errors.len(), 1, "{errors:?}");
-        assert_eq!(errors[0].message, "Reversed coastline: land not on left side");
-        assert_eq!(errors[0].severity, Severity::Warning);
         assert_eq!(
-            errors[0].primitives,
-            vec![Prim::Way(10), Prim::Way(11)]
+            errors[0].message,
+            "Reversed coastline: land not on left side"
         );
+        assert_eq!(errors[0].severity, Severity::Warning);
+        assert_eq!(errors[0].primitives, vec![Prim::Way(10), Prim::Way(11)]);
     }
 
     #[test]
@@ -515,7 +526,12 @@ mod tests {
         add_coastline(&mut ds, 10, &[1, 2, 3]);
         add_coastline(&mut ds, 11, &[4, 2, 5]);
         let errors = run_coastlines(&ds);
-        let count = |message: &str| errors.iter().filter(|error| error.message == message).count();
+        let count = |message: &str| {
+            errors
+                .iter()
+                .filter(|error| error.message == message)
+                .count()
+        };
         // The second way's interior node repeats the first error (same node, same primitive
         // set), so the original's repeated-error check keeps only one.
         assert_eq!(count("Unordered coastline"), 1, "{errors:?}");

@@ -7,7 +7,7 @@
 use std::collections::HashMap;
 
 use crate::osm::{DataSet, Way};
-use crate::validate::{java_string_hash, Prim, SegmentRef, Severity, TestError};
+use crate::validate::{Prim, SegmentRef, Severity, TestError, java_string_hash};
 
 const TEST_CLASS: &str = "org.openstreetmap.josm.data.validation.tests.CycleDetector";
 const TEST_NAME: &str = "Cycle detector";
@@ -113,11 +113,7 @@ fn graphs<'a>(usable: &[&'a Way]) -> Vec<Vec<&'a Way>> {
     result
 }
 
-fn build_graph<'a>(
-    start: &'a Way,
-    usable: &[&'a Way],
-    visited: &mut Vec<i64>,
-) -> Vec<&'a Way> {
+fn build_graph<'a>(start: &'a Way, usable: &[&'a Way], visited: &mut Vec<i64>) -> Vec<&'a Way> {
     let mut graph: Vec<&Way> = Vec::new();
     let mut queue: Vec<&Way> = vec![start];
     while let Some(current) = queue.pop() {
@@ -283,11 +279,7 @@ fn tarjan(graph_map: &[(i64, Vec<i64>)]) -> Vec<Vec<i64>> {
     scc
 }
 
-fn create_segments(
-    graph_map: &[(i64, Vec<i64>)],
-    nodes: &[i64],
-    ds: &DataSet,
-) -> Vec<SegmentRef> {
+fn create_segments(graph_map: &[(i64, Vec<i64>)], nodes: &[i64], ds: &DataSet) -> Vec<SegmentRef> {
     let mut pairs: Vec<(i64, i64)> = Vec::new();
     for &node in nodes {
         for &successor in successors(graph_map, node) {

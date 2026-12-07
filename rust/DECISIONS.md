@@ -41,7 +41,7 @@ Consequences: Final crate per dependency is decided from research; no hand-rolli
 ## ADR-007: Targets
 Status: accepted (2026-12-04)
 Context: User targets Linux only for now.
-Decision: Linux x86_64, current stable Rust, one self-contained binary. Windows/macOS packaging later. No size/speed target beyond "not slower than the Java original on recorded workloads".
+Decision: Linux x86_64, target triple `x86_64-unknown-linux-gnu`, current stable Rust, one self-contained binary. Windows/macOS packaging later. No size/speed target beyond "not slower than the Java original on recorded workloads".
 Consequences: CI/test only needs Linux; packaging for other platforms is deferred.
 
 ## ADR-008: Checkpoints — stop after each wave

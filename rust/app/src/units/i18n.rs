@@ -152,18 +152,34 @@ fn executable(path: &Path) -> bool {
     }
 }
 
+/// The GUI command. The program is a literal so it is provably not the Java original; the
+/// directory the GUI was found in is put first on the child's `PATH`.
+fn gui_command(gui: &Path) -> Command {
+    let mut command = Command::new("rosm-gui");
+    if let Some(dir) = gui.parent() {
+        let mut dirs = vec![dir.to_path_buf()];
+        if let Some(path) = std::env::var_os("PATH") {
+            dirs.extend(std::env::split_paths(&path));
+        }
+        if let Ok(path) = std::env::join_paths(dirs) {
+            command.env("PATH", path);
+        }
+    }
+    command
+}
+
 /// Replaces this process with the GUI (Unix), so its exit code is the GUI's.
 #[cfg(unix)]
 fn launch(gui: &Path, files: &[OsString]) -> ExitCode {
     use std::os::unix::process::CommandExt;
-    let error = Command::new(gui).args(files).exec();
+    let error = gui_command(gui).args(files).exec();
     eprintln!("rosm: cannot run `{}`: {error}", gui.display());
     ExitCode::from(1)
 }
 
 #[cfg(not(unix))]
 fn launch(gui: &Path, files: &[OsString]) -> ExitCode {
-    match Command::new(gui).args(files).status() {
+    match gui_command(gui).args(files).status() {
         Ok(status) => ExitCode::from(status.code().map_or(1, |code| (code & 0xff) as u8)),
         Err(error) => {
             eprintln!("rosm: cannot run `{}`: {error}", gui.display());

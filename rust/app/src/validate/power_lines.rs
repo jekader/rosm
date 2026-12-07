@@ -12,7 +12,7 @@ use std::collections::HashSet;
 
 use crate::osm::{DataSet, Tags, Way};
 use crate::validate::{
-    great_circle_distance, java_string_hash, Prim, SegmentRef, Severity, TestError,
+    Prim, SegmentRef, Severity, TestError, great_circle_distance, java_string_hash,
 };
 
 const TEST_CLASS: &str = "org.openstreetmap.josm.data.validation.tests.PowerLines";
@@ -120,7 +120,11 @@ impl<'a> PowerLines<'a> {
         if unrelated.is_empty() {
             return;
         }
-        if let Some(entry) = self.bad_connections.iter_mut().find(|(node, _)| *node == id) {
+        if let Some(entry) = self
+            .bad_connections
+            .iter_mut()
+            .find(|(node, _)| *node == id)
+        {
             for way in unrelated {
                 if !entry.1.contains(&way) {
                     entry.1.push(way);
@@ -135,7 +139,10 @@ impl<'a> PowerLines<'a> {
         let Some(way) = self.ds.way(id) else {
             return;
         };
-        if is_power_line(way) && !way.tags.contains_key("line") && way.tags.get("location") != Some("underground") {
+        if is_power_line(way)
+            && !way.tags.contains_key("line")
+            && way.tags.get("location") != Some("underground")
+        {
             if !self.found_power_lines.contains(&id) {
                 self.found_power_lines.push(id);
             }
@@ -158,10 +165,10 @@ impl<'a> PowerLines<'a> {
             self.power_stations.push(Prim::Relation(id));
         } else if concerns_water_area(&relation.tags) {
             for (kind, member, _) in &relation.members {
-                if kind == "way" {
-                    if let Some(way) = self.ds.way(*member) {
-                        self.add_water_way_segments(way);
-                    }
+                if kind == "way"
+                    && let Some(way) = self.ds.way(*member)
+                {
+                    self.add_water_way_segments(way);
                 }
             }
         }
@@ -241,11 +248,7 @@ impl<'a> PowerLines<'a> {
 
         for primitive in &self.ref_discontinuities {
             if matches!(primitive, Prim::Way(_)) {
-                errors.push(simple_error(
-                    "Mixed reference numbering",
-                    *primitive,
-                    code,
-                ));
+                errors.push(simple_error("Mixed reference numbering", *primitive, code));
             }
         }
 
@@ -301,13 +304,19 @@ impl<'a> PowerLines<'a> {
         let mut pole_count = 0;
         let mut tower_count = 0;
         let mut previous = way.nodes.first().copied();
-        let mut base_threshold = if way.tags.get(POWER) == Some("line") { 1.6 } else { 1.8 };
+        let mut base_threshold = if way.tags.get(POWER) == Some("line") {
+            1.6
+        } else {
+            1.8
+        };
         if mean / std_dev < HILLY_THRESHOLD {
             base_threshold += HILLY_COMPENSATION;
         }
         for node in &way.nodes {
             if self.is_connected_to_station_line(*node, way_id)
-                || self.tags(Prim::Node(*node)).is_some_and(|tags| tags.get(POWER) == Some("connection"))
+                || self
+                    .tags(Prim::Node(*node))
+                    .is_some_and(|tags| tags.get(POWER) == Some("connection"))
             {
                 previous = Some(*node);
                 continue;
@@ -348,22 +357,23 @@ impl<'a> PowerLines<'a> {
                 && segment_len > mean * base_threshold
                 && !infrastructure
                 && in_area
+                && let Some(previous) = previous
             {
-                if let Some(previous) = previous {
-                    let segment = SegmentRef {
-                        way: way_id,
-                        first: previous,
-                        second: *node,
-                    };
-                    if !self.missing_nodes.contains(&segment) {
-                        self.missing_nodes.push(segment);
-                    }
+                let segment = SegmentRef {
+                    way: way_id,
+                    first: previous,
+                    second: *node,
+                };
+                if !self.missing_nodes.contains(&segment) {
+                    self.missing_nodes.push(segment);
                 }
             }
 
             if tagged.is_some_and(|tags| tags.get(POWER) == Some("pole")) {
                 pole_count += 1;
-            } else if tagged.is_some_and(|tags| matches!(tags.get(POWER), Some("tower") | Some("portal"))) {
+            } else if tagged
+                .is_some_and(|tags| matches!(tags.get(POWER), Some("tower") | Some("portal")))
+            {
                 tower_count += 1;
             }
             previous = Some(*node);
@@ -371,7 +381,12 @@ impl<'a> PowerLines<'a> {
 
         let mut node_discontinuities = Vec::new();
         let mut segment_discontinuities = Vec::new();
-        if detect_discontinuity(self.ds, way, &mut node_discontinuities, &mut segment_discontinuities) {
+        if detect_discontinuity(
+            self.ds,
+            way,
+            &mut node_discontinuities,
+            &mut segment_discontinuities,
+        ) {
             self.ref_discontinuities.push(Prim::Way(way_id));
         }
         for node in node_discontinuities {
@@ -434,18 +449,16 @@ impl<'a> PowerLines<'a> {
 
     fn is_connected_to_station_line(&self, node: i64, way: i64) -> bool {
         self.referrer_ways(node).iter().any(|candidate| {
-            candidate.id != way
-                && is_power_line(candidate)
-                && candidate.tags.contains_key("line")
+            candidate.id != way && is_power_line(candidate) && candidate.tags.contains_key("line")
         })
     }
 
     fn is_continues_as_minor_line(&self, way: &Way) -> bool {
         let ends = [way.nodes.first(), way.nodes.last()];
         ends.iter().flatten().any(|node| {
-            self.referrer_ways(**node)
-                .iter()
-                .any(|candidate| candidate.id != way.id && candidate.tags.get(POWER) == Some(MINOR_LINE))
+            self.referrer_ways(**node).iter().any(|candidate| {
+                candidate.id != way.id && candidate.tags.get(POWER) == Some(MINOR_LINE)
+            })
         })
     }
 
@@ -485,21 +498,20 @@ impl<'a> PowerLines<'a> {
         for station in &self.power_stations {
             match station {
                 Prim::Way(id) => {
-                    if let Some(way) = self.ds.way(*id) {
-                        if point_in_nodes(node.lat, node.lon, &way.nodes, self.ds) {
-                            return true;
-                        }
+                    if let Some(way) = self.ds.way(*id)
+                        && point_in_nodes(node.lat, node.lon, &way.nodes, self.ds)
+                    {
+                        return true;
                     }
                 }
                 Prim::Relation(id) => {
                     if let Some(relation) = self.ds.relation(*id) {
                         for (kind, member, _) in &relation.members {
-                            if kind == "way" {
-                                if let Some(way) = self.ds.way(*member) {
-                                    if point_in_nodes(node.lat, node.lon, &way.nodes, self.ds) {
-                                        return true;
-                                    }
-                                }
+                            if kind == "way"
+                                && let Some(way) = self.ds.way(*member)
+                                && point_in_nodes(node.lat, node.lon, &way.nodes, self.ds)
+                            {
+                                return true;
                             }
                         }
                     }
@@ -577,8 +589,7 @@ fn calculate_intersecting_len(reference: Option<(f64, f64)>, positions: &[(f64, 
     let mut max = f64::NEG_INFINITY;
     if let Some(reference) = reference {
         for position in positions {
-            let distance =
-                great_circle_distance(reference.0, reference.1, position.0, position.1);
+            let distance = great_circle_distance(reference.0, reference.1, position.0, position.1);
             min = min.min(distance);
             max = max.max(distance);
         }
@@ -741,7 +752,8 @@ fn ref_segments(ds: &DataSet, way: &Way) -> Vec<SegmentInfo> {
                         self.start_index = Some(index);
                         self.previous_ref = Some(reference);
                     }
-                    self.direction = detect_direction(reference, self.previous_ref.unwrap_or(reference));
+                    self.direction =
+                        detect_direction(reference, self.previous_ref.unwrap_or(reference));
                 }
                 (None, None) => {}
             }
@@ -755,8 +767,14 @@ fn ref_segments(ds: &DataSet, way: &Way) -> Vec<SegmentInfo> {
         start_index: None,
         previous_ref: None,
     };
-    for index in 1..way.nodes.len().saturating_sub(1) {
-        let Some(node) = ds.node(way.nodes[index]) else {
+    for (index, &node_id) in way
+        .nodes
+        .iter()
+        .enumerate()
+        .take(way.nodes.len().saturating_sub(1))
+        .skip(1)
+    {
+        let Some(node) = ds.node(node_id) else {
             continue;
         };
         if !is_power_tower(Some(&node.tags)) {
@@ -860,9 +878,9 @@ mod tests {
         add_way(&mut ds, 100, nodes, tag("power", "line"));
         let errors = run(&ds);
         assert!(
-            errors
-                .iter()
-                .any(|error| error.message == "Possibly missing line support node within power line"),
+            errors.iter().any(
+                |error| error.message == "Possibly missing line support node within power line"
+            ),
             "{:?}",
             messages(&errors)
         );
@@ -899,7 +917,14 @@ mod tests {
         for i in 0..10 {
             let id = i + 1;
             let mut tags = tag("power", "tower");
-            tags.put("ref", if i < 4 { (i + 1).to_string() } else { i.to_string() });
+            tags.put(
+                "ref",
+                if i < 4 {
+                    (i + 1).to_string()
+                } else {
+                    i.to_string()
+                },
+            );
             add_node(&mut ds, id, 0.0, 0.001 * i as f64, tags);
             nodes.push(id);
         }

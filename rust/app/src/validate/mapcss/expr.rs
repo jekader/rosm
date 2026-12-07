@@ -59,11 +59,9 @@ impl Value {
         match self {
             Value::Null => None,
             Value::Bool(b) => Some(*b),
-            Value::Str(s) => Some(!(s.is_empty()
-                || s == "false"
-                || s == "no"
-                || s == "0"
-                || s == "0.0")),
+            Value::Str(s) => {
+                Some(!(s.is_empty() || s == "false" || s == "no" || s == "0" || s == "0.0"))
+            }
             Value::Num(n) => Some(*n != 0.0),
             Value::List(items) => Some(!items.is_empty()),
             Value::Prim(_) => None,
@@ -149,7 +147,7 @@ fn territories() -> &'static TerritoryRings {
     static DATA: std::sync::OnceLock<TerritoryRings> = std::sync::OnceLock::new();
     DATA.get_or_init(|| {
         let (data, order) = rosm_core::xml::parse_str_ordered(include_str!(
-            "../../../../../resources/data/boundaries.osm"
+            "../../../resources/data/boundaries.osm"
         ));
         let mut rings: TerritoryRings = std::collections::HashMap::new();
         let mut add = |code: &str, ring: Vec<(f64, f64)>| {
@@ -183,7 +181,9 @@ fn territories() -> &'static TerritoryRings {
                     }
                 }
                 rosm_core::xml::PrimitiveRef::Relation(id) => {
-                    let Some(relation) = data.relation(id) else { continue };
+                    let Some(relation) = data.relation(id) else {
+                        continue;
+                    };
                     let mut member_rings = Vec::new();
                     for member in &relation.members {
                         if member.kind == "way" {
@@ -218,9 +218,7 @@ fn point_in_rings(rings: &[Vec<(f64, f64)>], lon: f64, lat: f64) -> bool {
         for pair in ring.windows(2) {
             let (x1, y1) = pair[0];
             let (x2, y2) = pair[1];
-            if (y1 > lat) != (y2 > lat)
-                && lon < (x2 - x1) * (lat - y1) / (y2 - y1) + x1
-            {
+            if (y1 > lat) != (y2 > lat) && lon < (x2 - x1) * (lat - y1) / (y2 - y1) + x1 {
                 inside = !inside;
             }
         }
@@ -307,7 +305,6 @@ pub fn is_right_hand_traffic(ds: &DataSet, prim: Prim) -> bool {
         .get(LEFT_DRIVING)
         .is_none_or(|rings| !point_in_rings(rings, lon, lat))
 }
-
 
 /// Primitives referring to `prim`: ways that contain a node, relations that contain the
 /// node/way/relation, in dataset order (ways before relations, as `getReferrers()` visits).
@@ -456,7 +453,8 @@ impl Parser {
     fn relational(&mut self) -> Option<Expr> {
         let left = self.additive()?;
         self.skip_ws();
-        let (name, len) = if self.peek() == Some('>') && self.chars.get(self.pos + 1) == Some(&'=') {
+        let (name, len) = if self.peek() == Some('>') && self.chars.get(self.pos + 1) == Some(&'=')
+        {
             ("greater_equal", 2)
         } else if self.peek() == Some('<') && self.chars.get(self.pos + 1) == Some(&'=') {
             ("less_equal", 2)
@@ -571,7 +569,9 @@ impl Parser {
                     self.pos += 1;
                 }
                 let text: String = self.chars[start..self.pos].iter().collect();
-                text.parse::<f64>().ok().map(|n| Expr::Literal(Value::Num(n)))
+                text.parse::<f64>()
+                    .ok()
+                    .map(|n| Expr::Literal(Value::Num(n)))
             }
             c if c.is_alphabetic() || c == '_' => {
                 let start = self.pos;
@@ -619,7 +619,9 @@ pub fn eval(expr: &Expr, env: &EvalEnv) -> Value {
 }
 
 fn eval_arg(args: &[Expr], index: usize, env: &EvalEnv) -> Value {
-    args.get(index).map(|arg| eval(arg, env)).unwrap_or(Value::Null)
+    args.get(index)
+        .map(|arg| eval(arg, env))
+        .unwrap_or(Value::Null)
 }
 
 fn string_arg(args: &[Expr], index: usize, env: &EvalEnv) -> Option<String> {
@@ -697,10 +699,10 @@ fn call(name: &str, args: &[Expr], env: &EvalEnv) -> Value {
                 }
             } else {
                 for parent in env.referrers() {
-                    if let Some(value) = tags_of(env.ds, parent).and_then(|tags| tags.get(&key)) {
-                        if !values.iter().any(|known| known == value) {
-                            values.push(value.to_string());
-                        }
+                    if let Some(value) = tags_of(env.ds, parent).and_then(|tags| tags.get(&key))
+                        && !values.iter().any(|known| known == value)
+                    {
+                        values.push(value.to_string());
                     }
                 }
             }
@@ -743,14 +745,10 @@ fn call(name: &str, args: &[Expr], env: &EvalEnv) -> Value {
             )
         }
         "has_tag_key" => match string_arg(args, 0, env) {
-            Some(key) => Value::Bool(
-                env.tags().is_some_and(|tags| tags.contains_key(&key)),
-            ),
+            Some(key) => Value::Bool(env.tags().is_some_and(|tags| tags.contains_key(&key))),
             None => Value::Null,
         },
-        "number_of_tags" => Value::Num(
-            env.tags().map(|tags| tags.len()).unwrap_or(0) as f64,
-        ),
+        "number_of_tags" => Value::Num(env.tags().map(|tags| tags.len()).unwrap_or(0) as f64),
         "tag_regex" => {
             let Some(pattern) = string_arg(args, 0, env) else {
                 return Value::Null;
@@ -911,7 +909,9 @@ fn call(name: &str, args: &[Expr], env: &EvalEnv) -> Value {
             let start = (begin as i64).clamp(0, chars.len() as i64) as usize;
             let end = match number_arg(args, 2, env) {
                 Some(end) if end >= 0.0 => (end as i64).clamp(0, chars.len() as i64) as usize,
-                Some(end) => (chars.len() as i64 + end as i64).clamp(0, chars.len() as i64) as usize,
+                Some(end) => {
+                    (chars.len() as i64 + end as i64).clamp(0, chars.len() as i64) as usize
+                }
                 None => chars.len(),
             };
             if start > end {
@@ -1001,15 +1001,20 @@ fn call(name: &str, args: &[Expr], env: &EvalEnv) -> Value {
                     other => other.as_number().into_iter().collect(),
                 }
             } else {
-                args.iter().filter_map(|arg| eval(arg, env).as_number()).collect()
+                args.iter()
+                    .filter_map(|arg| eval(arg, env).as_number())
+                    .collect()
             };
             if numbers.is_empty() {
                 return Value::Num(f64::NAN);
             }
-            Value::Num(numbers.iter().copied().fold(
-                numbers[0],
-                |acc, n| if name == "max" { acc.max(n) } else { acc.min(n) },
-            ))
+            Value::Num(numbers.iter().copied().fold(numbers[0], |acc, n| {
+                if name == "max" {
+                    acc.max(n)
+                } else {
+                    acc.min(n)
+                }
+            }))
         }
         "any" => args
             .iter()
@@ -1018,11 +1023,9 @@ fn call(name: &str, args: &[Expr], env: &EvalEnv) -> Value {
             .unwrap_or(Value::Null),
         // Conversions.
         "to_boolean" => match eval_arg(args, 0, env).as_string() {
-            Some(s) => Value::Bool(!(s.is_empty()
-                || s == "false"
-                || s == "no"
-                || s == "0"
-                || s == "0.0")),
+            Some(s) => {
+                Value::Bool(!(s.is_empty() || s == "false" || s == "no" || s == "0" || s == "0.0"))
+            }
             None => Value::Null,
         },
         "to_int" | "to_long" | "to_byte" | "to_short" => number_arg(args, 0, env)
@@ -1039,23 +1042,18 @@ fn call(name: &str, args: &[Expr], env: &EvalEnv) -> Value {
         },
         "role" => {
             let role = env.parent.and_then(|parent| match (parent, env.prim) {
-                (Prim::Relation(rid), child) => env
-                    .ds
-                    .relation(rid)
-                    .and_then(|relation| {
-                        relation
-                            .members
-                            .iter()
-                            .find(|(kind, id, _)| prim_matches(child, kind, *id))
-                            .map(|(_, _, role)| role.clone())
-                    }),
+                (Prim::Relation(rid), child) => env.ds.relation(rid).and_then(|relation| {
+                    relation
+                        .members
+                        .iter()
+                        .find(|(kind, id, _)| prim_matches(child, kind, *id))
+                        .map(|(_, _, role)| role.clone())
+                }),
                 _ => None,
             });
             role.map(Value::Str).unwrap_or(Value::Null)
         }
-        "is_right_hand_traffic" => {
-            Value::Bool(is_right_hand_traffic(env.ds, env.prim))
-        }
+        "is_right_hand_traffic" => Value::Bool(is_right_hand_traffic(env.ds, env.prim)),
         "inside" | "outside" => match string_arg(args, 0, env) {
             Some(codes) => {
                 let inside = inside_territory(env.ds, env.prim, &codes);
@@ -1114,17 +1112,11 @@ fn call(name: &str, args: &[Expr], env: &EvalEnv) -> Value {
                 string_arg(args, 1, env),
                 string_arg(args, 2, env),
             ) {
-                (Some(pattern), Some(text), Some(replacement)) => {
-                    fancy_regex::Regex::new(&pattern)
-                        .map(|regex| {
-                            Value::Str(
-                                regex
-                                    .replace(&text, replacement.as_str())
-                                    .into_owned(),
-                            )
-                        })
-                        .unwrap_or(Value::Null)
-                }
+                (Some(pattern), Some(text), Some(replacement)) => fancy_regex::Regex::new(&pattern)
+                    .map(|regex| {
+                        Value::Str(regex.replace(&text, replacement.as_str()).into_owned())
+                    })
+                    .unwrap_or(Value::Null),
                 _ => Value::Null,
             }
         }
@@ -1255,7 +1247,11 @@ fn parse_feet_inches(text: &str) -> Option<f64> {
     // "ft" leaves a 't' behind; strip the unit word.
     let rest = rest.trim_start_matches('t');
     let rest = rest.trim_end_matches(['"', 'i', 'n']);
-    let inches: f64 = if rest.is_empty() { 0.0 } else { rest.parse().ok()? };
+    let inches: f64 = if rest.is_empty() {
+        0.0
+    } else {
+        rest.parse().ok()?
+    };
     Some(sign * (feet * 0.3048 + inches * 0.0254))
 }
 
@@ -1425,13 +1421,19 @@ mod tests {
     #[test]
     fn bare_identifiers_are_keyword_strings() {
         let ds = dataset();
-        assert_eq!(eval_text(&ds, Prim::Way(10), "maxspeed"), Value::Str("maxspeed".to_string()));
+        assert_eq!(
+            eval_text(&ds, Prim::Way(10), "maxspeed"),
+            Value::Str("maxspeed".to_string())
+        );
     }
 
     #[test]
     fn evaluates_mod_and_comparisons() {
         let ds = dataset();
-        assert_eq!(eval_text(&ds, Prim::Way(10), "mod(tag(\"lanes\"), 2)"), Value::Num(0.0));
+        assert_eq!(
+            eval_text(&ds, Prim::Way(10), "mod(tag(\"lanes\"), 2)"),
+            Value::Num(0.0)
+        );
         assert!(eval_text(&ds, Prim::Way(10), "mod(tag(\"lanes\"), 2) = 0").truthy());
         assert!(!eval_text(&ds, Prim::Way(10), "mod(tag(\"lanes\"), 2) = 1").truthy());
         assert!(eval_text(&ds, Prim::Way(10), "tag(\"lanes\") = 2").truthy());
@@ -1442,7 +1444,10 @@ mod tests {
     fn missing_operands_make_comparisons_null() {
         let ds = dataset();
         assert!(!eval_text(&ds, Prim::Way(10), "tag(\"nope\") != \"x\"").truthy());
-        assert_eq!(eval_text(&ds, Prim::Way(10), "tag(\"nope\") != \"x\""), Value::Null);
+        assert_eq!(
+            eval_text(&ds, Prim::Way(10), "tag(\"nope\") != \"x\""),
+            Value::Null
+        );
     }
 
     #[test]
@@ -1471,8 +1476,14 @@ mod tests {
             eval_text(&ds, Prim::Way(10), "get(split(\" \", \"30 km/h\"), 0)"),
             Value::Str("30".to_string())
         );
-        assert_eq!(eval_text(&ds, Prim::Way(10), "get(split(\" \", \"a b\"), 5)"), Value::Null);
-        assert_eq!(eval_text(&ds, Prim::Way(10), "count(split(\" \", \"a b\"))"), Value::Num(2.0));
+        assert_eq!(
+            eval_text(&ds, Prim::Way(10), "get(split(\" \", \"a b\"), 5)"),
+            Value::Null
+        );
+        assert_eq!(
+            eval_text(&ds, Prim::Way(10), "count(split(\" \", \"a b\"))"),
+            Value::Num(2.0)
+        );
     }
 
     #[test]
@@ -1497,7 +1508,11 @@ mod tests {
     fn parent_osm_primitives_are_countable() {
         let ds = dataset();
         assert_eq!(
-            eval_text(&ds, Prim::Node(1), "count(parent_osm_primitives(\"highway\"))"),
+            eval_text(
+                &ds,
+                Prim::Node(1),
+                "count(parent_osm_primitives(\"highway\"))"
+            ),
             Value::Num(1.0)
         );
     }
@@ -1505,8 +1520,14 @@ mod tests {
     #[test]
     fn siunit_length_converts_units() {
         let ds = dataset();
-        assert_eq!(eval_text(&ds, Prim::Way(10), "siunit_length(\"3 km\")"), Value::Str("3000.0".to_string()));
-        assert_eq!(eval_text(&ds, Prim::Way(10), "siunit_length(\"nope\")"), Value::Null);
+        assert_eq!(
+            eval_text(&ds, Prim::Way(10), "siunit_length(\"3 km\")"),
+            Value::Str("3000.0".to_string())
+        );
+        assert_eq!(
+            eval_text(&ds, Prim::Way(10), "siunit_length(\"nope\")"),
+            Value::Null
+        );
     }
 
     #[test]

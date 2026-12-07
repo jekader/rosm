@@ -27,9 +27,9 @@ pub mod mapcss;
 pub mod mapcss_tag_checker;
 pub mod multipolygon_test;
 pub mod name_mismatch;
-pub mod overlapping_ways;
 pub mod opening_hour_test;
 pub mod opening_hours;
+pub mod overlapping_ways;
 pub mod power_lines;
 pub mod presets;
 pub mod public_transport_route;
@@ -44,8 +44,8 @@ pub mod turnrestrictions;
 pub mod unclosed_ways;
 pub mod unconnected_ways;
 pub mod untagged_node;
-pub mod util;
 pub mod untagged_way;
+pub mod util;
 pub mod way_connected_to_area;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -246,16 +246,27 @@ pub fn is_tagged(tags: &crate::osm::Tags) -> bool {
 /// `AbstractPrimitive.isUninterestingKey`.
 pub fn is_uninteresting_key(key: &str) -> bool {
     let uninteresting: &[&str] = &[
-        "source", "source_ref", "source:", "comment", "import", "watch", "watch:", "description",
-        "attribution", "gpx:", "note", "fixme", "FIXME",
+        "source",
+        "source_ref",
+        "source:",
+        "comment",
+        "import",
+        "watch",
+        "watch:",
+        "description",
+        "attribution",
+        "gpx:",
+        "note",
+        "fixme",
+        "FIXME",
     ];
     if uninteresting.contains(&key) {
         return true;
     }
-    if let Some(position) = key.find(':') {
-        if position > 0 {
-            return uninteresting.contains(&&key[..=position]);
-        }
+    if let Some(position) = key.find(':')
+        && position > 0
+    {
+        return uninteresting.contains(&&key[..=position]);
     }
     false
 }

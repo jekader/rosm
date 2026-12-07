@@ -262,7 +262,11 @@ mod tests {
         test_url("website", "http://золотаяцепь.рф", true); // IDN Unicode
         test_url("website", "http://золотаяцепь.рф/", true); // IDN Unicode + slash
         test_url("website", "http://www.dasideenreich.online", true); // new TLD
-        test_url("url", "http://www.domain-a.com;https://www.domain-b.com", true); // multiple
+        test_url(
+            "url",
+            "http://www.domain-a.com;https://www.domain-b.com",
+            true,
+        ); // multiple
     }
 
     #[test]

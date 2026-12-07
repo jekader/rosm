@@ -6,24 +6,78 @@
 
 use crate::model::{DataSet, Tags};
 
-use super::{is_tagged, Primitive, Severity, ValidationError};
+use super::{Primitive, Severity, ValidationError, is_tagged};
 
 const TEST_NAME: &str = "Conditional Keys";
 
 const RESTRICTION_TYPES: &[&str] = &[
-    "oneway", "toll", "noexit", "maxspeed", "minspeed", "maxstay", "maxweight", "maxaxleload",
-    "maxheight", "maxwidth", "maxlength", "overtaking", "maxgcweight", "maxgcweightrating", "fee",
-    "restriction", "interval", "duration", "dog", "maxweightrating",
+    "oneway",
+    "toll",
+    "noexit",
+    "maxspeed",
+    "minspeed",
+    "maxstay",
+    "maxweight",
+    "maxaxleload",
+    "maxheight",
+    "maxwidth",
+    "maxlength",
+    "overtaking",
+    "maxgcweight",
+    "maxgcweightrating",
+    "fee",
+    "restriction",
+    "interval",
+    "duration",
+    "dog",
+    "maxweightrating",
 ];
 const RESTRICTION_VALUES: &[&str] = &[
-    "yes", "official", "designated", "destination", "delivery", "customers", "permissive",
-    "private", "agricultural", "forestry", "no", "permit",
+    "yes",
+    "official",
+    "designated",
+    "destination",
+    "delivery",
+    "customers",
+    "permissive",
+    "private",
+    "agricultural",
+    "forestry",
+    "no",
+    "permit",
 ];
 const TRANSPORT_MODES: &[&str] = &[
-    "access", "foot", "ski", "inline_skates", "ice_skates", "horse", "vehicle", "bicycle",
-    "carriage", "trailer", "caravan", "motor_vehicle", "motorcycle", "moped", "mofa", "motorcar",
-    "motorhome", "psv", "bus", "taxi", "tourist_bus", "goods", "hgv", "agricultural", "atv",
-    "snowmobile", "hgv_articulated", "ski:nordic", "ski:alpine", "ski:telemark", "coach",
+    "access",
+    "foot",
+    "ski",
+    "inline_skates",
+    "ice_skates",
+    "horse",
+    "vehicle",
+    "bicycle",
+    "carriage",
+    "trailer",
+    "caravan",
+    "motor_vehicle",
+    "motorcycle",
+    "moped",
+    "mofa",
+    "motorcar",
+    "motorhome",
+    "psv",
+    "bus",
+    "taxi",
+    "tourist_bus",
+    "goods",
+    "hgv",
+    "agricultural",
+    "atv",
+    "snowmobile",
+    "hgv_articulated",
+    "ski:nordic",
+    "ski:alpine",
+    "ski:telemark",
+    "coach",
     "golf_cart",
 ];
 
@@ -36,7 +90,11 @@ pub(super) fn run(data: &DataSet) -> Vec<ValidationError> {
         check(&mut errors, Primitive::Way(way.id), &way.tags);
     }
     for relation in data.relations.values() {
-        check(&mut errors, Primitive::Relation(relation.id), &relation.tags);
+        check(
+            &mut errors,
+            Primitive::Relation(relation.id),
+            &relation.tags,
+        );
     }
     errors
 }
@@ -115,7 +173,8 @@ fn validate_value(key: &str, value: &str) -> Option<String> {
     };
     let first = key.split(':').next().unwrap_or("");
     for (restriction_value, _conditions) in parts {
-        if is_transportation_mode(first) && !RESTRICTION_VALUES.contains(&restriction_value.as_str())
+        if is_transportation_mode(first)
+            && !RESTRICTION_VALUES.contains(&restriction_value.as_str())
         {
             return Some(format!(
                 "{restriction_value} is not a valid restriction value"
@@ -163,8 +222,7 @@ pub(crate) fn parse_conditional(value: &str) -> Result<Vec<(String, Vec<String>)
             .and_then(|rest| rest.strip_suffix(')'))
             .unwrap_or(condition);
         let conditions = inner
-            .replace('(', "")
-            .replace(')', "")
+            .replace(['(', ')'], "")
             .split(" AND ")
             .map(|part| part.to_string())
             .collect();
@@ -196,13 +254,7 @@ fn split_outside_parentheses(value: &str) -> Vec<&str> {
 }
 
 fn error(primitive: Primitive, message: String) -> ValidationError {
-    ValidationError::new(
-        TEST_NAME,
-        message,
-        None,
-        Severity::Warning,
-        vec![primitive],
-    )
+    ValidationError::new(TEST_NAME, message, None, Severity::Warning, vec![primitive])
 }
 
 #[cfg(test)]

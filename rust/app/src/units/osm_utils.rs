@@ -160,11 +160,11 @@ fn run_upload(matches: &ArgMatches) -> ExitCode {
                     outcome.changeset_id
                 );
             }
-            if let Some(output) = path(matches, "output") {
-                if let Err(error) = rosm_core::xml::write_file(&output, &editor.data) {
-                    eprintln!("edit error: could not write {}: {error}", output.display());
-                    return ExitCode::from(FAILED);
-                }
+            if let Some(output) = path(matches, "output")
+                && let Err(error) = rosm_core::xml::write_file(&output, &editor.data)
+            {
+                eprintln!("edit error: could not write {}: {error}", output.display());
+                return ExitCode::from(FAILED);
             }
             eprintln!(
                 "uploaded changeset {}: {} primitives acknowledged by the server",

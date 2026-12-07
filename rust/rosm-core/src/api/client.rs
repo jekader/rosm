@@ -208,10 +208,10 @@ impl OsmApi {
 
     /// Refreshes ahead of time when the access token is (nearly) expired.
     fn prepare_auth(&self) -> Result<(), ApiError> {
-        if let Some(session) = self.config.oauth() {
-            if session.should_refresh(super::config::now()) {
-                self.refresh_oauth()?;
-            }
+        if let Some(session) = self.config.oauth()
+            && session.should_refresh(super::config::now())
+        {
+            self.refresh_oauth()?;
         }
         Ok(())
     }
@@ -309,7 +309,9 @@ fn json_number(body: &str, key: &str) -> Option<f64> {
     let start = body.find(&needle)? + needle.len();
     let rest = body[start..].trim_start().strip_prefix(':')?.trim_start();
     let end = rest
-        .find(|c: char| !(c.is_ascii_digit() || c == '.' || c == '-' || c == '+' || c == 'e' || c == 'E'))
+        .find(|c: char| {
+            !(c.is_ascii_digit() || c == '.' || c == '-' || c == '+' || c == 'e' || c == 'E')
+        })
         .unwrap_or(rest.len());
     rest[..end].parse().ok()
 }

@@ -105,32 +105,33 @@ pub struct Token {
 }
 
 const WS_CHARS: [char; 14] = [
-    '\r', '\n', ' ', '\t', '\u{200A}', '\u{2009}', '\u{00A0}', '\u{2008}', '\u{2002}',
-    '\u{2007}', '\u{3000}', '\u{2003}', '\u{2006}', '\u{2005}',
+    '\r', '\n', ' ', '\t', '\u{200A}', '\u{2009}', '\u{00A0}', '\u{2008}', '\u{2002}', '\u{2007}',
+    '\u{3000}', '\u{2003}', '\u{2006}', '\u{2005}',
 ];
 
+/// The `(Option<holidays>, Option<weekday ranges>)` pair `weekday_group` returns.
+type WeekdayGroup = (Option<Vec<Holiday>>, Option<Vec<WeekDayRange>>);
+
 fn char_eq_ci(a: char, b: char) -> bool {
-    a == b || a.to_ascii_lowercase() == b.to_ascii_lowercase()
+    a == b || a.eq_ignore_ascii_case(&b)
 }
 
 fn starts_with_ci(chars: &[char], pos: usize, text: &str) -> bool {
-    let mut index = pos;
-    for expected in text.chars() {
+    for (offset, expected) in text.chars().enumerate() {
+        let index = pos + offset;
         if index >= chars.len() || !char_eq_ci(chars[index], expected) {
             return false;
         }
-        index += 1;
     }
     true
 }
 
 fn starts_with_exact(chars: &[char], pos: usize, text: &str) -> bool {
-    let mut index = pos;
-    for expected in text.chars() {
+    for (offset, expected) in text.chars().enumerate() {
+        let index = pos + offset;
         if index >= chars.len() || chars[index] != expected {
             return false;
         }
-        index += 1;
     }
     true
 }
@@ -157,8 +158,8 @@ pub fn tokenize(input: &str) -> Vec<Token> {
         let begin_line = line;
         let begin_column = column;
         let (kind, length) = match_token(&chars, pos, in_comment);
-        for index in pos..pos + length {
-            advance_position(&mut line, &mut column, chars[index]);
+        for &c in &chars[pos..pos + length] {
+            advance_position(&mut line, &mut column, c);
         }
         pos += length;
         if kind == Kind::Ws {
@@ -196,7 +197,10 @@ fn token_image(kind: Kind, raw: &str) -> String {
     match kind {
         Kind::Weekday => capitalize(raw),
         Kind::Weekday3 => capitalize(raw).chars().take(2).collect(),
-        Kind::WeekdayDe => de_weekday_to_en(raw).map(|day| day.name()).unwrap_or_default().to_string(),
+        Kind::WeekdayDe => de_weekday_to_en(raw)
+            .map(|day| day.name())
+            .unwrap_or_default()
+            .to_string(),
         Kind::Month => capitalize(raw),
         Kind::Holidays => raw.to_uppercase(),
         Kind::Events | Kind::VarDate | Kind::Modifier => raw.to_lowercase(),
@@ -279,7 +283,10 @@ fn match_token(chars: &[char], pos: usize, in_comment: bool) -> (Kind, usize) {
     if matches!(chars[pos], '-' | '\u{2013}' | '\u{2014}') {
         consider(&mut best, Kind::Hyphen, 1);
     }
-    let digits = chars[pos..].iter().take_while(|c| c.is_ascii_digit()).count();
+    let digits = chars[pos..]
+        .iter()
+        .take_while(|c| c.is_ascii_digit())
+        .count();
     consider(&mut best, Kind::Number, digits);
     if starts_with_exact(chars, pos, "||") {
         consider(&mut best, Kind::FallbackSeparator, 2);
@@ -407,9 +414,17 @@ impl WeekDay {
     }
 
     pub fn get_value(text: &str) -> Option<WeekDay> {
-        [WeekDay::Mo, WeekDay::Tu, WeekDay::We, WeekDay::Th, WeekDay::Fr, WeekDay::Sa, WeekDay::Su]
-            .into_iter()
-            .find(|day| day.name() == text)
+        [
+            WeekDay::Mo,
+            WeekDay::Tu,
+            WeekDay::We,
+            WeekDay::Th,
+            WeekDay::Fr,
+            WeekDay::Sa,
+            WeekDay::Su,
+        ]
+        .into_iter()
+        .find(|day| day.name() == text)
     }
 }
 
@@ -498,7 +513,11 @@ impl VarDate {
     }
 
     pub fn get_value(text: &str) -> Option<VarDate> {
-        if text == "easter" { Some(VarDate::Easter) } else { None }
+        if text == "easter" {
+            Some(VarDate::Easter)
+        } else {
+            None
+        }
     }
 }
 
@@ -579,9 +598,14 @@ impl Modifier {
     }
 
     pub fn get_value(text: &str) -> Option<Modifier> {
-        [Modifier::Open, Modifier::Closed, Modifier::Off, Modifier::Unknown]
-            .into_iter()
-            .find(|modifier| modifier.name() == text)
+        [
+            Modifier::Open,
+            Modifier::Closed,
+            Modifier::Off,
+            Modifier::Unknown,
+        ]
+        .into_iter()
+        .find(|modifier| modifier.name() == text)
     }
 }
 
@@ -599,7 +623,10 @@ pub struct Nth {
 
 impl Nth {
     pub fn new() -> Nth {
-        Nth { start_nth: INVALID_NTH, end_nth: INVALID_NTH }
+        Nth {
+            start_nth: INVALID_NTH,
+            end_nth: INVALID_NTH,
+        }
     }
 }
 
@@ -630,23 +657,23 @@ impl fmt::Display for WeekDayRange {
         }
         if let Some(end) = self.end_day {
             write!(f, "-{end}")?;
-        } else if let Some(nths) = &self.nths {
-            if !nths.is_empty() {
-                f.write_str("[")?;
-                for (index, nth) in nths.iter().enumerate() {
-                    write!(f, "{nth}")?;
-                    if index + 1 != nths.len() {
-                        f.write_str(",")?;
-                    }
+        } else if let Some(nths) = &self.nths
+            && !nths.is_empty()
+        {
+            f.write_str("[")?;
+            for (index, nth) in nths.iter().enumerate() {
+                write!(f, "{nth}")?;
+                if index + 1 != nths.len() {
+                    f.write_str(",")?;
                 }
-                f.write_str("]")?;
-                if self.offset != 0 {
-                    f.write_str(if self.offset > 0 { " +" } else { " -" })?;
-                    write!(f, "{}", self.offset.abs())?;
-                    f.write_str(" day")?;
-                    if self.offset.abs() > 1 {
-                        f.write_str("s")?;
-                    }
+            }
+            f.write_str("]")?;
+            if self.offset != 0 {
+                f.write_str(if self.offset > 0 { " +" } else { " -" })?;
+                write!(f, "{}", self.offset.abs())?;
+                f.write_str(" day")?;
+                if self.offset.abs() > 1 {
+                    f.write_str("s")?;
                 }
             }
         }
@@ -826,7 +853,11 @@ impl fmt::Display for DateWithOffset {
             write!(f, "{var_date}")?;
         }
         if let Some(week_day_offset) = self.week_day_offset {
-            f.write_str(if self.week_day_offset_positive { "+" } else { "-" })?;
+            f.write_str(if self.week_day_offset_positive {
+                "+"
+            } else {
+                "-"
+            })?;
             write!(f, "{week_day_offset}")?;
         }
         if self.day_offset != 0 {
@@ -856,10 +887,10 @@ impl fmt::Display for DateRange {
         if let Some(start) = &self.start_date {
             write!(f, "{start}")?;
         }
-        if let Some(end) = &self.end_date {
-            if !end.is_undefined() {
-                write!(f, "-{end}")?;
-            }
+        if let Some(end) = &self.end_date
+            && !end.is_undefined()
+        {
+            write!(f, "-{end}")?;
         }
         if self.interval > 0 {
             write!(f, "/{}", self.interval)?;
@@ -993,7 +1024,11 @@ impl Rule {
         if self.twentyfourseven {
             return false;
         }
-        if self.comment.as_deref().is_some_and(|comment| !comment.is_empty()) {
+        if self
+            .comment
+            .as_deref()
+            .is_some_and(|comment| !comment.is_empty())
+        {
             return false;
         }
         if self.years.as_ref().is_some_and(|list| !list.is_empty()) {
@@ -1162,7 +1197,9 @@ pub fn tr(locale: Locale, key: &str, args: &[&str]) -> String {
         (Locale::De, "missing_month") => "Fehlender Monat",
         (Locale::De, "missing_month_start") => "Fehlender Startmonat",
         (Locale::De, "missing_day_in_range") => "Fehlender Tag im Monat im Datumsbereich {0} {1}",
-        (Locale::De, "missing_day_for_February") => "Fehlender Tag im Monat im Datumsbereich f\u{fc}r Februar",
+        (Locale::De, "missing_day_for_February") => {
+            "Fehlender Tag im Monat im Datumsbereich f\u{fc}r Februar"
+        }
         (Locale::De, "interval_not_allowed_here") => "Intervalle sind hier nicht erlaubt",
         (Locale::De, "to_instead_of_dash") => "`to` anstatt `-`",
         (Locale::De, "earlier_than_time") => "Endzeit fr\u{fc}her als Startzeit",
@@ -1223,7 +1260,12 @@ pub enum OhError {
 impl OhError {
     pub fn message(&self, locale: Locale) -> String {
         match self {
-            OhError::Message { key, args, line, column } => {
+            OhError::Message {
+                key,
+                args,
+                line,
+                column,
+            } => {
                 let arg_refs: Vec<&str> = args.iter().map(String::as_str).collect();
                 let message = tr(locale, key, &arg_refs);
                 if *line >= 0 && *column >= 0 {
@@ -1236,7 +1278,12 @@ impl OhError {
                     message
                 }
             }
-            OhError::Parse { encountered, expected, line, column } => {
+            OhError::Parse {
+                encountered,
+                expected,
+                line,
+                column,
+            } => {
                 let mut expected_text = String::new();
                 for sequence in expected {
                     for kind in sequence {
@@ -1349,7 +1396,8 @@ impl Parser {
     }
 
     fn equals_or_more(&self, offset: usize, lower: i32) -> bool {
-        self.numeric_image(offset).is_some_and(|value| value >= lower)
+        self.numeric_image(offset)
+            .is_some_and(|value| value >= lower)
     }
 
     fn preceded_by_ws(&self, offset: usize) -> bool {
@@ -1380,23 +1428,6 @@ impl Parser {
         match result {
             Ok(()) | Err(OhError::Message { .. }) => true,
             Err(OhError::Parse { .. }) => false,
-        }
-    }
-
-    /// Runs `f` speculatively and keeps its value only on success (used for decisions whose
-    /// failure is not an error).
-    fn attempt<T>(&mut self, f: impl FnOnce(&mut Self) -> Result<T, OhError>) -> Option<T> {
-        let saved_pos = self.pos;
-        let saved_last = self.last;
-        let saved_month_only = self.month_only;
-        match f(self) {
-            Ok(value) => Some(value),
-            Err(_) => {
-                self.pos = saved_pos;
-                self.last = saved_last;
-                self.month_only = saved_month_only;
-                None
-            }
         }
     }
 
@@ -1585,12 +1616,10 @@ impl Parser {
             }
             // ( ( COMMA weekday_selector | weekday_selector ) holiday/weekday list )?
             let holidays_before = holidays.clone();
-            let matches = self.lookahead_ok(|parser| {
-                parser.weekday_group(holidays_before.clone()).map(|_| ())
-            });
+            let matches = self
+                .lookahead_ok(|parser| parser.weekday_group(holidays_before.clone()).map(|_| ()));
             if matches {
-                let (parsed_holidays, parsed_days) =
-                    self.weekday_group(holidays_before)?;
+                let (parsed_holidays, parsed_days) = self.weekday_group(holidays_before)?;
                 holidays = parsed_holidays;
                 days = parsed_days;
             }
@@ -1623,7 +1652,7 @@ impl Parser {
     fn weekday_group(
         &mut self,
         mut holidays: Option<Vec<Holiday>>,
-    ) -> Result<(Option<Vec<Holiday>>, Option<Vec<WeekDayRange>>), OhError> {
+    ) -> Result<WeekdayGroup, OhError> {
         let with_comma = self.peek(0) == Kind::Comma;
         if with_comma {
             self.consume();
@@ -1682,10 +1711,10 @@ impl Parser {
         let mut builder = String::new();
         while self.peek(0) == Kind::Char {
             let token = self.consume();
-            if token.image.chars().count() < 2 {
-                if let Some(c) = token.image.chars().next() {
-                    builder.push(c);
-                }
+            if token.image.chars().count() < 2
+                && let Some(c) = token.image.chars().next()
+            {
+                builder.push(c);
             }
         }
         self.expect(Kind::EndQuote, &[&[Kind::EndQuote]])?;
@@ -1802,8 +1831,7 @@ impl Parser {
     }
 
     fn starts_date_selector(&self) -> bool {
-        (self.peek(0) == Kind::Number
-            && matches!(self.peek(1), Kind::Month | Kind::VarDate))
+        (self.peek(0) == Kind::Number && matches!(self.peek(1), Kind::Month | Kind::VarDate))
             || self.peek(0) == Kind::Month
             || self.peek(0) == Kind::VarDate
     }
@@ -1822,26 +1850,26 @@ impl Parser {
         {
             self.consume();
             let mut next = self.date_range()?;
-            if let Some(start) = &mut next.start_date {
-                if start.var_date.is_none() {
-                    if start.month.is_none() {
-                        if self.strict {
+            if let Some(start) = &mut next.start_date
+                && start.var_date.is_none()
+            {
+                if start.month.is_none() {
+                    if self.strict {
+                        return Err(self.message_error_next("missing_month_start", &[]));
+                    }
+                    if last_month.is_none() {
+                        let first_start = first.start_date.clone().unwrap();
+                        last_month = first_start.month;
+                        last_year = first_start.year;
+                        if last_month.is_none() {
                             return Err(self.message_error_next("missing_month_start", &[]));
                         }
-                        if last_month.is_none() {
-                            let first_start = first.start_date.clone().unwrap();
-                            last_month = first_start.month;
-                            last_year = first_start.year;
-                            if last_month.is_none() {
-                                return Err(self.message_error_next("missing_month_start", &[]));
-                            }
-                        }
-                        start.month = last_month;
-                        start.year = last_year;
-                    } else {
-                        last_month = start.month;
-                        last_year = start.year;
                     }
+                    start.month = last_month;
+                    start.year = last_year;
+                } else {
+                    last_month = start.month;
+                    last_year = start.year;
                 }
             }
             result.push(next);
@@ -2097,8 +2125,7 @@ impl Parser {
             self.consume();
             let number = self.number()?;
             self.expect(Kind::Days, &[&[Kind::Days]])?;
-            holiday.offset =
-                number.image.parse::<i32>().unwrap() * if negative { -1 } else { 1 };
+            holiday.offset = number.image.parse::<i32>().unwrap() * if negative { -1 } else { 1 };
         }
         Ok(holiday)
     }
@@ -2199,8 +2226,7 @@ impl Parser {
                 self.consume();
                 let number = self.number()?;
                 self.expect(Kind::Days, &[&[Kind::Days]])?;
-                range.offset =
-                    number.image.parse::<i32>().unwrap() * if negative { -1 } else { 1 };
+                range.offset = number.image.parse::<i32>().unwrap() * if negative { -1 } else { 1 };
             }
         }
         range.start_day = WeekDay::get_value(&start);
@@ -2224,10 +2250,7 @@ impl Parser {
     // ----- times ------------------------------------------------------------------------
 
     fn starts_time_selector(&self) -> bool {
-        matches!(
-            self.peek(0),
-            Kind::Number | Kind::Events | Kind::LParen
-        )
+        matches!(self.peek(0), Kind::Number | Kind::Events | Kind::LParen)
     }
 
     fn time_selector(&mut self) -> Result<Vec<TimeSpan>, OhError> {
@@ -2277,9 +2300,7 @@ impl Parser {
                             if !self.strict || !self.strict_time {
                                 end += 24 * 60;
                             } else {
-                                return Err(
-                                    self.message_error_next("earlier_than_time", &[])
-                                );
+                                return Err(self.message_error_next("earlier_than_time", &[]));
                             }
                         }
                         span.end = end;

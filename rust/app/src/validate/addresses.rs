@@ -10,8 +10,8 @@ use std::collections::{HashMap, HashSet};
 
 use crate::osm::{DataSet, Tags};
 use crate::validate::{
-    great_circle_distance, java_hash_order, java_long_hash, java_string_hash, Prim, Severity,
-    TestError,
+    Prim, Severity, TestError, great_circle_distance, java_hash_order, java_long_hash,
+    java_string_hash,
 };
 
 const TEST_CLASS: &str = "org.openstreetmap.josm.data.validation.tests.Addresses";
@@ -47,7 +47,11 @@ pub fn run(ds: &DataSet) -> Vec<TestError> {
         .iter()
         .map(|node| Prim::Node(node.id))
         .chain(ds.ways.iter().map(|way| Prim::Way(way.id)))
-        .chain(ds.relations.iter().map(|relation| Prim::Relation(relation.id)))
+        .chain(
+            ds.relations
+                .iter()
+                .map(|relation| Prim::Relation(relation.id)),
+        )
         .collect();
     for primitive in primitives {
         state.visit(primitive, &mut errors);
@@ -144,16 +148,10 @@ impl<'a> State<'a> {
     }
 
     /// `getAndCheckAssociatedStreets`.
-    fn get_and_check_associated_streets(
-        &self,
-        p: Prim,
-        errors: &mut Vec<TestError>,
-    ) -> Vec<Prim> {
+    fn get_and_check_associated_streets(&self, p: Prim, errors: &mut Vec<TestError>) -> Vec<Prim> {
         let list: Vec<Prim> = relation_referrers(self.ds, p)
             .into_iter()
-            .filter(|relation| {
-                tags(self.ds, *relation).get("type") == Some(ASSOCIATED_STREET)
-            })
+            .filter(|relation| tags(self.ds, *relation).get("type") == Some(ASSOCIATED_STREET))
             .collect();
         if list.len() > 1 {
             let name = tags(self.ds, list[0]).get(NAME_TAG);
@@ -208,7 +206,8 @@ impl<'a> State<'a> {
                         if city1 == city2 {
                             let postcode_ok = !has_key(self.ds, p, &[ADDR_POSTCODE])
                                 || !has_key(self.ds, p2, &[ADDR_POSTCODE])
-                                || get(self.ds, p, ADDR_POSTCODE) == get(self.ds, p2, ADDR_POSTCODE);
+                                || get(self.ds, p, ADDR_POSTCODE)
+                                    == get(self.ds, p2, ADDR_POSTCODE);
                             let suburb_ok = !has_key(self.ds, p, &[ADDR_SUBURB])
                                 || !has_key(self.ds, p2, &[ADDR_SUBURB])
                                 || get(self.ds, p, ADDR_SUBURB) == get(self.ds, p2, ADDR_SUBURB);
@@ -222,12 +221,11 @@ impl<'a> State<'a> {
                         } else {
                             continue;
                         }
-                    } else if has_key(self.ds, p, &[ADDR_POSTCODE])
+                    } else if (has_key(self.ds, p, &[ADDR_POSTCODE])
                         && has_key(self.ds, p2, &[ADDR_POSTCODE])
-                        && get(self.ds, p, ADDR_POSTCODE) == get(self.ds, p2, ADDR_POSTCODE)
+                        && get(self.ds, p, ADDR_POSTCODE) == get(self.ds, p2, ADDR_POSTCODE))
+                        || distance < MAX_DUPLICATE_DISTANCE
                     {
-                        severity = Severity::Warning;
-                    } else if distance < MAX_DUPLICATE_DISTANCE {
                         severity = Severity::Warning;
                     } else {
                         severity = Severity::Other;
@@ -235,7 +233,8 @@ impl<'a> State<'a> {
                     if severity == Severity::Warning && name1 != name2 {
                         severity = Severity::Other;
                     }
-                    let description = format!("'{simplified}' ({}m)", format_java_int(distance as i64));
+                    let description =
+                        format!("'{simplified}' ({}m)", format_java_int(distance as i64));
                     result.push(self.error(
                         severity,
                         "Duplicate house numbers",
@@ -380,7 +379,12 @@ impl<'a> State<'a> {
                     return;
                 }
             }
-            if !has_incomplete_ways && way.nodes.iter().any(|node_id| self.ds.node(*node_id).is_none()) {
+            if !has_incomplete_ways
+                && way
+                    .nodes
+                    .iter()
+                    .any(|node_id| self.ds.node(*node_id).is_none())
+            {
                 has_incomplete_ways = true;
             }
         }
@@ -429,7 +433,11 @@ fn all_primitives(ds: &DataSet) -> Vec<Prim> {
         .iter()
         .map(|node| Prim::Node(node.id))
         .chain(ds.ways.iter().map(|way| Prim::Way(way.id)))
-        .chain(ds.relations.iter().map(|relation| Prim::Relation(relation.id)))
+        .chain(
+            ds.relations
+                .iter()
+                .map(|relation| Prim::Relation(relation.id)),
+        )
         .collect()
 }
 
@@ -442,7 +450,7 @@ fn prim_from_member(ds: &DataSet, kind: &str, id: i64) -> Option<Prim> {
     }
 }
 
-fn tags<'a>(ds: &'a DataSet, p: Prim) -> &'a Tags {
+fn tags(ds: &DataSet, p: Prim) -> &Tags {
     match p {
         Prim::Node(id) => ds.node(id).map(|node| &node.tags),
         Prim::Way(id) => ds.way(id).map(|way| &way.tags),
@@ -468,7 +476,14 @@ fn is_poi(ds: &DataSet, p: Prim) -> bool {
         ds,
         p,
         &[
-            "shop", "amenity", "tourism", "leisure", "emergency", "craft", "office", "name",
+            "shop",
+            "amenity",
+            "tourism",
+            "leisure",
+            "emergency",
+            "craft",
+            "office",
+            "name",
         ],
     ) || matches!(tags(ds, p).get("barrier"), Some("entrance") | Some("gate"))
 }
@@ -484,9 +499,11 @@ fn referrers(ds: &DataSet, p: Prim) -> Vec<Prim> {
         }
     }
     for relation in &ds.relations {
-        if relation.members.iter().any(|(kind, member_id, _)| {
-            member_kind(p) == kind.as_str() && *member_id == prim_id(p)
-        }) {
+        if relation
+            .members
+            .iter()
+            .any(|(kind, member_id, _)| member_kind(p) == kind.as_str() && *member_id == prim_id(p))
+        {
             result.push(Prim::Relation(relation.id));
         }
     }
@@ -553,10 +570,7 @@ fn simplified_addresses(ds: &DataSet, p: Prim) -> Vec<String> {
 
 /// `expandHouseNumber`: split on `,` and `;`.
 fn expand_house_number(house_number: &str) -> Vec<String> {
-    house_number
-        .split([',', ';'])
-        .map(str::to_string)
-        .collect()
+    house_number.split([',', ';']).map(str::to_string).collect()
 }
 
 /// `getDistance`: great-circle distance for two points, bounding-box centres otherwise.
@@ -568,9 +582,7 @@ fn get_distance(ds: &DataSet, a: Prim, b: Prim) -> f64 {
         }
     };
     match (point(a), point(b)) {
-        (Some((lat1, lon1)), Some((lat2, lon2))) => {
-            great_circle_distance(lat1, lon1, lat2, lon2)
-        }
+        (Some((lat1, lon1)), Some((lat2, lon2))) => great_circle_distance(lat1, lon1, lat2, lon2),
         _ => 0.0,
     }
 }
@@ -629,11 +641,11 @@ fn primitive_bbox(ds: &DataSet, p: Prim) -> Option<BBox> {
                 if kind != "node" && kind != "way" {
                     continue;
                 }
-                if let Some(member) = prim_from_member(ds, kind, *member_id) {
-                    if let Some(member_bbox) = primitive_bbox(ds, member) {
-                        add(member_bbox.min_lat, member_bbox.min_lon);
-                        add(member_bbox.max_lat, member_bbox.max_lon);
-                    }
+                if let Some(member) = prim_from_member(ds, kind, *member_id)
+                    && let Some(member_bbox) = primitive_bbox(ds, member)
+                {
+                    add(member_bbox.min_lat, member_bbox.min_lon);
+                    add(member_bbox.max_lat, member_bbox.max_lon);
                 }
             }
         }
@@ -686,11 +698,7 @@ fn centroid_en(points: &[(f64, f64)]) -> Option<(f64, f64)> {
     }
 }
 
-fn closest_point_to_segment(
-    p1: (f64, f64),
-    p2: (f64, f64),
-    point: (f64, f64),
-) -> (f64, f64) {
+fn closest_point_to_segment(p1: (f64, f64), p2: (f64, f64), point: (f64, f64)) -> (f64, f64) {
     let ldx = p2.0 - p1.0;
     let ldy = p2.1 - p1.1;
     if ldx == 0.0 && ldy == 0.0 {
@@ -724,7 +732,7 @@ fn format_java_int(value: i64) -> String {
         out.push('-');
     }
     for (index, digit) in digits.chars().enumerate() {
-        if index > 0 && (digits.len() - index) % 3 == 0 {
+        if index > 0 && (digits.len() - index).is_multiple_of(3) {
             out.push('\u{202f}');
         }
         out.push(digit);

@@ -396,10 +396,10 @@ pub fn parse_history(body: &str) -> Vec<HistoryVersion> {
     let mut scanner = xml::Scanner::new(body);
     while let Some(element) = scanner.next_element() {
         if element.closing {
-            if matches!(element.name, "node" | "way" | "relation") {
-                if let Some(version) = current.take() {
-                    versions.push(version);
-                }
+            if matches!(element.name, "node" | "way" | "relation")
+                && let Some(version) = current.take()
+            {
+                versions.push(version);
             }
             continue;
         }
@@ -411,22 +411,25 @@ pub fn parse_history(body: &str) -> Vec<HistoryVersion> {
                 let Some(kind) = PrimitiveKind::parse(element.name) else {
                     continue;
                 };
-                let id = element.attr("id").and_then(|id| id.parse().ok()).unwrap_or(0);
+                let id = element
+                    .attr("id")
+                    .and_then(|id| id.parse().ok())
+                    .unwrap_or(0);
                 let version = element
                     .attr("version")
                     .and_then(|version| version.parse().ok())
                     .unwrap_or(0);
-                let visible = element.attr("visible").is_none_or(|visible| visible != "false");
+                let visible = element
+                    .attr("visible")
+                    .is_none_or(|visible| visible != "false");
                 let geometry = match kind {
-                    PrimitiveKind::Node => {
-                        match (element.attr("lat"), element.attr("lon")) {
-                            (Some(lat), Some(lon)) => match (lat.parse(), lon.parse()) {
-                                (Ok(lat), Ok(lon)) => HistoryGeometry::Node { lat, lon },
-                                _ => HistoryGeometry::None,
-                            },
+                    PrimitiveKind::Node => match (element.attr("lat"), element.attr("lon")) {
+                        (Some(lat), Some(lon)) => match (lat.parse(), lon.parse()) {
+                            (Ok(lat), Ok(lon)) => HistoryGeometry::Node { lat, lon },
                             _ => HistoryGeometry::None,
-                        }
-                    }
+                        },
+                        _ => HistoryGeometry::None,
+                    },
                     PrimitiveKind::Way => HistoryGeometry::Way(Vec::new()),
                     PrimitiveKind::Relation => HistoryGeometry::Relation(Vec::new()),
                 };
@@ -468,8 +471,10 @@ pub fn parse_history(body: &str) -> Vec<HistoryVersion> {
             "member" => {
                 if let Some(version) = &mut current
                     && let HistoryGeometry::Relation(members) = &mut version.geometry
-                    && let (Some(kind), Some(id)) =
-                        (element.attr("type"), element.attr("ref").and_then(|id| id.parse().ok()))
+                    && let (Some(kind), Some(id)) = (
+                        element.attr("type"),
+                        element.attr("ref").and_then(|id| id.parse().ok()),
+                    )
                 {
                     members.push(Member {
                         kind: kind.to_owned(),
@@ -515,7 +520,10 @@ impl DiffError {
     /// The primitive this error is about, using the server id when the
     /// placeholder mapping had one.
     pub fn primitive(&self) -> Option<(PrimitiveKind, i64)> {
-        Some((self.kind?, self.server_id.or(self.new_id).unwrap_or(self.old_id?)))
+        Some((
+            self.kind?,
+            self.server_id.or(self.new_id).unwrap_or(self.old_id?),
+        ))
     }
 }
 
@@ -709,10 +717,10 @@ impl OsmApi {
         if bounds.is_empty() {
             return Err(ApiError::Parse("the download area is empty".to_owned()));
         }
-        let mut request = HttpRequest::get(self.config.url(&format!(
-            "map?bbox={}",
-            bounds.bbox_param()
-        )));
+        let mut request = HttpRequest::get(
+            self.config
+                .url(&format!("map?bbox={}", bounds.bbox_param())),
+        );
         if let Some(token) = &self.config.token {
             request = request.header("Authorization", format!("Bearer {token}"));
         }
@@ -728,16 +736,16 @@ impl OsmApi {
         kind: PrimitiveKind,
         id: i64,
     ) -> Result<Vec<HistoryVersion>, ApiError> {
-        let mut request = HttpRequest::get(
-            self.config
-                .url(&format!("{}/{id}/history", kind.as_str())),
-        );
+        let mut request =
+            HttpRequest::get(self.config.url(&format!("{}/{id}/history", kind.as_str())));
         if let Some(token) = &self.config.token {
             request = request.header("Authorization", format!("Bearer {token}"));
         }
         match self.send(request)? {
             HttpResponse { status: 200, body } => Ok(parse_history(&body)),
-            HttpResponse { status: 404 | 410, .. } => Ok(Vec::new()),
+            HttpResponse {
+                status: 404 | 410, ..
+            } => Ok(Vec::new()),
             response => Err(ApiError::Status {
                 code: response.status,
                 body: response.body,
@@ -753,13 +761,14 @@ impl OsmApi {
             _ => "/full",
         };
         let request = self.authorized(HttpRequest::get(
-            self.config
-                .url(&format!("{}/{id}{suffix}", kind.as_str())),
+            self.config.url(&format!("{}/{id}{suffix}", kind.as_str())),
         ))?;
         match self.send(request)? {
             HttpResponse { status: 200, body } => Ok(xml::parse_str(&body)),
             // Gone: the primitive was deleted on the server.
-            HttpResponse { status: 404 | 410, .. } => Ok(DataSet::default()),
+            HttpResponse {
+                status: 404 | 410, ..
+            } => Ok(DataSet::default()),
             response => Err(ApiError::Status {
                 code: response.status,
                 body: response.body,
@@ -858,7 +867,10 @@ impl OsmApi {
         match self.upload_diff(changeset, &diff) {
             Ok(result) => {
                 self.close_changeset(changeset)?;
-                Ok(UploadResult { changeset, diff: result })
+                Ok(UploadResult {
+                    changeset,
+                    diff: result,
+                })
             }
             Err(ApiError::Conflict(mut conflict)) => {
                 conflict.changeset = Some(changeset);
@@ -881,8 +893,7 @@ impl OsmApi {
 
     /// The contents of one changeset (`GET /changeset/{id}/download`).
     pub fn changeset_download(&self, id: i64) -> Result<DataSet, ApiError> {
-        let mut request =
-            HttpRequest::get(self.config.url(&format!("changeset/{id}/download")));
+        let mut request = HttpRequest::get(self.config.url(&format!("changeset/{id}/download")));
         if let Some(token) = &self.config.token {
             request = request.header("Authorization", format!("Bearer {token}"));
         }
@@ -925,7 +936,9 @@ impl OsmApi {
             return Err(ApiError::Parse("the OAuth client id is empty".to_owned()));
         }
         if refresh_token.is_empty() {
-            return Err(ApiError::Parse("the OAuth refresh token is empty".to_owned()));
+            return Err(ApiError::Parse(
+                "the OAuth refresh token is empty".to_owned(),
+            ));
         }
         let body = format!(
             "grant_type=refresh_token&client_id={}&client_secret={}&refresh_token={}",
@@ -933,11 +946,7 @@ impl OsmApi {
             percent_encode(client_secret.trim()),
             percent_encode(refresh_token),
         );
-        let request = HttpRequest::post(
-            token_url,
-            body,
-            "application/x-www-form-urlencoded",
-        );
+        let request = HttpRequest::post(token_url, body, "application/x-www-form-urlencoded");
         let response = Self::check(self.send(request)?, &[200])?;
         parse_oauth_token(&response.body)
     }
@@ -964,7 +973,9 @@ impl OsmApi {
             return Err(ApiError::Parse("the OAuth client id is empty".to_owned()));
         }
         if code.is_empty() {
-            return Err(ApiError::Parse("the OAuth authorization code is empty".to_owned()));
+            return Err(ApiError::Parse(
+                "the OAuth authorization code is empty".to_owned(),
+            ));
         }
         let mut body = format!(
             "grant_type=authorization_code&client_id={}&code={}",
@@ -983,11 +994,7 @@ impl OsmApi {
                 percent_encode(redirect_uri.trim())
             ));
         }
-        let request = HttpRequest::post(
-            token_url,
-            body,
-            "application/x-www-form-urlencoded",
-        );
+        let request = HttpRequest::post(token_url, body, "application/x-www-form-urlencoded");
         let response = Self::check(self.send(request)?, &[200])?;
         parse_oauth_token(&response.body)
     }
@@ -1081,9 +1088,7 @@ impl OsmApi {
 /// osmChange document, in the order the OSM API needs: creates nodes first,
 /// deletes relations first.
 pub fn build_osm_change(data: &DataSet) -> String {
-    let mut out = String::from(
-        "<osmChange version=\"0.6\" generator=\"ROSM\">\n",
-    );
+    let mut out = String::from("<osmChange version=\"0.6\" generator=\"ROSM\">\n");
 
     let created_nodes: Vec<&Node> = data
         .nodes
@@ -1327,12 +1332,12 @@ fn parse_mismatch(message: &str) -> (Option<u32>, Option<i64>) {
     let version = message
         .split("server had:")
         .nth(1)
-        .and_then(|rest| rest.trim().split_whitespace().next())
+        .and_then(|rest| rest.split_whitespace().next())
         .and_then(|value| value.parse().ok());
     let id = message
         .split(" of ")
         .nth(1)
-        .and_then(|rest| rest.trim().split_whitespace().last())
+        .and_then(|rest| rest.split_whitespace().last())
         .and_then(|value| value.parse().ok());
     (version, id)
 }
@@ -1350,9 +1355,7 @@ pub fn parse_changeset(body: &str) -> Option<Changeset> {
                     user: element.attr("user").map(str::to_owned),
                     created_at: element.attr("created_at").map(str::to_owned),
                     changes_count: element.attr("changes_count").and_then(|v| v.parse().ok()),
-                    comments_count: element
-                        .attr("comments_count")
-                        .and_then(|v| v.parse().ok()),
+                    comments_count: element.attr("comments_count").and_then(|v| v.parse().ok()),
                     tags: Vec::new(),
                 };
                 if element.self_closing {
@@ -1364,13 +1367,10 @@ pub fn parse_changeset(body: &str) -> Option<Changeset> {
                 }
             }
             "tag" if !element.closing => {
-                if let (Some(info), Some(key), Some(value)) = (
-                    changeset.as_mut(),
-                    element.attr("k"),
-                    element.attr("v"),
-                ) {
-                    info.tags
-                        .push((xml::unescape(key), xml::unescape(value)));
+                if let (Some(info), Some(key), Some(value)) =
+                    (changeset.as_mut(), element.attr("k"), element.attr("v"))
+                {
+                    info.tags.push((xml::unescape(key), xml::unescape(value)));
                 }
             }
             _ => {}
@@ -1411,7 +1411,10 @@ pub fn oauth_authorize_url(
         percent_encode(client_id)
     );
     if !redirect_uri.trim().is_empty() {
-        url.push_str(&format!("&redirect_uri={}", percent_encode(redirect_uri.trim())));
+        url.push_str(&format!(
+            "&redirect_uri={}",
+            percent_encode(redirect_uri.trim())
+        ));
     }
     if !scope.trim().is_empty() {
         url.push_str(&format!("&scope={}", percent_encode(scope.trim())));
@@ -1488,7 +1491,10 @@ fn json_number(body: &str, key: &str) -> Option<u64> {
 fn json_value<'a>(body: &'a str, key: &str) -> Option<&'a str> {
     let needle = format!("\"{key}\"");
     let start = body.find(&needle)? + needle.len();
-    body[start..].trim_start().strip_prefix(':').map(str::trim_start)
+    body[start..]
+        .trim_start()
+        .strip_prefix(':')
+        .map(str::trim_start)
 }
 
 pub fn parse_notes(body: &str) -> Vec<Note> {
@@ -1618,7 +1624,10 @@ mod tests {
             Some("from-file".to_owned())
         );
         assert_eq!(resolve_token(Some("  ".to_owned()), None, |_| None), None);
-        assert_eq!(resolve_token(None, Some("/missing".to_owned()), |_| None), None);
+        assert_eq!(
+            resolve_token(None, Some("/missing".to_owned()), |_| None),
+            None
+        );
     }
 
     #[test]
@@ -1646,9 +1655,7 @@ mod tests {
                 "<osm version='0.6'><node id='1' lat='52.9' lon='8.4'/></osm>",
             )],
         );
-        let data = api
-            .download(Bounds::new((52.8, 8.3), (52.9, 8.4)))
-            .unwrap();
+        let data = api.download(Bounds::new((52.8, 8.3), (52.9, 8.4))).unwrap();
         assert_eq!(data.node(1).unwrap().lat, 52.9);
         let requests = requests(&transport);
         assert_eq!(requests.len(), 1);
@@ -1815,14 +1822,20 @@ mod tests {
             other => panic!("expected a conflict, got {other:?}"),
         }
         let requests = requests(&transport);
-        assert_eq!(requests.len(), 2, "the changeset is not closed on a conflict");
+        assert_eq!(
+            requests.len(),
+            2,
+            "the changeset is not closed on a conflict"
+        );
     }
 
     #[test]
     fn primitive_fetch_uses_full_for_ways() {
         let (api, transport) = api_with(
             Some("t"),
-            vec![HttpResponse::ok("<osm><way id='5'><nd ref='1'/></way></osm>")],
+            vec![HttpResponse::ok(
+                "<osm><way id='5'><nd ref='1'/></way></osm>",
+            )],
         );
         let data = api.primitive(PrimitiveKind::Way, 5).unwrap();
         assert_eq!(data.way(5).unwrap().nodes, vec![1]);
@@ -1849,7 +1862,10 @@ mod tests {
         let request = &requests(&transport)[0];
         assert!(request.url.ends_with("/node/5/history"), "{}", request.url);
         assert!(
-            request.headers.iter().all(|(name, _)| name != "Authorization"),
+            request
+                .headers
+                .iter()
+                .all(|(name, _)| name != "Authorization"),
             "public history reads must not require a token"
         );
     }
@@ -1974,10 +1990,7 @@ mod tests {
     #[test]
     fn commenting_on_a_changeset_needs_a_token_and_a_text() {
         let (api, _) = api_with(None, Vec::new());
-        assert_eq!(
-            api.comment_changeset(9, "Hi"),
-            Err(ApiError::MissingToken)
-        );
+        assert_eq!(api.comment_changeset(9, "Hi"), Err(ApiError::MissingToken));
         let (api, _) = api_with(Some("t"), Vec::new());
         assert!(api.comment_changeset(9, "  ").is_err());
     }
@@ -2041,7 +2054,10 @@ mod tests {
         );
         // Empty optional parameters are left out.
         let url = oauth_authorize_url("https://example.test/authorize", "id", "", "", "").unwrap();
-        assert_eq!(url, "https://example.test/authorize?response_type=code&client_id=id");
+        assert_eq!(
+            url,
+            "https://example.test/authorize?response_type=code&client_id=id"
+        );
         assert!(oauth_authorize_url("", "id", "", "", "").is_err());
         assert!(oauth_authorize_url("https://t", "", "", "", "").is_err());
     }
@@ -2083,10 +2099,8 @@ mod tests {
 
     #[test]
     fn exchanging_a_code_leaves_out_an_empty_secret_and_validates_its_inputs() {
-        let (api, transport) = api_with(
-            None,
-            vec![HttpResponse::ok(r#"{"access_token":"public"}"#)],
-        );
+        let (api, transport) =
+            api_with(None, vec![HttpResponse::ok(r#"{"access_token":"public"}"#)]);
         let token = api
             .exchange_oauth_code("https://t", "id", "", "code", "")
             .unwrap();
@@ -2096,16 +2110,19 @@ mod tests {
             Some("grant_type=authorization_code&client_id=id&code=code")
         );
         assert!(api.exchange_oauth_code("", "id", "", "code", "").is_err());
-        assert!(api.exchange_oauth_code("https://t", "", "", "code", "").is_err());
-        assert!(api.exchange_oauth_code("https://t", "id", "", "", "").is_err());
+        assert!(
+            api.exchange_oauth_code("https://t", "", "", "code", "")
+                .is_err()
+        );
+        assert!(
+            api.exchange_oauth_code("https://t", "id", "", "", "")
+                .is_err()
+        );
     }
 
     #[test]
     fn a_token_answer_without_an_access_token_is_an_error() {
-        let (api, _) = api_with(
-            None,
-            vec![HttpResponse::ok(r#"{"refresh_token":"only"}"#)],
-        );
+        let (api, _) = api_with(None, vec![HttpResponse::ok(r#"{"refresh_token":"only"}"#)]);
         let error = api
             .exchange_oauth_code("https://t", "id", "", "code", "")
             .unwrap_err();
@@ -2138,13 +2155,15 @@ mod tests {
             let mut body = vec![0; content_length];
             reader.read_exact(&mut body).unwrap();
             let body = String::from_utf8(body).unwrap();
-            let (status, response) = if body.contains("grant_type=authorization_code")
-                && body.contains("code=abc")
-            {
-                (200, r#"{"access_token":"from-server","refresh_token":"r2"}"#)
-            } else {
-                (400, r#"{"error":"invalid_grant"}"#)
-            };
+            let (status, response) =
+                if body.contains("grant_type=authorization_code") && body.contains("code=abc") {
+                    (
+                        200,
+                        r#"{"access_token":"from-server","refresh_token":"r2"}"#,
+                    )
+                } else {
+                    (400, r#"{"error":"invalid_grant"}"#)
+                };
             write!(
                 stream.try_clone().unwrap(),
                 "HTTP/1.1 {status} X\r\nContent-Type: application/json\r\n\
@@ -2187,9 +2206,7 @@ mod tests {
                  </note></osm>",
             )],
         );
-        let notes = api
-            .notes(Bounds::new((52.8, 8.3), (52.9, 8.4)))
-            .unwrap();
+        let notes = api.notes(Bounds::new((52.8, 8.3), (52.9, 8.4))).unwrap();
         assert_eq!(notes.len(), 1);
         assert_eq!(notes[0].id, 7);
         assert!(notes[0].is_open());
@@ -2218,7 +2235,11 @@ mod tests {
         let request = &requests[0];
         assert_eq!(request.method, "POST");
         assert!(request.url.contains("notes?lat=52.9&lon=8.4&text="));
-        assert!(request.url.contains("A%20%26%20B%20%2F%20100%25"), "{}", request.url);
+        assert!(
+            request.url.contains("A%20%26%20B%20%2F%20100%25"),
+            "{}",
+            request.url
+        );
         assert!(
             request
                 .headers
@@ -2251,15 +2272,32 @@ mod tests {
         assert!(api.reopen_note(7, "").unwrap().is_open());
         let requests = requests(&transport);
         assert_eq!(requests.len(), 3);
-        assert!(requests[0].url.ends_with("notes/7/comment?text=looks%20done"), "{}", requests[0].url);
-        assert!(requests[1].url.ends_with("notes/7/close?text=fixed"), "{}", requests[1].url);
-        assert!(requests[2].url.ends_with("notes/7/reopen"), "{}", requests[2].url);
+        assert!(
+            requests[0]
+                .url
+                .ends_with("notes/7/comment?text=looks%20done"),
+            "{}",
+            requests[0].url
+        );
+        assert!(
+            requests[1].url.ends_with("notes/7/close?text=fixed"),
+            "{}",
+            requests[1].url
+        );
+        assert!(
+            requests[2].url.ends_with("notes/7/reopen"),
+            "{}",
+            requests[2].url
+        );
     }
 
     #[test]
     fn note_editing_needs_a_token_and_a_text() {
         let (api, _) = api_with(None, Vec::new());
-        assert_eq!(api.create_note(1.0, 2.0, "x").unwrap_err(), ApiError::MissingToken);
+        assert_eq!(
+            api.create_note(1.0, 2.0, "x").unwrap_err(),
+            ApiError::MissingToken
+        );
         let (api, transport) = api_with(Some("t"), Vec::new());
         assert!(api.comment_note(1, "  ").is_err());
         assert!(transport.requests.borrow().is_empty());

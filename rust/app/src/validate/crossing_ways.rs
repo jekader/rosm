@@ -7,12 +7,10 @@
 use std::collections::HashMap;
 
 use crate::osm::{DataSet, Tags, Way};
-use crate::validate::{java_string_hash, Prim, SegmentRef, Severity, TestError};
+use crate::validate::{Prim, SegmentRef, Severity, TestError, java_string_hash};
 
-const SELF_CLASS: &str =
-    "org.openstreetmap.josm.data.validation.tests.CrossingWays$SelfCrossing";
-const WAYS_CLASS: &str =
-    "org.openstreetmap.josm.data.validation.tests.CrossingWays$Ways";
+const SELF_CLASS: &str = "org.openstreetmap.josm.data.validation.tests.CrossingWays$SelfCrossing";
+const WAYS_CLASS: &str = "org.openstreetmap.josm.data.validation.tests.CrossingWays$Ways";
 const BOUNDARIES_CLASS: &str =
     "org.openstreetmap.josm.data.validation.tests.CrossingWays$Boundaries";
 
@@ -56,13 +54,17 @@ pub fn run_boundaries(ds: &DataSet) -> Vec<TestError> {
                     continue;
                 }
                 let primitives = [segment.way, other.way];
-                if let Some(index) = seen.get(&primitives.to_vec()) {
-                    errors[*index]
-                        .highlighted_segments
-                        .push(SegmentRef { way: segment.way, first: segment.first, second: segment.second });
-                    errors[*index]
-                        .highlighted_segments
-                        .push(SegmentRef { way: other.way, first: other.first, second: other.second });
+                if let Some(index) = seen.get(primitives.as_slice()) {
+                    errors[*index].highlighted_segments.push(SegmentRef {
+                        way: segment.way,
+                        first: segment.first,
+                        second: segment.second,
+                    });
+                    errors[*index].highlighted_segments.push(SegmentRef {
+                        way: other.way,
+                        first: other.first,
+                        second: other.second,
+                    });
                 } else {
                     seen.insert(primitives.to_vec(), errors.len());
                     errors.push(TestError {
@@ -76,8 +78,16 @@ pub fn run_boundaries(ds: &DataSet) -> Vec<TestError> {
                         primitives: vec![Prim::Way(segment.way), Prim::Way(other.way)],
                         highlighted: Vec::new(),
                         highlighted_segments: vec![
-                            SegmentRef { way: segment.way, first: segment.first, second: segment.second },
-                            SegmentRef { way: other.way, first: other.first, second: other.second },
+                            SegmentRef {
+                                way: segment.way,
+                                first: segment.first,
+                                second: segment.second,
+                            },
+                            SegmentRef {
+                                way: other.way,
+                                first: other.first,
+                                second: other.second,
+                            },
                         ],
                     });
                 }
@@ -102,16 +112,20 @@ fn share_boundary_tags(ds: &DataSet, w1: i64, w2: i64) -> bool {
 
 fn boundary_tags(ds: &DataSet, way_id: i64) -> Vec<String> {
     let mut types = Vec::new();
-    if let Some(way) = ds.way(way_id) {
-        if let Some(value) = way.tags.get("boundary") {
-            types.push(value.to_string());
-        }
+    if let Some(way) = ds.way(way_id)
+        && let Some(value) = way.tags.get("boundary")
+    {
+        types.push(value.to_string());
     }
     for relation in &ds.relations {
         if relation.tags.get("type") != Some("multipolygon") {
             continue;
         }
-        if !relation.members.iter().any(|(kind, id, _)| kind == "way" && *id == way_id) {
+        if !relation
+            .members
+            .iter()
+            .any(|(kind, id, _)| kind == "way" && *id == way_id)
+        {
             continue;
         }
         if let Some(value) = relation.tags.get("boundary") {
@@ -137,8 +151,16 @@ pub fn run_self_crossing(ds: &DataSet) -> Vec<TestError> {
                 if !found {
                     found = true;
                 }
-                highlights.push(SegmentRef { way: segment.way, first: segment.first, second: segment.second });
-                highlights.push(SegmentRef { way: other.way, first: other.first, second: other.second });
+                highlights.push(SegmentRef {
+                    way: segment.way,
+                    first: segment.first,
+                    second: segment.second,
+                });
+                highlights.push(SegmentRef {
+                    way: other.way,
+                    first: other.first,
+                    second: other.second,
+                });
             }
             processed.push(segment);
         }
@@ -175,13 +197,17 @@ pub fn run_ways(ds: &DataSet) -> Vec<TestError> {
                     continue;
                 }
                 let primitives = [segment.way, other.way];
-                if let Some(index) = seen.get(&primitives.to_vec()) {
-                    errors[*index]
-                        .highlighted_segments
-                        .push(SegmentRef { way: segment.way, first: segment.first, second: segment.second });
-                    errors[*index]
-                        .highlighted_segments
-                        .push(SegmentRef { way: other.way, first: other.first, second: other.second });
+                if let Some(index) = seen.get(primitives.as_slice()) {
+                    errors[*index].highlighted_segments.push(SegmentRef {
+                        way: segment.way,
+                        first: segment.first,
+                        second: segment.second,
+                    });
+                    errors[*index].highlighted_segments.push(SegmentRef {
+                        way: other.way,
+                        first: other.first,
+                        second: other.second,
+                    });
                 } else {
                     let (message, code) = create_message(ds, segment.way, other.way);
                     seen.insert(primitives.to_vec(), errors.len());
@@ -196,8 +222,16 @@ pub fn run_ways(ds: &DataSet) -> Vec<TestError> {
                         primitives: vec![Prim::Way(segment.way), Prim::Way(other.way)],
                         highlighted: Vec::new(),
                         highlighted_segments: vec![
-                            SegmentRef { way: segment.way, first: segment.first, second: segment.second },
-                            SegmentRef { way: other.way, first: other.first, second: other.second },
+                            SegmentRef {
+                                way: segment.way,
+                                first: segment.first,
+                                second: segment.second,
+                            },
+                            SegmentRef {
+                                way: other.way,
+                                first: other.first,
+                                second: other.second,
+                            },
                         ],
                     });
                 }
@@ -220,11 +254,7 @@ pub(crate) fn segments(way: &Way) -> impl Iterator<Item = Segment> + '_ {
     })
 }
 
-fn east_north(
-    ds: &DataSet,
-    projection: &crate::proj::Projection,
-    id: i64,
-) -> Option<(f64, f64)> {
+fn east_north(ds: &DataSet, projection: &crate::proj::Projection, id: i64) -> Option<(f64, f64)> {
     let node = ds.node(id)?;
     Some(projection.latlon2east_north(node.lat, node.lon))
 }
@@ -299,7 +329,8 @@ fn is_primitive_usable(way: &Way) -> bool {
 }
 
 fn is_building(tags: &Tags) -> bool {
-    tags.get("building").is_some_and(|value| value != "no" && value != "entrance")
+    tags.get("building")
+        .is_some_and(|value| value != "no" && value != "entrance")
 }
 
 fn is_residential_area(tags: &Tags) -> bool {

@@ -240,7 +240,13 @@ fn encode_primitive_block(data: &DataSet) -> Vec<u8> {
         let (keys, values) = intern_tags(&mut table, &relation.tags);
         encode_packed_field(&mut message, 2, &keys);
         encode_packed_field(&mut message, 3, &values);
-        encode_info_field(&mut message, relation.id, &relation.meta, relation.deleted, &mut table);
+        encode_info_field(
+            &mut message,
+            relation.id,
+            &relation.meta,
+            relation.deleted,
+            &mut table,
+        );
 
         let mut roles = Vec::new();
         let mut member_ids = Vec::new();

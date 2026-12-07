@@ -392,7 +392,7 @@ enum Datum {
 
 impl Datum {
     /// `Datum.fromWGS84`: WGS84 degrees to this datum's coordinates.
-    fn from_wgs84(&self, lat: f64, lon: f64) -> (f64, f64) {
+    fn local_coords(&self, lat: f64, lon: f64) -> (f64, f64) {
         match self {
             Datum::Null => (lat, lon),
             Datum::Centric(ellps) => {
@@ -722,8 +722,10 @@ enum LaeaMode {
 enum AeqdMode {
     NorthPolar,
     SouthPolar,
+    /// The maths below handles the equatorial form, but the constructor rejects it until it
+    /// is ported, so no value of this variant is built today.
+    #[allow(dead_code)]
     Equatorial,
-    Oblique,
 }
 
 /// Snyder equation (3-12), shared by `AlbersEqualArea` and `LambertAzimuthalEqualArea`.
@@ -1034,7 +1036,7 @@ impl Proj {
                     let cosphi = lat.cos();
                     let coslam = lon.cos();
                     match mode {
-                        AeqdMode::Equatorial | AeqdMode::Oblique => {
+                        AeqdMode::Equatorial => {
                             y = if *mode == AeqdMode::Equatorial {
                                 cosphi * coslam
                             } else {
@@ -1091,7 +1093,7 @@ impl Proj {
                             x = rho * lon.sin();
                             y = rho * coslam;
                         }
-                        AeqdMode::Equatorial | AeqdMode::Oblique => {
+                        AeqdMode::Equatorial => {
                             // The geodesic form is not implemented in the original.
                         }
                     }
@@ -1231,15 +1233,15 @@ impl Proj {
                 } else {
                     let phi = inv_mlfn(north, *e2, en);
                     let s = phi.abs();
-                    let lambda;
-                    if (s - PI / 2.0).abs() < 1e-10 {
-                        lambda = 0.0;
+
+                    let lambda = if (s - PI / 2.0).abs() < 1e-10 {
+                        0.0
                     } else if s < PI / 2.0 {
                         let sinphi = phi.sin();
-                        lambda = (east * (1.0 - e2 * sinphi * sinphi).sqrt() / phi.cos()) % PI;
+                        (east * (1.0 - e2 * sinphi * sinphi).sqrt() / phi.cos()) % PI
                     } else {
                         return (0.0, 0.0);
-                    }
+                    };
                     (phi, lambda)
                 }
             }
@@ -1477,7 +1479,7 @@ impl Proj {
                         lambda = 0.0;
                     } else {
                         match mode {
-                            AeqdMode::Oblique | AeqdMode::Equatorial => {
+                            AeqdMode::Equatorial => {
                                 let sinc = c_rh.sin();
                                 let cosc = c_rh.cos();
                                 if *mode == AeqdMode::Equatorial {
@@ -1513,7 +1515,7 @@ impl Proj {
                         lambda = 0.0;
                     } else {
                         match mode {
-                            AeqdMode::Oblique | AeqdMode::Equatorial => {
+                            AeqdMode::Equatorial => {
                                 lambda -= central_meridian;
                             }
                             AeqdMode::NorthPolar | AeqdMode::SouthPolar => {
@@ -1692,7 +1694,7 @@ pub struct Projection {
 
 impl Projection {
     pub fn latlon2east_north(&self, lat: f64, lon: f64) -> (f64, f64) {
-        let (lat, lon) = self.datum.from_wgs84(lat, lon);
+        let (lat, lon) = self.datum.local_coords(lat, lon);
         let (e, n) = self.proj.project(
             to_radians(lat),
             to_radians(normalize_lon(lon - self.lon0 - self.pm)),
@@ -2443,11 +2445,6 @@ fn ellipsoid_by_id(id: &str) -> Option<Ellipsoid> {
         "WGS84" => Ellipsoid::wgs84(),
         _ => return None,
     })
-}
-
-/// The ellipsoid a named datum implies.
-fn datum_ellipsoid(id: &str) -> Option<Ellipsoid> {
-    datum_definition(id).map(|(_, ellps)| ellps)
 }
 
 fn units_to_meters(u: &str) -> Option<f64> {

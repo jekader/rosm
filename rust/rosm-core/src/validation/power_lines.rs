@@ -173,10 +173,10 @@ impl<'a> PowerLines<'a> {
             self.power_stations.push(Primitive::Relation(id));
         } else if concerns_water_area(&relation.tags) {
             for member in &relation.members {
-                if member.kind == "way" {
-                    if let Some(way) = self.ds.way(member.id) {
-                        self.add_water_way_segments(way);
-                    }
+                if member.kind == "way"
+                    && let Some(way) = self.ds.way(member.id)
+                {
+                    self.add_water_way_segments(way);
                 }
             }
         }
@@ -346,16 +346,15 @@ impl<'a> PowerLines<'a> {
                 && segment_len > mean * base_threshold
                 && !infrastructure
                 && in_area
+                && let Some(previous) = previous
             {
-                if let Some(previous) = previous {
-                    let segment = SegmentRef {
-                        way: way_id,
-                        first: previous,
-                        second: *node,
-                    };
-                    if !self.missing_nodes.contains(&segment) {
-                        self.missing_nodes.push(segment);
-                    }
+                let segment = SegmentRef {
+                    way: way_id,
+                    first: previous,
+                    second: *node,
+                };
+                if !self.missing_nodes.contains(&segment) {
+                    self.missing_nodes.push(segment);
                 }
             }
 
@@ -487,21 +486,20 @@ impl<'a> PowerLines<'a> {
         for station in &self.power_stations {
             match station {
                 Primitive::Way(id) => {
-                    if let Some(way) = self.ds.way(*id) {
-                        if point_in_nodes(node.lat, node.lon, &way.nodes, self.ds) {
-                            return true;
-                        }
+                    if let Some(way) = self.ds.way(*id)
+                        && point_in_nodes(node.lat, node.lon, &way.nodes, self.ds)
+                    {
+                        return true;
                     }
                 }
                 Primitive::Relation(id) => {
                     if let Some(relation) = self.ds.relation(*id) {
                         for member in &relation.members {
-                            if member.kind == "way" {
-                                if let Some(way) = self.ds.way(member.id) {
-                                    if point_in_nodes(node.lat, node.lon, &way.nodes, self.ds) {
-                                        return true;
-                                    }
-                                }
+                            if member.kind == "way"
+                                && let Some(way) = self.ds.way(member.id)
+                                && point_in_nodes(node.lat, node.lon, &way.nodes, self.ds)
+                            {
+                                return true;
                             }
                         }
                     }
@@ -753,8 +751,14 @@ fn ref_segments(ds: &DataSet, way: &Way) -> Vec<SegmentInfo> {
         start_index: None,
         previous_ref: None,
     };
-    for index in 1..way.nodes.len().saturating_sub(1) {
-        let Some(node) = ds.node(way.nodes[index]) else {
+    for (index, &node_id) in way
+        .nodes
+        .iter()
+        .enumerate()
+        .take(way.nodes.len().saturating_sub(1))
+        .skip(1)
+    {
+        let Some(node) = ds.node(node_id) else {
             continue;
         };
         if !is_power_tower(Some(&node.tags)) {

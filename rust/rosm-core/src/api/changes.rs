@@ -84,7 +84,7 @@ impl DiffResult {
                     result.generator = element.attr("generator").map(str::to_string);
                 }
                 "node" | "way" | "relation" => {
-                    let Some(kind) = PrimitiveKind::parse(&element.name) else {
+                    let Some(kind) = PrimitiveKind::parse(element.name) else {
                         continue;
                     };
                     let Some(old_id) = element.attr("old_id").and_then(|v| v.parse().ok()) else {

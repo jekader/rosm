@@ -1,7 +1,7 @@
 //! Port of `org.openstreetmap.josm.data.validation.tests.DirectionNodes`.
 
 use crate::osm::{DataSet, Node, Way};
-use crate::validate::{java_string_hash, Prim, Severity, TestError};
+use crate::validate::{Prim, Severity, TestError, java_string_hash};
 
 const TEST_CLASS: &str = "org.openstreetmap.josm.data.validation.tests.DirectionNodes";
 const TEST_NAME: &str = "Direction nodes";
@@ -9,8 +9,19 @@ const INVALID_USE_MSG: &str = "Invalid usage of direction on node";
 const DISPUTED_USE_MSG: &str = "Disputed usage of direction on node";
 
 const CLASSIFIED_HIGHWAYS: &[&str] = &[
-    "motorway", "motorway_link", "trunk", "trunk_link", "primary", "primary_link", "secondary",
-    "secondary_link", "tertiary", "tertiary_link", "unclassified", "residential", "living_street",
+    "motorway",
+    "motorway_link",
+    "trunk",
+    "trunk_link",
+    "primary",
+    "primary_link",
+    "secondary",
+    "secondary_link",
+    "tertiary",
+    "tertiary_link",
+    "unclassified",
+    "residential",
+    "living_street",
 ];
 
 pub fn run(ds: &DataSet) -> Vec<TestError> {
@@ -66,7 +77,11 @@ fn check_parents(errors: &mut Vec<TestError>, ds: &DataSet, node: &Node, tag: &s
         let minor: Vec<&Way> = ways
             .iter()
             .copied()
-            .filter(|way| way.tags.get("highway").is_none_or(|h| !CLASSIFIED_HIGHWAYS.contains(&h)))
+            .filter(|way| {
+                way.tags
+                    .get("highway")
+                    .is_none_or(|h| !CLASSIFIED_HIGHWAYS.contains(&h))
+            })
             .collect();
         if minor.len() != count_highways {
             ways.retain(|way| !minor.iter().any(|m| std::ptr::eq(*m, *way)));
@@ -84,7 +99,9 @@ fn check_parents(errors: &mut Vec<TestError>, ds: &DataSet, node: &Node, tag: &s
             ));
             severity = Severity::Error;
         } else {
-            message = Some(format!("Node with {tag} should be connected to a linear way"));
+            message = Some(format!(
+                "Node with {tag} should be connected to a linear way"
+            ));
             severity = Severity::Warning;
         }
         // `INVALID_USE_MSG` for both.

@@ -108,7 +108,10 @@ pub static PRESETS: &[Preset] = &[
 
 /// Every preset matching `query`, in catalog order.
 pub fn search(query: &str) -> Vec<&'static Preset> {
-    PRESETS.iter().filter(|preset| preset.matches(query)).collect()
+    PRESETS
+        .iter()
+        .filter(|preset| preset.matches(query))
+        .collect()
 }
 
 // ---------------------------------------------------------------------------
@@ -166,9 +169,7 @@ impl RoleDef {
             if count != 0 { self.count } else { 0 }
         } else if self.count > 0 {
             self.count
-        } else if !self.required {
-            count
-        } else if count != 0 {
+        } else if !self.required || count != 0 {
             count
         } else {
             1
@@ -218,7 +219,6 @@ pub fn matching_relation_presets(tags: &Tags) -> Vec<&'static RelationPreset> {
 
 const NODE: &[PresetType] = &[PresetType::Node];
 const WAY: &[PresetType] = &[PresetType::Way];
-const CLOSED: &[PresetType] = &[PresetType::ClosedWay];
 const WAY_CLOSED: &[PresetType] = &[PresetType::Way, PresetType::ClosedWay];
 const WAY_OR_RELATION: &[PresetType] =
     &[PresetType::Way, PresetType::ClosedWay, PresetType::Relation];
@@ -228,8 +228,7 @@ const ANY_AREA: &[PresetType] = &[
     PresetType::ClosedWay,
     PresetType::Multipolygon,
 ];
-const MULTIPOLYGON_OR_CLOSED: &[PresetType] =
-    &[PresetType::ClosedWay, PresetType::Multipolygon];
+const MULTIPOLYGON_OR_CLOSED: &[PresetType] = &[PresetType::ClosedWay, PresetType::Multipolygon];
 const RELATION: &[PresetType] = &[PresetType::Relation];
 
 const fn role(
@@ -437,13 +436,14 @@ mod tests {
         let buildings = search("BUILDING");
         assert!(buildings.len() >= 2);
         assert!(buildings.iter().all(|preset| {
-            preset.group == "Building"
-                || preset.tags.iter().any(|(key, _)| *key == "building")
+            preset.group == "Building" || preset.tags.iter().any(|(key, _)| *key == "building")
         }));
 
-        assert!(search("highway=footway")
-            .iter()
-            .any(|preset| preset.name == "Footway"));
+        assert!(
+            search("highway=footway")
+                .iter()
+                .any(|preset| preset.name == "Footway")
+        );
         assert_eq!(search("").len(), PRESETS.len());
         assert!(search("no such preset").is_empty());
     }

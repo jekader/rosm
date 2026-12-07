@@ -264,9 +264,7 @@ fn relation_geometry(ds: &DataSet, relation: &crate::osm::Relation) -> Option<St
         out.push('[');
         let mut first = true;
         for id in ring.iter().chain(ring.first()) {
-            let Some(node) = ds.node(*id) else {
-                return None;
-            };
+            let node = ds.node(*id)?;
             if !first {
                 out.push(',');
             }
@@ -336,24 +334,23 @@ fn write_feature(
     error: Option<&TestError>,
     processed_multipolygon_ways: &mut HashSet<i64>,
 ) -> bool {
-    if let Prim::Way(id) = primitive {
-        if ds
+    if let Prim::Way(id) = primitive
+        && ds
             .way(id)
             .is_some_and(|way| !crate::validate::is_tagged(&way.tags))
-            && processed_multipolygon_ways.contains(&id)
-        {
-            return false;
-        }
+        && processed_multipolygon_ways.contains(&id)
+    {
+        return false;
     }
     let Some(geometry) = geometry_json(ds, primitive) else {
         return false;
     };
-    if let Prim::Relation(id) = primitive {
-        if let Some(relation) = ds.relation(id) {
-            for (kind, member, _) in &relation.members {
-                if kind == "way" {
-                    processed_multipolygon_ways.insert(*member);
-                }
+    if let Prim::Relation(id) = primitive
+        && let Some(relation) = ds.relation(id)
+    {
+        for (kind, member, _) in &relation.members {
+            if kind == "way" {
+                processed_multipolygon_ways.insert(*member);
             }
         }
     }

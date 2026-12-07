@@ -138,8 +138,7 @@ pub fn collect_multipolygons(
         }
         if outer_ways.len() > 1 {
             return Err(JoinError(
-                "Sorry. Cannot handle multipolygon relations with multiple outer ways."
-                    .to_string(),
+                "Sorry. Cannot handle multipolygon relations with multiple outer ways.".to_string(),
             ));
         }
         let outer_way = outer_ways[0];
@@ -283,14 +282,16 @@ impl WayTraverser {
 
         for &way in &self.available_ways {
             let nodes = &ways[way.way];
-            let next_node;
-            if *nodes.first().expect("non-empty") == head_node && way.inside_to_the_right {
-                next_node = nodes[1];
+
+            let next_node = if *nodes.first().expect("non-empty") == head_node
+                && way.inside_to_the_right
+            {
+                nodes[1]
             } else if *nodes.last().expect("non-empty") == head_node && !way.inside_to_the_right {
-                next_node = nodes[nodes.len() - 2];
+                nodes[nodes.len() - 2]
             } else {
                 continue;
-            }
+            };
 
             if next_node == prev_node {
                 // Go back.
@@ -332,22 +333,21 @@ impl WayTraverser {
 
         for &candidate in &self.available_ways {
             let nodes = &ways[candidate.way];
-            let candidate_coming_to_head;
-            let candidate_prev_node;
-            if *nodes.first().expect("non-empty") == head_node {
-                candidate_coming_to_head = !candidate.inside_to_the_right;
-                candidate_prev_node = nodes[1];
-            } else if *nodes.last().expect("non-empty") == head_node {
-                candidate_coming_to_head = candidate.inside_to_the_right;
-                candidate_prev_node = nodes[nodes.len() - 2];
-            } else {
-                continue;
-            }
+
+            let (candidate_coming_to_head, candidate_prev_node) =
+                if *nodes.first().expect("non-empty") == head_node {
+                    (!candidate.inside_to_the_right, nodes[1])
+                } else if *nodes.last().expect("non-empty") == head_node {
+                    (candidate.inside_to_the_right, nodes[nodes.len() - 2])
+                } else {
+                    continue;
+                };
             if candidate_coming_to_head && Some(candidate) == self.last_way {
                 continue;
             }
 
-            let candidate_angle = Self::get_angle(points, head_node, candidate_prev_node, prev_node);
+            let candidate_angle =
+                Self::get_angle(points, head_node, candidate_prev_node, prev_node);
 
             if most_left.is_none()
                 || candidate_angle < angle
@@ -542,14 +542,13 @@ fn revert_duplicate_two_node_ways(ways: &[Vec<usize>], parts: &mut [WayInPolygon
         if ways[w1.way].len() != 2 {
             continue;
         }
-        for j in i + 1..parts.len() {
-            let w2 = parts[j];
+        for w2 in parts.iter_mut().skip(i + 1) {
             if ways[w2.way].len() == 2
                 && w1.inside_to_the_right == w2.inside_to_the_right
                 && ways[w1.way].first() == ways[w2.way].first()
                 && ways[w1.way].last() == ways[w2.way].last()
             {
-                parts[j].inside_to_the_right = !w2.inside_to_the_right;
+                w2.inside_to_the_right = !w2.inside_to_the_right;
             }
         }
     }
@@ -578,16 +577,14 @@ pub fn find_boundary_polygons(
         let mut path = vec![start_way];
         let mut start_ways: Vec<WayInPolygon> = Vec::new();
         loop {
-            while let Some(left_coming) = traverser.left_coming_way(points, ways) {
-                if start_ways.contains(&left_coming) {
-                    break;
-                }
+            if let Some(left_coming) = traverser.left_coming_way(points, ways)
+                && !start_ways.contains(&left_coming)
+            {
                 // Need restart traverser walk.
                 path.clear();
                 path.push(left_coming);
                 traverser.set_start_way(left_coming);
                 start_ways.push(left_coming);
-                break;
             }
             let next_way = traverser
                 .walk(points, ways)
@@ -677,8 +674,7 @@ fn node_inside_polygon(point: Point, polygon: &[usize], points: &[Point]) -> boo
         let p1_en = points[p1];
         let p2_en = points[p2];
         if (np_en.1 < p_en.1) == (p_en.1 <= op_en.1)
-            && (p_en.0 - p1_en.0) * (p2_en.1 - p1_en.1)
-                < (p2_en.0 - p1_en.0) * (p_en.1 - p1_en.1)
+            && (p_en.0 - p1_en.0) * (p2_en.1 - p1_en.1) < (p2_en.0 - p1_en.0) * (p_en.1 - p1_en.1)
         {
             inside = !inside;
         }
@@ -781,7 +777,10 @@ const EARTH_RADIUS: f64 = 6_378_137.0;
 pub fn project(lat: f64, lon: f64) -> Point {
     (
         lon.to_radians() * EARTH_RADIUS,
-        (std::f64::consts::FRAC_PI_4 + lat.to_radians() / 2.0).tan().ln() * EARTH_RADIUS,
+        (std::f64::consts::FRAC_PI_4 + lat.to_radians() / 2.0)
+            .tan()
+            .ln()
+            * EARTH_RADIUS,
     )
 }
 
@@ -926,12 +925,7 @@ fn segment_segment_intersection(p1: Point, p2: Point, p3: Point, p4: Point) -> O
         let mut u = uu / det;
         let v = vv / det;
         if u > -1e-8 && u < 1.0 + 1e-8 && v > -1e-8 && v < 1.0 + 1e-8 {
-            if u < 0.0 {
-                u = 0.0;
-            }
-            if u > 1.0 {
-                u = 1.0;
-            }
+            u = u.clamp(0.0, 1.0);
             return Some((x1 + a1 * u, y1 + a2 * u));
         }
         None
@@ -1033,8 +1027,7 @@ fn add_intersections(
                                 let mut insert1 = false;
                                 let mut insert2 = false;
                                 let position = (lat, lon);
-                                if position_cmp(position, coords[&seg1_node1]) == Ordering::Equal
-                                {
+                                if position_cmp(position, coords[&seg1_node1]) == Ordering::Equal {
                                     int_node = seg1_node1;
                                 } else if position_cmp(position, coords[&seg1_node2])
                                     == Ordering::Equal
@@ -1043,8 +1036,7 @@ fn add_intersections(
                                 } else {
                                     insert1 = true;
                                 }
-                                if position_cmp(position, coords[&seg2_node1]) == Ordering::Equal
-                                {
+                                if position_cmp(position, coords[&seg2_node1]) == Ordering::Equal {
                                     int_node = seg2_node1;
                                 } else if position_cmp(position, coords[&seg2_node2])
                                     == Ordering::Equal
@@ -1114,8 +1106,7 @@ fn add_intersections(
                                 let mut insert1 = false;
                                 let mut insert2 = false;
                                 let position = (lat, lon);
-                                if position_cmp(position, coords[&seg1_node1]) == Ordering::Equal
-                                {
+                                if position_cmp(position, coords[&seg1_node1]) == Ordering::Equal {
                                     int_node = seg1_node1;
                                 } else if position_cmp(position, coords[&seg1_node2])
                                     == Ordering::Equal
@@ -1124,8 +1115,7 @@ fn add_intersections(
                                 } else {
                                     insert1 = true;
                                 }
-                                if position_cmp(position, coords[&seg2_node1]) == Ordering::Equal
-                                {
+                                if position_cmp(position, coords[&seg2_node1]) == Ordering::Equal {
                                     int_node = seg2_node1;
                                 } else if position_cmp(position, coords[&seg2_node2])
                                     == Ordering::Equal
@@ -1171,11 +1161,11 @@ fn add_intersections(
         data.insert_node(node);
     }
     for (pos, nodes) in new_nodes.into_iter().enumerate() {
-        if changed[pos] {
-            if let Some(way) = data.way_mut(ways[pos]) {
-                way.nodes = nodes;
-                way.modified = true;
-            }
+        if changed[pos]
+            && let Some(way) = data.way_mut(ways[pos])
+        {
+            way.nodes = nodes;
+            way.modified = true;
         }
     }
     intersection_nodes
@@ -1238,16 +1228,13 @@ fn node_is_referenced(data: &DataSet, node: i64) -> bool {
     data.ways
         .values()
         .any(|way| !way.deleted && way.nodes.contains(&node))
-        || data
-            .relations
-            .values()
-            .any(|relation| {
-                !relation.deleted
-                    && relation
-                        .members
-                        .iter()
-                        .any(|member| member.kind == "node" && member.id == node)
-            })
+        || data.relations.values().any(|relation| {
+            !relation.deleted
+                && relation
+                    .members
+                    .iter()
+                    .any(|member| member.kind == "node" && member.id == node)
+        })
 }
 
 /// `JoinAreasAction.removeFromAllRelations`: take the way out of every relation, recording
@@ -1329,8 +1316,7 @@ fn split_way_on_nodes(
         result.extend(allocated.iter().skip(1).copied());
         if !is_new(way) {
             for part in &result {
-                let Some(first) = data.way(*part).and_then(|way| way.nodes.first().copied())
-                else {
+                let Some(first) = data.way(*part).and_then(|way| way.nodes.first().copied()) else {
                     continue;
                 };
                 match oldest_way_map.get(&first) {
@@ -1392,10 +1378,10 @@ fn mark_way_inside_side_ways(
             }
         }
     }
-    if let Some((way_pos, node_pos)) = top {
-        if node_pos == 0 || node_pos == ways[way_pos].len() - 1 {
-            let _ = ids.new_node();
-        }
+    if let Some((way_pos, node_pos)) = top
+        && (node_pos == 0 || node_pos == ways[way_pos].len() - 1)
+    {
+        let _ = ids.new_node();
     }
 
     let part_indices: Vec<usize> = (0..ways.len()).collect();
@@ -1481,12 +1467,11 @@ fn keep_older(
     let nodes = data.way(way)?.nodes.clone();
     let mut oldest: Option<i64> = None;
     for node in &nodes {
-        if let Some(original) = oldest_way_map.get(node).copied() {
-            if (oldest.is_none() || oldest.is_some_and(|current| current > original))
-                && discarded.contains(&original)
-            {
-                oldest = Some(original);
-            }
+        if let Some(original) = oldest_way_map.get(node).copied()
+            && (oldest.is_none() || oldest.is_some_and(|current| current > original))
+            && discarded.contains(&original)
+        {
+            oldest = Some(original);
         }
     }
     if let Some(oldest) = oldest {
@@ -1626,11 +1611,9 @@ fn fix_relations(
         multiouters.push(own);
     }
     for (relation_id, role) in relations {
-        let is_outer_multipolygon = data
-            .relation(*relation_id)
-            .is_some_and(|relation| {
-                !relation.deleted && is_multipolygon(relation) && role.eq_ignore_ascii_case("outer")
-            });
+        let is_outer_multipolygon = data.relation(*relation_id).is_some_and(|relation| {
+            !relation.deleted && is_multipolygon(relation) && role.eq_ignore_ascii_case("outer")
+        });
         if is_outer_multipolygon {
             multiouters.push((*relation_id, role.clone()));
             continue;
@@ -1733,15 +1716,16 @@ fn delete_discarded_ways(data: &mut DataSet, discarded: &[i64]) {
         if !source.tags.is_empty() {
             continue;
         }
-        let referenced = data.ways.values().any(|way| {
-            !way.deleted && !discarded.contains(&way.id) && way.nodes.contains(&node)
-        }) || data.relations.values().any(|relation| {
-            !relation.deleted
-                && relation
-                    .members
-                    .iter()
-                    .any(|member| member.kind == "node" && member.id == node)
-        });
+        let referenced =
+            data.ways.values().any(|way| {
+                !way.deleted && !discarded.contains(&way.id) && way.nodes.contains(&node)
+            }) || data.relations.values().any(|relation| {
+                !relation.deleted
+                    && relation
+                        .members
+                        .iter()
+                        .any(|member| member.kind == "node" && member.id == node)
+            });
         if !referenced {
             nodes_to_delete.push(node);
         }
@@ -1834,10 +1818,7 @@ fn remove_tags_from_ways_if_needed(data: &mut DataSet, relation_id: i64) {
             }));
         }
         for way in &outer_ways {
-            if data
-                .way(*way)
-                .is_some_and(|way| way.tags.contains_key(key))
-            {
+            if data.way(*way).is_some_and(|way| way.tags.contains_key(key)) {
                 affected.push(*way);
             }
         }
@@ -1855,13 +1836,13 @@ fn remove_tags_from_ways_if_needed(data: &mut DataSet, relation_id: i64) {
             tags_to_add.push((key.to_string(), value.to_string()));
         }
     }
-    if !tags_to_add.is_empty() {
-        if let Some(relation) = data.relation_mut(relation_id) {
-            for (key, value) in tags_to_add {
-                relation.tags.put(key, value);
-            }
-            relation.modified = true;
+    if !tags_to_add.is_empty()
+        && let Some(relation) = data.relation_mut(relation_id)
+    {
+        for (key, value) in tags_to_add {
+            relation.tags.put(key, value);
         }
+        relation.modified = true;
     }
 }
 
@@ -1938,11 +1919,11 @@ pub fn join_areas_command(
             if source.deleted || !source.tags.is_empty() {
                 continue;
             }
-            if !node_is_referenced(data, node) {
-                if let Some(node) = data.node_mut(node) {
-                    node.deleted = true;
-                    node.modified = true;
-                }
+            if !node_is_referenced(data, node)
+                && let Some(node) = data.node_mut(node)
+            {
+                node.deleted = true;
+                node.modified = true;
             }
         }
     }
@@ -1983,10 +1964,8 @@ pub fn join_areas_command(
 
     let way_ids: Vec<i64> = prepared.iter().map(|way| way.way).collect();
     let assembly = Assembly::new(data, &way_ids);
-    let local_prepared: Vec<WayInPolygon> = prepared
-        .iter()
-        .map(|way| assembly.local(*way))
-        .collect();
+    let local_prepared: Vec<WayInPolygon> =
+        prepared.iter().map(|way| assembly.local(*way)).collect();
     let mut discarded_local: Vec<usize> = Vec::new();
     let mut boundaries = find_boundary_polygons(
         &assembly.points,
@@ -2005,13 +1984,13 @@ pub fn join_areas_command(
             for position in 0..ring.ways.len() {
                 let ring_way = ring.ways[position];
                 let way_id = assembly.way_ids[ring_way.way];
-                if let Some(older) = keep_older(data, way_id, &oldest_way_map, &mut discarded) {
-                    if older != way_id {
-                        ring.ways[position] = WayInPolygon {
-                            way: assembly.way_index[&older],
-                            inside_to_the_right: ring_way.inside_to_the_right,
-                        };
-                    }
+                if let Some(older) = keep_older(data, way_id, &oldest_way_map, &mut discarded)
+                    && older != way_id
+                {
+                    ring.ways[position] = WayInPolygon {
+                        way: assembly.way_index[&older],
+                        inside_to_the_right: ring_way.inside_to_the_right,
+                    };
                 }
             }
         }
@@ -2027,7 +2006,11 @@ pub fn join_areas_command(
         let outer = join_polygon_ways(data, ids, &assembly.polygon_id(&polygon.outer_way))?;
         let mut inner: Vec<i64> = Vec::new();
         for inner_way in &polygon.inner_ways {
-            inner.push(join_polygon_ways(data, ids, &assembly.polygon_id(inner_way))?);
+            inner.push(join_polygon_ways(
+                data,
+                ids,
+                &assembly.polygon_id(inner_way),
+            )?);
         }
         let own = add_own_multipolygon_relation(data, ids, &inner, &mut added_relations);
         fix_relations(
@@ -2063,7 +2046,10 @@ pub fn join_areas_command(
         ways.extend(inner);
     }
     Ok(JoinAreasOutcome {
-        relation: added_relations.first().copied().or_else(|| created_relations.first().copied()),
+        relation: added_relations
+            .first()
+            .copied()
+            .or_else(|| created_relations.first().copied()),
         ways,
     })
 }
@@ -2077,16 +2063,26 @@ mod tests {
         const EARTH_RADIUS: f64 = 6_378_137.0;
         (
             lon.to_radians() * EARTH_RADIUS,
-            (std::f64::consts::FRAC_PI_4 + lat.to_radians() / 2.0).tan().ln() * EARTH_RADIUS,
+            (std::f64::consts::FRAC_PI_4 + lat.to_radians() / 2.0)
+                .tan()
+                .ln()
+                * EARTH_RADIUS,
         )
     }
 
     fn way(way: usize, inside_to_the_right: bool) -> WayInPolygon {
-        WayInPolygon { way, inside_to_the_right }
+        WayInPolygon {
+            way,
+            inside_to_the_right,
+        }
     }
 
     fn member(kind: &str, id: i64, role: &str) -> crate::model::Member {
-        crate::model::Member { kind: kind.to_string(), id, role: role.to_string() }
+        crate::model::Member {
+            kind: kind.to_string(),
+            id,
+            role: role.to_string(),
+        }
     }
 
     fn data_with_relations(relations: Vec<crate::model::Relation>) -> DataSet {
@@ -2120,15 +2116,24 @@ mod tests {
         );
         assert_eq!(
             collect_multipolygons(&data, &[10]).unwrap(),
-            vec![Multipolygon { outer_way: 10, inner_ways: vec![] }]
+            vec![Multipolygon {
+                outer_way: 10,
+                inner_ways: vec![]
+            }]
         );
 
         let data = data_with_relations(vec![]);
         assert_eq!(
             collect_multipolygons(&data, &[10, 11]).unwrap(),
             vec![
-                Multipolygon { outer_way: 10, inner_ways: vec![] },
-                Multipolygon { outer_way: 11, inner_ways: vec![] }
+                Multipolygon {
+                    outer_way: 10,
+                    inner_ways: vec![]
+                },
+                Multipolygon {
+                    outer_way: 11,
+                    inner_ways: vec![]
+                }
             ]
         );
 
@@ -2143,7 +2148,10 @@ mod tests {
 
         let data = data_with_relations(vec![
             multipolygon(100, vec![member("way", 10, "outer")]),
-            multipolygon(101, vec![member("way", 11, "outer"), member("way", 10, "inner")]),
+            multipolygon(
+                101,
+                vec![member("way", 11, "outer"), member("way", 10, "inner")],
+            ),
         ]);
         assert_eq!(
             collect_multipolygons(&data, &[10, 11]).unwrap_err().0,
@@ -2153,10 +2161,18 @@ mod tests {
 
     #[test]
     fn assembles_a_square_split_into_four_parts() {
-        let points = [en(50.0, 10.0), en(50.0, 10.001), en(50.001, 10.001), en(50.001, 10.0)];
+        let points = [
+            en(50.0, 10.0),
+            en(50.0, 10.001),
+            en(50.001, 10.001),
+            en(50.001, 10.0),
+        ];
         let ways = vec![vec![0, 1], vec![1, 2], vec![2, 3], vec![3, 0]];
         let prepared = mark_way_inside_side(&points, &ways, &[0, 1, 2, 3], false).unwrap();
-        assert_eq!(prepared, vec![way(3, false), way(0, false), way(1, false), way(2, false)]);
+        assert_eq!(
+            prepared,
+            vec![way(3, false), way(0, false), way(1, false), way(2, false)]
+        );
 
         let mut discarded = Vec::new();
         let boundaries = find_boundary_polygons(&points, &ways, &prepared, &mut discarded).unwrap();
@@ -2182,10 +2198,7 @@ mod tests {
             en(50.002, 10.002),
             en(50.002, 10.001),
         ];
-        let ways = vec![
-            vec![0, 1, 2, 3, 0],
-            vec![4, 5, 6, 7, 4],
-        ];
+        let ways = vec![vec![0, 1, 2, 3, 0], vec![4, 5, 6, 7, 4]];
         let mut prepared = mark_way_inside_side(&points, &ways, &[0], false).unwrap();
         prepared.extend(mark_way_inside_side(&points, &ways, &[1], true).unwrap());
         assert_eq!(prepared, vec![way(0, false), way(1, true)]);
@@ -2216,10 +2229,7 @@ mod tests {
             en(50.011, 10.011),
             en(50.011, 10.010),
         ];
-        let ways = vec![
-            vec![0, 1, 2, 3, 0],
-            vec![4, 5, 6, 7, 4],
-        ];
+        let ways = vec![vec![0, 1, 2, 3, 0], vec![4, 5, 6, 7, 4]];
         let mut prepared = mark_way_inside_side(&points, &ways, &[0], false).unwrap();
         prepared.extend(mark_way_inside_side(&points, &ways, &[1], false).unwrap());
         assert_eq!(prepared, vec![way(0, false), way(1, false)]);

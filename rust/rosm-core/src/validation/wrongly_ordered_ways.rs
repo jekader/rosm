@@ -5,7 +5,7 @@
 
 use crate::model::DataSet;
 
-use super::{is_clockwise, Primitive, Severity, ValidationError};
+use super::{Primitive, Severity, ValidationError, is_clockwise};
 
 const TEST_NAME: &str = "Wrongly Ordered Ways";
 
@@ -69,6 +69,10 @@ mod tests {
                 (11, "Reversed land: land not on left side"),
             ]
         );
-        assert!(errors.iter().all(|error| error.severity == Severity::Warning));
+        assert!(
+            errors
+                .iter()
+                .all(|error| error.severity == Severity::Warning)
+        );
     }
 }

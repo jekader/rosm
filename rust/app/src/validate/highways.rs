@@ -1,7 +1,7 @@
 //! Port of `org.openstreetmap.josm.data.validation.tests.Highways`.
 
 use crate::osm::{DataSet, Node, Tags, Way};
-use crate::validate::{java_string_hash, Prim, Severity, TestError};
+use crate::validate::{Prim, Severity, TestError, java_string_hash};
 
 const TEST_CLASS: &str = "org.openstreetmap.josm.data.validation.tests.Highways";
 const TEST_NAME: &str = "Highways";
@@ -48,26 +48,21 @@ const KNOWN_SOURCE_MAXSPEED_CONTEXTS: &[&str] = &[
 
 /// `Locale.getISOCountries()` (ISO 3166-1 alpha-2).
 const ISO_COUNTRIES: &[&str] = &[
-    "AD", "AE", "AF", "AG", "AI", "AL", "AM", "AO", "AQ", "AR", "AS", "AT",
-    "AU", "AW", "AX", "AZ", "BA", "BB", "BD", "BE", "BF", "BG", "BH", "BI",
-    "BJ", "BL", "BM", "BN", "BO", "BQ", "BR", "BS", "BT", "BV", "BW", "BY",
-    "BZ", "CA", "CC", "CD", "CF", "CG", "CH", "CI", "CK", "CL", "CM", "CN",
-    "CO", "CR", "CU", "CV", "CW", "CX", "CY", "CZ", "DE", "DJ", "DK", "DM",
-    "DO", "DZ", "EC", "EE", "EG", "EH", "ER", "ES", "ET", "FI", "FJ", "FK",
-    "FM", "FO", "FR", "GA", "GB", "GD", "GE", "GF", "GG", "GH", "GI", "GL",
-    "GM", "GN", "GP", "GQ", "GR", "GS", "GT", "GU", "GW", "GY", "HK", "HM",
-    "HN", "HR", "HT", "HU", "ID", "IE", "IL", "IM", "IN", "IO", "IQ", "IR",
-    "IS", "IT", "JE", "JM", "JO", "JP", "KE", "KG", "KH", "KI", "KM", "KN",
-    "KP", "KR", "KW", "KY", "KZ", "LA", "LB", "LC", "LI", "LK", "LR", "LS",
-    "LT", "LU", "LV", "LY", "MA", "MC", "MD", "ME", "MF", "MG", "MH", "MK",
-    "ML", "MM", "MN", "MO", "MP", "MQ", "MR", "MS", "MT", "MU", "MV", "MW",
-    "MX", "MY", "MZ", "NA", "NC", "NE", "NF", "NG", "NI", "NL", "NO", "NP",
-    "NR", "NU", "NZ", "OM", "PA", "PE", "PF", "PG", "PH", "PK", "PL", "PM",
-    "PN", "PR", "PS", "PT", "PW", "PY", "QA", "RE", "RO", "RS", "RU", "RW",
-    "SA", "SB", "SC", "SD", "SE", "SG", "SH", "SI", "SJ", "SK", "SL", "SM",
-    "SN", "SO", "SR", "SS", "ST", "SV", "SX", "SY", "SZ", "TC", "TD", "TF",
-    "TG", "TH", "TJ", "TK", "TL", "TM", "TN", "TO", "TR", "TT", "TV", "TW",
-    "TZ", "UA", "UG", "UM", "US", "UY", "UZ", "VA", "VC", "VE", "VG", "VI",
+    "AD", "AE", "AF", "AG", "AI", "AL", "AM", "AO", "AQ", "AR", "AS", "AT", "AU", "AW", "AX", "AZ",
+    "BA", "BB", "BD", "BE", "BF", "BG", "BH", "BI", "BJ", "BL", "BM", "BN", "BO", "BQ", "BR", "BS",
+    "BT", "BV", "BW", "BY", "BZ", "CA", "CC", "CD", "CF", "CG", "CH", "CI", "CK", "CL", "CM", "CN",
+    "CO", "CR", "CU", "CV", "CW", "CX", "CY", "CZ", "DE", "DJ", "DK", "DM", "DO", "DZ", "EC", "EE",
+    "EG", "EH", "ER", "ES", "ET", "FI", "FJ", "FK", "FM", "FO", "FR", "GA", "GB", "GD", "GE", "GF",
+    "GG", "GH", "GI", "GL", "GM", "GN", "GP", "GQ", "GR", "GS", "GT", "GU", "GW", "GY", "HK", "HM",
+    "HN", "HR", "HT", "HU", "ID", "IE", "IL", "IM", "IN", "IO", "IQ", "IR", "IS", "IT", "JE", "JM",
+    "JO", "JP", "KE", "KG", "KH", "KI", "KM", "KN", "KP", "KR", "KW", "KY", "KZ", "LA", "LB", "LC",
+    "LI", "LK", "LR", "LS", "LT", "LU", "LV", "LY", "MA", "MC", "MD", "ME", "MF", "MG", "MH", "MK",
+    "ML", "MM", "MN", "MO", "MP", "MQ", "MR", "MS", "MT", "MU", "MV", "MW", "MX", "MY", "MZ", "NA",
+    "NC", "NE", "NF", "NG", "NI", "NL", "NO", "NP", "NR", "NU", "NZ", "OM", "PA", "PE", "PF", "PG",
+    "PH", "PK", "PL", "PM", "PN", "PR", "PS", "PT", "PW", "PY", "QA", "RE", "RO", "RS", "RU", "RW",
+    "SA", "SB", "SC", "SD", "SE", "SG", "SH", "SI", "SJ", "SK", "SL", "SM", "SN", "SO", "SR", "SS",
+    "ST", "SV", "SX", "SY", "SZ", "TC", "TD", "TF", "TG", "TH", "TJ", "TK", "TL", "TM", "TN", "TO",
+    "TR", "TT", "TV", "TW", "TZ", "UA", "UG", "UM", "US", "UY", "UZ", "VA", "VC", "VE", "VG", "VI",
     "VN", "VU", "WF", "WS", "YE", "YT", "ZA", "ZM", "ZW",
 ];
 
@@ -85,7 +80,10 @@ pub fn run(ds: &DataSet) -> Vec<TestError> {
 fn visit_node(ds: &DataSet, node: &Node, errors: &mut Vec<TestError>) {
     if !node.tags.get("crossing").is_some_and(|value| value == "no")
         && !(node.tags.contains_key("crossing")
-            && matches!(node.tags.get("highway"), Some("crossing") | Some("traffic_signals")))
+            && matches!(
+                node.tags.get("highway"),
+                Some("crossing") | Some("traffic_signals")
+            ))
         && referred_by_ways(ds, node.id) >= 2
     {
         test_missing_pedestrian_crossing(ds, node, errors);
@@ -115,7 +113,10 @@ fn visit_way(ds: &DataSet, way: &Way, errors: &mut Vec<TestError>) {
 }
 
 fn referred_by_ways(ds: &DataSet, node_id: i64) -> usize {
-    ds.ways.iter().filter(|way| way.nodes.contains(&node_id)).count()
+    ds.ways
+        .iter()
+        .filter(|way| way.nodes.contains(&node_id))
+        .count()
 }
 
 fn test_missing_pedestrian_crossing(ds: &DataSet, node: &Node, errors: &mut Vec<TestError>) {
@@ -208,7 +209,11 @@ fn test_different_layers(ds: &DataSet, node: &Node, errors: &mut Vec<TestError>)
         .ways
         .iter()
         .filter(|way| way.nodes.contains(&node.id))
-        .filter(|way| way.tags.get("highway").is_some_and(|value| !value.is_empty()))
+        .filter(|way| {
+            way.tags
+                .get("highway")
+                .is_some_and(|value| !value.is_empty())
+        })
         .filter(|way| way.tags.get("highway") != Some("steps"))
         .filter(|way| !is_special_area(way))
         .collect();
@@ -245,11 +250,7 @@ fn test_different_layers(ds: &DataSet, node: &Node, errors: &mut Vec<TestError>)
 
 fn is_special_area(way: &Way) -> bool {
     // `OsmUtils.getLayer` treats a missing layer and "0" alike.
-    way.has_area_tags()
-        && way
-            .tags
-            .get("layer")
-            .is_some_and(|value| value != "0")
+    way.has_area_tags() && way.tags.get("layer").is_some_and(|value| value != "0")
 }
 
 fn check_layer(connection: i64, ways: &[&Way]) -> bool {
@@ -297,9 +298,12 @@ fn is_highway_link_okay(ds: &DataSet, way: &Way) -> bool {
         })
         .collect();
     if same_class.len() > 1
-        && same_class
-            .iter()
-            .any(|other| matches!(other.tags.get("junction"), Some("circular") | Some("roundabout")))
+        && same_class.iter().any(|other| {
+            matches!(
+                other.tags.get("junction"),
+                Some("circular") | Some("roundabout")
+            )
+        })
     {
         return false;
     }

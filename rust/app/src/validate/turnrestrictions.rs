@@ -7,7 +7,7 @@
 
 use crate::osm::{DataSet, Relation, Way};
 use crate::validate::conditional_keys::parse_conditional;
-use crate::validate::{java_string_hash, osm_boolean, Prim, Severity, TestError};
+use crate::validate::{Prim, Severity, TestError, java_string_hash, osm_boolean};
 
 const TEST_CLASS: &str = "org.openstreetmap.josm.data.validation.tests.TurnrestrictionTest";
 const TEST_NAME: &str = "Turn restrictions";
@@ -67,12 +67,12 @@ fn has_supported_restriction_tag(relation: &Relation) -> bool {
     {
         return true;
     }
-    if let Some(conditional) = relation.tags.get("restriction:conditional") {
-        if let Ok(values) = parse_conditional(conditional) {
-            return values
-                .first()
-                .is_some_and(|(value, _)| SUPPORTED_RESTRICTIONS.contains(&value.as_str()));
-        }
+    if let Some(conditional) = relation.tags.get("restriction:conditional")
+        && let Ok(values) = parse_conditional(conditional)
+    {
+        return values
+            .first()
+            .is_some_and(|(value, _)| SUPPORTED_RESTRICTIONS.contains(&value.as_str()));
     }
     false
 }
@@ -200,7 +200,10 @@ fn visit(ds: &DataSet, relation: &Relation, errors: &mut Vec<TestError>) {
                         }
                     }
                     "via" => {
-                        if via.first().is_some_and(|prim| matches!(prim, Prim::Node(_))) {
+                        if via
+                            .first()
+                            .is_some_and(|prim| matches!(prim, Prim::Node(_)))
+                        {
                             mix_via = true;
                         } else {
                             via.push(member);
@@ -381,7 +384,9 @@ fn visit(ds: &DataSet, relation: &Relation, errors: &mut Vec<TestError>) {
             })
             .collect();
         let first_via_way = ds.way(via_ways[0]).expect("member exists");
-        let last_via_way = ds.way(*via_ways.last().expect("non-empty")).expect("member exists");
+        let last_via_way = ds
+            .way(*via_ways.last().expect("non-empty"))
+            .expect("member exists");
         if is_full_oneway(to)
             && last_node(to, true).is_some_and(|node| is_first_last_node(last_via_way, node))
         {
@@ -491,7 +496,7 @@ mod tests {
     fn matches_the_recorded_restriction_sample() {
         let path = Path::new(concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../../nodist/data/restriction.osm"
+            "/fixtures/restriction.osm"
         ));
         let ds = crate::osm::open_file(path).expect("restriction.osm");
         let errors = run(&ds);
@@ -524,6 +529,9 @@ mod tests {
             got.sort_unstable();
             assert_eq!(got, expected, "relation {} ({name})", relation.id);
         }
-        assert!(actual.is_empty(), "errors on unexpected relations: {actual:?}");
+        assert!(
+            actual.is_empty(),
+            "errors on unexpected relations: {actual:?}"
+        );
     }
 }

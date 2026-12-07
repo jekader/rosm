@@ -12,7 +12,7 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::osm::{DataSet, Relation, Way};
-use crate::validate::{java_string_hash, Prim, Severity, TestError};
+use crate::validate::{Prim, Severity, TestError, java_string_hash};
 
 const TEST_CLASS: &str = "org.openstreetmap.josm.data.validation.tests.MultipolygonTest";
 const TEST_NAME: &str = "Multipolygon";
@@ -217,21 +217,21 @@ fn join_ways(ways: &[&Way]) -> Vec<(Vec<i64>, Vec<i64>)> {
         let mut joined = true;
         while joined && left > 0 {
             joined = false;
-            for index in 0..remaining.len() {
+            for slot in remaining.iter_mut() {
                 if left == 0 {
                     break;
                 }
-                let Some(candidate) = remaining[index] else {
+                let Some(candidate) = *slot else {
                     continue;
                 };
                 if candidate.nodes.is_empty() {
-                    remaining[index] = None;
+                    *slot = None;
                     left -= 1;
                     continue;
                 }
                 match nodes.as_mut() {
                     None => {
-                        remaining[index] = None;
+                        *slot = None;
                         left -= 1;
                         nodes = Some(candidate.nodes.clone());
                         way_ids.push(candidate.id);
@@ -253,7 +253,7 @@ fn join_ways(ways: &[&Way]) -> Vec<(Vec<i64>, Vec<i64>)> {
                         if mode == 0 {
                             continue;
                         }
-                        remaining[index] = None;
+                        *slot = None;
                         joined = true;
                         left -= 1;
                         match mode {
@@ -348,8 +348,7 @@ fn check_geometry_and_roles(ds: &DataSet, relation: &Relation, errors: &mut Vec<
     all_polygons.extend(inner_polygons.clone());
 
     let (shared_nodes, intersection_ways) = find_intersection_nodes(ds, relation);
-    let (crossing_pairs, blocking) =
-        check_ring_segments(ds, relation, &all_polygons, errors);
+    let (crossing_pairs, blocking) = check_ring_segments(ds, relation, &all_polygons, errors);
 
     if !shared_nodes.is_empty() {
         for i in 0..all_polygons.len() {
@@ -358,18 +357,11 @@ fn check_geometry_and_roles(ds: &DataSet, relation: &Relation, errors: &mut Vec<
             if !has_intersection_way(pd1, &intersection_ways) {
                 continue;
             }
-            for j in (i + 1)..all_polygons.len() {
-                let pd2 = &all_polygons[j];
-                if !crossing_pairs.contains(&(i, j)) && has_intersection_way(pd2, &intersection_ways)
+            for (j, pd2) in all_polygons.iter().enumerate().skip(i + 1) {
+                if !crossing_pairs.contains(&(i, j))
+                    && has_intersection_way(pd2, &intersection_ways)
                 {
-                    check_polygons_for_shared_nodes(
-                        relation,
-                        pd1,
-                        pd2,
-                        &shared_nodes,
-                        ds,
-                        errors,
-                    );
+                    check_polygons_for_shared_nodes(relation, pd1, pd2, &shared_nodes, ds, errors);
                 }
             }
         }
@@ -384,9 +376,7 @@ fn check_geometry_and_roles(ds: &DataSet, relation: &Relation, errors: &mut Vec<
 }
 
 fn has_intersection_way(pd: &PolyData, intersection_ways: &HashSet<i64>) -> bool {
-    pd.way_ids
-        .iter()
-        .any(|way| intersection_ways.contains(way))
+    pd.way_ids.iter().any(|way| intersection_ways.contains(way))
 }
 
 fn check_polygon_for_self_intersection(
@@ -402,7 +392,12 @@ fn check_polygon_for_self_intersection(
         nodes.insert(*first);
     }
     let mut is_nodes = Vec::new();
-    for node in pd.nodes.iter().skip(1).take(pd.nodes.len().saturating_sub(2)) {
+    for node in pd
+        .nodes
+        .iter()
+        .skip(1)
+        .take(pd.nodes.len().saturating_sub(2))
+    {
         if !nodes.insert(*node) {
             is_nodes.push(*node);
         }
@@ -441,7 +436,11 @@ fn find_intersection_nodes(ds: &DataSet, relation: &Relation) -> (HashSet<i64>, 
         };
         let num_nodes = way.nodes.len();
         for (index, node) in way.nodes.iter().enumerate() {
-            let referrers = ds.ways.iter().filter(|way| way.nodes.contains(node)).count();
+            let referrers = ds
+                .ways
+                .iter()
+                .filter(|way| way.nodes.contains(node))
+                .count();
             if referrers <= 1 {
                 continue;
             }
@@ -472,8 +471,8 @@ fn check_ring_segments(
     rings: &[PolyData],
     errors: &mut Vec<TestError>,
 ) -> (HashSet<(usize, usize)>, bool) {
-    use crate::validate::crossing_ways;
     use crate::validate::SegmentRef;
+    use crate::validate::crossing_ways;
 
     let projection = crossing_ways::projection();
     let ring_of = |way: i64| rings.iter().position(|ring| ring.way_ids.contains(&way));
@@ -528,10 +527,10 @@ fn check_ring_segments(
     let mut crossing_pairs = HashSet::new();
     let mut blocking = false;
     for (ways, segments) in &crossings {
-        if ways.len() == 2 {
-            if let (Some(a), Some(b)) = (ring_of(ways[0]), ring_of(ways[1])) {
-                crossing_pairs.insert((a.min(b), a.max(b)));
-            }
+        if ways.len() == 2
+            && let (Some(a), Some(b)) = (ring_of(ways[0]), ring_of(ways[1]))
+        {
+            crossing_pairs.insert((a.min(b), a.max(b)));
         }
         errors.push(ring_segment_error(
             relation.id,
@@ -639,7 +638,9 @@ fn check_polygons_for_shared_nodes(
     let shared_set: HashSet<i64> = shared.iter().copied().collect();
     let result = check_overlap_at_shared_nodes(ds, &shared_set, pd1, pd2);
     let (message, severity) = match result {
-        ExtPolygonIntersection::Crossing => ("Intersection between multipolygon ways", Severity::Warning),
+        ExtPolygonIntersection::Crossing => {
+            ("Intersection between multipolygon ways", Severity::Warning)
+        }
         ExtPolygonIntersection::Equal => ("Multipolygon rings are equal", Severity::Warning),
         _ => ("Multipolygon rings share node", Severity::Other),
     };
@@ -647,10 +648,9 @@ fn check_polygons_for_shared_nodes(
     // HashSet. Use a stable order: relation, then pd1's ways, then pd2's ways.
     let mut primitives = vec![Prim::Relation(relation.id)];
     for way in pd1.way_ids.iter().chain(pd2.way_ids.iter()) {
-        let relevant = shared.iter().any(|node| {
-            ds.way(*way)
-                .is_some_and(|way| way.nodes.contains(node))
-        });
+        let relevant = shared
+            .iter()
+            .any(|node| ds.way(*way).is_some_and(|way| way.nodes.contains(node)));
         if relevant && !primitives.contains(&Prim::Way(*way)) {
             primitives.push(Prim::Way(*way));
         }
@@ -790,7 +790,9 @@ fn find_inner_ways_candidates(
 ) -> Option<Vec<PolyData>> {
     let mut inner_candidates = Vec::new();
     for inner in polygons {
-        if std::ptr::eq(inner, outer_candidate) || inner.way_ids == outer_candidate.way_ids && inner.nodes == outer_candidate.nodes {
+        if std::ptr::eq(inner, outer_candidate)
+            || inner.way_ids == outer_candidate.way_ids && inner.nodes == outer_candidate.nodes
+        {
             continue;
         }
         if !bounds_intersect(outer_candidate.bounds(), inner.bounds()) {
@@ -815,9 +817,7 @@ fn find_inner_ways_candidates(
         } else {
             let unshared_outer_node =
                 get_non_intersecting_node(shared_nodes, inner, outer_candidate);
-            if unshared_outer_node.is_none() {
-                return None;
-            }
+            unshared_outer_node?;
             let outer_node = unshared_outer_node.unwrap();
             if check_if_node_inside_polygon(ds, outer_node, inner) {
                 return None;
@@ -954,12 +954,7 @@ fn orientation(p: (f64, f64), q: (f64, f64), r: (f64, f64)) -> f64 {
     (q.0 - p.0) * (r.1 - p.1) - (q.1 - p.1) * (r.0 - p.0)
 }
 
-fn segments_cross(
-    p1: (f64, f64),
-    p2: (f64, f64),
-    q1: (f64, f64),
-    q2: (f64, f64),
-) -> bool {
+fn segments_cross(p1: (f64, f64), p2: (f64, f64), q1: (f64, f64), q2: (f64, f64)) -> bool {
     let d1 = orientation(q1, q2, p1);
     let d2 = orientation(q1, q2, p2);
     let d3 = orientation(p1, p2, q1);
@@ -1008,14 +1003,13 @@ fn not_closed_error(relation: i64, open_nodes: &[i64]) -> TestError {
 }
 
 fn is_multipolygon(relation: &Relation) -> bool {
-    matches!(relation.tags.get("type"), Some("multipolygon") | Some("boundary"))
+    matches!(
+        relation.tags.get("type"),
+        Some("multipolygon") | Some("boundary")
+    )
 }
 
-fn check_members_and_roles(
-    ds: &DataSet,
-    relation: &Relation,
-    errors: &mut Vec<TestError>,
-) -> bool {
+fn check_members_and_roles(ds: &DataSet, relation: &Relation, errors: &mut Vec<TestError>) -> bool {
     let mut unexpected_way_role = false;
     for (kind, id, role) in &relation.members {
         if kind == "way" {
@@ -1029,7 +1023,8 @@ fn check_members_and_roles(
                     primitives.push(Prim::Way(*id));
                 }
                 errors.push(TestError {
-                    message: "Role for multipolygon way member should be inner or outer".to_string(),
+                    message: "Role for multipolygon way member should be inner or outer"
+                        .to_string(),
                     description: None,
                     code: java_string_hash(TEST_CLASS),
                     fixable: false,
@@ -1193,7 +1188,7 @@ mod tests {
 
     fn load(name: &str) -> DataSet {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../test/data")
+            .join("fixtures/data")
             .join(name);
         osm::open_file(&path).unwrap()
     }
@@ -1228,7 +1223,8 @@ mod tests {
         assert!(
             errors
                 .iter()
-                .any(|error| error.message == "Multipolygon outer way shares segment with other ring"),
+                .any(|error| error.message
+                    == "Multipolygon outer way shares segment with other ring"),
             "{errors:?}"
         );
         assert!(

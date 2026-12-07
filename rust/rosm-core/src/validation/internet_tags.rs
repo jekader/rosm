@@ -37,7 +37,11 @@ pub(super) fn run(data: &DataSet) -> Vec<ValidationError> {
         check(&mut errors, Primitive::Way(way.id), &way.tags);
     }
     for relation in data.relations.values().filter(|relation| !relation.deleted) {
-        check(&mut errors, Primitive::Relation(relation.id), &relation.tags);
+        check(
+            &mut errors,
+            Primitive::Relation(relation.id),
+            &relation.tags,
+        );
     }
     errors
 }
@@ -150,7 +154,7 @@ impl UrlError {
 
 /// The URL validation itself, following `UrlValidator#isValid` with JOSM's
 /// default options (`ALLOW_2_SLASHES`).
-pub fn validate_url(value: &str) -> Result<(), UrlError> {
+fn validate_url(value: &str) -> Result<(), UrlError> {
     let (scheme, authority, path, query) = split_url(value);
     let scheme = match scheme {
         Some(scheme)
@@ -179,16 +183,16 @@ pub fn validate_url(value: &str) -> Result<(), UrlError> {
                 authority.unwrap_or_default().to_owned(),
             ));
         }
-    } else if let Err(error) = validate_authority(authority.unwrap_or("")) {
-        return Err(error);
+    } else {
+        validate_authority(authority.unwrap_or(""))?;
     }
     if !validate_path(path.unwrap_or("")) {
         return Err(UrlError::Path(path.unwrap_or("").to_owned()));
     }
-    if let Some(query) = query {
-        if query.chars().any(char::is_control) {
-            return Err(UrlError::Query(query.to_owned()));
-        }
+    if let Some(query) = query
+        && query.chars().any(char::is_control)
+    {
+        return Err(UrlError::Query(query.to_owned()));
     }
     Ok(())
 }
@@ -258,10 +262,10 @@ fn validate_authority(authority: &str) -> Result<(), UrlError> {
         Some((host, port)) => (host, Some(port)),
         None => (host_port, None),
     };
-    if let Some(port) = port {
-        if !port.chars().all(|c| c.is_ascii_digit()) {
-            return invalid();
-        }
+    if let Some(port) = port
+        && !port.chars().all(|c| c.is_ascii_digit())
+    {
+        return invalid();
     }
     if !is_valid_host(host) && !is_ipv4(host) {
         return invalid();
@@ -270,7 +274,26 @@ fn validate_authority(authority: &str) -> Result<(), UrlError> {
 }
 
 fn is_userinfo_char(c: char) -> bool {
-    c.is_ascii_alphanumeric() || matches!(c, '%' | '-' | '.' | '_' | '~' | '!' | '$' | '&' | '\'' | '(' | ')' | '*' | '+' | ',' | ';' | '=' | ':')
+    c.is_ascii_alphanumeric()
+        || matches!(
+            c,
+            '%' | '-'
+                | '.'
+                | '_'
+                | '~'
+                | '!'
+                | '$'
+                | '&'
+                | '\''
+                | '('
+                | ')'
+                | '*'
+                | '+'
+                | ','
+                | ';'
+                | '='
+                | ':'
+        )
 }
 
 fn is_valid_host(host: &str) -> bool {
@@ -327,8 +350,25 @@ fn validate_path(path: &str) -> bool {
         c.is_alphanumeric()
             || matches!(
                 c,
-                '/' | '-' | '_' | ':' | '@' | '&' | '?' | '=' | '+' | ',' | '.' | '!' | '~'
-                    | '*' | '\'' | '%' | '$' | ';' | '(' | ')'
+                '/' | '-'
+                    | '_'
+                    | ':'
+                    | '@'
+                    | '&'
+                    | '?'
+                    | '='
+                    | '+'
+                    | ','
+                    | '.'
+                    | '!'
+                    | '~'
+                    | '*'
+                    | '\''
+                    | '%'
+                    | '$'
+                    | ';'
+                    | '('
+                    | ')'
             )
     }) && !path.split('/').any(|segment| segment == "..")
 }
@@ -348,10 +388,14 @@ pub fn check_email(value: &str) -> Result<(), String> {
         return Err(INVALID.to_owned());
     }
     if !is_valid_email_user(user) {
-        return Err(format!("E-mail address contains an invalid username: {user}"));
+        return Err(format!(
+            "E-mail address contains an invalid username: {user}"
+        ));
     }
     if !is_valid_email_domain(domain) {
-        return Err(format!("E-mail address contains an invalid domain: {domain}"));
+        return Err(format!(
+            "E-mail address contains an invalid domain: {domain}"
+        ));
     }
     Ok(())
 }
@@ -371,14 +415,34 @@ fn is_valid_email_user(user: &str) -> bool {
         c.is_alphanumeric()
             || matches!(
                 c,
-                '!' | '#' | '$' | '%' | '&' | '\'' | '*' | '+' | '-' | '/' | '=' | '?' | '^'
-                    | '_' | '`' | '{' | '|' | '}' | '~' | '.'
+                '!' | '#'
+                    | '$'
+                    | '%'
+                    | '&'
+                    | '\''
+                    | '*'
+                    | '+'
+                    | '-'
+                    | '/'
+                    | '='
+                    | '?'
+                    | '^'
+                    | '_'
+                    | '`'
+                    | '{'
+                    | '|'
+                    | '}'
+                    | '~'
+                    | '.'
             )
     })
 }
 
 fn is_valid_email_domain(domain: &str) -> bool {
-    if let Some(inner) = domain.strip_prefix('[').and_then(|rest| rest.strip_suffix(']')) {
+    if let Some(inner) = domain
+        .strip_prefix('[')
+        .and_then(|rest| rest.strip_suffix(']'))
+    {
         return is_ipv4(inner) || is_ipv6(inner);
     }
     is_valid_host(domain)
@@ -408,7 +472,7 @@ mod tests {
 
     #[test]
     fn a_url_without_a_protocol_is_retried_as_http() {
-        assert_eq!(validate_url("www.example.com/path").is_err(), true);
+        assert!(validate_url("www.example.com/path").is_err());
         assert!(check_url("www.example.com/path").is_ok());
         assert!(check_url("ftp://example.com/file").is_ok());
         assert!(check_url("https://example.com:8080/a?b=c#d").is_ok());

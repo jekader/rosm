@@ -3,13 +3,19 @@
 use std::collections::HashSet;
 
 use crate::osm::DataSet;
-use crate::validate::{is_tagged, java_string_hash, Prim, Severity, TestError};
+use crate::validate::{Prim, Severity, TestError, is_tagged, java_string_hash};
 
 const TEST_CLASS: &str = "org.openstreetmap.josm.data.validation.tests.UntaggedWay";
 const TEST_NAME: &str = "Untagged, empty and one node ways";
 
 const NAMED_WAYS: &[&str] = &[
-    "motorway", "trunk", "primary", "secondary", "tertiary", "residential", "pedestrian",
+    "motorway",
+    "trunk",
+    "primary",
+    "secondary",
+    "tertiary",
+    "residential",
+    "pedestrian",
 ];
 const WHITELIST: &[&str] = &["outer", "inner", "perimeter", "edge", "outline"];
 
@@ -18,33 +24,30 @@ pub fn run(ds: &DataSet) -> Vec<TestError> {
     let mut errors = Vec::new();
     for way in &ds.ways {
         let tags = &way.tags;
-        if !tags.is_empty() {
-            if let Some(highway) = tags.get("highway") {
-                if NAMED_WAYS.contains(&highway)
-                    && !tags.contains_key("name")
-                    && !tags.contains_key("ref")
-                    && tags.get("noname") != Some("yes")
-                {
-                    let mut is_junction = false;
-                    let mut has_name = false;
-                    for (key, _) in tags.iter() {
-                        has_name = key.starts_with("name:")
-                            || key.ends_with("_name")
-                            || key.ends_with("_ref");
-                        if has_name {
-                            break;
-                        }
-                        if key == "junction" {
-                            is_junction = true;
-                            break;
-                        }
-                    }
-                    if !has_name && !is_junction {
-                        errors.push(error(way.id, "Unnamed ways", Severity::Warning, false));
-                    } else if is_junction {
-                        errors.push(error(way.id, "Unnamed junction", Severity::Other, false));
-                    }
+        if !tags.is_empty()
+            && let Some(highway) = tags.get("highway")
+            && NAMED_WAYS.contains(&highway)
+            && !tags.contains_key("name")
+            && !tags.contains_key("ref")
+            && tags.get("noname") != Some("yes")
+        {
+            let mut is_junction = false;
+            let mut has_name = false;
+            for (key, _) in tags.iter() {
+                has_name =
+                    key.starts_with("name:") || key.ends_with("_name") || key.ends_with("_ref");
+                if has_name {
+                    break;
                 }
+                if key == "junction" {
+                    is_junction = true;
+                    break;
+                }
+            }
+            if !has_name && !is_junction {
+                errors.push(error(way.id, "Unnamed ways", Severity::Warning, false));
+            } else if is_junction {
+                errors.push(error(way.id, "Unnamed junction", Severity::Other, false));
             }
         }
 
@@ -55,7 +58,12 @@ pub fn run(ds: &DataSet) -> Vec<TestError> {
             if tags.is_empty() {
                 errors.push(error(way.id, "Untagged ways", Severity::Warning, false));
             } else {
-                errors.push(error(way.id, "Untagged ways (commented)", Severity::Warning, false));
+                errors.push(error(
+                    way.id,
+                    "Untagged ways (commented)",
+                    Severity::Warning,
+                    false,
+                ));
             }
         }
 

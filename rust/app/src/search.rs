@@ -174,7 +174,10 @@ impl PushbackTokenizer {
             let special = if quoted {
                 c == '"'
             } else {
-                matches!(c, '"' | ':' | '(' | ')' | '|' | '^' | '=' | '~' | '?' | '<' | '>')
+                matches!(
+                    c,
+                    '"' | ':' | '(' | ')' | '|' | '^' | '=' | '~' | '?' | '<' | '>'
+                )
             };
             if !(escape || (!special && (quoted || !c.is_whitespace()))) {
                 break;
@@ -312,33 +315,43 @@ impl PushbackTokenizer {
     }
 
     pub fn read_number(&mut self, error_message: &str) -> Result<i64, SearchParseError> {
-        if self.next_token() == Token::Key {
-            if let Some(number) = self.current_number {
-                return Ok(number);
-            }
+        if self.next_token() == Token::Key
+            && let Some(number) = self.current_number
+        {
+            return Ok(number);
         }
         Err(SearchParseError::new(error_message))
     }
 
-    pub fn get_read_number(&self) -> i64 {
-        self.current_number.unwrap_or(0)
-    }
-
     pub fn read_range(&mut self, error_message: &str) -> Result<Range, SearchParseError> {
-        if self.next_token() != Token::Key || (self.current_number.is_none() && self.current_range.is_none()) {
+        if self.next_token() != Token::Key
+            || (self.current_number.is_none() && self.current_range.is_none())
+        {
             return Err(SearchParseError::new(error_message));
         }
         if !self.is_range && self.current_number.is_some() {
             let number = self.current_number.unwrap_or(0);
             return if number >= 0 {
-                Ok(Range { start: number, end: number })
+                Ok(Range {
+                    start: number,
+                    end: number,
+                })
             } else {
-                Ok(Range { start: 0, end: number.abs() })
+                Ok(Range {
+                    start: 0,
+                    end: number.abs(),
+                })
             };
         } else if self.is_range && self.current_range.is_none() {
-            return Ok(Range { start: self.current_number.unwrap_or(0), end: i64::MAX });
+            return Ok(Range {
+                start: self.current_number.unwrap_or(0),
+                end: i64::MAX,
+            });
         } else if self.current_number.is_some() && self.current_range.is_some() {
-            return Ok(Range { start: self.current_number.unwrap_or(0), end: self.current_range.unwrap_or(0) });
+            return Ok(Range {
+                start: self.current_number.unwrap_or(0),
+                end: self.current_range.unwrap_or(0),
+            });
         }
         Err(SearchParseError::new(error_message))
     }
@@ -443,7 +456,10 @@ impl SearchSetting {
         if s.is_empty() {
             return None;
         }
-        Some(Self { text: s.to_string(), ..Self::default() })
+        Some(Self {
+            text: s.to_string(),
+            ..Self::default()
+        })
     }
 
     /// `SearchSetting.writeToString`.
@@ -537,7 +553,10 @@ impl<'a> PrimitiveRef<'a> {
             kind: PrimitiveType::Node,
             id: node.id,
             tags: &node.tags,
-            meta: PrimitiveMeta { new: node.id <= 0, ..PrimitiveMeta::default() },
+            meta: PrimitiveMeta {
+                new: node.id <= 0,
+                ..PrimitiveMeta::default()
+            },
             nodes: None,
             members: None,
             lat: Some(node.lat),
@@ -550,7 +569,10 @@ impl<'a> PrimitiveRef<'a> {
             kind: PrimitiveType::Way,
             id: way.id,
             tags: &way.tags,
-            meta: PrimitiveMeta { new: way.id <= 0, ..PrimitiveMeta::default() },
+            meta: PrimitiveMeta {
+                new: way.id <= 0,
+                ..PrimitiveMeta::default()
+            },
             nodes: Some(&way.nodes),
             members: None,
             lat: None,
@@ -563,7 +585,10 @@ impl<'a> PrimitiveRef<'a> {
             kind: PrimitiveType::Relation,
             id: relation.id,
             tags: &relation.tags,
-            meta: PrimitiveMeta { new: relation.id <= 0, ..PrimitiveMeta::default() },
+            meta: PrimitiveMeta {
+                new: relation.id <= 0,
+                ..PrimitiveMeta::default()
+            },
             nodes: None,
             members: Some(&relation.members),
             lat: None,
@@ -652,7 +677,7 @@ enum ExactMode {
 }
 
 #[derive(Clone, Debug)]
-struct ExactKeyValue {
+pub(crate) struct ExactKeyValue {
     key: String,
     value: String,
     key_pattern: Option<Regex>,
@@ -661,7 +686,12 @@ struct ExactKeyValue {
 }
 
 impl ExactKeyValue {
-    fn new(regexp: bool, case_sensitive: bool, key: String, value: Option<String>) -> Result<Self, SearchParseError> {
+    fn new(
+        regexp: bool,
+        case_sensitive: bool,
+        key: String,
+        value: Option<String>,
+    ) -> Result<Self, SearchParseError> {
         if key.is_empty() {
             return Err(SearchParseError::new(
                 "Key cannot be empty when tag operator is used. Sample use: key=value",
@@ -671,13 +701,25 @@ impl ExactKeyValue {
         let mode = if value.is_empty() && key == "*" {
             ExactMode::None
         } else if value.is_empty() {
-            if regexp { ExactMode::MissingKeyRegexp } else { ExactMode::MissingKey }
+            if regexp {
+                ExactMode::MissingKeyRegexp
+            } else {
+                ExactMode::MissingKey
+            }
         } else if key == "*" && value == "*" {
             ExactMode::Any
         } else if key == "*" {
-            if regexp { ExactMode::AnyKeyRegexp } else { ExactMode::AnyKey }
+            if regexp {
+                ExactMode::AnyKeyRegexp
+            } else {
+                ExactMode::AnyKey
+            }
         } else if value == "*" {
-            if regexp { ExactMode::AnyValueRegexp } else { ExactMode::AnyValue }
+            if regexp {
+                ExactMode::AnyValueRegexp
+            } else {
+                ExactMode::AnyValue
+            }
         } else if regexp {
             ExactMode::ExactRegexp
         } else {
@@ -693,7 +735,13 @@ impl ExactKeyValue {
         } else {
             None
         };
-        Ok(Self { key, value, key_pattern, value_pattern, mode })
+        Ok(Self {
+            key,
+            value,
+            key_pattern,
+            value_pattern,
+            mode,
+        })
     }
 
     fn matches(&self, tags: &Tags) -> bool {
@@ -716,20 +764,22 @@ impl ExactKeyValue {
                     tags.iter().any(|(k, v)| {
                         regex_matches(key_pattern, k)
                             && (self.mode == ExactMode::AnyValueRegexp
-                                || self.value_pattern.as_ref().is_some_and(|value_pattern| regex_matches(value_pattern, v)))
+                                || self
+                                    .value_pattern
+                                    .as_ref()
+                                    .is_some_and(|value_pattern| regex_matches(value_pattern, v)))
                     })
                 })
             }
-            ExactMode::MissingKeyRegexp => self
-                .key_pattern
-                .as_ref()
-                .is_some_and(|key_pattern| tags.iter().all(|(k, _)| !regex_matches(key_pattern, k))),
+            ExactMode::MissingKeyRegexp => self.key_pattern.as_ref().is_some_and(|key_pattern| {
+                tags.iter().all(|(k, _)| !regex_matches(key_pattern, k))
+            }),
         }
     }
 }
 
 #[derive(Clone, Debug)]
-struct KeyValueMatch {
+pub(crate) struct KeyValueMatch {
     key: String,
     value: String,
     key_pattern: Option<Regex>,
@@ -738,13 +788,27 @@ struct KeyValueMatch {
 }
 
 impl KeyValueMatch {
-    fn new(key: String, value: String, regex_search: bool, case_sensitive: bool) -> Result<Self, SearchParseError> {
+    fn new(
+        key: String,
+        value: String,
+        regex_search: bool,
+        case_sensitive: bool,
+    ) -> Result<Self, SearchParseError> {
         let (key_pattern, value_pattern) = if regex_search {
-            (Some(compile_pattern(&key, case_sensitive)?), Some(compile_pattern(&value, case_sensitive)?))
+            (
+                Some(compile_pattern(&key, case_sensitive)?),
+                Some(compile_pattern(&value, case_sensitive)?),
+            )
         } else {
             (None, None)
         };
-        Ok(Self { key, value, key_pattern, value_pattern, case_sensitive })
+        Ok(Self {
+            key,
+            value,
+            key_pattern,
+            value_pattern,
+            case_sensitive,
+        })
     }
 
     fn matches(&self, tags: &Tags, instant: Option<&str>) -> bool {
@@ -780,20 +844,36 @@ impl KeyValueMatch {
 }
 
 #[derive(Clone, Debug)]
-struct AnyMatch {
+pub(crate) struct AnyMatch {
     search: String,
     search_regex: Option<Regex>,
     case_sensitive: bool,
 }
 
 impl AnyMatch {
-    fn new(search: &str, regex_search: bool, case_sensitive: bool) -> Result<Self, SearchParseError> {
+    fn new(
+        search: &str,
+        regex_search: bool,
+        case_sensitive: bool,
+    ) -> Result<Self, SearchParseError> {
         if regex_search {
-            Ok(Self { search: search.to_string(), search_regex: Some(compile_pattern(search, case_sensitive)?), case_sensitive })
+            Ok(Self {
+                search: search.to_string(),
+                search_regex: Some(compile_pattern(search, case_sensitive)?),
+                case_sensitive,
+            })
         } else if case_sensitive {
-            Ok(Self { search: search.to_string(), search_regex: None, case_sensitive })
+            Ok(Self {
+                search: search.to_string(),
+                search_regex: None,
+                case_sensitive,
+            })
         } else {
-            Ok(Self { search: search.to_lowercase(), search_regex: None, case_sensitive })
+            Ok(Self {
+                search: search.to_lowercase(),
+                search_regex: None,
+                case_sensitive,
+            })
         }
     }
 
@@ -822,7 +902,7 @@ impl AnyMatch {
 }
 
 #[derive(Clone, Debug)]
-struct ValueComparisonMatch {
+pub(crate) struct ValueComparisonMatch {
     key: String,
     reference_value: Option<String>,
     reference_number: Option<f64>,
@@ -844,13 +924,23 @@ fn java_double_compare(a: f64, b: f64) -> Ordering {
 
 fn is_iso8601(text: &str) -> bool {
     let parts: Vec<&str> = text.split('-').collect();
-    parts.len() == 3 && parts.iter().all(|part| !part.is_empty() && part.chars().all(|c| c.is_ascii_digit()))
+    parts.len() == 3
+        && parts
+            .iter()
+            .all(|part| !part.is_empty() && part.chars().all(|c| c.is_ascii_digit()))
 }
 
 impl ValueComparisonMatch {
     fn new(key: String, reference_value: Option<String>, compare_mode: i32) -> Self {
-        let reference_number = reference_value.as_deref().and_then(|value| value.parse::<f64>().ok());
-        Self { key, reference_value, reference_number, compare_mode }
+        let reference_number = reference_value
+            .as_deref()
+            .and_then(|value| value.parse::<f64>().ok());
+        Self {
+            key,
+            reference_value,
+            reference_number,
+            compare_mode,
+        }
     }
 
     fn matches(&self, tags: &Tags) -> bool {
@@ -908,7 +998,7 @@ impl RangeKind {
 }
 
 #[derive(Clone, Debug)]
-struct RangeMatch {
+pub(crate) struct RangeMatch {
     kind: RangeKind,
     min: i64,
     max: i64,
@@ -916,7 +1006,11 @@ struct RangeMatch {
 
 impl RangeMatch {
     fn new(kind: RangeKind, range: Range) -> Self {
-        Self { kind, min: range.start.min(range.end), max: range.start.max(range.end) }
+        Self {
+            kind,
+            min: range.start.min(range.end),
+            max: range.start.max(range.end),
+        }
     }
 }
 
@@ -924,7 +1018,6 @@ impl RangeMatch {
 #[derive(Clone, Debug)]
 pub enum Match {
     Always,
-    Never,
     Not(Box<Match>),
     And(Box<Match>, Box<Match>),
     Or(Box<Match>, Box<Match>),
@@ -966,7 +1059,9 @@ impl Match {
                     -1 => "<",
                     _ => "<unknown>",
                 };
-                Err(SearchParseError::new(format!("Reference value for ''{reference_type}'' expected")))
+                Err(SearchParseError::new(format!(
+                    "Reference value for ''{reference_type}'' expected"
+                )))
             }
             _ => Ok(self),
         }
@@ -976,7 +1071,6 @@ impl Match {
     pub fn matches_tags(&self, tags: &Tags) -> bool {
         match self {
             Match::Always => true,
-            Match::Never => false,
             Match::Not(inner) => !inner.matches_tags(tags),
             Match::And(lhs, rhs) => lhs.matches_tags(tags) && rhs.matches_tags(tags),
             Match::Or(lhs, rhs) => lhs.matches_tags(tags) || rhs.matches_tags(tags),
@@ -997,13 +1091,20 @@ impl Match {
     pub fn matches(&self, primitive: &PrimitiveRef<'_>, data_set: &DataSet) -> bool {
         match self {
             Match::Always => true,
-            Match::Never => false,
             Match::Not(inner) => !inner.matches(primitive, data_set),
-            Match::And(lhs, rhs) => lhs.matches(primitive, data_set) && rhs.matches(primitive, data_set),
-            Match::Or(lhs, rhs) => lhs.matches(primitive, data_set) || rhs.matches(primitive, data_set),
-            Match::Xor(lhs, rhs) => lhs.matches(primitive, data_set) != rhs.matches(primitive, data_set),
+            Match::And(lhs, rhs) => {
+                lhs.matches(primitive, data_set) && rhs.matches(primitive, data_set)
+            }
+            Match::Or(lhs, rhs) => {
+                lhs.matches(primitive, data_set) || rhs.matches(primitive, data_set)
+            }
+            Match::Xor(lhs, rhs) => {
+                lhs.matches(primitive, data_set) != rhs.matches(primitive, data_set)
+            }
             Match::Any(any) => any.matches(primitive.tags),
-            Match::KeyValue(key_value) => key_value.matches(primitive.tags, primitive.meta.timestamp),
+            Match::KeyValue(key_value) => {
+                key_value.matches(primitive.tags, primitive.meta.timestamp)
+            }
             Match::ExactKeyValue(exact) => exact.matches(primitive.tags),
             Match::ValueComparison(comparison) => comparison.matches(primitive.tags),
             Match::Boolean { key, default_value } => primitive
@@ -1018,16 +1119,30 @@ impl Match {
             },
             Match::Role(role) => referrers(data_set, primitive)
                 .iter()
-                .filter(|referrer| referrer.kind == PrimitiveType::Relation && !referrer.meta.deleted && !referrer.meta.incomplete)
+                .filter(|referrer| {
+                    referrer.kind == PrimitiveType::Relation
+                        && !referrer.meta.deleted
+                        && !referrer.meta.incomplete
+                })
                 .any(|referrer| {
-                    referrer.members.unwrap_or(&[]).iter().any(|(kind, id, member_role)| {
-                        kind == primitive.kind.name() && *id == primitive.id && member_role == role
-                    })
+                    referrer
+                        .members
+                        .unwrap_or(&[])
+                        .iter()
+                        .any(|(kind, id, member_role)| {
+                            kind == primitive.kind.name()
+                                && *id == primitive.id
+                                && member_role == role
+                        })
                 }),
             Match::HasRole(role) => {
                 primitive.kind == PrimitiveType::Relation
                     && role.as_deref().is_some_and(|role| {
-                        primitive.members.unwrap_or(&[]).iter().any(|(_, _, member_role)| member_role == role)
+                        primitive
+                            .members
+                            .unwrap_or(&[])
+                            .iter()
+                            .any(|(_, _, member_role)| member_role == role)
                     })
             }
             Match::Nth { nth, modulo } => {
@@ -1036,14 +1151,19 @@ impl Match {
                     let (index, max_index) = match referrer.kind {
                         PrimitiveType::Way => {
                             let nodes = referrer.nodes.unwrap_or(&[]);
-                            let index = nodes.iter().position(|&id| id == primitive.id).map_or(-1, |i| i as i64);
+                            let index = nodes
+                                .iter()
+                                .position(|&id| id == primitive.id)
+                                .map_or(-1, |i| i as i64);
                             (index, nodes.len() as i64)
                         }
                         PrimitiveType::Relation => {
                             let members = referrer.members.unwrap_or(&[]);
                             let index = members
                                 .iter()
-                                .position(|(kind, id, _)| kind == primitive.kind.name() && *id == primitive.id)
+                                .position(|(kind, id, _)| {
+                                    kind == primitive.kind.name() && *id == primitive.id
+                                })
                                 .map_or(-1, |i| i as i64);
                             (index, members.len() as i64)
                         }
@@ -1074,11 +1194,17 @@ impl Match {
                         .node(*id)
                         .is_some_and(|node| inner.matches(&PrimitiveRef::node(node), data_set))
                 }),
-                PrimitiveType::Relation => primitive.members.unwrap_or(&[]).iter().any(|(kind, id, _)| {
-                    PrimitiveType::from_name(kind)
-                        .and_then(|kind| resolve(data_set, kind, *id))
-                        .is_some_and(|member| inner.matches(&member, data_set))
-                }),
+                PrimitiveType::Relation => {
+                    primitive
+                        .members
+                        .unwrap_or(&[])
+                        .iter()
+                        .any(|(kind, id, _)| {
+                            PrimitiveType::from_name(kind)
+                                .and_then(|kind| resolve(data_set, kind, *id))
+                                .is_some_and(|member| inner.matches(&member, data_set))
+                        })
+                }
                 PrimitiveType::Node => false,
             },
             Match::Child(inner) => referrers(data_set, primitive)
@@ -1089,10 +1215,12 @@ impl Match {
             Match::Selected => primitive.meta.selected,
             Match::Incomplete => primitive.meta.incomplete,
             Match::Untagged => !is_tagged(primitive.tags) && !primitive.meta.incomplete,
-            Match::Closed => primitive.kind == PrimitiveType::Way && {
-                let nodes = primitive.nodes.unwrap_or(&[]);
-                nodes.len() >= 3 && nodes.first() == nodes.last()
-            },
+            Match::Closed => {
+                primitive.kind == PrimitiveType::Way && {
+                    let nodes = primitive.nodes.unwrap_or(&[]);
+                    nodes.len() >= 3 && nodes.first() == nodes.last()
+                }
+            }
             Match::New => primitive.meta.new,
             Match::InDataSourceArea { all } => in_data_source_area(primitive, data_set, *all),
         }
@@ -1238,8 +1366,7 @@ fn great_circle_distance(a: (f64, f64), b: (f64, f64)) -> f64 {
     let sin_half_lon = ((lon2 - lon1) / 2.0).sin();
     let d = 2.0
         * EARTH_RADIUS
-        * (sin_half_lat * sin_half_lat
-            + lat1.cos() * lat2.cos() * sin_half_lon * sin_half_lon)
+        * (sin_half_lat * sin_half_lat + lat1.cos() * lat2.cos() * sin_half_lon * sin_half_lon)
             .sqrt()
             .asin();
     if d.is_nan() {
@@ -1254,9 +1381,8 @@ fn parse_timestamp_bound(text: &str, min: bool) -> Result<i64, SearchParseError>
     let text = text.trim();
     if text.is_empty() {
         if min {
-            return parse_instant_millis("1980").ok_or_else(|| {
-                SearchParseError::new("Cannot parse timestamp '1980'")
-            });
+            return parse_instant_millis("1980")
+                .ok_or_else(|| SearchParseError::new("Cannot parse timestamp '1980'"));
         }
         return Ok(std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -1275,10 +1401,13 @@ fn parse_instant_millis(s: &str) -> Option<i64> {
         if text.len() != pattern.len() {
             return false;
         }
-        pattern
-            .bytes()
-            .zip(text.bytes())
-            .all(|(p, t)| if p == b'x' { t.is_ascii_digit() } else { p == t })
+        pattern.bytes().zip(text.bytes()).all(|(p, t)| {
+            if p == b'x' {
+                t.is_ascii_digit()
+            } else {
+                p == t
+            }
+        })
     }
     fn num(c: u8) -> i64 {
         i64::from(c - b'0')
@@ -1311,9 +1440,20 @@ fn parse_instant_millis(s: &str) -> Option<i64> {
             return None;
         }
         let leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
-        let days_in_month =
-            [31, if leap { 29 } else { 28 }, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
-                [(month - 1) as usize];
+        let days_in_month = [
+            31,
+            if leap { 29 } else { 28 },
+            31,
+            30,
+            31,
+            30,
+            31,
+            31,
+            30,
+            31,
+            30,
+            31,
+        ][(month - 1) as usize];
         if !(1..=days_in_month).contains(&day) {
             return None;
         }
@@ -1374,7 +1514,11 @@ fn parse_instant_millis(s: &str) -> Option<i64> {
     {
         let plus_hours = if s.len() == 22 || s.len() == 25 {
             let plus_hr = part2(s, 20);
-            if s.as_bytes()[19] == b'+' { -plus_hr } else { plus_hr }
+            if s.as_bytes()[19] == b'+' {
+                -plus_hr
+            } else {
+                plus_hr
+            }
         } else {
             0
         };
@@ -1397,7 +1541,11 @@ fn parse_instant_millis(s: &str) -> Option<i64> {
     {
         let plus_hours = if s.len() == 29 {
             let plus_hr = part2(s, 24);
-            if s.as_bytes()[23] == b'+' { -plus_hr } else { plus_hr }
+            if s.as_bytes()[23] == b'+' {
+                -plus_hr
+            } else {
+                plus_hr
+            }
         } else {
             0
         };
@@ -1443,13 +1591,17 @@ fn in_data_source_area(primitive: &PrimitiveRef<'_>, data_set: &DataSet, all: bo
         PrimitiveType::Way => {
             let nodes = primitive.nodes.unwrap_or(&[]);
             if all {
-                nodes
-                    .iter()
-                    .all(|id| data_set.node(*id).is_some_and(|node| node_in_area(&PrimitiveRef::node(node))))
+                nodes.iter().all(|id| {
+                    data_set
+                        .node(*id)
+                        .is_some_and(|node| node_in_area(&PrimitiveRef::node(node)))
+                })
             } else {
-                nodes
-                    .iter()
-                    .any(|id| data_set.node(*id).is_some_and(|node| node_in_area(&PrimitiveRef::node(node))))
+                nodes.iter().any(|id| {
+                    data_set
+                        .node(*id)
+                        .is_some_and(|node| node_in_area(&PrimitiveRef::node(node)))
+                })
             }
         }
         PrimitiveType::Relation => {
@@ -1476,11 +1628,25 @@ impl fmt::Display for Match {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Match::Always => f.write_str("Always"),
-            Match::Never => f.write_str("Never"),
             Match::Not(inner) => write!(f, "!{inner}"),
-            Match::And(lhs, rhs) => write!(f, "{} && {}", parenthesize(lhs, |m| matches!(m, Match::And(..))), parenthesize(rhs, |m| matches!(m, Match::And(..)))),
-            Match::Or(lhs, rhs) => write!(f, "{} || {}", parenthesize(lhs, |m| matches!(m, Match::Or(..))), parenthesize(rhs, |m| matches!(m, Match::Or(..)))),
-            Match::Xor(lhs, rhs) => write!(f, "{} ^ {}", parenthesize(lhs, |m| matches!(m, Match::Xor(..))), parenthesize(rhs, |m| matches!(m, Match::Xor(..)))),
+            Match::And(lhs, rhs) => write!(
+                f,
+                "{} && {}",
+                parenthesize(lhs, |m| matches!(m, Match::And(..))),
+                parenthesize(rhs, |m| matches!(m, Match::And(..)))
+            ),
+            Match::Or(lhs, rhs) => write!(
+                f,
+                "{} || {}",
+                parenthesize(lhs, |m| matches!(m, Match::Or(..))),
+                parenthesize(rhs, |m| matches!(m, Match::Or(..)))
+            ),
+            Match::Xor(lhs, rhs) => write!(
+                f,
+                "{} ^ {}",
+                parenthesize(lhs, |m| matches!(m, Match::Xor(..))),
+                parenthesize(rhs, |m| matches!(m, Match::Xor(..)))
+            ),
             Match::Any(any) => f.write_str(&any.search),
             Match::KeyValue(key_value) => write!(f, "{}={}", key_value.key, key_value.value),
             Match::ExactKeyValue(exact) => write!(f, "{}={}", exact.key, exact.value),
@@ -1490,7 +1656,13 @@ impl fmt::Display for Match {
                     1 => ">",
                     _ => "",
                 };
-                write!(f, "{}{}{}", comparison.key, sign, comparison.reference_value.as_deref().unwrap_or("null"))
+                write!(
+                    f,
+                    "{}{}{}",
+                    comparison.key,
+                    sign,
+                    comparison.reference_value.as_deref().unwrap_or("null")
+                )
             }
             Match::Boolean { key, .. } => write!(f, "{key}?"),
             Match::Type(t) => write!(f, "type={}", t.name()),
@@ -1509,9 +1681,11 @@ impl fmt::Display for Match {
             Match::Untagged => f.write_str("untagged"),
             Match::Closed => f.write_str("closed"),
             Match::New => f.write_str("new"),
-            Match::InDataSourceArea { all } => {
-                f.write_str(if *all { "allindownloadedarea" } else { "indownloadedarea" })
-            }
+            Match::InDataSourceArea { all } => f.write_str(if *all {
+                "allindownloadedarea"
+            } else {
+                "indownloadedarea"
+            }),
         }
     }
 }
@@ -1538,7 +1712,7 @@ enum Op {
 
 #[derive(Clone, Debug)]
 enum Item {
-    Match(Match),
+    Match(Box<Match>),
     Op(Op),
 }
 
@@ -1554,7 +1728,11 @@ pub fn compile(search: &str) -> Result<Match, SearchParseError> {
 }
 
 /// `SearchCompiler.compile(SearchSetting)` for the text part (MapCSS search not ported).
-pub fn compile_with(search: &str, case_sensitive: bool, regex_search: bool) -> Result<Match, SearchParseError> {
+pub fn compile_with(
+    search: &str,
+    case_sensitive: bool,
+    regex_search: bool,
+) -> Result<Match, SearchParseError> {
     Parser {
         case_sensitive,
         regex_search,
@@ -1567,7 +1745,10 @@ impl Parser {
     fn parse(&mut self) -> Result<Match, SearchParseError> {
         let m = self.parse_expression()?.unwrap_or(Match::Always);
         if !self.tokenizer.read_if_equal(Token::Eof) {
-            return Err(SearchParseError::new(format!("Unexpected token: {}", self.tokenizer.next_token())));
+            return Err(SearchParseError::new(format!(
+                "Unexpected token: {}",
+                self.tokenizer.next_token()
+            )));
         }
         Ok(m)
     }
@@ -1587,7 +1768,7 @@ impl Parser {
                     if let Some(token) = token {
                         list.push(Item::Op(token));
                     }
-                    list.push(Item::Match(factor));
+                    list.push(Item::Match(Box::new(factor)));
                     if self.tokenizer.read_if_equal(Token::Or) {
                         token = Some(Op::Or);
                         error_message = Some("Missing parameter for OR");
@@ -1615,14 +1796,14 @@ impl Parser {
         let mut index = list.len() as isize - 1;
         while index >= 0 {
             match &list[index as usize] {
-                Item::Match(m) if result.is_none() => result = Some(m.clone()),
+                Item::Match(m) if result.is_none() => result = Some((**m).clone()),
                 Item::Op(op) if index > 0 => {
                     let Item::Match(factor) = &list[(index - 1) as usize] else {
                         index -= 1;
                         continue;
                     };
                     let right = result.clone().unwrap_or(Match::Always);
-                    let left = factor.clone();
+                    let left = (**factor).clone();
                     result = Some(match op {
                         Op::Or => Match::Or(Box::new(left), Box::new(right)),
                         Op::Xor => Match::Xor(Box::new(left), Box::new(right)),
@@ -1658,13 +1839,24 @@ impl Parser {
             if self.tokenizer.read_if_equal(Token::Equals) {
                 let value = self.tokenizer.read_text_or_number();
                 return Ok(Some(
-                    Match::ExactKeyValue(ExactKeyValue::new(self.regex_search, self.case_sensitive, key, value)?)
-                        .validate()?,
+                    Match::ExactKeyValue(ExactKeyValue::new(
+                        self.regex_search,
+                        self.case_sensitive,
+                        key,
+                        value,
+                    )?)
+                    .validate()?,
                 ));
             } else if self.tokenizer.read_if_equal(Token::Tilde) {
                 let value = self.tokenizer.read_text_or_number();
                 return Ok(Some(
-                    Match::ExactKeyValue(ExactKeyValue::new(true, self.case_sensitive, key, value)?).validate()?,
+                    Match::ExactKeyValue(ExactKeyValue::new(
+                        true,
+                        self.case_sensitive,
+                        key,
+                        value,
+                    )?)
+                    .validate()?,
                 ));
             } else if self.tokenizer.read_if_equal(Token::LessThan) {
                 let value = self.tokenizer.read_text_or_number();
@@ -1682,25 +1874,37 @@ impl Parser {
                 }
                 let value = self.tokenizer.read_text_or_number();
                 return match value {
-                    None => Ok(Some(Match::ExactKeyValue(ExactKeyValue::new(
-                        self.regex_search,
-                        self.case_sensitive,
-                        key,
-                        Some("*".to_string()),
-                    )?).validate()?)),
-                    Some(value) => Ok(Some(Match::KeyValue(KeyValueMatch::new(
-                        key,
-                        value,
-                        self.regex_search,
-                        self.case_sensitive,
-                    )?).validate()?)),
+                    None => Ok(Some(
+                        Match::ExactKeyValue(ExactKeyValue::new(
+                            self.regex_search,
+                            self.case_sensitive,
+                            key,
+                            Some("*".to_string()),
+                        )?)
+                        .validate()?,
+                    )),
+                    Some(value) => Ok(Some(
+                        Match::KeyValue(KeyValueMatch::new(
+                            key,
+                            value,
+                            self.regex_search,
+                            self.case_sensitive,
+                        )?)
+                        .validate()?,
+                    )),
                 };
             } else if self.tokenizer.read_if_equal(Token::QuestionMark) {
-                return Ok(Some(Match::Boolean { key, default_value: false }));
+                return Ok(Some(Match::Boolean {
+                    key,
+                    default_value: false,
+                }));
             } else if let Some(m) = self.parse_keyword(&key, false)? {
                 return Ok(Some(m));
             } else {
-                return Ok(Some(Match::Any(AnyMatch::new(&key, self.regex_search, self.case_sensitive)?).validate()?));
+                return Ok(Some(
+                    Match::Any(AnyMatch::new(&key, self.regex_search, self.case_sensitive)?)
+                        .validate()?,
+                ));
             }
         }
         Ok(None)
@@ -1708,7 +1912,11 @@ impl Parser {
 
     /// The keyword factories. `with_tokenizer` is false for a bare keyword (like `modified`),
     /// true after `key:` (like `type:node`).
-    fn parse_keyword(&mut self, key: &str, with_tokenizer: bool) -> Result<Option<Match>, SearchParseError> {
+    fn parse_keyword(
+        &mut self,
+        key: &str,
+        with_tokenizer: bool,
+    ) -> Result<Option<Match>, SearchParseError> {
         let simple = match key {
             "modified" => Some(Match::Modified),
             "deleted" => Some(Match::Deleted),
@@ -1734,17 +1942,19 @@ impl Parser {
         }
         if !with_tokenizer {
             return match key {
-                "id" | "version" | "changeset" | "nodes" | "ways" | "members" | "tags" | "type" | "user"
-                | "role" | "nth" | "nth%" | "hasRole" | "preset" | "timestamp" | "areasize" | "waylength" => {
-                    Err(SearchParseError::new(format!("Expecting <code>:</code> after <i>{key}</i>")))
-                }
+                "id" | "version" | "changeset" | "nodes" | "ways" | "members" | "tags" | "type"
+                | "user" | "role" | "nth" | "nth%" | "hasRole" | "preset" | "timestamp"
+                | "areasize" | "waylength" => Err(SearchParseError::new(format!(
+                    "Expecting <code>:</code> after <i>{key}</i>"
+                ))),
                 _ => Ok(None),
             };
         }
         let m = match key {
             "id" => Match::Range(RangeMatch::new(
                 RangeKind::Id,
-                self.tokenizer.read_range("Range of primitive ids expected")?,
+                self.tokenizer
+                    .read_range("Range of primitive ids expected")?,
             )),
             "version" => Match::Range(RangeMatch::new(
                 RangeKind::Version,
@@ -1752,7 +1962,8 @@ impl Parser {
             )),
             "changeset" => Match::Range(RangeMatch::new(
                 RangeKind::Changeset,
-                self.tokenizer.read_range("Range of changeset ids expected")?,
+                self.tokenizer
+                    .read_range("Range of changeset ids expected")?,
             )),
             "nodes" => Match::Range(RangeMatch::new(
                 RangeKind::Nodes,
@@ -1777,7 +1988,7 @@ impl Parser {
                     None => {
                         return Err(SearchParseError::new(format!(
                             "Unknown primitive type: {value}. Allowed values are node, way or relation"
-                        )))
+                        )));
                     }
                 }
             }
@@ -1800,7 +2011,9 @@ impl Parser {
             }
             // Needs JOSM's preset index, which this headless module does not have.
             "preset" => {
-                return Err(SearchParseError::new(format!("Search keyword not ported: {key}")))
+                return Err(SearchParseError::new(format!(
+                    "Search keyword not ported: {key}"
+                )));
             }
             "areasize" => Match::Range(RangeMatch::new(
                 RangeKind::AreaSize,
@@ -1856,11 +2069,12 @@ mod tests {
     }
 
     fn node(id: i64, lon: f64, lat: f64, pairs: &[(&str, &str)]) -> Node {
-        Node { id, lon, lat, tags: tags(pairs) }
-    }
-
-    fn matches(expression: &str, tag_pairs: &[(&str, &str)]) -> bool {
-        compile(expression).unwrap().matches_tags(&tags(tag_pairs))
+        Node {
+            id,
+            lon,
+            lat,
+            tags: tags(pairs),
+        }
     }
 
     fn expr(expression: &str) -> Match {
@@ -2000,13 +2214,19 @@ mod tests {
     #[test]
     fn boolean_logic_and_display() {
         assert_eq!(expr("foo AND bar AND baz").to_string(), "foo && bar && baz");
-        assert_eq!(expr("foo AND (bar OR baz)").to_string(), "foo && (bar || baz)");
+        assert_eq!(
+            expr("foo AND (bar OR baz)").to_string(),
+            "foo && (bar || baz)"
+        );
         assert_eq!(expr("foo OR (bar baz)").to_string(), "foo || (bar && baz)");
         assert_eq!(
             expr("foo1 OR (bar1 bar2 baz1 XOR baz2) OR foo2").to_string(),
             "foo1 || (bar1 && bar2 && (baz1 ^ baz2)) || foo2"
         );
-        assert_eq!(expr("foo1 XOR (baz1 XOR (bar baz))").to_string(), "foo1 ^ baz1 ^ (bar && baz)");
+        assert_eq!(
+            expr("foo1 XOR (baz1 XOR (bar baz))").to_string(),
+            "foo1 ^ baz1 ^ (bar && baz)"
+        );
         assert_eq!(
             expr("foo1 XOR ((baz1 baz2) XOR (bar OR baz))").to_string(),
             "foo1 ^ (baz1 && baz2) ^ (bar || baz)"
@@ -2059,13 +2279,33 @@ mod tests {
         ds.nodes.push(node(1, 0.0, 0.0, &[]));
         ds.nodes.push(node(2, 0.001, 0.0, &[]));
         ds.nodes.push(node(3, 0.001, 0.001, &[]));
-        ds.ways.push(Way { id: 10, nodes: vec![1, 2, 3], tags: Tags::new() });
+        ds.ways.push(Way {
+            id: 10,
+            nodes: vec![1, 2, 3],
+            tags: Tags::new(),
+        });
         // Recorded from JOSM: Way.getLength() = 222.63898158654715 m.
-        assert!(matches_primitive("waylength:222", PrimitiveRef::way(&ds.ways[0]), &ds));
-        assert!(matches_primitive("waylength:200-300", PrimitiveRef::way(&ds.ways[0]), &ds));
-        assert!(!matches_primitive("waylength:223", PrimitiveRef::way(&ds.ways[0]), &ds));
+        assert!(matches_primitive(
+            "waylength:222",
+            PrimitiveRef::way(&ds.ways[0]),
+            &ds
+        ));
+        assert!(matches_primitive(
+            "waylength:200-300",
+            PrimitiveRef::way(&ds.ways[0]),
+            &ds
+        ));
+        assert!(!matches_primitive(
+            "waylength:223",
+            PrimitiveRef::way(&ds.ways[0]),
+            &ds
+        ));
         // Only ways have a length.
-        assert!(!matches_primitive("waylength:0-100000", PrimitiveRef::node(&ds.nodes[0]), &ds));
+        assert!(!matches_primitive(
+            "waylength:0-100000",
+            PrimitiveRef::node(&ds.nodes[0]),
+            &ds
+        ));
     }
 
     #[test]
@@ -2075,22 +2315,50 @@ mod tests {
         ds.nodes.push(node(2, 0.01, 0.0, &[]));
         ds.nodes.push(node(3, 0.01, 0.01, &[]));
         ds.nodes.push(node(4, 0.0, 0.01, &[]));
-        ds.ways.push(Way { id: 10, nodes: vec![1, 2, 3, 4, 1], tags: Tags::new() });
-        ds.ways.push(Way { id: 11, nodes: vec![1, 2, 3], tags: Tags::new() });
+        ds.ways.push(Way {
+            id: 10,
+            nodes: vec![1, 2, 3, 4, 1],
+            tags: Tags::new(),
+        });
+        ds.ways.push(Way {
+            id: 11,
+            nodes: vec![1, 2, 3],
+            tags: Tags::new(),
+        });
         // Recorded from JOSM: Geometry.computeArea(square) = 1230907.1987438495 m².
-        assert!(matches_primitive("areasize:1230907", PrimitiveRef::way(&ds.ways[0]), &ds));
-        assert!(!matches_primitive("areasize:1230908", PrimitiveRef::way(&ds.ways[0]), &ds));
+        assert!(matches_primitive(
+            "areasize:1230907",
+            PrimitiveRef::way(&ds.ways[0]),
+            &ds
+        ));
+        assert!(!matches_primitive(
+            "areasize:1230908",
+            PrimitiveRef::way(&ds.ways[0]),
+            &ds
+        ));
         // Open ways have no area.
-        assert!(!matches_primitive("areasize:0-100000000", PrimitiveRef::way(&ds.ways[1]), &ds));
+        assert!(!matches_primitive(
+            "areasize:0-100000000",
+            PrimitiveRef::way(&ds.ways[1]),
+            &ds
+        ));
 
         let mut ds60 = DataSet::default();
         ds60.nodes.push(node(1, 10.0, 60.0, &[]));
         ds60.nodes.push(node(2, 10.01, 60.0, &[]));
         ds60.nodes.push(node(3, 10.01, 60.01, &[]));
         ds60.nodes.push(node(4, 10.0, 60.01, &[]));
-        ds60.ways.push(Way { id: 10, nodes: vec![1, 2, 3, 4, 1], tags: Tags::new() });
+        ds60.ways.push(Way {
+            id: 10,
+            nodes: vec![1, 2, 3, 4, 1],
+            tags: Tags::new(),
+        });
         // Recorded from JOSM: 621587.2419433594 m² at latitude 60.
-        assert!(matches_primitive("areasize:621587", PrimitiveRef::way(&ds60.ways[0]), &ds60));
+        assert!(matches_primitive(
+            "areasize:621587",
+            PrimitiveRef::way(&ds60.ways[0]),
+            &ds60
+        ));
 
         // Multipolygon relations, values recorded from JOSM (multipolygon-area.osm).
         let mp = crate::osm::open_file(std::path::Path::new(concat!(
@@ -2099,8 +2367,16 @@ mod tests {
         )))
         .unwrap();
         let relation = mp.relation(201).unwrap();
-        assert!(matches_primitive("areasize:542220", PrimitiveRef::relation(relation), &mp));
-        assert!(!matches_primitive("areasize:542221", PrimitiveRef::relation(relation), &mp));
+        assert!(matches_primitive(
+            "areasize:542220",
+            PrimitiveRef::relation(relation),
+            &mp
+        ));
+        assert!(!matches_primitive(
+            "areasize:542221",
+            PrimitiveRef::relation(relation),
+            &mp
+        ));
         // An incomplete multipolygon has no area.
         assert!(!matches_primitive(
             "areasize:0-100000000",
@@ -2111,14 +2387,29 @@ mod tests {
 
     #[test]
     fn timestamp_parsing_and_ranges() {
-        assert_eq!(parse_instant_millis("2020-01-01T00:00:00Z"), Some(1577836800000));
+        assert_eq!(
+            parse_instant_millis("2020-01-01T00:00:00Z"),
+            Some(1577836800000)
+        );
         assert_eq!(parse_instant_millis("2020-01-01"), Some(1577836800000));
         assert_eq!(parse_instant_millis("2020-01"), Some(1577836800000));
         assert_eq!(parse_instant_millis("2020"), Some(1577836800000));
-        assert_eq!(parse_instant_millis("2020-01-02T03:04:05Z"), Some(1577934245000));
-        assert_eq!(parse_instant_millis("2020-01-02T03:04:05+01:00"), Some(1577930645000));
-        assert_eq!(parse_instant_millis("2020-01-02T03:04:05.678Z"), Some(1577934245678));
-        assert_eq!(parse_instant_millis("2020/01/02 03:04:05.678901"), Some(1577934245678));
+        assert_eq!(
+            parse_instant_millis("2020-01-02T03:04:05Z"),
+            Some(1577934245000)
+        );
+        assert_eq!(
+            parse_instant_millis("2020-01-02T03:04:05+01:00"),
+            Some(1577930645000)
+        );
+        assert_eq!(
+            parse_instant_millis("2020-01-02T03:04:05.678Z"),
+            Some(1577934245678)
+        );
+        assert_eq!(
+            parse_instant_millis("2020/01/02 03:04:05.678901"),
+            Some(1577934245678)
+        );
         assert_eq!(parse_instant_millis("2020-13-01"), None);
         assert_eq!(parse_instant_millis("2020-02-30"), None);
         assert_eq!(parse_instant_millis("not a date"), None);
@@ -2127,13 +2418,31 @@ mod tests {
         let mut primitive = PrimitiveRef::node(&n);
         primitive.meta.timestamp = Some("2020-06-15T12:00:00Z");
         let ds = DataSet::default();
-        assert!(matches_primitive("timestamp:2020-01-01/2020-12-31", primitive.clone(), &ds));
-        assert!(!matches_primitive("timestamp:2021-01-01/2021-12-31", primitive.clone(), &ds));
-        assert!(matches_primitive("timestamp:2020-06-15", primitive.clone(), &ds));
+        assert!(matches_primitive(
+            "timestamp:2020-01-01/2020-12-31",
+            primitive.clone(),
+            &ds
+        ));
+        assert!(!matches_primitive(
+            "timestamp:2021-01-01/2021-12-31",
+            primitive.clone(),
+            &ds
+        ));
+        assert!(matches_primitive(
+            "timestamp:2020-06-15",
+            primitive.clone(),
+            &ds
+        ));
         // A full instant contains colons, so it must be quoted like in JOSM.
-        assert!(matches_primitive("timestamp:\"2020-06-15T12:00:00Z\"", primitive.clone(), &ds));
+        assert!(matches_primitive(
+            "timestamp:\"2020-06-15T12:00:00Z\"",
+            primitive.clone(),
+            &ds
+        ));
         assert_eq!(
-            compile("timestamp:2020-01-01/2020-12-31").unwrap().to_string(),
+            compile("timestamp:2020-01-01/2020-12-31")
+                .unwrap()
+                .to_string(),
             "timestamp=1577836800000-1609372800000"
         );
         assert!(compile("timestamp:1/2/3").is_err());
@@ -2153,11 +2462,22 @@ mod tests {
         ds.nodes.push(node(1, 1.0, 1.0, &[]));
         ds.nodes.push(node(2, 2.0, 2.0, &[]));
         ds.nodes.push(node(3, 3.0, 3.0, &[]));
-        ds.ways.push(Way { id: 10, nodes: vec![1, 2, 3], tags: tags(&[("highway", "residential")]) });
-        ds.ways.push(Way { id: 11, nodes: vec![1, 2], tags: Tags::new() });
+        ds.ways.push(Way {
+            id: 10,
+            nodes: vec![1, 2, 3],
+            tags: tags(&[("highway", "residential")]),
+        });
+        ds.ways.push(Way {
+            id: 11,
+            nodes: vec![1, 2],
+            tags: Tags::new(),
+        });
         ds.relations.push(Relation {
             id: 20,
-            members: vec![("way".into(), 10, "outer".into()), ("way".into(), 11, "inner".into())],
+            members: vec![
+                ("way".into(), 10, "outer".into()),
+                ("way".into(), 11, "inner".into()),
+            ],
             tags: Tags::new(),
         });
         ds
@@ -2170,83 +2490,248 @@ mod tests {
     #[test]
     fn type_matches() {
         let ds = data_set();
-        assert!(matches_primitive("type:node", PrimitiveRef::node(&ds.nodes[0]), &ds));
-        assert!(!matches_primitive("type:node", PrimitiveRef::way(&ds.ways[0]), &ds));
-        assert!(matches_primitive("type:way", PrimitiveRef::way(&ds.ways[0]), &ds));
-        assert!(matches_primitive("type:relation", PrimitiveRef::relation(&ds.relations[0]), &ds));
+        assert!(matches_primitive(
+            "type:node",
+            PrimitiveRef::node(&ds.nodes[0]),
+            &ds
+        ));
+        assert!(!matches_primitive(
+            "type:node",
+            PrimitiveRef::way(&ds.ways[0]),
+            &ds
+        ));
+        assert!(matches_primitive(
+            "type:way",
+            PrimitiveRef::way(&ds.ways[0]),
+            &ds
+        ));
+        assert!(matches_primitive(
+            "type:relation",
+            PrimitiveRef::relation(&ds.relations[0]),
+            &ds
+        ));
         assert!(compile("type:foo").is_err());
     }
 
     #[test]
     fn closed_and_untagged() {
         let mut ds = data_set();
-        ds.ways.push(Way { id: 12, nodes: vec![1, 2, 1], tags: Tags::new() });
-        assert!(matches_primitive("closed", PrimitiveRef::way(&ds.ways[2]), &ds));
-        assert!(!matches_primitive("closed", PrimitiveRef::way(&ds.ways[0]), &ds));
-        assert!(!matches_primitive("untagged", PrimitiveRef::way(&ds.ways[0]), &ds));
-        assert!(matches_primitive("untagged", PrimitiveRef::way(&ds.ways[1]), &ds));
-        assert!(matches_primitive("untagged", PrimitiveRef::node(&ds.nodes[0]), &ds));
+        ds.ways.push(Way {
+            id: 12,
+            nodes: vec![1, 2, 1],
+            tags: Tags::new(),
+        });
+        assert!(matches_primitive(
+            "closed",
+            PrimitiveRef::way(&ds.ways[2]),
+            &ds
+        ));
+        assert!(!matches_primitive(
+            "closed",
+            PrimitiveRef::way(&ds.ways[0]),
+            &ds
+        ));
+        assert!(!matches_primitive(
+            "untagged",
+            PrimitiveRef::way(&ds.ways[0]),
+            &ds
+        ));
+        assert!(matches_primitive(
+            "untagged",
+            PrimitiveRef::way(&ds.ways[1]),
+            &ds
+        ));
+        assert!(matches_primitive(
+            "untagged",
+            PrimitiveRef::node(&ds.nodes[0]),
+            &ds
+        ));
     }
 
     #[test]
     fn counts() {
         let ds = data_set();
-        assert!(matches_primitive("nodes:3", PrimitiveRef::way(&ds.ways[0]), &ds));
-        assert!(!matches_primitive("nodes:2", PrimitiveRef::way(&ds.ways[0]), &ds));
-        assert!(matches_primitive("nodes:0", PrimitiveRef::relation(&ds.relations[0]), &ds));
-        assert!(matches_primitive("ways:2", PrimitiveRef::node(&ds.nodes[0]), &ds));
-        assert!(matches_primitive("ways:2", PrimitiveRef::relation(&ds.relations[0]), &ds));
-        assert!(matches_primitive("members:2", PrimitiveRef::relation(&ds.relations[0]), &ds));
-        assert!(matches_primitive("tags:1", PrimitiveRef::way(&ds.ways[0]), &ds));
+        assert!(matches_primitive(
+            "nodes:3",
+            PrimitiveRef::way(&ds.ways[0]),
+            &ds
+        ));
+        assert!(!matches_primitive(
+            "nodes:2",
+            PrimitiveRef::way(&ds.ways[0]),
+            &ds
+        ));
+        assert!(matches_primitive(
+            "nodes:0",
+            PrimitiveRef::relation(&ds.relations[0]),
+            &ds
+        ));
+        assert!(matches_primitive(
+            "ways:2",
+            PrimitiveRef::node(&ds.nodes[0]),
+            &ds
+        ));
+        assert!(matches_primitive(
+            "ways:2",
+            PrimitiveRef::relation(&ds.relations[0]),
+            &ds
+        ));
+        assert!(matches_primitive(
+            "members:2",
+            PrimitiveRef::relation(&ds.relations[0]),
+            &ds
+        ));
+        assert!(matches_primitive(
+            "tags:1",
+            PrimitiveRef::way(&ds.ways[0]),
+            &ds
+        ));
     }
 
     #[test]
     fn role_and_has_role() {
         let ds = data_set();
-        assert!(matches_primitive("role:outer", PrimitiveRef::way(&ds.ways[0]), &ds));
-        assert!(!matches_primitive("role:inner", PrimitiveRef::way(&ds.ways[0]), &ds));
-        assert!(matches_primitive("hasRole:inner", PrimitiveRef::relation(&ds.relations[0]), &ds));
-        assert!(!matches_primitive("hasRole:outer", PrimitiveRef::way(&ds.ways[0]), &ds));
+        assert!(matches_primitive(
+            "role:outer",
+            PrimitiveRef::way(&ds.ways[0]),
+            &ds
+        ));
+        assert!(!matches_primitive(
+            "role:inner",
+            PrimitiveRef::way(&ds.ways[0]),
+            &ds
+        ));
+        assert!(matches_primitive(
+            "hasRole:inner",
+            PrimitiveRef::relation(&ds.relations[0]),
+            &ds
+        ));
+        assert!(!matches_primitive(
+            "hasRole:outer",
+            PrimitiveRef::way(&ds.ways[0]),
+            &ds
+        ));
     }
 
     #[test]
     fn parent_child_and_nth() {
         let ds = data_set();
-        assert!(matches_primitive("parent(type:node)", PrimitiveRef::way(&ds.ways[0]), &ds));
-        assert!(!matches_primitive("parent(highway)", PrimitiveRef::way(&ds.ways[0]), &ds));
-        assert!(matches_primitive("parent(highway)", PrimitiveRef::relation(&ds.relations[0]), &ds));
-        assert!(matches_primitive("child(type:relation)", PrimitiveRef::way(&ds.ways[0]), &ds));
-        assert!(matches_primitive("nth:0", PrimitiveRef::node(&ds.nodes[0]), &ds));
-        assert!(matches_primitive("nth:1", PrimitiveRef::node(&ds.nodes[1]), &ds));
-        assert!(!matches_primitive("nth:2", PrimitiveRef::node(&ds.nodes[1]), &ds));
-        assert!(matches_primitive("nth:-1", PrimitiveRef::node(&ds.nodes[2]), &ds));
+        assert!(matches_primitive(
+            "parent(type:node)",
+            PrimitiveRef::way(&ds.ways[0]),
+            &ds
+        ));
+        assert!(!matches_primitive(
+            "parent(highway)",
+            PrimitiveRef::way(&ds.ways[0]),
+            &ds
+        ));
+        assert!(matches_primitive(
+            "parent(highway)",
+            PrimitiveRef::relation(&ds.relations[0]),
+            &ds
+        ));
+        assert!(matches_primitive(
+            "child(type:relation)",
+            PrimitiveRef::way(&ds.ways[0]),
+            &ds
+        ));
+        assert!(matches_primitive(
+            "nth:0",
+            PrimitiveRef::node(&ds.nodes[0]),
+            &ds
+        ));
+        assert!(matches_primitive(
+            "nth:1",
+            PrimitiveRef::node(&ds.nodes[1]),
+            &ds
+        ));
+        assert!(!matches_primitive(
+            "nth:2",
+            PrimitiveRef::node(&ds.nodes[1]),
+            &ds
+        ));
+        assert!(matches_primitive(
+            "nth:-1",
+            PrimitiveRef::node(&ds.nodes[2]),
+            &ds
+        ));
     }
 
     #[test]
     fn id_range_and_new() {
         let ds = data_set();
-        assert!(matches_primitive("id:1-2", PrimitiveRef::node(&ds.nodes[0]), &ds));
-        assert!(!matches_primitive("id:2-3", PrimitiveRef::node(&ds.nodes[0]), &ds));
+        assert!(matches_primitive(
+            "id:1-2",
+            PrimitiveRef::node(&ds.nodes[0]),
+            &ds
+        ));
+        assert!(!matches_primitive(
+            "id:2-3",
+            PrimitiveRef::node(&ds.nodes[0]),
+            &ds
+        ));
         let local = node(-4, 0.0, 0.0, &[]);
         assert!(matches_primitive("id:0", PrimitiveRef::node(&local), &ds));
         assert!(matches_primitive("new", PrimitiveRef::node(&local), &ds));
-        assert!(!matches_primitive("new", PrimitiveRef::node(&ds.nodes[0]), &ds));
+        assert!(!matches_primitive(
+            "new",
+            PrimitiveRef::node(&ds.nodes[0]),
+            &ds
+        ));
     }
 
     #[test]
     fn in_downloaded_area() {
         let mut ds = data_set();
-        ds.bounds = Some(Bounds { min_lat: 0.0, min_lon: 0.0, max_lat: 2.5, max_lon: 2.5 });
-        assert!(matches_primitive("indownloadedarea", PrimitiveRef::node(&ds.nodes[0]), &ds));
-        assert!(!matches_primitive("indownloadedarea", PrimitiveRef::node(&ds.nodes[2]), &ds));
-        assert!(matches_primitive("indownloadedarea", PrimitiveRef::way(&ds.ways[1]), &ds));
-        assert!(!matches_primitive("allindownloadedarea", PrimitiveRef::way(&ds.ways[0]), &ds));
-        assert!(matches_primitive("allindownloadedarea", PrimitiveRef::way(&ds.ways[1]), &ds));
-        assert!(matches_primitive("indownloadedarea", PrimitiveRef::relation(&ds.relations[0]), &ds));
-        assert!(!matches_primitive("allindownloadedarea", PrimitiveRef::relation(&ds.relations[0]), &ds));
+        ds.bounds = Some(Bounds {
+            min_lat: 0.0,
+            min_lon: 0.0,
+            max_lat: 2.5,
+            max_lon: 2.5,
+        });
+        assert!(matches_primitive(
+            "indownloadedarea",
+            PrimitiveRef::node(&ds.nodes[0]),
+            &ds
+        ));
+        assert!(!matches_primitive(
+            "indownloadedarea",
+            PrimitiveRef::node(&ds.nodes[2]),
+            &ds
+        ));
+        assert!(matches_primitive(
+            "indownloadedarea",
+            PrimitiveRef::way(&ds.ways[1]),
+            &ds
+        ));
+        assert!(!matches_primitive(
+            "allindownloadedarea",
+            PrimitiveRef::way(&ds.ways[0]),
+            &ds
+        ));
+        assert!(matches_primitive(
+            "allindownloadedarea",
+            PrimitiveRef::way(&ds.ways[1]),
+            &ds
+        ));
+        assert!(matches_primitive(
+            "indownloadedarea",
+            PrimitiveRef::relation(&ds.relations[0]),
+            &ds
+        ));
+        assert!(!matches_primitive(
+            "allindownloadedarea",
+            PrimitiveRef::relation(&ds.relations[0]),
+            &ds
+        ));
         let mut none = data_set();
         none.bounds = None;
-        assert!(!matches_primitive("indownloadedarea", PrimitiveRef::node(&none.nodes[0]), &none));
+        assert!(!matches_primitive(
+            "indownloadedarea",
+            PrimitiveRef::node(&none.nodes[0]),
+            &none
+        ));
     }
 
     #[test]

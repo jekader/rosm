@@ -11,7 +11,7 @@ use std::sync::OnceLock;
 
 use crate::osm::DataSet;
 use crate::validate::mapcss::{self, Match, Rule};
-use crate::validate::{java_string_hash, Prim, Severity, TestError};
+use crate::validate::{Prim, Severity, TestError, java_string_hash};
 
 const TEST_CLASS: &str =
     "org.openstreetmap.josm.data.validation.tests.MapCSSTagChecker$MapCSSTagCheckerAndRule";
@@ -24,7 +24,11 @@ pub fn run(ds: &DataSet) -> Vec<TestError> {
         .iter()
         .map(|node| Prim::Node(node.id))
         .chain(ds.ways.iter().map(|way| Prim::Way(way.id)))
-        .chain(ds.relations.iter().map(|relation| Prim::Relation(relation.id)))
+        .chain(
+            ds.relations
+                .iter()
+                .map(|relation| Prim::Relation(relation.id)),
+        )
         .collect();
     // JOSM visits one stylesheet at a time (`MapCSSTagChecker.visit` loops the sources
     // outside the primitives), so classes set by one stylesheet never leak into another.
@@ -49,8 +53,8 @@ pub fn run(ds: &DataSet) -> Vec<TestError> {
 /// `MapCSSTagChecker.addIfNotSimilar`: errors spanning several primitives are deduplicated
 /// when code, description, primitives and highlighted objects all match.
 fn add_if_not_similar(error: TestError, errors: &mut Vec<TestError>) {
-    let duplicate = error.primitives.len() >= 2
-        && errors.iter().any(|existing| similar(existing, &error));
+    let duplicate =
+        error.primitives.len() >= 2 && errors.iter().any(|existing| similar(existing, &error));
     if !duplicate {
         errors.push(error);
     }
@@ -106,7 +110,7 @@ macro_rules! stylesheet_rules {
             static RULES: OnceLock<Vec<Rule>> = OnceLock::new();
             RULES.get_or_init(|| {
                 mapcss::parse_stylesheet(include_str!(concat!(
-                    "../../../../resources/data/validator/",
+                    "../../resources/data/validator/",
                     $file
                 )))
             })

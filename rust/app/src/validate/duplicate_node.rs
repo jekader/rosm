@@ -8,14 +8,13 @@
 use std::collections::HashMap;
 
 use crate::osm::{DataSet, Node, Tags};
-use crate::validate::{java_string_hash, Prim, Severity, TestError};
+use crate::validate::{Prim, Severity, TestError, java_string_hash};
 
 const TEST_CLASS: &str = "org.openstreetmap.josm.data.validation.tests.DuplicateNode";
 const TEST_NAME: &str = "Duplicated nodes";
 
 const TYPES: &[&str] = &[
-    "none", "highway", "railway", "waterway", "boundary", "power", "natural", "landuse",
-    "building",
+    "none", "highway", "railway", "waterway", "boundary", "power", "natural", "landuse", "building",
 ];
 
 pub fn run(ds: &DataSet) -> Vec<TestError> {
@@ -91,10 +90,14 @@ fn bucket(hash: i32) -> u32 {
 fn build_errors(ds: &DataSet, nodes: &[&Node]) -> Vec<TestError> {
     // Group by tag set. `MultiMap` keys are `HashMap` keys, so same-tag groups are visited in
     // Java HashMap bucket order (capacity 16 for small inputs), not insertion order.
-    let mut groups: Vec<(i32, usize, Vec<(String, String)>, Vec<&Node>)> = Vec::new();
+    type TagGroup<'a> = (i32, usize, Vec<(String, String)>, Vec<&'a Node>);
+    let mut groups: Vec<TagGroup> = Vec::new();
     for node in nodes {
         let key = canonical_tags(&node.tags);
-        if let Some((_, _, _, members)) = groups.iter_mut().find(|(_, _, group_key, _)| *group_key == key) {
+        if let Some((_, _, _, members)) = groups
+            .iter_mut()
+            .find(|(_, _, group_key, _)| *group_key == key)
+        {
             members.push(node);
         } else {
             let hash = tag_map_hash(&node.tags);

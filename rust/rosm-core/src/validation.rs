@@ -275,8 +275,19 @@ pub fn is_tagged(tags: &Tags) -> bool {
 /// `AbstractPrimitive.isUninterestingKey`.
 pub fn is_uninteresting_key(key: &str) -> bool {
     let uninteresting: &[&str] = &[
-        "source", "source_ref", "source:", "comment", "import", "watch", "watch:",
-        "description", "attribution", "gpx:", "note", "fixme", "FIXME",
+        "source",
+        "source_ref",
+        "source:",
+        "comment",
+        "import",
+        "watch",
+        "watch:",
+        "description",
+        "attribution",
+        "gpx:",
+        "note",
+        "fixme",
+        "FIXME",
     ];
     if uninteresting.contains(&key) {
         return true;
@@ -547,10 +558,9 @@ pub(crate) fn is_clockwise(data: &DataSet, nodes: &[i64]) -> bool {
     }
     let mut area2 = 0.0;
     for index in 1..=count {
-        let (Some(previous), Some(current)) = (
-            data.node(nodes[index - 1]),
-            data.node(nodes[index % count]),
-        ) else {
+        let (Some(previous), Some(current)) =
+            (data.node(nodes[index - 1]), data.node(nodes[index % count]))
+        else {
             continue;
         };
         area2 += previous.lon * current.lat;
@@ -640,21 +650,19 @@ fn direction_nodes(data: &DataSet) -> Vec<ValidationError> {
                             "Unconnected node with {tag}. Use angle or cardinal direction"
                         ));
                     } else {
-                        message =
-                            Some(format!("Node with {tag} should be connected to a linear way"));
+                        message = Some(format!(
+                            "Node with {tag} should be connected to a linear way"
+                        ));
                         severity = Severity::Warning;
                     }
                 } else if ways.len() == 1 {
                     let way = ways[0];
-                    if way.nodes.first() == Some(&node.id)
-                        || way.nodes.last() == Some(&node.id)
-                    {
+                    if way.nodes.first() == Some(&node.id) || way.nodes.last() == Some(&node.id) {
                         message = Some(format!("Node with {tag} on end of way"));
                         severity = Severity::Other;
                     }
                 } else if ways.len() > 1 {
-                    message =
-                        Some(format!("Node with {tag} on a connection of multiple ways"));
+                    message = Some(format!("Node with {tag} on a connection of multiple ways"));
                     severity = Severity::Other;
                 }
                 let Some(description) = message else {
@@ -768,15 +776,10 @@ fn opening_hours_syntax(data: &DataSet) -> Vec<ValidationError> {
                 check_opening_hours_value(&mut errors, primitive, key, value);
             }
         }
-        if let Some(value) = tags.get("opening_hours:covid19") {
-            if !matches!(value, "same" | "restricted" | "open" | "off") {
-                check_opening_hours_value(
-                    &mut errors,
-                    primitive,
-                    "opening_hours:covid19",
-                    value,
-                );
-            }
+        if let Some(value) = tags.get("opening_hours:covid19")
+            && !matches!(value, "same" | "restricted" | "open" | "off")
+        {
+            check_opening_hours_value(&mut errors, primitive, "opening_hours:covid19", value);
         }
     };
     for node in live_nodes(data) {
@@ -876,11 +879,7 @@ fn duplicate_ways(data: &DataSet) -> Vec<ValidationError> {
                 "Duplicated ways",
                 None,
                 Severity::Error,
-                group
-                    .ways
-                    .iter()
-                    .map(|id| Primitive::Way(*id))
-                    .collect(),
+                group.ways.iter().map(|id| Primitive::Way(*id)).collect(),
             );
             if let Some(fix) = delete_duplicate_ways(data, &group.ways) {
                 error = error.with_fix(fix);
@@ -913,11 +912,7 @@ fn duplicate_ways(data: &DataSet) -> Vec<ValidationError> {
                 "Ways with same position",
                 None,
                 Severity::Warning,
-                group
-                    .ways
-                    .iter()
-                    .map(|id| Primitive::Way(*id))
-                    .collect(),
+                group.ways.iter().map(|id| Primitive::Way(*id)).collect(),
             ));
         }
     }
@@ -991,12 +986,8 @@ fn ordered_coords(data: &DataSet, way: &Way) -> Option<Vec<(f64, f64)>> {
         }
     }
     let mut result = Vec::with_capacity(coords.len());
-    for i in lowest_index..coords.len().saturating_sub(1) {
-        result.push(coords[i]);
-    }
-    for i in 0..lowest_index {
-        result.push(coords[i]);
-    }
+    result.extend_from_slice(&coords[lowest_index..coords.len().saturating_sub(1)]);
+    result.extend_from_slice(&coords[..lowest_index]);
     result.push(coords[lowest_index]);
     Some(result)
 }
@@ -1019,14 +1010,10 @@ fn coords_less(a: &[(f64, f64)], b: &[(f64, f64)]) -> bool {
     a.iter()
         .zip(b)
         .find_map(|(a, b)| {
-            let cmp = a
-                .0
-                .partial_cmp(&b.0)
-                .unwrap_or(std::cmp::Ordering::Equal)
-                .then(
-                    a.1.partial_cmp(&b.1)
-                        .unwrap_or(std::cmp::Ordering::Equal),
-                );
+            let cmp =
+                a.0.partial_cmp(&b.0)
+                    .unwrap_or(std::cmp::Ordering::Equal)
+                    .then(a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal));
             (cmp != std::cmp::Ordering::Equal).then_some(cmp == std::cmp::Ordering::Less)
         })
         .unwrap_or(a.len() < b.len())
@@ -1039,10 +1026,9 @@ fn has_direction_keys(tags: &Tags) -> bool {
     if oneway.is_some_and(|value| !["no", "false", "0"].contains(&value)) {
         return true;
     }
-    if tags
-        .get("waterway")
-        .is_some_and(|value| ["stream", "river", "ditch", "drain", "tidal_channel"].contains(&value))
-    {
+    if tags.get("waterway").is_some_and(|value| {
+        ["stream", "river", "ditch", "drain", "tidal_channel"].contains(&value)
+    }) {
         return true;
     }
     if tags
@@ -1069,22 +1055,19 @@ fn has_direction_keys(tags: &Tags) -> bool {
     {
         return true;
     }
-    if tags
-        .get("aerialway")
-        .is_some_and(|value| {
-            [
-                "chair_lift",
-                "rope_tow",
-                "magic_carpet",
-                "zip_line",
-                "drag_lift",
-                "t-bar",
-                "j-bar",
-                "platter",
-            ]
-            .contains(&value)
-        })
-        && !oneway_false
+    if tags.get("aerialway").is_some_and(|value| {
+        [
+            "chair_lift",
+            "rope_tow",
+            "magic_carpet",
+            "zip_line",
+            "drag_lift",
+            "t-bar",
+            "j-bar",
+            "platter",
+        ]
+        .contains(&value)
+    }) && !oneway_false
     {
         return true;
     }
@@ -1147,7 +1130,8 @@ fn duplicate_relations(data: &DataSet) -> Vec<ValidationError> {
             continue;
         }
         // Relations with identical cleaned tags.
-        let mut by_tags: Vec<(Vec<(String, String)>, Vec<i64>)> = Vec::new();
+        type TaggedRelationIds = (Vec<(String, String)>, Vec<i64>);
+        let mut by_tags: Vec<TaggedRelationIds> = Vec::new();
         for id in &ids {
             let tags = cleaned_tags(&data.relation(*id).expect("grouped relation").tags);
             if let Some((_, list)) = by_tags.iter_mut().find(|(key, _)| *key == tags) {
@@ -1203,11 +1187,9 @@ fn duplicate_relations(data: &DataSet) -> Vec<ValidationError> {
             .collect();
         if primitives.len() > 1
             && !errors.iter().any(|error| {
-                primitives.iter().all(|id| {
-                    error
-                        .primitives
-                        .contains(&Primitive::Relation(*id))
-                })
+                primitives
+                    .iter()
+                    .all(|id| error.primitives.contains(&Primitive::Relation(*id)))
             })
         {
             errors.push(ValidationError::new(
@@ -1215,7 +1197,10 @@ fn duplicate_relations(data: &DataSet) -> Vec<ValidationError> {
                 "Relations with same members",
                 None,
                 Severity::Other,
-                primitives.iter().map(|id| Primitive::Relation(*id)).collect(),
+                primitives
+                    .iter()
+                    .map(|id| Primitive::Relation(*id))
+                    .collect(),
             ));
         }
     }
@@ -1236,7 +1221,10 @@ fn push_relation_error(
         message,
         None,
         severity,
-        relations.iter().map(|id| Primitive::Relation(*id)).collect(),
+        relations
+            .iter()
+            .map(|id| Primitive::Relation(*id))
+            .collect(),
     );
     if fixable && let Some(fix) = delete_duplicate_relations(data, relations) {
         error = error.with_fix(fix);
@@ -1334,7 +1322,8 @@ impl UnconnectedClass {
         match self {
             Self::Highway => tags.contains_key("highway"),
             Self::Railway => {
-                if tags.get("railway") == Some("construction") && tags.contains_key("construction") {
+                if tags.get("railway") == Some("construction") && tags.contains_key("construction")
+                {
                     !matches!(
                         tags.get("construction"),
                         Some("platform")
@@ -1435,10 +1424,7 @@ fn unconnected_class(data: &DataSet, class: UnconnectedClass) -> Vec<ValidationE
 
     let mut endnodes: Vec<i64> = Vec::new();
     for way in &wanted {
-        for id in [way.nodes.first(), way.nodes.last()]
-            .into_iter()
-            .flatten()
-        {
+        for id in [way.nodes.first(), way.nodes.last()].into_iter().flatten() {
             if !endnodes.contains(id) {
                 endnodes.push(*id);
             }
@@ -1548,7 +1534,10 @@ fn highway_ignore(data: &DataSet, node: &crate::model::Node) -> bool {
         .filter(|way| way.nodes.contains(&node.id))
         .any(|way| {
             is_building(&way.tags)
-                || matches!(way.tags.get("railway"), Some("platform") | Some("platform_edge"))
+                || matches!(
+                    way.tags.get("railway"),
+                    Some("platform") | Some("platform_edge")
+                )
         })
 }
 
@@ -1605,11 +1594,7 @@ fn has_area_tags(tags: &Tags) -> bool {
         || tags.get("aeroway") == Some("aerodrome")
 }
 
-fn wanted_parent_way(
-    data: &DataSet,
-    node: i64,
-    class: UnconnectedClass,
-) -> Option<&Way> {
+fn wanted_parent_way(data: &DataSet, node: i64, class: UnconnectedClass) -> Option<&Way> {
     live_ways(data).find(|way| class.candidate(&way.tags) && way.nodes.contains(&node))
 }
 
@@ -1639,15 +1624,7 @@ fn connected(data: &DataSet, way: &Way, index: usize, start: i64, mindist: f64) 
         return false;
     };
     let mut visited = vec![start];
-    connected_rec(
-        data,
-        *first,
-        *second,
-        start,
-        &mut visited,
-        0.0,
-        mindist,
-    )
+    connected_rec(data, *first, *second, start, &mut visited, 0.0, mindist)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1702,7 +1679,15 @@ fn connected_rec(
                 ((ax - bx).powi(2) + (ay - by).powi(2)).sqrt()
             };
             visited.push(next);
-            if connected_rec(data, target1, target2, next, visited, length + step, mindist) {
+            if connected_rec(
+                data,
+                target1,
+                target2,
+                next,
+                visited,
+                length + step,
+                mindist,
+            ) {
                 return true;
             }
         }
@@ -1756,22 +1741,26 @@ fn should_test_angle(tags: &Tags) -> bool {
 }
 
 fn check_way_angles(data: &DataSet, way: &Way, errors: &mut Vec<ValidationError>) {
-    let mut node1: Option<i64> = None;
     let mut node2: Option<i64> = None;
     let mut node3: Option<i64> = None;
     let mut i: i32 = -2;
     for &node in &way.nodes {
-        node1 = node2;
+        check_angle(data, way, node2, node3, Some(node), i, false, errors);
         node2 = node3;
         node3 = Some(node);
-        check_angle(data, way, node1, node2, node3, i, false, errors);
         i += 1;
     }
     if way.is_closed() && way.nodes.len() > 2 {
-        node1 = node2;
-        node2 = node3;
-        node3 = way.nodes.get(1).copied();
-        check_angle(data, way, node1, node2, node3, i, true, errors);
+        check_angle(
+            data,
+            way,
+            node2,
+            node3,
+            way.nodes.get(1).copied(),
+            i,
+            true,
+            errors,
+        );
     }
 }
 
@@ -1810,8 +1799,7 @@ fn check_angle(
     ) else {
         return;
     };
-    let (Some(d1), Some(d2)) = (segment_length(data, a1, a2), segment_length(data, b1, b2))
-    else {
+    let (Some(d1), Some(d2)) = (segment_length(data, a1, a2), segment_length(data, b1, b2)) else {
         return;
     };
     if d1.min(d2) >= SHARP_MAX_LENGTH {
@@ -1959,7 +1947,6 @@ const LANE_BLACKLIST: &[&str] = &[
 ];
 
 fn lanes(data: &DataSet) -> Vec<ValidationError> {
-    const TEST: &str = "Lane tags";
     let mut errors = Vec::new();
     for way in live_ways(data) {
         if !is_tagged(&way.tags) || !way.tags.contains_key("highway") {
@@ -2068,11 +2055,15 @@ fn public_transport_routes(data: &DataSet) -> Vec<ValidationError> {
             continue;
         }
         let mut forbidden = |message: &str, severity: Severity, primitives: Vec<Primitive>| {
-            errors.push(ValidationError::new(TEST, message, None, severity, primitives));
+            errors.push(ValidationError::new(
+                TEST, message, None, severity, primitives,
+            ));
         };
-        if relation.members.iter().any(|member| {
-            matches!(member.role.as_str(), "forward" | "backward" | "alternate")
-        }) {
+        if relation
+            .members
+            .iter()
+            .any(|member| matches!(member.role.as_str(), "forward" | "backward" | "alternate"))
+        {
             forbidden(
                 "Route relation contains a 'forward/backward/alternate' role",
                 Severity::Error,
@@ -2116,7 +2107,10 @@ fn public_transport_routes(data: &DataSet) -> Vec<ValidationError> {
         }
         for member in &relation.members {
             if member.kind == "node"
-                && matches!(member.role.as_str(), "stop" | "stop_exit_only" | "stop_entry_only")
+                && matches!(
+                    member.role.as_str(),
+                    "stop" | "stop_exit_only" | "stop_entry_only"
+                )
                 && !route_nodes.contains(&member.id)
             {
                 forbidden(
@@ -2217,7 +2211,9 @@ fn overlapping_ways(data: &DataSet) -> Vec<ValidationError> {
 }
 
 fn overlap_ignored(tags: &Tags) -> bool {
-    OVERLAP_IGNORED_KEYS.iter().any(|key| tags.contains_key(key))
+    OVERLAP_IGNORED_KEYS
+        .iter()
+        .any(|key| tags.contains_key(key))
         || tags.get("tourism") == Some("camp_site")
 }
 
@@ -2245,7 +2241,10 @@ fn other_linear(tags: &Tags) -> bool {
         || tags.contains_key("addr:interpolation")
         || tags.contains_key("route")
         || tags.contains_key("ford")
-        || matches!(tags.get("natural"), Some("tree_row") | Some("cliff") | Some("ridge"))
+        || matches!(
+            tags.get("natural"),
+            Some("tree_row") | Some("cliff") | Some("ridge")
+        )
         || matches!(
             tags.get("power"),
             Some("line") | Some("minor_line") | Some("cable") | Some("portal")
@@ -2344,10 +2343,8 @@ fn duplicate_nodes(data: &DataSet) -> Vec<ValidationError> {
         if members.len() < 2 {
             continue;
         }
-        let nodes: Vec<&crate::model::Node> = members
-            .iter()
-            .filter_map(|id| data.node(*id))
-            .collect();
+        let nodes: Vec<&crate::model::Node> =
+            members.iter().filter_map(|id| data.node(*id)).collect();
         // Nodes with distinct elevations are a legitimate stack, as in JOSM.
         let mut elevations: Vec<&str> = nodes
             .iter()
@@ -2364,10 +2361,7 @@ fn duplicate_nodes(data: &DataSet) -> Vec<ValidationError> {
                 "Nodes at same position",
                 None,
                 Severity::Warning,
-                nodes
-                    .iter()
-                    .map(|node| Primitive::Node(node.id))
-                    .collect(),
+                nodes.iter().map(|node| Primitive::Node(node.id)).collect(),
             )
             .with_fix(Fix::MergeNodes(nodes.iter().map(|node| node.id).collect())),
         );
@@ -2438,7 +2432,10 @@ fn untagged_ways(data: &DataSet) -> Vec<ValidationError> {
             if member.kind != "way" {
                 continue;
             }
-            if multipolygon || ["outer", "inner", "perimeter", "edge", "outline"].contains(&member.role.as_str()) {
+            if multipolygon
+                || ["outer", "inner", "perimeter", "edge", "outline"]
+                    .contains(&member.role.as_str())
+            {
                 used_in_relations.insert(member.id);
             }
         }
@@ -2510,14 +2507,34 @@ const CHECKS: &[Check] = &[
         key: "natural",
         message: "natural type {0}",
         special: &[
-            "arete", "bay", "cave", "cliff", "coastline", "earth_bank", "gorge", "gully",
-            "mountain_range", "peak", "ridge", "saddle", "strait", "tree", "tree_row", "valley",
+            "arete",
+            "bay",
+            "cave",
+            "cliff",
+            "coastline",
+            "earth_bank",
+            "gorge",
+            "gully",
+            "mountain_range",
+            "peak",
+            "ridge",
+            "saddle",
+            "strait",
+            "tree",
+            "tree_row",
+            "valley",
             "volcano",
         ],
         ignore: true,
         boolean: false,
     },
-    Check { key: "landuse", message: "landuse type {0}", special: &[], ignore: true, boolean: false },
+    Check {
+        key: "landuse",
+        message: "landuse type {0}",
+        special: &[],
+        ignore: true,
+        boolean: false,
+    },
     Check {
         key: "amenity",
         message: "amenity type {0}",
@@ -2529,8 +2546,16 @@ const CHECKS: &[Check] = &[
         key: "sport",
         message: "sport type {0}",
         special: &[
-            "water_slide", "climbing", "skiing", "toboggan", "bobsleigh", "karting", "motor",
-            "motocross", "cycling", "running",
+            "water_slide",
+            "climbing",
+            "skiing",
+            "toboggan",
+            "bobsleigh",
+            "karting",
+            "motor",
+            "motocross",
+            "cycling",
+            "running",
         ],
         ignore: true,
         boolean: false,
@@ -2542,7 +2567,13 @@ const CHECKS: &[Check] = &[
         ignore: true,
         boolean: false,
     },
-    Check { key: "shop", message: "shop type {0}", special: &[], ignore: true, boolean: false },
+    Check {
+        key: "shop",
+        message: "shop type {0}",
+        special: &[],
+        ignore: true,
+        boolean: false,
+    },
     Check {
         key: "leisure",
         message: "leisure type {0}",
@@ -2557,7 +2588,13 @@ const CHECKS: &[Check] = &[
         ignore: false,
         boolean: false,
     },
-    Check { key: "boundary", message: "boundary type {0}", special: &[], ignore: true, boolean: false },
+    Check {
+        key: "boundary",
+        message: "boundary type {0}",
+        special: &[],
+        ignore: true,
+        boolean: false,
+    },
     Check {
         key: "area:highway",
         message: "area:highway type {0}",
@@ -2565,9 +2602,27 @@ const CHECKS: &[Check] = &[
         ignore: true,
         boolean: false,
     },
-    Check { key: "place", message: "place type {0}", special: &[], ignore: true, boolean: false },
-    Check { key: "building", message: "building", special: &[], ignore: true, boolean: true },
-    Check { key: "area", message: "area", special: &[], ignore: true, boolean: true },
+    Check {
+        key: "place",
+        message: "place type {0}",
+        special: &[],
+        ignore: true,
+        boolean: false,
+    },
+    Check {
+        key: "building",
+        message: "building",
+        special: &[],
+        ignore: true,
+        boolean: true,
+    },
+    Check {
+        key: "area",
+        message: "area",
+        special: &[],
+        ignore: true,
+        boolean: true,
+    },
 ];
 
 fn unclosed_ways(data: &DataSet) -> Vec<ValidationError> {
@@ -2724,7 +2779,8 @@ mod tests {
     }
 
     #[test]
-    fn a_clean_data_set_has_no_errors() {        let data = parse(
+    fn a_clean_data_set_has_no_errors() {
+        let data = parse(
             "<osm><node id='1' lat='1' lon='1'><tag k='amenity' v='bench'/></node>\
              <node id='2' lat='1.001' lon='1.001'><tag k='amenity' v='bench'/></node>\
              <way id='10'><nd ref='1'/><nd ref='2'/><tag k='highway' v='path'/></way></osm>",
@@ -2740,7 +2796,11 @@ mod tests {
         );
         let errors = validate(&data);
         assert_eq!(errors.len(), 2);
-        assert!(errors.iter().all(|error| error.test == "Untagged and unconnected nodes"));
+        assert!(
+            errors
+                .iter()
+                .all(|error| error.test == "Untagged and unconnected nodes")
+        );
         assert_eq!(errors[0].primitives[0], Primitive::Node(1));
         assert_eq!(errors[1].description.as_deref(), Some("Has key 'source'"));
     }
@@ -2807,9 +2867,7 @@ mod tests {
 
     #[test]
     fn duplicated_nodes_are_grouped_but_distinct_elevations_are_kept() {
-        let data = parse(
-            "<osm><node id='1' lat='1' lon='1'/><node id='2' lat='1' lon='1'/></osm>",
-        );
+        let data = parse("<osm><node id='1' lat='1' lon='1'/><node id='2' lat='1' lon='1'/></osm>");
         let errors = validate(&data);
         let duplicated = errors
             .iter()
@@ -2849,10 +2907,7 @@ mod tests {
             .find(|error| error.test == "Duplicated way nodes")
             .expect("duplicated way nodes");
         assert_eq!(error.severity, Severity::Error);
-        assert_eq!(
-            error.fixes,
-            vec![Fix::RemoveWayNode { way: 10, node: 2 }]
-        );
+        assert_eq!(error.fixes, vec![Fix::RemoveWayNode { way: 10, node: 2 }]);
     }
 
     #[test]
@@ -2915,9 +2970,8 @@ mod tests {
 
     #[test]
     fn a_missing_name_translation_is_reported() {
-        let data = parse(
-            "<osm><node id='1' lat='1' lon='1'><tag k='name:en' v='Bench'/></node></osm>",
-        );
+        let data =
+            parse("<osm><node id='1' lat='1' lon='1'><tag k='name:en' v='Bench'/></node></osm>");
         let error = validate(&data)
             .into_iter()
             .find(|error| error.test == "Missing name:* translation")
@@ -2989,14 +3043,18 @@ mod tests {
             .find(|error| error.test == "Duplicated relations")
             .expect("duplicated relation");
         assert_eq!(error.message, "Duplicated relations");
-        assert!(error.fixes.iter().any(|fix| matches!(fix, Fix::DeleteAll(_))));
+        assert!(
+            error
+                .fixes
+                .iter()
+                .any(|fix| matches!(fix, Fix::DeleteAll(_)))
+        );
     }
 
     #[test]
     fn a_barrier_entrance_needs_a_barrier_way() {
-        let data = parse(
-            "<osm><node id='1' lat='1' lon='1'><tag k='barrier' v='entrance'/></node></osm>",
-        );
+        let data =
+            parse("<osm><node id='1' lat='1' lon='1'><tag k='barrier' v='entrance'/></node></osm>");
         assert!(
             validate(&data)
                 .iter()
@@ -3058,12 +3116,9 @@ mod tests {
                <tag k='type' v='route'/><tag k='route' v='bus'/>\
                <tag k='public_transport:version' v='2'/></relation></osm>",
         );
-        assert!(
-            validate(&data)
-                .iter()
-                .any(|error| error.test == "Public Transport Route"
-                    && error.severity == Severity::Error)
-        );
+        assert!(validate(&data).iter().any(
+            |error| error.test == "Public Transport Route" && error.severity == Severity::Error
+        ));
         let data = parse(
             "<osm><node id='1' lat='1' lon='1'/><node id='2' lat='1.001' lon='1.001'/>\
              <node id='3' lat='1.002' lon='1.002'/><node id='4' lat='1.003' lon='1.003'/>\
@@ -3075,10 +3130,9 @@ mod tests {
                <tag k='public_transport:version' v='2'/></relation></osm>",
         );
         assert!(
-            validate(&data)
-                .iter()
-                .any(|error| error.test == "Public Transport Route"
-                    && error.message.contains("gap"))
+            validate(&data).iter().any(
+                |error| error.test == "Public Transport Route" && error.message.contains("gap")
+            )
         );
     }
 

@@ -8,10 +8,9 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use crate::osm::{DataSet, Relation, Way};
-use crate::validate::{java_string_hash, Prim, Severity, TestError};
+use crate::validate::{Prim, Severity, TestError, java_string_hash};
 
-const TEST_CLASS: &str =
-    "org.openstreetmap.josm.data.validation.tests.ConnectivityRelations";
+const TEST_CLASS: &str = "org.openstreetmap.josm.data.validation.tests.ConnectivityRelations";
 const TEST_NAME: &str = "Connectivity Relations";
 
 const CONNECTIVITY_TAG: &str = "connectivity";
@@ -72,7 +71,8 @@ fn visit(ds: &DataSet, relation: &Relation, errors: &mut Vec<TestError>) {
             let bad_role = check_for_bad_role(ds, relation, errors);
             let missing_role = check_for_missing_role(relation);
             if !bad_role && !missing_role {
-                let role_lanes = check_for_inconsistent_lanes(ds, relation, &conn_tag_lanes, errors);
+                let role_lanes =
+                    check_for_inconsistent_lanes(ds, relation, &conn_tag_lanes, errors);
                 check_for_implied_connectivity(ds, relation, &role_lanes, &conn_tag_lanes, errors);
             }
         }
@@ -80,12 +80,15 @@ fn visit(ds: &DataSet, relation: &Relation, errors: &mut Vec<TestError>) {
 }
 
 fn has_incomplete_members(ds: &DataSet, relation: &Relation) -> bool {
-    relation.members.iter().any(|(kind, id, _)| match kind.as_str() {
-        "node" => ds.node(*id).is_none(),
-        "way" => ds.way(*id).is_none(),
-        "relation" => ds.relation(*id).is_none(),
-        _ => true,
-    })
+    relation
+        .members
+        .iter()
+        .any(|(kind, id, _)| match kind.as_str() {
+            "node" => ds.node(*id).is_none(),
+            "way" => ds.way(*id).is_none(),
+            "relation" => ds.relation(*id).is_none(),
+            _ => true,
+        })
 }
 
 fn member_prim(ds: &DataSet, kind: &str, id: i64) -> Option<Prim> {
@@ -177,27 +180,21 @@ fn is_optional_lane(value: &str) -> bool {
 /// `MISSING_COMMA_PATTERN = [0-9]+\([0-9]+\)|\([0-9]+\)[0-9]+`.
 fn is_missing_comma(value: &str) -> bool {
     let chars: Vec<char> = value.chars().collect();
-    let digits_then_paren = chars
-        .iter()
-        .position(|c| *c == '(')
-        .is_some_and(|open| {
-            open > 0
-                && chars[..open].iter().all(char::is_ascii_digit)
-                && chars.last() == Some(&')')
-                && chars[open + 1..chars.len() - 1]
-                    .iter()
-                    .all(char::is_ascii_digit)
-        });
+    let digits_then_paren = chars.iter().position(|c| *c == '(').is_some_and(|open| {
+        open > 0
+            && chars[..open].iter().all(char::is_ascii_digit)
+            && chars.last() == Some(&')')
+            && chars[open + 1..chars.len() - 1]
+                .iter()
+                .all(char::is_ascii_digit)
+    });
     let paren_then_digits = chars.first() == Some(&'(')
-        && chars
-            .iter()
-            .position(|c| *c == ')')
-            .is_some_and(|close| {
-                close > 1
-                    && chars[1..close].iter().all(char::is_ascii_digit)
-                    && close + 1 < chars.len()
-                    && chars[close + 1..].iter().all(char::is_ascii_digit)
-            });
+        && chars.iter().position(|c| *c == ')').is_some_and(|close| {
+            close > 1
+                && chars[1..close].iter().all(char::is_ascii_digit)
+                && close + 1 < chars.len()
+                && chars[close + 1..].iter().all(char::is_ascii_digit)
+        });
     digits_then_paren || paren_then_digits
 }
 
@@ -245,7 +242,11 @@ fn mixed_via_node_and_way(
 }
 
 fn check_for_missing_role(relation: &Relation) -> bool {
-    let roles: HashSet<&str> = relation.members.iter().map(|(_, _, role)| role.as_str()).collect();
+    let roles: HashSet<&str> = relation
+        .members
+        .iter()
+        .map(|(_, _, role)| role.as_str())
+        .collect();
     ![FROM, VIA, TO].iter().all(|role| roles.contains(role))
 }
 
@@ -317,7 +318,12 @@ fn check_for_inconsistent_lanes(
         for connections in conn_tag_lanes.values() {
             if !connections.contains_key(&None) {
                 to_check = role_lanes.get(TO).copied().unwrap_or(0)
-                    < connections.keys().flatten().next_back().copied().unwrap_or(0);
+                    < connections
+                        .keys()
+                        .flatten()
+                        .next_back()
+                        .copied()
+                        .unwrap_or(0);
             } else if connections.values().any(|optional| *optional == Some(true)) {
                 errors.push(error(
                     "Connectivity tag missing comma between optional and non-optional values",
@@ -385,11 +391,14 @@ fn check_for_intersection_at_members(ds: &DataSet, relation: &Relation) -> bool 
         .collect();
     match kind.as_str() {
         "node" => {
-            let parents: Vec<&Way> = ds.ways.iter().filter(|way| way.nodes.contains(id)).collect();
+            let parents: Vec<&Way> = ds
+                .ways
+                .iter()
+                .filter(|way| way.nodes.contains(id))
+                .collect();
             parents.len() > 2
                 && parents.iter().any(|way| {
-                    !members.contains(&Prim::Way(way.id))
-                        && way.tags.contains_key("highway")
+                    !members.contains(&Prim::Way(way.id)) && way.tags.contains_key("highway")
                 })
         }
         "way" => {
@@ -397,12 +406,14 @@ fn check_for_intersection_at_members(ds: &DataSet, relation: &Relation) -> bool 
                 return false;
             };
             via_way.nodes.iter().any(|node| {
-                let parents: Vec<&Way> =
-                    ds.ways.iter().filter(|way| way.nodes.contains(node)).collect();
+                let parents: Vec<&Way> = ds
+                    .ways
+                    .iter()
+                    .filter(|way| way.nodes.contains(node))
+                    .collect();
                 parents.len() > 2
                     && parents.iter().any(|way| {
-                        !members.contains(&Prim::Way(way.id))
-                            && way.tags.contains_key("highway")
+                        !members.contains(&Prim::Way(way.id)) && way.tags.contains_key("highway")
                     })
             })
         }
@@ -415,27 +426,27 @@ fn check_member_tags_for_implied_connectivity(
     relation: &Relation,
     role_lanes: &HashMap<String, i32>,
 ) -> bool {
-    if let (Some(to), Some(from)) = (role_lanes.get(TO), role_lanes.get(FROM)) {
-        if to != from {
-            return false;
-        }
+    if let (Some(to), Some(from)) = (role_lanes.get(TO), role_lanes.get(FROM))
+        && to != from
+    {
+        return false;
     }
     let mut to_from_members: HashMap<&str, Prim> = HashMap::new();
     for (kind, id, role) in &relation.members {
-        if role == FROM || role == TO {
-            if let Some(prim) = member_prim(ds, kind, *id) {
-                to_from_members.insert(role, prim);
-            }
+        if (role == FROM || role == TO)
+            && let Some(prim) = member_prim(ds, kind, *id)
+        {
+            to_from_members.insert(role, prim);
         }
     }
     let has_placement = |role: &str| -> bool {
         match to_from_members.get(role) {
-            Some(Prim::Way(id)) => {
-                ds.way(*id).is_some_and(|prim| prim.tags.contains_key("placement"))
-            }
-            Some(Prim::Node(id)) => {
-                ds.node(*id).is_some_and(|prim| prim.tags.contains_key("placement"))
-            }
+            Some(Prim::Way(id)) => ds
+                .way(*id)
+                .is_some_and(|prim| prim.tags.contains_key("placement")),
+            Some(Prim::Node(id)) => ds
+                .node(*id)
+                .is_some_and(|prim| prim.tags.contains_key("placement")),
             _ => false,
         }
     };
@@ -514,7 +525,10 @@ mod tests {
         set_connectivity(&mut ds, index, None);
         let errors = run(&ds);
         assert_eq!(errors.len(), 1);
-        assert_eq!(errors[0].message, "Connectivity relation without connectivity tag");
+        assert_eq!(
+            errors[0].message,
+            "Connectivity relation without connectivity tag"
+        );
     }
 
     #[test]

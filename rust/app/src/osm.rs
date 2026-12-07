@@ -218,9 +218,28 @@ impl Way {
             "area:highway",
         ];
         const NATURAL_AREA_VALUES: &[&str] = &[
-            "water", "wood", "scrub", "wetland", "grassland", "heath", "rock", "bare_rock", "sand",
-            "beach", "scree", "bay", "glacier", "shingle", "fell", "reef", "stone", "mud",
-            "landslide", "sinkhole", "crevasse", "desert",
+            "water",
+            "wood",
+            "scrub",
+            "wetland",
+            "grassland",
+            "heath",
+            "rock",
+            "bare_rock",
+            "sand",
+            "beach",
+            "scree",
+            "bay",
+            "glacier",
+            "shingle",
+            "fell",
+            "reef",
+            "stone",
+            "mud",
+            "landslide",
+            "sinkhole",
+            "crevasse",
+            "desert",
         ];
         const LEISURE_NON_AREA_VALUES: &[&str] = &["picnic_table", "slipway", "firepit"];
         AREA_KEYS.iter().any(|key| self.tags.contains_key(key))
@@ -288,10 +307,7 @@ fn attribute(tag: &str, name: &str) -> Option<f64> {
     None
 }
 
-fn from_core(
-    data: &rosm_core::model::DataSet,
-    order: &[rosm_core::xml::PrimitiveRef],
-) -> DataSet {
+fn from_core(data: &rosm_core::model::DataSet, order: &[rosm_core::xml::PrimitiveRef]) -> DataSet {
     use rosm_core::xml::PrimitiveRef;
     let mut out = DataSet::default();
     for reference in order {
@@ -370,14 +386,19 @@ mod tests {
         );
         assert_eq!(ds.nodes.len(), 1);
         assert_eq!(ds.nodes[0].lat, 1.5);
-        assert_eq!(ds.nodes[0].tags.iter().collect::<Vec<_>>(), vec![("name", "a"), ("ref", "b")]);
+        assert_eq!(
+            ds.nodes[0].tags.iter().collect::<Vec<_>>(),
+            vec![("name", "a"), ("ref", "b")]
+        );
         assert_eq!(ds.ways[0].nodes, vec![-1, -3]);
         assert!(ds.ways[0].tags.get("building") == Some("yes"));
     }
 
     #[test]
     fn decodes_entities_through_the_core_reader() {
-        let ds = parse_str("<osm><node id='1' lat='1' lon='2'><tag k='name' v='a&amp;b&#65;&#x42;'/></node></osm>");
+        let ds = parse_str(
+            "<osm><node id='1' lat='1' lon='2'><tag k='name' v='a&amp;b&#65;&#x42;'/></node></osm>",
+        );
         assert_eq!(ds.nodes[0].tags.get("name"), Some("a&bAB"));
     }
 

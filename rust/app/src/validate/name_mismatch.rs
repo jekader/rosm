@@ -3,7 +3,7 @@
 use std::collections::HashSet;
 
 use crate::osm::{DataSet, Tags};
-use crate::validate::{is_tagged, java_string_hash, Prim, Severity, TestError};
+use crate::validate::{Prim, Severity, TestError, is_tagged, java_string_hash};
 
 const TEST_CLASS: &str = "org.openstreetmap.josm.data.validation.tests.NameMismatch";
 const TEST_NAME: &str = "Missing name:* translation";
@@ -46,7 +46,11 @@ fn check(errors: &mut Vec<TestError>, primitive: Prim, tags: &Tags) {
         return;
     }
     let Some(name) = tags.get("name") else {
-        errors.push(error(primitive, "A name is missing, even though name:* exists.", None));
+        errors.push(error(
+            primitive,
+            "A name is missing, even though name:* exists.",
+            None,
+        ));
         return;
     };
     if names.contains(name) {
@@ -57,7 +61,9 @@ fn check(errors: &mut Vec<TestError>, primitive: Prim, tags: &Tags) {
         errors.push(error(
             primitive,
             "Missing name:* translation",
-            Some(format!("Missing name:*={name}. Add tag with correct language key.")),
+            Some(format!(
+                "Missing name:*={name}. Add tag with correct language key."
+            )),
         ));
         return;
     }
@@ -66,7 +72,9 @@ fn check(errors: &mut Vec<TestError>, primitive: Prim, tags: &Tags) {
             errors.push(error(
                 primitive,
                 "Missing name:* translation",
-                Some(format!("Missing name:*={part}. Add tag with correct language key.")),
+                Some(format!(
+                    "Missing name:*={part}. Add tag with correct language key."
+                )),
             ));
         }
     }

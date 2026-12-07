@@ -17,7 +17,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use crate::xmltree::{parse_xml, Element};
+use crate::xmltree::{Element, parse_xml};
 
 #[derive(Clone, Debug, Default)]
 #[allow(dead_code)] // Read by the tag checker in the GUI and by tests; the CLI loads no presets.
@@ -75,9 +75,7 @@ impl Role {
             if count != 0 { self.count as i64 } else { 0 }
         } else if self.count > 0 {
             self.count as i64
-        } else if !self.required {
-            count
-        } else if count != 0 {
+        } else if !self.required || count != 0 {
             count
         } else {
             1
@@ -177,10 +175,10 @@ impl PresetIndex {
 }
 
 fn collect_chunks(element: &Element, chunks: &mut HashMap<String, Element>) {
-    if element.name == "chunk" {
-        if let Some(id) = element.attr("id") {
-            chunks.insert(id.to_string(), element.clone());
-        }
+    if element.name == "chunk"
+        && let Some(id) = element.attr("id")
+    {
+        chunks.insert(id.to_string(), element.clone());
     }
     for child in &element.children {
         collect_chunks(child, chunks);
@@ -330,10 +328,10 @@ fn item_values(element: &Element) -> Vec<String> {
         }
     }
     for child in &element.children {
-        if child.name == "list_entry" {
-            if let Some(value) = child.attr("value") {
-                values.push(value.to_string());
-            }
+        if child.name == "list_entry"
+            && let Some(value) = child.attr("value")
+        {
+            values.push(value.to_string());
         }
     }
     match element.name.as_str() {
@@ -350,15 +348,28 @@ fn item_values(element: &Element) -> Vec<String> {
             }
         }
         "text" if values.is_empty() => {
-            if let Some(default) = element.attr("default") {
-                if !default.is_empty() {
-                    values.push(default.to_string());
-                }
+            if let Some(default) = element.attr("default")
+                && !default.is_empty()
+            {
+                values.push(default.to_string());
             }
         }
         _ => {}
     }
     values
+}
+
+// ---------------------------------------------------------------------------------------
+// Search expressions (preset role member_expression)
+// ---------------------------------------------------------------------------------------
+
+/// A compiled JOSM search expression, from the manual port in [`crate::search`].
+pub type SearchMatch = crate::search::Match;
+
+/// Compiles a JOSM search expression used by preset roles. `None` means unsupported or
+/// malformed, which leaves the role unconstrained (the behavior before the search port).
+pub fn compile_search_expression(expression: &str) -> Option<SearchMatch> {
+    crate::search::compile(expression).ok()
 }
 
 #[cfg(test)]
@@ -417,26 +428,15 @@ mod tests {
 
     #[test]
     fn parses_the_builtin_presets() {
-        let index = PresetIndex::from_xml(include_str!(
-            "../../../../resources/data/defaultpresets.xml"
-        ));
+        let index = PresetIndex::from_xml(include_str!("../../resources/data/defaultpresets.xml"));
         assert!(!index.is_empty());
         assert!(index.is_key_in_presets("highway"));
         assert!(index.is_tag_in_presets("highway", "residential"));
         assert!(index.is_key_in_presets("building"));
-        assert!(index.presets().len() > 500, "{} presets", index.presets().len());
+        assert!(
+            index.presets().len() > 500,
+            "{} presets",
+            index.presets().len()
+        );
     }
-}
-
-// ---------------------------------------------------------------------------------------
-// Search expressions (preset role member_expression)
-// ---------------------------------------------------------------------------------------
-
-/// A compiled JOSM search expression, from the manual port in [`crate::search`].
-pub type SearchMatch = crate::search::Match;
-
-/// Compiles a JOSM search expression used by preset roles. `None` means unsupported or
-/// malformed, which leaves the role unconstrained (the behavior before the search port).
-pub fn compile_search_expression(expression: &str) -> Option<SearchMatch> {
-    crate::search::compile(expression).ok()
 }

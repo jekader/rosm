@@ -538,8 +538,8 @@ fn keyword_kind(word: &str) -> Kind {
         "mo" | "tu" | "we" | "th" | "fr" | "sa" | "su" => Kind::Weekday,
         "mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun" => Kind::Weekday3,
         "di" | "mi" | "do" | "so" => Kind::WeekdayDe,
-        "jan" | "feb" | "mar" | "apr" | "may" | "jun" | "jul" | "aug" | "sep" | "oct"
-        | "nov" | "dec" => Kind::Month,
+        "jan" | "feb" | "mar" | "apr" | "may" | "jun" | "jul" | "aug" | "sep" | "oct" | "nov"
+        | "dec" => Kind::Month,
         "ph" | "sh" => Kind::Holiday,
         "sunrise" | "sunset" | "dawn" | "dusk" => Kind::Event,
         "easter" => Kind::VarDate,
@@ -880,7 +880,11 @@ impl Parser {
         let mut out = vec![self.parse_year_range()?];
         while self.kind() == Kind::Comma
             && self.peek_n(1).kind == Kind::Number
-            && self.peek_n(1).text.parse::<i32>().is_ok_and(|value| value >= 1900)
+            && self
+                .peek_n(1)
+                .text
+                .parse::<i32>()
+                .is_ok_and(|value| value >= 1900)
         {
             self.advance();
             out.push(self.parse_year_range()?);
@@ -1021,10 +1025,7 @@ impl Parser {
     fn starts_date_after_comma(&self) -> bool {
         match self.kind() {
             Kind::Month | Kind::VarDate => true,
-            Kind::Number => !matches!(
-                self.peek_n(1).kind,
-                Kind::Colon | Kind::Stop | Kind::H
-            ),
+            Kind::Number => !matches!(self.peek_n(1).kind, Kind::Colon | Kind::Stop | Kind::H),
             _ => false,
         }
     }
@@ -1089,11 +1090,7 @@ impl Parser {
 
     fn parse_date_with_offset(&mut self, month_only: bool) -> Result<DateWithOffset, ()> {
         let mut date = DateWithOffset::default();
-        if self.kind() == Kind::Number
-            && self
-                .number_value()
-                .is_some_and(|value| value >= 1900)
-        {
+        if self.kind() == Kind::Number && self.number_value().is_some_and(|value| value >= 1900) {
             date.year = Some(self.parse_year()?);
         }
         let mut parsed = false;
@@ -1345,13 +1342,13 @@ impl Parser {
                 span.end_event = Some(self.parse_variable_time()?);
             } else {
                 let mut end = self.parse_extended_time()?;
-                if let Some(start) = span.start {
-                    if end < start {
-                        if !self.strict || !self.strict_time {
-                            end += 24 * 60;
-                        } else {
-                            self.issue("End time earlier than start time".to_owned());
-                        }
+                if let Some(start) = span.start
+                    && end < start
+                {
+                    if !self.strict || !self.strict_time {
+                        end += 24 * 60;
+                    } else {
+                        self.issue("End time earlier than start time".to_owned());
                     }
                 }
                 span.end = Some(end);
@@ -1617,11 +1614,11 @@ struct DateRange {
 impl DateRange {
     fn render(&self) -> String {
         let mut out = self.start.render();
-        if let Some(end) = &self.end {
-            if !end.is_undefined() {
-                out.push('-');
-                out.push_str(&end.render());
-            }
+        if let Some(end) = &self.end
+            && !end.is_undefined()
+        {
+            out.push('-');
+            out.push_str(&end.render());
         }
         if self.interval > 0 {
             out.push('/');
@@ -1649,7 +1646,9 @@ fn last_day(year: u32, month: &str) -> u32 {
     match month {
         1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
         4 | 6 | 9 | 11 => 30,
-        _ if (year % 4 == 0 && year % 100 != 0) || year % 400 == 0 => 29,
+        _ if (year.is_multiple_of(4) && !year.is_multiple_of(100)) || year.is_multiple_of(400) => {
+            29
+        }
         _ => 28,
     }
 }
@@ -1721,7 +1720,14 @@ mod tests {
 
     #[test]
     fn malformed_values_are_errors() {
-        for value in [".", "badtext", "automatic", "daily", "Mo-Fr 99:00", "10:70-12:00"] {
+        for value in [
+            ".",
+            "badtext",
+            "automatic",
+            "daily",
+            "Mo-Fr 99:00",
+            "10:70-12:00",
+        ] {
             assert!(parse(value).is_err(), "{value:?} should not parse");
         }
     }
@@ -1730,7 +1736,8 @@ mod tests {
     fn weekdays_normalize() {
         assert_eq!(pretty("Mon-Fri"), "Mo-Fr");
         assert_eq!(pretty("Di-So"), "Tu-Su");
-        assert_eq!(pretty("Mo[1-5]"), "Mo[1-5]");    }
+        assert_eq!(pretty("Mo[1-5]"), "Mo[1-5]");
+    }
 
     #[test]
     fn am_pm_is_converted() {
@@ -1762,7 +1769,10 @@ mod tests {
         assert_eq!(pretty("PH,Mo-Su 10:00-12:00"), "PH,Mo-Su 10:00-12:00");
         assert_eq!(pretty("Mo-Su,PH 10:00-12:00"), "Mo-Su,PH 10:00-12:00");
         assert_eq!(pretty("PH +1 day 10:00-12:00"), "PH +1 day 10:00-12:00");
-        assert_eq!(pretty("Mo-Su,PH -2 days 10:00-12:00"), "Mo-Su,PH -2 days 10:00-12:00");
+        assert_eq!(
+            pretty("Mo-Su,PH -2 days 10:00-12:00"),
+            "Mo-Su,PH -2 days 10:00-12:00"
+        );
     }
 
     #[test]

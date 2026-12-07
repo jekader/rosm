@@ -141,8 +141,10 @@ mod tests {
 
     #[test]
     fn right_angle_building_is_fine() {
-        let mut ds = DataSet::default();
-        ds.bounds = Some(world_bounds());
+        let mut ds = DataSet {
+            bounds: Some(world_bounds()),
+            ..Default::default()
+        };
         add_node(&mut ds, 1, 0.0, 0.0);
         add_node(&mut ds, 2, 0.0, 1.0);
         add_node(&mut ds, 3, 1.0, 1.0);
@@ -153,8 +155,10 @@ mod tests {
 
     #[test]
     fn almost_square_angle_is_reported() {
-        let mut ds = DataSet::default();
-        ds.bounds = Some(world_bounds());
+        let mut ds = DataSet {
+            bounds: Some(world_bounds()),
+            ..Default::default()
+        };
         add_node(&mut ds, 1, 0.0, 0.0);
         add_node(&mut ds, 2, 0.0, 1.0);
         add_node(&mut ds, 3, 1.0, 1.09);
@@ -169,13 +173,15 @@ mod tests {
 
     #[test]
     fn building_outside_bounds_is_ignored() {
-        let mut ds = DataSet::default();
-        ds.bounds = Some(Bounds {
-            min_lat: 10.0,
-            min_lon: 10.0,
-            max_lat: 20.0,
-            max_lon: 20.0,
-        });
+        let mut ds = DataSet {
+            bounds: Some(Bounds {
+                min_lat: 10.0,
+                min_lon: 10.0,
+                max_lat: 20.0,
+                max_lon: 20.0,
+            }),
+            ..Default::default()
+        };
         add_node(&mut ds, 1, 0.0, 0.0);
         add_node(&mut ds, 2, 0.0, 1.0);
         add_node(&mut ds, 3, 1.0, 1.2);
@@ -189,8 +195,10 @@ mod tests {
 
     #[test]
     fn non_building_is_ignored() {
-        let mut ds = DataSet::default();
-        ds.bounds = Some(world_bounds());
+        let mut ds = DataSet {
+            bounds: Some(world_bounds()),
+            ..Default::default()
+        };
         add_node(&mut ds, 1, 0.0, 0.0);
         add_node(&mut ds, 2, 0.0, 1.0);
         add_node(&mut ds, 3, 1.0, 1.2);

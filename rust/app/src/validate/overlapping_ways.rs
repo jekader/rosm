@@ -7,7 +7,7 @@
 use std::collections::HashMap;
 
 use crate::osm::{DataSet, Tags};
-use crate::validate::{is_tagged, java_string_hash, Prim, SegmentRef, Severity, TestError};
+use crate::validate::{Prim, SegmentRef, Severity, TestError, is_tagged, java_string_hash};
 
 const TEST_CLASS: &str = "org.openstreetmap.josm.data.validation.tests.OverlappingWays";
 const TEST_NAME: &str = "Overlapping ways";
@@ -135,7 +135,10 @@ fn other_linear(tags: &Tags) -> bool {
         || tags.contains_key("addr:interpolation")
         || tags.contains_key("route")
         || tags.contains_key("ford")
-        || matches!(tags.get("natural"), Some("tree_row") | Some("cliff") | Some("ridge"))
+        || matches!(
+            tags.get("natural"),
+            Some("tree_row") | Some("cliff") | Some("ridge")
+        )
         || matches!(
             tags.get("power"),
             Some("line") | Some("minor_line") | Some("cable") | Some("portal")

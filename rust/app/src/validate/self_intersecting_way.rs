@@ -3,7 +3,7 @@
 use std::collections::HashSet;
 
 use crate::osm::DataSet;
-use crate::validate::{java_string_hash, Prim, Severity, TestError};
+use crate::validate::{Prim, Severity, TestError, java_string_hash};
 
 const TEST_CLASS: &str = "org.openstreetmap.josm.data.validation.tests.SelfIntersectingWay";
 const TEST_NAME: &str = "Self-intersecting ways";

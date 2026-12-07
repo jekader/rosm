@@ -39,8 +39,10 @@ impl ZipArchive {
             }
             let method = read_u16(bytes, offset + 10).ok_or("zip: truncated entry")?;
             let crc = read_u32(bytes, offset + 16).ok_or("zip: truncated entry")?;
-            let compressed_size = read_u32(bytes, offset + 20).ok_or("zip: truncated entry")? as usize;
-            let uncompressed_size = read_u32(bytes, offset + 24).ok_or("zip: truncated entry")? as usize;
+            let compressed_size =
+                read_u32(bytes, offset + 20).ok_or("zip: truncated entry")? as usize;
+            let uncompressed_size =
+                read_u32(bytes, offset + 24).ok_or("zip: truncated entry")? as usize;
             let name_len = read_u16(bytes, offset + 28).ok_or("zip: truncated entry")? as usize;
             let extra_len = read_u16(bytes, offset + 30).ok_or("zip: truncated entry")? as usize;
             let comment_len = read_u16(bytes, offset + 32).ok_or("zip: truncated entry")? as usize;
@@ -77,8 +79,10 @@ impl ZipArchive {
         if read_u32(bytes, entry.local_offset) != Some(LOCAL_SIGNATURE) {
             return Err("zip: bad local header".to_string());
         }
-        let name_len = read_u16(bytes, entry.local_offset + 26).ok_or("zip: truncated header")? as usize;
-        let extra_len = read_u16(bytes, entry.local_offset + 28).ok_or("zip: truncated header")? as usize;
+        let name_len =
+            read_u16(bytes, entry.local_offset + 26).ok_or("zip: truncated header")? as usize;
+        let extra_len =
+            read_u16(bytes, entry.local_offset + 28).ok_or("zip: truncated header")? as usize;
         let start = entry.local_offset + 30 + name_len + extra_len;
         let compressed = bytes
             .get(start..start + entry.compressed_size)
@@ -99,11 +103,15 @@ impl ZipArchive {
 }
 
 fn read_u16(bytes: &[u8], offset: usize) -> Option<u16> {
-    Some(u16::from_le_bytes(bytes.get(offset..offset + 2)?.try_into().ok()?))
+    Some(u16::from_le_bytes(
+        bytes.get(offset..offset + 2)?.try_into().ok()?,
+    ))
 }
 
 fn read_u32(bytes: &[u8], offset: usize) -> Option<u32> {
-    Some(u32::from_le_bytes(bytes.get(offset..offset + 4)?.try_into().ok()?))
+    Some(u32::from_le_bytes(
+        bytes.get(offset..offset + 4)?.try_into().ok()?,
+    ))
 }
 
 /// Writes a zip archive with stored (uncompressed) entries.
@@ -191,9 +199,18 @@ mod tests {
         ];
         let bytes = write_entries(&entries);
         let archive = ZipArchive::read(&bytes).unwrap();
-        assert_eq!(archive.names().collect::<Vec<_>>(), vec!["session.jos", "layers/01/data.osm"]);
-        assert_eq!(archive.read_entry(&bytes, "session.jos").unwrap(), b"<josm-session/>");
-        assert_eq!(archive.read_entry(&bytes, "layers/01/data.osm").unwrap(), b"<osm/>");
+        assert_eq!(
+            archive.names().collect::<Vec<_>>(),
+            vec!["session.jos", "layers/01/data.osm"]
+        );
+        assert_eq!(
+            archive.read_entry(&bytes, "session.jos").unwrap(),
+            b"<josm-session/>"
+        );
+        assert_eq!(
+            archive.read_entry(&bytes, "layers/01/data.osm").unwrap(),
+            b"<osm/>"
+        );
     }
 
     #[test]
@@ -207,7 +224,10 @@ mod tests {
             .collect();
         let archive = ZipArchive::read(&bytes).unwrap();
         assert_eq!(archive.names().collect::<Vec<_>>(), vec!["a.txt"]);
-        assert_eq!(archive.read_entry(&bytes, "a.txt").unwrap(), b"hello hello hello");
+        assert_eq!(
+            archive.read_entry(&bytes, "a.txt").unwrap(),
+            b"hello hello hello"
+        );
         assert!(archive.read_entry(&bytes, "missing").is_err());
     }
 }

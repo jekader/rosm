@@ -1,3 +1,8 @@
+// The port keeps the manual ports' test-only and not-yet-wired helpers (search settings,
+// multipolygon assembly, projection variants) in the binary crate; they are exercised by the
+// unit tests and stay available to the remaining wiring work.
+#![allow(dead_code)]
+
 mod cli;
 mod fallback;
 mod geojson;

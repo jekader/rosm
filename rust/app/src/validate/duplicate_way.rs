@@ -9,7 +9,7 @@
 use std::collections::HashSet;
 
 use crate::osm::{DataSet, Tags, Way};
-use crate::validate::{java_string_hash, Prim, Severity, TestError};
+use crate::validate::{Prim, Severity, TestError, java_string_hash};
 
 const TEST_CLASS: &str = "org.openstreetmap.josm.data.validation.tests.DuplicateWay";
 const TEST_NAME: &str = "Duplicated ways";
@@ -139,7 +139,12 @@ pub fn run(ds: &DataSet) -> Vec<TestError> {
             }
         }
         if differs {
-            errors.push(error("Ways with same position", Severity::Warning, false, &group.ways));
+            errors.push(error(
+                "Ways with same position",
+                Severity::Warning,
+                false,
+                &group.ways,
+            ));
         }
     }
     errors
@@ -215,12 +220,8 @@ fn ordered_coords(ds: &DataSet, way: &Way) -> Option<Vec<(f64, f64)>> {
         }
     }
     let mut result = Vec::with_capacity(coords.len());
-    for i in lowest_index..coords.len().saturating_sub(1) {
-        result.push(coords[i]);
-    }
-    for i in 0..lowest_index {
-        result.push(coords[i]);
-    }
+    result.extend_from_slice(&coords[lowest_index..coords.len().saturating_sub(1)]);
+    result.extend_from_slice(&coords[..lowest_index]);
     result.push(coords[lowest_index]);
     Some(result)
 }
@@ -267,13 +268,14 @@ fn has_direction_keys(tags: &Tags) -> bool {
     if oneway.is_some_and(|value| !["no", "false", "0"].contains(&value)) {
         return true;
     }
-    if tags
-        .get("waterway")
-        .is_some_and(|value| ["stream", "river", "ditch", "drain", "tidal_channel"].contains(&value))
-    {
+    if tags.get("waterway").is_some_and(|value| {
+        ["stream", "river", "ditch", "drain", "tidal_channel"].contains(&value)
+    }) {
         return true;
     }
-    if tags.get("piste:type").is_some_and(|value| ["downhill", "sled"].contains(&value))
+    if tags
+        .get("piste:type")
+        .is_some_and(|value| ["downhill", "sled"].contains(&value))
         && tags.get("area") != Some("yes")
     {
         return true;
@@ -321,9 +323,12 @@ fn fixable(ds: &DataSet, ways: &[i64]) -> bool {
     let with_relations = ways
         .iter()
         .filter(|id| {
-            ds.relations
-                .iter()
-                .any(|relation| relation.members.iter().any(|(kind, member, _)| kind == "way" && member == *id))
+            ds.relations.iter().any(|relation| {
+                relation
+                    .members
+                    .iter()
+                    .any(|(kind, member, _)| kind == "way" && member == *id)
+            })
         })
         .count();
     with_relations <= 1

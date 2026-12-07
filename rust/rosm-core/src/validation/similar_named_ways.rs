@@ -7,7 +7,7 @@ use std::collections::HashMap;
 
 use crate::model::{DataSet, Way};
 
-use super::{project_web_mercator, Primitive, Severity, ValidationError};
+use super::{Primitive, Severity, ValidationError, project_web_mercator};
 
 const TEST_NAME: &str = "Similarly named ways";
 /// `OsmValidator.getGridDetail()` for the Mercator projection used by the validator.
@@ -74,8 +74,14 @@ fn way_cells(data: &DataSet, way: &Way) -> Vec<(i64, i64)> {
         };
         let (east, north) = project_web_mercator(node.lat, node.lon);
         for (x, y) in [
-            ((east * GRID_DETAIL).round() as i64, (north * GRID_DETAIL).round() as i64),
-            ((east * GRID_DETAIL).floor() as i64, (north * GRID_DETAIL).floor() as i64),
+            (
+                (east * GRID_DETAIL).round() as i64,
+                (north * GRID_DETAIL).round() as i64,
+            ),
+            (
+                (east * GRID_DETAIL).floor() as i64,
+                (north * GRID_DETAIL).floor() as i64,
+            ),
         ] {
             if !keys.contains(&(x, y)) {
                 keys.push((x, y));

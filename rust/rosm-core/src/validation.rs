@@ -17,6 +17,7 @@ mod connectivity_relations;
 mod crossing_ways;
 mod cycle_detector;
 mod highways;
+mod internet_tags;
 mod multipolygon;
 mod power_lines;
 mod relation_checker;
@@ -204,6 +205,7 @@ pub fn validate(data: &DataSet) -> Vec<ValidationError> {
     errors.extend(duplicate_ways(data));
     errors.extend(duplicated_way_nodes(data));
     errors.extend(highways::run(data));
+    errors.extend(internet_tags::run(data));
     errors.extend(lanes(data));
     errors.extend(long_segments(data));
     errors.extend(multipolygon::run(data));

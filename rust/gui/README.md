@@ -179,7 +179,7 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
   `name:*` translations, barriers/entrances, ways ending on areas, lane tags,
   public transport routes, overlapping ways, unconnected ways, sharp angles,
   unclosed ways, untagged nodes/ways, crossing ways, conditional keys,
-  opening hours syntax,
+  opening hours syntax, internet tags (URL and e-mail syntax, offline),
   similarly named ways/highways, multipolygon members/rings/roles,
   almost-right-angle buildings, power lines, turn restrictions, addresses,
   coastlines, waterway cycles, wrongly ordered coastline/land ways,

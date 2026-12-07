@@ -124,6 +124,57 @@ pub fn fill_mesh_step(
     }
 }
 
+/// [`fill_mesh_step`] restricted to a clip region. The fill and clip spans at
+/// each scanline are intersected, which keeps curved clip paths smooth without
+/// clipping every triangle separately.
+#[allow(clippy::too_many_arguments)]
+pub fn fill_mesh_step_clipped(
+    mesh: &mut Mesh,
+    rings: &[Vec<Pos2>],
+    color: Color32,
+    step: f32,
+    even_odd: bool,
+    clip_rings: &[Vec<Pos2>],
+    clip_even_odd: bool,
+) {
+    let step = step.max(0.01);
+    let mut min_y = f32::INFINITY;
+    let mut max_y = f32::NEG_INFINITY;
+    for ring in rings {
+        for point in ring {
+            min_y = min_y.min(point.y);
+            max_y = max_y.max(point.y);
+        }
+    }
+    if !min_y.is_finite() || !max_y.is_finite() || max_y <= min_y {
+        return;
+    }
+    let mut y = min_y + step * 0.5;
+    while y < max_y {
+        let spans = spans_at_rule(rings, y, even_odd);
+        let clip_spans = spans_at_rule(clip_rings, y, clip_even_odd);
+        for (left, right) in spans {
+            for (clip_left, clip_right) in &clip_spans {
+                let left = left.max(*clip_left);
+                let right = right.min(*clip_right);
+                if right - left <= 0.01 {
+                    continue;
+                }
+                let top = y - step * 0.5;
+                let bottom = y + step * 0.5;
+                let index = mesh.vertices.len() as u32;
+                mesh.colored_vertex(Pos2::new(left, top), color);
+                mesh.colored_vertex(Pos2::new(right, top), color);
+                mesh.colored_vertex(Pos2::new(right, bottom), color);
+                mesh.colored_vertex(Pos2::new(left, bottom), color);
+                mesh.add_triangle(index, index + 1, index + 2);
+                mesh.add_triangle(index, index + 2, index + 3);
+            }
+        }
+        y += step;
+    }
+}
+
 /// Draws the even-odd fill of `rings`.
 pub fn paint_filled_rings(painter: &Painter, rings: &[Vec<Pos2>], color: Color32) {
     let mut mesh = Mesh::default();

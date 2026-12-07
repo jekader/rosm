@@ -5,16 +5,17 @@
 //! groups, transforms, solid colours and gradients. Pulling in a full SVG
 //! engine (resvg/usvg) would add a large dependency chain for that subset, so
 //! this module parses the document itself, flattens curves and arcs, and
-//! produces a triangle mesh plus stroked paths. Unsupported features (text,
-//! filters, clip paths, embedded images) are ignored; an icon that cannot be
-//! read falls back to the category marker in [`crate::map`].
+//! produces a triangle mesh, stroked paths and text runs. `<use>` references,
+//! `<text>`/`<tspan>`, `clipPath`s and Gaussian-blur filters are handled;
+//! masks, embedded images, pattern fills and markers are ignored. An icon that
+//! cannot be read falls back to the category marker in [`crate::map`].
 
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use egui::{Color32, Mesh, Painter, Pos2, Shape, Stroke, Vec2};
+use egui::{Align2, Color32, FontId, Mesh, Painter, Pos2, Shape, Stroke, Vec2};
 
 use crate::mappaint::parse_color;
 
@@ -30,11 +31,22 @@ pub struct IconStroke {
     pub width: f32,
 }
 
+/// One `<text>`/`<tspan>` run, kept separate because egui renders fonts itself.
+#[derive(Clone, Debug)]
+pub struct IconText {
+    pub text: String,
+    pub position: Pos2,
+    pub size: f32,
+    pub color: Color32,
+    pub anchor: Align2,
+}
+
 /// A parsed icon in a 32 by 32 coordinate box.
 #[derive(Clone, Debug, Default)]
 pub struct IconShape {
     pub mesh: Mesh,
     pub strokes: Vec<IconStroke>,
+    pub texts: Vec<IconText>,
     /// The SVG's declared size in points, used to space `repeat-image` tiles.
     pub natural_width: f32,
     pub natural_height: f32,
@@ -42,7 +54,7 @@ pub struct IconShape {
 
 impl IconShape {
     pub fn is_empty(&self) -> bool {
-        self.mesh.is_empty() && self.strokes.is_empty()
+        self.mesh.is_empty() && self.strokes.is_empty() && self.texts.is_empty()
     }
 }
 
@@ -268,91 +280,650 @@ pub fn paint_sized(
             painter.add(Shape::line(points, stroke_style));
         }
     }
+    for text in &shape.texts {
+        let local = text.position.to_vec2() - Vec2::splat(CANVAS * 0.5);
+        let position = center + Vec2::new(local.x * scale_x, local.y * scale_y);
+        let size = (text.size * scale_y).max(1.0);
+        painter.text(
+            position,
+            text.anchor,
+            &text.text,
+            FontId::proportional(size),
+            with_alpha(text.color, opacity),
+        );
+    }
 }
 
-/// Parses one SVG document into an [`IconShape`].
-pub fn parse(text: &str) -> Option<IconShape> {
-    let mut gradients = HashMap::new();
-    collect_gradients(text, &mut gradients);
+/// One element of the document tree. Keeping children (instead of streaming
+/// tags) is what makes `<use>` and `clipPath` references resolvable.
+#[derive(Clone, Debug)]
+struct Element {
+    tag: Tag,
+    children: Vec<Element>,
+    /// Direct character data, used by `<text>` and `<tspan>`.
+    text: String,
+}
+
+/// A resolved clip region in the coordinate system it is applied in.
+#[derive(Clone, Debug, Default)]
+struct ClipShape {
+    rings: Vec<Vec<Pos2>>,
+    even_odd: bool,
+}
+
+/// The parsed element tree plus the referenced definitions.
+struct RenderCtx<'a> {
+    gradients: &'a HashMap<String, Color32>,
+    elements: HashMap<String, &'a Element>,
+    clips: HashMap<String, ClipShape>,
+    filters: HashMap<String, f32>,
+}
+
+fn local_name(name: &str) -> &str {
+    name.rsplit(':').next().unwrap_or(name)
+}
+
+fn href_id(tag: &Tag) -> Option<&str> {
+    tag.attr("xlink:href")
+        .or_else(|| tag.attr("href"))
+        .and_then(|value| value.trim().strip_prefix('#'))
+}
+
+/// An attribute or the matching declaration in the `style` attribute.
+fn style_property<'a>(tag: &'a Tag, key: &str) -> Option<&'a str> {
+    if let Some(value) = tag.attr(key) {
+        return Some(value);
+    }
+    tag.attr("style")?.split(';').find_map(|declaration| {
+        let (name, value) = declaration.split_once(':')?;
+        (name.trim() == key).then(|| value.trim())
+    })
+}
+
+fn url_id(value: &str) -> Option<&str> {
+    value
+        .trim()
+        .strip_prefix("url(#")
+        .and_then(|rest| rest.strip_suffix(')'))
+}
+
+fn decode_entities(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(index) = rest.find('&') {
+        out.push_str(&rest[..index]);
+        let Some(end) = rest[index..].find(';') else {
+            out.push_str(&rest[index..]);
+            return out;
+        };
+        let entity = &rest[index + 1..index + end];
+        let decoded = match entity {
+            "amp" => Some('&'),
+            "lt" => Some('<'),
+            "gt" => Some('>'),
+            "quot" => Some('"'),
+            "apos" => Some('\''),
+            _ => entity
+                .strip_prefix('#')
+                .and_then(|digits| {
+                    if let Some(hex) = digits.strip_prefix('x') {
+                        u32::from_str_radix(hex, 16).ok()
+                    } else {
+                        digits.parse::<u32>().ok()
+                    }
+                })
+                .and_then(char::from_u32),
+        };
+        if let Some(character) = decoded {
+            out.push(character);
+        } else {
+            out.push_str(&rest[index..=index + end]);
+        }
+        rest = &rest[index + end + 1..];
+    }
+    out.push_str(rest);
+    out
+}
+
+fn parse_tree(text: &str) -> Option<Element> {
     let mut parser = Parser {
         text,
         position: 0,
-        gradients,
+        last_tag_start: 0,
     };
-    let root = parser.root_transform()?;
-    let (natural_width, natural_height) = parser.root_size().unwrap_or((32.0, 32.0));
-    let mut out = IconShape {
-        natural_width,
-        natural_height,
-        ..IconShape::default()
-    };
-    let mut stack: Vec<(Transform, Paint)> = vec![(root, Paint::default())];
-    while let Some(tag) = parser.next_tag() {
-        if tag.closing {
-            if matches!(tag.name.as_str(), "g" | "svg" | "a" | "switch") {
-                if stack.len() > 1 {
-                    stack.pop();
-                }
-            }
-            continue;
-        }
-        let parent = *stack.last()?;
-        let transform = match tag.attr("transform") {
-            Some(value) => parent.0.then(parse_transform(value)),
-            None => parent.0,
+    let mut roots = Vec::new();
+    let mut stack: Vec<Element> = Vec::new();
+    loop {
+        let start = parser.position;
+        let Some(tag) = parser.next_tag() else {
+            break;
         };
-        let mut paint = parent.1;
-        apply_paint(&mut paint, &tag, &parser.gradients);
-        let name = tag.name.as_str();
-        if matches!(
-            name,
-            "g" | "svg" | "a" | "switch" | "defs" | "symbol" | "clipPath" | "mask"
-        ) {
-            if !tag.self_closing {
-                stack.push((transform, paint));
+        let segment = &text[start..parser.last_tag_start];
+        if !segment.is_empty() && !segment.contains('<') {
+            let decoded = decode_entities(segment);
+            if !decoded.trim().is_empty()
+                && let Some(parent) = stack.last_mut()
+            {
+                parent.text.push_str(&decoded);
             }
-            continue;
         }
-        if name == "defs" || name == "title" || name == "metadata" || name == "style" {
-            continue;
+        if tag.closing {
+            if let Some(element) = stack.pop() {
+                push_element(&mut roots, &mut stack, element);
+            }
+        } else if tag.self_closing {
+            let element = Element {
+                tag,
+                children: Vec::new(),
+                text: String::new(),
+            };
+            push_element(&mut roots, &mut stack, element);
+        } else {
+            stack.push(Element {
+                tag,
+                children: Vec::new(),
+                text: String::new(),
+            });
         }
+    }
+    while let Some(element) = stack.pop() {
+        push_element(&mut roots, &mut stack, element);
+    }
+    roots
+        .into_iter()
+        .find(|element| local_name(&element.tag.name) == "svg")
+}
+
+fn push_element(roots: &mut Vec<Element>, stack: &mut [Element], element: Element) {
+    if let Some(parent) = stack.last_mut() {
+        parent.children.push(element);
+    } else {
+        roots.push(element);
+    }
+}
+
+fn index_elements<'a>(element: &'a Element, elements: &mut HashMap<String, &'a Element>) {
+    if let Some(id) = element.tag.attr("id") {
+        elements.insert(id.to_owned(), element);
+    }
+    for child in &element.children {
+        index_elements(child, elements);
+    }
+}
+
+fn collect_clips(
+    element: &Element,
+    elements: &HashMap<String, &Element>,
+    clips: &mut HashMap<String, ClipShape>,
+) {
+    if local_name(&element.tag.name) == "clipPath"
+        && let Some(id) = element.tag.attr("id")
+    {
+        let base = element
+            .tag
+            .attr("transform")
+            .map(parse_transform)
+            .unwrap_or_default();
         let mut subpaths = Vec::new();
-        match name {
-            "path" => {
-                if let Some(data) = tag.attr("d") {
-                    flatten_path(data, &mut subpaths);
-                }
-            }
-            "rect" => rect_subpath(&tag, &mut subpaths),
-            "circle" | "ellipse" => ellipse_subpath(&tag, name == "circle", &mut subpaths),
-            "polygon" | "polyline" => polygon_subpath(&tag, name == "polygon", &mut subpaths),
-            "line" => {
-                let x1 = number(&tag, "x1").unwrap_or(0.0);
-                let y1 = number(&tag, "y1").unwrap_or(0.0);
-                let x2 = number(&tag, "x2").unwrap_or(0.0);
-                let y2 = number(&tag, "y2").unwrap_or(0.0);
-                subpaths.push(SubPath {
-                    points: vec![Pos2::new(x1, y1), Pos2::new(x2, y2)],
-                    closed: false,
-                });
-            }
-            _ => {}
+        for child in &element.children {
+            collect_geometry(child, base, elements, &mut subpaths, 0);
         }
-        if subpaths.is_empty() {
+        let even_odd = style_property(&element.tag, "clip-rule") != Some("nonzero");
+        clips.insert(
+            id.to_owned(),
+            ClipShape {
+                rings: subpaths
+                    .into_iter()
+                    .filter(|subpath| subpath.points.len() >= 3)
+                    .map(|subpath| subpath.points)
+                    .collect(),
+                even_odd,
+            },
+        );
+    }
+    for child in &element.children {
+        collect_clips(child, elements, clips);
+    }
+}
+
+fn collect_geometry(
+    element: &Element,
+    transform: Transform,
+    elements: &HashMap<String, &Element>,
+    out: &mut Vec<SubPath>,
+    depth: usize,
+) {
+    if depth > 8 {
+        return;
+    }
+    let name = local_name(&element.tag.name);
+    let transform = match element.tag.attr("transform") {
+        Some(value) => transform.then(parse_transform(value)),
+        None => transform,
+    };
+    if name == "use" {
+        let Some(target) = href_id(&element.tag).and_then(|id| elements.get(id).copied()) else {
+            return;
+        };
+        let x = number(&element.tag, "x").unwrap_or(0.0);
+        let y = number(&element.tag, "y").unwrap_or(0.0);
+        collect_geometry(
+            target,
+            transform.then(Transform::translate(x, y)),
+            elements,
+            out,
+            depth + 1,
+        );
+        return;
+    }
+    if matches!(name, "g" | "svg" | "a" | "switch" | "symbol" | "clipPath") {
+        for child in &element.children {
+            collect_geometry(child, transform, elements, out, depth + 1);
+        }
+        return;
+    }
+    let mut subpaths = element_subpaths(&element.tag);
+    for subpath in &mut subpaths {
+        for point in &mut subpath.points {
+            *point = transform.apply(*point);
+        }
+    }
+    out.extend(subpaths);
+}
+
+fn collect_filters(element: &Element, filters: &mut HashMap<String, f32>) {
+    if local_name(&element.tag.name) == "filter"
+        && let Some(id) = element.tag.attr("id")
+    {
+        let radius = filter_radius(element);
+        if radius > 0.0 {
+            filters.insert(id.to_owned(), radius);
+        }
+    }
+    for child in &element.children {
+        collect_filters(child, filters);
+    }
+}
+
+fn filter_radius(element: &Element) -> f32 {
+    let name = local_name(&element.tag.name);
+    if name == "feGaussianBlur"
+        && let Some(value) = element.tag.attr("stdDeviation")
+    {
+        let mut parts = value
+            .split(|character: char| character == ',' || character.is_ascii_whitespace())
+            .filter(|part| !part.trim().is_empty())
+            .filter_map(|part| part.trim().parse::<f32>().ok());
+        let first = parts.next().unwrap_or(0.0);
+        let second = parts.next().unwrap_or(first);
+        return first.max(second);
+    }
+    element
+        .children
+        .iter()
+        .map(filter_radius)
+        .fold(0.0_f32, f32::max)
+}
+
+fn root_transform(root: &Element) -> Transform {
+    let width = root
+        .tag
+        .attr("width")
+        .and_then(parse_length)
+        .unwrap_or(32.0);
+    let height = root
+        .tag
+        .attr("height")
+        .and_then(parse_length)
+        .unwrap_or(32.0);
+    let (min_x, min_y, view_width, view_height) = root
+        .tag
+        .attr("viewBox")
+        .map(parse_view_box)
+        .unwrap_or((0.0, 0.0, width, height));
+    let view_width = if view_width > 0.0 { view_width } else { width };
+    let view_height = if view_height > 0.0 { view_height } else { height };
+    let scale = (CANVAS / view_width).min(CANVAS / view_height);
+    let offset_x = (CANVAS - view_width * scale) * 0.5;
+    let offset_y = (CANVAS - view_height * scale) * 0.5;
+    Transform::translate(offset_x, offset_y)
+        .then(Transform::scale(scale, scale))
+        .then(Transform::translate(-min_x, -min_y))
+}
+
+fn root_size(root: &Element) -> (f32, f32) {
+    let width = root
+        .tag
+        .attr("width")
+        .and_then(parse_length)
+        .unwrap_or(32.0);
+    let height = root
+        .tag
+        .attr("height")
+        .and_then(parse_length)
+        .unwrap_or(32.0);
+    (width.max(1.0), height.max(1.0))
+}
+
+fn element_subpaths(tag: &Tag) -> Vec<SubPath> {
+    let mut subpaths = Vec::new();
+    match local_name(&tag.name) {
+        "path" => {
+            if let Some(data) = tag.attr("d") {
+                flatten_path(data, &mut subpaths);
+            }
+        }
+        "rect" => rect_subpath(tag, &mut subpaths),
+        "circle" | "ellipse" => ellipse_subpath(tag, local_name(&tag.name) == "circle", &mut subpaths),
+        "polygon" | "polyline" => {
+            polygon_subpath(tag, local_name(&tag.name) == "polygon", &mut subpaths)
+        }
+        "line" => {
+            let x1 = number(tag, "x1").unwrap_or(0.0);
+            let y1 = number(tag, "y1").unwrap_or(0.0);
+            let x2 = number(tag, "x2").unwrap_or(0.0);
+            let y2 = number(tag, "y2").unwrap_or(0.0);
+            subpaths.push(SubPath {
+                points: vec![Pos2::new(x1, y1), Pos2::new(x2, y2)],
+                closed: false,
+            });
+        }
+        _ => {}
+    }
+    subpaths
+}
+
+fn transform_clip(clip: &ClipShape, transform: Transform) -> ClipShape {
+    ClipShape {
+        rings: clip
+            .rings
+            .iter()
+            .map(|ring| ring.iter().map(|point| transform.apply(*point)).collect())
+            .collect(),
+        even_odd: clip.even_odd,
+    }
+}
+
+/// How much one filtered element should be blurred, in its own units.
+fn element_filter_radius(element: &Element, ctx: &RenderCtx<'_>) -> Option<f32> {
+    let id = url_id(style_property(&element.tag, "filter")?)?;
+    ctx.filters.get(id).copied()
+}
+
+fn render_element(
+    element: &Element,
+    transform: Transform,
+    parent_paint: Paint,
+    ctx: &RenderCtx<'_>,
+    out: &mut IconShape,
+    clip: Option<&ClipShape>,
+    depth: usize,
+) {
+    if depth > 16 {
+        return;
+    }
+    if let Some(radius) = element_filter_radius(element, ctx) {
+        let scale = (transform.a * transform.d - transform.b * transform.c)
+            .abs()
+            .sqrt()
+            .max(0.01);
+        let mut filtered = IconShape::default();
+        render_element_inner(
+            element,
+            transform,
+            parent_paint,
+            ctx,
+            &mut filtered,
+            clip,
+            depth + 1,
+        );
+        blur_into(out, &filtered, radius * scale);
+    } else {
+        render_element_inner(element, transform, parent_paint, ctx, out, clip, depth);
+    }
+}
+
+fn render_element_inner(
+    element: &Element,
+    transform: Transform,
+    parent_paint: Paint,
+    ctx: &RenderCtx<'_>,
+    out: &mut IconShape,
+    clip: Option<&ClipShape>,
+    depth: usize,
+) {
+    let name = local_name(&element.tag.name);
+    if matches!(
+        name,
+        "defs"
+            | "clipPath"
+            | "mask"
+            | "filter"
+            | "linearGradient"
+            | "radialGradient"
+            | "style"
+            | "title"
+            | "metadata"
+            | "pattern"
+            | "marker"
+            | "symbol"
+    ) {
+        return;
+    }
+    let transform = match element.tag.attr("transform") {
+        Some(value) => transform.then(parse_transform(value)),
+        None => transform,
+    };
+    let mut paint = parent_paint;
+    apply_paint(&mut paint, &element.tag, ctx.gradients);
+
+    let clipped;
+    let clip = if let Some(id) = style_property(&element.tag, "clip-path").and_then(url_id) {
+        if let Some(shape) = ctx.clips.get(id) {
+            clipped = transform_clip(shape, transform);
+            Some(&clipped)
+        } else {
+            clip
+        }
+    } else {
+        clip
+    };
+
+    match name {
+        "g" | "svg" | "a" | "switch" => {
+            for child in &element.children {
+                render_element(child, transform, paint, ctx, out, clip, depth + 1);
+            }
+        }
+        "use" => render_use(element, transform, paint, ctx, out, clip, depth),
+        "text" => render_text(element, transform, paint, ctx, out, depth),
+        _ => render_shape(element, transform, paint, out, clip),
+    }
+}
+
+fn render_use(
+    element: &Element,
+    transform: Transform,
+    paint: Paint,
+    ctx: &RenderCtx<'_>,
+    out: &mut IconShape,
+    clip: Option<&ClipShape>,
+    depth: usize,
+) {
+    let Some(target) = href_id(&element.tag).and_then(|id| ctx.elements.get(id).copied()) else {
+        return;
+    };
+    let x = number(&element.tag, "x").unwrap_or(0.0);
+    let y = number(&element.tag, "y").unwrap_or(0.0);
+    let mut transform = transform.then(Transform::translate(x, y));
+    if local_name(&target.tag.name) == "symbol" {
+        if let Some(view_box) = target.tag.attr("viewBox") {
+            let (min_x, min_y, view_width, view_height) = parse_view_box(view_box);
+            let width = number(&element.tag, "width")
+                .or_else(|| number(&target.tag, "width"))
+                .unwrap_or(view_width);
+            let height = number(&element.tag, "height")
+                .or_else(|| number(&target.tag, "height"))
+                .unwrap_or(view_height);
+            if view_width > 0.0 && view_height > 0.0 {
+                transform = transform
+                    .then(Transform::scale(width / view_width, height / view_height))
+                    .then(Transform::translate(-min_x, -min_y));
+            }
+        }
+        for child in &target.children {
+            render_element(child, transform, paint, ctx, out, clip, depth + 1);
+        }
+    } else {
+        render_element(target, transform, paint, ctx, out, clip, depth + 1);
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+struct TextState {
+    x: f32,
+    y: f32,
+    size: f32,
+    anchor: Align2,
+}
+
+fn text_state(tag: &Tag, inherited: TextState) -> TextState {
+    let x = number(tag, "x").unwrap_or(inherited.x);
+    let y = number(tag, "y").unwrap_or(inherited.y);
+    let size = style_property(tag, "font-size")
+        .and_then(parse_length)
+        .unwrap_or(inherited.size);
+    let anchor = match style_property(tag, "text-anchor") {
+        Some("middle") => Align2::CENTER_BOTTOM,
+        Some("end") => Align2::RIGHT_BOTTOM,
+        Some("start") => Align2::LEFT_BOTTOM,
+        _ => inherited.anchor,
+    };
+    TextState {
+        x,
+        y,
+        size,
+        anchor,
+    }
+}
+
+fn text_run(
+    element: &Element,
+    transform: Transform,
+    paint: Paint,
+    state: TextState,
+    out: &mut IconShape,
+) {
+    let text = decode_entities(element.text.trim());
+    if text.is_empty() {
+        return;
+    }
+    let Some(color) = paint.fill_color().or_else(|| paint.stroke_color()) else {
+        return;
+    };
+    let scale = (transform.a * transform.d - transform.b * transform.c)
+        .abs()
+        .sqrt()
+        .max(0.01);
+    out.texts.push(IconText {
+        text,
+        position: transform.apply(Pos2::new(state.x, state.y)),
+        size: state.size * scale,
+        color,
+        anchor: state.anchor,
+    });
+}
+
+fn render_text(
+    element: &Element,
+    transform: Transform,
+    paint: Paint,
+    ctx: &RenderCtx<'_>,
+    out: &mut IconShape,
+    depth: usize,
+) {
+    if depth > 16 {
+        return;
+    }
+    let state = text_state(
+        &element.tag,
+        TextState {
+            x: 0.0,
+            y: 0.0,
+            size: 16.0,
+            anchor: Align2::LEFT_BOTTOM,
+        },
+    );
+    text_run(element, transform, paint, state, out);
+    for child in &element.children {
+        if local_name(&child.tag.name) != "tspan" {
             continue;
         }
-        for subpath in &mut subpaths {
-            for point in &mut subpath.points {
-                *point = transform.apply(*point);
-            }
+        render_tspan(child, transform, paint, state, ctx, out, depth + 1);
+    }
+}
+
+fn render_tspan(
+    element: &Element,
+    transform: Transform,
+    parent_paint: Paint,
+    parent_state: TextState,
+    ctx: &RenderCtx<'_>,
+    out: &mut IconShape,
+    depth: usize,
+) {
+    if depth > 16 {
+        return;
+    }
+    let transform = match element.tag.attr("transform") {
+        Some(value) => transform.then(parse_transform(value)),
+        None => transform,
+    };
+    let mut paint = parent_paint;
+    apply_paint(&mut paint, &element.tag, ctx.gradients);
+    let state = text_state(&element.tag, parent_state);
+    text_run(element, transform, paint, state, out);
+    for child in &element.children {
+        if local_name(&child.tag.name) == "tspan" {
+            render_tspan(child, transform, paint, state, ctx, out, depth + 1);
         }
-        if let Some(fill) = paint.fill_color() {
-            let rings: Vec<Vec<Pos2>> = subpaths
-                .iter()
-                .filter(|subpath| subpath.points.len() >= 3)
-                .map(|subpath| subpath.points.clone())
-                .collect();
-            if !rings.is_empty() {
+    }
+}
+
+fn render_shape(
+    element: &Element,
+    transform: Transform,
+    paint: Paint,
+    out: &mut IconShape,
+    clip: Option<&ClipShape>,
+) {
+    let mut subpaths = element_subpaths(&element.tag);
+    if subpaths.is_empty() {
+        return;
+    }
+    for subpath in &mut subpaths {
+        for point in &mut subpath.points {
+            *point = transform.apply(*point);
+        }
+    }
+    if let Some(fill) = paint.fill_color() {
+        let rings: Vec<Vec<Pos2>> = subpaths
+            .iter()
+            .filter(|subpath| subpath.points.len() >= 3)
+            .map(|subpath| subpath.points.clone())
+            .collect();
+        if !rings.is_empty() {
+            if let Some(clip) = clip {
+                crate::area::fill_mesh_step_clipped(
+                    &mut out.mesh,
+                    &rings,
+                    fill,
+                    0.2,
+                    paint.fill_even_odd,
+                    &clip.rings,
+                    clip.even_odd,
+                );
+            } else {
                 crate::area::fill_mesh_step(
                     &mut out.mesh,
                     &rings,
@@ -362,19 +933,28 @@ pub fn parse(text: &str) -> Option<IconShape> {
                 );
             }
         }
-        if let Some(color) = paint.stroke_color()
-            && paint.stroke_width > 0.0
-        {
-            let stroke_scale = (transform.a * transform.d - transform.b * transform.c)
-                .abs()
-                .sqrt();
-            for subpath in &subpaths {
-                if subpath.points.len() < 2 {
+    }
+    if let Some(color) = paint.stroke_color()
+        && paint.stroke_width > 0.0
+    {
+        let stroke_scale = (transform.a * transform.d - transform.b * transform.c)
+            .abs()
+            .sqrt();
+        for subpath in &subpaths {
+            if subpath.points.len() < 2 {
+                continue;
+            }
+            let mut points = subpath.points.clone();
+            if subpath.closed {
+                points.push(points[0]);
+            }
+            let runs = match clip {
+                Some(clip) => clip_points(&points, clip),
+                None => vec![points],
+            };
+            for points in runs {
+                if points.len() < 2 {
                     continue;
-                }
-                let mut points = subpath.points.clone();
-                if subpath.closed {
-                    points.push(points[0]);
                 }
                 out.strokes.push(IconStroke {
                     points,
@@ -385,61 +965,108 @@ pub fn parse(text: &str) -> Option<IconShape> {
             }
         }
     }
-    Some(out)
 }
 
-/// Reads `width`, `height` and `viewBox` from the root element and builds the
-/// transform that maps the drawing into the 32 unit canvas, preserving aspect.
-impl Parser<'_> {
-    fn root_transform(&self) -> Option<Transform> {
-    let mut parser = Parser {
-        text: self.text,
-        position: 0,
-        gradients: HashMap::new(),
+/// Keeps the parts of a stroke that fall inside a clip region.
+fn clip_points(points: &[Pos2], clip: &ClipShape) -> Vec<Vec<Pos2>> {
+    let mut runs = Vec::new();
+    let mut current = Vec::new();
+    for point in points {
+        if crate::area::contains_point(&clip.rings, *point) {
+            current.push(*point);
+        } else if current.len() >= 2 {
+            runs.push(std::mem::take(&mut current));
+        } else {
+            current.clear();
+        }
+    }
+    if current.len() >= 2 {
+        runs.push(current);
+    }
+    runs
+}
+
+fn merge_shifted(out: &mut IconShape, shape: &IconShape, offset: Vec2, weight: f32) {
+    if !shape.mesh.is_empty() {
+        let mut mesh = shape.mesh.clone();
+        for vertex in &mut mesh.vertices {
+            vertex.pos += offset;
+            vertex.color = with_alpha(vertex.color, weight);
+        }
+        let base = out.mesh.vertices.len() as u32;
+        out.mesh.vertices.extend(mesh.vertices);
+        out.mesh
+            .indices
+            .extend(mesh.indices.iter().map(|index| index + base));
+    }
+    for stroke in &shape.strokes {
+        out.strokes.push(IconStroke {
+            points: stroke.points.iter().map(|point| *point + offset).collect(),
+            closed: stroke.closed,
+            color: with_alpha(stroke.color, weight),
+            width: stroke.width,
+        });
+    }
+    for text in &shape.texts {
+        out.texts.push(IconText {
+            text: text.text.clone(),
+            position: text.position + offset,
+            size: text.size,
+            color: with_alpha(text.color, weight),
+            anchor: text.anchor,
+        });
+    }
+}
+
+/// Approximates `feGaussianBlur` by compositing a few offset copies. The
+/// bundled styles only use blur for soft shadows, so a nine-tap kernel is
+/// enough at icon size.
+fn blur_into(out: &mut IconShape, shape: &IconShape, radius: f32) {
+    if radius <= 0.05 {
+        merge_shifted(out, shape, Vec2::ZERO, 1.0);
+        return;
+    }
+    const TAPS: [(f32, f32); 9] = [
+        (0.0, 0.0),
+        (-1.0, 0.0),
+        (1.0, 0.0),
+        (0.0, -1.0),
+        (0.0, 1.0),
+        (-0.7, -0.7),
+        (0.7, -0.7),
+        (-0.7, 0.7),
+        (0.7, 0.7),
+    ];
+    for (x, y) in TAPS {
+        merge_shifted(out, shape, Vec2::new(x * radius, y * radius), 0.3);
+    }
+}
+
+/// Parses one SVG document into an [`IconShape`].
+pub fn parse(text: &str) -> Option<IconShape> {
+    let root = parse_tree(text)?;
+    let mut gradients = HashMap::new();
+    collect_gradients(text, &mut gradients);
+    let (natural_width, natural_height) = root_size(&root);
+    let mut elements = HashMap::new();
+    index_elements(&root, &mut elements);
+    let mut clips = HashMap::new();
+    collect_clips(&root, &elements, &mut clips);
+    let mut filters = HashMap::new();
+    collect_filters(&root, &mut filters);
+    let ctx = RenderCtx {
+        gradients: &gradients,
+        elements,
+        clips,
+        filters,
     };
-    while let Some(tag) = parser.next_tag() {
-        if tag.name != "svg" {
-            continue;
-        }
-        let width = tag.attr("width").and_then(parse_length).unwrap_or(32.0);
-        let height = tag.attr("height").and_then(parse_length).unwrap_or(32.0);
-        let (min_x, min_y, view_width, view_height) = tag
-            .attr("viewBox")
-            .map(parse_view_box)
-            .unwrap_or((0.0, 0.0, width, height));
-        let view_width = if view_width > 0.0 { view_width } else { width };
-        let view_height = if view_height > 0.0 { view_height } else { height };
-        let scale = (CANVAS / view_width).min(CANVAS / view_height);
-        // Centre the drawing in the square canvas.
-        let offset_x = (CANVAS - view_width * scale) * 0.5;
-        let offset_y = (CANVAS - view_height * scale) * 0.5;
-        return Some(
-            Transform::translate(offset_x, offset_y)
-                .then(Transform::scale(scale, scale))
-                .then(Transform::translate(-min_x, -min_y)),
-        );
-    }
-    None
-    }
-}
-
-impl Parser<'_> {
-    /// The root SVG's declared width and height in points.
-    fn root_size(&self) -> Option<(f32, f32)> {
-        let mut parser = Parser {
-            text: self.text,
-            position: 0,
-            gradients: HashMap::new(),
-        };
-        while let Some(tag) = parser.next_tag() {
-            if tag.name == "svg" {
-                let width = tag.attr("width").and_then(parse_length).unwrap_or(32.0);
-                let height = tag.attr("height").and_then(parse_length).unwrap_or(32.0);
-                return Some((width.max(1.0), height.max(1.0)));
-            }
-        }
-        None
-    }
+    let mut out = IconShape {
+        natural_width,
+        natural_height,
+        ..IconShape::default()
+    };
+    render_element(&root, root_transform(&root), Paint::default(), &ctx, &mut out, None, 0);
+    Some(out)
 }
 
 /// Collects a solid fallback colour for each gradient: the first stop.
@@ -447,7 +1074,7 @@ fn collect_gradients(text: &str, gradients: &mut HashMap<String, Color32>) {
     let mut parser = Parser {
         text,
         position: 0,
-        gradients: HashMap::new(),
+        last_tag_start: 0,
     };
     let mut current: Option<String> = None;
     while let Some(tag) = parser.next_tag() {
@@ -1096,6 +1723,7 @@ fn flatten_arc(
 // Tag scanner
 // ---------------------------------------------------------------------------
 
+#[derive(Clone, Debug)]
 struct Tag {
     name: String,
     attributes: Vec<(String, String)>,
@@ -1115,7 +1743,8 @@ impl Tag {
 struct Parser<'a> {
     text: &'a str,
     position: usize,
-    gradients: HashMap<String, Color32>,
+    /// Byte offset of the tag most recently returned by [`Parser::next_tag`].
+    last_tag_start: usize,
 }
 
 impl Parser<'_> {
@@ -1139,6 +1768,7 @@ impl Parser<'_> {
                 self.position = end;
                 continue;
             }
+            self.last_tag_start = open;
             return self.parse_tag(open);
         }
         None
@@ -1328,6 +1958,93 @@ mod tests {
     }
 
     #[test]
+    fn use_instances_are_rendered_at_their_offset() {
+        let shape = parse(
+            r##"<svg width="16" height="16" viewBox="0 0 16 16">
+                 <defs><rect id="square" x="0" y="0" width="4" height="4" fill="#00ff00"/></defs>
+                 <use href="#square" x="8" y="8"/>
+               </svg>"##,
+        )
+        .expect("parses");
+        assert!(!shape.mesh.is_empty());
+        assert!(
+            shape
+                .mesh
+                .vertices
+                .iter()
+                .any(|vertex| vertex.pos.x >= 15.5 && vertex.pos.y >= 15.5),
+            "the used square lands at 8..12 in the viewBox"
+        );
+    }
+
+    #[test]
+    fn chained_use_instances_follow_their_referrer() {
+        let shape = parse(
+            r##"<svg width="16" height="16" viewBox="0 0 16 16">
+                 <defs><rect id="square" width="2" height="2" fill="#ff0000"/>
+                        <use id="first" href="#square" x="4"/></defs>
+                 <use href="#first" x="8"/>
+               </svg>"##,
+        )
+        .expect("parses");
+        assert!(shape.mesh.vertices.iter().any(|vertex| vertex.pos.x >= 23.5));
+    }
+
+    #[test]
+    fn clip_paths_cut_the_fill() {
+        let shape = parse(
+            r##"<svg width="16" height="16" viewBox="0 0 16 16">
+                 <defs><clipPath id="half"><rect x="0" y="0" width="8" height="16"/></clipPath></defs>
+                 <rect x="0" y="0" width="16" height="16" fill="#ff0000" clip-path="url(#half)"/>
+               </svg>"##,
+        )
+        .expect("parses");
+        assert!(!shape.mesh.is_empty());
+        assert!(
+            shape.mesh.vertices.iter().all(|vertex| vertex.pos.x <= 16.1),
+            "the clip keeps the fill in the left half of the canvas"
+        );
+    }
+
+    #[test]
+    fn text_and_tspans_become_text_runs() {
+        let shape = parse(
+            r##"<svg width="16" height="16" viewBox="0 0 16 16">
+                 <text x="2" y="8" style="font-size:4px;fill:#0000ff">
+                   <tspan x="3" y="9">Hi</tspan>
+                 </text>
+               </svg>"##,
+        )
+        .expect("parses");
+        assert_eq!(shape.texts.len(), 1);
+        assert_eq!(shape.texts[0].text, "Hi");
+        assert!((shape.texts[0].size - 8.0).abs() < 0.01);
+        assert_eq!(shape.texts[0].color, Color32::BLUE);
+        assert!((shape.texts[0].position.x - 6.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn gaussian_blur_filters_soften_their_element() {
+        let source = r##"<svg width="16" height="16" viewBox="0 0 16 16">
+                 <defs><filter id="soft"><feGaussianBlur stdDeviation="1"/></filter></defs>
+                 <rect x="2" y="2" width="12" height="12" fill="#ff0000" FILTER/>
+               </svg>"##;
+        let plain = parse(&source.replace(" FILTER", "")).unwrap();
+        let blurred = parse(&source.replace("FILTER", "filter=\"url(#soft)\"")).unwrap();
+        assert!(
+            blurred.mesh.vertices.len() >= plain.mesh.vertices.len() * 8,
+            "blurring composites several offset copies"
+        );
+        assert!(
+            blurred
+                .mesh
+                .vertices
+                .iter()
+                .any(|vertex| vertex.color.a() < 255)
+        );
+    }
+
+    #[test]
     fn icon_geometry_stays_inside_the_canvas() {
         for icon in [
             "presets/misc/contact.svg",
@@ -1363,5 +2080,23 @@ mod tests {
     fn loads_a_bundled_icon_from_the_style_images() {
         let shape = load("presets/misc/contact.svg").expect("contact icon resolves");
         assert!(!shape.is_empty());
+    }
+
+    #[test]
+    fn bundled_icons_using_use_clip_paths_and_text_render() {
+        for icon in [
+            "presets/barrier/lift_gate.svg",
+            "presets/landmark/windpump.svg",
+            "presets/shop/hardware.svg",
+            "presets/sport/ice_skating.svg",
+        ] {
+            let shape = load(icon).unwrap_or_else(|| panic!("{icon} resolves"));
+            assert!(!shape.is_empty(), "{icon} has no geometry");
+        }
+        let totem = load("presets/leisure/totem.svg").expect("totem resolves");
+        assert!(
+            totem.texts.iter().any(|text| text.text == "Store"),
+            "the totem's text label is kept"
+        );
     }
 }

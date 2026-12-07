@@ -1,0 +1,89 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "src/org/openstreetmap/josm/tools/LanguageInfo.java",
+  "language": "java",
+  "kind": "ffi",
+  "crate_name": "language-info-rs",
+  "exports": [
+    {
+      "name": "getJavaLocaleCode",
+      "file": "src/org/openstreetmap/josm/tools/LanguageInfo.java",
+      "line": 207,
+      "params": [
+        {
+          "name": "localeName",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "String",
+      "prototype": "org.openstreetmap.josm.tools.LanguageInfo.getJavaLocaleCode(String localeName)"
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "getWikiLanguagePrefix",
+      "file": "src/org/openstreetmap/josm/tools/LanguageInfo.java",
+      "line": 44,
+      "reason": "overloaded: one name, several signatures"
+    },
+    {
+      "name": "getJOSMLocaleCode",
+      "file": "src/org/openstreetmap/josm/tools/LanguageInfo.java",
+      "line": 124,
+      "reason": "overloaded: one name, several signatures"
+    },
+    {
+      "name": "getOSMLocaleCodes",
+      "file": "src/org/openstreetmap/josm/tools/LanguageInfo.java",
+      "line": 160,
+      "reason": "overloaded: one name, several signatures"
+    },
+    {
+      "name": "getDisplayName",
+      "file": "src/org/openstreetmap/josm/tools/LanguageInfo.java",
+      "line": 233,
+      "reason": "uses the class `Locale`"
+    },
+    {
+      "name": "getLocale",
+      "file": "src/org/openstreetmap/josm/tools/LanguageInfo.java",
+      "line": 251,
+      "reason": "overloaded: one name, several signatures"
+    },
+    {
+      "name": "getLanguageCodes",
+      "file": "src/org/openstreetmap/josm/tools/LanguageInfo.java",
+      "line": 342,
+      "reason": "uses the class `Locale`"
+    },
+    {
+      "name": "isBetterLanguage",
+      "file": "src/org/openstreetmap/josm/tools/LanguageInfo.java",
+      "line": 297,
+      "reason": "calls `LanguageInfo.getJOSMLocaleCode`, which calls `LanguageInfo.getJOSMLocaleCode`, which calls `LanguageInfo.getLanguageCodes`, which uses the class `Locale`"
+    },
+    {
+      "name": "getLanguageCodeXML",
+      "file": "src/org/openstreetmap/josm/tools/LanguageInfo.java",
+      "line": 310,
+      "reason": "calls `LanguageInfo.getJOSMLocaleCode`, which calls `LanguageInfo.getJOSMLocaleCode`, which calls `LanguageInfo.getLanguageCodes`, which uses the class `Locale`"
+    },
+    {
+      "name": "getLanguageCodeManifest",
+      "file": "src/org/openstreetmap/josm/tools/LanguageInfo.java",
+      "line": 322,
+      "reason": "calls `LanguageInfo.getJOSMLocaleCode`, which calls `LanguageInfo.getJOSMLocaleCode`, which calls `LanguageInfo.getLanguageCodes`, which uses the class `Locale`"
+    }
+  ],
+  "end_state": "scaffold"
+}

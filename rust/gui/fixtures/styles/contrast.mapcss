@@ -1,0 +1,71 @@
+/* ROSM contrast demo style: thick bright lines and dark fills.
+   Used by the style screenshots and to exercise a user-loaded stylesheet. */
+
+way {
+    width: 2;
+    color: #5f6b7a;
+}
+
+way[highway] {
+    width: 4;
+    color: #ffd23f;
+    casing-width: 1.5;
+    casing-color: #14181f;
+    text: auto;
+    text-color: #14181f;
+    font-size: 11;
+    text-halo-color: #ffd23f;
+    text-halo-radius: 1.5;
+    text-position: line;
+}
+
+way[highway=motorway] {
+    width: 6;
+    color: #ff7b54;
+    casing-color: #14181f;
+}
+
+way[highway=cycleway] {
+    width: 2;
+    color: #4de1c1;
+    dashes: 6, 3;
+}
+
+way[building] {
+    fill-color: #3b2f4a;
+    color: #c9a7ff;
+    width: 1.5;
+}
+
+way[leisure=park] {
+    fill-color: #214d3b;
+    color: #62d98b;
+    width: 1.5;
+}
+
+way[natural=water] {
+    fill-color: #123a63;
+    color: #59a7ff;
+    width: 2;
+}
+
+way[waterway] {
+    width: 3;
+    color: #59a7ff;
+}
+
+node {
+    symbol-shape: circle;
+    symbol-size: 4;
+    symbol-fill-color: #ffd23f;
+    symbol-stroke-color: #14181f;
+    symbol-stroke-width: 1;
+}
+
+node[amenity], node[tourism], node[place] {
+    text: auto;
+    text-color: #f5f7ff;
+    font-size: 12;
+    text-halo-color: #14181f;
+    text-halo-radius: 1.5;
+}

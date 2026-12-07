@@ -1,0 +1,89 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<osm version='0.6' upload='never' generator='ROSM'>
+  <!-- A small district with a road, a park, water, a building and POIs so
+       every MapCSS paint layer has something to draw in the style screenshots. -->
+  <node id='1' lat='52.5040' lon='13.4000' />
+  <node id='2' lat='52.5040' lon='13.4030' />
+  <node id='3' lat='52.5040' lon='13.4090' />
+  <node id='4' lat='52.5060' lon='13.4000' />
+  <node id='5' lat='52.5060' lon='13.4030' />
+  <node id='6' lat='52.5060' lon='13.4090' />
+
+  <node id='7' lat='52.5044' lon='13.4010' />
+  <node id='8' lat='52.5044' lon='13.4020' />
+  <node id='9' lat='52.5052' lon='13.4020' />
+  <node id='10' lat='52.5052' lon='13.4010' />
+
+  <node id='11' lat='52.5044' lon='13.4034' />
+  <node id='12' lat='52.5044' lon='13.4060' />
+  <node id='13' lat='52.5054' lon='13.4060' />
+  <node id='14' lat='52.5054' lon='13.4034' />
+
+  <node id='15' lat='52.5044' lon='13.4065' />
+  <node id='16' lat='52.5044' lon='13.4080' />
+  <node id='17' lat='52.5052' lon='13.4080' />
+  <node id='18' lat='52.5052' lon='13.4065' />
+
+  <node id='19' lat='52.5049' lon='13.4035'>
+    <tag k='amenity' v='bench' />
+  </node>
+  <node id='20' lat='52.5050' lon='13.4055'>
+    <tag k='tourism' v='viewpoint' />
+    <tag k='name' v='Aussicht' />
+  </node>
+  <node id='21' lat='52.5056' lon='13.4070'>
+    <tag k='place' v='locality' />
+    <tag k='name' v='Mitte' />
+  </node>
+
+  <way id='100'>
+    <nd ref='1' />
+    <nd ref='2' />
+    <nd ref='3' />
+    <tag k='highway' v='motorway' />
+    <tag k='name' v='A 100' />
+  </way>
+  <way id='101'>
+    <nd ref='4' />
+    <nd ref='5' />
+    <nd ref='6' />
+    <tag k='highway' v='residential' />
+    <tag k='name' v='Teststraße' />
+  </way>
+  <way id='102'>
+    <nd ref='2' />
+    <nd ref='5' />
+    <tag k='highway' v='cycleway' />
+  </way>
+  <way id='103'>
+    <nd ref='7' />
+    <nd ref='8' />
+    <nd ref='9' />
+    <nd ref='10' />
+    <nd ref='7' />
+    <tag k='building' v='yes' />
+  </way>
+  <way id='104'>
+    <nd ref='11' />
+    <nd ref='12' />
+    <nd ref='13' />
+    <nd ref='14' />
+    <nd ref='11' />
+    <tag k='leisure' v='park' />
+    <tag k='name' v='Stadtpark' />
+  </way>
+  <way id='105'>
+    <nd ref='15' />
+    <nd ref='16' />
+    <nd ref='17' />
+    <nd ref='18' />
+    <nd ref='15' />
+    <tag k='natural' v='water' />
+    <tag k='name' v='Teich' />
+  </way>
+  <way id='106'>
+    <nd ref='16' />
+    <nd ref='17' />
+    <tag k='waterway' v='river' />
+  </way>
+</osm>

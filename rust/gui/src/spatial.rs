@@ -245,6 +245,11 @@ impl MapCache {
         };
     }
 
+    /// The editor revision this cache was built for.
+    pub fn revision(&self) -> u64 {
+        self.revision
+    }
+
     /// Keeps the cache in step with an editor revision.
     pub fn set_revision(&mut self, revision: u64) {
         if self.revision != revision {

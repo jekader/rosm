@@ -341,6 +341,10 @@ mod tests {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/crossingWays.osm")
     }
 
+    fn style_fixture() -> std::path::PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/styles.osm")
+    }
+
     fn render_and_check(app: &mut RosmApp, name: &str) -> image::RgbaImage {
         let _guard = RENDER_LOCK
             .lock()
@@ -409,6 +413,34 @@ mod tests {
         assert_eq!(app.shell.tool, crate::ui::Tool::Lasso);
         assert_eq!(app.lasso.points().len(), 4);
         render_and_check(&mut app, "lasso.png");
+    }
+
+    #[test]
+    fn renders_every_map_style() {
+        let mut app = RosmApp::open(&style_fixture()).expect("style fixture parses");
+        app.map.style.select("builtin:JOSM default").unwrap();
+        let default = render_and_check(&mut app, "style-default.png");
+        app.map.style.select("builtin:Minimal").unwrap();
+        let minimal = render_and_check(&mut app, "style-minimal.png");
+        let contrast = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("fixtures/styles/contrast.mapcss");
+        app.map.style.load_file(&contrast).unwrap();
+        let contrast = render_and_check(&mut app, "style-contrast.png");
+
+        let colours = |image: &image::RgbaImage| -> HashSet<[u8; 4]> {
+            image.pixels().map(|pixel| pixel.0).collect()
+        };
+        assert_ne!(
+            colours(&default),
+            colours(&minimal),
+            "the minimal style should paint a different map"
+        );
+        assert_ne!(
+            colours(&minimal),
+            colours(&contrast),
+            "the loaded style should paint a different map"
+        );
+        assert_eq!(app.map.style.entries.len(), 3);
     }
 
     #[test]

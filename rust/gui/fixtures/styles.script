@@ -1,0 +1,3 @@
+# Frame the style fixture so every painted layer is visible for the docs
+# screenshots (areas fill the viewport above roughly zoom 17.5).
+view 52.5048 13.4045 16.4

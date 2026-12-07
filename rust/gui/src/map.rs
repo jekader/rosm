@@ -5,9 +5,11 @@
 //! paint methods need an egui painter, and egui itself needs no window.
 
 use std::cell::{Cell, RefCell};
+use std::rc::Rc;
 
 use egui::{Align2, Color32, FontId, Painter, Pos2, Rect, Stroke, Vec2};
 
+use crate::mappaint::{Geometry, MapStyle, PrimKind, SymbolShape, TextValue};
 use crate::osm::{DataSet, PrimitiveRef};
 use crate::spatial::{
     CachedWay, MapCache, NODE_DRAW_CAP, WAY_MIN_SCREEN_SIZE, WAY_POINT_MIN_DISTANCE, WorldBounds,
@@ -117,6 +119,212 @@ pub struct PaintStats {
     pub node_lod: bool,
 }
 
+/// One way's staged paint data between the fill pass and the z-index line pass.
+struct PaintedWay {
+    id: i64,
+    points: Vec<Pos2>,
+    style: Rc<crate::mappaint::Style>,
+    label: Option<String>,
+}
+
+/// Multiplies a colour's alpha by a 0..1 opacity.
+fn with_opacity(color: Color32, opacity: f32) -> Color32 {
+    let alpha = (f32::from(color.a()) * opacity.clamp(0.0, 1.0)) as u8;
+    Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), alpha)
+}
+
+/// Draws a MapCSS line: casing first, then the main stroke, honouring dashes.
+fn paint_styled_line(painter: &Painter, points: &[Pos2], style: &crate::mappaint::Style) {
+    if style.casing_width > 0.0
+        && let Some(color) = style.casing_color
+    {
+        let width = (style.line_width.max(0.5) + 2.0 * style.casing_width).max(1.0);
+        let stroke = Stroke::new(width, with_opacity(color, style.opacity));
+        paint_dashed_or_line(painter, points, stroke, style.casing_dashes.as_deref());
+    }
+    let Some(color) = style.line_color else {
+        return;
+    };
+    let width = if style.line_width > 0.0 {
+        style.line_width
+    } else {
+        1.0
+    };
+    let stroke = Stroke::new(width.max(0.5), with_opacity(color, style.opacity));
+    paint_dashed_or_line(painter, points, stroke, style.line_dashes.as_deref());
+}
+
+fn paint_dashed_or_line(painter: &Painter, points: &[Pos2], stroke: Stroke, dashes: Option<&[f32]>) {
+    match dashes {
+        Some(pattern) if pattern.len() >= 2 && pattern.iter().any(|part| *part > 0.0) => {
+            for pair in points.windows(2) {
+                paint_dashed_segment(painter, pair[0], pair[1], stroke, pattern);
+            }
+        }
+        _ => {
+            if points.len() >= 2 {
+                painter.add(egui::Shape::line(points.to_vec(), stroke));
+            }
+        }
+    }
+}
+
+fn paint_dashed_segment(painter: &Painter, from: Pos2, to: Pos2, stroke: Stroke, pattern: &[f32]) {
+    let length = from.distance(to);
+    if length <= f32::EPSILON {
+        return;
+    }
+    let mut covered = 0.0;
+    let mut index = 0;
+    let mut on = true;
+    while covered < length {
+        let step = pattern[index % pattern.len()].max(0.01);
+        let end = (covered + step).min(length);
+        if on {
+            let start_pos = from.lerp(to, covered / length);
+            let end_pos = from.lerp(to, end / length);
+            painter.add(egui::Shape::line(vec![start_pos, end_pos], stroke));
+        }
+        covered = end;
+        index += 1;
+        on = !on;
+    }
+}
+
+/// Draws a label with an optional halo made of offset copies of the text.
+#[allow(clippy::too_many_arguments)]
+fn paint_label(
+    painter: &Painter,
+    anchor: Pos2,
+    text: &str,
+    size: f32,
+    color: Color32,
+    halo: Option<Color32>,
+    halo_radius: f32,
+    align: Align2,
+    offset: Vec2,
+) {
+    let font = FontId::proportional(size.clamp(6.0, 40.0));
+    let pos = anchor + offset;
+    if let Some(halo) = halo
+        && halo_radius > 0.0
+    {
+        let radius = halo_radius.clamp(0.5, 4.0);
+        for (dx, dy) in [
+            (-radius, 0.0),
+            (radius, 0.0),
+            (0.0, -radius),
+            (0.0, radius),
+            (-radius, -radius),
+            (radius, -radius),
+            (-radius, radius),
+            (radius, radius),
+        ] {
+            painter.text(
+                pos + Vec2::new(dx, dy),
+                align,
+                text,
+                font.clone(),
+                with_opacity(halo, 0.9),
+            );
+        }
+    }
+    painter.text(pos, align, text, font, color);
+}
+
+/// Draws a node's MapCSS symbol, icon and label.
+fn paint_styled_node(
+    painter: &Painter,
+    id: i64,
+    pos: Pos2,
+    tags: Option<&rosm_core::model::Tags>,
+    map_style: &MapStyle,
+    zoom: f64,
+    revision: u64,
+) {
+    let empty = rosm_core::model::Tags::new();
+    let tags = tags.unwrap_or(&empty);
+    let geometry = Geometry::for_tags(tags, false);
+    let style = map_style.style_for(PrimKind::Node, id, tags, geometry, zoom, revision);
+    if !style.has_paint() {
+        painter.circle_filled(pos, 2.5, NODE_COLOR);
+        return;
+    }
+    if let Some(icon) = &style.icon {
+        paint_icon_marker(painter, pos, icon, style.icon_opacity * style.opacity);
+    } else if style.symbol_shape != SymbolShape::None && style.symbol_size > 0.0 {
+        let size = style.symbol_size.clamp(1.0, 20.0);
+        let fill = with_opacity(style.symbol_fill.unwrap_or(NODE_COLOR), style.opacity);
+        match style.symbol_shape {
+            SymbolShape::Square => {
+                let rect = Rect::from_center_size(pos, Vec2::splat(size * 2.0));
+                painter.rect_filled(rect, 0.0, fill);
+                if let Some(stroke) = style.symbol_stroke {
+                    let outer = Rect::from_center_size(pos, Vec2::splat(size * 2.0 + 1.5));
+                    painter.rect_filled(outer, 0.0, with_opacity(stroke, style.opacity));
+                    painter.rect_filled(rect, 0.0, fill);
+                }
+            }
+            SymbolShape::Circle => {
+                if let Some(stroke) = style.symbol_stroke {
+                    painter.circle_filled(
+                        pos,
+                        size + style.symbol_stroke_width.max(0.5),
+                        with_opacity(stroke, style.opacity),
+                    );
+                }
+                painter.circle_filled(pos, size, fill);
+            }
+            SymbolShape::None => {}
+        }
+    }
+    if let Some(label) = style.label(tags) {
+        let color = style.text_color.unwrap_or(Color32::WHITE);
+        paint_label(
+            painter,
+            pos,
+            &label,
+            style.font_size,
+            with_opacity(color, style.opacity),
+            style.halo_color,
+            style.halo_radius,
+            Align2::LEFT_CENTER,
+            Vec2::new(6.0 + style.text_offset.0, -style.text_offset.1),
+        );
+    }
+}
+
+/// A compact marker for a MapCSS `icon-image`. The bundled JOSM icons are
+/// SVG and there is no SVG rasterizer in this build, so the marker keeps the
+/// icon's category colour and position; see FEATURES.md.
+fn paint_icon_marker(painter: &Painter, pos: Pos2, icon: &str, opacity: f32) {
+    let color = icon_color(icon);
+    let outer = Rect::from_center_size(pos, Vec2::splat(14.0));
+    painter.rect_filled(outer, 3.0, with_opacity(Color32::from_black_alpha(170), opacity));
+    let inner = Rect::from_center_size(pos, Vec2::splat(11.0));
+    painter.rect_filled(inner, 2.0, with_opacity(color, opacity));
+    painter.circle_filled(pos, 3.0, with_opacity(Color32::WHITE, opacity * 0.85));
+}
+
+fn icon_color(icon: &str) -> Color32 {
+    let icon = icon.to_ascii_lowercase();
+    if icon.contains("deprecated") || icon.contains("no_icon") {
+        Color32::from_rgb(150, 150, 150)
+    } else if icon.contains("restriction") || icon.contains("no_") || icon.contains("only_") {
+        Color32::from_rgb(220, 80, 70)
+    } else if icon.contains("crossing") {
+        Color32::from_rgb(80, 150, 230)
+    } else if icon.contains("rail") || icon.contains("transport") {
+        Color32::from_rgb(120, 120, 170)
+    } else if icon.contains("water") || icon.contains("natural") {
+        Color32::from_rgb(80, 160, 210)
+    } else if icon.contains("food") || icon.contains("shop") || icon.contains("tourism") {
+        Color32::from_rgb(230, 160, 70)
+    } else {
+        Color32::from_rgb(110, 200, 140)
+    }
+}
+
 /// Viewport state: where the map looks and how far in.
 #[derive(Clone, Debug)]
 pub struct MapView {
@@ -126,6 +334,8 @@ pub struct MapView {
     pub zoom: f64,
     pub show_nodes: bool,
     pub show_ways: bool,
+    /// The active MapCSS map paint style.
+    pub style: MapStyle,
     /// Projected geometry and spatial index, rebuilt when the document changes.
     cache: RefCell<MapCache>,
     stats: Cell<PaintStats>,
@@ -139,6 +349,7 @@ impl Default for MapView {
             zoom: 200.0,
             show_nodes: true,
             show_ways: true,
+            style: MapStyle::default(),
             cache: RefCell::new(MapCache::default()),
             stats: Cell::new(PaintStats::default()),
         }
@@ -581,6 +792,8 @@ impl MapView {
         let mut cache = self.cache.borrow_mut();
         cache.ensure(data);
 
+        let zoom = self.zoom_level();
+        let revision = cache.revision();
         if self.show_ways {
             stats.ways = cache.way_count();
             let mut visible = Vec::new();
@@ -589,7 +802,7 @@ impl MapView {
             // the old full iteration so overlapping ways keep their stacking.
             visible.sort_unstable();
             stats.ways_visible = visible.len();
-            let stroke = Stroke::new(1.5, WAY_COLOR);
+            let mut painted = Vec::new();
             for &index in &visible {
                 let way = cache.way(index);
                 if selection.contains(PrimitiveRef::Way(way.id)) {
@@ -600,11 +813,76 @@ impl MapView {
                 if screen_w.max(screen_h) < WAY_MIN_SCREEN_SIZE {
                     continue;
                 }
+                let Some(original) = data.way(way.id).filter(|way| !way.deleted) else {
+                    continue;
+                };
                 let points = self.screen_way(rect, center, way, preview, true);
-                if points.len() >= 2 {
-                    stats.ways_drawn += 1;
-                    stats.way_points += points.len();
-                    painter.add(egui::Shape::line(points, stroke));
+                if points.len() < 2 {
+                    continue;
+                }
+                let closed = way.points.len() >= 3
+                    && way.points.first().map(|point| point.node)
+                        == way.points.last().map(|point| point.node);
+                let geometry = Geometry::for_tags(&original.tags, closed);
+                let style = self.style.style_for(
+                    PrimKind::Way,
+                    way.id,
+                    &original.tags,
+                    geometry,
+                    zoom,
+                    revision,
+                );
+                if closed
+                    && let Some(fill) = style.fill_color
+                {
+                    let colour = with_opacity(fill, style.fill_opacity * style.opacity);
+                    painter.add(egui::Shape::convex_polygon(
+                        points.clone(),
+                        colour,
+                        Stroke::NONE,
+                    ));
+                }
+                let label = style.label(&original.tags);
+                painted.push(PaintedWay {
+                    id: way.id,
+                    points,
+                    style,
+                    label,
+                });
+            }
+            // Line z-index is the MapCSS `z-index`/`major-z-index` cascade;
+            // a stable id tie-break keeps overlapping ways deterministic.
+            painted.sort_by(|a, b| {
+                a.style
+                    .z_index
+                    .total_cmp(&b.style.z_index)
+                    .then(a.id.cmp(&b.id))
+            });
+            for way in &painted {
+                stats.ways_drawn += 1;
+                stats.way_points += way.points.len();
+                paint_styled_line(painter, &way.points, &way.style);
+            }
+            // Labels sit above the lines they name.
+            for way in &painted {
+                if let Some(label) = &way.label {
+                    let colour = way.style.text_color.unwrap_or(Color32::WHITE);
+                    let anchor = way
+                        .points
+                        .get(way.points.len() / 2)
+                        .copied()
+                        .unwrap_or_default();
+                    paint_label(
+                        painter,
+                        anchor,
+                        label,
+                        way.style.font_size,
+                        with_opacity(colour, way.style.opacity),
+                        way.style.halo_color,
+                        way.style.halo_radius,
+                        Align2::CENTER_CENTER,
+                        Vec2::new(way.style.text_offset.0, way.style.text_offset.1),
+                    );
                 }
             }
             // Selected ways go on top of their neighbours, at full detail.
@@ -648,15 +926,23 @@ impl MapView {
                         pos += preview.offset(node.id);
                     }
                     if rect.contains(pos) {
-                        visible.push(pos);
+                        visible.push((node.id, pos));
                     }
                 }
                 stats.nodes_visible = visible.len();
                 if visible.len() > NODE_DRAW_CAP {
                     lod = true;
                 } else {
-                    for pos in &visible {
-                        painter.circle_filled(*pos, 2.5, NODE_COLOR);
+                    for (id, pos) in &visible {
+                        paint_styled_node(
+                            painter,
+                            *id,
+                            *pos,
+                            data.node(*id).map(|node| &node.tags),
+                            &self.style,
+                            zoom,
+                            revision,
+                        );
                     }
                     stats.nodes_drawn += visible.len();
                 }

@@ -153,7 +153,7 @@ impl TagCond {
         (key, value)
     }
 
-    fn matches(&self, tags: &Tags) -> bool {
+    pub(crate) fn matches(&self, tags: &Tags) -> bool {
         match self {
             TagCond::Key {
                 key,
@@ -461,9 +461,22 @@ fn role_of(ds: &DataSet, osm: Prim, state: &MatchState) -> Option<String> {
     None
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ZoomRange {
+    pub min: Option<f64>,
+    pub max: Option<f64>,
+}
+
+impl ZoomRange {
+    fn matches(self, zoom: f64) -> bool {
+        self.min.is_none_or(|min| zoom >= min) && self.max.is_none_or(|max| zoom <= max)
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct GeneralSelector {
     pub base: Base,
+    pub zoom: Option<ZoomRange>,
     pub conditions: Vec<Cond>,
 }
 
@@ -501,6 +514,9 @@ pub struct MatchState {
 pub struct Env<'a> {
     pub ds: &'a DataSet,
     pub classes: &'a HashSet<String>,
+    /// The current map zoom level when evaluating a map paint style. `None`
+    /// for validation, where `|z…` ranges are deliberately ignored.
+    pub zoom: Option<f64>,
 }
 
 impl Selector {
@@ -523,6 +539,11 @@ impl Selector {
 
 impl GeneralSelector {
     pub fn matches(&self, env: &Env, osm: Prim, state: &MatchState) -> bool {
+        if let (Some(range), Some(zoom)) = (self.zoom, env.zoom)
+            && !range.matches(zoom)
+        {
+            return false;
+        }
         base_matches(self.base, env.ds, osm)
             && self
                 .conditions
@@ -721,6 +742,7 @@ impl Rule {
                 let env = Env {
                     ds,
                     classes: &*classes,
+                    zoom: None,
                 };
                 let mut state = MatchState::default();
                 if !selector.matches(&env, osm, &mut state) {
@@ -737,6 +759,7 @@ impl Rule {
             let env = Env {
                 ds,
                 classes: &*classes,
+                zoom: None,
             };
             let resolved = message_format_quotes(&resolve_placeholders(selector, template, &env, osm));
             let mut text = resolved.clone();
@@ -892,7 +915,7 @@ pub fn parse_stylesheet(text: &str) -> Vec<Rule> {
     rules
 }
 
-fn strip_comments(text: &str) -> String {
+pub(crate) fn strip_comments(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let bytes = text.as_bytes();
     let mut index = 0;
@@ -923,7 +946,7 @@ fn strip_comments(text: &str) -> String {
     out
 }
 
-fn matching_brace(text: &str, open: usize) -> Option<usize> {
+pub(crate) fn matching_brace(text: &str, open: usize) -> Option<usize> {
     let bytes = text.as_bytes();
     let mut depth = 0;
     let mut index = open;
@@ -944,7 +967,7 @@ fn matching_brace(text: &str, open: usize) -> Option<usize> {
 }
 
 /// Splits a selector list on top-level commas.
-fn split_selectors(text: &str) -> Vec<&str> {
+pub(crate) fn split_selectors(text: &str) -> Vec<&str> {
     let mut parts = Vec::new();
     let mut start = 0;
     let bytes = text.as_bytes();
@@ -1000,7 +1023,7 @@ fn regex_can_start(bytes: &[u8], index: usize) -> bool {
     previous > 0 && matches!(bytes[previous - 1], b'[' | b'=' | b'~' | b'!' | b'^' | b'$' | b'*')
 }
 
-fn parse_selector(text: &str) -> Option<Selector> {
+pub(crate) fn parse_selector(text: &str) -> Option<Selector> {
     let text = text.trim();
     match split_chain(text) {
         Some(Chain::Single(text)) => parse_general(text).map(Selector::General),
@@ -1177,6 +1200,7 @@ fn parse_link_condition(content: &str) -> Option<LinkCond> {
 fn parse_general(text: &str) -> Option<GeneralSelector> {
     let text = text.trim();
     let (base, mut pos) = parse_base(text)?;
+    let mut zoom = None;
     let mut conditions = Vec::new();
     while pos < text.len() {
         let rest = &text[pos..];
@@ -1184,13 +1208,16 @@ fn parse_general(text: &str) -> Option<GeneralSelector> {
             pos += rest.chars().next()?.len_utf8();
             continue;
         }
-        if rest.starts_with('|') {
-            // Zoom range (`|z13`, `|z17-`) is irrelevant for validation.
-            let end = rest[1..]
+        if let Some(rest) = rest.strip_prefix('|') {
+            let end = rest
                 .find(|c: char| !(c.is_ascii_alphanumeric() || c == '-' || c == '.'))
-                .map(|index| index + 1)
                 .unwrap_or(rest.len());
-            pos += end;
+            let spec = &rest[..end];
+            if let Some(range) = parse_zoom_range(spec) {
+                // Validation ignores zoom; map paint uses it.
+                zoom = Some(range);
+            }
+            pos += 1 + end;
             continue;
         }
         if rest.starts_with("::") {
@@ -1237,7 +1264,38 @@ fn parse_general(text: &str) -> Option<GeneralSelector> {
             return None;
         }
     }
-    Some(GeneralSelector { base, conditions })
+    Some(GeneralSelector {
+        base,
+        zoom,
+        conditions,
+    })
+}
+
+/// Parses the zoom spec after `|`: `z13`, `z17-`, `z-16`, `z16-17`, `z19-`.
+fn parse_zoom_range(spec: &str) -> Option<ZoomRange> {
+    let spec = spec.strip_prefix('z')?;
+    if spec.is_empty() {
+        return None;
+    }
+    let parse = |text: &str| -> Option<Option<f64>> {
+        if text.is_empty() {
+            Some(None)
+        } else {
+            text.parse::<f64>().ok().map(Some)
+        }
+    };
+    if let Some((min, max)) = spec.split_once('-') {
+        Some(ZoomRange {
+            min: parse(min)?,
+            max: parse(max)?,
+        })
+    } else {
+        let zoom = spec.parse::<f64>().ok()?;
+        Some(ZoomRange {
+            min: Some(zoom),
+            max: Some(zoom),
+        })
+    }
 }
 
 fn matching_paren(text: &str) -> Option<usize> {
@@ -1616,7 +1674,7 @@ fn split_args(text: &str) -> Vec<String> {
     result
 }
 
-fn split_statements(block: &str) -> Vec<String> {
+pub(crate) fn split_statements(block: &str) -> Vec<String> {
     let mut result = Vec::new();
     let mut current = String::new();
     let mut quote: Option<char> = None;

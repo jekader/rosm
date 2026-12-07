@@ -2,7 +2,46 @@
   "schema": "rust-anything/front-door@1",
   "name": "rosm",
   "commands": [
-    "project"
+    "project",
+    "validate",
+    "edit"
   ],
-  "units": []
+  "units": [
+    {
+      "name": "conversion",
+      "crate": "conversion-rs",
+      "path": "../conversion-rs",
+      "commands": [
+        "project"
+      ],
+      "switch": "RUST_ANYTHING_UNIT_CONVERSION"
+    },
+    {
+      "name": "validation-util",
+      "crate": "validation-util-rs",
+      "path": "../validation-util-rs",
+      "commands": [
+        "validate"
+      ],
+      "switch": "RUST_ANYTHING_UNIT_VALIDATION_UTIL"
+    },
+    {
+      "name": "osm-utils",
+      "crate": "osm-utils-rs",
+      "path": "../osm-utils-rs",
+      "commands": [
+        "edit"
+      ],
+      "switch": "RUST_ANYTHING_UNIT_OSM_UTILS"
+    },
+    {
+      "name": "i18n",
+      "crate": "i18n-rs",
+      "path": "../i18n-rs",
+      "commands": [
+        "rosm"
+      ],
+      "switch": "RUST_ANYTHING_UNIT_I18N"
+    }
+  ]
 }

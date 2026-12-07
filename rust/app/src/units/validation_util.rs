@@ -17,10 +17,15 @@ use crate::log;
 use crate::osm;
 use crate::validate;
 
-pub fn run(matches: &ArgMatches) -> Option<ExitCode> {
-    if std::env::var("RUST_ANYTHING_UNIT_VALIDATE").as_deref() == Ok("original") {
-        return None;
+/// Front-door entry: answers `validate` with the `validation-util-rs` unit's entity decoder.
+pub fn run(command: &str, matches: &ArgMatches) -> ExitCode {
+    match run_validate(matches) {
+        Some(code) => code,
+        None => crate::cli::no_handler(command),
     }
+}
+
+fn run_validate(matches: &ArgMatches) -> Option<ExitCode> {
     if matches.get_count("help") > 0 || matches.get_count("short-h") > 0 {
         print!("{}", crate::help::validate_help());
         return Some(ExitCode::SUCCESS);
@@ -28,7 +33,11 @@ pub fn run(matches: &ArgMatches) -> Option<ExitCode> {
 
     let arguments: Vec<String> = matches
         .get_many::<OsString>("args")
-        .map(|values| values.map(|value| value.to_string_lossy().into_owned()).collect())
+        .map(|values| {
+            values
+                .map(|value| value.to_string_lossy().into_owned())
+                .collect()
+        })
         .unwrap_or_default();
 
     let options = match parse_arguments(&arguments) {
@@ -116,7 +125,8 @@ fn parse_arguments(arguments: &[String]) -> Option<Options> {
                     return None;
                 }
             }
-            "--change-file" | "-c" | "--language" | "-l" | "--load-preferences" | "-p" | "--set" | "-s" => {
+            "--change-file" | "-c" | "--language" | "-l" | "--load-preferences" | "-p"
+            | "--set" | "-s" => {
                 options.unsupported = true;
             }
             "--warn" | "--debug" | "--trace" => {}
@@ -146,10 +156,7 @@ fn process_file(input: &str, output: String) -> Option<()> {
         size,
         log::duration(import_started.elapsed())
     ));
-    log::info(&format!(
-        "Validating {input}, saving output to {output}"
-    ));
-
+    log::info(&format!("Validating {input}, saving output to {output}"));
 
     let dataset = match osm::open_file(input_path) {
         Ok(dataset) => dataset,
@@ -169,9 +176,8 @@ fn process_file(input: &str, output: String) -> Option<()> {
     if output_path.is_file() {
         let _ = std::fs::remove_file(&output_path);
     }
-    let result = std::fs::File::create(&output_path).and_then(|mut file| {
-        geojson::write_errors(&mut file, &dataset, &errors)
-    });
+    let result = std::fs::File::create(&output_path)
+        .and_then(|mut file| geojson::write_errors(&mut file, &dataset, &errors));
     if let Err(error) = result {
         log::info(&format!("Could not write output file: {output}: {error}"));
         return Some(());
@@ -198,7 +204,9 @@ fn split_extension(input: &str) -> (&str, &str) {
     let split = input.rfind('.');
     let path = input.rfind(std::path::MAIN_SEPARATOR);
     match split {
-        Some(split) if path.is_none_or(|path| path < split) => (&input[..split], &input[split + 1..]),
+        Some(split) if path.is_none_or(|path| path < split) => {
+            (&input[..split], &input[split + 1..])
+        }
         _ => (input, ""),
     }
 }

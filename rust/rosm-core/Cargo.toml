@@ -14,6 +14,8 @@ path = "src/lib.rs"
 # Small, no async runtime. Default features include rustls TLS; the GUI client
 # needs TLS and the app client sends no gzip accept-encoding, so "2" covers both.
 ureq = "2"
+# The OSM boolean helpers (`OsmUtils`) the tag-switcher logic reads.
+osm-utils-rs = { path = "../osm-utils-rs" }
 
 [[bin]]
 name = "rosm-workflow"

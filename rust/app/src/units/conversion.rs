@@ -8,11 +8,15 @@ use clap::ArgMatches;
 
 use crate::proj;
 
-pub fn run(matches: &ArgMatches) -> Option<ExitCode> {
-    // Kill switch: send this unit back to the original.
-    if std::env::var("RUST_ANYTHING_UNIT_PROJECT").as_deref() == Ok("original") {
-        return None;
+/// Front-door entry: answers `project` with the `conversion-rs` unit's coordinate parser.
+pub fn run(command: &str, matches: &ArgMatches) -> ExitCode {
+    match run_project(matches) {
+        Some(code) => code,
+        None => crate::cli::no_handler(command),
     }
+}
+
+fn run_project(matches: &ArgMatches) -> Option<ExitCode> {
     // `--help`.
     if matches.get_count("help") > 0 {
         print!("{}", crate::help::project_help());

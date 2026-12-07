@@ -1,14 +1,14 @@
 mod cli;
+mod fallback;
 mod geojson;
 mod help;
 mod log;
 mod multipolygon;
-mod original;
 mod osm;
 mod proj;
 mod search;
-mod units;
 mod session;
+mod units;
 mod validate;
 mod xmltree;
 mod zip;
@@ -17,15 +17,15 @@ use std::ffi::OsString;
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
-    original::report_fallbacks();
+    fallback::report();
     let argv: Vec<OsString> = std::env::args_os().collect();
-    if std::env::var_os("RUST_ANYTHING_MODE").is_none_or(|mode| mode != "old")
-        && let Ok(matches) = cli::command().try_get_matches_from(&argv)
-    {
-        let (command, sub) = matches.subcommand().unwrap_or((cli::ROOT, &matches));
-        if let Some(code) = units::dispatch(command, sub) {
-            return code;
+    let matches = match cli::command().try_get_matches_from(&argv) {
+        Ok(matches) => matches,
+        Err(error) => {
+            eprint!("{error}");
+            return ExitCode::from(2);
         }
-    }
-    original::run(&argv[1..])
+    };
+    let (command, sub) = matches.subcommand().unwrap_or((cli::ROOT, &matches));
+    units::dispatch(command, sub).unwrap_or_else(|| cli::no_handler(command))
 }

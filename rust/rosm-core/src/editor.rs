@@ -3348,11 +3348,11 @@ fn switch_tag(key: &str, value: &str) -> (String, String) {
 }
 
 fn is_reversed_value(value: &str) -> bool {
-    matches!(value, "reverse" | "-1")
+    osm_utils_rs::port::is_reversed(value.to_string()).unwrap_or(false)
 }
 
 fn is_true_value(value: &str) -> bool {
-    matches!(value, "true" | "yes" | "1" | "on")
+    osm_utils_rs::port::is_true(value.to_string()).unwrap_or(false)
 }
 
 /// JOSM's `StringSwitcher`: swaps `a`/`b` in a separator-delimited token, case-insensitively,

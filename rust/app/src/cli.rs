@@ -1,9 +1,17 @@
 use std::ffi::OsString;
+use std::process::ExitCode;
 
 use clap::{Arg, ArgAction, Command, value_parser};
 
 /// The command `units::dispatch` gets when argv names no subcommand.
 pub const ROOT: &str = "rosm";
+
+/// What a command does when no unit answers it. The lifted front door has no Java fallback,
+/// so this is the one error path for a command nothing implements.
+pub fn no_handler(command: &str) -> ExitCode {
+    eprintln!("{}: no handler for `{command}`", ROOT);
+    ExitCode::from(2)
+}
 
 fn rest() -> Arg {
     Arg::new("args")

@@ -9,7 +9,9 @@
 
 use crate::osm::{DataSet, Relation, Tags};
 use crate::validate::presets::PresetIndex;
-use crate::validate::{is_tagged, is_uninteresting_key, java_string_hash, Prim, Severity, TestError};
+use crate::validate::{
+    Prim, Severity, TestError, is_tagged, is_uninteresting_key, java_string_hash,
+};
 
 const TEST_CLASS: &str = "org.openstreetmap.josm.data.validation.tests.TagChecker";
 const TEST_NAME: &str = "Tag checker";
@@ -23,13 +25,31 @@ pub fn run(ds: &DataSet) -> Vec<TestError> {
 }
 
 /// Runs the checker with an optional preset index and the `validator.other` flag.
-pub fn run_with(ds: &DataSet, presets: Option<&PresetIndex>, include_other: bool) -> Vec<TestError> {
+pub fn run_with(
+    ds: &DataSet,
+    presets: Option<&PresetIndex>,
+    include_other: bool,
+) -> Vec<TestError> {
     let mut errors = Vec::new();
     for node in &ds.nodes {
-        check_primitive(ds, Prim::Node(node.id), &node.tags, presets, include_other, &mut errors);
+        check_primitive(
+            ds,
+            Prim::Node(node.id),
+            &node.tags,
+            presets,
+            include_other,
+            &mut errors,
+        );
     }
     for way in &ds.ways {
-        check_primitive(ds, Prim::Way(way.id), &way.tags, presets, include_other, &mut errors);
+        check_primitive(
+            ds,
+            Prim::Way(way.id),
+            &way.tags,
+            presets,
+            include_other,
+            &mut errors,
+        );
     }
     for relation in &ds.relations {
         check_primitive(
@@ -134,9 +154,7 @@ fn check_key_simple(
     let code_points = key.chars().count();
     if code_points > MAX_TAG_LENGTH && !categories.contains(&"LK") {
         errors.push(simple(
-            format!(
-                "Tag key longer than {MAX_TAG_LENGTH} characters ({code_points} characters)"
-            ),
+            format!("Tag key longer than {MAX_TAG_LENGTH} characters ({code_points} characters)"),
             Some(format!("Tag '{key}' invalid.")),
             Severity::Error,
             prim,
@@ -193,9 +211,7 @@ fn check_value_simple(
     let code_points = value.chars().count();
     if code_points > MAX_TAG_LENGTH && !categories.contains(&"LV") {
         errors.push(simple(
-            format!(
-                "Tag value longer than {MAX_TAG_LENGTH} characters ({code_points} characters)"
-            ),
+            format!("Tag value longer than {MAX_TAG_LENGTH} characters ({code_points} characters)"),
             Some(format!("Tag '{key}' invalid.")),
             Severity::Error,
             prim,
@@ -235,7 +251,7 @@ fn check_value_simple(
         categories.push(SPACE);
     }
     if include_other
-        && value != entities_unescape(value)
+        && value != crate::validate::util::unescape(value)
         && !categories.contains(&"HTML")
     {
         errors.push(simple(
@@ -247,15 +263,6 @@ fn check_value_simple(
         ));
         categories.push("HTML");
     }
-}
-
-fn entities_unescape(value: &str) -> String {
-    value
-        .replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .replace("&quot;", "\"")
-        .replace("&apos;", "'")
-        .replace("&amp;", "&")
 }
 
 fn is_fixme(key: &str, value: &str) -> bool {
@@ -469,9 +476,9 @@ fn contains_unwanted_non_printing_control_character(text: &str) -> bool {
     let last = text.chars().last().unwrap();
     is_joining_char(first)
         || is_joining_char(last)
-        || text.chars().any(|c| {
-            (is_ascii_control_char(c) && !is_newline_char(c)) || is_bidi_control_char(c)
-        })
+        || text
+            .chars()
+            .any(|c| (is_ascii_control_char(c) && !is_newline_char(c)) || is_bidi_control_char(c))
 }
 
 fn remove_unwanted_non_printing_control_characters(text: &str) -> String {
@@ -566,7 +573,12 @@ fn is_unusual_smp_use(c: u32) -> bool {
 // Multipolygon tags
 // ---------------------------------------------------------------------------------------
 
-fn check_multipolygon_tags(ds: &DataSet, relation_id: i64, tags: &Tags, errors: &mut Vec<TestError>) {
+fn check_multipolygon_tags(
+    ds: &DataSet,
+    relation_id: i64,
+    tags: &Tags,
+    errors: &mut Vec<TestError>,
+) {
     if is_annotated(tags)
         || tags.iter().any(|(key, _)| {
             [
@@ -608,7 +620,10 @@ fn check_multipolygon_tags(ds: &DataSet, relation_id: i64, tags: &Tags, errors: 
         filtered.sort_unstable();
         filtered.dedup();
         if filtered.is_empty() {
-            (Severity::Error, "tag describing the area is missing".to_string())
+            (
+                Severity::Error,
+                "tag describing the area is missing".to_string(),
+            )
         } else {
             (
                 Severity::Warning,
@@ -709,10 +724,9 @@ fn has_accepted_primary_tag(tags: &Tags) -> bool {
     {
         return true;
     }
-    if tags
-        .get("man_made")
-        .is_some_and(|value| !["survey_point", "mast", "flagpole", "manhole", "watertap"].contains(&value))
-    {
+    if tags.get("man_made").is_some_and(|value| {
+        !["survey_point", "mast", "flagpole", "manhole", "watertap"].contains(&value)
+    }) {
         return true;
     }
     if tags.get("highway").is_some_and(|value| {
@@ -755,7 +769,9 @@ fn has_accepted_primary_tag(tags: &Tags) -> bool {
     {
         return true;
     }
-    if tags.get("barrier").is_some_and(|value| ["hedge", "retaining_wall"].contains(&value))
+    if tags
+        .get("barrier")
+        .is_some_and(|value| ["hedge", "retaining_wall"].contains(&value))
         || tags
             .get("public_transport")
             .is_some_and(|value| ["platform", "station"].contains(&value))
@@ -767,14 +783,30 @@ fn has_accepted_primary_tag(tags: &Tags) -> bool {
             .get("indoor")
             .is_some_and(|value| ["corridor", "room", "area"].contains(&value))
         || tags.get("power").is_some_and(|value| {
-            ["substation", "generator", "plant", "switchgear", "converter", "sub_station"].contains(&value)
+            [
+                "substation",
+                "generator",
+                "plant",
+                "switchgear",
+                "converter",
+                "sub_station",
+            ]
+            .contains(&value)
         })
     {
         return true;
     }
     if let Some(seamark) = tags.get("seamark:type") {
-        if ["harbour", "fairway", "anchorage", "landmark", "berth", "harbour_basin", "separation_zone"]
-            .contains(&seamark)
+        if [
+            "harbour",
+            "fairway",
+            "anchorage",
+            "landmark",
+            "berth",
+            "harbour_basin",
+            "separation_zone",
+        ]
+        .contains(&seamark)
             || seamark.ends_with("_area")
             || seamark.ends_with("_zone")
         {
@@ -810,20 +842,38 @@ mod tests {
     fn control_characters_are_detected_and_removed() {
         assert!(!contains_unwanted_non_printing_control_character(""));
         assert!(contains_unwanted_non_printing_control_character("\u{200e}"));
-        assert!(contains_unwanted_non_printing_control_character("a\u{202a}b"));
-        assert!(contains_unwanted_non_printing_control_character("\u{200c}a"));
-        assert!(contains_unwanted_non_printing_control_character("a\u{200d}"));
+        assert!(contains_unwanted_non_printing_control_character(
+            "a\u{202a}b"
+        ));
+        assert!(contains_unwanted_non_printing_control_character(
+            "\u{200c}a"
+        ));
+        assert!(contains_unwanted_non_printing_control_character(
+            "a\u{200d}"
+        ));
         assert!(!contains_unwanted_non_printing_control_character("a\nb"));
-        assert_eq!(remove_unwanted_non_printing_control_characters("\u{200e}a\u{202a}"), "a");
-        assert_eq!(remove_unwanted_non_printing_control_characters("\u{200c}a\u{200d}"), "a");
-        assert_eq!(remove_unwanted_non_printing_control_characters("a\u{200c}b"), "a\u{200c}b");
+        assert_eq!(
+            remove_unwanted_non_printing_control_characters("\u{200e}a\u{202a}"),
+            "a"
+        );
+        assert_eq!(
+            remove_unwanted_non_printing_control_characters("\u{200c}a\u{200d}"),
+            "a"
+        );
+        assert_eq!(
+            remove_unwanted_non_printing_control_characters("a\u{200c}b"),
+            "a\u{200c}b"
+        );
     }
 
     #[test]
     fn unusual_unicode_characters_match_the_original_tests() {
         // Regression tests #17667, #18322, #18449, #18740, #20437, #20754.
         for (key, value) in [
-            ("name", "Bus 118: Berlin, Rathaus Zehlendorf => Potsdam, Drewitz Stern-Center"),
+            (
+                "name",
+                "Bus 118: Berlin, Rathaus Zehlendorf => Potsdam, Drewitz Stern-Center",
+            ),
             ("name", "Καρδίτσα → Λάρισα"),
             ("traffic_sign", "FI:871[← Lippuautomaatti]"),
             ("traffic_sign", "FI:871[↑ Nostopaikka ↑]"),
@@ -864,26 +914,36 @@ mod tests {
         let long = "x".repeat(256);
         let (ds, _) = node_with_tags(1, &[("name", &long)]);
         let errors = run(&ds);
-        assert!(errors
-            .iter()
-            .any(|error| error.message.starts_with("Tag value longer than")));
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.message.starts_with("Tag value longer than"))
+        );
         assert!(errors.iter().any(|error| error.severity == Severity::Error));
 
         let (ds, _) = node_with_tags(1, &[("name", "  ")]);
         let errors = run(&ds);
-        assert!(errors.iter().any(|error| error.message == "Tags with empty values"));
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.message == "Tags with empty values")
+        );
     }
 
     #[test]
     fn invalid_key_and_value_spaces_are_reported() {
         let (ds, _) = node_with_tags(1, &[("na me", "x"), ("name", " x")]);
         let errors = run(&ds);
-        assert!(errors
-            .iter()
-            .any(|error| error.message == "Invalid white space in property key"));
-        assert!(errors
-            .iter()
-            .any(|error| error.message == "Property values start or end with white space"));
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.message == "Invalid white space in property key")
+        );
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.message == "Property values start or end with white space")
+        );
     }
 
     #[test]
@@ -929,8 +989,10 @@ mod tests {
 
         let (ds, _) = node_with_tags(1, &[("Name", "Main")]);
         let errors = run_with(&ds, Some(&presets), false);
-        assert!(errors
-            .iter()
-            .any(|error| error.message == "Misspelled property key"));
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.message == "Misspelled property key")
+        );
     }
 }

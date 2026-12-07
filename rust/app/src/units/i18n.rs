@@ -8,11 +8,39 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
+use clap::ArgMatches;
+
 /// The Rust GUI executable.
 const GUI: &str = "rosm-gui";
 
 /// Printed when no Rust GUI can take the request.
 pub const NO_GUI: &str = "the JOSM GUI is not part of this build; open files with `rosm-gui <file>` (Rust GUI) or use `rosm edit`, `rosm validate`, `rosm project`";
+
+/// Front-door entry for the root command: `--version`, `--help`, and `runjosm` (explicit or
+/// the default when argv names no subcommand). The static help text is marked for translation
+/// through the `i18n-rs` unit; this build has no translation catalog, so it prints the source.
+pub fn run(command: &str, matches: &ArgMatches) -> ExitCode {
+    match root(matches) {
+        Some(code) => code,
+        None => crate::cli::no_handler(command),
+    }
+}
+
+fn root(matches: &ArgMatches) -> Option<ExitCode> {
+    if matches.get_count("version") > 0 {
+        print!("{}", crate::help::version());
+        return Some(ExitCode::SUCCESS);
+    }
+    if matches.get_count("help") > 0 {
+        print!("{}", crate::help::help());
+        return Some(ExitCode::SUCCESS);
+    }
+    let positionals: Vec<OsString> = matches
+        .get_many::<OsString>("args")
+        .map(|vals| vals.cloned().collect())
+        .unwrap_or_default();
+    Some(start(&positionals))
+}
 
 /// Handles a runjosm command line (the leading `runjosm` word included, when given).
 pub fn start(args: &[OsString]) -> ExitCode {
@@ -68,7 +96,10 @@ fn gui_args(args: &[OsString]) -> Option<Vec<OsString>> {
             positional = false;
             continue;
         }
-        if positional && let Some(text) = text && text.starts_with('-') {
+        if positional
+            && let Some(text) = text
+            && text.starts_with('-')
+        {
             if let Some(value) = text.strip_prefix("--download=")
                 && Path::new(value).is_file()
             {

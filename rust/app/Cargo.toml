@@ -13,5 +13,9 @@ path = "src/main.rs"
 clap = "4"
 fancy-regex = "0.14"
 rosm-core = { path = "../rosm-core" }
+conversion-rs = { path = "../conversion-rs" }
+validation-util-rs = { path = "../validation-util-rs" }
+osm-utils-rs = { path = "../osm-utils-rs" }
+i18n-rs = { path = "../i18n-rs" }
 
 [workspace]

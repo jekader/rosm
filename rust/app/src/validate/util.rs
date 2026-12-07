@@ -8,79 +8,11 @@
 use crate::osm::DataSet;
 use crate::validate::Prim;
 
-mod entities_table {
-    include!("entities_table.rs");
-}
-
 /// `Entities.unescape`: decodes named and numeric HTML entities (`&amp;`, `&#65;`,
-/// `&#x42;`); unknown or malformed entities are left unchanged.
+/// `&#x42;`); unknown or malformed entities are left unchanged. This is the
+/// `validation-util-rs` port of the same Java helper.
 pub fn unescape(input: &str) -> String {
-    let Some(first_amp) = input.find('&') else {
-        return input.to_string();
-    };
-    let mut result = String::from(&input[..first_amp]);
-    let chars: Vec<char> = input.chars().collect();
-    let mut index = input[..first_amp].chars().count();
-    while index < chars.len() {
-        let c = chars[index];
-        if c != '&' {
-            result.push(c);
-            index += 1;
-            continue;
-        }
-        let next_index = index + 1;
-        let Some(semicolon_offset) = chars[next_index..].iter().position(|c| *c == ';') else {
-            result.push(c);
-            index += 1;
-            continue;
-        };
-        let semicolon_index = next_index + semicolon_offset;
-        if let Some(ampersand_offset) = chars[next_index..semicolon_index]
-            .iter()
-            .position(|c| *c == '&')
-        {
-            // "&...&...;": keep the first ampersand.
-            let _ = ampersand_offset;
-            result.push(c);
-            index += 1;
-            continue;
-        }
-        let content: String = chars[next_index..semicolon_index].iter().collect();
-        let mut entity_value: i64 = -1;
-        if !content.is_empty() {
-            if content.starts_with('#') {
-                if content.len() > 1 {
-                    let digits = &content[1..];
-                    entity_value = if digits.starts_with('x') || digits.starts_with('X') {
-                        u32::from_str_radix(&digits[1..], 16)
-                            .map(i64::from)
-                            .unwrap_or(-1)
-                    } else {
-                        digits.parse::<i64>().unwrap_or(-1)
-                    };
-                }
-            } else if let Some((_, value)) = entities_table::ENTITIES
-                .iter()
-                .find(|(name, _)| *name == content)
-            {
-                entity_value = i64::from(*value);
-            }
-        }
-        if entity_value > 0xFFFF {
-            entity_value = -1;
-        }
-        if entity_value == -1 {
-            result.push('&');
-            result.push_str(&content);
-            result.push(';');
-        } else {
-            if let Some(c) = char::from_u32(entity_value as u32) {
-                result.push(c);
-            }
-        }
-        index = semicolon_index + 1;
-    }
-    result
+    validation_util_rs::port::unescape(input.to_string()).unwrap_or_else(|_| input.to_string())
 }
 
 /// `AggregatePrimitivesVisitor`: the primitives plus their way nodes and relation
@@ -124,11 +56,7 @@ fn visit(ds: &DataSet, prim: Prim, aggregated: &mut Vec<Prim>) {
 
 /// `ValUtil.getSegmentCells(EastNorth, EastNorth, double)`: the grid cells a segment
 /// passes through (the projection is the caller's business).
-pub fn segment_cells(
-    start: (f64, f64),
-    end: (f64, f64),
-    grid_detail: f64,
-) -> Vec<(f64, f64)> {
+pub fn segment_cells(start: (f64, f64), end: (f64, f64), grid_detail: f64) -> Vec<(f64, f64)> {
     let mut cells = Vec::new();
     let mut x0 = start.0 * grid_detail;
     let mut x1 = end.0 * grid_detail;

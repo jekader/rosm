@@ -24,11 +24,16 @@ const FAILED: u8 = 1;
 /// Upload conflict: nothing was applied.
 const CONFLICT: u8 = 3;
 
-pub fn run(matches: &ArgMatches) -> Option<ExitCode> {
-    // Kill switch: send this unit back to the original.
-    if std::env::var("RUST_ANYTHING_UNIT_EDIT").as_deref() == Ok("original") {
-        return None;
+/// Front-door entry: answers `edit` with the editor core, which reads OSM booleans through
+/// the `osm-utils-rs` unit.
+pub fn run(command: &str, matches: &ArgMatches) -> ExitCode {
+    match run_edit(matches) {
+        Some(code) => code,
+        None => crate::cli::no_handler(command),
     }
+}
+
+fn run_edit(matches: &ArgMatches) -> Option<ExitCode> {
     if matches.get_count("help") > 0 {
         print!("{}", crate::help::edit_help());
         return Some(ExitCode::SUCCESS);
@@ -276,7 +281,7 @@ mod tests {
             ])
             .unwrap();
         let (_, sub) = matches.subcommand().unwrap();
-        assert!(run(sub).is_some());
+        assert!(run_edit(sub).is_some());
         let text = std::fs::read_to_string(&output).unwrap();
         assert!(text.contains("lat='3.0' lon='4.0'"), "{text}");
         std::fs::remove_dir_all(&dir).ok();

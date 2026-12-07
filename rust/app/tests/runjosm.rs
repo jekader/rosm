@@ -136,7 +136,7 @@ fn without_gui_one_message_nonzero_exit_and_no_java() {
 }
 
 #[test]
-fn unported_render_still_runs_the_original() {
+fn unported_render_is_refused_without_starting_the_original() {
     let dir = temp_dir("render");
     let exe = rosm_in(&dir);
     let bin = dir.join("bin");
@@ -159,12 +159,12 @@ fn unported_render_still_runs_the_original() {
         .output()
         .unwrap();
 
-    assert_eq!(output.status.code(), Some(42), "stderr: {}", stderr(&output));
-    let logged = std::fs::read_to_string(&fallback_log).unwrap();
-    assert!(logged.contains("render input.osm out.png"), "{logged}");
-    // The original is started as `sh -c '<script>' sh render input.osm out.png`.
-    let sh = std::fs::read_to_string(&log).unwrap();
-    assert!(sh.contains("java"), "{sh}");
-    assert!(sh.contains("render"), "{sh}");
+    // There is no Java fallback any more: an unported JOSM command is refused.
+    assert_eq!(output.status.code(), Some(1), "stderr: {}", stderr(&output));
+    let err = stderr(&output);
+    assert!(err.contains("not part of this build"), "{err}");
+    assert!(!log.exists(), "the original was started");
+    let logged = std::fs::read_to_string(&fallback_log).unwrap_or_default();
+    assert!(logged.is_empty(), "fallback was logged: {logged}");
     std::fs::remove_dir_all(dir).ok();
 }

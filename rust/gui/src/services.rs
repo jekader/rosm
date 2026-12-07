@@ -2319,6 +2319,90 @@ mod tests {
     }
 
     #[test]
+    fn changesets_can_be_searched_by_user_and_state() {
+        let (mut app, transport) = app_with(vec![HttpResponse::ok(
+            "<osm>\
+               <changeset id='3' open='true' user='Ann Lee'><tag k='comment' v='First'/></changeset>\
+               <changeset id='4' open='false' user='Ann Lee'/>\
+             </osm>",
+        )]);
+        app.services.changesets.search_user = "Ann Lee".to_owned();
+        app.services.changesets.search_open_only = true;
+        app.find_changesets();
+        assert_eq!(app.services.changesets.error, None);
+        assert_eq!(app.services.changesets.results.len(), 2);
+        assert_eq!(app.services.changesets.results[0].id, 3);
+        assert_eq!(
+            app.services.changesets.results[0].tag("comment"),
+            Some("First")
+        );
+        let request = &transport.requests.borrow()[0];
+        assert!(request.url.contains("changesets?user=Ann%20Lee&open=true"));
+    }
+
+    #[test]
+    fn a_changeset_tag_is_updated_and_the_changeset_reloaded() {
+        let (mut app, transport) = app_with(vec![
+            HttpResponse::ok(""),
+            HttpResponse::ok(
+                "<osm><changeset id='9' open='true'>\
+                   <tag k='comment' v='New'/><tag k='source' v='survey'/></changeset></osm>",
+            ),
+        ]);
+        app.services.changesets.id_input = "9".to_owned();
+        app.services.changesets.info = Some(rosm_core::api::Changeset {
+            id: 9,
+            open: true,
+            tags: vec![("comment".to_owned(), "Old".to_owned())],
+            ..Default::default()
+        });
+        app.services.changesets.tag_key = "source".to_owned();
+        app.services.changesets.tag_value = "survey".to_owned();
+        app.save_changeset_tag();
+        assert_eq!(app.services.changesets.error, None);
+        let info = app.services.changesets.info.as_ref().unwrap();
+        assert_eq!(info.tag("source"), Some("survey"));
+        assert!(app.services.changesets.tag_key.is_empty());
+        let requests = transport.requests.borrow();
+        assert_eq!(requests[0].method, "PUT");
+        assert!(requests[0].url.ends_with("/changeset/9"));
+        let body = requests[0].body.as_deref().unwrap();
+        assert!(body.contains("<tag k='comment' v='Old'/>"));
+        assert!(body.contains("<tag k='source' v='survey'/>"));
+    }
+
+    #[test]
+    fn removing_a_changeset_tag_and_closing_the_changeset_refresh_it() {
+        let (mut app, transport) = app_with(vec![
+            HttpResponse::ok(""),
+            HttpResponse::ok(
+                "<osm><changeset id='9' open='true'>\
+                   <tag k='source' v='survey'/></changeset></osm>",
+            ),
+            HttpResponse::ok(""),
+            HttpResponse::ok("<osm><changeset id='9' open='false'/></osm>"),
+        ]);
+        app.services.changesets.id_input = "9".to_owned();
+        app.services.changesets.info = Some(rosm_core::api::Changeset {
+            id: 9,
+            open: true,
+            tags: vec![
+                ("comment".to_owned(), "Hi".to_owned()),
+                ("source".to_owned(), "survey".to_owned()),
+            ],
+            ..Default::default()
+        });
+        app.remove_changeset_tag("comment");
+        assert_eq!(app.services.changesets.info.as_ref().unwrap().tags.len(), 1);
+        app.close_loaded_changeset();
+        assert!(!app.services.changesets.info.as_ref().unwrap().open);
+        let requests = transport.requests.borrow();
+        assert_eq!(requests.len(), 4);
+        assert!(requests[0].url.ends_with("/changeset/9"));
+        assert!(requests[2].url.ends_with("/changeset/9/close"));
+    }
+
+    #[test]
     fn resolving_needs_a_choice_for_every_conflict() {
         let (mut app, _) = conflict_app(vec![
             HttpResponse::ok("42"),

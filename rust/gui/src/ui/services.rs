@@ -11,6 +11,7 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
     conflict_window(app, ui);
     changeset_window(app, ui);
     notes_window(app, ui);
+    settings_window(app, ui);
 }
 
 fn notes_window(app: &mut RosmApp, ui: &mut egui::Ui) {
@@ -251,6 +252,22 @@ fn changeset_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                         }
                     });
             }
+            ui.separator();
+            ui.horizontal(|ui| {
+                ui.add(
+                    TextEdit::singleline(&mut app.services.changesets.comment)
+                        .desired_width(260.0)
+                        .hint_text("Comment on this changeset"),
+                );
+                if ui.button("Comment").clicked() {
+                    app.comment_changeset();
+                }
+            });
+            ui.label(
+                RichText::new("Commenting needs an OSM token (ROSM_OSM_TOKEN or OAuth in settings).")
+                    .weak()
+                    .size(11.5),
+            );
         });
     if !open {
         app.services.changesets.open = false;
@@ -301,9 +318,17 @@ fn conflict_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                             .collect();
                         let geometry = app.conflict_geometry(index);
                         let geometry_choice = app.services.conflicts.items[index].geometry_choice();
+                        let members = app.conflict_members(index);
+                        let member_choices: Vec<ConflictChoice> = members
+                            .iter()
+                            .map(|(member, _, _)| {
+                                app.services.conflicts.items[index].member_choice(*member)
+                            })
+                            .collect();
                         let mut new_choice = None;
                         let mut new_tag = None;
                         let mut new_geometry = None;
+                        let mut new_member = None;
                         egui::Frame::group(ui.style()).show(ui, |ui| {
                             ui.horizontal(|ui| {
                                 ui.label(RichText::new(primitive.label()).strong());
@@ -401,6 +426,52 @@ fn conflict_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                                     }
                                 });
                             }
+                            if members
+                                .iter()
+                                .any(|(_, mine, theirs)| mine != theirs)
+                            {
+                                egui::Grid::new(("conflict_members", index))
+                                    .num_columns(4)
+                                    .spacing([8.0, 3.0])
+                                    .striped(true)
+                                    .show(ui, |ui| {
+                                        ui.label(RichText::new("Member").strong());
+                                        ui.label(RichText::new("Mine").strong());
+                                        ui.label(RichText::new("Server").strong());
+                                        ui.label(RichText::new("Keep").strong());
+                                        ui.end_row();
+                                        for (row, (member, mine, theirs)) in
+                                            members.iter().enumerate()
+                                        {
+                                            ui.label(format!("#{member}"));
+                                            ui.label(mine.as_deref().unwrap_or("-"));
+                                            ui.label(theirs.as_deref().unwrap_or("-"));
+                                            if mine == theirs {
+                                                ui.label("");
+                                            } else {
+                                                ui.horizontal(|ui| {
+                                                    for option in [
+                                                        ConflictChoice::KeepMine,
+                                                        ConflictChoice::KeepTheirs,
+                                                    ] {
+                                                        if ui
+                                                            .radio(
+                                                                member_choices[row] == option,
+                                                                "",
+                                                            )
+                                                            .on_hover_text(option.label())
+                                                            .clicked()
+                                                        {
+                                                            new_member =
+                                                                Some((*member, option));
+                                                        }
+                                                    }
+                                                });
+                                            }
+                                            ui.end_row();
+                                        }
+                                    });
+                            }
                         });
                         if let Some(choice) = new_choice {
                             app.set_conflict_choice(index, choice);
@@ -410,6 +481,9 @@ fn conflict_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                         }
                         if let Some(choice) = new_geometry {
                             app.set_conflict_geometry_choice(index, choice);
+                        }
+                        if let Some((member, choice)) = new_member {
+                            app.set_conflict_member_choice(index, member, choice);
                         }
                     }
                 });
@@ -579,5 +653,86 @@ fn upload_window(app: &mut RosmApp, ui: &mut egui::Ui) {
         });
     if !open {
         app.services.upload.open = false;
+    }
+}
+
+fn settings_window(app: &mut RosmApp, ui: &mut egui::Ui) {
+    if !app.services.settings.open {
+        return;
+    }
+    let mut open = true;
+    egui::Window::new("Settings")
+        .collapsible(false)
+        .resizable(false)
+        .default_width(460.0)
+        .open(&mut open)
+        .show(ui.ctx(), |ui| {
+            ui.label(RichText::new("OSM API").strong());
+            ui.label(format!("Endpoint: {}", app.api.config().base_url));
+            ui.label(format!(
+                "Token: {}",
+                if app.api.has_token() {
+                    "configured"
+                } else {
+                    "not configured"
+                }
+            ));
+            ui.separator();
+            ui.label(RichText::new("OAuth token refresh").strong());
+            ui.label(
+                RichText::new(
+                    "Paste the OAuth2 client and refresh token; the refreshed access \
+                     token replaces the current one for this session.",
+                )
+                .weak()
+                .size(11.5),
+            );
+            egui::Grid::new("settings_oauth")
+                .num_columns(2)
+                .spacing([10.0, 4.0])
+                .show(ui, |ui| {
+                    ui.label("Token URL");
+                    ui.add(
+                        TextEdit::singleline(&mut app.services.settings.token_url)
+                            .desired_width(320.0),
+                    );
+                    ui.end_row();
+                    ui.label("Client id");
+                    ui.add(
+                        TextEdit::singleline(&mut app.services.settings.client_id)
+                            .desired_width(320.0),
+                    );
+                    ui.end_row();
+                    ui.label("Client secret");
+                    ui.add(
+                        TextEdit::singleline(&mut app.services.settings.client_secret)
+                            .desired_width(320.0)
+                            .password(true),
+                    );
+                    ui.end_row();
+                    ui.label("Refresh token");
+                    ui.add(
+                        TextEdit::singleline(&mut app.services.settings.refresh_token)
+                            .desired_width(320.0)
+                            .password(true),
+                    );
+                    ui.end_row();
+                });
+            ui.horizontal(|ui| {
+                if ui.button("Refresh token").clicked() {
+                    app.refresh_oauth_token();
+                }
+            });
+            if let Some(message) = &app.services.settings.message {
+                ui.add_space(4.0);
+                ui.label(RichText::new(message).color(ui.visuals().hyperlink_color));
+            }
+            if let Some(error) = &app.services.settings.error {
+                ui.add_space(4.0);
+                ui.label(RichText::new(error).color(ui.visuals().error_fg_color));
+            }
+        });
+    if !open {
+        app.services.settings.open = false;
     }
 }

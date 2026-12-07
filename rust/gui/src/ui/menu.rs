@@ -131,6 +131,10 @@ fn edit_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
             app.open_validator();
             ui.close();
         }
+        if ui.button("Settings…").clicked() {
+            app.open_settings();
+            ui.close();
+        }
         ui.separator();
         for (label, command) in [
             ("Copy", Command::Copy),

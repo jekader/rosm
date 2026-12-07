@@ -91,6 +91,10 @@ pub struct ConflictItem {
     /// Geometry override (position, node list or member list): `true` takes
     /// the server's. `None` follows [`ConflictItem::choice`].
     pub geometry_theirs: Option<bool>,
+    /// Per-member overrides for relations, keyed by member index: `true` takes
+    /// the server's member (and role). Indices absent here follow
+    /// [`ConflictItem::geometry_choice`].
+    pub member_theirs: std::collections::BTreeMap<usize, bool>,
 }
 
 impl ConflictItem {
@@ -108,6 +112,7 @@ impl ConflictItem {
             choice: None,
             tag_theirs: std::collections::BTreeMap::new(),
             geometry_theirs: None,
+            member_theirs: std::collections::BTreeMap::new(),
         }
     }
 
@@ -159,11 +164,31 @@ impl ConflictItem {
         };
     }
 
+    /// The effective choice for one relation member (index in the merged list).
+    pub fn member_choice(&self, index: usize) -> ConflictChoice {
+        match self.member_theirs.get(&index) {
+            Some(true) => ConflictChoice::KeepTheirs,
+            Some(false) => ConflictChoice::KeepMine,
+            None => self.geometry_choice(),
+        }
+    }
+
+    /// Sets one member override; one that matches the geometry default is dropped.
+    pub fn set_member_choice(&mut self, index: usize, choice: ConflictChoice) {
+        if self.geometry_choice() == choice {
+            self.member_theirs.remove(&index);
+        } else {
+            self.member_theirs
+                .insert(index, choice == ConflictChoice::KeepTheirs);
+        }
+    }
+
     /// Sets the default and clears every per-field override.
     pub fn set_default_choice(&mut self, choice: ConflictChoice) {
         self.choice = Some(choice);
         self.tag_theirs.clear();
         self.geometry_theirs = None;
+        self.member_theirs.clear();
     }
 
     /// True when every field follows `choice` (no override disagrees).
@@ -171,6 +196,7 @@ impl ConflictItem {
         let theirs = choice == ConflictChoice::KeepTheirs;
         self.tag_theirs.values().all(|value| *value == theirs)
             && self.geometry_theirs.is_none_or(|value| value == theirs)
+            && self.member_theirs.values().all(|value| *value == theirs)
     }
 }
 
@@ -245,6 +271,8 @@ pub struct ChangesetManager {
     pub info: Option<Changeset>,
     /// The primitives the changeset contains, as the server returns them.
     pub contents: Option<DataSet>,
+    /// Text of a comment to add to the loaded changeset.
+    pub comment: String,
     pub error: Option<String>,
 }
 
@@ -273,6 +301,33 @@ pub struct NotesState {
     pub error: Option<String>,
 }
 
+/// The settings window: API endpoint and OAuth token refresh.
+pub struct SettingsDialog {
+    pub open: bool,
+    /// The OAuth2 token endpoint.
+    pub token_url: String,
+    pub client_id: String,
+    pub client_secret: String,
+    pub refresh_token: String,
+    /// What the last refresh did.
+    pub message: Option<String>,
+    pub error: Option<String>,
+}
+
+impl Default for SettingsDialog {
+    fn default() -> Self {
+        Self {
+            open: false,
+            token_url: "https://www.openstreetmap.org/oauth2/token".to_owned(),
+            client_id: String::new(),
+            client_secret: String::new(),
+            refresh_token: String::new(),
+            message: None,
+            error: None,
+        }
+    }
+}
+
 /// Download/upload dialog state.
 #[derive(Default)]
 pub struct Services {
@@ -281,6 +336,7 @@ pub struct Services {
     pub conflicts: ConflictDialog,
     pub changesets: ChangesetManager,
     pub notes: NotesState,
+    pub settings: SettingsDialog,
 }
 
 impl RosmApp {
@@ -674,6 +730,72 @@ impl RosmApp {
         }
     }
 
+    /// Adds the composed comment to the loaded changeset and refreshes its
+    /// metadata (the API counts comments).
+    pub fn comment_changeset(&mut self) {
+        let id = match self.services.changesets.id() {
+            Ok(id) => id,
+            Err(error) => {
+                self.services.changesets.error = Some(error);
+                return;
+            }
+        };
+        let text = self.services.changesets.comment.trim().to_owned();
+        match self.api.comment_changeset(id, &text) {
+            Ok(()) => {
+                self.services.changesets.comment.clear();
+                self.services.changesets.error = None;
+                self.shell.set_status(format!("Commented on changeset {id}"));
+                if let Ok(info) = self.api.changeset(id) {
+                    self.services.changesets.info = Some(info);
+                }
+            }
+            Err(error) => self.services.changesets.error = Some(error.to_string()),
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Settings and OAuth
+    // ------------------------------------------------------------------
+
+    /// Opens the settings window.
+    pub fn open_settings(&mut self) {
+        self.services.settings.open = true;
+        self.services.settings.error = None;
+        self.services.settings.message = None;
+    }
+
+    /// Refreshes the OAuth access token with the saved refresh token and
+    /// stores it in the API client.
+    pub fn refresh_oauth_token(&mut self) {
+        let settings = &self.services.settings;
+        let token_url = settings.token_url.clone();
+        let client_id = settings.client_id.clone();
+        let client_secret = settings.client_secret.clone();
+        let refresh_token = settings.refresh_token.clone();
+        match self
+            .api
+            .refresh_oauth_token(&token_url, &client_id, &client_secret, &refresh_token)
+        {
+            Ok(token) => {
+                let mut config = self.api.config().clone();
+                config.token = Some(token.access_token);
+                self.api.set_config(config);
+                let settings = &mut self.services.settings;
+                if let Some(refresh) = token.refresh_token {
+                    settings.refresh_token = refresh;
+                }
+                settings.error = None;
+                settings.message = Some(match token.expires_in {
+                    Some(seconds) => format!("Token refreshed, valid for {seconds} s"),
+                    None => "Token refreshed".to_owned(),
+                });
+                self.shell.set_status("OAuth token refreshed");
+            }
+            Err(error) => self.services.settings.error = Some(error.to_string()),
+        }
+    }
+
     // ------------------------------------------------------------------
     // Conflict resolution
     // ------------------------------------------------------------------
@@ -850,6 +972,50 @@ impl RosmApp {
         Some((mine.unwrap_or_default(), theirs.unwrap_or_default()))
     }
 
+    /// The member rows of one relation conflict: index, my member, the
+    /// server's. Empty for other primitives or when the server deleted it.
+    pub fn conflict_members(
+        &self,
+        index: usize,
+    ) -> Vec<(usize, Option<String>, Option<String>)> {
+        let Some(item) = self.services.conflicts.items.get(index) else {
+            return Vec::new();
+        };
+        let PrimitiveRef::Relation(id) = item.primitive else {
+            return Vec::new();
+        };
+        let Some(server) = item.server.as_ref() else {
+            return Vec::new();
+        };
+        let mine = self.editor.data.relation(id).map(|relation| &relation.members);
+        let theirs = server.relation(id).map(|relation| &relation.members);
+        let count = mine.map_or(0, Vec::len).max(theirs.map_or(0, Vec::len));
+        (0..count)
+            .map(|member| {
+                (
+                    member,
+                    mine.and_then(|members| members.get(member))
+                        .map(member_label),
+                    theirs
+                        .and_then(|members| members.get(member))
+                        .map(member_label),
+                )
+            })
+            .collect()
+    }
+
+    /// Overrides one relation member (and its role) of one conflict.
+    pub fn set_conflict_member_choice(
+        &mut self,
+        index: usize,
+        member: usize,
+        choice: ConflictChoice,
+    ) {
+        if let Some(item) = self.services.conflicts.items.get_mut(index) {
+            item.set_member_choice(member, choice);
+        }
+    }
+
     /// Builds the merged version of one conflict: the union of the tags with
     /// per-key choices, and the chosen position/node list/member list, at the
     /// server version. Referenced primitives missing locally are copied from
@@ -919,9 +1085,20 @@ impl RosmApp {
                 let mut relation = local.clone();
                 relation.tags =
                     merged_tags(&local.tags, &theirs.tags, |key| item.tag_choice(key));
-                if item.geometry_choice() == ConflictChoice::KeepTheirs {
-                    relation.members = theirs.members.clone();
+                // Resolve the member list per position: each member (and its role)
+                // follows its own choice, defaulting to the geometry choice.
+                let count = local.members.len().max(theirs.members.len());
+                let mut members = Vec::new();
+                for index in 0..count {
+                    let member = match item.member_choice(index) {
+                        ConflictChoice::KeepMine => local.members.get(index),
+                        ConflictChoice::KeepTheirs => theirs.members.get(index),
+                    };
+                    if let Some(member) = member {
+                        members.push(member.clone());
+                    }
                 }
+                relation.members = members;
                 relation.meta.version = theirs.meta.version;
                 relation.modified = true;
                 relation.deleted = false;
@@ -1049,6 +1226,15 @@ fn primitive_version(data: &DataSet, primitive: PrimitiveRef) -> Option<u32> {
         PrimitiveRef::Node(id) => data.node(id).map(|node| node.meta.version),
         PrimitiveRef::Way(id) => data.way(id).map(|way| way.meta.version),
         PrimitiveRef::Relation(id) => data.relation(id).map(|relation| relation.meta.version),
+    }
+}
+
+/// One relation member as a short table cell, e.g. `way 10 outer`.
+fn member_label(member: &rosm_core::model::Member) -> String {
+    if member.role.is_empty() {
+        format!("{} {}", member.kind, member.id)
+    } else {
+        format!("{} {} {}", member.kind, member.id, member.role)
     }
 }
 
@@ -1350,6 +1536,165 @@ mod tests {
         let node = app.data().node(1).unwrap();
         assert_eq!(node.lat, 9.0);
         assert_eq!(node.tags.get("name"), Some("mine"));
+    }
+
+    #[test]
+    fn relation_members_resolve_one_by_one() {
+        let mut app = RosmApp::new(rosm_core::xml::parse_str(
+            "<osm version='0.6'>\
+               <node id='1' lat='1' lon='2'/><node id='2' lat='1' lon='3'/>\
+               <node id='3' lat='1' lon='4'/>\
+               <relation id='5' version='1'>\
+                 <member type='node' ref='1' role='outer'/>\
+                 <member type='node' ref='2' role='inner'/>\
+                 <tag k='type' v='multipolygon'/>\
+               </relation>\
+             </osm>",
+        ));
+        app.editor
+            .set_tag(
+                rosm_core::editor::Primitive::Relation(5),
+                "name",
+                Some("mine"),
+            )
+            .unwrap();
+        let transport = Rc::new(MockTransport {
+            requests: RefCell::new(Vec::new()),
+            responses: RefCell::new(vec![
+                HttpResponse::ok("42"),
+                HttpResponse::status(
+                    409,
+                    "<diffResult><relation old_id='5' new_id='5' new_version='3'>\
+                       <error>Version mismatch: Provided 1, server had: 3 of Relation 5</error>\
+                     </relation></diffResult>",
+                ),
+                HttpResponse::ok(
+                    "<osm><relation id='5' version='3'>\
+                       <member type='node' ref='1' role='outer'/>\
+                       <member type='node' ref='3' role='inner'/>\
+                       <member type='node' ref='2' role='outer'/>\
+                       <tag k='type' v='multipolygon'/>\
+                     </relation></osm>",
+                ),
+                HttpResponse::ok(
+                    "<diffResult><relation old_id='5' new_id='5' new_version='4'/></diffResult>",
+                ),
+                HttpResponse::ok(""),
+            ]),
+        });
+        app.api = OsmApi::offline(
+            ApiConfig::new("https://example.test/api/0.6", Some("token".to_owned())),
+            Box::new(Shared(transport.clone())),
+        );
+        app.services.upload.comment = "Edit".to_owned();
+        app.upload_changes();
+        assert!(app.services.conflicts.open);
+        let members = app.conflict_members(0);
+        assert_eq!(members.len(), 3, "two local members, three on the server");
+        assert_eq!(members[0].1.as_deref(), Some("node 1 outer"));
+        assert_eq!(members[1].1.as_deref(), Some("node 2 inner"));
+        assert_eq!(members[1].2.as_deref(), Some("node 3 inner"));
+        assert_eq!(members[2].1, None);
+        assert_eq!(members[2].2.as_deref(), Some("node 2 outer"));
+
+        app.set_conflict_choice(0, ConflictChoice::KeepMine);
+        app.set_conflict_member_choice(0, 1, ConflictChoice::KeepTheirs);
+        app.resolve_conflicts();
+        assert!(!app.services.conflicts.open);
+        let relation = app.data().relation(5).unwrap();
+        let members: Vec<(&str, i64, &str)> = relation
+            .members
+            .iter()
+            .map(|member| (member.kind.as_str(), member.id, member.role.as_str()))
+            .collect();
+        assert_eq!(
+            members,
+            [("node", 1, "outer"), ("node", 3, "inner")],
+            "index 0 stays mine, index 1 takes the server member, index 2 is dropped"
+        );
+        assert_eq!(relation.meta.version, 4);
+    }
+
+    #[test]
+    fn refreshing_the_oauth_token_updates_the_api_token() {
+        let (mut app, transport) = app_with(vec![HttpResponse::ok(
+            r#"{"access_token":"fresh","refresh_token":"next","expires_in":600}"#,
+        )]);
+        app.services.settings.token_url = "https://www.openstreetmap.org/oauth2/token".to_owned();
+        app.services.settings.client_id = "id".to_owned();
+        app.services.settings.client_secret = "secret".to_owned();
+        app.services.settings.refresh_token = "old-refresh".to_owned();
+        app.refresh_oauth_token();
+        assert_eq!(app.services.settings.error, None);
+        assert_eq!(app.api.config().token.as_deref(), Some("fresh"));
+        assert_eq!(app.services.settings.refresh_token, "next");
+        assert!(
+            app.services
+                .settings
+                .message
+                .as_deref()
+                .unwrap()
+                .contains("600")
+        );
+        let requests = transport.requests.borrow();
+        assert_eq!(requests.len(), 1);
+        assert_eq!(requests[0].url, "https://www.openstreetmap.org/oauth2/token");
+        assert!(
+            requests[0]
+                .body
+                .as_deref()
+                .unwrap()
+                .contains("grant_type=refresh_token")
+        );
+    }
+
+    #[test]
+    fn a_failed_token_refresh_keeps_the_old_token_and_shows_the_error() {
+        let (mut app, _) = app_with(vec![HttpResponse::status(400, "invalid_grant")]);
+        app.services.settings.client_id = "id".to_owned();
+        app.services.settings.refresh_token = "bad".to_owned();
+        app.refresh_oauth_token();
+        assert_eq!(app.api.config().token.as_deref(), Some("token"));
+        assert!(
+            app.services
+                .settings
+                .error
+                .as_deref()
+                .unwrap()
+                .contains("400")
+        );
+    }
+
+    #[test]
+    fn commenting_on_a_changeset_posts_the_text_and_reloads_it() {
+        let (mut app, transport) = app_with(vec![
+            HttpResponse::ok(""),
+            HttpResponse::ok(
+                "<osm><changeset id='9' open='true' comments_count='1'>\
+                   <tag k='comment' v='Mine'/></changeset></osm>",
+            ),
+        ]);
+        app.services.changesets.id_input = "9".to_owned();
+        app.services.changesets.comment = "Looks good".to_owned();
+        app.comment_changeset();
+        assert_eq!(app.services.changesets.error, None);
+        assert!(app.services.changesets.comment.is_empty());
+        assert_eq!(
+            app.services
+                .changesets
+                .info
+                .as_ref()
+                .unwrap()
+                .comments_count,
+            Some(1)
+        );
+        let requests = transport.requests.borrow();
+        assert_eq!(requests.len(), 2);
+        assert!(requests[0].url.ends_with("/changeset/9/comment"));
+        assert_eq!(
+            requests[0].body.as_deref(),
+            Some("text=Looks%20good")
+        );
     }
 
     #[test]

@@ -187,7 +187,7 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
   not part of a session.
 - **Changeset manager**: File → Changeset manager… loads a changeset by id
   (prefilled after an upload) and shows its tags, open state and the primitives
-  it contains; clicking one selects it. Read-only.
+  it contains; clicking one selects it, and a comment can be posted to it.
 - **Authentication**: `ROSM_OSM_TOKEN` (an OAuth2 bearer token) or
   `ROSM_OSM_TOKEN_FILE` (a file containing it); `ROSM_OSM_API_URL` changes the
   server (default `https://api.openstreetmap.org/api/0.6`). Without a token the
@@ -374,5 +374,6 @@ The full JOSM inventory, with status and priorities, is in
   mirror/rotate/scale.
 - Multipolygon creation and joining areas.
 - Select connected and the undo/redo command list.
-- More OSM API work: changeset comments, OAuth instead of a bearer token.
+- More OSM API work: the full OAuth authorization flow (the settings window
+  refreshes a token with a saved refresh token).
 - The rest of the JOSM validator rules (multipolygon, ...).

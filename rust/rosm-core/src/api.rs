@@ -426,6 +426,16 @@ impl Changeset {
     }
 }
 
+/// The token endpoint's answer to a refresh (`grant_type=refresh_token`).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct OAuthToken {
+    pub access_token: String,
+    /// A rotated refresh token, when the server sends one.
+    pub refresh_token: Option<String>,
+    /// Lifetime of the access token in seconds.
+    pub expires_in: Option<u64>,
+}
+
 /// One comment of an OSM note.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct NoteComment {
@@ -708,6 +718,65 @@ impl OsmApi {
         }
         let response = Self::check(self.send(request)?, &[200])?;
         Ok(xml::parse_str(&response.body))
+    }
+
+    /// Adds a comment to a changeset (`POST /changeset/{id}/comment`). Needs a token.
+    pub fn comment_changeset(&self, id: i64, text: &str) -> Result<(), ApiError> {
+        let text = text.trim();
+        if text.is_empty() {
+            return Err(ApiError::Parse("the comment text is empty".to_owned()));
+        }
+        let request = self.authorized(HttpRequest::post(
+            self.config.url(&format!("changeset/{id}/comment")),
+            format!("text={}", percent_encode(text)),
+            "application/x-www-form-urlencoded",
+        ))?;
+        Self::check(self.send(request)?, &[200])?;
+        Ok(())
+    }
+
+    /// Refreshes an OAuth2 access token at `token_url`
+    /// (`grant_type=refresh_token`). The caller stores the new token in the
+    /// config with [`OsmApi::set_config`].
+    pub fn refresh_oauth_token(
+        &self,
+        token_url: &str,
+        client_id: &str,
+        client_secret: &str,
+        refresh_token: &str,
+    ) -> Result<OAuthToken, ApiError> {
+        let token_url = token_url.trim();
+        let client_id = client_id.trim();
+        let refresh_token = refresh_token.trim();
+        if token_url.is_empty() {
+            return Err(ApiError::Parse("the OAuth token URL is empty".to_owned()));
+        }
+        if client_id.is_empty() {
+            return Err(ApiError::Parse("the OAuth client id is empty".to_owned()));
+        }
+        if refresh_token.is_empty() {
+            return Err(ApiError::Parse("the OAuth refresh token is empty".to_owned()));
+        }
+        let body = format!(
+            "grant_type=refresh_token&client_id={}&client_secret={}&refresh_token={}",
+            percent_encode(client_id),
+            percent_encode(client_secret.trim()),
+            percent_encode(refresh_token),
+        );
+        let request = HttpRequest::post(
+            token_url,
+            body,
+            "application/x-www-form-urlencoded",
+        );
+        let response = Self::check(self.send(request)?, &[200])?;
+        let access_token = json_string(&response.body, "access_token")
+            .filter(|token| !token.is_empty())
+            .ok_or_else(|| ApiError::Parse("no access_token in the token response".to_owned()))?;
+        Ok(OAuthToken {
+            access_token,
+            refresh_token: json_string(&response.body, "refresh_token"),
+            expires_in: json_number(&response.body, "expires_in"),
+        })
     }
 
     // ------------------------------------------------------------------
@@ -1114,6 +1183,50 @@ fn percent_encode(text: &str) -> String {
     out
 }
 
+/// The string value of `key` in a flat JSON object, without pulling in a JSON
+/// dependency: the token endpoint's answer is a handful of scalar fields.
+fn json_string(body: &str, key: &str) -> Option<String> {
+    let rest = json_value(body, key)?;
+    let rest = rest.strip_prefix('"')?;
+    let mut out = String::new();
+    let mut chars = rest.chars();
+    while let Some(c) = chars.next() {
+        match c {
+            '"' => return Some(out),
+            '\\' => match chars.next()? {
+                'n' => out.push('\n'),
+                't' => out.push('\t'),
+                'r' => out.push('\r'),
+                'u' => {
+                    let hex: String = chars.by_ref().take(4).collect();
+                    if let Ok(code) = u32::from_str_radix(&hex, 16)
+                        && let Some(c) = char::from_u32(code)
+                    {
+                        out.push(c);
+                    }
+                }
+                other => out.push(other),
+            },
+            other => out.push(other),
+        }
+    }
+    None
+}
+
+/// The integer value of `key` in a flat JSON object.
+fn json_number(body: &str, key: &str) -> Option<u64> {
+    let rest = json_value(body, key)?;
+    let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
+    digits.parse().ok()
+}
+
+/// The raw text after `"key":` in a flat JSON object.
+fn json_value<'a>(body: &'a str, key: &str) -> Option<&'a str> {
+    let needle = format!("\"{key}\"");
+    let start = body.find(&needle)? + needle.len();
+    body[start..].trim_start().strip_prefix(':').map(str::trim_start)
+}
+
 pub fn parse_notes(body: &str) -> Vec<Note> {
     let mut notes: Vec<Note> = Vec::new();
     let mut scanner = xml::Scanner::new(body);
@@ -1485,6 +1598,81 @@ mod tests {
         );
         let data = api.changeset_download(9).unwrap();
         assert_eq!(data.node(1).unwrap().meta.version, 2);
+    }
+
+    #[test]
+    fn commenting_on_a_changeset_posts_the_form_encoded_text() {
+        let (api, transport) = api_with(Some("t"), vec![HttpResponse::ok("")]);
+        api.comment_changeset(9, "Thanks & fixed").unwrap();
+        let requests = requests(&transport);
+        assert_eq!(requests.len(), 1);
+        assert_eq!(requests[0].method, "POST");
+        assert_eq!(
+            requests[0].url,
+            "https://example.test/api/0.6/changeset/9/comment"
+        );
+        assert_eq!(
+            requests[0].body.as_deref(),
+            Some("text=Thanks%20%26%20fixed")
+        );
+        assert!(
+            requests[0]
+                .headers
+                .iter()
+                .any(|(name, value)| name == "Authorization" && value == "Bearer t")
+        );
+    }
+
+    #[test]
+    fn commenting_on_a_changeset_needs_a_token_and_a_text() {
+        let (api, _) = api_with(None, Vec::new());
+        assert_eq!(
+            api.comment_changeset(9, "Hi"),
+            Err(ApiError::MissingToken)
+        );
+        let (api, _) = api_with(Some("t"), Vec::new());
+        assert!(api.comment_changeset(9, "  ").is_err());
+    }
+
+    #[test]
+    fn refreshing_an_oauth_token_posts_the_grant_and_parses_the_answer() {
+        let (api, transport) = api_with(
+            None,
+            vec![HttpResponse::ok(
+                r#"{"access_token":"new-token","refresh_token":"rotated","expires_in":3600,"scope":"write_api"}"#,
+            )],
+        );
+        let token = api
+            .refresh_oauth_token(
+                "https://www.openstreetmap.org/oauth2/token",
+                "client-id",
+                "secret",
+                "refresh-token",
+            )
+            .unwrap();
+        assert_eq!(token.access_token, "new-token");
+        assert_eq!(token.refresh_token.as_deref(), Some("rotated"));
+        assert_eq!(token.expires_in, Some(3600));
+        let requests = requests(&transport);
+        assert_eq!(requests.len(), 1);
+        assert_eq!(
+            requests[0].url,
+            "https://www.openstreetmap.org/oauth2/token"
+        );
+        assert_eq!(
+            requests[0].body.as_deref(),
+            Some(
+                "grant_type=refresh_token&client_id=client-id&client_secret=secret&refresh_token=refresh-token"
+            )
+        );
+    }
+
+    #[test]
+    fn refreshing_an_oauth_token_validates_its_inputs() {
+        let (api, _) = api_with(None, Vec::new());
+        assert!(api.refresh_oauth_token("", "id", "", "r").is_err());
+        assert!(api.refresh_oauth_token("https://t", "", "", "r").is_err());
+        assert!(api.refresh_oauth_token("https://t", "id", "", "").is_err());
     }
 
     #[test]

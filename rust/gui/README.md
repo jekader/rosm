@@ -180,11 +180,12 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
   public transport routes, overlapping ways, unconnected ways, sharp angles,
   unclosed ways, untagged nodes/ways, crossing ways, conditional keys,
   similarly named ways/highways, multipolygon members/rings/roles,
-  almost-right-angle buildings, power lines and turn restrictions). Clicking
-  an entry selects the primitive it is about. Repairable errors show a Fix
-  button (and there is Fix all): each fix is one undoable command. The checks
-  are a ported subset of JOSM's validator, plus the MapCSS tag checker over
-  the JOSM validator stylesheets.
+  almost-right-angle buildings, power lines, turn restrictions, addresses,
+  coastlines, waterway cycles, wrongly ordered coastline/land ways, and
+  relation loops). Clicking an entry selects the primitive it is about.
+  Repairable errors show a Fix button (and there is Fix all): each fix is one
+  undoable command. The checks are a ported subset of JOSM's validator, plus
+  the MapCSS tag checker over the JOSM validator stylesheets.
 - **Sessions**: File → Session… saves the open file, map centre/zoom, theme,
   layer visibility, GPX layers and imagery URLs to a small text file, and loads
   them back (reopening the OSM file). Unsaved edits and the undo history are
@@ -380,4 +381,5 @@ The full JOSM inventory, with status and priorities, is in
 
 - More OSM API work and OAuth polish (token persistence, a local redirect
   listener).
-- The rest of the JOSM validator rules and automatic fixes.
+- The rest of the JOSM validator rules (opening hours, internet tags,
+  connectivity relations, preset-driven relation roles).

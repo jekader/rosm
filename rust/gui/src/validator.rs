@@ -202,4 +202,46 @@ mod tests {
                 .all(|error| error.fixes.is_empty())
         );
     }
+
+    #[test]
+    fn fixing_a_reversed_coastline_reverses_the_way() {
+        let mut app = RosmApp::new(rosm_core::xml::parse_str(
+            "<osm version='0.6'>\
+               <node id='1' lat='0' lon='0'/><node id='2' lat='0' lon='1'/>\
+               <node id='3' lat='1' lon='0'/><node id='4' lat='-1' lon='1'/>\
+               <way id='10'><nd ref='1'/><nd ref='2'/><tag k='natural' v='coastline'/></way>\
+               <way id='11'><nd ref='1'/><nd ref='3'/><tag k='natural' v='coastline'/></way>\
+               <way id='12'><nd ref='4'/><nd ref='2'/><tag k='natural' v='coastline'/></way>\
+             </osm>",
+        ));
+        app.open_validator();
+        let index = app
+            .validator
+            .errors
+            .iter()
+            .position(|error| error.message == "Reversed coastline")
+            .unwrap();
+        app.fix_validation_error(index);
+        assert_eq!(app.data().way(10).unwrap().nodes, vec![2, 1]);
+        assert!(app.editor.undo());
+        assert_eq!(app.data().way(10).unwrap().nodes, vec![1, 2]);
+    }
+
+    #[test]
+    fn fixing_a_self_containing_relation_removes_the_member() {
+        let mut app = RosmApp::new(rosm_core::xml::parse_str(
+            "<osm version='0.6'>\
+               <relation id='1'><member type='relation' ref='1' role=''/></relation>\
+             </osm>",
+        ));
+        app.open_validator();
+        let index = app
+            .validator
+            .errors
+            .iter()
+            .position(|error| error.message == "Relation contains itself as a member")
+            .unwrap();
+        app.fix_validation_error(index);
+        assert!(app.data().relation(1).unwrap().members.is_empty());
+    }
 }

@@ -10,14 +10,19 @@ use std::collections::HashSet;
 
 use crate::model::{DataSet, Tags, Way};
 
+mod addresses;
+mod coastlines;
 mod conditional_keys;
 mod crossing_ways;
+mod cycle_detector;
 mod highways;
 mod multipolygon;
 mod power_lines;
+mod relation_checker;
 mod right_angle_building;
 mod similar_named_ways;
 mod turnrestrictions;
+mod wrongly_ordered_ways;
 
 /// JOSM's error levels.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -85,6 +90,13 @@ pub enum Fix {
         relation: i64,
         members: Vec<Primitive>,
     },
+    /// Reverse a way's node order (JOSM's `Coastlines` reverse fix).
+    ReverseWay(i64),
+    /// Remove members from a relation (JOSM's `RelationChecker` loop fix).
+    RemoveRelationMembers {
+        relation: i64,
+        members: Vec<Primitive>,
+    },
 }
 
 impl Fix {
@@ -101,6 +113,13 @@ impl Fix {
             Self::RemoveRepeatedRelationMembers { relation, members } => {
                 format!(
                     "Remove {} repeated member(s) from relation {relation}",
+                    members.len()
+                )
+            }
+            Self::ReverseWay(way) => format!("Reverse way {way}"),
+            Self::RemoveRelationMembers { relation, members } => {
+                format!(
+                    "Remove {} member(s) from relation {relation}",
                     members.len()
                 )
             }
@@ -160,8 +179,11 @@ impl ValidationError {
 pub fn validate(data: &DataSet) -> Vec<ValidationError> {
     let mut errors = Vec::new();
     errors.extend(barriers_entrances(data));
+    errors.extend(addresses::run(data));
+    errors.extend(coastlines::run(data));
     errors.extend(conditional_keys::run(data));
     errors.extend(crossing_ways::run(data));
+    errors.extend(cycle_detector::run(data));
     errors.extend(direction_nodes(data));
     errors.extend(duplicate_nodes(data));
     errors.extend(duplicate_relations(data));
@@ -175,6 +197,7 @@ pub fn validate(data: &DataSet) -> Vec<ValidationError> {
     errors.extend(overlapping_ways(data));
     errors.extend(power_lines::run(data));
     errors.extend(public_transport_routes(data));
+    errors.extend(relation_checker::run(data));
     errors.extend(right_angle_building::run(data));
     errors.extend(self_intersecting_ways(data));
     errors.extend(sharp_angles(data));
@@ -185,6 +208,7 @@ pub fn validate(data: &DataSet) -> Vec<ValidationError> {
     errors.extend(untagged_nodes(data));
     errors.extend(untagged_ways(data));
     errors.extend(way_connected_to_area(data));
+    errors.extend(wrongly_ordered_ways::run(data));
     errors.sort_by(|a, b| {
         a.test
             .cmp(b.test)
@@ -467,6 +491,28 @@ fn great_circle_distance(lat1: f64, lon1: f64, lat2: f64, lon2: f64) -> f64 {
     } else {
         d
     }
+}
+
+/// JOSM's `Geometry.isClockwise(List<? extends INode>)`: the sign of the
+/// shoelace area over the node list, which must be closed. Uses raw lon/lat like
+/// JOSM (not projected coordinates).
+pub(crate) fn is_clockwise(data: &DataSet, nodes: &[i64]) -> bool {
+    let count = nodes.len();
+    if count < 3 || nodes.first() != nodes.last() {
+        return false;
+    }
+    let mut area2 = 0.0;
+    for index in 1..=count {
+        let (Some(previous), Some(current)) = (
+            data.node(nodes[index - 1]),
+            data.node(nodes[index % count]),
+        ) else {
+            continue;
+        };
+        area2 += previous.lon * current.lat;
+        area2 -= current.lon * previous.lat;
+    }
+    area2 < 0.0
 }
 
 // ----------------------------------------------------------------------

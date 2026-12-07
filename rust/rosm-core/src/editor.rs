@@ -323,6 +323,15 @@ fn to_editor_primitive(primitive: crate::validation::Primitive) -> Primitive {
     }
 }
 
+/// The kind and id of a validator primitive, for member matching.
+fn validation_ref(primitive: &crate::validation::Primitive) -> (&'static str, i64) {
+    match primitive {
+        crate::validation::Primitive::Node(id) => ("node", *id),
+        crate::validation::Primitive::Way(id) => ("way", *id),
+        crate::validation::Primitive::Relation(id) => ("relation", *id),
+    }
+}
+
 #[derive(Clone, Debug)]
 struct UndoEntry {
     label: String,
@@ -4456,6 +4465,29 @@ impl Editor {
                 }
                 _ => Ok(()),
             },
+            Fix::ReverseWay(way) => self.reverse_way(*way),
+            Fix::RemoveRelationMembers { relation, members } => {
+                self.apply("Remove relation members", |data, _| {
+                    let Some(target) = data.relation_mut(*relation) else {
+                        return err(format!("relation {relation} does not exist"));
+                    };
+                    if target.deleted {
+                        return err(format!("relation {relation} is deleted"));
+                    }
+                    let before = target.members.len();
+                    target.members.retain(|member| {
+                        !members.iter().any(|primitive| {
+                            let (kind, id) = validation_ref(primitive);
+                            member.kind == kind && member.id == id
+                        })
+                    });
+                    if target.members.len() == before {
+                        return err(format!("relation {relation} has no such member"));
+                    }
+                    target.modified = true;
+                    Ok(())
+                })
+            }
             Fix::RemoveWayNode { way, node } => self.apply("Remove duplicated node", |data, _| {
                 let Some(target) = data.way_mut(*way) else {
                     return err(format!("way {way} does not exist"));

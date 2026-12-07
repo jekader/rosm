@@ -63,6 +63,9 @@ pub struct RosmApp {
     pub services: Services,
     /// The save/load session dialog.
     pub session: SessionState,
+    /// Where the OAuth settings are persisted, when the app was started from
+    /// the desktop shell (`None` in tests keeps them off the real disk).
+    pub settings_path: Option<PathBuf>,
     /// The validator panel and its last results.
     pub validator: ValidatorState,
     /// Imagery and GPX layers shown over the OSM data.
@@ -102,6 +105,7 @@ impl RosmApp {
             api: OsmApi::from_env(),
             services: Services::default(),
             session: SessionState::default(),
+            settings_path: None,
             validator: ValidatorState::default(),
             layers: Layers::default(),
             data_layers: DataLayers::default(),
@@ -2709,6 +2713,7 @@ impl RosmApp {
             self.applied_title = Some(title.to_owned());
         }
         shortcuts::handle(self, ui.ctx());
+        self.poll_oauth_redirect();
         menu::show(self, ui);
         toolbar::show(self, ui);
         status::show(self, ui);

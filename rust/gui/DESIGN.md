@@ -64,11 +64,14 @@ the environment - `ROSM_OSM_API_URL`, `ROSM_OSM_TOKEN` or `ROSM_OSM_TOKEN_FILE`
 - and keeps the network behind a `Transport` trait so request building, the
 osmChange diff, diffResult/conflict parsing and note parsing are tested without
 a server. The Settings window runs the OAuth2 authorization-code flow: it
-builds the authorize URL (`response_type=code`, client id, redirect URI, scope),
-opens it in the browser, trades the pasted code for an access token
-(`grant_type=authorization_code`) and refreshes it later from the saved refresh
-token (`grant_type=refresh_token`). The token exchange is tested against a mock
-HTTP server as well as canned transports.
+builds the authorize URL (`response_type=code`, client id, redirect URI, scope,
+a random state), opens it in the browser, captures the code with a one-shot
+listener on the redirect URI (or takes a pasted one), trades it for an access
+token (`grant_type=authorization_code`) and refreshes it later from the saved
+refresh token (`grant_type=refresh_token`). The OAuth settings and tokens are
+persisted in `$ROSM_SETTINGS_FILE` or `~/.config/rosm/settings`, written with
+owner-only permissions. The token exchange is tested against a mock HTTP server
+as well as canned transports.
 
 - **Download** (`GET /map?bbox=`) merges the result through
   `Editor::merge_download`, one undoable command. Local primitives with unsaved
@@ -359,6 +362,7 @@ src/tools.rs       Selection, DrawState, MoveDrag (window-free tool state)
 src/tags.rs        TagEditor: draft rows -> committed TagEdits
 src/relations.rs   RelationEditor: member table drafts, role edits, row order
 src/services.rs    OSM API operations, settings and download/upload dialog state
+src/settings.rs    persisted OAuth settings and the local redirect listener
 src/layers.rs      imagery/GPX layers, tile math and texture cache
 src/data_layers.rs multiple OSM data layers: per-layer editors, switching
 src/session.rs     session file format and save/load

@@ -15,6 +15,7 @@ mod relations;
 mod screenshot;
 mod services;
 mod session;
+mod settings;
 mod script;
 mod spatial;
 mod tags;
@@ -136,6 +137,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     })?;
     let parse_start = std::time::Instant::now();
     let mut app = app::RosmApp::open(&file)?;
+    if let Err(error) = app.load_default_settings() {
+        eprintln!("warning: could not load the OAuth settings: {error}");
+    }
     let parse_time = parse_start.elapsed();
     if let Some(primitive) = selection {
         if !app.select_primitive(primitive) {

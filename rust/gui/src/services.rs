@@ -11,6 +11,7 @@ use rosm_core::model::DataSet;
 
 use crate::app::RosmApp;
 use crate::osm::PrimitiveRef;
+use crate::settings::{RedirectListener, SavedSettings};
 
 /// The bounding-box download dialog.
 #[derive(Clone, Debug, Default)]
@@ -316,6 +317,11 @@ pub struct SettingsDialog {
     pub redirect_uri: String,
     /// The requested OAuth2 scopes, space separated.
     pub scope: String,
+    /// The `state` sent with the authorization request and checked on the
+    /// redirect, so a stray request cannot inject a code.
+    pub state: String,
+    /// The local redirect listener while an authorization is pending.
+    pub redirect: Option<crate::settings::RedirectListener>,
     /// The authorization code pasted back from the browser.
     pub code: String,
     /// The last authorization URL built, shown for copying.
@@ -336,6 +342,8 @@ impl Default for SettingsDialog {
             client_secret: String::new(),
             redirect_uri: "http://127.0.0.1:8111/oauth_authorization".to_owned(),
             scope: "read_prefs write_api".to_owned(),
+            state: String::new(),
+            redirect: None,
             code: String::new(),
             authorize_link: None,
             refresh_token: String::new(),
@@ -783,44 +791,108 @@ impl RosmApp {
     }
 
     /// Builds the OAuth2 authorization URL from the dialog and keeps it for
-    /// display.
+    /// display. A fresh `state` is generated and remembered for the redirect.
     pub fn oauth_authorize_url(&mut self) -> Result<String, String> {
-        let settings = &self.services.settings;
+        let state = fresh_oauth_state();
+        let settings = &mut self.services.settings;
         let url = rosm_core::api::oauth_authorize_url(
             &settings.authorize_url,
             &settings.client_id,
             &settings.redirect_uri,
             &settings.scope,
-            "",
+            &state,
         )
         .map_err(|error| error.to_string())?;
-        self.services.settings.authorize_link = Some(url.clone());
+        settings.state = state;
+        settings.authorize_link = Some(url.clone());
         Ok(url)
     }
 
     /// Opens the authorization page in the system browser (best effort) and
-    /// keeps its URL in the dialog so it can be copied.
+    /// listens on the redirect URI for the code, so the exchange can happen
+    /// without pasting anything. The URL stays in the dialog for copying.
     pub fn start_oauth_authorization(&mut self) {
-        match self.oauth_authorize_url() {
-            Ok(url) => match open_in_browser(&url) {
-                Ok(()) => {
-                    self.services.settings.error = None;
-                    self.services.settings.message = Some(
-                        "Authorize the application in the browser, then paste the code below."
-                            .to_owned(),
-                    );
+        let url = match self.oauth_authorize_url() {
+            Ok(url) => url,
+            Err(error) => {
+                self.services.settings.error = Some(error);
+                return;
+            }
+        };
+        // A new attempt replaces the old listener.
+        self.services.settings.redirect = None;
+        let redirect_uri = self.services.settings.redirect_uri.clone();
+        let mut listener_error = None;
+        match RedirectListener::start(&redirect_uri) {
+            Ok(listener) => self.services.settings.redirect = Some(listener),
+            Err(error) => listener_error = Some(error),
+        }
+        match open_in_browser(&url) {
+            Ok(()) => {
+                self.services.settings.error = listener_error.map(|error| {
+                    format!("Could not listen for the redirect ({error}); paste the code below")
+                });
+                self.services.settings.message = Some(
+                    "Authorize the application in the browser; the code is captured automatically when the redirect arrives (or paste it below)."
+                        .to_owned(),
+                );
+            }
+            Err(error) => {
+                self.services.settings.error = Some(format!(
+                    "Could not open a browser ({error}); open the URL below manually"
+                ));
+            }
+        }
+    }
+
+    /// Polls the redirect listener; when the browser arrives with a code it is
+    /// exchanged for a token. Called once per frame from the shell.
+    pub fn poll_oauth_redirect(&mut self) {
+        if !self.services.settings.open {
+            self.services.settings.redirect = None;
+            return;
+        }
+        let Some(result) = self
+            .services
+            .settings
+            .redirect
+            .as_ref()
+            .and_then(RedirectListener::try_recv)
+        else {
+            return;
+        };
+        self.services.settings.redirect = None;
+        match result {
+            Ok(redirect) => {
+                if let Some(error) = redirect.error {
+                    self.services.settings.error =
+                        Some(format!("The authorization was denied: {error}"));
+                    return;
                 }
-                Err(error) => {
-                    self.services.settings.error = Some(format!(
-                        "Could not open a browser ({error}); open the URL below manually"
-                    ));
+                if let Some(state) = redirect.state {
+                    if state != self.services.settings.state {
+                        self.services.settings.error =
+                            Some("The OAuth redirect has an unexpected state; ignored".to_owned());
+                        return;
+                    }
                 }
-            },
+                match redirect.code {
+                    Some(code) => {
+                        self.services.settings.code = code;
+                        self.exchange_oauth_code();
+                    }
+                    None => {
+                        self.services.settings.error =
+                            Some("The OAuth redirect carried no code".to_owned());
+                    }
+                }
+            }
             Err(error) => self.services.settings.error = Some(error),
         }
     }
 
-    /// Stores a token endpoint answer in the API client and the dialog.
+    /// Stores a token endpoint answer in the API client and the dialog, and
+    /// saves the OAuth settings so the token survives a restart.
     fn store_oauth_token(&mut self, token: OAuthToken, what: &str) {
         let mut config = self.api.config().clone();
         config.token = Some(token.access_token);
@@ -836,6 +908,10 @@ impl RosmApp {
             None => what.to_owned(),
         });
         self.shell.set_status(what.to_owned());
+        if let Err(error) = self.persist_settings() {
+            self.services.settings.error =
+                Some(format!("{what}, but it could not be saved: {error}"));
+        }
     }
 
     /// Trades the pasted authorization code for an access token.
@@ -872,6 +948,80 @@ impl RosmApp {
         {
             Ok(token) => self.store_oauth_token(token, "OAuth token refreshed"),
             Err(error) => self.services.settings.error = Some(error.to_string()),
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Persisted OAuth settings
+    // ------------------------------------------------------------------
+
+    /// Loads the Settings window fields and the access token from `path`.
+    pub fn load_settings_from(&mut self, path: &std::path::Path) -> Result<(), String> {
+        let saved = SavedSettings::load(path)?;
+        saved.apply_to_dialog(&mut self.services.settings);
+        if !saved.access_token.is_empty() {
+            let mut config = self.api.config().clone();
+            config.token = Some(saved.access_token.clone());
+            self.api.set_config(config);
+        }
+        self.settings_path = Some(path.to_path_buf());
+        Ok(())
+    }
+
+    /// Loads the settings from the default location when there are any; a
+    /// missing file is not an error. Called by the desktop shell, not by
+    /// tests, so the test runs never touch the real user configuration.
+    pub fn load_default_settings(&mut self) -> Result<(), String> {
+        let Some(path) = SavedSettings::default_path() else {
+            return Ok(());
+        };
+        if !path.exists() {
+            self.settings_path = Some(path);
+            return Ok(());
+        }
+        self.load_settings_from(&path)
+    }
+
+    /// Saves the OAuth fields and the current access token to `path` (0600 on
+    /// Unix) and remembers it for later token updates.
+    pub fn save_settings_to(&mut self, path: &std::path::Path) -> Result<(), String> {
+        let saved = SavedSettings::from_dialog(
+            &self.services.settings,
+            self.api.config().token.as_deref(),
+        );
+        saved.save(path)?;
+        self.settings_path = Some(path.to_path_buf());
+        Ok(())
+    }
+
+    /// Saves to the path the settings came from; a no-op when nothing is
+    /// configured. Errors are returned for the caller to show.
+    pub fn persist_settings(&mut self) -> Result<(), String> {
+        let Some(path) = self.settings_path.clone() else {
+            return Ok(());
+        };
+        self.save_settings_to(&path)
+    }
+
+    /// The Settings window's Save button: persists to the known path, or to
+    /// the default one when the app has none yet.
+    pub fn save_oauth_settings(&mut self) {
+        let path = self
+            .settings_path
+            .clone()
+            .or_else(SavedSettings::default_path);
+        let Some(path) = path else {
+            self.services.settings.error =
+                Some("There is no configuration directory to save to".to_owned());
+            return;
+        };
+        match self.save_settings_to(&path) {
+            Ok(()) => {
+                self.services.settings.error = None;
+                self.services.settings.message =
+                    Some(format!("OAuth settings saved to {}", path.display()));
+            }
+            Err(error) => self.services.settings.error = Some(error),
         }
     }
 
@@ -1357,6 +1507,19 @@ fn open_in_browser(url: &str) -> Result<(), String> {
         .map_err(|error| error.to_string())
 }
 
+/// A random-enough OAuth `state`: the time, the process and an in-process
+/// counter (no RNG dependency is needed for a one-shot desktop flow).
+fn fresh_oauth_state() -> String {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|duration| duration.as_nanos())
+        .unwrap_or_default();
+    let count = COUNTER.fetch_add(1, Ordering::Relaxed);
+    format!("{:x}{:x}{:x}", nanos, std::process::id(), count)
+}
+
 #[cfg(test)]
 mod tests {
     use std::cell::RefCell;
@@ -1778,6 +1941,8 @@ mod tests {
         assert!(
             url.contains("redirect_uri=http%3A%2F%2F127.0.0.1%3A8111%2Foauth_authorization")
         );
+        assert!(url.contains(&format!("state={}", app.services.settings.state)));
+        assert!(!app.services.settings.state.is_empty());
         assert_eq!(app.services.settings.authorize_link.as_deref(), Some(url.as_str()));
     }
 
@@ -1826,6 +1991,127 @@ mod tests {
                 .unwrap()
                 .contains("400")
         );
+    }
+
+    #[test]
+    fn loading_saved_settings_applies_the_token_and_the_dialog() {
+        let (mut app, _) = app_with(Vec::new());
+        let path = std::env::temp_dir().join(format!(
+            "rosm-gui-load-settings-{}.txt",
+            std::process::id()
+        ));
+        let saved = SavedSettings {
+            client_id: "saved-id".to_owned(),
+            scope: "read_prefs".to_owned(),
+            access_token: "saved-token".to_owned(),
+            refresh_token: "saved-refresh".to_owned(),
+            ..SavedSettings::default()
+        };
+        saved.save(&path).unwrap();
+        app.load_settings_from(&path).unwrap();
+        assert_eq!(app.api.config().token.as_deref(), Some("saved-token"));
+        assert_eq!(app.services.settings.client_id, "saved-id");
+        assert_eq!(app.services.settings.scope, "read_prefs");
+        assert_eq!(app.services.settings.refresh_token, "saved-refresh");
+        assert_eq!(app.settings_path.as_deref(), Some(path.as_path()));
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn an_exchanged_token_is_persisted_to_the_settings_path() {
+        let (mut app, _) = app_with(vec![HttpResponse::ok(
+            r#"{"access_token":"persisted","refresh_token":"kept","expires_in":60}"#,
+        )]);
+        let path = std::env::temp_dir().join(format!(
+            "rosm-gui-persist-settings-{}.txt",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_file(&path);
+        app.settings_path = Some(path.clone());
+        app.services.settings.client_id = "id".to_owned();
+        app.services.settings.code = "the-code".to_owned();
+        app.exchange_oauth_code();
+        let saved = SavedSettings::load(&path).unwrap();
+        assert_eq!(saved.access_token, "persisted");
+        assert_eq!(saved.refresh_token, "kept");
+        assert_eq!(saved.client_id, "id");
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn the_redirect_listener_hands_the_code_to_the_dialog() {
+        use std::io::{Read as _, Write as _};
+
+        let (mut app, _) = app_with(vec![HttpResponse::ok(
+            r#"{"access_token":"from-redirect","expires_in":60}"#,
+        )]);
+        let listener =
+            RedirectListener::start("http://127.0.0.1:0/oauth_authorization").unwrap();
+        let port = listener.port();
+        app.services.settings.open = true;
+        app.services.settings.state = "the-state".to_owned();
+        app.services.settings.client_id = "id".to_owned();
+        app.services.settings.redirect_uri =
+            format!("http://127.0.0.1:{port}/oauth_authorization");
+        app.services.settings.redirect = Some(listener);
+        let mut stream = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+        stream
+            .write_all(
+                b"GET /oauth_authorization?code=redirect-code&state=the-state HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n",
+            )
+            .unwrap();
+        let mut response = String::new();
+        stream.read_to_string(&mut response).unwrap();
+        assert!(response.contains("Authorization received"));
+        for _ in 0..100 {
+            app.poll_oauth_redirect();
+            if app.api.config().token.as_deref() == Some("from-redirect") {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert_eq!(app.api.config().token.as_deref(), Some("from-redirect"));
+        assert_eq!(app.services.settings.error, None);
+        assert!(app.services.settings.code.is_empty());
+        assert!(app.services.settings.redirect.is_none());
+    }
+
+    #[test]
+    fn a_redirect_with_a_wrong_state_is_ignored() {
+        use std::io::{Read as _, Write as _};
+
+        let (mut app, transport) = app_with(Vec::new());
+        let listener =
+            RedirectListener::start("http://127.0.0.1:0/oauth_authorization").unwrap();
+        let port = listener.port();
+        app.services.settings.open = true;
+        app.services.settings.state = "expected".to_owned();
+        app.services.settings.redirect = Some(listener);
+        let mut stream = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+        stream
+            .write_all(
+                b"GET /oauth_authorization?code=evil&state=other HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n",
+            )
+            .unwrap();
+        let mut response = String::new();
+        stream.read_to_string(&mut response).unwrap();
+        for _ in 0..100 {
+            app.poll_oauth_redirect();
+            if app.services.settings.error.is_some() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert_eq!(app.api.config().token.as_deref(), Some("token"));
+        assert!(
+            app.services
+                .settings
+                .error
+                .as_deref()
+                .unwrap()
+                .contains("state")
+        );
+        assert!(transport.requests.borrow().is_empty());
     }
 
     #[test]

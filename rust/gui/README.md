@@ -198,9 +198,12 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
   `ROSM_OSM_TOKEN_FILE` (a file containing it); `ROSM_OSM_API_URL` changes the
   server (default `https://api.openstreetmap.org/api/0.6`). The Settings window
   can also run the OAuth2 authorization-code flow (open the authorize URL with
-  a client id, exchange the pasted code for an access token) and refresh it
-  with a saved refresh token. Without a token the upload dialog says so
-  instead of panicking.
+  a client id; a local listener on the redirect URI captures the code, or it can
+  be pasted) and refresh it with a saved refresh token. The OAuth fields and the
+  access/refresh tokens are saved to `$ROSM_SETTINGS_FILE` or
+  `~/.config/rosm/settings` (owner-only permissions on Unix) and loaded at
+  startup, so an authorization survives a restart. Without a token the upload
+  dialog says so instead of panicking.
 
 ## Keyboard shortcuts
 
@@ -366,6 +369,8 @@ lavapipe) is enough, no display is required.
 - `src/services.rs` – OSM service state (download/upload dialogs) and the
   `RosmApp` operations that call `rosm_core::api` and apply the results
   through the editor.
+- `src/settings.rs` – the persisted OAuth settings file (owner-only) and the
+  local redirect listener used by the authorize flow.
 - `src/layers.rs` – the imagery/GPX layer list, tile math and texture cache.
 - `src/session.rs` – the session file format and the save/load operations.
 - `src/script.rs` – the small scripted-edit language used by screenshots/tests.

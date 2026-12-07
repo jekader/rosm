@@ -740,6 +740,15 @@ fn settings_window(app: &mut RosmApp, ui: &mut egui::Ui) {
             if ui.button("Open authorization page").clicked() {
                 app.start_oauth_authorization();
             }
+            if app.services.settings.redirect.is_some() {
+                ui.label(
+                    RichText::new(
+                        "Listening on the redirect URI for the authorization code…",
+                    )
+                    .weak()
+                    .size(11.5),
+                );
+            }
             if let Some(link) = app.services.settings.authorize_link.clone() {
                 ui.horizontal_wrapped(|ui| {
                     ui.label(RichText::new("URL:").weak());
@@ -763,6 +772,9 @@ fn settings_window(app: &mut RosmApp, ui: &mut egui::Ui) {
             ui.horizontal(|ui| {
                 if ui.button("Refresh token").clicked() {
                     app.refresh_oauth_token();
+                }
+                if ui.button("Save settings").clicked() {
+                    app.save_oauth_settings();
                 }
             });
             if let Some(message) = &app.services.settings.message {

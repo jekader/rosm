@@ -4311,6 +4311,50 @@ impl Editor {
                 key,
                 value,
             } => self.set_tag(to_editor_primitive(*primitive), key, Some(value)),
+            Fix::AddTag {
+                primitive,
+                key,
+                value,
+            } => self.set_tag(to_editor_primitive(*primitive), key, Some(value)),
+            Fix::RemoveTag { primitive, key } => {
+                self.set_tag(to_editor_primitive(*primitive), key, None)
+            }
+            Fix::ChangeKey {
+                primitive,
+                old_key,
+                new_key,
+            } => {
+                let target = to_editor_primitive(*primitive);
+                self.apply("Change key", |data, _| {
+                    let tags = match target {
+                        Primitive::Node(id) => data
+                            .node_mut(id)
+                            .filter(|node| !node.deleted)
+                            .map(|node| (&mut node.tags, &mut node.modified)),
+                        Primitive::Way(id) => data
+                            .way_mut(id)
+                            .filter(|way| !way.deleted)
+                            .map(|way| (&mut way.tags, &mut way.modified)),
+                        Primitive::Relation(id) => data
+                            .relation_mut(id)
+                            .filter(|relation| !relation.deleted)
+                            .map(|relation| (&mut relation.tags, &mut relation.modified)),
+                    };
+                    let Some((tags, modified)) = tags else {
+                        return err(format!(
+                            "primitive {} does not exist or is deleted",
+                            target.id()
+                        ));
+                    };
+                    let Some(value) = tags.get(old_key).map(str::to_owned) else {
+                        return err(format!("primitive {} has no tag {old_key}", target.id()));
+                    };
+                    tags.put(new_key.clone(), value);
+                    tags.remove(old_key);
+                    *modified = true;
+                    Ok(())
+                })
+            }
         }
     }
 }
@@ -6462,5 +6506,48 @@ mod tests {
             .apply_validation_fix(&crate::validation::Fix::RemoveWayNode { way, node: b })
             .unwrap();
         assert_eq!(editor.data.way(way).unwrap().nodes, vec![a, b]);
+    }
+
+    #[test]
+    fn mapcss_tag_fixes_apply_and_undo() {
+        use crate::validation::{Fix, Primitive as VPrim};
+        let mut editor = Editor::default();
+        let node = editor.add_node(0.0, 0.0).unwrap();
+        let primitive = VPrim::Node(node);
+        let undo = editor.undo_len();
+        editor
+            .apply_validation_fix(&Fix::AddTag {
+                primitive,
+                key: "barrier".to_owned(),
+                value: "fence".to_owned(),
+            })
+            .unwrap();
+        assert_eq!(editor.undo_len(), undo + 1);
+        assert_eq!(
+            editor.data.node(node).unwrap().tags.get("barrier"),
+            Some("fence")
+        );
+        editor
+            .apply_validation_fix(&Fix::ChangeKey {
+                primitive,
+                old_key: "barrier".to_owned(),
+                new_key: "fence".to_owned(),
+            })
+            .unwrap();
+        let tags = &editor.data.node(node).unwrap().tags;
+        assert_eq!(tags.get("barrier"), None);
+        assert_eq!(tags.get("fence"), Some("fence"));
+        editor
+            .apply_validation_fix(&Fix::RemoveTag {
+                primitive,
+                key: "fence".to_owned(),
+            })
+            .unwrap();
+        assert!(editor.data.node(node).unwrap().tags.is_empty());
+        editor.undo();
+        assert_eq!(
+            editor.data.node(node).unwrap().tags.get("fence"),
+            Some("fence")
+        );
     }
 }

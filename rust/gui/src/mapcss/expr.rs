@@ -891,6 +891,85 @@ fn call(name: &str, args: &[Expr], env: &EvalEnv) -> Value {
             }
             _ => Value::Null,
         },
+        "sort" => {
+            if args.len() == 1
+                && let Value::List(mut items) = eval_arg(args, 0, env)
+            {
+                items.sort_by(|a, b| {
+                    alphanum_cmp(
+                        &a.as_string().unwrap_or_default(),
+                        &b.as_string().unwrap_or_default(),
+                    )
+                });
+                return Value::List(items);
+            }
+            let mut items: Vec<String> = args
+                .iter()
+                .filter_map(|arg| eval(arg, env).as_string())
+                .collect();
+            items.sort_by(|a, b| alphanum_cmp(a, b));
+            Value::List(items.into_iter().map(Value::Str).collect())
+        }
+        "list" => Value::List(args.iter().map(|arg| eval(arg, env)).collect()),
+        "title" => string_arg(args, 0, env)
+            .map(|s| Value::Str(title_case(&s)))
+            .unwrap_or(Value::Null),
+        "trim_list" => match eval_arg(args, 0, env) {
+            Value::List(items) => Value::List(
+                items
+                    .into_iter()
+                    .filter_map(|item| item.as_string())
+                    .map(|item| item.trim().to_owned())
+                    .filter(|item| !item.is_empty())
+                    .map(Value::Str)
+                    .collect(),
+            ),
+            _ => Value::Null,
+        },
+        "is_similar" => match (string_arg(args, 0, env), string_arg(args, 1, env)) {
+            (Some(a), Some(b)) => Value::Bool(is_similar(&a, &b)),
+            _ => Value::Null,
+        },
+        "URL_encode" => string_arg(args, 0, env)
+            .map(|s| Value::Str(url_encode(&s)))
+            .unwrap_or(Value::Null),
+        "URL_decode" => string_arg(args, 0, env)
+            .map(|s| Value::Str(url_decode(&s)))
+            .unwrap_or(Value::Null),
+        "XML_encode" => string_arg(args, 0, env)
+            .map(|s| Value::Str(xml_encode(&s)))
+            .unwrap_or(Value::Null),
+        "CRC32_checksum" => string_arg(args, 0, env)
+            .map(|s| Value::Num(crc32(s.as_bytes()) as f64))
+            .unwrap_or(Value::Null),
+        "degree_to_radians" => number_arg(args, 0, env)
+            .map(|degrees| Value::Num(degrees.to_radians()))
+            .unwrap_or(Value::Null),
+        "cardinal_to_radians" => string_arg(args, 0, env)
+            .and_then(|cardinal| cardinal_to_radians(&cardinal))
+            .map(|radians| Value::Num(radians))
+            .unwrap_or(Value::Null),
+        "count_roles" => match env.prim {
+            Prim::Relation(id) => match env.ds.relation(id) {
+                Some(relation) => {
+                    let roles: Vec<String> =
+                        args.iter().filter_map(|arg| eval(arg, env).as_string()).collect();
+                    Value::Num(
+                        relation
+                            .members
+                            .iter()
+                            .filter(|(_, _, role)| roles.contains(role))
+                            .count() as f64,
+                    )
+                }
+                None => Value::Null,
+            },
+            _ => Value::Num(0.0),
+        },
+        "parent_osm_id" => match env.parent {
+            Some(parent) => Value::Num(prim_id(parent) as f64),
+            None => Value::Null,
+        },
         "lower" => string_arg(args, 0, env)
             .map(|s| Value::Str(s.to_lowercase()))
             .unwrap_or(Value::Null),
@@ -1130,6 +1209,179 @@ fn call(name: &str, args: &[Expr], env: &EvalEnv) -> Value {
         }
         _ => Value::Null,
     }
+}
+
+/// The numeric id of a primitive, ignoring its kind.
+fn prim_id(prim: Prim) -> i64 {
+    match prim {
+        Prim::Node(id) | Prim::Way(id) | Prim::Relation(id) => id,
+    }
+}
+
+/// Title case like JOSM's `Functions.title`: words start upper, the rest lower.
+fn title_case(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut capitalize_next = true;
+    for ch in text.chars() {
+        if ch.is_whitespace() {
+            capitalize_next = true;
+            out.push(ch);
+        } else if capitalize_next {
+            out.extend(ch.to_uppercase());
+            capitalize_next = false;
+        } else {
+            out.extend(ch.to_lowercase());
+        }
+    }
+    out
+}
+
+/// `Utils.isSimilar`: Levenshtein distance 1-2, or equal ignoring case/accent.
+fn is_similar(a: &str, b: &str) -> bool {
+    let distance = levenshtein(a, b);
+    if distance > 2 && a.chars().count() == b.chars().count() {
+        deaccent(a).eq_ignore_ascii_case(&deaccent(b))
+    } else {
+        distance > 0 && distance <= 2
+    }
+}
+
+fn levenshtein(a: &str, b: &str) -> usize {
+    let a: Vec<char> = a.chars().collect();
+    let b: Vec<char> = b.chars().collect();
+    let mut previous: Vec<usize> = (0..=b.len()).collect();
+    let mut current = vec![0; b.len() + 1];
+    for (i, ca) in a.iter().enumerate() {
+        current[0] = i + 1;
+        for (j, cb) in b.iter().enumerate() {
+            let cost = if ca == cb { 0 } else { 1 };
+            current[j + 1] = (previous[j] + cost)
+                .min(previous[j + 1] + 1)
+                .min(current[j] + 1);
+        }
+        std::mem::swap(&mut previous, &mut current);
+    }
+    previous[b.len()]
+}
+
+/// A small Latin accent folding, the part of Java's NFD normalizer that
+/// matters for tag comparisons.
+fn deaccent(text: &str) -> String {
+    text.chars()
+        .map(|ch| match ch {
+            'à'..='å' => 'a',
+            'À'..='Å' => 'A',
+            'è'..='ë' => 'e',
+            'È'..='Ë' => 'E',
+            'ì'..='ï' => 'i',
+            'Ì'..='Ï' => 'I',
+            'ò'..='ö' => 'o',
+            'Ò'..='Ö' => 'O',
+            'ù'..='ü' => 'u',
+            'Ù'..='Ü' => 'U',
+            'ç' => 'c',
+            'Ç' => 'C',
+            'ñ' => 'n',
+            'Ñ' => 'N',
+            _ => ch,
+        })
+        .collect()
+}
+
+/// Java `URLEncoder.encode(s, UTF_8)` (form encoding: space is `+`).
+fn url_encode(text: &str) -> String {
+    let mut out = String::new();
+    for byte in text.bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'.' | b'-' | b'*' | b'_' => {
+                out.push(byte as char)
+            }
+            b' ' => out.push('+'),
+            other => out.push_str(&format!("%{other:02X}")),
+        }
+    }
+    out
+}
+
+/// Java `URLDecoder.decode(s, UTF_8)`; malformed input is returned unchanged.
+fn url_decode(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        match bytes[index] {
+            b'+' => {
+                out.push(b' ');
+                index += 1;
+            }
+            b'%' => {
+                if index + 2 >= bytes.len() {
+                    return text.to_owned();
+                }
+                let hex = &text[index + 1..index + 3];
+                match u8::from_str_radix(hex, 16) {
+                    Ok(byte) => {
+                        out.push(byte);
+                        index += 3;
+                    }
+                    Err(_) => return text.to_owned(),
+                }
+            }
+            byte => {
+                out.push(byte);
+                index += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// `XmlWriter.encode`: the five XML entities plus escaped whitespace.
+fn xml_encode(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for ch in text.chars() {
+        match ch {
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&apos;"),
+            '&' => out.push_str("&amp;"),
+            '\n' => out.push_str("&#xA;"),
+            '\r' => out.push_str("&#xD;"),
+            '\t' => out.push_str("&#x9;"),
+            other => out.push(other),
+        }
+    }
+    out
+}
+
+/// The CRC-32 (IEEE) checksum Java's `CRC32` returns.
+fn crc32(bytes: &[u8]) -> u32 {
+    let mut crc = 0xFFFF_FFFFu32;
+    for byte in bytes {
+        crc ^= u32::from(*byte);
+        for _ in 0..8 {
+            let mask = (crc & 1).wrapping_neg();
+            crc = (crc >> 1) ^ (0xEDB8_8320 & mask);
+        }
+    }
+    !crc
+}
+
+/// `RotationAngle.parseCardinalRotation`: compass point to radians.
+fn cardinal_to_radians(cardinal: &str) -> Option<f64> {
+    let degrees: f64 = match cardinal.to_ascii_lowercase().as_str() {
+        "n" | "north" => 0.0,
+        "ne" | "northeast" => 45.0,
+        "e" | "east" => 90.0,
+        "se" | "southeast" => 135.0,
+        "s" | "south" => 180.0,
+        "sw" | "southwest" => 225.0,
+        "w" | "west" => 270.0,
+        "nw" | "northwest" => 315.0,
+        _ => return None,
+    };
+    Some(degrees.to_radians())
 }
 
 fn prim_matches(prim: Prim, kind: &str, id: i64) -> bool {
@@ -1426,6 +1678,83 @@ mod tests {
     fn bare_identifiers_are_keyword_strings() {
         let ds = dataset();
         assert_eq!(eval_text(&ds, Prim::Way(10), "maxspeed"), Value::Str("maxspeed".to_string()));
+    }
+
+    #[test]
+    fn evaluates_the_extended_function_set() {
+        let ds = dataset();
+        let way = Prim::Way(10);
+        assert_eq!(
+            eval_text(&ds, way, "title(\"main STREET\")"),
+            Value::Str("Main Street".to_owned())
+        );
+        assert!(eval_text(&ds, way, "is_similar(\"Cafe\", \"Café\")").truthy());
+        assert!(!eval_text(&ds, way, "is_similar(\"Cafe\", \"Restaurant\")").truthy());
+        assert_eq!(
+            eval_text(&ds, way, "URL_encode(\"a b&c\")"),
+            Value::Str("a+b%26c".to_owned())
+        );
+        assert_eq!(
+            eval_text(&ds, way, "URL_decode(\"a+b%26c\")"),
+            Value::Str("a b&c".to_owned())
+        );
+        assert_eq!(
+            eval_text(&ds, way, "XML_encode(\"<a&b>\")"),
+            Value::Str("&lt;a&amp;b&gt;".to_owned())
+        );
+        assert_eq!(
+            eval_text(&ds, way, "CRC32_checksum(\"hello\")"),
+            Value::Num(907_060_870.0)
+        );
+        assert_eq!(
+            eval_text(&ds, way, "degree_to_radians(180)"),
+            Value::Num(std::f64::consts::PI)
+        );
+        assert_eq!(
+            eval_text(&ds, way, "cardinal_to_radians(\"east\")"),
+            Value::Num(std::f64::consts::FRAC_PI_2)
+        );
+        assert_eq!(eval_text(&ds, way, "cardinal_to_radians(\"nowhere\")"), Value::Null);
+        assert_eq!(
+            eval_text(&ds, way, "trim_list(split(\",\", \" a , ,b \"))"),
+            Value::List(vec![Value::Str("a".to_owned()), Value::Str("b".to_owned())])
+        );
+        assert_eq!(
+            eval_text(&ds, way, "sort(\"b\", \"a\")"),
+            Value::List(vec![Value::Str("a".to_owned()), Value::Str("b".to_owned())])
+        );
+        assert_eq!(
+            eval_text(&ds, way, "list(\"a\", 1)"),
+            Value::List(vec![Value::Str("a".to_owned()), Value::Num(1.0)])
+        );
+    }
+
+    #[test]
+    fn count_roles_and_parent_osm_id_use_the_link_environment() {
+        let mut ds = dataset();
+        ds.relations.push(crate::mapcss::data::Relation {
+            id: 5,
+            members: vec![
+                ("node".to_owned(), 1, "stop".to_owned()),
+                ("node".to_owned(), 2, "platform".to_owned()),
+                ("node".to_owned(), 2, "stop".to_owned()),
+            ],
+            tags: Tags::new(),
+        });
+        let relation = Prim::Relation(5);
+        assert_eq!(
+            eval_text(&ds, relation, "count_roles(\"stop\")"),
+            Value::Num(2.0)
+        );
+        assert_eq!(
+            eval_text(&ds, relation, "count_roles(\"stop\", \"platform\")"),
+            Value::Num(3.0)
+        );
+        let expr = parse("parent_osm_id()").unwrap();
+        let mut link_env = env(&ds, Prim::Node(1));
+        link_env.parent = Some(Prim::Way(10));
+        assert_eq!(eval(&expr, &link_env), Value::Num(10.0));
+        assert_eq!(eval(&expr, &env(&ds, Prim::Node(1))), Value::Null);
     }
 
     #[test]

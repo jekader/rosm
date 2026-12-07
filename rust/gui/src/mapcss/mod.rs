@@ -663,8 +663,32 @@ pub struct Declaration {
     pub group: Option<String>,
     pub suggestions: Vec<String>,
     pub fixable: bool,
+    /// `fixAdd`/`fixRemove`/`fixChangeKey`/`fixDeleteObject` instructions.
+    pub fixes: Vec<FixSpec>,
     /// MapCSS classes set by `set` instructions.
     pub sets: Vec<String>,
+}
+
+/// A fix instruction before placeholder substitution.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum FixSpec {
+    /// `fixAdd: "key=value"`.
+    Add(String),
+    /// `fixRemove: "key"`.
+    Remove(String),
+    /// `fixChangeKey: "old=>new"`.
+    ChangeKey(String, String),
+    /// `fixDeleteObject: this`.
+    DeleteObject,
+}
+
+/// A fix instruction with its placeholders resolved for the matched primitive.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ResolvedFix {
+    Add { key: String, value: String },
+    Remove { key: String },
+    ChangeKey { old_key: String, new_key: String },
+    DeleteObject,
 }
 
 /// One error a rule produced for a primitive.
@@ -676,6 +700,8 @@ pub struct Match {
     pub description: Option<String>,
     pub severity: Severity,
     pub fixable: bool,
+    /// Fix instructions resolved for the matched primitive.
+    pub fixes: Vec<ResolvedFix>,
     pub primitives: Vec<Prim>,
     pub highlighted: Vec<Prim>,
 }
@@ -733,6 +759,12 @@ impl Rule {
                 Some(group) => (group.clone(), Some(text)),
                 None => (text, None),
             };
+            let fixes: Vec<ResolvedFix> = self
+                .declaration
+                .fixes
+                .iter()
+                .filter_map(|fix| resolve_fix(selector, fix, &env, osm))
+                .collect();
             let mut primitives = vec![osm];
             let mut highlighted = Vec::new();
             if let Some(child) = state.child {
@@ -746,6 +778,7 @@ impl Rule {
                 description,
                 severity: *severity,
                 fixable: self.declaration.fixable,
+                fixes,
                 primitives,
                 highlighted,
             });
@@ -790,6 +823,38 @@ fn resolve_placeholders(selector: &Selector, template: &str, env: &Env, osm: Pri
     }
     out.push_str(rest);
     out
+}
+
+/// Resolves the placeholders of one fix instruction for the matched primitive.
+fn resolve_fix(selector: &Selector, fix: &FixSpec, env: &Env, osm: Prim) -> Option<ResolvedFix> {
+    match fix {
+        FixSpec::Add(text) => {
+            let text = resolve_placeholders(selector, text, env, osm);
+            let (key, value) = text.split_once('=')?;
+            let (key, value) = (key.trim(), value.trim());
+            (!key.is_empty()).then(|| ResolvedFix::Add {
+                key: key.to_owned(),
+                value: value.to_owned(),
+            })
+        }
+        FixSpec::Remove(text) => {
+            let key = resolve_placeholders(selector, text, env, osm);
+            let key = key.trim();
+            (!key.is_empty()).then(|| ResolvedFix::Remove {
+                key: key.to_owned(),
+            })
+        }
+        FixSpec::ChangeKey(old, new) => {
+            let old_key = resolve_placeholders(selector, old, env, osm);
+            let new_key = resolve_placeholders(selector, new, env, osm);
+            let (old_key, new_key) = (old_key.trim(), new_key.trim());
+            (!old_key.is_empty() && !new_key.is_empty()).then(|| ResolvedFix::ChangeKey {
+                old_key: old_key.to_owned(),
+                new_key: new_key.to_owned(),
+            })
+        }
+        FixSpec::DeleteObject => Some(ResolvedFix::DeleteObject),
+    }
 }
 
 // ---------------------------------------------------------------------------------------
@@ -1455,7 +1520,7 @@ fn parse_declaration(block: &str) -> Option<Declaration> {
     let mut error = None;
     let mut group = None;
     let mut suggestions = Vec::new();
-    let mut fixable = false;
+    let mut fixes = Vec::new();
     let mut sets = Vec::new();
     for statement in split_statements(block) {
         let statement = statement.trim();
@@ -1471,12 +1536,25 @@ fn parse_declaration(block: &str) -> Option<Declaration> {
             if let Some(value) = parse_tr(rest) {
                 suggestions.push(value);
             }
-        } else if statement.starts_with("fixAdd:")
-            || statement.starts_with("fixRemove:")
-            || statement.starts_with("fixChangeKey:")
-            || statement.starts_with("fixDeleteObject:")
-        {
-            fixable = true;
+        } else if let Some(rest) = statement.strip_prefix("fixAdd:") {
+            if let Some(value) = parse_tr(rest) {
+                fixes.push(FixSpec::Add(value));
+            }
+        } else if let Some(rest) = statement.strip_prefix("fixRemove:") {
+            if let Some(value) = parse_tr(rest) {
+                fixes.push(FixSpec::Remove(value));
+            }
+        } else if let Some(rest) = statement.strip_prefix("fixChangeKey:") {
+            if let Some(value) = parse_tr(rest)
+                && let Some((old, new)) = value.split_once("=>")
+            {
+                fixes.push(FixSpec::ChangeKey(
+                    old.trim().to_owned(),
+                    new.trim().to_owned(),
+                ));
+            }
+        } else if statement.starts_with("fixDeleteObject:") {
+            fixes.push(FixSpec::DeleteObject);
         } else if let Some(rest) = statement.strip_prefix("set ") {
             let rest = rest.trim();
             let name = rest
@@ -1497,7 +1575,8 @@ fn parse_declaration(block: &str) -> Option<Declaration> {
         error,
         group,
         suggestions,
-        fixable,
+        fixable: !fixes.is_empty(),
+        fixes,
         sets,
     })
 }
@@ -1884,6 +1963,47 @@ mod tests {
             Some("barrier=wire_fence is deprecated, use barrier=fence + fence_type=chain_link instead")
         );
         assert!(found[0].fixable);
+        assert_eq!(
+            found[0].fixes,
+            vec![ResolvedFix::Add {
+                key: "barrier".to_owned(),
+                value: "fence".to_owned(),
+            }]
+        );
+    }
+
+    #[test]
+    fn fix_instructions_resolve_placeholders() {
+        let rules = parse_stylesheet(
+            r#"way[foo=bar] {
+                throwWarning: "x";
+                fixRemove: "{0.key}";
+                fixChangeKey: "{0.key}=>baz";
+                fixDeleteObject: this;
+            }"#,
+        );
+        let mut tags = Tags::new();
+        tags.put("foo", "bar");
+        let mut ds = DataSet::default();
+        ds.ways.push(crate::mapcss::data::Way {
+            id: 7,
+            nodes: vec![],
+            tags,
+        });
+        let found = matches(&rules[0], &ds, Prim::Way(7));
+        assert_eq!(
+            found[0].fixes,
+            vec![
+                ResolvedFix::Remove {
+                    key: "foo".to_owned()
+                },
+                ResolvedFix::ChangeKey {
+                    old_key: "foo".to_owned(),
+                    new_key: "baz".to_owned()
+                },
+                ResolvedFix::DeleteObject,
+            ]
+        );
     }
 
     #[test]

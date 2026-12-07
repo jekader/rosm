@@ -9,10 +9,10 @@
 use std::collections::HashSet;
 use std::sync::OnceLock;
 
-use rosm_core::validation::{Primitive as Prim, Severity, ValidationError};
+use rosm_core::validation::{Fix, Primitive as Prim, Severity, ValidationError};
 
 use crate::mapcss::data::DataSet;
-use crate::mapcss::{Match, Rule};
+use crate::mapcss::{Match, ResolvedFix, Rule};
 
 const TEST_NAME: &str = "Tag checker (MapCSS based)";
 
@@ -68,13 +68,37 @@ fn same_set<T: PartialEq>(a: &[T], b: &[T]) -> bool {
 }
 
 fn to_error(found: &Match) -> ValidationError {
+    let fixes = match found.primitives.first().copied() {
+        Some(primitive) => found
+            .fixes
+            .iter()
+            .filter_map(|fix| match fix {
+                ResolvedFix::Add { key, value } => Some(Fix::AddTag {
+                    primitive,
+                    key: key.clone(),
+                    value: value.clone(),
+                }),
+                ResolvedFix::Remove { key } => Some(Fix::RemoveTag {
+                    primitive,
+                    key: key.clone(),
+                }),
+                ResolvedFix::ChangeKey { old_key, new_key } => Some(Fix::ChangeKey {
+                    primitive,
+                    old_key: old_key.clone(),
+                    new_key: new_key.clone(),
+                }),
+                ResolvedFix::DeleteObject => Some(Fix::Delete(primitive)),
+            })
+            .collect(),
+        None => Vec::new(),
+    };
     ValidationError {
         test: TEST_NAME,
         message: found.message.clone(),
         description: found.description.clone(),
         severity: found.severity,
         primitives: found.primitives.clone(),
-        fixes: Vec::new(),
+        fixes,
     }
 }
 
@@ -142,5 +166,41 @@ mod tests {
             "{errors:?}"
         );
         assert!(!errors.iter().any(|error| error.primitives == [Prim::Node(2)]));
+    }
+
+    #[test]
+    fn mapcss_fix_instructions_become_validation_fixes() {
+        let data = rosm_core::xml::parse_str(
+            r#"<osm version="0.6">
+                 <node id="1" lat="0" lon="0"/>
+                 <node id="2" lat="0" lon="1"/>
+                 <way id="10"><nd ref="1"/><nd ref="2"/>
+                   <tag k="waterway" v="stream"/><tag k="bridge" v="yes"/></way>
+                 <way id="11"><nd ref="1"/><nd ref="2"/>
+                   <tag k="highway" v="residential"/><tag k="addr:postcode" v="12345"/></way>
+               </osm>"#,
+        );
+        let errors = run(&data);
+        assert!(
+            errors.iter().any(|error| {
+                error.primitives == [Prim::Way(10)]
+                    && error.fixes.iter().any(|fix| matches!(
+                        fix,
+                        Fix::AddTag { key, value, .. } if key == "bridge" && value == "aqueduct"
+                    ))
+            }),
+            "{errors:?}"
+        );
+        assert!(
+            errors.iter().any(|error| {
+                error.primitives == [Prim::Way(11)]
+                    && error.fixes.iter().any(|fix| matches!(
+                        fix,
+                        Fix::ChangeKey { old_key, new_key, .. }
+                            if old_key == "addr:postcode" && new_key == "postal_code"
+                    ))
+            }),
+            "{errors:?}"
+        );
     }
 }

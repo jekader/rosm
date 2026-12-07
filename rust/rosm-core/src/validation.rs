@@ -106,6 +106,20 @@ pub enum Fix {
         key: String,
         value: String,
     },
+    /// Add or replace one tag (MapCSS `fixAdd`).
+    AddTag {
+        primitive: Primitive,
+        key: String,
+        value: String,
+    },
+    /// Remove one tag (MapCSS `fixRemove`).
+    RemoveTag { primitive: Primitive, key: String },
+    /// Rename a tag key, keeping its value (MapCSS `fixChangeKey`).
+    ChangeKey {
+        primitive: Primitive,
+        old_key: String,
+        new_key: String,
+    },
 }
 
 impl Fix {
@@ -137,6 +151,19 @@ impl Fix {
                 key,
                 value,
             } => format!("Set {key}={value} on {}", primitive.label()),
+            Self::AddTag {
+                primitive,
+                key,
+                value,
+            } => format!("Add {key}={value} to {}", primitive.label()),
+            Self::RemoveTag { primitive, key } => {
+                format!("Remove {key} from {}", primitive.label())
+            }
+            Self::ChangeKey {
+                primitive,
+                old_key,
+                new_key,
+            } => format!("Change {old_key} to {new_key} on {}", primitive.label()),
         }
     }
 }

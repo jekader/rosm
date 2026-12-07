@@ -345,7 +345,7 @@ cargo build
 cargo test
 ```
 
-`cargo test` runs 238 tests: the map viewport and hit-testing (node, way and
+`cargo test` runs 242 tests: the map viewport and hit-testing (node, way and
 segment), the spatial index (grid queries, way de-duplication, cache
 invalidation by revision), viewport culling, the node level of detail (bounded
 at country zoom, selected/hovered nodes kept), the frame benchmark, geometry

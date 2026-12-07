@@ -140,6 +140,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if let Err(error) = app.load_default_settings() {
         eprintln!("warning: could not load the OAuth settings: {error}");
     }
+    app.load_installed_presets();
     let parse_time = parse_start.elapsed();
     if let Some(primitive) = selection {
         if !app.select_primitive(primitive) {

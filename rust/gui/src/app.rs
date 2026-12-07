@@ -70,6 +70,10 @@ pub struct RosmApp {
     pub validator: ValidatorState,
     /// Imagery and GPX layers shown over the OSM data.
     pub layers: Layers,
+    /// The full JOSM-XML preset catalog (built-in plus installed files).
+    pub presets: rosm_core::preset::PresetCatalog,
+    /// The form of the preset being configured, if one has fields.
+    pub preset_form: Option<crate::ui::presets::PresetForm>,
     /// The OSM data layers and which one the tools edit.
     pub data_layers: DataLayers,
     /// The map canvas rectangle of the last frame, for "download the current view".
@@ -108,6 +112,10 @@ impl RosmApp {
             settings_path: None,
             validator: ValidatorState::default(),
             layers: Layers::default(),
+            presets: rosm_core::preset::PresetCatalog::parse(
+                rosm_core::preset::xml::BUILTIN_PRESETS_XML,
+            ),
+            preset_form: None,
             data_layers: DataLayers::default(),
             last_map_rect: None,
             dirty: false,
@@ -555,6 +563,98 @@ impl RosmApp {
             None => self.shell.set_status(format!(
                 "Applied preset {} to {applied} primitive(s)",
                 preset.name
+            )),
+        }
+    }
+
+    /// Loads preset XML files from the installed locations (see
+    /// `rosm_core::preset::xml::installed_preset_paths`).
+    pub fn load_installed_presets(&mut self) {
+        for path in rosm_core::preset::xml::installed_preset_paths() {
+            self.presets.add_path(&path);
+        }
+    }
+
+    /// Applies one JOSM-XML preset, including the values entered in its form,
+    /// to every selected primitive as one undoable command each.
+    pub fn apply_preset_item(
+        &mut self,
+        item: &rosm_core::preset::PresetItem,
+        values: &std::collections::HashMap<String, String>,
+    ) {
+        let items: Vec<rosm_core::Primitive> = self
+            .shell
+            .selection
+            .items()
+            .iter()
+            .map(|primitive| (*primitive).into())
+            .collect();
+        if items.is_empty() {
+            self.shell
+                .set_status("Select the primitive(s) to tag with the preset");
+            return;
+        }
+        // A check's off value is a removal, not a tag to write.
+        let removals: Vec<&str> = item
+            .fields
+            .iter()
+            .filter(|field| {
+                matches!(&field.kind, rosm_core::preset::xml::FieldKind::Check { value_off, .. }
+                    if values.get(&field.key) == Some(value_off))
+            })
+            .map(|field| field.key.as_str())
+            .collect();
+        let mut tags = rosm_core::model::Tags::new();
+        item.apply(&mut tags, values);
+        for key in &removals {
+            tags.remove(key);
+        }
+        let mut applied = 0;
+        let mut error = None;
+        for primitive in items {
+            match self.editor.set_tags(primitive, &tags) {
+                Ok(()) => applied += 1,
+                Err(err) => error = Some(err.to_string()),
+            }
+            for key in &removals {
+                let present = match primitive {
+                    rosm_core::Primitive::Node(id) => self
+                        .editor
+                        .data
+                        .node(id)
+                        .is_some_and(|node| node.tags.contains_key(key)),
+                    rosm_core::Primitive::Way(id) => self
+                        .editor
+                        .data
+                        .way(id)
+                        .is_some_and(|way| way.tags.contains_key(key)),
+                    rosm_core::Primitive::Relation(id) => self
+                        .editor
+                        .data
+                        .relation(id)
+                        .is_some_and(|relation| relation.tags.contains_key(key)),
+                };
+                if present && let Err(err) = self.editor.set_tag(primitive, key, None) {
+                    error = Some(err.to_string());
+                }
+            }
+        }
+        if applied > 0 {
+            self.dirty = true;
+            self.reload_tags();
+            for field in &item.fields {
+                if let Some(value) = values.get(&field.key) {
+                    if !value.is_empty() {
+                        self.tag_suggestions.record(&field.key, value);
+                    }
+                }
+            }
+        }
+        match error {
+            Some(error) => self.shell.set_status(error),
+            None => self.shell.set_status(format!(
+                "Applied preset {} to {applied} primitive(s)",
+                item.name
             )),
         }
     }
@@ -2662,6 +2762,9 @@ impl RosmApp {
 
     /// Closes the top-most shell dialog; returns whether one was open.
     fn close_dialog(&mut self) -> bool {
+        if self.preset_form.take().is_some() {
+            return true;
+        }
         if self.shell.relation_editor.is_open() {
             self.shell.relation_editor.close();
             return true;
@@ -3496,6 +3599,66 @@ mod tests {
         app.shell.selection.clear();
         app.apply_preset(preset);
         assert!(app.shell.status.contains("Select"));
+    }
+
+    #[test]
+    fn applying_an_xml_preset_tags_the_selection_once() {
+        let mut app = app();
+        app.select_primitive(PrimitiveRef::Way(10));
+        let item = app
+            .presets
+            .search("Residential")
+            .into_iter()
+            .find(|item| item.group == "Highway")
+            .cloned()
+            .unwrap();
+        let mut values = std::collections::HashMap::new();
+        values.insert("surface".to_owned(), "asphalt".to_owned());
+        values.insert("lanes".to_owned(), "2".to_owned());
+        app.apply_preset_item(&item, &values);
+        let way = app.data().way(10).unwrap();
+        assert_eq!(way.tags.get("highway"), Some("residential"));
+        assert_eq!(way.tags.get("surface"), Some("asphalt"));
+        assert_eq!(way.tags.get("lanes"), Some("2"));
+        assert_eq!(app.editor.undo_len(), 1);
+        app.undo();
+        assert_eq!(app.data().way(10).unwrap().tags.get("highway"), None);
+    }
+
+    #[test]
+    fn a_check_off_value_removes_the_tag_in_a_second_command() {
+        let mut app = app();
+        app.select_primitive(PrimitiveRef::Way(10));
+        let item = app
+            .presets
+            .search("Residential")
+            .into_iter()
+            .find(|item| item.group == "Highway")
+            .cloned()
+            .unwrap();
+        app.apply_preset_item(&item, &std::collections::HashMap::new());
+        assert_eq!(app.data().way(10).unwrap().tags.get("highway"), Some("residential"));
+        let mut values = std::collections::HashMap::new();
+        values.insert("oneway".to_owned(), "yes".to_owned());
+        let before = app.editor.undo_len();
+        app.apply_preset_item(&item, &values);
+        assert_eq!(app.data().way(10).unwrap().tags.get("oneway"), Some("yes"));
+        assert_eq!(app.editor.undo_len(), before + 1);
+    }
+
+    #[test]
+    fn the_preset_form_prefills_from_the_selected_primitive() {
+        let mut app = app();
+        app.select_primitive(PrimitiveRef::Way(10));
+        let item = app
+            .presets
+            .search("Residential")
+            .into_iter()
+            .find(|item| item.group == "Highway")
+            .cloned()
+            .unwrap();
+        let form = crate::ui::presets::PresetForm::new(&app, item);
+        assert_eq!(form.values.get("surface").map(String::as_str), Some(""));
     }
 
     #[test]

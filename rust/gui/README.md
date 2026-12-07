@@ -113,8 +113,12 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
   creates one from the selection, and opens the member table: tick rows to
   remove, edit roles in place, reorder with `↑`/`↓`, append the current
   selection with a role. Each change is one undoable core command.
-- **Presets**: `F3` opens the preset search (name, group or tag) and applies a
-  preset's tags to the selection as one undoable command per primitive.
+- **Presets**: `F3` opens the preset search (name, group, tag or field value)
+  over the JOSM-XML preset catalog - the embedded built-in definitions plus any
+  installed preset files (`ROSM_PRESETS`, else `~/.config/rosm/presets` and
+  `~/.josm/presets`). A preset with form fields (combos, checks, texts) opens a
+  form first; applying one tags the selection as one undoable command per
+  primitive.
 - **Way and node operations**: Split way `P`, Combine ways `C`, Close way
   `Shift+C` (repeats the first node), Reverse ways
   `R`, Merge nodes `M`, Join node to way `J`, Move node onto way `N`, Unglue
@@ -341,7 +345,7 @@ cargo build
 cargo test
 ```
 
-`cargo test` runs 235 tests: the map viewport and hit-testing (node, way and
+`cargo test` runs 238 tests: the map viewport and hit-testing (node, way and
 segment), the spatial index (grid queries, way de-duplication, cache
 invalidation by revision), viewport culling, the node level of detail (bounded
 at country zoom, selected/hovered nodes kept), the frame benchmark, geometry
@@ -368,7 +372,8 @@ lavapipe) is enough, no display is required.
 - `src/tools.rs` – window-free tool state: `Selection`, `DrawState`, `MoveDrag`.
 - `src/tags.rs` – `TagEditor`: draft tag rows and the committed `TagEdit`s.
 - `src/relations.rs` – `RelationEditor`: member table drafts, role edits, order.
-- `src/ui/presets.rs` – the preset search window over `rosm_core::preset`.
+- `src/ui/presets.rs` – the preset search window and form over
+  `rosm_core::preset::xml`.
 - `src/services.rs` – OSM service state (download/upload dialogs) and the
   `RosmApp` operations that call `rosm_core::api` and apply the results
   through the editor.

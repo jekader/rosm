@@ -46,7 +46,7 @@ the editing core is complete, **P4** long term.
 | Search / filter | `actions/search/SearchAction.java`, `gui/dialogs/SearchDialog.java` | ported | P3 | Ctrl+F dialog over `rosm_core::search`: `type:`, `key=value`, `key~text`, `key`, `-key`, `id:`, `selected`, `modified`, `untagged`, `user:`, `uid:`, `role:`, with `and`/`or`/`-`/parentheses; results are selected or added. |
 | Relation editor | `gui/dialogs/relation/GenericRelationEditor.java` | ported | P3 | Member table with add/remove/reorder/roles; every action is one core command. |
 | Relation list | `actions/relation/*`, `gui/dialogs/RelationListDialog.java` | ported | P3 | Edit → Relations… lists every relation with a filter, creates one from the selection and opens the editor. |
-| Tag presets | `actions/TaggingPresetSearchAction.java`, `gui/tagging` | ported | P3 | Built-in preset catalog in `rosm_core::preset`; F3 opens the search window and applies a preset to the selection as one core command. |
+| Tag presets | `actions/TaggingPresetSearchAction.java`, `gui/tagging` | ported | P3 | The JOSM preset XML engine lives in `rosm_core::preset::xml`: `<group>`/`<item>` definitions, reusable `<chunk>` fragments with `<reference>`, fixed `<key>` tags, form fields (`combo`, `multiselect`, `check`, `text`), JOSM's matching rules (types plus required/positive tag conditions) and search over name, group, tags and field values. The GUI loads the embedded catalog plus installed preset files (`ROSM_PRESETS`, else `~/.config/rosm/presets` and `~/.josm/presets`); F3 searches them, a preset with fields opens a form and applying tags the selection as one core command per primitive. The static built-in catalog stays for the validator's relation roles. |
 | Tag autocompletion / recent tags | `gui/dialogs/properties/RecentTagCollection.java`, `TagEditHelper.java` | ported | P3 | Key/value completion from the data set and the recent tags while editing; recent-tag chips apply a remembered tag. |
 | Multi-selection tag editing | `gui/dialogs/properties/PropertiesDialog.java` | ported | P3 | Union of keys across the selection, intersection shown as a common value; each edit is one core command. |
 | Extrude segment | `actions/mapmode/ExtrudeAction.java` | ported | P3 | Extrude tool: drag a way segment to insert two offset nodes, turning a line into a rectangle (a single segment becomes a closed area). |
@@ -122,6 +122,8 @@ the GUI has no second model:
 - `close_way` - the draw mode's "click the first node" close as a command.
 - `rosm_core::search` - the JOSM search syntax parser and matcher.
 - `rosm_core::preset` - the built-in tagging preset catalog and search.
+- `rosm_core::preset::xml` - the JOSM preset XML reader: groups, items,
+  chunks/references, combo/multiselect/check/text fields and matching rules.
 - `rosm_core::api` - the OSM API 0.6 client (map download, osmChange
   generation, diffResult parsing, changeset create/upload/close/read/download,
   notes) behind a `Transport` trait, plus `merge_download` / `apply_upload` in
@@ -147,10 +149,11 @@ subsystem, or exact-parity depth:
    templates, geocoding (Nominatim), and OSM API features that only a real
    server can exercise. The API client is complete for map/changeset/note
    traffic.
-2. **The full preset engine**: JOSM's XML tagging-preset schema (combos,
-   checks, references, chunks, matching rules and preset-driven GUI). ROSM has
-   the built-in catalog, preset search/application and the minimal relation
-   role table the validator needs.
+2. **The full preset engine**: JOSM's XML tagging-preset schema is parsed and
+   applied (`rosm_core::preset::xml`), but the GUI form is a reduced view: no
+   icons, no nested menus, no preset-driven relation editor roles from user
+   files. The built-in catalog stays the fallback when no preset file is
+   installed.
 3. **The full MapCSS/styles engine**: JOSM's styles and the complete validator
    stylesheets. ROSM parses/evaluates the validator-relevant subset.
 4. **The remaining JOSM GUI subsystems**, each a sizeable feature rather than

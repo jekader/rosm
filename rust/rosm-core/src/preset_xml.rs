@@ -1,0 +1,1217 @@
+//! JOSM tagging-preset XML definitions.
+//!
+//! JOSM's presets are XML `<presets>` documents with nested `<group>` and
+//! `<item>` elements, reusable `<chunk>` fragments pulled in with
+//! `<reference>`, and form fields (`<combo>`, `<check>`, `<text>`, ...). This
+//! module parses that schema into an owned catalog that can be searched,
+//! matched against a primitive and applied to its tags. It is a reduced but
+//! honest port of `TaggingPresetReader`: the elements the GUI form and the
+//! matching need are supported, unknown elements are ignored like JOSM's
+//! forward-compatible reader.
+//!
+//! The XML reader is a small self-contained scanner (the core has no XML
+//! dependency); OSM XML has its own reader in [`crate::xml`].
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+
+use crate::model::Tags;
+
+// ---------------------------------------------------------------------------
+// A tiny XML tree
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Debug, Default)]
+struct XmlNode {
+    name: String,
+    attrs: Vec<(String, String)>,
+    children: Vec<XmlNode>,
+    text: String,
+}
+
+impl XmlNode {
+    fn attr(&self, name: &str) -> Option<&str> {
+        self.attrs
+            .iter()
+            .find(|(key, _)| key == name)
+            .map(|(_, value)| value.as_str())
+    }
+
+    fn children_named<'a>(&'a self, name: &'a str) -> impl Iterator<Item = &'a XmlNode> {
+        self.children.iter().filter(move |child| child.name == name)
+    }
+}
+
+struct XmlParser<'a> {
+    text: &'a str,
+    bytes: &'a [u8],
+    pos: usize,
+}
+
+impl<'a> XmlParser<'a> {
+    fn new(text: &'a str) -> Self {
+        Self {
+            text,
+            bytes: text.as_bytes(),
+            pos: 0,
+        }
+    }
+
+    fn parse_document(&mut self) -> Option<XmlNode> {
+        self.skip_misc();
+        let node = self.parse_element()?;
+        Some(node)
+    }
+
+    fn skip_ws(&mut self) {
+        while self.pos < self.bytes.len() && self.bytes[self.pos].is_ascii_whitespace() {
+            self.pos += 1;
+        }
+    }
+
+    /// Skips whitespace, comments, processing instructions and doctypes.
+    fn skip_misc(&mut self) {
+        loop {
+            self.skip_ws();
+            let rest = &self.text[self.pos..];
+            if rest.starts_with("<?") {
+                match rest.find("?>") {
+                    Some(end) => self.pos += end + 2,
+                    None => self.pos = self.bytes.len(),
+                }
+            } else if rest.starts_with("<!--") {
+                match rest.find("-->") {
+                    Some(end) => self.pos += end + 3,
+                    None => self.pos = self.bytes.len(),
+                }
+            } else if rest.starts_with("<!") {
+                // A doctype may contain an internal subset in brackets.
+                let mut depth = 0;
+                let mut index = self.pos;
+                while index < self.bytes.len() {
+                    match self.bytes[index] {
+                        b'[' => depth += 1,
+                        b']' => depth -= 1,
+                        b'>' if depth == 0 => {
+                            index += 1;
+                            break;
+                        }
+                        _ => {}
+                    }
+                    index += 1;
+                }
+                self.pos = index;
+            } else {
+                return;
+            }
+        }
+    }
+
+    fn parse_name(&mut self) -> Option<String> {
+        let start = self.pos;
+        while self.pos < self.bytes.len() {
+            let byte = self.bytes[self.pos];
+            if byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b':' | b'.') {
+                self.pos += 1;
+            } else {
+                break;
+            }
+        }
+        (self.pos > start).then(|| self.text[start..self.pos].to_owned())
+    }
+
+    fn parse_element(&mut self) -> Option<XmlNode> {
+        self.skip_misc();
+        if self.bytes.get(self.pos) != Some(&b'<') {
+            return None;
+        }
+        self.pos += 1;
+        let name = self.parse_name()?;
+        let mut node = XmlNode {
+            name,
+            ..XmlNode::default()
+        };
+        // Attributes.
+        loop {
+            self.skip_ws();
+            match self.bytes.get(self.pos) {
+                Some(b'/') => {
+                    self.pos += 2; // "/>"
+                    return Some(node);
+                }
+                Some(b'>') => {
+                    self.pos += 1;
+                    break;
+                }
+                None => return None,
+                _ => {
+                    let key = self.parse_name()?;
+                    self.skip_ws();
+                    if self.bytes.get(self.pos) != Some(&b'=') {
+                        return None;
+                    }
+                    self.pos += 1;
+                    self.skip_ws();
+                    let quote = *self.bytes.get(self.pos)?;
+                    if quote != b'"' && quote != b'\'' {
+                        return None;
+                    }
+                    self.pos += 1;
+                    let start = self.pos;
+                    while self.pos < self.bytes.len() && self.bytes[self.pos] != quote {
+                        self.pos += 1;
+                    }
+                    let raw = &self.text[start..self.pos];
+                    self.pos += 1;
+                    node.attrs.push((key, unescape_xml(raw)));
+                }
+            }
+        }
+        // Content.
+        let mut text = String::new();
+        loop {
+            if self.pos >= self.bytes.len() {
+                break;
+            }
+            if self.bytes[self.pos] == b'<' {
+                let rest = &self.text[self.pos..];
+                if rest.starts_with("</") {
+                    self.pos += 2;
+                    let _ = self.parse_name();
+                    self.skip_ws();
+                    if self.bytes.get(self.pos) == Some(&b'>') {
+                        self.pos += 1;
+                    }
+                    break;
+                } else if rest.starts_with("<!--") {
+                    match rest.find("-->") {
+                        Some(end) => self.pos += end + 3,
+                        None => self.pos = self.bytes.len(),
+                    }
+                    continue;
+                } else if rest.starts_with("<![CDATA[") {
+                    let start = self.pos + 9;
+                    match self.text[start..].find("]]>") {
+                        Some(end) => {
+                            text.push_str(&self.text[start..start + end]);
+                            self.pos = start + end + 3;
+                        }
+                        None => {
+                            text.push_str(&self.text[start..]);
+                            self.pos = self.bytes.len();
+                        }
+                    }
+                    continue;
+                } else if rest.starts_with("<?") {
+                    match rest.find("?>") {
+                        Some(end) => self.pos += end + 2,
+                        None => self.pos = self.bytes.len(),
+                    }
+                    continue;
+                }
+                if let Some(child) = self.parse_element() {
+                    node.children.push(child);
+                } else {
+                    break;
+                }
+            } else {
+                let start = self.pos;
+                while self.pos < self.bytes.len() && self.bytes[self.pos] != b'<' {
+                    self.pos += 1;
+                }
+                text.push_str(&self.text[start..self.pos]);
+            }
+        }
+        node.text = unescape_xml(text.trim());
+        Some(node)
+    }
+}
+
+/// Decodes the XML entities presets use (`&amp;`, `&lt;`, numeric refs...).
+pub fn unescape_xml(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(start) = rest.find('&') {
+        out.push_str(&rest[..start]);
+        let after = &rest[start + 1..];
+        let Some(end) = after.find(';') else {
+            out.push_str(&rest[start..]);
+            return out;
+        };
+        let entity = &after[..end];
+        let decoded = match entity {
+            "amp" => Some('&'),
+            "lt" => Some('<'),
+            "gt" => Some('>'),
+            "quot" => Some('"'),
+            "apos" => Some('\''),
+            _ => entity
+                .strip_prefix("#x")
+                .or_else(|| entity.strip_prefix("#X"))
+                .and_then(|hex| u32::from_str_radix(hex, 16).ok())
+                .or_else(|| {
+                    entity
+                        .strip_prefix('#')
+                        .and_then(|dec| dec.parse::<u32>().ok())
+                })
+                .and_then(char::from_u32),
+        };
+        match decoded {
+            Some(c) => out.push(c),
+            None => {
+                out.push('&');
+                out.push_str(entity);
+                out.push(';');
+            }
+        }
+        rest = &after[end + 1..];
+    }
+    out.push_str(rest);
+    out
+}
+
+// ---------------------------------------------------------------------------
+// The preset model
+// ---------------------------------------------------------------------------
+
+/// A primitive type a preset can apply to (`TaggingPresetType`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum PresetKind {
+    Node,
+    Way,
+    ClosedWay,
+    Relation,
+    Multipolygon,
+}
+
+impl PresetKind {
+    pub fn from_name(name: &str) -> Option<Self> {
+        match name.trim() {
+            "node" => Some(Self::Node),
+            "way" => Some(Self::Way),
+            "closedway" => Some(Self::ClosedWay),
+            "relation" => Some(Self::Relation),
+            "multipolygon" => Some(Self::Multipolygon),
+            "area" => Some(Self::ClosedWay),
+            _ => None,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Node => "node",
+            Self::Way => "way",
+            Self::ClosedWay => "closedway",
+            Self::Relation => "relation",
+            Self::Multipolygon => "multipolygon",
+        }
+    }
+}
+
+/// How a field participates in matching (`KeyedItem.MatchType`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MatchMode {
+    /// Never fails and never counts as a positive match.
+    None,
+    /// A positive match when the key is present.
+    Key,
+    /// The key must be present.
+    KeyRequired,
+    /// A positive match when the key is present with one of the values.
+    KeyValue,
+    /// The key must be present with one of the values.
+    KeyValueRequired,
+}
+
+impl MatchMode {
+    fn parse(text: &str, default: MatchMode) -> MatchMode {
+        match text {
+            "key" => Self::Key,
+            "key!" => Self::KeyRequired,
+            "key_value" => Self::KeyValue,
+            "key_value!" => Self::KeyValueRequired,
+            "none" => Self::None,
+            _ => default,
+        }
+    }
+}
+
+/// The form widget of one preset field.
+#[derive(Clone, Debug, PartialEq)]
+pub enum FieldKind {
+    /// A choice field; `editable` allows a free value.
+    Combo {
+        values: Vec<String>,
+        editable: bool,
+        default: Option<String>,
+    },
+    /// A checkbox writing `value_on` / `value_off`.
+    Check {
+        value_on: String,
+        value_off: String,
+        default: Option<bool>,
+        disable_off: bool,
+    },
+    /// A free text field.
+    Text { default: Option<String> },
+    /// Several values joined by `delimiter`.
+    MultiSelect {
+        values: Vec<String>,
+        delimiter: String,
+        default: Option<String>,
+    },
+}
+
+/// One editable field of a preset.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PresetField {
+    pub key: String,
+    pub label: String,
+    pub kind: FieldKind,
+    pub match_mode: MatchMode,
+}
+
+impl PresetField {
+    /// The values the field offers, for search and the combo box.
+    pub fn values(&self) -> Vec<String> {
+        match &self.kind {
+            FieldKind::Combo { values, .. } | FieldKind::MultiSelect { values, .. } => {
+                values.clone()
+            }
+            FieldKind::Check { value_on, value_off, .. } => {
+                vec![value_on.clone(), value_off.clone()]
+            }
+            FieldKind::Text { .. } => Vec::new(),
+        }
+    }
+}
+
+/// One tagging preset (`<item>`).
+#[derive(Clone, Debug, Default)]
+pub struct PresetItem {
+    pub name: String,
+    /// Full group path, e.g. `Highway / Streets`.
+    pub group: String,
+    /// Accepted primitive types; empty means every type.
+    pub types: Vec<PresetKind>,
+    pub icon: Option<String>,
+    /// `<key key=... value=...>` tags applied by the preset.
+    pub fixed_tags: Vec<(String, String)>,
+    /// Fields shown in the form (combos, checks, texts, ...).
+    pub fields: Vec<PresetField>,
+    /// Conditions every primitive must satisfy, in document order.
+    pub conditions: Vec<PresetCondition>,
+}
+
+/// One matching condition of a preset, mirroring `TaggingPresetItem.matches`.
+#[derive(Clone, Debug)]
+pub enum PresetCondition {
+    /// A `<key>`: present, optionally with one exact value.
+    Key {
+        key: String,
+        value: Option<String>,
+        mode: MatchMode,
+    },
+    /// A keyed form field (combo, check, text, ...).
+    Field {
+        key: String,
+        values: Vec<String>,
+        mode: MatchMode,
+    },
+}
+
+impl PresetCondition {
+    /// `None` is neutral, `Some(true)` a positive match, `Some(false)` a veto.
+    fn evaluate(&self, tags: &Tags) -> Option<bool> {
+        let (key, values, mode) = match self {
+            Self::Key { key, value, mode } => {
+                let values: Vec<String> = value.iter().cloned().collect();
+                (key, values, *mode)
+            }
+            Self::Field { key, values, mode } => (key, values.clone(), *mode),
+        };
+        let present = tags.get(key);
+        match mode {
+            MatchMode::None => None,
+            MatchMode::Key => present.map(|_| true),
+            MatchMode::KeyRequired => Some(present.is_some()),
+            MatchMode::KeyValue => present
+                .filter(|value| values.is_empty() || values.iter().any(|v| v == value))
+                .map(|_| true),
+            MatchMode::KeyValueRequired => Some(
+                present.is_some_and(|value| values.is_empty() || values.iter().any(|v| v == value)),
+            ),
+        }
+    }
+}
+
+impl PresetItem {
+    /// `Name (Group)` - the label used in the preset list.
+    pub fn label(&self) -> String {
+        if self.group.is_empty() {
+            self.name.clone()
+        } else {
+            format!("{} ({})", self.name, self.group)
+        }
+    }
+
+    pub fn matches_kind(&self, kind: PresetKind) -> bool {
+        self.types.is_empty() || self.types.contains(&kind)
+    }
+
+    /// JOSM's `TaggingPresetItem.matches`: every vetoing condition must pass
+    /// and at least one condition must positively match.
+    pub fn matches_tags(&self, tags: &Tags) -> bool {
+        let mut positive = false;
+        for condition in &self.conditions {
+            match condition.evaluate(tags) {
+                Some(false) => return false,
+                Some(true) => positive = true,
+                None => {}
+            }
+        }
+        positive
+    }
+
+    pub fn matches(&self, tags: &Tags, kind: PresetKind) -> bool {
+        self.matches_kind(kind) && self.matches_tags(tags)
+    }
+
+    /// Case-insensitive match on name, group, fixed tags or field labels/values.
+    pub fn matches_query(&self, query: &str) -> bool {
+        let query = query.trim().to_ascii_lowercase();
+        if query.is_empty() {
+            return true;
+        }
+        let in_text = |text: &str| text.to_ascii_lowercase().contains(&query);
+        in_text(&self.name)
+            || in_text(&self.group)
+            || self.fixed_tags.iter().any(|(key, value)| {
+                in_text(key) || in_text(value) || in_text(&format!("{key}={value}"))
+            })
+            || self.fields.iter().any(|field| {
+                in_text(&field.key)
+                    || in_text(&field.label)
+                    || field.values().iter().any(|value| in_text(value))
+            })
+    }
+
+    /// The tags shown next to the preset's name: fixed tags plus field keys.
+    pub fn tag_summary(&self) -> String {
+        let mut parts: Vec<String> = self
+            .fixed_tags
+            .iter()
+            .map(|(key, value)| format!("{key}={value}"))
+            .collect();
+        for field in &self.fields {
+            if !parts.iter().any(|part| part.starts_with(&format!("{}==", field.key))) {
+                parts.push(format!("{}=", field.key));
+            }
+        }
+        parts.join(", ")
+    }
+
+    /// Applies the preset: fixed tags always, then the field values the user
+    /// entered (an empty value leaves the tag alone, a check's off value
+    /// removes the key when it was set).
+    pub fn apply(&self, tags: &mut Tags, values: &HashMap<String, String>) {
+        for (key, value) in &self.fixed_tags {
+            tags.put(key.clone(), value.clone());
+        }
+        for field in &self.fields {
+            let Some(value) = values.get(&field.key) else {
+                continue;
+            };
+            if value.is_empty() {
+                continue;
+            }
+            match &field.kind {
+                FieldKind::Check { value_on, .. } if value == value_on => {
+                    tags.put(field.key.clone(), value.clone());
+                }
+                FieldKind::Check { value_off, .. } if value == value_off => {
+                    tags.remove(&field.key);
+                }
+                _ => tags.put(field.key.clone(), value.clone()),
+            }
+        }
+    }
+
+    /// The initial form values: existing tags of `tags`, else the defaults.
+    pub fn initial_values(&self, tags: Option<&Tags>) -> HashMap<String, String> {
+        let mut values = HashMap::new();
+        for field in &self.fields {
+            let existing = tags.and_then(|tags| tags.get(&field.key));
+            let value = existing
+                .map(str::to_owned)
+                .or_else(|| match &field.kind {
+                    FieldKind::Combo { default, .. } | FieldKind::Text { default } => default.clone(),
+                    FieldKind::Check {
+                        default, value_on, ..
+                    } => default.map(|on| {
+                        if on {
+                            value_on.clone()
+                        } else {
+                            String::new()
+                        }
+                    }),
+                    FieldKind::MultiSelect { default, .. } => default.clone(),
+                })
+                .unwrap_or_default();
+            values.insert(field.key.clone(), value);
+        }
+        values
+    }
+}
+
+/// Every parsed preset, in document order.
+#[derive(Clone, Debug, Default)]
+pub struct PresetCatalog {
+    pub items: Vec<PresetItem>,
+    /// Non-fatal problems met while reading (unknown references, bad types).
+    pub warnings: Vec<String>,
+}
+
+impl PresetCatalog {
+    /// Parses a JOSM preset XML document. A malformed document yields the
+    /// items read so far instead of an error, like JOSM's forgiving reader.
+    pub fn parse(text: &str) -> Self {
+        let mut catalog = Self::default();
+        let Some(root) = XmlParser::new(text).parse_document() else {
+            catalog.warnings.push("empty or malformed preset XML".to_owned());
+            return catalog;
+        };
+        if root.name != "presets" {
+            catalog
+                .warnings
+                .push(format!("root element is <{}>, not <presets>", root.name));
+            return catalog;
+        }
+        let chunks: HashMap<String, XmlNode> = root
+            .children_named("chunk")
+            .filter_map(|chunk| chunk.attr("id").map(|id| (id.to_owned(), chunk.clone())))
+            .collect();
+        let mut group_path = Vec::new();
+        catalog.walk(&root, &chunks, &mut group_path, 0);
+        catalog
+    }
+
+    /// Adds every XML file of a directory (or a single file).
+    pub fn add_path(&mut self, path: &Path) -> usize {
+        let mut files = Vec::new();
+        if path.is_dir() {
+            match std::fs::read_dir(path) {
+                Ok(entries) => {
+                    let mut paths: Vec<PathBuf> = entries
+                        .filter_map(|entry| entry.ok().map(|entry| entry.path()))
+                        .filter(|path| {
+                            path.extension()
+                                .and_then(|extension| extension.to_str())
+                                .is_some_and(|extension| extension.eq_ignore_ascii_case("xml"))
+                        })
+                        .collect();
+                    paths.sort();
+                    files = paths;
+                }
+                Err(error) => {
+                    self.warnings
+                        .push(format!("cannot read {}: {error}", path.display()));
+                    return 0;
+                }
+            }
+        } else {
+            files.push(path.to_path_buf());
+        }
+        let before = self.items.len();
+        for file in files {
+            match std::fs::read_to_string(&file) {
+                Ok(text) => {
+                    let parsed = Self::parse(&text);
+                    self.items.extend(parsed.items);
+                    self.warnings.extend(
+                        parsed
+                            .warnings
+                            .into_iter()
+                            .map(|warning| format!("{}: {warning}", file.display())),
+                    );
+                }
+                Err(error) => self
+                    .warnings
+                    .push(format!("cannot read {}: {error}", file.display())),
+            }
+        }
+        self.items.len() - before
+    }
+
+    /// Loads the built-in catalog plus every installed preset.
+    ///
+    /// `ROSM_PRESETS` is a `:`-separated list of files or directories. Without
+    /// it the user preset directories of ROSM and JOSM are read when they
+    /// exist. The embedded catalog always comes first, so the editor works
+    /// without any preset file on disk.
+    pub fn load_installed() -> Self {
+        let mut catalog = Self::parse(BUILTIN_PRESETS_XML);
+        for path in installed_preset_paths() {
+            catalog.add_path(&path);
+        }
+        catalog
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.items.is_empty()
+    }
+
+    pub fn len(&self) -> usize {
+        self.items.len()
+    }
+
+    /// Every preset matching `query`, in catalog order.
+    pub fn search(&self, query: &str) -> Vec<&PresetItem> {
+        self.items
+            .iter()
+            .filter(|item| item.matches_query(query))
+            .collect()
+    }
+
+    /// Every preset that matches a primitive with `tags` and `kind`, most
+    /// specific (most positively matching conditions) first, then document
+    /// order, as JOSM's preset selector orders them.
+    pub fn matching(&self, tags: &Tags, kind: PresetKind) -> Vec<&PresetItem> {
+        let mut matched: Vec<(usize, &PresetItem)> = self
+            .items
+            .iter()
+            .filter(|item| item.matches(tags, kind))
+            .map(|item| {
+                let score = item
+                    .conditions
+                    .iter()
+                    .filter(|condition| matches!(condition.evaluate(tags), Some(true)))
+                    .count();
+                (score, item)
+            })
+            .collect();
+        matched.sort_by(|a, b| b.0.cmp(&a.0));
+        matched.into_iter().map(|(_, item)| item).collect()
+    }
+
+    fn walk(
+        &mut self,
+        node: &XmlNode,
+        chunks: &HashMap<String, XmlNode>,
+        group_path: &mut Vec<String>,
+        depth: usize,
+    ) {
+        if depth > 16 {
+            self.warnings.push("preset nesting is too deep".to_owned());
+            return;
+        }
+        for child in &node.children {
+            match child.name.as_str() {
+                "group" => {
+                    let name = child.attr("name").unwrap_or("").to_owned();
+                    group_path.push(name);
+                    self.walk(child, chunks, group_path, depth + 1);
+                    group_path.pop();
+                }
+                "item" => {
+                    if let Some(item) = self.parse_item(child, chunks, group_path, depth) {
+                        self.items.push(item);
+                    }
+                }
+                "chunk" => {}
+                _ => self.walk(child, chunks, group_path, depth + 1),
+            }
+        }
+    }
+
+    fn parse_item(
+        &mut self,
+        node: &XmlNode,
+        chunks: &HashMap<String, XmlNode>,
+        group_path: &[String],
+        depth: usize,
+    ) -> Option<PresetItem> {
+        let name = node.attr("name").unwrap_or("").to_owned();
+        if name.is_empty() {
+            self.warnings.push("<item> without a name".to_owned());
+            return None;
+        }
+        let mut item = PresetItem {
+            name,
+            group: group_path.join(" / "),
+            icon: node.attr("icon").map(str::to_owned),
+            ..PresetItem::default()
+        };
+        if let Some(types) = node.attr("type") {
+            for name in types.split(',') {
+                match PresetKind::from_name(name) {
+                    Some(kind) if !item.types.contains(&kind) => item.types.push(kind),
+                    Some(_) => {}
+                    None => self
+                        .warnings
+                        .push(format!("unknown preset type {name:?}")),
+                }
+            }
+        }
+        self.parse_parts(&node.children, chunks, &mut item, depth);
+        Some(item)
+    }
+
+    /// Reads the field/tag elements of an item or chunk, expanding references.
+    fn parse_parts(
+        &mut self,
+        parts: &[XmlNode],
+        chunks: &HashMap<String, XmlNode>,
+        item: &mut PresetItem,
+        depth: usize,
+    ) {
+        if depth > 16 {
+            return;
+        }
+        for part in parts {
+            match part.name.as_str() {
+                "key" => {
+                    let Some(key) = part.attr("key") else { continue };
+                    let value = part.attr("value").map(str::to_owned);
+                    let mode = MatchMode::parse(part.attr("match").unwrap_or(""), MatchMode::KeyValueRequired);
+                    if let Some(value) = &value {
+                        item.fixed_tags.push((key.to_owned(), value.clone()));
+                    }
+                    item.conditions.push(PresetCondition::Key {
+                        key: key.to_owned(),
+                        value,
+                        mode,
+                    });
+                }
+                "text" | "combo" | "multiselect" | "check" => {
+                    if let Some(field) = parse_field(part) {
+                        item.conditions.push(PresetCondition::Field {
+                            key: field.key.clone(),
+                            values: field.values(),
+                            mode: field.match_mode,
+                        });
+                        item.fields.push(field);
+                    }
+                }
+                "reference" => {
+                    let Some(reference) = part.attr("ref") else {
+                        continue;
+                    };
+                    match chunks.get(reference) {
+                        Some(chunk) => {
+                            let children = chunk.children.clone();
+                            self.parse_parts(&children, chunks, item, depth + 1);
+                        }
+                        None => self
+                            .warnings
+                            .push(format!("unknown preset chunk {reference:?}")),
+                    }
+                }
+                // Labels, spaces, separators and preset links carry no tags.
+                _ => {}
+            }
+        }
+    }
+}
+
+fn parse_field(node: &XmlNode) -> Option<PresetField> {
+    let key = node.attr("key")?.to_owned();
+    let label = node
+        .attr("text")
+        .map(str::to_owned)
+        .unwrap_or_else(|| key.clone());
+    let values = node
+        .attr("values")
+        .map(|values| {
+            values
+                .split(',')
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .map(str::to_owned)
+                .collect()
+        })
+        .unwrap_or_else(|| {
+            node.children_named("list_entry")
+                .filter_map(|entry| entry.attr("value").map(str::to_owned))
+                .collect()
+        });
+    let default = node.attr("default").map(str::to_owned);
+    let (kind, default_mode) = match node.name.as_str() {
+        "combo" => (
+            FieldKind::Combo {
+                values,
+                editable: node.attr("editable").is_some_and(|value| value == "true"),
+                default,
+            },
+            MatchMode::None,
+        ),
+        "multiselect" => (
+            FieldKind::MultiSelect {
+                values,
+                delimiter: node.attr("delimiter").unwrap_or(";").to_owned(),
+                default,
+            },
+            MatchMode::None,
+        ),
+        "check" => (
+            FieldKind::Check {
+                value_on: node.attr("value_on").unwrap_or("yes").to_owned(),
+                value_off: node.attr("value_off").unwrap_or("no").to_owned(),
+                default: match node.attr("default") {
+                    Some("on") | Some("true") | Some("yes") => Some(true),
+                    Some("off") | Some("false") | Some("no") => Some(false),
+                    _ => None,
+                },
+                disable_off: node.attr("disable_off").is_some_and(|value| value == "true"),
+            },
+            MatchMode::None,
+        ),
+        _ => (FieldKind::Text { default }, MatchMode::None),
+    };
+    Some(PresetField {
+        key,
+        label,
+        kind,
+        match_mode: MatchMode::parse(node.attr("match").unwrap_or(""), default_mode),
+    })
+}
+
+/// The directories the editor reads user presets from, in order.
+pub fn installed_preset_paths() -> Vec<PathBuf> {
+    if let Some(value) = std::env::var_os("ROSM_PRESETS") {
+        return std::env::split_paths(&value).collect();
+    }
+    let mut paths = Vec::new();
+    if let Some(home) = std::env::var_os("HOME") {
+        let home = PathBuf::from(home);
+        paths.push(home.join(".config").join("rosm").join("presets"));
+        paths.push(home.join(".josm").join("presets"));
+    }
+    paths.retain(|path| path.exists());
+    paths
+}
+
+/// The embedded fallback catalog: the built-in presets (mirroring
+/// `preset::PRESETS`) plus a few form fields, a check and a chunk reference so
+/// the XML engine is exercised without any file installed.
+pub const BUILTIN_PRESETS_XML: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+<presets xmlns="http://josm.openstreetmap.de/tagging-preset-1.0">
+  <chunk id="address">
+    <text key="addr:housenumber" text="House number" />
+    <text key="addr:street" text="Street" />
+    <text key="addr:postcode" text="Postcode" />
+  </chunk>
+  <group name="Highway">
+    <item name="Residential" type="way,closedway">
+      <key key="highway" value="residential" />
+      <combo key="surface" text="Surface" values="asphalt,concrete,paving_stones,unpaved,gravel" />
+      <combo key="lanes" text="Lanes" values="1,2,3,4" />
+      <check key="oneway" text="Oneway" />
+    </item>
+    <item name="Service" type="way,closedway"><key key="highway" value="service" /></item>
+    <item name="Footway" type="way,closedway">
+      <key key="highway" value="footway" />
+      <combo key="surface" text="Surface" values="asphalt,concrete,paving_stones,unpaved,gravel" />
+    </item>
+    <item name="Path" type="way,closedway"><key key="highway" value="path" /></item>
+    <item name="Track" type="way,closedway"><key key="highway" value="track" /></item>
+    <item name="Primary" type="way,closedway"><key key="highway" value="primary" /></item>
+    <item name="Pedestrian" type="way,closedway"><key key="highway" value="pedestrian" /></item>
+    <item name="Steps" type="way,closedway"><key key="highway" value="steps" /></item>
+  </group>
+  <group name="Building">
+    <item name="Yes" type="node,way,closedway,relation"><key key="building" value="yes" /></item>
+    <item name="House" type="node,way,closedway"><key key="building" value="house" /></item>
+    <item name="Garage" type="node,way,closedway"><key key="building" value="garage" /></item>
+  </group>
+  <group name="Amenity">
+    <item name="Bench" type="node,way,closedway"><key key="amenity" value="bench" /></item>
+    <item name="Restaurant" type="node,way,closedway"><key key="amenity" value="restaurant" /></item>
+    <item name="Parking" type="node,way,closedway"><key key="amenity" value="parking" /></item>
+    <item name="Cafe" type="node,way,closedway"><key key="amenity" value="cafe" /></item>
+    <item name="School" type="node,way,closedway"><key key="amenity" value="school" /></item>
+  </group>
+  <group name="Natural">
+    <item name="Tree" type="node,way,closedway"><key key="natural" value="tree" /></item>
+    <item name="Water" type="node,way,closedway"><key key="natural" value="water" /></item>
+    <item name="Wood" type="node,way,closedway"><key key="natural" value="wood" /></item>
+  </group>
+  <group name="Landuse">
+    <item name="Residential" type="way,closedway"><key key="landuse" value="residential" /></item>
+    <item name="Grass" type="way,closedway"><key key="landuse" value="grass" /></item>
+    <item name="Farmland" type="way,closedway"><key key="landuse" value="farmland" /></item>
+  </group>
+  <group name="Railway">
+    <item name="Rail" type="way"><key key="railway" value="rail" /></item>
+  </group>
+  <group name="Waterway">
+    <item name="River" type="way"><key key="waterway" value="river" /></item>
+    <item name="Stream" type="way"><key key="waterway" value="stream" /></item>
+  </group>
+  <group name="Barrier">
+    <item name="Hedge" type="way,closedway"><key key="barrier" value="hedge" /></item>
+    <item name="Fence" type="way,closedway"><key key="barrier" value="fence" /></item>
+  </group>
+  <group name="Shop">
+    <item name="Supermarket" type="node,way,closedway"><key key="shop" value="supermarket" /></item>
+    <item name="Bakery" type="node,way,closedway"><key key="shop" value="bakery" /></item>
+  </group>
+  <group name="Address">
+    <item name="House number" type="node,way,closedway">
+      <reference ref="address" />
+    </item>
+  </group>
+</presets>
+"#;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SAMPLE: &str = r#"<?xml version="1.0"?>
+<presets xmlns="http://josm.openstreetmap.de/tagging-preset-1.0">
+  <chunk id="common">
+    <combo key="surface" text="Surface" values="asphalt,gravel" />
+    <check key="bridge" text="Bridge" />
+  </chunk>
+  <group name="Roads">
+    <group name="Minor">
+      <item name="Residential" type="way,closedway">
+        <key key="highway" value="residential" />
+        <reference ref="common" />
+        <text key="name" text="Name" />
+      </item>
+      <item name="Footway" type="way">
+        <key key="highway" value="footway" />
+      </item>
+    </group>
+  </group>
+  <item name="Bench" type="node">
+    <key key="amenity" value="bench" />
+  </item>
+</presets>"#;
+
+    fn tags(pairs: &[(&str, &str)]) -> Tags {
+        let mut tags = Tags::new();
+        for (key, value) in pairs {
+            tags.put(*key, *value);
+        }
+        tags
+    }
+
+    #[test]
+    fn parses_groups_items_fields_and_chunks() {
+        let catalog = PresetCatalog::parse(SAMPLE);
+        assert!(catalog.warnings.is_empty(), "{:?}", catalog.warnings);
+        assert_eq!(catalog.items.len(), 3);
+        let residential = &catalog.items[0];
+        assert_eq!(residential.name, "Residential");
+        assert_eq!(residential.group, "Roads / Minor");
+        assert_eq!(
+            residential.types,
+            vec![PresetKind::Way, PresetKind::ClosedWay]
+        );
+        assert_eq!(
+            residential.fixed_tags,
+            vec![("highway".to_owned(), "residential".to_owned())]
+        );
+        // The chunk's fields were expanded in place.
+        let keys: Vec<&str> = residential.fields.iter().map(|field| field.key.as_str()).collect();
+        assert_eq!(keys, vec!["surface", "bridge", "name"]);
+        assert_eq!(residential.label(), "Residential (Roads / Minor)");
+    }
+
+    #[test]
+    fn nested_references_expand() {
+        let catalog = PresetCatalog::parse(
+            r#"<presets>
+              <chunk id="a"><text key="a" /></chunk>
+              <chunk id="b"><reference ref="a"/><text key="b" /></chunk>
+              <item name="X" type="node"><reference ref="b"/></item>
+            </presets>"#,
+        );
+        let keys: Vec<&str> = catalog.items[0].fields.iter().map(|f| f.key.as_str()).collect();
+        assert_eq!(keys, vec!["a", "b"]);
+    }
+
+    #[test]
+    fn unknown_reference_is_a_warning_not_a_failure() {
+        let catalog = PresetCatalog::parse(
+            r#"<presets><item name="X" type="node"><reference ref="missing"/></item></presets>"#,
+        );
+        assert_eq!(catalog.items.len(), 1);
+        assert!(catalog.warnings[0].contains("missing"));
+    }
+
+    #[test]
+    fn matching_follows_josms_condition_rules() {
+        let catalog = PresetCatalog::parse(SAMPLE);
+        let residential = &catalog.items[0];
+        // A fixed key is a required key/value match.
+        assert!(residential.matches(
+            &tags(&[("highway", "residential")]),
+            PresetKind::Way
+        ));
+        assert!(!residential.matches(
+            &tags(&[("highway", "service")]),
+            PresetKind::ClosedWay
+        ));
+        // The type list must contain the primitive's type.
+        assert!(!residential.matches(
+            &tags(&[("highway", "residential")]),
+            PresetKind::Node
+        ));
+        // A combo is neutral: it neither matches on its own nor vetoes.
+        let footway = &catalog.items[1];
+        assert!(!footway.matches(&tags(&[]), PresetKind::Way));
+        assert!(footway.matches(
+            &tags(&[("highway", "footway"), ("surface", "gravel")]),
+            PresetKind::Way
+        ));
+        assert!(!footway.matches(
+            &tags(&[("highway", "footway")]),
+            PresetKind::ClosedWay
+        ));
+    }
+
+    #[test]
+    fn matching_is_ranked_by_specificity() {
+        let catalog = PresetCatalog::parse(
+            r#"<presets>
+              <item name="Broad" type="node"><key key="amenity" value="cafe"/></item>
+              <item name="Narrow" type="node"><key key="amenity" value="cafe"/><key key="cuisine" value="pizza"/></item>
+            </presets>"#,
+        );
+        let found = catalog.matching(&tags(&[("amenity", "cafe"), ("cuisine", "pizza")]), PresetKind::Node);
+        assert_eq!(found[0].name, "Narrow");
+        assert_eq!(found[1].name, "Broad");
+    }
+
+    #[test]
+    fn match_attribute_overrides_the_default() {
+        let catalog = PresetCatalog::parse(
+            r#"<presets><item name="X" type="node">
+                 <combo key="surface" match="key!" />
+               </item></presets>"#,
+        );
+        let item = &catalog.items[0];
+        assert!(!item.matches(&tags(&[]), PresetKind::Node));
+        // A neutral-only item never matches.
+        let neutral = PresetCatalog::parse(
+            r#"<presets><item name="X" type="node"><combo key="surface"/></item></presets>"#,
+        );
+        assert!(!neutral.items[0].matches(&tags(&[("surface", "gravel")]), PresetKind::Node));
+    }
+
+    #[test]
+    fn search_covers_names_groups_tags_and_field_values() {
+        let catalog = PresetCatalog::parse(SAMPLE);
+        assert_eq!(catalog.search("residential").len(), 1);
+        assert_eq!(catalog.search("Roads").len(), 2);
+        assert_eq!(catalog.search("highway=footway").len(), 1);
+        assert_eq!(catalog.search("gravel").len(), 1, "a combo value is searchable");
+        assert_eq!(catalog.search("").len(), 3);
+        assert!(catalog.search("no such preset").is_empty());
+    }
+
+    #[test]
+    fn applying_writes_fixed_tags_and_field_values() {
+        let catalog = PresetCatalog::parse(SAMPLE);
+        let residential = &catalog.items[0];
+        let mut values = HashMap::new();
+        values.insert("surface".to_owned(), "asphalt".to_owned());
+        values.insert("bridge".to_owned(), "yes".to_owned());
+        values.insert("name".to_owned(), "Main Street".to_owned());
+        let mut target = tags(&[("highway", "service")]);
+        residential.apply(&mut target, &values);
+        assert_eq!(target.get("highway"), Some("residential"));
+        assert_eq!(target.get("surface"), Some("asphalt"));
+        assert_eq!(target.get("bridge"), Some("yes"));
+        assert_eq!(target.get("name"), Some("Main Street"));
+    }
+
+    #[test]
+    fn a_check_off_value_removes_the_key() {
+        let catalog = PresetCatalog::parse(SAMPLE);
+        let mut values = HashMap::new();
+        values.insert("bridge".to_owned(), "no".to_owned());
+        let mut target = tags(&[("highway", "residential"), ("bridge", "yes")]);
+        catalog.items[0].apply(&mut target, &values);
+        assert_eq!(target.get("bridge"), None);
+    }
+
+    #[test]
+    fn initial_values_come_from_the_data_then_defaults() {
+        let catalog = PresetCatalog::parse(
+            r#"<presets><item name="X" type="node">
+                 <combo key="surface" default="asphalt" values="asphalt,gravel" />
+                 <text key="name" />
+                 <check key="bridge" default="on" />
+               </item></presets>"#,
+        );
+        let values = catalog.items[0].initial_values(Some(&tags(&[("name", "Main")])));
+        assert_eq!(values["surface"], "asphalt");
+        assert_eq!(values["name"], "Main");
+        assert_eq!(values["bridge"], "yes");
+        let empty = catalog.items[0].initial_values(None);
+        assert_eq!(empty["name"], "");
+    }
+
+    #[test]
+    fn list_entries_and_multiselect_values_are_read() {
+        let catalog = PresetCatalog::parse(
+            r#"<presets><item name="X" type="node">
+                 <combo key="a"><list_entry value="x"/><list_entry value="y"/></combo>
+                 <multiselect key="b" values="p,q" delimiter="," />
+               </item></presets>"#,
+        );
+        let item = &catalog.items[0];
+        assert_eq!(item.fields[0].values(), vec!["x", "y"]);
+        assert_eq!(item.fields[1].values(), vec!["p", "q"]);
+        assert!(matches!(&item.fields[1].kind, FieldKind::MultiSelect { delimiter, .. } if delimiter == ","));
+    }
+
+    #[test]
+    fn the_builtin_catalog_parses_and_mirrors_the_static_catalog() {
+        let catalog = PresetCatalog::parse(BUILTIN_PRESETS_XML);
+        assert!(catalog.warnings.is_empty(), "{:?}", catalog.warnings);
+        assert!(catalog.len() >= crate::preset::PRESETS.len());
+        for preset in crate::preset::PRESETS {
+            assert!(
+                catalog
+                    .search(preset.name)
+                    .iter()
+                    .any(|item| item.group.ends_with(preset.group)),
+                "missing builtin preset {}",
+                preset.label()
+            );
+        }
+    }
+
+    #[test]
+    fn xml_entities_are_decoded() {
+        assert_eq!(unescape_xml("a &amp; b &lt;c&gt; &#65; &#x42; &unknown;"),
+                   "a & b <c> A B &unknown;");
+    }
+
+    #[test]
+    fn a_malformed_document_is_a_warning() {
+        let catalog = PresetCatalog::parse("not xml");
+        assert!(catalog.is_empty());
+        assert!(!catalog.warnings.is_empty());
+        let catalog = PresetCatalog::parse("<presets><item name='X' type='node'><key key='a' value='b'/></item>");
+        assert_eq!(catalog.items.len(), 1);
+    }
+
+    #[test]
+    fn adding_a_directory_reads_every_xml_file() {
+        let dir = std::env::temp_dir().join(format!("rosm-preset-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.xml"), SAMPLE).unwrap();
+        std::fs::write(dir.join("b.xml"), r#"<presets><item name="B" type="node"><key key="b" value="1"/></item></presets>"#).unwrap();
+        std::fs::write(dir.join("ignored.txt"), "not xml").unwrap();
+        let mut catalog = PresetCatalog::default();
+        assert_eq!(catalog.add_path(&dir), 4);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}

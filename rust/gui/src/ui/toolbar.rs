@@ -25,9 +25,10 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
                 }
                 ui.separator();
 
-                // JOSM's download/upload pair: down-arrow fetches the current
-                // view at once, up-arrow opens the changeset window and is
-                // enabled only while there are changes to send.
+                // JOSM's download/upload pair: the down-arrow opens the
+                // download modal (never downloads by itself), the up-arrow
+                // opens the changeset window and is enabled only while there
+                // are changes to send.
                 let icon_size = egui::vec2(26.0, 22.0);
                 if icons::icon_button(
                     ui,
@@ -35,9 +36,9 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
                     false,
                     true,
                     icon_size,
-                    "Download the current view from OSM",
+                    "Download from OSM…",
                 ) {
-                    app.download_in_view();
+                    app.open_download_dialog();
                 }
                 let upload_enabled = app.can_upload();
                 if icons::icon_button(

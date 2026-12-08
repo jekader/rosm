@@ -167,6 +167,28 @@ pub fn resize_bounds(bounds: Bounds, corner: BBoxCorner, lat: f64, lon: f64) -> 
     bounds.clamped()
 }
 
+/// Which tab of the download dialog is showing.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum DownloadTab {
+    /// The OSM tile map with a draggable, resizable box.
+    #[default]
+    SlippyMap,
+    /// A Nominatim place search plus a radius that becomes the bbox.
+    Places,
+    /// Direct bbox fields and a primitive id.
+    Coordinates,
+}
+
+impl DownloadTab {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::SlippyMap => "Slippy map",
+            Self::Places => "Areas around places",
+            Self::Coordinates => "Bookmarks / Coordinates",
+        }
+    }
+}
+
 /// The bounding-box download dialog: the editable box, the overview map that
 /// shows it over OSM tiles and the API's size limit.
 pub struct DownloadDialog {
@@ -188,6 +210,19 @@ pub struct DownloadDialog {
     pub drag: Option<BBoxDrag>,
     /// The OSM tile layer under the box, created when the dialog opens.
     pub background: Option<ImageryLayer>,
+    /// The selected tab.
+    pub tab: DownloadTab,
+    /// Download into a fresh data layer instead of merging into the active one.
+    pub new_layer: bool,
+    /// Nominatim query and its last results, for the places tab.
+    pub place_query: String,
+    pub place_results: Vec<rosm_core::api::GeocodeResult>,
+    pub place_selected: Option<usize>,
+    /// Radius around the selected place, in kilometres.
+    pub place_radius_km: String,
+    /// A primitive (`node 123`, `way 123`, `relation 123` or `n123`) or a bare
+    /// node id, for the coordinates tab.
+    pub object_id: String,
 }
 
 impl Default for DownloadDialog {
@@ -205,6 +240,13 @@ impl Default for DownloadDialog {
             confirm_large: false,
             drag: None,
             background: None,
+            tab: DownloadTab::default(),
+            new_layer: false,
+            place_query: String::new(),
+            place_results: Vec::new(),
+            place_selected: None,
+            place_radius_km: "1.0".to_owned(),
+            object_id: String::new(),
         }
     }
 }
@@ -247,6 +289,70 @@ impl DownloadDialog {
             return Err("The download area is empty".to_owned());
         }
         Ok(bounds)
+    }
+
+    /// The radius in kilometres from the places tab.
+    pub fn place_radius(&self) -> Result<f64, String> {
+        let radius: f64 = self
+            .place_radius_km
+            .trim()
+            .parse()
+            .map_err(|_| "The radius is not a number".to_owned())?;
+        if !radius.is_finite() || radius <= 0.0 {
+            return Err("The radius must be more than 0 km".to_owned());
+        }
+        Ok(radius)
+    }
+
+    /// The box around one place result: a square of `radius_km` in each
+    /// direction, converted to degrees at the place's latitude.
+    pub fn place_bounds(&self, index: usize) -> Result<Bounds, String> {
+        let result = self
+            .place_results
+            .get(index)
+            .ok_or_else(|| "No place selected".to_owned())?;
+        let radius_km = self.place_radius()?;
+        let dlat = radius_km / 111.32;
+        let dlon = radius_km / (111.32 * result.lat.to_radians().cos().abs().max(1e-6));
+        Ok(Bounds::new(
+            (result.lat - dlat, result.lon - dlon),
+            (result.lat + dlat, result.lon + dlon),
+        )
+        .clamped())
+    }
+
+    /// Parses the coordinates tab's object id: `node 123`, `way 123`,
+    /// `relation 123`, `n123`/`w123`/`r123`, or a bare node id.
+    pub fn object_primitive(&self) -> Result<(PrimitiveKind, i64), String> {
+        let text = self.object_id.trim();
+        if text.is_empty() {
+            return Err("Enter an object id first".to_owned());
+        }
+        let (kind, id) = if let Some((kind, id)) = text.split_once(char::is_whitespace) {
+            let kind = match kind.to_ascii_lowercase().as_str() {
+                "node" | "n" => PrimitiveKind::Node,
+                "way" | "w" => PrimitiveKind::Way,
+                "relation" | "r" => PrimitiveKind::Relation,
+                other => return Err(format!("Unknown object type {other}")),
+            };
+            (kind, id.trim())
+        } else if let Some(id) = text.strip_prefix('n').or_else(|| text.strip_prefix('N')) {
+            (PrimitiveKind::Node, id)
+        } else if let Some(id) = text.strip_prefix('w').or_else(|| text.strip_prefix('W')) {
+            (PrimitiveKind::Way, id)
+        } else if let Some(id) = text.strip_prefix('r').or_else(|| text.strip_prefix('R')) {
+            (PrimitiveKind::Relation, id)
+        } else {
+            (PrimitiveKind::Node, text)
+        };
+        let id: i64 = id
+            .trim()
+            .parse()
+            .map_err(|_| "The object id is not a number".to_owned())?;
+        if id <= 0 {
+            return Err("The object id must be positive".to_owned());
+        }
+        Ok((kind, id))
     }
 }
 
@@ -646,8 +752,8 @@ impl RosmApp {
         (!bounds.is_empty()).then_some(bounds)
     }
 
-    /// Opens the download dialog prefilled with the current view (or the
-    /// loaded data).
+    /// Opens the download modal prefilled with the current view (or the
+    /// loaded data). It never downloads by itself.
     pub fn open_download_dialog(&mut self) {
         if let Some(bounds) = self.view_bounds().or_else(|| self.data_bounds()) {
             self.services.download.set_bounds(bounds.padded(0.01));
@@ -675,9 +781,10 @@ impl RosmApp {
         }
     }
 
-    /// Downloads the area in the dialog and merges it into the document. A box
-    /// above the OSM API's 0.25-square-degree limit first asks for
-    /// confirmation: the warning is shown and a second Download tries anyway.
+    /// Downloads the area in the dialog and applies it to the active layer or
+    /// a fresh one. A box above the OSM API's 0.25-square-degree limit first
+    /// asks for confirmation: the warning is shown and a second Download tries
+    /// anyway.
     pub fn download_from_osm(&mut self) {
         let bounds = match self.services.download.bounds() {
             Ok(bounds) => bounds,
@@ -693,12 +800,60 @@ impl RosmApp {
             self.services.download.error = size.warning();
             return;
         }
-        self.apply_download(bounds, true);
+        let new_layer = self.services.download.new_layer;
+        self.apply_download(bounds, true, new_layer);
     }
 
-    /// The toolbar's down-arrow: fetch the current view straight from the OSM
-    /// API, without opening the bounding-box dialog. The viewport is left
-    /// exactly where it was, even when the result reaches past it.
+    /// Searches the download modal's places tab with Nominatim.
+    pub fn search_download_places(&mut self) {
+        let query = self.services.download.place_query.clone();
+        if query.trim().is_empty() {
+            self.services.download.error = Some("Enter a place name first".to_owned());
+            return;
+        }
+        let endpoint = std::env::var("ROSM_NOMINATIM_URL").ok();
+        let found = match endpoint.as_deref() {
+            Some(endpoint) => self.api.geocode_at(endpoint, &query),
+            None => self.api.geocode(&query),
+        };
+        match found {
+            Ok(results) => {
+                let count = results.len();
+                self.services.download.place_results = results;
+                self.services.download.place_selected = None;
+                self.services.download.error = None;
+                self.shell.set_status(format!("Found {count} place(s)"));
+            }
+            Err(error) => {
+                self.services.download.place_results.clear();
+                self.services.download.place_selected = None;
+                self.services.download.error = Some(error.to_string());
+            }
+        }
+    }
+
+    /// Builds the download box around one place result and its radius.
+    pub fn select_download_place(&mut self, index: usize) {
+        match self.services.download.place_bounds(index) {
+            Ok(bounds) => {
+                self.services.download.place_selected = Some(index);
+                self.services.download.set_bounds(bounds);
+                self.services.download.needs_fit = true;
+                self.services.download.error = None;
+                self.shell.set_status(format!(
+                    "Place selected: {}",
+                    self.services.download.place_results[index].short_name()
+                ));
+            }
+            Err(error) => self.services.download.error = Some(error),
+        }
+    }
+
+    /// The toolbar's down-arrow quick action: fetch the current view straight
+    /// from the OSM API. The buttons open [`open_download_dialog`] instead; this
+    /// stays as the programmatic equivalent of "download this view". The
+    /// viewport is left exactly where it was, even when the result reaches past
+    /// it.
     pub fn download_in_view(&mut self) {
         let Some(bounds) = self.view_bounds() else {
             self.shell
@@ -715,35 +870,62 @@ impl RosmApp {
             ));
             return;
         }
-        self.apply_download(bounds, false);
+        self.apply_download(bounds, false, false);
     }
 
-    /// Merges one downloaded area. A dialog download reports failures inside
-    /// the dialog; a direct download reports them in the status bar.
-    fn apply_download(&mut self, bounds: Bounds, from_dialog: bool) {
+    /// Downloads one primitive by id from the coordinates tab.
+    pub fn download_object(&mut self) {
+        let (kind, id) = match self.services.download.object_primitive() {
+            Ok(primitive) => primitive,
+            Err(error) => {
+                self.services.download.error = Some(error);
+                return;
+            }
+        };
+        let new_layer = self.services.download.new_layer;
+        match self.api.primitive(kind, id) {
+            Ok(data)
+                if data.nodes.is_empty() && data.ways.is_empty() && data.relations.is_empty() =>
+            {
+                self.services.download.error =
+                    Some(format!("The server has no {} {id}", kind.as_str()));
+            }
+            Ok(data) => self.apply_downloaded(data, new_layer, true),
+            Err(error) => self.download_failed(error, true),
+        }
+    }
+
+    /// Merges one downloaded area into the active layer, or opens it as a new
+    /// layer. A dialog download reports failures inside the dialog; a direct
+    /// download reports them in the status bar.
+    fn apply_download(&mut self, bounds: Bounds, from_dialog: bool, new_layer: bool) {
         match self.api.download(bounds) {
-            Ok(data) => {
-                let count = data.nodes.len() + data.ways.len() + data.relations.len();
-                match self.editor.merge_download(&data) {
-                    Ok(report) => {
-                        self.invalidate_caches();
-                        self.services.download.open = false;
-                        self.services.download.error = None;
-                        self.shell.set_status(format!(
-                            "Downloaded {count} primitive(s): {} added, {} updated, {} with local edits kept",
-                            report.added,
-                            report.updated,
-                            report.kept_local.len()
-                        ));
-                    }
-                    Err(error) => {
-                        if from_dialog {
-                            self.services.download.error = Some(error.to_string());
-                        } else {
-                            self.shell.set_status(format!("Download failed: {error}"));
-                        }
-                    }
-                }
+            Ok(data) => self.apply_downloaded(data, new_layer, from_dialog),
+            Err(error) => self.download_failed(error, from_dialog),
+        }
+    }
+
+    fn apply_downloaded(&mut self, data: DataSet, new_layer: bool, from_dialog: bool) {
+        let count = data.nodes.len() + data.ways.len() + data.relations.len();
+        if new_layer {
+            self.add_data_layer_from_data("OSM download".to_owned(), data);
+            self.services.download.open = false;
+            self.services.download.error = None;
+            self.shell
+                .set_status(format!("Downloaded {count} primitive(s) into a new layer"));
+            return;
+        }
+        match self.editor.merge_download(&data) {
+            Ok(report) => {
+                self.invalidate_caches();
+                self.services.download.open = false;
+                self.services.download.error = None;
+                self.shell.set_status(format!(
+                    "Downloaded {count} primitive(s): {} added, {} updated, {} with local edits kept",
+                    report.added,
+                    report.updated,
+                    report.kept_local.len()
+                ));
             }
             Err(error) => {
                 if from_dialog {
@@ -752,6 +934,17 @@ impl RosmApp {
                     self.shell.set_status(format!("Download failed: {error}"));
                 }
             }
+        }
+    }
+
+    /// Shows a download failure: the OSM bbox guidance for an area refusal or
+    /// an over-limit body, the error itself otherwise.
+    fn download_failed(&mut self, error: ApiError, from_dialog: bool) {
+        let message = error.download_message();
+        if from_dialog {
+            self.services.download.error = Some(message);
+        } else {
+            self.shell.set_status(format!("Download failed: {message}"));
         }
     }
 
@@ -2355,6 +2548,116 @@ mod tests {
             "{}",
             app.shell.status
         );
+    }
+
+    #[test]
+    fn download_to_new_layer_creates_it_and_keeps_the_viewport() {
+        let (mut app, _) = app_with(vec![HttpResponse::ok(
+            "<osm version='0.6'><node id='2' lat='10.0' lon='20.0'/></osm>",
+        )]);
+        app.set_view(52.9, 8.4, 12.0);
+        app.last_map_rect = Some(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::vec2(800.0, 600.0),
+        ));
+        let view = (app.map.center_lat, app.map.center_lon, app.map.zoom);
+        app.open_download_dialog();
+        app.services.download.new_layer = true;
+        app.download_from_osm();
+
+        assert_eq!(app.data_layer_count(), 2, "the download opened a new layer");
+        assert!(app.data().node(2).is_some());
+        assert!(
+            app.data().node(1).is_none(),
+            "the new layer holds only the download"
+        );
+        assert_eq!(
+            (app.map.center_lat, app.map.center_lon, app.map.zoom),
+            view,
+            "a new layer must not fit the viewport"
+        );
+        assert!(!app.services.download.open);
+    }
+
+    #[test]
+    fn download_to_the_active_layer_keeps_one_layer() {
+        let (mut app, _) = app_with(vec![HttpResponse::ok(
+            "<osm version='0.6'><node id='2' lat='10.0' lon='20.0'/></osm>",
+        )]);
+        app.open_download_dialog();
+        app.services.download.new_layer = false;
+        app.download_from_osm();
+        assert_eq!(app.data_layer_count(), 1);
+        assert!(app.data().node(1).is_some());
+        assert!(app.data().node(2).is_some());
+    }
+
+    #[test]
+    fn a_server_area_refusal_shows_the_osm_bbox_guidance() {
+        let (mut app, _) = app_with(vec![HttpResponse::status(
+            400,
+            "The maximum bbox size is 0.25, but your bbox is 0.4",
+        )]);
+        app.open_download_dialog();
+        app.download_from_osm();
+        let error = app.services.download.error.as_deref().unwrap();
+        assert!(error.contains("0.25"), "{error}");
+        assert!(error.contains("50,000 nodes"), "{error}");
+        assert!(!error.contains("HTTP 400"), "{error}");
+    }
+
+    #[test]
+    fn the_places_tab_builds_a_radius_box_and_parses_object_ids() {
+        let mut dialog = DownloadDialog {
+            place_results: vec![rosm_core::api::GeocodeResult {
+                display_name: "Berlin, Germany".to_owned(),
+                lat: 52.52,
+                lon: 13.405,
+                kind: Some("city".to_owned()),
+            }],
+            place_radius_km: "1.0".to_owned(),
+            ..DownloadDialog::default()
+        };
+        let bounds = dialog.place_bounds(0).unwrap();
+        assert!((bounds.max_lat - bounds.min_lat - 2.0 / 111.32).abs() < 1e-9);
+        assert!((bounds.min_lon - 13.405).abs() < 0.02);
+        dialog.place_radius_km = "0".to_owned();
+        assert!(dialog.place_bounds(0).is_err());
+
+        for (text, kind, id) in [
+            ("node 12", PrimitiveKind::Node, 12),
+            ("way 3", PrimitiveKind::Way, 3),
+            ("relation 4", PrimitiveKind::Relation, 4),
+            ("n7", PrimitiveKind::Node, 7),
+            ("w8", PrimitiveKind::Way, 8),
+            ("r9", PrimitiveKind::Relation, 9),
+            ("10", PrimitiveKind::Node, 10),
+        ] {
+            let dialog = DownloadDialog {
+                object_id: text.to_owned(),
+                ..DownloadDialog::default()
+            };
+            assert_eq!(dialog.object_primitive().unwrap(), (kind, id), "{text}");
+        }
+        let dialog = DownloadDialog {
+            object_id: "way zero".to_owned(),
+            ..DownloadDialog::default()
+        };
+        assert!(dialog.object_primitive().is_err());
+    }
+
+    #[test]
+    fn download_object_fetches_the_primitive_by_id() {
+        let (mut app, transport) = app_with(vec![HttpResponse::ok(
+            "<osm version='0.6'><node id='5' version='2' lat='52.9' lon='8.4'/></osm>",
+        )]);
+        app.open_download_dialog();
+        app.services.download.object_id = "node 5".to_owned();
+        app.download_object();
+        assert_eq!(transport.requests.borrow().len(), 1);
+        assert!(transport.requests.borrow()[0].url.ends_with("/node/5"));
+        assert!(app.data().node(5).is_some());
+        assert!(!app.services.download.open);
     }
 
     #[test]

@@ -195,6 +195,20 @@ impl RosmApp {
         index
     }
 
+    /// Adds a data layer holding `data` and makes it active without moving the
+    /// viewport: a download into a new layer looks exactly like JOSM's, where
+    /// the result can lie far from the old view.
+    pub fn add_data_layer_from_data(&mut self, name: String, data: crate::osm::DataSet) -> usize {
+        self.stash_active_layer();
+        self.data_layers
+            .items
+            .push(OsmDataLayer::new(name, None, Some(Editor::from_data(data))));
+        let index = self.data_layers.items.len() - 1;
+        self.load_active_layer(index, false);
+        self.invalidate_caches();
+        index
+    }
+
     /// Opens an OSM file as a new data layer and makes it active. The current
     /// layers are untouched when the file cannot be read.
     pub fn open_data_layer(&mut self, path: &Path) -> io::Result<usize> {

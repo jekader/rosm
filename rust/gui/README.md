@@ -48,11 +48,12 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
 - **Menu bar**: File (Open, Save, Download from OSM, Upload changes, Quit),
   Edit (Undo, Redo, Delete), View (dock sections, fit, theme), Help
   (shortcuts, about).
-- **Toolbar**: open, save, the JOSM-style down-arrow download (fetch the current
-  view) and up-arrow upload (opens the changeset window; enabled only with
-  pending changes), undo, redo, and Split / Combine / Close / Reverse / Mirror
-  edit actions that enable with the selection, plus dock and theme toggles.
-  Undo/redo disable when the history is empty and show the next command's name.
+- **Toolbar**: open, save, the JOSM-style down-arrow download (opens the
+  download modal) and up-arrow upload (opens the changeset window; enabled only
+  with pending changes), undo, redo, and Split / Combine / Close / Reverse /
+  Mirror edit actions that enable with the selection, plus dock and theme
+  toggles. Undo/redo disable when the history is empty and show the next
+  command's name.
 - **Tool strip**: a narrow vertical strip on the left edge with icon buttons
   for select, move, draw node, draw way, insert, split, lasso, extrude,
   accuracy, parallel and delete, plus fit at the bottom. The icons are inlined
@@ -176,16 +177,21 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
 
 ![The upload dialog](docs/upload.png)
 
-- **Download from OSM**: File → Download from OSM… opens a download window with
-  an OSM-tile overview map and the current view's bounding box selected on top.
-  Drag the box to move it, a corner to resize it, elsewhere to pan and the wheel
-  to zoom; the live size readout shows the width, height and area in square
-  degrees. A box over the OSM API's 0.25-square-degree limit (and its roughly
-  50,000-node cap) is warned about and needs a second Download to confirm. The
-  toolbar down-arrow downloads the current view directly and refuses an
-  oversized view. The downloaded nodes, ways and relations are merged into the
-  document as one undoable step; local primitives with unsaved edits are kept
-  and reported, and the viewport is not moved or zoomed to fit the result.
+- **Download from OSM**: File → Download from OSM… and the toolbar down-arrow
+  open the same modal download window, with three tabs. **Slippy map** shows an
+  OSM-tile overview map with the current view's bounding box selected on top;
+  drag the box to move it, a corner to resize it, elsewhere to pan and the wheel
+  to zoom. **Areas around places** searches Nominatim, lists the results and
+  builds the box from a radius in kilometres around the chosen place.
+  **Bookmarks / Coordinates** has direct min/max fields and a primitive-id
+  download (`node 123`, `way 456`, `relation 789`). The live size readout shows
+  the width, height and area in square degrees; a box over the OSM API's
+  0.25-square-degree limit (and its roughly 50,000-node cap) is warned about and
+  needs a second Download to confirm, and a refusal from the server shows that
+  same guidance. "Download to new layer" opens the result as a fresh OSM data
+  layer instead of merging into the active one. Either way the download is one
+  undoable step (or the new layer's own), local primitives with unsaved edits
+  are kept, and the viewport is not moved or zoomed to fit the result.
 - **Upload changes**: File → Upload changes… (or the toolbar up-arrow, enabled
   only with pending changes) asks for the changeset comment and (optional)
   source, then sends every created, modified and deleted primitive as one
@@ -437,7 +443,7 @@ cargo build
 cargo test
 ```
 
-`cargo test` runs 329 tests: the map viewport and hit-testing (node, way and
+`cargo test` runs 364 tests: the map viewport and hit-testing (node, way and
 segment), the spatial index (grid queries, way de-duplication, cache
 invalidation by revision), viewport culling, the node level of detail (bounded
 at country zoom, selected/hovered nodes kept), the frame benchmark, geometry

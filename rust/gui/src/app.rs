@@ -2308,6 +2308,53 @@ impl RosmApp {
         }
     }
 
+    /// Starts extending the way that has `node` as its first or last node, so
+    /// clicking an existing way's end continues it instead of starting a new
+    /// way (JOSM's `findNodeToContinueFrom`). A selected way wins over the
+    /// others, then the lowest id. Returns whether an extension was started.
+    fn begin_extension_at_node(&mut self, node: i64) -> bool {
+        if self.draft.is_active() {
+            return false;
+        }
+        let selected = match self.shell.selection.single() {
+            Some(PrimitiveRef::Way(id)) => Some(id),
+            _ => None,
+        };
+        let mut candidates: Vec<(i64, bool)> = self
+            .editor
+            .data
+            .ways
+            .values()
+            .filter(|way| !way.deleted && way.nodes.len() >= 2)
+            .filter_map(|way| {
+                if way.nodes.first() == Some(&node) {
+                    Some((way.id, true))
+                } else if way.nodes.last() == Some(&node) {
+                    Some((way.id, false))
+                } else {
+                    None
+                }
+            })
+            .collect();
+        if candidates.is_empty() {
+            return false;
+        }
+        candidates.sort_by_key(|(id, _)| (Some(*id) != selected, *id));
+        let (way_id, at_start) = candidates[0];
+        let Some(way) = self.editor.data.way(way_id) else {
+            return false;
+        };
+        if self.draft.start_from_way(way, at_start) {
+            self.shell.selection.set(PrimitiveRef::Way(way_id));
+            self.shell.set_status(format!(
+                "Extending way {way_id} from its {} - click nodes, Enter finishes, Esc cancels",
+                if at_start { "start" } else { "end" }
+            ));
+            return true;
+        }
+        false
+    }
+
     /// Switches the extension to the other end when the clicked node is the
     /// opposite endpoint of the way being extended and nothing was added yet.
     fn switch_extension_end(&mut self, node: i64) -> bool {
@@ -2343,7 +2390,14 @@ impl RosmApp {
     /// first node closes the way (JOSM's draw mode). Clicking the last node
     /// again also finishes.
     pub fn draw_way_add(&mut self, lat: f64, lon: f64, snap: Option<i64>) {
-        self.begin_way_extension();
+        if !self.draft.is_active() {
+            match snap {
+                // Clicking an existing way's first or last node continues that
+                // way (JOSM's `findNodeToContinueFrom`).
+                Some(id) if self.begin_extension_at_node(id) => {}
+                _ => self.begin_way_extension(),
+            }
+        }
         if let Some(id) = snap {
             if self.editor.data.node(id).is_none_or(|node| node.deleted) {
                 self.shell
@@ -2351,6 +2405,14 @@ impl RosmApp {
                 return;
             }
             if self.switch_extension_end(id) {
+                return;
+            }
+            // The click that armed an extension at this endpoint starts the
+            // draft there; it must not append (or cancel) the same node.
+            if self.draft.extension().is_some()
+                && self.draft.nodes.len() == 1
+                && self.draft.nodes[0] == id
+            {
                 return;
             }
             let already_in_draft = self.draft.nodes.contains(&id);
@@ -3487,7 +3549,7 @@ mod tests {
     fn draw_way_creates_nodes_and_a_selected_way() {
         let mut app = app();
         app.shell.tool = crate::ui::Tool::DrawWay;
-        app.draw_way_add(52.92, 8.42, Some(2));
+        app.draw_way_add(52.92, 8.42, None);
         app.draw_way_add(52.93, 8.43, None);
         app.draw_way_add(52.94, 8.44, None);
         app.finish_way();
@@ -3502,7 +3564,7 @@ mod tests {
     fn drawing_closes_a_new_way_on_its_first_node() {
         let mut app = app();
         app.shell.tool = crate::ui::Tool::DrawWay;
-        app.draw_way_add(52.92, 8.42, Some(2));
+        app.draw_way_add(52.92, 8.42, None);
         app.draw_way_add(52.93, 8.43, None);
         let first = app.draft.nodes[0];
         app.draw_way_add(52.92, 8.42, Some(first));
@@ -3572,6 +3634,59 @@ mod tests {
         let way = app.data().way(10).unwrap();
         assert_eq!(way.nodes.len(), 3);
         assert_eq!(way.nodes[1..], [1, 2]);
+    }
+
+    #[test]
+    fn clicking_a_way_end_node_continues_that_way() {
+        use crate::tools::WayExtension;
+        use crate::ui::Tool;
+        let mut app = way_app();
+        app.shell.tool = Tool::DrawWay;
+        // Node 4 is the end of way 11; no way is selected.
+        app.draw_way_add(52.93, 8.43, Some(4));
+        assert_eq!(
+            app.draft.extension(),
+            Some(WayExtension {
+                way: 11,
+                at_start: false
+            }),
+            "the click continued the way ending at node 4"
+        );
+        assert_eq!(app.draft.nodes, vec![4], "the endpoint seeds the draft");
+
+        app.draw_way_add(52.94, 8.44, None);
+        app.finish_way();
+        let way = app.data().way(11).unwrap();
+        assert_eq!(way.nodes.len(), 3);
+        assert_eq!(way.nodes[..2], [3, 4], "nodes were appended to way 11");
+        assert_eq!(app.shell.selection.single(), Some(PrimitiveRef::Way(11)));
+        assert_eq!(
+            app.data().ways.len(),
+            2,
+            "no new way was created for the continuation"
+        );
+    }
+
+    #[test]
+    fn clicking_a_way_start_node_continues_it_at_the_start() {
+        use crate::tools::WayExtension;
+        use crate::ui::Tool;
+        let mut app = way_app();
+        app.shell.tool = Tool::DrawWay;
+        // Node 1 is the first node of way 10.
+        app.draw_way_add(52.90, 8.40, Some(1));
+        assert_eq!(
+            app.draft.extension(),
+            Some(WayExtension {
+                way: 10,
+                at_start: true
+            })
+        );
+        app.draw_way_add(52.89, 8.39, None);
+        app.finish_way();
+        let way = app.data().way(10).unwrap();
+        assert_eq!(way.nodes.len(), 4);
+        assert_eq!(way.nodes[1..], [1, 2, 3]);
     }
 
     #[test]
@@ -4408,7 +4523,9 @@ mod tests {
         app.clear_selection();
         app.draft.cancel();
         app.draw_way_add(0.0, 0.0, Some(1));
-        // No way selected.
+        // The endpoint click now selects the continued way; follow_line wants
+        // an explicit selection, so clear it first.
+        app.clear_selection();
         app.follow_line();
         assert!(app.shell.status.contains("exactly one way"));
         // Way 10 does not end on node 1? It starts there, so node 2 is not accepted.

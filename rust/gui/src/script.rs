@@ -706,9 +706,8 @@ mod tests {
         run_script(
             &mut app,
             r#"
-            # draw a new way from node 2, then tag it
+            # draw a new way, then tag it
             draw-begin
-            draw-node node:2
             draw-at 52.92 8.42
             draw-at 52.93 8.43
             draw-end
@@ -756,9 +755,10 @@ mod tests {
     #[test]
     fn drawing_can_snap_to_an_existing_node() {
         let mut app = app();
+        let node = app.editor.add_node(52.95, 8.45).unwrap();
         run_script(
             &mut app,
-            "draw-begin\ndraw-node node:2\ndraw-at 52.92 8.42\ndraw-end\n",
+            &format!("draw-begin\ndraw-node node:{node}\ndraw-at 52.92 8.42\ndraw-end\n"),
         )
         .unwrap();
         assert!(app.data().ways.values().any(|way| way.nodes.len() == 2));

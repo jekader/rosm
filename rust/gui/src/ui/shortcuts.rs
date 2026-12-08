@@ -18,6 +18,8 @@ pub enum Command {
     Redo,
     SelectAll,
     InvertSelection,
+    SelectionList,
+    ZoomToSelection,
     Copy,
     Paste,
     PasteTags,
@@ -58,7 +60,7 @@ pub enum Command {
 }
 
 impl Command {
-    pub const ALL: [Self; 44] = [
+    pub const ALL: [Self; 46] = [
         Self::Open,
         Self::Save,
         Self::Quit,
@@ -66,6 +68,8 @@ impl Command {
         Self::Redo,
         Self::SelectAll,
         Self::InvertSelection,
+        Self::SelectionList,
+        Self::ZoomToSelection,
         Self::Copy,
         Self::Paste,
         Self::PasteTags,
@@ -121,6 +125,15 @@ impl Command {
                 },
                 Key::A,
             ),
+            Self::SelectionList => KeyboardShortcut::new(
+                Modifiers {
+                    alt: true,
+                    shift: true,
+                    ..Modifiers::NONE
+                },
+                Key::T,
+            ),
+            Self::ZoomToSelection => KeyboardShortcut::new(Modifiers::NONE, Key::Num3),
             Self::Copy => KeyboardShortcut::new(Modifiers::CTRL, Key::C),
             Self::Paste => KeyboardShortcut::new(Modifiers::CTRL, Key::V),
             Self::PasteTags => KeyboardShortcut::new(
@@ -245,6 +258,8 @@ impl Command {
             Self::Redo => "Ctrl+Y",
             Self::SelectAll => "Ctrl+A",
             Self::InvertSelection => "Ctrl+Shift+A",
+            Self::SelectionList => "Alt+Shift+T",
+            Self::ZoomToSelection => "3",
             Self::Copy => "Ctrl+C",
             Self::Paste => "Ctrl+V",
             Self::PasteTags => "Ctrl+Shift+V",
@@ -295,6 +310,8 @@ impl Command {
             Self::Redo => "Redo",
             Self::SelectAll => "Select all",
             Self::InvertSelection => "Invert selection",
+            Self::SelectionList => "Open the selection list",
+            Self::ZoomToSelection => "Zoom to the selection",
             Self::Copy => "Copy selection",
             Self::Paste => "Paste",
             Self::PasteTags => "Paste tags onto the selection",

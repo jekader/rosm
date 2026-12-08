@@ -52,6 +52,9 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
   primitives using JOSM search expressions, with an inverse "show only" mode,
   ordering and persistence in the config file. Hidden ways also hide their
   untagged nodes; filtered primitives drop out of the selection.
+- **Selection list**: Alt+Shift+T or Edit → Selection list lists the current
+  selection with per-object Zoom and remove buttons, Zoom to selection
+  (also `3`) and Clear.
 - **Advanced info**: Ctrl+I or View → Advanced info shows the selection's
   version, user, changeset, timestamp, coordinates/node list/relation members
   and every tag, with a Copy button.
@@ -361,6 +364,7 @@ the whole shell.
 ```sh
 cargo run -- --screenshot docs/map.png fixtures/crossingWays.osm
 cargo run -- --screenshot docs/selection.png --select way:-103749 fixtures/crossingWays.osm
+cargo run -- --screenshot docs/selection-list.png --script fixtures/selection-list.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/editing.png --script fixtures/editing.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/ways.png --script fixtures/ways.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/lasso.png --script fixtures/lasso.script fixtures/crossingWays.osm

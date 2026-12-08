@@ -782,6 +782,33 @@ impl RosmApp {
         self.needs_fit = true;
     }
 
+    /// Frames the selected primitives, JOSM's AutoScale "selection" mode.
+    pub fn fit_selection(&mut self) {
+        let selection = self.shell.selection.items().to_vec();
+        self.fit_primitives(&selection);
+    }
+
+    /// Frames a list of primitives (used by Zoom to selection and the
+    /// selection list's per-row Zoom buttons).
+    pub fn fit_primitives(&mut self, primitives: &[PrimitiveRef]) {
+        let Some(rect) = self.last_map_rect else {
+            self.shell.set_status("The map is not visible yet");
+            return;
+        };
+        let Some((min_lat, min_lon, max_lat, max_lon)) =
+            osm::selection_bounds(&self.editor.data, primitives)
+        else {
+            self.shell.set_status("Select something to zoom to");
+            return;
+        };
+        self.map
+            .fit_bounds(rect, min_lat, min_lon, max_lat, max_lon);
+        self.shell.set_status(format!(
+            "Zoomed to {} selected object(s)",
+            primitives.len()
+        ));
+    }
+
     /// The Zoom map mode's release: frame the dragged box, JOSM's
     /// `ZoomAction.selectionEnded`.
     pub fn commit_zoom(&mut self, rect: egui::Rect) {
@@ -3224,6 +3251,13 @@ impl RosmApp {
         }
     }
 
+    /// Opens the selection list (Alt+Shift+T), JOSM's `SelectionListDialog`.
+    pub fn open_selection_list(&mut self) {
+        self.shell.selection_list = true;
+        self.shell
+            .set_status("Selection list: zoom to or remove single objects");
+    }
+
     /// Opens the Filter dialog (Alt+Shift+F), JOSM's `FilterDialog`.
     pub fn open_filter(&mut self) {
         self.filters.open = true;
@@ -3265,6 +3299,8 @@ impl RosmApp {
             Command::Redo => self.redo(),
             Command::SelectAll => self.select_all(),
             Command::InvertSelection => self.invert_selection(),
+            Command::SelectionList => self.open_selection_list(),
+            Command::ZoomToSelection => self.fit_selection(),
             Command::Copy => self.copy_selection(),
             Command::Paste => self.paste_clipboard(),
             Command::PasteTags => self.paste_tags_to_selection(),
@@ -3361,6 +3397,7 @@ impl RosmApp {
             &mut shell.shortcuts_dialog,
             &mut shell.history_dialog,
             &mut shell.inspect_dialog,
+            &mut shell.selection_list,
             &mut self.filters.open,
             &mut shell.preferences.open,
             &mut remote.dialog,
@@ -3403,6 +3440,7 @@ impl RosmApp {
         preferences::windows(self, ui);
         crate::ui::inspect::windows(self, ui);
         crate::ui::filters::windows(self, ui);
+        crate::ui::selection::windows(self, ui);
         services::windows(self, ui);
         crate::ui::layers::windows(self, ui);
         crate::ui::session::windows(self, ui);

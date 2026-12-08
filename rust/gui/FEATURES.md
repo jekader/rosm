@@ -124,7 +124,7 @@ Priority is for the next slices: **P1** next, **P2** after that, **P3** later,
 | `gui/dialogs/NotesDialog` | ported | - | Download, filter, create, comment, close and reopen notes. |
 | `gui/dialogs/layer/LayerListDialog` | ported | - | Data, imagery and GPX layers with visibility, merge, remove and dock sections. |
 | `gui/dialogs/InspectPrimitiveDialog`, `actions/InfoAction` | ported | - | Ctrl+I or View → Advanced info lists every selected primitive's metadata, coordinates/node list/members and sorted tags, with Copy. |
-| `gui/dialogs/SelectionListDialog` | missing | P2 | No window listing the selection with per-primitive zoom/remove. |
+| `gui/dialogs/SelectionListDialog` | ported | - | Alt+Shift+T lists the selection with per-row Zoom/remove, Zoom to selection, Clear and Close. |
 | `gui/dialogs/UserListDialog` | missing | P3 | No list of the data set's users. |
 | `gui/dialogs/MinimapDialog` | missing | P2 | No overview minimap. |
 | `gui/dialogs/MenuItemSearchDialog` | missing | P3 | No command/menu search. |
@@ -151,6 +151,7 @@ Priority is for the next slices: **P1** next, **P2** after that, **P3** later,
 | `actions/mapmode/AddNoteAction` | missing | P2 | Notes can be created at the map centre only; no click-on-map note mode. |
 | `actions/mapmode/PlayHeadDragMode` | missing | P4 | Audio play-head mode needs audio playback. |
 | `actions/ZoomInAction`, `ZoomOutAction` | ported | - | View → Zoom in/out and `+`/`-` (plain `=` also zooms in), around the viewport centre. |
+| `actions/AutoScaleAction` (data / selection modes) | partial | P2 | F fits the data and `3` fits the selection; layer, conflict, download and previous/next modes are missing. |
 | `actions/MapMover`, `MapScaler` (select-mode modifiers) | ported | - | Drag pans; Shift/Alt drag rotates/scales the selection. |
 | `View → Wireframe`, `Tiled render`, `Hatch area outside download` | missing | P4 | Rendering experiments, not needed for editing parity. |
 | `View → Grid` (`GridPreference`, grid actions) | missing | P3 | No grid overlay or grid origin. |
@@ -250,8 +251,8 @@ the GUI has no second model:
 
 The 2026-12-08 gap sweep's P1 items are implemented: the tabbed Preferences
 window, the Filter dialog with hide/disable/invert modes, advanced info
-(Ctrl+I), the Zoom map mode and the Zoom in/out view actions. The next P2
-items are the Selection list and Minimap windows, close-changeset and
+(Ctrl+I), the Zoom map mode, the Zoom in/out view actions and the selection
+list. The next P2 items are the Minimap window, close-changeset and
 upload-selection depth, recent files, the projection preferences and the
 remaining overlay/query panels.
 

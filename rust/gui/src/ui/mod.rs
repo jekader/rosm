@@ -17,6 +17,7 @@ pub mod preferences;
 pub mod presets;
 pub mod relations;
 pub mod remote;
+pub mod selection;
 pub mod services;
 pub mod session;
 pub mod shortcuts;
@@ -217,6 +218,8 @@ pub struct Shell {
     pub history_dialog: bool,
     /// The advanced-info window (JOSM's InspectPrimitiveDialog).
     pub inspect_dialog: bool,
+    /// The selection list window (JOSM's SelectionListDialog).
+    pub selection_list: bool,
     /// The map style chooser.
     pub style_dialog: bool,
     pub style_path_input: String,
@@ -267,6 +270,7 @@ impl Default for Shell {
             preset_query: String::new(),
             history_dialog: false,
             inspect_dialog: false,
+            selection_list: false,
             style_dialog: false,
             style_path_input: String::new(),
             style_error: None,

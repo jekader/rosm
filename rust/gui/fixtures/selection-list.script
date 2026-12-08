@@ -1,0 +1,5 @@
+# Scripted state for docs/selection-list.png: a mixed selection with the list open.
+select way:-103749
+select-add way:-105498
+select-add node:-128338
+selection-list

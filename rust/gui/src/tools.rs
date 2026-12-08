@@ -48,6 +48,11 @@ impl Selection {
         self.items = vec![primitive];
     }
 
+    /// Removes one primitive from the selection.
+    pub fn remove(&mut self, primitive: PrimitiveRef) {
+        self.items.retain(|item| *item != primitive);
+    }
+
     /// Replaces the selection with several primitives, keeping first-seen order.
     pub fn set_many(&mut self, primitives: impl IntoIterator<Item = PrimitiveRef>) {
         self.items.clear();
@@ -692,6 +697,19 @@ mod tests {
         scale.update(Pos2::new(25.0, 0.0));
         assert!((scale.scale_factor() - 2.5).abs() < 1e-9);
         assert_eq!(scale.kind, TransformKind::Scale);
+    }
+
+    #[test]
+    fn selection_remove_keeps_the_rest() {
+        let mut selection = Selection::default();
+        selection.set_many([PrimitiveRef::Node(1), PrimitiveRef::Way(2), PrimitiveRef::Node(3)]);
+        selection.remove(PrimitiveRef::Way(2));
+        assert_eq!(
+            selection.items(),
+            &[PrimitiveRef::Node(1), PrimitiveRef::Node(3)]
+        );
+        selection.remove(PrimitiveRef::Relation(9));
+        assert_eq!(selection.len(), 2);
     }
 
     #[test]

@@ -127,6 +127,10 @@ fn edit_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
             app.run_command(Command::Search, ui.ctx());
             ui.close();
         }
+        if item(ui, "Selection list…", Command::SelectionList).clicked() {
+            app.run_command(Command::SelectionList, ui.ctx());
+            ui.close();
+        }
         if ui.button("Relations…").clicked() {
             app.open_relation_list();
             ui.close();
@@ -241,6 +245,10 @@ fn view_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
         }
         if item(ui, "Zoom out", Command::ZoomOut).clicked() {
             app.run_command(Command::ZoomOut, ui.ctx());
+            ui.close();
+        }
+        if item(ui, "Zoom to selection", Command::ZoomToSelection).clicked() {
+            app.run_command(Command::ZoomToSelection, ui.ctx());
             ui.close();
         }
         if item(ui, "Fit map to data", Command::Fit).clicked() {

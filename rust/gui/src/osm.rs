@@ -4,6 +4,8 @@
 //! re-exports what the GUI draws and adds the GUI-side primitive reference used
 //! for selection, plus a few read-only helpers over the core data set.
 
+use std::collections::HashSet;
+
 use rosm_core::editor::Primitive;
 pub use rosm_core::model::{DataSet, Member, Node, Relation, Tags, Way};
 
@@ -98,6 +100,70 @@ pub fn tags_of(data: &DataSet, primitive: PrimitiveRef) -> Option<&Tags> {
     }
 }
 
+/// Geographic bounds of the selected primitives, including way nodes and
+/// relation members. `None` when nothing selected is still in the data.
+pub fn selection_bounds(
+    data: &DataSet,
+    selection: &[PrimitiveRef],
+) -> Option<(f64, f64, f64, f64)> {
+    let mut stack: Vec<PrimitiveRef> = selection.to_vec();
+    let mut seen = HashSet::new();
+    let mut bounds: Option<(f64, f64, f64, f64)> = None;
+    while let Some(primitive) = stack.pop() {
+        if !seen.insert(primitive) {
+            continue;
+        }
+        match primitive {
+            PrimitiveRef::Node(id) => {
+                if let Some(node) = data.node(id).filter(|node| !node.deleted) {
+                    bounds = Some(match bounds {
+                        Some((
+                            min_lat,
+                            min_lon,
+                            max_lat,
+                            max_lon,
+                        )) => (
+                            min_lat.min(node.lat),
+                            min_lon.min(node.lon),
+                            max_lat.max(node.lat),
+                            max_lon.max(node.lon),
+                        ),
+                        None => (node.lat, node.lon, node.lat, node.lon),
+                    });
+                }
+            }
+            PrimitiveRef::Way(id) => {
+                if let Some(way) = data.way(id).filter(|way| !way.deleted) {
+                    stack.extend(way.nodes.iter().copied().map(PrimitiveRef::Node));
+                }
+            }
+            PrimitiveRef::Relation(id) => {
+                if let Some(relation) = data.relation(id).filter(|relation| !relation.deleted)
+                {
+                    for member in &relation.members {
+                        match member.kind.as_str() {
+                            "node" => stack.push(PrimitiveRef::Node(member.id)),
+                            "way" => stack.push(PrimitiveRef::Way(member.id)),
+                            "relation" => stack.push(PrimitiveRef::Relation(member.id)),
+                            _ => {}
+                        }
+                    }
+                }
+            }
+        }
+    }
+    bounds
+}
+
+/// A one-line label for the selection list: kind, id and the `name` tag when
+/// there is one.
+pub fn row_label(data: &DataSet, primitive: PrimitiveRef) -> String {
+    match tags_of(data, primitive).and_then(|tags| tags.get("name")) {
+        Some(name) => format!("{} · {name}", primitive.label()),
+        None => primitive.label(),
+    }
+}
+
 /// Counts of live (not deleted) nodes, ways and relations.
 pub fn live_counts(data: &DataSet) -> (usize, usize, usize) {
     (
@@ -141,6 +207,40 @@ mod tests {
             let core: Primitive = primitive.into();
             assert_eq!(PrimitiveRef::from(core), primitive);
         }
+    }
+
+    #[test]
+    fn selection_bounds_follow_ways_and_relation_members() {
+        let data = rosm_core::xml::parse_str(
+            r#"<osm version='0.6'>
+              <node id='1' lat='1.0' lon='2.0'/>
+              <node id='2' lat='3.0' lon='4.0'/>
+              <node id='3' lat='-1.0' lon='0.5'/>
+              <way id='10'><nd ref='1'/><nd ref='2'/></way>
+              <way id='11'><nd ref='2'/><nd ref='3'/></way>
+              <relation id='20'><member type='way' ref='11' role=''/></relation>
+            </osm>"#,
+        );
+        assert_eq!(
+            selection_bounds(&data, &[PrimitiveRef::Way(10)]),
+            Some((1.0, 2.0, 3.0, 4.0))
+        );
+        assert_eq!(
+            selection_bounds(&data, &[PrimitiveRef::Relation(20)]),
+            Some((-1.0, 0.5, 3.0, 4.0))
+        );
+        assert_eq!(
+            selection_bounds(
+                &data,
+                &[PrimitiveRef::Node(1), PrimitiveRef::Node(999)]
+            ),
+            Some((1.0, 2.0, 1.0, 2.0))
+        );
+        assert_eq!(selection_bounds(&data, &[]), None);
+        assert_eq!(
+            row_label(&data, PrimitiveRef::Node(1)),
+            "Node 1"
+        );
     }
 
     #[test]

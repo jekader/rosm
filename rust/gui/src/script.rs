@@ -401,6 +401,8 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
         }
         "zoom-in" => app.zoom_in(),
         "zoom-out" => app.zoom_out(),
+        "selection-list" => app.open_selection_list(),
+        "zoom-to-selection" => app.fit_selection(),
         "filter" => app.open_filter(),
         "filter-add" => {
             // filter-add EXPRESSION [invert] [hide|disable]

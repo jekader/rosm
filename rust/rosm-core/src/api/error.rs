@@ -27,6 +27,8 @@ pub enum ApiError {
     Api { status: u16, message: String },
     /// DNS, connect, TLS, timeout or connection reset.
     Network(String),
+    /// The response body exceeded the client's in-memory limit.
+    ResponseTooLarge { limit: usize },
     /// The response body could not be parsed.
     Parse(String),
     /// Bad client configuration (for example an unreadable token file).
@@ -64,6 +66,11 @@ impl fmt::Display for ApiError {
                 write!(f, "OSM API error {status}: {message}")
             }
             ApiError::Network(message) => write!(f, "OSM API network error: {message}"),
+            ApiError::ResponseTooLarge { limit } => write!(
+                f,
+                "OSM API response is larger than the {} MiB limit",
+                limit / (1024 * 1024)
+            ),
             ApiError::Parse(message) => write!(f, "OSM API response parse error: {message}"),
             ApiError::Config(message) => write!(f, "OSM API configuration error: {message}"),
             ApiError::InvalidArgument(message) => {

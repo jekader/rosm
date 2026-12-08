@@ -75,8 +75,8 @@ impl OsmApi {
     ) -> Result<DataSet, ApiError> {
         validate_bbox(minlat, minlon, maxlat, maxlon)?;
         let path = format!("/0.6/map?bbox={minlon},{minlat},{maxlon},{maxlat}");
-        let body = self.request("GET", &path, None, false)?;
-        parse_map_body(&body)
+        let body = self.request_bytes("GET", &path)?;
+        parse_map_bytes(&body)
     }
 
     /// `GET <url>` for a map URL. Accepts a full URL on the configured API server or an API
@@ -100,8 +100,8 @@ impl OsmApi {
                 truncate(url, 200)
             )));
         }
-        let body = self.request("GET", path, None, false)?;
-        parse_map_body(&body)
+        let body = self.request_bytes("GET", path)?;
+        parse_map_bytes(&body)
     }
 
     /// `PUT /0.6/changeset/create`; returns the new changeset id.
@@ -184,9 +184,7 @@ impl OsmApi {
             .send_string(&form);
         match response {
             Ok(response) => {
-                let text = response.into_string().map_err(|error| {
-                    ApiError::Network(format!("cannot read token response: {error}"))
-                })?;
+                let text = read_text_response(response)?;
                 let Some(access_token) = json_string(&text, "access_token") else {
                     return Err(ApiError::Parse(format!(
                         "token response has no access_token: {}",
@@ -199,7 +197,7 @@ impl OsmApi {
                 Ok(())
             }
             Err(ureq::Error::Status(status, response)) => {
-                let body = response.into_string().unwrap_or_default();
+                let body = read_text_response(response).unwrap_or_default();
                 Err(status_error(status, &body))
             }
             Err(ureq::Error::Transport(error)) => Err(ApiError::Network(error.to_string())),
@@ -241,7 +239,54 @@ impl OsmApi {
         }
     }
 
+    /// Like [`OsmApi::request`], but keeps the body as bytes. Map downloads use
+    /// this so a large XML document never has to become a `String` first.
+    fn request_bytes(&self, method: &str, path: &str) -> Result<Vec<u8>, ApiError> {
+        self.prepare_auth()?;
+        let result = self.send_bytes(method, path, None);
+        match result {
+            Err(ApiError::Unauthorized { .. }) if self.can_refresh() => {
+                self.refresh_oauth()?;
+                self.send_bytes(method, path, None)
+            }
+            other => other,
+        }
+    }
+
     fn send(&self, method: &str, path: &str, body: Option<&str>) -> Result<String, ApiError> {
+        let (status, bytes) = self.send_raw(method, path, body)?;
+        let text = String::from_utf8_lossy(&bytes).into_owned();
+        if (200..300).contains(&status) {
+            Ok(text)
+        } else {
+            Err(status_error(status, &text))
+        }
+    }
+
+    fn send_bytes(
+        &self,
+        method: &str,
+        path: &str,
+        body: Option<&str>,
+    ) -> Result<Vec<u8>, ApiError> {
+        let (status, bytes) = self.send_raw(method, path, body)?;
+        if (200..300).contains(&status) {
+            Ok(bytes)
+        } else {
+            let text = String::from_utf8_lossy(&bytes);
+            Err(status_error(status, &text))
+        }
+    }
+
+    /// Sends one request and reads the body with the shared byte bound. The
+    /// status is returned unchanged so both the text and the bytes callers can
+    /// apply their own policy.
+    fn send_raw(
+        &self,
+        method: &str,
+        path: &str,
+        body: Option<&str>,
+    ) -> Result<(u16, Vec<u8>), ApiError> {
         let url = self.config.url(path);
         let mut request = match method {
             "GET" => self.agent.get(&url),
@@ -263,17 +308,35 @@ impl OsmApi {
                 .send_string(body),
             None => request.call(),
         };
-        match result {
-            Ok(response) => response
-                .into_string()
-                .map_err(|error| ApiError::Network(format!("cannot read response body: {error}"))),
-            Err(ureq::Error::Status(status, response)) => {
-                let body = response.into_string().unwrap_or_default();
-                Err(status_error(status, &body))
+        let response = match result {
+            Ok(response) => response,
+            Err(ureq::Error::Status(_, response)) => response,
+            Err(ureq::Error::Transport(error)) => {
+                return Err(ApiError::Network(error.to_string()));
             }
-            Err(ureq::Error::Transport(error)) => Err(ApiError::Network(error.to_string())),
-        }
+        };
+        super::read_response_body(response, super::MAX_RESPONSE_BYTES).map_err(
+            |error| match error {
+                super::ResponseBodyError::TooLarge { limit } => {
+                    ApiError::ResponseTooLarge { limit }
+                }
+                super::ResponseBodyError::Io(message) => ApiError::Network(message),
+            },
+        )
     }
+}
+
+/// Reads a small textual response (the OAuth token endpoint) with the shared
+/// byte bound and decodes it lossily, so it cannot fail on the `into_string`
+/// 10 MiB limit.
+fn read_text_response(response: ureq::Response) -> Result<String, ApiError> {
+    let (_, bytes) = super::read_response_body(response, super::MAX_RESPONSE_BYTES).map_err(
+        |error| match error {
+            super::ResponseBodyError::TooLarge { limit } => ApiError::ResponseTooLarge { limit },
+            super::ResponseBodyError::Io(message) => ApiError::Network(message),
+        },
+    )?;
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
 /// Minimal JSON string lookup for the OAuth token response.
@@ -316,13 +379,18 @@ fn json_number(body: &str, key: &str) -> Option<f64> {
     rest[..end].parse().ok()
 }
 
-fn parse_map_body(body: &str) -> Result<DataSet, ApiError> {
-    if !body.contains("<osm") {
+fn parse_map_bytes(body: &[u8]) -> Result<DataSet, ApiError> {
+    if !body.windows(4).any(|window| window == b"<osm") {
         return Err(ApiError::Parse(
             "map response is not OSM XML (missing <osm>)".into(),
         ));
     }
-    Ok(xml::parse_str(body))
+    if std::str::from_utf8(body).is_err() {
+        return Err(ApiError::Parse(
+            "map response is not valid UTF-8 OSM XML".into(),
+        ));
+    }
+    Ok(xml::parse_bytes(body))
 }
 
 fn validate_bbox(minlat: f64, minlon: f64, maxlat: f64, maxlon: f64) -> Result<(), ApiError> {

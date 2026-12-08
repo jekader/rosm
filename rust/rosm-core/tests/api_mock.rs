@@ -77,6 +77,53 @@ fn download_map_rejects_a_bad_bbox_before_requesting() {
 }
 
 #[test]
+fn download_map_reads_a_body_larger_than_the_string_limit() {
+    // Over 10 MiB: ureq's `Response::into_string` refuses this size, which is
+    // exactly the failure the owner hit at zoom 18. The bytes path must parse
+    // it instead.
+    let mut body =
+        String::from("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<osm version=\"0.6\">\n");
+    let note = "x".repeat(700);
+    let mut id = 0usize;
+    while body.len() < 10 * 1024 * 1024 + 512 * 1024 {
+        id += 1;
+        body.push_str(&format!(
+            "<node id=\"{id}\" version=\"1\" lat=\"{}.5\" lon=\"{}.5\">\
+             <tag k=\"note\" v=\"{note}\"/></node>\n",
+            id % 80,
+            id % 80
+        ));
+    }
+    body.push_str("</osm>");
+    assert!(body.len() > 10 * 1024 * 1024, "{} bytes", body.len());
+
+    let server = MockServer::start(vec![MockResponse::xml(&body)]);
+    let data = anonymous(&server)
+        .download_map(-80.0, -170.0, 80.0, 170.0)
+        .expect("a large map body must not hit the into_string limit");
+    assert_eq!(data.nodes.len(), id);
+    assert_eq!(server.requests().len(), 1);
+}
+
+#[test]
+fn download_map_reports_a_server_refusal_with_its_body() {
+    let server = MockServer::start(vec![MockResponse::status(
+        400,
+        "The maximum bbox size is 0.25, but your bbox is 0.4",
+    )]);
+    let error = anonymous(&server)
+        .download_map(-80.0, -170.0, 80.0, 170.0)
+        .unwrap_err();
+    match error {
+        ApiError::Api { status, message } => {
+            assert_eq!(status, 400);
+            assert!(message.contains("maximum bbox"), "{message}");
+        }
+        other => panic!("expected an API status error, got {other:?}"),
+    }
+}
+
+#[test]
 fn creates_and_closes_a_changeset() {
     let server = MockServer::start(vec![MockResponse::ok("12345"), MockResponse::ok("")]);
     let api = authenticated(&server);

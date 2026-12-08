@@ -22,6 +22,53 @@ mod error;
 pub mod gui;
 mod session;
 
+/// The largest response body either API client reads into memory.
+///
+/// The OSM API's 50,000-node download cap stays far below this; a larger body
+/// means a misconfigured or abusive endpoint, and is refused honestly instead
+/// of exhausting memory. `Response::into_string` (which the clients used to
+/// call) has its own 10 MiB cap, which a legitimate map download can exceed.
+pub(crate) const MAX_RESPONSE_BYTES: usize = 128 * 1024 * 1024;
+
+/// Why a response body could not be read.
+pub(crate) enum ResponseBodyError {
+    /// The served or streamed body is larger than the caller's limit.
+    TooLarge { limit: usize },
+    /// The connection failed while reading the body.
+    Io(String),
+}
+
+/// Reads a `ureq` response body into bytes, never as a `String`.
+///
+/// A declared `Content-Length` over `limit` is refused before reading, and the
+/// stream is read with `take(limit + 1)` so a server that lies about the length
+/// cannot grow the buffer without bound.
+pub(crate) fn read_response_body(
+    response: ureq::Response,
+    limit: usize,
+) -> Result<(u16, Vec<u8>), ResponseBodyError> {
+    use std::io::Read;
+
+    let status = response.status();
+    if let Some(length) = response
+        .header("Content-Length")
+        .and_then(|value| value.trim().parse::<usize>().ok())
+        && length > limit
+    {
+        return Err(ResponseBodyError::TooLarge { limit });
+    }
+    let mut body = Vec::new();
+    response
+        .into_reader()
+        .take(limit as u64 + 1)
+        .read_to_end(&mut body)
+        .map_err(|error| ResponseBodyError::Io(error.to_string()))?;
+    if body.len() > limit {
+        return Err(ResponseBodyError::TooLarge { limit });
+    }
+    Ok((status, body))
+}
+
 pub use changes::{ChangesetTags, DiffEntry, DiffResult, PrimitiveKind, has_changes, osm_change};
 pub use client::{Capabilities, OsmApi};
 pub use config::{
@@ -31,10 +78,10 @@ pub use config::{
 };
 pub use error::ApiError;
 pub use gui::{
-    Bounds, Changeset, ChangesetComment, DiffError, GeocodeResult, HttpRequest, HttpResponse, Note,
-    NoteComment, OAuthToken, Transport, UploadConflict, UploadResult, UreqTransport,
-    build_osm_change, http_get_bytes, oauth_authorize_url, parse_changeset, parse_changesets,
-    parse_diff_result, parse_nominatim, parse_notes,
+    Bounds, Changeset, ChangesetComment, DiffError, GeocodeResult, HttpRequest, HttpResponse,
+    HttpResponseBytes, Note, NoteComment, OAuthToken, Transport, UploadConflict, UploadResult,
+    UreqTransport, build_osm_change, http_get_bytes, oauth_authorize_url, parse_changeset,
+    parse_changesets, parse_diff_result, parse_nominatim, parse_notes,
 };
 pub use session::{
     Bbox, ConflictItem, ConflictKind, ConflictSummary, UploadOutcome, download, upload,

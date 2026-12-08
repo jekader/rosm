@@ -218,18 +218,28 @@ fn write_tags(out: &mut String, name: &str, tags: &Tags, tag_open: bool) {
 
 /// Parses OSM XML held in a string.
 pub fn parse_str(text: &str) -> DataSet {
-    parse_str_ordered(text).0
+    parse_bytes(text.as_bytes())
+}
+
+/// Parses OSM XML held in bytes, without requiring a full UTF-8 `String`.
+///
+/// The scanner already walks bytes, so a large map download can go from the
+/// socket straight into a [`DataSet`] instead of failing on a decoding limit.
+pub fn parse_bytes(bytes: &[u8]) -> DataSet {
+    parse_bytes_ordered(bytes).0
 }
 
 /// Parses OSM XML and records the document order of nodes, ways and relations.
 pub fn parse_str_ordered(text: &str) -> (DataSet, Vec<PrimitiveRef>) {
+    parse_bytes_ordered(text.as_bytes())
+}
+
+/// [`parse_str_ordered`] over raw bytes.
+pub fn parse_bytes_ordered(bytes: &[u8]) -> (DataSet, Vec<PrimitiveRef>) {
     let mut data = DataSet::default();
     let mut order = Vec::new();
     let mut current: Option<Current> = None;
-    let mut scanner = Scanner {
-        bytes: text.as_bytes(),
-        pos: 0,
-    };
+    let mut scanner = Scanner { bytes, pos: 0 };
     while let Some(element) = scanner.next_element() {
         if element.closing {
             match (element.name, current.take()) {

@@ -17,6 +17,12 @@ use crate::xml;
 /// The public OSM API used when `ROSM_OSM_API_URL` is not set.
 pub const DEFAULT_API_URL: &str = "https://api.openstreetmap.org/api/0.6";
 
+/// What a download reports when the server refuses an area as too large. The
+/// API's documented limits, so the UI can guide the user instead of showing a
+/// raw transport message.
+pub const DOWNLOAD_AREA_HINT: &str = "The OSM API allows at most 0.25 square degrees (and about 50,000 nodes) per \
+     download. Shrink the area, zoom in, or download it in several parts.";
+
 /// Where the API lives and how to authenticate.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ApiConfig {
@@ -223,17 +229,56 @@ impl HttpResponse {
     }
 }
 
+/// One HTTP response whose body stays as bytes, for map downloads that must
+/// not be decoded as a `String` first.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HttpResponseBytes {
+    pub status: u16,
+    pub body: Vec<u8>,
+}
+
+impl HttpResponseBytes {
+    pub fn ok(body: impl Into<Vec<u8>>) -> Self {
+        Self {
+            status: 200,
+            body: body.into(),
+        }
+    }
+
+    pub fn status(status: u16, body: impl Into<Vec<u8>>) -> Self {
+        Self {
+            status,
+            body: body.into(),
+        }
+    }
+}
+
 /// The network layer. The real one is [`UreqTransport`]; tests supply canned
 /// responses and record the requests.
 pub trait Transport {
     fn send(&self, request: &HttpRequest) -> Result<HttpResponse, ApiError>;
+
+    /// Like [`Transport::send`], but keeps the body as bytes for map
+    /// downloads. The default adapts [`Transport::send`] so canned test
+    /// transports keep working; [`UreqTransport`] overrides it to read with a
+    /// bound instead of `Response::into_string`.
+    fn send_bytes(&self, request: &HttpRequest) -> Result<HttpResponseBytes, ApiError> {
+        let response = self.send(request)?;
+        Ok(HttpResponseBytes {
+            status: response.status,
+            body: response.body.into_bytes(),
+        })
+    }
 }
 
 /// `ureq` over rustls: the only part that touches the network.
 pub struct UreqTransport;
 
-impl Transport for UreqTransport {
-    fn send(&self, request: &HttpRequest) -> Result<HttpResponse, ApiError> {
+impl UreqTransport {
+    /// Sends one request and returns the response, whatever its status. A
+    /// transport failure is the only error here; status handling is the
+    /// caller's.
+    fn call(&self, request: &HttpRequest) -> Result<ureq::Response, ApiError> {
         let agent = ureq::AgentBuilder::new().build();
         let mut outgoing = agent.request(&request.method, &request.url);
         for (name, value) in &request.headers {
@@ -243,17 +288,35 @@ impl Transport for UreqTransport {
             Some(body) => outgoing.send_string(body),
             None => outgoing.call(),
         };
-        let response = match result {
-            Ok(response) => response,
-            Err(ureq::Error::Status(_, response)) => response,
-            Err(ureq::Error::Transport(error)) => return Err(ApiError::Http(error.to_string())),
-        };
-        let status = response.status();
-        let body = response
-            .into_string()
-            .map_err(|error| ApiError::Http(error.to_string()))?;
-        Ok(HttpResponse { status, body })
+        match result {
+            Ok(response) => Ok(response),
+            Err(ureq::Error::Status(_, response)) => Ok(response),
+            Err(ureq::Error::Transport(error)) => Err(ApiError::Http(error.to_string())),
+        }
     }
+}
+
+impl Transport for UreqTransport {
+    fn send(&self, request: &HttpRequest) -> Result<HttpResponse, ApiError> {
+        let (status, bytes) = read_response(self.call(request)?)?;
+        Ok(HttpResponse {
+            status,
+            body: String::from_utf8_lossy(&bytes).into_owned(),
+        })
+    }
+
+    fn send_bytes(&self, request: &HttpRequest) -> Result<HttpResponseBytes, ApiError> {
+        let (status, body) = read_response(self.call(request)?)?;
+        Ok(HttpResponseBytes { status, body })
+    }
+}
+
+/// Reads one response with the shared byte bound.
+fn read_response(response: ureq::Response) -> Result<(u16, Vec<u8>), ApiError> {
+    super::read_response_body(response, super::MAX_RESPONSE_BYTES).map_err(|error| match error {
+        super::ResponseBodyError::TooLarge { limit } => ApiError::ResponseTooLarge { limit },
+        super::ResponseBodyError::Io(message) => ApiError::Http(message),
+    })
 }
 
 /// Fetches a URL and returns the raw body, for imagery tiles that are images
@@ -294,6 +357,9 @@ pub enum ApiError {
     Conflict(UploadConflict),
     /// A response body could not be understood.
     Parse(String),
+    /// The response body exceeded the client's in-memory limit. A map download
+    /// this large is almost always an area the API would refuse anyway.
+    ResponseTooLarge { limit: usize },
 }
 
 impl fmt::Display for ApiError {
@@ -316,6 +382,30 @@ impl fmt::Display for ApiError {
                 write!(f, "Upload conflict: {} primitive(s)", conflict.errors.len())
             }
             Self::Parse(message) => write!(f, "Unexpected OSM API response: {message}"),
+            Self::ResponseTooLarge { limit } => write!(
+                f,
+                "The OSM API response is larger than the {} MiB limit",
+                limit / (1024 * 1024)
+            ),
+        }
+    }
+}
+
+impl ApiError {
+    /// A message for a failed map download. An area refusal or an over-limit
+    /// body becomes the OSM max-bbox guidance the UI can show, not a raw
+    /// transport string.
+    pub fn download_message(&self) -> String {
+        match self {
+            Self::Status {
+                code: 400 | 413, ..
+            } => DOWNLOAD_AREA_HINT.to_owned(),
+            Self::ResponseTooLarge { limit } => format!(
+                "The download is larger than the {} MiB response limit. {}",
+                limit / (1024 * 1024),
+                DOWNLOAD_AREA_HINT
+            ),
+            other => other.to_string(),
         }
     }
 }
@@ -746,6 +836,20 @@ impl OsmApi {
         }
     }
 
+    fn check_bytes(
+        response: HttpResponseBytes,
+        expected: &[u16],
+    ) -> Result<HttpResponseBytes, ApiError> {
+        if expected.contains(&response.status) {
+            Ok(response)
+        } else {
+            Err(ApiError::Status {
+                code: response.status,
+                body: String::from_utf8_lossy(&response.body).into_owned(),
+            })
+        }
+    }
+
     // ------------------------------------------------------------------
     // Map data
     // ------------------------------------------------------------------
@@ -763,8 +867,8 @@ impl OsmApi {
         if let Some(token) = &self.config.token {
             request = request.header("Authorization", format!("Bearer {token}"));
         }
-        let response = Self::check(self.send(request)?, &[200])?;
-        Ok(xml::parse_str(&response.body))
+        let response = Self::check_bytes(self.transport.send_bytes(&request)?, &[200])?;
+        Ok(xml::parse_bytes(&response.body))
     }
 
     /// Fetches every version of one primitive (`GET /node/1/history`). Read
@@ -1804,6 +1908,7 @@ pub fn parse_notes(body: &str) -> Vec<Note> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::api::MAX_RESPONSE_BYTES;
     use std::cell::RefCell;
 
     /// Records requests and answers with canned responses in order.
@@ -2764,5 +2869,109 @@ mod tests {
                 .any(|line| line.to_ascii_lowercase().starts_with("user-agent: rosm/")),
             "{request}"
         );
+    }
+
+    /// Builds a valid OSM XML map body larger than the 10 MiB `into_string`
+    /// limit, so the test proves the bytes path is used.
+    fn large_map_body() -> String {
+        let mut body = String::from("<osm version=\"0.6\">\n");
+        let note = "x".repeat(700);
+        let mut id = 0usize;
+        while body.len() < 10 * 1024 * 1024 + 512 * 1024 {
+            id += 1;
+            body.push_str(&format!(
+                "<node id=\"{id}\" version=\"1\" lat=\"{}.5\" lon=\"{}.5\">\
+                 <tag k=\"note\" v=\"{note}\"/></node>\n",
+                id % 80,
+                id % 80
+            ));
+        }
+        body.push_str("</osm>");
+        body
+    }
+
+    #[test]
+    fn download_reads_a_body_larger_than_the_string_limit() {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+
+        let body = large_map_body();
+        assert!(
+            body.len() > 10 * 1024 * 1024,
+            "the fixture must exceed the old into_string limit: {} bytes",
+            body.len()
+        );
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut buffer = [0u8; 4096];
+            let _ = stream.read(&mut buffer).unwrap();
+            write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Type: application/xml\r\n\
+                 Content-Length: {}\r\nConnection: close\r\n\r\n",
+                body.len()
+            )
+            .unwrap();
+            stream.write_all(body.as_bytes()).unwrap();
+        });
+        let api = OsmApi::new(
+            ApiConfig::new(format!("http://127.0.0.1:{port}/api"), None),
+            Box::new(UreqTransport),
+        );
+        let data = api
+            .download(Bounds::new((1.0, 2.0), (3.0, 4.0)))
+            .expect("the large map must parse");
+        server.join().unwrap();
+        assert!(!data.nodes.is_empty());
+        assert!(data.nodes.len() > 10_000, "{} nodes", data.nodes.len());
+    }
+
+    #[test]
+    fn a_served_length_over_the_limit_is_refused_before_reading() {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut buffer = [0u8; 4096];
+            let _ = stream.read(&mut buffer).unwrap();
+            write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                MAX_RESPONSE_BYTES + 1
+            )
+            .unwrap();
+        });
+        let api = OsmApi::new(
+            ApiConfig::new(format!("http://127.0.0.1:{port}/api"), None),
+            Box::new(UreqTransport),
+        );
+        let error = api
+            .download(Bounds::new((1.0, 2.0), (3.0, 4.0)))
+            .unwrap_err();
+        server.join().unwrap();
+        assert_eq!(
+            error,
+            ApiError::ResponseTooLarge {
+                limit: MAX_RESPONSE_BYTES
+            }
+        );
+        assert!(error.download_message().contains("0.25"));
+    }
+
+    #[test]
+    fn a_server_area_refusal_becomes_the_bbox_guidance() {
+        let error = ApiError::Status {
+            code: 400,
+            body: "The maximum bbox size is 0.25, but your bbox is 0.4".to_owned(),
+        };
+        let message = error.download_message();
+        assert!(message.contains("0.25"), "{message}");
+        assert!(message.contains("50,000 nodes"), "{message}");
+        assert!(!message.contains("HTTP 400"), "{message}");
     }
 }

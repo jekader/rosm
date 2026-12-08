@@ -476,6 +476,7 @@ mod tests {
             .lock()
             .unwrap_or_else(|poison| poison.into_inner());
         let mut app = RosmApp::open(&fixture()).expect("fixture parses");
+        app.shell.right_dock_open = false;
         let report = bench_frames(&mut app, 320, 240, 2).expect("bench renders");
         assert_eq!(report.frames.len(), 2);
         assert!(report.average().total() > Duration::ZERO);

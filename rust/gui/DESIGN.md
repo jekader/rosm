@@ -8,36 +8,43 @@ editing slice.
 
 ## Layout
 
-The window is a classic docked-tool layout:
+The window is a classic docked-tool layout with the map kept as wide as
+possible:
 
 ```
 ┌──────────────────────────────────────────────────────────────────┐
 │ File  Edit  View  Help                                           │  menu bar
 ├──────────────────────────────────────────────────────────────────┤
-│ Open Save │ Undo Redo │ Select Node Way Insert Split Lasso Extrude … │ Layers Inspector │  toolbar
-├───────────────┬──────────────────────────────────┬───────────────┤
-│ Layers        │                                  │ Properties    │
-│  [x] file.osm │                                  │               │
-│   [x] Nodes   │            map canvas            │  selected     │
-│   [x] Ways    │   (ways, nodes, selection,        │  primitive    │
-│               │    draw draft, move preview)      │  + tag table  │
-│ Data browser  │                                  │               │
-│ ▾ OSM data    │                                  │  or a hint    │
-│   Nodes (n)   │                                  │  when nothing │
-│   Ways (n)    │                                  │  is selected  │
-│   Relations   │                                  │               │
-├───────────────┴──────────────────────────────────┴───────────────┤
-│ 38 nodes · 12 ways · 0 relations │ cursor lat, lon │ zoom 12.3 │ … │  status bar
+│ Open Save │ ⬇ ⬆ │ Undo Redo │ Split Combine … Mirror │ Dock Dark │  toolbar
+├────┬─────────────────────────────────────────────┬───────────────┤
+│ ▶  │                                             │ ▾ Layers      │
+│ ✥  │                                             │  [x] file.osm │
+│ ✚  │                map canvas                   │   [x] Nodes   │
+│ ╱  │       (ways, nodes, selection, draft)       │   [x] Ways    │
+│ ⋯  │                                             │  + Data       │
+│    │                                             │  Fit to data  │
+│ F  │                                             │ ▾ Tags        │
+│    │                                             │  key | value  │
+│    │                                             │ ▸ Data browser│
+│    │                                             │ ▸ Changesets  │
+├────┴─────────────────────────────────────────────┴───────────────┤
+│ 38 nodes · 12 ways · 0 relations │ cursor lat, lon │ zoom 12.3 │ … │  status
 └──────────────────────────────────────────────────────────────────┘
 ```
 
 - The menu bar and toolbar span the window; the status bar spans the bottom.
-- The left dock is the layers/data browser, the right dock is the
-  properties/tag inspector. Both are resizable by dragging their inner edge,
-  and collapsible from their `×` button, the toolbar toggle, or the View menu.
-  The data browser below the layer list defaults to hidden and is toggled in
-  View → Data browser; its choice is persisted, and hiding it leaves the layer
-  list and the inspector usable.
+- The left edge is the vertical tool strip: icon buttons for select, move,
+  draw node, draw way, insert, split, lasso, extrude, accuracy, parallel and
+  delete, with fit at the bottom. The icons are inlined from JOSM's
+  `resources/images` (GPL-2.0-or-later, the same licence as ROSM). The strip is
+  40 px wide, so it costs almost no map space.
+- The right dock is one scrollable stack of collapsible sections in JOSM's
+  top-to-bottom order: **Layers**, **Tags**, then **Data browser**,
+  **Changesets**, **Notes** and **Validator**. Every section is toggled in
+  View → Dock sections and the choice is persisted; the data browser is hidden
+  by default because its primitive list is slow at real data volumes. Layers
+  and Tags are shown by default, and the dock itself is toggled from the
+  toolbar or View → Right dock.
 - The map canvas is the central panel and owns the `MapView` projection, pan,
   zoom and fit behaviour.
 
@@ -241,11 +248,13 @@ style.
 - **Pan**: drag empty canvas.
 - **Zoom**: mouse wheel, anchored at the cursor; or the `+` / `-` buttons in the
   floating control stack at the top-right of the canvas.
-- **Fit**: `F`, the `F` button, the View menu, the Layers dock button, or a
-  double-click on the canvas in Select mode.
+- **Fit**: `F`, the `F` button, the View menu, the Layers section's Fit to data
+  button, or a double-click on the canvas in Select mode.
 - **Select**: click a node or way on the canvas, or a row in the data browser.
   Nodes win over ways within their hit radius; hidden layers and deleted
   primitives are not pickable. Shift-click adds or removes. Esc clears.
+- **Move tool**: drag a node to move it, selecting it first when it was not
+  selected; the rest of the selection follows like a select-tool drag.
 - **Select all / invert / unselect**: `Ctrl+A` selects every live primitive,
   `Ctrl+Shift+A` inverts the selection, Edit → Unselect all (or Esc) clears it.
 - **Search**: `Ctrl+F` (or Edit → Search…) opens the JOSM-syntax search dialog.
@@ -373,10 +382,18 @@ style.
   the first visible GPX track by time.
 - **Download / upload**: File → Download from OSM… fills the bounding box from
   the current view (`Use current view`) and merges the result into the
-  document; File → Upload changes… sends the pending edits with a changeset
-  comment and applies the server's answer.
-- **Docks**: drag the inner separator to resize; `×`, toolbar toggles or the
-  View menu to show/hide.
+  document; the toolbar down-arrow downloads the current view directly. The
+  viewport stays exactly as it was, so data outside the view does not trigger a
+  zoom-to-fit. File → Upload changes… (or the toolbar up-arrow, enabled only
+  while changes are pending) sends the pending edits with a changeset comment
+  and applies the server's answer.
+- **Docks**: drag the right dock's inner separator to resize; `×`, the toolbar
+  Dock toggle or View → Right dock show/hide the whole dock, and View → Dock
+  sections toggles the individual collapsible sections.
+- **Unsaved work**: closing the window or Ctrl+Q with a dirty data set asks
+  Save / Discard / Cancel. Save writes to the current path (or opens the save
+  dialog when there is none) and closes once the write succeeds; Cancel and
+  Esc keep the document open.
 - **Theme**: View → Dark theme, or the theme button on the right of the
   toolbar.
 
@@ -474,8 +491,10 @@ src/screenshot.rs  headless egui-wgpu one-frame renderer to PNG
 src/ui/mod.rs      Shell state: theme mode, tool, selection, docks, status
 src/ui/theme.rs    palette and tuned dark/light egui styles
 src/ui/menu.rs     menu bar and the open/save/about/shortcuts windows
-src/ui/toolbar.rs  toolbar row and dock/theme toggles
-src/ui/docks.rs    layers/data browser (left) and tag inspector (right)
+src/ui/toolbar.rs  toolbar row, download/upload, dock/theme toggles
+src/ui/tool_strip.rs vertical icon tool strip and its fit button
+src/ui/icons.rs    inlined JOSM SVG icons for the tool strip and toolbar
+src/ui/docks.rs    right dock: layers, tags, data browser, changesets, notes, validator
 src/ui/status.rs   status bar
 src/ui/canvas.rs   central canvas interaction and zoom overlay
 src/ui/shortcuts.rs command enum and keyboard mapping

@@ -46,22 +46,33 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
 - **Dark theme by default** (tuned accent, rounded corners, comfortable
   spacing, 14.5 px body text), with a light theme toggle in View or the toolbar.
 - **Menu bar**: File (Open, Save, Download from OSM, Upload changes, Quit),
-  Edit (Undo, Redo, Delete), View (docks, fit, theme), Help (shortcuts, about).
-- **Toolbar**: open, save, undo, redo, the map tools (select, node, way,
-  insert, split, lasso, extrude, accuracy, parallel, delete), and Split /
-  Combine / Close / Reverse / Mirror edit actions that enable with the
-  selection, plus dock and theme toggles. Undo/redo disable when the history is
-  empty and show the next command's name.
-- **Left dock**: layer list with node/way visibility toggles and an optional
-  data browser tree with live primitive counts and the current selection. The
-  browser is hidden by default (View → Data browser) so large data sets do not
-  slow the dock down; the layer list stays visible.
-- **Right dock**: properties/tag inspector for the selected primitive, with a
-  full-width spreadsheet-style key/value table (thin grid lines, `Tag`/`Value`
-  headers that sort, empty a value to remove it) committing through the core.
+  Edit (Undo, Redo, Delete), View (dock sections, fit, theme), Help
+  (shortcuts, about).
+- **Toolbar**: open, save, the JOSM-style down-arrow download (fetch the current
+  view) and up-arrow upload (opens the changeset window; enabled only with
+  pending changes), undo, redo, and Split / Combine / Close / Reverse / Mirror
+  edit actions that enable with the selection, plus dock and theme toggles.
+  Undo/redo disable when the history is empty and show the next command's name.
+- **Tool strip**: a narrow vertical strip on the left edge with icon buttons
+  for select, move, draw node, draw way, insert, split, lasso, extrude,
+  accuracy, parallel and delete, plus fit at the bottom. The icons are inlined
+  from JOSM's `resources/images` (GPL-2.0-or-later).
+- **Right dock**: one scrollable stack of collapsible sections in JOSM order:
+  Layers first (data, imagery and GPX layers with visibility, merge and remove,
+  node/way toggles, Fit to data), then Tags (the inspector for the selected
+  primitive), then the optional Data browser, Changesets, Notes and Validator
+  sections. Every section is toggled in View → Dock sections and the choice is
+  persisted; the data browser stays hidden by default because its full
+  primitive tree is slow at real data volumes.
+- **Tags**: full-width spreadsheet-style key/value table (thin grid lines,
+  `Tag`/`Value` headers that sort, empty a value to remove it) committing
+  through the core.
 - **Map canvas**: ways and nodes with drag-to-pan, wheel zoom at the cursor,
   fit, click-to-select (shift-click adds/toggles), drag-to-move selected nodes,
   and the draw-way tool with node snapping and a rubber-band preview.
+- **Unsaved work**: closing the window or Ctrl+Q with edits opens Save /
+  Discard / Cancel; Save without a path asks for one first. A download merges
+  the new data without moving or zooming the view.
 - **Map styles**: View → Map style… picks the embedded JOSM default MapCSS
   style, a small embedded Minimal style, or a `.mapcss` file you load (with
   `@import`). Styles are also discovered in `ROSM_STYLES_DIR` or
@@ -166,12 +177,15 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
 ![The upload dialog](docs/upload.png)
 
 - **Download from OSM**: File → Download from OSM… opens a bounding-box dialog
-  prefilled from the current view (or from the loaded data). The downloaded
-  nodes, ways and relations are merged into the document as one undoable step;
-  local primitives with unsaved edits are kept and reported.
-- **Upload changes**: File → Upload changes… asks for the changeset comment and
-  (optional) source, then sends every created, modified and deleted primitive
-  as one osmChange diff. On success the server's `diffResult` is applied: new
+  prefilled from the current view (or from the loaded data), and the toolbar
+  down-arrow downloads the current view directly. The downloaded nodes, ways
+  and relations are merged into the document as one undoable step; local
+  primitives with unsaved edits are kept and reported, and the viewport is not
+  moved or zoomed to fit the result.
+- **Upload changes**: File → Upload changes… (or the toolbar up-arrow, enabled
+  only with pending changes) asks for the changeset comment and (optional)
+  source, then sends every created, modified and deleted primitive as one
+  osmChange diff. On success the server's `diffResult` is applied: new
   primitives get their server ids (way and relation references are remapped),
   versions are updated and deleted primitives are purged.
 - **Conflicts**: a 409 upload answer opens the conflict window, one entry per
@@ -182,10 +196,11 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
   with the chosen values, the chosen geometry, missing referenced primitives
   copied in); an untouched keep mine/theirs keeps the simpler adopt/replace
   commands. The upload then retries in the same changeset.
-- **Layers**: the Layers dock lists every OSM data layer plus any imagery and
-  GPX layers, each with a visibility toggle and `×` to remove it. Click a data
-  layer's name to make it active: it owns the tools, the inspector and its own
-  undo stack, while the other layers keep their data and history. `+ Data` adds
+- **Layers**: the Layers section at the top of the right dock lists every OSM
+  data layer plus any imagery and GPX layers, each with a visibility toggle and
+  `×` to remove it. Click a data layer's name to make it active: it owns the
+  tools, the inspector and its own undo stack, while the other layers keep
+  their data and history. `+ Data` adds
   an empty layer, the open dialog adds a file as a new layer, `+ Imagery` adds a
   `{z}/{x}/{y}` tile background (optionally with `{s}` subdomains) or a WMS
   `GetMap` layer (`{bbox}`, `{width}`, `{height}`, `{proj}`), picked from the
@@ -461,8 +476,8 @@ lavapipe) is enough, no display is required.
 - `src/script.rs` – the small scripted-edit language used by screenshots/tests.
 - `src/app.rs` – `RosmApp`: the core `Editor`, map, shell state and command
   handling.
-- `src/ui/` – the shell: `theme`, `menu`, `toolbar`, `docks`, `status`,
-  `canvas`, `shortcuts`.
+- `src/ui/` – the shell: `theme`, `menu`, `toolbar`, `tool_strip`, `icons`,
+  `docks`, `status`, `canvas`, `shortcuts`.
 - `src/screenshot.rs` – headless egui-wgpu one-frame renderer to PNG.
 
 ## What is next

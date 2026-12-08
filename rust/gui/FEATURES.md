@@ -80,6 +80,96 @@ the editing core is complete, **P4** long term.
 | Changeset manager | `actions/ChangesetManagerToggleAction.java`, `gui/dialogs/changeset` | ported | P4 | File → Changeset manager…: load a changeset by id, read its tags/open state/change count and discussion, and list the primitives it contains; clicking one selects it in the editor, and a comment can be posted to the loaded changeset. Search lists changesets by user, open state and the current view (`GET /changesets`), the loaded changeset's tags can be set or removed (`PUT /changeset/{id}`), an open changeset can be closed, and its contents can be merged into the edited data as one undoable step so they can be selected. |
 | Session save / load | `actions/SessionSaveAction.java`, `SessionLoadAction.java` | ported | P4 | File → Session…: a small text file with the open OSM file, map centre/zoom, theme, layer visibility, GPX layer paths and imagery URLs; loading reopens the file and restores all of it. The undo history and unsaved edits are not part of a session. |
 
+## Gap sweep 2026-12-08
+
+The table below walks the user-facing pieces of
+`/home/jekader/code/josm/src/org/openstreetmap/josm/gui` (menu windows,
+toggle dialogs, modal dialogs, map modes and preference tabs) and compares
+each one with this file. Internal helpers (widgets, table models, renderers,
+progress dialogs) are grouped into the window they serve.
+
+Status: **ported** works in `rosm-gui`; **partial** exists in a reduced form
+(the note says what is missing); **missing** has no ROSM counterpart yet.
+Priority is for the next slices: **P1** next, **P2** after that, **P3** later,
+**P4** long term or out of scope.
+
+| JOSM piece | Status | Priority | Note |
+| --- | --- | --- | --- |
+| `MainFrame`, `MainMenu`, `MapFrame` | partial | P2 | The docked shell, menu bar, toolbar and status bar exist; several JOSM menu entries are still absent (see the action rows below). |
+| `gui/preferences/PreferenceDialog` | partial | P1 | Only the OAuth `SettingsDialog` exists; there is no tabbed Preferences window with display, map, server, remote-control, shortcut and advanced tabs. |
+| `preferences/display/DisplayPreference` | partial | P1 | Theme, node/way visibility and dock-section toggles live in View; colours, language, look-and-feel and grid settings are missing. |
+| `preferences/projection/ProjectionPreference` | missing | P3 | Web Mercator is hardcoded; no projection chooser or custom projection. |
+| `preferences/map/MapPaintPreference` | partial | P2 | One active MapCSS style at a time; no list of enabled styles, ordering or per-style toggles. |
+| `preferences/map/TaggingPresetPreference` | partial | P2 | Presets are discovered and searched, but there is no preset-management tab. |
+| `preferences/server/ServerAccessPreference` | partial | P2 | API endpoint, token status and OAuth2 flow are in the Settings window; proxy, overpass and per-user authentication are missing. |
+| `preferences/imagery/ImageryPreference` | partial | P2 | Adding a layer from the built-in list or imagery XML is in; provider management, cache settings and default-layer selection are missing. |
+| `preferences/remotecontrol/RemoteControlPreference` | partial | P1 | The runtime start/stop window exists, but the preference tab and persisted port/auto-start are missing. |
+| `preferences/validator/ValidatorPreference` | partial | P2 | The validator panel and fixes are in; per-test enabling, severity and tag-checker rule management are missing. |
+| `preferences/shortcut/ShortcutPreference` | partial | P2 | A read-only shortcut list exists; rebinding is missing. |
+| `preferences/advanced/AdvancedPreference` | missing | P2 | No raw preference editor. |
+| `preferences/ToolbarPreferences` | missing | P3 | Toolbar buttons are fixed. |
+| `preferences/audio/AudioPreference` | missing | P4 | No audio playback, so no audio settings. |
+| `preferences/display/LanguagePreference`, `LafPreference`, `GridPreference`, `map/BackupPreference` | missing | P4 | Out of the current shell scope. |
+| `gui/dialogs/SearchDialog` | ported | - | Ctrl+F with JOSM search syntax and result selection. |
+| `gui/dialogs/FilterDialog` | missing | P1 | No filter table, no hide/disable/invert modes and no filter-driven dimming of the map. |
+| `gui/dialogs/properties/PropertiesDialog` | ported | - | Spreadsheet tag editor, multi-selection editing, presets and completion. |
+| `gui/dialogs/relation/GenericRelationEditor` | partial | P2 | Members, roles, presets and reordering work; relation tree browser, member download and linked selection are missing. |
+| `gui/dialogs/RelationListDialog` | ported | - | Filterable relation list, create from selection, open editor. |
+| `gui/dialogs/CommandStackDialog` | ported | - | Alt+Shift+O history with jump-to-command. |
+| `gui/history/HistoryBrowser` | ported | - | Object history, version comparison and revert. |
+| `gui/dialogs/ConflictDialog`, `ConflictResolutionDialog` | ported | - | Per-tag, geometry and relation-member resolution on a 409, then retry. |
+| `gui/dialogs/validator/ValidatorDialog` | ported | - | Error/warning list, selection and fixes. |
+| `gui/dialogs/validator/ValidatorListManagementDialog` | missing | P3 | No way to manage ignored errors or validator rules. |
+| `gui/dialogs/changeset/ChangesetCacheManager` | ported | - | Load/search changesets, tags, discussion, contents and merge. |
+| `gui/dialogs/NotesDialog` | ported | - | Download, filter, create, comment, close and reopen notes. |
+| `gui/dialogs/layer/LayerListDialog` | ported | - | Data, imagery and GPX layers with visibility, merge, remove and dock sections. |
+| `gui/dialogs/InspectPrimitiveDialog`, `actions/InfoAction` | missing | P1 | No advanced-info window listing all tags and primitive metadata (Ctrl+I). |
+| `gui/dialogs/SelectionListDialog` | missing | P2 | No window listing the selection with per-primitive zoom/remove. |
+| `gui/dialogs/UserListDialog` | missing | P3 | No list of the data set's users. |
+| `gui/dialogs/MinimapDialog` | missing | P2 | No overview minimap. |
+| `gui/dialogs/MenuItemSearchDialog` | missing | P3 | No command/menu search. |
+| `gui/dialogs/MapPaintDialog` | partial | P2 | The map-style chooser and settings panel exist; the JOSM dialog's active-style list and enable/disable toggles do not. |
+| `gui/help/HelpBrowser` | missing | P3 | No embedded help browser. |
+| `gui/bugreport/BugReportDialog` | missing | P4 | No bug-report window. |
+| `gui/download/DownloadDialog` | ported | - | Tabbed download modal with slippy map, places and coordinates/bookmarks. |
+| `gui/io/UploadDialog` | partial | P2 | Comment/source tags and osmChange upload work; upload-selection, per-object summary and strategy panels are missing. |
+| `gui/io/CloseChangesetDialog` | missing | P2 | A changeset can be closed from the manager, but there is no dedicated close dialog. |
+| `gui/io/RecentlyOpenedFilesMenu` | missing | P3 | No recent-files menu. |
+| `gui/io/SaveLayersDialog` | missing | P3 | Only the active layer is saved. |
+| `gui/dialogs/LatLonDialog` | ported | - | Edit → Move selection to coordinates. |
+| `gui/dialogs/PropertiesMembershipChoiceDialog` | missing | P3 | Deleting a tagged relation member cannot additionally remove it from relations. |
+| `gui/dialogs/DeleteFromRelationConfirmationDialog` | partial | P3 | Reference-aware delete removes members silently; JOSM asks per relation. |
+| `actions/mapmode/SelectAction` | ported | - | Click/shift select, drag move, rotate and scale. |
+| `actions/mapmode/DrawAction` | ported | - | Nodes, ways, snapping, closing, extension and insertion. |
+| `actions/mapmode/DeleteAction` | ported | - | Click delete, segment delete, referrer delete. |
+| `actions/mapmode/ExtrudeAction` | ported | - | Segment extrusion into a rectangle. |
+| `actions/mapmode/ImproveWayAccuracyAction` | ported | - | Accuracy tool with snapping. |
+| `actions/mapmode/ParallelWayAction` | ported | - | Offset copy. |
+| `actions/mapmode/SplitMode` | ported | - | Split at node or segment. |
+| `actions/mapmode/SelectLassoAction` | ported | - | Lasso selection. |
+| `actions/mapmode/ZoomAction` | missing | P1 | No drag-a-box zoom map mode. |
+| `actions/mapmode/AddNoteAction` | missing | P2 | Notes can be created at the map centre only; no click-on-map note mode. |
+| `actions/mapmode/PlayHeadDragMode` | missing | P4 | Audio play-head mode needs audio playback. |
+| `actions/ZoomInAction`, `ZoomOutAction` | missing | P1 | No `+`/`-` view zoom actions or View menu entries. |
+| `actions/MapMover`, `MapScaler` (select-mode modifiers) | ported | - | Drag pans; Shift/Alt drag rotates/scales the selection. |
+| `View → Wireframe`, `Tiled render`, `Hatch area outside download` | missing | P4 | Rendering experiments, not needed for editing parity. |
+| `View → Grid` (`GridPreference`, grid actions) | missing | P3 | No grid overlay or grid origin. |
+| `View → Fullscreen` | missing | P3 | The window is always windowed. |
+| `View → Jump to position` | missing | P3 | Lat/lon jump exists only as a selection move. |
+| `View → Info / History info` web links | missing | P3 | No browser hand-off. |
+| `Edit → Purge` | missing | P3 | Deleted primitives are purged on upload only. |
+| `Edit → Copy coordinates`, `Copy URL` | missing | P2 | No clipboard helpers for coordinates or osm.org URLs. |
+| `Edit → Paste at source` | missing | P3 | Paste is always at the original location. |
+| `Edit → Merge`, `Merge selection` | partial | P2 | Layer merge exists; merging selected primitives is missing. |
+| `File → Download along way`, `Download primitive`, `Update data` | missing | P2 | Only the current view and the modal's primitive id can be downloaded. |
+| `File → Upload selection` | missing | P3 | Upload always sends the whole layer. |
+| `File → Close changeset` | partial | P2 | Only the changeset manager closes changesets. |
+| `File → Online resource menu`, `Restart` | missing | P4 | Not needed for editing parity. |
+| `gui/layer/geoimage/*`, `io/audio/*` | partial | P3 | Geotagged photos/audio markers and GPX correlation exist; no thumbnails, playback or photo viewer. |
+| `gui/layer/MergeGpxLayerDialog` | missing | P3 | GPX layers are merged as data only. |
+| `gui/dialogs/changeset/query/*` | partial | P2 | Basic user/open/view search only; date, bbox, uid and URL query panels are missing. |
+| `gui/animation/*` | missing | P4 | Decorative JOSM animations, out of scope. |
+
 ### Documented out of scope
 
 - **SVG embedded images** (`<image>`): none of the 750 SVGs referenced by the
@@ -157,6 +247,12 @@ the GUI has no second model:
   check.
 
 ## Next slices (priority order)
+
+The 2026-12-08 gap sweep leaves six P1 pieces: a real tabbed Preferences
+window (with display, map, server, remote-control, shortcut and advanced
+tabs), the Filter dialog with its hide/disable/invert modes, the advanced-info
+(`InspectPrimitiveDialog`) window, the Zoom map mode and the matching Zoom
+in/out view actions. They are the next slices after this document commit.
 
 P1, P2, P3 and the P4 OSM services are ported in a usable, reduced form;
 multiple data layers, merging layers, PBF opening, OAuth persistence with a

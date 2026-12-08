@@ -3,7 +3,10 @@
 use egui::{Button, RichText, TextEdit};
 
 use crate::app::RosmApp;
-use crate::services::ConflictChoice;
+use crate::services::{
+    BBoxDragMode, ConflictChoice, DownloadSize, bbox_drag_mode, bbox_screen_rect, move_bounds,
+    resize_bounds,
+};
 
 pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
     download_window(app, ui);
@@ -732,26 +735,151 @@ fn download_window(app: &mut RosmApp, ui: &mut egui::Ui) {
         return;
     }
     let mut open = true;
+    let mut download = false;
+    let mut use_view = false;
+    let mut cancel = false;
     egui::Window::new("Download from OSM")
         .collapsible(false)
         .resizable(false)
+        .default_width(620.0)
+        .fade_in(false)
+        .fade_out(false)
         .open(&mut open)
         .show(ui.ctx(), |ui| {
+            let dialog = &mut app.services.download;
+            // Keep the box drawn on the map in step with the text fields.
+            if let Ok(bounds) = dialog.bounds()
+                && bounds != dialog.selection
+                && dialog.drag.is_none()
+            {
+                dialog.selection = bounds;
+                dialog.confirm_large = false;
+            }
+
+            // The overview map: OSM tiles under the box being edited.
+            let map_size = egui::vec2(600.0, 320.0);
+            let (rect, response) =
+                ui.allocate_exact_size(map_size, egui::Sense::click_and_drag());
+            if dialog.needs_fit {
+                let bounds = dialog.selection;
+                dialog.map.fit_bounds(
+                    rect,
+                    bounds.min_lat,
+                    bounds.min_lon,
+                    bounds.max_lat,
+                    bounds.max_lon,
+                );
+                dialog.needs_fit = false;
+            }
+            dialog.ensure_background();
+            let painter = ui.painter_at(rect);
+            painter.rect_filled(rect, 0.0, crate::map::MAP_BACKGROUND);
+            if let Some(background) = &mut dialog.background {
+                // Reuse the imagery layer's tile cache and fetching.
+                background.paint(ui.ctx(), &painter, rect, &dialog.map, 8);
+            }
+
+            // The wheel zooms around the pointer.
+            if let Some(pos) = response.hover_pos() {
+                let scroll = ui.input(|input| input.smooth_scroll_delta.y);
+                if scroll != 0.0 {
+                    dialog
+                        .map
+                        .zoom_at(rect, pos, (f64::from(scroll) * 0.002).exp());
+                }
+            }
+            // Drag a corner to resize, the box to move it, elsewhere to pan.
+            if response.drag_started()
+                && let Some(pos) = response.interact_pointer_pos()
+            {
+                let mode = bbox_drag_mode(&dialog.map, rect, dialog.selection, pos, 10.0);
+                let (lat, lon) = dialog.map.lat_lon_at(rect, pos);
+                dialog.drag = Some(crate::services::BBoxDrag {
+                    mode,
+                    start: dialog.selection,
+                    start_lat: lat,
+                    start_lon: lon,
+                });
+            }
+            if response.dragged()
+                && let (Some(drag), Some(pos)) =
+                    (dialog.drag, response.interact_pointer_pos())
+            {
+                match drag.mode {
+                    BBoxDragMode::Pan => dialog.map.pan(response.drag_delta()),
+                    BBoxDragMode::Move => {
+                        let (lat, lon) = dialog.map.lat_lon_at(rect, pos);
+                        dialog.set_bounds(move_bounds(
+                            drag.start,
+                            lat - drag.start_lat,
+                            lon - drag.start_lon,
+                        ));
+                    }
+                    BBoxDragMode::Resize(corner) => {
+                        let (lat, lon) = dialog.map.lat_lon_at(rect, pos);
+                        dialog.set_bounds(resize_bounds(drag.start, corner, lat, lon));
+                    }
+                }
+            }
+            if response.drag_stopped() {
+                dialog.drag = None;
+            }
+
+            // The selected bounding box and its corner handles.
+            let box_rect = bbox_screen_rect(&dialog.map, rect, dialog.selection);
+            painter.rect_filled(
+                box_rect,
+                2.0,
+                egui::Color32::from_rgba_unmultiplied(255, 170, 60, 38),
+            );
+            painter.rect_stroke(
+                box_rect,
+                2.0,
+                egui::Stroke::new(2.0, egui::Color32::from_rgb(255, 170, 60)),
+                egui::StrokeKind::Inside,
+            );
+            for point in [
+                box_rect.left_top(),
+                box_rect.right_top(),
+                box_rect.left_bottom(),
+                box_rect.right_bottom(),
+            ] {
+                painter.rect_filled(
+                    egui::Rect::from_center_size(point, egui::vec2(10.0, 10.0)),
+                    1.0,
+                    egui::Color32::from_rgb(255, 190, 80),
+                );
+            }
+
+            let size = DownloadSize::of(dialog.selection);
+            ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(size.summary()).monospace());
+                if size.is_too_large() {
+                    ui.label(
+                        RichText::new("too large").color(ui.visuals().error_fg_color),
+                    );
+                }
+            });
+            if let Some(warning) = size.warning() {
+                ui.label(RichText::new(warning).color(ui.visuals().error_fg_color));
+            }
+
             ui.label("Bounding box to download (degrees):");
             egui::Grid::new("download_bbox")
-                .num_columns(2)
+                .num_columns(4)
                 .spacing([8.0, 4.0])
                 .show(ui, |ui| {
-                    for (label, field) in [
-                        ("Min lat", &mut app.services.download.min_lat),
-                        ("Min lon", &mut app.services.download.min_lon),
-                        ("Max lat", &mut app.services.download.max_lat),
-                        ("Max lon", &mut app.services.download.max_lon),
-                    ] {
-                        ui.label(label);
-                        ui.add(egui::TextEdit::singleline(field).desired_width(160.0));
-                        ui.end_row();
-                    }
+                    ui.label("Min lat");
+                    ui.add(egui::TextEdit::singleline(&mut dialog.min_lat).desired_width(120.0));
+                    ui.label("Min lon");
+                    ui.add(egui::TextEdit::singleline(&mut dialog.min_lon).desired_width(120.0));
+                    ui.end_row();
+                    ui.label("Max lat");
+                    ui.add(egui::TextEdit::singleline(&mut dialog.max_lat).desired_width(120.0));
+                    ui.label("Max lon");
+                    ui.add(egui::TextEdit::singleline(&mut dialog.max_lon).desired_width(120.0));
+                    ui.end_row();
                 });
             ui.horizontal(|ui| {
                 if ui
@@ -759,31 +887,43 @@ fn download_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                     .on_hover_text("Fill the box from the visible map")
                     .clicked()
                 {
-                    app.download_current_view();
+                    use_view = true;
                 }
-                if ui.button("Download").clicked() {
-                    app.download_from_osm();
+                let label = if size.is_too_large() {
+                    "Download anyway"
+                } else {
+                    "Download"
+                };
+                if ui.button(label).clicked() {
+                    download = true;
                 }
                 if ui.button("Cancel").clicked() {
-                    app.services.download.open = false;
+                    cancel = true;
                 }
             });
-            if let Some(error) = &app.services.download.error {
+            if let Some(error) = &dialog.error {
                 ui.add_space(4.0);
                 ui.label(RichText::new(error).color(ui.visuals().error_fg_color));
             }
             ui.add_space(4.0);
             ui.label(
                 RichText::new(
-                    "Downloads every node, way and relation in the box and merges it \
-                     into the current document as one undoable step.",
+                    "Drag the box to move it, a corner to resize it and elsewhere to pan; \
+                     the wheel zooms. Downloads merge as one undoable step.",
                 )
                 .weak()
                 .size(11.5),
             );
         });
-    if !open {
+    if cancel || !open {
         app.services.download.open = false;
+        return;
+    }
+    if use_view {
+        app.download_current_view();
+    }
+    if download {
+        app.download_from_osm();
     }
 }
 

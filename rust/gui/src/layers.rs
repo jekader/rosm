@@ -195,7 +195,8 @@ impl ImageryLayer {
     }
 
     /// Draws the visible tiles, fetching at most `max_fetches` new ones.
-    fn paint(
+    /// The download dialog reuses this for its overview map.
+    pub(crate) fn paint(
         &mut self,
         ctx: &egui::Context,
         painter: &Painter,

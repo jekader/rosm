@@ -380,13 +380,18 @@ style.
   time), WAV and other audio; markers are drawn over the map and picked before
   OSM primitives, and "Correlate with GPX" interpolates each timed entry along
   the first visible GPX track by time.
-- **Download / upload**: File → Download from OSM… fills the bounding box from
-  the current view (`Use current view`) and merges the result into the
-  document; the toolbar down-arrow downloads the current view directly. The
-  viewport stays exactly as it was, so data outside the view does not trigger a
-  zoom-to-fit. File → Upload changes… (or the toolbar up-arrow, enabled only
-  while changes are pending) sends the pending edits with a changeset comment
-  and applies the server's answer.
+- **Download / upload**: File → Download from OSM… opens an overview map with
+  the current view's bounding box (`Use current view` refills it) over OSM
+  tiles fetched through the same imagery layer as the Layers dock. The box is
+  moved by dragging it, resized by its corner handles and the map pans and
+  zooms around it; the readout shows the box's width, height and area. A box
+  over the OSM API's 0.25-square-degree limit is warned about and needs a second
+  Download to confirm, and the toolbar down-arrow refuses an oversized view.
+  The result is merged into the document; the viewport stays exactly as it
+  was, so data outside the view does not trigger a zoom-to-fit. File → Upload
+  changes… (or the toolbar up-arrow, enabled only while changes are pending)
+  sends the pending edits with a changeset comment and applies the server's
+  answer.
 - **Docks**: drag the right dock's inner separator to resize; `×`, the toolbar
   Dock toggle or View → Right dock show/hide the whole dock, and View → Dock
   sections toggles the individual collapsible sections.

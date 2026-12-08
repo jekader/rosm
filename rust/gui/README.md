@@ -176,12 +176,16 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
 
 ![The upload dialog](docs/upload.png)
 
-- **Download from OSM**: File → Download from OSM… opens a bounding-box dialog
-  prefilled from the current view (or from the loaded data), and the toolbar
-  down-arrow downloads the current view directly. The downloaded nodes, ways
-  and relations are merged into the document as one undoable step; local
-  primitives with unsaved edits are kept and reported, and the viewport is not
-  moved or zoomed to fit the result.
+- **Download from OSM**: File → Download from OSM… opens a download window with
+  an OSM-tile overview map and the current view's bounding box selected on top.
+  Drag the box to move it, a corner to resize it, elsewhere to pan and the wheel
+  to zoom; the live size readout shows the width, height and area in square
+  degrees. A box over the OSM API's 0.25-square-degree limit (and its roughly
+  50,000-node cap) is warned about and needs a second Download to confirm. The
+  toolbar down-arrow downloads the current view directly and refuses an
+  oversized view. The downloaded nodes, ways and relations are merged into the
+  document as one undoable step; local primitives with unsaved edits are kept
+  and reported, and the viewport is not moved or zoomed to fit the result.
 - **Upload changes**: File → Upload changes… (or the toolbar up-arrow, enabled
   only with pending changes) asks for the changeset comment and (optional)
   source, then sends every created, modified and deleted primitive as one

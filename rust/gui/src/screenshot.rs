@@ -471,6 +471,33 @@ mod tests {
     }
 
     #[test]
+    fn renders_the_download_dialog_over_osm_tiles() {
+        let server = crate::layers::test_support::MockTileServer::start(
+            crate::layers::test_support::solid_png(256, [240, 0, 240, 255]),
+        );
+        let mut app = RosmApp::open(&fixture()).expect("fixture parses");
+        app.open_download_dialog();
+        app.services.download.background = Some(crate::layers::ImageryLayer::new(
+            "mock OSM",
+            server.url("/{z}/{x}/{y}.png"),
+            std::rc::Rc::new(crate::layers::HttpTileFetcher),
+        ));
+        let image = render_and_check(&mut app, "download.png");
+
+        // The mock tiles are magenta; the window's overview map proves the
+        // download dialog reuses the imagery tile fetching.
+        let magenta = image
+            .pixels()
+            .filter(|pixel| pixel.0[0] > 200 && pixel.0[1] < 70 && pixel.0[2] > 200)
+            .count();
+        assert!(
+            magenta > 20_000,
+            "expected magenta OSM tiles in the download dialog, got {magenta} pixels"
+        );
+        assert!(!server.request_headers().is_empty(), "tiles were requested");
+    }
+
+    #[test]
     fn bench_reports_timings_and_paint_stats() {
         let _guard = RENDER_LOCK
             .lock()

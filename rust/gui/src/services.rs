@@ -4,16 +4,171 @@
 //! [`RosmApp`] call the `rosm_core::api` client and apply the result through
 //! the core editor, so a download or upload is undoable like any other edit.
 
+use std::rc::Rc;
+
 use rosm_core::api::gui::{ApiError, PrimitiveKind};
 use rosm_core::api::{Bounds, Changeset, Note, OAuthToken, UploadConflict};
 use rosm_core::model::DataSet;
 
 use crate::app::RosmApp;
+use crate::layers::{HttpTileFetcher, ImageryLayer};
+use crate::map::MapView;
 use crate::osm::PrimitiveRef;
 use crate::settings::{RedirectListener, SavedSettings};
 
-/// The bounding-box download dialog.
-#[derive(Clone, Debug, Default)]
+/// The OSM API refuses a bounding box larger than 0.25 square degrees.
+pub const MAX_DOWNLOAD_AREA_DEG2: f64 = 0.25;
+
+/// The tile template the download dialog's overview map uses.
+pub const DOWNLOAD_TILE_URL: &str = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
+
+/// The size of one download box in degrees, with the OSM API's limit as a
+/// constant so the dialog and its tests share one definition.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DownloadSize {
+    pub width_deg: f64,
+    pub height_deg: f64,
+    pub area_deg2: f64,
+}
+
+impl DownloadSize {
+    pub fn of(bounds: Bounds) -> Self {
+        let width_deg = (bounds.max_lon - bounds.min_lon).max(0.0);
+        let height_deg = (bounds.max_lat - bounds.min_lat).max(0.0);
+        Self {
+            width_deg,
+            height_deg,
+            area_deg2: width_deg * height_deg,
+        }
+    }
+
+    pub fn is_too_large(self) -> bool {
+        self.area_deg2 > MAX_DOWNLOAD_AREA_DEG2
+    }
+
+    /// The readout under the overview map.
+    pub fn summary(self) -> String {
+        format!(
+            "{:.4}° wide × {:.4}° tall — {:.4} square degrees",
+            self.width_deg, self.height_deg, self.area_deg2
+        )
+    }
+
+    /// The warning shown (and the error stored) when the server's limit is
+    /// exceeded. The OSM API also caps the returned node count, so a box at the
+    /// area limit can still be refused by the server.
+    pub fn warning(self) -> Option<String> {
+        self.is_too_large().then(|| {
+            format!(
+                "This area is {:.4} square degrees; the OSM API allows at most \
+                 {MAX_DOWNLOAD_AREA_DEG2:.2} (and about 50,000 nodes). Shrink the box, \
+                 or press Download again to try anyway.",
+                self.area_deg2
+            )
+        })
+    }
+}
+
+/// Which corner of the download box a resize drag moves.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BBoxCorner {
+    SouthWest,
+    SouthEast,
+    NorthWest,
+    NorthEast,
+}
+
+/// What a drag on the download overview map does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BBoxDragMode {
+    Pan,
+    Move,
+    Resize(BBoxCorner),
+}
+
+/// An in-progress drag of the download box (or of the map).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BBoxDrag {
+    pub mode: BBoxDragMode,
+    pub start: Bounds,
+    pub start_lat: f64,
+    pub start_lon: f64,
+}
+
+/// The screen rectangle of `bounds` on the overview map.
+pub fn bbox_screen_rect(map: &MapView, rect: egui::Rect, bounds: Bounds) -> egui::Rect {
+    let a = map.screen_pos(rect, bounds.min_lat, bounds.min_lon);
+    let b = map.screen_pos(rect, bounds.max_lat, bounds.max_lon);
+    egui::Rect::from_two_pos(a, b)
+}
+
+/// What dragging from `pos` should do: a corner handle resizes, the inside of
+/// the box moves it and everything else pans the map.
+pub fn bbox_drag_mode(
+    map: &MapView,
+    rect: egui::Rect,
+    bounds: Bounds,
+    pos: egui::Pos2,
+    handle_radius: f32,
+) -> BBoxDragMode {
+    let box_rect = bbox_screen_rect(map, rect, bounds);
+    let corners = [
+        (BBoxCorner::SouthWest, box_rect.left_bottom()),
+        (BBoxCorner::SouthEast, box_rect.right_bottom()),
+        (BBoxCorner::NorthWest, box_rect.left_top()),
+        (BBoxCorner::NorthEast, box_rect.right_top()),
+    ];
+    for (corner, point) in corners {
+        if point.distance(pos) <= handle_radius {
+            return BBoxDragMode::Resize(corner);
+        }
+    }
+    if box_rect.contains(pos) {
+        BBoxDragMode::Move
+    } else {
+        BBoxDragMode::Pan
+    }
+}
+
+/// Moves a download box by a latitude/longitude delta.
+pub fn move_bounds(bounds: Bounds, dlat: f64, dlon: f64) -> Bounds {
+    Bounds::new(
+        (bounds.min_lat + dlat, bounds.min_lon + dlon),
+        (bounds.max_lat + dlat, bounds.max_lon + dlon),
+    )
+    .clamped()
+}
+
+/// Moves one corner of a download box to the given coordinate, keeping the
+/// opposite corner and a tiny minimum span so the box never collapses.
+pub fn resize_bounds(bounds: Bounds, corner: BBoxCorner, lat: f64, lon: f64) -> Bounds {
+    const MIN_SPAN: f64 = 1e-6;
+    let mut bounds = bounds;
+    let lat = lat.clamp(-90.0, 90.0);
+    let lon = lon.clamp(-180.0, 180.0);
+    match corner {
+        BBoxCorner::SouthWest => {
+            bounds.min_lat = lat.min(bounds.max_lat - MIN_SPAN);
+            bounds.min_lon = lon.min(bounds.max_lon - MIN_SPAN);
+        }
+        BBoxCorner::SouthEast => {
+            bounds.min_lat = lat.min(bounds.max_lat - MIN_SPAN);
+            bounds.max_lon = lon.max(bounds.min_lon + MIN_SPAN);
+        }
+        BBoxCorner::NorthWest => {
+            bounds.max_lat = lat.max(bounds.min_lat + MIN_SPAN);
+            bounds.min_lon = lon.min(bounds.max_lon - MIN_SPAN);
+        }
+        BBoxCorner::NorthEast => {
+            bounds.max_lat = lat.max(bounds.min_lat + MIN_SPAN);
+            bounds.max_lon = lon.max(bounds.min_lon + MIN_SPAN);
+        }
+    }
+    bounds.clamped()
+}
+
+/// The bounding-box download dialog: the editable box, the overview map that
+/// shows it over OSM tiles and the API's size limit.
 pub struct DownloadDialog {
     pub open: bool,
     pub min_lat: String,
@@ -21,14 +176,59 @@ pub struct DownloadDialog {
     pub max_lat: String,
     pub max_lon: String,
     pub error: Option<String>,
+    /// The box drawn on the overview map, kept in sync with the text fields.
+    pub selection: Bounds,
+    /// Centre/zoom of the overview map.
+    pub map: MapView,
+    /// Fit the overview map to `selection` on the next frame.
+    pub needs_fit: bool,
+    /// The user has already been warned that the box is too large; a second
+    /// Download asks the server anyway.
+    pub confirm_large: bool,
+    pub drag: Option<BBoxDrag>,
+    /// The OSM tile layer under the box, created when the dialog opens.
+    pub background: Option<ImageryLayer>,
+}
+
+impl Default for DownloadDialog {
+    fn default() -> Self {
+        Self {
+            open: false,
+            min_lat: String::new(),
+            min_lon: String::new(),
+            max_lat: String::new(),
+            max_lon: String::new(),
+            error: None,
+            selection: Bounds::new((0.0, 0.0), (0.0, 0.0)),
+            map: MapView::default(),
+            needs_fit: false,
+            confirm_large: false,
+            drag: None,
+            background: None,
+        }
+    }
 }
 
 impl DownloadDialog {
     pub fn set_bounds(&mut self, bounds: Bounds) {
+        self.selection = bounds;
         self.min_lat = format!("{:.7}", bounds.min_lat);
         self.min_lon = format!("{:.7}", bounds.min_lon);
         self.max_lat = format!("{:.7}", bounds.max_lat);
         self.max_lon = format!("{:.7}", bounds.max_lon);
+        // Any edit invalidates a previous "download anyway" confirmation.
+        self.confirm_large = false;
+    }
+
+    /// Creates the OSM tile layer for the overview map on first use.
+    pub fn ensure_background(&mut self) {
+        if self.background.is_none() {
+            self.background = Some(ImageryLayer::new(
+                "OpenStreetMap",
+                DOWNLOAD_TILE_URL,
+                Rc::new(HttpTileFetcher),
+            ));
+        }
     }
 
     /// Parses the four fields, normalising the corners.
@@ -453,6 +653,9 @@ impl RosmApp {
             self.services.download.set_bounds(bounds.padded(0.01));
         }
         self.services.download.error = None;
+        self.services.download.confirm_large = false;
+        self.services.download.needs_fit = true;
+        self.services.download.ensure_background();
         self.services.download.open = true;
         self.shell
             .set_status("Download from OSM: choose the area and download");
@@ -464,6 +667,7 @@ impl RosmApp {
             Some(bounds) => {
                 self.services.download.set_bounds(bounds);
                 self.services.download.error = None;
+                self.services.download.needs_fit = true;
             }
             None => {
                 self.services.download.error = Some("The map view is not known yet".to_owned());
@@ -471,7 +675,9 @@ impl RosmApp {
         }
     }
 
-    /// Downloads the area in the dialog and merges it into the document.
+    /// Downloads the area in the dialog and merges it into the document. A box
+    /// above the OSM API's 0.25-square-degree limit first asks for
+    /// confirmation: the warning is shown and a second Download tries anyway.
     pub fn download_from_osm(&mut self) {
         let bounds = match self.services.download.bounds() {
             Ok(bounds) => bounds,
@@ -480,6 +686,13 @@ impl RosmApp {
                 return;
             }
         };
+        self.services.download.selection = bounds;
+        let size = DownloadSize::of(bounds);
+        if size.is_too_large() && !self.services.download.confirm_large {
+            self.services.download.confirm_large = true;
+            self.services.download.error = size.warning();
+            return;
+        }
         self.apply_download(bounds, true);
     }
 
@@ -492,7 +705,17 @@ impl RosmApp {
                 .set_status("The map view is not known yet; open a file first");
             return;
         };
-        self.apply_download(bounds.padded(0.01), false);
+        let bounds = bounds.padded(0.01);
+        let size = DownloadSize::of(bounds);
+        if size.is_too_large() {
+            self.shell.set_status(format!(
+                "The view is {:.4} square degrees; the OSM API allows at most \
+                 {MAX_DOWNLOAD_AREA_DEG2:.2}. Zoom in or use the download dialog.",
+                size.area_deg2
+            ));
+            return;
+        }
+        self.apply_download(bounds, false);
     }
 
     /// Merges one downloaded area. A dialog download reports failures inside
@@ -1922,6 +2145,133 @@ mod tests {
         assert_eq!(bounds.max_lon, 8.4);
         dialog.min_lat = "north".to_owned();
         assert!(dialog.bounds().unwrap_err().contains("min latitude"));
+    }
+
+    fn bbox(min_lat: f64, min_lon: f64, max_lat: f64, max_lon: f64) -> Bounds {
+        Bounds::new((min_lat, min_lon), (max_lat, max_lon))
+    }
+
+    #[test]
+    fn download_size_reports_degrees_and_the_api_limit() {
+        let size = DownloadSize::of(bbox(52.0, 8.0, 52.1, 8.2));
+        assert!((size.width_deg - 0.2).abs() < 1e-9);
+        assert!((size.height_deg - 0.1).abs() < 1e-9);
+        assert!((size.area_deg2 - 0.02).abs() < 1e-9);
+        assert!(!size.is_too_large());
+        assert_eq!(size.warning(), None);
+        assert!(size.summary().contains("0.0200 square degrees"), "{}", size.summary());
+
+        let large = DownloadSize::of(bbox(52.0, 8.0, 52.6, 8.6));
+        assert!((large.area_deg2 - 0.36).abs() < 1e-9);
+        assert!(large.is_too_large());
+        let warning = large.warning().expect("the limit is reported");
+        assert!(warning.contains("0.25"), "{warning}");
+        assert!(warning.contains("50,000 nodes"), "{warning}");
+    }
+
+    #[test]
+    fn the_download_box_can_be_moved_and_resized() {
+        let bounds = bbox(52.0, 8.0, 52.1, 8.2);
+        let moved = move_bounds(bounds, 0.1, -0.05);
+        assert!((moved.min_lat - 52.1).abs() < 1e-9);
+        assert!((moved.max_lon - 8.15).abs() < 1e-9);
+        assert!((moved.max_lat - moved.min_lat - 0.1).abs() < 1e-9);
+
+        let resized = resize_bounds(bounds, BBoxCorner::NorthEast, 52.3, 8.5);
+        assert!((resized.max_lat - 52.3).abs() < 1e-9);
+        assert!((resized.max_lon - 8.5).abs() < 1e-9);
+        assert_eq!(resized.min_lat, bounds.min_lat);
+        assert_eq!(resized.min_lon, bounds.min_lon);
+
+        // A corner dragged past the opposite one keeps a tiny positive span.
+        let collapsed = resize_bounds(bounds, BBoxCorner::SouthWest, 53.0, 9.0);
+        assert!(collapsed.min_lat < collapsed.max_lat);
+        assert!(collapsed.min_lon < collapsed.max_lon);
+    }
+
+    #[test]
+    fn the_download_box_drag_modes_hit_handles_the_inside_and_the_outside() {
+        let map = MapView::default();
+        let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(600.0, 400.0));
+        // A box around the map centre at the default view.
+        let (lat, lon) = map.lat_lon_at(rect, rect.center());
+        let bounds = bbox(lat - 1.0, lon - 1.0, lat + 1.0, lon + 1.0);
+        let box_rect = bbox_screen_rect(&map, rect, bounds);
+        assert_eq!(
+            bbox_drag_mode(&map, rect, bounds, box_rect.left_top(), 10.0),
+            BBoxDragMode::Resize(BBoxCorner::NorthWest)
+        );
+        assert_eq!(
+            bbox_drag_mode(&map, rect, bounds, box_rect.center(), 10.0),
+            BBoxDragMode::Move
+        );
+        assert_eq!(
+            bbox_drag_mode(&map, rect, bounds, rect.min + egui::vec2(2.0, 2.0), 10.0),
+            BBoxDragMode::Pan
+        );
+    }
+
+    #[test]
+    fn a_too_large_download_asks_for_confirmation_first() {
+        let (mut app, transport) = app_with(vec![HttpResponse::ok(
+            "<osm version='0.6'><node id='2' lat='10.0' lon='20.0'/></osm>",
+        )]);
+        app.services.download.open = true;
+        app.services
+            .download
+            .set_bounds(bbox(52.0, 8.0, 52.6, 8.6));
+
+        app.download_from_osm();
+        assert!(
+            transport.requests.borrow().is_empty(),
+            "the first Download refuses to send such a large box"
+        );
+        assert!(app.services.download.open);
+        assert!(app.services.download.confirm_large);
+        assert!(
+            app.services
+                .download
+                .error
+                .as_deref()
+                .unwrap()
+                .contains("0.25"),
+            "{:?}",
+            app.services.download.error
+        );
+
+        // The second Download is the confirmation.
+        app.download_from_osm();
+        assert_eq!(transport.requests.borrow().len(), 1);
+        assert!(!app.services.download.open);
+    }
+
+    #[test]
+    fn changing_the_download_box_clears_the_confirmation() {
+        let mut dialog = DownloadDialog::default();
+        dialog.set_bounds(bbox(52.0, 8.0, 52.6, 8.6));
+        dialog.confirm_large = true;
+        dialog.set_bounds(bbox(52.0, 8.0, 52.1, 8.1));
+        assert!(!dialog.confirm_large);
+    }
+
+    #[test]
+    fn opening_the_download_dialog_preselects_the_view_and_fits_the_map() {
+        let (mut app, _) = app_with(vec![]);
+        app.set_view(52.9, 8.4, 12.0);
+        app.last_map_rect = Some(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::vec2(800.0, 600.0),
+        ));
+        app.open_download_dialog();
+        assert!(app.services.download.open);
+        assert!(app.services.download.needs_fit);
+        assert!(
+            app.services.download.background.is_some(),
+            "the overview map has an OSM tile layer"
+        );
+        let bounds = app.services.download.bounds().unwrap();
+        assert!(bounds.min_lat < 52.9 && bounds.max_lat > 52.9);
+        assert!(bounds.min_lon < 8.4 && bounds.max_lon > 8.4);
     }
 
     #[test]

@@ -398,6 +398,8 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
             app.layers.imagery_dialog = true;
             app.layers.error = None;
         }
+        "zoom-in" => app.zoom_in(),
+        "zoom-out" => app.zoom_out(),
         "validate" => app.open_validator(),
         "preferences" => app.open_preferences(),
         "preferences-tab" => {

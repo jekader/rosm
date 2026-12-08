@@ -235,6 +235,14 @@ fn view_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
             }
         }
         ui.separator();
+        if item(ui, "Zoom in", Command::ZoomIn).clicked() {
+            app.run_command(Command::ZoomIn, ui.ctx());
+            ui.close();
+        }
+        if item(ui, "Zoom out", Command::ZoomOut).clicked() {
+            app.run_command(Command::ZoomOut, ui.ctx());
+            ui.close();
+        }
         if item(ui, "Fit map to data", Command::Fit).clicked() {
             app.run_command(Command::Fit, ui.ctx());
             ui.close();

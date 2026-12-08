@@ -147,10 +147,10 @@ Priority is for the next slices: **P1** next, **P2** after that, **P3** later,
 | `actions/mapmode/ParallelWayAction` | ported | - | Offset copy. |
 | `actions/mapmode/SplitMode` | ported | - | Split at node or segment. |
 | `actions/mapmode/SelectLassoAction` | ported | - | Lasso selection. |
-| `actions/mapmode/ZoomAction` | missing | P1 | No drag-a-box zoom map mode. |
+| `actions/mapmode/ZoomAction` | ported | - | Zoom tool: drag a box and the viewport frames it; tiny boxes are ignored like JOSM. |
 | `actions/mapmode/AddNoteAction` | missing | P2 | Notes can be created at the map centre only; no click-on-map note mode. |
 | `actions/mapmode/PlayHeadDragMode` | missing | P4 | Audio play-head mode needs audio playback. |
-| `actions/ZoomInAction`, `ZoomOutAction` | missing | P1 | No `+`/`-` view zoom actions or View menu entries. |
+| `actions/ZoomInAction`, `ZoomOutAction` | ported | - | View → Zoom in/out and `+`/`-` (plain `=` also zooms in), around the viewport centre. |
 | `actions/MapMover`, `MapScaler` (select-mode modifiers) | ported | - | Drag pans; Shift/Alt drag rotates/scales the selection. |
 | `View → Wireframe`, `Tiled render`, `Hatch area outside download` | missing | P4 | Rendering experiments, not needed for editing parity. |
 | `View → Grid` (`GridPreference`, grid actions) | missing | P3 | No grid overlay or grid origin. |

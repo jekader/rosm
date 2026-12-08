@@ -61,9 +61,11 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
   toggles. Undo/redo disable when the history is empty and show the next
   command's name.
 - **Tool strip**: a narrow vertical strip on the left edge with icon buttons
-  for select, move, draw node, draw way, insert, split, lasso, extrude,
+  for select, zoom, move, draw node, draw way, insert, split, lasso, extrude,
   accuracy, parallel and delete, plus fit at the bottom. The icons are inlined
-  from JOSM's `resources/images` (GPL-2.0-or-later).
+  from JOSM's `resources/images` (GPL-2.0-or-later). The zoom tool drags a box
+  and frames it; View → Zoom in / Zoom out (or `+` / `-`) step around the
+  viewport centre.
 - **Right dock**: one scrollable stack of collapsible sections in JOSM order:
   Layers first (data, imagery and GPX layers with visibility, merge and remove,
   node/way toggles, Fit to data), then Tags (the inspector for the selected

@@ -812,6 +812,35 @@ impl MapView {
         self.center_lon = lon;
     }
 
+    /// Frames the geographic area under `target` (a screen rectangle) into the
+    /// whole viewport, JOSM's Zoom map mode. Boxes below three pixels are
+    /// ignored by the caller; a degenerate box is a no-op here too.
+    pub fn zoom_to_screen_rect(&mut self, rect: Rect, target: Rect) {
+        if target.width() < 3.0 || target.height() < 3.0 {
+            return;
+        }
+        let factor = (f64::from(rect.width()) / f64::from(target.width()))
+            .min(f64::from(rect.height()) / f64::from(target.height()));
+        if !factor.is_finite() || factor <= 0.0 {
+            return;
+        }
+        let center = target.center();
+        let (lat, lon) = self.lat_lon_at(rect, center);
+        self.zoom = (self.zoom * factor).clamp(Self::MIN_ZOOM, Self::MAX_ZOOM);
+        self.center_lat = lat;
+        self.center_lon = lon;
+    }
+
+    /// Zoom in around the viewport centre, the View → Zoom in action.
+    pub fn zoom_in(&mut self, rect: Rect, factor: f64) {
+        self.zoom_at(rect, rect.center(), factor);
+    }
+
+    /// Zoom out around the viewport centre, the View → Zoom out action.
+    pub fn zoom_out(&mut self, rect: Rect, factor: f64) {
+        self.zoom_at(rect, rect.center(), 1.0 / factor);
+    }
+
     /// Approximate slippy-map zoom level (256 px tiles over a 360° world).
     /// Useful for the status bar; only the ratio matters on this local map.
     pub fn zoom_level(&self) -> f64 {
@@ -1859,6 +1888,53 @@ mod tests {
         assert!((before.0 - after.0).abs() < 1e-9, "{before:?} vs {after:?}");
         assert!((before.1 - after.1).abs() < 1e-9, "{before:?} vs {after:?}");
         assert!((view.zoom - 25_000.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn zoom_to_screen_rect_frames_the_dragged_box() {
+        let mut view = MapView::default();
+        view.center_lat = 52.9;
+        view.center_lon = 8.4;
+        view.zoom = 10_000.0;
+        let r = rect();
+        // A half-size box around the centre doubles the scale and keeps the
+        // centre fixed.
+        let target = Rect::from_center_size(r.center(), Vec2::new(400.0, 300.0));
+        view.zoom_to_screen_rect(r, target);
+        assert!((view.zoom - 20_000.0).abs() < 1e-6);
+        assert!((view.center_lat - 52.9).abs() < 1e-9);
+        assert!((view.center_lon - 8.4).abs() < 1e-9);
+
+        // An off-centre box recentres the view on its middle.
+        let mut view = MapView::default();
+        view.center_lat = 52.9;
+        view.center_lon = 8.4;
+        view.zoom = 10_000.0;
+        let box_rect = Rect::from_min_max(Pos2::new(500.0, 300.0), Pos2::new(700.0, 450.0));
+        let expected = view.lat_lon_at(r, box_rect.center());
+        view.zoom_to_screen_rect(r, box_rect);
+        assert!((view.center_lat - expected.0).abs() < 1e-9);
+        assert!((view.center_lon - expected.1).abs() < 1e-9);
+        assert!((view.zoom - 40_000.0).abs() < 1e-6);
+
+        // A plain click does nothing.
+        let before = (view.center_lat, view.center_lon, view.zoom);
+        view.zoom_to_screen_rect(r, Rect::from_min_size(Pos2::new(10.0, 10.0), Vec2::new(2.0, 2.0)));
+        assert_eq!((view.center_lat, view.center_lon, view.zoom), before);
+    }
+
+    #[test]
+    fn zoom_in_and_out_use_the_viewport_centre() {
+        let mut view = MapView::default();
+        view.center_lat = 52.9;
+        view.center_lon = 8.4;
+        view.zoom = 1_000.0;
+        view.zoom_in(rect(), 2.0);
+        assert!((view.zoom - 2_000.0).abs() < 1e-6);
+        assert!((view.center_lat - 52.9).abs() < 1e-9);
+        view.zoom_out(rect(), 2.0);
+        assert!((view.zoom - 1_000.0).abs() < 1e-6);
+        assert!((view.center_lat - 52.9).abs() < 1e-9);
     }
 
     #[test]

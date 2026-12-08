@@ -125,6 +125,43 @@ pub struct WayExtension {
     pub at_start: bool,
 }
 
+/// The rectangle dragged in JOSM's Zoom map mode, in screen points.
+///
+/// The box is drawn while dragging and frames the view on release; the map
+/// view itself does the projection so this stays a tiny testable state.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ZoomBox {
+    start: Pos2,
+    current: Pos2,
+}
+
+impl ZoomBox {
+    /// JOSM ignores boxes narrower or shorter than three pixels.
+    pub const MIN_SIZE: f32 = 3.0;
+
+    pub fn new(start: Pos2) -> Self {
+        Self {
+            start,
+            current: start,
+        }
+    }
+
+    pub fn update(&mut self, current: Pos2) {
+        self.current = current;
+    }
+
+    /// The rectangle in screen coordinates, normalized to positive extents.
+    pub fn rect(&self) -> egui::Rect {
+        egui::Rect::from_two_pos(self.start, self.current)
+    }
+
+    /// Whether the box is large enough to zoom to instead of cancelling.
+    pub fn is_meaningful(&self) -> bool {
+        let rect = self.rect();
+        rect.width() >= Self::MIN_SIZE && rect.height() >= Self::MIN_SIZE
+    }
+}
+
 /// A hand-drawn selection polygon, stored in geographic coordinates so it is
 /// independent of the viewport (pan/zoom) and scriptable.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -655,6 +692,23 @@ mod tests {
         scale.update(Pos2::new(25.0, 0.0));
         assert!((scale.scale_factor() - 2.5).abs() < 1e-9);
         assert_eq!(scale.kind, TransformKind::Scale);
+    }
+
+    #[test]
+    fn zoom_box_normalizes_and_rejects_tiny_drags() {
+        let mut zoom = ZoomBox::new(Pos2::new(100.0, 80.0));
+        assert!(!zoom.is_meaningful(), "a click is not a zoom box");
+        zoom.update(Pos2::new(60.0, 140.0));
+        assert_eq!(zoom.rect(), egui::Rect::from_min_max(Pos2::new(60.0, 80.0), Pos2::new(100.0, 140.0)));
+        assert!(zoom.is_meaningful());
+
+        let mut thin = ZoomBox::new(Pos2::new(0.0, 0.0));
+        thin.update(Pos2::new(20.0, 2.0));
+        assert!(!thin.is_meaningful());
+        thin.update(Pos2::new(2.0, 20.0));
+        assert!(!thin.is_meaningful());
+        thin.update(Pos2::new(3.0, 3.0));
+        assert!(thin.is_meaningful(), "exactly the JOSM minimum");
     }
 
     #[test]

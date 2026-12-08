@@ -67,6 +67,7 @@ impl ThemeMode {
 pub enum Tool {
     #[default]
     Select,
+    Zoom,
     Move,
     DrawNode,
     DrawWay,
@@ -81,8 +82,9 @@ pub enum Tool {
 
 impl Tool {
     /// The order of the vertical tool strip, select and move first.
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 12] = [
         Self::Select,
+        Self::Zoom,
         Self::Move,
         Self::DrawNode,
         Self::DrawWay,
@@ -98,6 +100,7 @@ impl Tool {
     pub fn label(self) -> &'static str {
         match self {
             Self::Select => "Select",
+            Self::Zoom => "Zoom",
             Self::Move => "Move",
             Self::DrawNode => "Node",
             Self::DrawWay => "Way",
@@ -115,6 +118,7 @@ impl Tool {
     pub fn icon(self) -> &'static str {
         match self {
             Self::Select => "cursor/normal",
+            Self::Zoom => "mapmode/zoom",
             Self::Move => "mapmode/move/move",
             Self::DrawNode => "addnode",
             Self::DrawWay => "way-select",
@@ -133,6 +137,7 @@ impl Tool {
             Self::Select => {
                 "Select a primitive; drag a selected node to move it, Shift-drag rotates, Alt-drag scales"
             }
+            Self::Zoom => "Drag a box to zoom into it (View also has Zoom in and Zoom out)",
             Self::Move => "Drag a node to move it and the rest of the selection with it",
             Self::DrawNode => "Click the map to add a node",
             Self::DrawWay => "Click to add way nodes; click the first node to close, Enter or double-click finishes, Esc cancels",
@@ -453,9 +458,10 @@ mod tests {
 
     #[test]
     fn the_tool_strip_covers_every_tool_in_order() {
-        assert_eq!(Tool::ALL.len(), 11);
+        assert_eq!(Tool::ALL.len(), 12);
         assert_eq!(Tool::ALL[0], Tool::Select);
-        assert_eq!(Tool::ALL[1], Tool::Move);
+        assert_eq!(Tool::ALL[1], Tool::Zoom);
+        assert_eq!(Tool::ALL[2], Tool::Move);
         assert_eq!(*Tool::ALL.last().unwrap(), Tool::Delete);
         for tool in Tool::ALL {
             assert!(!tool.icon().is_empty(), "{tool:?} has an icon");

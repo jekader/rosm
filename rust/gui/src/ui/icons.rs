@@ -43,6 +43,7 @@ fn source(name: &str) -> Option<&'static str> {
             include_str!("../../../../resources/images/mapmode/move/move.svg")
         }
         "mapmode/delete" => include_str!("../../../../resources/images/mapmode/delete.svg"),
+        "mapmode/zoom" => include_str!("../../../../resources/images/mapmode/zoom.svg"),
         _ => return None,
     })
 }

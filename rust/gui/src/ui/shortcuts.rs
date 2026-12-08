@@ -48,13 +48,15 @@ pub enum Command {
     ObjectHistory,
     CloseWay,
     Fit,
+    ZoomIn,
+    ZoomOut,
     Finish,
     Preferences,
     Escape,
 }
 
 impl Command {
-    pub const ALL: [Self; 40] = [
+    pub const ALL: [Self; 42] = [
         Self::Open,
         Self::Save,
         Self::Quit,
@@ -92,6 +94,8 @@ impl Command {
         Self::ObjectHistory,
         Self::CloseWay,
         Self::Fit,
+        Self::ZoomIn,
+        Self::ZoomOut,
         Self::Finish,
         Self::Preferences,
         Self::Escape,
@@ -211,6 +215,8 @@ impl Command {
                 Key::C,
             ),
             Self::Fit => KeyboardShortcut::new(Modifiers::NONE, Key::F),
+            Self::ZoomIn => KeyboardShortcut::new(Modifiers::NONE, Key::Plus),
+            Self::ZoomOut => KeyboardShortcut::new(Modifiers::NONE, Key::Minus),
             Self::Finish => KeyboardShortcut::new(Modifiers::NONE, Key::Enter),
             Self::Preferences => KeyboardShortcut::new(Modifiers::NONE, Key::F12),
             Self::Escape => KeyboardShortcut::new(Modifiers::NONE, Key::Escape),
@@ -256,6 +262,8 @@ impl Command {
             Self::ObjectHistory => "Ctrl+H",
             Self::CloseWay => "Shift+C",
             Self::Fit => "F",
+            Self::ZoomIn => "+",
+            Self::ZoomOut => "-",
             Self::Finish => "Enter",
             Self::Preferences => "F12",
             Self::Escape => "Esc",
@@ -302,6 +310,8 @@ impl Command {
             Self::ObjectHistory => "Open the object history of the selection",
             Self::CloseWay => "Close the selected open way",
             Self::Fit => "Fit map to data",
+            Self::ZoomIn => "Zoom in",
+            Self::ZoomOut => "Zoom out",
             Self::Finish => "Finish drawing a way",
             Self::Preferences => "Open Preferences",
             Self::Escape => "Cancel drawing / clear selection",
@@ -320,6 +330,12 @@ pub fn handle(app: &mut RosmApp, ctx: &Context) {
         if ctx.input_mut(|input| input.consume_shortcut(&command.shortcut())) {
             app.run_command(command, ctx);
         }
+    }
+    // On common layouts '+' is Shift+=; JOSM binds plain '=' to Zoom in too.
+    if !typing
+        && ctx.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Equals))
+    {
+        app.run_command(Command::ZoomIn, ctx);
     }
 }
 

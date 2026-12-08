@@ -20,7 +20,7 @@ use crate::osm::{self, DataSet, PrimitiveRef};
 use crate::tags::{MultiTagEditor, MultiTagEdit, TagEdit, TagEditor, TagOp, TagSuggestions};
 use crate::tools::{
     AccuracyDrag, DrawState, ExtrudeDrag, Lasso, MoveDrag, MovePreview, ParallelDrag,
-    TransformDrag, TransformKind,
+    TransformDrag, TransformKind, ZoomBox,
 };
 use crate::ui::shortcuts::{self, Command};
 use crate::ui::{
@@ -65,6 +65,8 @@ pub struct RosmApp {
     pub draft: DrawState,
     /// The selection polygon being drawn.
     pub lasso: Lasso,
+    /// The rectangle dragged by the Zoom map mode.
+    pub zoom_box: Option<ZoomBox>,
     /// The node being dragged, if any.
     pub drag: Option<MoveDrag>,
     /// The way segment being extruded, if any.
@@ -132,6 +134,7 @@ impl RosmApp {
             multi_tags: MultiTagEditor::default(),
             draft: DrawState::default(),
             lasso: Lasso::default(),
+            zoom_box: None,
             drag: None,
             extrude: None,
             accuracy: None,
@@ -774,6 +777,40 @@ impl RosmApp {
 
     pub fn request_fit(&mut self) {
         self.needs_fit = true;
+    }
+
+    /// The Zoom map mode's release: frame the dragged box, JOSM's
+    /// `ZoomAction.selectionEnded`.
+    pub fn commit_zoom(&mut self, rect: egui::Rect) {
+        let Some(zoom) = self.zoom_box.take() else {
+            return;
+        };
+        if !zoom.is_meaningful() {
+            return;
+        }
+        self.map.zoom_to_screen_rect(rect, zoom.rect());
+        self.shell
+            .set_status(format!("Zoom {:.1}", self.map.zoom_level()));
+    }
+
+    /// One View → Zoom in step, around the viewport centre.
+    pub fn zoom_in(&mut self) {
+        self.zoom_by(1.5);
+    }
+
+    /// One View → Zoom out step, around the viewport centre.
+    pub fn zoom_out(&mut self) {
+        self.zoom_by(1.0 / 1.5);
+    }
+
+    fn zoom_by(&mut self, factor: f64) {
+        let Some(rect) = self.last_map_rect else {
+            self.shell.set_status("The map is not visible yet");
+            return;
+        };
+        self.map.zoom_at(rect, rect.center(), factor);
+        self.shell
+            .set_status(format!("Zoom {:.1}", self.map.zoom_level()));
     }
 
     /// Sets the view immediately (used by the screenshot/script path).
@@ -2995,6 +3032,10 @@ impl RosmApp {
                 };
                 self.shell.set_status(status);
             }
+            crate::ui::Tool::Zoom => {
+                // A click without a dragged box does nothing, like a tiny
+                // selection rectangle in JOSM's Zoom mode.
+            }
             crate::ui::Tool::DrawWay => {
                 let (lat, lon) = self.map.lat_lon_at(rect, pos);
                 if let Some(snap) = self.map.hit_test_node(rect, pos, &self.editor.data) {
@@ -3204,6 +3245,8 @@ impl RosmApp {
             Command::Presets => self.open_presets(),
             Command::Preferences => self.open_preferences(),
             Command::Fit => self.request_fit(),
+            Command::ZoomIn => self.zoom_in(),
+            Command::ZoomOut => self.zoom_out(),
             Command::Finish => {
                 if self.shell.tool == crate::ui::Tool::DrawWay {
                     self.finish_way();

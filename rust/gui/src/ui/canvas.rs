@@ -6,7 +6,7 @@ use egui::{Button, Context, CornerRadius, Frame, Margin, Rect};
 use super::{Tool, theme};
 use crate::app::RosmApp;
 use crate::osm::PrimitiveRef;
-use crate::tools::{AccuracyDrag, ExtrudeDrag, MoveDrag, ParallelDrag};
+use crate::tools::{AccuracyDrag, ExtrudeDrag, MoveDrag, ParallelDrag, ZoomBox};
 
 pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
     egui::CentralPanel::no_frame().show(ui, |ui| {
@@ -54,7 +54,12 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
                 app.lasso_finish(shift);
             }
         } else if response.dragged() {
-            if let Some(parallel) = &mut app.parallel {
+            if let Some(zoom) = &mut app.zoom_box {
+                if let Some(pos) = response.interact_pointer_pos() {
+                    zoom.update(pos);
+                }
+                ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
+            } else if let Some(parallel) = &mut app.parallel {
                 if let Some(pos) = response.interact_pointer_pos() {
                     parallel.update(pos);
                 }
@@ -92,6 +97,7 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
             app.commit_accuracy(rect);
             app.commit_parallel(rect);
             app.commit_transform();
+            app.commit_zoom(rect);
         }
 
         if let Some(pos) = hover_pos {
@@ -174,6 +180,7 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
                 .paint_draft(&painter, rect, app.data(), &app.draft, Some(pos), snap);
         }
         paint_lasso(app, &painter, rect);
+        paint_zoom_box(app, &painter);
 
         let ctx = ui.ctx().clone();
         overlay(app, &ctx, rect);
@@ -187,6 +194,12 @@ fn start_drag(
     shift: bool,
     alt: bool,
 ) {
+    if app.shell.tool == Tool::Zoom {
+        if let Some(pos) = response.interact_pointer_pos() {
+            app.zoom_box = Some(ZoomBox::new(pos));
+        }
+        return;
+    }
     if app.shell.tool == Tool::Parallel {
         let Some(pos) = response.interact_pointer_pos() else {
             return;
@@ -274,7 +287,8 @@ fn set_cursor(app: &RosmApp, ctx: &Context, response: &egui::Response) {
         | Tool::Lasso
         | Tool::Extrude
         | Tool::Accuracy
-        | Tool::Parallel => egui::CursorIcon::Crosshair,
+        | Tool::Parallel
+        | Tool::Zoom => egui::CursorIcon::Crosshair,
     };
     ctx.set_cursor_icon(icon);
 }
@@ -378,6 +392,25 @@ fn paint_lasso(app: &RosmApp, painter: &egui::Painter, rect: Rect) {
     }
 }
 
+/// The rubber band of the Zoom map mode.
+fn paint_zoom_box(app: &RosmApp, painter: &egui::Painter) {
+    let Some(zoom) = app.zoom_box else {
+        return;
+    };
+    let rect = zoom.rect();
+    painter.rect_filled(
+        rect,
+        2.0,
+        egui::Color32::from_rgba_unmultiplied(91, 157, 255, 34),
+    );
+    painter.rect_stroke(
+        rect,
+        2.0,
+        egui::Stroke::new(1.5, theme::ACCENT),
+        egui::StrokeKind::Inside,
+    );
+}
+
 /// Zoom in / out / fit buttons floating over the top-right of the canvas.
 fn overlay(app: &mut RosmApp, ctx: &Context, rect: Rect) {
     egui::Area::new(egui::Id::unique("canvas_controls"))
@@ -398,14 +431,14 @@ fn overlay(app: &mut RosmApp, ctx: &Context, rect: Rect) {
                             .on_hover_text("Zoom in")
                             .clicked()
                         {
-                            app.map.zoom_at(rect, rect.center(), 1.5);
+                            app.zoom_in();
                         }
                         if ui
                             .add_sized(size, Button::new("-"))
                             .on_hover_text("Zoom out")
                             .clicked()
                         {
-                            app.map.zoom_at(rect, rect.center(), 1.0 / 1.5);
+                            app.zoom_out();
                         }
                         if ui
                             .add_sized(size, Button::new("F"))

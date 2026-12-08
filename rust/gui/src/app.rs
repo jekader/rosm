@@ -3575,6 +3575,54 @@ mod tests {
     }
 
     #[test]
+    fn each_draw_click_adds_a_node_to_the_data_immediately() {
+        use crate::ui::Tool;
+        let mut app = app();
+        app.shell.tool = Tool::DrawWay;
+        let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(800.0, 600.0));
+        app.fit_if_needed(rect);
+        let nodes_before = app.data().nodes.len();
+
+        let first = app.map.screen_pos(rect, 52.92, 8.42);
+        app.canvas_click(rect, first, false, false);
+        assert_eq!(
+            app.data().nodes.len(),
+            nodes_before + 1,
+            "the click created the node at once"
+        );
+        assert_eq!(app.draft.nodes.len(), 1, "the click is in the draft at once");
+
+        let second = app.map.screen_pos(rect, 52.93, 8.43);
+        app.canvas_click(rect, second, false, false);
+        assert_eq!(app.data().nodes.len(), nodes_before + 2);
+        assert_eq!(app.draft.nodes.len(), 2);
+    }
+
+    #[test]
+    fn enter_finishes_and_escape_cancels_the_draw_draft() {
+        use crate::ui::Tool;
+        let mut app = app();
+        app.shell.tool = Tool::DrawWay;
+        app.draw_way_add(52.92, 8.42, None);
+        app.draw_way_add(52.93, 8.43, None);
+        app.run_command(Command::Finish, &egui::Context::default());
+        assert!(!app.draft.is_active());
+        assert!(
+            matches!(app.shell.selection.single(), Some(PrimitiveRef::Way(_))),
+            "the finished way is selected"
+        );
+
+        app.draw_way_add(52.94, 8.44, None);
+        let draft_node = app.draft.nodes[0];
+        app.run_command(Command::Escape, &egui::Context::default());
+        assert!(!app.draft.is_active(), "Esc discarded the draft");
+        assert!(
+            app.data().node(draft_node).is_some(),
+            "nodes created by the clicks stay in the data"
+        );
+    }
+
+    #[test]
     fn deleting_a_selection_is_undoable() {
         let mut app = app();
         app.select_primitive(PrimitiveRef::Way(10));

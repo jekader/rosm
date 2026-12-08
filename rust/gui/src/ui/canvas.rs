@@ -24,47 +24,13 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
         // and the OSM data layers over the imagery. The data layers must not
         // fill the background themselves or they would hide the tiles.
         painter.rect_filled(rect, 0.0, crate::map::MAP_BACKGROUND);
-        let preview = if let Some(drag) = &app.drag {
-            Some(drag.preview(&app.shell.selection))
-        } else {
-            app.transform
-                .as_ref()
-                .map(|transform| app.transform_preview(transform, rect))
-        };
         let hover_pos = response.hover_pos();
         // The node under the pointer: the draw tool snaps to it, and it stays
         // visible when the node level of detail hides the rest.
         let hovered = hover_pos.and_then(|pos| app.map.hit_test_node(rect, pos, app.data()));
-        {
-            let RosmApp {
-                map,
-                layers,
-                ..
-            } = app;
-            layers.paint_background(ui.ctx(), &painter, rect, map);
-        }
-        app.paint_data_layers(&painter, rect, preview.as_ref(), hovered);
-        app.layers.paint_foreground(&painter, rect, &app.map);
-        if app.media.visible {
-            app.map.paint_media(
-                &painter,
-                rect,
-                &app.media.entries,
-                app.media.selected,
-            );
-        }
-        if app.services.notes.visible {
-            let notes: Vec<_> = app
-                .services
-                .notes
-                .visible_notes()
-                .into_iter()
-                .cloned()
-                .collect();
-            app.map
-                .paint_notes(&painter, rect, &notes, app.services.notes.selected);
-        }
 
+        // Handle input before painting so a node added by this click is drawn
+        // in the same frame instead of waiting for the next input event.
         if response.drag_started() {
             let (shift, alt) = ui.input(|input| (input.modifiers.shift, input.modifiers.alt));
             start_drag(app, rect, &response, shift, alt);
@@ -127,9 +93,6 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
             app.commit_parallel(rect);
             app.commit_transform();
         }
-        paint_extrude(app, &painter, rect);
-        paint_accuracy(app, &painter, rect);
-        paint_parallel(app, &painter, rect);
 
         if let Some(pos) = hover_pos {
             app.cursor = Some(app.map.lat_lon_at(rect, pos));
@@ -141,6 +104,64 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
         } else {
             app.cursor = None;
         }
+
+        if response.double_clicked() {
+            if app.shell.tool == Tool::DrawWay {
+                app.finish_way();
+            } else if app.shell.tool == Tool::Select {
+                app.request_fit();
+            }
+            ui.ctx().request_repaint();
+        } else if response.clicked() {
+            if let Some(pos) = response.interact_pointer_pos() {
+                let (shift, ctrl) = ui.input(|input| (input.modifiers.shift, input.modifiers.ctrl));
+                app.canvas_click(rect, pos, shift, ctrl);
+            }
+            // The click edited the document after the previous frame painted
+            // it; ask for one more frame so the new node appears at once.
+            ui.ctx().request_repaint();
+        }
+
+        let preview = if let Some(drag) = &app.drag {
+            Some(drag.preview(&app.shell.selection))
+        } else {
+            app.transform
+                .as_ref()
+                .map(|transform| app.transform_preview(transform, rect))
+        };
+        {
+            let RosmApp {
+                map,
+                layers,
+                ..
+            } = app;
+            layers.paint_background(ui.ctx(), &painter, rect, map);
+        }
+        app.paint_data_layers(&painter, rect, preview.as_ref(), hovered);
+        app.layers.paint_foreground(&painter, rect, &app.map);
+        if app.media.visible {
+            app.map.paint_media(
+                &painter,
+                rect,
+                &app.media.entries,
+                app.media.selected,
+            );
+        }
+        if app.services.notes.visible {
+            let notes: Vec<_> = app
+                .services
+                .notes
+                .visible_notes()
+                .into_iter()
+                .cloned()
+                .collect();
+            app.map
+                .paint_notes(&painter, rect, &notes, app.services.notes.selected);
+        }
+
+        paint_extrude(app, &painter, rect);
+        paint_accuracy(app, &painter, rect);
+        paint_parallel(app, &painter, rect);
         set_cursor(app, ui.ctx(), &response);
 
         if let Some(pos) = hover_pos {
@@ -153,19 +174,6 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
                 .paint_draft(&painter, rect, app.data(), &app.draft, Some(pos), snap);
         }
         paint_lasso(app, &painter, rect);
-
-        if response.double_clicked() {
-            if app.shell.tool == Tool::DrawWay {
-                app.finish_way();
-            } else if app.shell.tool == Tool::Select {
-                app.request_fit();
-            }
-        } else if response.clicked() {
-            if let Some(pos) = response.interact_pointer_pos() {
-                let (shift, ctrl) = ui.input(|input| (input.modifiers.shift, input.modifiers.ctrl));
-                app.canvas_click(rect, pos, shift, ctrl);
-            }
-        }
 
         let ctx = ui.ctx().clone();
         overlay(app, &ctx, rect);

@@ -2,7 +2,6 @@
 
 use egui::{Button, Margin, RichText};
 
-use super::Tool;
 use super::icons;
 use super::shortcuts::Command;
 use super::theme;
@@ -82,22 +81,6 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
                     "Redo the last undone edit (Ctrl+Y)",
                 ) {
                     app.run_command(Command::Redo, ui.ctx());
-                }
-                ui.separator();
-
-                for tool in [
-                    Tool::Select,
-                    Tool::DrawNode,
-                    Tool::DrawWay,
-                    Tool::Insert,
-                    Tool::Split,
-                    Tool::Lasso,
-                    Tool::Extrude,
-                    Tool::Accuracy,
-                    Tool::Parallel,
-                    Tool::Delete,
-                ] {
-                    tool_button(app, ui, tool);
                 }
                 ui.separator();
 
@@ -183,16 +166,4 @@ fn action_enabled(
     )
     .on_hover_text(tooltip)
     .clicked()
-}
-
-fn tool_button(app: &mut RosmApp, ui: &mut egui::Ui, tool: Tool) {
-    if ui
-        .selectable_label(app.shell.tool == tool, tool.label())
-        .on_hover_text(tool.hint())
-        .clicked()
-    {
-        app.shell.tool = tool;
-        app.shell
-            .set_status(format!("{} tool active", tool.label()));
-    }
 }

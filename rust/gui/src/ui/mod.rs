@@ -21,6 +21,7 @@ pub mod status;
 pub mod theme;
 pub mod styles;
 pub mod toolbar;
+pub mod tool_strip;
 pub mod validator;
 
 use crate::osm::PrimitiveRef;
@@ -63,6 +64,7 @@ impl ThemeMode {
 pub enum Tool {
     #[default]
     Select,
+    Move,
     DrawNode,
     DrawWay,
     Insert,
@@ -75,9 +77,25 @@ pub enum Tool {
 }
 
 impl Tool {
+    /// The order of the vertical tool strip, select and move first.
+    pub const ALL: [Self; 11] = [
+        Self::Select,
+        Self::Move,
+        Self::DrawNode,
+        Self::DrawWay,
+        Self::Insert,
+        Self::Split,
+        Self::Lasso,
+        Self::Extrude,
+        Self::Accuracy,
+        Self::Parallel,
+        Self::Delete,
+    ];
+
     pub fn label(self) -> &'static str {
         match self {
             Self::Select => "Select",
+            Self::Move => "Move",
             Self::DrawNode => "Node",
             Self::DrawWay => "Way",
             Self::Insert => "Insert",
@@ -90,11 +108,29 @@ impl Tool {
         }
     }
 
+    /// The inlined JOSM icon for the tool-strip button.
+    pub fn icon(self) -> &'static str {
+        match self {
+            Self::Select => "cursor/normal",
+            Self::Move => "mapmode/move/move",
+            Self::DrawNode => "addnode",
+            Self::DrawWay => "way-select",
+            Self::Insert => "mapmode/node/autonode",
+            Self::Split => "mapmode/splitway",
+            Self::Lasso => "cursor/modifier/rope",
+            Self::Extrude => "mapmode/extrude/extrude",
+            Self::Accuracy => "mapmode/improvewayaccuracy",
+            Self::Parallel => "mapmode/parallel",
+            Self::Delete => "mapmode/delete",
+        }
+    }
+
     pub fn hint(self) -> &'static str {
         match self {
             Self::Select => {
                 "Select a primitive; drag a selected node to move it, Shift-drag rotates, Alt-drag scales"
             }
+            Self::Move => "Drag a node to move it and the rest of the selection with it",
             Self::DrawNode => "Click the map to add a node",
             Self::DrawWay => "Click to add way nodes; click the first node to close, Enter or double-click finishes, Esc cancels",
             Self::Insert => "Click a way segment to insert a node into it",
@@ -393,6 +429,7 @@ mod tests {
     fn every_tool_has_a_label_and_hint() {
         for tool in [
             Tool::Select,
+            Tool::Move,
             Tool::DrawNode,
             Tool::DrawWay,
             Tool::Insert,
@@ -405,6 +442,17 @@ mod tests {
         ] {
             assert!(!tool.label().is_empty());
             assert!(!tool.hint().is_empty());
+        }
+    }
+
+    #[test]
+    fn the_tool_strip_covers_every_tool_in_order() {
+        assert_eq!(Tool::ALL.len(), 11);
+        assert_eq!(Tool::ALL[0], Tool::Select);
+        assert_eq!(Tool::ALL[1], Tool::Move);
+        assert_eq!(*Tool::ALL.last().unwrap(), Tool::Delete);
+        for tool in Tool::ALL {
+            assert!(!tool.icon().is_empty(), "{tool:?} has an icon");
         }
     }
 

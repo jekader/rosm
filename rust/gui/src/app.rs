@@ -25,7 +25,7 @@ use crate::tools::{
 use crate::ui::shortcuts::{self, Command};
 use crate::ui::{
     Shell, ThemeMode, canvas, docks, menu, presets, relations, remote, services, status, theme,
-    toolbar,
+    tool_strip, toolbar,
 };
 
 /// What a close request does: close immediately or wait for the user's answer
@@ -2919,7 +2919,7 @@ impl RosmApp {
         ctrl: bool,
     ) {
         match self.shell.tool {
-            crate::ui::Tool::Select => {
+            crate::ui::Tool::Select | crate::ui::Tool::Move => {
                 if self.select_media_at(rect, pos) {
                     return;
                 }
@@ -3019,6 +3019,13 @@ impl RosmApp {
     // ------------------------------------------------------------------
     // Commands
     // ------------------------------------------------------------------
+
+    /// Selects a map tool from the strip, the toolbar or a script.
+    pub fn activate_tool(&mut self, tool: crate::ui::Tool) {
+        self.shell.tool = tool;
+        self.shell
+            .set_status(format!("{} tool active", tool.label()));
+    }
 
     /// Whether a quit can proceed now or has to ask about unsaved edits.
     pub fn request_quit(&mut self) -> QuitDecision {
@@ -3219,6 +3226,7 @@ impl RosmApp {
         menu::show(self, ui);
         toolbar::show(self, ui);
         status::show(self, ui);
+        tool_strip::show(self, ui);
         docks::show_right(self, ui);
         canvas::show(self, ui);
         menu::windows(self, ui);
@@ -3298,6 +3306,20 @@ mod tests {
         assert!(app.editor.can_undo());
         app.undo();
         assert_eq!(app.data().node(1).unwrap().tags.get("name"), Some("A"));
+    }
+
+    #[test]
+    fn tool_strip_actions_switch_the_active_tool() {
+        let mut app = app();
+        app.activate_tool(crate::ui::Tool::Move);
+        assert_eq!(app.shell.tool, crate::ui::Tool::Move);
+        assert!(
+            app.shell.status.contains("Move tool active"),
+            "{}",
+            app.shell.status
+        );
+        app.activate_tool(crate::ui::Tool::DrawWay);
+        assert_eq!(app.shell.tool, crate::ui::Tool::DrawWay);
     }
 
     #[test]

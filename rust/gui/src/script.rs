@@ -669,6 +669,7 @@ fn parse_f64(text: Option<&str>, what: &str) -> Result<f64, String> {
 fn parse_tool(text: &str) -> Result<Tool, String> {
     match text {
         "select" => Ok(Tool::Select),
+        "move" => Ok(Tool::Move),
         "draw-node" | "node" => Ok(Tool::DrawNode),
         "draw-way" | "way" => Ok(Tool::DrawWay),
         "insert" => Ok(Tool::Insert),

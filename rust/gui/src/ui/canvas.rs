@@ -207,6 +207,20 @@ fn start_drag(
         }
         return;
     }
+    if app.shell.tool == Tool::Move {
+        let Some(pos) = response.interact_pointer_pos() else {
+            return;
+        };
+        let Some(PrimitiveRef::Node(id)) = app.map.hit_test(rect, pos, app.data()) else {
+            return;
+        };
+        if !app.shell.selection.contains(PrimitiveRef::Node(id)) {
+            app.shell.selection.click(Some(PrimitiveRef::Node(id)), false);
+            app.ensure_tags();
+        }
+        app.drag = Some(MoveDrag::new(id, pos));
+        return;
+    }
     if app.shell.tool != Tool::Select {
         return;
     }
@@ -237,7 +251,7 @@ fn set_cursor(app: &RosmApp, ctx: &Context, response: &egui::Response) {
         return;
     }
     let icon = match app.shell.tool {
-        Tool::Select => {
+        Tool::Select | Tool::Move => {
             if app.drag.is_some() {
                 egui::CursorIcon::Grabbing
             } else {

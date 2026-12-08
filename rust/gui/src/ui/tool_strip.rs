@@ -1,0 +1,51 @@
+//! The vertical tool strip on the left edge of the map.
+//!
+//! It replaces the wide layers dock with icon-only buttons, so the map keeps
+//! the horizontal space. Icons come from JOSM's `resources/images` tree
+//! (GPL-2.0-or-later); [`super::icons`] inlines and caches the SVGs.
+
+use egui::{Margin, RichText};
+
+use super::Tool;
+use super::icons;
+use super::theme;
+use crate::app::RosmApp;
+
+pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
+    egui::Panel::left("tool_strip")
+        .frame(
+            egui::Frame::new()
+                .fill(theme::toolbar_bg(ui.visuals().dark_mode))
+                .inner_margin(Margin::symmetric(3, 6)),
+        )
+        .resizable(false)
+        .default_size(40.0)
+        .min_size(40.0)
+        .max_size(40.0)
+        .show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 3.0;
+            for tool in Tool::ALL {
+                let selected = app.shell.tool == tool;
+                if icons::icon_button(
+                    ui,
+                    tool.icon(),
+                    selected,
+                    true,
+                    egui::vec2(34.0, 30.0),
+                    &format!("{} — {}", tool.label(), tool.hint()),
+                ) {
+                    app.activate_tool(tool);
+                }
+            }
+            ui.add_space(6.0);
+            ui.separator();
+            ui.add_space(4.0);
+            if ui
+                .add(egui::Button::new(RichText::new("F").size(12.0)).frame(false))
+                .on_hover_text("Fit map to data (F)")
+                .clicked()
+            {
+                app.request_fit();
+            }
+        });
+}

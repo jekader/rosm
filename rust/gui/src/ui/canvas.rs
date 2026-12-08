@@ -20,6 +20,10 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
 
         let response = ui.allocate_rect(rect, egui::Sense::click_and_drag());
         let painter = ui.painter().with_clip_rect(rect);
+        // The canvas background is filled once, then imagery is drawn over it
+        // and the OSM data layers over the imagery. The data layers must not
+        // fill the background themselves or they would hide the tiles.
+        painter.rect_filled(rect, 0.0, crate::map::MAP_BACKGROUND);
         let preview = if let Some(drag) = &app.drag {
             Some(drag.preview(&app.shell.selection))
         } else {

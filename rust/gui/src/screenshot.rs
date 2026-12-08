@@ -444,6 +444,33 @@ mod tests {
     }
 
     #[test]
+    fn renders_an_imagery_layer_over_the_map() {
+        let server = crate::layers::test_support::MockTileServer::start(
+            crate::layers::test_support::solid_png(256, [240, 0, 240, 255]),
+        );
+        let mut app = RosmApp::open(&fixture()).expect("fixture parses");
+        app.shell.left_dock_open = false;
+        app.shell.right_dock_open = false;
+        app.layers.add_imagery_with(
+            &server.url("/{z}/{x}/{y}.png"),
+            std::rc::Rc::new(crate::layers::HttpTileFetcher),
+        );
+        let image = render_and_check(&mut app, "imagery.png");
+
+        // The mock tiles are magenta; the map background is dark blue, so a
+        // large magenta area proves the imagery layer reached the framebuffer.
+        let magenta = image
+            .pixels()
+            .filter(|pixel| pixel.0[0] > 200 && pixel.0[1] < 70 && pixel.0[2] > 200)
+            .count();
+        assert!(
+            magenta > 50_000,
+            "expected the magenta imagery tiles, got {magenta} pixels"
+        );
+        assert!(!server.request_headers().is_empty(), "tiles were requested");
+    }
+
+    #[test]
     fn bench_reports_timings_and_paint_stats() {
         let _guard = RENDER_LOCK
             .lock()

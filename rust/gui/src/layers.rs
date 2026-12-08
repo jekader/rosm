@@ -99,14 +99,24 @@ pub struct ImageryLayer {
     /// `{z}`, `{x}` and `{y}` placeholders, e.g.
     /// `https://tile.openstreetmap.org/{z}/{x}/{y}.png`.
     pub url_template: String,
+    /// Hosts used for the `{s}` subdomain placeholder; the tile coordinates
+    /// pick one deterministically so a tile keeps its host on every retry.
+    pub subdomains: Vec<String>,
     pub visible: bool,
     pub opacity: f32,
     /// Brightness/contrast/gamma applied to every tile.
     pub adjustment: ImageryAdjustment,
+    /// The last fetch or decode problem, shown in the Layers dock so a tile
+    /// failure is not silently blank.
+    pub last_error: Option<String>,
     fetcher: Rc<dyn TileFetcher>,
     /// Fetched tiles; `None` remembers a failed tile so it is not retried.
     tiles: HashMap<(u32, u32, u32), Option<ImageryTile>>,
 }
+
+/// The subdomains used when an imagery template contains `{s}` and does not
+/// name its own list (the usual `a`/`b`/`c` tile hosts).
+pub const DEFAULT_SUBDOMAINS: &[&str] = &["a", "b", "c"];
 
 impl ImageryLayer {
     pub fn new(
@@ -117,9 +127,14 @@ impl ImageryLayer {
         Self {
             name: name.into(),
             url_template: url_template.into(),
+            subdomains: DEFAULT_SUBDOMAINS
+                .iter()
+                .map(|subdomain| (*subdomain).to_owned())
+                .collect(),
             visible: true,
             opacity: 1.0,
             adjustment: ImageryAdjustment::default(),
+            last_error: None,
             fetcher,
             tiles: HashMap::new(),
         }
@@ -128,13 +143,22 @@ impl ImageryLayer {
     /// The URL of one tile. Besides the `{z}/{x}/{y}` XYZ template this also
     /// fills the WMS `GetMap` placeholders `{bbox}`, `{width}`, `{height}`,
     /// `{proj}`/`{srs}` (EPSG:3857), so a whole WMS layer is fetched through
-    /// the same tile grid.
+    /// the same tile grid. `{s}` picks one of [`Self::subdomains`].
     pub fn tile_url(&self, z: u32, x: u32, y: u32) -> String {
         let mut url = self
             .url_template
             .replace("{z}", &z.to_string())
             .replace("{x}", &x.to_string())
             .replace("{y}", &y.to_string());
+        if url.contains("{s}") {
+            let subdomain = if self.subdomains.is_empty() {
+                DEFAULT_SUBDOMAINS[0]
+            } else {
+                self.subdomains[(u64::from(x) + u64::from(y)) as usize % self.subdomains.len()]
+                    .as_str()
+            };
+            url = url.replace("{s}", subdomain);
+        }
         if url.contains("{bbox}") {
             let (min_x, min_y, max_x, max_y) = web_mercator_tile_bbox(z, x, y);
             url = url.replace(
@@ -200,31 +224,44 @@ impl ImageryLayer {
         let adjustment = self.adjustment;
         let opacity = self.opacity.clamp(0.0, 1.0);
         let mut fetches = 0;
+        let mut pending = false;
         for y in y0..=y1 {
             for x in x0..=x1 {
                 let key = (z, x, y);
                 if !self.tiles.contains_key(&key) {
                     if fetches >= max_fetches {
+                        pending = true;
                         continue;
                     }
                     fetches += 1;
-                    let tile = fetcher
-                        .fetch(&self.tile_url(z, x, y))
-                        .ok()
-                        .and_then(|bytes| decode_tile(&bytes))
-                        .map(|(rgba, size)| {
-                            let image = color_image(&rgba, size, adjustment);
-                            ImageryTile {
-                                rgba,
-                                size,
-                                texture: ctx.load_texture(
-                                    format!("tile-{z}-{x}-{y}"),
-                                    image,
-                                    TextureOptions::LINEAR,
-                                ),
-                                adjustment,
+                    let url = self.tile_url(z, x, y);
+                    let tile = match fetcher.fetch(&url) {
+                        Ok(bytes) => match decode_tile(&bytes) {
+                            Some((rgba, size)) => {
+                                self.last_error = None;
+                                let image = color_image(&rgba, size, adjustment);
+                                Some(ImageryTile {
+                                    rgba,
+                                    size,
+                                    texture: ctx.load_texture(
+                                        format!("tile-{z}-{x}-{y}"),
+                                        image,
+                                        TextureOptions::LINEAR,
+                                    ),
+                                    adjustment,
+                                })
                             }
-                        });
+                            None => {
+                                self.last_error =
+                                    Some(format!("{url}: the response is not a PNG/JPEG image"));
+                                None
+                            }
+                        },
+                        Err(error) => {
+                            self.last_error = Some(format!("{url}: {error}"));
+                            None
+                        }
+                    };
                     self.tiles.insert(key, tile);
                 }
                 let Some(Some(tile)) = self.tiles.get_mut(&key) else {
@@ -251,6 +288,18 @@ impl ImageryLayer {
                 );
             }
         }
+        // Only a few tiles are fetched per frame so the UI stays responsive.
+        // Ask for another frame while visible tiles are still missing.
+        if pending {
+            ctx.request_repaint();
+        }
+    }
+
+    /// Forgets every cached tile (including failures) so the layer fetches
+    /// again, e.g. after the connection came back.
+    pub fn retry_tiles(&mut self) {
+        self.tiles.clear();
+        self.last_error = None;
     }
 }
 
@@ -552,6 +601,116 @@ pub fn tile_bounds(x: u32, y: u32, z: u32) -> (f64, f64, f64, f64) {
 }
 
 #[cfg(test)]
+pub(crate) mod test_support {
+    use std::io::{Read, Write};
+    use std::net::{TcpListener, TcpStream};
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{Arc, Mutex};
+    use std::thread::{self, JoinHandle};
+    use std::time::Duration;
+
+    /// A 256x256 solid-colour PNG, big enough to fill a tile.
+    pub fn solid_png(size: u32, rgba: [u8; 4]) -> Vec<u8> {
+        let image = image::RgbaImage::from_pixel(size, size, image::Rgba(rgba));
+        let mut bytes = Vec::new();
+        image
+            .write_to(
+                &mut std::io::Cursor::new(&mut bytes),
+                image::ImageFormat::Png,
+            )
+            .unwrap();
+        bytes
+    }
+
+    /// A tiny HTTP server for one tile template. It answers every tile request
+    /// with the PNG and refuses requests without an identifying `User-Agent`,
+    /// like the public OSM tile servers do. The request headers are recorded so
+    /// a test can assert that the ROSM agent was sent.
+    pub struct MockTileServer {
+        base_url: String,
+        stop: Arc<AtomicBool>,
+        requests: Arc<Mutex<Vec<String>>>,
+        handle: Option<JoinHandle<()>>,
+    }
+
+    impl MockTileServer {
+        pub fn start(png: Vec<u8>) -> Self {
+            let listener = TcpListener::bind("127.0.0.1:0").expect("bind mock tile server");
+            listener.set_nonblocking(true).expect("nonblocking listener");
+            let port = listener.local_addr().expect("local address").port();
+            let stop = Arc::new(AtomicBool::new(false));
+            let requests = Arc::new(Mutex::new(Vec::new()));
+            let thread_stop = stop.clone();
+            let thread_requests = requests.clone();
+            let handle = thread::spawn(move || {
+                while !thread_stop.load(Ordering::Relaxed) {
+                    match listener.accept() {
+                        Ok((mut stream, _)) => {
+                            serve(&mut stream, &png, &thread_requests);
+                        }
+                        Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                            thread::sleep(Duration::from_millis(2));
+                        }
+                        Err(_) => break,
+                    }
+                }
+            });
+            Self {
+                base_url: format!("http://127.0.0.1:{port}"),
+                stop,
+                requests,
+                handle: Some(handle),
+            }
+        }
+
+        /// The base URL plus a template, e.g. `server.url("/{z}/{x}/{y}.png")`.
+        pub fn url(&self, template: &str) -> String {
+            format!("{}{}", self.base_url, template)
+        }
+
+        pub fn request_headers(&self) -> Vec<String> {
+            self.requests.lock().expect("requests lock").clone()
+        }
+    }
+
+    fn serve(stream: &mut TcpStream, png: &[u8], requests: &Mutex<Vec<String>>) {
+        let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
+        let mut buffer = [0u8; 4096];
+        let read = stream.read(&mut buffer).unwrap_or(0);
+        let request = String::from_utf8_lossy(&buffer[..read]).into_owned();
+        requests.lock().expect("requests lock").push(request.clone());
+        let user_agent = request
+            .lines()
+            .find(|line| line.to_ascii_lowercase().starts_with("user-agent:"))
+            .unwrap_or_default()
+            .to_ascii_lowercase();
+        // Require an identifying agent, not ureq's generic default.
+        let (status, body): (&str, &[u8]) = if user_agent.contains("rosm") {
+            ("200 OK", png)
+        } else {
+            ("403 Forbidden", b"missing identifying User-Agent")
+        };
+        let mut response = format!(
+            "HTTP/1.1 {status}\r\nContent-Type: image/png\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+            body.len()
+        )
+        .into_bytes();
+        response.extend_from_slice(body);
+        let _ = stream.write_all(&response);
+        let _ = stream.flush();
+    }
+
+    impl Drop for MockTileServer {
+        fn drop(&mut self) {
+            self.stop.store(true, Ordering::Relaxed);
+            if let Some(handle) = self.handle.take() {
+                let _ = handle.join();
+            }
+        }
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use std::cell::RefCell;
@@ -628,6 +787,140 @@ mod tests {
             fake(),
         );
         assert_eq!(layer.tile_url(3, 4, 5), "https://tiles.test/3/4/5.png");
+    }
+
+    #[test]
+    fn tile_url_expands_s_subdomains_deterministically() {
+        let layer = ImageryLayer::new(
+            "test",
+            "https://{s}.tiles.test/{z}/{x}/{y}.png",
+            fake(),
+        );
+        let first = layer.tile_url(3, 4, 5);
+        let second = layer.tile_url(3, 4, 5);
+        assert_eq!(first, second, "a tile keeps its host on every retry");
+        let host = first
+            .trim_start_matches("https://")
+            .split('.')
+            .next()
+            .unwrap();
+        assert!(["a", "b", "c"].contains(&host), "{first}");
+        // Neighbouring tiles spread over the available hosts.
+        let hosts: std::collections::HashSet<String> = (0..6)
+            .map(|x| {
+                layer
+                    .tile_url(3, x, 5)
+                    .trim_start_matches("https://")
+                    .split('.')
+                    .next()
+                    .unwrap()
+                    .to_owned()
+            })
+            .collect();
+        assert!(hosts.len() > 1, "{hosts:?}");
+    }
+
+    #[test]
+    fn a_failed_tile_is_reported_and_can_be_retried() {
+        struct BrokenFetcher;
+        impl TileFetcher for BrokenFetcher {
+            fn fetch(&self, _url: &str) -> Result<Vec<u8>, String> {
+                Err("connection refused".to_owned())
+            }
+        }
+        let ctx = egui::Context::default();
+        let mut layer = ImageryLayer::new(
+            "broken",
+            "https://tiles.test/{z}/{x}/{y}.png",
+            Rc::new(BrokenFetcher),
+        );
+        let map = MapView::default();
+        let rect = Rect::from_min_size(Pos2::ZERO, egui::vec2(640.0, 480.0));
+        let mut output = ctx.run_ui(Default::default(), |ui| {
+            layer.paint(ui.ctx(), ui.painter(), rect, &map, 8);
+        });
+        output.textures_delta.clear();
+        assert!(layer.cached_tiles() > 0);
+        let error = layer.last_error.as_deref().expect("the fetch error is kept");
+        assert!(error.contains("connection refused"), "{error}");
+        assert!(error.contains("https://tiles.test/"), "{error}");
+
+        layer.retry_tiles();
+        assert_eq!(layer.cached_tiles(), 0);
+        assert_eq!(layer.last_error, None);
+    }
+
+    #[test]
+    fn a_non_image_response_is_reported() {
+        let ctx = egui::Context::default();
+        let fetcher = Rc::new(FakeFetcher {
+            calls: RefCell::new(Vec::new()),
+            bytes: b"<html>not an image</html>".to_vec(),
+        });
+        let mut layer =
+            ImageryLayer::new("html", "https://tiles.test/{z}/{x}/{y}.png", fetcher);
+        let map = MapView::default();
+        let rect = Rect::from_min_size(Pos2::ZERO, egui::vec2(640.0, 480.0));
+        let mut output = ctx.run_ui(Default::default(), |ui| {
+            layer.paint(ui.ctx(), ui.painter(), rect, &map, 8);
+        });
+        output.textures_delta.clear();
+        let error = layer.last_error.as_deref().expect("decode error is kept");
+        assert!(error.contains("not a PNG/JPEG"), "{error}");
+    }
+
+    #[test]
+    fn the_real_fetcher_downloads_a_tile_from_a_local_server_with_its_user_agent() {
+        let server =
+            super::test_support::MockTileServer::start(super::test_support::solid_png(
+                256,
+                [240, 0, 240, 255],
+            ));
+        let ctx = egui::Context::default();
+        let mut layer = ImageryLayer::new(
+            "mock",
+            server.url("/{z}/{x}/{y}.png"),
+            Rc::new(HttpTileFetcher),
+        );
+        let map = MapView::default();
+        let rect = Rect::from_min_size(Pos2::ZERO, egui::vec2(640.0, 480.0));
+        let mut output = ctx.run_ui(Default::default(), |ui| {
+            layer.paint(ui.ctx(), ui.painter(), rect, &map, 8);
+        });
+        output.textures_delta.clear();
+        assert_eq!(layer.last_error, None);
+        assert!(layer.cached_tiles() > 0, "the mock server served a tile");
+        let headers = server.request_headers();
+        assert!(!headers.is_empty());
+        assert!(
+            headers.iter().any(|request| request
+                .lines()
+                .any(|line| line.to_ascii_lowercase().starts_with("user-agent:")
+                    && line.to_ascii_lowercase().contains("rosm"))),
+            "the tile request identifies ROSM: {headers:?}"
+        );
+        assert!(
+            headers
+                .iter()
+                .any(|request| request.starts_with("GET /")
+                    && request.lines().next().is_some_and(|line| line.contains(".png"))),
+            "{headers:?}"
+        );
+    }
+
+    #[test]
+    #[ignore = "network: fetches a tile from tile.openstreetmap.org"]
+    fn a_public_tile_source_fetches_and_decodes_a_tile() {
+        let layer = ImageryLayer::new(
+            "osm",
+            "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+            Rc::new(HttpTileFetcher),
+        );
+        let url = layer.tile_url(0, 0, 0);
+        let bytes = HttpTileFetcher.fetch(&url).expect("the public tile server answers");
+        let (rgba, size) = decode_tile(&bytes).expect("the tile is a PNG");
+        assert_eq!(size, [256, 256]);
+        assert_eq!(rgba.len(), 256 * 256 * 4);
     }
 
     #[test]

@@ -264,6 +264,13 @@ pub fn http_get_bytes(url: &str) -> Result<Vec<u8>, String> {
     let agent = ureq::AgentBuilder::new()
         .timeout_connect(std::time::Duration::from_secs(5))
         .timeout_read(std::time::Duration::from_secs(10))
+        // Tile servers usually reject the generic `ureq/...` agent (the OSM
+        // tile policy asks for an identifiable one), so identify ROSM.
+        .user_agent(concat!(
+            "ROSM/",
+            env!("CARGO_PKG_VERSION"),
+            " (Rust OSM editor; imagery tiles)"
+        ))
         .build();
     let response = agent.get(url).call().map_err(|error| error.to_string())?;
     let mut bytes = Vec::new();
@@ -2727,5 +2734,35 @@ mod tests {
             }
         );
         assert!(error.to_string().contains("500"));
+    }
+
+    #[test]
+    fn http_get_bytes_sends_an_identifying_user_agent() {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut buffer = [0u8; 4096];
+            let read = stream.read(&mut buffer).unwrap();
+            let request = String::from_utf8_lossy(&buffer[..read]).into_owned();
+            stream
+                .write_all(
+                    b"HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: 4\r\nConnection: close\r\n\r\ntile",
+                )
+                .unwrap();
+            request
+        });
+        let bytes = http_get_bytes(&format!("http://127.0.0.1:{port}/0/0/0.png")).unwrap();
+        assert_eq!(bytes, b"tile");
+        let request = server.join().unwrap();
+        assert!(
+            request
+                .lines()
+                .any(|line| line.to_ascii_lowercase().starts_with("user-agent: rosm/")),
+            "{request}"
+        );
     }
 }

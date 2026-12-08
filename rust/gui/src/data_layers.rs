@@ -317,7 +317,7 @@ impl RosmApp {
             render.show_nodes = self.map.show_nodes;
             render.show_ways = self.map.show_ways;
             render.sync_revision(editor.revision());
-            render.paint(
+            render.paint_data(
                 painter,
                 rect,
                 &editor.data,
@@ -328,7 +328,7 @@ impl RosmApp {
         }
         if self.active_layer_visible() {
             self.map.sync_revision(self.editor.revision());
-            self.map.paint(
+            self.map.paint_data(
                 painter,
                 rect,
                 &self.editor.data,

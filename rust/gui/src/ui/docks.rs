@@ -59,20 +59,43 @@ fn left_contents(app: &mut RosmApp, ui: &mut egui::Ui) {
     ui.separator();
     layer_list(app, ui);
     ui.separator();
+    let mut browser_open = app.shell.data_browser_open;
     ui.horizontal(|ui| {
-        ui.label(RichText::new("Data browser").strong());
-        if let Some(selection) = app.shell.selection.single() {
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.label(RichText::new(selection.label()).weak())
-                    .on_hover_text("Current selection");
-            });
-        } else if app.shell.selection.len() > 1 {
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.label(RichText::new(format!("{} selected", app.shell.selection.len())).weak());
-            });
+        if ui
+            .checkbox(
+                &mut browser_open,
+                RichText::new("Data browser").strong(),
+            )
+            .on_hover_text("List every primitive of the data set")
+            .changed()
+        {
+            app.shell.data_browser_open = browser_open;
+            app.remember_ui_settings();
+        }
+        if browser_open {
+            if let Some(selection) = app.shell.selection.single() {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.label(RichText::new(selection.label()).weak())
+                        .on_hover_text("Current selection");
+                });
+            } else if app.shell.selection.len() > 1 {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.label(
+                        RichText::new(format!("{} selected", app.shell.selection.len())).weak(),
+                    );
+                });
+            }
         }
     });
-    data_tree(app, ui);
+    if app.shell.data_browser_open {
+        data_tree(app, ui);
+    } else {
+        ui.label(
+            RichText::new("Hidden · View → Data browser")
+                .weak()
+                .size(11.0),
+        );
+    }
 }
 
 fn layer_list(app: &mut RosmApp, ui: &mut egui::Ui) {

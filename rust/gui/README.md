@@ -52,10 +52,13 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
   Combine / Close / Reverse / Mirror edit actions that enable with the
   selection, plus dock and theme toggles. Undo/redo disable when the history is
   empty and show the next command's name.
-- **Left dock**: layer list with node/way visibility toggles and a data browser
-  tree with live primitive counts and the current selection.
-- **Right dock**: properties/tag inspector for the selected primitive, with
-  editable key/value rows (add, change, remove) that commit through the core.
+- **Left dock**: layer list with node/way visibility toggles and an optional
+  data browser tree with live primitive counts and the current selection. The
+  browser is hidden by default (View → Data browser) so large data sets do not
+  slow the dock down; the layer list stays visible.
+- **Right dock**: properties/tag inspector for the selected primitive, with a
+  full-width spreadsheet-style key/value table (thin grid lines, `Tag`/`Value`
+  headers that sort, empty a value to remove it) committing through the core.
 - **Map canvas**: ways and nodes with drag-to-pan, wheel zoom at the cursor,
   fit, click-to-select (shift-click adds/toggles), drag-to-move selected nodes,
   and the draw-way tool with node snapping and a rubber-band preview.
@@ -184,11 +187,13 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
   layer's name to make it active: it owns the tools, the inspector and its own
   undo stack, while the other layers keep their data and history. `+ Data` adds
   an empty layer, the open dialog adds a file as a new layer, `+ Imagery` adds a
-  `{z}/{x}/{y}` tile background or a WMS `GetMap` layer (`{bbox}`, `{width}`,
-  `{height}`, `{proj}`), picked from the built-in service presets or from JOSM
-  imagery XML files (`ROSM_IMAGERY`, else `~/.config/rosm/imagery.xml` and
-  `~/.josm/imagery.xml`). Tiles are fetched on demand and cached, drawn under
-  the data, with opacity, brightness, contrast and gamma sliders per layer.
+  `{z}/{x}/{y}` tile background (optionally with `{s}` subdomains) or a WMS
+  `GetMap` layer (`{bbox}`, `{width}`, `{height}`, `{proj}`), picked from the
+  built-in service presets or from JOSM imagery XML files (`ROSM_IMAGERY`, else
+  `~/.config/rosm/imagery.xml` and `~/.josm/imagery.xml`). Tiles are fetched on
+  demand with an identifying user agent, cached and drawn under the data, with
+  opacity, brightness, contrast and gamma sliders per layer; a failed tile is
+  listed in the dock with its error and a Retry button.
   `+ GPX` imports a GPX file drawn over the data.
 - **Photos/audio**: File → Photos/audio… imports geotagged JPEG photos (GPS
   and time from EXIF), WAV files (duration and an optional date) and other

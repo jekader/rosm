@@ -1230,6 +1230,7 @@ impl RosmApp {
         };
         self.shell.left_dock_open = saved.left_dock_open;
         self.shell.right_dock_open = saved.right_dock_open;
+        self.shell.data_browser_open = saved.data_browser_open;
         self.map.show_nodes = saved.show_nodes;
         self.map.show_ways = saved.show_ways;
         self.settings_path = Some(path.to_path_buf());
@@ -1287,6 +1288,7 @@ impl RosmApp {
         };
         saved.left_dock_open = self.shell.left_dock_open;
         saved.right_dock_open = self.shell.right_dock_open;
+        saved.data_browser_open = self.shell.data_browser_open;
         saved.show_nodes = self.map.show_nodes;
         saved.show_ways = self.map.show_ways;
         saved.save(path)?;

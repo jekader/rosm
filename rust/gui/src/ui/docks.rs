@@ -1,6 +1,6 @@
 //! The two side docks: layers/data browser on the left, tag inspector on the right.
 
-use egui::{CollapsingHeader, Margin, RichText, ScrollArea, TextEdit};
+use egui::{CollapsingHeader, Margin, Pos2, Rect, RichText, ScrollArea, Sense, TextEdit};
 
 use super::theme;
 use crate::app::RosmApp;
@@ -850,67 +850,103 @@ fn ensure_multi_tags(app: &mut RosmApp) {
 fn multi_tag_editor(app: &mut RosmApp, ui: &mut egui::Ui) {
     ui.label(RichText::new("Tags (all selected)").strong());
     let mut edit: Option<crate::tags::MultiTagEdit> = None;
+    let (key_width, value_width) = tag_table_width(ui);
+    if let Some(field) = tag_header(ui, key_width, value_width, app.multi_tags.sort) {
+        app.multi_tags.sort_by(field);
+    }
     {
         let editor = &mut app.multi_tags;
-        egui::Grid::new("multi_tag_grid")
-            .num_columns(3)
-            .striped(true)
-            .spacing([6.0, 4.0])
-            .show(ui, |ui| {
-                for index in 0..editor.rows.len() {
-                    let total = editor.total();
-                    let row = &mut editor.rows[index];
-                    ui.label(
-                        RichText::new(&row.key)
-                            .monospace()
-                            .size(12.5),
-                    )
-                    .on_hover_text(format!(
-                        "{} of {} selected primitives have this key",
-                        row.present,
-                        total
-                    ));
-                    let hint = match &row.common {
-                        Some(_) => "",
-                        None if row.present > 1 => "mixed values",
-                        None => "some primitives only",
-                    };
-                    let response = ui.add(
-                        TextEdit::singleline(&mut row.value)
-                            .desired_width(120.0)
-                            .hint_text(hint),
-                    );
-                    let enter = response.has_focus()
-                        && ui.input(|input| input.key_pressed(egui::Key::Enter));
-                    if ui.small_button("×").on_hover_text("Remove from all").clicked() {
-                        edit = editor.remove_row(index);
-                    } else if enter || response.lost_focus() {
-                        if let Some(committed) = editor.commit_row(index) {
-                            edit = Some(committed);
-                        }
-                    }
-                    ui.end_row();
+        let stroke = tag_grid_stroke(ui);
+        let stripe = ui.visuals().faint_bg_color;
+        let total_width = key_width + value_width;
+        for index in 0..editor.rows.len() {
+            let (row_rect, _) =
+                ui.allocate_exact_size(egui::vec2(total_width, TAG_ROW_HEIGHT), Sense::hover());
+            if index % 2 == 1 {
+                ui.painter().rect_filled(row_rect, 0.0, stripe);
+            }
+            let key_rect = Rect::from_min_max(
+                Pos2::new(row_rect.min.x + 4.0, row_rect.min.y),
+                Pos2::new(row_rect.min.x + key_width, row_rect.max.y),
+            );
+            let value_rect = Rect::from_min_max(
+                Pos2::new(row_rect.min.x + key_width + 1.0, row_rect.min.y),
+                Pos2::new(row_rect.max.x - 1.0, row_rect.max.y),
+            );
+            let total = editor.total();
+            let row = &mut editor.rows[index];
+            let key = row.key.clone();
+            let hover = format!(
+                "{key}: {} of {total} selected primitives have this key",
+                row.present
+            );
+            tag_label_cell(ui, key_rect, &key, Some(hover));
+            let hint = match &row.common {
+                Some(_) => "",
+                None if row.present > 1 => "mixed values",
+                None => "some primitives only",
+            };
+            let response = tag_text_cell(
+                ui,
+                value_rect,
+                &mut row.value,
+                egui::Id::new(("multi-tag-value", index)),
+                hint,
+                false,
+            );
+            ui.painter().hline(row_rect.x_range(), row_rect.max.y, stroke);
+            ui.painter()
+                .vline(row_rect.min.x + key_width, row_rect.y_range(), stroke);
+            let enter =
+                response.has_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
+            if enter || response.lost_focus() {
+                if let Some(committed) = editor.commit_row(index) {
+                    edit = Some(committed);
                 }
-                ui.add(
-                    TextEdit::singleline(&mut editor.new_key)
-                        .hint_text("key")
-                        .desired_width(80.0)
-                        .font(egui::TextStyle::Monospace),
-                );
-                let new_value = ui.add(
-                    TextEdit::singleline(&mut editor.new_value)
-                        .hint_text("value")
-                        .desired_width(120.0),
-                );
-                let enter =
-                    new_value.has_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
-                if ui.button("Add to all").clicked() || enter {
-                    if let Some(added) = editor.add_new() {
-                        edit = Some(added);
-                    }
-                }
-                ui.end_row();
-            });
+            }
+        }
+        let (row_rect, _) =
+            ui.allocate_exact_size(egui::vec2(total_width, TAG_ROW_HEIGHT), Sense::hover());
+        let key_rect = Rect::from_min_max(
+            Pos2::new(row_rect.min.x + 1.0, row_rect.min.y),
+            Pos2::new(row_rect.min.x + key_width, row_rect.max.y),
+        );
+        let value_rect = Rect::from_min_max(
+            Pos2::new(row_rect.min.x + key_width + 1.0, row_rect.min.y),
+            Pos2::new(row_rect.max.x - 1.0, row_rect.max.y),
+        );
+        tag_text_cell(
+            ui,
+            key_rect,
+            &mut editor.new_key,
+            egui::Id::new("multi-tag-new-key"),
+            "key",
+            true,
+        );
+        let new_value = tag_text_cell(
+            ui,
+            value_rect,
+            &mut editor.new_value,
+            egui::Id::new("multi-tag-new-value"),
+            "value",
+            false,
+        );
+        ui.painter().hline(row_rect.x_range(), row_rect.max.y, stroke);
+        ui.painter()
+            .vline(row_rect.min.x + key_width, row_rect.y_range(), stroke);
+        let enter =
+            new_value.has_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
+        ui.add_space(3.0);
+        if ui
+            .button("Add to all")
+            .on_hover_text("Set the key and value above on every selected primitive")
+            .clicked()
+            || enter
+        {
+            if let Some(added) = editor.add_new() {
+                edit = Some(added);
+            }
+        }
         if editor.rows.is_empty() {
             ui.label(RichText::new("No tags on the selection.").weak());
         }

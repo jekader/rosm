@@ -207,8 +207,25 @@ fn edit_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
 
 fn view_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
     ui.menu_button("View", |ui| {
-        ui.checkbox(&mut app.shell.left_dock_open, "Layers dock");
-        ui.checkbox(&mut app.shell.right_dock_open, "Inspector dock");
+        let mut left_open = app.shell.left_dock_open;
+        if ui.checkbox(&mut left_open, "Layers dock").changed() {
+            app.shell.left_dock_open = left_open;
+            app.remember_ui_settings();
+        }
+        let mut right_open = app.shell.right_dock_open;
+        if ui.checkbox(&mut right_open, "Inspector dock").changed() {
+            app.shell.right_dock_open = right_open;
+            app.remember_ui_settings();
+        }
+        let mut data_browser = app.shell.data_browser_open;
+        if ui
+            .checkbox(&mut data_browser, "Data browser")
+            .on_hover_text("List every primitive; hidden by default for large data sets")
+            .changed()
+        {
+            app.shell.data_browser_open = data_browser;
+            app.remember_ui_settings();
+        }
         ui.separator();
         if item(ui, "Fit map to data", Command::Fit).clicked() {
             app.run_command(Command::Fit, ui.ctx());

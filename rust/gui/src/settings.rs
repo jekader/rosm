@@ -10,6 +10,7 @@
 //! theme = "dark"
 //! left_dock_open = true
 //! right_dock_open = true
+//! data_browser_open = false
 //! show_nodes = true
 //! show_ways = true
 //!
@@ -68,6 +69,9 @@ pub struct SavedSettings {
     pub theme: String,
     pub left_dock_open: bool,
     pub right_dock_open: bool,
+    /// The primitive list under the Layers dock. Off by default; the layer
+    /// list and the inspector remain usable without it.
+    pub data_browser_open: bool,
     pub show_nodes: bool,
     pub show_ways: bool,
 }
@@ -88,6 +92,7 @@ impl Default for SavedSettings {
             theme: "dark".to_owned(),
             left_dock_open: true,
             right_dock_open: true,
+            data_browser_open: false,
             show_nodes: true,
             show_ways: true,
         }
@@ -194,6 +199,10 @@ impl SavedSettings {
         out.push_str(&format!("theme = \"{}\"\n", toml_escape(theme)));
         out.push_str(&format!("left_dock_open = {}\n", self.left_dock_open));
         out.push_str(&format!("right_dock_open = {}\n", self.right_dock_open));
+        out.push_str(&format!(
+            "data_browser_open = {}\n",
+            self.data_browser_open
+        ));
         out.push_str(&format!("show_nodes = {}\n", self.show_nodes));
         out.push_str(&format!("show_ways = {}\n", self.show_ways));
 
@@ -291,6 +300,11 @@ impl SavedSettings {
                     "right_dock_open" => {
                         if let Some(value) = toml_bool(value) {
                             settings.right_dock_open = value;
+                        }
+                    }
+                    "data_browser_open" => {
+                        if let Some(value) = toml_bool(value) {
+                            settings.data_browser_open = value;
                         }
                     }
                     "show_nodes" => {
@@ -812,14 +826,25 @@ mod tests {
             theme: "light".to_owned(),
             left_dock_open: false,
             right_dock_open: true,
+            data_browser_open: true,
             show_nodes: false,
             show_ways: true,
         };
         let text = settings.to_text();
         assert!(text.contains("[ui]"), "{text}");
+        assert!(text.contains("data_browser_open = true"), "{text}");
         assert!(text.contains("[oauth]"), "{text}");
         assert!(text.contains("[map.style_settings.\"builtin:JOSM default\"]"), "{text}");
         assert_eq!(SavedSettings::parse(&text).unwrap(), settings);
+    }
+
+    #[test]
+    fn the_data_browser_is_hidden_by_default_and_can_be_turned_on() {
+        assert!(!SavedSettings::default().data_browser_open);
+        let parsed = SavedSettings::parse("[ui]\ndata_browser_open = true\n").unwrap();
+        assert!(parsed.data_browser_open);
+        let parsed = SavedSettings::parse("[ui]\ndata_browser_open = nope\n").unwrap();
+        assert!(!parsed.data_browser_open);
     }
 
     #[test]

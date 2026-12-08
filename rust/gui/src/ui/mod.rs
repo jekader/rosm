@@ -116,6 +116,9 @@ pub struct Shell {
     pub selection: Selection,
     pub left_dock_open: bool,
     pub right_dock_open: bool,
+    /// The primitive list under the Layers dock; hidden by default because it
+    /// is not useful at real data volumes. Toggled in View and persisted.
+    pub data_browser_open: bool,
     /// Short message shown at the right of the status bar.
     pub status: String,
     pub open_dialog: bool,
@@ -162,6 +165,7 @@ impl Default for Shell {
             selection: Selection::default(),
             left_dock_open: true,
             right_dock_open: true,
+            data_browser_open: false,
             status: "Ready".to_owned(),
             open_dialog: false,
             save_dialog: false,
@@ -217,6 +221,7 @@ mod tests {
         assert_eq!(shell.theme, ThemeMode::Dark);
         assert!(shell.left_dock_open);
         assert!(shell.right_dock_open);
+        assert!(!shell.data_browser_open, "hidden until asked for");
         assert_eq!(shell.tool, Tool::Select);
         assert!(shell.selection.is_empty());
     }

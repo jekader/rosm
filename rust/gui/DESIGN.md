@@ -35,6 +35,9 @@ The window is a classic docked-tool layout:
 - The left dock is the layers/data browser, the right dock is the
   properties/tag inspector. Both are resizable by dragging their inner edge,
   and collapsible from their `×` button, the toolbar toggle, or the View menu.
+  The data browser below the layer list defaults to hidden and is toggled in
+  View → Data browser; its choice is persisted, and hiding it leaves the layer
+  list and the inspector usable.
 - The map canvas is the central panel and owns the `MapView` projection, pan,
   zoom and fit behaviour.
 

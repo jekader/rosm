@@ -439,9 +439,10 @@ detail (see [DESIGN.md](DESIGN.md#rendering-and-large-data-sets)).
 `docs/download.png`, `docs/upload.png`, `docs/conflicts.png`,
 `docs/changeset-manager.png`, `docs/notes.png`, `docs/layers.png`,
 `docs/multi-layer.png`, `docs/open-pbf.png`, `docs/notes-editing.png`,
-`docs/session.png`, `docs/validator.png`, `docs/map-style-JOSM-default.png`,
-`docs/map-style-Minimal.png` and `docs/map-style-contrast.png` are the committed
-results. The
+`docs/session.png`, `docs/validator.png`, `docs/advanced-info.png`,
+`docs/filter.png`, `docs/preferences.png`, `docs/selection-list.png`,
+`docs/map-style-JOSM-default.png`, `docs/map-style-Minimal.png` and
+`docs/map-style-contrast.png` are the committed results. The
 editing screenshots show
 a way drawn from an existing node, tagged in the inspector, with a node moved;
 a way extended, inserted into and split; a selection lasso in progress; the

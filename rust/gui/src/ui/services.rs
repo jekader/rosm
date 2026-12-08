@@ -1203,12 +1203,20 @@ fn settings_window(app: &mut RosmApp, ui: &mut egui::Ui) {
         return;
     }
     let mut open = true;
-    egui::Window::new("Settings")
+    egui::Window::new("OSM account")
         .collapsible(false)
         .resizable(false)
         .default_width(460.0)
         .open(&mut open)
-        .show(ui.ctx(), |ui| {
+        .show(ui.ctx(), |ui| oauth_body(app, ui));
+    if !open {
+        app.services.settings.open = false;
+    }
+}
+
+/// The OAuth2/API fields, shared by the standalone account window and the
+/// Preferences dialog's Server tab.
+pub(crate) fn oauth_body(app: &mut RosmApp, ui: &mut egui::Ui) {
             ui.label(RichText::new("OSM API").strong());
             ui.label(format!("Endpoint: {}", app.api.config().base_url));
             ui.label(format!(
@@ -1327,8 +1335,4 @@ fn settings_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 ui.add_space(4.0);
                 ui.label(RichText::new(error).color(ui.visuals().error_fg_color));
             }
-        });
-    if !open {
-        app.services.settings.open = false;
-    }
 }

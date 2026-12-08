@@ -84,15 +84,8 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
         app.shell.style_dialog = false;
     }
     if let Some(id) = selected {
-        match app.map.style.select(&id) {
-            Ok(()) => {
-                app.shell.style_error = None;
-                if let Err(error) = app.persist_settings() {
-                    app.shell.style_error = Some(error);
-                }
-                app.shell.set_status(format!("Map style: {}", app.map.style.name));
-            }
-            Err(error) => app.shell.style_error = Some(error),
+        if let Err(error) = select_style(app, &id) {
+            app.shell.style_error = Some(error);
         }
     }
     if let Some(path) = load_path {
@@ -113,6 +106,16 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
         }
     }
     settings_window(app, ui);
+}
+
+/// Makes a catalog style active and persists the choice. Shared by the style
+/// dialog and the Preferences dialog's Map style tab.
+pub(crate) fn select_style(app: &mut RosmApp, id: &str) -> Result<(), String> {
+    app.map.style.select(id)?;
+    app.persist_settings()?;
+    app.shell
+        .set_status(format!("Map style: {}", app.map.style.name));
+    Ok(())
 }
 
 /// The active style's `setting::*` declarations as checkboxes, with their

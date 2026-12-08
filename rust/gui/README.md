@@ -46,8 +46,14 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
 - **Dark theme by default** (tuned accent, rounded corners, comfortable
   spacing, 14.5 px body text), with a light theme toggle in View or the toolbar.
 - **Menu bar**: File (Open, Save, Download from OSM, Upload changes, Quit),
-  Edit (Undo, Redo, Delete), View (dock sections, fit, theme), Help
-  (shortcuts, about).
+  Edit (Undo, Redo, Delete, Preferences), View (dock sections, fit, theme),
+  Help (shortcuts, about).
+- **Preferences**: F12 or Edit → Preferences opens a tabbed modal with Display
+  (theme, nodes/ways, dock sections), Map style (catalog, style settings),
+  Server (the OAuth2 account), Remote control (port and endpoint), Shortcuts
+  (the fixed bindings) and Advanced (effective configuration paths). The tab
+  search filters by label or keyword, and every change applies immediately and
+  is persisted.
 - **Toolbar**: open, save, the JOSM-style down-arrow download (opens the
   download modal) and up-arrow upload (opens the changeset window; enabled only
   with pending changes), undo, redo, and Split / Combine / Close / Reverse /
@@ -369,6 +375,7 @@ cargo run -- --screenshot docs/simplify.png --script fixtures/simplify.script fi
 cargo run -- --screenshot docs/distribute.png --script fixtures/distribute.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/mirror.png --script fixtures/mirror.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/download.png --script fixtures/download.script fixtures/crossingWays.osm
+cargo run -- --screenshot docs/preferences.png --script fixtures/preferences.script fixtures/crossingWays.osm
 ROSM_OSM_TOKEN=demo cargo run -- --screenshot docs/upload.png --script fixtures/upload.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/conflicts.png --script fixtures/conflict.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/changeset-manager.png --script fixtures/changeset.script fixtures/crossingWays.osm

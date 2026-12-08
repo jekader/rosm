@@ -24,8 +24,8 @@ use crate::tools::{
 };
 use crate::ui::shortcuts::{self, Command};
 use crate::ui::{
-    Shell, ThemeMode, canvas, docks, menu, presets, relations, remote, services, status, theme,
-    tool_strip, toolbar,
+    Shell, ThemeMode, canvas, docks, menu, preferences, presets, relations, remote, services,
+    status, theme, tool_strip, toolbar,
 };
 
 /// What a close request does: close immediately or wait for the user's answer
@@ -3146,6 +3146,14 @@ impl RosmApp {
     }
 
     /// Runs a menu/toolbar/shortcut command.
+    /// Opens the tabbed Preferences window (F12), JOSM's `PreferencesAction`.
+    pub fn open_preferences(&mut self) {
+        self.shell.preferences.open = true;
+        self.shell.preferences.error = None;
+        self.shell.preferences.message = None;
+        self.shell.set_status("Preferences");
+    }
+
     pub fn run_command(&mut self, command: Command, ctx: &egui::Context) {
         match command {
             Command::Open => {
@@ -3194,6 +3202,7 @@ impl RosmApp {
             Command::ObjectHistory => self.open_object_history(),
             Command::CloseWay => self.close_selected_way(),
             Command::Presets => self.open_presets(),
+            Command::Preferences => self.open_preferences(),
             Command::Fit => self.request_fit(),
             Command::Finish => {
                 if self.shell.tool == crate::ui::Tool::DrawWay {
@@ -3255,6 +3264,7 @@ impl RosmApp {
             &mut shell.about_dialog,
             &mut shell.shortcuts_dialog,
             &mut shell.history_dialog,
+            &mut shell.preferences.open,
             &mut remote.dialog,
         ] {
             if *open {
@@ -3292,6 +3302,7 @@ impl RosmApp {
         docks::show_right(self, ui);
         canvas::show(self, ui);
         menu::windows(self, ui);
+        preferences::windows(self, ui);
         services::windows(self, ui);
         crate::ui::layers::windows(self, ui);
         crate::ui::session::windows(self, ui);

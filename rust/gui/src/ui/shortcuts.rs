@@ -49,11 +49,12 @@ pub enum Command {
     CloseWay,
     Fit,
     Finish,
+    Preferences,
     Escape,
 }
 
 impl Command {
-    pub const ALL: [Self; 39] = [
+    pub const ALL: [Self; 40] = [
         Self::Open,
         Self::Save,
         Self::Quit,
@@ -92,6 +93,7 @@ impl Command {
         Self::CloseWay,
         Self::Fit,
         Self::Finish,
+        Self::Preferences,
         Self::Escape,
     ];
 
@@ -210,6 +212,7 @@ impl Command {
             ),
             Self::Fit => KeyboardShortcut::new(Modifiers::NONE, Key::F),
             Self::Finish => KeyboardShortcut::new(Modifiers::NONE, Key::Enter),
+            Self::Preferences => KeyboardShortcut::new(Modifiers::NONE, Key::F12),
             Self::Escape => KeyboardShortcut::new(Modifiers::NONE, Key::Escape),
         }
     }
@@ -254,6 +257,7 @@ impl Command {
             Self::CloseWay => "Shift+C",
             Self::Fit => "F",
             Self::Finish => "Enter",
+            Self::Preferences => "F12",
             Self::Escape => "Esc",
         }
     }
@@ -299,6 +303,7 @@ impl Command {
             Self::CloseWay => "Close the selected open way",
             Self::Fit => "Fit map to data",
             Self::Finish => "Finish drawing a way",
+            Self::Preferences => "Open Preferences",
             Self::Escape => "Cancel drawing / clear selection",
         }
     }

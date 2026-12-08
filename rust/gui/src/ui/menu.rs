@@ -139,8 +139,8 @@ fn edit_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
             app.open_validator();
             ui.close();
         }
-        if ui.button("Settings…").clicked() {
-            app.open_settings();
+        if item(ui, "Preferences…", Command::Preferences).clicked() {
+            app.run_command(Command::Preferences, ui.ctx());
             ui.close();
         }
         ui.separator();

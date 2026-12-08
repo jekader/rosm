@@ -96,17 +96,17 @@ Priority is for the next slices: **P1** next, **P2** after that, **P3** later,
 | JOSM piece | Status | Priority | Note |
 | --- | --- | --- | --- |
 | `MainFrame`, `MainMenu`, `MapFrame` | partial | P2 | The docked shell, menu bar, toolbar and status bar exist; several JOSM menu entries are still absent (see the action rows below). |
-| `gui/preferences/PreferenceDialog` | partial | P1 | Only the OAuth `SettingsDialog` exists; there is no tabbed Preferences window with display, map, server, remote-control, shortcut and advanced tabs. |
-| `preferences/display/DisplayPreference` | partial | P1 | Theme, node/way visibility and dock-section toggles live in View; colours, language, look-and-feel and grid settings are missing. |
+| `gui/preferences/PreferenceDialog` | partial | P2 | Edit → Preferences (F12) is a tabbed modal with Display, Map style, Server, Remote control, Shortcuts and Advanced, plus tab search. Projection, imagery management, validator-test and plugin tabs are still missing. |
+| `preferences/display/DisplayPreference` | partial | P2 | Theme, node/way visibility and dock-section toggles are in the Preferences Display tab and View; colours, language, look-and-feel and grid settings are missing. |
 | `preferences/projection/ProjectionPreference` | missing | P3 | Web Mercator is hardcoded; no projection chooser or custom projection. |
 | `preferences/map/MapPaintPreference` | partial | P2 | One active MapCSS style at a time; no list of enabled styles, ordering or per-style toggles. |
 | `preferences/map/TaggingPresetPreference` | partial | P2 | Presets are discovered and searched, but there is no preset-management tab. |
 | `preferences/server/ServerAccessPreference` | partial | P2 | API endpoint, token status and OAuth2 flow are in the Settings window; proxy, overpass and per-user authentication are missing. |
 | `preferences/imagery/ImageryPreference` | partial | P2 | Adding a layer from the built-in list or imagery XML is in; provider management, cache settings and default-layer selection are missing. |
-| `preferences/remotecontrol/RemoteControlPreference` | partial | P1 | The runtime start/stop window exists, but the preference tab and persisted port/auto-start are missing. |
+| `preferences/remotecontrol/RemoteControlPreference` | partial | P2 | The Preferences Remote control tab has the same enable/port controls as the standalone window; the port is not persisted and there is no auto-start setting. |
 | `preferences/validator/ValidatorPreference` | partial | P2 | The validator panel and fixes are in; per-test enabling, severity and tag-checker rule management are missing. |
 | `preferences/shortcut/ShortcutPreference` | partial | P2 | A read-only shortcut list exists; rebinding is missing. |
-| `preferences/advanced/AdvancedPreference` | missing | P2 | No raw preference editor. |
+| `preferences/advanced/AdvancedPreference` | partial | P2 | The Advanced tab reports the config paths and effective values and can save the configuration; there is no raw key/value editor. |
 | `preferences/ToolbarPreferences` | missing | P3 | Toolbar buttons are fixed. |
 | `preferences/audio/AudioPreference` | missing | P4 | No audio playback, so no audio settings. |
 | `preferences/display/LanguagePreference`, `LafPreference`, `GridPreference`, `map/BackupPreference` | missing | P4 | Out of the current shell scope. |

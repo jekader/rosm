@@ -11,6 +11,7 @@ pub mod icons;
 pub mod layers;
 pub mod media;
 pub mod menu;
+pub mod preferences;
 pub mod presets;
 pub mod relations;
 pub mod remote;
@@ -27,6 +28,8 @@ pub mod validator;
 use crate::osm::PrimitiveRef;
 use crate::relations::RelationEditor;
 use crate::tools::Selection;
+
+use preferences::PreferencesState;
 
 /// Which of the two tuned themes the shell uses.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -212,6 +215,8 @@ pub struct Shell {
     /// The active style's `setting::*` toggles.
     pub style_settings_dialog: bool,
     pub style_settings_error: Option<String>,
+    /// The tabbed Preferences window.
+    pub preferences: PreferencesState,
 }
 
 impl Default for Shell {
@@ -257,6 +262,7 @@ impl Default for Shell {
             style_error: None,
             style_settings_dialog: false,
             style_settings_error: None,
+            preferences: PreferencesState::default(),
         }
     }
 }

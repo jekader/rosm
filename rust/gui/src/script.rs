@@ -399,6 +399,13 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
             app.layers.error = None;
         }
         "validate" => app.open_validator(),
+        "preferences" => app.open_preferences(),
+        "preferences-tab" => {
+            let tab = crate::ui::preferences::PreferencesTab::from_key(rest)
+                .ok_or_else(|| format!("unknown preferences tab {rest:?}"))?;
+            app.shell.preferences.tab = tab;
+            app.shell.preferences.open = true;
+        }
         "session-dialog" => {
             app.session.dialog = true;
             app.session.error = None;

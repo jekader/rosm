@@ -1,0 +1,501 @@
+//! The tabbed Preferences window.
+//!
+//! JOSM's Preferences is a large tree of tabs; this is the reduced ROSM shell
+//! with the tabs that map onto settings the app really has: Display, Map
+//! style, Server (the OAuth2 account), Remote control, Shortcuts and Advanced.
+//! Every change applies immediately and is persisted through the same config
+//! file as the rest of the UI state, like the existing View toggles.
+//!
+//! The tab search is plain data ([`PreferencesTab::matches`]) so it can be
+//! tested without a window.
+
+use egui::{RichText, TextEdit};
+
+use super::ThemeMode;
+use super::shortcuts::Command;
+use super::styles::select_style;
+use super::{DockSection, services};
+use crate::app::RosmApp;
+
+/// One page of the Preferences dialog.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum PreferencesTab {
+    #[default]
+    Display,
+    MapStyle,
+    Server,
+    RemoteControl,
+    Shortcuts,
+    Advanced,
+}
+
+impl PreferencesTab {
+    pub const ALL: [Self; 6] = [
+        Self::Display,
+        Self::MapStyle,
+        Self::Server,
+        Self::RemoteControl,
+        Self::Shortcuts,
+        Self::Advanced,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Display => "Display",
+            Self::MapStyle => "Map style",
+            Self::Server => "Server",
+            Self::RemoteControl => "Remote control",
+            Self::Shortcuts => "Shortcuts",
+            Self::Advanced => "Advanced",
+        }
+    }
+
+    /// Extra words the search box matches in addition to the label.
+    pub fn keywords(self) -> &'static str {
+        match self {
+            Self::Display => "appearance theme dark light colours colors nodes ways dock panel layout",
+            Self::MapStyle => "mapcss map paint style stylesheet rendering",
+            Self::Server => "osm api oauth oauth2 token account server endpoint login",
+            Self::RemoteControl => "remote control http port 8111 endpoint",
+            Self::Shortcuts => "keyboard keys key bindings hotkeys commands",
+            Self::Advanced => "config configuration file paths raw environment advanced",
+        }
+    }
+
+    /// Whether the tab label or its keywords contain the search text.
+    pub fn matches(self, query: &str) -> bool {
+        let query = query.trim().to_lowercase();
+        if query.is_empty() {
+            return true;
+        }
+        self.label().to_lowercase().contains(&query)
+            || self.keywords().contains(&query)
+    }
+
+    /// The tab named by a script keyword or its label, ignoring case.
+    pub fn from_key(key: &str) -> Option<Self> {
+        let key = key.trim().to_lowercase();
+        Self::ALL.into_iter().find(|tab| {
+            tab.label().to_lowercase() == key
+                || match (tab, key.as_str()) {
+                    (Self::Display, "ui" | "appearance" | "theme") => true,
+                    (Self::MapStyle, "map" | "style" | "styles" | "mapcss") => true,
+                    (Self::Server, "oauth" | "account" | "osm") => true,
+                    (Self::RemoteControl, "remote" | "http") => true,
+                    (Self::Shortcuts, "keys" | "keyboard" | "commands") => true,
+                    (Self::Advanced, "config" | "configuration") => true,
+                    _ => false,
+                }
+        })
+    }
+}
+
+/// The Preferences dialog's transient state.
+#[derive(Clone, Debug)]
+pub struct PreferencesState {
+    pub open: bool,
+    pub tab: PreferencesTab,
+    /// The tab search field.
+    pub search: String,
+    /// The Shortcuts tab's own filter.
+    pub shortcut_filter: String,
+    /// Last save or apply message.
+    pub message: Option<String>,
+    pub error: Option<String>,
+}
+
+impl Default for PreferencesState {
+    fn default() -> Self {
+        Self {
+            open: false,
+            tab: PreferencesTab::Display,
+            search: String::new(),
+            shortcut_filter: String::new(),
+            message: None,
+            error: None,
+        }
+    }
+}
+
+/// The tabs that remain after applying the search box.
+pub fn visible_tabs(query: &str) -> Vec<PreferencesTab> {
+    PreferencesTab::ALL
+        .into_iter()
+        .filter(|tab| tab.matches(query))
+        .collect()
+}
+
+pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
+    if !app.shell.preferences.open {
+        return;
+    }
+    let mut close = false;
+    let id = egui::Id::new("preferences_dialog");
+    let area = egui::Modal::default_area(id).fade_in(false);
+    egui::Modal::new(id).area(area).show(ui.ctx(), |ui| {
+        ui.set_min_width(560.0);
+        ui.heading("Preferences");
+        ui.horizontal(|ui| {
+            ui.label(RichText::new("Find").weak());
+            ui.add(
+                TextEdit::singleline(&mut app.shell.preferences.search)
+                    .desired_width(260.0)
+                    .hint_text("tab, setting or keyword"),
+            );
+            if !app.shell.preferences.search.is_empty() && ui.button("Clear").clicked() {
+                app.shell.preferences.search.clear();
+            }
+        });
+        ui.add_space(2.0);
+
+        let query = app.shell.preferences.search.clone();
+        let visible = visible_tabs(&query);
+        if visible.is_empty() {
+            ui.label(
+                RichText::new(format!("No preference tab matches {query:?}."))
+                    .color(ui.visuals().error_fg_color),
+            );
+        } else {
+            ui.horizontal_wrapped(|ui| {
+                for tab in visible {
+                    ui.selectable_value(&mut app.shell.preferences.tab, tab, tab.label());
+                }
+            });
+            ui.separator();
+
+            if !app.shell.preferences.tab.matches(&query) {
+                ui.label(
+                    RichText::new(format!(
+                        "The {} tab does not match the search; pick one above.",
+                        app.shell.preferences.tab.label()
+                    ))
+                    .weak(),
+                );
+            } else {
+                egui::ScrollArea::vertical()
+                    .id_salt("preferences_body")
+                    .max_height(370.0)
+                    .auto_shrink([false, true])
+                    .show(ui, |ui| match app.shell.preferences.tab {
+                        PreferencesTab::Display => display_tab(app, ui),
+                        PreferencesTab::MapStyle => map_style_tab(app, ui),
+                        PreferencesTab::Server => services::oauth_body(app, ui),
+                        PreferencesTab::RemoteControl => super::remote::remote_body(app, ui),
+                        PreferencesTab::Shortcuts => shortcuts_tab(app, ui),
+                        PreferencesTab::Advanced => advanced_tab(app, ui),
+                    });
+            }
+        }
+
+        if let Some(message) = &app.shell.preferences.message {
+            ui.add_space(6.0);
+            ui.label(RichText::new(message).color(ui.visuals().hyperlink_color));
+        }
+        if let Some(error) = &app.shell.preferences.error {
+            ui.add_space(6.0);
+            ui.label(RichText::new(error).color(ui.visuals().error_fg_color));
+        }
+        ui.separator();
+        ui.horizontal(|ui| {
+            if ui.button("Close").clicked() {
+                close = true;
+            }
+            ui.label(
+                RichText::new("Changes apply immediately and are saved in the config file.")
+                    .weak()
+                    .size(11.5),
+            );
+        });
+    });
+    if close {
+        app.shell.preferences.open = false;
+    }
+}
+
+fn display_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
+    ui.label(RichText::new("Appearance").strong());
+    let mut dirty = false;
+    ui.horizontal(|ui| {
+        ui.label("Theme");
+        for theme in [ThemeMode::Dark, ThemeMode::Light] {
+            if ui
+                .selectable_value(&mut app.shell.theme, theme, theme.label())
+                .changed()
+            {
+                dirty = true;
+            }
+        }
+    });
+    if ui
+        .checkbox(&mut app.map.show_nodes, "Show nodes")
+        .changed()
+    {
+        dirty = true;
+    }
+    if ui
+        .checkbox(&mut app.map.show_ways, "Show ways")
+        .changed()
+    {
+        dirty = true;
+    }
+    if dirty {
+        app.remember_ui_settings();
+    }
+
+    ui.separator();
+    ui.label(RichText::new("Panels").strong());
+    let mut dock_dirty = false;
+    if ui
+        .checkbox(&mut app.shell.right_dock_open, "Show the right dock")
+        .changed()
+    {
+        dock_dirty = true;
+    }
+    ui.scope(|ui| {
+        ui.spacing_mut().item_spacing.y = 2.0;
+        for section in DockSection::ALL {
+            let mut open = section.is_open(&app.shell);
+            if ui.checkbox(&mut open, section.label()).changed() {
+                section.set_open(&mut app.shell, open);
+                dock_dirty = true;
+            }
+        }
+    });
+    if dock_dirty {
+        app.remember_ui_settings();
+    }
+}
+
+fn map_style_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
+    ui.label(RichText::new("Active style").strong());
+    ui.label(format!("{} ({})", app.map.style.name, app.map.style.source_id));
+    ui.separator();
+    let entries = app.map.style.entries.clone();
+    let current = app.map.style.source_id.clone();
+    for entry in entries {
+        let selected = entry.id() == current;
+        if ui.selectable_label(selected, entry.name.clone()).clicked() && !selected {
+            match select_style(app, &entry.id()) {
+                Ok(()) => {
+                    app.shell.preferences.error = None;
+                    app.shell.preferences.message =
+                        Some(format!("Map style: {}", app.map.style.name));
+                }
+                Err(error) => app.shell.preferences.error = Some(error),
+            }
+        }
+    }
+    ui.separator();
+    ui.horizontal(|ui| {
+        if ui.button("Load a stylesheet…").clicked() {
+            app.shell.style_dialog = true;
+            app.shell.style_error = None;
+        }
+        if !app.map.style.settings().is_empty()
+            && ui.button("Style settings…").clicked()
+        {
+            app.shell.style_settings_dialog = true;
+            app.shell.style_settings_error = None;
+        }
+    });
+    ui.label(
+        RichText::new(
+            "The active stylesheet, its setting::* toggles and loaded .mapcss \
+             files are the same catalog as View → Map style…",
+        )
+        .weak()
+        .size(11.5),
+    );
+}
+
+fn shortcuts_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
+    ui.horizontal(|ui| {
+        ui.label(RichText::new("Filter").weak());
+        ui.add(
+            TextEdit::singleline(&mut app.shell.preferences.shortcut_filter)
+                .desired_width(220.0)
+                .hint_text("command or key"),
+        );
+    });
+    let filter = app.shell.preferences.shortcut_filter.to_lowercase();
+    egui::ScrollArea::vertical()
+        .id_salt("preferences_shortcuts")
+        .max_height(300.0)
+        .auto_shrink([false, true])
+        .show(ui, |ui| {
+            egui::Grid::new("preferences_shortcut_grid")
+                .num_columns(2)
+                .spacing([18.0, 4.0])
+                .striped(true)
+                .show(ui, |ui| {
+                    for command in Command::ALL {
+                        let title = command.title();
+                        let keys = command.shortcut_label();
+                        if !filter.is_empty()
+                            && !title.to_lowercase().contains(&filter)
+                            && !keys.to_lowercase().contains(&filter)
+                        {
+                            continue;
+                        }
+                        ui.label(title);
+                        ui.monospace(keys);
+                        ui.end_row();
+                    }
+                });
+        });
+    ui.separator();
+    ui.label(
+        RichText::new(
+            "JOSM rebinds shortcuts here; ROSM currently shows the fixed \
+             bindings for reference.",
+        )
+        .weak()
+        .size(11.5),
+    );
+}
+
+fn advanced_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let path = app
+        .settings_path
+        .clone()
+        .or_else(crate::settings::SavedSettings::default_path);
+    let overrides: usize = app
+        .map
+        .style
+        .setting_overrides()
+        .values()
+        .map(std::collections::HashMap::len)
+        .sum();
+    egui::Grid::new("preferences_advanced")
+        .num_columns(2)
+        .spacing([18.0, 5.0])
+        .striped(true)
+        .show(ui, |ui| {
+            ui.label("Config file");
+            ui.monospace(
+                path.as_ref()
+                    .map(|path| path.display().to_string())
+                    .unwrap_or_else(|| "not configured".to_owned()),
+            );
+            ui.end_row();
+            ui.label("OSM API");
+            ui.monospace(app.api.config().base_url.clone());
+            ui.end_row();
+            ui.label("Map style id");
+            ui.monospace(app.map.style.source_id.clone());
+            ui.end_row();
+            ui.label("Style setting overrides");
+            ui.monospace(overrides.to_string());
+            ui.end_row();
+            ui.label("Remote control");
+            ui.monospace(match app.remote_control.bound_port() {
+                Some(port) => format!("http://127.0.0.1:{port}/"),
+                None => "off".to_owned(),
+            });
+            ui.end_row();
+            ui.label("Styles directory");
+            ui.monospace(
+                std::env::var("ROSM_STYLES_DIR")
+                    .unwrap_or_else(|_| "~/.config/rosm/styles".to_owned()),
+            );
+            ui.end_row();
+        });
+    ui.separator();
+    ui.horizontal(|ui| {
+        if ui.button("Save configuration now").clicked() {
+            match app.persist_settings() {
+                Ok(()) => {
+                    app.shell.preferences.error = None;
+                    app.shell.preferences.message =
+                        Some("Configuration saved.".to_owned());
+                }
+                Err(error) => app.shell.preferences.error = Some(error),
+            }
+        }
+        if ui
+            .button("Load style settings…")
+            .on_hover_text("Open the active style's setting::* toggles")
+            .clicked()
+        {
+            app.shell.style_settings_dialog = true;
+            app.shell.style_settings_error = None;
+        }
+    });
+    ui.add_space(4.0);
+    ui.label(
+        RichText::new(
+            "ROSM has no raw key/value editor yet; this page reports the \
+             effective state the config file persists.",
+        )
+        .weak()
+        .size(11.5),
+    );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::HashSet;
+
+    #[test]
+    fn tabs_have_unique_labels_and_keywords() {
+        let labels: HashSet<_> = PreferencesTab::ALL.iter().map(|tab| tab.label()).collect();
+        assert_eq!(labels.len(), PreferencesTab::ALL.len());
+        assert_eq!(PreferencesTab::default(), PreferencesTab::Display);
+        for tab in PreferencesTab::ALL {
+            assert!(!tab.keywords().is_empty(), "{tab:?}");
+        }
+    }
+
+    #[test]
+    fn search_matches_labels_and_keywords() {
+        assert!(PreferencesTab::Display.matches("theme"));
+        assert!(PreferencesTab::Display.matches("WAYS"));
+        assert!(PreferencesTab::Server.matches("oauth"));
+        assert!(PreferencesTab::Server.matches("token"));
+        assert!(PreferencesTab::RemoteControl.matches("port"));
+        assert!(PreferencesTab::Shortcuts.matches("keyboard"));
+        assert!(PreferencesTab::MapStyle.matches("mapcss"));
+        assert!(PreferencesTab::Advanced.matches("config"));
+        assert!(!PreferencesTab::Display.matches("oauth"));
+        assert!(PreferencesTab::Display.matches("  "));
+    }
+
+    #[test]
+    fn visible_tabs_filter_in_order() {
+        assert_eq!(visible_tabs(""), PreferencesTab::ALL.to_vec());
+        assert_eq!(visible_tabs("oauth"), vec![PreferencesTab::Server]);
+        assert_eq!(visible_tabs("theme"), vec![PreferencesTab::Display]);
+        assert_eq!(visible_tabs("port"), vec![PreferencesTab::RemoteControl]);
+        assert!(visible_tabs("nonsense").is_empty());
+    }
+
+    #[test]
+    fn script_keys_select_a_tab() {
+        assert_eq!(
+            PreferencesTab::from_key("display"),
+            Some(PreferencesTab::Display)
+        );
+        assert_eq!(
+            PreferencesTab::from_key("Map style"),
+            Some(PreferencesTab::MapStyle)
+        );
+        assert_eq!(
+            PreferencesTab::from_key("oauth"),
+            Some(PreferencesTab::Server)
+        );
+        assert_eq!(
+            PreferencesTab::from_key("remote"),
+            Some(PreferencesTab::RemoteControl)
+        );
+        assert_eq!(
+            PreferencesTab::from_key("keys"),
+            Some(PreferencesTab::Shortcuts)
+        );
+        assert_eq!(
+            PreferencesTab::from_key("config"),
+            Some(PreferencesTab::Advanced)
+        );
+        assert_eq!(PreferencesTab::from_key("no such tab"), None);
+    }
+}

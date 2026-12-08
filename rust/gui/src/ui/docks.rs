@@ -250,6 +250,22 @@ fn extra_layers(app: &mut RosmApp, ui: &mut egui::Ui) {
             }
         });
         if let Layer::Imagery(imagery) = layer {
+            if let Some(error) = imagery.last_error.clone() {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(
+                        RichText::new(format!("Tile failed: {error}"))
+                            .color(ui.visuals().error_fg_color)
+                            .size(11.0),
+                    );
+                    if ui
+                        .small_button("Retry")
+                        .on_hover_text("Forget the cached tiles and fetch them again")
+                        .clicked()
+                    {
+                        imagery.retry_tiles();
+                    }
+                });
+            }
             egui::CollapsingHeader::new(RichText::new("Adjust").weak().size(12.0))
                 .id_salt(("imagery-adjust", index))
                 .show(ui, |ui| {
@@ -480,6 +496,132 @@ fn show_primitive(app: &mut RosmApp, ui: &mut egui::Ui, primitive: PrimitiveRef)
     tag_editor(app, ui);
 }
 
+const TAG_ROW_HEIGHT: f32 = 24.0;
+
+fn tag_table_width(ui: &egui::Ui) -> (f32, f32) {
+    let total = ui.available_width().max(160.0);
+    let key = (total * 0.42).round().clamp(70.0, (total - 80.0).max(70.0));
+    (key, (total - key).max(80.0))
+}
+
+fn tag_grid_stroke(ui: &egui::Ui) -> egui::Stroke {
+    egui::Stroke::new(
+        1.0,
+        ui.visuals().widgets.noninteractive.bg_stroke.color,
+    )
+}
+
+fn sort_arrow(sort: Option<(TagField, bool)>, field: TagField) -> &'static str {
+    match sort {
+        Some((current, true)) if current == field => " ▲",
+        Some((current, false)) if current == field => " ▼",
+        _ => "",
+    }
+}
+
+fn tag_header_cell(
+    ui: &mut egui::Ui,
+    rect: Rect,
+    label: &str,
+    hover: &str,
+) -> bool {
+    let mut clicked = false;
+    ui.scope_builder(
+        egui::UiBuilder::new()
+            .max_rect(rect)
+            .layout(egui::Layout::left_to_right(egui::Align::Center)),
+        |ui| {
+            clicked = ui
+                .add_sized(
+                    rect.size(),
+                    egui::Button::new(RichText::new(label).strong()).frame(false),
+                )
+                .on_hover_text(hover)
+                .clicked();
+        },
+    );
+    clicked
+}
+
+fn tag_header(
+    ui: &mut egui::Ui,
+    key_width: f32,
+    value_width: f32,
+    sort: Option<(TagField, bool)>,
+) -> Option<TagField> {
+    let total_width = key_width + value_width;
+    let (rect, _) =
+        ui.allocate_exact_size(egui::vec2(total_width, TAG_ROW_HEIGHT), Sense::hover());
+    ui.painter()
+        .rect_filled(rect, 0.0, ui.visuals().widgets.inactive.weak_bg_fill);
+    let key_rect = Rect::from_min_max(rect.min, Pos2::new(rect.min.x + key_width, rect.max.y));
+    let value_rect = Rect::from_min_max(
+        Pos2::new(rect.min.x + key_width, rect.min.y),
+        rect.max,
+    );
+    let key_label = format!("Tag{}", sort_arrow(sort, TagField::Key));
+    let value_label = format!("Value{}", sort_arrow(sort, TagField::Value));
+    let key_clicked = tag_header_cell(ui, key_rect, &key_label, "Sort by tag");
+    let value_clicked = tag_header_cell(ui, value_rect, &value_label, "Sort by value");
+    let stroke = tag_grid_stroke(ui);
+    ui.painter().hline(rect.x_range(), rect.max.y, stroke);
+    ui.painter().vline(rect.min.x + key_width, rect.y_range(), stroke);
+    if key_clicked {
+        Some(TagField::Key)
+    } else if value_clicked {
+        Some(TagField::Value)
+    } else {
+        None
+    }
+}
+
+fn tag_text_cell(
+    ui: &mut egui::Ui,
+    rect: Rect,
+    text: &mut String,
+    id: egui::Id,
+    hint: &str,
+    mono: bool,
+) -> egui::Response {
+    let mut response = None;
+    ui.scope_builder(
+        egui::UiBuilder::new()
+            .max_rect(rect)
+            .layout(egui::Layout::left_to_right(egui::Align::Center)),
+        |ui| {
+            let mut edit = TextEdit::singleline(text)
+                .id(id)
+                .frame(egui::Frame::NONE)
+                .margin(Margin::symmetric(4, 2))
+                .desired_width(rect.width());
+            if mono {
+                edit = edit.font(egui::TextStyle::Monospace);
+            }
+            if !hint.is_empty() {
+                edit = edit.hint_text(hint);
+            }
+            response = Some(ui.add_sized(rect.size(), edit));
+        },
+    );
+    response.expect("a tag cell draws")
+}
+
+fn tag_label_cell(ui: &mut egui::Ui, rect: Rect, text: &str, hover: Option<String>) {
+    ui.scope_builder(
+        egui::UiBuilder::new()
+            .max_rect(rect)
+            .layout(egui::Layout::left_to_right(egui::Align::Center)),
+        |ui| {
+            let label = ui.add(
+                egui::Label::new(RichText::new(text).monospace().size(12.5)).truncate(),
+            );
+            if let Some(hover) = hover {
+                label.on_hover_text(hover);
+            }
+        },
+    );
+}
+
 fn tag_editor(app: &mut RosmApp, ui: &mut egui::Ui) {
     ui.label(RichText::new("Tags").strong());
     let data_keys = TagSuggestions::data_keys(app.data());
@@ -487,82 +629,124 @@ fn tag_editor(app: &mut RosmApp, ui: &mut egui::Ui) {
     let mut edit: Option<TagEdit> = None;
     // Which text field is focused while the table is drawn.
     let mut focus: Option<(usize, TagField, String, String)> = None;
+    let (key_width, value_width) = tag_table_width(ui);
+    if let Some(field) = tag_header(ui, key_width, value_width, app.tags.sort) {
+        app.tags.sort_by(field);
+    }
     {
         let editor = &mut app.tags;
-        egui::Grid::new("tag_edit_grid")
-            .num_columns(3)
-            .striped(true)
-            .spacing([8.0, 4.0])
-            .show(ui, |ui| {
-                for index in 0..editor.rows.len() {
-                    let row = &mut editor.rows[index];
-                    let key_response = ui.add(
-                        TextEdit::singleline(&mut row.key)
-                            .desired_width(88.0)
-                            .font(egui::TextStyle::Monospace),
-                    );
-                    let value_response =
-                        ui.add(TextEdit::singleline(&mut row.value).desired_width(116.0));
-                    let remove = ui
-                        .small_button("×")
-                        .on_hover_text("Remove this tag")
-                        .clicked();
-                    ui.end_row();
+        let stroke = tag_grid_stroke(ui);
+        let stripe = ui.visuals().faint_bg_color;
+        let total_width = key_width + value_width;
+        for index in 0..editor.rows.len() {
+            let (row_rect, _) =
+                ui.allocate_exact_size(egui::vec2(total_width, TAG_ROW_HEIGHT), Sense::hover());
+            if index % 2 == 1 {
+                ui.painter().rect_filled(row_rect, 0.0, stripe);
+            }
+            let key_rect = Rect::from_min_max(
+                Pos2::new(row_rect.min.x + 1.0, row_rect.min.y),
+                Pos2::new(row_rect.min.x + key_width, row_rect.max.y),
+            );
+            let value_rect = Rect::from_min_max(
+                Pos2::new(row_rect.min.x + key_width + 1.0, row_rect.min.y),
+                Pos2::new(row_rect.max.x - 1.0, row_rect.max.y),
+            );
+            let row = &mut editor.rows[index];
+            let key_response = tag_text_cell(
+                ui,
+                key_rect,
+                &mut row.key,
+                egui::Id::new(("tag-key", index)),
+                "",
+                true,
+            );
+            let value_response = tag_text_cell(
+                ui,
+                value_rect,
+                &mut row.value,
+                egui::Id::new(("tag-value", index)),
+                "",
+                false,
+            );
+            ui.painter().hline(row_rect.x_range(), row_rect.max.y, stroke);
+            ui.painter()
+                .vline(row_rect.min.x + key_width, row_rect.y_range(), stroke);
 
-                    if key_response.has_focus() {
-                        focus = Some((index, TagField::Key, String::new(), row.key.clone()));
-                    }
-                    if value_response.has_focus() {
-                        focus = Some((index, TagField::Value, row.key.clone(), row.value.clone()));
-                    }
-                    let enter = value_response.has_focus()
-                        && ui.input(|input| input.key_pressed(egui::Key::Enter));
-                    if remove {
-                        edit = editor.remove_row(index);
-                    } else if enter || value_response.lost_focus() {
-                        if let Some(committed) = editor.commit_row(index) {
-                            edit = Some(committed);
-                        }
-                    }
+            if key_response.has_focus() {
+                focus = Some((index, TagField::Key, String::new(), row.key.clone()));
+            }
+            if value_response.has_focus() {
+                focus = Some((index, TagField::Value, row.key.clone(), row.value.clone()));
+            }
+            let enter = value_response.has_focus()
+                && ui.input(|input| input.key_pressed(egui::Key::Enter));
+            if enter || value_response.lost_focus() {
+                if let Some(committed) = editor.commit_row(index) {
+                    edit = Some(committed);
                 }
+            }
+        }
 
-                let new_index = editor.rows.len();
-                let key_response = ui.add(
-                    TextEdit::singleline(&mut editor.new_key)
-                        .hint_text("key")
-                        .desired_width(88.0)
-                        .font(egui::TextStyle::Monospace),
-                );
-                let new_value = ui.add(
-                    TextEdit::singleline(&mut editor.new_value)
-                        .hint_text("value")
-                        .desired_width(116.0),
-                );
-                let enter =
-                    new_value.has_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
-                if ui.button("Add").clicked() || enter {
-                    if let Some(added) = editor.add_new() {
-                        edit = Some(added);
-                    }
-                }
-                ui.end_row();
-                if key_response.has_focus() {
-                    focus = Some((
-                        new_index,
-                        TagField::Key,
-                        String::new(),
-                        editor.new_key.clone(),
-                    ));
-                }
-                if new_value.has_focus() {
-                    focus = Some((
-                        new_index,
-                        TagField::Value,
-                        editor.new_key.clone(),
-                        editor.new_value.clone(),
-                    ));
-                }
-            });
+        let new_index = editor.rows.len();
+        let (row_rect, _) =
+            ui.allocate_exact_size(egui::vec2(total_width, TAG_ROW_HEIGHT), Sense::hover());
+        let key_rect = Rect::from_min_max(
+            Pos2::new(row_rect.min.x + 1.0, row_rect.min.y),
+            Pos2::new(row_rect.min.x + key_width, row_rect.max.y),
+        );
+        let value_rect = Rect::from_min_max(
+            Pos2::new(row_rect.min.x + key_width + 1.0, row_rect.min.y),
+            Pos2::new(row_rect.max.x - 1.0, row_rect.max.y),
+        );
+        let key_response = tag_text_cell(
+            ui,
+            key_rect,
+            &mut editor.new_key,
+            egui::Id::new("tag-new-key"),
+            "key",
+            true,
+        );
+        let value_response = tag_text_cell(
+            ui,
+            value_rect,
+            &mut editor.new_value,
+            egui::Id::new("tag-new-value"),
+            "value",
+            false,
+        );
+        ui.painter().hline(row_rect.x_range(), row_rect.max.y, stroke);
+        ui.painter()
+            .vline(row_rect.min.x + key_width, row_rect.y_range(), stroke);
+        let enter =
+            value_response.has_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
+        if key_response.has_focus() {
+            focus = Some((
+                new_index,
+                TagField::Key,
+                String::new(),
+                editor.new_key.clone(),
+            ));
+        }
+        if value_response.has_focus() {
+            focus = Some((
+                new_index,
+                TagField::Value,
+                editor.new_key.clone(),
+                editor.new_value.clone(),
+            ));
+        }
+        ui.add_space(3.0);
+        if ui
+            .button("Add tag")
+            .on_hover_text("Add the key and value above (Enter in the value does the same)")
+            .clicked()
+            || enter
+        {
+            if let Some(added) = editor.add_new() {
+                edit = Some(added);
+            }
+        }
         if editor.rows.is_empty() {
             ui.label(RichText::new("No tags on this primitive.").weak());
         }

@@ -57,6 +57,8 @@ pub struct MultiTagEditor {
     pub rows: Vec<MultiTagRow>,
     pub new_key: String,
     pub new_value: String,
+    /// The column clicked in the table header and its direction.
+    pub sort: Option<(TagField, bool)>,
 }
 
 impl MultiTagEditor {
@@ -99,6 +101,32 @@ impl MultiTagEditor {
                 present,
             });
         }
+        self.apply_sort();
+    }
+
+    /// Sorts by a table column, toggling the direction when it is already the
+    /// sorted one (a click on the `Tag` or `Value` header).
+    pub fn sort_by(&mut self, field: TagField) {
+        let ascending = match self.sort {
+            Some((current, ascending)) if current == field => !ascending,
+            _ => true,
+        };
+        self.sort = Some((field, ascending));
+        self.apply_sort();
+    }
+
+    fn apply_sort(&mut self) {
+        let Some((field, ascending)) = self.sort else {
+            return;
+        };
+        self.rows.sort_by(|left, right| {
+            let order = match field {
+                TagField::Key => left.key.cmp(&right.key),
+                TagField::Value => left.value.cmp(&right.value),
+            };
+            let order = if ascending { order } else { order.reverse() };
+            order.then_with(|| left.key.cmp(&right.key))
+        });
     }
 
     /// Reloads only when the selection changed.
@@ -121,16 +149,6 @@ impl MultiTagEditor {
             primitives: self.targets.clone(),
             key,
             value,
-        })
-    }
-
-    /// Removes one key from every selected primitive.
-    pub fn remove_row(&mut self, index: usize) -> Option<MultiTagEdit> {
-        let row = self.rows.get(index)?;
-        Some(MultiTagEdit {
-            primitives: self.targets.clone(),
-            key: row.key.clone(),
-            value: None,
         })
     }
 
@@ -160,6 +178,8 @@ pub struct TagEditor {
     pub rows: Vec<TagRow>,
     pub new_key: String,
     pub new_value: String,
+    /// The column clicked in the table header and its direction.
+    pub sort: Option<(TagField, bool)>,
 }
 
 /// Which field of a tag row is focused, for the suggestion list.
@@ -311,6 +331,32 @@ impl TagEditor {
                 original_value: Some(value.to_owned()),
             });
         }
+        self.apply_sort();
+    }
+
+    /// Sorts by a table column, toggling the direction when it is already the
+    /// sorted one (a click on the `Tag` or `Value` header).
+    pub fn sort_by(&mut self, field: TagField) {
+        let ascending = match self.sort {
+            Some((current, ascending)) if current == field => !ascending,
+            _ => true,
+        };
+        self.sort = Some((field, ascending));
+        self.apply_sort();
+    }
+
+    fn apply_sort(&mut self) {
+        let Some((field, ascending)) = self.sort else {
+            return;
+        };
+        self.rows.sort_by(|left, right| {
+            let order = match field {
+                TagField::Key => left.key.cmp(&right.key),
+                TagField::Value => left.value.cmp(&right.value),
+            };
+            let order = if ascending { order } else { order.reverse() };
+            order.then_with(|| left.key.cmp(&right.key))
+        });
     }
 
     /// Reloads only when the inspector moved to another primitive.
@@ -360,20 +406,6 @@ impl TagEditor {
         })
     }
 
-    /// Removes a row's tag from the primitive.
-    pub fn remove_row(&mut self, index: usize) -> Option<TagEdit> {
-        let target = self.target?;
-        let row = self.rows.get(index)?;
-        let key = row.original_key.clone().unwrap_or_else(|| row.key.clone());
-        if key.is_empty() {
-            return None;
-        }
-        Some(TagEdit {
-            primitive: target,
-            ops: vec![TagOp::Remove { key }],
-        })
-    }
-
     /// Adds the new key/value row, if the key is not blank.
     pub fn add_new(&mut self) -> Option<TagEdit> {
         let target = self.target?;
@@ -417,6 +449,46 @@ mod tests {
         assert_eq!(editor.rows.len(), 2);
         assert_eq!(editor.rows[0].key, "name");
         assert_eq!(editor.rows[1].value, "path");
+    }
+
+    #[test]
+    fn the_header_sorts_by_key_and_value_in_both_directions() {
+        let mut editor = TagEditor::default();
+        editor.reload(
+            Some(PrimitiveRef::Way(1)),
+            Some(&tags(&[("name", "Zoo"), ("highway", "path"), ("amenity", "bench")])),
+        );
+        editor.sort_by(TagField::Key);
+        assert_eq!(
+            editor.rows.iter().map(|row| row.key.as_str()).collect::<Vec<_>>(),
+            vec!["amenity", "highway", "name"]
+        );
+        editor.sort_by(TagField::Key);
+        assert_eq!(
+            editor.rows.iter().map(|row| row.key.as_str()).collect::<Vec<_>>(),
+            vec!["name", "highway", "amenity"]
+        );
+        editor.sort_by(TagField::Value);
+        assert_eq!(
+            editor.rows.iter().map(|row| row.value.as_str()).collect::<Vec<_>>(),
+            vec!["Zoo", "bench", "path"]
+        );
+        editor.sort_by(TagField::Value);
+        assert_eq!(
+            editor.rows.iter().map(|row| row.value.as_str()).collect::<Vec<_>>(),
+            vec!["path", "bench", "Zoo"]
+        );
+
+        // A reload keeps the chosen order (undo and edits reload the rows).
+        editor.sort_by(TagField::Key);
+        editor.reload(
+            Some(PrimitiveRef::Way(1)),
+            Some(&tags(&[("name", "Zoo"), ("highway", "path")])),
+        );
+        assert_eq!(
+            editor.rows.iter().map(|row| row.key.as_str()).collect::<Vec<_>>(),
+            vec!["highway", "name"]
+        );
     }
 
     #[test]
@@ -471,22 +543,6 @@ mod tests {
             editor.commit_row(0).unwrap().ops,
             vec![TagOp::Remove {
                 key: "name".to_owned()
-            }]
-        );
-    }
-
-    #[test]
-    fn removing_a_row_targets_its_original_key() {
-        let mut editor = TagEditor::default();
-        editor.reload(
-            Some(PrimitiveRef::Way(3)),
-            Some(&tags(&[("a", "1"), ("b", "2")])),
-        );
-        editor.rows[1].key = "other".to_owned();
-        assert_eq!(
-            editor.remove_row(1).unwrap().ops,
-            vec![TagOp::Remove {
-                key: "b".to_owned()
             }]
         );
     }
@@ -625,10 +681,6 @@ mod tests {
         assert_eq!(edit.key, "highway");
         assert_eq!(edit.value.as_deref(), Some("service"));
         assert_eq!(edit.primitives, selection);
-
-        let removed = editor.remove_row(1).unwrap();
-        assert_eq!(removed.key, "name");
-        assert_eq!(removed.value, None);
 
         editor.new_key = " surface ".to_owned();
         editor.new_value = "gravel".to_owned();

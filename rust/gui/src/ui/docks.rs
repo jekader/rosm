@@ -91,7 +91,7 @@ fn left_contents(app: &mut RosmApp, ui: &mut egui::Ui) {
         data_tree(app, ui);
     } else {
         ui.label(
-            RichText::new("Hidden · View → Data browser")
+            RichText::new("Hidden - enable it in the View menu")
                 .weak()
                 .size(11.0),
         );
@@ -513,8 +513,8 @@ fn tag_grid_stroke(ui: &egui::Ui) -> egui::Stroke {
 
 fn sort_arrow(sort: Option<(TagField, bool)>, field: TagField) -> &'static str {
     match sort {
-        Some((current, true)) if current == field => " ▲",
-        Some((current, false)) if current == field => " ▼",
+        Some((current, true)) if current == field => " (asc)",
+        Some((current, false)) if current == field => " (desc)",
         _ => "",
     }
 }

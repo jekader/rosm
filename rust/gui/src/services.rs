@@ -480,6 +480,24 @@ impl RosmApp {
                 return;
             }
         };
+        self.apply_download(bounds, true);
+    }
+
+    /// The toolbar's down-arrow: fetch the current view straight from the OSM
+    /// API, without opening the bounding-box dialog. The viewport is left
+    /// exactly where it was, even when the result reaches past it.
+    pub fn download_in_view(&mut self) {
+        let Some(bounds) = self.view_bounds() else {
+            self.shell
+                .set_status("The map view is not known yet; open a file first");
+            return;
+        };
+        self.apply_download(bounds.padded(0.01), false);
+    }
+
+    /// Merges one downloaded area. A dialog download reports failures inside
+    /// the dialog; a direct download reports them in the status bar.
+    fn apply_download(&mut self, bounds: Bounds, from_dialog: bool) {
         match self.api.download(bounds) {
             Ok(data) => {
                 let count = data.nodes.len() + data.ways.len() + data.relations.len();
@@ -496,10 +514,22 @@ impl RosmApp {
                             report.kept_local.len()
                         ));
                     }
-                    Err(error) => self.services.download.error = Some(error.to_string()),
+                    Err(error) => {
+                        if from_dialog {
+                            self.services.download.error = Some(error.to_string());
+                        } else {
+                            self.shell.set_status(format!("Download failed: {error}"));
+                        }
+                    }
                 }
             }
-            Err(error) => self.services.download.error = Some(error.to_string()),
+            Err(error) => {
+                if from_dialog {
+                    self.services.download.error = Some(error.to_string());
+                } else {
+                    self.shell.set_status(format!("Download failed: {error}"));
+                }
+            }
         }
     }
 
@@ -520,6 +550,12 @@ impl RosmApp {
                 .values()
                 .filter(|relation| relation.modified || relation.deleted)
                 .count()
+    }
+
+    /// Whether the upload button should be clickable: only a data set with
+    /// pending changes can be uploaded.
+    pub fn can_upload(&self) -> bool {
+        self.pending_upload_count() > 0
     }
 
     /// Opens the upload dialog. A missing token is shown in the dialog, not
@@ -1893,6 +1929,57 @@ mod tests {
         assert!(app.data().node(2).is_some());
         assert!(app.editor.can_undo());
         assert_eq!(transport.requests.borrow().len(), 1);
+    }
+
+    #[test]
+    fn download_in_view_uses_the_api() {
+        let (mut app, transport) = app_with(vec![HttpResponse::ok(
+            "<osm version='0.6'><node id='1' lat='52.95' lon='8.45'/>\
+             <node id='2' lat='10.0' lon='20.0'/></osm>",
+        )]);
+        app.set_view(52.9, 8.4, 12.0);
+        app.last_map_rect = Some(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::vec2(800.0, 600.0),
+        ));
+
+        app.download_in_view();
+
+        assert_eq!(transport.requests.borrow().len(), 1);
+        assert!(
+            transport.requests.borrow()[0].url.contains("bbox="),
+            "{}",
+            transport.requests.borrow()[0].url
+        );
+        assert!(app.data().node(2).is_some(), "the server data was merged");
+        assert!(
+            app.shell.status.contains("Downloaded"),
+            "{}",
+            app.shell.status
+        );
+        assert!(!app.services.download.open, "no dialog for the quick action");
+    }
+
+    #[test]
+    fn download_in_view_needs_a_known_view() {
+        let (mut app, transport) = app_with(vec![]);
+        app.download_in_view();
+        assert!(transport.requests.borrow().is_empty());
+        assert!(
+            app.shell.status.contains("view is not known"),
+            "{}",
+            app.shell.status
+        );
+    }
+
+    #[test]
+    fn upload_is_enabled_only_while_there_are_changes() {
+        let (mut app, _) = app_with(vec![]);
+        assert!(!app.can_upload());
+        app.move_node_to(1, 52.91, 8.41);
+        assert!(app.can_upload());
+        app.undo();
+        assert!(!app.can_upload(), "undo removes the pending change");
     }
 
     #[test]

@@ -7,6 +7,7 @@
 pub mod canvas;
 pub mod docks;
 pub mod history;
+pub mod icons;
 pub mod layers;
 pub mod media;
 pub mod menu;

@@ -1,0 +1,138 @@
+//! Toolbar and tool-strip icons.
+//!
+//! The SVG files are inlined from the JOSM repository at `resources/images`
+//! (GPL-2.0-or-later, the same licence as ROSM; see the repository `LICENSE`).
+//! They are parsed by the same small SVG reader the MapCSS icons use, so no
+//! extra image dependency or runtime file lookup is needed.
+
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
+
+use egui::{Sense, Vec2};
+
+use crate::svg::{self, IconShape};
+
+/// The inline source for an icon name (`download_in_view`, `mapmode/move/move`).
+fn source(name: &str) -> Option<&'static str> {
+    Some(match name {
+        "download_in_view" => include_str!("../../../../resources/images/download_in_view.svg"),
+        "upload" => include_str!("../../../../resources/images/upload.svg"),
+        "cursor/normal" => include_str!("../../../../resources/images/cursor/normal.svg"),
+        "addnode" => include_str!("../../../../resources/images/addnode.svg"),
+        "way-select" => include_str!("../../../../resources/images/way-select.svg"),
+        "mapmode/node/autonode" => {
+            include_str!("../../../../resources/images/mapmode/node/autonode.svg")
+        }
+        "mapmode/splitway" => {
+            include_str!("../../../../resources/images/mapmode/splitway.svg")
+        }
+        "cursor/modifier/rope" => {
+            include_str!("../../../../resources/images/cursor/modifier/rope.svg")
+        }
+        "mapmode/extrude/extrude" => {
+            include_str!("../../../../resources/images/mapmode/extrude/extrude.svg")
+        }
+        "mapmode/improvewayaccuracy" => {
+            include_str!("../../../../resources/images/mapmode/improvewayaccuracy.svg")
+        }
+        "mapmode/parallel" => {
+            include_str!("../../../../resources/images/mapmode/parallel.svg")
+        }
+        "mapmode/move/move" => {
+            include_str!("../../../../resources/images/mapmode/move/move.svg")
+        }
+        "mapmode/delete" => include_str!("../../../../resources/images/mapmode/delete.svg"),
+        _ => return None,
+    })
+}
+
+/// Loads and caches an inlined icon. A failed parse is cached too.
+pub fn load(name: &str) -> Option<Rc<IconShape>> {
+    thread_local! {
+        static CACHE: RefCell<HashMap<String, Option<Rc<IconShape>>>> =
+            RefCell::new(HashMap::new());
+    }
+    CACHE.with(|cache| {
+        if let Some(hit) = cache.borrow().get(name) {
+            return hit.clone();
+        }
+        let shape = source(name)
+            .and_then(svg::parse)
+            .map(Rc::new)
+            .filter(|shape| !shape.is_empty());
+        cache.borrow_mut().insert(name.to_owned(), shape.clone());
+        shape
+    })
+}
+
+/// Draws an icon-only button with a selected/hover background.
+pub fn icon_button(
+    ui: &mut egui::Ui,
+    name: &str,
+    selected: bool,
+    enabled: bool,
+    size: Vec2,
+    tooltip: &str,
+) -> bool {
+    let sense = if enabled {
+        Sense::click()
+    } else {
+        Sense::hover()
+    };
+    let (rect, response) = ui.allocate_exact_size(size, sense);
+    let visuals = ui.style().interact_selectable(&response, selected);
+    if selected || (enabled && response.hovered()) {
+        ui.painter().rect_filled(rect, 6.0, visuals.bg_fill);
+    }
+    match load(name) {
+        Some(shape) => svg::paint(
+            ui.painter(),
+            &shape,
+            rect.center(),
+            (size.y - 6.0).max(8.0),
+            if enabled { 1.0 } else { 0.3 },
+        ),
+        None => {
+            ui.painter().text(
+                rect.center(),
+                egui::Align2::CENTER_CENTER,
+                "?",
+                egui::FontId::proportional(12.0),
+                visuals.text_color(),
+            );
+        }
+    }
+    let response = response.on_hover_text(tooltip);
+    if enabled && response.clicked() {
+        return true;
+    }
+    false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_inlined_icon_parses() {
+        for name in [
+            "download_in_view",
+            "upload",
+            "cursor/normal",
+            "addnode",
+            "way-select",
+            "mapmode/node/autonode",
+            "mapmode/splitway",
+            "cursor/modifier/rope",
+            "mapmode/extrude/extrude",
+            "mapmode/improvewayaccuracy",
+            "mapmode/parallel",
+            "mapmode/move/move",
+            "mapmode/delete",
+        ] {
+            let shape = load(name).unwrap_or_else(|| panic!("{name} parses"));
+            assert!(!shape.is_empty(), "{name} draws something");
+        }
+    }
+}

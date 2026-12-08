@@ -109,13 +109,33 @@ impl Tool {
     }
 }
 
+/// What closing the window should do right now.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CloseRequest {
+    /// Nothing is dirty: the window may close.
+    Close,
+    /// Unsaved edits: ask Save / Discard / Cancel first.
+    Ask,
+}
+
 /// Shell state that is not OSM data and not the map viewport.
 pub struct Shell {
     pub theme: ThemeMode,
     pub tool: Tool,
     pub selection: Selection,
-    pub left_dock_open: bool,
+    /// The whole right dock.
     pub right_dock_open: bool,
+    /// Right-dock sections, in JOSM order: layers, tags, then the rest.
+    pub layers_section_open: bool,
+    pub tags_section_open: bool,
+    pub data_browser_section_open: bool,
+    pub changesets_section_open: bool,
+    pub notes_section_open: bool,
+    pub validator_section_open: bool,
+    /// True while the "unsaved changes" close dialog is up.
+    pub confirm_close: bool,
+    /// True when the close dialog's Save button is waiting for a save path.
+    pub quit_after_save: bool,
     /// The primitive list under the Layers dock; hidden by default because it
     /// is not useful at real data volumes. Toggled in View and persisted.
     pub data_browser_open: bool,
@@ -163,8 +183,15 @@ impl Default for Shell {
             theme: ThemeMode::Dark,
             tool: Tool::Select,
             selection: Selection::default(),
-            left_dock_open: true,
             right_dock_open: true,
+            layers_section_open: true,
+            tags_section_open: true,
+            data_browser_section_open: false,
+            changesets_section_open: false,
+            notes_section_open: false,
+            validator_section_open: false,
+            confirm_close: false,
+            quit_after_save: false,
             data_browser_open: false,
             status: "Ready".to_owned(),
             open_dialog: false,
@@ -202,12 +229,94 @@ impl Shell {
         self.status = message.into();
     }
 
-    pub fn toggle_left_dock(&mut self) {
-        self.left_dock_open = !self.left_dock_open;
-    }
-
     pub fn toggle_right_dock(&mut self) {
         self.right_dock_open = !self.right_dock_open;
+    }
+
+    /// A close request (window X or Ctrl+Q) is only allowed through when
+    /// nothing is unsaved; otherwise the confirm dialog is opened.
+    pub fn request_close(&mut self, dirty: bool) -> CloseRequest {
+        if dirty {
+            self.confirm_close = true;
+            CloseRequest::Ask
+        } else {
+            CloseRequest::Close
+        }
+    }
+
+    /// The close dialog's Cancel button.
+    pub fn cancel_close(&mut self) {
+        self.confirm_close = false;
+        self.quit_after_save = false;
+    }
+
+    /// The close dialog's Discard button: the edits are dropped, so the close
+    /// request may pass.
+    pub fn discard_close(&mut self) -> CloseRequest {
+        self.confirm_close = false;
+        self.quit_after_save = false;
+        CloseRequest::Close
+    }
+}
+
+/// Right-dock sections in the JOSM top-to-bottom order: layers, tags, then the
+/// rest (data browser, changesets, notes, validator).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DockSection {
+    Layers,
+    Tags,
+    DataBrowser,
+    Changesets,
+    Notes,
+    Validator,
+}
+
+impl DockSection {
+    pub const ALL: [Self; 6] = [
+        Self::Layers,
+        Self::Tags,
+        Self::DataBrowser,
+        Self::Changesets,
+        Self::Notes,
+        Self::Validator,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Layers => "Layers",
+            Self::Tags => "Tags",
+            Self::DataBrowser => "Data browser",
+            Self::Changesets => "Changesets",
+            Self::Notes => "Notes",
+            Self::Validator => "Validator",
+        }
+    }
+
+    /// Whether the section is shown at all (View menu). Collapsing is separate
+    /// and handled by the header.
+    pub fn is_open(self, shell: &Shell) -> bool {
+        match self {
+            Self::Layers => shell.layers_section_open,
+            Self::Tags => shell.tags_section_open,
+            Self::DataBrowser => shell.data_browser_section_open && shell.data_browser_open,
+            Self::Changesets => shell.changesets_section_open,
+            Self::Notes => shell.notes_section_open,
+            Self::Validator => shell.validator_section_open,
+        }
+    }
+
+    pub fn set_open(self, shell: &mut Shell, open: bool) {
+        match self {
+            Self::Layers => shell.layers_section_open = open,
+            Self::Tags => shell.tags_section_open = open,
+            Self::DataBrowser => {
+                shell.data_browser_section_open = open;
+                shell.data_browser_open = open;
+            }
+            Self::Changesets => shell.changesets_section_open = open,
+            Self::Notes => shell.notes_section_open = open,
+            Self::Validator => shell.validator_section_open = open,
+        }
     }
 }
 
@@ -216,11 +325,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn default_shell_is_dark_with_both_docks() {
+    fn default_shell_is_dark_with_the_right_dock() {
         let shell = Shell::default();
         assert_eq!(shell.theme, ThemeMode::Dark);
-        assert!(shell.left_dock_open);
         assert!(shell.right_dock_open);
+        assert!(shell.layers_section_open);
+        assert!(shell.tags_section_open);
+        assert!(!shell.data_browser_section_open, "hidden until asked for");
         assert!(!shell.data_browser_open, "hidden until asked for");
         assert_eq!(shell.tool, Tool::Select);
         assert!(shell.selection.is_empty());
@@ -229,12 +340,52 @@ mod tests {
     #[test]
     fn docks_toggle() {
         let mut shell = Shell::default();
-        shell.toggle_left_dock();
         shell.toggle_right_dock();
-        assert!(!shell.left_dock_open);
         assert!(!shell.right_dock_open);
-        shell.toggle_left_dock();
-        assert!(shell.left_dock_open);
+        shell.toggle_right_dock();
+        assert!(shell.right_dock_open);
+    }
+
+    #[test]
+    fn closing_with_unsaved_edits_asks_first() {
+        let mut shell = Shell::default();
+        assert_eq!(shell.request_close(false), CloseRequest::Close);
+        assert!(!shell.confirm_close);
+
+        assert_eq!(shell.request_close(true), CloseRequest::Ask);
+        assert!(shell.confirm_close);
+        shell.cancel_close();
+        assert!(!shell.confirm_close);
+        assert!(!shell.quit_after_save);
+
+        shell.request_close(true);
+        assert_eq!(shell.discard_close(), CloseRequest::Close);
+        assert!(!shell.confirm_close);
+    }
+
+    #[test]
+    fn dock_sections_are_ordered_and_toggle_independently() {
+        assert_eq!(
+            DockSection::ALL,
+            [
+                DockSection::Layers,
+                DockSection::Tags,
+                DockSection::DataBrowser,
+                DockSection::Changesets,
+                DockSection::Notes,
+                DockSection::Validator,
+            ]
+        );
+        let mut shell = Shell::default();
+        for section in DockSection::ALL {
+            let open = section.is_open(&shell);
+            section.set_open(&mut shell, !open);
+            assert_ne!(section.is_open(&shell), open, "{section:?}");
+        }
+        assert!(!shell.layers_section_open);
+        assert!(shell.data_browser_open);
+        shell.layers_section_open = false;
+        assert!(!DockSection::Layers.is_open(&shell));
     }
 
     #[test]

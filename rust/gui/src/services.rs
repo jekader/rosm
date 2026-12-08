@@ -1228,7 +1228,7 @@ impl RosmApp {
         } else {
             crate::ui::ThemeMode::Dark
         };
-        self.shell.left_dock_open = saved.left_dock_open;
+        self.shell.layers_section_open = saved.left_dock_open;
         self.shell.right_dock_open = saved.right_dock_open;
         self.shell.data_browser_open = saved.data_browser_open;
         self.map.show_nodes = saved.show_nodes;
@@ -1286,7 +1286,7 @@ impl RosmApp {
             crate::ui::ThemeMode::Dark => "dark".to_owned(),
             crate::ui::ThemeMode::Light => "light".to_owned(),
         };
-        saved.left_dock_open = self.shell.left_dock_open;
+        saved.left_dock_open = self.shell.layers_section_open;
         saved.right_dock_open = self.shell.right_dock_open;
         saved.data_browser_open = self.shell.data_browser_open;
         saved.show_nodes = self.map.show_nodes;

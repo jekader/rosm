@@ -128,11 +128,11 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
                         app.remember_ui_settings();
                     }
                     if ui
-                        .selectable_label(app.shell.left_dock_open, "Layers")
+                        .selectable_label(app.shell.layers_section_open, "Layers")
                         .on_hover_text("Show or hide the layers dock")
                         .clicked()
                     {
-                        app.shell.toggle_left_dock();
+                        app.shell.layers_section_open = !app.shell.layers_section_open;
                         app.remember_ui_settings();
                     }
                 });

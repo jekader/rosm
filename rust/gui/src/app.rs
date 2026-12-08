@@ -28,6 +28,14 @@ use crate::ui::{
     toolbar,
 };
 
+/// What a close request does: close immediately or wait for the user's answer
+/// in the unsaved-changes dialog.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum QuitDecision {
+    CloseNow,
+    Ask,
+}
+
 /// What a picked path from the file dialog should do.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FileDialogTarget {
@@ -3012,6 +3020,62 @@ impl RosmApp {
     // Commands
     // ------------------------------------------------------------------
 
+    /// Whether a quit can proceed now or has to ask about unsaved edits.
+    pub fn request_quit(&mut self) -> QuitDecision {
+        match self.shell.request_close(self.dirty) {
+            crate::ui::CloseRequest::Close => QuitDecision::CloseNow,
+            crate::ui::CloseRequest::Ask => QuitDecision::Ask,
+        }
+    }
+
+    /// The close dialog's Save button: save first, then close. Without a
+    /// source path the save dialog takes over and the close waits for it.
+    pub fn confirm_quit_save(&mut self) -> QuitDecision {
+        self.shell.confirm_close = false;
+        if self.source.is_none() {
+            self.shell.quit_after_save = true;
+            self.shell.save_dialog = true;
+            self.shell.set_status("Choose where to save the OSM file");
+            return QuitDecision::Ask;
+        }
+        match self.save() {
+            Ok(()) => QuitDecision::CloseNow,
+            Err(_) => QuitDecision::Ask,
+        }
+    }
+
+    /// The close dialog's Discard button.
+    pub fn confirm_quit_discard(&mut self) -> QuitDecision {
+        self.dirty = false;
+        match self.shell.discard_close() {
+            crate::ui::CloseRequest::Close => QuitDecision::CloseNow,
+            crate::ui::CloseRequest::Ask => QuitDecision::Ask,
+        }
+    }
+
+    /// Ctrl+Q and the File menu: close when clean, ask when dirty.
+    pub fn quit(&mut self, ctx: &egui::Context) {
+        if self.request_quit() == QuitDecision::CloseNow {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        }
+    }
+
+    /// Intercepts the window X while edits are unsaved and completes a save
+    /// that was chosen in the close dialog.
+    fn handle_close_request(&mut self, ctx: &egui::Context) {
+        if ctx.input(|input| input.viewport().close_requested())
+            && (self.dirty || self.shell.confirm_close)
+        {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            self.shell.confirm_close = true;
+        }
+        if self.shell.quit_after_save && !self.dirty {
+            self.shell.quit_after_save = false;
+            self.shell.confirm_close = false;
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        }
+    }
+
     /// Runs a menu/toolbar/shortcut command.
     pub fn run_command(&mut self, command: Command, ctx: &egui::Context) {
         match command {
@@ -3027,7 +3091,7 @@ impl RosmApp {
             Command::Save => {
                 let _ = self.save();
             }
-            Command::Quit => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
+            Command::Quit => self.quit(ctx),
             Command::Undo => self.undo(),
             Command::Redo => self.redo(),
             Command::SelectAll => self.select_all(),
@@ -3085,6 +3149,10 @@ impl RosmApp {
 
     /// Closes the top-most shell dialog; returns whether one was open.
     fn close_dialog(&mut self) -> bool {
+        if self.shell.confirm_close {
+            self.shell.cancel_close();
+            return true;
+        }
         if self.preset_form.take().is_some() {
             return true;
         }
@@ -3145,6 +3213,7 @@ impl RosmApp {
             self.applied_title = Some(title.to_owned());
         }
         shortcuts::handle(self, ui.ctx());
+        self.handle_close_request(ui.ctx());
         self.poll_remote_control();
         self.poll_oauth_redirect();
         menu::show(self, ui);
@@ -3230,6 +3299,38 @@ mod tests {
         assert!(app.editor.can_undo());
         app.undo();
         assert_eq!(app.data().node(1).unwrap().tags.get("name"), Some("A"));
+    }
+
+    #[test]
+    fn unsaved_changes_block_quit_until_answered() {
+        let mut app = app();
+        assert_eq!(app.request_quit(), QuitDecision::CloseNow);
+        assert!(!app.shell.confirm_close);
+
+        app.move_node_to(1, 52.95, 8.45);
+        assert!(app.dirty);
+        assert_eq!(app.request_quit(), QuitDecision::Ask);
+        assert!(app.shell.confirm_close);
+
+        assert_eq!(app.confirm_quit_discard(), QuitDecision::CloseNow);
+        assert!(!app.dirty);
+        assert!(!app.shell.confirm_close);
+        assert!(!app.shell.quit_after_save);
+    }
+
+    #[test]
+    fn save_before_close_waits_for_a_save_path() {
+        let mut app = app();
+        app.move_node_to(1, 52.95, 8.45);
+        app.request_quit();
+        assert_eq!(app.confirm_quit_save(), QuitDecision::Ask);
+        assert!(app.shell.save_dialog, "a path is needed before saving");
+        assert!(app.shell.quit_after_save);
+        assert!(app.dirty, "the dialog did not save anything yet");
+
+        app.shell.cancel_close();
+        assert!(!app.shell.quit_after_save);
+        assert!(app.shell.save_dialog, "the save dialog remains for the user");
     }
 
     #[test]

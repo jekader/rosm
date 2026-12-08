@@ -207,9 +207,9 @@ fn edit_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
 
 fn view_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
     ui.menu_button("View", |ui| {
-        let mut left_open = app.shell.left_dock_open;
+        let mut left_open = app.shell.layers_section_open;
         if ui.checkbox(&mut left_open, "Layers dock").changed() {
-            app.shell.left_dock_open = left_open;
+            app.shell.layers_section_open = left_open;
             app.remember_ui_settings();
         }
         let mut right_open = app.shell.right_dock_open;
@@ -585,6 +585,45 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
             });
         if !open {
             app.shell.history_dialog = false;
+        }
+    }
+
+    if app.shell.confirm_close {
+        let mut open = true;
+        let mut outcome = None;
+        egui::Window::new("Unsaved changes")
+            .collapsible(false)
+            .resizable(false)
+            .open(&mut open)
+            .show(&ctx, |ui| {
+                ui.label("The data set has unsaved changes.");
+                ui.label("Save them before closing?");
+                ui.add_space(6.0);
+                ui.horizontal(|ui| {
+                    if ui
+                        .button("Save")
+                        .on_hover_text("Save the OSM file, then close")
+                        .clicked()
+                    {
+                        outcome = Some(app.confirm_quit_save());
+                    }
+                    if ui
+                        .button("Discard")
+                        .on_hover_text("Close without saving the edits")
+                        .clicked()
+                    {
+                        outcome = Some(app.confirm_quit_discard());
+                    }
+                    if ui.button("Cancel").clicked() {
+                        app.shell.cancel_close();
+                    }
+                });
+            });
+        if !open {
+            app.shell.cancel_close();
+        }
+        if outcome == Some(crate::app::QuitDecision::CloseNow) {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
     }
 

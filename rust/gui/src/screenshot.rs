@@ -449,7 +449,7 @@ mod tests {
             crate::layers::test_support::solid_png(256, [240, 0, 240, 255]),
         );
         let mut app = RosmApp::open(&fixture()).expect("fixture parses");
-        app.shell.left_dock_open = false;
+        app.shell.layers_section_open = false;
         app.shell.right_dock_open = false;
         app.layers.add_imagery_with(
             &server.url("/{z}/{x}/{y}.png"),

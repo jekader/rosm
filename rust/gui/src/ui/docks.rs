@@ -10,7 +10,7 @@ use crate::tags::{TagEdit, TagField, TagSuggestions};
 use crate::tools::Selection;
 
 pub fn show_left(app: &mut RosmApp, ui: &mut egui::Ui) {
-    if !app.shell.left_dock_open {
+    if !app.shell.layers_section_open {
         return;
     }
     egui::Panel::left("layers_dock")
@@ -52,7 +52,7 @@ fn left_contents(app: &mut RosmApp, ui: &mut egui::Ui) {
                 .on_hover_text("Hide the layers dock")
                 .clicked()
             {
-                app.shell.left_dock_open = false;
+                app.shell.layers_section_open = false;
             }
         });
     });

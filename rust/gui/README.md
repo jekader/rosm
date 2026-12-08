@@ -48,6 +48,9 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
 - **Menu bar**: File (Open, Save, Download from OSM, Upload changes, Quit),
   Edit (Undo, Redo, Delete, Preferences), View (dock sections, fit, theme),
   Help (shortcuts, about).
+- **Advanced info**: Ctrl+I or View → Advanced info shows the selection's
+  version, user, changeset, timestamp, coordinates/node list/relation members
+  and every tag, with a Copy button.
 - **Preferences**: F12 or Edit → Preferences opens a tabbed modal with Display
   (theme, nodes/ways, dock sections), Map style (catalog, style settings),
   Server (the OAuth2 account), Remote control (port and endpoint), Shortcuts
@@ -358,6 +361,7 @@ cargo run -- --screenshot docs/editing.png --script fixtures/editing.script fixt
 cargo run -- --screenshot docs/ways.png --script fixtures/ways.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/lasso.png --script fixtures/lasso.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/search.png --script fixtures/search.script fixtures/crossingWays.osm
+cargo run -- --screenshot docs/advanced-info.png --script fixtures/inspect.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/relations.png --script fixtures/relation.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/relation-list.png --script fixtures/relation-list.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/presets.png --script fixtures/preset.script fixtures/crossingWays.osm

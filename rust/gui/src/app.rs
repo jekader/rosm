@@ -3187,6 +3187,13 @@ impl RosmApp {
     }
 
     /// Runs a menu/toolbar/shortcut command.
+    /// Opens the advanced-info window (Ctrl+I), JOSM's `InfoAction`.
+    pub fn open_inspect(&mut self) {
+        self.shell.inspect_dialog = true;
+        self.shell
+            .set_status("Advanced info for the current selection");
+    }
+
     /// Opens the tabbed Preferences window (F12), JOSM's `PreferencesAction`.
     pub fn open_preferences(&mut self) {
         self.shell.preferences.open = true;
@@ -3241,6 +3248,7 @@ impl RosmApp {
             Command::Mirror => self.mirror_selection(),
             Command::History => self.open_history(),
             Command::ObjectHistory => self.open_object_history(),
+            Command::Inspect => self.open_inspect(),
             Command::CloseWay => self.close_selected_way(),
             Command::Presets => self.open_presets(),
             Command::Preferences => self.open_preferences(),
@@ -3307,6 +3315,7 @@ impl RosmApp {
             &mut shell.about_dialog,
             &mut shell.shortcuts_dialog,
             &mut shell.history_dialog,
+            &mut shell.inspect_dialog,
             &mut shell.preferences.open,
             &mut remote.dialog,
         ] {
@@ -3346,6 +3355,7 @@ impl RosmApp {
         canvas::show(self, ui);
         menu::windows(self, ui);
         preferences::windows(self, ui);
+        crate::ui::inspect::windows(self, ui);
         services::windows(self, ui);
         crate::ui::layers::windows(self, ui);
         crate::ui::session::windows(self, ui);

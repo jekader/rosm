@@ -308,6 +308,7 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
         "undo" => app.undo(),
         "redo" => app.redo(),
         "history" => app.open_history(),
+        "inspect" => app.open_inspect(),
         "history-to" => {
             let position: usize = rest
                 .parse()

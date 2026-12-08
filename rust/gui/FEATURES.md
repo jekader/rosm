@@ -123,7 +123,7 @@ Priority is for the next slices: **P1** next, **P2** after that, **P3** later,
 | `gui/dialogs/changeset/ChangesetCacheManager` | ported | - | Load/search changesets, tags, discussion, contents and merge. |
 | `gui/dialogs/NotesDialog` | ported | - | Download, filter, create, comment, close and reopen notes. |
 | `gui/dialogs/layer/LayerListDialog` | ported | - | Data, imagery and GPX layers with visibility, merge, remove and dock sections. |
-| `gui/dialogs/InspectPrimitiveDialog`, `actions/InfoAction` | missing | P1 | No advanced-info window listing all tags and primitive metadata (Ctrl+I). |
+| `gui/dialogs/InspectPrimitiveDialog`, `actions/InfoAction` | ported | - | Ctrl+I or View → Advanced info lists every selected primitive's metadata, coordinates/node list/members and sorted tags, with Copy. |
 | `gui/dialogs/SelectionListDialog` | missing | P2 | No window listing the selection with per-primitive zoom/remove. |
 | `gui/dialogs/UserListDialog` | missing | P3 | No list of the data set's users. |
 | `gui/dialogs/MinimapDialog` | missing | P2 | No overview minimap. |

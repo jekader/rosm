@@ -46,6 +46,7 @@ pub enum Command {
     Mirror,
     History,
     ObjectHistory,
+    Inspect,
     CloseWay,
     Fit,
     ZoomIn,
@@ -56,7 +57,7 @@ pub enum Command {
 }
 
 impl Command {
-    pub const ALL: [Self; 42] = [
+    pub const ALL: [Self; 43] = [
         Self::Open,
         Self::Save,
         Self::Quit,
@@ -92,6 +93,7 @@ impl Command {
         Self::Mirror,
         Self::History,
         Self::ObjectHistory,
+        Self::Inspect,
         Self::CloseWay,
         Self::Fit,
         Self::ZoomIn,
@@ -207,6 +209,7 @@ impl Command {
                 Key::O,
             ),
             Self::ObjectHistory => KeyboardShortcut::new(Modifiers::CTRL, Key::H),
+            Self::Inspect => KeyboardShortcut::new(Modifiers::CTRL, Key::I),
             Self::CloseWay => KeyboardShortcut::new(
                 Modifiers {
                     shift: true,
@@ -260,6 +263,7 @@ impl Command {
             Self::Mirror => "Shift+M",
             Self::History => "Alt+Shift+O",
             Self::ObjectHistory => "Ctrl+H",
+            Self::Inspect => "Ctrl+I",
             Self::CloseWay => "Shift+C",
             Self::Fit => "F",
             Self::ZoomIn => "+",
@@ -308,6 +312,7 @@ impl Command {
             Self::Mirror => "Mirror the selection east-west",
             Self::History => "Open the command history",
             Self::ObjectHistory => "Open the object history of the selection",
+            Self::Inspect => "Show advanced info for the selection",
             Self::CloseWay => "Close the selected open way",
             Self::Fit => "Fit map to data",
             Self::ZoomIn => "Zoom in",

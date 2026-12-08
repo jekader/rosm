@@ -8,6 +8,7 @@ pub mod canvas;
 pub mod docks;
 pub mod history;
 pub mod icons;
+pub mod inspect;
 pub mod layers;
 pub mod media;
 pub mod menu;
@@ -213,6 +214,8 @@ pub struct Shell {
     pub preset_query: String,
     /// Command stack (undo/redo history) window.
     pub history_dialog: bool,
+    /// The advanced-info window (JOSM's InspectPrimitiveDialog).
+    pub inspect_dialog: bool,
     /// The map style chooser.
     pub style_dialog: bool,
     pub style_path_input: String,
@@ -262,6 +265,7 @@ impl Default for Shell {
             presets_dialog: false,
             preset_query: String::new(),
             history_dialog: false,
+            inspect_dialog: false,
             style_dialog: false,
             style_path_input: String::new(),
             style_error: None,

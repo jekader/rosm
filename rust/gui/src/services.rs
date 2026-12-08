@@ -506,7 +506,6 @@ impl RosmApp {
                         self.invalidate_caches();
                         self.services.download.open = false;
                         self.services.download.error = None;
-                        self.request_fit();
                         self.shell.set_status(format!(
                             "Downloaded {count} primitive(s): {} added, {} updated, {} with local edits kept",
                             report.added,
@@ -1932,7 +1931,7 @@ mod tests {
     }
 
     #[test]
-    fn download_in_view_uses_the_api() {
+    fn download_in_view_uses_the_api_and_keeps_the_viewport() {
         let (mut app, transport) = app_with(vec![HttpResponse::ok(
             "<osm version='0.6'><node id='1' lat='52.95' lon='8.45'/>\
              <node id='2' lat='10.0' lon='20.0'/></osm>",
@@ -1942,6 +1941,7 @@ mod tests {
             egui::Pos2::ZERO,
             egui::vec2(800.0, 600.0),
         ));
+        let view = (app.map.center_lat, app.map.center_lon, app.map.zoom);
 
         app.download_in_view();
 
@@ -1957,7 +1957,33 @@ mod tests {
             "{}",
             app.shell.status
         );
+        assert_eq!(
+            (app.map.center_lat, app.map.center_lon, app.map.zoom),
+            view,
+            "downloading data outside the view must not pan or zoom"
+        );
         assert!(!app.services.download.open, "no dialog for the quick action");
+    }
+
+    #[test]
+    fn a_dialog_download_keeps_the_viewport_too() {
+        let (mut app, _) = app_with(vec![HttpResponse::ok(
+            "<osm version='0.6'><node id='2' lat='10.0' lon='20.0'/></osm>",
+        )]);
+        app.set_view(52.9, 8.4, 12.0);
+        app.last_map_rect = Some(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::vec2(800.0, 600.0),
+        ));
+        let view = (app.map.center_lat, app.map.center_lon, app.map.zoom);
+        app.open_download_dialog();
+        app.download_from_osm();
+        assert!(!app.services.download.open);
+        assert_eq!(
+            (app.map.center_lat, app.map.center_lon, app.map.zoom),
+            view,
+            "the bbox dialog download must not fit the result either"
+        );
     }
 
     #[test]

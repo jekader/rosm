@@ -904,6 +904,32 @@ pub struct Style {
     pub classes: HashSet<String>,
 }
 
+impl Style {
+    /// A greyed-out copy for the Filter dialog's disable mode: same geometry
+    /// and widths, no icons, patterns or colourful fills.
+    pub fn dimmed(&self) -> Self {
+        let grey = Color32::from_gray(126);
+        let mut style = self.clone();
+        style.line_color = Some(grey);
+        style.casing_color = None;
+        if style.fill_color.is_some() {
+            style.fill_color = Some(grey);
+            style.fill_opacity = (style.fill_opacity * 0.55).min(0.55);
+        }
+        style.icon = None;
+        style.repeat_image = None;
+        if style.symbol_fill.is_some() {
+            style.symbol_fill = Some(grey);
+        }
+        if style.symbol_stroke.is_some() {
+            style.symbol_stroke = Some(Color32::from_gray(90));
+        }
+        style.text_color = Some(grey);
+        style.opacity = 0.9;
+        style
+    }
+}
+
 impl Default for Style {
     fn default() -> Self {
         Self {

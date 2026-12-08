@@ -65,6 +65,8 @@ pub struct SavedSettings {
     pub style: String,
     /// Map style `setting::*` overrides, keyed by style id then setting name.
     pub style_settings: BTreeMap<String, BTreeMap<String, bool>>,
+    /// The Filter dialog rows in their `enabled|mode|inverted|expression` form.
+    pub filters: Vec<String>,
     /// `dark` or `light`.
     pub theme: String,
     /// Legacy name; now the Layers section of the right dock.
@@ -94,6 +96,7 @@ impl Default for SavedSettings {
             refresh_token: String::new(),
             style: String::new(),
             style_settings: BTreeMap::new(),
+            filters: Vec::new(),
             theme: "dark".to_owned(),
             left_dock_open: true,
             right_dock_open: true,
@@ -119,6 +122,7 @@ enum Section {
     Oauth,
     Map,
     StyleSettings,
+    Filters,
     Unknown,
 }
 
@@ -268,6 +272,15 @@ impl SavedSettings {
                 ));
             }
         }
+        if !self.filters.is_empty() {
+            out.push_str("\n[filters]\n");
+            for (index, filter) in self.filters.iter().enumerate() {
+                out.push_str(&format!(
+                    "\"{index}\" = \"{}\"\n",
+                    toml_escape(filter)
+                ));
+            }
+        }
         out
     }
 
@@ -301,6 +314,8 @@ impl SavedSettings {
                 } else if let Some(rest) = header.strip_prefix("map.style_settings.") {
                     style = toml_key(rest).unwrap_or_default();
                     Section::StyleSettings
+                } else if header == "filters" {
+                    Section::Filters
                 } else {
                     Section::Unknown
                 };
@@ -397,6 +412,11 @@ impl SavedSettings {
                             .entry(style.clone())
                             .or_default()
                             .insert(key, value);
+                    }
+                }
+                Section::Filters => {
+                    if let Some(value) = toml_string(value) {
+                        settings.filters.push(value);
                     }
                 }
                 Section::Root | Section::Unknown => {}
@@ -878,12 +898,17 @@ mod tests {
             data_browser_open: true,
             show_nodes: false,
             show_ways: true,
+            filters: vec![
+                "1|hide|0|building".to_owned(),
+                "0|disable|1|highway".to_owned(),
+            ],
         };
         let text = settings.to_text();
         assert!(text.contains("[ui]"), "{text}");
         assert!(text.contains("data_browser_open = true"), "{text}");
         assert!(text.contains("[oauth]"), "{text}");
         assert!(text.contains("[map.style_settings.\"builtin:JOSM default\"]"), "{text}");
+        assert!(text.contains("[filters]"), "{text}");
         assert_eq!(SavedSettings::parse(&text).unwrap(), settings);
     }
 

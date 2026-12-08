@@ -46,8 +46,12 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
 - **Dark theme by default** (tuned accent, rounded corners, comfortable
   spacing, 14.5 px body text), with a light theme toggle in View or the toolbar.
 - **Menu bar**: File (Open, Save, Download from OSM, Upload changes, Quit),
-  Edit (Undo, Redo, Delete, Preferences), View (dock sections, fit, theme),
-  Help (shortcuts, about).
+  Edit (Undo, Redo, Delete, Preferences), View (dock sections, zoom, fit,
+  advanced info, filter, theme), Help (shortcuts, about).
+- **Filter**: Alt+Shift+F or View → Filter hides or disables (greys out)
+  primitives using JOSM search expressions, with an inverse "show only" mode,
+  ordering and persistence in the config file. Hidden ways also hide their
+  untagged nodes; filtered primitives drop out of the selection.
 - **Advanced info**: Ctrl+I or View → Advanced info shows the selection's
   version, user, changeset, timestamp, coordinates/node list/relation members
   and every tag, with a Copy button.
@@ -362,6 +366,7 @@ cargo run -- --screenshot docs/ways.png --script fixtures/ways.script fixtures/c
 cargo run -- --screenshot docs/lasso.png --script fixtures/lasso.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/search.png --script fixtures/search.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/advanced-info.png --script fixtures/inspect.script fixtures/crossingWays.osm
+cargo run -- --screenshot docs/filter.png --script fixtures/filter.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/relations.png --script fixtures/relation.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/relation-list.png --script fixtures/relation-list.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/presets.png --script fixtures/preset.script fixtures/crossingWays.osm

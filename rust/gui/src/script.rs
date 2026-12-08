@@ -401,6 +401,39 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
         }
         "zoom-in" => app.zoom_in(),
         "zoom-out" => app.zoom_out(),
+        "filter" => app.open_filter(),
+        "filter-add" => {
+            // filter-add EXPRESSION [invert] [hide|disable]
+            let mut parts: Vec<&str> = rest.split_whitespace().collect();
+            let mode = parts
+                .last()
+                .and_then(|part| crate::filter::FilterMode::from_key(part))
+                .unwrap_or(crate::filter::FilterMode::Hide);
+            if parts
+                .last()
+                .is_some_and(|part| crate::filter::FilterMode::from_key(part).is_some())
+            {
+                parts.pop();
+            }
+            let inverted = parts.last().is_some_and(|part| *part == "invert");
+            if inverted {
+                parts.pop();
+            }
+            let expression = parts.join(" ");
+            if expression.is_empty() {
+                return Err("filter-add needs a search expression".to_owned());
+            }
+            app.filters.new_expression = expression;
+            app.filters.new_mode = mode;
+            app.filters.new_inverted = inverted;
+            app.filters.add().map_err(|error| error.to_string())?;
+            app.filters.open = true;
+            app.sync_filters();
+        }
+        "filter-clear" => {
+            app.filters.clear();
+            app.sync_filters();
+        }
         "validate" => app.open_validator(),
         "preferences" => app.open_preferences(),
         "preferences-tab" => {

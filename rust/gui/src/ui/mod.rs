@@ -6,6 +6,7 @@
 
 pub mod canvas;
 pub mod docks;
+pub mod filters;
 pub mod history;
 pub mod icons;
 pub mod inspect;

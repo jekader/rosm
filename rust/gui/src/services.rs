@@ -1674,6 +1674,8 @@ impl RosmApp {
         self.map
             .style
             .restore_settings(&saved.style_setting_map());
+        self.filters.restore(&saved.filters);
+        self.filters.open = false;
         self.shell.theme = if saved.theme == "light" {
             crate::ui::ThemeMode::Light
         } else {
@@ -1738,6 +1740,7 @@ impl RosmApp {
         );
         saved.style = self.map.style.source_id.clone();
         saved.set_style_setting_map(self.map.style.setting_overrides());
+        saved.filters = self.filters.encoded();
         saved.theme = match self.shell.theme {
             crate::ui::ThemeMode::Dark => "dark".to_owned(),
             crate::ui::ThemeMode::Light => "light".to_owned(),

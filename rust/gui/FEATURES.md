@@ -111,7 +111,7 @@ Priority is for the next slices: **P1** next, **P2** after that, **P3** later,
 | `preferences/audio/AudioPreference` | missing | P4 | No audio playback, so no audio settings. |
 | `preferences/display/LanguagePreference`, `LafPreference`, `GridPreference`, `map/BackupPreference` | missing | P4 | Out of the current shell scope. |
 | `gui/dialogs/SearchDialog` | ported | - | Ctrl+F with JOSM search syntax and result selection. |
-| `gui/dialogs/FilterDialog` | missing | P1 | No filter table, no hide/disable/invert modes and no filter-driven dimming of the map. |
+| `gui/dialogs/FilterDialog` | partial | P2 | Alt+Shift+F edits a table of JOSM search expressions with enable, hide/disable, inverse, ordering and persistence. Hidden ways hide untagged nodes and filtered primitives are deselected; relation/multipolygon inheritance and the multikey filter actions are missing. |
 | `gui/dialogs/properties/PropertiesDialog` | ported | - | Spreadsheet tag editor, multi-selection editing, presets and completion. |
 | `gui/dialogs/relation/GenericRelationEditor` | partial | P2 | Members, roles, presets and reordering work; relation tree browser, member download and linked selection are missing. |
 | `gui/dialogs/RelationListDialog` | ported | - | Filterable relation list, create from selection, open editor. |
@@ -248,11 +248,12 @@ the GUI has no second model:
 
 ## Next slices (priority order)
 
-The 2026-12-08 gap sweep leaves six P1 pieces: a real tabbed Preferences
-window (with display, map, server, remote-control, shortcut and advanced
-tabs), the Filter dialog with its hide/disable/invert modes, the advanced-info
-(`InspectPrimitiveDialog`) window, the Zoom map mode and the matching Zoom
-in/out view actions. They are the next slices after this document commit.
+The 2026-12-08 gap sweep's P1 items are implemented: the tabbed Preferences
+window, the Filter dialog with hide/disable/invert modes, advanced info
+(Ctrl+I), the Zoom map mode and the Zoom in/out view actions. The next P2
+items are the Selection list and Minimap windows, close-changeset and
+upload-selection depth, recent files, the projection preferences and the
+remaining overlay/query panels.
 
 P1, P2, P3 and the P4 OSM services are ported in a usable, reduced form;
 multiple data layers, merging layers, PBF opening, OAuth persistence with a

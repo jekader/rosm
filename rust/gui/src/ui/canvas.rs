@@ -17,6 +17,7 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
         app.fit_if_needed(rect);
         app.last_map_rect = Some(rect);
         app.map.sync_revision(app.editor.revision());
+        app.sync_filters();
 
         let response = ui.allocate_rect(rect, egui::Sense::click_and_drag());
         let painter = ui.painter().with_clip_rect(rect);

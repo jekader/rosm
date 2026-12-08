@@ -578,11 +578,17 @@ fn paint_styled_node(
     zoom: f64,
     revision: u64,
     links: Links<'_>,
+    disabled: bool,
 ) {
     let empty = rosm_core::model::Tags::new();
     let tags = tags.unwrap_or(&empty);
     let geometry = Geometry::for_tags(tags, false);
     let style = map_style.style_for(PrimKind::Node, id, tags, geometry, zoom, revision, links);
+    let dimmed = disabled.then(|| style.dimmed());
+    let style: &crate::mappaint::Style = match &dimmed {
+        Some(dimmed) => dimmed,
+        None => &style,
+    };
     if !style.has_paint() {
         painter.circle_filled(pos, 2.5, NODE_COLOR);
         return;
@@ -676,6 +682,10 @@ pub struct MapView {
     pub show_ways: bool,
     /// The active MapCSS map paint style.
     pub style: MapStyle,
+    /// Filter-dialog primitives removed from the map.
+    pub hidden: HashSet<PrimitiveRef>,
+    /// Filter-dialog primitives drawn greyed out and unpickable.
+    pub disabled: HashSet<PrimitiveRef>,
     /// Projected geometry and spatial index, rebuilt when the document changes.
     cache: RefCell<MapCache>,
     stats: Cell<PaintStats>,
@@ -690,6 +700,8 @@ impl Default for MapView {
             show_nodes: true,
             show_ways: true,
             style: MapStyle::default(),
+            hidden: HashSet::new(),
+            disabled: HashSet::new(),
             cache: RefCell::new(MapCache::default()),
             stats: Cell::new(PaintStats::default()),
         }
@@ -703,6 +715,17 @@ impl MapView {
     /// Drops the cached projected geometry after the document changed.
     pub fn invalidate(&self) {
         self.cache.borrow_mut().reset(0);
+    }
+
+    /// Applies the Filter dialog's hide/disable sets.
+    pub fn set_filter_marks(&mut self, hidden: HashSet<PrimitiveRef>, disabled: HashSet<PrimitiveRef>) {
+        self.hidden = hidden;
+        self.disabled = disabled;
+    }
+
+    /// Hidden or disabled primitives are not pickable.
+    fn filtered_out(&self, primitive: PrimitiveRef) -> bool {
+        self.hidden.contains(&primitive) || self.disabled.contains(&primitive)
     }
 
     /// Keeps the geometry cache in step with the editor revision.
@@ -871,6 +894,9 @@ impl MapView {
         let mut best: Option<(f32, i64)> = None;
         for index in candidates {
             let node = cache.node(index);
+            if self.filtered_out(PrimitiveRef::Node(node.id)) {
+                continue;
+            }
             let distance = self
                 .screen_from_world(rect, center, node.x, node.y)
                 .distance(pos);
@@ -901,6 +927,9 @@ impl MapView {
         let mut best: Option<(f32, i64, usize)> = None;
         for index in candidates {
             let way = cache.way(index);
+            if self.filtered_out(PrimitiveRef::Way(way.id)) {
+                continue;
+            }
             let points: Vec<Pos2> = way
                 .points
                 .iter()
@@ -955,7 +984,9 @@ impl MapView {
             let mut best: Option<(f64, i64, usize, (f64, f64))> = None;
             for index in &candidates {
                 let way_id = cache.way(*index).id;
-                if only_way.is_some_and(|only| only != way_id) {
+                if only_way.is_some_and(|only| only != way_id)
+                    || self.filtered_out(PrimitiveRef::Way(way_id))
+                {
                     continue;
                 }
                 let Some(way) = data.way(way_id).filter(|way| !way.deleted) else {
@@ -1033,7 +1064,9 @@ impl MapView {
         indices.sort_unstable();
         for index in &indices {
             let node = cache.node(*index);
-            if inside((node.x, node.y)) {
+            if !self.filtered_out(PrimitiveRef::Node(node.id))
+                && inside((node.x, node.y))
+            {
                 selection.push(PrimitiveRef::Node(node.id));
             }
         }
@@ -1041,6 +1074,9 @@ impl MapView {
         indices.sort_unstable();
         for index in indices {
             let way = cache.way(index);
+            if self.filtered_out(PrimitiveRef::Way(way.id)) {
+                continue;
+            }
             let Some(original) = data.way(way.id).filter(|way| !way.deleted) else {
                 continue;
             };
@@ -1156,6 +1192,10 @@ impl MapView {
             let Some(relation) = data.relation(area.id) else {
                 continue;
             };
+            if self.hidden.contains(&PrimitiveRef::Relation(relation.id)) {
+                continue;
+            }
+            let disabled = self.disabled.contains(&PrimitiveRef::Relation(relation.id));
             let (min, max) = (
                 self.screen_from_world(rect, center, area.bounds.min_x, area.bounds.max_y),
                 self.screen_from_world(rect, center, area.bounds.max_x, area.bounds.min_y),
@@ -1232,6 +1272,9 @@ impl MapView {
                     );
                     style.merge_missing_from(&member);
                 }
+            }
+            if disabled {
+                style = style.dimmed();
             }
 
             let screen_rings: Vec<Vec<Pos2>> = rings
@@ -1369,6 +1412,10 @@ impl MapView {
             let needs_children = self.style.sheet.needs_child_links(PrimKind::Way);
             for &index in &visible {
                 let way = cache.way(index);
+                if self.hidden.contains(&PrimitiveRef::Way(way.id)) {
+                    continue;
+                }
+                let disabled = self.disabled.contains(&PrimitiveRef::Way(way.id));
                 if selection.contains(PrimitiveRef::Way(way.id)) {
                     continue;
                 }
@@ -1416,6 +1463,11 @@ impl MapView {
                             children: &children,
                         },
                     )
+                };
+                let style = if disabled {
+                    Rc::new(style.dimmed())
+                } else {
+                    style
                 };
                 if closed
                     && !multipolygon_members.contains(&way.id)
@@ -1502,7 +1554,9 @@ impl MapView {
                 let mut visible = Vec::with_capacity(candidates.len());
                 for index in candidates {
                     let node = cache.node(index);
-                    if selection.contains(PrimitiveRef::Node(node.id)) {
+                    if self.hidden.contains(&PrimitiveRef::Node(node.id))
+                        || selection.contains(PrimitiveRef::Node(node.id))
+                    {
                         continue;
                     }
                     let mut pos = self.screen_from_world(rect, center, node.x, node.y);
@@ -1563,6 +1617,7 @@ impl MapView {
                             zoom,
                             revision,
                             Links::default(),
+                            self.disabled.contains(&PrimitiveRef::Node(*id)),
                         );
                     }
                     stats.nodes_drawn += visible.len();
@@ -1591,6 +1646,7 @@ impl MapView {
             if lod
                 && let Some(id) = hovered
                 && !selection.contains(PrimitiveRef::Node(id))
+                && !self.filtered_out(PrimitiveRef::Node(id))
                 && let Some(node) = cache.node_by_id(id)
             {
                 let mut pos = self.screen_from_world(rect, center, node.x, node.y);
@@ -1954,6 +2010,43 @@ mod tests {
             let pos = view.screen_pos(r, node.lat, node.lon);
             assert!(r.contains(pos), "{pos:?} escaped {r:?}");
         }
+    }
+
+    #[test]
+    fn filter_marks_make_primitives_unpickable() {
+        let data = parse_str(
+            "<osm version='0.6'>
+               <node id='1' lat='52.900' lon='8.400'/>
+               <node id='2' lat='52.902' lon='8.402'/>
+               <way id='10'><nd ref='1'/><nd ref='2'/></way>
+             </osm>",
+        );
+        let r = rect();
+        let mut view = MapView::default();
+        view.fit_bounds(r, 52.899, 8.399, 52.903, 8.403);
+        let node_pos = view.screen_pos(r, 52.900, 8.400);
+        assert_eq!(
+            view.hit_test(r, node_pos, &data),
+            Some(PrimitiveRef::Node(1))
+        );
+        view.set_filter_marks(HashSet::from([PrimitiveRef::Node(1)]), HashSet::new());
+        assert!(
+            !matches!(
+                view.hit_test(r, node_pos, &data),
+                Some(PrimitiveRef::Node(1))
+            ),
+            "the filtered node must not be picked"
+        );
+        assert!(view.lasso_selection(
+            &data,
+            &[(52.899, 8.399), (52.903, 8.399), (52.903, 8.403), (52.899, 8.403)]
+        )
+        .iter()
+        .all(|primitive| *primitive != PrimitiveRef::Node(1)));
+
+        view.set_filter_marks(HashSet::new(), HashSet::from([PrimitiveRef::Way(10)]));
+        let middle = view.screen_pos(r, 52.901, 8.401);
+        assert_eq!(view.hit_test_segment(r, middle, &data), None);
     }
 
     #[test]

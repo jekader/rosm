@@ -33,6 +33,7 @@ pub enum Command {
     UnglueNode,
     UnjoinNodeFromWay,
     Search,
+    Filter,
     Presets,
     FollowLine,
     AlignInLine,
@@ -57,7 +58,7 @@ pub enum Command {
 }
 
 impl Command {
-    pub const ALL: [Self; 43] = [
+    pub const ALL: [Self; 44] = [
         Self::Open,
         Self::Save,
         Self::Quit,
@@ -80,6 +81,7 @@ impl Command {
         Self::UnglueNode,
         Self::UnjoinNodeFromWay,
         Self::Search,
+        Self::Filter,
         Self::Presets,
         Self::FollowLine,
         Self::AlignInLine,
@@ -147,6 +149,14 @@ impl Command {
                 Key::J,
             ),
             Self::Search => KeyboardShortcut::new(Modifiers::CTRL, Key::F),
+            Self::Filter => KeyboardShortcut::new(
+                Modifiers {
+                    alt: true,
+                    shift: true,
+                    ..Modifiers::NONE
+                },
+                Key::F,
+            ),
             Self::Presets => KeyboardShortcut::new(Modifiers::NONE, Key::F3),
             Self::FollowLine => KeyboardShortcut::new(
                 Modifiers {
@@ -250,6 +260,7 @@ impl Command {
             Self::UnglueNode => "G",
             Self::UnjoinNodeFromWay => "Alt+J",
             Self::Search => "Ctrl+F",
+            Self::Filter => "Alt+Shift+F",
             Self::Presets => "F3",
             Self::FollowLine => "Shift+F",
             Self::AlignInLine => "L",
@@ -299,6 +310,7 @@ impl Command {
             Self::UnglueNode => "Unglue node from the ways sharing it",
             Self::UnjoinNodeFromWay => "Disconnect node from way",
             Self::Search => "Search the data set",
+            Self::Filter => "Filter, hide or disable objects",
             Self::Presets => "Search tagging presets",
             Self::FollowLine => "Continue the draft along a selected way",
             Self::AlignInLine => "Align selected nodes in a line",

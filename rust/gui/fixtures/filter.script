@@ -1,0 +1,4 @@
+# Scripted state for docs/filter.png: grey out buildings, hide landuse.
+filter
+filter-add building disable
+filter-add landuse hide

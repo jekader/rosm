@@ -92,6 +92,8 @@ pub struct RosmApp {
     pub file_dialog: FileDialog,
     /// What the next picked path should do.
     pub file_dialog_target: Option<FileDialogTarget>,
+    /// The filter list and its cached hide/disable marks.
+    pub filters: crate::filter::FilterState,
     /// The validator panel and its last results.
     pub validator: ValidatorState,
     /// The object history browser and reverter.
@@ -147,6 +149,7 @@ impl RosmApp {
             settings_path: None,
             file_dialog: FileDialog::new(),
             file_dialog_target: None,
+            filters: crate::filter::FilterState::default(),
             validator: ValidatorState::default(),
             history: HistoryBrowser::default(),
             media: Media::default(),
@@ -3187,6 +3190,47 @@ impl RosmApp {
     }
 
     /// Runs a menu/toolbar/shortcut command.
+    /// Recomputes the Filter dialog's hide/disable sets when the data or the
+    /// filter list changed, then drops filtered primitives from the selection.
+    pub fn sync_filters(&mut self) {
+        let revision = self.editor.revision();
+        if !self.filters.refresh(&self.editor.data, revision) {
+            return;
+        }
+        let marks = self.filters.marks().clone();
+        self.map.set_filter_marks(
+            marks.hidden.clone(),
+            marks.disabled.clone(),
+        );
+        let current = self.shell.selection.items().to_vec();
+        let keep: Vec<_> = current
+            .iter()
+            .copied()
+            .filter(|primitive| {
+                !marks.hidden.contains(primitive) && !marks.disabled.contains(primitive)
+            })
+            .collect();
+        let changed = keep.len() != current.len();
+        if changed {
+            self.shell.selection.set_many(keep);
+            self.ensure_tags();
+        }
+        if !self.filters.entries.is_empty() || changed {
+            self.shell.set_status(format!(
+                "Filter: {} hidden, {} disabled",
+                marks.hidden_count(),
+                marks.disabled_count()
+            ));
+        }
+    }
+
+    /// Opens the Filter dialog (Alt+Shift+F), JOSM's `FilterDialog`.
+    pub fn open_filter(&mut self) {
+        self.filters.open = true;
+        self.sync_filters();
+        self.shell.set_status("Filter objects: hide, disable or show only");
+    }
+
     /// Opens the advanced-info window (Ctrl+I), JOSM's `InfoAction`.
     pub fn open_inspect(&mut self) {
         self.shell.inspect_dialog = true;
@@ -3249,6 +3293,7 @@ impl RosmApp {
             Command::History => self.open_history(),
             Command::ObjectHistory => self.open_object_history(),
             Command::Inspect => self.open_inspect(),
+            Command::Filter => self.open_filter(),
             Command::CloseWay => self.close_selected_way(),
             Command::Presets => self.open_presets(),
             Command::Preferences => self.open_preferences(),
@@ -3316,6 +3361,7 @@ impl RosmApp {
             &mut shell.shortcuts_dialog,
             &mut shell.history_dialog,
             &mut shell.inspect_dialog,
+            &mut self.filters.open,
             &mut shell.preferences.open,
             &mut remote.dialog,
         ] {
@@ -3356,6 +3402,7 @@ impl RosmApp {
         menu::windows(self, ui);
         preferences::windows(self, ui);
         crate::ui::inspect::windows(self, ui);
+        crate::ui::filters::windows(self, ui);
         services::windows(self, ui);
         crate::ui::layers::windows(self, ui);
         crate::ui::session::windows(self, ui);

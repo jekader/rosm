@@ -252,6 +252,10 @@ fn view_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
             app.run_command(Command::Inspect, ui.ctx());
             ui.close();
         }
+        if item(ui, "Filter…", Command::Filter).clicked() {
+            app.run_command(Command::Filter, ui.ctx());
+            ui.close();
+        }
         let mut dark = app.shell.theme == ThemeMode::Dark;
         if ui.checkbox(&mut dark, "Dark theme").changed() {
             app.shell.theme = if dark {

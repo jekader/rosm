@@ -207,24 +207,32 @@ fn edit_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
 
 fn view_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
     ui.menu_button("View", |ui| {
-        let mut left_open = app.shell.layers_section_open;
-        if ui.checkbox(&mut left_open, "Layers dock").changed() {
-            app.shell.layers_section_open = left_open;
-            app.remember_ui_settings();
-        }
         let mut right_open = app.shell.right_dock_open;
-        if ui.checkbox(&mut right_open, "Inspector dock").changed() {
+        if ui
+            .checkbox(&mut right_open, "Right dock")
+            .on_hover_text("Show or hide the whole right dock")
+            .changed()
+        {
             app.shell.right_dock_open = right_open;
             app.remember_ui_settings();
         }
-        let mut data_browser = app.shell.data_browser_open;
-        if ui
-            .checkbox(&mut data_browser, "Data browser")
-            .on_hover_text("List every primitive; hidden by default for large data sets")
-            .changed()
-        {
-            app.shell.data_browser_open = data_browser;
-            app.remember_ui_settings();
+        ui.separator();
+        ui.label(RichText::new("Dock sections").weak().size(11.5));
+        for section in crate::ui::DockSection::ALL {
+            let mut open = section.is_open(&app.shell);
+            if ui
+                .checkbox(&mut open, section.label())
+                .on_hover_text(match section {
+                    crate::ui::DockSection::DataBrowser => {
+                        "List every primitive; hidden by default for large data sets"
+                    }
+                    _ => "Show or hide this dock section",
+                })
+                .changed()
+            {
+                section.set_open(&mut app.shell, open);
+                app.remember_ui_settings();
+            }
         }
         ui.separator();
         if item(ui, "Fit map to data", Command::Fit).clicked() {

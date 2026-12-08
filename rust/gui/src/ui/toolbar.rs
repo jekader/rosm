@@ -152,19 +152,11 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
                     }
                     ui.separator();
                     if ui
-                        .selectable_label(app.shell.right_dock_open, "Inspector")
-                        .on_hover_text("Show or hide the properties dock")
+                        .selectable_label(app.shell.right_dock_open, "Dock")
+                        .on_hover_text("Show or hide the right dock")
                         .clicked()
                     {
                         app.shell.toggle_right_dock();
-                        app.remember_ui_settings();
-                    }
-                    if ui
-                        .selectable_label(app.shell.layers_section_open, "Layers")
-                        .on_hover_text("Show or hide the layers dock")
-                        .clicked()
-                    {
-                        app.shell.layers_section_open = !app.shell.layers_section_open;
                         app.remember_ui_settings();
                     }
                 });

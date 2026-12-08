@@ -3219,7 +3219,6 @@ impl RosmApp {
         menu::show(self, ui);
         toolbar::show(self, ui);
         status::show(self, ui);
-        docks::show_left(self, ui);
         docks::show_right(self, ui);
         canvas::show(self, ui);
         menu::windows(self, ui);

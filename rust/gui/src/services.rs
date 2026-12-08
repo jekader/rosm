@@ -1265,7 +1265,12 @@ impl RosmApp {
         };
         self.shell.layers_section_open = saved.left_dock_open;
         self.shell.right_dock_open = saved.right_dock_open;
+        self.shell.tags_section_open = saved.tags_section_open;
+        self.shell.changesets_section_open = saved.changesets_section_open;
+        self.shell.notes_section_open = saved.notes_section_open;
+        self.shell.validator_section_open = saved.validator_section_open;
         self.shell.data_browser_open = saved.data_browser_open;
+        self.shell.data_browser_section_open = saved.data_browser_open;
         self.map.show_nodes = saved.show_nodes;
         self.map.show_ways = saved.show_ways;
         self.settings_path = Some(path.to_path_buf());
@@ -1323,6 +1328,10 @@ impl RosmApp {
         };
         saved.left_dock_open = self.shell.layers_section_open;
         saved.right_dock_open = self.shell.right_dock_open;
+        saved.tags_section_open = self.shell.tags_section_open;
+        saved.changesets_section_open = self.shell.changesets_section_open;
+        saved.notes_section_open = self.shell.notes_section_open;
+        saved.validator_section_open = self.shell.validator_section_open;
         saved.data_browser_open = self.shell.data_browser_open;
         saved.show_nodes = self.map.show_nodes;
         saved.show_ways = self.map.show_ways;

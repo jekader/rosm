@@ -67,9 +67,14 @@ pub struct SavedSettings {
     pub style_settings: BTreeMap<String, BTreeMap<String, bool>>,
     /// `dark` or `light`.
     pub theme: String,
+    /// Legacy name; now the Layers section of the right dock.
     pub left_dock_open: bool,
     pub right_dock_open: bool,
-    /// The primitive list under the Layers dock. Off by default; the layer
+    pub tags_section_open: bool,
+    pub changesets_section_open: bool,
+    pub notes_section_open: bool,
+    pub validator_section_open: bool,
+    /// The primitive list under the Layers section. Off by default; the layer
     /// list and the inspector remain usable without it.
     pub data_browser_open: bool,
     pub show_nodes: bool,
@@ -92,6 +97,10 @@ impl Default for SavedSettings {
             theme: "dark".to_owned(),
             left_dock_open: true,
             right_dock_open: true,
+            tags_section_open: true,
+            changesets_section_open: false,
+            notes_section_open: false,
+            validator_section_open: false,
             data_browser_open: false,
             show_nodes: true,
             show_ways: true,
@@ -200,6 +209,22 @@ impl SavedSettings {
         out.push_str(&format!("left_dock_open = {}\n", self.left_dock_open));
         out.push_str(&format!("right_dock_open = {}\n", self.right_dock_open));
         out.push_str(&format!(
+            "tags_section_open = {}\n",
+            self.tags_section_open
+        ));
+        out.push_str(&format!(
+            "changesets_section_open = {}\n",
+            self.changesets_section_open
+        ));
+        out.push_str(&format!(
+            "notes_section_open = {}\n",
+            self.notes_section_open
+        ));
+        out.push_str(&format!(
+            "validator_section_open = {}\n",
+            self.validator_section_open
+        ));
+        out.push_str(&format!(
             "data_browser_open = {}\n",
             self.data_browser_open
         ));
@@ -300,6 +325,26 @@ impl SavedSettings {
                     "right_dock_open" => {
                         if let Some(value) = toml_bool(value) {
                             settings.right_dock_open = value;
+                        }
+                    }
+                    "tags_section_open" => {
+                        if let Some(value) = toml_bool(value) {
+                            settings.tags_section_open = value;
+                        }
+                    }
+                    "changesets_section_open" => {
+                        if let Some(value) = toml_bool(value) {
+                            settings.changesets_section_open = value;
+                        }
+                    }
+                    "notes_section_open" => {
+                        if let Some(value) = toml_bool(value) {
+                            settings.notes_section_open = value;
+                        }
+                    }
+                    "validator_section_open" => {
+                        if let Some(value) = toml_bool(value) {
+                            settings.validator_section_open = value;
                         }
                     }
                     "data_browser_open" => {
@@ -826,6 +871,10 @@ mod tests {
             theme: "light".to_owned(),
             left_dock_open: false,
             right_dock_open: true,
+            tags_section_open: false,
+            changesets_section_open: true,
+            notes_section_open: true,
+            validator_section_open: false,
             data_browser_open: true,
             show_nodes: false,
             show_ways: true,
@@ -845,6 +894,23 @@ mod tests {
         assert!(parsed.data_browser_open);
         let parsed = SavedSettings::parse("[ui]\ndata_browser_open = nope\n").unwrap();
         assert!(!parsed.data_browser_open);
+    }
+
+    #[test]
+    fn dock_section_visibility_round_trips() {
+        let defaults = SavedSettings::default();
+        assert!(defaults.left_dock_open, "layers shown");
+        assert!(defaults.tags_section_open, "tags shown");
+        assert!(!defaults.changesets_section_open);
+        let text = "[ui]\nleft_dock_open = false\ntags_section_open = false\n\
+                    changesets_section_open = true\nnotes_section_open = true\n\
+                    validator_section_open = true\n";
+        let parsed = SavedSettings::parse(text).unwrap();
+        assert!(!parsed.left_dock_open);
+        assert!(!parsed.tags_section_open);
+        assert!(parsed.changesets_section_open);
+        assert!(parsed.notes_section_open);
+        assert!(parsed.validator_section_open);
     }
 
     #[test]

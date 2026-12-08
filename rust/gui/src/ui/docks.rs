@@ -1,7 +1,8 @@
-//! The two side docks: layers/data browser on the left, tag inspector on the right.
+//! The right dock: layers, tags and the optional tool sections, in JOSM order.
 
 use egui::{CollapsingHeader, Margin, Pos2, Rect, RichText, ScrollArea, Sense, TextEdit};
 
+use super::DockSection;
 use super::theme;
 use crate::app::RosmApp;
 use crate::layers::Layer;
@@ -9,28 +10,15 @@ use crate::osm::{Node, PrimitiveRef, Relation, Tags, Way};
 use crate::tags::{TagEdit, TagField, TagSuggestions};
 use crate::tools::Selection;
 
-pub fn show_left(app: &mut RosmApp, ui: &mut egui::Ui) {
-    if !app.shell.layers_section_open {
-        return;
-    }
-    egui::Panel::left("layers_dock")
-        .frame(
-            egui::Frame::new()
-                .fill(theme::dock_bg(ui.visuals().dark_mode))
-                .inner_margin(Margin::same(8)),
-        )
-        .resizable(true)
-        .default_size(230.0)
-        .min_size(180.0)
-        .max_size(420.0)
-        .show(ui, |ui| left_contents(app, ui));
-}
-
 pub fn show_right(app: &mut RosmApp, ui: &mut egui::Ui) {
     if !app.shell.right_dock_open {
         return;
     }
-    egui::Panel::right("inspector_dock")
+    let sections: Vec<DockSection> = DockSection::ALL
+        .into_iter()
+        .filter(|section| section.is_open(&app.shell))
+        .collect();
+    egui::Panel::right("right_dock")
         .frame(
             egui::Frame::new()
                 .fill(theme::dock_bg(ui.visuals().dark_mode))
@@ -39,63 +27,111 @@ pub fn show_right(app: &mut RosmApp, ui: &mut egui::Ui) {
         .resizable(true)
         .default_size(300.0)
         .min_size(240.0)
-        .max_size(480.0)
-        .show(ui, |ui| right_contents(app, ui));
+        .max_size(520.0)
+        .show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.label(RichText::new("Dock").strong());
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui
+                        .small_button("×")
+                        .on_hover_text("Hide the dock (View → Right dock)")
+                        .clicked()
+                    {
+                        app.shell.right_dock_open = false;
+                    }
+                });
+            });
+            ui.separator();
+            ScrollArea::vertical()
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    for section in sections {
+                        CollapsingHeader::new(RichText::new(section.label()).strong())
+                            .id_salt(("dock-section", section.label()))
+                            .default_open(true)
+                            .show(ui, |ui| section_contents(app, ui, section));
+                        ui.add_space(2.0);
+                    }
+                });
+        });
 }
 
-fn left_contents(app: &mut RosmApp, ui: &mut egui::Ui) {
-    ui.horizontal(|ui| {
-        ui.heading("Layers");
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if ui
-                .small_button("×")
-                .on_hover_text("Hide the layers dock")
-                .clicked()
-            {
-                app.shell.layers_section_open = false;
-            }
-        });
-    });
-    ui.separator();
-    layer_list(app, ui);
-    ui.separator();
-    let mut browser_open = app.shell.data_browser_open;
-    ui.horizontal(|ui| {
-        if ui
-            .checkbox(
-                &mut browser_open,
-                RichText::new("Data browser").strong(),
-            )
-            .on_hover_text("List every primitive of the data set")
-            .changed()
-        {
-            app.shell.data_browser_open = browser_open;
-            app.remember_ui_settings();
-        }
-        if browser_open {
-            if let Some(selection) = app.shell.selection.single() {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.label(RichText::new(selection.label()).weak())
-                        .on_hover_text("Current selection");
-                });
-            } else if app.shell.selection.len() > 1 {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.label(
-                        RichText::new(format!("{} selected", app.shell.selection.len())).weak(),
-                    );
-                });
-            }
-        }
-    });
-    if app.shell.data_browser_open {
-        data_tree(app, ui);
-    } else {
-        ui.label(
-            RichText::new("Hidden - enable it in the View menu")
-                .weak()
-                .size(11.0),
-        );
+fn section_contents(app: &mut RosmApp, ui: &mut egui::Ui, section: DockSection) {
+    match section {
+        DockSection::Layers => layer_list(app, ui),
+        DockSection::Tags => tags_contents(app, ui),
+        DockSection::DataBrowser => data_tree(app, ui),
+        DockSection::Changesets => changesets_section(app, ui),
+        DockSection::Notes => notes_section(app, ui),
+        DockSection::Validator => validator_section(app, ui),
     }
+}
+
+fn changesets_section(app: &mut RosmApp, ui: &mut egui::Ui) {
+    if ui
+        .button("Changeset manager…")
+        .on_hover_text("Load, search or comment on changesets")
+        .clicked()
+    {
+        app.open_changeset_manager();
+    }
+    match &app.services.changesets.info {
+        Some(changeset) => {
+            let state = if changeset.open { "open" } else { "closed" };
+            let count = changeset
+                .changes_count
+                .map(|count| format!(", {count} change(s)"))
+                .unwrap_or_default();
+            ui.label(
+                RichText::new(format!("Changeset {} ({state}{count})", changeset.id))
+                    .weak()
+                    .size(12.0),
+            );
+        }
+        None => {
+            ui.label(RichText::new("No changeset loaded").weak().size(12.0));
+        }
+    }
+}
+
+fn notes_section(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let mut visible = app.services.notes.visible;
+    if ui
+        .checkbox(&mut visible, "Show notes on the map")
+        .changed()
+    {
+        app.services.notes.visible = visible;
+    }
+    if ui
+        .button("Notes…")
+        .on_hover_text("Download, list and comment on OSM notes")
+        .clicked()
+    {
+        app.open_notes_dialog();
+    }
+    let count = app.services.notes.visible_notes().len();
+    ui.label(
+        RichText::new(format!("{count} note(s) in the current view"))
+            .weak()
+            .size(12.0),
+    );
+}
+
+fn validator_section(app: &mut RosmApp, ui: &mut egui::Ui) {
+    if ui
+        .button("Validator…")
+        .on_hover_text("Run the data checks and list their findings")
+        .clicked()
+    {
+        app.open_validator();
+    }
+    let errors = app.validator.error_count();
+    let warnings = app.validator.warning_count();
+    ui.label(
+        RichText::new(format!("{errors} error(s), {warnings} warning(s)"))
+            .weak()
+            .size(12.0),
+    );
 }
 
 fn layer_list(app: &mut RosmApp, ui: &mut egui::Ui) {
@@ -429,20 +465,7 @@ fn with_tags(label: String, tags: &Tags) -> String {
     }
 }
 
-fn right_contents(app: &mut RosmApp, ui: &mut egui::Ui) {
-    ui.horizontal(|ui| {
-        ui.heading("Properties");
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if ui
-                .small_button("×")
-                .on_hover_text("Hide the inspector dock")
-                .clicked()
-            {
-                app.shell.right_dock_open = false;
-            }
-        });
-    });
-    ui.separator();
+fn tags_contents(app: &mut RosmApp, ui: &mut egui::Ui) {
     app.ensure_tags();
     match app.shell.selection.single() {
         Some(primitive) => show_primitive(app, ui, primitive),

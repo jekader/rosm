@@ -991,7 +991,7 @@ fn empty_inspector(ui: &mut egui::Ui) {
     ui.separator();
     ui.label(RichText::new("Map").strong());
     ui.label(RichText::new("Drag to pan · wheel to zoom · F to fit").weak());
-    ui.label(RichText::new("Way tool: click nodes · Enter finishes · Esc cancels").weak());
+    ui.label(RichText::new("Way tool: click nodes · Enter finishes · Esc keeps what is drawn").weak());
 }
 
 fn missing(ui: &mut egui::Ui, primitive: PrimitiveRef) {

@@ -151,7 +151,7 @@ impl Tool {
             Self::Zoom => "Drag a box to zoom into it (View also has Zoom in and Zoom out)",
             Self::Move => "Drag a node to move it and the rest of the selection with it",
             Self::DrawNode => "Click the map to add a node",
-            Self::DrawWay => "Click to add way nodes; click the first node to close, Enter or double-click finishes, Esc cancels",
+            Self::DrawWay => "Click to add way nodes; click the first node to close, Enter or double-click finishes, Esc keeps what is drawn",
             Self::Insert => "Click a way segment to insert a node into it",
             Self::Split => "Click a way or a node to split the way there",
             Self::Lasso => "Drag around primitives to select them (Shift adds)",

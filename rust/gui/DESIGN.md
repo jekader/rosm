@@ -304,10 +304,10 @@ style.
   dialog; the first selected node goes exactly to the entered latitude and
   longitude and the other selected nodes keep their offset.
 - **Draw way**: click empty canvas to create a node, click an existing node to
-  snap to it (white ring), Enter or double-click finishes, Esc cancels the
-  draft. The finished way is selected so the inspector can tag it. Nodes already
-  created stay in the data if the draft is cancelled, matching JOSM's
-  one-command-per-click model. Clicking a way segment inserts a node there and
+  snap to it (white ring), Enter or double-click finishes, and Esc ends the
+  draft by keeping the way with the nodes already placed (a lone node stays a
+  node). The finished way is selected so the inspector can tag it, matching
+  JOSM's one-command-per-click model. Clicking a way segment inserts a node there and
   continues from it; clicking the first node closes the way. With a way
   selected the draft extends it: clicks append to the end (or the start when
   the way's first node is clicked), and Enter commits the extension as one
@@ -456,7 +456,7 @@ Keyboard shortcuts (also shown in the menus and Help → Keyboard shortcuts):
 | `Alt+J`  | Disconnect node from way        |
 | `F`      | Fit map to data                 |
 | `Enter`  | Finish drawing a way            |
-| `Esc`    | Cancel drawing / clear / close dialog |
+| `Esc`    | End drawing (keeping the way) / clear / close dialog |
 
 While a text field has focus only `Ctrl+Q` is handled, so typing a path or a tag
 value never triggers the other commands.

@@ -165,7 +165,7 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
   coordinates sets exact latitude/longitude.
 - **Draw way**: pick the Way tool, click empty canvas to create a node or click
   an existing node to snap to it, Enter or double-click finishes (and selects the
-  new way so tags can be set immediately), Esc cancels the draft. Clicking a way
+  new way so tags can be set immediately), Esc ends the draft and keeps the way with its nodes (a lone node stays a node). Clicking a way
   segment inserts a node there and continues from it; clicking the first node
   closes the way. With a way selected the draft extends it from the end (or the
   start when its first node is clicked).
@@ -405,7 +405,7 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
 | `8`      | Zoom to the previous view     |
 | `9`      | Zoom to the next view         |
 | `Enter`  | Finish the way being drawn    |
-| `Esc`    | Cancel drawing / clear selection / close dialog |
+| `Esc`    | End drawing (keeping the way) / clear selection / close dialog |
 
 While a text field has focus only `Ctrl+Q` is handled, so typing a path or tag
 never triggers the other commands.

@@ -2628,7 +2628,7 @@ impl RosmApp {
             }
         }
         self.shell.set_status(format!(
-            "Followed way {way} with {added} node(s) - Enter finishes, Esc cancels"
+            "Followed way {way} with {added} node(s) - Enter finishes, Esc ends and keeps the way"
         ));
     }
 
@@ -2662,7 +2662,7 @@ impl RosmApp {
         if let Some(way) = self.editor.data.way(id).filter(|way| !way.deleted) {
             if self.draft.start_from_way(way, false) {
                 self.shell.set_status(format!(
-                    "Extending way {id} - click nodes, Enter finishes, Esc cancels"
+                    "Extending way {id} - click nodes, Enter finishes, Esc ends and keeps the way"
                 ));
             }
         }
@@ -2707,7 +2707,7 @@ impl RosmApp {
         if self.draft.start_from_way(way, at_start) {
             self.shell.selection.set(PrimitiveRef::Way(way_id));
             self.shell.set_status(format!(
-                "Extending way {way_id} from its {} - click nodes, Enter finishes, Esc cancels",
+                "Extending way {way_id} from its {} - click nodes, Enter finishes, Esc ends and keeps the way",
                 if at_start { "start" } else { "end" }
             ));
             return true;
@@ -2807,7 +2807,7 @@ impl RosmApp {
                 }
             }
             self.shell.set_status(format!(
-                "Snapped to node {id} - Enter finishes, Esc cancels"
+                "Snapped to node {id} - Enter finishes, Esc ends and keeps the way"
             ));
             return;
         }
@@ -2823,7 +2823,7 @@ impl RosmApp {
         };
         self.draft.push(node);
         self.shell
-            .set_status(format!("Added node {node} - Enter finishes, Esc cancels"));
+            .set_status(format!("Added node {node} - Enter finishes, Esc ends and keeps the way"));
     }
 
     /// Finishes the draft way (or the extension of an existing way) and selects
@@ -2832,7 +2832,7 @@ impl RosmApp {
         let extension = self.draft.extension();
         let Some(nodes) = self.draft.finish() else {
             self.shell
-                .set_status("A way needs at least two nodes (Esc cancels)");
+                .set_status("A way needs at least two nodes (Esc keeps the node)");
             return;
         };
         if let Some(extension) = extension {
@@ -2877,6 +2877,25 @@ impl RosmApp {
         self.draft.cancel();
         self.shell
             .set_status("Drawing cancelled - nodes already created stay in the data");
+    }
+
+    /// Esc while drawing: keep the geometry already created, like JOSM. Two
+    /// or more nodes become a way (or extend the parent way); a lone node
+    /// stays as a node but cannot form a way.
+    pub fn end_draw_gracefully(&mut self) {
+        if !self.draft.is_active() {
+            self.shell.set_status("Nothing to cancel");
+            return;
+        }
+        if self.draft.nodes.len() >= 2 {
+            self.finish_way();
+            return;
+        }
+        let nodes = self.draft.cancel();
+        self.shell.set_status(format!(
+            "Drawing ended - {} node(s) kept in the data",
+            nodes.len()
+        ));
     }
 
     /// Opens the exact-coordinate dialog for the selection, prefilled with the
@@ -3401,7 +3420,7 @@ impl RosmApp {
         if let Some(id) = self.insert_node_into_segment(way, segment, position.0, position.1) {
             self.draw_way_add(position.0, position.1, Some(id));
             self.shell.set_status(format!(
-                "Inserted node {id} into way {way} - Enter finishes, Esc cancels"
+                "Inserted node {id} into way {way} - Enter finishes, Esc ends and keeps the way"
             ));
         }
     }
@@ -3879,7 +3898,7 @@ impl RosmApp {
                     if self.lasso.is_active() {
                         self.lasso_cancel();
                     } else if self.shell.tool == crate::ui::Tool::DrawWay {
-                        self.cancel_draw();
+                        self.end_draw_gracefully();
                     } else if self.shell.selection.is_empty() {
                         self.shell.set_status("Ready");
                     } else {
@@ -4531,7 +4550,7 @@ mod tests {
     }
 
     #[test]
-    fn enter_finishes_and_escape_cancels_the_draw_draft() {
+    fn enter_finishes_and_escape_keeps_the_drawn_way() {
         use crate::ui::Tool;
         let mut app = app();
         app.shell.tool = Tool::DrawWay;
@@ -4544,14 +4563,36 @@ mod tests {
             "the finished way is selected"
         );
 
+        let ways_before = app.data().ways.len();
+        app.clear_selection();
         app.draw_way_add(52.94, 8.44, None);
         let draft_node = app.draft.nodes[0];
+        app.draw_way_add(52.95, 8.45, None);
         app.run_command(Command::Escape, &egui::Context::default());
-        assert!(!app.draft.is_active(), "Esc discarded the draft");
-        assert!(
-            app.data().node(draft_node).is_some(),
-            "nodes created by the clicks stay in the data"
+        assert!(!app.draft.is_active(), "Esc ended the draft");
+        assert_eq!(
+            app.data().ways.len(),
+            ways_before + 1,
+            "Esc kept the drawn way"
         );
+        assert!(
+            app.data().ways.values().any(|way| way.nodes.contains(&draft_node)),
+            "the nodes stay part of the new way"
+        );
+    }
+
+    #[test]
+    fn escape_with_one_draft_node_keeps_the_node_without_a_way() {
+        use crate::ui::Tool;
+        let mut app = app();
+        app.shell.tool = Tool::DrawWay;
+        let ways_before = app.data().ways.len();
+        app.draw_way_add(52.96, 8.46, None);
+        let node = app.draft.nodes[0];
+        app.run_command(Command::Escape, &egui::Context::default());
+        assert!(!app.draft.is_active());
+        assert!(app.data().node(node).is_some());
+        assert_eq!(app.data().ways.len(), ways_before, "one node cannot form a way");
     }
 
     #[test]

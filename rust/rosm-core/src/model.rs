@@ -9,35 +9,49 @@
 //! (easy to snapshot for undo/redo and to serialise) at the cost of one lookup per reference.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 /// Tags with insertion order, like JOSM's `TagMap`. Readers keep file order; edit commands
 /// and the writers sort keys where JOSM sorts them (XML output, canonical dumps).
+///
+/// The entries live behind an `Arc` so cloning a primitive (undo snapshots, the MapCSS
+/// validator's read-only view) shares the strings instead of duplicating every tag. An
+/// untagged primitive stays `None`, so the common empty case allocates nothing.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Tags(Vec<(String, String)>);
+pub struct Tags(Option<Arc<Vec<(String, String)>>>);
 
 impl Tags {
     pub fn new() -> Self {
-        Self(Vec::new())
+        Self(None)
+    }
+
+    fn entries(&self) -> &[(String, String)] {
+        self.0
+            .as_deref()
+            .map(Vec::as_slice)
+            .unwrap_or_default()
     }
 
     /// Inserts or replaces a tag, keeping the original position on replacement.
     pub fn put(&mut self, key: impl Into<String>, value: impl Into<String>) {
         let key = key.into();
         let value = value.into();
-        if let Some(slot) = self.0.iter_mut().find(|(k, _)| *k == key) {
+        let tags = Arc::make_mut(self.0.get_or_insert_with(|| Arc::new(Vec::new())));
+        if let Some(slot) = tags.iter_mut().find(|(k, _)| *k == key) {
             slot.1 = value;
         } else {
-            self.0.push((key, value));
+            tags.push((key, value));
         }
     }
 
     pub fn remove(&mut self, key: &str) -> Option<String> {
-        let index = self.0.iter().position(|(k, _)| k == key)?;
-        Some(self.0.remove(index).1)
+        let entries = Arc::make_mut(self.0.as_mut()?);
+        let index = entries.iter().position(|(k, _)| k == key)?;
+        Some(entries.remove(index).1)
     }
 
     pub fn get(&self, key: &str) -> Option<&str> {
-        self.0
+        self.entries()
             .iter()
             .find(|(k, _)| k == key)
             .map(|(_, v)| v.as_str())
@@ -48,15 +62,15 @@ impl Tags {
     }
 
     pub fn len(&self) -> usize {
-        self.0.len()
+        self.entries().len()
     }
 
     pub fn is_empty(&self) -> bool {
-        self.0.is_empty()
+        self.entries().is_empty()
     }
 
     pub fn iter(&self) -> impl Iterator<Item = (&str, &str)> {
-        self.0.iter().map(|(k, v)| (k.as_str(), v.as_str()))
+        self.entries().iter().map(|(k, v)| (k.as_str(), v.as_str()))
     }
 
     /// Keys in sorted order, as JOSM's XML writer and tag tables show them.
@@ -414,6 +428,24 @@ mod tests {
             vec![("name", "b"), ("highway", "path")]
         );
         assert_eq!(tags.sorted(), vec![("highway", "path"), ("name", "b")]);
+    }
+
+    #[test]
+    fn cloning_tags_shares_the_entries_until_they_change() {
+        let mut tags = Tags::new();
+        assert!(tags.is_empty());
+        tags.put("name", "a");
+        let clone = tags.clone();
+        let original = tags.0.as_ref().expect("tagged").clone();
+        let shared = clone.0.as_ref().expect("tagged").clone();
+        assert!(Arc::ptr_eq(&original, &shared));
+        // Editing one side must not change the other.
+        tags.put("name", "b");
+        assert_eq!(clone.get("name"), Some("a"));
+        assert_eq!(tags.get("name"), Some("b"));
+        let mut emptied = clone;
+        assert_eq!(emptied.remove("name").as_deref(), Some("a"));
+        assert!(emptied.is_empty());
     }
 
     #[test]

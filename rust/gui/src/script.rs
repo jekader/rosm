@@ -372,6 +372,13 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
         "gpx" => {
             app.layers.import_gpx(std::path::Path::new(rest.trim()))?;
         }
+        "gpx-merge" => {
+            let index = rest
+                .trim()
+                .parse::<usize>()
+                .map_err(|_| "gpx-merge needs a layer index".to_owned())?;
+            app.open_gpx_merge_dialog(index);
+        }
         "imagery" => {
             app.layers
                 .add_imagery_with(rest.trim(), std::rc::Rc::new(NoTileFetcher));

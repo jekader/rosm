@@ -465,6 +465,7 @@ cargo run -- --screenshot docs/user-list.png --script fixtures/user-list.script 
 cargo run -- --screenshot docs/save-layers.png --script fixtures/save-layers.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/jump-to-position.png --script fixtures/jump-to-position.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/toolbar-preferences.png --script fixtures/toolbar-preferences.script fixtures/crossingWays.osm
+cargo run -- --screenshot docs/merge-gpx.png --script fixtures/merge-gpx.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/advanced-settings.png --script fixtures/advanced-settings.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/presets-tab.png --script fixtures/presets-tab.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/imagery-preferences.png --script fixtures/imagery-preferences.script fixtures/crossingWays.osm

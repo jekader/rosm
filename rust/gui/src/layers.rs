@@ -374,6 +374,110 @@ impl GpxLayer {
     }
 }
 
+/// Which GPX elements `MergeGpxLayerDialog` converts to OSM data.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GpxMergeOptions {
+    pub tracks: bool,
+    pub routes: bool,
+    pub waypoints: bool,
+}
+
+impl Default for GpxMergeOptions {
+    fn default() -> Self {
+        Self {
+            tracks: true,
+            routes: true,
+            waypoints: true,
+        }
+    }
+}
+
+/// Counts of what one GPX conversion produced.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct GpxMergeSummary {
+    pub nodes: usize,
+    pub ways: usize,
+}
+
+/// Builds an OSM data set from the selected GPX elements. Ways carry the
+/// track/route name and a `gpx:type` tag; waypoints become named nodes. The
+/// negative ids make every primitive unsaved, so merging it into the active
+/// layer gives them fresh ids.
+pub fn gpx_to_data(gpx: &rosm_core::gpx::Gpx, options: GpxMergeOptions) -> (rosm_core::DataSet, GpxMergeSummary) {
+    use rosm_core::model::{Node, Tags, Way};
+    let mut data = rosm_core::DataSet::default();
+    let mut ids = rosm_core::IdGenerator::default();
+    let mut summary = GpxMergeSummary::default();
+
+    let mut add_way = |points: &[rosm_core::gpx::GpxPoint],
+                       name: Option<&str>,
+                       kind: &str,
+                       data: &mut rosm_core::DataSet,
+                       ids: &mut rosm_core::IdGenerator,
+                       summary: &mut GpxMergeSummary| {
+        if points.len() < 2 {
+            return;
+        }
+        let mut nodes = Vec::with_capacity(points.len());
+        for point in points {
+            let mut node = Node::new(ids.new_node(), point.lat, point.lon);
+            node.modified = true;
+            data.insert_node(node.clone());
+            summary.nodes += 1;
+            nodes.push(node.id);
+        }
+        let mut way = Way::new(ids.new_way());
+        way.nodes = nodes;
+        way.tags = Tags::new();
+        way.tags.put("gpx:type", kind);
+        if let Some(name) = name {
+            way.tags.put("name", name);
+        }
+        way.modified = true;
+        data.insert_way(way);
+        summary.ways += 1;
+    };
+
+    if options.tracks {
+        for track in &gpx.tracks {
+            for segment in &track.segments {
+                add_way(
+                    segment,
+                    track.name.as_deref(),
+                    "track",
+                    &mut data,
+                    &mut ids,
+                    &mut summary,
+                );
+            }
+        }
+    }
+    if options.routes {
+        for route in &gpx.routes {
+            add_way(
+                &route.points,
+                route.name.as_deref(),
+                "route",
+                &mut data,
+                &mut ids,
+                &mut summary,
+            );
+        }
+    }
+    if options.waypoints {
+        for waypoint in &gpx.waypoints {
+            let mut node = Node::new(ids.new_node(), waypoint.lat, waypoint.lon);
+            if let Some(name) = &waypoint.name {
+                node.tags.put("name", name);
+            }
+            node.modified = true;
+            data.insert_node(node);
+            summary.nodes += 1;
+        }
+    }
+    (data, summary)
+}
+
 /// One entry of the extra layer list.
 pub enum Layer {
     Imagery(ImageryLayer),
@@ -427,6 +531,10 @@ pub struct Layers {
     pub items: Vec<Layer>,
     pub gpx_dialog: bool,
     pub gpx_path: String,
+    /// The MergeGpxLayerDialog state: the layer index and conversion options.
+    pub gpx_merge_dialog: bool,
+    pub gpx_merge_index: Option<usize>,
+    pub gpx_merge: GpxMergeOptions,
     pub imagery_dialog: bool,
     pub imagery_url: String,
     /// The preset name for the URL, when it came from the service list.
@@ -450,6 +558,9 @@ impl Default for Layers {
             items: Vec::new(),
             gpx_dialog: false,
             gpx_path: String::new(),
+            gpx_merge_dialog: false,
+            gpx_merge_index: None,
+            gpx_merge: GpxMergeOptions::default(),
             imagery_dialog: false,
             imagery_url: String::new(),
             imagery_name: String::new(),
@@ -645,6 +756,50 @@ impl RosmApp {
         self.layers.imagery_name.clear();
         self.layers.error = None;
         self.shell.set_status(format!("Added imagery layer {name}"));
+    }
+
+    /// Opens MergeGpxLayerDialog for one GPX layer.
+    pub fn open_gpx_merge_dialog(&mut self, index: usize) {
+        if !matches!(self.layers.items.get(index), Some(Layer::Gpx(_))) {
+            self.shell.set_status("Choose a GPX layer to convert");
+            return;
+        }
+        self.layers.gpx_merge_dialog = true;
+        self.layers.gpx_merge_index = Some(index);
+        self.layers.gpx_merge = GpxMergeOptions::default();
+        self.shell
+            .set_status("Convert the GPX layer into OSM data");
+    }
+
+    /// Converts the chosen GPX layer with the dialog's options into the active
+    /// data layer as one undoable merge and removes the GPX layer.
+    pub fn merge_gpx_layer(&mut self) -> Result<(), String> {
+        let Some(index) = self.layers.gpx_merge_index else {
+            return Err("Choose a GPX layer".to_owned());
+        };
+        let Some(Layer::Gpx(layer)) = self.layers.items.get(index) else {
+            return Err("The GPX layer is gone".to_owned());
+        };
+        let gpx = layer.gpx.clone();
+        let name = layer.name.clone();
+        let options = self.layers.gpx_merge;
+        let (source, summary) = gpx_to_data(&gpx, options);
+        if summary.nodes == 0 && summary.ways == 0 {
+            return Err("Nothing selected to convert".to_owned());
+        }
+        self.editor
+            .merge_layer(&source)
+            .map_err(|error| error.to_string())?;
+        self.dirty = true;
+        self.layers.items.remove(index);
+        self.layers.gpx_merge_dialog = false;
+        self.layers.gpx_merge_index = None;
+        self.invalidate_caches();
+        self.shell.set_status(format!(
+            "Converted {name}: {} node(s), {} way(s)",
+            summary.nodes, summary.ways
+        ));
+        Ok(())
     }
 
     /// Imports the GPX path typed in the dialog.
@@ -1231,6 +1386,86 @@ mod tests {
         assert_eq!(layers.add_default_imagery(), None, "not added twice");
         layers.clear_imagery_caches();
         assert_eq!(layers.cached_imagery_tiles(), 0);
+    }
+
+    fn sample_gpx() -> rosm_core::gpx::Gpx {
+        use rosm_core::gpx::{Gpx, GpxPoint, GpxRoute, GpxTrack, GpxWaypoint};
+        Gpx {
+            tracks: vec![GpxTrack {
+                name: Some("Morning ride".to_owned()),
+                segments: vec![vec![
+                    GpxPoint { lat: 1.0, lon: 2.0, time: None },
+                    GpxPoint { lat: 1.1, lon: 2.1, time: None },
+                ]],
+            }],
+            routes: vec![GpxRoute {
+                name: None,
+                points: vec![
+                    GpxPoint { lat: 3.0, lon: 4.0, time: None },
+                    GpxPoint { lat: 3.1, lon: 4.1, time: None },
+                ],
+            }],
+            waypoints: vec![GpxWaypoint {
+                lat: 5.0,
+                lon: 6.0,
+                name: Some("Spring".to_owned()),
+            }],
+        }
+    }
+
+    #[test]
+    fn gpx_conversion_honours_each_element_switch() {
+        let gpx = sample_gpx();
+        let (data, summary) = gpx_to_data(&gpx, GpxMergeOptions::default());
+        assert_eq!(summary.nodes, 5);
+        assert_eq!(summary.ways, 2);
+        assert_eq!(data.way_ids().count(), 2);
+        let track = data
+            .way_ids()
+            .filter_map(|id| data.way(id))
+            .find(|way| way.tags.get("gpx:type") == Some("track"))
+            .expect("track way");
+        assert_eq!(track.tags.get("gpx:type"), Some("track"));
+        assert_eq!(track.tags.get("name"), Some("Morning ride"));
+        let waypoint = data
+            .node_ids()
+            .filter_map(|id| data.node(id))
+            .find(|node| node.tags.get("name") == Some("Spring"));
+        assert!(waypoint.is_some());
+        let (only_nodes, summary) = gpx_to_data(
+            &gpx,
+            GpxMergeOptions {
+                tracks: false,
+                routes: false,
+                waypoints: true,
+            },
+        );
+        assert_eq!(summary.nodes, 1);
+        assert_eq!(summary.ways, 0);
+        assert_eq!(only_nodes.node_ids().count(), 1);
+    }
+
+    #[test]
+    fn merging_a_gpx_layer_adds_unsaved_objects_and_removes_the_layer() {
+        let mut app = RosmApp::new(crate::osm::DataSet::default());
+        let index = app
+            .layers
+            .import_gpx(std::path::Path::new(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/fixtures/track.gpx"
+            )))
+            .unwrap();
+        app.open_gpx_merge_dialog(index);
+        assert!(app.layers.gpx_merge_dialog);
+        let before = app.editor.data.node_ids().count();
+        app.merge_gpx_layer().unwrap();
+        assert!(app.editor.data.node_ids().count() > before);
+        assert!(!app.layers.gpx_merge_dialog);
+        assert!(app.layers.items.is_empty());
+        assert!(app.dirty);
+        assert!(app.shell.status.contains("Converted"));
+        app.undo();
+        assert_eq!(app.editor.data.node_ids().count(), before);
     }
 
     #[test]

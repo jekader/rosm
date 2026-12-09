@@ -7,7 +7,61 @@ use crate::app::RosmApp;
 pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
     imagery_window(app, ui);
     gpx_window(app, ui);
+    gpx_merge_window(app, ui);
     save_layers_window(app, ui);
+}
+
+/// JOSM's `MergeGpxLayerDialog`: choose which GPX elements become OSM data.
+fn gpx_merge_window(app: &mut RosmApp, ui: &mut egui::Ui) {
+    if !app.layers.gpx_merge_dialog {
+        return;
+    }
+    let mut open = true;
+    let mut merge = false;
+    let source = app
+        .layers
+        .gpx_merge_index
+        .and_then(|index| app.layers.items.get(index))
+        .map(|layer| layer.name().to_owned())
+        .unwrap_or_else(|| "GPX".to_owned());
+    egui::Window::new("Merge GPX layer")
+        .collapsible(false)
+        .resizable(false)
+        .open(&mut open)
+        .show(ui.ctx(), |ui| {
+            ui.label(format!("Convert {source} into the active data layer."));
+            ui.checkbox(&mut app.layers.gpx_merge.tracks, "Track segments to ways");
+            ui.checkbox(&mut app.layers.gpx_merge.routes, "Routes to ways");
+            ui.checkbox(&mut app.layers.gpx_merge.waypoints, "Waypoints to nodes");
+            ui.label(
+                RichText::new(
+                    "Ways keep the track/route name and a gpx:type tag; waypoints keep \
+                     their name. The GPX layer is removed after a successful conversion.",
+                )
+                .weak()
+                .size(11.0),
+            );
+            if let Some(error) = &app.layers.error {
+                ui.add_space(4.0);
+                ui.label(RichText::new(error).color(ui.visuals().error_fg_color));
+            }
+            ui.horizontal(|ui| {
+                if ui.button("Convert").clicked() {
+                    merge = true;
+                }
+                if ui.button("Cancel").clicked() {
+                    app.layers.gpx_merge_dialog = false;
+                }
+            });
+        });
+    if !open {
+        app.layers.gpx_merge_dialog = false;
+    }
+    if merge {
+        if let Err(error) = app.merge_gpx_layer() {
+            app.layers.error = Some(error);
+        }
+    }
 }
 
 /// JOSM's `SaveLayersDialog`: one file per checked data layer.

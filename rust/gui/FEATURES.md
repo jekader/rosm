@@ -167,7 +167,7 @@ Priority is for the next slices: **P1** next, **P2** after that, **P3** later,
 | `File → Close changeset` | ported | - | File → Close changeset… is its own dialog (by id or a user's open changesets) and the changeset manager can close one too. |
 | `File → Online resource menu`, `Restart` | missing | P4 | Not needed for editing parity. |
 | `gui/layer/geoimage/*`, `io/audio/*` | partial | P3 | Geotagged photos/audio markers and GPX correlation exist; no thumbnails, playback or photo viewer. |
-| `gui/layer/MergeGpxLayerDialog` | missing | P3 | GPX layers are merged as data only. |
+| `gui/layer/MergeGpxLayerDialog` | ported | - | A GPX layer's → button opens Merge GPX layer, which converts track segments and routes to ways (keeping name and `gpx:type`) and waypoints to named nodes with per-element switches, merges them into the active data layer as one undoable step and removes the GPX layer. |
 | `gui/dialogs/changeset/query/*` | ported | - | The changeset manager searches by user, uid, open/closed, inclusive date range and the current-view bbox, loads a changeset from an osm.org URL or bare changeset path and lists the results; malformed or contradictory filters are reported without a request. |
 | `gui/animation/*` | missing | P4 | Decorative JOSM animations, out of scope. |
 

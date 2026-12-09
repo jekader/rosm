@@ -267,6 +267,7 @@ fn layer_list(app: &mut RosmApp, ui: &mut egui::Ui) {
 /// remove buttons.
 fn extra_layers(app: &mut RosmApp, ui: &mut egui::Ui) {
     let mut remove = None;
+    let mut convert = None;
     for (index, layer) in app.layers.items.iter_mut().enumerate() {
         ui.horizontal(|ui| {
             let mut visible = layer.visible();
@@ -276,6 +277,14 @@ fn extra_layers(app: &mut RosmApp, ui: &mut egui::Ui) {
                 .changed()
             {
                 layer.set_visible(visible);
+            }
+            if matches!(layer, Layer::Gpx(_))
+                && ui
+                    .small_button("→")
+                    .on_hover_text("Convert this GPX layer into OSM data")
+                    .clicked()
+            {
+                convert = Some(index);
             }
             if ui
                 .small_button("×")
@@ -330,6 +339,9 @@ fn extra_layers(app: &mut RosmApp, ui: &mut egui::Ui) {
                     }
                 });
         }
+    }
+    if let Some(index) = convert {
+        app.open_gpx_merge_dialog(index);
     }
     if let Some(index) = remove {
         app.layers.remove(index);

@@ -106,6 +106,8 @@ pub struct RosmApp {
     pub filters: crate::filter::FilterState,
     /// The validator panel and its last results.
     pub validator: ValidatorState,
+    /// The compiled-in plugin registry (M5; ADR-017).
+    pub plugins: rosm_core::plugin::Registry,
     /// The object history browser and reverter.
     pub history: HistoryBrowser,
     /// Photos and audio markers correlated with the GPX track.
@@ -173,6 +175,7 @@ impl RosmApp {
             file_dialog_target: None,
             filters: crate::filter::FilterState::default(),
             validator: ValidatorState::default(),
+            plugins: rosm_core::plugin::Registry::new(Vec::new()),
             history: HistoryBrowser::default(),
             media: Media::default(),
             layers: Layers::default(),

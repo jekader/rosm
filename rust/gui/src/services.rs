@@ -2611,6 +2611,7 @@ impl RosmApp {
             .cloned()
             .collect();
         self.validator.ignored = saved.ignored_validator_errors.iter().cloned().collect();
+        self.plugins.apply_saved(&saved.plugins);
         self.shell.shortcuts.restore(&saved.shortcut_overrides);
         self.shell
             .toolbar
@@ -2739,6 +2740,7 @@ impl RosmApp {
             .cloned()
             .collect();
         saved.ignored_validator_errors = self.validator.ignored.iter().cloned().collect();
+        saved.plugins = self.plugins.preferences();
         saved.shortcut_overrides = self.shell.shortcuts.overrides();
         saved.toolbar_order = self.shell.toolbar.order_keys();
         saved.toolbar_hidden = self.shell.toolbar.hidden_keys();

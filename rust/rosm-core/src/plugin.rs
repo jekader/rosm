@@ -12,6 +12,8 @@
 //! this trait as the host-facing interface and add a component adapter beside
 //! it without changing plugins.
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use crate::model::DataSet;
 use crate::validation::ValidationError;
 
@@ -70,11 +72,145 @@ pub trait Plugin {
     }
 }
 
+/// The compiled-in plugin registry.
+///
+/// Two sets are kept on purpose:
+///
+/// - `preferences` is what the user chose and what the configuration file
+///   stores. Toggling a checkbox in Preferences changes this set immediately.
+/// - `active` is what this process started: a plugin is instantiated once at
+///   startup, so a preference change applies at the next start, like JOSM's
+///   plugin activation.
+#[derive(Default)]
+pub struct Registry {
+    plugins: Vec<Box<dyn Plugin>>,
+    preferences: BTreeMap<String, bool>,
+    active: BTreeSet<String>,
+    revision: u64,
+}
+
+impl Registry {
+    /// Registers `plugins`, starting those whose `default_enabled` is true.
+    pub fn new(plugins: Vec<Box<dyn Plugin>>) -> Self {
+        let mut preferences = BTreeMap::new();
+        for plugin in &plugins {
+            preferences.insert(plugin.id().to_owned(), plugin.default_enabled());
+        }
+        let active = preferences
+            .iter()
+            .filter(|(_, enabled)| **enabled)
+            .map(|(id, _)| id.clone())
+            .collect();
+        Self {
+            plugins,
+            preferences,
+            active,
+            revision: 1,
+        }
+    }
+
+    /// Every registered plugin, in registration order.
+    pub fn all(&self) -> impl Iterator<Item = &dyn Plugin> + '_ {
+        self.plugins.iter().map(|plugin| plugin.as_ref())
+    }
+
+    /// The plugins instantiated for this process.
+    pub fn enabled(&self) -> impl Iterator<Item = &dyn Plugin> + '_ {
+        self.all()
+            .filter(|plugin| self.active.contains(plugin.id()))
+    }
+
+    /// The checkbox state shown in Preferences, or `None` for an unknown id.
+    pub fn preference(&self, id: &str) -> Option<bool> {
+        self.preferences.get(id).copied()
+    }
+
+    /// Records the user's choice without starting or stopping the plugin.
+    /// Returns `false` when no plugin has that id.
+    pub fn set_preference(&mut self, id: &str, enabled: bool) -> bool {
+        match self.preferences.get_mut(id) {
+            Some(slot) => {
+                *slot = enabled;
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Whether the plugin is running in this process.
+    pub fn is_active(&self, id: &str) -> bool {
+        self.active.contains(id)
+    }
+
+    /// Every stored preference, for the `[plugins]` config table.
+    pub fn preferences(&self) -> BTreeMap<String, bool> {
+        self.preferences.clone()
+    }
+
+    /// Starts the plugins the stored preferences enable. Called once at
+    /// startup, after the configuration file has been read.
+    pub fn apply_preferences(&mut self) {
+        self.active = self
+            .preferences
+            .iter()
+            .filter(|(_, enabled)| **enabled)
+            .map(|(id, _)| id.clone())
+            .collect();
+        self.revision += 1;
+    }
+
+    /// Merges a saved `[plugins]` table into the preferences and applies it.
+    /// Unknown ids are ignored so a config from a newer build still loads.
+    pub fn apply_saved(&mut self, saved: &BTreeMap<String, bool>) {
+        for (id, enabled) in saved {
+            if let Some(slot) = self.preferences.get_mut(id) {
+                *slot = *enabled;
+            }
+        }
+        self.apply_preferences();
+    }
+
+    /// Changes whenever the active set changes, so the GUI can cache overlays.
+    pub fn revision(&self) -> u64 {
+        self.revision
+    }
+
+    /// Runs every active plugin's validator hook.
+    pub fn validate(&self, data: &DataSet) -> Vec<ValidationError> {
+        self.enabled()
+            .flat_map(|plugin| plugin.validate(data))
+            .collect()
+    }
+
+    /// Collects every active plugin's map overlays.
+    pub fn map_overlays(&self, data: &DataSet) -> Vec<MapOverlay> {
+        self.enabled()
+            .flat_map(|plugin| plugin.map_overlays(data))
+            .collect()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::model::{Node, Tags};
     use crate::validation::{Primitive, Severity};
+
+    struct Bare;
+
+    impl Plugin for Bare {
+        fn id(&self) -> &'static str {
+            "bare"
+        }
+
+        fn name(&self) -> &'static str {
+            "Bare"
+        }
+
+        fn description(&self) -> &'static str {
+            "No hooks"
+        }
+    }
 
     struct DemoPlugin;
 
@@ -123,22 +259,6 @@ mod tests {
 
     #[test]
     fn default_hooks_are_empty_and_plugins_are_object_safe() {
-        struct Bare;
-
-        impl Plugin for Bare {
-            fn id(&self) -> &'static str {
-                "bare"
-            }
-
-            fn name(&self) -> &'static str {
-                "Bare"
-            }
-
-            fn description(&self) -> &'static str {
-                "No hooks"
-            }
-        }
-
         let mut data = DataSet::default();
         data.insert_node(Node::new(1, 52.0, 13.0));
         let plugins: Vec<Box<dyn Plugin>> = vec![Box::new(Bare), Box::new(DemoPlugin)];
@@ -175,5 +295,64 @@ mod tests {
                 color: [255, 0, 0, 255],
             }]
         );
+    }
+
+    #[test]
+    fn registry_starts_default_plugins_and_merges_saved_choices() {
+        let mut registry = Registry::new(vec![Box::new(DemoPlugin), Box::new(Bare)]);
+        assert!(registry.preference("demo").unwrap());
+        assert!(!registry.preference("bare").unwrap());
+        assert!(registry.is_active("demo"));
+        assert!(!registry.is_active("bare"));
+        let active: Vec<_> = registry.enabled().map(|plugin| plugin.id()).collect();
+        assert_eq!(active, vec!["demo"]);
+
+        let mut saved = BTreeMap::new();
+        saved.insert("demo".to_owned(), false);
+        saved.insert("bare".to_owned(), true);
+        saved.insert("from-a-newer-build".to_owned(), true);
+        registry.apply_saved(&saved);
+        assert!(!registry.is_active("demo"));
+        assert!(registry.is_active("bare"));
+        assert_eq!(
+            registry.preferences(),
+            BTreeMap::from([
+                ("bare".to_owned(), true),
+                ("demo".to_owned(), false),
+            ])
+        );
+        assert_eq!(registry.preference("from-a-newer-build"), None);
+    }
+
+    #[test]
+    fn preference_changes_wait_for_the_next_apply() {
+        let mut registry = Registry::new(vec![Box::new(Bare)]);
+        assert!(!registry.is_active("bare"));
+        assert!(registry.set_preference("bare", true));
+        assert!(registry.preference("bare").unwrap());
+        assert!(!registry.is_active("bare"), "still off for this process");
+        registry.apply_preferences();
+        assert!(registry.is_active("bare"));
+        assert!(registry.enabled().any(|plugin| plugin.id() == "bare"));
+        assert!(!registry.set_preference("missing", true));
+    }
+
+    #[test]
+    fn hooks_run_only_for_active_plugins() {
+        let data = DataSet::default();
+        let mut registry = Registry::new(vec![Box::new(DemoPlugin), Box::new(Bare)]);
+        assert!(registry.map_overlays(&data).is_empty());
+        assert!(registry.validate(&data).is_empty());
+        registry.set_preference("demo", false);
+        registry.apply_preferences();
+        assert!(registry.map_overlays(&data).is_empty());
+        assert!(registry.validate(&data).is_empty());
+        registry.set_preference("demo", true);
+        registry.apply_preferences();
+        assert!(registry.map_overlays(&data).is_empty(), "no nodes yet");
+        let mut data = DataSet::default();
+        data.insert_node(Node::new(3, 1.0, 2.0));
+        assert_eq!(registry.map_overlays(&data).len(), 1);
+        assert_eq!(registry.validate(&data).len(), 1);
     }
 }

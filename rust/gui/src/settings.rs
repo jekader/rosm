@@ -94,6 +94,8 @@ pub struct SavedSettings {
     pub disabled_checker_styles: Vec<String>,
     /// Validator error keys on the ignore list.
     pub ignored_validator_errors: Vec<String>,
+    /// Compiled-in plugin id → enabled choice from Preferences → Plugins.
+    pub plugins: BTreeMap<String, bool>,
     /// Rebound shortcuts as `command=Ctrl+Alt+K`.
     pub shortcut_overrides: Vec<String>,
     /// Toolbar button order, left to right.
@@ -185,6 +187,7 @@ impl Default for SavedSettings {
             validator_severity: Vec::new(),
             disabled_checker_styles: Vec::new(),
             ignored_validator_errors: Vec::new(),
+            plugins: BTreeMap::new(),
             shortcut_overrides: Vec::new(),
             toolbar_order: Vec::new(),
             toolbar_hidden: Vec::new(),
@@ -238,6 +241,7 @@ enum Section {
     Filters,
     Recent,
     Validator,
+    Plugins,
     Upload,
     Shortcuts,
     Toolbar,
@@ -638,6 +642,16 @@ impl SavedSettings {
                 ));
             }
         }
+        if !self.plugins.is_empty() {
+            out.push_str("\n[plugins]\n");
+            for (id, enabled) in &self.plugins {
+                out.push_str(&format!(
+                    "\"{}\" = {}\n",
+                    toml_escape(id),
+                    if *enabled { "true" } else { "false" }
+                ));
+            }
+        }
         out
     }
 
@@ -681,6 +695,8 @@ impl SavedSettings {
                     Section::Recent
                 } else if header == "validator" {
                     Section::Validator
+                } else if header == "plugins" {
+                    Section::Plugins
                 } else if header == "upload" {
                     Section::Upload
                 } else if header == "shortcuts" {
@@ -879,6 +895,11 @@ impl SavedSettings {
                         && let Some(value) = toml_string(value)
                     {
                         settings.ignored_validator_errors.push(value);
+                    }
+                }
+                Section::Plugins => {
+                    if let Some(enabled) = toml_bool(value) {
+                        settings.plugins.insert(key, enabled);
                     }
                 }
                 Section::Remote => match key.as_str() {
@@ -1529,6 +1550,10 @@ mod tests {
             validator_severity: vec!["Crossing ways=warning".to_owned()],
             disabled_checker_styles: vec!["religion".to_owned()],
             ignored_validator_errors: vec!["Crossing ways | way 10 | crosses".to_owned()],
+            plugins: BTreeMap::from([
+                ("fixme-checker".to_owned(), true),
+                ("oneway-arrows".to_owned(), false),
+            ]),
             shortcut_overrides: vec!["open=Ctrl+Alt+J".to_owned()],
             toolbar_order: vec!["open".to_owned(), "save".to_owned(), "undo".to_owned()],
             toolbar_hidden: vec!["mirror".to_owned()],
@@ -1570,6 +1595,9 @@ mod tests {
         assert!(text.contains("[validator]"), "{text}");
         assert!(text.contains("\"severity_0\" = \"Crossing ways=warning\""), "{text}");
         assert!(text.contains("\"checker_disabled_0\" = \"religion\""), "{text}");
+        assert!(text.contains("[plugins]"), "{text}");
+        assert!(text.contains("\"fixme-checker\" = true"), "{text}");
+        assert!(text.contains("\"oneway-arrows\" = false"), "{text}");
         assert!(text.contains("[upload]"), "{text}");
         assert!(text.contains("chunk_size = 250"), "{text}");
         assert!(text.contains("[shortcuts]"), "{text}");
@@ -1649,6 +1677,21 @@ mod tests {
         assert!(parsed.data_browser_open);
         let parsed = SavedSettings::parse("[ui]\ndata_browser_open = nope\n").unwrap();
         assert!(!parsed.data_browser_open);
+    }
+
+    #[test]
+    fn plugin_preferences_round_trip_and_ignore_bad_values() {
+        let text = "[plugins]\n\"fixme-checker\" = true\n\"oneway-arrows\" = false\n\"broken\" = maybe\n";
+        let parsed = SavedSettings::parse(text).unwrap();
+        assert_eq!(parsed.plugins["fixme-checker"], true);
+        assert_eq!(parsed.plugins["oneway-arrows"], false);
+        assert!(!parsed.plugins.contains_key("broken"));
+        let settings = SavedSettings {
+            plugins: parsed.plugins,
+            ..SavedSettings::default()
+        };
+        assert_eq!(SavedSettings::parse(&settings.to_text()).unwrap(), settings);
+        assert!(SavedSettings::default().plugins.is_empty());
     }
 
     #[test]

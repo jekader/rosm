@@ -326,6 +326,8 @@ pub struct Shell {
     pub menu_search: bool,
     pub menu_search_query: String,
     pub menu_search_highlight: usize,
+    /// The customizable toolbar order and hidden buttons.
+    pub toolbar: crate::ui::toolbar::ToolbarPrefs,
     /// Whether the window is fullscreen (View → Fullscreen, F11).
     pub fullscreen: bool,
     /// The optional lat/lon grid overlay.
@@ -402,6 +404,7 @@ impl Default for Shell {
             menu_search: false,
             menu_search_query: String::new(),
             menu_search_highlight: 0,
+            toolbar: crate::ui::toolbar::ToolbarPrefs::default(),
             fullscreen: false,
             grid: GridSettings::default(),
             ui_scale: 1.0,

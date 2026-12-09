@@ -13,6 +13,7 @@ use crate::app::RosmApp;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ShellAction {
     SaveLayers,
+    ToolbarPreferences,
     Download,
     DownloadPrimitive,
     DownloadAlong,
@@ -52,6 +53,11 @@ pub struct PaletteEntry {
 }
 
 const SHELL_ENTRIES: &[PaletteEntry] = &[
+    PaletteEntry {
+        label: "Toolbar…",
+        keywords: "view toolbar customize buttons reorder hide",
+        action: PaletteAction::Shell(ShellAction::ToolbarPreferences),
+    },
     PaletteEntry {
         label: "Save layers…",
         keywords: "file save all data layers multiple files",
@@ -299,6 +305,7 @@ pub fn run_action(app: &mut RosmApp, ctx: &egui::Context, action: PaletteAction)
         PaletteAction::Command(command) => app.run_command(command, ctx),
         PaletteAction::Shell(action) => match action {
             ShellAction::SaveLayers => app.open_save_layers_dialog(),
+            ShellAction::ToolbarPreferences => app.open_toolbar_preferences(),
             ShellAction::Download => app.open_download_dialog(),
             ShellAction::DownloadPrimitive => app.open_download_primitive_dialog(),
             ShellAction::DownloadAlong => app.open_download_along_dialog(),

@@ -3827,6 +3827,14 @@ impl RosmApp {
         }
     }
 
+    /// Opens the customizable-toolbar editor (Ctrl+Alt+T), JOSM's
+    /// `ToolbarPreferences`.
+    pub fn open_toolbar_preferences(&mut self) {
+        self.shell.toolbar.open = true;
+        self.shell
+            .set_status("Customize the toolbar: reorder or hide buttons");
+    }
+
     /// Opens the command palette (Ctrl+Alt+F), JOSM's
     /// `MenuItemSearchDialog`.
     pub fn open_menu_search(&mut self) {
@@ -4028,6 +4036,7 @@ impl RosmApp {
             Command::CloseWay => self.close_selected_way(),
             Command::Presets => self.open_presets(),
             Command::Preferences => self.open_preferences(),
+            Command::ToolbarPreferences => self.open_toolbar_preferences(),
             Command::MenuSearch => self.open_menu_search(),
             Command::Fit => self.request_fit(),
             Command::ZoomIn => self.zoom_in(),
@@ -4137,6 +4146,7 @@ impl RosmApp {
         self.poll_oauth_redirect();
         menu::show(self, ui);
         toolbar::show(self, ui);
+        toolbar::preferences_window(self, ui);
         status::show(self, ui);
         tool_strip::show(self, ui);
         docks::show_right(self, ui);

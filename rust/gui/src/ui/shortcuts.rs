@@ -71,12 +71,13 @@ pub enum Command {
     ZoomOut,
     Finish,
     Preferences,
+    ToolbarPreferences,
     MenuSearch,
     Escape,
 }
 
 impl Command {
-    pub const ALL: [Self; 62] = [
+    pub const ALL: [Self; 63] = [
         Self::Open,
         Self::Save,
         Self::Quit,
@@ -137,6 +138,7 @@ impl Command {
         Self::ZoomOut,
         Self::Finish,
         Self::Preferences,
+        Self::ToolbarPreferences,
         Self::MenuSearch,
         Self::Escape,
     ];
@@ -208,6 +210,7 @@ impl Command {
             Self::ZoomOut => "zoom_out",
             Self::Finish => "finish",
             Self::Preferences => "preferences",
+            Self::ToolbarPreferences => "toolbar_preferences",
             Self::MenuSearch => "menu_search",
             Self::Escape => "escape",
         }
@@ -420,6 +423,14 @@ impl Command {
             Self::ZoomOut => KeyboardShortcut::new(Modifiers::NONE, Key::Minus),
             Self::Finish => KeyboardShortcut::new(Modifiers::NONE, Key::Enter),
             Self::Preferences => KeyboardShortcut::new(Modifiers::NONE, Key::F12),
+            Self::ToolbarPreferences => KeyboardShortcut::new(
+                Modifiers {
+                    alt: true,
+                    ctrl: true,
+                    ..Modifiers::NONE
+                },
+                Key::T,
+            ),
             Self::MenuSearch => KeyboardShortcut::new(
                 Modifiers {
                     alt: true,
@@ -494,6 +505,7 @@ impl Command {
             Self::ZoomOut => "-",
             Self::Finish => "Enter",
             Self::Preferences => "F12",
+            Self::ToolbarPreferences => "Ctrl+Alt+T",
             Self::MenuSearch => "Ctrl+Alt+F",
             Self::Escape => "Esc",
         }
@@ -562,6 +574,7 @@ impl Command {
             Self::ZoomOut => "Zoom out",
             Self::Finish => "Finish drawing a way",
             Self::Preferences => "Open Preferences",
+            Self::ToolbarPreferences => "Customize the toolbar",
             Self::MenuSearch => "Search menu items",
             Self::Escape => "Cancel drawing / clear selection",
         }

@@ -498,6 +498,7 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
                 .map_err(|_| "validator-ignore needs an error index".to_owned())?;
             app.ignore_validation_error(index);
         }
+        "toolbar-preferences" => app.open_toolbar_preferences(),
         "menu-search" => {
             app.open_menu_search();
             app.shell.menu_search_query = rest.to_owned();

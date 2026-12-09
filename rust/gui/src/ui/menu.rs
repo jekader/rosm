@@ -422,6 +422,10 @@ fn view_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
             ui.close();
         }
         ui.separator();
+        if item(app, ui, "Toolbar…", Command::ToolbarPreferences).clicked() {
+            app.run_command(Command::ToolbarPreferences, ui.ctx());
+            ui.close();
+        }
         if ui.button("Map style…").clicked() {
             app.shell.style_dialog = true;
             app.shell.style_error = None;

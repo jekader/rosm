@@ -96,6 +96,10 @@ pub struct SavedSettings {
     pub ignored_validator_errors: Vec<String>,
     /// Rebound shortcuts as `command=Ctrl+Alt+K`.
     pub shortcut_overrides: Vec<String>,
+    /// Toolbar button order, left to right.
+    pub toolbar_order: Vec<String>,
+    /// Toolbar buttons hidden by the user.
+    pub toolbar_hidden: Vec<String>,
     /// Provider URL added automatically as an imagery layer at startup.
     pub imagery_default: String,
     /// Tile cache entries per imagery layer.
@@ -171,6 +175,8 @@ impl Default for SavedSettings {
             disabled_checker_styles: Vec::new(),
             ignored_validator_errors: Vec::new(),
             shortcut_overrides: Vec::new(),
+            toolbar_order: Vec::new(),
+            toolbar_hidden: Vec::new(),
             imagery_default: String::new(),
             imagery_cache_tiles: 1024,
             disabled_imagery: Vec::new(),
@@ -217,6 +223,7 @@ enum Section {
     Validator,
     Upload,
     Shortcuts,
+    Toolbar,
     Imagery,
     Display,
     Remote,
@@ -489,6 +496,21 @@ impl SavedSettings {
                 ));
             }
         }
+        if !self.toolbar_order.is_empty() || !self.toolbar_hidden.is_empty() {
+            out.push_str("\n[toolbar]\n");
+            for (index, key) in self.toolbar_order.iter().enumerate() {
+                out.push_str(&format!(
+                    "\"order_{index}\" = \"{}\"\n",
+                    toml_escape(key)
+                ));
+            }
+            for (index, key) in self.toolbar_hidden.iter().enumerate() {
+                out.push_str(&format!(
+                    "\"hidden_{index}\" = \"{}\"\n",
+                    toml_escape(key)
+                ));
+            }
+        }
         if !self.imagery_default.is_empty()
             || self.imagery_cache_tiles != 1024
             || !self.disabled_imagery.is_empty()
@@ -619,6 +641,8 @@ impl SavedSettings {
                     Section::Upload
                 } else if header == "shortcuts" {
                     Section::Shortcuts
+                } else if header == "toolbar" {
+                    Section::Toolbar
                 } else if header == "imagery" {
                     Section::Imagery
                 } else if header == "display" {
@@ -842,6 +866,17 @@ impl SavedSettings {
                 Section::Shortcuts => {
                     if let Some(value) = toml_string(value) {
                         settings.shortcut_overrides.push(value);
+                    }
+                }
+                Section::Toolbar => {
+                    if key.starts_with("order_")
+                        && let Some(value) = toml_string(value)
+                    {
+                        settings.toolbar_order.push(value);
+                    } else if key.starts_with("hidden_")
+                        && let Some(value) = toml_string(value)
+                    {
+                        settings.toolbar_hidden.push(value);
                     }
                 }
                 Section::Imagery => match key.as_str() {
@@ -1420,7 +1455,9 @@ mod tests {
             validator_severity: vec!["Crossing ways=warning".to_owned()],
             disabled_checker_styles: vec!["religion".to_owned()],
             ignored_validator_errors: vec!["Crossing ways | way 10 | crosses".to_owned()],
-            shortcut_overrides: vec!["open=Ctrl+Alt+P".to_owned()],
+            shortcut_overrides: vec!["open=Ctrl+Alt+J".to_owned()],
+            toolbar_order: vec!["open".to_owned(), "save".to_owned(), "undo".to_owned()],
+            toolbar_hidden: vec!["mirror".to_owned()],
             imagery_default: "https://tile.example/{z}/{x}/{y}.png".to_owned(),
             imagery_cache_tiles: 512,
             disabled_imagery: vec!["CyclOSM".to_owned()],
@@ -1456,7 +1493,10 @@ mod tests {
         assert!(text.contains("[upload]"), "{text}");
         assert!(text.contains("chunk_size = 250"), "{text}");
         assert!(text.contains("[shortcuts]"), "{text}");
-        assert!(text.contains("\"0\" = \"open=Ctrl+Alt+P\""), "{text}");
+        assert!(text.contains("\"0\" = \"open=Ctrl+Alt+J\""), "{text}");
+        assert!(text.contains("[toolbar]"), "{text}");
+        assert!(text.contains("\"order_0\" = \"open\""), "{text}");
+        assert!(text.contains("\"hidden_0\" = \"mirror\""), "{text}");
         assert!(text.contains("[imagery]"), "{text}");
         assert!(text.contains("cache_tiles = 512"), "{text}");
         assert!(text.contains("[display]"), "{text}");

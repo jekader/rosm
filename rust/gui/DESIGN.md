@@ -53,7 +53,19 @@ possible:
   projection/click maths is pure data and unit-tested.
 - File → Open recent keeps the last ten successfully opened files in the shell
   state and the config file; File → Close changeset and Upload selection are
-  dedicated windows around the same API client.
+  dedicated windows around the same API client. File → Download primitive and
+  Update data reuse the download modal and the same merge path.
+- The Edit menu's Copy coordinates writes the selected nodes as JOSM's
+  decimal-degrees `lat, lon` lines, and Copy server URLs writes one osm.org
+  browse URL per saved primitive plus the selected note.
+- View → Zoom to layer/download/conflict/problem and Zoom previous/next mirror
+  JOSM's `AutoScaleAction`. Download areas are remembered newest-first; the
+  zoom history is a bounded viewport stack fed by the fit and zoom actions.
+- Preferences has Display, Map style, Presets, Projection, Server, Remote
+  control, Shortcuts, Validator and Advanced tabs. Presets manages the tagging
+  catalog; Projection switches Mercator/WGS84; Advanced edits the raw config
+  text through the same validating reader/writer; Remote control persists its
+  port and auto-start choice.
 
 ## Core integration
 
@@ -163,9 +175,11 @@ tag-condition and expression parser (`mapcss::parse_selector`,
   `OnceLock`; a small embedded *Minimal* style gives the chooser a second
   entry. `--style NAME|FILE` and View → Map style… load a `.mapcss` file, with
   `@import` expanded relative to it; discovered files live in
-  `ROSM_STYLES_DIR` or `$XDG_CONFIG_HOME/rosm/styles`. The active style's
-  stable id (`builtin:…` or `file:…`) is written to the config file and
-  restored on start. View → Map style settings… shows the style's
+  `ROSM_STYLES_DIR` or `$XDG_CONFIG_HOME/rosm/styles`. The enabled styles form
+  a bottom-first stack with per-style checkboxes and ordering; every enabled
+  stylesheet paints in turn, and the whole stack plus its order is written to
+  `[map.styles]` and restored on start. View → Map style settings… shows the
+  topmost style's
   `setting::*` declarations with their label, current value and default;
   overrides are stored per style id (`style_setting.<style>.<name>=true`) and
   feed the `setting()` selector through the effective value map.

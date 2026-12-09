@@ -4,7 +4,6 @@ use std::path::PathBuf;
 
 use egui::{Button, Margin, RichText};
 
-use super::ThemeMode;
 use super::shortcuts::Command;
 use super::theme;
 use crate::app::RosmApp;
@@ -400,15 +399,6 @@ fn view_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
         {
             app.set_grid_visible(grid);
             ui.close();
-        }
-        let mut dark = app.shell.theme == ThemeMode::Dark;
-        if ui.checkbox(&mut dark, "Dark theme").changed() {
-            app.shell.theme = if dark {
-                ThemeMode::Dark
-            } else {
-                ThemeMode::Light
-            };
-            app.remember_ui_settings();
         }
         ui.separator();
         if ui.button("Map style…").clicked() {

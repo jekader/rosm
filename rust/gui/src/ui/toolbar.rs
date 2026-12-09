@@ -127,16 +127,6 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
                 }
 
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let theme_label = app.shell.theme.label();
-                    if ui
-                        .selectable_label(false, theme_label)
-                        .on_hover_text("Switch between the dark and light theme")
-                        .clicked()
-                    {
-                        app.shell.theme = app.shell.theme.toggled();
-                        app.remember_ui_settings();
-                    }
-                    ui.separator();
                     if ui
                         .selectable_label(app.shell.right_dock_open, "Dock")
                         .on_hover_text("Show or hide the right dock")

@@ -61,7 +61,7 @@ const WIDGET_ACTIVE: Color32 = Color32::from_rgb(58, 95, 160);
 
 /// Installs both styles and switches the context to `mode`.
 pub fn apply(ctx: &egui::Context, mode: ThemeMode, font_size: f32) {
-    ctx.set_theme(mode.egui());
+    ctx.set_theme(mode.preference());
     ctx.set_style_of(egui::Theme::Dark, style_scaled(dark_visuals(), font_size));
     ctx.set_style_of(egui::Theme::Light, style_scaled(light_visuals(), font_size));
 }
@@ -220,6 +220,27 @@ mod tests {
             style.visuals.widgets.inactive.corner_radius,
             CornerRadius::same(6)
         );
+    }
+
+    #[test]
+    fn system_preference_follows_the_desktop_theme() {
+        let ctx = egui::Context::default();
+        let mut input = egui::RawInput::default();
+        input.system_theme = Some(egui::Theme::Light);
+        let mut output = ctx.run_ui(input, |ui| {
+            apply(ui.ctx(), ThemeMode::System, 14.5);
+        });
+        output.textures_delta.clear();
+        assert_eq!(ctx.theme(), egui::Theme::Light);
+
+        let ctx = egui::Context::default();
+        let mut input = egui::RawInput::default();
+        input.system_theme = Some(egui::Theme::Light);
+        let mut output = ctx.run_ui(input, |ui| {
+            apply(ui.ctx(), ThemeMode::Dark, 14.5);
+        });
+        output.textures_delta.clear();
+        assert_eq!(ctx.theme(), egui::Theme::Dark, "an explicit choice wins");
     }
 
     #[test]

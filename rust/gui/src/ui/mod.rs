@@ -38,10 +38,12 @@ use crate::tools::Selection;
 
 use preferences::PreferencesState;
 
-/// Which of the two tuned themes the shell uses.
+/// Which theme the shell uses: follow the desktop or pin light/dark.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ThemeMode {
+    /// Follow the operating system's light/dark preference.
     #[default]
+    System,
     Dark,
     Light,
 }
@@ -49,22 +51,49 @@ pub enum ThemeMode {
 impl ThemeMode {
     pub fn egui(self) -> egui::Theme {
         match self {
-            Self::Dark => egui::Theme::Dark,
+            Self::System | Self::Dark => egui::Theme::Dark,
             Self::Light => egui::Theme::Light,
+        }
+    }
+
+    /// The egui preference to install; `System` follows the desktop setting.
+    pub fn preference(self) -> egui::ThemePreference {
+        match self {
+            Self::System => egui::ThemePreference::System,
+            Self::Dark => egui::ThemePreference::Dark,
+            Self::Light => egui::ThemePreference::Light,
         }
     }
 
     pub fn label(self) -> &'static str {
         match self {
+            Self::System => "System",
             Self::Dark => "Dark",
             Self::Light => "Light",
+        }
+    }
+
+    /// The stable config value.
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::System => "system",
+            Self::Dark => "dark",
+            Self::Light => "light",
+        }
+    }
+
+    pub fn from_key(key: &str) -> Self {
+        match key.trim().to_ascii_lowercase().as_str() {
+            "light" => Self::Light,
+            "dark" => Self::Dark,
+            _ => Self::System,
         }
     }
 
     pub fn toggled(self) -> Self {
         match self {
             Self::Dark => Self::Light,
-            Self::Light => Self::Dark,
+            Self::Light | Self::System => Self::Dark,
         }
     }
 }
@@ -289,7 +318,7 @@ pub struct Shell {
 impl Default for Shell {
     fn default() -> Self {
         Self {
-            theme: ThemeMode::Dark,
+            theme: ThemeMode::System,
             tool: Tool::Select,
             selection: Selection::default(),
             right_dock_open: true,
@@ -466,7 +495,7 @@ mod tests {
     #[test]
     fn default_shell_is_dark_with_the_right_dock() {
         let shell = Shell::default();
-        assert_eq!(shell.theme, ThemeMode::Dark);
+        assert_eq!(shell.theme, ThemeMode::System);
         assert!(shell.right_dock_open);
         assert!(shell.layers_section_open);
         assert!(shell.tags_section_open);
@@ -583,5 +612,11 @@ mod tests {
         assert_eq!(ThemeMode::Dark.toggled(), ThemeMode::Light);
         assert_eq!(ThemeMode::Dark.toggled().toggled(), ThemeMode::Dark);
         assert_eq!(ThemeMode::Dark.egui(), egui::Theme::Dark);
+        assert_eq!(ThemeMode::System.egui(), egui::Theme::Dark);
+        assert_eq!(ThemeMode::System.key(), "system");
+        assert_eq!(ThemeMode::from_key("light"), ThemeMode::Light);
+        assert_eq!(ThemeMode::from_key("dark"), ThemeMode::Dark);
+        assert_eq!(ThemeMode::from_key("system"), ThemeMode::System);
+        assert_eq!(ThemeMode::from_key("nonsense"), ThemeMode::System);
     }
 }

@@ -291,7 +291,7 @@ fn display_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
     let mut dirty = false;
     ui.horizontal(|ui| {
         ui.label("Theme");
-        for theme in [ThemeMode::Dark, ThemeMode::Light] {
+        for theme in [ThemeMode::System, ThemeMode::Dark, ThemeMode::Light] {
             if ui
                 .selectable_value(&mut app.shell.theme, theme, theme.label())
                 .changed()

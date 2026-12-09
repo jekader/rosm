@@ -2609,11 +2609,7 @@ impl RosmApp {
         self.services.upload.strategy = UploadStrategy::from_key(&saved.upload_strategy)
             .unwrap_or(UploadStrategy::SingleRequest);
         self.services.upload.chunk_size = saved.upload_chunk_size.max(1).to_string();
-        self.shell.theme = if saved.theme == "light" {
-            crate::ui::ThemeMode::Light
-        } else {
-            crate::ui::ThemeMode::Dark
-        };
+        self.shell.theme = crate::ui::ThemeMode::from_key(&saved.theme);
         self.shell.layers_section_open = saved.left_dock_open;
         self.shell.right_dock_open = saved.right_dock_open;
         self.shell.tags_section_open = saved.tags_section_open;
@@ -2729,10 +2725,7 @@ impl RosmApp {
             .parse()
             .unwrap_or(1000)
             .max(1);
-        saved.theme = match self.shell.theme {
-            crate::ui::ThemeMode::Dark => "dark".to_owned(),
-            crate::ui::ThemeMode::Light => "light".to_owned(),
-        };
+        saved.theme = self.shell.theme.key().to_owned();
         saved.left_dock_open = self.shell.layers_section_open;
         saved.right_dock_open = self.shell.right_dock_open;
         saved.tags_section_open = self.shell.tags_section_open;

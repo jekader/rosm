@@ -8,7 +8,7 @@
 //! file /data/berlin.osm
 //! center 52.52 13.405
 //! zoom 1200
-//! theme dark
+//! theme system
 //! nodes true
 //! ways true
 //! gpx /data/track.gpx
@@ -29,7 +29,7 @@ pub struct Session {
     pub center_lat: f64,
     pub center_lon: f64,
     pub zoom: f64,
-    pub dark_theme: bool,
+    pub theme: ThemeMode,
     pub show_nodes: bool,
     pub show_ways: bool,
     /// GPX layer files, in layer order.
@@ -45,7 +45,7 @@ impl Default for Session {
             center_lat: 0.0,
             center_lon: 0.0,
             zoom: 200.0,
-            dark_theme: true,
+            theme: ThemeMode::System,
             show_nodes: true,
             show_ways: true,
             gpx: Vec::new(),
@@ -62,7 +62,7 @@ impl Session {
             center_lat: app.map.center_lat,
             center_lon: app.map.center_lon,
             zoom: app.map.zoom,
-            dark_theme: app.shell.theme == ThemeMode::Dark,
+            theme: app.shell.theme,
             show_nodes: app.map.show_nodes,
             show_ways: app.map.show_ways,
             gpx: Vec::new(),
@@ -88,10 +88,7 @@ impl Session {
         }
         out.push_str(&format!("center {} {}\n", self.center_lat, self.center_lon));
         out.push_str(&format!("zoom {}\n", self.zoom));
-        out.push_str(&format!(
-            "theme {}\n",
-            if self.dark_theme { "dark" } else { "light" }
-        ));
+        out.push_str(&format!("theme {}\n", self.theme.key()));
         out.push_str(&format!("nodes {}\n", self.show_nodes));
         out.push_str(&format!("ways {}\n", self.show_ways));
         for gpx in &self.gpx {
@@ -143,7 +140,7 @@ impl Session {
                         .parse()
                         .map_err(|_| format!("line {}: bad zoom", number + 1))?;
                 }
-                "theme" => session.dark_theme = rest != "light",
+                "theme" => session.theme = ThemeMode::from_key(rest),
                 "nodes" => session.show_nodes = rest != "false",
                 "ways" => session.show_ways = rest != "false",
                 "gpx" if !rest.is_empty() => session.gpx.push(rest.to_owned()),
@@ -195,11 +192,7 @@ impl RosmApp {
             .clamp(crate::map::MapView::MIN_ZOOM, crate::map::MapView::MAX_ZOOM);
         self.map.show_nodes = session.show_nodes;
         self.map.show_ways = session.show_ways;
-        self.shell.theme = if session.dark_theme {
-            ThemeMode::Dark
-        } else {
-            ThemeMode::Light
-        };
+        self.shell.theme = session.theme;
         self.layers.items.clear();
         let mut problems = Vec::new();
         for gpx in &session.gpx {
@@ -246,7 +239,7 @@ mod tests {
             center_lat: 52.5,
             center_lon: 8.5,
             zoom: 1234.5,
-            dark_theme: false,
+            theme: ThemeMode::Light,
             show_nodes: false,
             show_ways: true,
             gpx: vec!["/data/track.gpx".to_owned()],
@@ -254,6 +247,14 @@ mod tests {
         };
         let parsed = Session::parse(&session.to_text()).unwrap();
         assert_eq!(parsed, session);
+    }
+
+    #[test]
+    fn a_session_theme_system_round_trips() {
+        let text = "rosm-session 1\ntheme system\n";
+        let session = Session::parse(text).unwrap();
+        assert_eq!(session.theme, ThemeMode::System);
+        assert!(session.to_text().contains("theme system"));
     }
 
     #[test]

@@ -7,7 +7,7 @@
 //!
 //! ```toml
 //! [ui]
-//! theme = "dark"
+//! theme = "system"
 //! left_dock_open = true
 //! right_dock_open = true
 //! data_browser_open = false
@@ -161,7 +161,7 @@ impl Default for SavedSettings {
             upload_chunk_size: 1000,
             remote_control_enabled: false,
             remote_control_port: 8111,
-            theme: "dark".to_owned(),
+            theme: "system".to_owned(),
             left_dock_open: true,
             right_dock_open: true,
             tags_section_open: true,
@@ -277,7 +277,7 @@ impl SavedSettings {
             "# ROSM configuration. Written with owner-only permissions.\n\n[ui]\n",
         );
         let theme = if self.theme.is_empty() {
-            "dark"
+            "system"
         } else {
             &self.theme
         };
@@ -1203,6 +1203,13 @@ fn serve_redirect(mut stream: TcpStream, expected_path: &str) -> Result<Redirect
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_theme_defaults_to_following_the_system() {
+        let settings = SavedSettings::default();
+        assert_eq!(settings.theme, "system");
+        assert!(settings.to_text().contains("theme = \"system\""));
+    }
 
     #[test]
     fn settings_text_round_trips() {

@@ -242,9 +242,10 @@ tag-condition and expression parser (`mapcss::parse_selector`,
 
 ## Theme
 
-The default is dark. `ui/theme.rs` installs two complete egui styles up front so
-the View menu (or the toolbar theme button) can switch without rebuilding
-anything.
+The default follows the desktop (`ThemePreference::System` and egui's
+`system_theme`). `ui/theme.rs` installs two complete egui styles up front, so
+Preferences → Display can pin Light or Dark without rebuilding anything; the
+main window chrome has no theme button.
 
 Dark palette (the important tokens):
 
@@ -428,8 +429,8 @@ style.
   Save / Discard / Cancel. Save writes to the current path (or opens the save
   dialog when there is none) and closes once the write succeeds; Cancel and
   Esc keep the document open.
-- **Theme**: View → Dark theme, or the theme button on the right of the
-  toolbar.
+- **Theme**: Preferences → Display (System, Light or Dark); the choice is saved
+  in the config file.
 
 Keyboard shortcuts (also shown in the menus and Help → Keyboard shortcuts):
 
@@ -528,7 +529,7 @@ src/ui/menu.rs     menu bar, data-layer dialogs and the about/shortcuts windows
 src/ui/preferences.rs tabbed Preferences, colours, grid, shortcuts, validator
 src/ui/relations.rs relation list/editor windows, relation tree and linked selection
 src/ui/services.rs download/upload/conflict/changeset/notes/account windows
-src/ui/toolbar.rs  toolbar row, download/upload, dock/theme toggles
+src/ui/toolbar.rs  toolbar row, download/upload, edit actions and dock toggle
 src/ui/tool_strip.rs vertical icon tool strip and its fit button
 src/ui/icons.rs    inlined JOSM SVG icons for the tool strip and toolbar
 src/ui/docks.rs    right dock: layers, tags, data browser, changesets, notes, validator

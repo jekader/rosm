@@ -43,11 +43,13 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
 
 ## The shell
 
-- **Dark theme by default** (tuned accent, rounded corners, comfortable
-  spacing, 14.5 px body text), with a light theme toggle in View or the toolbar.
+- **System theme by default** (tuned accent, rounded corners, comfortable
+  spacing, 14.5 px body text): the shell follows the desktop's light/dark
+  setting until Preferences → Display pins Light or Dark. The choice persists;
+  there is no theme button in the main window.
 - **Menu bar**: File (Open, Save, Download from OSM, Upload changes, Quit),
   Edit (Undo, Redo, Delete, Preferences), View (dock sections, zoom, fit,
-  advanced info, filter, theme), Help (shortcuts, about).
+  advanced info, filter), Help (shortcuts, about).
 - **Filter**: Alt+Shift+F or View → Filter hides or disables (greys out)
   primitives using JOSM search expressions, with an inverse "show only" mode,
   ordering and persistence in the config file. The JOSM multikey actions work
@@ -104,7 +106,7 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
   download modal) and up-arrow upload (opens the changeset window; enabled only
   with pending changes), JOSM's undo/redo arrow icons, and Split / Combine /
   Close / Reverse / Mirror edit actions that enable with the selection, plus
-  dock and theme toggles. Undo/redo disable when the history is empty and their
+  dock toggle. Undo/redo disable when the history is empty and their
   tooltips show the next command's name.
 - **Tool strip**: a narrow vertical strip on the left edge with icon buttons
   for select, zoom, move, draw node, draw way, insert, split, lasso, extrude,

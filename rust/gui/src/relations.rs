@@ -93,6 +93,8 @@ pub struct RelationEditor {
     pub selected: Vec<usize>,
     /// Role given to newly added members.
     pub new_role: String,
+    /// Filter for the member table (kind, id or role).
+    pub member_filter: String,
 }
 
 impl RelationEditor {
@@ -100,11 +102,23 @@ impl RelationEditor {
         self.target = Some(id);
         self.selected.clear();
         self.new_role.clear();
+        self.member_filter.clear();
         self.roles = relation
             .members
             .iter()
             .map(|member| member.role.clone())
             .collect();
+    }
+
+    /// Whether a member row matches the table filter.
+    pub fn member_visible(&self, member: &Member) -> bool {
+        let filter = self.member_filter.trim().to_lowercase();
+        if filter.is_empty() {
+            return true;
+        }
+        member.kind.to_lowercase().contains(&filter)
+            || member.id.to_string().contains(&filter)
+            || member.role.to_lowercase().contains(&filter)
     }
 
     pub fn close(&mut self) {
@@ -204,6 +218,23 @@ mod tests {
             });
         }
         relation
+    }
+
+    #[test]
+    fn the_member_filter_matches_kind_id_and_role() {
+        let mut editor = RelationEditor::default();
+        let relation = relation();
+        editor.open(1, &relation);
+        assert!(editor.member_visible(&relation.members[0]));
+        editor.member_filter = "way".to_owned();
+        assert!(editor.member_visible(&relation.members[0]));
+        assert!(!editor.member_visible(&relation.members[1]));
+        editor.member_filter = "label".to_owned();
+        assert!(editor.member_visible(&relation.members[1]));
+        editor.member_filter = "2".to_owned();
+        assert!(editor.member_visible(&relation.members[1]));
+        editor.open(1, &relation);
+        assert!(editor.member_filter.is_empty(), "opening resets the filter");
     }
 
     #[test]

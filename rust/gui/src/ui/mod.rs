@@ -246,6 +246,8 @@ pub struct Shell {
     pub relation_editor: RelationEditor,
     pub relation_list: bool,
     pub relation_filter: String,
+    /// Relation list filter: only relations containing a selected object.
+    pub relation_only_selected: bool,
     /// Tagging preset search dialog.
     pub presets_dialog: bool,
     pub preset_query: String,
@@ -319,6 +321,7 @@ impl Default for Shell {
             relation_editor: RelationEditor::default(),
             relation_list: false,
             relation_filter: String::new(),
+            relation_only_selected: false,
             presets_dialog: false,
             preset_query: String::new(),
             history_dialog: false,

@@ -199,9 +199,12 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
   selection with a role. Each change is one undoable core command. A
   collapsible relation tree expands nested relations and marks members that
   are not downloaded; clicking a tree row or a member selects it on the map,
-  Select members selects the whole relation, and Download missing members
-  fetches the absent objects (nested relations included) as one undoable
-  download. Edit → Merge selection… (`Ctrl+Shift+M`) copies the selected
+  Select members selects the whole relation, Zoom to relation frames its
+  downloaded members, the member filter narrows the table by kind/id/role,
+  Edit relation tags selects the relation for the Tags inspector, and Download
+  missing members fetches the absent objects (nested relations included) as one
+  undoable download. The relation list can also show only relations that
+  contain a selected object. Edit → Merge selection… (`Ctrl+Shift+M`) copies the selected
   objects into another data layer without changing the source.
 - **Presets**: `F3` opens the preset search (name, group, tag or field value)
   over the JOSM-XML preset catalog - the embedded built-in definitions plus any

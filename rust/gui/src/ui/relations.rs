@@ -42,13 +42,29 @@ fn list_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                         .hint_text("filter"),
                 );
             });
+            ui.horizontal(|ui| {
+                ui.checkbox(
+                    &mut app.shell.relation_only_selected,
+                    "Only relations with the selection",
+                )
+                .on_hover_text("List relations that contain any selected object as a member");
+            });
             ui.separator();
             let filter = app.shell.relation_filter.trim().to_ascii_lowercase();
+            let selected = app.shell.selection.items().to_vec();
+            let only_selected = app.shell.relation_only_selected;
             let rows: Vec<(i64, String, bool)> = app
                 .data()
                 .relations
                 .values()
                 .filter(|relation| !relation.deleted)
+                .filter(|relation| {
+                    !only_selected
+                        || relation
+                            .members
+                            .iter()
+                            .any(|member| selected.contains(&member_primitive(member)))
+                })
                 .map(|relation| {
                     (
                         relation.id,
@@ -119,6 +135,9 @@ fn editor_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     let mut add_members = false;
     let mut select_members = false;
     let mut download_members = false;
+    let mut edit_tags = false;
+    let mut zoom_relation = false;
+    let mut zoom_member: Option<PrimitiveRef> = None;
     let mut linked_select: Option<PrimitiveRef> = None;
 
     egui::Window::new(format!("Relation {id}"))
@@ -142,12 +161,52 @@ fn editor_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                     select_members = true;
                 }
                 if ui
+                    .small_button("Zoom to relation")
+                    .on_hover_text("Frame every downloaded member")
+                    .clicked()
+                {
+                    zoom_relation = true;
+                }
+                if ui
+                    .small_button("Edit relation tags")
+                    .on_hover_text("Select the relation itself so the Tags inspector edits it")
+                    .clicked()
+                {
+                    edit_tags = true;
+                }
+                if ui
                     .small_button("Download missing members")
                     .on_hover_text("Fetch member objects that are not in the data set")
                     .clicked()
                 {
                     download_members = true;
                 }
+            });
+            if !relation.tags.is_empty() {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(RichText::new("Tags:").weak());
+                    for (key, value) in relation.tags.iter().take(6) {
+                        ui.monospace(format!("{key}={value}"));
+                    }
+                });
+            }
+            ui.horizontal(|ui| {
+                ui.label(RichText::new("Filter members").weak());
+                ui.add(
+                    TextEdit::singleline(&mut app.shell.relation_editor.member_filter)
+                        .desired_width(150.0)
+                        .hint_text("kind, id or role"),
+                );
+                let shown = relation
+                    .members
+                    .iter()
+                    .filter(|member| app.shell.relation_editor.member_visible(member))
+                    .count();
+                ui.label(
+                    RichText::new(format!("{shown}/{} shown", relation.members.len()))
+                        .weak()
+                        .size(11.0),
+                );
             });
             egui::CollapsingHeader::new(format!(
                 "Relation tree ({} member(s))",
@@ -179,6 +238,9 @@ fn editor_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                             ui.label(RichText::new("Order").strong());
                             ui.end_row();
                             for (index, member) in relation.members.iter().enumerate() {
+                                if !app.shell.relation_editor.member_visible(member) {
+                                    continue;
+                                }
                                 let reference = member_primitive(member);
                                 let linked = app.shell.selection.contains(reference);
                                 let mut ticked = app.shell.relation_editor.is_selected(index);
@@ -235,6 +297,13 @@ fn editor_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                                         .clicked()
                                     {
                                         remove = Some(index);
+                                    }
+                                    if ui
+                                        .small_button("Zoom")
+                                        .on_hover_text("Frame this member on the map")
+                                        .clicked()
+                                    {
+                                        zoom_member = Some(reference);
                                     }
                                 });
                                 ui.end_row();
@@ -310,6 +379,27 @@ fn editor_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     }
     if download_members {
         app.download_relation_members();
+    }
+    if edit_tags {
+        if app.select_primitive(PrimitiveRef::Relation(id)) {
+            app.shell.set_status(format!("Editing tags of relation {id}"));
+        }
+    }
+    if zoom_relation {
+        let refs: Vec<PrimitiveRef> = relation
+            .members
+            .iter()
+            .map(member_primitive)
+            .filter(|primitive| crate::osm::is_live(&app.editor.data, *primitive))
+            .collect();
+        if refs.is_empty() {
+            app.shell.set_status("The relation has no downloaded members to zoom to");
+        } else {
+            app.fit_primitives(&refs);
+        }
+    }
+    if let Some(primitive) = zoom_member {
+        app.fit_primitives(&[primitive]);
     }
     if let Some(primitive) = linked_select {
         app.select_primitive(primitive);

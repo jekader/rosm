@@ -170,7 +170,7 @@ impl WasmPlugin {
                 limits.max_module_bytes
             )));
         }
-        let engine = engine(&limits);
+        let engine = engine();
         let module = Module::new(&engine, source)
             .map_err(|error| WasmError::new(format!("not a valid WASM module: {error}")))?;
         check_imports(&module)?;
@@ -498,12 +498,11 @@ pub fn load_dir(dir: &Path, limits: Limits) -> LoadReport {
     report
 }
 
-fn engine(limits: &Limits) -> Engine {
+fn engine() -> Engine {
     let mut config = Config::default();
     config.consume_fuel(true);
     // Memory64 and SIMD are compiled out by the feature set, so guests stay on
     // the portable 32-bit core the ABI documents.
-    let _ = limits;
     Engine::new(&config)
 }
 
@@ -533,9 +532,9 @@ fn host_log(mut caller: Caller<'_, HostState>, level: i32, pointer: i32, length:
         _ => "info",
     };
     let plugin = caller.data().plugin.clone();
-    eprintln!("wasm plugin {plugin} [{label}]: {text}");
     let state = caller.data_mut();
     if state.logs.len() < MAX_LOG_LINES {
+        eprintln!("wasm plugin {plugin} [{label}]: {text}");
         state.logs.push(format!("[{label}] {text}"));
     }
 }

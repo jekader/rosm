@@ -119,6 +119,12 @@ pub struct SavedSettings {
     /// Grid origin latitude/longitude in degrees.
     pub grid_origin_lat: f64,
     pub grid_origin_lon: f64,
+    /// Draw the projected engineering grid.
+    pub grid_engineering: bool,
+    /// Engineering grid spacing in metres.
+    pub grid_spacing_m: f64,
+    /// Engineering grid rotation in degrees.
+    pub grid_rotation: f64,
     /// Interface scale factor.
     pub ui_scale: f32,
     /// Base body font size in points.
@@ -192,6 +198,9 @@ impl Default for SavedSettings {
             grid_color: String::new(),
             grid_origin_lat: 0.0,
             grid_origin_lon: 0.0,
+            grid_engineering: false,
+            grid_spacing_m: 100.0,
+            grid_rotation: 0.0,
             ui_scale: 1.0,
             font_size: 14.5,
             language: "en".to_owned(),
@@ -547,6 +556,9 @@ impl SavedSettings {
             || !self.grid_color.is_empty()
             || self.grid_origin_lat != 0.0
             || self.grid_origin_lon != 0.0
+            || self.grid_engineering
+            || self.grid_spacing_m != 100.0
+            || self.grid_rotation != 0.0
             || self.ui_scale != 1.0
             || self.font_size != 14.5
             || self.language != "en"
@@ -577,6 +589,15 @@ impl SavedSettings {
             }
             if self.grid_origin_lon != 0.0 {
                 out.push_str(&format!("grid_origin_lon = {}\n", self.grid_origin_lon));
+            }
+            if self.grid_engineering {
+                out.push_str("grid_engineering = true\n");
+            }
+            if self.grid_spacing_m != 100.0 {
+                out.push_str(&format!("grid_spacing_m = {}\n", self.grid_spacing_m));
+            }
+            if self.grid_rotation != 0.0 {
+                out.push_str(&format!("grid_rotation = {}\n", self.grid_rotation));
             }
             out.push_str(&format!("ui_scale = {}\n", self.ui_scale));
             out.push_str(&format!("font_size = {}\n", self.font_size));
@@ -955,6 +976,21 @@ impl SavedSettings {
                     "grid_origin_lon" => {
                         if let Some(value) = value.trim().parse::<f64>().ok() {
                             settings.grid_origin_lon = value;
+                        }
+                    }
+                    "grid_engineering" => {
+                        if let Some(value) = toml_bool(value) {
+                            settings.grid_engineering = value;
+                        }
+                    }
+                    "grid_spacing_m" => {
+                        if let Some(value) = value.trim().parse::<f64>().ok() {
+                            settings.grid_spacing_m = value;
+                        }
+                    }
+                    "grid_rotation" => {
+                        if let Some(value) = value.trim().parse::<f64>().ok() {
+                            settings.grid_rotation = value;
                         }
                     }
                     "ui_scale" => {
@@ -1506,6 +1542,9 @@ mod tests {
             grid_color: "#ffcc00".to_owned(),
             grid_origin_lat: 52.5,
             grid_origin_lon: 8.4,
+            grid_engineering: true,
+            grid_spacing_m: 25.0,
+            grid_rotation: 12.5,
             ui_scale: 1.25,
             font_size: 16.0,
             language: "de".to_owned(),
@@ -1544,6 +1583,9 @@ mod tests {
         assert!(text.contains("grid_spacing = 0.02"), "{text}");
         assert!(text.contains("grid_color = \"#ffcc00\""), "{text}");
         assert!(text.contains("grid_origin_lat = 52.5"), "{text}");
+        assert!(text.contains("grid_engineering = true"), "{text}");
+        assert!(text.contains("grid_spacing_m = 25"), "{text}");
+        assert!(text.contains("grid_rotation = 12.5"), "{text}");
         assert!(text.contains("font_size = 16"), "{text}");
         assert!(text.contains("[remote]"), "{text}");
         assert!(text.contains("port = 8112"), "{text}");

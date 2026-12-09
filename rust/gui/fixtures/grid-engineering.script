@@ -1,0 +1,6 @@
+# The rotated engineering grid over the crossing-ways fixture.
+view 52.9008 8.4056 17
+grid on
+grid-engineering on
+grid-spacing-m 100
+grid-rotation 20

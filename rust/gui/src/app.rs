@@ -1128,16 +1128,62 @@ impl RosmApp {
         self.needs_fit = false;
     }
 
-    /// Draws the optional geographic grid over the map (View → Grid).
+    /// Draws the optional grid over the map (View → Grid).
+    ///
+    /// The default grid is geographic (constant latitude/longitude lines).
+    /// View → Engineering grid switches to JOSM's projected grid: lines of
+    /// constant east/north at a spacing given in metres, optionally rotated.
     pub fn paint_grid(&self, painter: &egui::Painter, rect: egui::Rect) {
         let grid = self.shell.grid;
         if !grid.visible || rect.width() < 1.0 || rect.height() < 1.0 {
             return;
         }
+        let stroke = egui::Stroke::new(1.0, grid.color);
+        if grid.engineering {
+            let (min_lat, min_lon) =
+                self.map.lat_lon_at(rect, egui::pos2(rect.min.x, rect.max.y));
+            let (max_lat, max_lon) =
+                self.map.lat_lon_at(rect, egui::pos2(rect.max.x, rect.min.y));
+            let (min_x, min_y) = self.map.projection.project(min_lat, min_lon);
+            let (max_x, max_y) = self.map.projection.project(max_lat, max_lon);
+            let (origin_x, origin_y) = self
+                .map
+                .projection
+                .project(grid.origin_lat, grid.origin_lon);
+            let (units_x, units_y) =
+                crate::grid::units_per_metre(self.map.projection, grid.origin_lat);
+            let mut spacing_x = grid.spacing_m * units_x;
+            let mut spacing_y = grid.spacing_m * units_y;
+            let screen_spacing = spacing_x.min(spacing_y) * self.map.zoom;
+            let factor = crate::grid::thinning_factor(screen_spacing, 12.0);
+            spacing_x *= factor;
+            spacing_y *= factor;
+            let area = crate::grid::ProjectedBounds {
+                min_x,
+                min_y,
+                max_x,
+                max_y,
+            };
+            for line in crate::grid::projected_lines(
+                area,
+                spacing_x,
+                spacing_y,
+                grid.rotation_deg,
+                (origin_x, origin_y),
+            ) {
+                painter.line_segment(
+                    [
+                        self.map.screen_pos_projected(rect, line.start.0, line.start.1),
+                        self.map.screen_pos_projected(rect, line.end.0, line.end.1),
+                    ],
+                    stroke,
+                );
+            }
+            return;
+        }
         let step = grid.spacing_deg.clamp(1e-5, 10.0);
         let (min_lat, min_lon) = self.map.lat_lon_at(rect, egui::pos2(rect.min.x, rect.max.y));
         let (max_lat, max_lon) = self.map.lat_lon_at(rect, egui::pos2(rect.max.x, rect.min.y));
-        let stroke = egui::Stroke::new(1.0, grid.color);
         let mut lon = grid.first_line(min_lon, grid.origin_lon);
         while lon <= max_lon + step {
             let x = self.map.screen_pos(rect, 0.0, lon).x;
@@ -1177,6 +1223,71 @@ impl RosmApp {
     pub fn set_grid_spacing(&mut self, spacing_deg: f64) {
         self.shell.grid.set_spacing(spacing_deg);
         self.remember_ui_settings();
+    }
+
+    /// Switches between the lat/lon grid and the projected engineering grid.
+    pub fn set_grid_engineering(&mut self, engineering: bool) {
+        self.shell.grid.engineering = engineering;
+        self.remember_ui_settings();
+        self.shell.set_status(if engineering {
+            "Engineering grid on"
+        } else {
+            "Latitude/longitude grid on"
+        });
+    }
+
+    /// Sets the projected grid spacing in metres.
+    pub fn set_grid_spacing_m(&mut self, spacing_m: f64) {
+        self.shell.grid.set_spacing_m(spacing_m);
+        self.remember_ui_settings();
+    }
+
+    /// Sets the projected grid rotation in degrees.
+    pub fn set_grid_rotation(&mut self, rotation_deg: f64) {
+        self.shell.grid.set_rotation(rotation_deg);
+        self.remember_ui_settings();
+    }
+
+    /// JOSM's `AlignGridRotationAction`: rotate the projected grid so its lines
+    /// are parallel to a selected way or to the line between two selected
+    /// nodes. Returns whether the selection defined a direction.
+    pub fn align_grid_rotation(&mut self) -> bool {
+        let direction = match self.shell.selection.items() {
+            [PrimitiveRef::Way(id)] => self.data().way(*id).and_then(|way| {
+                let first = *way.nodes.first()?;
+                let second = if way.nodes.len() > 1 {
+                    if way.nodes.first() == way.nodes.last() {
+                        *way.nodes.get(1)?
+                    } else {
+                        *way.nodes.last()?
+                    }
+                } else {
+                    return None;
+                };
+                Some((first, second))
+            }),
+            [PrimitiveRef::Node(a), PrimitiveRef::Node(b)] => Some((*a, *b)),
+            _ => None,
+        };
+        let Some((a, b)) = direction else {
+            self.shell.set_status(
+                "Select one way with at least two nodes, or two nodes, to align the grid",
+            );
+            return false;
+        };
+        let (Some(a), Some(b)) = (self.data().node(a), self.data().node(b)) else {
+            return false;
+        };
+        let from = self.map.projection.project(a.lat, a.lon);
+        let to = self.map.projection.project(b.lat, b.lon);
+        let rotation = crate::grid::rotation_of(from, to);
+        self.shell.grid.set_rotation(rotation);
+        self.shell.grid.engineering = true;
+        self.shell.grid.visible = true;
+        self.remember_ui_settings();
+        self.shell
+            .set_status(format!("Grid rotation aligned to the selection ({rotation:.1}°)"));
+        true
     }
 
     // ------------------------------------------------------------------
@@ -4048,6 +4159,9 @@ impl RosmApp {
         self.shell.preferences.grid_color_hex = crate::ui::preferences::color_hex(self.shell.grid.color);
         self.shell.preferences.grid_origin_lat = format!("{}", self.shell.grid.origin_lat);
         self.shell.preferences.grid_origin_lon = format!("{}", self.shell.grid.origin_lon);
+        self.shell.preferences.grid_engineering = self.shell.grid.engineering;
+        self.shell.preferences.grid_spacing_m = format!("{}", self.shell.grid.spacing_m);
+        self.shell.preferences.grid_rotation = format!("{}", self.shell.grid.rotation_deg);
         self.shell.preferences.font_size = format!("{}", self.shell.font_size);
         self.shell.set_status("Preferences");
     }
@@ -4699,6 +4813,32 @@ mod tests {
         assert_eq!(info.len(), 1);
         assert!(info[0].contains("#map="), "{}", info[0]);
         assert!(app.history_web_urls().is_err());
+    }
+
+    #[test]
+    fn aligning_the_grid_rotation_uses_a_way_or_two_nodes() {
+        let mut app = app();
+        app.shell.selection.set(PrimitiveRef::Way(10));
+        assert!(app.align_grid_rotation());
+        assert!(app.shell.grid.engineering);
+        assert!(app.shell.grid.visible);
+        // The fixture way runs north-east; the Mercator y scale makes the
+        // projected angle about 58.9 degrees, not the 45 of raw lat/lon.
+        assert!(
+            (app.shell.grid.rotation_deg - 58.9).abs() < 2.0,
+            "{}",
+            app.shell.grid.rotation_deg
+        );
+
+        app.shell.grid.rotation_deg = 0.0;
+        app.shell.selection.set(PrimitiveRef::Node(1));
+        app.add_to_selection(PrimitiveRef::Node(2));
+        assert!(app.align_grid_rotation());
+        assert!((app.shell.grid.rotation_deg - 58.9).abs() < 2.0);
+
+        app.shell.selection.set(PrimitiveRef::Node(1));
+        assert!(!app.align_grid_rotation());
+        assert!(app.shell.status.contains("Select one way"));
     }
 
     #[test]

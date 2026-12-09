@@ -521,6 +521,20 @@ mod tests {
     }
 
     #[test]
+    fn renders_the_rotated_engineering_grid() {
+        let mut app = RosmApp::open(&fixture()).expect("fixture parses");
+        crate::script::run_script(
+            &mut app,
+            include_str!("../fixtures/grid-engineering.script"),
+        )
+        .expect("engineering grid script runs");
+        assert!(app.shell.grid.visible);
+        assert!(app.shell.grid.engineering);
+        assert!((app.shell.grid.rotation_deg - 20.0).abs() < 1e-9);
+        render_and_check(&mut app, "grid-engineering.png");
+    }
+
+    #[test]
     fn bench_reports_timings_and_paint_stats() {
         let _guard = RENDER_LOCK
             .lock()

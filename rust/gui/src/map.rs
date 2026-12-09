@@ -845,6 +845,11 @@ impl MapView {
         self.screen_from_world(rect, self.center_projection(), x, y)
     }
 
+    /// Screen position of a point already in the viewport's projected plane.
+    pub fn screen_pos_projected(&self, rect: Rect, x: f64, y: f64) -> Pos2 {
+        self.screen_from_world(rect, self.center_projection(), x, y)
+    }
+
     fn center_projection(&self) -> (f64, f64) {
         self.projection.project(self.center_lat, self.center_lon)
     }

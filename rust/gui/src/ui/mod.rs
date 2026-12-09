@@ -209,7 +209,7 @@ pub enum CloseRequest {
 }
 
 /// Shell state that is not OSM data and not the map viewport.
-/// The optional geographic grid overlay (View → Grid, Display preferences).
+/// The optional grid overlay (View → Grid, Display preferences).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct GridSettings {
     pub visible: bool,
@@ -220,6 +220,12 @@ pub struct GridSettings {
     /// prime meridian/equator.
     pub origin_lat: f64,
     pub origin_lon: f64,
+    /// Draw the projected engineering grid instead of the lat/lon grid.
+    pub engineering: bool,
+    /// Engineering grid spacing in metres.
+    pub spacing_m: f64,
+    /// Engineering grid rotation in degrees, counter-clockwise.
+    pub rotation_deg: f64,
 }
 
 impl Default for GridSettings {
@@ -230,6 +236,9 @@ impl Default for GridSettings {
             color: egui::Color32::from_rgba_unmultiplied(160, 190, 230, 90),
             origin_lat: 0.0,
             origin_lon: 0.0,
+            engineering: false,
+            spacing_m: 100.0,
+            rotation_deg: 0.0,
         }
     }
 }
@@ -238,6 +247,22 @@ impl GridSettings {
     /// Clamps the spacing to a usable range (about 1 m to 10°).
     pub fn set_spacing(&mut self, spacing_deg: f64) {
         self.spacing_deg = spacing_deg.clamp(1e-5, 10.0);
+    }
+
+    /// Clamps the engineering spacing to 1 m .. 1000 km.
+    pub fn set_spacing_m(&mut self, spacing_m: f64) {
+        self.spacing_m = spacing_m.clamp(1.0, 1_000_000.0);
+    }
+
+    /// Stores the rotation normalised into [0, 90) like JOSM's grid action.
+    pub fn set_rotation(&mut self, degrees: f64) {
+        if degrees.is_finite() {
+            let mut angle = degrees % 90.0;
+            if angle < 0.0 {
+                angle += 90.0;
+            }
+            self.rotation_deg = if angle >= 90.0 - 1e-9 { 0.0 } else { angle };
+        }
     }
 
     /// The first grid line at or below `min` for one axis. The origin shifts

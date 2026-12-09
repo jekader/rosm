@@ -429,6 +429,27 @@ fn view_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
             app.set_grid_visible(grid);
             ui.close();
         }
+        let mut engineering = app.shell.grid.engineering;
+        if ui
+            .checkbox(&mut engineering, "Engineering grid")
+            .on_hover_text(
+                "Constant east/north lines at a spacing in metres, optionally rotated",
+            )
+            .changed()
+        {
+            app.set_grid_engineering(engineering);
+            ui.close();
+        }
+        if ui
+            .button("Align grid rotation to selection")
+            .on_hover_text(
+                "Rotate the grid so its lines are parallel to a selected way or two nodes",
+            )
+            .clicked()
+        {
+            app.align_grid_rotation();
+            ui.close();
+        }
         ui.separator();
         if item(app, ui, "Toolbar…", Command::ToolbarPreferences).clicked() {
             app.run_command(Command::ToolbarPreferences, ui.ctx());

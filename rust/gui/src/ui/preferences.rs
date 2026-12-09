@@ -132,6 +132,9 @@ pub struct PreferencesState {
     pub grid_color_hex: String,
     pub grid_origin_lat: String,
     pub grid_origin_lon: String,
+    pub grid_engineering: bool,
+    pub grid_spacing_m: String,
+    pub grid_rotation: String,
     pub ui_scale: String,
     pub font_size: String,
     pub language: String,
@@ -159,6 +162,9 @@ impl Default for PreferencesState {
             grid_color_hex: String::new(),
             grid_origin_lat: String::new(),
             grid_origin_lon: String::new(),
+            grid_engineering: false,
+            grid_spacing_m: String::new(),
+            grid_rotation: String::new(),
             ui_scale: "1.0".to_owned(),
             font_size: "14.5".to_owned(),
             language: "en".to_owned(),
@@ -425,14 +431,46 @@ fn display_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
                 .desired_width(80.0)
                 .hint_text("#a0bef0"),
         );
+    });
+    ui.horizontal(|ui| {
+        ui.checkbox(
+            &mut app.shell.preferences.grid_engineering,
+            "Engineering grid (east/north, metres)",
+        );
+        ui.label("Spacing");
+        ui.add(
+            TextEdit::singleline(&mut app.shell.preferences.grid_spacing_m)
+                .desired_width(70.0)
+                .hint_text("100"),
+        );
+        ui.label("m");
+        ui.label("Rotation");
+        ui.add(
+            TextEdit::singleline(&mut app.shell.preferences.grid_rotation)
+                .desired_width(60.0)
+                .hint_text("0"),
+        );
+        ui.label("°");
         if ui.button("Apply grid").clicked() {
             let spacing = app.shell.preferences.grid_spacing.trim().parse::<f64>();
             let origin_lat = app.shell.preferences.grid_origin_lat.trim().parse::<f64>();
             let origin_lon = app.shell.preferences.grid_origin_lon.trim().parse::<f64>();
+            let spacing_m = if app.shell.preferences.grid_spacing_m.trim().is_empty() {
+                Ok(app.shell.grid.spacing_m)
+            } else {
+                app.shell.preferences.grid_spacing_m.trim().parse::<f64>()
+            };
+            let rotation = if app.shell.preferences.grid_rotation.trim().is_empty() {
+                Ok(app.shell.grid.rotation_deg)
+            } else {
+                app.shell.preferences.grid_rotation.trim().parse::<f64>()
+            };
             let color = parse_hex_color(&app.shell.preferences.grid_color_hex);
-            match (spacing, origin_lat, origin_lon, color) {
-                (Ok(value), Ok(lat), Ok(lon), Some(color))
+            match (spacing, origin_lat, origin_lon, spacing_m, rotation, color) {
+                (Ok(value), Ok(lat), Ok(lon), Ok(spacing_m), Ok(rotation), Some(color))
                     if value > 0.0
+                        && spacing_m > 0.0
+                        && rotation.is_finite()
                         && (-90.0..=90.0).contains(&lat)
                         && (-180.0..=180.0).contains(&lon) =>
                 {
@@ -440,17 +478,25 @@ fn display_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
                     app.shell.grid.origin_lat = lat;
                     app.shell.grid.origin_lon = lon;
                     app.shell.grid.color = color;
+                    app.shell.grid.engineering =
+                        app.shell.preferences.grid_engineering;
+                    app.set_grid_spacing_m(spacing_m);
+                    app.set_grid_rotation(rotation);
                     app.remember_ui_settings();
                     app.shell.preferences.grid_spacing =
                         format!("{}", app.shell.grid.spacing_deg);
+                    app.shell.preferences.grid_spacing_m =
+                        format!("{}", app.shell.grid.spacing_m);
+                    app.shell.preferences.grid_rotation =
+                        format!("{}", app.shell.grid.rotation_deg);
                     app.shell.preferences.error = None;
                     app.shell.preferences.message =
-                        Some("Grid spacing, origin and colour updated".to_owned());
+                        Some("Grid spacing, origin, rotation and colour updated".to_owned());
                 }
                 _ => {
                     app.shell.preferences.error = Some(
-                        "Use a positive spacing, a valid origin and a #rrggbb colour \
-                         for the grid"
+                        "Use a positive spacing, a valid origin, a finite rotation and a \
+                         #rrggbb colour for the grid"
                             .to_owned(),
                     );
                 }
@@ -1305,5 +1351,17 @@ mod tests {
         assert!((grid.spacing_deg - 1e-5).abs() < 1e-12);
         grid.set_spacing(90.0);
         assert_eq!(grid.spacing_deg, 10.0);
+        grid.set_spacing_m(0.0);
+        assert_eq!(grid.spacing_m, 1.0);
+        grid.set_spacing_m(1e9);
+        assert_eq!(grid.spacing_m, 1_000_000.0);
+        grid.set_rotation(-20.0);
+        assert!((grid.rotation_deg - 70.0).abs() < 1e-9);
+        grid.set_rotation(100.0);
+        assert!((grid.rotation_deg - 10.0).abs() < 1e-9);
+        grid.set_rotation(90.0);
+        assert_eq!(grid.rotation_deg, 0.0);
+        grid.set_rotation(f64::NAN);
+        assert_eq!(grid.rotation_deg, 0.0);
     }
 }

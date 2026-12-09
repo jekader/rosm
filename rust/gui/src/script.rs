@@ -439,6 +439,27 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
                 .map_err(|_| "grid spacing is not a number".to_owned())?;
             app.set_grid_spacing(spacing);
         }
+        "grid-engineering" => {
+            let engineering = !matches!(rest.trim(), "off" | "false" | "0");
+            app.set_grid_engineering(engineering);
+        }
+        "grid-spacing-m" => {
+            let spacing: f64 = rest
+                .trim()
+                .parse()
+                .map_err(|_| "grid spacing in metres is not a number".to_owned())?;
+            app.set_grid_spacing_m(spacing);
+        }
+        "grid-rotation" => {
+            let rotation: f64 = rest
+                .trim()
+                .parse()
+                .map_err(|_| "grid rotation is not a number".to_owned())?;
+            app.set_grid_rotation(rotation);
+        }
+        "grid-align" => {
+            app.align_grid_rotation();
+        }
         "help" => {
             app.open_help();
             if !rest.trim().is_empty() {

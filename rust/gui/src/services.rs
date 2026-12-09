@@ -2630,6 +2630,9 @@ impl RosmApp {
         self.shell.grid.set_spacing(saved.grid_spacing);
         self.shell.grid.origin_lat = saved.grid_origin_lat;
         self.shell.grid.origin_lon = saved.grid_origin_lon;
+        self.shell.grid.engineering = saved.grid_engineering;
+        self.shell.grid.set_spacing_m(saved.grid_spacing_m);
+        self.shell.grid.set_rotation(saved.grid_rotation);
         if let Some(color) = crate::ui::preferences::parse_hex_color(&saved.grid_color) {
             self.shell.grid.color = color;
         }
@@ -2749,6 +2752,9 @@ impl RosmApp {
         saved.grid_color = crate::ui::preferences::color_hex(self.shell.grid.color);
         saved.grid_origin_lat = self.shell.grid.origin_lat;
         saved.grid_origin_lon = self.shell.grid.origin_lon;
+        saved.grid_engineering = self.shell.grid.engineering;
+        saved.grid_spacing_m = self.shell.grid.spacing_m;
+        saved.grid_rotation = self.shell.grid.rotation_deg;
         saved.ui_scale = self.shell.ui_scale;
         saved.font_size = self.shell.font_size;
         saved.language = self.shell.preferences.language.clone();

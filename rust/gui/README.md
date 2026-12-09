@@ -47,9 +47,11 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
   spacing, 14.5 px body text): the shell follows the desktop's light/dark
   setting until Preferences → Display pins Light or Dark. The choice persists;
   there is no theme button in the main window.
-- **Menu bar**: File (Open, Save, Download from OSM, Upload changes, Quit),
-  Edit (Undo, Redo, Delete, Preferences), View (dock sections, zoom, fit,
-  advanced info, filter), Help (shortcuts, about).
+- **Menu bar**: File (Open, Save, Save layers, Download from OSM, Upload
+  changes, Quit), Edit (Undo, Redo, Delete, Purge, Paste at source, Users,
+  Preferences), View (dock sections, zoom, jump to position, fullscreen,
+  toolbar, fit, advanced info, filter), Help (search menu items, shortcuts,
+  about).
 - **Filter**: Alt+Shift+F or View → Filter hides or disables (greys out)
   primitives using JOSM search expressions, with an inverse "show only" mode,
   ordering and persistence in the config file. The JOSM multikey actions work
@@ -97,7 +99,8 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
   scale and font size), Map style (catalog, style settings), Presets (the
   tagging-preset catalog with filter, reload and XML import), Imagery
   (providers, default startup layer and tile-cache bound), Projection, Server
-  (the OAuth2 account), Remote control (port and endpoint), Shortcuts
+  (OAuth2 or per-user password authentication, proxy, Overpass endpoint),
+  Remote control (port and endpoint), Shortcuts
   (rebindable keys with conflict checks and per-command reset), Validator and
   Advanced (effective configuration paths plus a raw config-text editor that
   validates, writes and reloads the file). The tab search filters by label or
@@ -106,8 +109,17 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
   download modal) and up-arrow upload (opens the changeset window; enabled only
   with pending changes), JOSM's undo/redo arrow icons, and Split / Combine /
   Close / Reverse / Mirror edit actions that enable with the selection, plus
-  dock toggle. Undo/redo disable when the history is empty and their
-  tooltips show the next command's name.
+  dock toggle. View → Toolbar… (Ctrl+Alt+T) hides, reorders and resets the
+  buttons; the order persists. Undo/redo disable when the history is empty and
+  their tooltips show the next command's name.
+- **P3 editing windows**: Help → Search menu items (Ctrl+Alt+F) is a command
+  palette over every menu action; Edit → Users lists the data set's last
+  editors and selects their objects; Save layers writes several data layers at
+  once; Validator list management edits the ignore list and rules; deleting a
+  relation member asks before removing the membership and can detach it
+  instead; Merge GPX layer converts tracks, routes and waypoints into OSM data.
+  Edit → Purge (Ctrl+Alt+P), Paste at source (Ctrl+Alt+V), View → Jump to
+  position (Ctrl+J) and Fullscreen (F11) are direct actions.
 - **Tool strip**: a narrow vertical strip on the left edge with icon buttons
   for select, zoom, move, draw node, draw way, insert, split, lasso, extrude,
   accuracy, parallel and delete, plus fit at the bottom. The icons are inlined

@@ -63,9 +63,16 @@ possible:
   zoom history is a bounded viewport stack fed by the fit and zoom actions.
 - Preferences has Display, Map style, Presets, Projection, Server, Remote
   control, Shortcuts, Validator and Advanced tabs. Presets manages the tagging
-  catalog; Projection switches Mercator/WGS84; Advanced edits the raw config
-  text through the same validating reader/writer; Remote control persists its
-  port and auto-start choice.
+  catalog; Projection switches Mercator/WGS84; Server stores OAuth2 or basic
+  credentials together with the proxy and Overpass endpoint; Advanced edits the
+  raw config text through the same validating reader/writer; Remote control
+  persists its port and auto-start choice.
+- Help → Search menu items is a data-driven palette over `Command::ALL` plus
+  the shell windows, so a new command appears in the search automatically.
+- The P3 windows keep their data separate from their widgets: the user list is
+  computed from `OsmMeta`, Save layers from the `DataLayers` sources, the
+  toolbar from `ToolbarPrefs`, and the GPX converter is a pure
+  `Gpx -> DataSet` function merged through `Editor::merge_layer`.
 
 ## Core integration
 
@@ -527,9 +534,12 @@ src/ui/mod.rs      Shell state: theme mode, tool, selection, docks, grid, status
 src/ui/theme.rs    palette and tuned dark/light egui styles
 src/ui/menu.rs     menu bar, data-layer dialogs and the about/shortcuts windows
 src/ui/preferences.rs tabbed Preferences, colours, grid, shortcuts, validator
+src/ui/palette.rs  menu-item search command palette
+src/ui/navigation.rs jump-to-position dialog
+src/ui/users.rs    data-set user list and per-user selection
 src/ui/relations.rs relation list/editor windows, relation tree and linked selection
 src/ui/services.rs download/upload/conflict/changeset/notes/account windows
-src/ui/toolbar.rs  toolbar row, download/upload, edit actions and dock toggle
+src/ui/toolbar.rs  toolbar row, its order/hidden preferences, edit actions and dock toggle
 src/ui/tool_strip.rs vertical icon tool strip and its fit button
 src/ui/icons.rs    inlined JOSM SVG icons for the tool strip and toolbar
 src/ui/docks.rs    right dock: layers, tags, data browser, changesets, notes, validator

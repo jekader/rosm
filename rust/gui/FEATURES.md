@@ -252,7 +252,7 @@ the GUI has no second model:
 
 ## Next slices (priority order)
 
-The 2026-12-08 gap sweep's P1 items and almost all P2 items are now in: the
+The 2026-12-08 gap sweep's P1 and P2 items are all now in: the
 tabbed Preferences window, the Filter dialog with hide/disable/invert modes and
 multikey actions, advanced info (Ctrl+I), the Zoom map mode, the Zoom in/out
 view actions, the selection list, the Minimap, the close-changeset and
@@ -266,12 +266,17 @@ URLs, Download primitive, Update data, Download along way, the AutoScale
 layer/download/conflict/problem/zoom-history modes (including wheel and pan
 gestures), the relation tree with linked selection and member download,
 shortcut rebinding, Edit → Merge selection, the upload object summary and
-request strategies, and the Display tab's colours, grid and interface scale.
+request strategies, the Display tab's colours, grid and interface scale, and
+the Server proxy, Overpass and per-user authentication preferences.
 
-What remains from P2: Server proxy/overpass/per-user authentication
-preferences. The P3/P4 rows stay as listed in the table; the notable reduced
-pieces are the stored-but-English-only language choice, JOSM's rotated grid
-geometry, the toolbar editor, the help browser and the plugin mechanism.
+The user-facing P3 items are in as well: the menu-item search command palette,
+ignored-error/rule management, the data-set user list, Save layers, Purge,
+Paste at source, Jump to position, Fullscreen, the customizable toolbar, the
+configurable grid origin/colour, relation-aware delete with the
+delete-or-detach choice, and GPX-to-OSM conversion. The remaining P3 rows are
+the help browser, the View → Info/History web links and the geotagged-photo
+depth; the notable reduced pieces are the stored-but-English-only language
+choice, JOSM's rotated grid geometry and the plugin mechanism.
 
 P1, P2, P3 and the P4 OSM services are ported in a usable, reduced form;
 multiple data layers, merging layers, PBF opening, OAuth persistence with a

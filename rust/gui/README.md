@@ -405,6 +405,7 @@ cargo run -- --screenshot docs/preferences.png --script fixtures/preferences.scr
 ROSM_OSM_TOKEN=demo cargo run -- --screenshot docs/upload.png --script fixtures/upload.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/conflicts.png --script fixtures/conflict.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/changeset-manager.png --script fixtures/changeset.script fixtures/crossingWays.osm
+cargo run -- --screenshot docs/changeset-query.png --script fixtures/changeset-query.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/notes.png --script fixtures/notes.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/layers.png --script fixtures/layers.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/session.png --script fixtures/session.script fixtures/crossingWays.osm

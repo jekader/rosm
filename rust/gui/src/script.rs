@@ -596,6 +596,40 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
             }
             app.services.changesets.contents = Some(contents);
         }
+        "changeset-query" => {
+            // A changeset manager filled with a uid/date/URL search for
+            // screenshots.
+            app.services.changesets.open = true;
+            app.services.changesets.search_user = "rosm".to_owned();
+            app.services.changesets.search_uid = "42".to_owned();
+            app.services.changesets.search_open_only = true;
+            app.services.changesets.search_date_from = "2026-12-01".to_owned();
+            app.services.changesets.search_date_to = "2026-12-31".to_owned();
+            app.services.changesets.search_url =
+                "https://www.openstreetmap.org/changeset/1234567".to_owned();
+            app.services.changesets.results = vec![
+                rosm_core::api::Changeset {
+                    id: 1234567,
+                    open: true,
+                    tags: vec![("comment".to_owned(), "Add building outline".to_owned())],
+                    user: Some("rosm".to_owned()),
+                    created_at: Some("2026-12-06 10:00".to_owned()),
+                    changes_count: Some(3),
+                    comments_count: Some(0),
+                    comments: Vec::new(),
+                },
+                rosm_core::api::Changeset {
+                    id: 1234568,
+                    open: true,
+                    tags: vec![("comment".to_owned(), "Fix roundabout".to_owned())],
+                    user: Some("rosm".to_owned()),
+                    created_at: Some("2026-12-06 11:30".to_owned()),
+                    changes_count: Some(7),
+                    comments_count: Some(0),
+                    comments: Vec::new(),
+                },
+            ];
+        }
         "conflict-add" => {
             // conflict-add PRIMITIVE SERVER_VERSION [KEY=VALUE ...]
             let mut parts = rest.split_whitespace();

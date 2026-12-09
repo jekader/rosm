@@ -658,8 +658,17 @@ pub struct ChangesetManager {
     pub comment: String,
     /// User name for the changeset search.
     pub search_user: String,
+    /// Numeric user id for the changeset search.
+    pub search_uid: String,
     /// Only list still-open changesets.
     pub search_open_only: bool,
+    /// Only list closed changesets.
+    pub search_closed_only: bool,
+    /// Inclusive YYYY-MM-DD date range for the search.
+    pub search_date_from: String,
+    pub search_date_to: String,
+    /// An osm.org changeset URL, loaded by the URL panel.
+    pub search_url: String,
     /// Restrict the search to the current map view or loaded data.
     pub search_in_view: bool,
     /// The last search's changesets.
@@ -678,6 +687,29 @@ impl ChangesetManager {
             .parse()
             .map_err(|_| "The changeset id is not a number".to_owned())
     }
+}
+
+/// Extracts the numeric id from an osm.org changeset URL, a bare
+/// `changeset/123` path or a plain id. Returns `None` for anything else.
+pub fn parse_changeset_url(text: &str) -> Option<i64> {
+    let text = text.trim();
+    if text.is_empty() {
+        return None;
+    }
+    if let Ok(id) = text.parse::<i64>() {
+        return (id > 0).then_some(id);
+    }
+    let rest = text
+        .split(['?', '#'])
+        .next()
+        .unwrap_or(text)
+        .trim_end_matches('/');
+    let id = rest
+        .rsplit('/')
+        .next()
+        .filter(|segment| segment.chars().all(|ch| ch.is_ascii_digit()))
+        .filter(|_| rest.contains("/changeset/") || rest.starts_with("changeset/"))?;
+    id.parse::<i64>().ok().filter(|id| *id > 0)
 }
 
 /// The notes list and the notes map layer.
@@ -1426,7 +1458,8 @@ impl RosmApp {
         }
     }
 
-    /// Searches changesets by user, open state and area (`GET /changesets`).
+    /// Searches changesets by user/uid, open state, date range and area
+    /// (`GET /changesets`).
     pub fn find_changesets(&mut self) {
         let bounds = if self.services.changesets.search_in_view {
             match self.view_bounds().or_else(|| self.data_bounds()) {
@@ -1440,11 +1473,29 @@ impl RosmApp {
         } else {
             None
         };
-        let user = self.services.changesets.search_user.clone();
-        match self
-            .api
-            .search_changesets(&user, bounds, self.services.changesets.search_open_only)
-        {
+        let uid = self.services.changesets.search_uid.trim();
+        let uid = if uid.is_empty() {
+            None
+        } else {
+            match uid.parse::<i64>() {
+                Ok(uid) if uid > 0 => Some(uid),
+                _ => {
+                    self.services.changesets.error =
+                        Some("The user id must be a positive number".to_owned());
+                    return;
+                }
+            }
+        };
+        let query = rosm_core::api::ChangesetQuery {
+            user: self.services.changesets.search_user.clone(),
+            uid,
+            bounds,
+            open_only: self.services.changesets.search_open_only,
+            closed_only: self.services.changesets.search_closed_only,
+            date_from: self.services.changesets.search_date_from.clone(),
+            date_to: self.services.changesets.search_date_to.clone(),
+        };
+        match self.api.search_changesets_query(&query) {
             Ok(results) => {
                 let count = results.len();
                 self.services.changesets.results = results;
@@ -1455,6 +1506,23 @@ impl RosmApp {
             Err(error) => {
                 self.services.changesets.results.clear();
                 self.services.changesets.error = Some(error.to_string());
+            }
+        }
+    }
+
+    /// Loads the changeset named in the URL panel, e.g.
+    /// `https://www.openstreetmap.org/changeset/123456`.
+    pub fn load_changeset_from_url(&mut self) {
+        let text = self.services.changesets.search_url.trim().to_owned();
+        match parse_changeset_url(&text) {
+            Some(id) => {
+                self.services.changesets.id_input = id.to_string();
+                self.services.changesets.error = None;
+                self.load_changeset();
+            }
+            None => {
+                self.services.changesets.error =
+                    Some(format!("{text:?} is not an OSM changeset URL"));
             }
         }
     }
@@ -3657,6 +3725,69 @@ mod tests {
         );
         let request = &transport.requests.borrow()[0];
         assert!(request.url.contains("changesets?user=Ann%20Lee&open=true"));
+    }
+
+    #[test]
+    fn changeset_search_accepts_uid_closed_dates_and_urls() {
+        let (mut app, transport) = app_with(vec![HttpResponse::ok("<osm/>")]);
+        app.services.changesets.search_uid = "42".to_owned();
+        app.services.changesets.search_closed_only = true;
+        app.services.changesets.search_date_from = "2024-01-01".to_owned();
+        app.services.changesets.search_date_to = "2024-02-01".to_owned();
+        app.find_changesets();
+        assert_eq!(app.services.changesets.error, None);
+        let url = &transport.requests.borrow()[0].url;
+        assert!(url.contains("uid=42"), "{url}");
+        assert!(url.contains("open=false"), "{url}");
+        assert!(url.contains("time=2024-01-01%2C2024-02-01"), "{url}");
+
+        app.services.changesets.search_uid = "nope".to_owned();
+        app.find_changesets();
+        assert!(
+            app.services
+                .changesets
+                .error
+                .as_deref()
+                .unwrap()
+                .contains("positive")
+        );
+        assert_eq!(transport.requests.borrow().len(), 1, "no request was sent");
+
+        app.services.changesets.search_uid = "42".to_owned();
+        app.services.changesets.search_date_from = "01/02/2024".to_owned();
+        app.find_changesets();
+        assert!(
+            app.services
+                .changesets
+                .error
+                .as_deref()
+                .unwrap()
+                .contains("YYYY-MM-DD")
+        );
+        assert_eq!(transport.requests.borrow().len(), 1);
+
+        assert_eq!(
+            parse_changeset_url("https://www.openstreetmap.org/changeset/123456"),
+            Some(123456)
+        );
+        assert_eq!(
+            parse_changeset_url("https://www.openstreetmap.org/changeset/42#map=17"),
+            Some(42)
+        );
+        assert_eq!(parse_changeset_url("changeset/7/"), Some(7));
+        assert_eq!(parse_changeset_url("99"), Some(99));
+        assert_eq!(parse_changeset_url("https://example.test/way/1"), None);
+        assert_eq!(parse_changeset_url("changeset/-1"), None);
+        app.services.changesets.search_url = "not a url".to_owned();
+        app.load_changeset_from_url();
+        assert!(
+            app.services
+                .changesets
+                .error
+                .as_deref()
+                .unwrap()
+                .contains("not an OSM changeset URL")
+        );
     }
 
     #[test]

@@ -102,6 +102,58 @@ fn resolve_token(
     (!token.is_empty()).then(|| token.to_owned())
 }
 
+/// The filters of a changeset search, mirroring JOSM's `ChangesetQuery`.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ChangesetQuery {
+    /// User name; empty means any user.
+    pub user: String,
+    /// Numeric user id, when given.
+    pub uid: Option<i64>,
+    /// Restrict to changesets touching this box.
+    pub bounds: Option<Bounds>,
+    /// Only still-open changesets.
+    pub open_only: bool,
+    /// Only closed changesets.
+    pub closed_only: bool,
+    /// Inclusive `YYYY-MM-DD` start of the date range.
+    pub date_from: String,
+    /// Inclusive `YYYY-MM-DD` end of the date range.
+    pub date_to: String,
+}
+
+impl ChangesetQuery {
+    /// The API's `time=from,to` value, or `None` when no date is set. An empty
+    /// side leaves the range open in that direction.
+    pub fn time_param(&self) -> Result<Option<String>, ApiError> {
+        let from = self.date_from.trim();
+        let to = self.date_to.trim();
+        if from.is_empty() && to.is_empty() {
+            return Ok(None);
+        }
+        for value in [from, to] {
+            if !value.is_empty() && !valid_iso_date(value) {
+                return Err(ApiError::Parse(format!(
+                    "{value:?} is not a YYYY-MM-DD date"
+                )));
+            }
+        }
+        Ok(Some(format!("{from},{to}")))
+    }
+}
+
+/// Whether `value` looks like `YYYY-MM-DD` (the API accepts a time suffix too,
+/// which the UI does not offer).
+fn valid_iso_date(value: &str) -> bool {
+    let bytes = value.as_bytes();
+    bytes.len() == 10
+        && bytes[4] == b'-'
+        && bytes[7] == b'-'
+        && bytes
+            .iter()
+            .enumerate()
+            .all(|(index, byte)| index == 4 || index == 7 || byte.is_ascii_digit())
+}
+
 /// A geographic rectangle, in degrees.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Bounds {
@@ -1064,27 +1116,60 @@ impl OsmApi {
 
     /// Searches changesets (`GET /changesets?user=&bbox=&open=true`). Every
     /// filter is optional; without one the server returns the newest
-    /// changesets.
+    /// changesets. The richer [`ChangesetQuery`] adds uid, closed-only and a
+    /// date range.
     pub fn search_changesets(
         &self,
         user: &str,
         bounds: Option<Bounds>,
         open_only: bool,
     ) -> Result<Vec<Changeset>, ApiError> {
+        self.search_changesets_query(&ChangesetQuery {
+            user: user.to_owned(),
+            bounds,
+            open_only,
+            ..ChangesetQuery::default()
+        })
+    }
+
+    /// Searches changesets with every filter JOSM's changeset query has in
+    /// common use (`GET /changesets` with user, uid, bbox, open and time).
+    pub fn search_changesets_query(
+        &self,
+        query: &ChangesetQuery,
+    ) -> Result<Vec<Changeset>, ApiError> {
         let mut params: Vec<String> = Vec::new();
-        let user = user.trim();
+        let user = query.user.trim();
         if !user.is_empty() {
             params.push(format!("user={}", percent_encode(user)));
         }
-        if let Some(bounds) = bounds {
+        if let Some(uid) = query.uid {
+            if uid <= 0 {
+                return Err(ApiError::Parse(
+                    "the changeset uid is not a positive number".to_owned(),
+                ));
+            }
+            params.push(format!("uid={uid}"));
+        }
+        if let Some(bounds) = query.bounds {
             let bounds = bounds.clamped();
             if bounds.is_empty() {
                 return Err(ApiError::Parse("the changeset area is empty".to_owned()));
             }
             params.push(format!("bbox={}", bounds.bbox_param()));
         }
-        if open_only {
+        if query.open_only && query.closed_only {
+            return Err(ApiError::Parse(
+                "the changeset search cannot ask for open and closed at once".to_owned(),
+            ));
+        }
+        if query.open_only {
             params.push("open=true".to_owned());
+        } else if query.closed_only {
+            params.push("open=false".to_owned());
+        }
+        if let Some(time) = query.time_param()? {
+            params.push(format!("time={}", percent_encode(&time)));
         }
         let path = if params.is_empty() {
             "changesets".to_owned()
@@ -2374,6 +2459,53 @@ mod tests {
         let (api, transport) = api_with(None, vec![HttpResponse::ok("<osm/>")]);
         assert!(api.search_changesets("", None, false).unwrap().is_empty());
         assert!(requests(&transport)[0].url.ends_with("/changesets"));
+    }
+
+    #[test]
+    fn changeset_queries_add_uid_closed_state_and_a_date_range() {
+        let (api, transport) = api_with(None, vec![HttpResponse::ok("<osm/>")]);
+        let query = ChangesetQuery {
+            user: "Ann Lee".to_owned(),
+            uid: Some(42),
+            closed_only: true,
+            date_from: "2024-01-01".to_owned(),
+            date_to: "2024-02-01".to_owned(),
+            ..ChangesetQuery::default()
+        };
+        api.search_changesets_query(&query).unwrap();
+        let url = &requests(&transport)[0].url;
+        assert!(url.contains("user=Ann%20Lee"), "{url}");
+        assert!(url.contains("uid=42"), "{url}");
+        assert!(url.contains("open=false"), "{url}");
+        assert!(url.contains("time=2024-01-01%2C2024-02-01"), "{url}");
+        assert!(url.contains("changesets?"), "{url}");
+
+        let invalid = ChangesetQuery {
+            date_from: "01/02/2024".to_owned(),
+            ..ChangesetQuery::default()
+        };
+        assert!(api.search_changesets_query(&invalid).is_err());
+        let both = ChangesetQuery {
+            open_only: true,
+            closed_only: true,
+            ..ChangesetQuery::default()
+        };
+        assert!(api.search_changesets_query(&both).is_err());
+        let bad_uid = ChangesetQuery {
+            uid: Some(0),
+            ..ChangesetQuery::default()
+        };
+        assert!(api.search_changesets_query(&bad_uid).is_err());
+        assert_eq!(
+            ChangesetQuery {
+                date_from: "2024-01-01".to_owned(),
+                ..ChangesetQuery::default()
+            }
+            .time_param()
+            .unwrap()
+            .as_deref(),
+            Some("2024-01-01,")
+        );
     }
 
     #[test]

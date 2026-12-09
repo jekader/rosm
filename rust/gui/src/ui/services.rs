@@ -402,7 +402,8 @@ fn changeset_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     egui::Window::new("Changeset manager")
         .collapsible(false)
         .resizable(true)
-        .default_width(420.0)
+        .default_width(520.0)
+        .fade_in(false)
         .open(&mut open)
         .show(ui.ctx(), |ui| {
             ui.horizontal(|ui| {
@@ -418,16 +419,44 @@ fn changeset_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                     app.load_changeset();
                 }
             });
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 ui.add(
                     egui::TextEdit::singleline(&mut app.services.changesets.search_user)
-                        .desired_width(130.0)
+                        .desired_width(120.0)
                         .hint_text("user"),
                 );
+                ui.add(
+                    egui::TextEdit::singleline(&mut app.services.changesets.search_uid)
+                        .desired_width(64.0)
+                        .hint_text("uid"),
+                );
                 ui.checkbox(&mut app.services.changesets.search_open_only, "open only");
+                ui.checkbox(&mut app.services.changesets.search_closed_only, "closed only");
                 ui.checkbox(&mut app.services.changesets.search_in_view, "in view");
                 if ui.button("Search").clicked() {
                     app.find_changesets();
+                }
+            });
+            ui.horizontal_wrapped(|ui| {
+                ui.label(RichText::new("from").weak());
+                ui.add(
+                    egui::TextEdit::singleline(&mut app.services.changesets.search_date_from)
+                        .desired_width(92.0)
+                        .hint_text("YYYY-MM-DD"),
+                );
+                ui.label(RichText::new("to").weak());
+                ui.add(
+                    egui::TextEdit::singleline(&mut app.services.changesets.search_date_to)
+                        .desired_width(92.0)
+                        .hint_text("YYYY-MM-DD"),
+                );
+                ui.add(
+                    egui::TextEdit::singleline(&mut app.services.changesets.search_url)
+                        .desired_width(170.0)
+                        .hint_text("changeset URL"),
+                );
+                if ui.button("Load URL").clicked() {
+                    app.load_changeset_from_url();
                 }
             });
             if let Some(error) = &app.services.changesets.error {

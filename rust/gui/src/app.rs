@@ -3634,6 +3634,7 @@ impl RosmApp {
         self.shell.preferences.open = true;
         self.shell.preferences.error = None;
         self.shell.preferences.message = None;
+        self.shell.preferences.imagery_cache = self.layers.imagery_cache_tiles.to_string();
         self.shell.set_status("Preferences");
     }
 

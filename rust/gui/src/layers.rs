@@ -109,6 +109,10 @@ pub struct ImageryLayer {
     /// The last fetch or decode problem, shown in the Layers dock so a tile
     /// failure is not silently blank.
     pub last_error: Option<String>,
+    /// Maximum cached tiles before the oldest entries are dropped.
+    pub max_tiles: usize,
+    /// Insertion order of the cached tiles, oldest first.
+    tile_order: std::collections::VecDeque<(u32, u32, u32)>,
     fetcher: Rc<dyn TileFetcher>,
     /// Fetched tiles; `None` remembers a failed tile so it is not retried.
     tiles: HashMap<(u32, u32, u32), Option<ImageryTile>>,
@@ -135,6 +139,8 @@ impl ImageryLayer {
             opacity: 1.0,
             adjustment: ImageryAdjustment::default(),
             last_error: None,
+            max_tiles: 1024,
+            tile_order: std::collections::VecDeque::new(),
             fetcher,
             tiles: HashMap::new(),
         }
@@ -263,7 +269,16 @@ impl ImageryLayer {
                             None
                         }
                     };
+                    if self.tiles.len() >= self.max_tiles.max(1) {
+                        while self.tiles.len() >= self.max_tiles.max(1) {
+                            let Some(oldest) = self.tile_order.pop_front() else {
+                                break;
+                            };
+                            self.tiles.remove(&oldest);
+                        }
+                    }
                     self.tiles.insert(key, tile);
+                    self.tile_order.push_back(key);
                 }
                 let Some(Some(tile)) = self.tiles.get_mut(&key) else {
                     continue;
@@ -300,7 +315,20 @@ impl ImageryLayer {
     /// again, e.g. after the connection came back.
     pub fn retry_tiles(&mut self) {
         self.tiles.clear();
+        self.tile_order.clear();
         self.last_error = None;
+    }
+
+    /// Changes the cache bound, dropping the oldest tiles down to it.
+    pub fn set_max_tiles(&mut self, max_tiles: usize) {
+        self.max_tiles = max_tiles.max(1);
+        while self.tiles.len() > self.max_tiles {
+            let Some(oldest) = self.tile_order.pop_front() else {
+                self.tiles.clear();
+                break;
+            };
+            self.tiles.remove(&oldest);
+        }
     }
 }
 
@@ -407,6 +435,12 @@ pub struct Layers {
     pub imagery_presets: Vec<crate::imagery::ImageryPreset>,
     /// Problems met while reading installed imagery XML files.
     pub imagery_warnings: Vec<String>,
+    /// Providers hidden from the Add imagery dialog, by preset name.
+    pub disabled_imagery: std::collections::BTreeSet<String>,
+    /// The provider URL added automatically when the app starts, if any.
+    pub default_imagery: Option<String>,
+    /// Tile cache entries kept per imagery layer.
+    pub imagery_cache_tiles: usize,
     pub error: Option<String>,
 }
 
@@ -421,6 +455,9 @@ impl Default for Layers {
             imagery_name: String::new(),
             imagery_presets: crate::imagery::builtin_presets(),
             imagery_warnings: Vec::new(),
+            disabled_imagery: std::collections::BTreeSet::new(),
+            default_imagery: None,
+            imagery_cache_tiles: 1024,
             error: None,
         }
     }
@@ -434,6 +471,82 @@ impl Layers {
         let (presets, warnings) = crate::imagery::load_presets();
         self.imagery_presets = presets;
         self.imagery_warnings = warnings;
+        // A default provider may have been disabled or removed; keep the
+        // setting only while its URL still exists.
+        if let Some(default) = &self.default_imagery
+            && !self
+                .imagery_presets
+                .iter()
+                .any(|preset| &preset.url == default)
+        {
+            self.default_imagery = None;
+        }
+    }
+
+    /// The providers the Add imagery dialog lists.
+    pub fn visible_imagery_presets(&self) -> Vec<&crate::imagery::ImageryPreset> {
+        self.imagery_presets
+            .iter()
+            .filter(|preset| !self.disabled_imagery.contains(&preset.name))
+            .collect()
+    }
+
+    pub fn set_imagery_enabled(&mut self, name: &str, enabled: bool) {
+        if enabled {
+            self.disabled_imagery.remove(name);
+        } else {
+            self.disabled_imagery.insert(name.to_owned());
+        }
+    }
+
+    /// Sets the provider added at startup (by URL).
+    pub fn set_default_imagery(&mut self, url: Option<&str>) {
+        self.default_imagery = url.map(str::to_owned);
+    }
+
+    /// Adds the configured default provider when it is not open yet.
+    pub fn add_default_imagery(&mut self) -> Option<usize> {
+        let url = self.default_imagery.clone()?;
+        if self.items.iter().any(|layer| matches!(layer, Layer::Imagery(imagery) if imagery.url_template == url)) {
+            return None;
+        }
+        let name = self
+            .imagery_presets
+            .iter()
+            .find(|preset| preset.url == url)
+            .map(|preset| preset.name.clone())
+            .unwrap_or_else(|| url.clone());
+        Some(self.add_imagery_named(&name, &url))
+    }
+
+    /// Applies a new per-layer tile cache size to every imagery layer.
+    pub fn set_imagery_cache_tiles(&mut self, max_tiles: usize) {
+        self.imagery_cache_tiles = max_tiles.max(16);
+        for layer in &mut self.items {
+            if let Layer::Imagery(imagery) = layer {
+                imagery.set_max_tiles(self.imagery_cache_tiles);
+            }
+        }
+    }
+
+    /// Empties every imagery tile cache; the next frame fetches again.
+    pub fn clear_imagery_caches(&mut self) {
+        for layer in &mut self.items {
+            if let Layer::Imagery(imagery) = layer {
+                imagery.retry_tiles();
+            }
+        }
+    }
+
+    /// The number of cached tiles over all imagery layers.
+    pub fn cached_imagery_tiles(&self) -> usize {
+        self.items
+            .iter()
+            .map(|layer| match layer {
+                Layer::Imagery(imagery) => imagery.cached_tiles(),
+                _ => 0,
+            })
+            .sum()
     }
 
     /// Adds an imagery layer using the real HTTP fetcher.
@@ -457,8 +570,9 @@ impl Layers {
         url: &str,
         fetcher: Rc<dyn TileFetcher>,
     ) -> usize {
-        self.items
-            .push(Layer::Imagery(ImageryLayer::new(name, url, fetcher)));
+        let mut layer = ImageryLayer::new(name, url, fetcher);
+        layer.max_tiles = self.imagery_cache_tiles.max(16);
+        self.items.push(Layer::Imagery(layer));
         self.items.len() - 1
     }
 
@@ -1073,6 +1187,50 @@ mod tests {
         assert_eq!(app.layers.error, None);
         assert_eq!(app.layers.items.len(), 1);
         assert_eq!(app.layers.items[0].name(), "wms.test");
+    }
+
+    #[test]
+    fn the_tile_cache_drops_the_oldest_entries_at_its_limit() {
+        let ctx = egui::Context::default();
+        let mut layer = ImageryLayer::new(
+            "cache",
+            "https://tiles.test/{z}/{x}/{y}.png",
+            fake(),
+        );
+        layer.set_max_tiles(2);
+        let map = MapView::default();
+        let rect = Rect::from_min_size(Pos2::ZERO, egui::vec2(640.0, 480.0));
+        let mut output = ctx.run_ui(Default::default(), |ui| {
+            layer.paint(ui.ctx(), ui.painter(), rect, &map, 16);
+        });
+        output.textures_delta.clear();
+        assert!(layer.cached_tiles() <= 2, "{}", layer.cached_tiles());
+        assert_eq!(layer.cached_tiles(), 2);
+    }
+
+    #[test]
+    fn providers_can_be_hidden_and_a_default_layer_added() {
+        let mut layers = Layers::default();
+        let preset = layers.imagery_presets[0].clone();
+        layers.set_imagery_enabled(&preset.name, false);
+        assert!(
+            !layers
+                .visible_imagery_presets()
+                .iter()
+                .any(|candidate| candidate.name == preset.name)
+        );
+        layers.set_imagery_enabled(&preset.name, true);
+        assert!(
+            layers
+                .visible_imagery_presets()
+                .iter()
+                .any(|candidate| candidate.name == preset.name)
+        );
+        layers.set_default_imagery(Some(&preset.url));
+        assert_eq!(layers.add_default_imagery(), Some(0));
+        assert_eq!(layers.add_default_imagery(), None, "not added twice");
+        layers.clear_imagery_caches();
+        assert_eq!(layers.cached_imagery_tiles(), 0);
     }
 
     #[test]

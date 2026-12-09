@@ -14,7 +14,12 @@ fn imagery_window(app: &mut RosmApp, ui: &mut egui::Ui) {
         return;
     }
     let mut open = true;
-    let presets = app.layers.imagery_presets.clone();
+    let presets: Vec<crate::imagery::ImageryPreset> = app
+        .layers
+        .visible_imagery_presets()
+        .into_iter()
+        .cloned()
+        .collect();
     egui::Window::new("Add imagery layer")
         .collapsible(false)
         .resizable(false)

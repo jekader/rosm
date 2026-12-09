@@ -2526,6 +2526,11 @@ impl RosmApp {
             .cloned()
             .collect();
         self.shell.shortcuts.restore(&saved.shortcut_overrides);
+        self.layers.imagery_cache_tiles = saved.imagery_cache_tiles.max(16);
+        self.layers.disabled_imagery = saved.disabled_imagery.iter().cloned().collect();
+        self.layers.default_imagery = (!saved.imagery_default.is_empty())
+            .then(|| saved.imagery_default.clone());
+        self.layers.add_default_imagery();
         self.remote_control.port = saved.remote_control_port;
         self.remote_control.port_input = saved.remote_control_port.to_string();
         self.remote_control.auto_start = saved.remote_control_enabled;
@@ -2629,6 +2634,9 @@ impl RosmApp {
             .cloned()
             .collect();
         saved.shortcut_overrides = self.shell.shortcuts.overrides();
+        saved.imagery_default = self.layers.default_imagery.clone().unwrap_or_default();
+        saved.imagery_cache_tiles = self.layers.imagery_cache_tiles;
+        saved.disabled_imagery = self.layers.disabled_imagery.iter().cloned().collect();
         saved.remote_control_enabled = self.remote_control.auto_start;
         saved.remote_control_port = self
             .remote_control

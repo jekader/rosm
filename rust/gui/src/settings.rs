@@ -82,6 +82,12 @@ pub struct SavedSettings {
     pub disabled_checker_styles: Vec<String>,
     /// Rebound shortcuts as `command=Ctrl+Alt+K`.
     pub shortcut_overrides: Vec<String>,
+    /// Provider URL added automatically as an imagery layer at startup.
+    pub imagery_default: String,
+    /// Tile cache entries per imagery layer.
+    pub imagery_cache_tiles: usize,
+    /// Provider names hidden from the Add imagery dialog.
+    pub disabled_imagery: Vec<String>,
     /// Upload strategy key (`single`, `chunked`, `individual`).
     pub upload_strategy: String,
     /// Maximum primitives per chunked upload request.
@@ -127,6 +133,9 @@ impl Default for SavedSettings {
             validator_severity: Vec::new(),
             disabled_checker_styles: Vec::new(),
             shortcut_overrides: Vec::new(),
+            imagery_default: String::new(),
+            imagery_cache_tiles: 1024,
+            disabled_imagery: Vec::new(),
             upload_strategy: "single".to_owned(),
             upload_chunk_size: 1000,
             remote_control_enabled: false,
@@ -162,6 +171,7 @@ enum Section {
     Validator,
     Upload,
     Shortcuts,
+    Imagery,
     Remote,
     Unknown,
 }
@@ -366,6 +376,27 @@ impl SavedSettings {
                 ));
             }
         }
+        if !self.imagery_default.is_empty()
+            || self.imagery_cache_tiles != 1024
+            || !self.disabled_imagery.is_empty()
+        {
+            out.push_str("\n[imagery]\n");
+            if !self.imagery_default.is_empty() {
+                out.push_str(&format!(
+                    "default = \"{}\"\n",
+                    toml_escape(&self.imagery_default)
+                ));
+            }
+            if self.imagery_cache_tiles != 1024 {
+                out.push_str(&format!("cache_tiles = {}\n", self.imagery_cache_tiles));
+            }
+            for (index, name) in self.disabled_imagery.iter().enumerate() {
+                out.push_str(&format!(
+                    "\"disabled_{index}\" = \"{}\"\n",
+                    toml_escape(name)
+                ));
+            }
+        }
         if !self.disabled_validator_tests.is_empty() {
             out.push_str("\n[validator]\n");
             for (index, test) in self.disabled_validator_tests.iter().enumerate() {
@@ -437,6 +468,8 @@ impl SavedSettings {
                     Section::Upload
                 } else if header == "shortcuts" {
                     Section::Shortcuts
+                } else if header == "imagery" {
+                    Section::Imagery
                 } else if header == "remote" {
                     Section::Remote
                 } else {
@@ -606,6 +639,25 @@ impl SavedSettings {
                         settings.shortcut_overrides.push(value);
                     }
                 }
+                Section::Imagery => match key.as_str() {
+                    "default" => {
+                        if let Some(value) = toml_string(value) {
+                            settings.imagery_default = value;
+                        }
+                    }
+                    "cache_tiles" => {
+                        if let Some(value) = value.trim().parse::<usize>().ok() {
+                            settings.imagery_cache_tiles = value;
+                        }
+                    }
+                    _ => {
+                        if key.starts_with("disabled_")
+                            && let Some(value) = toml_string(value)
+                        {
+                            settings.disabled_imagery.push(value);
+                        }
+                    }
+                },
                 Section::Root | Section::Unknown => {}
             }
         }
@@ -1109,6 +1161,9 @@ mod tests {
             validator_severity: vec!["Crossing ways=warning".to_owned()],
             disabled_checker_styles: vec!["religion".to_owned()],
             shortcut_overrides: vec!["open=Ctrl+Alt+P".to_owned()],
+            imagery_default: "https://tile.example/{z}/{x}/{y}.png".to_owned(),
+            imagery_cache_tiles: 512,
+            disabled_imagery: vec!["CyclOSM".to_owned()],
             upload_strategy: "chunked".to_owned(),
             upload_chunk_size: 250,
             remote_control_enabled: true,
@@ -1131,6 +1186,8 @@ mod tests {
         assert!(text.contains("chunk_size = 250"), "{text}");
         assert!(text.contains("[shortcuts]"), "{text}");
         assert!(text.contains("\"0\" = \"open=Ctrl+Alt+P\""), "{text}");
+        assert!(text.contains("[imagery]"), "{text}");
+        assert!(text.contains("cache_tiles = 512"), "{text}");
         assert!(text.contains("[remote]"), "{text}");
         assert!(text.contains("port = 8112"), "{text}");
         assert_eq!(SavedSettings::parse(&text).unwrap(), settings);

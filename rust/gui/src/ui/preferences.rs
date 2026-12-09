@@ -24,6 +24,7 @@ pub enum PreferencesTab {
     Display,
     MapStyle,
     Presets,
+    Imagery,
     Projection,
     Server,
     RemoteControl,
@@ -33,10 +34,11 @@ pub enum PreferencesTab {
 }
 
 impl PreferencesTab {
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 10] = [
         Self::Display,
         Self::MapStyle,
         Self::Presets,
+        Self::Imagery,
         Self::Projection,
         Self::Server,
         Self::RemoteControl,
@@ -50,6 +52,7 @@ impl PreferencesTab {
             Self::Display => "Display",
             Self::MapStyle => "Map style",
             Self::Presets => "Presets",
+            Self::Imagery => "Imagery",
             Self::Projection => "Projection",
             Self::Server => "Server",
             Self::RemoteControl => "Remote control",
@@ -65,6 +68,7 @@ impl PreferencesTab {
             Self::Display => "appearance theme dark light colours colors nodes ways dock panel layout",
             Self::MapStyle => "mapcss map paint style stylesheet rendering",
             Self::Presets => "preset tagging tags xml sources manage groups",
+            Self::Imagery => "imagery tiles providers cache wms tms background layers default",
             Self::Projection => "projection mercator wgs84 epsg 3857 4326 coordinates map view",
             Self::Server => "osm api oauth oauth2 token account server endpoint login",
             Self::RemoteControl => "remote control http port 8111 endpoint",
@@ -93,6 +97,7 @@ impl PreferencesTab {
                     (Self::Display, "ui" | "appearance" | "theme") => true,
                     (Self::MapStyle, "map" | "style" | "styles" | "mapcss") => true,
                     (Self::Presets, "preset" | "presets" | "tagging" | "tags") => true,
+                    (Self::Imagery, "imagery" | "tiles" | "provider" | "cache" | "background") => true,
                     (Self::Projection, "projection" | "mercator" | "wgs84" | "epsg") => true,
                     (Self::Server, "oauth" | "account" | "osm") => true,
                     (Self::RemoteControl, "remote" | "http") => true,
@@ -118,6 +123,8 @@ pub struct PreferencesState {
     pub rebinding: Option<Command>,
     /// The Presets tab's catalog filter.
     pub preset_filter: String,
+    /// The Imagery tab's cache-size field.
+    pub imagery_cache: String,
     /// The Advanced tab's raw configuration text and whether it was loaded.
     pub config_text: String,
     pub config_loaded: bool,
@@ -135,6 +142,7 @@ impl Default for PreferencesState {
             shortcut_filter: String::new(),
             rebinding: None,
             preset_filter: String::new(),
+            imagery_cache: "1024".to_owned(),
             config_text: String::new(),
             config_loaded: false,
             message: None,
@@ -206,6 +214,7 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
                         PreferencesTab::Display => display_tab(app, ui),
                         PreferencesTab::MapStyle => map_style_tab(app, ui),
                         PreferencesTab::Presets => presets_tab(app, ui),
+                        PreferencesTab::Imagery => imagery_tab(app, ui),
                         PreferencesTab::Projection => projection_tab(app, ui),
                         PreferencesTab::Server => services::oauth_body(app, ui),
                         PreferencesTab::RemoteControl => super::remote::remote_body(app, ui),
@@ -415,8 +424,178 @@ fn presets_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
     );
 }
 
-fn projection_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
-    ui.label(RichText::new("Map projection").strong());
+fn imagery_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
+    ui.horizontal(|ui| {
+        if ui.button("Reload providers").clicked() {
+            app.layers.load_installed_imagery();
+            app.shell.preferences.message =
+                Some("Imagery provider list reloaded".to_owned());
+        }
+        if ui
+            .button("Add default layer now")
+            .on_hover_text("Add the selected default provider as a background layer")
+            .clicked()
+        {
+            match app.layers.add_default_imagery() {
+                Some(_) => {
+                    app.shell.preferences.message =
+                        Some("Added the default imagery layer".to_owned());
+                }
+                None => {
+                    app.shell.preferences.message =
+                        Some("No default provider is configured, or it is already open".to_owned());
+                }
+            }
+        }
+        ui.label(
+            RichText::new(format!(
+                "{} provider(s), {} cached tile(s)",
+                app.layers.imagery_presets.len(),
+                app.layers.cached_imagery_tiles()
+            ))
+            .weak(),
+        );
+    });
+    ui.label(
+        RichText::new(
+            "Providers come from the built-in list plus ROSM_IMAGERY, \
+             ~/.config/rosm/imagery.xml and ~/.josm/imagery.xml.",
+        )
+        .weak()
+        .size(11.0),
+    );
+
+    ui.separator();
+    ui.label(RichText::new("Default imagery layer").strong());
+    let default = app.layers.default_imagery.clone();
+    let presets: Vec<(String, String)> = app
+        .layers
+        .imagery_presets
+        .iter()
+        .map(|preset| (preset.name.clone(), preset.url.clone()))
+        .collect();
+    let mut chosen_default: Option<Option<String>> = None;
+    egui::ScrollArea::vertical()
+        .id_salt("preferences_imagery_defaults")
+        .max_height(130.0)
+        .auto_shrink([false, true])
+        .show(ui, |ui| {
+            if ui
+                .selectable_label(default.is_none(), "No default layer")
+                .clicked()
+            {
+                chosen_default = Some(None);
+            }
+            for (name, url) in &presets {
+                if ui
+                    .selectable_label(default.as_deref() == Some(url.as_str()), name)
+                    .on_hover_text(url)
+                    .clicked()
+                {
+                    chosen_default = Some(Some(url.clone()));
+                }
+            }
+        });
+    if let Some(value) = chosen_default {
+        app.layers.set_default_imagery(value.as_deref());
+        if let Err(error) = app.persist_settings() {
+            app.shell.preferences.error = Some(error);
+        } else {
+            app.shell.preferences.message = Some(match value {
+                Some(_) => "Default imagery provider saved".to_owned(),
+                None => "Default imagery provider cleared".to_owned(),
+            });
+        }
+    }
+
+    ui.separator();
+    ui.label(RichText::new("Providers").strong());
+    let mut enabled_change = None;
+    let mut add_now = None;
+    egui::ScrollArea::vertical()
+        .id_salt("preferences_imagery_providers")
+        .max_height(170.0)
+        .auto_shrink([false, true])
+        .show(ui, |ui| {
+            egui::Grid::new("preferences_imagery_grid")
+                .num_columns(3)
+                .spacing([12.0, 3.0])
+                .striped(true)
+                .show(ui, |ui| {
+                    for preset in &app.layers.imagery_presets {
+                        let mut enabled =
+                            !app.layers.disabled_imagery.contains(&preset.name);
+                        if ui
+                            .checkbox(&mut enabled, &preset.name)
+                            .on_hover_text(&preset.url)
+                            .changed()
+                        {
+                            enabled_change = Some((preset.name.clone(), enabled));
+                        }
+                        if ui.small_button("Add").clicked() {
+                            add_now = Some((preset.name.clone(), preset.url.clone()));
+                        }
+                        ui.label(RichText::new(&preset.url).weak().size(10.5));
+                        ui.end_row();
+                    }
+                });
+        });
+    if let Some((name, enabled)) = enabled_change {
+        app.layers.set_imagery_enabled(&name, enabled);
+        if let Err(error) = app.persist_settings() {
+            app.shell.preferences.error = Some(error);
+        }
+    }
+    if let Some((name, url)) = add_now {
+        app.layers.add_imagery_named(&name, &url);
+        app.shell.preferences.message = Some(format!("Added imagery layer {name}"));
+    }
+
+    ui.separator();
+    ui.horizontal(|ui| {
+        ui.label("Tile cache per layer");
+        ui.add(
+            TextEdit::singleline(&mut app.shell.preferences.imagery_cache)
+                .desired_width(70.0)
+                .hint_text("1024"),
+        );
+        if ui.button("Apply").clicked() {
+            match app.shell.preferences.imagery_cache.trim().parse::<usize>() {
+                Ok(value) if value >= 16 => {
+                    app.layers.set_imagery_cache_tiles(value);
+                    app.shell.preferences.imagery_cache =
+                        app.layers.imagery_cache_tiles.to_string();
+                    if let Err(error) = app.persist_settings() {
+                        app.shell.preferences.error = Some(error);
+                    } else {
+                        app.shell.preferences.message = Some(format!(
+                            "Tile cache: {} tiles per layer",
+                            app.layers.imagery_cache_tiles
+                        ));
+                    }
+                }
+                _ => {
+                    app.shell.preferences.error =
+                        Some("The tile cache needs a number of at least 16".to_owned());
+                }
+            }
+        }
+        if ui.button("Clear tile cache").clicked() {
+            app.layers.clear_imagery_caches();
+            app.shell.preferences.message = Some("Imagery tile caches cleared".to_owned());
+        }
+    });
+    ui.label(
+        RichText::new(
+            "Tiles are fetched on demand and kept in memory; the oldest are \
+             dropped when a layer reaches the limit.",
+        )
+        .weak()
+        .size(11.0),
+    );
+}
+
+fn projection_tab(app: &mut RosmApp, ui: &mut egui::Ui) {    ui.label(RichText::new("Map projection").strong());
     ui.label(
         RichText::new(
             "Changing the projection re-renders the same geographic data; the \

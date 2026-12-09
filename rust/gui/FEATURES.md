@@ -52,7 +52,7 @@ the editing core is complete, **P4** long term.
 | Tag presets | `actions/TaggingPresetSearchAction.java`, `gui/tagging` | ported | P3 | The JOSM preset XML engine lives in `rosm_core::preset::xml`: `<group>`/`<item>` definitions, reusable `<chunk>` fragments with `<reference>`, fixed `<key>` tags, form fields (`combo`, `multiselect`, `check`, `text`), JOSM's matching rules (types plus required/positive tag conditions) and search over name, group, tags and field values. The GUI loads the embedded catalog plus installed preset files (`ROSM_PRESETS`, else `~/.config/rosm/presets` and `~/.josm/presets`); F3 searches them and the results are grouped by their nested group path, a preset with fields opens a form and applying tags the selection as one core command per primitive. Relation presets also carry their `<roles>` list (`key`, display text, member types, `regexp`, `requisite`, `count` and `member_expression`): the relation editor offers the roles of the matching preset as one-click chips for new members. The static built-in catalog stays for the validator's relation roles. |
 | Tag autocompletion / recent tags | `gui/dialogs/properties/RecentTagCollection.java`, `TagEditHelper.java` | ported | P3 | Key/value completion from the data set and the recent tags while editing; recent-tag chips apply a remembered tag. |
 | Multi-selection tag editing | `gui/dialogs/properties/PropertiesDialog.java` | ported | P3 | Union of keys across the selection, intersection shown as a common value; each edit is one core command. |
-| Extrude segment | `actions/mapmode/ExtrudeAction.java` | ported | P3 | Extrude tool: drag a way segment to insert two offset nodes, turning a line into a rectangle (a single segment becomes a closed area). |
+| Extrude segment | `actions/mapmode/ExtrudeAction.java` | ported | P3 | Extrude tool: hovering highlights the extrudable segment; dragging inserts two offset nodes, turning a line into a rectangle (a single segment becomes a closed area). Holding Shift locks the offset to 90° to the segment. |
 | Improve way accuracy | `actions/mapmode/ImproveWayAccuracyAction.java` | ported | P3 | Accuracy tool: drag a way node to place it exactly, snapping to nearby nodes and segments; clicking a segment inserts a node there. |
 | Parallel way | `actions/mapmode/ParallelWayAction.java` | ported | P3 | Parallel tool: drag a way sideways to create an offset copy with cloned nodes and the same tags. |
 | Follow line | `actions/FollowLineAction.java` | ported | P3 | Shift+F while drawing: the selected open way is appended to the draft from the shared endpoint, so a line can share another line's nodes. |
@@ -142,7 +142,7 @@ Priority is for the next slices: **P1** next, **P2** after that, **P3** later,
 | `actions/mapmode/SelectAction` | ported | - | Click/shift select, drag move, rotate and scale. |
 | `actions/mapmode/DrawAction` | ported | - | Nodes, ways, snapping, closing, extension and insertion. |
 | `actions/mapmode/DeleteAction` | ported | - | Click delete, segment delete, referrer delete. |
-| `actions/mapmode/ExtrudeAction` | ported | - | Segment extrusion into a rectangle. |
+| `actions/mapmode/ExtrudeAction` | ported | - | Segment extrusion into a rectangle, with hover highlighting and a Shift 90° lock. |
 | `actions/mapmode/ImproveWayAccuracyAction` | ported | - | Accuracy tool with snapping. |
 | `actions/mapmode/ParallelWayAction` | ported | - | Offset copy. |
 | `actions/mapmode/SplitMode` | ported | - | Split at node or segment. |

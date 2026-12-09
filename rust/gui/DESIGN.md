@@ -319,9 +319,11 @@ style.
   click a segment (a node is inserted first); both chunks are selected. A
   selected way wins when several ways use the node, closed ways are refused
   like JOSM's SplitMode.
-- **Extrude segment**: pick the Extrude tool and drag a way segment. The drag
-  offset projects two new nodes into the way, turning a line into a rectangle;
-  a two-node way becomes a closed area. One undoable `Extrude segment` command.
+- **Extrude segment**: pick the Extrude tool; the segment under the cursor is
+  highlighted before the drag. The drag offset projects two new nodes into the
+  way, turning a line into a rectangle; a two-node way becomes a closed area.
+  Holding Shift projects the offset onto the segment normal for an exact 90°
+  extrusion. One undoable `Extrude segment` command.
 - **Parallel way**: pick the Parallel tool and drag a way sideways; the
   offset line is previewed and released as a new way with cloned nodes and the
   same tags, as one undoable command.

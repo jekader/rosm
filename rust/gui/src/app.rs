@@ -2029,17 +2029,62 @@ impl RosmApp {
     }
 
     /// One finished extrude drag: the geographic offset of the segment.
-    pub fn commit_extrude(&mut self, rect: egui::Rect) {
-        let Some(drag) = self.extrude.take() else {
+    /// `angle_lock` keeps the drag perpendicular to the segment (Shift).
+    pub fn commit_extrude(&mut self, rect: egui::Rect, angle_lock: bool) {
+        let Some(mut drag) = self.extrude.take() else {
             return;
         };
+        drag.angle_lock = angle_lock;
         if drag.delta().length() < 2.0 {
             self.shell.set_status("Drag a way segment to extrude it");
             return;
         }
+        let normal = self
+            .extrude_segment_normal(rect, drag.way, drag.segment)
+            .unwrap_or(egui::Vec2::new(0.0, -1.0));
+        let delta = drag.constrained_delta(normal);
         let (lat0, lon0) = self.map.lat_lon_at(rect, drag.start);
-        let (lat1, lon1) = self.map.lat_lon_at(rect, drag.current);
+        let (lat1, lon1) = self.map.lat_lon_at(rect, drag.start + delta);
         self.extrude_segment_at(drag.way, drag.segment, lat1 - lat0, lon1 - lon0);
+    }
+
+    /// The unit normal of one way segment in screen space, pointing to the
+    /// segment's left side; used by the Shift-constrained extrude.
+    pub fn extrude_segment_normal(
+        &self,
+        rect: egui::Rect,
+        way: i64,
+        segment: usize,
+    ) -> Option<egui::Vec2> {
+        let (a, b) = self.extrude_segment_points(rect, way, segment)?;
+        let direction = b - a;
+        let length = direction.length();
+        if length < 1e-3 {
+            return None;
+        }
+        Some(egui::Vec2::new(-direction.y / length, direction.x / length))
+    }
+
+    /// The screen endpoints of one way segment.
+    pub fn extrude_segment_points(
+        &self,
+        rect: egui::Rect,
+        way: i64,
+        segment: usize,
+    ) -> Option<(egui::Pos2, egui::Pos2)> {
+        let way = self.editor.data.way(way)?;
+        let len = way.nodes.len();
+        if len < 2 || segment >= len {
+            return None;
+        }
+        let first = way.nodes[segment];
+        let second = way.nodes.get(segment + 1).copied().unwrap_or(way.nodes[0]);
+        let a = self.editor.data.node(first)?;
+        let b = self.editor.data.node(second)?;
+        Some((
+            self.map.screen_pos(rect, a.lat, a.lon),
+            self.map.screen_pos(rect, b.lat, b.lon),
+        ))
     }
 
     /// Extrudes one segment by a geographic delta as one undoable command.
@@ -3498,7 +3543,7 @@ impl RosmApp {
             }
             crate::ui::Tool::Extrude => {
                 self.shell
-                    .set_status("Drag a way segment to extrude it into a rectangle");
+                    .set_status("Drag a way segment to extrude it; hold Shift for 90°");
             }
             crate::ui::Tool::Parallel => {
                 self.shell

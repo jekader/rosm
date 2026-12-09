@@ -29,6 +29,11 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
         // The node under the pointer: the draw tool snaps to it, and it stays
         // visible when the node level of detail hides the rest.
         let hovered = hover_pos.and_then(|pos| app.map.hit_test_node(rect, pos, app.data()));
+        let extrude_hover = if app.shell.tool == Tool::Extrude {
+            hover_pos.and_then(|pos| app.map.hit_test_segment(rect, pos, app.data()))
+        } else {
+            None
+        };
 
         // Handle input before painting so a node added by this click is drawn
         // in the same frame instead of waiting for the next input event.
@@ -72,6 +77,7 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
             } else if let Some(extrude) = &mut app.extrude {
                 if let Some(pos) = response.interact_pointer_pos() {
+                    extrude.angle_lock = ui.input(|input| input.modifiers.shift);
                     extrude.update(pos);
                 }
                 ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
@@ -98,7 +104,8 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
         if response.drag_stopped() {
             app.finish_pan();
             app.commit_drag(rect);
-            app.commit_extrude(rect);
+            let angle_lock = ui.input(|input| input.modifiers.shift);
+            app.commit_extrude(rect, angle_lock);
             app.commit_accuracy(rect);
             app.commit_parallel(rect);
             app.commit_transform();
@@ -150,6 +157,7 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
         }
         app.paint_data_layers(&painter, rect, preview.as_ref(), hovered);
         app.paint_grid(&painter, rect);
+        paint_extrude_hover(app, &painter, rect, extrude_hover);
         app.layers.paint_foreground(&painter, rect, &app.map);
         if app.media.visible {
             app.map.paint_media(
@@ -175,6 +183,9 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
         paint_accuracy(app, &painter, rect);
         paint_parallel(app, &painter, rect);
         set_cursor(app, ui.ctx(), &response);
+        if extrude_hover.is_some() && app.extrude.is_none() {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+        }
 
         if let Some(pos) = hover_pos {
             let snap = if app.shell.tool == Tool::DrawWay {
@@ -305,21 +316,13 @@ fn paint_extrude(app: &RosmApp, painter: &egui::Painter, rect: Rect) {
     let Some(drag) = &app.extrude else {
         return;
     };
-    let Some(way) = app.data().way(drag.way) else {
+    let Some((a0, b0)) = app.extrude_segment_points(rect, drag.way, drag.segment) else {
         return;
     };
-    let len = way.nodes.len();
-    if len < 2 || drag.segment >= len {
-        return;
-    }
-    let first = way.nodes[drag.segment];
-    let second = way.nodes.get(drag.segment + 1).copied().unwrap_or(way.nodes[0]);
-    let (Some(a), Some(b)) = (app.data().node(first), app.data().node(second)) else {
-        return;
-    };
-    let delta = drag.delta();
-    let a0 = app.map.screen_pos(rect, a.lat, a.lon);
-    let b0 = app.map.screen_pos(rect, b.lat, b.lon);
+    let normal = app
+        .extrude_segment_normal(rect, drag.way, drag.segment)
+        .unwrap_or(egui::Vec2::new(0.0, -1.0));
+    let delta = drag.constrained_delta(normal);
     let a1 = a0 + delta;
     let b1 = b0 + delta;
     let stroke = egui::Stroke::new(2.0, crate::map::DRAFT_COLOR);
@@ -328,6 +331,39 @@ fn paint_extrude(app: &RosmApp, painter: &egui::Painter, rect: Rect) {
     }
     for point in [a1, b1] {
         painter.circle_filled(point, 3.0, crate::map::DRAFT_COLOR);
+    }
+    if drag.angle_lock {
+        painter.circle_stroke(
+            drag.start,
+            9.0,
+            egui::Stroke::new(1.5, crate::map::DRAFT_COLOR),
+        );
+    }
+}
+
+/// Highlights the segment under the cursor while the Extrude tool is active.
+fn paint_extrude_hover(
+    app: &RosmApp,
+    painter: &egui::Painter,
+    rect: Rect,
+    hover: Option<(i64, usize)>,
+) {
+    let Some((way, segment)) = hover else {
+        return;
+    };
+    let Some((a, b)) = app.extrude_segment_points(rect, way, segment) else {
+        return;
+    };
+    painter.line_segment(
+        [a, b],
+        egui::Stroke::new(6.0, egui::Color32::from_rgba_unmultiplied(255, 210, 90, 70)),
+    );
+    painter.line_segment(
+        [a, b],
+        egui::Stroke::new(2.5, crate::map::SELECTION_COLOR),
+    );
+    for point in [a, b] {
+        painter.circle_filled(point, 4.0, crate::map::SELECTION_COLOR);
     }
 }
 

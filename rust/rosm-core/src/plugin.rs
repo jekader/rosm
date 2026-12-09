@@ -1,16 +1,16 @@
-//! Compiled-in extension points (ADR-017: traits now, WASM later).
+//! Extension points: built-in trait modules now, WASM guests behind the same
+//! trait (ADR-017, ADR-031).
 //!
-//! A plugin is a plain Rust value registered in [`Registry`] at compile time.
-//! It can add validator findings and map overlays; the GUI paints the overlays
-//! after the normal data layers. There is no dynamic loading, no ABI and no
-//! WASM host in this slice, so a plugin is just a trait implementation the
-//! application already links.
+//! A plugin can add validator findings and map overlays; the GUI paints the
+//! overlays after the normal data layers. A built-in plugin is a plain Rust
+//! value registered in [`Registry`] at compile time. With the `wasm` feature,
+//! [`wasm::WasmPlugin`] loads a WebAssembly module from disk and implements
+//! the same trait, so the registry, Preferences list and hooks are shared.
 //!
 //! The trait lives in `rosm-core` because both halves of the app use it: the
 //! core runs a plugin's validator checks over [`DataSet`], and the GUI turns
-//! its [`MapOverlay`] values into screen shapes. A future WASM host can keep
-//! this trait as the host-facing interface and add a component adapter beside
-//! it without changing plugins.
+//! its [`MapOverlay`] values into screen shapes. Both guards are read-only, so
+//! a plugin cannot edit the document.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -55,7 +55,7 @@ pub enum MapOverlay {
     },
 }
 
-/// The interface every compiled-in plugin implements.
+/// The interface every plugin implements, built-in or WASM.
 ///
 /// Keep implementations small and stateless: the registry owns the plugin
 /// values, and the hooks receive the current data set by reference.
@@ -83,7 +83,7 @@ pub trait Plugin {
     }
 }
 
-/// The compiled-in plugin registry.
+/// The plugin registry.
 ///
 /// Two sets are kept on purpose:
 ///

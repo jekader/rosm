@@ -66,8 +66,9 @@ possible:
   tagging catalog; Projection switches Mercator/WGS84; Server stores OAuth2 or
   basic credentials together with the proxy and Overpass endpoint; Advanced
   edits the raw config text through the same validating reader/writer; Remote
-  control persists its port and auto-start choice; Plugins lists the
-  compiled-in modules and persists their enable checkboxes for the next start.
+  control persists its port and auto-start choice; Plugins lists built-in and
+  WASM modules, reports skipped modules and persists the enable checkboxes for
+  the next start.
 - Help → Search menu items is a data-driven palette over `Command::ALL` plus
   the shell windows, so a new command appears in the search automatically.
 - The P3 windows keep their data separate from their widgets: the user list is
@@ -531,29 +532,31 @@ slices are:
   layers, GPX and imagery layers are in).
 - **Online services and engines**: internet-tag reachability, WMS and
   geocoding.
-- **Later extension work**: the WASM host for third-party plugins (the
-  compiled-in trait registry is in).
+- **Deeper extension work**: signing/trust for downloaded plugins and a
+  richer guest API than the read-only findings/overlays ABI.
 
 ## Plugins
 
-The extension mechanism is the first slice of M5 (ADR-017): compiled-in Rust
-trait objects now, a WASM component host later. A plugin is not a Swing
-plugin, a jar, or a dynamically loaded library.
+The extension mechanism has two front doors behind one trait (ADR-017,
+ADR-031): a built-in Rust module linked into the binary, and a WebAssembly
+guest loaded from disk. Neither is a Swing plugin or a jar. Both are listed in
+the same Preferences tab, stored in the same `[plugins]` table, and run the
+same read-only hooks.
 
-**Where it lives.** The trait, registry and both examples are in
-`rosm-core/src/plugin.rs` and `rosm-core/src/plugin/builtin.rs`, not in the
-GUI. The core runs `validate(&DataSet)` and `map_overlays(&DataSet)`, and the
-GUI turns the overlay values into egui shapes. That keeps the data-facing
-contract usable by the headless core and leaves rendering in the one place
-that knows the viewport. The paint hook is deliberately data-space instead of
-an egui painter: it stays object-safe in the core, and a future non-egui
-renderer can consume the same values.
+**Where it lives.** The trait, registry and built-in examples are in
+`rosm-core/src/plugin.rs` and `rosm-core/src/plugin/builtin.rs`; the WASM host
+and ABI are in `rosm-core/src/plugin/wasm.rs`, behind the off-by-default
+`wasm` feature. The GUI enables that feature and is the only binary that
+ships an interpreter. The core runs `validate(&DataSet)` and
+`map_overlays(&DataSet)`, and the GUI turns the overlay values into egui
+shapes. That keeps the data-facing contract usable by the headless core and
+leaves rendering in the one place that knows the viewport.
 
 ```rust
 pub trait Plugin {
-    fn id(&self) -> &'static str;
-    fn name(&self) -> &'static str;
-    fn description(&self) -> &'static str;
+    fn id(&self) -> &str;
+    fn name(&self) -> &str;
+    fn description(&self) -> &str;
     fn default_enabled(&self) -> bool { false }
     fn validate(&self, data: &DataSet) -> Vec<ValidationError> { Vec::new() }
     fn map_overlays(&self, data: &DataSet) -> Vec<MapOverlay> { Vec::new() }
@@ -570,8 +573,9 @@ pub enum MapOverlay {
 user's `preferences` (what the `[plugins]` config table stores) apart from the
 `active` set fixed at startup, so a checkbox change is saved immediately but
 does not start a plugin in the running process. `apply_saved` merges a config
-file, `apply_preferences` instantiates the chosen set, and
-`Registry::with_builtins` is the production entry point. The registry
+file, `apply_preferences` instantiates the chosen set,
+`Registry::with_builtins` is the production entry point for built-ins, and
+`Registry::with_builtins_and` appends loaded WASM guests. The registry
 `revision` lets the GUI cache overlays until the document or the active set
 changes.
 
@@ -583,22 +587,125 @@ the arrow head is sized in screen points. Both hooks are read-only: a plugin
 cannot edit the document, which keeps the undo stack and upload path
 untouched.
 
-**Examples.** `fixme-checker` reports `fixme` tags on nodes, ways and
+**Built-in examples.** `fixme-checker` reports `fixme` tags on nodes, ways and
 relations and marks them red on the map. `oneway-arrows` draws a direction
 arrow on highway ways carrying a oneway tag. Both default to off, are listed
-in Preferences → Plugins, and have unit tests.
+in Preferences → Plugins, and have unit tests. To add another, implement
+`Plugin` in a module under `rosm-core/src/plugin/`, add a `Box::new(MyPlugin)`
+to `builtin::all`, and add a test. The `id` is the config key, so keep it
+stable.
 
-**Writing one.** Implement `Plugin` in a module under
-`rosm-core/src/plugin/`, add a `Box::new(MyPlugin)` to `builtin::all`, and add
-a test. The `id` is the config key, so keep it stable. No runtime registration
-call is needed: the registry reads the config at startup and instantiates the
-enabled plugins.
+### WASM guests
 
-**WASM later.** The trait is the host-facing contract. A future plugin host
-can load WASM components, marshal a data-set summary into their exports, and
-turn the returned findings and overlays into the same `ValidationError` and
-`MapOverlay` values; the GUI, registry and Preferences list stay unchanged.
-Until then there is no dynamic loading, no ABI, and no third-party binary.
+**Loading.** The GUI scans `ROSM_PLUGINS_DIR`, else
+`$XDG_CONFIG_HOME/rosm/plugins`, else `~/.config/rosm/plugins`, for `.wasm`
+(and `.wat`) files. Each module is compiled once, checked, and its metadata is
+read before it joins the registry. A missing directory is normal. A module
+with a bad import, missing export, wrong signature, oversized body, memory
+over the limit, invalid id or duplicate id is skipped; the path and reason
+appear under "Skipped WASM plugins" in Preferences and on stderr. Runtime
+problems (trap, fuel exhaustion, malformed JSON, out-of-bounds result) are
+logged and produce an empty hook result. Neither path panics.
+
+**Isolation.** The host keeps the compiled `Module` and instantiates a fresh
+`Store` for every hook call. Guest memory and globals therefore never leak
+from one call to the next, a guest does not need to clean up, and one failing
+call cannot poison the next. Fuel is reset before each call; the module start
+function runs under the same budget.
+
+### ABI
+
+Everything is JSON over the guest's exported linear memory. The host first
+calls `alloc(len)` to reserve an input buffer, writes the data-set JSON there,
+then calls the hook with `(ptr, len)`. A packed `i64` result carries the
+output buffer as `(ptr as u32 as u64) << 32 | len`; `0` or a negative value
+means "nothing". The host validates the pointer and length against the current
+memory size before reading.
+
+| Direction | Name | Signature | Meaning |
+| --- | --- | --- | --- |
+| export | `memory` | linear memory | The only memory the host reads or writes. |
+| export | `alloc` | `(i32) -> i32` | Reserve `len` bytes for input; return the pointer, or a negative value to fail. |
+| export | `plugin_id` | `() -> i64` | Packed stable id; ASCII letters, digits, `-`, `_`, `.`; 1–64 bytes. |
+| export | `plugin_name` | `() -> i64` | Packed display name. |
+| export | `plugin_description` | `() -> i64` | Optional packed one-sentence description. |
+| export | `validate` | `(i32, i32) -> i64` | Input `(ptr, len)`; packed JSON array of findings. |
+| export | `map_overlays` | `(i32, i32) -> i64` | Input `(ptr, len)`; packed JSON array of overlays. |
+| import | `env.log` | `(i32, i32, i32)` | `(level, ptr, len)`; level 0 debug, 1 info, 2 error, 3 warn. |
+
+The host writes the data-set JSON as:
+
+```json
+{
+  "bounds": { "min_lat": 0.0, "min_lon": 0.0, "max_lat": 0.0, "max_lon": 0.0 },
+  "nodes": [{ "id": 1, "lat": 52.5, "lon": 13.4, "tags": { "name": "A" }, "deleted": false }],
+  "ways": [{ "id": 2, "nodes": [1, 3], "tags": { "highway": "path" }, "deleted": false }],
+  "relations": [{ "id": 3, "members": [{ "type": "way", "ref": 2, "role": "outer" }], "tags": {}, "deleted": false }]
+}
+```
+
+`bounds` is `null` when the file has none. `validate` returns an array of:
+
+```json
+[{ "message": "add a name", "description": "optional", "severity": "warning",
+   "primitives": [{ "type": "node", "id": 7 }] }]
+```
+
+`severity` is `error`, `warning` (default) or `other`; `type` is `node`, `way`
+or `relation`. The host sets the Validator test name to `WASM plugin: <name>`
+so every guest gets its own group, and ignores a `test` field from the guest.
+`map_overlays` returns an array of:
+
+```json
+[{"kind":"marker","lat":52.5,"lon":13.4,"radius":9,"color":[232,72,64,220]},
+ {"kind":"line","points":[[52.5,13.4],[52.6,13.5]],"width":2,"color":[0,120,255,200]},
+ {"kind":"arrow","from":[52.5,13.4],"to":[52.6,13.5],"width":2,"color":[240,132,52,235]}]
+```
+
+`radius` defaults to 6 and is clamped to 0.5–64 screen points; `width`
+defaults to 2 and is clamped to 0.5–32. Points with non-finite coordinates are
+dropped, a line needs at least two points, and the default colour is the
+plugin red `[232, 72, 64, 220]`. The host caps overlays at 512 per call and
+findings at 1000.
+
+### Limits
+
+| Limit | Value |
+| --- | --- |
+| Module source (WASM or WAT) | 512 KiB |
+| Linear memory (one memory) | 4 MiB |
+| Input JSON | 1 MiB |
+| Output JSON | 1 MiB |
+| Fuel per call (including `alloc` and the start function) | 50,000,000 |
+| Findings per call | 1,000 |
+| Overlays per call | 512 |
+| Metadata string | 1,024 bytes |
+| One `env.log` message | 4,096 bytes, 100 lines per call |
+| Imports | only `env.log`; no WASI, filesystem or network |
+
+A data set that would serialise over the input limit is skipped before the
+JSON is built, so a country extract does not allocate a huge temporary buffer.
+
+### Building and testing a guest
+
+The host compiles WAT in-process, so the committed example
+`rosm-core/tests/plugins/example.wat` needs no extra target and is exercised
+by `cargo test --features wasm --test wasm_plugin`. Run the full core suite
+with `cargo test --features wasm`.
+
+For a real Rust guest, add the WebAssembly target and export the ABI functions
+with a plain C ABI (no `wasm-bindgen` required), then copy the release module
+into the plugin directory:
+
+```sh
+rustup target add wasm32-unknown-unknown
+cargo build --target wasm32-unknown-unknown --release
+cp target/wasm32-unknown-unknown/release/my_plugin.wasm ~/.config/rosm/plugins/
+```
+
+A guest can keep one allocator alive because the host calls `alloc` once per
+hook invocation on a fresh instance. It must not assume state survives between
+calls.
 
 ## Module structure
 

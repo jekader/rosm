@@ -123,7 +123,7 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
   (OAuth2 or per-user password authentication, proxy, Overpass endpoint),
   Remote control (port and endpoint), Shortcuts
   (rebindable keys with conflict checks and per-command reset), Validator,
-  Plugins (compiled-in modules and their enable checkboxes) and Advanced
+  Plugins (built-in and WASM modules with their enable checkboxes) and Advanced
   (effective configuration paths plus a raw config-text editor that validates,
   writes and reloads the file). The tab search filters by label or keyword,
   and every change applies immediately and is persisted, except a plugin
@@ -458,29 +458,56 @@ never triggers the other commands.
 
 ## Plugins
 
-ROSM has a compile-time plugin mechanism (ADR-017): a plugin is a Rust trait
-implementation linked into the binary, not a downloaded jar or a dynamic
-library. Two small examples ship with the app and are off by default:
+ROSM has two kinds of plugin behind one trait (ADR-017, ADR-031). A built-in
+plugin is a Rust `Plugin` implementation linked into the binary; a third-party
+plugin is a WebAssembly module loaded from disk. Both appear in Preferences →
+Plugins with the same name, description and enable checkbox. The choice is
+written to the `[plugins]` table of the configuration file and applies at the
+next start.
+
+Two built-in examples ship with the app and are off by default:
 
 - **FIXME checker** adds every `fixme` tag on a node, way or relation to the
   Validator (test name "FIXME tags") and draws a red marker on the object.
 - **Oneway arrows** draws a direction arrow on every highway way carrying
   `oneway=yes|true|1|-1|reverse`.
 
-Preferences → Plugins lists each plugin with its name, description and an
-enabled checkbox. The choice is written to the `[plugins]` table of the
-configuration file and applies at the next start; the tab marks a pending
-change. The trait, registry and both examples live in `rosm_core::plugin`.
+### WASM plugins
 
-To write a plugin, implement `rosm_core::plugin::Plugin` in a module under
-`rosm-core/src/plugin/`, add it to `builtin::all`, and cover it with a unit
-test. `validate(&DataSet)` returns ordinary `ValidationError` values, so the
-findings appear in the Validator window and honour its ignore list and
-severity overrides. `map_overlays(&DataSet)` returns markers, lines or arrows
-in geographic coordinates and the GUI projects them after the data layers.
-The `id` is the config key, so keep it stable. The next step after this slice
-is a WASM component host behind the same trait; there is no dynamic loading
-today. DESIGN.md → Plugins has the full API and the WASM-later path.
+Drop a `.wasm` file (or a `.wat` text module) into `~/.config/rosm/plugins/`,
+or point `ROSM_PLUGINS_DIR` at another directory, then restart ROSM. The GUI
+scans the directory, adds every valid module to the registry, and lists a bad
+module in Preferences with the path and the reason it was skipped. A plugin
+never edits the document: it can only return validator findings and map
+overlays.
+
+A guest exports `memory`, `alloc(len) -> ptr`, `plugin_id() -> i64`,
+`plugin_name() -> i64`, optional `plugin_description() -> i64`,
+`validate(ptr, len) -> i64` and `map_overlays(ptr, len) -> i64`. It may import
+only `env.log(level, ptr, len)`. The input is a JSON summary of the data set;
+the result is a JSON array of findings or overlays. The `i64` return packs an
+output buffer as `(ptr << 32) | len`. `rust/rosm-core/tests/plugins/example.wat`
+is a complete, commented example that returns one warning and one marker.
+
+The host limits a module to 512 KiB, linear memory to 4 MiB, JSON in and out
+to 1 MiB each, and a hook call to 50 million fuel units. There is no WASI, no
+filesystem and no network import. A trap, exhausted fuel or malformed JSON is
+logged and treated as an empty result, never a panic.
+
+To build a real guest with Rust, compile for the WebAssembly target and
+implement the exports above (for example with `wasm-bindgen`-free
+`#[no_mangle] extern "C"` functions):
+
+```sh
+rustup target add wasm32-unknown-unknown
+cargo build --target wasm32-unknown-unknown --release
+cp target/wasm32-unknown-unknown/release/my_plugin.wasm ~/.config/rosm/plugins/
+```
+
+DESIGN.md → Plugins has the full trait, the ABI table, the JSON schemas and
+the host limits. To write a built-in plugin instead, implement
+`rosm_core::plugin::Plugin` under `rosm-core/src/plugin/`, add it to
+`builtin::all`, and cover it with a unit test.
 
 ## Headless screenshot
 
@@ -676,7 +703,9 @@ lavapipe) is enough, no display is required.
 
 The plugin trait, registry and the two built-in examples are in
 `rust/rosm-core/src/plugin.rs` and `rust/rosm-core/src/plugin/builtin.rs`; the
-GUI only projects their overlays and draws the Preferences tab.
+WASM host and ABI live in `rust/rosm-core/src/plugin/wasm.rs`, and the GUI
+only scans the plugin directory, projects overlays and draws the Preferences
+tab.
 
 ## What is next
 
@@ -685,5 +714,5 @@ The full JOSM inventory, with status and priorities, is in
 
 - Online-service features (internet-tag reachability, WMS, geocoding) and the
   full preset/MapCSS engines.
-- The WASM component host for third-party plugins (the compiled-in trait,
-  registry, Preferences tab and two examples are in).
+- Deeper extension work: signing/trust for downloadable plugins, and richer
+  guest APIs than the read-only findings/overlays ABI.

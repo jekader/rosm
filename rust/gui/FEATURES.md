@@ -22,7 +22,7 @@ the editing core is complete, **P4** long term.
 | Undo / redo | `actions/UndoAction.java`, `RedoAction.java`, `gui/CommandStackDialog` | ported | - | Snapshot history in `rosm_core::Editor`; the command list is the History dialog (Alt+Shift+O). |
 | Render large data sets | `gui/MapView.java`, `gui/layer/OsmDataLayer.java` | ported | - | Projected-geometry cache, uniform-grid index, viewport culling and node level of detail; `--bench-frames` measures it. |
 | Map paint styles (MapCSS) | `gui/mappaint/*`, `gui/mappaint/mapcss/*`, `gui/layer/MapPaintLayer.java` | ported | - | View → Map style… chooses the embedded JOSM default style (`resources/styles/standard/elemstyles.mapcss`) or a loaded `.mapcss` file; the choice persists in the config file. `src/mappaint.rs` shares the validator's selector/tag/expression parser and adds zoom ranges (`|z17-`), `setting(...)`/`is_prop_set(...)`/`prop(...)`, `@import`, the declaration cascade (`set` classes, property order, additive widths) and a per-primitive style cache. View → Map style settings… lists the active style's `setting::*` declarations with their labels, current values and defaults; each toggle is saved per style id in the config file and feeds `setting()` on the next frame, with a Reset to defaults button. The canvas paints area fills, line colour/width/dashes, casings, node symbols (circle/square/none), icons and labels with font, halo and offsets; ways are ordered by `z-index`/`major-z-index`. Multipolygon/boundary relation areas are assembled from their member ways and filled with even-odd inner-ring holes, falling back to the member way style for unset properties. Icons and `repeat-image` patterns are rasterised from the bundled SVG files by a small built-in path renderer (paths, curves, arcs, basic shapes, groups, transforms, `<use>` instances, `<text>`/`<tspan>` runs, clip paths, gradients as their first stop colour, and a nine-tap Gaussian-blur approximation for filter shadows), with the category marker as fallback. `fill-extent` partial fills draw edge bands until the band covers the style's threshold; child/parent paint selectors (`>`, `<`, roles and indices) evaluate against the primitive's parent ways/relations and child nodes/members, including nested chains such as `relation > way > node` (left-associative, up to four levels). Styles are also discovered in `ROSM_STYLES_DIR` or `~/.config/rosm/styles`, and `--style NAME|FILE` selects one for screenshots. The validator part of the same parser also accepts the nested chains. |
-| Plugins | `gui/plugin/*`, `PluginHandler.java` | partial | P4 | Compile-time plugin registry (M5 first slice, ADR-017): `rosm_core::plugin::Plugin` (id/name/description, validator findings and map overlays), a startup registry with per-plugin enable state persisted in `[plugins]`, a Preferences → Plugins list, and two built-ins (FIXME checker, oneway arrows). JOSM's jar loader and a WASM host are not implemented. |
+| Plugins | `gui/plugin/*`, `PluginHandler.java` | ported | - | One `rosm_core::plugin::Plugin` trait (id/name/description, validator findings and map overlays) serves built-in Rust modules and third-party WASM guests (ADR-017, ADR-031). The registry starts built-ins plus `~/.config/rosm/plugins/*.wasm` (or `ROSM_PLUGINS_DIR`) and persists every enable choice in `[plugins]`. Preferences → Plugins lists both kinds and reports skipped modules with the path and reason. The WASM host is `wasmi` behind an off-by-default `wasm` feature: JSON over linear memory, `env.log` as the only import, 512 KiB module / 4 MiB memory / 1 MiB I/O / 50 M fuel limits, and a fresh store per hook call. Two built-ins (FIXME checker, oneway arrows) and a commented WAT example ship with the app. JOSM's jar loader is not implemented. |
 | Selection (click, shift) | `actions/mapmode/SelectAction.java`, `gui/SelectionManager.java` | ported | - | Node/way picking from canvas and data browser; shift adds/toggles. |
 | Move node (drag) | `actions/MoveNodeAction.java`, `actions/mapmode/MoveAction.java` | ported | - | The Select tool drags a selected node (or the whole selection); the dedicated Move tool drags any node, selecting it first. One undoable move per drag, live preview. |
 | Draw node | `actions/mapmode/DrawAction.java`, `actions/AddNodeAction.java` | ported | - | Click adds a standalone node. |
@@ -110,7 +110,7 @@ audio backend; the rows below say exactly what is missing.
 | `preferences/imagery/ImageryPreference` | ported | - | Preferences → Imagery lists every built-in and installed provider, turns providers on/off for the Add imagery dialog, adds one directly, loads it by default at startup, and sets the per-layer tile cache bound (with Clear). |
 | `preferences/remotecontrol/RemoteControlPreference` | ported | - | The Preferences Remote control tab has the enable/port controls, persists the port and an auto-start choice in the `[remote]` settings table, and starts the listener on load when auto-start is on. |
 | `preferences/validator/ValidatorPreference` | ported | - | Preferences → Validator switches every check on or off, overrides each check's error/warning/other severity, and enables or disables the twelve MapCSS tag-checker stylesheets; all choices persist and apply to the next run. |
-| `preferences/plugins/PluginPreference` | ported | - | Preferences → Plugins lists the compiled-in plugins with name, description and an enabled checkbox. Choices persist in the `[plugins]` table and are applied at the next start; the tab marks a pending start/stop. The list is driven by the registry, so a new built-in appears without UI changes. |
+| `preferences/plugins/PluginPreference` | ported | - | Preferences → Plugins lists built-in and WASM plugins with name, description and an enabled checkbox, plus the plugin directory and any modules skipped at load. Choices persist in the `[plugins]` table and are applied at the next start; the tab marks a pending start/stop. The list is driven by the registry, so a new built-in or dropped-in guest appears without UI changes. |
 | `preferences/shortcut/ShortcutPreference` | ported | - | Preferences → Shortcuts filters the commands, records a new key combination per command, rejects conflicts, resets one or all, and persists the overrides; the menus, Help window and key handling use the new bindings. |
 | `preferences/advanced/AdvancedPreference` | ported | - | The Advanced tab reports the config paths and effective values, saves the configuration and edits the raw config file as text; Apply validates, writes with private permissions and reloads every setting, and a rejected file changes nothing. |
 | `preferences/ToolbarPreferences` | ported | - | View → Toolbar… (Ctrl+Alt+T) lists every toolbar button with show/hide checkboxes and Up/Down ordering, resets to the default, and the order and hidden set persist and drive the rendered toolbar. |
@@ -188,7 +188,7 @@ audio backend; the rows below say exactly what is missing.
 - **SVG pattern fills and markers**: the bundled styles only define unused
   patterns/markers in `defs`; no visible element references them, so the
   pattern/marker pipeline stays out of scope.
-- **Plugins**: JOSM's jar loader and third-party plugin API stay out of scope; the compiled-in trait registry is the replacement (see the Plugins row).
+- **Plugins**: JOSM's jar loader and Java plugin API stay out of scope; the trait registry and the WASM guest ABI are the replacements (see the Plugins row).
 
 ## Commands added to the core for the GUI
 
@@ -282,8 +282,7 @@ configurable grid origin/colour, relation-aware delete with the
 delete-or-detach choice, and GPX-to-OSM conversion. The remaining P3 rows are
 the help browser, the View → Info/History web links and the geotagged-photo
 depth; the notable reduced pieces are the stored-but-English-only language
-choice, JOSM's rotated grid geometry and the WASM plugin host (the
-compiled-in plugin registry is in).
+choice and JOSM's rotated grid geometry.
 
 P1, P2, P3 and the P4 OSM services are ported in a usable, reduced form;
 multiple data layers, merging layers, PBF opening, OAuth persistence with a
@@ -309,9 +308,9 @@ subsystem, or exact-parity depth:
    subset (masks, embedded images, pattern fills and markers - see
    "Documented out of scope") and exact JOSM rendering parity for unusual
    stylesheets.
-4. **The remaining extension subsystem**: the WASM host for third-party
-   plugins (M5, ADR-017). The compiled-in trait, registry, Preferences tab and
-   two example plugins are done.
+4. **Deeper extension work**: plugin signing/trust for downloaded modules and
+   a richer guest API than the read-only findings/overlays ABI. The WASM host,
+   trait registry, Preferences tab, two built-ins and a WAT example are done.
 5. **Exact-parity depth** in what is ported: the opening hours grammar and the
    relation role catalog are honest reduced ports of much larger Java inputs,
    so unusual syntax may still differ from JOSM; the full validator parity is

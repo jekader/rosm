@@ -9,7 +9,7 @@ use crate::app::RosmApp;
 
 /// A user-level action, whether it comes from a menu, the toolbar, a shortcut
 /// or (later) a command palette.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Command {
     Open,
     Save,
@@ -130,6 +130,79 @@ impl Command {
     ];
 
     pub fn shortcut(self) -> KeyboardShortcut {
+        self.default_shortcut()
+    }
+
+    /// Stable id persisted in the config file.
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Open => "open",
+            Self::Save => "save",
+            Self::Quit => "quit",
+            Self::Undo => "undo",
+            Self::Redo => "redo",
+            Self::SelectAll => "select_all",
+            Self::InvertSelection => "invert_selection",
+            Self::SelectionList => "selection_list",
+            Self::ZoomToSelection => "zoom_to_selection",
+            Self::ZoomToLayer => "zoom_to_layer",
+            Self::ZoomToConflict => "zoom_to_conflict",
+            Self::ZoomToDownload => "zoom_to_download",
+            Self::ZoomToProblem => "zoom_to_problem",
+            Self::ZoomPrevious => "zoom_previous",
+            Self::ZoomNext => "zoom_next",
+            Self::Copy => "copy",
+            Self::CopyCoordinates => "copy_coordinates",
+            Self::CopyUrl => "copy_url",
+            Self::Paste => "paste",
+            Self::PasteTags => "paste_tags",
+            Self::Duplicate => "duplicate",
+            Self::Delete => "delete",
+            Self::DeleteWithReferences => "delete_with_references",
+            Self::SplitWay => "split_way",
+            Self::CombineWays => "combine_ways",
+            Self::ReverseWay => "reverse_way",
+            Self::MergeNodes => "merge_nodes",
+            Self::JoinNodeToWay => "join_node_to_way",
+            Self::MoveNodeOntoWay => "move_node_onto_way",
+            Self::UnglueNode => "unglue_node",
+            Self::UnjoinNodeFromWay => "unjoin_node_from_way",
+            Self::Search => "search",
+            Self::Filter => "filter",
+            Self::FilterEnable => "filter_enable",
+            Self::FilterHide => "filter_hide",
+            Self::Presets => "presets",
+            Self::FollowLine => "follow_line",
+            Self::AlignInLine => "align_in_line",
+            Self::AlignInCircle => "align_in_circle",
+            Self::CreateCircle => "create_circle",
+            Self::Orthogonalize => "orthogonalize",
+            Self::CreateMultipolygon => "create_multipolygon",
+            Self::JoinAreas => "join_areas",
+            Self::SimplifyWay => "simplify_way",
+            Self::DistributeNodes => "distribute_nodes",
+            Self::Mirror => "mirror",
+            Self::History => "history",
+            Self::ObjectHistory => "object_history",
+            Self::Inspect => "inspect",
+            Self::CloseWay => "close_way",
+            Self::Fit => "fit",
+            Self::ZoomIn => "zoom_in",
+            Self::ZoomOut => "zoom_out",
+            Self::Finish => "finish",
+            Self::Preferences => "preferences",
+            Self::Escape => "escape",
+        }
+    }
+
+    pub fn from_key(key: &str) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|command| command.key() == key.trim())
+    }
+
+    /// The fixed binding documented for this command.
+    pub fn default_shortcut(self) -> KeyboardShortcut {
         match self {
             Self::Open => KeyboardShortcut::new(Modifiers::CTRL, Key::O),
             Self::Save => KeyboardShortcut::new(Modifiers::CTRL, Key::S),
@@ -431,7 +504,210 @@ impl Command {
     }
 }
 
-/// The row JOSM maps to a pressed key: 1–9, 0, then A–Z.
+/// A key combination, independent of egui's platform modifier bits so it can
+/// be persisted and compared with what a key event carries.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct KeyBinding {
+    pub ctrl: bool,
+    pub alt: bool,
+    pub shift: bool,
+    pub key: Key,
+}
+
+impl KeyBinding {
+    pub fn new(ctrl: bool, alt: bool, shift: bool, key: Key) -> Self {
+        Self {
+            ctrl,
+            alt,
+            shift,
+            key,
+        }
+    }
+
+    pub fn from_shortcut(shortcut: KeyboardShortcut) -> Self {
+        Self {
+            ctrl: shortcut.modifiers.ctrl,
+            alt: shortcut.modifiers.alt,
+            shift: shortcut.modifiers.shift,
+            key: shortcut.logical_key,
+        }
+    }
+
+    pub fn shortcut(self) -> KeyboardShortcut {
+        KeyboardShortcut::new(
+            Modifiers {
+                ctrl: self.ctrl,
+                alt: self.alt,
+                shift: self.shift,
+                ..Modifiers::NONE
+            },
+            self.key,
+        )
+    }
+
+    /// The JOSM-style text (`Ctrl+Shift+O`, `Del`, `F3`).
+    pub fn label(self) -> String {
+        let mut parts = Vec::new();
+        if self.ctrl {
+            parts.push("Ctrl".to_owned());
+        }
+        if self.alt {
+            parts.push("Alt".to_owned());
+        }
+        if self.shift {
+            parts.push("Shift".to_owned());
+        }
+        parts.push(match self.key {
+            Key::Delete => "Del".to_owned(),
+            Key::Escape => "Esc".to_owned(),
+            Key::Minus => "-".to_owned(),
+            Key::Plus => "+".to_owned(),
+            Key::Equals => "=".to_owned(),
+            key => key.name().to_owned(),
+        });
+        parts.join("+")
+    }
+
+    pub fn parse(text: &str) -> Option<Self> {
+        let text = text.trim();
+        if text.is_empty() {
+            return None;
+        }
+        if text == "+" {
+            return Some(Self::new(false, false, false, Key::Plus));
+        }
+        let mut ctrl = false;
+        let mut alt = false;
+        let mut shift = false;
+        let mut key = None;
+        for raw in text.split('+') {
+            let token = raw.trim();
+            if token.is_empty() {
+                continue;
+            }
+            match token.to_lowercase().as_str() {
+                "ctrl" | "control" => ctrl = true,
+                "alt" => alt = true,
+                "shift" => shift = true,
+                "cmd" | "command" | "meta" | "super" => ctrl = true,
+                _ => {
+                    key = match token {
+                        "Del" | "DEL" => Some(Key::Delete),
+                        "Esc" | "ESC" => Some(Key::Escape),
+                        _ => Key::from_name(token)
+                            .or_else(|| Key::from_name(&token.to_uppercase()))
+                            .or_else(|| {
+                                let mut chars = token.chars();
+                                match (chars.next(), chars.next()) {
+                                    (Some(ch), None) => Key::from_name(&ch.to_string()),
+                                    _ => None,
+                                }
+                            }),
+                    };
+                    if key.is_none() {
+                        return None;
+                    }
+                }
+            }
+        }
+        Some(Self {
+            ctrl,
+            alt,
+            shift,
+            key: key?,
+        })
+    }
+}
+
+/// The user's shortcut table: every command has a binding, and a few may be
+/// rebound from the Preferences → Shortcuts tab.
+#[derive(Clone, Debug)]
+pub struct ShortcutBindings {
+    bindings: std::collections::BTreeMap<Command, KeyBinding>,
+}
+
+impl Default for ShortcutBindings {
+    fn default() -> Self {
+        Self {
+            bindings: Command::ALL
+                .into_iter()
+                .map(|command| {
+                    (command, KeyBinding::from_shortcut(command.default_shortcut()))
+                })
+                .collect(),
+        }
+    }
+}
+
+impl ShortcutBindings {
+    pub fn binding(&self, command: Command) -> KeyBinding {
+        self.bindings
+            .get(&command)
+            .copied()
+            .unwrap_or_else(|| KeyBinding::from_shortcut(command.default_shortcut()))
+    }
+
+    pub fn shortcut(&self, command: Command) -> KeyboardShortcut {
+        self.binding(command).shortcut()
+    }
+
+    pub fn label(&self, command: Command) -> String {
+        self.binding(command).label()
+    }
+
+    pub fn set(&mut self, command: Command, binding: KeyBinding) {
+        self.bindings.insert(command, binding);
+    }
+
+    pub fn reset(&mut self, command: Command) {
+        self.bindings
+            .insert(command, KeyBinding::from_shortcut(command.default_shortcut()));
+    }
+
+    pub fn reset_all(&mut self) {
+        *self = Self::default();
+    }
+
+    pub fn is_default(&self, command: Command) -> bool {
+        self.binding(command) == KeyBinding::from_shortcut(command.default_shortcut())
+    }
+
+    /// The other command already using `binding`.
+    pub fn conflict(&self, command: Command, binding: KeyBinding) -> Option<Command> {
+        Command::ALL
+            .into_iter()
+            .find(|other| *other != command && self.binding(*other) == binding)
+    }
+
+    /// Only the commands that differ from their default, as `key=Ctrl+O`.
+    pub fn overrides(&self) -> Vec<String> {
+        Command::ALL
+            .into_iter()
+            .filter(|command| !self.is_default(*command))
+            .map(|command| format!("{}={}", command.key(), self.label(command)))
+            .collect()
+    }
+
+    /// Restores the overrides from the config file, ignoring unknown commands
+    /// and unparsable bindings.
+    pub fn restore(&mut self, overrides: &[String]) {
+        *self = Self::default();
+        for line in overrides {
+            let Some((key, binding)) = line.split_once('=') else {
+                continue;
+            };
+            let Some(command) = Command::from_key(key) else {
+                continue;
+            };
+            let Some(binding) = KeyBinding::parse(binding) else {
+                continue;
+            };
+            self.bindings.insert(command, binding);
+        }
+    }
+}
+
+
 pub fn multikey_index(key: Key) -> Option<usize> {
     use Key::*;
     Some(match key {
@@ -479,6 +755,25 @@ pub fn multikey_index(key: Key) -> Option<usize> {
 /// Quit is honoured, so typing a path never triggers Open or Delete.
 pub fn handle(app: &mut RosmApp, ctx: &Context) {
     let typing = ctx.egui_wants_keyboard_input();
+    // The Shortcuts tab is recording a new key combination: the next key
+    // press becomes the binding (Escape cancels) and runs nothing else.
+    if let Some(command) = app.shell.preferences.rebinding {
+        let captured = ctx.input_mut(|input| {
+            let index = input.events.iter().position(|event| {
+                matches!(event, egui::Event::Key { pressed: true, .. })
+            });
+            index.and_then(|index| match input.events.remove(index) {
+                egui::Event::Key {
+                    key, modifiers, ..
+                } => Some((key, modifiers)),
+                _ => None,
+            })
+        });
+        if let Some((key, modifiers)) = captured {
+            app.finish_shortcut_rebind(command, key, modifiers);
+        }
+        return;
+    }
     // A filter multikey action swallows the next key press: its row number
     // applies the action, Escape cancels.
     if let Some(action) = app.shell.filter_multikey {
@@ -510,7 +805,7 @@ pub fn handle(app: &mut RosmApp, ctx: &Context) {
         if typing && command != Command::Quit {
             continue;
         }
-        if ctx.input_mut(|input| input.consume_shortcut(&command.shortcut())) {
+        if ctx.input_mut(|input| input.consume_shortcut(&app.shell.shortcuts.shortcut(command))) {
             app.run_command(command, ctx);
         }
     }
@@ -573,6 +868,118 @@ mod tests {
         let labels: HashSet<_> = Command::ALL.iter().map(|c| c.shortcut_label()).collect();
         assert_eq!(shortcuts.len(), Command::ALL.len());
         assert_eq!(labels.len(), Command::ALL.len());
+    }
+
+    #[test]
+    fn bindings_round_trip_through_their_labels() {
+        let bindings = ShortcutBindings::default();
+        for command in Command::ALL {
+            let binding = bindings.binding(command);
+            let label = binding.label();
+            assert_eq!(
+                KeyBinding::parse(&label),
+                Some(binding),
+                "{} ({label})",
+                command.title()
+            );
+        }
+        assert_eq!(KeyBinding::parse("Ctrl+Shift+O").unwrap().key, Key::O);
+        assert_eq!(KeyBinding::parse("Del").unwrap().key, Key::Delete);
+        assert_eq!(KeyBinding::parse("not-a-key"), None);
+    }
+
+    #[test]
+    fn overrides_persist_and_restore() {
+        let mut bindings = ShortcutBindings::default();
+        bindings.set(
+            Command::Open,
+            KeyBinding::new(true, true, false, Key::P),
+        );
+        assert_eq!(bindings.label(Command::Open), "Ctrl+Alt+P");
+        assert_eq!(bindings.conflict(Command::Open, bindings.binding(Command::Open)), None);
+        assert_eq!(
+            bindings.conflict(Command::Save, bindings.binding(Command::Open)),
+            Some(Command::Open)
+        );
+        let overrides = bindings.overrides();
+        assert_eq!(overrides, vec!["open=Ctrl+Alt+P"]);
+        let mut restored = ShortcutBindings::default();
+        restored.restore(&overrides);
+        assert_eq!(restored.label(Command::Open), "Ctrl+Alt+P");
+        assert_eq!(restored.label(Command::Save), "Ctrl+S");
+        restored.reset_all();
+        assert_eq!(restored.label(Command::Open), "Ctrl+O");
+    }
+
+    #[test]
+    fn rebinding_open_moves_the_live_shortcut() {
+        let ctx = egui::Context::default();
+        let mut app = crate::app::RosmApp::new(crate::osm::DataSet::default());
+        app.start_shortcut_rebind(Command::Open);
+        let mut input = egui::RawInput::default();
+        input.events.push(egui::Event::Key {
+            key: Key::P,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers {
+                ctrl: true,
+                alt: true,
+                ..Modifiers::NONE
+            },
+        });
+        let mut output = ctx.run_ui(input, |ui| handle(&mut app, ui.ctx()));
+        output.textures_delta.clear();
+        assert_eq!(app.shell.shortcuts.label(Command::Open), "Ctrl+Alt+P");
+        assert_eq!(app.shell.preferences.rebinding, None);
+
+        let mut input = egui::RawInput::default();
+        input.events.push(egui::Event::Key {
+            key: Key::O,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::CTRL,
+        });
+        let mut output = ctx.run_ui(input, |ui| handle(&mut app, ui.ctx()));
+        output.textures_delta.clear();
+        assert!(!app.shell.open_dialog, "Ctrl+O no longer opens the dialog");
+
+        let mut input = egui::RawInput::default();
+        input.events.push(egui::Event::Key {
+            key: Key::P,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers {
+                ctrl: true,
+                alt: true,
+                ..Modifiers::NONE
+            },
+        });
+        let mut output = ctx.run_ui(input, |ui| handle(&mut app, ui.ctx()));
+        output.textures_delta.clear();
+        assert!(app.shell.open_dialog, "the new binding runs Open");
+    }
+
+    #[test]
+    fn a_conflicting_rebind_keeps_the_old_binding() {
+        let ctx = egui::Context::default();
+        let mut app = crate::app::RosmApp::new(crate::osm::DataSet::default());
+        app.start_shortcut_rebind(Command::Undo);
+        let mut input = egui::RawInput::default();
+        input.events.push(egui::Event::Key {
+            key: Key::O,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::CTRL,
+        });
+        let mut output = ctx.run_ui(input, |ui| handle(&mut app, ui.ctx()));
+        output.textures_delta.clear();
+        assert_eq!(app.shell.shortcuts.label(Command::Undo), "Ctrl+Z");
+        assert!(app.shell.preferences.error.as_deref().unwrap().contains("Open file"));
+        assert_eq!(app.shell.preferences.rebinding, Some(Command::Undo));
     }
 
     #[test]

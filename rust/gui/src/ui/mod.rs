@@ -33,6 +33,7 @@ use std::path::PathBuf;
 
 use crate::osm::PrimitiveRef;
 use crate::relations::RelationEditor;
+use crate::ui::shortcuts::ShortcutBindings;
 use crate::tools::Selection;
 
 use preferences::PreferencesState;
@@ -243,6 +244,8 @@ pub struct Shell {
     pub preferences: PreferencesState,
     /// A filter multikey action waiting for its row number (Alt+Ctrl+E/H).
     pub filter_multikey: Option<crate::filter::FilterAction>,
+    /// The user's keyboard bindings.
+    pub shortcuts: ShortcutBindings,
 }
 
 impl Default for Shell {
@@ -294,6 +297,7 @@ impl Default for Shell {
             style_settings_error: None,
             preferences: PreferencesState::default(),
             filter_multikey: None,
+            shortcuts: ShortcutBindings::default(),
         }
     }
 }

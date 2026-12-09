@@ -114,6 +114,8 @@ pub struct PreferencesState {
     pub search: String,
     /// The Shortcuts tab's own filter.
     pub shortcut_filter: String,
+    /// The command currently recording a new key combination.
+    pub rebinding: Option<Command>,
     /// The Presets tab's catalog filter.
     pub preset_filter: String,
     /// The Advanced tab's raw configuration text and whether it was loaded.
@@ -131,6 +133,7 @@ impl Default for PreferencesState {
             tab: PreferencesTab::Display,
             search: String::new(),
             shortcut_filter: String::new(),
+            rebinding: None,
             preset_filter: String::new(),
             config_text: String::new(),
             config_loaded: false,
@@ -472,21 +475,30 @@ fn shortcuts_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
                 .desired_width(220.0)
                 .hint_text("command or key"),
         );
+        if ui
+            .button("Reset all")
+            .on_hover_text("Restore every default binding")
+            .clicked()
+        {
+            app.reset_all_shortcuts();
+        }
     });
     let filter = app.shell.preferences.shortcut_filter.to_lowercase();
+    let mut rebind = None;
+    let mut reset = None;
     egui::ScrollArea::vertical()
         .id_salt("preferences_shortcuts")
         .max_height(300.0)
         .auto_shrink([false, true])
         .show(ui, |ui| {
             egui::Grid::new("preferences_shortcut_grid")
-                .num_columns(2)
-                .spacing([18.0, 4.0])
+                .num_columns(4)
+                .spacing([14.0, 4.0])
                 .striped(true)
                 .show(ui, |ui| {
                     for command in Command::ALL {
                         let title = command.title();
-                        let keys = command.shortcut_label();
+                        let keys = app.shell.shortcuts.label(command);
                         if !filter.is_empty()
                             && !title.to_lowercase().contains(&filter)
                             && !keys.to_lowercase().contains(&filter)
@@ -494,16 +506,39 @@ fn shortcuts_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
                             continue;
                         }
                         ui.label(title);
-                        ui.monospace(keys);
+                        ui.monospace(&keys);
+                        let recording = app.shell.preferences.rebinding == Some(command);
+                        if ui
+                            .small_button(if recording { "Press…" } else { "Rebind" })
+                            .on_hover_text("Click, then press the new key combination")
+                            .clicked()
+                        {
+                            rebind = Some(command);
+                        }
+                        if ui
+                            .add_enabled(
+                                !app.shell.shortcuts.is_default(command),
+                                egui::Button::new("Reset").small(),
+                            )
+                            .clicked()
+                        {
+                            reset = Some(command);
+                        }
                         ui.end_row();
                     }
                 });
         });
+    if let Some(command) = rebind {
+        app.start_shortcut_rebind(command);
+    }
+    if let Some(command) = reset {
+        app.reset_shortcut(command);
+    }
     ui.separator();
     ui.label(
         RichText::new(
-            "JOSM rebinds shortcuts here; ROSM currently shows the fixed \
-             bindings for reference.",
+            "Click Rebind and press the new combination. Bindings are saved in \
+             the config file and the menus and shortcut window follow them.",
         )
         .weak()
         .size(11.5),

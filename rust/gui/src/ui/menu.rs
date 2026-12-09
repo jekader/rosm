@@ -29,11 +29,11 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
 
 fn file_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
     ui.menu_button("File", |ui| {
-        if item(ui, "Open…", Command::Open).clicked() {
+        if item(app, ui, "Open…", Command::Open).clicked() {
             app.run_command(Command::Open, ui.ctx());
             ui.close();
         }
-        if item(ui, "Save", Command::Save).clicked() {
+        if item(app, ui, "Save", Command::Save).clicked() {
             app.run_command(Command::Save, ui.ctx());
             ui.close();
         }
@@ -124,7 +124,7 @@ fn file_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
             ui.close();
         }
         ui.separator();
-        if item(ui, "Quit", Command::Quit).clicked() {
+        if item(app, ui, "Quit", Command::Quit).clicked() {
             app.run_command(Command::Quit, ui.ctx());
             ui.close();
         }
@@ -140,7 +140,7 @@ fn edit_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
         if ui
             .add_enabled(
                 app.editor.can_undo(),
-                Button::new(undo).shortcut_text(Command::Undo.shortcut_label()),
+                Button::new(undo).shortcut_text(app.shell.shortcuts.label(Command::Undo)),
             )
             .clicked()
         {
@@ -154,27 +154,27 @@ fn edit_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
         if ui
             .add_enabled(
                 app.editor.can_redo(),
-                Button::new(redo).shortcut_text(Command::Redo.shortcut_label()),
+                Button::new(redo).shortcut_text(app.shell.shortcuts.label(Command::Redo)),
             )
             .clicked()
         {
             app.run_command(Command::Redo, ui.ctx());
             ui.close();
         }
-        if item(ui, "History…", Command::History).clicked() {
+        if item(app, ui, "History…", Command::History).clicked() {
             app.run_command(Command::History, ui.ctx());
             ui.close();
         }
-        if item(ui, "Object history…", Command::ObjectHistory).clicked() {
+        if item(app, ui, "Object history…", Command::ObjectHistory).clicked() {
             app.run_command(Command::ObjectHistory, ui.ctx());
             ui.close();
         }
         ui.separator();
-        if item(ui, "Select all", Command::SelectAll).clicked() {
+        if item(app, ui, "Select all", Command::SelectAll).clicked() {
             app.run_command(Command::SelectAll, ui.ctx());
             ui.close();
         }
-        if item(ui, "Invert selection", Command::InvertSelection).clicked() {
+        if item(app, ui, "Invert selection", Command::InvertSelection).clicked() {
             app.run_command(Command::InvertSelection, ui.ctx());
             ui.close();
         }
@@ -182,11 +182,11 @@ fn edit_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
             app.clear_selection();
             ui.close();
         }
-        if item(ui, "Search…", Command::Search).clicked() {
+        if item(app, ui, "Search…", Command::Search).clicked() {
             app.run_command(Command::Search, ui.ctx());
             ui.close();
         }
-        if item(ui, "Selection list…", Command::SelectionList).clicked() {
+        if item(app, ui, "Selection list…", Command::SelectionList).clicked() {
             app.run_command(Command::SelectionList, ui.ctx());
             ui.close();
         }
@@ -194,7 +194,7 @@ fn edit_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
             app.open_relation_list();
             ui.close();
         }
-        if item(ui, "Presets…", Command::Presets).clicked() {
+        if item(app, ui, "Presets…", Command::Presets).clicked() {
             app.run_command(Command::Presets, ui.ctx());
             ui.close();
         }
@@ -202,7 +202,7 @@ fn edit_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
             app.open_validator();
             ui.close();
         }
-        if item(ui, "Preferences…", Command::Preferences).clicked() {
+        if item(app, ui, "Preferences…", Command::Preferences).clicked() {
             app.run_command(Command::Preferences, ui.ctx());
             ui.close();
         }
@@ -213,7 +213,7 @@ fn edit_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
             ("Paste tags", Command::PasteTags),
             ("Duplicate", Command::Duplicate),
         ] {
-            if item(ui, label, command).clicked() {
+            if item(app, ui, label, command).clicked() {
                 app.run_command(command, ui.ctx());
                 ui.close();
             }
@@ -235,7 +235,7 @@ fn edit_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
             .add_enabled(
                 has_node,
                 Button::new("Copy coordinates")
-                    .shortcut_text(Command::CopyCoordinates.shortcut_label()),
+                    .shortcut_text(app.shell.shortcuts.label(Command::CopyCoordinates)),
             )
             .clicked()
         {
@@ -245,7 +245,7 @@ fn edit_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
         if ui
             .add_enabled(
                 has_saved,
-                Button::new("Copy server URLs").shortcut_text(Command::CopyUrl.shortcut_label()),
+                Button::new("Copy server URLs").shortcut_text(app.shell.shortcuts.label(Command::CopyUrl)),
             )
             .clicked()
         {
@@ -258,11 +258,12 @@ fn edit_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
             ui.close();
         }
         ui.separator();
-        if item(ui, "Delete selection", Command::Delete).clicked() {
+        if item(app, ui, "Delete selection", Command::Delete).clicked() {
             app.run_command(Command::Delete, ui.ctx());
             ui.close();
         }
         if item(
+            app,
             ui,
             "Delete selection with references",
             Command::DeleteWithReferences,
@@ -294,7 +295,7 @@ fn edit_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
             ("Unglue node", Command::UnglueNode),
             ("Disconnect node from way", Command::UnjoinNodeFromWay),
         ] {
-            if item(ui, label, command).clicked() {
+            if item(app, ui, label, command).clicked() {
                 app.run_command(command, ui.ctx());
                 ui.close();
             }
@@ -332,19 +333,19 @@ fn view_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
             }
         }
         ui.separator();
-        if item(ui, "Zoom in", Command::ZoomIn).clicked() {
+        if item(app, ui, "Zoom in", Command::ZoomIn).clicked() {
             app.run_command(Command::ZoomIn, ui.ctx());
             ui.close();
         }
-        if item(ui, "Zoom out", Command::ZoomOut).clicked() {
+        if item(app, ui, "Zoom out", Command::ZoomOut).clicked() {
             app.run_command(Command::ZoomOut, ui.ctx());
             ui.close();
         }
-        if item(ui, "Zoom to selection", Command::ZoomToSelection).clicked() {
+        if item(app, ui, "Zoom to selection", Command::ZoomToSelection).clicked() {
             app.run_command(Command::ZoomToSelection, ui.ctx());
             ui.close();
         }
-        if item(ui, "Fit map to data", Command::Fit).clicked() {
+        if item(app, ui, "Fit map to data", Command::Fit).clicked() {
             app.run_command(Command::Fit, ui.ctx());
             ui.close();
         }
@@ -356,17 +357,17 @@ fn view_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
             ("Zoom to previous", Command::ZoomPrevious),
             ("Zoom to next", Command::ZoomNext),
         ] {
-            if item(ui, label, command).clicked() {
+            if item(app, ui, label, command).clicked() {
                 app.run_command(command, ui.ctx());
                 ui.close();
             }
         }
         ui.separator();
-        if item(ui, "Advanced info…", Command::Inspect).clicked() {
+        if item(app, ui, "Advanced info…", Command::Inspect).clicked() {
             app.run_command(Command::Inspect, ui.ctx());
             ui.close();
         }
-        if item(ui, "Filter…", Command::Filter).clicked() {
+        if item(app, ui, "Filter…", Command::Filter).clicked() {
             app.run_command(Command::Filter, ui.ctx());
             ui.close();
         }
@@ -425,8 +426,8 @@ fn help_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
     });
 }
 
-fn item(ui: &mut egui::Ui, text: &str, command: Command) -> egui::Response {
-    ui.add(Button::new(text).shortcut_text(command.shortcut_label()))
+fn item(app: &RosmApp, ui: &mut egui::Ui, text: &str, command: Command) -> egui::Response {
+    ui.add(Button::new(text).shortcut_text(app.shell.shortcuts.label(command)))
 }
 
 /// The open/save/about/shortcut windows, drawn after the panels.
@@ -806,7 +807,7 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
                     .show(ui, |ui| {
                         for command in Command::ALL {
                             ui.label(command.title());
-                            ui.monospace(command.shortcut_label());
+                            ui.monospace(app.shell.shortcuts.label(command));
                             ui.end_row();
                         }
                     });

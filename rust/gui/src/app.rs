@@ -23,7 +23,7 @@ use crate::tools::{
     AccuracyDrag, DrawState, ExtrudeDrag, Lasso, MoveDrag, MovePreview, ParallelDrag,
     TransformDrag, TransformKind, ZoomBox,
 };
-use crate::ui::shortcuts::{self, Command};
+use crate::ui::shortcuts::{self, Command, KeyBinding};
 use crate::ui::{
     Shell, ThemeMode, canvas, docks, menu, preferences, presets, relations, remote, services,
     status, theme, tool_strip, toolbar,
@@ -3635,6 +3635,78 @@ impl RosmApp {
         self.shell.preferences.error = None;
         self.shell.preferences.message = None;
         self.shell.set_status("Preferences");
+    }
+
+    /// Starts recording a new key combination in the Shortcuts tab.
+    pub fn start_shortcut_rebind(&mut self, command: Command) {
+        self.shell.preferences.rebinding = Some(command);
+        self.shell.preferences.error = None;
+        self.shell.preferences.message =
+            Some(format!("Press the new keys for {} (Esc cancels)", command.title()));
+        self.shell.set_status(format!(
+            "Press the new keys for {}...",
+            command.title()
+        ));
+    }
+
+    /// Finishes recording: validates the conflict, stores and persists it.
+    pub fn finish_shortcut_rebind(
+        &mut self,
+        command: Command,
+        key: egui::Key,
+        modifiers: egui::Modifiers,
+    ) {
+        if key == egui::Key::Escape {
+            self.shell.preferences.rebinding = None;
+            self.shell.preferences.message = Some("Shortcut rebinding cancelled".to_owned());
+            self.shell.set_status("Shortcut rebinding cancelled");
+            return;
+        }
+        let binding = KeyBinding::new(modifiers.ctrl, modifiers.alt, modifiers.shift, key);
+        if let Some(other) = self.shell.shortcuts.conflict(command, binding) {
+            self.shell.preferences.error = Some(format!(
+                "{} is already used by {}; press another combination",
+                binding.label(),
+                other.title()
+            ));
+            return;
+        }
+        self.shell.shortcuts.set(command, binding);
+        self.shell.preferences.rebinding = None;
+        self.shell.preferences.error = None;
+        self.shell.preferences.message = Some(format!(
+            "{} is now {}",
+            command.title(),
+            binding.label()
+        ));
+        self.shell
+            .set_status(format!("{}: {}", command.title(), binding.label()));
+        self.persist_shortcut_settings();
+    }
+
+    /// Restores one command's default binding.
+    pub fn reset_shortcut(&mut self, command: Command) {
+        self.shell.shortcuts.reset(command);
+        self.shell.preferences.message = Some(format!(
+            "{} is back to {}",
+            command.title(),
+            self.shell.shortcuts.label(command)
+        ));
+        self.persist_shortcut_settings();
+    }
+
+    /// Restores every default binding.
+    pub fn reset_all_shortcuts(&mut self) {
+        self.shell.shortcuts.reset_all();
+        self.shell.preferences.message =
+            Some("Every shortcut is back to its default".to_owned());
+        self.persist_shortcut_settings();
+    }
+
+    fn persist_shortcut_settings(&mut self) {
+        if let Err(error) = self.persist_settings() {
+            self.shell.preferences.error = Some(error);
+        }
     }
 
     pub fn run_command(&mut self, command: Command, ctx: &egui::Context) {

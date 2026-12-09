@@ -2327,6 +2327,7 @@ impl RosmApp {
             .iter()
             .cloned()
             .collect();
+        self.shell.shortcuts.restore(&saved.shortcut_overrides);
         self.remote_control.port = saved.remote_control_port;
         self.remote_control.port_input = saved.remote_control_port.to_string();
         self.remote_control.auto_start = saved.remote_control_enabled;
@@ -2429,6 +2430,7 @@ impl RosmApp {
             .iter()
             .cloned()
             .collect();
+        saved.shortcut_overrides = self.shell.shortcuts.overrides();
         saved.remote_control_enabled = self.remote_control.auto_start;
         saved.remote_control_port = self
             .remote_control

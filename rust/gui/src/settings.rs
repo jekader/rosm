@@ -80,6 +80,8 @@ pub struct SavedSettings {
     pub validator_severity: Vec<String>,
     /// Tag-checker stylesheet ids switched off in Preferences → Validator.
     pub disabled_checker_styles: Vec<String>,
+    /// Rebound shortcuts as `command=Ctrl+Alt+K`.
+    pub shortcut_overrides: Vec<String>,
     /// Upload strategy key (`single`, `chunked`, `individual`).
     pub upload_strategy: String,
     /// Maximum primitives per chunked upload request.
@@ -124,6 +126,7 @@ impl Default for SavedSettings {
             disabled_validator_tests: Vec::new(),
             validator_severity: Vec::new(),
             disabled_checker_styles: Vec::new(),
+            shortcut_overrides: Vec::new(),
             upload_strategy: "single".to_owned(),
             upload_chunk_size: 1000,
             remote_control_enabled: false,
@@ -158,6 +161,7 @@ enum Section {
     Recent,
     Validator,
     Upload,
+    Shortcuts,
     Remote,
     Unknown,
 }
@@ -353,6 +357,15 @@ impl SavedSettings {
             ));
             out.push_str(&format!("chunk_size = {}\n", self.upload_chunk_size));
         }
+        if !self.shortcut_overrides.is_empty() {
+            out.push_str("\n[shortcuts]\n");
+            for (index, line) in self.shortcut_overrides.iter().enumerate() {
+                out.push_str(&format!(
+                    "\"{index}\" = \"{}\"\n",
+                    toml_escape(line)
+                ));
+            }
+        }
         if !self.disabled_validator_tests.is_empty() {
             out.push_str("\n[validator]\n");
             for (index, test) in self.disabled_validator_tests.iter().enumerate() {
@@ -422,6 +435,8 @@ impl SavedSettings {
                     Section::Validator
                 } else if header == "upload" {
                     Section::Upload
+                } else if header == "shortcuts" {
+                    Section::Shortcuts
                 } else if header == "remote" {
                     Section::Remote
                 } else {
@@ -586,6 +601,11 @@ impl SavedSettings {
                     }
                     _ => {}
                 },
+                Section::Shortcuts => {
+                    if let Some(value) = toml_string(value) {
+                        settings.shortcut_overrides.push(value);
+                    }
+                }
                 Section::Root | Section::Unknown => {}
             }
         }
@@ -1088,6 +1108,7 @@ mod tests {
             disabled_validator_tests: vec!["Long segments".to_owned()],
             validator_severity: vec!["Crossing ways=warning".to_owned()],
             disabled_checker_styles: vec!["religion".to_owned()],
+            shortcut_overrides: vec!["open=Ctrl+Alt+P".to_owned()],
             upload_strategy: "chunked".to_owned(),
             upload_chunk_size: 250,
             remote_control_enabled: true,
@@ -1108,6 +1129,8 @@ mod tests {
         assert!(text.contains("\"checker_disabled_0\" = \"religion\""), "{text}");
         assert!(text.contains("[upload]"), "{text}");
         assert!(text.contains("chunk_size = 250"), "{text}");
+        assert!(text.contains("[shortcuts]"), "{text}");
+        assert!(text.contains("\"0\" = \"open=Ctrl+Alt+P\""), "{text}");
         assert!(text.contains("[remote]"), "{text}");
         assert!(text.contains("port = 8112"), "{text}");
         assert_eq!(SavedSettings::parse(&text).unwrap(), settings);

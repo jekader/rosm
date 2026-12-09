@@ -562,6 +562,25 @@ impl RosmApp {
         ));
     }
 
+    /// Selects the way nodes and relation members shared by the whole
+    /// selection (JOSM `SelectSharedChildObjectsAction`).
+    pub fn select_shared_child_objects(&mut self) {
+        let before = self.shell.selection.len();
+        self.shell
+            .selection
+            .select_shared_children(&self.editor.data);
+        let count = self.shell.selection.len();
+        self.ensure_tags();
+        if count == 0 {
+            self.shell
+                .set_status("The selection shares no child objects");
+        } else {
+            self.shell.set_status(format!(
+                "Selected {count} shared child object(s) (from {before} selected)"
+            ));
+        }
+    }
+
     /// Extends the selected ways along unambiguous continuations (JOSM
     /// `SelectNonBranchingWaySequencesAction`, Shift+W). A selection command,
     /// so it does not add an undo entry.
@@ -5944,6 +5963,18 @@ mod tests {
         );
         assert!(app.shell.status.contains("Added 1 way"));
         assert_eq!(app.editor.undo_len(), undo_before, "selection has no undo entry");
+    }
+
+    #[test]
+    fn shared_child_objects_replace_the_selection() {
+        let mut app = way_app();
+        app.shell
+            .selection
+            .set_many([PrimitiveRef::Way(10), PrimitiveRef::Way(11)]);
+        app.select_shared_child_objects();
+        assert_eq!(app.shell.selection.items(), &[PrimitiveRef::Node(3)]);
+        assert!(app.shell.status.contains("1 shared child"));
+        assert_eq!(app.editor.undo_len(), 0, "selection has no undo entry");
     }
 
     #[test]

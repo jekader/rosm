@@ -229,7 +229,7 @@ narrow, **low** is marginal or covered by another path.
 | `CreateMultipolygonAction` (update) | missing | medium | No Edit → Update multipolygon (`Ctrl+Shift+B`): ROSM can create but not recompute the roles/tags of an existing selected multipolygon. |
 | `SelectAllAction`, `UnselectAllAction`, `InvertSelectionAction` | ported | high | Edit → Select all / Unselect all / Invert selection, Selection list and `Ctrl+A` / `Ctrl+Shift+A` / `Esc`. |
 | `SelectNonBranchingWaySequencesAction` | ported | high | Edit → Non-branching way sequences (`Shift+W`): extends the selected ways along endpoints that have exactly one unselected continuation, stopping at branches, selected ways and way ends. Pure selection, no undo entry. |
-| `SelectSharedChildObjectsAction` | missing | medium | JOSM's Edit → Select shared child objects intersects the selected ways' nodes and relations' members; ROSM has no such command yet. |
+| `SelectSharedChildObjectsAction` | ported | medium | Edit → Select shared child objects intersects the selected ways' nodes and relations' members; no shortcut, like JOSM. Pure selection, no undo entry. |
 | `SelectByInternalPointAction` | missing | medium | Double-click in JOSM selects the smallest closed way or multipolygon under the pointer; ROSM's Select-tool double-click still fits the data. |
 | `SelectLassoAction` (select all inside a drawn area) | ported | high | Lasso tool selects nodes inside and ways fully inside the drawn polygon (Shift adds). |
 | `mapmode/SelectAction` | partial | high | Click/shift select, drag move, rotate and scale work. JOSM's double-click surrounding-object selection and repeated-click cycling through overlapping objects are absent. |
@@ -257,10 +257,9 @@ narrow, **low** is marginal or covered by another path.
 | `ReportBugAction`, `ShowStatusReportAction`, `RestartAction` | missing | low | Application shell actions, not editing. |
 
 The remaining gap in this audit is therefore small and selection-focused.
-The highest-value missing editing actions are non-branching way sequences and
-shared child objects; updating an existing multipolygon,
-select-by-internal-point double-click and the download-refresh actions stay as
-the listed medium-value work.
+Non-branching way sequences and shared child objects are now ported; updating
+an existing multipolygon, select-by-internal-point double-click and the
+download-refresh actions stay as the listed medium-value work.
 
 ## Commands added to the core for the GUI
 

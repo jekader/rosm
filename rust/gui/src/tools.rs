@@ -174,6 +174,66 @@ impl Selection {
             self.set_many(items);
         }
     }
+
+    /// Selects the child objects (way nodes and relation members) shared by
+    /// every selected primitive, JOSM's `SelectSharedChildObjectsAction`.
+    /// A selected node has no children, so it makes the result empty.
+    pub fn select_shared_children(&mut self, data: &DataSet) {
+        if self.items.is_empty() {
+            return;
+        }
+        let selections = self.items.clone();
+        let mut shared: Option<Vec<PrimitiveRef>> = None;
+        for primitive in selections {
+            let children = child_primitives(data, primitive);
+            match &mut shared {
+                None => shared = Some(children),
+                Some(acc) => acc.retain(|child| children.contains(child)),
+            }
+            if shared.as_ref().is_some_and(|items| items.is_empty()) {
+                break;
+            }
+        }
+        if let Some(shared) = shared {
+            self.set_many(shared);
+        }
+    }
+}
+
+/// Child primitives referred by `primitive`: a way's nodes, a relation's
+/// members, nothing for a node. Only live objects are returned.
+fn child_primitives(data: &DataSet, primitive: PrimitiveRef) -> Vec<PrimitiveRef> {
+    match primitive {
+        PrimitiveRef::Node(_) => Vec::new(),
+        PrimitiveRef::Way(id) => data
+            .way(id)
+            .filter(|way| !way.deleted)
+            .map(|way| {
+                way.nodes
+                    .iter()
+                    .map(|node| PrimitiveRef::Node(*node))
+                    .filter(|child| osm::is_live(data, *child))
+                    .collect()
+            })
+            .unwrap_or_default(),
+        PrimitiveRef::Relation(id) => data
+            .relation(id)
+            .filter(|relation| !relation.deleted)
+            .map(|relation| {
+                relation
+                    .members
+                    .iter()
+                    .filter_map(|member| match member.kind.as_str() {
+                        "node" => Some(PrimitiveRef::Node(member.id)),
+                        "way" => Some(PrimitiveRef::Way(member.id)),
+                        "relation" => Some(PrimitiveRef::Relation(member.id)),
+                        _ => None,
+                    })
+                    .filter(|child| osm::is_live(data, *child))
+                    .collect()
+            })
+            .unwrap_or_default(),
+    }
 }
 
 /// Registers a way's endpoints for the non-branching sequence search. An
@@ -770,6 +830,75 @@ mod tests {
             &[PrimitiveRef::Way(10)],
             "two ways branch off node 2, so the sequence cannot extend"
         );
+    }
+
+    #[test]
+    fn shared_children_intersect_way_nodes_and_relation_members() {
+        let data = rosm_core::xml::parse_str(
+            r#"<osm version='0.6'>
+              <node id='1' lat='1' lon='1'/>
+              <node id='2' lat='1' lon='2'/>
+              <node id='3' lat='1' lon='3'/>
+              <node id='4' lat='2' lon='3'/>
+              <way id='10'><nd ref='1'/><nd ref='2'/><nd ref='3'/></way>
+              <way id='11'><nd ref='3'/><nd ref='2'/><nd ref='4'/></way>
+              <relation id='20'><member type='way' ref='10' role='outer'/></relation>
+              <relation id='21'><member type='way' ref='10' role=''/></relation>
+            </osm>"#,
+        );
+        let mut selection = Selection::default();
+        selection.set_many([PrimitiveRef::Way(10), PrimitiveRef::Way(11)]);
+        selection.select_shared_children(&data);
+        assert_eq!(
+            selection.items(),
+            &[PrimitiveRef::Node(2), PrimitiveRef::Node(3)],
+            "only the nodes used by both ways"
+        );
+
+        selection.set(PrimitiveRef::Way(10));
+        selection.select_shared_children(&data);
+        assert_eq!(
+            selection.items(),
+            &[
+                PrimitiveRef::Node(1),
+                PrimitiveRef::Node(2),
+                PrimitiveRef::Node(3)
+            ],
+            "one selected way contributes all its nodes"
+        );
+
+        selection.set_many([PrimitiveRef::Relation(20), PrimitiveRef::Relation(21)]);
+        selection.select_shared_children(&data);
+        assert_eq!(selection.items(), &[PrimitiveRef::Way(10)]);
+
+        selection.set_many([PrimitiveRef::Way(10), PrimitiveRef::Node(1)]);
+        selection.select_shared_children(&data);
+        assert!(selection.is_empty(), "a selected node has no children");
+    }
+
+    #[test]
+    fn shared_children_ignore_missing_members_and_empty_selection() {
+        let mut data = rosm_core::xml::parse_str(
+            r#"<osm version='0.6'>
+              <node id='1' lat='1' lon='1'/>
+              <node id='2' lat='1' lon='2'/>
+              <way id='10'><nd ref='1'/><nd ref='2'/></way>
+              <relation id='20'><member type='way' ref='10' role=''/><member type='node' ref='99' role=''/></relation>
+            </osm>"#,
+        );
+        let mut selection = Selection::default();
+        selection.set(PrimitiveRef::Relation(20));
+        selection.select_shared_children(&data);
+        assert_eq!(selection.items(), &[PrimitiveRef::Way(10)]);
+
+        selection.clear();
+        selection.select_shared_children(&data);
+        assert!(selection.is_empty());
+
+        data.ways.get_mut(&10).unwrap().deleted = true;
+        selection.set(PrimitiveRef::Relation(20));
+        selection.select_shared_children(&data);
+        assert!(selection.is_empty(), "deleted children are skipped");
     }
 
     #[test]

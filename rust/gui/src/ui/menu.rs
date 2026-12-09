@@ -214,6 +214,17 @@ fn edit_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
             app.run_command(Command::SelectNonBranchingWaySequences, ui.ctx());
             ui.close();
         }
+        if ui
+            .add_enabled(
+                !app.shell.selection.is_empty(),
+                Button::new("Select shared child objects"),
+            )
+            .on_hover_text("Select the nodes and members shared by the whole selection")
+            .clicked()
+        {
+            app.select_shared_child_objects();
+            ui.close();
+        }
         if ui.button("Unselect all").clicked() {
             app.clear_selection();
             ui.close();

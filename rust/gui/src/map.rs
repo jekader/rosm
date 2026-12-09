@@ -1865,13 +1865,15 @@ impl MapView {
     }
 
     /// Draws photo and audio markers: a filled dot for each entry with a
-    /// position, a ring around the selected one and its file name.
+    /// position, a ring around the selected one and its file name. Photos with
+    /// a decoded thumbnail also draw it above the marker.
     pub fn paint_media(
         &self,
         painter: &Painter,
         rect: Rect,
         entries: &[crate::media::MediaEntry],
         selected: Option<usize>,
+        thumbnails: &[crate::media::Thumbnail],
     ) {
         for (index, entry) in entries.iter().enumerate() {
             let Some((lat, lon)) = entry.marker() else {
@@ -1885,6 +1887,28 @@ impl MapView {
                 crate::media::MediaKind::Photo => PHOTO_COLOR,
                 crate::media::MediaKind::Audio => AUDIO_COLOR,
             };
+            if entry.kind == crate::media::MediaKind::Photo
+                && let Some(crate::media::Thumbnail::Ready(texture)) = thumbnails.get(index)
+            {
+                let size = texture.resolution_vec2();
+                let scale = (44.0 / size.x).min(34.0 / size.y).min(1.0);
+                let size = size * scale;
+                let thumb = Rect::from_center_size(
+                    pos - Vec2::new(0.0, size.y / 2.0 + 9.0),
+                    size,
+                );
+                painter.rect_filled(
+                    thumb.expand(1.5),
+                    1.0,
+                    Color32::from_black_alpha(190),
+                );
+                painter.image(
+                    texture.id(),
+                    thumb,
+                    Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+                    Color32::WHITE,
+                );
+            }
             painter.circle_filled(pos, 4.5, color);
             painter.circle_stroke(pos, 6.5, Stroke::new(1.0, Color32::from_black_alpha(160)));
             if selected == Some(index) {

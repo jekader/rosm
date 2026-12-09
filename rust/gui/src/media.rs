@@ -5,8 +5,9 @@
 //! GPX track by time (`data/gpx/GpxImageCorrelation`). This is a deliberately
 //! small port: a JPEG EXIF reader (GPS latitude/longitude and date/time), a WAV
 //! header reader, timestamps from file names or modification times, linear
-//! interpolation along the track and a marker list drawn on the map. No
-//! thumbnails and no audio playback.
+//! interpolation along the track, photo thumbnails on the map and in the
+//! window, and a photo viewer. Audio playback needs an audio backend and is
+//! deferred; audio entries still show their position, time and duration.
 
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
@@ -14,6 +15,11 @@ use std::time::UNIX_EPOCH;
 use rosm_core::gpx::Gpx;
 
 use crate::map::MapView;
+
+/// Longest side of a map/window thumbnail, in pixels.
+pub const THUMBNAIL_MAX: u32 = 96;
+/// Longest side of the photo viewer image, in pixels.
+pub const VIEWER_MAX: u32 = 1400;
 
 /// Whether an entry is a photo or an audio recording.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -64,6 +70,17 @@ impl MediaEntry {
     }
 }
 
+/// The cached thumbnail state of one media entry.
+#[derive(Clone, Default)]
+pub enum Thumbnail {
+    /// Not loaded yet (or not a photo).
+    #[default]
+    Missing,
+    Ready(egui::TextureHandle),
+    /// Decoding failed; do not retry every frame.
+    Failed,
+}
+
 /// The photo/audio window and its imported entries.
 #[derive(Default)]
 pub struct Media {
@@ -73,9 +90,93 @@ pub struct Media {
     pub visible: bool,
     pub selected: Option<usize>,
     pub error: Option<String>,
+    /// Parallel to `entries`: the decoded photo thumbnail for the map and list.
+    pub thumbnails: Vec<Thumbnail>,
+    /// The entry shown in the photo viewer window.
+    pub viewer: Option<usize>,
+    /// The decoded viewer image and the entry index it belongs to.
+    pub viewer_texture: Option<(usize, egui::TextureHandle)>,
 }
 
 impl Media {
+    /// Loads any missing photo thumbnails; called once per frame before paint.
+    pub fn ensure_thumbnails(&mut self, ctx: &egui::Context) {
+        if self.thumbnails.len() != self.entries.len() {
+            self.thumbnails.resize(self.entries.len(), Thumbnail::Missing);
+            self.thumbnails.truncate(self.entries.len());
+        }
+        if self.viewer.is_some_and(|index| index >= self.entries.len()) {
+            self.viewer = None;
+            self.viewer_texture = None;
+        }
+        for index in 0..self.entries.len() {
+            if self.entries[index].kind != MediaKind::Photo {
+                continue;
+            }
+            if !matches!(
+                self.thumbnails[index],
+                Thumbnail::Missing
+            ) {
+                continue;
+            }
+            self.thumbnails[index] = match thumbnail_color_image(&self.entries[index].path) {
+                Ok(image) => Thumbnail::Ready(ctx.load_texture(
+                    format!("rosm-media-thumbnail-{index}"),
+                    image,
+                    egui::TextureOptions::LINEAR,
+                )),
+                Err(_) => Thumbnail::Failed,
+            };
+        }
+    }
+
+    /// The thumbnail texture of one entry, when it decoded.
+    pub fn thumbnail(&self, index: usize) -> Option<&egui::TextureHandle> {
+        match self.thumbnails.get(index) {
+            Some(Thumbnail::Ready(texture)) => Some(texture),
+            _ => None,
+        }
+    }
+
+    /// Opens the photo viewer for `index` (audio falls back to the detail pane).
+    pub fn open_viewer(&mut self, index: usize) -> bool {
+        if index >= self.entries.len() {
+            return false;
+        }
+        self.selected = Some(index);
+        if self.entries[index].kind == MediaKind::Photo {
+            self.viewer = Some(index);
+            true
+        } else {
+            false
+        }
+    }
+
+    /// The viewer image, decoding it on first use.
+    pub fn viewer_image(&mut self, ctx: &egui::Context, index: usize) -> Option<egui::TextureHandle> {
+        if index >= self.entries.len() {
+            return None;
+        }
+        if self
+            .viewer_texture
+            .as_ref()
+            .is_some_and(|(cached, _)| *cached == index)
+        {
+            return self
+                .viewer_texture
+                .as_ref()
+                .map(|(_, texture)| texture.clone());
+        }
+        let image = viewer_color_image(&self.entries[index].path).ok()?;
+        let texture = ctx.load_texture(
+            format!("rosm-media-viewer-{index}"),
+            image,
+            egui::TextureOptions::LINEAR,
+        );
+        self.viewer_texture = Some((index, texture.clone()));
+        Some(texture)
+    }
+
     /// Imports one file, or every supported file in a directory (sorted).
     pub fn import_path(&mut self, path: &Path) -> Result<usize, String> {
         self.error = None;
@@ -144,9 +245,23 @@ impl Media {
     pub fn remove(&mut self, index: usize) {
         if index < self.entries.len() {
             self.entries.remove(index);
+            if index < self.thumbnails.len() {
+                self.thumbnails.remove(index);
+            }
             match self.selected {
                 Some(selected) if selected == index => self.selected = None,
                 Some(selected) if selected > index => self.selected = Some(selected - 1),
+                _ => {}
+            }
+            match self.viewer {
+                Some(viewer) if viewer == index => {
+                    self.viewer = None;
+                    self.viewer_texture = None;
+                }
+                Some(viewer) if viewer > index => {
+                    self.viewer = Some(viewer - 1);
+                    self.viewer_texture = None;
+                }
                 _ => {}
             }
         }
@@ -278,6 +393,45 @@ fn modified_time(path: &Path) -> Option<i64> {
         .duration_since(UNIX_EPOCH)
         .ok()
         .map(|duration| duration.as_secs() as i64)
+}
+
+/// Decodes a photo and scales it so its longest side is at most `max` pixels.
+pub fn load_scaled_photo(path: &Path, max: u32) -> Result<egui::ColorImage, String> {
+    let image = image::open(path)
+        .map_err(|error| format!("Could not decode {}: {error}", path.display()))?
+        .to_rgba8();
+    let (width, height) = image.dimensions();
+    if width == 0 || height == 0 {
+        return Err(format!("{} is an empty image", path.display()));
+    }
+    let scale = (max as f32 / width as f32)
+        .min(max as f32 / height as f32)
+        .min(1.0);
+    let scaled = if scale < 1.0 {
+        image::imageops::resize(
+            &image,
+            ((width as f32 * scale) as u32).max(1),
+            ((height as f32 * scale) as u32).max(1),
+            image::imageops::FilterType::Triangle,
+        )
+    } else {
+        image
+    };
+    let size = [scaled.width() as usize, scaled.height() as usize];
+    Ok(egui::ColorImage::from_rgba_unmultiplied(
+        size,
+        scaled.as_raw(),
+    ))
+}
+
+/// The thumbnail image of a photo.
+pub fn thumbnail_color_image(path: &Path) -> Result<egui::ColorImage, String> {
+    load_scaled_photo(path, THUMBNAIL_MAX)
+}
+
+/// The full viewer image of a photo (capped so a huge camera file stays cheap).
+pub fn viewer_color_image(path: &Path) -> Result<egui::ColorImage, String> {
+    load_scaled_photo(path, VIEWER_MAX)
 }
 
 /// Extracts `YYYYMMDD` + `HHMMSS` (adjacent digit runs, any separators) or one
@@ -798,8 +952,16 @@ impl crate::app::RosmApp {
             .time
             .map(format_time)
             .unwrap_or_else(|| "no time".to_owned());
-        self.shell
-            .set_status(format!("Selected media {} ({time})", entry.name()));
+        let kind = entry.kind;
+        let name = entry.name();
+        if kind == MediaKind::Photo {
+            self.media.open_viewer(index);
+            self.shell.set_status(format!("Photo {name} ({time})"));
+        } else {
+            self.shell.set_status(format!(
+                "Audio {name} ({time}); audio playback is deferred in this build"
+            ));
+        }
         true
     }
 }
@@ -1061,6 +1223,54 @@ mod tests {
         let mut broken = vec![0xFF, 0xD8, 0xFF, 0xE1, 0, 12];
         broken.extend(b"Exif\0\0II*\0");
         assert_eq!(read_exif_jpeg(&broken), Exif::default());
+    }
+
+    #[test]
+    fn fixture_photo_decodes_and_shows_its_exif() {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/photo.jpg");
+        let entry = entry_from_file(&path).expect("fixture photo imports");
+        assert_eq!(entry.kind, MediaKind::Photo);
+        let (lat, lon) = entry.position.expect("fixture has GPS");
+        assert!((lat - 52.9008).abs() < 1e-6, "{lat}");
+        assert!((lon - 8.4056).abs() < 1e-6, "{lon}");
+        assert_eq!(
+            entry.time,
+            rosm_core::gpx::parse_time("2026-12-07T10:30:00Z")
+        );
+
+        let thumbnail = thumbnail_color_image(&path).expect("thumbnail decodes");
+        assert!(thumbnail.size()[0] <= THUMBNAIL_MAX as usize);
+        assert!(thumbnail.size()[1] <= THUMBNAIL_MAX as usize);
+        assert!(thumbnail.size()[0] > 0 && thumbnail.size()[1] > 0);
+        let viewer = viewer_color_image(&path).expect("viewer image decodes");
+        assert!(viewer.size()[0] > thumbnail.size()[0]);
+        assert!(viewer.size()[0] <= VIEWER_MAX as usize);
+    }
+
+    #[test]
+    fn removing_an_entry_keeps_the_thumbnail_vector_in_step() {
+        let mut media = Media::default();
+        for name in ["a.jpg", "b.wav"] {
+            media.entries.push(MediaEntry {
+                path: PathBuf::from(name),
+                kind: if name.ends_with("jpg") {
+                    MediaKind::Photo
+                } else {
+                    MediaKind::Audio
+                },
+                time: None,
+                position: None,
+                track_position: None,
+                offset: None,
+                duration: None,
+            });
+        }
+        media.thumbnails = vec![Thumbnail::Failed, Thumbnail::Failed];
+        media.viewer = Some(1);
+        media.remove(0);
+        assert_eq!(media.entries.len(), 1);
+        assert_eq!(media.thumbnails.len(), 1);
+        assert_eq!(media.viewer, Some(0));
     }
 
     #[test]

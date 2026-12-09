@@ -1,27 +1,44 @@
-//! The photos/audio window: import, list, correlate with the GPX track.
+//! The photos/audio window: import, list, correlate with the GPX track, show
+//! thumbnails and open the photo viewer.
 
 use egui::RichText;
 
 use crate::app::RosmApp;
 use crate::media::{format_time, MediaKind};
 
+/// Loads the photo thumbnails before the canvas paints them.
+pub fn prepare(app: &mut RosmApp, ctx: &egui::Context) {
+    app.media.ensure_thumbnails(ctx);
+}
+
 pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
-    if !app.media.open {
-        return;
-    }
     let ctx = ui.ctx().clone();
+    if app.media.open {
+        media_window(app, &ctx);
+    }
+    if app.media.viewer.is_some() {
+        viewer_window(app, &ctx);
+    }
+}
+
+fn media_window(app: &mut RosmApp, ctx: &egui::Context) {
     let mut open = true;
     let mut import = false;
     let mut correlate = false;
     let mut remove = None;
     let mut select = None;
+    let mut open_viewer = None;
     egui::Window::new("Photos and audio")
         .collapsible(false)
         .resizable(true)
-        .default_width(560.0)
-        .max_height(620.0)
+        .default_rect(egui::Rect::from_min_size(
+            egui::pos2(20.0, 60.0),
+            egui::vec2(560.0, 560.0),
+        ))
+        .max_height(640.0)
         .open(&mut open)
-        .show(&ctx, |ui| {
+        .fade_in(false)
+        .show(ctx, |ui| {
             let media = &mut app.media;
             ui.horizontal(|ui| {
                 ui.label("File or folder:");
@@ -56,11 +73,26 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
                 return;
             }
             egui::ScrollArea::vertical()
-                .max_height(260.0)
+                .id_salt("media_entry_list")
+                .max_height(280.0)
                 .auto_shrink([false, true])
                 .show(ui, |ui| {
-                    for (index, entry) in media.entries.iter().enumerate() {
+                    for index in 0..media.entries.len() {
+                        let entry = &media.entries[index];
                         ui.horizontal(|ui| {
+                            if let Some(texture) = media.thumbnail(index) {
+                                let size = texture.resolution_vec2();
+                                let scale = (44.0 / size.x).min(32.0 / size.y).min(1.0);
+                                ui.add(
+                                    egui::Image::new(egui::load::SizedTexture::new(
+                                        texture.id(),
+                                        size * scale,
+                                    ))
+                                    .corner_radius(2.0),
+                                );
+                            } else {
+                                ui.add_space(44.0);
+                            }
                             let time = entry
                                 .time
                                 .map(format_time)
@@ -75,6 +107,13 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
                                 .clicked()
                             {
                                 select = Some(index);
+                                if entry.kind == MediaKind::Photo {
+                                    open_viewer = Some(index);
+                                }
+                            }
+                            if entry.kind == MediaKind::Photo && ui.small_button("Show").clicked()
+                            {
+                                open_viewer = Some(index);
                             }
                             if ui.small_button("×").clicked() {
                                 remove = Some(index);
@@ -111,6 +150,25 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
                 if let Some(duration) = entry.duration {
                     ui.label(format!("Duration: {duration:.1} s"));
                 }
+                match entry.kind {
+                    MediaKind::Photo => {
+                        if ui.button("Open photo").clicked() {
+                            open_viewer = Some(index);
+                        }
+                    }
+                    MediaKind::Audio => {
+                        ui.add_space(2.0);
+                        ui.label(
+                            RichText::new(
+                                "Audio playback is deferred: this build has no audio \
+                                 backend, so the marker only shows the position, time and \
+                                 duration. Open the file in your system player instead.",
+                            )
+                            .weak()
+                            .size(11.5),
+                        );
+                    }
+                }
             }
             ui.separator();
             ui.label(
@@ -135,7 +193,101 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
     if let Some(index) = select {
         app.media.selected = Some(index);
     }
+    if let Some(index) = open_viewer {
+        app.media.open_viewer(index);
+    }
     if !open {
         app.media.open = false;
+    }
+}
+
+fn viewer_window(app: &mut RosmApp, ctx: &egui::Context) {
+    let Some(index) = app.media.viewer else {
+        return;
+    };
+    let mut open = true;
+    let mut navigate = None;
+    let Some(entry) = app.media.entries.get(index) else {
+        app.media.viewer = None;
+        return;
+    };
+    let title = entry.name();
+    let time = entry
+        .time
+        .map(format_time)
+        .unwrap_or_else(|| "unknown".to_owned());
+    let position = entry
+        .position
+        .map(|(lat, lon)| format!("{lat:.7}, {lon:.7}"))
+        .unwrap_or_else(|| "-".to_owned());
+    let path = entry.path.clone();
+    let count = app.media.entries.len();
+    let texture = app.media.viewer_image(ctx, index);
+    let mut close = false;
+    egui::Window::new("Photo")
+        .collapsible(false)
+        .resizable(true)
+        .default_rect(egui::Rect::from_min_size(
+            egui::pos2(600.0, 70.0),
+            egui::vec2(640.0, 600.0),
+        ))
+        .open(&mut open)
+        .fade_in(false)
+        .show(ctx, |ui| {
+            ui.label(RichText::new(title.clone()).strong());
+            ui.label(
+                RichText::new(format!("{time} · {position} · {}", path.display()))
+                    .weak()
+                    .size(11.5),
+            );
+            ui.horizontal(|ui| {
+                if ui
+                    .add_enabled(index > 0, egui::Button::new("Previous"))
+                    .clicked()
+                {
+                    navigate = Some(index - 1);
+                }
+                if ui
+                    .add_enabled(index + 1 < count, egui::Button::new("Next"))
+                    .clicked()
+                {
+                    navigate = Some(index + 1);
+                }
+                if ui.button("Close").clicked() {
+                    close = true;
+                }
+            });
+            ui.separator();
+            if let Some(texture) = texture {
+                let size = texture.resolution_vec2();
+                let max = egui::vec2(
+                    (ui.available_width() - 8.0).max(160.0),
+                    440.0,
+                );
+                let scale = (max.x / size.x).min(max.y / size.y).min(1.0);
+                ui.vertical_centered(|ui| {
+                    ui.add(
+                        egui::Image::new(egui::load::SizedTexture::new(
+                            texture.id(),
+                            size * scale,
+                        ))
+                        .corner_radius(3.0),
+                    );
+                });
+            } else {
+                ui.label(
+                    RichText::new("The photo could not be decoded.")
+                        .color(egui::Color32::from_rgb(240, 120, 120)),
+                );
+            }
+        });
+    if let Some(next) = navigate {
+        app.media.viewer = Some(next);
+        app.media.selected = Some(next);
+        app.media.viewer_texture = None;
+    }
+    if !open || close {
+        app.media.viewer = None;
+        app.media.viewer_texture = None;
     }
 }

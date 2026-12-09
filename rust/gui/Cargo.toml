@@ -17,7 +17,7 @@ egui-wgpu = { version = "0.38", default-features = false }
 wgpu = "30"
 pollster = "1"
 fancy-regex = "0.14"
-image = { version = "0.25", default-features = false, features = ["png"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
 egui-file-dialog = { version = "0.17", default-features = false }
 
 # Keep the first slice cheap to build: no debug info for dependencies and a

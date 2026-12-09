@@ -4280,6 +4280,10 @@ impl RosmApp {
             self.shell.set_status("Delete cancelled");
             return true;
         }
+        if self.media.viewer.take().is_some() {
+            self.media.viewer_texture = None;
+            return true;
+        }
         if self.shell.help.open {
             self.shell.help.open = false;
             return true;
@@ -4355,6 +4359,7 @@ impl RosmApp {
         status::show(self, ui);
         tool_strip::show(self, ui);
         docks::show_right(self, ui);
+        crate::ui::media::prepare(self, ui.ctx());
         canvas::show(self, ui);
         menu::windows(self, ui);
         preferences::windows(self, ui);

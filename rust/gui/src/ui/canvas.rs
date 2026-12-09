@@ -165,6 +165,7 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
                 rect,
                 &app.media.entries,
                 app.media.selected,
+                &app.media.thumbnails,
             );
         }
         if app.services.notes.visible {

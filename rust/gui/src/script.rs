@@ -450,6 +450,45 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
             app.shell.help.query = rest.to_owned();
             app.shell.help.scroll_to_top = true;
         }
+        "media-demo" => {
+            let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures");
+            let mut photo = crate::media::entry_from_file(&fixture.join("photo.jpg"))?;
+            photo.position = Some((52.9008, 8.4056));
+            let mut photo2 = crate::media::entry_from_file(&fixture.join("photo2.jpg"))?;
+            photo2.position = Some((52.9012, 8.4062));
+            let mut audio =
+                crate::media::entry_from_file(&fixture.join("rec_20261207_143000.wav"))?;
+            audio.position = Some((52.9003, 8.4049));
+            app.media.entries = vec![photo, photo2, audio];
+            app.media.thumbnails = vec![
+                crate::media::Thumbnail::Missing,
+                crate::media::Thumbnail::Missing,
+                crate::media::Thumbnail::Missing,
+            ];
+            app.media.selected = Some(0);
+            app.media.visible = true;
+            app.media.open = true;
+            app.media.viewer = None;
+            app.media.viewer_texture = None;
+        }
+        "photo-viewer" => {
+            let index = if rest.trim().is_empty() {
+                0
+            } else {
+                rest.trim()
+                    .parse::<usize>()
+                    .map_err(|_| "photo-viewer needs an entry index".to_owned())?
+            };
+            app.media.open_viewer(index);
+        }
+        "media-select" => {
+            let index = rest
+                .trim()
+                .parse::<usize>()
+                .map_err(|_| "media-select needs an entry index".to_owned())?;
+            app.media.selected = Some(index);
+        }
+        "media" => app.media.open = true,
         "zoom-in" => app.zoom_in(),
         "zoom-out" => app.zoom_out(),
         "selection-list" => app.open_selection_list(),

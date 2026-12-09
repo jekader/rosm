@@ -507,6 +507,20 @@ mod tests {
     }
 
     #[test]
+    fn renders_photo_thumbnails_and_the_viewer() {
+        let mut app = RosmApp::open(&fixture()).expect("fixture parses");
+        crate::script::run_script(&mut app, include_str!("../fixtures/photos.script"))
+            .expect("photos script runs");
+        assert_eq!(app.media.entries.len(), 3);
+        assert!(app.media.visible);
+        render_and_check(&mut app, "photo-thumbnails.png");
+
+        app.media.open_viewer(0);
+        assert_eq!(app.media.viewer, Some(0));
+        render_and_check(&mut app, "photo-viewer.png");
+    }
+
+    #[test]
     fn bench_reports_timings_and_paint_stats() {
         let _guard = RENDER_LOCK
             .lock()

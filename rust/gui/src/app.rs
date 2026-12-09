@@ -1575,17 +1575,74 @@ impl RosmApp {
     }
 
     fn delete_items(&mut self, with_references: bool) {
-        let items: Vec<rosm_core::Primitive> = self
-            .shell
-            .selection
-            .items()
-            .iter()
-            .map(|primitive| (*primitive).into())
-            .collect();
-        if items.is_empty() {
+        let selected = self.shell.selection.items().to_vec();
+        if selected.is_empty() {
             self.shell.set_status("Nothing selected to delete");
             return;
         }
+        if !with_references {
+            let relations = self.parent_relations(&selected);
+            if !relations.is_empty() {
+                self.shell.set_status(format!(
+                    "{} object(s) are still in {} relation(s); confirm the delete",
+                    selected.len(),
+                    relations.len()
+                ));
+                self.shell.delete_confirm = Some(crate::ui::DeleteRelationConfirm {
+                    pending: selected,
+                    with_references,
+                    relations,
+                });
+                return;
+            }
+        }
+        self.perform_delete(selected, with_references);
+    }
+
+    /// The relations that still contain any of `primitives`.
+    pub fn parent_relations(&self, primitives: &[PrimitiveRef]) -> Vec<(i64, String)> {
+        self.editor
+            .data
+            .relation_ids()
+            .filter_map(|id| self.editor.data.relation(id))
+            .filter(|relation| !relation.deleted)
+            .filter(|relation| {
+                relation.members.iter().any(|member| {
+                    let primitive = match member.kind.as_str() {
+                        "way" => PrimitiveRef::Way(member.id),
+                        "relation" => PrimitiveRef::Relation(member.id),
+                        _ => PrimitiveRef::Node(member.id),
+                    };
+                    primitives.contains(&primitive)
+                })
+            })
+            .map(|relation| {
+                let name = relation
+                    .tags
+                    .get("name")
+                    .unwrap_or("unnamed relation")
+                    .to_owned();
+                (relation.id, name)
+            })
+            .collect()
+    }
+
+    /// Confirms the pending delete from the relation warning.
+    pub fn confirm_delete_relations(&mut self) {
+        let Some(confirm) = self.shell.delete_confirm.take() else {
+            return;
+        };
+        self.perform_delete(confirm.pending, confirm.with_references);
+    }
+
+    pub fn cancel_delete_relations(&mut self) {
+        self.shell.delete_confirm = None;
+        self.shell.set_status("Delete cancelled");
+    }
+
+    fn perform_delete(&mut self, selected: Vec<PrimitiveRef>, with_references: bool) {
+        let items: Vec<rosm_core::Primitive> =
+            selected.iter().map(|primitive| (*primitive).into()).collect();
         let result = if with_references {
             self.editor.delete_with_references(&items)
         } else {
@@ -1643,6 +1700,22 @@ impl RosmApp {
     }
 
     fn delete_one(&mut self, primitive: PrimitiveRef, with_references: bool) {
+        if !with_references {
+            let relations = self.parent_relations(&[primitive]);
+            if !relations.is_empty() {
+                self.shell.set_status(format!(
+                    "{} is still in {} relation(s); confirm the delete",
+                    primitive.label(),
+                    relations.len()
+                ));
+                self.shell.delete_confirm = Some(crate::ui::DeleteRelationConfirm {
+                    pending: vec![primitive],
+                    with_references,
+                    relations,
+                });
+                return;
+            }
+        }
         let core: rosm_core::Primitive = primitive.into();
         let result = if with_references {
             self.editor.delete_with_references(&[core])
@@ -4079,6 +4152,10 @@ impl RosmApp {
             self.shell.relation_editor.close();
             return true;
         }
+        if self.shell.delete_confirm.take().is_some() {
+            self.shell.set_status("Delete cancelled");
+            return true;
+        }
         let shell = &mut self.shell;
         let services = &mut self.services;
         let session = &mut self.session;
@@ -4269,6 +4346,35 @@ mod tests {
             "{}",
             app.shell.status
         );
+    }
+
+    #[test]
+    fn deleting_a_relation_member_asks_before_removing_the_membership() {
+        let mut app = RosmApp::new(rosm_core::xml::parse_str(
+            "<osm version='0.6'>\
+               <node id='1' lat='1' lon='1'/>\
+               <node id='2' lat='2' lon='2'/>\
+               <way id='10'><nd ref='1'/><nd ref='2'/></way>\
+               <relation id='20'><member type='way' ref='10' role='outer'/>\
+                 <tag k='type' v='multipolygon'/><tag k='name' v='Park'/></relation>\
+             </osm>",
+        ));
+        app.select_primitive(PrimitiveRef::Way(10));
+        app.delete_selection();
+        let confirm = app.shell.delete_confirm.clone().expect("confirmation is open");
+        assert_eq!(confirm.relations, vec![(20, "Park".to_owned())]);
+        assert!(app.editor.data.way(10).is_some_and(|way| !way.deleted));
+        assert_eq!(app.parent_relations(&[PrimitiveRef::Way(10)]).len(), 1);
+        app.confirm_delete_relations();
+        assert!(app.shell.delete_confirm.is_none());
+        assert!(app.editor.data.way(10).is_none_or(|way| way.deleted));
+        assert!(
+            app.editor.data.relation(20).unwrap().members.is_empty(),
+            "the member was removed"
+        );
+        app.undo();
+        assert!(app.editor.data.way(10).is_some_and(|way| !way.deleted));
+        assert_eq!(app.editor.data.relation(20).unwrap().members.len(), 1);
     }
 
     #[test]
@@ -4864,6 +4970,7 @@ mod tests {
         ));
         app.select_primitive(PrimitiveRef::Node(1));
         app.delete_selection();
+        app.confirm_delete_relations();
         assert!(!app.data().way(10).unwrap().deleted);
         assert_eq!(app.data().way(10).unwrap().nodes, vec![2, 3]);
         assert_eq!(app.data().relation(20).unwrap().members.len(), 1);

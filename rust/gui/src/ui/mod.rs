@@ -234,6 +234,14 @@ impl GridSettings {
     }
 }
 
+/// The pending delete and the relations that still refer to the objects.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DeleteRelationConfirm {
+    pub pending: Vec<PrimitiveRef>,
+    pub with_references: bool,
+    pub relations: Vec<(i64, String)>,
+}
+
 pub struct Shell {
     pub theme: ThemeMode,
     pub tool: Tool,
@@ -330,6 +338,9 @@ pub struct Shell {
     pub toolbar: crate::ui::toolbar::ToolbarPrefs,
     /// Whether the window is fullscreen (View → Fullscreen, F11).
     pub fullscreen: bool,
+    /// JOSM's DeleteFromRelationConfirmationDialog: a pending delete whose
+    /// objects are still relation members.
+    pub delete_confirm: Option<DeleteRelationConfirm>,
     /// The optional lat/lon grid overlay.
     pub grid: GridSettings,
     /// Interface pixel scale (look and feel).
@@ -405,6 +416,7 @@ impl Default for Shell {
             menu_search_query: String::new(),
             menu_search_highlight: 0,
             toolbar: crate::ui::toolbar::ToolbarPrefs::default(),
+            delete_confirm: None,
             fullscreen: false,
             grid: GridSettings::default(),
             ui_scale: 1.0,

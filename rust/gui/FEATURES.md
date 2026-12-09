@@ -138,7 +138,7 @@ Priority is for the next slices: **P1** next, **P2** after that, **P3** later,
 | `gui/io/SaveLayersDialog` | ported | - | File → Save layers lists every data layer with a per-layer checkbox and target path (prefilled from its source), validates all paths before writing, saves each selected layer and clears that layer's dirty flag. |
 | `gui/dialogs/LatLonDialog` | ported | - | Edit → Move selection to coordinates. |
 | `gui/dialogs/PropertiesMembershipChoiceDialog` | missing | P3 | Deleting a tagged relation member cannot additionally remove it from relations. |
-| `gui/dialogs/DeleteFromRelationConfirmationDialog` | partial | P3 | Reference-aware delete removes members silently; JOSM asks per relation. |
+| `gui/dialogs/DeleteFromRelationConfirmationDialog` | ported | - | Deleting a selected object or clicking Delete on one that is still in relations opens Delete from relations, which lists every referring relation by id and name and removes the members only after Delete anyway; Ctrl+Delete still cascades through references without asking. |
 | `actions/mapmode/SelectAction` | ported | - | Click/shift select, drag move, rotate and scale. |
 | `actions/mapmode/DrawAction` | ported | - | Nodes, ways, snapping, closing, extension and insertion. |
 | `actions/mapmode/DeleteAction` | ported | - | Click delete, segment delete, referrer delete. |

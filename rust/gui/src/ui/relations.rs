@@ -15,6 +15,57 @@ use crate::relations::{MemberNode, relation_tree};
 pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
     editor_window(app, ui);
     list_window(app, ui);
+    delete_confirmation_window(app, ui);
+}
+
+/// JOSM's `DeleteFromRelationConfirmationDialog`: the selected objects are
+/// still relation members, so deleting them also removes those memberships.
+fn delete_confirmation_window(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let Some(confirm) = app.shell.delete_confirm.clone() else {
+        return;
+    };
+    let mut open = true;
+    let mut delete = false;
+    egui::Window::new("Delete from relations")
+        .collapsible(false)
+        .resizable(false)
+        .open(&mut open)
+        .show(ui.ctx(), |ui| {
+            ui.label(format!(
+                "{} selected object(s) are still members of these relations:",
+                confirm.pending.len()
+            ));
+            ui.separator();
+            for (id, name) in &confirm.relations {
+                ui.monospace(format!("Relation {id}: {name}"));
+            }
+            ui.separator();
+            ui.label(
+                RichText::new(
+                    "Deleting removes the objects and their membership from these \
+                     relations; the relations themselves stay.",
+                )
+                .weak()
+                .size(11.5),
+            );
+            ui.horizontal(|ui| {
+                if ui
+                    .button("Delete anyway")
+                    .on_hover_text("Delete the objects and remove their members")
+                    .clicked()
+                {
+                    delete = true;
+                }
+                if ui.button("Cancel").clicked() {
+                    app.cancel_delete_relations();
+                }
+            });
+        });
+    if delete {
+        app.confirm_delete_relations();
+    } else if !open {
+        app.shell.delete_confirm = None;
+    }
 }
 
 fn list_window(app: &mut RosmApp, ui: &mut egui::Ui) {

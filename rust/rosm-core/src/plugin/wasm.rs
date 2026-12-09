@@ -627,13 +627,17 @@ fn check_exports(module: &Module) -> Result<(), WasmError> {
         ),
         ("alloc", &[ValType::I32][..], &[ValType::I32][..]),
     ] {
-        let Some(ExternType::Func(function)) = export(name) else {
-            if name == "plugin_description" {
-                continue;
+        let function = match export(name) {
+            Some(ExternType::Func(function)) => function,
+            Some(_) => {
+                return Err(WasmError::new(format!("export `{name}` is not a function")));
             }
-            return Err(WasmError::new(format!(
-                "missing exported function `{name}`"
-            )));
+            None if name == "plugin_description" => continue,
+            None => {
+                return Err(WasmError::new(format!(
+                    "missing exported function `{name}`"
+                )));
+            }
         };
         if function.params() != params || function.results() != results {
             return Err(WasmError::new(format!(

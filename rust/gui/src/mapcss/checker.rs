@@ -12,7 +12,7 @@ use std::sync::OnceLock;
 use rosm_core::validation::{Fix, Primitive as Prim, Severity, ValidationError};
 
 use crate::mapcss::data::DataSet;
-use crate::mapcss::{Match, ResolvedFix, Rule};
+use crate::mapcss::{Cond, KeyPattern, Match, Op, ResolvedFix, Rule, Selector, TagCond};
 
 const TEST_NAME: &str = "Tag checker";
 
@@ -38,6 +38,75 @@ pub fn run(data: &rosm_core::model::DataSet) -> Vec<ValidationError> {
     run_with(data, &BTreeSet::new())
 }
 
+/// Rules that can be skipped when a primitive lacks a key: the first literal
+/// tag key the selector's conditions require. `None` means the rule must be
+/// tried for every primitive.
+fn selector_required_key(selector: &'static Selector) -> Option<&'static str> {
+    match selector {
+        Selector::General(general) => general
+            .conditions
+            .iter()
+            .find_map(condition_required_key),
+        // The right-hand selector is the one matched against the primitive
+        // under test; the left side applies to its parent or child.
+        Selector::Link(link) => selector_required_key(&link.right),
+    }
+}
+
+fn condition_required_key(condition: &'static Cond) -> Option<&'static str> {
+    let (key, required) = match condition {
+        Cond::Tag(TagCond::Key { key, negated, .. }) => (key, !negated),
+        Cond::Tag(TagCond::Compare { key, op, .. }) => {
+            (key, !matches!(op, Op::Ne | Op::NRegex))
+        }
+        _ => return None,
+    };
+    if !required {
+        return None;
+    }
+    match key {
+        KeyPattern::Literal(key) => Some(key.as_str()),
+        KeyPattern::Regex(_) => None,
+    }
+}
+
+/// Rule lookup by tag key, JOSM's `MapCSSTagChecker.tagChecks`.
+struct RuleIndex {
+    /// Rules without a key that is always required.
+    generic: Vec<usize>,
+    by_key: std::collections::HashMap<&'static str, Vec<usize>>,
+}
+
+fn index_rules(rules: &'static [Rule]) -> RuleIndex {
+    let mut index = RuleIndex {
+        generic: Vec::new(),
+        by_key: std::collections::HashMap::new(),
+    };
+    for (rule_index, rule) in rules.iter().enumerate() {
+        let mut keys = Vec::new();
+        let mut indexable = true;
+        for selector in &rule.selectors {
+            match selector_required_key(selector) {
+                Some(key) => keys.push(key),
+                None => {
+                    indexable = false;
+                    break;
+                }
+            }
+        }
+        if !indexable {
+            index.generic.push(rule_index);
+            continue;
+        }
+        keys.sort_unstable();
+        keys.dedup();
+        for key in keys {
+            index.by_key.entry(key).or_default().push(rule_index);
+        }
+    }
+    index
+}
+
 /// Runs the tag-checker stylesheets except the ids in `disabled`.
 pub fn run_with(
     data: &rosm_core::model::DataSet,
@@ -58,10 +127,24 @@ pub fn run_with(
         if disabled.contains(id) {
             continue;
         }
+        let index = index_rules(rules);
+        let mut chosen = Vec::new();
         for prim in &primitives {
             let mut classes = HashSet::new();
-            for rule in rules {
-                for found in rule.evaluate_all(&ds, *prim, &mut classes) {
+            chosen.clear();
+            chosen.extend_from_slice(&index.generic);
+            if let Some(tags) = crate::mapcss::expr::tags_of(&ds, *prim) {
+                for (key, _) in tags.iter() {
+                    if let Some(list) = index.by_key.get(key) {
+                        chosen.extend_from_slice(list);
+                    }
+                }
+            }
+            // Evaluate in stylesheet order so `set` classes reach later rules.
+            chosen.sort_unstable();
+            chosen.dedup();
+            for &rule_index in &chosen {
+                for found in rules[rule_index].evaluate_all(&ds, *prim, &mut classes) {
                     if found.severity == Severity::Other {
                         // `ValidationTask.finish` drops info-level errors when the
                         // `validator.other` preference is off (the GUI default).

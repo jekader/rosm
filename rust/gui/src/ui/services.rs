@@ -1553,6 +1553,121 @@ fn settings_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     }
 }
 
+/// The whole Preferences → Server tab: authentication, proxy, the Overpass
+/// endpoint and the OAuth2 account.
+pub(crate) fn server_body(app: &mut RosmApp, ui: &mut egui::Ui) {
+    ui.label(RichText::new("Authentication").strong());
+    ui.horizontal(|ui| {
+        ui.label("Method");
+        ui.selectable_value(
+            &mut app.services.settings.auth_method,
+            "oauth2".to_owned(),
+            "OAuth2",
+        );
+        ui.selectable_value(
+            &mut app.services.settings.auth_method,
+            "basic".to_owned(),
+            "User name and password",
+        );
+    });
+    if app.services.settings.auth_method.eq_ignore_ascii_case("basic") {
+        egui::Grid::new("settings_basic_auth")
+            .num_columns(2)
+            .spacing([10.0, 4.0])
+            .show(ui, |ui| {
+                ui.label("User name");
+                ui.add(
+                    TextEdit::singleline(&mut app.services.settings.auth_user)
+                        .desired_width(260.0),
+                );
+                ui.end_row();
+                ui.label("Password");
+                ui.add(
+                    TextEdit::singleline(&mut app.services.settings.auth_password)
+                        .desired_width(260.0)
+                        .password(true),
+                );
+                ui.end_row();
+            });
+        ui.label(
+            RichText::new(
+                "Credentials are kept in the owner-only config file, one account \
+                 for this installation.",
+            )
+            .weak()
+            .size(11.5),
+        );
+    } else {
+        ui.label(
+            RichText::new("OAuth2 keeps the token below; no password is stored.")
+                .weak()
+                .size(11.5),
+        );
+    }
+
+    ui.separator();
+    ui.label(RichText::new("Overpass server").strong());
+    ui.add(
+        TextEdit::singleline(&mut app.services.settings.overpass_url)
+            .desired_width(380.0)
+            .hint_text("https://overpass-api.de/api/interpreter"),
+    );
+    ui.label(
+        RichText::new("Overpass queries use this interpreter endpoint.")
+            .weak()
+            .size(11.5),
+    );
+
+    ui.separator();
+    ui.label(RichText::new("Proxy").strong());
+    egui::Grid::new("settings_proxy")
+        .num_columns(2)
+        .spacing([10.0, 4.0])
+        .show(ui, |ui| {
+            ui.label("Host");
+            ui.add(
+                TextEdit::singleline(&mut app.services.settings.proxy_host)
+                    .desired_width(220.0)
+                    .hint_text("proxy.example.org"),
+            );
+            ui.end_row();
+            ui.label("Port");
+            ui.add(
+                TextEdit::singleline(&mut app.services.settings.proxy_port)
+                    .desired_width(70.0),
+            );
+            ui.end_row();
+            ui.label("User name");
+            ui.add(
+                TextEdit::singleline(&mut app.services.settings.proxy_user)
+                    .desired_width(220.0),
+            );
+            ui.end_row();
+            ui.label("Password");
+            ui.add(
+                TextEdit::singleline(&mut app.services.settings.proxy_password)
+                    .desired_width(220.0)
+                    .password(true),
+            );
+            ui.end_row();
+            ui.label("No proxy for");
+            ui.add(
+                TextEdit::singleline(&mut app.services.settings.proxy_noproxy)
+                    .desired_width(220.0)
+                    .hint_text("localhost, 127.0.0.1"),
+            );
+            ui.end_row();
+        });
+    if ui.button("Clear proxy").clicked() {
+        app.services.settings.proxy_host.clear();
+        app.services.settings.proxy_user.clear();
+        app.services.settings.proxy_password.clear();
+    }
+
+    ui.separator();
+    oauth_body(app, ui);
+}
+
 /// The OAuth2/API fields, shared by the standalone account window and the
 /// Preferences dialog's Server tab.
 pub(crate) fn oauth_body(app: &mut RosmApp, ui: &mut egui::Ui) {

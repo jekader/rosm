@@ -1051,6 +1051,25 @@ pub struct SettingsDialog {
     pub redirect_uri: String,
     /// The requested OAuth2 scopes, space separated.
     pub scope: String,
+    /// The authentication method (`oauth2` or `basic`).
+    pub auth_method: String,
+    /// Basic-authentication user name (per-user authentication).
+    pub auth_user: String,
+    /// Basic-authentication password. Stored in the same 0600 config file as
+    /// the OAuth secrets and never printed.
+    pub auth_password: String,
+    /// The Overpass API endpoint.
+    pub overpass_url: String,
+    /// HTTP proxy host for OSM/Overpass traffic (empty disables the proxy).
+    pub proxy_host: String,
+    /// HTTP proxy port.
+    pub proxy_port: String,
+    /// Proxy user name, when the proxy needs authentication.
+    pub proxy_user: String,
+    /// Proxy password.
+    pub proxy_password: String,
+    /// Comma-separated hosts that bypass the proxy.
+    pub proxy_noproxy: String,
     /// The `state` sent with the authorization request and checked on the
     /// redirect, so a stray request cannot inject a code.
     pub state: String,
@@ -1076,6 +1095,15 @@ impl Default for SettingsDialog {
             client_secret: String::new(),
             redirect_uri: "http://127.0.0.1:8111/oauth_authorization".to_owned(),
             scope: "read_prefs write_api".to_owned(),
+            auth_method: "oauth2".to_owned(),
+            auth_user: String::new(),
+            auth_password: String::new(),
+            overpass_url: "https://overpass-api.de/api/interpreter".to_owned(),
+            proxy_host: String::new(),
+            proxy_port: "3128".to_owned(),
+            proxy_user: String::new(),
+            proxy_password: String::new(),
+            proxy_noproxy: String::new(),
             state: String::new(),
             redirect: None,
             code: String::new(),

@@ -229,7 +229,7 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
                         PreferencesTab::Presets => presets_tab(app, ui),
                         PreferencesTab::Imagery => imagery_tab(app, ui),
                         PreferencesTab::Projection => projection_tab(app, ui),
-                        PreferencesTab::Server => services::oauth_body(app, ui),
+                        PreferencesTab::Server => services::server_body(app, ui),
                         PreferencesTab::RemoteControl => super::remote::remote_body(app, ui),
                         PreferencesTab::Shortcuts => shortcuts_tab(app, ui),
                         PreferencesTab::Validator => validator_tab(app, ui),

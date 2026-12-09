@@ -61,6 +61,18 @@ pub struct SavedSettings {
     pub scope: String,
     pub access_token: String,
     pub refresh_token: String,
+    /// `oauth2` or `basic` (per-user authentication).
+    pub auth_method: String,
+    pub auth_user: String,
+    pub auth_password: String,
+    /// The Overpass API endpoint.
+    pub overpass_url: String,
+    /// HTTP proxy for OSM/Overpass traffic.
+    pub proxy_host: String,
+    pub proxy_port: u16,
+    pub proxy_user: String,
+    pub proxy_password: String,
+    pub proxy_noproxy: String,
     /// The active map style id (`builtin:JOSM default` or `file:/path`).
     pub style: String,
     /// The viewport projection id (`mercator` or `wgs84`).
@@ -137,6 +149,15 @@ impl Default for SavedSettings {
             scope: String::new(),
             access_token: String::new(),
             refresh_token: String::new(),
+            auth_method: "oauth2".to_owned(),
+            auth_user: String::new(),
+            auth_password: String::new(),
+            overpass_url: String::new(),
+            proxy_host: String::new(),
+            proxy_port: 3128,
+            proxy_user: String::new(),
+            proxy_password: String::new(),
+            proxy_noproxy: String::new(),
             style: String::new(),
             projection: "mercator".to_owned(),
             enabled_styles: Vec::new(),
@@ -185,6 +206,7 @@ enum Section {
     Ui,
     Oauth,
     Map,
+    Server,
     StyleSettings,
     MapStyles,
     Filters,
@@ -210,6 +232,15 @@ impl SavedSettings {
             scope: dialog.scope.clone(),
             access_token: access_token.unwrap_or_default().to_owned(),
             refresh_token: dialog.refresh_token.clone(),
+            auth_method: dialog.auth_method.clone(),
+            auth_user: dialog.auth_user.clone(),
+            auth_password: dialog.auth_password.clone(),
+            overpass_url: dialog.overpass_url.clone(),
+            proxy_host: dialog.proxy_host.clone(),
+            proxy_port: dialog.proxy_port.trim().parse().unwrap_or(3128),
+            proxy_user: dialog.proxy_user.clone(),
+            proxy_password: dialog.proxy_password.clone(),
+            proxy_noproxy: dialog.proxy_noproxy.clone(),
             style: String::new(),
             style_settings: BTreeMap::new(),
             ..Self::default()
@@ -262,12 +293,34 @@ impl SavedSettings {
             (&mut dialog.redirect_uri, &self.redirect_uri),
             (&mut dialog.scope, &self.scope),
             (&mut dialog.refresh_token, &self.refresh_token),
+            (&mut dialog.auth_method, &self.auth_method),
+            (&mut dialog.auth_user, &self.auth_user),
+            (&mut dialog.auth_password, &self.auth_password),
+            (&mut dialog.overpass_url, &self.overpass_url),
+            (&mut dialog.proxy_host, &self.proxy_host),
+            (&mut dialog.proxy_user, &self.proxy_user),
+            (&mut dialog.proxy_password, &self.proxy_password),
+            (&mut dialog.proxy_noproxy, &self.proxy_noproxy),
         ];
         for (target, saved) in pairs {
             if !saved.is_empty() {
                 *target = saved.clone();
             }
         }
+        if self.proxy_port != 0 {
+            dialog.proxy_port = self.proxy_port.to_string();
+        }
+    }
+
+    /// Whether the stored configuration asks for basic authentication.
+    pub fn uses_basic_auth(&self) -> bool {
+        self.auth_method.eq_ignore_ascii_case("basic")
+    }
+
+    /// The proxy URL in `host:port` form, or `None` when no proxy is set.
+    pub fn proxy_url(&self) -> Option<String> {
+        let host = self.proxy_host.trim();
+        (!host.is_empty()).then(|| format!("{host}:{}", self.proxy_port))
     }
 
     /// The whole configuration as TOML. Empty OAuth fields are omitted, so a
@@ -321,6 +374,41 @@ impl SavedSettings {
         for (key, value) in fields {
             if !value.is_empty() {
                 out.push_str(&format!("{key} = \"{}\"\n", toml_escape(value)));
+            }
+        }
+
+        if self.auth_method != "oauth2"
+            || !self.auth_user.is_empty()
+            || !self.auth_password.is_empty()
+            || !self.overpass_url.is_empty()
+            || !self.proxy_host.is_empty()
+            || self.proxy_port != 3128
+            || !self.proxy_user.is_empty()
+            || !self.proxy_password.is_empty()
+            || !self.proxy_noproxy.is_empty()
+        {
+            out.push_str("\n[server]\n");
+            if self.auth_method != "oauth2" {
+                out.push_str(&format!(
+                    "auth_method = \"{}\"\n",
+                    toml_escape(&self.auth_method)
+                ));
+            }
+            for (key, value) in [
+                ("auth_user", &self.auth_user),
+                ("auth_password", &self.auth_password),
+                ("overpass_url", &self.overpass_url),
+                ("proxy_host", &self.proxy_host),
+                ("proxy_user", &self.proxy_user),
+                ("proxy_password", &self.proxy_password),
+                ("proxy_noproxy", &self.proxy_noproxy),
+            ] {
+                if !value.is_empty() {
+                    out.push_str(&format!("{key} = \"{}\"\n", toml_escape(value)));
+                }
+            }
+            if self.proxy_port != 3128 {
+                out.push_str(&format!("proxy_port = {}\n", self.proxy_port));
             }
         }
 
@@ -500,6 +588,8 @@ impl SavedSettings {
                     Section::Ui
                 } else if header == "oauth" {
                     Section::Oauth
+                } else if header == "server" {
+                    Section::Server
                 } else if header == "map" {
                     Section::Map
                 } else if let Some(rest) = header.strip_prefix("map.style_settings.") {
@@ -602,6 +692,54 @@ impl SavedSettings {
                         _ => {}
                     }
                 }
+                Section::Server => match key.as_str() {
+                    "proxy_port" => {
+                        if let Ok(value) = value.trim().parse::<u16>() {
+                            settings.proxy_port = value;
+                        }
+                    }
+                    "auth_method" => {
+                        if let Some(value) = toml_string(value) {
+                            settings.auth_method = value;
+                        }
+                    }
+                    "auth_user" => {
+                        if let Some(value) = toml_string(value) {
+                            settings.auth_user = value;
+                        }
+                    }
+                    "auth_password" => {
+                        if let Some(value) = toml_string(value) {
+                            settings.auth_password = value;
+                        }
+                    }
+                    "overpass_url" => {
+                        if let Some(value) = toml_string(value) {
+                            settings.overpass_url = value;
+                        }
+                    }
+                    "proxy_host" => {
+                        if let Some(value) = toml_string(value) {
+                            settings.proxy_host = value;
+                        }
+                    }
+                    "proxy_user" => {
+                        if let Some(value) = toml_string(value) {
+                            settings.proxy_user = value;
+                        }
+                    }
+                    "proxy_password" => {
+                        if let Some(value) = toml_string(value) {
+                            settings.proxy_password = value;
+                        }
+                    }
+                    "proxy_noproxy" => {
+                        if let Some(value) = toml_string(value) {
+                            settings.proxy_noproxy = value;
+                        }
+                    }
+                    _ => {}
+                },
                 Section::Map => match key.as_str() {
                     "style" => {
                         if let Some(value) = toml_string(value) {
@@ -1222,6 +1360,15 @@ mod tests {
             scope: "read_prefs write_api".to_owned(),
             access_token: "access".to_owned(),
             refresh_token: "refresh".to_owned(),
+            auth_method: "basic".to_owned(),
+            auth_user: "mapper".to_owned(),
+            auth_password: "hunter2".to_owned(),
+            overpass_url: "https://overpass.example/api/interpreter".to_owned(),
+            proxy_host: "proxy.example".to_owned(),
+            proxy_port: 8080,
+            proxy_user: "proxyuser".to_owned(),
+            proxy_password: "proxypass".to_owned(),
+            proxy_noproxy: "localhost".to_owned(),
             style: "builtin:Minimal".to_owned(),
             projection: "wgs84".to_owned(),
             enabled_styles: vec![
@@ -1276,6 +1423,10 @@ mod tests {
         assert!(text.contains("[ui]"), "{text}");
         assert!(text.contains("data_browser_open = true"), "{text}");
         assert!(text.contains("[oauth]"), "{text}");
+        assert!(text.contains("[server]"), "{text}");
+        assert!(text.contains("auth_method = \"basic\""), "{text}");
+        assert!(text.contains("overpass_url = \"https://overpass.example/api/interpreter\""), "{text}");
+        assert!(text.contains("proxy_port = 8080"), "{text}");
         assert!(text.contains("projection = \"wgs84\""), "{text}");
         assert!(text.contains("[map.styles]"), "{text}");
         assert!(text.contains("\"1\" = \"builtin:Minimal\""), "{text}");
@@ -1297,6 +1448,41 @@ mod tests {
         assert!(text.contains("[remote]"), "{text}");
         assert!(text.contains("port = 8112"), "{text}");
         assert_eq!(SavedSettings::parse(&text).unwrap(), settings);
+    }
+
+    #[test]
+    fn server_access_fields_apply_to_the_dialog() {
+        let settings = SavedSettings {
+            auth_method: "basic".to_owned(),
+            auth_user: "mapper".to_owned(),
+            auth_password: "hunter2".to_owned(),
+            overpass_url: "https://overpass.example/api/interpreter".to_owned(),
+            proxy_host: "proxy.example".to_owned(),
+            proxy_port: 8080,
+            proxy_user: "proxyuser".to_owned(),
+            proxy_password: "proxypass".to_owned(),
+            proxy_noproxy: "localhost,127.0.0.1".to_owned(),
+            ..SavedSettings::default()
+        };
+        assert!(settings.uses_basic_auth());
+        assert_eq!(settings.proxy_url().as_deref(), Some("proxy.example:8080"));
+
+        let mut dialog = crate::services::SettingsDialog::default();
+        settings.apply_to_dialog(&mut dialog);
+        assert_eq!(dialog.auth_method, "basic");
+        assert_eq!(dialog.auth_user, "mapper");
+        assert_eq!(dialog.auth_password, "hunter2");
+        assert_eq!(dialog.overpass_url, "https://overpass.example/api/interpreter");
+        assert_eq!(dialog.proxy_host, "proxy.example");
+        assert_eq!(dialog.proxy_port, "8080");
+        assert_eq!(dialog.proxy_noproxy, "localhost,127.0.0.1");
+
+        let round_trip = SavedSettings::from_dialog(&dialog, None);
+        assert_eq!(round_trip.auth_method, "basic");
+        assert_eq!(round_trip.proxy_port, 8080);
+        assert_eq!(round_trip.auth_password, "hunter2");
+
+        assert_eq!(SavedSettings::default().proxy_url(), None);
     }
 
     #[test]

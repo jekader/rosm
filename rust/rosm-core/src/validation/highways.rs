@@ -1,5 +1,7 @@
 //! Port of `org.openstreetmap.josm.data.validation.tests.Highways`.
 
+use std::collections::HashMap;
+
 use crate::model::{DataSet, Node, Tags, Way};
 
 use super::{Primitive, Severity, ValidationError, has_area_tags};
@@ -67,42 +69,60 @@ const ISO_COUNTRIES: &[&str] = &[
 ];
 
 pub(super) fn run(data: &DataSet) -> Vec<ValidationError> {
+    let by_node = super::ways_by_node(data);
     let mut errors = Vec::new();
     for node in data.nodes.values() {
-        visit_node(data, node, &mut errors);
+        visit_node(node, &by_node, &mut errors);
     }
     for way in data.ways.values() {
-        visit_way(data, way, &mut errors);
+        visit_way(data, way, &by_node, &mut errors);
     }
     errors
 }
 
-fn visit_node(data: &DataSet, node: &Node, errors: &mut Vec<ValidationError>) {
+fn referrers<'a>(
+    by_node: &'a HashMap<i64, Vec<&'a Way>>,
+    node_id: i64,
+) -> &'a [&'a Way] {
+    by_node.get(&node_id).map_or(&[], Vec::as_slice)
+}
+
+fn visit_node(
+    node: &Node,
+    by_node: &HashMap<i64, Vec<&Way>>,
+    errors: &mut Vec<ValidationError>,
+) {
+    let referrer_count = referrers(by_node, node.id).len();
     if !node.tags.get("crossing").is_some_and(|value| value == "no")
         && !(node.tags.contains_key("crossing")
             && matches!(
                 node.tags.get("highway"),
                 Some("crossing") | Some("traffic_signals")
             ))
-        && referred_by_ways(data, node.id) >= 2
+        && referrer_count >= 2
     {
-        test_missing_pedestrian_crossing(data, node, errors);
+        test_missing_pedestrian_crossing(node, referrers(by_node, node.id), errors);
     }
     if node.tags.contains_key(SOURCE_MAXSPEED) {
         test_source_maxspeed(Primitive::Node(node.id), &node.tags, errors);
     }
-    if referred_by_ways(data, node.id) >= 2 {
-        test_different_layers(data, node, errors);
+    if referrer_count >= 2 {
+        test_different_layers(node, referrers(by_node, node.id), errors);
     }
 }
 
-fn visit_way(data: &DataSet, way: &Way, errors: &mut Vec<ValidationError>) {
+fn visit_way(
+    data: &DataSet,
+    way: &Way,
+    by_node: &HashMap<i64, Vec<&Way>>,
+    errors: &mut Vec<ValidationError>,
+) {
     // The roundabout check needs `IN_DOWNLOADED_AREA_STRICT`, which is false for local files
     // without a data-source area, so it cannot fire here.
     if way.tags.contains_key(SOURCE_MAXSPEED) {
         test_source_maxspeed(Primitive::Way(way.id), &way.tags, errors);
     }
-    if !is_highway_link_okay(data, way) {
+    if !is_highway_link_okay(way, by_node) {
         errors.push(error(
             Primitive::Way(way.id),
             "Highway link is not linked to adequate highway/link",
@@ -111,16 +131,9 @@ fn visit_way(data: &DataSet, way: &Way, errors: &mut Vec<ValidationError>) {
     }
 }
 
-fn referred_by_ways(data: &DataSet, node_id: i64) -> usize {
-    data.ways
-        .values()
-        .filter(|way| way.nodes.contains(&node_id))
-        .count()
-}
-
 fn test_missing_pedestrian_crossing(
-    data: &DataSet,
     node: &Node,
+    referrers: &[&Way],
     errors: &mut Vec<ValidationError>,
 ) {
     if node.tags.get("highway") == Some("crossing") && !node.tags.contains_key("crossing") {
@@ -132,11 +145,7 @@ fn test_missing_pedestrian_crossing(
     let mut pedestrian_ways = 0;
     let mut cyclist_ways = 0;
     let mut cars_ways = 0;
-    for way in data
-        .ways
-        .values()
-        .filter(|way| way.nodes.contains(&node.id))
-    {
+    for way in referrers {
         let Some(highway) = way.tags.get("highway") else {
             continue;
         };
@@ -205,14 +214,13 @@ fn test_source_maxspeed(prim: Primitive, tags: &Tags, errors: &mut Vec<Validatio
     }
 }
 
-fn test_different_layers(data: &DataSet, node: &Node, errors: &mut Vec<ValidationError>) {
+fn test_different_layers(node: &Node, referrers: &[&Way], errors: &mut Vec<ValidationError>) {
     if node.tags.get("highway") == Some("elevator") {
         return;
     }
-    let ways: Vec<&Way> = data
-        .ways
-        .values()
-        .filter(|way| way.nodes.contains(&node.id))
+    let ways: Vec<&Way> = referrers
+        .iter()
+        .copied()
         .filter(|way| {
             way.tags
                 .get("highway")
@@ -267,7 +275,7 @@ fn check_layer(connection: i64, ways: &[&Way]) -> bool {
     count > 1
 }
 
-fn is_highway_link_okay(data: &DataSet, way: &Way) -> bool {
+fn is_highway_link_okay(way: &Way, by_node: &HashMap<i64, Vec<&Way>>) -> bool {
     let Some(highway) = way.tags.get("highway") else {
         return true;
     };
@@ -282,15 +290,15 @@ fn is_highway_link_okay(data: &DataSet, way: &Way) -> bool {
     } else {
         vec![*first, *last]
     };
-    let mut referrers: Vec<&Way> = Vec::new();
+    let mut referring_ways: Vec<&Way> = Vec::new();
     for id in endpoints {
-        for other in data.ways.values() {
-            if other.nodes.contains(&id) && !referrers.iter().any(|w| std::ptr::eq(*w, other)) {
-                referrers.push(other);
+        for other in referrers(by_node, id) {
+            if !referring_ways.iter().any(|w| std::ptr::eq(*w, *other)) {
+                referring_ways.push(other);
             }
         }
     }
-    let same_class: Vec<&Way> = referrers
+    let same_class: Vec<&Way> = referring_ways
         .into_iter()
         .filter(|other| other.id != way.id)
         .filter(|other| {

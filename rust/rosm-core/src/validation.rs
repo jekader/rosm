@@ -325,6 +325,23 @@ pub fn referrer_nodes(data: &DataSet) -> HashSet<i64> {
     nodes
 }
 
+/// Ways that reference each node, in way-id order. Several checks ask "which
+/// ways use this node" once per node; scanning the whole way map for each node
+/// is quadratic, so build the parent index once per validation run. A way that
+/// repeats a node appears once, matching a `nodes.contains(&node)` filter.
+pub(crate) fn ways_by_node(data: &DataSet) -> HashMap<i64, Vec<&Way>> {
+    let mut by_node: HashMap<i64, Vec<&Way>> = HashMap::new();
+    for way in data.ways.values() {
+        for node in &way.nodes {
+            let list = by_node.entry(*node).or_default();
+            if list.last().map(|existing| existing.id) != Some(way.id) {
+                list.push(way);
+            }
+        }
+    }
+    by_node
+}
+
 fn live_nodes(data: &DataSet) -> impl Iterator<Item = &crate::model::Node> {
     data.nodes.values().filter(|node| !node.deleted)
 }

@@ -551,6 +551,7 @@ cargo run -- --screenshot docs/download-primitive.png --script fixtures/download
 cargo run -- --screenshot docs/preferences.png --script fixtures/preferences.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/plugins.png --script fixtures/plugins.script fixtures/plugins.osm
 cargo run -- --screenshot docs/plugin-preferences.png --script fixtures/plugin-preferences.script fixtures/plugins.osm
+ROSM_PLUGINS_DIR=../rosm-core/tests/plugins cargo run -- --screenshot docs/wasm-plugin-preferences.png --script fixtures/plugin-preferences.script fixtures/plugins.osm
 cargo run -- --screenshot docs/server-preferences.png --script fixtures/server-preferences.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/menu-search.png --script fixtures/menu-search.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/validator-management.png --script fixtures/validator-management.script fixtures/validation.osm
@@ -622,7 +623,8 @@ detail (see [DESIGN.md](DESIGN.md#rendering-and-large-data-sets)).
 `docs/multi-layer.png`, `docs/open-pbf.png`, `docs/notes-editing.png`,
 `docs/session.png`, `docs/validator.png`, `docs/advanced-info.png`,
 `docs/filter.png`, `docs/preferences.png`, `docs/plugins.png`,
-`docs/plugin-preferences.png`, `docs/selection-list.png`,
+`docs/plugin-preferences.png`, `docs/wasm-plugin-preferences.png`,
+`docs/selection-list.png`,
 `docs/map-style-JOSM-default.png`, `docs/map-style-Minimal.png`,
 `docs/map-style-contrast.png`, `docs/help-browser.png`,
 `docs/grid-engineering.png`, `docs/photo-thumbnails.png` and

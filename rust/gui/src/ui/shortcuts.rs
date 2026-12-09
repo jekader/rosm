@@ -75,11 +75,12 @@ pub enum Command {
     Preferences,
     ToolbarPreferences,
     MenuSearch,
+    Help,
     Escape,
 }
 
 impl Command {
-    pub const ALL: [Self; 65] = [
+    pub const ALL: [Self; 66] = [
         Self::Open,
         Self::Save,
         Self::Quit,
@@ -144,6 +145,7 @@ impl Command {
         Self::Preferences,
         Self::ToolbarPreferences,
         Self::MenuSearch,
+        Self::Help,
         Self::Escape,
     ];
 
@@ -218,6 +220,7 @@ impl Command {
             Self::Preferences => "preferences",
             Self::ToolbarPreferences => "toolbar_preferences",
             Self::MenuSearch => "menu_search",
+            Self::Help => "help",
             Self::Escape => "escape",
         }
     }
@@ -453,6 +456,7 @@ impl Command {
                 },
                 Key::T,
             ),
+            Self::Help => KeyboardShortcut::new(Modifiers::NONE, Key::F1),
             Self::MenuSearch => KeyboardShortcut::new(
                 Modifiers {
                     alt: true,
@@ -531,6 +535,7 @@ impl Command {
             Self::Preferences => "F12",
             Self::ToolbarPreferences => "Ctrl+Alt+T",
             Self::MenuSearch => "Ctrl+Alt+F",
+            Self::Help => "F1",
             Self::Escape => "Esc",
         }
     }
@@ -602,6 +607,7 @@ impl Command {
             Self::Preferences => "Open Preferences",
             Self::ToolbarPreferences => "Customize the toolbar",
             Self::MenuSearch => "Search menu items",
+            Self::Help => "Open the help browser",
             Self::Escape => "Cancel drawing / clear selection",
         }
     }

@@ -9,6 +9,7 @@ mod app;
 mod area;
 mod data_layers;
 mod filter;
+mod help;
 mod history;
 mod imagery;
 mod layers;

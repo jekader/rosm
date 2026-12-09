@@ -7,6 +7,7 @@
 pub mod canvas;
 pub mod docks;
 pub mod filters;
+pub mod help;
 pub mod history;
 pub mod icons;
 pub mod inspect;
@@ -336,6 +337,8 @@ pub struct Shell {
     pub style_settings_error: Option<String>,
     /// The tabbed Preferences window.
     pub preferences: PreferencesState,
+    /// The embedded help browser (Help → Help, F1).
+    pub help: crate::help::Help,
     /// A filter multikey action waiting for its row number (Alt+Ctrl+E/H).
     pub filter_multikey: Option<crate::filter::FilterAction>,
     /// The user's keyboard bindings.
@@ -421,6 +424,7 @@ impl Default for Shell {
             style_settings_dialog: false,
             style_settings_error: None,
             preferences: PreferencesState::default(),
+            help: crate::help::Help::default(),
             filter_multikey: None,
             shortcuts: ShortcutBindings::default(),
             merge_selection_dialog: false,

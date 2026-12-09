@@ -439,6 +439,17 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
                 .map_err(|_| "grid spacing is not a number".to_owned())?;
             app.set_grid_spacing(spacing);
         }
+        "help" => {
+            app.open_help();
+            if !rest.trim().is_empty() {
+                app.open_help_topic(rest);
+            }
+        }
+        "help-topic" => app.open_help_topic(rest),
+        "help-search" => {
+            app.shell.help.query = rest.to_owned();
+            app.shell.help.scroll_to_top = true;
+        }
         "zoom-in" => app.zoom_in(),
         "zoom-out" => app.zoom_out(),
         "selection-list" => app.open_selection_list(),

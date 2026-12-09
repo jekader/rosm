@@ -3421,6 +3421,19 @@ impl RosmApp {
         }
     }
 
+    /// Opens the embedded help browser on the overview.
+    pub fn open_help(&mut self) {
+        self.shell.help.open = true;
+        self.shell.help.scroll_to_top = true;
+        self.shell.set_status("Help");
+    }
+
+    /// Opens the help browser on one bundled topic id.
+    pub fn open_help_topic(&mut self, topic: &str) {
+        self.shell.help.open_topic(topic);
+        self.shell.set_status("Help");
+    }
+
     /// The osm.org browse URLs of the saved selection plus the selected note.
     pub fn copy_urls_text(&self) -> Option<String> {
         let mut lines: Vec<String> = self
@@ -4221,6 +4234,7 @@ impl RosmApp {
             Command::Preferences => self.open_preferences(),
             Command::ToolbarPreferences => self.open_toolbar_preferences(),
             Command::MenuSearch => self.open_menu_search(),
+            Command::Help => self.open_help(),
             Command::Fit => self.request_fit(),
             Command::ZoomIn => self.zoom_in(),
             Command::ZoomOut => self.zoom_out(),
@@ -4264,6 +4278,10 @@ impl RosmApp {
         }
         if self.shell.delete_confirm.take().is_some() {
             self.shell.set_status("Delete cancelled");
+            return true;
+        }
+        if self.shell.help.open {
+            self.shell.help.open = false;
             return true;
         }
         let shell = &mut self.shell;
@@ -4340,6 +4358,7 @@ impl RosmApp {
         canvas::show(self, ui);
         menu::windows(self, ui);
         preferences::windows(self, ui);
+        crate::ui::help::windows(self, ui);
         crate::ui::inspect::windows(self, ui);
         crate::ui::filters::windows(self, ui);
         crate::ui::selection::windows(self, ui);

@@ -463,6 +463,10 @@ fn view_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
 
 fn help_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
     ui.menu_button("Help", |ui| {
+        if item(app, ui, "Help", Command::Help).clicked() {
+            app.run_command(Command::Help, ui.ctx());
+            ui.close();
+        }
         if item(app, ui, "Search menu items…", Command::MenuSearch).clicked() {
             app.run_command(Command::MenuSearch, ui.ctx());
             ui.close();

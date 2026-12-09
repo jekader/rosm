@@ -498,6 +498,15 @@ mod tests {
     }
 
     #[test]
+    fn renders_the_help_browser() {
+        let mut app = RosmApp::open(&fixture()).expect("fixture parses");
+        app.shell.help.open = true;
+        app.open_help_topic("getting-started");
+        app.shell.help.query = "photo".to_owned();
+        render_and_check(&mut app, "help-browser.png");
+    }
+
+    #[test]
     fn bench_reports_timings_and_paint_stats() {
         let _guard = RENDER_LOCK
             .lock()

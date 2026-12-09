@@ -42,8 +42,26 @@ pub fn spans_at_rule(rings: &[Vec<Pos2>], y: f32, even_odd: bool) -> Vec<(f32, f
             crossings.push((a.x + (b.x - a.x) * t, direction));
         }
     }
+    spans_from_crossings(crossings, even_odd)
+}
+
+/// Turns the sorted x crossings of one scanline into even-odd or non-zero
+/// spans. Shared by the single-scanline query and the fill mesh.
+fn spans_from_crossings(mut crossings: Vec<(f32, i32)>, even_odd: bool) -> Vec<(f32, f32)> {
+    let mut spans = Vec::new();
+    spans_from_crossings_into(&mut crossings, even_odd, &mut spans);
+    spans
+}
+
+/// [`spans_from_crossings`] with caller-owned buffers, for the scanline fill
+/// that visits hundreds of lines per polygon.
+fn spans_from_crossings_into(
+    crossings: &mut [(f32, i32)],
+    even_odd: bool,
+    spans: &mut Vec<(f32, f32)>,
+) {
+    spans.clear();
     crossings.sort_by(|left, right| left.0.total_cmp(&right.0));
-    let mut spans = Vec::with_capacity(crossings.len() / 2);
     if even_odd {
         for pair in crossings.chunks_exact(2) {
             if pair[1].0 - pair[0].0 > 0.01 {
@@ -66,7 +84,81 @@ pub fn spans_at_rule(rings: &[Vec<Pos2>], y: f32, even_odd: bool) -> Vec<(f32, f
             }
         }
     }
-    spans
+}
+
+/// One ring edge prepared for repeated scanline intersection.
+struct ScanEdge {
+    top: f32,
+    bottom: f32,
+    x_top: f32,
+    dx_dy: f32,
+    direction: i32,
+}
+
+/// Scanline cursor over a fixed ring set. A fill visits every ring edge once
+/// when it becomes active instead of rescanning all edges on every scanline,
+/// which keeps a country-sized multipolygon interactive.
+struct EdgeScan {
+    /// Edges sorted by their top y.
+    edges: Vec<ScanEdge>,
+    /// First edge that has not become active yet.
+    next: usize,
+    /// Edges whose vertical range covers the current scanline.
+    active: Vec<usize>,
+}
+
+impl EdgeScan {
+    fn new(rings: &[Vec<Pos2>]) -> Self {
+        let mut edges = Vec::new();
+        for ring in rings {
+            if ring.len() < 3 {
+                continue;
+            }
+            for index in 0..ring.len() {
+                let a = ring[index];
+                let b = ring[(index + 1) % ring.len()];
+                let (y0, y1) = (a.y, b.y);
+                if (y1 - y0).abs() <= f32::EPSILON {
+                    continue;
+                }
+                // Normalise to the smaller-y endpoint so activation is a
+                // simple monotone cursor.
+                let (top, bottom, x_top, x_bottom, direction) = if y1 > y0 {
+                    (y0, y1, a.x, b.x, 1)
+                } else {
+                    (y1, y0, b.x, a.x, -1)
+                };
+                edges.push(ScanEdge {
+                    top,
+                    bottom,
+                    x_top,
+                    dx_dy: (x_bottom - x_top) / (bottom - top),
+                    direction,
+                });
+            }
+        }
+        edges.sort_by(|left, right| left.top.total_cmp(&right.top));
+        Self {
+            edges,
+            next: 0,
+            active: Vec::new(),
+        }
+    }
+
+    /// The x crossings at scanline `y`, appended to `out` without allocating.
+    fn crossings_into(&mut self, y: f32, out: &mut Vec<(f32, i32)>) {
+        out.clear();
+        while self.next < self.edges.len() && self.edges[self.next].top <= y {
+            self.active.push(self.next);
+            self.next += 1;
+        }
+        self.active.retain(|index| self.edges[*index].bottom > y);
+        out.reserve(self.active.len());
+        for &index in &self.active {
+            let edge = &self.edges[index];
+            out.push((edge.x_top + (y - edge.top) * edge.dx_dy, edge.direction));
+        }
+    }
 }
 
 /// Whether the even-odd area covers `point`.
@@ -103,10 +195,14 @@ pub fn fill_mesh_step(
     if !min_y.is_finite() || !max_y.is_finite() || max_y <= min_y {
         return;
     }
+    let mut scan = EdgeScan::new(rings);
+    let mut crossings = Vec::new();
+    let mut spans = Vec::new();
     let mut y = min_y + step * 0.5;
     while y < max_y {
-        let spans = spans_at_rule(rings, y, even_odd);
-        for (left, right) in spans {
+        scan.crossings_into(y, &mut crossings);
+        spans_from_crossings_into(&mut crossings, even_odd, &mut spans);
+        for &(left, right) in &spans {
             if right - left <= 0.01 {
                 continue;
             }
@@ -149,14 +245,22 @@ pub fn fill_mesh_step_clipped(
     if !min_y.is_finite() || !max_y.is_finite() || max_y <= min_y {
         return;
     }
+    let mut scan = EdgeScan::new(rings);
+    let mut clip_scan = EdgeScan::new(clip_rings);
+    let mut crossings = Vec::new();
+    let mut clip_crossings = Vec::new();
+    let mut spans = Vec::new();
+    let mut clip_spans = Vec::new();
     let mut y = min_y + step * 0.5;
     while y < max_y {
-        let spans = spans_at_rule(rings, y, even_odd);
-        let clip_spans = spans_at_rule(clip_rings, y, clip_even_odd);
-        for (left, right) in spans {
-            for (clip_left, clip_right) in &clip_spans {
-                let left = left.max(*clip_left);
-                let right = right.min(*clip_right);
+        scan.crossings_into(y, &mut crossings);
+        spans_from_crossings_into(&mut crossings, even_odd, &mut spans);
+        clip_scan.crossings_into(y, &mut clip_crossings);
+        spans_from_crossings_into(&mut clip_crossings, clip_even_odd, &mut clip_spans);
+        for &(left, right) in &spans {
+            for &(clip_left, clip_right) in &clip_spans {
+                let left = left.max(clip_left);
+                let right = right.min(clip_right);
                 if right - left <= 0.01 {
                     continue;
                 }
@@ -216,9 +320,14 @@ pub fn ring_area(rings: &[Vec<Pos2>]) -> f32 {
         return 0.0;
     }
     let mut area = 0.0;
+    let mut scan = EdgeScan::new(rings);
+    let mut crossings = Vec::new();
+    let mut spans = Vec::new();
     let mut y = min_y + SCAN_STEP * 0.5;
     while y < max_y {
-        for (left, right) in spans_at(rings, y) {
+        scan.crossings_into(y, &mut crossings);
+        spans_from_crossings_into(&mut crossings, true, &mut spans);
+        for &(left, right) in &spans {
             area += (right - left) * SCAN_STEP;
         }
         y += SCAN_STEP;

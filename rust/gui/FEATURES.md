@@ -48,7 +48,7 @@ the editing core is complete, **P4** long term.
 | Search / filter | `actions/search/SearchAction.java`, `gui/dialogs/SearchDialog.java` | ported | P3 | Ctrl+F dialog over `rosm_core::search`: `type:`, `key=value`, `key~text`, `key`, `-key`, `id:`, `selected`, `modified`, `untagged`, `user:`, `uid:`, `role:`, with `and`/`or`/`-`/parentheses; results are selected or added. |
 | Place search | `io/nominatim/NominatimGeocoder.java` | ported | P3 | View → Go to place… searches Nominatim (`GET /search?format=jsonv2`) for a place, address or postcode, lists the results with their place type and centres the map on the clicked one. `ROSM_NOMINATIM_URL` points the client at a mirror; the parser and request building are tested offline. |
 | Relation editor | `gui/dialogs/relation/GenericRelationEditor.java` | ported | P3 | Member table with add/remove/reorder/roles; every action is one core command. |
-| Relation list | `actions/relation/*`, `gui/dialogs/RelationListDialog.java` | ported | P3 | Edit → Relations… lists every relation with a filter, creates one from the selection and opens the editor. |
+| Relation list | `actions/relation/*`, `gui/dialogs/RelationListDialog.java` | ported | P3 | Edit → Relations… lists every relation with a filter, creates one from the selection, opens the editor and offers per-row Duplicate/Delete plus the recent-relations list. |
 | Tag presets | `actions/TaggingPresetSearchAction.java`, `gui/tagging` | ported | P3 | The JOSM preset XML engine lives in `rosm_core::preset::xml`: `<group>`/`<item>` definitions, reusable `<chunk>` fragments with `<reference>`, fixed `<key>` tags, form fields (`combo`, `multiselect`, `check`, `text`), JOSM's matching rules (types plus required/positive tag conditions) and search over name, group, tags and field values. The GUI loads the embedded catalog plus installed preset files (`ROSM_PRESETS`, else `~/.config/rosm/presets` and `~/.josm/presets`); F3 searches them and the results are grouped by their nested group path, a preset with fields opens a form and applying tags the selection as one core command per primitive. Relation presets also carry their `<roles>` list (`key`, display text, member types, `regexp`, `requisite`, `count` and `member_expression`): the relation editor offers the roles of the matching preset as one-click chips for new members. The static built-in catalog stays for the validator's relation roles. |
 | Tag autocompletion / recent tags | `gui/dialogs/properties/RecentTagCollection.java`, `TagEditHelper.java` | ported | P3 | Key/value completion from the data set and the recent tags while editing; recent-tag chips apply a remembered tag. |
 | Multi-selection tag editing | `gui/dialogs/properties/PropertiesDialog.java` | ported | P3 | Union of keys across the selection, intersection shown as a common value; each edit is one core command. |
@@ -244,10 +244,10 @@ narrow, **low** is marginal or covered by another path.
 | `PlayHeadDragMode` | missing | low | Deferred with audio playback (no audio backend). |
 | `relation/SelectMembersAction` | ported | high | Relation editor → Select members. |
 | `relation/AddSelectionToRelations` | partial | medium | Relation editor → Add selected primitives appends the selection with the draft role. |
-| `relation/SelectRelationAction`, `SelectInRelationListAction` | partial | medium | Clicking a relation in the list/editor selects it; there is no separate "select relation in list" command. |
-| `relation/DeleteRelationsAction` | missing | medium | No relation-list delete action (the objects can still be deleted through the normal Delete path). |
-| `relation/DuplicateRelationAction` | missing | low | No relation duplicate command. |
-| `relation/RecentRelationsAction` | missing | low | No recent-relations list. |
+| `relation/SelectRelationAction`, `SelectInRelationListAction` | partial | low | Clicking a row or the tree selects the relation and opens the editor, so a separate list-only select command adds nothing; skipped as a duplicate path. |
+| `relation/DeleteRelationsAction` | ported | medium | Relations list → Delete removes the relation and detaches it from parent relations through one undoable `delete_detaching` command, clears the selection and closes its editor. |
+| `relation/DuplicateRelationAction` | ported | low | Relations list → Duplicate copies the tags and members into a new relation and opens it; unlike JOSM there is no confirmation dialog, which is marked low value. |
+| `relation/RecentRelationsAction` | ported | low | The Relations list shows the last ten opened/created relations as Recent chips; session-only. JOSM's Shift+Esc popup shortcut is not bound because the list is the natural entry point. |
 | `relation/ExportRelationToGpxAction` | missing | low | Export only; outside the editing core. |
 | `RestorePropertyAction` | missing | low | The tags inspector has no per-row "restore selected tags" from object history. |
 | `UpdateSelectionAction`, `UpdateModifiedAction`, `DownloadReferrersAction` | ported | medium | File → Update selection (`Ctrl+Alt+U`), Update modified (`Ctrl+Alt+M`) and Download parent ways/relations… (`Ctrl+Alt+D`): each fetches the saved targets one by one, merges the whole response as one undoable download step and reports added/updated/local edits kept. Update modified covers every locally modified saved primitive; referrers uses `GET /{type}/{id}/referrers`. |
@@ -256,11 +256,12 @@ narrow, **low** is marginal or covered by another path.
 | `DrawBoundariesOfDownloadedDataAction`, `DialogsToggleAction`, `ExpertToggleAction`, `ViewportFollowToggleAction`, `WireframeToggleAction`, `TiledRenderToggleAction` | missing | low | View/shell preferences, not editing actions. |
 | `ReportBugAction`, `ShowStatusReportAction`, `RestartAction` | missing | low | Application shell actions, not editing. |
 
-The remaining gap in this audit is therefore small and selection-focused.
-Non-branching way sequences, shared child objects, updating an existing
-multipolygon, select-by-internal-point double-click and the download-refresh
-actions are now ported; relation-list management stays as the medium-value
-work.
+The remaining gap in this audit is now low-value only. Non-branching way
+sequences, shared child objects, updating an existing multipolygon,
+select-by-internal-point double-click, the download-refresh actions and
+relation-list management are ported; the rows still missing are the separate
+select-in-list command (a duplicate of clicking a row), the GPX export, the
+per-row tag-restore helper and the shell/preferences toggles listed below.
 
 ## Commands added to the core for the GUI
 

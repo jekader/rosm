@@ -768,8 +768,81 @@ impl RosmApp {
         };
         self.shell.selection.set(PrimitiveRef::Relation(id));
         self.shell.relation_editor.open(id, &relation);
+        self.remember_recent_relation(id);
         self.reload_tags();
         self.shell.set_status(format!("Editing relation {id}"));
+    }
+
+    /// Puts a relation first in the recent-relations list (newest first,
+    /// bounded like JOSM's editor list).
+    pub fn remember_recent_relation(&mut self, id: i64) {
+        self.shell.recent_relations.retain(|recent| *recent != id);
+        self.shell.recent_relations.insert(0, id);
+        self.shell.recent_relations.truncate(10);
+    }
+
+    /// Deletes one relation and detaches it from parent relations (JOSM's
+    /// `DeleteRelationsAction`), as one undoable command.
+    pub fn delete_relation(&mut self, id: i64) {
+        if !self
+            .editor
+            .data
+            .relation(id)
+            .is_some_and(|relation| !relation.deleted)
+        {
+            self.shell
+                .set_status(format!("Relation {id} is not in the data"));
+            return;
+        }
+        match self.editor.delete_detaching(
+            &[rosm_core::editor::Primitive::Relation(id)],
+            false,
+        ) {
+            Ok(report) => {
+                self.dirty = true;
+                self.invalidate_caches();
+                self.shell.selection.retain_existing(&self.editor.data);
+                if self.shell.relation_editor.target == Some(id) {
+                    self.shell.relation_editor.close();
+                }
+                self.shell.recent_relations.retain(|recent| *recent != id);
+                self.reload_tags();
+                self.shell.set_status(format!(
+                    "Deleted relation {id} ({} primitive(s) removed)",
+                    report.deleted.len()
+                ));
+            }
+            Err(error) => self.shell.set_status(error.to_string()),
+        }
+    }
+
+    /// Copies a relation's tags and members into a new relation and opens it
+    /// (JOSM's `DuplicateRelationAction`), as one undoable command.
+    pub fn duplicate_relation(&mut self, id: i64) {
+        let Some(relation) = self
+            .editor
+            .data
+            .relation(id)
+            .filter(|relation| !relation.deleted)
+            .cloned()
+        else {
+            self.shell
+                .set_status(format!("Relation {id} is not in the data"));
+            return;
+        };
+        match self
+            .editor
+            .add_relation(&relation.members, &relation.tags)
+        {
+            Ok(new_id) => {
+                self.dirty = true;
+                self.invalidate_caches();
+                self.open_relation_editor(new_id);
+                self.shell
+                    .set_status(format!("Duplicated relation {id} as {new_id}"));
+            }
+            Err(error) => self.shell.set_status(error.to_string()),
+        }
     }
 
     /// Creates a relation from the selected primitives and opens it.
@@ -794,6 +867,7 @@ impl RosmApp {
                     .expect("the relation was just added");
                 self.shell.selection.set(PrimitiveRef::Relation(id));
                 self.shell.relation_editor.open(id, &relation);
+                self.remember_recent_relation(id);
                 self.reload_tags();
                 self.shell.set_status(format!(
                     "Created relation {id} with {} member(s)",
@@ -6500,6 +6574,52 @@ mod tests {
         app.undo();
         assert_eq!(app.data().relation(id).unwrap().members.len(), 3);
         assert_eq!(app.shell.relation_editor.roles.len(), 3);
+    }
+
+    #[test]
+    fn relation_list_duplicates_deletes_and_tracks_recent_relations() {
+        let mut app = app();
+        app.shell
+            .selection
+            .set_many([PrimitiveRef::Node(1), PrimitiveRef::Node(2)]);
+        app.create_relation_from_selection();
+        let Some(PrimitiveRef::Relation(id)) = app.shell.selection.single() else {
+            panic!("the new relation is selected");
+        };
+        assert_eq!(app.shell.recent_relations.first(), Some(&id));
+        app.editor
+            .set_tag(
+                rosm_core::editor::Primitive::Relation(id),
+                "name",
+                Some("Route"),
+            )
+            .unwrap();
+
+        app.duplicate_relation(id);
+        let Some(PrimitiveRef::Relation(copy)) = app.shell.selection.single() else {
+            panic!("the copied relation is selected");
+        };
+        assert_ne!(copy, id);
+        assert_eq!(
+            app.data().relation(copy).unwrap().members,
+            app.data().relation(id).unwrap().members
+        );
+        assert_eq!(app.data().relation(copy).unwrap().tags.get("name"), Some("Route"));
+        assert_eq!(app.shell.recent_relations.first(), Some(&copy));
+        assert!(app.shell.relation_editor.target == Some(copy));
+
+        app.undo();
+        assert!(app.data().relation(copy).is_none());
+        assert!(!app.shell.relation_editor.is_open());
+
+        app.delete_relation(id);
+        assert!(app.data().relation(id).unwrap().deleted);
+        assert!(!app.shell.recent_relations.contains(&id));
+        app.undo();
+        assert!(!app.data().relation(id).unwrap().deleted);
+
+        app.delete_relation(999);
+        assert!(app.shell.status.contains("not in the data"));
     }
 
     #[test]

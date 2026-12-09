@@ -110,6 +110,32 @@ fn list_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 )
                 .on_hover_text("List relations that contain any selected object as a member");
             });
+            let recent: Vec<i64> = app
+                .shell
+                .recent_relations
+                .iter()
+                .copied()
+                .filter(|id| {
+                    app.data()
+                        .relation(*id)
+                        .is_some_and(|relation| !relation.deleted)
+                })
+                .take(5)
+                .collect();
+            if !recent.is_empty() {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(RichText::new("Recent:").weak());
+                    for id in recent {
+                        if ui
+                            .small_button(format!("Relation {id}"))
+                            .on_hover_text("Open this recently edited relation")
+                            .clicked()
+                        {
+                            app.open_relation_editor(id);
+                        }
+                    }
+                });
+            }
             ui.separator();
             let filter = app.shell.relation_filter.trim().to_ascii_lowercase();
             let selected = app.shell.selection.items().to_vec();
@@ -153,6 +179,20 @@ fn list_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                             }
                             if ui.small_button("Edit").clicked() {
                                 app.open_relation_editor(id);
+                            }
+                            if ui
+                                .small_button("Duplicate")
+                                .on_hover_text("Copy this relation's tags and members")
+                                .clicked()
+                            {
+                                app.duplicate_relation(id);
+                            }
+                            if ui
+                                .small_button("Delete")
+                                .on_hover_text("Delete the relation and detach it from its parents")
+                                .clicked()
+                            {
+                                app.delete_relation(id);
                             }
                         });
                     }

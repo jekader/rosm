@@ -2610,6 +2610,7 @@ impl RosmApp {
             .iter()
             .cloned()
             .collect();
+        self.validator.ignored = saved.ignored_validator_errors.iter().cloned().collect();
         self.shell.shortcuts.restore(&saved.shortcut_overrides);
         self.layers.imagery_cache_tiles = saved.imagery_cache_tiles.max(16);
         self.layers.disabled_imagery = saved.disabled_imagery.iter().cloned().collect();
@@ -2726,6 +2727,7 @@ impl RosmApp {
             .iter()
             .cloned()
             .collect();
+        saved.ignored_validator_errors = self.validator.ignored.iter().cloned().collect();
         saved.shortcut_overrides = self.shell.shortcuts.overrides();
         saved.imagery_default = self.layers.default_imagery.clone().unwrap_or_default();
         saved.imagery_cache_tiles = self.layers.imagery_cache_tiles;

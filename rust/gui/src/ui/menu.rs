@@ -212,6 +212,10 @@ fn edit_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
             app.open_validator();
             ui.close();
         }
+        if ui.button("Validator list management…").clicked() {
+            app.open_validator_management();
+            ui.close();
+        }
         if item(app, ui, "Preferences…", Command::Preferences).clicked() {
             app.run_command(Command::Preferences, ui.ctx());
             ui.close();

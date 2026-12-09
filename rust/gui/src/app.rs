@@ -4000,6 +4000,7 @@ impl RosmApp {
             &mut services.conflicts.open,
             &mut session.dialog,
             &mut validator.open,
+            &mut validator.management_open,
             &mut shell.open_dialog,
             &mut shell.save_dialog,
             &mut shell.move_dialog,

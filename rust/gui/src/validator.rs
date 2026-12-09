@@ -85,6 +85,25 @@ pub struct ValidatorState {
     pub severity_overrides: BTreeMap<String, Severity>,
     /// Tag-checker stylesheets switched off in Preferences → Validator.
     pub disabled_checker_styles: BTreeSet<String>,
+    /// Validator errors the user chose to ignore, keyed by
+    /// [`ignored_key`]. The window and every later run leave them out.
+    pub ignored: BTreeSet<String>,
+    /// Whether the ValidatorListManagementDialog is open.
+    pub management_open: bool,
+}
+
+/// The stable key of one validator error on the ignore list.
+pub fn ignored_key(error: &ValidationError) -> String {
+    let primitive = error
+        .primitives
+        .first()
+        .map(|primitive| match primitive {
+            ValidationPrimitive::Node(id) => format!("node {id}"),
+            ValidationPrimitive::Way(id) => format!("way {id}"),
+            ValidationPrimitive::Relation(id) => format!("relation {id}"),
+        })
+        .unwrap_or_else(|| "-".to_owned());
+    format!("{} | {} | {}", error.test, primitive, error.summary())
 }
 
 impl ValidatorState {
@@ -102,6 +121,18 @@ impl ValidatorState {
                 self.severity_overrides.remove(test);
             }
         }
+    }
+
+    pub fn error_ignored(&self, error: &ValidationError) -> bool {
+        self.ignored.contains(&ignored_key(error))
+    }
+
+    pub fn ignore_error(&mut self, error: &ValidationError) {
+        self.ignored.insert(ignored_key(error));
+    }
+
+    pub fn unignore(&mut self, key: &str) {
+        self.ignored.remove(key);
     }
 
     pub fn checker_style_enabled(&self, id: &str) -> bool {
@@ -159,6 +190,48 @@ impl RosmApp {
         self.run_validator();
     }
 
+    /// Opens the ignored-error/rule manager, JOSM's
+    /// `ValidatorListManagementDialog`.
+    pub fn open_validator_management(&mut self) {
+        self.validator.management_open = true;
+        self.shell
+            .set_status("Validator rules and the ignore list");
+    }
+
+    /// Adds the error at `index` to the ignore list and re-runs the checks.
+    pub fn ignore_validation_error(&mut self, index: usize) {
+        let Some(error) = self.validator.errors.get(index).cloned() else {
+            return;
+        };
+        let key = ignored_key(&error);
+        self.validator.ignore_error(&error);
+        self.validator.open = true;
+        self.run_validator();
+        if self.validator.ignored.contains(&key) {
+            self.shell.set_status(format!("Ignored: {}", error.summary()));
+        }
+        if let Err(error) = self.persist_settings() {
+            eprintln!("warning: could not save the validator ignore list: {error}");
+        }
+    }
+
+    /// Removes one ignore key and runs the checks again.
+    pub fn unignore_validation_error(&mut self, key: &str) {
+        self.validator.unignore(key);
+        self.run_validator();
+        if let Err(error) = self.persist_settings() {
+            eprintln!("warning: could not save the validator ignore list: {error}");
+        }
+    }
+
+    pub fn clear_ignored_validation_errors(&mut self) {
+        self.validator.ignored.clear();
+        self.run_validator();
+        if let Err(error) = self.persist_settings() {
+            eprintln!("warning: could not save the validator ignore list: {error}");
+        }
+    }
+
     /// Applies a per-test enable change: re-runs an open validator window and
     /// writes the choice to the config file.
     pub fn persist_validator_preferences(&mut self) {
@@ -178,7 +251,9 @@ impl RosmApp {
             &self.editor.data,
             &self.validator.disabled_checker_styles,
         ));
-        errors.retain(|error| self.validator.test_enabled(&error.test));
+        errors.retain(|error| {
+            self.validator.test_enabled(&error.test) && !self.validator.error_ignored(error)
+        });
         for error in &mut errors {
             if let Some(severity) = self.validator.severity_override(&error.test) {
                 error.severity = severity;
@@ -356,6 +431,41 @@ mod tests {
                 .iter()
                 .all(|error| error.test != "Tag checker")
         );
+    }
+
+    #[test]
+    fn ignoring_an_error_hides_it_and_removing_it_brings_it_back() {
+        let mut app = app();
+        app.open_validator();
+        let index = app
+            .validator
+            .errors
+            .iter()
+            .position(|error| error.test == "Unclosed Ways")
+            .unwrap();
+        let key = ignored_key(&app.validator.errors[index]);
+        app.ignore_validation_error(index);
+        assert!(app.validator.ignored.contains(&key));
+        assert!(
+            app.validator
+                .errors
+                .iter()
+                .all(|error| ignored_key(error) != key)
+        );
+        app.open_validator_management();
+        assert!(app.validator.management_open);
+        app.unignore_validation_error(&key);
+        assert!(!app.validator.ignored.contains(&key));
+        assert!(
+            app.validator
+                .errors
+                .iter()
+                .any(|error| ignored_key(error) == key)
+        );
+        app.ignore_validation_error(0);
+        assert!(!app.validator.ignored.is_empty());
+        app.clear_ignored_validation_errors();
+        assert!(app.validator.ignored.is_empty());
     }
 
     #[test]

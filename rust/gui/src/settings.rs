@@ -92,6 +92,8 @@ pub struct SavedSettings {
     pub validator_severity: Vec<String>,
     /// Tag-checker stylesheet ids switched off in Preferences → Validator.
     pub disabled_checker_styles: Vec<String>,
+    /// Validator error keys on the ignore list.
+    pub ignored_validator_errors: Vec<String>,
     /// Rebound shortcuts as `command=Ctrl+Alt+K`.
     pub shortcut_overrides: Vec<String>,
     /// Provider URL added automatically as an imagery layer at startup.
@@ -167,6 +169,7 @@ impl Default for SavedSettings {
             disabled_validator_tests: Vec::new(),
             validator_severity: Vec::new(),
             disabled_checker_styles: Vec::new(),
+            ignored_validator_errors: Vec::new(),
             shortcut_overrides: Vec::new(),
             imagery_default: String::new(),
             imagery_cache_tiles: 1024,
@@ -543,7 +546,10 @@ impl SavedSettings {
                 ));
             }
         }
-        if !self.validator_severity.is_empty() || !self.disabled_checker_styles.is_empty() {
+        if !self.validator_severity.is_empty()
+            || !self.disabled_checker_styles.is_empty()
+            || !self.ignored_validator_errors.is_empty()
+        {
             if self.disabled_validator_tests.is_empty() {
                 out.push_str("\n[validator]\n");
             }
@@ -557,6 +563,12 @@ impl SavedSettings {
                 out.push_str(&format!(
                     "\"checker_disabled_{index}\" = \"{}\"\n",
                     toml_escape(id)
+                ));
+            }
+            for (index, key) in self.ignored_validator_errors.iter().enumerate() {
+                out.push_str(&format!(
+                    "\"ignored_{index}\" = \"{}\"\n",
+                    toml_escape(key)
                 ));
             }
         }
@@ -795,6 +807,10 @@ impl SavedSettings {
                         && let Some(value) = toml_string(value)
                     {
                         settings.disabled_checker_styles.push(value);
+                    } else if key.starts_with("ignored_")
+                        && let Some(value) = toml_string(value)
+                    {
+                        settings.ignored_validator_errors.push(value);
                     }
                 }
                 Section::Remote => match key.as_str() {
@@ -1403,6 +1419,7 @@ mod tests {
             disabled_validator_tests: vec!["Long segments".to_owned()],
             validator_severity: vec!["Crossing ways=warning".to_owned()],
             disabled_checker_styles: vec!["religion".to_owned()],
+            ignored_validator_errors: vec!["Crossing ways | way 10 | crosses".to_owned()],
             shortcut_overrides: vec!["open=Ctrl+Alt+P".to_owned()],
             imagery_default: "https://tile.example/{z}/{x}/{y}.png".to_owned(),
             imagery_cache_tiles: 512,

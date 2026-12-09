@@ -119,7 +119,7 @@ Priority is for the next slices: **P1** next, **P2** after that, **P3** later,
 | `gui/history/HistoryBrowser` | ported | - | Object history, version comparison and revert. |
 | `gui/dialogs/ConflictDialog`, `ConflictResolutionDialog` | ported | - | Per-tag, geometry and relation-member resolution on a 409, then retry. |
 | `gui/dialogs/validator/ValidatorDialog` | ported | - | Error/warning list, selection and fixes. |
-| `gui/dialogs/validator/ValidatorListManagementDialog` | missing | P3 | No way to manage ignored errors or validator rules. |
+| `gui/dialogs/validator/ValidatorListManagementDialog` | ported | - | Edit → Validator list management opens the ignore list and the same per-test enable/severity and tag-checker switches as Preferences → Validator; the Validator window's Ignore button adds the clicked error and removes it from later runs, and the list persists in the config file. |
 | `gui/dialogs/changeset/ChangesetCacheManager` | ported | - | Load/search changesets, tags, discussion, contents and merge. |
 | `gui/dialogs/NotesDialog` | ported | - | Download, filter, create, comment, close and reopen notes. |
 | `gui/dialogs/layer/LayerListDialog` | ported | - | Data, imagery and GPX layers with visibility, merge, remove and dock sections. |

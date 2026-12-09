@@ -23,6 +23,7 @@ pub enum ShellAction {
     Session,
     Relations,
     Validator,
+    ValidatorManagement,
     MapStyle,
     MapStyleSettings,
     Imagery,
@@ -103,6 +104,11 @@ const SHELL_ENTRIES: &[PaletteEntry] = &[
         label: "Validator…",
         keywords: "edit validation errors warnings checks",
         action: PaletteAction::Shell(ShellAction::Validator),
+    },
+    PaletteEntry {
+        label: "Validator list management…",
+        keywords: "edit validation ignored errors rules checks",
+        action: PaletteAction::Shell(ShellAction::ValidatorManagement),
     },
     PaletteEntry {
         label: "Map style…",
@@ -291,6 +297,7 @@ pub fn run_action(app: &mut RosmApp, ctx: &egui::Context, action: PaletteAction)
             ShellAction::Session => app.session.dialog = true,
             ShellAction::Relations => app.open_relation_list(),
             ShellAction::Validator => app.open_validator(),
+            ShellAction::ValidatorManagement => app.open_validator_management(),
             ShellAction::MapStyle => {
                 app.shell.style_dialog = true;
                 app.shell.style_error = None;

@@ -464,6 +464,14 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
             .set_enabled(rest.trim(), false)
             .map_err(|error| error)?,
         "preferences" => app.open_preferences(),
+        "validator-management" => app.open_validator_management(),
+        "validator-ignore" => {
+            let index = rest
+                .trim()
+                .parse::<usize>()
+                .map_err(|_| "validator-ignore needs an error index".to_owned())?;
+            app.ignore_validation_error(index);
+        }
         "menu-search" => {
             app.open_menu_search();
             app.shell.menu_search_query = rest.to_owned();

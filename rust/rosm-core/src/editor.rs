@@ -1805,6 +1805,153 @@ impl Editor {
         })
     }
 
+    /// JOSM's `CreateMultipolygonAction` in update mode (Ctrl+Shift+B):
+    /// recomputes the outer/inner roles of an existing multipolygon relation
+    /// from its way members plus any selected ways, keeps the old member
+    /// order, drops duplicate and non-way members and adds newly selected
+    /// ways. Tags that all outer ways share move onto the relation like in the
+    /// create action. Returns the number of members after the update, or 0
+    /// when nothing changed.
+    pub fn update_multipolygon(
+        &mut self,
+        relation_id: i64,
+        ways: &[i64],
+    ) -> Result<usize, EditError> {
+        self.apply("Update multipolygon", |data, _ids| {
+            let old = match data.relation(relation_id) {
+                Some(relation) if !relation.deleted => relation.clone(),
+                Some(_) => return err(format!("relation {relation_id} is deleted")),
+                None => return err(format!("relation {relation_id} does not exist")),
+            };
+            if old.tags.get("type") != Some("multipolygon") {
+                return err(format!("relation {relation_id} is not a multipolygon"));
+            }
+
+            let mut ids: Vec<i64> = old
+                .members
+                .iter()
+                .filter(|member| member.kind == "way")
+                .map(|member| member.id)
+                .collect();
+            for id in ways {
+                if !ids.contains(id) {
+                    ids.push(*id);
+                }
+            }
+
+            let mut input: Vec<Way> = Vec::new();
+            for id in ids {
+                match data.way(id) {
+                    Some(way) if !way.deleted => {
+                        if !way.is_closed() {
+                            return err(format!("way {id} is not closed"));
+                        }
+                        if !input.iter().any(|known| known.id == way.id) {
+                            input.push(way.clone());
+                        }
+                    }
+                    Some(_) => return err(format!("way {id} is deleted")),
+                    None => return err(format!("way {id} does not exist")),
+                }
+            }
+            if input.is_empty() {
+                return err("the multipolygon has no usable ways");
+            }
+
+            input.sort_by(|a, b| {
+                ring_area(data, b)
+                    .total_cmp(&ring_area(data, a))
+                    .then(a.id.cmp(&b.id))
+            });
+            let mut calculated = Vec::with_capacity(input.len());
+            for (index, way) in input.iter().enumerate() {
+                let point = ring_sample_point(data, way)?;
+                let depth = input
+                    .iter()
+                    .enumerate()
+                    .filter(|(other, ring)| *other != index && ring_contains(data, ring, point))
+                    .count();
+                calculated.push(Member {
+                    kind: "way".to_owned(),
+                    id: way.id,
+                    role: if depth % 2 == 0 { "outer" } else { "inner" }.to_owned(),
+                });
+            }
+
+            // Keep the old order, update roles in place and append the new
+            // ways at the end. Non-way and duplicate members are dropped.
+            let mut merged: Vec<Member> = Vec::new();
+            let mut changed = false;
+            for member in &old.members {
+                if member.kind != "way" {
+                    changed = true;
+                    continue;
+                }
+                let Some(computed) = calculated.iter().find(|new| new.id == member.id) else {
+                    changed = true;
+                    continue;
+                };
+                if member.role != computed.role {
+                    changed = true;
+                }
+                if merged.iter().any(|known| known.id == computed.id) {
+                    changed = true;
+                } else {
+                    merged.push(computed.clone());
+                }
+            }
+            for computed in &calculated {
+                if !merged.iter().any(|known| known.id == computed.id) {
+                    merged.push(computed.clone());
+                    changed = true;
+                }
+            }
+            if !changed {
+                return Ok(0);
+            }
+
+            let outer: Vec<Way> = input
+                .iter()
+                .filter(|way| {
+                    merged
+                        .iter()
+                        .any(|member| member.id == way.id && member.role == "outer")
+                })
+                .cloned()
+                .collect();
+            let moved = multipolygon_tags(&outer);
+            let mut tags = old.tags.clone();
+            for (key, value) in moved.iter() {
+                if key == "type" {
+                    continue;
+                }
+                match tags.get(key) {
+                    None => tags.put(key, value),
+                    // A differing relation value wins; the way keeps its tag
+                    // instead of losing a conflicting value.
+                    Some(existing) if existing != value => continue,
+                    Some(_) => {}
+                }
+                for way in &outer {
+                    if let Some(way) = data.way_mut(way.id) {
+                        if way.tags.get(key) == Some(value) {
+                            way.tags.remove(key);
+                            way.modified = true;
+                        }
+                    }
+                }
+            }
+
+            let mut relation = old;
+            relation.members = merged;
+            relation.tags = tags;
+            relation.modified = true;
+            let member_count = relation.members.len();
+            data.insert_relation(relation);
+            Ok(member_count)
+        })
+    }
+
     /// JOSM's `JoinAreasAction` for the common case: joins overlapping closed
     /// ways (and the members of selected multipolygon relations) into the
     /// boundary of their union. Shared segments cancel, the remaining edges
@@ -6070,6 +6217,122 @@ mod tests {
             Some("yes")
         );
         assert!(editor.data.relation(relation).is_none());
+    }
+
+    #[test]
+    fn update_multipolygon_recomputes_roles_and_drops_non_way_members() {
+        let mut editor = Editor::default();
+        let o1 = editor.add_node(0.0, 0.0).unwrap();
+        let o2 = editor.add_node(0.0, 0.004).unwrap();
+        let o3 = editor.add_node(0.004, 0.004).unwrap();
+        let o4 = editor.add_node(0.004, 0.0).unwrap();
+        let outer = editor.add_way(&[o1, o2, o3, o4, o1]).unwrap();
+        let i1 = editor.add_node(0.001, 0.001).unwrap();
+        let i2 = editor.add_node(0.001, 0.002).unwrap();
+        let i3 = editor.add_node(0.002, 0.002).unwrap();
+        let i4 = editor.add_node(0.002, 0.001).unwrap();
+        let inner = editor.add_way(&[i1, i2, i3, i4, i1]).unwrap();
+        let relation = editor.create_multipolygon(&[outer, inner]).unwrap();
+        // Conflicting values stay where they are; the relation keeps its own.
+        editor
+            .set_tag(Primitive::Way(outer), "name", Some("Way"))
+            .unwrap();
+        editor
+            .set_tag(Primitive::Relation(relation), "name", Some("Relation"))
+            .unwrap();
+
+        // Wrong roles and a node member, as an old or hand-edited relation.
+        {
+            let data = editor.data.relation_mut(relation).unwrap();
+            for member in &mut data.members {
+                member.role = if member.role == "outer" {
+                    "inner".to_owned()
+                } else {
+                    "outer".to_owned()
+                };
+            }
+            data.members.push(Member {
+                kind: "node".to_owned(),
+                id: o1,
+                role: "label".to_owned(),
+            });
+        }
+
+        let members = editor.update_multipolygon(relation, &[]).unwrap();
+        assert_eq!(members, 2);
+        let data = editor.data.relation(relation).unwrap();
+        assert_eq!(data.tags.get("name"), Some("Relation"));
+        assert_eq!(
+            editor.data.way(outer).unwrap().tags.get("name"),
+            Some("Way"),
+            "a conflicting way tag is not removed"
+        );
+        assert_eq!(
+            data.members,
+            vec![
+                Member {
+                    kind: "way".to_owned(),
+                    id: outer,
+                    role: "outer".to_owned()
+                },
+                Member {
+                    kind: "way".to_owned(),
+                    id: inner,
+                    role: "inner".to_owned()
+                },
+            ],
+            "roles are fixed, the node member is gone and the order kept"
+        );
+
+        // A second run is a no-op.
+        assert_eq!(editor.update_multipolygon(relation, &[]).unwrap(), 0);
+
+        // A selected closed way outside the relation is added as an outer.
+        let n1 = editor.add_node(0.010, 0.010).unwrap();
+        let n2 = editor.add_node(0.010, 0.014).unwrap();
+        let n3 = editor.add_node(0.014, 0.014).unwrap();
+        let n4 = editor.add_node(0.014, 0.010).unwrap();
+        let added = editor.add_way(&[n1, n2, n3, n4, n1]).unwrap();
+        assert_eq!(editor.update_multipolygon(relation, &[added]).unwrap(), 3);
+        assert!(editor
+            .data
+            .relation(relation)
+            .unwrap()
+            .members
+            .iter()
+            .any(|member| member.id == added && member.role == "outer"));
+    }
+
+    #[test]
+    fn update_multipolygon_rejects_a_non_multipolygon_or_open_way() {
+        let mut editor = Editor::default();
+        let a = editor.add_node(0.0, 0.0).unwrap();
+        let b = editor.add_node(0.0, 0.001).unwrap();
+        let open = editor.add_way(&[a, b]).unwrap();
+        let relation = editor
+            .add_relation(
+                &[Member {
+                    kind: "way".to_owned(),
+                    id: open,
+                    role: "outer".to_owned(),
+                }],
+                &Tags::new(),
+            )
+            .unwrap();
+        assert!(editor.update_multipolygon(relation, &[]).is_err());
+
+        let c = editor.add_node(0.001, 0.001).unwrap();
+        let closed = editor.add_way(&[a, b, c, a]).unwrap();
+        editor
+            .set_tag(
+                Primitive::Relation(relation),
+                "type",
+                Some("multipolygon"),
+            )
+            .unwrap();
+        assert!(editor.update_multipolygon(relation, &[closed]).is_err());
+        assert!(editor.update_multipolygon(relation, &[]).is_err());
+        assert!(editor.update_multipolygon(999, &[]).is_err());
     }
 
     #[test]

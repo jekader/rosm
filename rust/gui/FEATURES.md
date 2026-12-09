@@ -226,7 +226,7 @@ narrow, **low** is marginal or covered by another path.
 | `DuplicateAction` | ported | high | Edit → Duplicate (`Ctrl+D`), core clipboard duplication. |
 | `FollowLineAction` | ported | high | Draw-tool continuation (`Shift+F`), core `extend_way`. |
 | `CreateMultipolygonAction` (create) | ported | high | Edit → Create multipolygon (`Ctrl+B`), core `create_multipolygon`. |
-| `CreateMultipolygonAction` (update) | missing | medium | No Edit → Update multipolygon (`Ctrl+Shift+B`): ROSM can create but not recompute the roles/tags of an existing selected multipolygon. |
+| `CreateMultipolygonAction` (update) | ported | medium | Edit → Update multipolygon (`Ctrl+Shift+B`), core `update_multipolygon`: recomputes the roles of a selected relation from its way members plus the selected ways, keeps the member order, drops non-way/duplicate members, adds new ways and moves shared outer tags. |
 | `SelectAllAction`, `UnselectAllAction`, `InvertSelectionAction` | ported | high | Edit → Select all / Unselect all / Invert selection, Selection list and `Ctrl+A` / `Ctrl+Shift+A` / `Esc`. |
 | `SelectNonBranchingWaySequencesAction` | ported | high | Edit → Non-branching way sequences (`Shift+W`): extends the selected ways along endpoints that have exactly one unselected continuation, stopping at branches, selected ways and way ends. Pure selection, no undo entry. |
 | `SelectSharedChildObjectsAction` | ported | medium | Edit → Select shared child objects intersects the selected ways' nodes and relations' members; no shortcut, like JOSM. Pure selection, no undo entry. |
@@ -257,8 +257,8 @@ narrow, **low** is marginal or covered by another path.
 | `ReportBugAction`, `ShowStatusReportAction`, `RestartAction` | missing | low | Application shell actions, not editing. |
 
 The remaining gap in this audit is therefore small and selection-focused.
-Non-branching way sequences and shared child objects are now ported; updating
-an existing multipolygon, select-by-internal-point double-click and the
+Non-branching way sequences, shared child objects and updating an existing
+multipolygon are now ported; select-by-internal-point double-click and the
 download-refresh actions stay as the listed medium-value work.
 
 ## Commands added to the core for the GUI
@@ -297,6 +297,8 @@ the GUI has no second model:
 - `orthogonalize_way` - `OrthogonalizeAction`'s square-up.
 - `create_multipolygon` - `CreateMultipolygonAction`'s relation, role guessing
   and tag move.
+- `update_multipolygon` - `CreateMultipolygonAction`'s update mode: recompute
+  roles, keep member order, drop non-way members and add selected ways.
 - `join_areas` - `JoinAreasAction`'s union of closed ways: segment
   cancellation, ring assembly and nesting.
 - `split_way_at_segment` - `SplitMode`'s insert-then-split as one command.

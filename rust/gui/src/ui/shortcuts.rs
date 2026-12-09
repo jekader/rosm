@@ -59,6 +59,7 @@ pub enum Command {
     CreateCircle,
     Orthogonalize,
     CreateMultipolygon,
+    UpdateMultipolygon,
     JoinAreas,
     SimplifyWay,
     DistributeNodes,
@@ -81,7 +82,7 @@ pub enum Command {
 }
 
 impl Command {
-    pub const ALL: [Self; 67] = [
+    pub const ALL: [Self; 68] = [
         Self::Open,
         Self::Save,
         Self::Quit,
@@ -130,6 +131,7 @@ impl Command {
         Self::CreateCircle,
         Self::Orthogonalize,
         Self::CreateMultipolygon,
+        Self::UpdateMultipolygon,
         Self::JoinAreas,
         Self::SimplifyWay,
         Self::DistributeNodes,
@@ -206,6 +208,7 @@ impl Command {
             Self::CreateCircle => "create_circle",
             Self::Orthogonalize => "orthogonalize",
             Self::CreateMultipolygon => "create_multipolygon",
+            Self::UpdateMultipolygon => "update_multipolygon",
             Self::JoinAreas => "join_areas",
             Self::SimplifyWay => "simplify_way",
             Self::DistributeNodes => "distribute_nodes",
@@ -392,6 +395,14 @@ impl Command {
             ),
             Self::Orthogonalize => KeyboardShortcut::new(Modifiers::NONE, Key::Q),
             Self::CreateMultipolygon => KeyboardShortcut::new(Modifiers::CTRL, Key::B),
+            Self::UpdateMultipolygon => KeyboardShortcut::new(
+                Modifiers {
+                    ctrl: true,
+                    shift: true,
+                    ..Modifiers::NONE
+                },
+                Key::B,
+            ),
             Self::JoinAreas => KeyboardShortcut::new(
                 Modifiers {
                     shift: true,
@@ -529,6 +540,7 @@ impl Command {
             Self::CreateCircle => "Shift+O",
             Self::Orthogonalize => "Q",
             Self::CreateMultipolygon => "Ctrl+B",
+            Self::UpdateMultipolygon => "Ctrl+Shift+B",
             Self::JoinAreas => "Shift+J",
             Self::SimplifyWay => "Shift+Y",
             Self::DistributeNodes => "Shift+B",
@@ -602,6 +614,7 @@ impl Command {
             Self::CreateCircle => "Create a circle through the selection",
             Self::Orthogonalize => "Square up the selected ways",
             Self::CreateMultipolygon => "Create a multipolygon from the selected ways",
+            Self::UpdateMultipolygon => "Recompute the selected multipolygon's roles",
             Self::JoinAreas => "Join the selected areas into their union",
             Self::SimplifyWay => "Simplify the selected ways",
             Self::DistributeNodes => "Distribute the selected nodes evenly",

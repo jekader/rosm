@@ -2997,6 +2997,71 @@ impl RosmApp {
         }
     }
 
+    /// Recomputes the roles of the selected multipolygon relation, adding the
+    /// selected ways (JOSM `CreateMultipolygonAction` update mode,
+    /// Ctrl+Shift+B).
+    pub fn update_multipolygon_from_selection(&mut self) {
+        let Some(relation) = self.selected_multipolygon_relation() else {
+            self.shell.set_status(
+                "Select the ways of one multipolygon relation to update it",
+            );
+            return;
+        };
+        let ways = self.selected_ways();
+        match self.editor.update_multipolygon(relation, &ways) {
+            Ok(0) => self.shell.set_status("The multipolygon is already up to date"),
+            Ok(members) => {
+                self.dirty = true;
+                self.invalidate_caches();
+                self.shell.selection.set(PrimitiveRef::Relation(relation));
+                self.reload_tags();
+                self.shell.set_status(format!(
+                    "Updated multipolygon relation {relation} ({members} member(s))"
+                ));
+            }
+            Err(error) => self.shell.set_status(error.to_string()),
+        }
+    }
+
+    /// Whether the update-multipolygon action has an unambiguous target.
+    pub fn can_update_multipolygon(&self) -> bool {
+        self.selected_multipolygon_relation().is_some()
+    }
+
+    /// The one multipolygon relation implicated by the selection, JOSM's
+    /// `CreateMultipolygonAction.getSelectedMultipolygonRelation`.
+    fn selected_multipolygon_relation(&self) -> Option<i64> {
+        let relations = self.selected_relations();
+        if let [relation] = relations.as_slice() {
+            if self
+                .editor
+                .data
+                .relation(*relation)
+                .is_some_and(|relation| relation.tags.get("type") == Some("multipolygon"))
+            {
+                return Some(*relation);
+            }
+            return None;
+        }
+        let mut candidate = None;
+        for way in self.selected_ways() {
+            for relation in self.editor.data.relations.values().filter(|relation| {
+                !relation.deleted
+                    && relation.tags.get("type") == Some("multipolygon")
+                    && relation
+                        .members
+                        .iter()
+                        .any(|member| member.kind == "way" && member.id == way)
+            }) {
+                if candidate.is_some_and(|id| id != relation.id) {
+                    return None;
+                }
+                candidate = Some(relation.id);
+            }
+        }
+        candidate
+    }
+
     /// Closes the selected open way by repeating its first node (JOSM's draw
     /// mode close, offered as a direct action too).
     pub fn close_selected_way(&mut self) {
@@ -4618,6 +4683,7 @@ impl RosmApp {
             Command::CreateCircle => self.create_circle_from_selection(),
             Command::Orthogonalize => self.orthogonalize_selected_ways(),
             Command::CreateMultipolygon => self.create_multipolygon_from_selection(),
+            Command::UpdateMultipolygon => self.update_multipolygon_from_selection(),
             Command::JoinAreas => self.join_areas_from_selection(),
             Command::SimplifyWay => self.open_simplify_dialog(),
             Command::DistributeNodes => self.distribute_selection(),
@@ -6807,6 +6873,45 @@ mod tests {
         app.clear_selection();
         app.create_multipolygon_from_selection();
         assert!(app.shell.status.contains("Select at least one closed way"));
+    }
+
+    #[test]
+    fn updating_a_multipolygon_recomputes_its_roles() {
+        let mut app = RosmApp::new(rosm_core::xml::parse_str(
+            r#"<osm version='0.6'>
+              <node id='1' lat='0.000' lon='0.000'/>
+              <node id='2' lat='0.000' lon='0.004'/>
+              <node id='3' lat='0.004' lon='0.004'/>
+              <node id='4' lat='0.004' lon='0.000'/>
+              <way id='10'><nd ref='1'/><nd ref='2'/><nd ref='3'/><nd ref='4'/><nd ref='1'/></way>
+              <node id='5' lat='0.001' lon='0.001'/>
+              <node id='6' lat='0.001' lon='0.002'/>
+              <node id='7' lat='0.002' lon='0.002'/>
+              <node id='8' lat='0.002' lon='0.001'/>
+              <way id='11'><nd ref='5'/><nd ref='6'/><nd ref='7'/><nd ref='8'/><nd ref='5'/></way>
+              <relation id='20'>
+                <member type='way' ref='10' role='inner'/>
+                <member type='way' ref='11' role='outer'/>
+                <tag k='type' v='multipolygon'/>
+              </relation>
+            </osm>"#,
+        ));
+        app.shell
+            .selection
+            .set_many([PrimitiveRef::Way(10), PrimitiveRef::Way(11)]);
+        assert!(app.can_update_multipolygon());
+        app.update_multipolygon_from_selection();
+        let relation = app.data().relation(20).unwrap();
+        assert_eq!(relation.members[0].role, "outer");
+        assert_eq!(relation.members[1].role, "inner");
+        assert_eq!(app.shell.selection.single(), Some(PrimitiveRef::Relation(20)));
+        assert!(app.shell.status.contains("Updated multipolygon"), "{}", app.shell.status);
+        app.undo();
+        assert_eq!(app.data().relation(20).unwrap().members[0].role, "inner");
+
+        app.clear_selection();
+        app.update_multipolygon_from_selection();
+        assert!(app.shell.status.contains("multipolygon relation"));
     }
 
     #[test]

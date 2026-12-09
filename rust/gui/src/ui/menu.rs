@@ -341,6 +341,7 @@ fn edit_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
             ("Create circle", Command::CreateCircle),
             ("Orthogonalize shape", Command::Orthogonalize),
             ("Create multipolygon", Command::CreateMultipolygon),
+            ("Update multipolygon", Command::UpdateMultipolygon),
             ("Join areas", Command::JoinAreas),
             ("Simplify way…", Command::SimplifyWay),
             ("Distribute nodes", Command::DistributeNodes),
@@ -356,7 +357,15 @@ fn edit_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
             ("Unglue node", Command::UnglueNode),
             ("Disconnect node from way", Command::UnjoinNodeFromWay),
         ] {
-            if item(app, ui, label, command).clicked() {
+            let enabled =
+                command != Command::UpdateMultipolygon || app.can_update_multipolygon();
+            if ui
+                .add_enabled(
+                    enabled,
+                    Button::new(label).shortcut_text(app.shell.shortcuts.label(command)),
+                )
+                .clicked()
+            {
                 app.run_command(command, ui.ctx());
                 ui.close();
             }

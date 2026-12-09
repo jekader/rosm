@@ -76,6 +76,10 @@ pub struct SavedSettings {
     pub recent_files: Vec<String>,
     /// Validator test names switched off in Preferences → Validator.
     pub disabled_validator_tests: Vec<String>,
+    /// Validator severity overrides as `Test=Error|Warning|Other`.
+    pub validator_severity: Vec<String>,
+    /// Tag-checker stylesheet ids switched off in Preferences → Validator.
+    pub disabled_checker_styles: Vec<String>,
     /// Upload strategy key (`single`, `chunked`, `individual`).
     pub upload_strategy: String,
     /// Maximum primitives per chunked upload request.
@@ -118,6 +122,8 @@ impl Default for SavedSettings {
             filters: Vec::new(),
             recent_files: Vec::new(),
             disabled_validator_tests: Vec::new(),
+            validator_severity: Vec::new(),
+            disabled_checker_styles: Vec::new(),
             upload_strategy: "single".to_owned(),
             upload_chunk_size: 1000,
             remote_control_enabled: false,
@@ -356,6 +362,23 @@ impl SavedSettings {
                 ));
             }
         }
+        if !self.validator_severity.is_empty() || !self.disabled_checker_styles.is_empty() {
+            if self.disabled_validator_tests.is_empty() {
+                out.push_str("\n[validator]\n");
+            }
+            for (index, override_line) in self.validator_severity.iter().enumerate() {
+                out.push_str(&format!(
+                    "\"severity_{index}\" = \"{}\"\n",
+                    toml_escape(override_line)
+                ));
+            }
+            for (index, id) in self.disabled_checker_styles.iter().enumerate() {
+                out.push_str(&format!(
+                    "\"checker_disabled_{index}\" = \"{}\"\n",
+                    toml_escape(id)
+                ));
+            }
+        }
         out
     }
 
@@ -527,6 +550,14 @@ impl SavedSettings {
                         && let Some(value) = toml_string(value)
                     {
                         settings.disabled_validator_tests.push(value);
+                    } else if key.starts_with("severity_")
+                        && let Some(value) = toml_string(value)
+                    {
+                        settings.validator_severity.push(value);
+                    } else if key.starts_with("checker_disabled_")
+                        && let Some(value) = toml_string(value)
+                    {
+                        settings.disabled_checker_styles.push(value);
                     }
                 }
                 Section::Remote => match key.as_str() {
@@ -1055,6 +1086,8 @@ mod tests {
                 "/data/village.osm".to_owned(),
             ],
             disabled_validator_tests: vec!["Long segments".to_owned()],
+            validator_severity: vec!["Crossing ways=warning".to_owned()],
+            disabled_checker_styles: vec!["religion".to_owned()],
             upload_strategy: "chunked".to_owned(),
             upload_chunk_size: 250,
             remote_control_enabled: true,
@@ -1071,6 +1104,8 @@ mod tests {
         assert!(text.contains("[filters]"), "{text}");
         assert!(text.contains("[recent]"), "{text}");
         assert!(text.contains("[validator]"), "{text}");
+        assert!(text.contains("\"severity_0\" = \"Crossing ways=warning\""), "{text}");
+        assert!(text.contains("\"checker_disabled_0\" = \"religion\""), "{text}");
         assert!(text.contains("[upload]"), "{text}");
         assert!(text.contains("chunk_size = 250"), "{text}");
         assert!(text.contains("[remote]"), "{text}");

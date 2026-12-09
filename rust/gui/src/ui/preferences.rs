@@ -524,27 +524,110 @@ fn validator_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
     ui.label(
         RichText::new(
             "Switched-off checks are left out of every validation run, like JOSM's \
-             Validator preferences.",
+             Validator preferences. The severity column overrides a check's own \
+             error/warning level; Default keeps it.",
         )
         .weak()
         .size(11.5),
     );
     ui.separator();
     let mut changed = None;
+    let mut severity_changed: Option<(String, Option<rosm_core::validation::Severity>)> = None;
     egui::ScrollArea::vertical()
         .id_salt("preferences_validator_tests")
-        .max_height(300.0)
+        .max_height(260.0)
         .auto_shrink([false, true])
         .show(ui, |ui| {
-            for name in app.validator.test_names() {
-                let mut enabled = app.validator.test_enabled(&name);
-                if ui.checkbox(&mut enabled, &name).changed() {
-                    changed = Some((name.clone(), enabled));
-                }
-            }
+            egui::Grid::new("preferences_validator_grid")
+                .num_columns(2)
+                .spacing([16.0, 3.0])
+                .striped(true)
+                .show(ui, |ui| {
+                    for name in app.validator.test_names() {
+                        let mut enabled = app.validator.test_enabled(&name);
+                        if ui.checkbox(&mut enabled, &name).changed() {
+                            changed = Some((name.clone(), enabled));
+                        }
+                        let current = app.validator.severity_override(&name);
+                        let label = current
+                            .map(|severity| severity.label())
+                            .unwrap_or("Default");
+                        egui::ComboBox::from_id_salt(("validator_severity", &name))
+                            .width(92.0)
+                            .selected_text(label)
+                            .show_ui(ui, |ui| {
+                                if ui
+                                    .selectable_label(current.is_none(), "Default")
+                                    .clicked()
+                                {
+                                    severity_changed = Some((name.clone(), None));
+                                }
+                                for severity in [
+                                    rosm_core::validation::Severity::Error,
+                                    rosm_core::validation::Severity::Warning,
+                                    rosm_core::validation::Severity::Other,
+                                ] {
+                                    if ui
+                                        .selectable_label(current == Some(severity), severity.label())
+                                        .clicked()
+                                    {
+                                        severity_changed = Some((name.clone(), Some(severity)));
+                                    }
+                                }
+                            });
+                        ui.end_row();
+                    }
+                });
         });
     if let Some((name, enabled)) = changed {
         app.validator.set_test_enabled(&name, enabled);
+        app.persist_validator_preferences();
+    }
+    if let Some((name, severity)) = severity_changed {
+        app.validator.set_severity_override(&name, severity);
+        app.persist_validator_preferences();
+    }
+
+    ui.separator();
+    ui.horizontal(|ui| {
+        ui.label(RichText::new("Tag checker rules").strong());
+        if ui.small_button("Enable all").clicked() {
+            app.validator.disabled_checker_styles.clear();
+            app.persist_validator_preferences();
+        }
+        if ui.small_button("Disable all").clicked() {
+            app.validator.disabled_checker_styles = crate::mapcss::checker::STYLESHEETS
+                .iter()
+                .map(|(id, _)| (*id).to_owned())
+                .collect();
+            app.persist_validator_preferences();
+        }
+    });
+    ui.label(
+        RichText::new(
+            "The MapCSS tag-checker stylesheets from JOSM's validator rules. \
+             Untick one to leave its rules out of every run.",
+        )
+        .weak()
+        .size(11.0),
+    );
+    let mut style_change = None;
+    egui::Grid::new("preferences_checker_grid")
+        .num_columns(2)
+        .spacing([16.0, 3.0])
+        .striped(true)
+        .show(ui, |ui| {
+            for (id, label) in crate::mapcss::checker::STYLESHEETS {
+                let mut enabled = app.validator.checker_style_enabled(id);
+                if ui.checkbox(&mut enabled, *label).changed() {
+                    style_change = Some(((*id).to_owned(), enabled));
+                }
+                ui.label("");
+                ui.end_row();
+            }
+        });
+    if let Some((id, enabled)) = style_change {
+        app.validator.set_checker_style_enabled(&id, enabled);
         app.persist_validator_preferences();
     }
 }

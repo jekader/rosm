@@ -2311,6 +2311,22 @@ impl RosmApp {
             .iter()
             .cloned()
             .collect();
+        self.validator.severity_overrides = saved
+            .validator_severity
+            .iter()
+            .filter_map(|line| {
+                let (test, severity) = line.split_once('=')?;
+                Some((
+                    test.to_owned(),
+                    crate::validator::severity_from_key(severity)?,
+                ))
+            })
+            .collect();
+        self.validator.disabled_checker_styles = saved
+            .disabled_checker_styles
+            .iter()
+            .cloned()
+            .collect();
         self.remote_control.port = saved.remote_control_port;
         self.remote_control.port_input = saved.remote_control_port.to_string();
         self.remote_control.auto_start = saved.remote_control_enabled;
@@ -2396,6 +2412,20 @@ impl RosmApp {
         saved.disabled_validator_tests = self
             .validator
             .disabled_tests
+            .iter()
+            .cloned()
+            .collect();
+        saved.validator_severity = self
+            .validator
+            .severity_overrides
+            .iter()
+            .map(|(test, severity)| {
+                format!("{test}={}", crate::validator::severity_key(*severity))
+            })
+            .collect();
+        saved.disabled_checker_styles = self
+            .validator
+            .disabled_checker_styles
             .iter()
             .cloned()
             .collect();

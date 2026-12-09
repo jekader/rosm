@@ -6,7 +6,7 @@
 //! selectors (`way[...] > node[...]`) attach the matched parent to the error, as JOSM's
 //! `Environment` does.
 
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 use std::sync::OnceLock;
 
 use rosm_core::validation::{Fix, Primitive as Prim, Severity, ValidationError};
@@ -14,10 +14,35 @@ use rosm_core::validation::{Fix, Primitive as Prim, Severity, ValidationError};
 use crate::mapcss::data::DataSet;
 use crate::mapcss::{Match, ResolvedFix, Rule};
 
-const TEST_NAME: &str = "Tag checker (MapCSS based)";
+const TEST_NAME: &str = "Tag checker";
+
+/// The tag-checker stylesheets, with the labels the Preferences list shows.
+/// The keys are the stable ids persisted in the config file.
+pub const STYLESHEETS: &[(&str, &str)] = &[
+    ("combinations", "Combinations"),
+    ("unnecessary", "Unnecessary tags"),
+    ("numeric", "Numeric values"),
+    ("deprecated", "Deprecated tags"),
+    ("addresses", "Addresses"),
+    ("geometry", "Geometry"),
+    ("highway", "Highways"),
+    ("multiple", "Multiple values"),
+    ("relation", "Relations"),
+    ("religion", "Religion"),
+    ("territories", "Territories"),
+    ("wikipedia", "Wikipedia"),
+];
 
 /// Runs every MapCSS tag-checker stylesheet over the data set.
 pub fn run(data: &rosm_core::model::DataSet) -> Vec<ValidationError> {
+    run_with(data, &BTreeSet::new())
+}
+
+/// Runs the tag-checker stylesheets except the ids in `disabled`.
+pub fn run_with(
+    data: &rosm_core::model::DataSet,
+    disabled: &BTreeSet<String>,
+) -> Vec<ValidationError> {
     let ds = DataSet::from_core(data);
     let mut errors = Vec::new();
     let primitives: Vec<Prim> = ds
@@ -29,7 +54,10 @@ pub fn run(data: &rosm_core::model::DataSet) -> Vec<ValidationError> {
         .collect();
     // JOSM visits one stylesheet at a time (`MapCSSTagChecker.visit` loops the sources
     // outside the primitives), so classes set by one stylesheet never leak into another.
-    for rules in all_rules() {
+    for (id, rules) in all_rules() {
+        if disabled.contains(id) {
+            continue;
+        }
         for prim in &primitives {
             let mut classes = HashSet::new();
             for rule in rules {
@@ -102,20 +130,20 @@ fn to_error(found: &Match) -> ValidationError {
     }
 }
 
-fn all_rules() -> Vec<&'static [Rule]> {
+fn all_rules() -> Vec<(&'static str, &'static [Rule])> {
     vec![
-        unnecessary_rules(),
-        combinations_rules(),
-        numeric_rules(),
-        deprecated_rules(),
-        addresses_rules(),
-        geometry_rules(),
-        highway_rules(),
-        multiple_rules(),
-        relation_rules(),
-        religion_rules(),
-        territories_rules(),
-        wikipedia_rules(),
+        ("unnecessary", unnecessary_rules()),
+        ("combinations", combinations_rules()),
+        ("numeric", numeric_rules()),
+        ("deprecated", deprecated_rules()),
+        ("addresses", addresses_rules()),
+        ("geometry", geometry_rules()),
+        ("highway", highway_rules()),
+        ("multiple", multiple_rules()),
+        ("relation", relation_rules()),
+        ("religion", religion_rules()),
+        ("territories", territories_rules()),
+        ("wikipedia", wikipedia_rules()),
     ]
 }
 
@@ -166,6 +194,21 @@ mod tests {
             "{errors:?}"
         );
         assert!(!errors.iter().any(|error| error.primitives == [Prim::Node(2)]));
+    }
+
+    #[test]
+    fn disabling_a_stylesheet_skips_its_tag_checker_rules() {
+        let data = rosm_core::xml::parse_str(
+            r#"<osm version="0.6">
+                 <node id="1" lat="0" lon="0"><tag k="highway" v="ford"/></node>
+               </osm>"#,
+        );
+        assert!(!run(&data).is_empty());
+        let all: BTreeSet<String> = STYLESHEETS
+            .iter()
+            .map(|(id, _)| (*id).to_owned())
+            .collect();
+        assert!(run_with(&data, &all).is_empty());
     }
 
     #[test]

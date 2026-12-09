@@ -3,9 +3,9 @@
 //! The checks themselves are in `rosm_core::validation`; this module keeps the
 //! result list and turns a clicked error into a selection.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
-use rosm_core::validation::{Primitive as ValidationPrimitive, ValidationError};
+use rosm_core::validation::{Primitive as ValidationPrimitive, Severity, ValidationError};
 
 use crate::app::RosmApp;
 use crate::osm::PrimitiveRef;
@@ -53,6 +53,24 @@ pub const VALIDATOR_TESTS: &[&str] = &[
     "Wrongly Ordered Ways",
 ];
 
+/// The severity a persisted key names (`error`, `warning`, `other`).
+pub fn severity_from_key(key: &str) -> Option<Severity> {
+    match key.trim().to_lowercase().as_str() {
+        "error" => Some(Severity::Error),
+        "warning" => Some(Severity::Warning),
+        "other" | "info" => Some(Severity::Other),
+        _ => None,
+    }
+}
+
+pub fn severity_key(severity: Severity) -> &'static str {
+    match severity {
+        Severity::Error => "error",
+        Severity::Warning => "warning",
+        Severity::Other => "other",
+    }
+}
+
 /// The validator panel: the last results and the highlighted row.
 #[derive(Default)]
 pub struct ValidatorState {
@@ -62,9 +80,41 @@ pub struct ValidatorState {
     /// Tests switched off in Preferences → Validator. They are filtered out
     /// of every run, like JOSM's per-test enable flags.
     pub disabled_tests: BTreeSet<String>,
+    /// Per-test severity overrides (`None` in the map keeps the check's own
+    /// error/warning level).
+    pub severity_overrides: BTreeMap<String, Severity>,
+    /// Tag-checker stylesheets switched off in Preferences → Validator.
+    pub disabled_checker_styles: BTreeSet<String>,
 }
 
 impl ValidatorState {
+    /// The severity a test reports with, after the user's override.
+    pub fn severity_override(&self, test: &str) -> Option<Severity> {
+        self.severity_overrides.get(test).copied()
+    }
+
+    pub fn set_severity_override(&mut self, test: &str, severity: Option<Severity>) {
+        match severity {
+            Some(severity) => {
+                self.severity_overrides.insert(test.to_owned(), severity);
+            }
+            None => {
+                self.severity_overrides.remove(test);
+            }
+        }
+    }
+
+    pub fn checker_style_enabled(&self, id: &str) -> bool {
+        !self.disabled_checker_styles.contains(id)
+    }
+
+    pub fn set_checker_style_enabled(&mut self, id: &str, enabled: bool) {
+        if enabled {
+            self.disabled_checker_styles.remove(id);
+        } else {
+            self.disabled_checker_styles.insert(id.to_owned());
+        }
+    }
     pub fn test_enabled(&self, test: &str) -> bool {
         !self.disabled_tests.contains(test)
     }
@@ -124,8 +174,16 @@ impl RosmApp {
     pub fn run_validator(&mut self) {
         let start = std::time::Instant::now();
         let mut errors = rosm_core::validation::validate(&self.editor.data);
-        errors.extend(crate::mapcss::checker::run(&self.editor.data));
-        errors.retain(|error| self.validator.test_enabled(error.test));
+        errors.extend(crate::mapcss::checker::run_with(
+            &self.editor.data,
+            &self.validator.disabled_checker_styles,
+        ));
+        errors.retain(|error| self.validator.test_enabled(&error.test));
+        for error in &mut errors {
+            if let Some(severity) = self.validator.severity_override(&error.test) {
+                error.severity = severity;
+            }
+        }
         self.validator.errors = errors;
         self.validator.selected = None;
         let elapsed = start.elapsed().as_secs_f64() * 1000.0;
@@ -258,6 +316,46 @@ mod tests {
                 .any(|error| error.test == "Unclosed Ways")
         );
         assert!(app.validator.test_names().iter().any(|name| name == "Multipolygon"));
+    }
+
+    #[test]
+    fn a_severity_override_changes_every_error_of_that_test() {
+        let mut app = app();
+        app.validator.set_severity_override(
+            "Unclosed Ways",
+            Some(rosm_core::validation::Severity::Warning),
+        );
+        app.open_validator();
+        assert!(
+            app.validator
+                .errors
+                .iter()
+                .filter(|error| error.test == "Unclosed Ways")
+                .all(|error| error.severity == rosm_core::validation::Severity::Warning)
+        );
+        assert!(app.validator.warning_count() >= 1);
+        app.validator.set_severity_override("Unclosed Ways", None);
+        app.run_validator();
+        assert!(
+            app.validator
+                .errors
+                .iter()
+                .filter(|error| error.test == "Unclosed Ways")
+                .all(|error| error.severity == rosm_core::validation::Severity::Error)
+        );
+    }
+
+    #[test]
+    fn disabling_the_tag_checker_test_hides_its_errors() {
+        let mut app = app();
+        app.validator.set_test_enabled("Tag checker", false);
+        app.open_validator();
+        assert!(
+            app.validator
+                .errors
+                .iter()
+                .all(|error| error.test != "Tag checker")
+        );
     }
 
     #[test]

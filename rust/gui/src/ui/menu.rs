@@ -508,6 +508,24 @@ fn view_panels_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
             app.remember_ui_settings();
         }
     }
+    ui.separator();
+    let mut minimap = app.shell.minimap_open;
+    if ui
+        .checkbox(&mut minimap, "Minimap")
+        .on_hover_text("Overview map of the data and the current view")
+        .changed()
+    {
+        app.shell.minimap_open = minimap;
+        ui.close();
+    }
+    if item(app, ui, "Fullscreen", Command::Fullscreen).clicked() {
+        app.run_command(Command::Fullscreen, ui.ctx());
+        ui.close();
+    }
+    if item(app, ui, "Toolbar…", Command::ToolbarPreferences).clicked() {
+        app.run_command(Command::ToolbarPreferences, ui.ctx());
+        ui.close();
+    }
 }
 
 /// View → Data: the information windows and overlays.
@@ -526,20 +544,6 @@ fn view_data_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
     }
     if item(app, ui, "Filter…", Command::Filter).clicked() {
         app.run_command(Command::Filter, ui.ctx());
-        ui.close();
-    }
-    ui.separator();
-    let mut minimap = app.shell.minimap_open;
-    if ui
-        .checkbox(&mut minimap, "Minimap")
-        .on_hover_text("Overview map of the data and the current view")
-        .changed()
-    {
-        app.shell.minimap_open = minimap;
-        ui.close();
-    }
-    if item(app, ui, "Fullscreen", Command::Fullscreen).clicked() {
-        app.run_command(Command::Fullscreen, ui.ctx());
         ui.close();
     }
 }
@@ -586,10 +590,6 @@ fn view_style_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
     if ui.button("Map style settings…").clicked() {
         app.shell.style_settings_dialog = true;
         app.shell.style_settings_error = None;
-        ui.close();
-    }
-    if item(app, ui, "Toolbar…", Command::ToolbarPreferences).clicked() {
-        app.run_command(Command::ToolbarPreferences, ui.ctx());
         ui.close();
     }
 }
@@ -680,7 +680,7 @@ pub fn command_menu_path(command: Command) -> &'static str {
     } else if matches!(command, Command::Inspect | Command::InfoWeb | Command::HistoryWeb | Command::Filter) {
         "view data"
     } else if matches!(command, Command::Fullscreen | Command::ToolbarPreferences) {
-        "view style"
+        "view panels"
     } else if matches!(command, Command::JumpToPosition) {
         "view navigate"
     } else {

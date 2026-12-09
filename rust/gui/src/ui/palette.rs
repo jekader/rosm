@@ -227,9 +227,8 @@ fn menu_path(action: PaletteAction) -> &'static str {
             | ShellAction::UserList
             | ShellAction::Validator
             | ShellAction::ValidatorManagement => "edit tools",
-            ShellAction::MapStyle | ShellAction::MapStyleSettings | ShellAction::ToolbarPreferences => {
-                "view style"
-            }
+            ShellAction::MapStyle | ShellAction::MapStyleSettings => "view style",
+            ShellAction::ToolbarPreferences => "view panels",
             ShellAction::Geocode => "view navigate",
             ShellAction::RemoteControl => "view",
             ShellAction::About | ShellAction::Shortcuts => "help",

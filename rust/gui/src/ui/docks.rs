@@ -34,7 +34,7 @@ pub fn show_right(app: &mut RosmApp, ui: &mut egui::Ui) {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui
                         .small_button("×")
-                        .on_hover_text("Hide the dock (View → Right dock)")
+                        .on_hover_text("Hide the dock (View → Panels → Right dock)")
                         .clicked()
                     {
                         app.shell.right_dock_open = false;

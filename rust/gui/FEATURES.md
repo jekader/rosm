@@ -243,7 +243,7 @@ narrow, **low** is marginal or covered by another path.
 | `AddNoteAction` | ported | medium | Note tool places a note and opens the Notes window. |
 | `PlayHeadDragMode` | missing | low | Deferred with audio playback (no audio backend). |
 | `relation/SelectMembersAction` | ported | high | Relation editor → Select members. |
-| `relation/AddSelectionToRelations` | partial | medium | Relation editor → Add selected primitives appends the selection with the draft role. |
+| `relation/AddSelectionToRelations` | ported | medium | Relation editor → Add selected primitives appends the whole selection with the draft role in one undoable command. |
 | `relation/SelectRelationAction`, `SelectInRelationListAction` | partial | low | Clicking a row or the tree selects the relation and opens the editor, so a separate list-only select command adds nothing; skipped as a duplicate path. |
 | `relation/DeleteRelationsAction` | ported | medium | Relations list → Delete removes the relation and detaches it from parent relations through one undoable `delete_detaching` command, clears the selection and closes its editor. |
 | `relation/DuplicateRelationAction` | ported | low | Relations list → Duplicate copies the tags and members into a new relation and opens it; unlike JOSM there is no confirmation dialog, which is marked low value. |

@@ -65,15 +65,17 @@ each crate was built and tested from scratch with
 
 | Suite | Result |
 | --- | --- |
-| `rosm-core` — `cargo test` | **350 passed, 0 failed** (322 library + 7 `api_editor` + 20 `api_mock` + 1 `workflow_cases`; the PBF/workflow bins and doc-tests have no cases) |
-| `rosm-core` — `cargo test --features wasm` | **366 passed, 0 failed** (335 library + 7 `api_editor` + 20 `api_mock` + 3 `wasm_plugin` + 1 `workflow_cases`) |
+| `rosm-core` — `cargo test` | **351 passed, 0 failed** (323 library + 7 `api_editor` + 20 `api_mock` + 1 `workflow_cases`; the PBF/workflow bins and doc-tests have no cases) |
+| `rosm-core` — `cargo test --features wasm` | **367 passed, 0 failed** (336 library + 7 `api_editor` + 20 `api_mock` + 3 `wasm_plugin` + 1 `workflow_cases`) |
 | `rosm` — `cargo test` | **201 passed, 0 failed** (183 library + 1 recorded-cases harness that runs all 397 trycmd cases + 7 `edit_api` + 6 `local_offline` + 4 `runjosm`) |
 | Recorded CLI replay | **397/397 passed, fallback rate 0.0%** (`rust-anything app replay` against `rust/app/target/debug/rosm`) |
-| `rosm-gui` — `cargo test` | **515 passed, 0 failed, 1 ignored** (the ignored test is the live OpenStreetMap tile fetch, marked `network`) |
+| `rosm-gui` — `cargo test` | **521 passed, 0 failed, 1 ignored** (the ignored test is the live OpenStreetMap tile fetch, marked `network`) |
 
 No failure or flake was observed in the clean run. These counts include the
-editing-actions stage: Edit → Non-branching way sequences, Select shared child
-objects and Update multipolygon, audited in `rust/gui/FEATURES.md`.
+editing-actions stage: non-branching way sequences, shared child objects,
+Update multipolygon, select-by-internal-point double-click, Update
+selection/modified and Download parent ways/relations, plus relation-list
+duplicate/delete/recent, audited in `rust/gui/FEATURES.md`.
 
 ## Binaries
 

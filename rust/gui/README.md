@@ -129,7 +129,8 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
   writes and reloads the file). The tab search filters by label or keyword,
   and every change applies immediately and is persisted; a plugin enable
   choice takes effect at the next start or when Reload plugins is pressed, and
-  a guest stored outside the user plugin directory carries a trust warning.
+  a guest stored outside the user plugin directory is disabled until its
+  SHA-256 is on the trust allow-list.
 - **Toolbar**: open, save, the JOSM-style down-arrow download (opens the
   download modal) and up-arrow upload (opens the changeset window; enabled only
   with pending changes), JOSM's undo/redo arrow icons, and Split / Combine /
@@ -483,18 +484,33 @@ module in Preferences with the path and the reason it was skipped. A plugin
 never edits the document: it can only return validator findings and map
 overlays.
 
+A module inside the user plugin directory runs normally. A module anywhere
+else — `ROSM_PLUGINS_DIR` pointing at a download folder, or a file copied out
+of one — is listed but disabled until you trust that exact build. Preferences →
+Plugins shows the module's SHA-256 and a **Trust this build** button; trusting
+adds `"absolute/path" = "sha256"` to the `[plugin_trust]` table of the config
+file and rescans. If the bytes at a trusted path change, the entry is revoked
+and the module is disabled again with "changed since it was trusted". This is
+content-addressed local trust, not a publisher signature: it protects against
+a module being swapped behind your back, not against a malicious author whose
+hash you chose to trust.
+
 A guest exports `memory`, `alloc(len) -> ptr`, `plugin_id() -> i64`,
 `plugin_name() -> i64`, optional `plugin_description() -> i64`,
 `validate(ptr, len) -> i64` and `map_overlays(ptr, len) -> i64`. It may import
-only `env.log(level, ptr, len)`. The input is a JSON summary of the data set;
-the result is a JSON array of findings or overlays. The `i64` return packs an
-output buffer as `(ptr << 32) | len`. `rust/rosm-core/tests/plugins/example.wat`
-is a complete, commented example that returns one warning and one marker.
+only `env.log(level, ptr, len)`. The input is a JSON summary of the data set
+plus `summary` counts, the current `selection` with tags and the map
+`viewport`; the result is a JSON array of findings or overlays (marker, line,
+arrow or text label). The `i64` return packs an output buffer as
+`(ptr << 32) | len`. `rust/rosm-core/tests/plugins/example.wat` returns one
+warning and one marker, and `selection-info.wat` demonstrates the selection and
+viewport fields with a text overlay.
 
 The host limits a module to 512 KiB, linear memory to 4 MiB, JSON in and out
-to 1 MiB each, and a hook call to 50 million fuel units. There is no WASI, no
-filesystem and no network import. A trap, exhausted fuel or malformed JSON is
-logged and treated as an empty result, never a panic.
+to 1 MiB each, and a hook call to 50 million fuel units. A text overlay is
+capped at 160 characters, and every coordinate must be a finite WGS84 value.
+There is no WASI, no filesystem and no network import. A trap, exhausted fuel
+or malformed JSON is logged and treated as an empty result, never a panic.
 
 To build a real guest with Rust, compile for the WebAssembly target and
 implement the exports above (for example with `wasm-bindgen`-free
@@ -554,6 +570,11 @@ cargo run -- --screenshot docs/preferences.png --script fixtures/preferences.scr
 cargo run -- --screenshot docs/plugins.png --script fixtures/plugins.script fixtures/plugins.osm
 cargo run -- --screenshot docs/plugin-preferences.png --script fixtures/plugin-preferences.script fixtures/plugins.osm
 ROSM_PLUGINS_DIR=../rosm-core/tests/plugins cargo run -- --screenshot docs/wasm-plugin-preferences.png --script fixtures/plugin-preferences.script fixtures/plugins.osm
+# selection-info.wat is trusted through a throwaway ROSM_SETTINGS_FILE, then
+# the script enables it and selects node 1.
+ROSM_PLUGINS_DIR=../rosm-core/tests/plugins ROSM_SETTINGS_FILE=/path/to/trust.toml \
+  cargo run -- --screenshot docs/plugin-selection-overlay.png \
+  --script fixtures/selection-info.script fixtures/plugins.osm
 cargo run -- --screenshot docs/server-preferences.png --script fixtures/server-preferences.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/menu-search.png --script fixtures/menu-search.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/validator-management.png --script fixtures/validator-management.script fixtures/validation.osm
@@ -626,6 +647,7 @@ detail (see [DESIGN.md](DESIGN.md#rendering-and-large-data-sets)).
 `docs/session.png`, `docs/validator.png`, `docs/advanced-info.png`,
 `docs/filter.png`, `docs/preferences.png`, `docs/plugins.png`,
 `docs/plugin-preferences.png`, `docs/wasm-plugin-preferences.png`,
+`docs/plugin-selection-overlay.png`,
 `docs/selection-list.png`,
 `docs/map-style-JOSM-default.png`, `docs/map-style-Minimal.png`,
 `docs/map-style-contrast.png`, `docs/help-browser.png`,

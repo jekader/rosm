@@ -532,8 +532,9 @@ slices are:
   layers, GPX and imagery layers are in).
 - **Online services and engines**: internet-tag reachability, WMS and
   geocoding.
-- **Deeper extension work**: signing/trust for downloaded plugins and a
-  richer guest API than the read-only findings/overlays ABI.
+- **Deeper extension work**: a signature/publisher-identity format on top of
+  the SHA-256 allow-list, and a capability model on top of the read-only
+  findings/overlays ABI.
 
 ## Plugins
 
@@ -558,14 +559,31 @@ pub trait Plugin {
     fn name(&self) -> &str;
     fn description(&self) -> &str;
     fn default_enabled(&self) -> bool { false }
+    fn source_path(&self) -> Option<&Path> { None }
+    fn content_hash(&self) -> Option<&str> { None }
+    fn is_trusted(&self) -> bool { true }
+    fn trust_reason(&self) -> Option<&str> { None }
     fn validate(&self, data: &DataSet) -> Vec<ValidationError> { Vec::new() }
+    fn validate_with(&self, context: &PluginContext<'_>) -> Vec<ValidationError> {
+        self.validate(context.data)
+    }
     fn map_overlays(&self, data: &DataSet) -> Vec<MapOverlay> { Vec::new() }
+    fn map_overlays_with(&self, context: &PluginContext<'_>) -> Vec<MapOverlay> {
+        self.map_overlays(context.data)
+    }
+}
+
+pub struct PluginContext<'a> {
+    pub data: &'a DataSet,
+    pub selection: Vec<SelectedPrimitive>, // primitive + tags, in click order
+    pub viewport: Option<Bounds>,          // geographic map-canvas box
 }
 
 pub enum MapOverlay {
     Marker { lat: f64, lon: f64, radius: f32, color: [u8; 4] },
     Line { points: Vec<(f64, f64)>, width: f32, color: [u8; 4] },
     Arrow { from: (f64, f64), to: (f64, f64), width: f32, color: [u8; 4] },
+    Text { lat: f64, lon: f64, text: String, size: f32, color: [u8; 4] },
 }
 ```
 
@@ -583,10 +601,13 @@ changes.
 **Hooks.** `validate` returns the same `ValidationError` type the built-in
 checks use, so plugin findings appear in the Validator window, can be ignored
 and can take a severity override. `map_overlays` returns geographic markers,
-polylines and arrows; the GUI draws them after the data layers and grid, and
-the arrow head is sized in screen points. Both hooks are read-only: a plugin
-cannot edit the document, which keeps the undo stack and upload path
-untouched.
+polylines, arrows and text labels; the GUI draws them after the data layers
+and grid, and the arrow head is sized in screen points. The `*_with` variants
+receive a `PluginContext` with the data set, the selected primitives and their
+tags, and the current viewport bounding box; the older methods default to the
+data-only context, so a built-in stays small while a WASM guest gets the extra
+fields. Both hooks are read-only: a plugin cannot edit the document, which
+keeps the undo stack and upload path untouched.
 
 **Built-in examples.** `fixme-checker` reports `fixme` tags on nodes, ways and
 relations and marks them red on the map. `oneway-arrows` draws a direction
@@ -606,10 +627,31 @@ with a bad import, missing export, wrong signature, oversized body, memory
 over the limit, invalid id or duplicate id is skipped; the path and reason
 appear under "Skipped WASM plugins" in Preferences and on stderr. Runtime
 problems (trap, fuel exhaustion, malformed JSON, out-of-bounds result) are
-logged and produce an empty hook result. Neither path panics. A module whose
-file sits outside the user plugin directory (`ROSM_PLUGINS_DIR` can point
-elsewhere) is listed with a trust warning: it runs under the same host limits,
-but there is no signature or trust store yet, so only enable what you trust.
+logged and produce an empty hook result. Neither path panics.
+
+**Trust.** A module inside the user plugin directory
+(`$XDG_CONFIG_HOME/rosm/plugins`, else `~/.config/rosm/plugins`) runs normally.
+`ROSM_PLUGINS_DIR` only changes where the GUI scans; it does not make that
+directory trusted. Every module outside the user directory is listed in
+Preferences but stays disabled until the user trusts its exact SHA-256. The
+allow-list lives in the `[plugin_trust]` config table:
+
+```toml
+[plugin_trust]
+"/home/me/Downloads/guest.wasm" = "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+```
+
+The loader hashes the module bytes before instantiation, so the digest covers
+exactly what will run. Preferences shows the SHA-256 for every disk module and
+a **Trust this build** button on a blocked one; trusting records the path and
+hash, persists the config and rescans. If the bytes at a listed path change,
+`TrustPolicy::evaluate` revokes the entry and reports "the module changed since
+it was trusted", so an update cannot inherit an older trust decision. The
+registry applies the policy twice: `apply_preferences` filters untrusted ids
+and `enabled` filters them again, so even a config that says `true` cannot
+start an untrusted module. This is content-addressed local trust, not
+publisher identity or a signature format; the WASM sandbox limits still apply
+to a trusted guest.
 
 **Isolation.** The host keeps the compiled `Module` and instantiates a fresh
 `Store` for every hook call. Guest memory and globals therefore never leak
@@ -637,18 +679,31 @@ memory size before reading.
 | export | `map_overlays` | `(i32, i32) -> i64` | Input `(ptr, len)`; packed JSON array of overlays. |
 | import | `env.log` | `(i32, i32, i32)` | `(level, ptr, len)`; level 0 debug, 1 info, 2 error, 3 warn. |
 
-The host writes the data-set JSON as:
+The host writes the hook JSON as:
 
 ```json
 {
+  "selection_active": 1,
+  "viewport_active": 1,
   "bounds": { "min_lat": 0.0, "min_lon": 0.0, "max_lat": 0.0, "max_lon": 0.0 },
+  "viewport": { "min_lat": 52.4, "min_lon": 13.3, "max_lat": 52.6, "max_lon": 13.5 },
+  "summary": { "nodes": 1, "ways": 1, "relations": 0 },
+  "selection": [{ "type": "node", "id": 7, "tags": { "amenity": "bench" },
+                  "lat": 52.5, "lon": 13.4 }],
   "nodes": [{ "id": 1, "lat": 52.5, "lon": 13.4, "tags": { "name": "A" }, "deleted": false }],
   "ways": [{ "id": 2, "nodes": [1, 3], "tags": { "highway": "path" }, "deleted": false }],
   "relations": [{ "id": 3, "members": [{ "type": "way", "ref": 2, "role": "outer" }], "tags": {}, "deleted": false }]
 }
 ```
 
-`bounds` is `null` when the file has none. `validate` returns an array of:
+`bounds` is `null` when the file has none, and `viewport` is `null` when the
+GUI has not drawn the map yet. `summary` counts every primitive by type.
+`selection` lists the selected primitives in click order with their tags;
+a node also repeats `lat`/`lon`. For a tiny guest that does not want a JSON
+parser, the object starts with a fixed-width prologue:
+`selection_active` is byte 20 and `viewport_active` is byte 40, each `0` or
+`1`. The full `selection`/`viewport` fields below remain authoritative.
+`validate` returns an array of:
 
 ```json
 [{ "message": "add a name", "description": "optional", "severity": "warning",
@@ -663,14 +718,19 @@ so every guest gets its own group, and ignores a `test` field from the guest.
 ```json
 [{"kind":"marker","lat":52.5,"lon":13.4,"radius":9,"color":[232,72,64,220]},
  {"kind":"line","points":[[52.5,13.4],[52.6,13.5]],"width":2,"color":[0,120,255,200]},
- {"kind":"arrow","from":[52.5,13.4],"to":[52.6,13.5],"width":2,"color":[240,132,52,235]}]
+ {"kind":"arrow","from":[52.5,13.4],"to":[52.6,13.5],"width":2,"color":[240,132,52,235]},
+ {"kind":"text","lat":52.5,"lon":13.4,"text":"Selected bench","size":12,"color":[20,110,190,255]}]
 ```
 
 `radius` defaults to 6 and is clamped to 0.5–64 screen points; `width`
-defaults to 2 and is clamped to 0.5–32. Points with non-finite coordinates are
-dropped, a line needs at least two points, and the default colour is the
-plugin red `[232, 72, 64, 220]`. The host caps overlays at 512 per call and
-findings at 1000.
+defaults to 2 and is clamped to 0.5–32; a text `size` defaults to 12 and is
+clamped to 6–48. Every coordinate must be finite and inside WGS84
+(`lat` −90…90, `lon` −180…180), otherwise the overlay is dropped. A line needs
+at least two such points. A text overlay is reduced to one line without control
+characters and is capped at 160 characters; an empty label is dropped. The GUI
+draws the label above the point, with a dark plate, only while the point is on
+screen. The default colour is the plugin red `[232, 72, 64, 220]`. The host
+caps overlays at 512 per call and findings at 1000.
 
 ### Limits
 
@@ -685,6 +745,7 @@ findings at 1000.
 | Overlays per call | 512 |
 | Metadata string | 1,024 bytes |
 | One `env.log` message | 4,096 bytes, 100 lines per call |
+| One text overlay | 160 characters; coordinates must be finite WGS84 values |
 | Imports | only `env.log`; no WASI, filesystem or network |
 
 A data set that would serialise over the input limit is skipped before the
@@ -692,10 +753,12 @@ JSON is built, so a country extract does not allocate a huge temporary buffer.
 
 ### Building and testing a guest
 
-The host compiles WAT in-process, so the committed example
-`rosm-core/tests/plugins/example.wat` needs no extra target and is exercised
-by `cargo test --features wasm --test wasm_plugin`. Run the full core suite
-with `cargo test --features wasm`.
+The host compiles WAT in-process, so the committed examples
+`rosm-core/tests/plugins/example.wat` (one warning and one marker) and
+`rosm-core/tests/plugins/selection-info.wat` (a text label driven by the
+selection/viewport prologue) need no extra target and are exercised by
+`cargo test --features wasm --test wasm_plugin`. Run the full core suite with
+`cargo test --features wasm`.
 
 For a real Rust guest, add the WebAssembly target and export the ABI functions
 with a plain C ABI (no `wasm-bindgen` required), then copy the release module

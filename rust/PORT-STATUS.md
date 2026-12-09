@@ -1,7 +1,8 @@
 # ROSM port status
 
 Snapshot: 2026-12-09, branch `rust-port`, integration stage on top of
-`c78243b8f7`. ROSM is the pure-Rust rewrite of JOSM: a headless editor core,
+`2a9c50c9aa` (plugin depth: trust allow-list, richer guest context, text
+overlays). ROSM is the pure-Rust rewrite of JOSM: a headless editor core,
 the `rosm` CLI and the `rosm-gui` desktop editor. The Java checkout stays as
 reference only (ADR-015).
 
@@ -16,7 +17,9 @@ reference only (ADR-015).
 | **M5 extensions** | **done** | `Plugin` trait + registry, two built-in plugins, Preferences → Plugins with reload, and a `wasmi` WASM guest host behind the opt-in `wasm` feature (ADR-031) |
 
 All five MAP milestones are complete, including the WASM plugin host that M5
-originally deferred.
+originally deferred. The plugin-depth pass adds the trust allow-list, the
+summary/selection/viewport hook context, a text overlay kind and a second
+example guest.
 
 ## What is fully ported
 
@@ -35,18 +38,21 @@ originally deferred.
   layers, styles, search/filter, download/upload/conflict flow, history,
   changesets, notes, remote control, sessions, GPX/photo mapping.
 - **Plugins** — one trait for built-in Rust modules and WASM guests; enable
-  state in `[plugins]`; Preferences lists, reloads and warns about guests
-  outside the user plugin directory. Guests get read-only findings and map
-  overlays, JSON over linear memory, and host-enforced size/fuel limits.
+  state in `[plugins]`; Preferences lists, reloads and shows each module's
+  SHA-256. A guest outside the user plugin directory is disabled until its
+  exact hash is trusted in `[plugin_trust]`; a changed hash drops the entry.
+  Guests get read-only findings, map overlays (marker, line, arrow, text) and
+  a hook context with the data summary, the selection with tags and the
+  viewport box, JSON over linear memory with host-enforced size/fuel limits.
 
 ## Deferred (with reasons)
 
 | Area | Status and reason |
 | --- | --- |
 | **Audio playback** | Deferred: this build has no audio backend. Photos and audio files import, draw markers and carry time/duration; the media window says playback is deferred and asks for a system player. JOSM's `PlayHeadDragMode` and audio preferences are not ported. |
-| **Plugin signing / trust** | Deferred: modules run under the WASM sandbox limits, and a guest loaded from outside the user plugin directory gets a visible trust warning, but there is no signature format, publisher identity or allow-list. JOSM's Java jar loader/plugin API is out of scope (ADR-017). |
+| **Plugin publisher signatures** | Deferred: the module SHA-256 allow-list and the sandbox limits are in place, but there is no publisher identity, signature file or key distribution/trust-root model. Trust is content-addressed and local: a module outside the user plugin directory needs an explicit `[plugin_trust]` entry, and changed bytes drop it. JOSM's Java jar loader/plugin API is out of scope (ADR-017). |
 | **Language translations** | Deferred: `i18n-rs` provides `marktr`/`marktrc`/`escape`, but only the English shell strings ship. The Preferences language selector is stored, yet no translated catalogs were imported and CLI output deliberately stays byte-identical to JOSM's English wording. |
-| **WASM guest API breadth** | Deferred: guests can only add validator findings and map overlays. There is no document editing, filesystem, network/WASI, settings or menu API, and `env.log` is the only host import; a richer capability model is future work (ADR-031). |
+| **WASM guest API breadth** | Deferred: guests can only add validator findings and map overlays. The hook context now includes data-summary counts, the selected primitives with tags and the viewport bbox, and overlays include a text/label kind, but there is no document editing, filesystem, network/WASI, settings or menu API, and `env.log` is the only host import; a capability model is future work (ADR-031). |
 | **Bridge backlog / obligations** | The M1–M5 product milestones are done, but `rust-anything obligations --check` still reports roughly 1.6k uncovered Java exports. Those need application state, Swing types, checked exceptions or platform hooks, so they remain reference-track backlog rather than editor features. |
 | **Swing parity, web help, online reachability** | Intentional: the GUI is a new egui design (ADR-016), the help browser is offline, and the internet-tag online reachability check is omitted because it is a live service. |
 
@@ -59,11 +65,11 @@ each crate was built and tested from scratch with
 
 | Suite | Result |
 | --- | --- |
-| `rosm-core` — `cargo test` | **342 passed, 0 failed** (314 library + 7 `api_editor` + 20 `api_mock` + 1 `workflow_cases`; the PBF/workflow bins and doc-tests have no cases) |
-| `rosm-core` — `cargo test --features wasm` | **354 passed, 0 failed** (324 library + 7 `api_editor` + 20 `api_mock` + 2 `wasm_plugin` + 1 `workflow_cases`) |
+| `rosm-core` — `cargo test` | **348 passed, 0 failed** (320 library + 7 `api_editor` + 20 `api_mock` + 1 `workflow_cases`; the PBF/workflow bins and doc-tests have no cases) |
+| `rosm-core` — `cargo test --features wasm` | **364 passed, 0 failed** (333 library + 7 `api_editor` + 20 `api_mock` + 3 `wasm_plugin` + 1 `workflow_cases`) |
 | `rosm` — `cargo test` | **201 passed, 0 failed** (183 library + 1 recorded-cases harness that runs all 397 trycmd cases + 7 `edit_api` + 6 `local_offline` + 4 `runjosm`) |
 | Recorded CLI replay | **397/397 passed, fallback rate 0.0%** (`rust-anything app replay` against `rust/app/target/debug/rosm`) |
-| `rosm-gui` — `cargo test` | **505 passed, 0 failed, 1 ignored** (the ignored test is the live OpenStreetMap tile fetch, marked `network`) |
+| `rosm-gui` — `cargo test` | **508 passed, 0 failed, 1 ignored** (the ignored test is the live OpenStreetMap tile fetch, marked `network`) |
 
 No failure or flake was observed in the clean run.
 
@@ -104,5 +110,7 @@ cd rust/gui       && cargo test
 Plugins are read from `ROSM_PLUGINS_DIR`, else
 `$XDG_CONFIG_HOME/rosm/plugins`, else `~/.config/rosm/plugins`. Preferences →
 Plugins lists built-in and WASM modules, enables them, reloads the directory
-without a restart and flags guests loaded from outside the user plugin
-directory.
+without a restart, shows each module's SHA-256 and flags guests loaded from
+outside the user plugin directory. Such a guest is disabled until the user
+trusts that exact hash; the allow-list is the `[plugin_trust]` table in
+`config.toml`.

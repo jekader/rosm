@@ -230,343 +230,506 @@ fn edit_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
             ui.close();
         }
         ui.separator();
-        if item(app, ui, "Select all", Command::SelectAll).clicked() {
-            app.run_command(Command::SelectAll, ui.ctx());
-            ui.close();
-        }
-        if item(app, ui, "Invert selection", Command::InvertSelection).clicked() {
-            app.run_command(Command::InvertSelection, ui.ctx());
-            ui.close();
-        }
-        let has_way = app
-            .shell
-            .selection
-            .items()
-            .iter()
-            .any(|primitive| matches!(primitive, PrimitiveRef::Way(_)));
-        if ui
-            .add_enabled(
-                has_way,
-                Button::new("Non-branching way sequences").shortcut_text(
-                    app.shell
-                        .shortcuts
-                        .label(Command::SelectNonBranchingWaySequences),
-                ),
-            )
-            .on_hover_text("Extend the selected ways along their unambiguous continuations")
-            .clicked()
-        {
-            app.run_command(Command::SelectNonBranchingWaySequences, ui.ctx());
-            ui.close();
-        }
-        if ui
-            .add_enabled(
-                !app.shell.selection.is_empty(),
-                Button::new("Select shared child objects"),
-            )
-            .on_hover_text("Select the nodes and members shared by the whole selection")
-            .clicked()
-        {
-            app.select_shared_child_objects();
-            ui.close();
-        }
-        if ui.button("Unselect all").clicked() {
-            app.clear_selection();
-            ui.close();
-        }
-        if item(app, ui, "Search…", Command::Search).clicked() {
-            app.run_command(Command::Search, ui.ctx());
-            ui.close();
-        }
-        if item(app, ui, "Selection list…", Command::SelectionList).clicked() {
-            app.run_command(Command::SelectionList, ui.ctx());
-            ui.close();
-        }
-        if ui.button("Relations…").clicked() {
-            app.open_relation_list();
-            ui.close();
-        }
-        if ui.button("Users…").clicked() {
-            app.open_user_list();
-            ui.close();
-        }
-        if item(app, ui, "Presets…", Command::Presets).clicked() {
-            app.run_command(Command::Presets, ui.ctx());
-            ui.close();
-        }
-        if ui.button("Validator…").clicked() {
-            app.open_validator();
-            ui.close();
-        }
-        if ui.button("Validator list management…").clicked() {
-            app.open_validator_management();
-            ui.close();
-        }
-        if item(app, ui, "Preferences…", Command::Preferences).clicked() {
-            app.run_command(Command::Preferences, ui.ctx());
-            ui.close();
-        }
+        ui.menu_button("Selection", |ui| edit_selection_menu(app, ui));
+        ui.menu_button("Clipboard", |ui| edit_clipboard_menu(app, ui));
+        ui.menu_button("Geometry", |ui| edit_geometry_menu(app, ui));
+        ui.menu_button("Delete", |ui| edit_delete_menu(app, ui));
         ui.separator();
-        for (label, command) in [
-            ("Copy", Command::Copy),
-            ("Paste", Command::Paste),
-            ("Paste at source", Command::PasteAtSource),
-            ("Paste tags", Command::PasteTags),
-            ("Duplicate", Command::Duplicate),
-        ] {
-            if item(app, ui, label, command).clicked() {
-                app.run_command(command, ui.ctx());
-                ui.close();
-            }
-        }
-        ui.separator();
-        let has_node = app
-            .shell
-            .selection
-            .items()
-            .iter()
-            .any(|primitive| matches!(primitive, crate::osm::PrimitiveRef::Node(_)));
-        let has_saved = app
-            .shell
-            .selection
-            .items()
-            .iter()
-            .any(|primitive| primitive.id() > 0);
-        if ui
-            .add_enabled(
-                has_node,
-                Button::new("Copy coordinates")
-                    .shortcut_text(app.shell.shortcuts.label(Command::CopyCoordinates)),
-            )
-            .clicked()
-        {
-            app.run_command(Command::CopyCoordinates, ui.ctx());
+        ui.menu_button("Tools", |ui| edit_tools_menu(app, ui));
+    });
+}
+
+/// Edit → Selection.
+fn edit_selection_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
+    if item(app, ui, "Select all", Command::SelectAll).clicked() {
+        app.run_command(Command::SelectAll, ui.ctx());
+        ui.close();
+    }
+    if item(app, ui, "Invert selection", Command::InvertSelection).clicked() {
+        app.run_command(Command::InvertSelection, ui.ctx());
+        ui.close();
+    }
+    let has_way = app
+        .shell
+        .selection
+        .items()
+        .iter()
+        .any(|primitive| matches!(primitive, PrimitiveRef::Way(_)));
+    if ui
+        .add_enabled(
+            has_way,
+            Button::new("Non-branching way sequences").shortcut_text(
+                app.shell
+                    .shortcuts
+                    .label(Command::SelectNonBranchingWaySequences),
+            ),
+        )
+        .on_hover_text("Extend the selected ways along their unambiguous continuations")
+        .clicked()
+    {
+        app.run_command(Command::SelectNonBranchingWaySequences, ui.ctx());
+        ui.close();
+    }
+    if ui
+        .add_enabled(
+            !app.shell.selection.is_empty(),
+            Button::new("Select shared child objects"),
+        )
+        .on_hover_text("Select the nodes and members shared by the whole selection")
+        .clicked()
+    {
+        app.select_shared_child_objects();
+        ui.close();
+    }
+    if ui.button("Unselect all").clicked() {
+        app.clear_selection();
+        ui.close();
+    }
+    ui.separator();
+    if item(app, ui, "Search…", Command::Search).clicked() {
+        app.run_command(Command::Search, ui.ctx());
+        ui.close();
+    }
+    if item(app, ui, "Selection list…", Command::SelectionList).clicked() {
+        app.run_command(Command::SelectionList, ui.ctx());
+        ui.close();
+    }
+    if ui.button("Relations…").clicked() {
+        app.open_relation_list();
+        ui.close();
+    }
+    if ui.button("Users…").clicked() {
+        app.open_user_list();
+        ui.close();
+    }
+}
+
+/// Edit → Clipboard.
+fn edit_clipboard_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
+    for (label, command) in [
+        ("Copy", Command::Copy),
+        ("Paste", Command::Paste),
+        ("Paste at source", Command::PasteAtSource),
+        ("Paste tags", Command::PasteTags),
+        ("Duplicate", Command::Duplicate),
+    ] {
+        if item(app, ui, label, command).clicked() {
+            app.run_command(command, ui.ctx());
             ui.close();
         }
-        if ui
-            .add_enabled(
-                has_saved,
-                Button::new("Copy server URLs").shortcut_text(app.shell.shortcuts.label(Command::CopyUrl)),
-            )
-            .clicked()
-        {
-            app.run_command(Command::CopyUrl, ui.ctx());
-            ui.close();
-        }
-        ui.separator();
-        if ui.button("Move selection to coordinates…").clicked() {
-            app.open_move_dialog();
-            ui.close();
-        }
-        ui.separator();
-        if item(app, ui, "Delete selection", Command::Delete).clicked() {
-            app.run_command(Command::Delete, ui.ctx());
-            ui.close();
-        }
-        if item(
-            app,
-            ui,
-            "Delete selection with references",
-            Command::DeleteWithReferences,
+    }
+    ui.separator();
+    let has_node = app
+        .shell
+        .selection
+        .items()
+        .iter()
+        .any(|primitive| matches!(primitive, crate::osm::PrimitiveRef::Node(_)));
+    let has_saved = app
+        .shell
+        .selection
+        .items()
+        .iter()
+        .any(|primitive| primitive.id() > 0);
+    if ui
+        .add_enabled(
+            has_node,
+            Button::new("Copy coordinates")
+                .shortcut_text(app.shell.shortcuts.label(Command::CopyCoordinates)),
         )
         .clicked()
+    {
+        app.run_command(Command::CopyCoordinates, ui.ctx());
+        ui.close();
+    }
+    if ui
+        .add_enabled(
+            has_saved,
+            Button::new("Copy server URLs").shortcut_text(app.shell.shortcuts.label(Command::CopyUrl)),
+        )
+        .clicked()
+    {
+        app.run_command(Command::CopyUrl, ui.ctx());
+        ui.close();
+    }
+    if ui.button("Move selection to coordinates…").clicked() {
+        app.open_move_dialog();
+        ui.close();
+    }
+}
+
+/// Edit → Geometry: the direction, shape and merge actions.
+fn edit_geometry_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
+    for (label, command) in [
+        ("Follow line", Command::FollowLine),
+        ("Align nodes in line", Command::AlignInLine),
+        ("Align nodes in circle", Command::AlignInCircle),
+        ("Create circle", Command::CreateCircle),
+        ("Orthogonalize shape", Command::Orthogonalize),
+        ("Create multipolygon", Command::CreateMultipolygon),
+        ("Update multipolygon", Command::UpdateMultipolygon),
+        ("Join areas", Command::JoinAreas),
+        ("Simplify way…", Command::SimplifyWay),
+        ("Distribute nodes", Command::DistributeNodes),
+        ("Mirror", Command::Mirror),
+        ("Split way", Command::SplitWay),
+        ("Combine ways", Command::CombineWays),
+        ("Close way", Command::CloseWay),
+        ("Reverse ways", Command::ReverseWay),
+        ("Merge nodes", Command::MergeNodes),
+        ("Merge selection…", Command::MergeSelection),
+        ("Join node to way", Command::JoinNodeToWay),
+        ("Move node onto way", Command::MoveNodeOntoWay),
+        ("Unglue node", Command::UnglueNode),
+        ("Disconnect node from way", Command::UnjoinNodeFromWay),
+    ] {
+        let enabled =
+            command != Command::UpdateMultipolygon || app.can_update_multipolygon();
+        if ui
+            .add_enabled(
+                enabled,
+                Button::new(label).shortcut_text(app.shell.shortcuts.label(command)),
+            )
+            .clicked()
         {
-            app.run_command(Command::DeleteWithReferences, ui.ctx());
+            app.run_command(command, ui.ctx());
             ui.close();
         }
-        if item(app, ui, "Purge", Command::Purge).clicked() {
-            app.run_command(Command::Purge, ui.ctx());
-            ui.close();
-        }
-        ui.separator();
-        for (label, command) in [
-            ("Follow line", Command::FollowLine),
-            ("Align nodes in line", Command::AlignInLine),
-            ("Align nodes in circle", Command::AlignInCircle),
-            ("Create circle", Command::CreateCircle),
-            ("Orthogonalize shape", Command::Orthogonalize),
-            ("Create multipolygon", Command::CreateMultipolygon),
-            ("Update multipolygon", Command::UpdateMultipolygon),
-            ("Join areas", Command::JoinAreas),
-            ("Simplify way…", Command::SimplifyWay),
-            ("Distribute nodes", Command::DistributeNodes),
-            ("Mirror", Command::Mirror),
-            ("Split way", Command::SplitWay),
-            ("Combine ways", Command::CombineWays),
-            ("Close way", Command::CloseWay),
-            ("Reverse ways", Command::ReverseWay),
-            ("Merge nodes", Command::MergeNodes),
-            ("Merge selection…", Command::MergeSelection),
-            ("Join node to way", Command::JoinNodeToWay),
-            ("Move node onto way", Command::MoveNodeOntoWay),
-            ("Unglue node", Command::UnglueNode),
-            ("Disconnect node from way", Command::UnjoinNodeFromWay),
-        ] {
-            let enabled =
-                command != Command::UpdateMultipolygon || app.can_update_multipolygon();
-            if ui
-                .add_enabled(
-                    enabled,
-                    Button::new(label).shortcut_text(app.shell.shortcuts.label(command)),
-                )
-                .clicked()
-            {
-                app.run_command(command, ui.ctx());
-                ui.close();
-            }
-        }
-    });
+    }
+}
+
+/// Edit → Delete.
+fn edit_delete_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
+    if item(app, ui, "Delete selection", Command::Delete).clicked() {
+        app.run_command(Command::Delete, ui.ctx());
+        ui.close();
+    }
+    if item(
+        app,
+        ui,
+        "Delete selection with references",
+        Command::DeleteWithReferences,
+    )
+    .clicked()
+    {
+        app.run_command(Command::DeleteWithReferences, ui.ctx());
+        ui.close();
+    }
+    if item(app, ui, "Purge", Command::Purge).clicked() {
+        app.run_command(Command::Purge, ui.ctx());
+        ui.close();
+    }
+}
+
+/// Edit → Tools: the configuration and data list windows.
+fn edit_tools_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
+    if item(app, ui, "Presets…", Command::Presets).clicked() {
+        app.run_command(Command::Presets, ui.ctx());
+        ui.close();
+    }
+    if ui.button("Validator…").clicked() {
+        app.open_validator();
+        ui.close();
+    }
+    if ui.button("Validator list management…").clicked() {
+        app.open_validator_management();
+        ui.close();
+    }
+    ui.separator();
+    if item(app, ui, "Preferences…", Command::Preferences).clicked() {
+        app.run_command(Command::Preferences, ui.ctx());
+        ui.close();
+    }
 }
 
 fn view_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
     ui.menu_button("View", |ui| {
-        let mut right_open = app.shell.right_dock_open;
-        if ui
-            .checkbox(&mut right_open, "Right dock")
-            .on_hover_text("Show or hide the whole right dock")
-            .changed()
-        {
-            app.shell.right_dock_open = right_open;
-            app.remember_ui_settings();
-        }
-        ui.separator();
-        ui.label(RichText::new("Dock sections").weak().size(11.5));
-        for section in crate::ui::DockSection::ALL {
-            let mut open = section.is_open(&app.shell);
-            if ui
-                .checkbox(&mut open, section.label())
-                .on_hover_text(match section {
-                    crate::ui::DockSection::DataBrowser => {
-                        "List every primitive; hidden by default for large data sets"
-                    }
-                    _ => "Show or hide this dock section",
-                })
-                .changed()
-            {
-                section.set_open(&mut app.shell, open);
-                app.remember_ui_settings();
-            }
-        }
-        ui.separator();
-        if item(app, ui, "Zoom in", Command::ZoomIn).clicked() {
-            app.run_command(Command::ZoomIn, ui.ctx());
-            ui.close();
-        }
-        if item(app, ui, "Zoom out", Command::ZoomOut).clicked() {
-            app.run_command(Command::ZoomOut, ui.ctx());
-            ui.close();
-        }
-        if item(app, ui, "Zoom to selection", Command::ZoomToSelection).clicked() {
-            app.run_command(Command::ZoomToSelection, ui.ctx());
-            ui.close();
-        }
-        if item(app, ui, "Fit map to data", Command::Fit).clicked() {
-            app.run_command(Command::Fit, ui.ctx());
-            ui.close();
-        }
-        for (label, command) in [
-            ("Zoom to layer", Command::ZoomToLayer),
-            ("Zoom to download", Command::ZoomToDownload),
-            ("Zoom to conflict", Command::ZoomToConflict),
-            ("Zoom to problem", Command::ZoomToProblem),
-            ("Zoom to previous", Command::ZoomPrevious),
-            ("Zoom to next", Command::ZoomNext),
-        ] {
-            if item(app, ui, label, command).clicked() {
-                app.run_command(command, ui.ctx());
-                ui.close();
-            }
-        }
-        ui.separator();
-        if item(app, ui, "Advanced info…", Command::Inspect).clicked() {
-            app.run_command(Command::Inspect, ui.ctx());
-            ui.close();
-        }
-        if item(app, ui, "Advanced info (web)", Command::InfoWeb).clicked() {
-            app.run_command(Command::InfoWeb, ui.ctx());
-            ui.close();
-        }
-        if item(app, ui, "History (web)", Command::HistoryWeb).clicked() {
-            app.run_command(Command::HistoryWeb, ui.ctx());
-            ui.close();
-        }
-        if item(app, ui, "Filter…", Command::Filter).clicked() {
-            app.run_command(Command::Filter, ui.ctx());
-            ui.close();
-        }
-        let mut minimap = app.shell.minimap_open;
-        if ui
-            .checkbox(&mut minimap, "Minimap")
-            .on_hover_text("Overview map of the data and the current view")
-            .changed()
-        {
-            app.shell.minimap_open = minimap;
-            ui.close();
-        }
-        if item(app, ui, "Fullscreen", Command::Fullscreen).clicked() {
-            app.run_command(Command::Fullscreen, ui.ctx());
-            ui.close();
-        }
-        let mut grid = app.shell.grid.visible;
-        if ui
-            .checkbox(&mut grid, "Grid")
-            .on_hover_text("Latitude/longitude grid overlay")
-            .changed()
-        {
-            app.set_grid_visible(grid);
-            ui.close();
-        }
-        let mut engineering = app.shell.grid.engineering;
-        if ui
-            .checkbox(&mut engineering, "Engineering grid")
-            .on_hover_text(
-                "Constant east/north lines at a spacing in metres, optionally rotated",
-            )
-            .changed()
-        {
-            app.set_grid_engineering(engineering);
-            ui.close();
-        }
-        if ui
-            .button("Align grid rotation to selection")
-            .on_hover_text(
-                "Rotate the grid so its lines are parallel to a selected way or two nodes",
-            )
-            .clicked()
-        {
-            app.align_grid_rotation();
-            ui.close();
-        }
-        ui.separator();
-        if item(app, ui, "Toolbar…", Command::ToolbarPreferences).clicked() {
-            app.run_command(Command::ToolbarPreferences, ui.ctx());
-            ui.close();
-        }
-        if ui.button("Map style…").clicked() {
-            app.shell.style_dialog = true;
-            app.shell.style_error = None;
-            ui.close();
-        }
-        if ui.button("Map style settings…").clicked() {
-            app.shell.style_settings_dialog = true;
-            app.shell.style_settings_error = None;
-            ui.close();
-        }
-        ui.separator();
-        if item(app, ui, "Jump to position…", Command::JumpToPosition).clicked() {
-            app.run_command(Command::JumpToPosition, ui.ctx());
-            ui.close();
-        }
-        if ui.button("Go to place…").clicked() {
-            app.open_geocode_dialog();
-            ui.close();
-        }
+        ui.menu_button("Zoom", |ui| view_zoom_menu(app, ui));
+        ui.menu_button("Panels", |ui| view_panels_menu(app, ui));
+        ui.menu_button("Data", |ui| view_data_menu(app, ui));
+        ui.menu_button("Grid", |ui| view_grid_menu(app, ui));
+        ui.menu_button("Style", |ui| view_style_menu(app, ui));
+        ui.menu_button("Navigate", |ui| view_navigate_menu(app, ui));
         ui.separator();
         if ui.button("Remote control…").clicked() {
             app.remote_control.dialog = true;
             ui.close();
         }
     });
+}
+
+/// View → Zoom.
+fn view_zoom_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
+    for (label, command) in [
+        ("Zoom in", Command::ZoomIn),
+        ("Zoom out", Command::ZoomOut),
+        ("Zoom to selection", Command::ZoomToSelection),
+        ("Fit map to data", Command::Fit),
+        ("Zoom to layer", Command::ZoomToLayer),
+        ("Zoom to download", Command::ZoomToDownload),
+        ("Zoom to conflict", Command::ZoomToConflict),
+        ("Zoom to problem", Command::ZoomToProblem),
+        ("Zoom to previous", Command::ZoomPrevious),
+        ("Zoom to next", Command::ZoomNext),
+    ] {
+        if item(app, ui, label, command).clicked() {
+            app.run_command(command, ui.ctx());
+            ui.close();
+        }
+    }
+}
+
+/// View → Panels: the right dock and its sections.
+fn view_panels_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let mut right_open = app.shell.right_dock_open;
+    if ui
+        .checkbox(&mut right_open, "Right dock")
+        .on_hover_text("Show or hide the whole right dock")
+        .changed()
+    {
+        app.shell.right_dock_open = right_open;
+        app.remember_ui_settings();
+    }
+    ui.separator();
+    ui.label(RichText::new("Dock sections").weak().size(11.5));
+    for section in crate::ui::DockSection::ALL {
+        let mut open = section.is_open(&app.shell);
+        if ui
+            .checkbox(&mut open, section.label())
+            .on_hover_text(match section {
+                crate::ui::DockSection::DataBrowser => {
+                    "List every primitive; hidden by default for large data sets"
+                }
+                _ => "Show or hide this dock section",
+            })
+            .changed()
+        {
+            section.set_open(&mut app.shell, open);
+            app.remember_ui_settings();
+        }
+    }
+}
+
+/// View → Data: the information windows and overlays.
+fn view_data_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
+    if item(app, ui, "Advanced info…", Command::Inspect).clicked() {
+        app.run_command(Command::Inspect, ui.ctx());
+        ui.close();
+    }
+    if item(app, ui, "Advanced info (web)", Command::InfoWeb).clicked() {
+        app.run_command(Command::InfoWeb, ui.ctx());
+        ui.close();
+    }
+    if item(app, ui, "History (web)", Command::HistoryWeb).clicked() {
+        app.run_command(Command::HistoryWeb, ui.ctx());
+        ui.close();
+    }
+    if item(app, ui, "Filter…", Command::Filter).clicked() {
+        app.run_command(Command::Filter, ui.ctx());
+        ui.close();
+    }
+    ui.separator();
+    let mut minimap = app.shell.minimap_open;
+    if ui
+        .checkbox(&mut minimap, "Minimap")
+        .on_hover_text("Overview map of the data and the current view")
+        .changed()
+    {
+        app.shell.minimap_open = minimap;
+        ui.close();
+    }
+    if item(app, ui, "Fullscreen", Command::Fullscreen).clicked() {
+        app.run_command(Command::Fullscreen, ui.ctx());
+        ui.close();
+    }
+}
+
+/// View → Grid: the overlay and the engineering-grid rotation.
+fn view_grid_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let mut grid = app.shell.grid.visible;
+    if ui
+        .checkbox(&mut grid, "Grid")
+        .on_hover_text("Latitude/longitude grid overlay")
+        .changed()
+    {
+        app.set_grid_visible(grid);
+        ui.close();
+    }
+    let mut engineering = app.shell.grid.engineering;
+    if ui
+        .checkbox(&mut engineering, "Engineering grid")
+        .on_hover_text(
+            "Constant east/north lines at a spacing in metres, optionally rotated",
+        )
+        .changed()
+    {
+        app.set_grid_engineering(engineering);
+        ui.close();
+    }
+    if ui
+        .button("Align grid rotation to selection")
+        .on_hover_text("Rotate the grid so its lines are parallel to a selected way or two nodes")
+        .clicked()
+    {
+        app.align_grid_rotation();
+        ui.close();
+    }
+}
+
+/// View → Style: the map paint styles and the toolbar editor.
+fn view_style_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
+    if ui.button("Map style…").clicked() {
+        app.shell.style_dialog = true;
+        app.shell.style_error = None;
+        ui.close();
+    }
+    if ui.button("Map style settings…").clicked() {
+        app.shell.style_settings_dialog = true;
+        app.shell.style_settings_error = None;
+        ui.close();
+    }
+    if item(app, ui, "Toolbar…", Command::ToolbarPreferences).clicked() {
+        app.run_command(Command::ToolbarPreferences, ui.ctx());
+        ui.close();
+    }
+}
+
+/// View → Navigate.
+fn view_navigate_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
+    if item(app, ui, "Jump to position…", Command::JumpToPosition).clicked() {
+        app.run_command(Command::JumpToPosition, ui.ctx());
+        ui.close();
+    }
+    if ui.button("Go to place…").clicked() {
+        app.open_geocode_dialog();
+        ui.close();
+    }
+}
+
+/// The submenu an action lives in, for the menu search index. Commands that
+/// stay at the top of File, Edit, View or Help return an empty path.
+pub fn command_menu_path(command: Command) -> &'static str {
+    if matches!(command, Command::History | Command::ObjectHistory) {
+        "edit"
+    } else if matches!(
+        command,
+        Command::SelectAll
+            | Command::InvertSelection
+            | Command::SelectNonBranchingWaySequences
+            | Command::Search
+            | Command::SelectionList
+    ) {
+        "edit selection"
+    } else if matches!(
+        command,
+        Command::Copy
+            | Command::Paste
+            | Command::PasteAtSource
+            | Command::PasteTags
+            | Command::Duplicate
+            | Command::CopyCoordinates
+            | Command::CopyUrl
+    ) {
+        "edit clipboard"
+    } else if matches!(
+        command,
+        Command::FollowLine
+            | Command::AlignInLine
+            | Command::AlignInCircle
+            | Command::CreateCircle
+            | Command::Orthogonalize
+            | Command::CreateMultipolygon
+            | Command::UpdateMultipolygon
+            | Command::JoinAreas
+            | Command::SimplifyWay
+            | Command::DistributeNodes
+            | Command::Mirror
+            | Command::SplitWay
+            | Command::CombineWays
+            | Command::CloseWay
+            | Command::ReverseWay
+            | Command::MergeNodes
+            | Command::MergeSelection
+            | Command::JoinNodeToWay
+            | Command::MoveNodeOntoWay
+            | Command::UnglueNode
+            | Command::UnjoinNodeFromWay
+    ) {
+        "edit geometry"
+    } else if matches!(
+        command,
+        Command::Delete | Command::DeleteWithReferences | Command::Purge
+    ) {
+        "edit delete"
+    } else if matches!(command, Command::Presets | Command::Preferences) {
+        "edit tools"
+    } else if matches!(
+        command,
+        Command::ZoomIn
+            | Command::ZoomOut
+            | Command::ZoomToSelection
+            | Command::Fit
+            | Command::ZoomToLayer
+            | Command::ZoomToDownload
+            | Command::ZoomToConflict
+            | Command::ZoomToProblem
+            | Command::ZoomPrevious
+            | Command::ZoomNext
+    ) {
+        "view zoom"
+    } else if matches!(command, Command::Inspect | Command::InfoWeb | Command::HistoryWeb | Command::Filter) {
+        "view data"
+    } else if matches!(command, Command::Fullscreen | Command::ToolbarPreferences) {
+        "view style"
+    } else if matches!(command, Command::JumpToPosition) {
+        "view navigate"
+    } else {
+        ""
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn edit_actions_have_a_submenu_path() {
+        for command in [
+            Command::SelectAll,
+            Command::SelectNonBranchingWaySequences,
+            Command::Copy,
+            Command::SplitWay,
+            Command::UpdateMultipolygon,
+            Command::Delete,
+            Command::Purge,
+            Command::Preferences,
+        ] {
+            assert!(!command_menu_path(command).is_empty(), "{command:?}");
+        }
+    }
+
+    #[test]
+    fn view_actions_have_a_submenu_path() {
+        for command in [
+            Command::ZoomIn,
+            Command::Fit,
+            Command::ZoomPrevious,
+            Command::Inspect,
+            Command::Filter,
+            Command::Fullscreen,
+            Command::ToolbarPreferences,
+            Command::JumpToPosition,
+        ] {
+            assert!(command_menu_path(command).starts_with("view"), "{command:?}");
+        }
+    }
+
+    #[test]
+    fn file_and_help_actions_stay_top_level() {
+        for command in [Command::Open, Command::Save, Command::Quit, Command::Help] {
+            assert_eq!(command_menu_path(command), "");
+        }
+    }
 }
 
 fn help_menu(app: &mut RosmApp, ui: &mut egui::Ui) {

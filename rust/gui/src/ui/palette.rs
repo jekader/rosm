@@ -186,7 +186,11 @@ pub fn entries() -> Vec<PaletteEntry> {
 /// Why an entry matched, used to keep exact word matches first.
 fn score(entry: &PaletteEntry, tokens: &[String]) -> Option<usize> {
     let label = entry.label.to_lowercase();
-    let haystack = format!("{label} {}", entry.keywords.to_lowercase());
+    let haystack = format!(
+        "{label} {} {}",
+        entry.keywords.to_lowercase(),
+        menu_path(entry.action).to_lowercase()
+    );
     let mut score = 0;
     for token in tokens {
         if !haystack.contains(token.as_str()) {
@@ -199,6 +203,38 @@ fn score(entry: &PaletteEntry, tokens: &[String]) -> Option<usize> {
         }
     }
     Some(score)
+}
+
+/// The submenu path an entry lives in, so a search for "edit geometry" finds
+/// the commands grouped there. Command paths come from the menu itself.
+fn menu_path(action: PaletteAction) -> &'static str {
+    match action {
+        PaletteAction::Command(command) => crate::ui::menu::command_menu_path(command),
+        PaletteAction::Shell(action) => match action {
+            ShellAction::SaveLayers
+            | ShellAction::Download
+            | ShellAction::DownloadPrimitive
+            | ShellAction::DownloadAlong
+            | ShellAction::UpdateData
+            | ShellAction::Upload
+            | ShellAction::UploadSelection
+            | ShellAction::Changesets
+            | ShellAction::Notes
+            | ShellAction::Session
+            | ShellAction::Imagery
+            | ShellAction::Gpx => "file",
+            ShellAction::Relations
+            | ShellAction::UserList
+            | ShellAction::Validator
+            | ShellAction::ValidatorManagement => "edit tools",
+            ShellAction::MapStyle | ShellAction::MapStyleSettings | ShellAction::ToolbarPreferences => {
+                "view style"
+            }
+            ShellAction::Geocode => "view navigate",
+            ShellAction::RemoteControl => "view",
+            ShellAction::About | ShellAction::Shortcuts => "help",
+        },
+    }
 }
 
 /// The entries matching every whitespace-separated token, best first.
@@ -352,6 +388,46 @@ mod tests {
                 command.title()
             );
         }
+    }
+
+    #[test]
+    fn search_matches_the_submenu_paths() {
+        let geometry = search("edit geometry");
+        assert!(
+            geometry
+                .iter()
+                .any(|entry| entry.action == PaletteAction::Command(Command::SplitWay)),
+            "{geometry:?}"
+        );
+        assert!(
+            geometry
+                .iter()
+                .any(|entry| entry.action == PaletteAction::Command(Command::CreateCircle)),
+        );
+
+        let selection = search("edit selection");
+        assert!(
+            selection
+                .iter()
+                .any(|entry| entry.action == PaletteAction::Command(Command::SelectAll)),
+            "{selection:?}"
+        );
+
+        let zoom = search("view zoom");
+        assert!(
+            zoom
+                .iter()
+                .any(|entry| entry.action == PaletteAction::Command(Command::ZoomIn)),
+            "{zoom:?}"
+        );
+
+        let style = search("view style");
+        assert!(
+            style
+                .iter()
+                .any(|entry| entry.action == PaletteAction::Shell(ShellAction::MapStyle)),
+            "{style:?}"
+        );
     }
 
     #[test]

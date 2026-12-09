@@ -558,6 +558,15 @@ fn append_parts(
     }
 }
 
+/// The "Download along way" dialog: a buffer distance around the selection.
+#[derive(Clone, Debug, Default)]
+pub struct DownloadAlongDialog {
+    pub open: bool,
+    /// Buffer on each side of the selected ways, in metres.
+    pub distance: String,
+    pub error: Option<String>,
+}
+
 /// The changeset-tags upload dialog.
 #[derive(Clone, Debug, Default)]
 pub struct UploadDialog {
@@ -1036,6 +1045,7 @@ pub struct Services {
     pub notes: NotesState,
     pub geocode: GeocodeState,
     pub settings: SettingsDialog,
+    pub download_along: DownloadAlongDialog,
 }
 
 impl RosmApp {
@@ -1203,6 +1213,81 @@ impl RosmApp {
         self.shell.set_status(
             "Download primitive: enter a node, way or relation id, or select one first",
         );
+    }
+
+    /// Opens the Download along way dialog (JOSM `DownloadAlongAction`).
+    pub fn open_download_along_dialog(&mut self) {
+        if self.shell.selection.is_empty() {
+            self.shell
+                .set_status("Select a way or node to download along first");
+            return;
+        }
+        if self.services.download_along.distance.trim().is_empty() {
+            self.services.download_along.distance = "100".to_owned();
+        }
+        self.services.download_along.error = None;
+        self.services.download_along.open = true;
+        self.shell.set_status(
+            "Download along the selected ways: set the distance around them",
+        );
+    }
+
+    /// Downloads the area around the selection, buffered by the dialog's
+    /// distance in metres, and merges it as one undo step.
+    pub fn download_along_ways(&mut self) {
+        let distance: f64 = match self.services.download_along.distance.trim().parse::<f64>() {
+            Ok(value) if value.is_finite() && value >= 0.0 => value,
+            _ => {
+                self.services.download_along.error =
+                    Some("The distance must be zero or more metres".to_owned());
+                return;
+            }
+        };
+        let selected = self.shell.selection.items().to_vec();
+        let Some((min_lat, min_lon, max_lat, max_lon)) =
+            crate::osm::selection_bounds(&self.editor.data, &selected)
+        else {
+            self.services.download_along.error =
+                Some("The selection has no coordinates to download along".to_owned());
+            return;
+        };
+        let lat_pad = distance / 111_320.0;
+        let cos = ((min_lat + max_lat) / 2.0).to_radians().cos().abs().max(1e-6);
+        let lon_pad = distance / (111_320.0 * cos);
+        let bounds = Bounds::new(
+            ((min_lat - lat_pad).max(-85.0), (min_lon - lon_pad).max(-180.0)),
+            ((max_lat + lat_pad).min(85.0), (max_lon + lon_pad).min(180.0)),
+        );
+        let size = DownloadSize::of(bounds);
+        if size.is_too_large() {
+            self.services.download_along.error = Some(format!(
+                "The area is {:.4} square degrees; the OSM API allows {MAX_DOWNLOAD_AREA_DEG2}. \
+                 Use a smaller distance.",
+                size.area_deg2
+            ));
+            return;
+        }
+        self.services.download_along.open = false;
+        self.services.download_along.error = None;
+        self.services.download.open = false;
+        self.remember_download_source(bounds);
+        match self.api.download(bounds) {
+            Ok(data) => {
+                let count = data.nodes.len() + data.ways.len() + data.relations.len();
+                match self.editor.merge_download(&data) {
+                    Ok(report) => {
+                        self.invalidate_caches();
+                        self.shell.set_status(format!(
+                            "Downloaded {count} primitive(s) along the selection: \
+                             {} added, {} updated",
+                            report.added, report.updated
+                        ));
+                    }
+                    Err(error) => self.shell.set_status(error.to_string()),
+                }
+            }
+            Err(error) => self.download_failed(error, false),
+        }
     }
 
     /// Re-downloads every primitive in the active layer's area and merges it
@@ -3564,6 +3649,53 @@ mod tests {
                 .unwrap()
                 .contains("500")
         );
+    }
+
+    #[test]
+    fn download_along_a_way_buffers_the_bounds_and_downloads() {
+        let (mut app, transport) = app_with(vec![HttpResponse::ok(
+            "<osm version='0.6'><node id='1' lat='52.9' lon='8.4'/></osm>",
+        )]);
+        app.editor.data = rosm_core::xml::parse_str(
+            "<osm version='0.6'>
+               <node id='1' lat='52.9' lon='8.4'/>
+               <node id='2' lat='52.9' lon='8.41'/>
+               <way id='10'><nd ref='1'/><nd ref='2'/></way>
+             </osm>",
+        );
+        app.shell.selection.set(PrimitiveRef::Way(10));
+        app.open_download_along_dialog();
+        assert!(app.services.download_along.open);
+        app.services.download_along.distance = "100".to_owned();
+        app.download_along_ways();
+        assert_eq!(app.services.download_along.error, None);
+        assert!(!app.services.download_along.open);
+        let requests = transport.requests.borrow();
+        assert_eq!(requests.len(), 1);
+        assert!(requests[0].url.contains("bbox="), "{}", requests[0].url);
+        assert!(
+            app.shell.status.contains("along the selection"),
+            "{}",
+            app.shell.status
+        );
+    }
+
+    #[test]
+    fn download_along_a_way_rejects_an_area_over_the_api_limit() {
+        let (mut app, transport) = app_with(Vec::new());
+        app.shell.selection.set(PrimitiveRef::Node(1));
+        app.open_download_along_dialog();
+        app.services.download_along.distance = "900000".to_owned();
+        app.download_along_ways();
+        assert!(
+            app.services
+                .download_along
+                .error
+                .as_deref()
+                .unwrap()
+                .contains("allows")
+        );
+        assert!(transport.requests.borrow().is_empty());
     }
 
     #[test]

@@ -77,6 +77,17 @@ fn file_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
             ui.close();
         }
         if ui
+            .add_enabled(
+                !app.shell.selection.is_empty(),
+                Button::new("Download along way…"),
+            )
+            .on_hover_text("Download the area around the selected ways")
+            .clicked()
+        {
+            app.open_download_along_dialog();
+            ui.close();
+        }
+        if ui
             .add_enabled(app.data_bounds().is_some(), Button::new("Update data"))
             .on_hover_text(
                 "Re-download the active layer's area and merge the result, keeping local edits",

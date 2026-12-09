@@ -11,6 +11,7 @@ use rosm_core::api::gui::PrimitiveKind;
 
 pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
     download_window(app, ui);
+    download_along_window(app, ui);
     upload_window(app, ui);
     conflict_window(app, ui);
     changeset_window(app, ui);
@@ -915,6 +916,60 @@ struct DownloadActions {
     download: bool,
     download_object: bool,
     cancel: bool,
+}
+
+fn download_along_window(app: &mut RosmApp, ui: &mut egui::Ui) {
+    if !app.services.download_along.open {
+        return;
+    }
+    let mut open = true;
+    egui::Window::new("Download along way")
+        .collapsible(false)
+        .resizable(false)
+        .open(&mut open)
+        .show(ui.ctx(), |ui| {
+            ui.label(
+                RichText::new(
+                    "Download the area covered by the selected ways, buffered on \
+                     both sides. The result is merged into the active layer.",
+                )
+                .weak()
+                .size(11.5),
+            );
+            ui.horizontal(|ui| {
+                ui.label("Distance");
+                ui.add(
+                    TextEdit::singleline(&mut app.services.download_along.distance)
+                        .desired_width(70.0)
+                        .hint_text("100"),
+                );
+                ui.label("metres");
+            });
+            if let Some(error) = &app.services.download_along.error {
+                ui.label(RichText::new(error).color(ui.visuals().error_fg_color));
+            }
+            ui.separator();
+            ui.horizontal(|ui| {
+                if ui
+                    .add_enabled(app.api.has_token(), Button::new("Download"))
+                    .on_hover_text("Fetch the buffered area from the OSM API")
+                    .clicked()
+                {
+                    app.download_along_ways();
+                }
+                if ui.button("Cancel").clicked() {
+                    app.services.download_along.open = false;
+                }
+            });
+            if !app.api.has_token() {
+                ui.label(
+                    RichText::new("A token is required to download from OSM.").weak(),
+                );
+            }
+        });
+    if !open {
+        app.services.download_along.open = false;
+    }
 }
 
 fn download_window(app: &mut RosmApp, ui: &mut egui::Ui) {

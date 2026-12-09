@@ -1,0 +1,3 @@
+# Scripted state for docs/download-along.png: download a buffer around a way.
+select way:-103749
+download-along-dialog

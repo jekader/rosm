@@ -96,24 +96,24 @@ Priority is for the next slices: **P1** next, **P2** after that, **P3** later,
 | JOSM piece | Status | Priority | Note |
 | --- | --- | --- | --- |
 | `MainFrame`, `MainMenu`, `MapFrame` | partial | P2 | The docked shell, menu bar, toolbar and status bar exist. This sweep added the Note tool, Copy coordinates/server URLs, Download primitive, Update data and the extra AutoScale modes, but several JOSM menu entries remain absent (see the action rows below). |
-| `gui/preferences/PreferenceDialog` | partial | P2 | Edit → Preferences (F12) is a tabbed modal with Display, Map style, Presets, Projection, Server, Remote control, Shortcuts, Validator and Advanced, plus tab search. Imagery management and plugin tabs are still missing. |
-| `preferences/display/DisplayPreference` | partial | P2 | Theme, node/way visibility and dock-section toggles are in the Preferences Display tab and View; colours, language, look-and-feel and grid settings are missing. |
+| `gui/preferences/PreferenceDialog` | partial | P2 | Edit → Preferences (F12) is a tabbed modal with Display, Map style, Presets, Imagery, Projection, Server, Remote control, Shortcuts, Validator and Advanced, plus tab search. Plugin tabs are still missing. |
+| `preferences/display/DisplayPreference` | partial | P2 | The Display tab has the theme, node/way visibility, dock-section toggles, map background and selection colours (hex, with reset), a lat/lon grid toggle and spacing, and an interface scale. A language selector is stored, but only the English shell strings are bundled. |
 | `preferences/projection/ProjectionPreference` | partial | P2 | Preferences → Projection switches the viewport between spherical Mercator (EPSG:3857) and WGS84 (EPSG:4326); the choice persists and restores. There is no custom EPSG entry or projection parameter editing. |
 | `preferences/map/MapPaintPreference` | ported | - | The Map style window stacks the enabled styles bottom-first with per-style toggles and Up/Down ordering; the whole stack and its order persist in `[map.styles]` and every enabled stylesheet is overlaid per primitive. |
 | `preferences/map/TaggingPresetPreference` | ported | - | Preferences → Presets lists the built-in and installed tagging presets with a name/group filter, reloads the installed files and imports a JOSM preset XML file or directory; parse warnings are shown. |
 | `preferences/server/ServerAccessPreference` | partial | P2 | API endpoint, token status and OAuth2 flow are in the Settings window; proxy, overpass and per-user authentication are missing. |
-| `preferences/imagery/ImageryPreference` | partial | P2 | Adding a layer from the built-in list or imagery XML is in; provider management, cache settings and default-layer selection are missing. |
+| `preferences/imagery/ImageryPreference` | ported | - | Preferences → Imagery lists every built-in and installed provider, turns providers on/off for the Add imagery dialog, adds one directly, loads it by default at startup, and sets the per-layer tile cache bound (with Clear). |
 | `preferences/remotecontrol/RemoteControlPreference` | ported | - | The Preferences Remote control tab has the enable/port controls, persists the port and an auto-start choice in the `[remote]` settings table, and starts the listener on load when auto-start is on. |
-| `preferences/validator/ValidatorPreference` | partial | P2 | The validator panel and fixes are in, and Preferences → Validator switches every check on or off (the choice persists and the next run leaves disabled tests out). Severity levels and tag-checker rule management are still missing. |
-| `preferences/shortcut/ShortcutPreference` | partial | P2 | A read-only shortcut list exists; rebinding is missing. |
+| `preferences/validator/ValidatorPreference` | ported | - | Preferences → Validator switches every check on or off, overrides each check's error/warning/other severity, and enables or disables the twelve MapCSS tag-checker stylesheets; all choices persist and apply to the next run. |
+| `preferences/shortcut/ShortcutPreference` | ported | - | Preferences → Shortcuts filters the commands, records a new key combination per command, rejects conflicts, resets one or all, and persists the overrides; the menus, Help window and key handling use the new bindings. |
 | `preferences/advanced/AdvancedPreference` | ported | - | The Advanced tab reports the config paths and effective values, saves the configuration and edits the raw config file as text; Apply validates, writes with private permissions and reloads every setting, and a rejected file changes nothing. |
 | `preferences/ToolbarPreferences` | missing | P3 | Toolbar buttons are fixed. |
 | `preferences/audio/AudioPreference` | missing | P4 | No audio playback, so no audio settings. |
-| `preferences/display/LanguagePreference`, `LafPreference`, `GridPreference`, `map/BackupPreference` | missing | P4 | Out of the current shell scope. |
+| `preferences/display/LanguagePreference`, `LafPreference`, `GridPreference`, `map/BackupPreference` | partial | P3 | The Display tab now covers grid visibility/spacing, interface scale and stored language choice; the grid is a geographic lat/lon overlay, not JOSM's rotated engineering grid, and only English strings ship. Backup settings remain absent. |
 | `gui/dialogs/SearchDialog` | ported | - | Ctrl+F with JOSM search syntax and result selection. |
-| `gui/dialogs/FilterDialog` | partial | P2 | Alt+Shift+F edits a table of JOSM search expressions with enable, hide/disable, inverse, ordering and persistence. Hidden ways hide untagged nodes, hidden multipolygons hide their untagged member ways, show-only filters keep the members of a visible multipolygon and the nodes of a visible way, and filtered primitives are deselected; the multikey filter actions are still missing. |
+| `gui/dialogs/FilterDialog` | ported | - | Alt+Shift+F edits a table of JOSM search expressions with enable, hide/disable, inverse, ordering and persistence, plus JOSM's `Ctrl+Alt+E`/`Ctrl+Alt+H` multikey actions (the next row number toggles enable/hiding, pressing the shortcut again repeats). Hidden ways hide untagged nodes, hidden multipolygons hide their untagged member ways, show-only filters keep the members of a visible multipolygon and the nodes of a visible way, and filtered primitives are deselected. |
 | `gui/dialogs/properties/PropertiesDialog` | ported | - | Spreadsheet tag editor, multi-selection editing, presets and completion. |
-| `gui/dialogs/relation/GenericRelationEditor` | partial | P2 | Members, roles, presets and reordering work; relation tree browser, member download and linked selection are missing. |
+| `gui/dialogs/relation/GenericRelationEditor` | ported | - | Members, roles, presets and reordering work; a collapsible relation tree expands nested relations and marks missing members, clicking a tree row or a member selects it on the map, Select members selects the whole relation, and Download missing members fetches absent objects (nested relations included) as one undoable download. |
 | `gui/dialogs/RelationListDialog` | ported | - | Filterable relation list, create from selection, open editor. |
 | `gui/dialogs/CommandStackDialog` | ported | - | Alt+Shift+O history with jump-to-command. |
 | `gui/history/HistoryBrowser` | ported | - | Object history, version comparison and revert. |
@@ -132,7 +132,7 @@ Priority is for the next slices: **P1** next, **P2** after that, **P3** later,
 | `gui/help/HelpBrowser` | missing | P3 | No embedded help browser. |
 | `gui/bugreport/BugReportDialog` | missing | P4 | No bug-report window. |
 | `gui/download/DownloadDialog` | ported | - | Tabbed download modal with slippy map, places and coordinates/bookmarks. |
-| `gui/io/UploadDialog` | partial | P2 | Comment/source tags and osmChange upload work, and File → Upload selection sends only the selected primitives plus the members they reference (the dialog shows the selection's pending count). Per-object summary and the strategy panels are still missing. |
+| `gui/io/UploadDialog` | ported | - | Comment/source tags and osmChange upload work, and File → Upload selection sends only the selected primitives plus the members they reference. The dialog shows a per-object created/modified/deleted summary by node/way/relation and offers Single request, Chunked (configurable size) and Individual-object strategies, with dependent creates/deletes ordered safely; the choice persists. |
 | `gui/io/CloseChangesetDialog` | ported | P2 | File → Close changeset… loads a changeset by id, finds a user's open changesets, shows its tags/count/creation and closes it; the changeset manager can close one too. |
 | `gui/io/RecentlyOpenedFilesMenu` | ported | P2 | File → Open recent lists the last ten opened OSM files (newest first), reopens one and persists the list in the config file, with Clear recent. |
 | `gui/io/SaveLayersDialog` | missing | P3 | Only the active layer is saved. |
@@ -151,7 +151,7 @@ Priority is for the next slices: **P1** next, **P2** after that, **P3** later,
 | `actions/mapmode/AddNoteAction` | ported | - | The Note tool places a new note at the clicked position, centres the map there and opens the Notes window with the position remembered; the window can still create one at the map centre. |
 | `actions/mapmode/PlayHeadDragMode` | missing | P4 | Audio play-head mode needs audio playback. |
 | `actions/ZoomInAction`, `ZoomOutAction` | ported | - | View → Zoom in/out and `+`/`-` (plain `=` also zooms in), around the viewport centre. |
-| `actions/AutoScaleAction` | partial | P2 | F fits the data and `3` the selection; View → Zoom to layer/download/conflict/problem (`2`, `5`, `4`, `6`) frame the active layer, the remembered download areas (newest first), the first conflict and the selected validator problem, and `8`/`9` undo/redo the last zoom actions. Mouse-wheel and pan gestures are not added to the zoom history. |
+| `actions/AutoScaleAction` | ported | - | F fits the data and `3` the selection; View → Zoom to layer/download/conflict/problem (`2`, `5`, `4`, `6`) frame the active layer, the remembered download areas (newest first), the first conflict and the selected validator problem, and `8`/`9` undo/redo the last zoom actions. Wheel gestures (coalesced per gesture) and pan drags push one history entry each. |
 | `actions/MapMover`, `MapScaler` (select-mode modifiers) | ported | - | Drag pans; Shift/Alt drag rotates/scales the selection. |
 | `View → Wireframe`, `Tiled render`, `Hatch area outside download` | missing | P4 | Rendering experiments, not needed for editing parity. |
 | `View → Grid` (`GridPreference`, grid actions) | missing | P3 | No grid overlay or grid origin. |
@@ -161,8 +161,8 @@ Priority is for the next slices: **P1** next, **P2** after that, **P3** later,
 | `Edit → Purge` | missing | P3 | Deleted primitives are purged on upload only. |
 | `Edit → Copy coordinates`, `Copy URL` | ported | - | Edit → Copy coordinates (Ctrl+Shift+C) writes one JOSM decimal-degrees `lat, lon` line per selected node; Edit → Copy server URLs (Ctrl+Shift+U) writes an osm.org browse URL per selected saved primitive plus the selected note. |
 | `Edit → Paste at source` | missing | P3 | Paste is always at the original location. |
-| `Edit → Merge`, `Merge selection` | partial | P2 | Layer merge exists; merging selected primitives is missing. |
-| `File → Download along way`, `Download primitive`, `Update data` | partial | P2 | File → Download primitive opens the modal on its primitive tab prefilled from a single selected object and File → Update data re-downloads the active layer's area and merges it without moving the view; Download along way is still missing. |
+| `Edit → Merge`, `Merge selection` | ported | - | Layer merge and Edit → Merge selection… (`Ctrl+Shift+M`) coexist: the latter copies the selected primitives and the objects they reference into a chosen other data layer as one undoable merge, leaving the source layer untouched. |
+| `File → Download along way`, `Download primitive`, `Update data` | ported | - | File → Download primitive opens the modal on its primitive tab prefilled from a single selected object, File → Update data re-downloads the active layer's area without moving the view, and File → Download along way… buffers the selected ways by a metre distance, checks the API area limit and merges the download as one undo step. |
 | `File → Upload selection` | ported | - | File → Upload selection sends only the selected primitives and the members they reference; the upload dialog shows the selection's pending count. |
 | `File → Close changeset` | ported | - | File → Close changeset… is its own dialog (by id or a user's open changesets) and the changeset manager can close one too. |
 | `File → Online resource menu`, `Restart` | missing | P4 | Not needed for editing parity. |
@@ -249,25 +249,26 @@ the GUI has no second model:
 
 ## Next slices (priority order)
 
-The 2026-12-08 gap sweep's P1 items and the larger part of P2 are now in: the
-tabbed Preferences window, the Filter dialog with hide/disable/invert modes,
-advanced info (Ctrl+I), the Zoom map mode, the Zoom in/out view actions, the
-selection list, the Minimap, the close-changeset and upload-selection
-workflows, the recent-files menu, validator preferences, relation and
-multipolygon filter inheritance, the Projection and Presets preference tabs,
-the map-style stack and its dialog, the full changeset search query, the
-Advanced raw config editor, remote-control port/auto-start persistence, the
-Add note map mode, Copy coordinates/server URLs, Download primitive, Update
-data and the AutoScale layer/download/conflict/problem/zoom-history modes.
+The 2026-12-08 gap sweep's P1 items and almost all P2 items are now in: the
+tabbed Preferences window, the Filter dialog with hide/disable/invert modes and
+multikey actions, advanced info (Ctrl+I), the Zoom map mode, the Zoom in/out
+view actions, the selection list, the Minimap, the close-changeset and
+upload-selection workflows, the recent-files menu, validator preferences with
+severity overrides and tag-checker switches, relation and multipolygon filter
+inheritance, the Projection, Presets and Imagery preference tabs, provider and
+tile-cache management, the map-style stack and its dialog, the full changeset
+search query, the Advanced raw config editor, remote-control
+port/auto-start persistence, the Add note map mode, Copy coordinates/server
+URLs, Download primitive, Update data, Download along way, the AutoScale
+layer/download/conflict/problem/zoom-history modes (including wheel and pan
+gestures), the relation tree with linked selection and member download,
+shortcut rebinding, Edit → Merge selection, the upload object summary and
+request strategies, and the Display tab's colours, grid and interface scale.
 
-What remains from P2: the Display preference's colours/language/look-and-feel/
-grid settings, Server proxy/overpass/per-user authentication, imagery provider
-management and cache/default-layer settings, validator severity levels and
-tag-checker rules, shortcut rebinding, the Filter dialog's multikey actions,
-the relation editor's tree browser/member download/linked selection, the
-upload dialog's per-object summary and strategy panels, mouse-wheel/pan zoom
-history, Edit → Merge selection and Download along way. The P3/P4 rows stay as
-listed in the table.
+What remains from P2: Server proxy/overpass/per-user authentication
+preferences. The P3/P4 rows stay as listed in the table; the notable reduced
+pieces are the stored-but-English-only language choice, JOSM's rotated grid
+geometry, the toolbar editor, the help browser and the plugin mechanism.
 
 P1, P2, P3 and the P4 OSM services are ported in a usable, reduced form;
 multiple data layers, merging layers, PBF opening, OAuth persistence with a

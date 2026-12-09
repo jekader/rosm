@@ -50,9 +50,11 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
   advanced info, filter, theme), Help (shortcuts, about).
 - **Filter**: Alt+Shift+F or View → Filter hides or disables (greys out)
   primitives using JOSM search expressions, with an inverse "show only" mode,
-  ordering and persistence in the config file. Hidden ways also hide their
-  untagged nodes, hidden multipolygons hide their untagged member ways, and
-  show-only filters keep a shown way's nodes and a shown multipolygon's
+  ordering and persistence in the config file. The JOSM multikey actions work
+  too: Ctrl+Alt+E then a row number toggles a filter, Ctrl+Alt+H its hide mode,
+  and pressing the shortcut again repeats the last row. Hidden ways also hide
+  their untagged nodes, hidden multipolygons hide their untagged member ways,
+  and show-only filters keep a shown way's nodes and a shown multipolygon's
   members visible; filtered primitives drop out of the selection.
 - **Copy helpers**: Edit → Copy coordinates (Ctrl+Shift+C) writes the selected
   nodes' `lat, lon` lines (the `###0.0######` decimal format) to the clipboard,
@@ -69,26 +71,35 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
 - **Zoom modes**: besides F (data) and 3 (selection), View offers JOSM's
   AutoScale modes: 2 fits the active layer, 4 the first upload conflict, 5
   steps back through the downloaded areas, 6 the selected validator problem,
-  and 8/9 undo and redo the last zoom actions.
-- **Download primitive and update data**: File → Download primitive… opens the
-  download modal on its primitive tab prefilled with a single selected object,
-  and File → Update data re-downloads the active layer's area and merges it
-  without moving the viewport.
+  and 8/9 undo and redo the last zoom actions. Mouse-wheel zooms and pan drags
+  each add one entry to that history (a wheel gesture is coalesced).
+- **Download primitive, update data and download along way**: File → Download
+  primitive… opens the download modal on its primitive tab prefilled with a
+  single selected object, File → Update data re-downloads the active layer's
+  area without moving the viewport, and File → Download along way… buffers the
+  selected ways by a metre distance, enforces the API area limit and merges
+  the result as one undo step.
 - **Recent files and close changeset**: File → Open recent reopens the last ten
   files (the list is persisted), and File → Close changeset… loads and closes an
   open changeset by id or finds a user's open ones.
-- **Upload selection**: File → Upload selection… (or the dialog's checkbox)
-  sends only the selected primitives and the members they reference.
+- **Upload selection and strategy**: File → Upload selection… (or the dialog's
+  checkbox) sends only the selected primitives and the members they reference.
+  The upload window shows a per-object created/modified/deleted summary by
+  node, way and relation, and can send one request, chunks of a chosen size or
+  one request per object; the choice persists.
 - **Validator preferences**: Preferences → Validator enables or disables each
-  check; disabled tests are left out of every run and the choice persists.
+  check, overrides any check's error/warning/other severity, and switches the
+  twelve MapCSS tag-checker stylesheets on or off; every choice persists.
 - **Preferences**: F12 or Edit → Preferences opens a tabbed modal with Display
-  (theme, nodes/ways, dock sections), Map style (catalog, style settings),
-  Presets (the tagging-preset catalog with filter, reload and XML import),
-  Server (the OAuth2 account), Remote control (port and endpoint), Shortcuts
-  (the fixed bindings) and Advanced (effective configuration paths plus a raw
-  config-text editor that validates, writes and reloads the file). The tab
-  search filters by label or keyword, and every change applies immediately and
-  is persisted.
+  (theme, nodes/ways, dock sections, map background/selection colours, grid and
+  interface scale), Map style (catalog, style settings), Presets (the
+  tagging-preset catalog with filter, reload and XML import), Imagery
+  (providers, default startup layer and tile-cache bound), Projection, Server
+  (the OAuth2 account), Remote control (port and endpoint), Shortcuts
+  (rebindable keys with conflict checks and per-command reset), Validator and
+  Advanced (effective configuration paths plus a raw config-text editor that
+  validates, writes and reloads the file). The tab search filters by label or
+  keyword, and every change applies immediately and is persisted.
 - **Toolbar**: open, save, the JOSM-style down-arrow download (opens the
   download modal) and up-arrow upload (opens the changeset window; enabled only
   with pending changes), undo, redo, and Split / Combine / Close / Reverse /
@@ -183,7 +194,13 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
 - **Relations**: Edit → Relations… lists every relation (with a filter),
   creates one from the selection, and opens the member table: tick rows to
   remove, edit roles in place, reorder with `↑`/`↓`, append the current
-  selection with a role. Each change is one undoable core command.
+  selection with a role. Each change is one undoable core command. A
+  collapsible relation tree expands nested relations and marks members that
+  are not downloaded; clicking a tree row or a member selects it on the map,
+  Select members selects the whole relation, and Download missing members
+  fetches the absent objects (nested relations included) as one undoable
+  download. Edit → Merge selection… (`Ctrl+Shift+M`) copies the selected
+  objects into another data layer without changing the source.
 - **Presets**: `F3` opens the preset search (name, group, tag or field value)
   over the JOSM-XML preset catalog - the embedded built-in definitions plus any
   installed preset files (`ROSM_PRESETS`, else `~/.config/rosm/presets` and
@@ -365,6 +382,7 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
 | `Shift+C` | Close the selected open way |
 | `R`      | Reverse selected ways         |
 | `M`      | Merge selected nodes          |
+| `Ctrl+Shift+M` | Merge the selection into another data layer |
 | `J`      | Join node to nearest way      |
 | `N`      | Move node onto nearest way    |
 | `G`      | Unglue node                   |
@@ -410,6 +428,9 @@ cargo run -- --screenshot docs/advanced-info.png --script fixtures/inspect.scrip
 cargo run -- --screenshot docs/filter.png --script fixtures/filter.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/relations.png --script fixtures/relation.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/relation-list.png --script fixtures/relation-list.script fixtures/crossingWays.osm
+cargo run -- --screenshot docs/merge-selection.png --script fixtures/merge-selection.script fixtures/crossingWays.osm
+cargo run -- --screenshot docs/download-along.png --script fixtures/download-along.script fixtures/crossingWays.osm
+cargo run -- --screenshot docs/grid.png --script fixtures/grid.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/presets.png --script fixtures/preset.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/tags.png --script fixtures/tag.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/multi-tags.png --script fixtures/multi-tags.script fixtures/crossingWays.osm
@@ -431,6 +452,9 @@ cargo run -- --screenshot docs/download-primitive.png --script fixtures/download
 cargo run -- --screenshot docs/preferences.png --script fixtures/preferences.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/advanced-settings.png --script fixtures/advanced-settings.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/presets-tab.png --script fixtures/presets-tab.script fixtures/crossingWays.osm
+cargo run -- --screenshot docs/imagery-preferences.png --script fixtures/imagery-preferences.script fixtures/crossingWays.osm
+cargo run -- --screenshot docs/shortcut-preferences.png --script fixtures/shortcuts.script fixtures/crossingWays.osm
+cargo run -- --screenshot docs/validator-preferences.png --script fixtures/validator-preferences.script fixtures/validation.osm
 ROSM_OSM_TOKEN=demo cargo run -- --screenshot docs/upload.png --script fixtures/upload.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/conflicts.png --script fixtures/conflict.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/changeset-manager.png --script fixtures/changeset.script fixtures/crossingWays.osm

@@ -508,21 +508,24 @@ src/spatial.rs     MapCache: projected geometry, uniform-grid indices, viewport 
 src/osm.rs         re-export of the rosm-core model + PrimitiveRef + read helpers
 src/tools.rs       Selection, DrawState, MoveDrag (window-free tool state)
 src/tags.rs        TagEditor: draft rows -> committed TagEdits
-src/relations.rs   RelationEditor: member table drafts, role edits, row order
+src/relations.rs   RelationEditor drafts plus the expandable relation tree
 src/services.rs    OSM API operations, settings and download/upload dialog state
-src/settings.rs    persisted OAuth settings and the local redirect listener
-src/layers.rs      imagery/GPX layers, tile math and texture cache
+src/settings.rs    persisted OAuth/UI settings and the local redirect listener
+src/layers.rs      imagery/GPX layers, provider/default/cache state, tile math
 src/data_layers.rs multiple OSM data layers: per-layer editors, switching
 src/session.rs     session file format and save/load
 src/history.rs     object history browser state, version diff and revert command
 src/media.rs       photo/audio EXIF/WAV readers, GPX time correlation, markers
-src/validator.rs   validator panel state, run and select
+src/validator.rs   validator panel state, severity overrides, tag-checker switches
 src/mapcss/        MapCSS parser/evaluator and the tag-checker rules
 src/script.rs      scripted edit language for screenshots and tests
 src/screenshot.rs  headless egui-wgpu one-frame renderer to PNG
-src/ui/mod.rs      Shell state: theme mode, tool, selection, docks, status
+src/ui/mod.rs      Shell state: theme mode, tool, selection, docks, grid, status
 src/ui/theme.rs    palette and tuned dark/light egui styles
-src/ui/menu.rs     menu bar and the open/save/about/shortcuts windows
+src/ui/menu.rs     menu bar, data-layer dialogs and the about/shortcuts windows
+src/ui/preferences.rs tabbed Preferences, colours, grid, shortcuts, validator
+src/ui/relations.rs relation list/editor windows, relation tree and linked selection
+src/ui/services.rs download/upload/conflict/changeset/notes/account windows
 src/ui/toolbar.rs  toolbar row, download/upload, dock/theme toggles
 src/ui/tool_strip.rs vertical icon tool strip and its fit button
 src/ui/icons.rs    inlined JOSM SVG icons for the tool strip and toolbar
@@ -551,6 +554,9 @@ cargo run -- --screenshot docs/selection.png --select way:-103749 fixtures/cross
 cargo run -- --screenshot docs/editing.png --script fixtures/editing.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/ways.png --script fixtures/ways.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/lasso.png --script fixtures/lasso.script fixtures/crossingWays.osm
+cargo run -- --screenshot docs/relations.png --script fixtures/relation.script fixtures/crossingWays.osm
+cargo run -- --screenshot docs/imagery-preferences.png --script fixtures/imagery-preferences.script fixtures/crossingWays.osm
+cargo run -- --screenshot docs/grid.png --script fixtures/grid.script fixtures/crossingWays.osm
 ```
 
 `--select KIND:ID` is also handy interactively: it preselects a primitive on

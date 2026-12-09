@@ -1,0 +1,1140 @@
+//! The WASM plugin host (ADR-031).
+//!
+//! A guest is one WebAssembly module. The host compiles it once, checks that
+//! it imports nothing but `env.log`, reads its metadata, and then instantiates
+//! a fresh store for every hook call, so guest memory and globals never leak
+//! from one call into the next.
+//!
+//! # ABI
+//!
+//! JSON is passed through the guest's exported `memory`:
+//!
+//! - The host calls `alloc(len: i32) -> i32` to reserve an input buffer.
+//! - It writes the data-set JSON at that pointer and calls
+//!   `validate(ptr: i32, len: i32) -> i64` or
+//!   `map_overlays(ptr: i32, len: i32) -> i64`.
+//! - The `i64` result packs an output buffer: `(ptr as u32 as u64) << 32 | len`.
+//!   A negative value and a zero-length result mean "nothing". The host reads
+//!   at most [`MAX_OUTPUT_BYTES`] from it.
+//! - `plugin_id()` and `plugin_name()` return metadata the same packed way;
+//!   `plugin_description()` is optional. They take no arguments.
+//! - The only host import is `env.log(level: i32, ptr: i32, len: i32)`; the
+//!   level is passed through as text and the message is capped.
+//!
+//! The input JSON has `bounds` (`null` or a `{min_lat,min_lon,max_lat,max_lon}`
+//! object), `nodes` (`{id,lat,lon,tags,deleted}`), `ways`
+//! (`{id,nodes,tags,deleted}`) and `relations`
+//! (`{id,members:[{type,ref,role}],tags,deleted}`). Findings are an array of
+//! `{message,description?,severity?,primitives:[{type,id}]}` and overlays are
+//! an array of `{kind:"marker"|"line"|"arrow",...}`; DESIGN.md documents the
+//! exact fields.
+//!
+//! # Limits
+//!
+//! The host enforces every limit in [`Limits`]: module size, linear memory,
+//! input/output size, fuel per call, and the number of findings/overlays. Any
+//! bad module is skipped at load with a reason; a trap during a hook logs and
+//! yields no findings/overlays. Neither path panics.
+
+use std::collections::BTreeSet;
+use std::fmt;
+use std::path::{Path, PathBuf};
+
+use wasmi::{
+    Caller, Config, Engine, Extern, ExternType, Instance, Linker, Memory, Module, Store,
+    StoreLimits, StoreLimitsBuilder, ValType,
+};
+
+use crate::model::DataSet;
+use crate::plugin::{MapOverlay, Plugin};
+use crate::validation::{Primitive, Severity, ValidationError};
+
+/// Environment variable that overrides the plugin directory.
+pub const PLUGINS_DIR_ENV: &str = "ROSM_PLUGINS_DIR";
+
+/// Largest accepted module source (WASM binary or WAT text).
+pub const MAX_MODULE_BYTES: usize = 512 * 1024;
+/// Largest linear memory a guest may instantiate or grow to.
+pub const MAX_MEMORY_BYTES: usize = 4 * 1024 * 1024;
+/// Largest data-set JSON the host writes into a guest.
+pub const MAX_INPUT_BYTES: usize = 1024 * 1024;
+/// Largest JSON result the host reads back from a guest.
+pub const MAX_OUTPUT_BYTES: usize = 1024 * 1024;
+/// Instruction budget for one hook call (and for the module start function).
+pub const MAX_FUEL: u64 = 50_000_000;
+/// Most validator findings one hook call may return.
+pub const MAX_FINDINGS: usize = 1_000;
+/// Most map overlays one hook call may return.
+pub const MAX_OVERLAYS: usize = 512;
+/// Longest metadata string (`plugin_id`, `plugin_name`, description).
+pub const MAX_METADATA_BYTES: usize = 1024;
+/// Longest single host log message copied from guest memory.
+pub const MAX_LOG_BYTES: usize = 4096;
+/// Most log lines kept per instantiation.
+pub const MAX_LOG_LINES: usize = 100;
+
+/// Host-enforced resource limits.
+#[derive(Clone, Debug)]
+pub struct Limits {
+    pub max_module_bytes: usize,
+    pub max_memory_bytes: usize,
+    pub max_input_bytes: usize,
+    pub max_output_bytes: usize,
+    pub max_fuel: u64,
+    pub max_findings: usize,
+    pub max_overlays: usize,
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Self {
+            max_module_bytes: MAX_MODULE_BYTES,
+            max_memory_bytes: MAX_MEMORY_BYTES,
+            max_input_bytes: MAX_INPUT_BYTES,
+            max_output_bytes: MAX_OUTPUT_BYTES,
+            max_fuel: MAX_FUEL,
+            max_findings: MAX_FINDINGS,
+            max_overlays: MAX_OVERLAYS,
+        }
+    }
+}
+
+/// A plugin module the host refused to load or run.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WasmError {
+    message: String,
+}
+
+impl WasmError {
+    fn new(message: impl Into<String>) -> Self {
+        Self {
+            message: message.into(),
+        }
+    }
+
+    /// Human-readable reason shown in Preferences and the log.
+    pub fn message(&self) -> &str {
+        &self.message
+    }
+}
+
+impl fmt::Display for WasmError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&self.message)
+    }
+}
+
+impl std::error::Error for WasmError {}
+
+/// One module skipped while scanning the plugin directory.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PluginLoadError {
+    pub path: PathBuf,
+    pub message: String,
+}
+
+impl fmt::Display for PluginLoadError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "{}: {}", self.path.display(), self.message)
+    }
+}
+
+/// The result of scanning a plugin directory.
+#[derive(Default)]
+pub struct LoadReport {
+    pub plugins: Vec<Box<dyn Plugin>>,
+    pub errors: Vec<PluginLoadError>,
+}
+
+/// A WASM module loaded behind the normal [`Plugin`] trait.
+pub struct WasmPlugin {
+    id: String,
+    name: String,
+    description: String,
+    /// Validator test name. `ValidationError::test` is `&'static str`, so the
+    /// host leaks one short string per loaded plugin instead of per finding.
+    test_name: &'static str,
+    engine: Engine,
+    module: Module,
+    limits: Limits,
+}
+
+impl WasmPlugin {
+    /// Compiles `source`, which may be a WASM binary or (because wasmi is built
+    /// with its `wat` feature) WAT text. Nothing touches the filesystem here.
+    pub fn from_bytes(source: &[u8], limits: Limits) -> Result<Self, WasmError> {
+        if source.len() > limits.max_module_bytes {
+            return Err(WasmError::new(format!(
+                "module is {} bytes, over the {} byte limit",
+                source.len(),
+                limits.max_module_bytes
+            )));
+        }
+        let engine = engine(&limits);
+        let module = Module::new(&engine, source)
+            .map_err(|error| WasmError::new(format!("not a valid WASM module: {error}")))?;
+        check_imports(&module)?;
+        check_exports(&module)?;
+
+        let mut plugin = Self {
+            id: String::new(),
+            name: String::new(),
+            description: String::new(),
+            test_name: "WASM plugin",
+            engine,
+            module,
+            limits,
+        };
+        let id = plugin
+            .metadata("plugin_id")?
+            .ok_or_else(|| WasmError::new("missing export `plugin_id`"))?;
+        if id.is_empty() || id.len() > 64 {
+            return Err(WasmError::new(
+                "`plugin_id` must be 1 to 64 bytes long",
+            ));
+        }
+        if !id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+        {
+            return Err(WasmError::new(
+                "`plugin_id` may only contain ASCII letters, digits, `-`, `_` and `.`",
+            ));
+        }
+        let name = plugin
+            .metadata("plugin_name")?
+            .ok_or_else(|| WasmError::new("missing export `plugin_name`"))?;
+        if name.trim().is_empty() {
+            return Err(WasmError::new("`plugin_name` must not be empty"));
+        }
+        let description = plugin.metadata("plugin_description")?.unwrap_or_default();
+        plugin.test_name = Box::leak(format!("WASM plugin: {name}").into_boxed_str());
+        plugin.id = id;
+        plugin.name = name;
+        plugin.description = description;
+        Ok(plugin)
+    }
+
+    /// Reads and loads one module file.
+    pub fn from_file(path: &Path, limits: Limits) -> Result<Self, WasmError> {
+        let source = std::fs::read(path)
+            .map_err(|error| WasmError::new(format!("could not read the module: {error}")))?;
+        Self::from_bytes(&source, limits)
+    }
+
+    /// Instantiates a store with no state carried over from a previous call.
+    fn instantiate(&self) -> Result<(Store<HostState>, Instance), WasmError> {
+        let memory_limit = self.limits.max_memory_bytes.max(64 * 1024);
+        let store_limits = StoreLimitsBuilder::new()
+            .memory_size(memory_limit)
+            .table_elements(16 * 1024)
+            .instances(1)
+            .memories(1)
+            .tables(1)
+            .build();
+        let state = HostState {
+            plugin: self.id.clone(),
+            limits: store_limits,
+            logs: Vec::new(),
+        };
+        let mut store = Store::new(&self.engine, state);
+        store.limiter(|state| &mut state.limits);
+        store
+            .set_fuel(self.limits.max_fuel)
+            .map_err(|error| WasmError::new(format!("could not set the fuel budget: {error}")))?;
+        let mut linker: Linker<HostState> = Linker::new(&self.engine);
+        linker
+            .func_wrap("env", "log", host_log)
+            .map_err(|error| WasmError::new(format!("could not define `env.log`: {error}")))?;
+        let instance = linker
+            .instantiate_and_start(&mut store, &self.module)
+            .map_err(|error| WasmError::new(format!("could not instantiate the module: {error}")))?;
+        Ok((store, instance))
+    }
+
+    /// Calls a metadata export and decodes the packed string.
+    fn metadata(&self, export: &'static str) -> Result<Option<String>, WasmError> {
+        let (mut store, instance) = self.instantiate()?;
+        store
+            .set_fuel(self.limits.max_fuel)
+            .map_err(|error| WasmError::new(format!("could not set the fuel budget: {error}")))?;
+        let Ok(function) = instance.get_typed_func::<(), i64>(&store, export) else {
+            return Ok(None);
+        };
+        let packed = function
+            .call(&mut store, ())
+            .map_err(|error| WasmError::new(format!("`{export}` trapped: {error}")))?;
+        let bytes = read_packed(
+            &store,
+            &instance,
+            packed,
+            MAX_METADATA_BYTES,
+            export,
+            self.limits.max_output_bytes,
+        )?;
+        if bytes.is_empty() {
+            return Ok(None);
+        }
+        let text = String::from_utf8(bytes)
+            .map_err(|_| WasmError::new(format!("`{export}` returned invalid UTF-8")))?;
+        Ok(Some(text))
+    }
+
+    /// Serialises the data set, instantiates the guest, and runs one hook.
+    fn run_hook(&self, export: &'static str, data: &DataSet) -> Result<Vec<u8>, WasmError> {
+        let input = dataset_json(data, self.limits.max_input_bytes).ok_or_else(|| {
+            WasmError::new(format!(
+                "the document is larger than the {} byte input limit",
+                self.limits.max_input_bytes
+            ))
+        })?;
+        let (mut store, instance) = self.instantiate()?;
+        store
+            .set_fuel(self.limits.max_fuel)
+            .map_err(|error| WasmError::new(format!("could not set the fuel budget: {error}")))?;
+        let alloc = instance
+            .get_typed_func::<i32, i32>(&store, "alloc")
+            .map_err(|_| WasmError::new("missing or mistyped export `alloc`"))?;
+        let length = i32::try_from(input.len())
+            .map_err(|_| WasmError::new("input does not fit in a WASM i32 length"))?;
+        let pointer = alloc
+            .call(&mut store, length)
+            .map_err(|error| WasmError::new(format!("`alloc` trapped: {error}")))?;
+        if pointer < 0 {
+            return Err(WasmError::new("`alloc` returned a negative pointer"));
+        }
+        let memory = memory(&store, &instance)?;
+        memory
+            .write(&mut store, pointer as usize, &input)
+            .map_err(|error| WasmError::new(format!("could not write the input: {error}")))?;
+        let function = instance
+            .get_typed_func::<(i32, i32), i64>(&store, export)
+            .map_err(|_| WasmError::new(format!("missing or mistyped export `{export}`")))?;
+        let packed = function
+            .call(&mut store, (pointer, length))
+            .map_err(|error| WasmError::new(format!("`{export}` trapped: {error}")))?;
+        if packed == 0 {
+            return Ok(Vec::new());
+        }
+        read_packed(
+            &store,
+            &instance,
+            packed,
+            self.limits.max_output_bytes,
+            export,
+            self.limits.max_output_bytes,
+        )
+    }
+
+    fn parse_findings(&self, bytes: &[u8]) -> Result<Vec<ValidationError>, WasmError> {
+        if bytes.is_empty() {
+            return Ok(Vec::new());
+        }
+        let findings: Vec<GuestFinding> = serde_json::from_slice(bytes)
+            .map_err(|error| WasmError::new(format!("validate returned bad JSON: {error}")))?;
+        if findings.len() > self.limits.max_findings {
+            return Err(WasmError::new(format!(
+                "validate returned {} findings, over the {} limit",
+                findings.len(),
+                self.limits.max_findings
+            )));
+        }
+        Ok(findings
+            .into_iter()
+            .filter(|finding| !finding.message.trim().is_empty())
+            .map(|finding| ValidationError {
+                test: self.test_name,
+                message: truncate(finding.message, 2048),
+                description: finding
+                    .description
+                    .filter(|text| !text.trim().is_empty())
+                    .map(|text| truncate(text, 2048)),
+                severity: severity(finding.severity.as_deref()),
+                primitives: finding
+                    .primitives
+                    .into_iter()
+                    .filter_map(|primitive| primitive.into_primitive())
+                    .collect(),
+                fixes: Vec::new(),
+            })
+            .collect())
+    }
+
+    fn parse_overlays(&self, bytes: &[u8]) -> Result<Vec<MapOverlay>, WasmError> {
+        if bytes.is_empty() {
+            return Ok(Vec::new());
+        }
+        let overlays: Vec<GuestOverlay> = serde_json::from_slice(bytes)
+            .map_err(|error| WasmError::new(format!("map_overlays returned bad JSON: {error}")))?;
+        if overlays.len() > self.limits.max_overlays {
+            return Err(WasmError::new(format!(
+                "map_overlays returned {} overlays, over the {} limit",
+                overlays.len(),
+                self.limits.max_overlays
+            )));
+        }
+        Ok(overlays
+            .into_iter()
+            .filter_map(GuestOverlay::into_overlay)
+            .collect())
+    }
+
+    fn warn(&self, export: &str, error: &WasmError) {
+        eprintln!("warning: WASM plugin {} `{export}`: {error}", self.id);
+    }
+}
+
+impl Plugin for WasmPlugin {
+    fn id(&self) -> &str {
+        &self.id
+    }
+
+    fn name(&self) -> &str {
+        &self.name
+    }
+
+    fn description(&self) -> &str {
+        &self.description
+    }
+
+    fn validate(&self, data: &DataSet) -> Vec<ValidationError> {
+        match self.run_hook("validate", data) {
+            Ok(bytes) => match self.parse_findings(&bytes) {
+                Ok(findings) => findings,
+                Err(error) => {
+                    self.warn("validate", &error);
+                    Vec::new()
+                }
+            },
+            Err(error) => {
+                self.warn("validate", &error);
+                Vec::new()
+            }
+        }
+    }
+
+    fn map_overlays(&self, data: &DataSet) -> Vec<MapOverlay> {
+        match self.run_hook("map_overlays", data) {
+            Ok(bytes) => match self.parse_overlays(&bytes) {
+                Ok(overlays) => overlays,
+                Err(error) => {
+                    self.warn("map_overlays", &error);
+                    Vec::new()
+                }
+            },
+            Err(error) => {
+                self.warn("map_overlays", &error);
+                Vec::new()
+            }
+        }
+    }
+}
+
+/// The default plugin directory: `ROSM_PLUGINS_DIR`, else
+/// `$XDG_CONFIG_HOME/rosm/plugins`, else `~/.config/rosm/plugins`.
+pub fn default_plugins_dir() -> Option<PathBuf> {
+    if let Some(dir) = std::env::var_os(PLUGINS_DIR_ENV) {
+        return Some(PathBuf::from(dir));
+    }
+    let config = std::env::var_os("XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")))?;
+    Some(config.join("rosm").join("plugins"))
+}
+
+/// Loads every `.wasm` (or `.wat`) file in `dir`.
+///
+/// A missing directory is not an error. A bad module is skipped and reported
+/// in [`LoadReport::errors`] with the path and reason; duplicate ids keep the
+/// first file and report the second.
+pub fn load_dir(dir: &Path, limits: Limits) -> LoadReport {
+    let mut report = LoadReport::default();
+    let entries = match std::fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return report,
+        Err(error) => {
+            report.errors.push(PluginLoadError {
+                path: dir.to_path_buf(),
+                message: format!("could not read the plugin directory: {error}"),
+            });
+            return report;
+        }
+    };
+    let mut paths: Vec<PathBuf> = entries
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .filter(|path| {
+            path.extension()
+                .and_then(|extension| extension.to_str())
+                .is_some_and(|extension| {
+                    extension.eq_ignore_ascii_case("wasm") || extension.eq_ignore_ascii_case("wat")
+                })
+        })
+        .collect();
+    paths.sort();
+    let mut ids = BTreeSet::new();
+    for path in paths {
+        match WasmPlugin::from_file(&path, limits.clone()) {
+            Ok(plugin) => {
+                let id = plugin.id().to_owned();
+                if !ids.insert(id.clone()) {
+                    report.errors.push(PluginLoadError {
+                        path,
+                        message: format!("duplicate plugin id `{id}`"),
+                    });
+                    continue;
+                }
+                report.plugins.push(Box::new(plugin));
+            }
+            Err(error) => {
+                eprintln!("warning: skipping WASM plugin {}: {error}", path.display());
+                report.errors.push(PluginLoadError {
+                    path,
+                    message: error.message().to_owned(),
+                });
+            }
+        }
+    }
+    report
+}
+
+fn engine(limits: &Limits) -> Engine {
+    let mut config = Config::default();
+    config.consume_fuel(true);
+    // Memory64 and SIMD are compiled out by the feature set, so guests stay on
+    // the portable 32-bit core the ABI documents.
+    let _ = limits;
+    Engine::new(&config)
+}
+
+struct HostState {
+    plugin: String,
+    limits: StoreLimits,
+    logs: Vec<String>,
+}
+
+fn host_log(mut caller: Caller<'_, HostState>, level: i32, pointer: i32, length: i32) {
+    if pointer < 0 || length < 0 {
+        return;
+    }
+    let Some(Extern::Memory(memory)) = caller.get_export("memory") else {
+        return;
+    };
+    let length = (length as usize).min(MAX_LOG_BYTES);
+    let mut bytes = vec![0u8; length];
+    if memory.read(&caller, pointer as usize, &mut bytes).is_err() {
+        return;
+    }
+    let text = String::from_utf8_lossy(&bytes);
+    let label = match level {
+        0 => "debug",
+        2 => "error",
+        3 => "warn",
+        _ => "info",
+    };
+    let plugin = caller.data().plugin.clone();
+    eprintln!("wasm plugin {plugin} [{label}]: {text}");
+    let state = caller.data_mut();
+    if state.logs.len() < MAX_LOG_LINES {
+        state.logs.push(format!("[{label}] {text}"));
+    }
+}
+
+fn memory(store: &Store<HostState>, instance: &Instance) -> Result<Memory, WasmError> {
+    instance
+        .get_export(store, "memory")
+        .and_then(Extern::into_memory)
+        .ok_or_else(|| WasmError::new("missing exported `memory`"))
+}
+
+/// Decodes the packed `(ptr << 32) | len` result and copies the bytes out.
+fn read_packed(
+    store: &Store<HostState>,
+    instance: &Instance,
+    packed: i64,
+    maximum: usize,
+    export: &str,
+    output_limit: usize,
+) -> Result<Vec<u8>, WasmError> {
+    if packed < 0 {
+        return Err(WasmError::new(format!("`{export}` returned {packed}")));
+    }
+    let raw = packed as u64;
+    let pointer = (raw >> 32) as usize;
+    let length = (raw & 0xffff_ffff) as usize;
+    if length == 0 {
+        return Ok(Vec::new());
+    }
+    if length > maximum.min(output_limit) {
+        return Err(WasmError::new(format!(
+            "`{export}` returned {length} bytes, over the {maximum} byte limit"
+        )));
+    }
+    let memory = memory(store, instance)?;
+    let size = memory.data_size(store);
+    if pointer > size || length > size - pointer {
+        return Err(WasmError::new(format!(
+            "`{export}` returned an out-of-bounds buffer ({pointer}+{length} > {size})"
+        )));
+    }
+    let mut bytes = vec![0u8; length];
+    memory
+        .read(store, pointer, &mut bytes)
+        .map_err(|error| WasmError::new(format!("could not read `{export}` output: {error}")))?;
+    Ok(bytes)
+}
+
+fn check_imports(module: &Module) -> Result<(), WasmError> {
+    for import in module.imports() {
+        let allowed = import.module() == "env"
+            && import.name() == "log"
+            && import.ty().func().is_some_and(|ty| {
+                ty.params() == [ValType::I32, ValType::I32, ValType::I32]
+                    && ty.results().is_empty()
+            });
+        if !allowed {
+            return Err(WasmError::new(format!(
+                "unsupported import `{}::{}` (the host only provides `env.log`)",
+                import.module(),
+                import.name()
+            )));
+        }
+    }
+    Ok(())
+}
+
+fn check_exports(module: &Module) -> Result<(), WasmError> {
+    let export = |name: &str| {
+        module
+            .exports()
+            .find(|export| export.name() == name)
+            .map(|export| export.ty().clone())
+    };
+    if !matches!(export("memory"), Some(ExternType::Memory(_))) {
+        return Err(WasmError::new("missing exported linear `memory`"));
+    }
+    for (name, params, results) in [
+        ("plugin_id", &[][..], &[ValType::I64][..]),
+        ("plugin_name", &[][..], &[ValType::I64][..]),
+        ("plugin_description", &[][..], &[ValType::I64][..]),
+        (
+            "validate",
+            &[ValType::I32, ValType::I32][..],
+            &[ValType::I64][..],
+        ),
+        (
+            "map_overlays",
+            &[ValType::I32, ValType::I32][..],
+            &[ValType::I64][..],
+        ),
+        ("alloc", &[ValType::I32][..], &[ValType::I32][..]),
+    ] {
+        let Some(ExternType::Func(function)) = export(name) else {
+            if name == "plugin_description" {
+                continue;
+            }
+            return Err(WasmError::new(format!("missing exported function `{name}`")));
+        };
+        if function.params() != params || function.results() != results {
+            return Err(WasmError::new(format!(
+                "export `{name}` has the wrong signature (expected {params:?} -> {results:?})"
+            )));
+        }
+    }
+    Ok(())
+}
+
+#[derive(serde::Deserialize)]
+struct GuestFinding {
+    #[serde(default)]
+    message: String,
+    #[serde(default)]
+    description: Option<String>,
+    #[serde(default)]
+    severity: Option<String>,
+    #[serde(default)]
+    primitives: Vec<GuestPrimitive>,
+}
+
+#[derive(serde::Deserialize)]
+struct GuestPrimitive {
+    #[serde(rename = "type")]
+    kind: String,
+    id: i64,
+}
+
+impl GuestPrimitive {
+    fn into_primitive(self) -> Option<Primitive> {
+        match self.kind.to_ascii_lowercase().as_str() {
+            "node" => Some(Primitive::Node(self.id)),
+            "way" => Some(Primitive::Way(self.id)),
+            "relation" => Some(Primitive::Relation(self.id)),
+            _ => None,
+        }
+    }
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "lowercase", tag = "kind")]
+enum GuestOverlay {
+    Marker {
+        lat: f64,
+        lon: f64,
+        #[serde(default = "default_radius")]
+        radius: f64,
+        #[serde(default = "default_color")]
+        color: [u8; 4],
+    },
+    Line {
+        points: Vec<[f64; 2]>,
+        #[serde(default = "default_width")]
+        width: f64,
+        #[serde(default = "default_color")]
+        color: [u8; 4],
+    },
+    Arrow {
+        from: [f64; 2],
+        to: [f64; 2],
+        #[serde(default = "default_width")]
+        width: f64,
+        #[serde(default = "default_color")]
+        color: [u8; 4],
+    },
+}
+
+impl GuestOverlay {
+    fn into_overlay(self) -> Option<MapOverlay> {
+        match self {
+            Self::Marker {
+                lat,
+                lon,
+                radius,
+                color,
+            } => (finite(lat) && finite(lon)).then(|| MapOverlay::Marker {
+                lat,
+                lon,
+                radius: radius.clamp(0.5, 64.0) as f32,
+                color,
+            }),
+            Self::Line {
+                points,
+                width,
+                color,
+            } => {
+                let points: Vec<(f64, f64)> = points
+                    .into_iter()
+                    .filter(|[lat, lon]| finite(*lat) && finite(*lon))
+                    .map(|[lat, lon]| (lat, lon))
+                    .take(4096)
+                    .collect();
+                (points.len() >= 2).then(|| MapOverlay::Line {
+                    points,
+                    width: width.clamp(0.5, 32.0) as f32,
+                    color,
+                })
+            }
+            Self::Arrow {
+                from,
+                to,
+                width,
+                color,
+            } => (finite(from[0])
+                && finite(from[1])
+                && finite(to[0])
+                && finite(to[1]))
+            .then(|| MapOverlay::Arrow {
+                from: (from[0], from[1]),
+                to: (to[0], to[1]),
+                width: width.clamp(0.5, 32.0) as f32,
+                color,
+            }),
+        }
+    }
+}
+
+fn default_radius() -> f64 {
+    6.0
+}
+
+fn default_width() -> f64 {
+    2.0
+}
+
+fn default_color() -> [u8; 4] {
+    [232, 72, 64, 220]
+}
+
+fn finite(value: f64) -> bool {
+    value.is_finite()
+}
+
+fn severity(text: Option<&str>) -> Severity {
+    match text.unwrap_or("warning").to_ascii_lowercase().as_str() {
+        "error" => Severity::Error,
+        "other" => Severity::Other,
+        _ => Severity::Warning,
+    }
+}
+
+fn truncate(text: String, maximum: usize) -> String {
+    if text.chars().count() <= maximum {
+        return text;
+    }
+    text.chars().take(maximum).collect()
+}
+
+/// True when the data set is small enough that serialising it cannot exceed
+/// `limit`. This runs before building the JSON so a country-sized document is
+/// skipped without a multi-megabyte temporary allocation.
+fn input_fits(data: &DataSet, limit: usize) -> bool {
+    let mut size = 96usize;
+    for node in data.nodes.values() {
+        size = size.saturating_add(64 + tags_size(&node.tags));
+        if size > limit {
+            return false;
+        }
+    }
+    for way in data.ways.values() {
+        size = size.saturating_add(64 + way.nodes.len().saturating_mul(8) + tags_size(&way.tags));
+        if size > limit {
+            return false;
+        }
+    }
+    for relation in data.relations.values() {
+        size = size.saturating_add(64 + relation.members.len().saturating_mul(24) + tags_size(&relation.tags));
+        if size > limit {
+            return false;
+        }
+    }
+    size <= limit
+}
+
+fn tags_size(tags: &crate::model::Tags) -> usize {
+    tags.iter()
+        .map(|(key, value)| 8 + key.len().saturating_mul(2) + value.len().saturating_mul(2))
+        .sum()
+}
+
+fn dataset_json(data: &DataSet, limit: usize) -> Option<Vec<u8>> {
+    if !input_fits(data, limit) {
+        return None;
+    }
+    let nodes: Vec<serde_json::Value> = data
+        .nodes
+        .values()
+        .map(|node| {
+            serde_json::json!({
+                "id": node.id,
+                "lat": node.lat,
+                "lon": node.lon,
+                "tags": tags_json(&node.tags),
+                "deleted": node.deleted,
+            })
+        })
+        .collect();
+    let ways: Vec<serde_json::Value> = data
+        .ways
+        .values()
+        .map(|way| {
+            serde_json::json!({
+                "id": way.id,
+                "nodes": way.nodes,
+                "tags": tags_json(&way.tags),
+                "deleted": way.deleted,
+            })
+        })
+        .collect();
+    let relations: Vec<serde_json::Value> = data
+        .relations
+        .values()
+        .map(|relation| {
+            let members: Vec<serde_json::Value> = relation
+                .members
+                .iter()
+                .map(|member| {
+                    serde_json::json!({
+                        "type": member.kind,
+                        "ref": member.id,
+                        "role": member.role,
+                    })
+                })
+                .collect();
+            serde_json::json!({
+                "id": relation.id,
+                "members": members,
+                "tags": tags_json(&relation.tags),
+                "deleted": relation.deleted,
+            })
+        })
+        .collect();
+    let bounds = data.bounds.map(|bounds| {
+        serde_json::json!({
+            "min_lat": bounds.min_lat,
+            "min_lon": bounds.min_lon,
+            "max_lat": bounds.max_lat,
+            "max_lon": bounds.max_lon,
+        })
+    });
+    let bytes = serde_json::to_vec(&serde_json::json!({
+        "bounds": bounds,
+        "nodes": nodes,
+        "ways": ways,
+        "relations": relations,
+    }))
+    .ok()?;
+    (bytes.len() <= limit).then_some(bytes)
+}
+
+fn tags_json(tags: &crate::model::Tags) -> serde_json::Value {
+    let mut object = serde_json::Map::new();
+    for (key, value) in tags.iter() {
+        object.insert(key.to_owned(), serde_json::Value::String(value.to_owned()));
+    }
+    serde_json::Value::Object(object)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::{Node, Relation, Tags, Way};
+
+    /// Minimal guest used by several tests.
+    const BASIC: &str = r#"
+(module
+  (import "env" "log" (func $log (param i32 i32 i32)))
+  (memory (export "memory") 1 16)
+  (data (i32.const 2048) "[{\"message\":\"wasm says hello\",\"severity\":\"warning\",\"primitives\":[{\"type\":\"node\",\"id\":7}]}]")
+  (data (i32.const 4096) "[{\"kind\":\"marker\",\"lat\":52.5,\"lon\":13.4,\"radius\":9,\"color\":[1,2,3,240]}]")
+  (data (i32.const 8192) "example")
+  (data (i32.const 8199) "Example plugin")
+  (data (i32.const 8213) "A tiny WASM example")
+  (func (export "alloc") (param $len i32) (result i32)
+    (i32.const 1024))
+  (func (export "plugin_id") (result i64) (i64.const 0x200000000007))
+  (func (export "plugin_name") (result i64) (i64.const 0x20070000000E))
+  (func (export "plugin_description") (result i64) (i64.const 0x201500000013))
+  (func (export "validate") (param $ptr i32) (param $len i32) (result i64)
+    (call $log (i32.const 1) (local.get $ptr) (local.get $len))
+    (i64.const 0x08000000005A))
+  (func (export "map_overlays") (param $ptr i32) (param $len i32) (result i64)
+    (i64.const 0x100000000048))
+)
+"#;
+
+    fn plugin(source: &str) -> WasmPlugin {
+        WasmPlugin::from_bytes(source.as_bytes(), Limits::default()).expect("loads")
+    }
+
+    fn load_error(source: &str, limits: Limits) -> WasmError {
+        match WasmPlugin::from_bytes(source.as_bytes(), limits) {
+            Ok(_) => panic!("expected the module to be rejected"),
+            Err(error) => error,
+        }
+    }
+
+    #[test]
+    fn metadata_and_both_hooks_come_through_the_trait() {
+        let plugin = plugin(BASIC);
+        assert_eq!(plugin.id(), "example");
+        assert_eq!(plugin.name(), "Example plugin");
+        assert_eq!(plugin.description(), "A tiny WASM example");
+
+        let mut data = DataSet::default();
+        data.insert_node(Node::new(7, 52.5, 13.4));
+        let errors = plugin.validate(&data);
+        assert_eq!(errors.len(), 1);
+        assert_eq!(errors[0].test, "WASM plugin: Example plugin");
+        assert_eq!(errors[0].message, "wasm says hello");
+        assert_eq!(errors[0].severity, Severity::Warning);
+        assert_eq!(errors[0].primitives, vec![Primitive::Node(7)]);
+
+        assert_eq!(
+            plugin.map_overlays(&data),
+            vec![MapOverlay::Marker {
+                lat: 52.5,
+                lon: 13.4,
+                radius: 9.0,
+                color: [1, 2, 3, 240],
+            }]
+        );
+    }
+
+    #[test]
+    fn input_json_is_passed_to_the_guest() {
+        // The guest logs the input, and the log copy is bounded. This test
+        // mainly proves that serialisation and the alloc/write path work.
+        let plugin = plugin(BASIC);
+        let mut data = DataSet::default();
+        let mut node = Node::new(1, 1.0, 2.0);
+        node.tags.put("name", "x");
+        data.insert_node(node);
+        let json = dataset_json(&data, MAX_INPUT_BYTES).unwrap();
+        let json = String::from_utf8(json).unwrap();
+        assert!(json.contains("\"nodes\""));
+        assert!(json.contains("\"name\":\"x\""));
+        assert!(json.contains("\"lat\":1.0"));
+        assert_eq!(plugin.validate(&data).len(), 1);
+    }
+
+    #[test]
+    fn unsupported_imports_and_missing_exports_are_rejected() {
+        let import = r#"
+        (module
+          (import "wasi_snapshot_preview1" "fd_write" (func (param i32 i32 i32 i32) (result i32)))
+          (memory (export "memory") 1)
+          (func (export "alloc") (param i32) (result i32) (i32.const 1024))
+          (func (export "plugin_id") (result i64) (i64.const 0))
+          (func (export "plugin_name") (result i64) (i64.const 0))
+          (func (export "validate") (param i32 i32) (result i64) (i64.const 0))
+          (func (export "map_overlays") (param i32 i32) (result i64) (i64.const 0))
+        )"#;
+        let error = load_error(import, Limits::default());
+        assert!(error.message().contains("unsupported import"), "{error}");
+
+        let missing = BASIC.replace("plugin_name", "other_name");
+        let error = load_error(&missing, Limits::default());
+        assert!(error.message().contains("plugin_name"), "{error}");
+    }
+
+    #[test]
+    fn oversized_modules_and_memories_are_rejected() {
+        let limits = Limits {
+            max_module_bytes: 32,
+            ..Limits::default()
+        };
+        let error = load_error(BASIC, limits);
+        assert!(error.message().contains("over the 32 byte limit"), "{error}");
+
+        let big_memory = r#"
+        (module
+          (memory (export "memory") 128)
+          (func (export "alloc") (param i32) (result i32) (i32.const 1024))
+          (func (export "plugin_id") (result i64) (i64.const 0))
+          (func (export "plugin_name") (result i64) (i64.const 0))
+          (func (export "validate") (param i32 i32) (result i64) (i64.const 0))
+          (func (export "map_overlays") (param i32 i32) (result i64) (i64.const 0))
+        )"#;
+        let error = load_error(big_memory, Limits::default());
+        assert!(error.message().contains("instantiate"), "{error}");
+    }
+
+    #[test]
+    fn a_hanging_guest_runs_out_of_fuel_instead_of_hanging_the_host() {
+        let hanging = BASIC.replace(
+            "(i64.const 0x100000000048)",
+            r#"(local $i i32)
+              (block $done
+                (loop $again
+                  (br_if $done (i32.ge_u (local.get $i) (i32.const 1000)))
+                  (local.set $i (i32.add (local.get $i) (i32.const 1)))
+                  (br $again)))
+              (i64.const 0)"#,
+        );
+        let plugin = WasmPlugin::from_bytes(
+            hanging.as_bytes(),
+            Limits {
+                max_fuel: 10_000,
+                ..Limits::default()
+            },
+        )
+        .expect("loads");
+        let data = DataSet::default();
+        let error = plugin.run_hook("map_overlays", &data).unwrap_err();
+        assert!(error.message().contains("fuel"), "{error}");
+        // The public hook still returns an empty vector, never a panic.
+        assert!(plugin.map_overlays(&data).is_empty());
+    }
+
+    #[test]
+    fn malformed_and_out_of_bounds_outputs_yield_nothing() {
+        let bad_json = BASIC.replace(
+            "\\\"message\\\":\\\"wasm says hello\\\"",
+            "not json",
+        );
+        let bad = plugin(&bad_json);
+        assert!(bad.validate(&DataSet::default()).is_empty());
+
+        let out_of_bounds = BASIC.replace("0x100000000048", "0x200000000010");
+        let bad = plugin(&out_of_bounds);
+        assert!(bad.map_overlays(&DataSet::default()).is_empty());
+    }
+
+    #[test]
+    fn serialisation_covers_tags_ways_relations_and_bounds() {
+        let mut data = DataSet::default();
+        data.bounds = Some(crate::model::Bounds {
+            min_lat: 1.0,
+            min_lon: 2.0,
+            max_lat: 3.0,
+            max_lon: 4.0,
+        });
+        let mut node = Node::new(1, 1.0, 2.0);
+        node.tags.put("k", "v");
+        data.insert_node(node);
+        let mut way = Way::new(2);
+        way.nodes = vec![1, 3];
+        way.tags.put("highway", "residential");
+        data.insert_way(way);
+        let mut relation = Relation::new(4);
+        relation.tags.put("type", "multipolygon");
+        relation.members.push(crate::model::Member {
+            kind: "way".to_owned(),
+            id: 2,
+            role: "outer".to_owned(),
+        });
+        data.insert_relation(relation);
+
+        let json = dataset_json(&data, MAX_INPUT_BYTES).unwrap();
+        let value: serde_json::Value = serde_json::from_slice(&json).unwrap();
+        assert_eq!(value["bounds"]["max_lat"], 3.0);
+        assert_eq!(value["nodes"][0]["tags"]["k"], "v");
+        assert_eq!(value["ways"][0]["nodes"][1], 3);
+        assert_eq!(value["relations"][0]["members"][0]["type"], "way");
+        assert_eq!(value["relations"][0]["members"][0]["role"], "outer");
+    }
+
+    #[test]
+    fn a_large_document_is_skipped_before_it_is_built() {
+        let mut data = DataSet::default();
+        for id in 1..=100 {
+            let mut node = Node::new(id, 1.0, 2.0);
+            node.tags.put("description", "x".repeat(100));
+            data.insert_node(node);
+        }
+        assert!(dataset_json(&data, 1024).is_none());
+        assert!(dataset_json(&data, MAX_INPUT_BYTES).is_some());
+    }
+
+    #[test]
+    fn load_dir_skips_bad_files_and_reports_why() {
+        let dir = std::env::temp_dir().join(format!(
+            "rosm-wasm-plugins-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("good.wasm"), BASIC).unwrap();
+        std::fs::write(dir.join("bad.wasm"), "this is not wasm").unwrap();
+        std::fs::write(dir.join("ignored.txt"), "no").unwrap();
+        let report = load_dir(&dir, Limits::default());
+        assert_eq!(report.plugins.len(), 1);
+        assert_eq!(report.plugins[0].id(), "example");
+        assert_eq!(report.errors.len(), 1);
+        assert!(report.errors[0].path.ends_with("bad.wasm"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn tags_and_severity_helpers_are_total() {
+        assert_eq!(severity(Some("ERROR")), Severity::Error);
+        assert_eq!(severity(Some("other")), Severity::Other);
+        assert_eq!(severity(None), Severity::Warning);
+        assert_eq!(truncate("abcdef".to_owned(), 3), "abc");
+        let mut tags = Tags::new();
+        tags.put("a", "b");
+        assert_eq!(tags_json(&tags)["a"], "b");
+    }
+}

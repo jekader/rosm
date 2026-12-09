@@ -19,6 +19,9 @@ use crate::validation::ValidationError;
 
 mod builtin;
 
+#[cfg(feature = "wasm")]
+pub mod wasm;
+
 /// The validator test name added by the built-in FIXME checker.
 pub use builtin::FIXME_TEST;
 

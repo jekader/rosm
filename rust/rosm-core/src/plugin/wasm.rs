@@ -189,9 +189,7 @@ impl WasmPlugin {
             .metadata("plugin_id")?
             .ok_or_else(|| WasmError::new("missing export `plugin_id`"))?;
         if id.is_empty() || id.len() > 64 {
-            return Err(WasmError::new(
-                "`plugin_id` must be 1 to 64 bytes long",
-            ));
+            return Err(WasmError::new("`plugin_id` must be 1 to 64 bytes long"));
         }
         if !id
             .chars()
@@ -248,7 +246,9 @@ impl WasmPlugin {
             .map_err(|error| WasmError::new(format!("could not define `env.log`: {error}")))?;
         let instance = linker
             .instantiate_and_start(&mut store, &self.module)
-            .map_err(|error| WasmError::new(format!("could not instantiate the module: {error}")))?;
+            .map_err(|error| {
+                WasmError::new(format!("could not instantiate the module: {error}"))
+            })?;
         Ok((store, instance))
     }
 
@@ -588,8 +588,7 @@ fn check_imports(module: &Module) -> Result<(), WasmError> {
         let allowed = import.module() == "env"
             && import.name() == "log"
             && import.ty().func().is_some_and(|ty| {
-                ty.params() == [ValType::I32, ValType::I32, ValType::I32]
-                    && ty.results().is_empty()
+                ty.params() == [ValType::I32, ValType::I32, ValType::I32] && ty.results().is_empty()
             });
         if !allowed {
             return Err(WasmError::new(format!(
@@ -632,7 +631,9 @@ fn check_exports(module: &Module) -> Result<(), WasmError> {
             if name == "plugin_description" {
                 continue;
             }
-            return Err(WasmError::new(format!("missing exported function `{name}`")));
+            return Err(WasmError::new(format!(
+                "missing exported function `{name}`"
+            )));
         };
         if function.params() != params || function.results() != results {
             return Err(WasmError::new(format!(
@@ -737,16 +738,16 @@ impl GuestOverlay {
                 to,
                 width,
                 color,
-            } => (finite(from[0])
-                && finite(from[1])
-                && finite(to[0])
-                && finite(to[1]))
-            .then(|| MapOverlay::Arrow {
-                from: (from[0], from[1]),
-                to: (to[0], to[1]),
-                width: width.clamp(0.5, 32.0) as f32,
-                color,
-            }),
+            } => {
+                (finite(from[0]) && finite(from[1]) && finite(to[0]) && finite(to[1])).then(|| {
+                    MapOverlay::Arrow {
+                        from: (from[0], from[1]),
+                        to: (to[0], to[1]),
+                        width: width.clamp(0.5, 32.0) as f32,
+                        color,
+                    }
+                })
+            }
         }
     }
 }
@@ -800,7 +801,9 @@ fn input_fits(data: &DataSet, limit: usize) -> bool {
         }
     }
     for relation in data.relations.values() {
-        size = size.saturating_add(64 + relation.members.len().saturating_mul(24) + tags_size(&relation.tags));
+        size = size.saturating_add(
+            64 + relation.members.len().saturating_mul(24) + tags_size(&relation.tags),
+        );
         if size > limit {
             return false;
         }
@@ -1002,7 +1005,10 @@ mod tests {
             ..Limits::default()
         };
         let error = load_error(BASIC, limits);
-        assert!(error.message().contains("over the 32 byte limit"), "{error}");
+        assert!(
+            error.message().contains("over the 32 byte limit"),
+            "{error}"
+        );
 
         let big_memory = r#"
         (module
@@ -1046,10 +1052,7 @@ mod tests {
 
     #[test]
     fn malformed_and_out_of_bounds_outputs_yield_nothing() {
-        let bad_json = BASIC.replace(
-            "\\\"message\\\":\\\"wasm says hello\\\"",
-            "not json",
-        );
+        let bad_json = BASIC.replace("\\\"message\\\":\\\"wasm says hello\\\"", "not json");
         let bad = plugin(&bad_json);
         assert!(bad.validate(&DataSet::default()).is_empty());
 

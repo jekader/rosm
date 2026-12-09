@@ -83,6 +83,7 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
   check; disabled tests are left out of every run and the choice persists.
 - **Preferences**: F12 or Edit → Preferences opens a tabbed modal with Display
   (theme, nodes/ways, dock sections), Map style (catalog, style settings),
+  Presets (the tagging-preset catalog with filter, reload and XML import),
   Server (the OAuth2 account), Remote control (port and endpoint), Shortcuts
   (the fixed bindings) and Advanced (effective configuration paths plus a raw
   config-text editor that validates, writes and reloads the file). The tab
@@ -429,6 +430,7 @@ cargo run -- --screenshot docs/download.png --script fixtures/download.script fi
 cargo run -- --screenshot docs/download-primitive.png --script fixtures/download-primitive.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/preferences.png --script fixtures/preferences.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/advanced-settings.png --script fixtures/advanced-settings.script fixtures/crossingWays.osm
+cargo run -- --screenshot docs/presets-tab.png --script fixtures/presets-tab.script fixtures/crossingWays.osm
 ROSM_OSM_TOKEN=demo cargo run -- --screenshot docs/upload.png --script fixtures/upload.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/conflicts.png --script fixtures/conflict.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/changeset-manager.png --script fixtures/changeset.script fixtures/crossingWays.osm

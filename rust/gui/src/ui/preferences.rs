@@ -23,6 +23,7 @@ pub enum PreferencesTab {
     #[default]
     Display,
     MapStyle,
+    Presets,
     Projection,
     Server,
     RemoteControl,
@@ -32,9 +33,10 @@ pub enum PreferencesTab {
 }
 
 impl PreferencesTab {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::Display,
         Self::MapStyle,
+        Self::Presets,
         Self::Projection,
         Self::Server,
         Self::RemoteControl,
@@ -47,6 +49,7 @@ impl PreferencesTab {
         match self {
             Self::Display => "Display",
             Self::MapStyle => "Map style",
+            Self::Presets => "Presets",
             Self::Projection => "Projection",
             Self::Server => "Server",
             Self::RemoteControl => "Remote control",
@@ -61,6 +64,7 @@ impl PreferencesTab {
         match self {
             Self::Display => "appearance theme dark light colours colors nodes ways dock panel layout",
             Self::MapStyle => "mapcss map paint style stylesheet rendering",
+            Self::Presets => "preset tagging tags xml sources manage groups",
             Self::Projection => "projection mercator wgs84 epsg 3857 4326 coordinates map view",
             Self::Server => "osm api oauth oauth2 token account server endpoint login",
             Self::RemoteControl => "remote control http port 8111 endpoint",
@@ -88,6 +92,7 @@ impl PreferencesTab {
                 || match (tab, key.as_str()) {
                     (Self::Display, "ui" | "appearance" | "theme") => true,
                     (Self::MapStyle, "map" | "style" | "styles" | "mapcss") => true,
+                    (Self::Presets, "preset" | "presets" | "tagging" | "tags") => true,
                     (Self::Projection, "projection" | "mercator" | "wgs84" | "epsg") => true,
                     (Self::Server, "oauth" | "account" | "osm") => true,
                     (Self::RemoteControl, "remote" | "http") => true,
@@ -109,6 +114,8 @@ pub struct PreferencesState {
     pub search: String,
     /// The Shortcuts tab's own filter.
     pub shortcut_filter: String,
+    /// The Presets tab's catalog filter.
+    pub preset_filter: String,
     /// The Advanced tab's raw configuration text and whether it was loaded.
     pub config_text: String,
     pub config_loaded: bool,
@@ -124,6 +131,7 @@ impl Default for PreferencesState {
             tab: PreferencesTab::Display,
             search: String::new(),
             shortcut_filter: String::new(),
+            preset_filter: String::new(),
             config_text: String::new(),
             config_loaded: false,
             message: None,
@@ -194,6 +202,7 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
                     .show(ui, |ui| match app.shell.preferences.tab {
                         PreferencesTab::Display => display_tab(app, ui),
                         PreferencesTab::MapStyle => map_style_tab(app, ui),
+                        PreferencesTab::Presets => presets_tab(app, ui),
                         PreferencesTab::Projection => projection_tab(app, ui),
                         PreferencesTab::Server => services::oauth_body(app, ui),
                         PreferencesTab::RemoteControl => super::remote::remote_body(app, ui),
@@ -319,6 +328,84 @@ fn map_style_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
         RichText::new(
             "The active stylesheet, its setting::* toggles and loaded .mapcss \
              files are the same catalog as View → Map style…",
+        )
+        .weak()
+        .size(11.5),
+    );
+}
+
+fn presets_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
+    ui.label(RichText::new("Tagging presets").strong());
+    ui.label(
+        RichText::new(format!(
+            "{} preset(s) from the built-in catalog and the installed XML files.",
+            app.presets.len()
+        ))
+        .weak()
+        .size(11.5),
+    );
+    ui.horizontal(|ui| {
+        ui.label(RichText::new("Filter").weak());
+        ui.add(
+            TextEdit::singleline(&mut app.shell.preferences.preset_filter)
+                .desired_width(220.0)
+                .hint_text("preset name or group"),
+        );
+        if ui.button("Reload installed").clicked() {
+            app.reload_installed_presets();
+            app.shell.preferences.message = Some(format!(
+                "Reloaded {} preset(s)",
+                app.presets.len()
+            ));
+            app.shell.preferences.error = None;
+        }
+        if ui
+            .button("Load preset file…")
+            .on_hover_text("Add a JOSM preset XML file to the catalog")
+            .clicked()
+        {
+            app.pick_preset_file();
+        }
+    });
+    if !app.presets.warnings.is_empty() {
+        ui.label(
+            RichText::new(format!(
+                "{} warning(s): {}",
+                app.presets.warnings.len(),
+                app.presets.warnings.first().map(String::as_str).unwrap_or("")
+            ))
+            .color(ui.visuals().warn_fg_color),
+        );
+    }
+    let query = app.shell.preferences.preset_filter.clone();
+    let found = app.presets.search(&query);
+    ui.label(
+        RichText::new(format!("{} match(es)", found.len()))
+            .weak()
+            .size(11.5),
+    );
+    egui::ScrollArea::vertical()
+        .id_salt("preferences_presets")
+        .max_height(250.0)
+        .auto_shrink([false, true])
+        .show(ui, |ui| {
+            egui::Grid::new("preferences_preset_grid")
+                .num_columns(2)
+                .spacing([14.0, 3.0])
+                .striped(true)
+                .show(ui, |ui| {
+                    for item in found {
+                        ui.label(&item.name);
+                        ui.label(RichText::new(&item.group).weak());
+                        ui.end_row();
+                    }
+                });
+        });
+    ui.separator();
+    ui.label(
+        RichText::new(
+            "Files are discovered in ROSM_PRESETS, ~/.config/rosm/presets and \
+             the JOSM preset directories; F3 searches the same catalog.",
         )
         .weak()
         .size(11.5),
@@ -600,6 +687,8 @@ mod tests {
         assert!(PreferencesTab::RemoteControl.matches("port"));
         assert!(PreferencesTab::Shortcuts.matches("keyboard"));
         assert!(PreferencesTab::MapStyle.matches("mapcss"));
+        assert!(PreferencesTab::Presets.matches("tagging"));
+        assert!(PreferencesTab::Presets.matches("preset"));
         assert!(PreferencesTab::Projection.matches("mercator"));
         assert!(PreferencesTab::Projection.matches("epsg"));
         assert!(PreferencesTab::Advanced.matches("config"));
@@ -625,6 +714,14 @@ mod tests {
         assert_eq!(
             PreferencesTab::from_key("Map style"),
             Some(PreferencesTab::MapStyle)
+        );
+        assert_eq!(
+            PreferencesTab::from_key("presets"),
+            Some(PreferencesTab::Presets)
+        );
+        assert_eq!(
+            PreferencesTab::from_key("tagging"),
+            Some(PreferencesTab::Presets)
         );
         assert_eq!(
             PreferencesTab::from_key("projection"),

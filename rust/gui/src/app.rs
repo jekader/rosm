@@ -43,6 +43,7 @@ pub enum FileDialogTarget {
     OpenOsm,
     SaveOsm,
     ImportGpx,
+    ImportPreset,
 }
 
 /// One viewport state on the AutoScale zoom undo/redo stacks.
@@ -313,6 +314,7 @@ impl RosmApp {
                 .map(|name| name.to_string_lossy().into_owned())
                 .unwrap_or_else(|| "map.osm".to_owned()),
             FileDialogTarget::ImportGpx => "track.gpx".to_owned(),
+            FileDialogTarget::ImportPreset => "presets.xml".to_owned(),
             FileDialogTarget::OpenOsm => String::new(),
         };
         let config = self.file_dialog.config_mut();
@@ -346,6 +348,12 @@ impl RosmApp {
             Some(FileDialogTarget::ImportGpx) => {
                 self.layers.gpx_path = path.display().to_string();
                 self.import_gpx_layer();
+            }
+            Some(FileDialogTarget::ImportPreset) => {
+                if let Err(error) = self.load_preset_file(&path) {
+                    self.shell.preferences.error = Some(error);
+                    self.shell.preferences.message = None;
+                }
             }
             None => {}
         }
@@ -722,6 +730,30 @@ impl RosmApp {
         for path in rosm_core::preset::xml::installed_preset_paths() {
             self.presets.add_path(&path);
         }
+    }
+
+    /// Rebuilds the catalog from the built-in XML and the installed files,
+    /// dropping presets from files that were removed.
+    pub fn reload_installed_presets(&mut self) {
+        self.presets = rosm_core::preset::PresetCatalog::load_installed();
+    }
+
+    /// Adds one preset XML file (or directory) to the catalog.
+    pub fn load_preset_file(&mut self, path: &Path) -> Result<usize, String> {
+        let added = self.presets.add_path(path);
+        if added == 0 {
+            return Err(format!("No presets found in {}", path.display()));
+        }
+        self.shell.preferences.message =
+            Some(format!("Added {added} preset(s) from {}", path.display()));
+        self.shell.preferences.error = None;
+        Ok(added)
+    }
+
+    /// Opens the file selector for a preset XML file.
+    pub fn pick_preset_file(&mut self) {
+        self.prepare_file_dialog(FileDialogTarget::ImportPreset);
+        self.file_dialog.pick_file();
     }
 
     /// Applies one JOSM-XML preset, including the values entered in its form,
@@ -4907,6 +4939,34 @@ mod tests {
             .unwrap();
         let form = crate::ui::presets::PresetForm::new(&app, item);
         assert_eq!(form.values.get("surface").map(String::as_str), Some(""));
+    }
+
+    #[test]
+    fn a_preset_xml_file_is_added_to_the_catalog() {
+        let mut app = app();
+        let path = std::env::temp_dir().join(format!(
+            "rosm-gui-presets-{}.xml",
+            std::process::id()
+        ));
+        std::fs::write(
+            &path,
+            r#"<presets><item name="Test bench" type="node"><key key="amenity" value="bench"/></item></presets>"#,
+        )
+        .unwrap();
+        let before = app.presets.len();
+        assert_eq!(app.load_preset_file(&path).unwrap(), 1);
+        assert_eq!(app.presets.len(), before + 1);
+        assert!(
+            app.shell
+                .preferences
+                .message
+                .as_deref()
+                .unwrap()
+                .contains("Test bench")
+                || app.shell.preferences.message.as_deref().unwrap().contains("1 preset")
+        );
+        assert!(app.load_preset_file(&path.with_extension("missing")).is_err());
+        let _ = std::fs::remove_file(path);
     }
 
     #[test]

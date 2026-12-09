@@ -8,7 +8,7 @@
 //! `<bounds>` element (the original's data source bounds then do not restrict the check;
 //! with explicit bounds it would). Our `DataSet` model does not track bounds yet.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use super::{Primitive, Severity, ValidationError, great_circle_distance, project_web_mercator};
 use crate::model::{DataSet, Tags, Way};
@@ -68,6 +68,9 @@ struct WaterSegment {
 
 struct PowerLines<'a> {
     ds: &'a DataSet,
+    /// Ways that reference each node, built once instead of rescanning every
+    /// way for every node.
+    by_node: HashMap<i64, Vec<&'a Way>>,
     found_power_lines: Vec<i64>,
     power_stations: Vec<Primitive>,
     bad_connections: Vec<(i64, Vec<Primitive>)>,
@@ -83,6 +86,7 @@ impl<'a> PowerLines<'a> {
     fn new(ds: &'a DataSet) -> Self {
         PowerLines {
             ds,
+            by_node: super::ways_by_node(ds),
             found_power_lines: Vec::new(),
             power_stations: Vec::new(),
             bad_connections: Vec::new(),
@@ -107,16 +111,12 @@ impl<'a> PowerLines<'a> {
         self.ds.node(node).map(|node| (node.lat, node.lon))
     }
 
-    fn referrer_ways(&self, node: i64) -> Vec<&Way> {
-        self.ds
-            .ways
-            .values()
-            .filter(|way| way.nodes.contains(&node))
-            .collect()
+    fn referrer_ways(&self, node: i64) -> &[&'a Way] {
+        self.by_node.get(&node).map_or(&[], Vec::as_slice)
     }
 
     fn visit_node(&mut self, id: i64) {
-        let referrers = self.referrer_ways(id);
+        let referrers = self.referrer_ways(id).to_vec();
         if referrers.len() < 2 || !referrers.iter().any(|way| is_power_line_or_cable(way)) {
             return;
         }

@@ -4667,6 +4667,52 @@ mod tests {
     }
 
     #[test]
+    fn reload_plugins_rescans_and_applies_choices_without_restart() {
+        let dir = std::env::temp_dir().join(format!(
+            "rosm-gui-reload-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let guest = r#"
+        (module
+          (memory (export "memory") 1)
+          (data (i32.const 1024) "reloaded")
+          (data (i32.const 1040) "Reloaded plugin")
+          (func (export "alloc") (param i32) (result i32) (i32.const 512))
+          (func (export "plugin_id") (result i64) (i64.const 0x40000000008))
+          (func (export "plugin_name") (result i64) (i64.const 0x4100000000F))
+          (func (export "validate") (param i32 i32) (result i64) (i64.const 0))
+          (func (export "map_overlays") (param i32 i32) (result i64) (i64.const 0))
+        )"#;
+        std::fs::write(dir.join("reloaded.wasm"), guest).unwrap();
+
+        let (mut app, _) = app_with(Vec::new());
+        app.load_wasm_plugins_from(&dir);
+        assert_eq!(app.plugins.preference("reloaded"), Some(false));
+        assert!(app.plugins.all().any(|plugin| {
+            plugin.id() == "reloaded" && plugin.source_path().is_some()
+        }));
+        app.plugins.set_preference("reloaded", true);
+        assert!(!app.plugins.is_active("reloaded"), "waits for a reload");
+
+        app.reload_plugins();
+        assert!(app.plugins.is_active("reloaded"));
+        assert_eq!(app.plugins.enabled().count(), 1);
+        assert!(app.shell.status.contains("3 registered, 1 running"));
+
+        let _ = std::fs::remove_file(dir.join("reloaded.wasm"));
+        app.reload_plugins();
+        assert!(app.plugins.preference("reloaded").is_none());
+        assert!(!app.plugins.all().any(|plugin| plugin.id() == "reloaded"));
+        assert_eq!(app.plugins.enabled().count(), 0);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
     fn enabled_plugin_checks_run_with_the_validator() {
         let (mut app, _) = app_with(Vec::new());
         let mut node = rosm_core::model::Node::new(2, 52.9, 8.4);

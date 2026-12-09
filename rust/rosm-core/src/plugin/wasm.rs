@@ -154,6 +154,10 @@ pub struct WasmPlugin {
     /// Validator test name. `ValidationError::test` is `&'static str`, so the
     /// host leaks one short string per loaded plugin instead of per finding.
     test_name: &'static str,
+    /// The module file, when the plugin was loaded from disk rather than from
+    /// an in-memory source. Preferences shows a trust warning for a path
+    /// outside the user plugin directory.
+    path: Option<PathBuf>,
     engine: Engine,
     module: Module,
     limits: Limits,
@@ -181,6 +185,7 @@ impl WasmPlugin {
             name: String::new(),
             description: String::new(),
             test_name: "WASM plugin",
+            path: None,
             engine,
             module,
             limits,
@@ -217,7 +222,14 @@ impl WasmPlugin {
     pub fn from_file(path: &Path, limits: Limits) -> Result<Self, WasmError> {
         let source = std::fs::read(path)
             .map_err(|error| WasmError::new(format!("could not read the module: {error}")))?;
-        Self::from_bytes(&source, limits)
+        let mut plugin = Self::from_bytes(&source, limits)?;
+        plugin.path = Some(path.to_path_buf());
+        Ok(plugin)
+    }
+
+    /// The module file this plugin was loaded from, if any.
+    pub fn path(&self) -> Option<&Path> {
+        self.path.as_deref()
     }
 
     /// Instantiates a store with no state carried over from a previous call.
@@ -397,6 +409,10 @@ impl Plugin for WasmPlugin {
         &self.description
     }
 
+    fn source_path(&self) -> Option<&Path> {
+        self.path.as_deref()
+    }
+
     fn validate(&self, data: &DataSet) -> Vec<ValidationError> {
         match self.run_hook("validate", data) {
             Ok(bytes) => match self.parse_findings(&bytes) {
@@ -430,16 +446,24 @@ impl Plugin for WasmPlugin {
     }
 }
 
-/// The default plugin directory: `ROSM_PLUGINS_DIR`, else
+/// The user's plugin directory, ignoring `ROSM_PLUGINS_DIR`:
 /// `$XDG_CONFIG_HOME/rosm/plugins`, else `~/.config/rosm/plugins`.
-pub fn default_plugins_dir() -> Option<PathBuf> {
-    if let Some(dir) = std::env::var_os(PLUGINS_DIR_ENV) {
-        return Some(PathBuf::from(dir));
-    }
+///
+/// This is the trusted location Preferences compares a loaded module's path
+/// against; a guest elsewhere gets a trust warning.
+pub fn user_plugins_dir() -> Option<PathBuf> {
     let config = std::env::var_os("XDG_CONFIG_HOME")
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")))?;
     Some(config.join("rosm").join("plugins"))
+}
+
+/// The default plugin directory: `ROSM_PLUGINS_DIR`, else [`user_plugins_dir`].
+pub fn default_plugins_dir() -> Option<PathBuf> {
+    if let Some(dir) = std::env::var_os(PLUGINS_DIR_ENV) {
+        return Some(PathBuf::from(dir));
+    }
+    user_plugins_dir()
 }
 
 /// Loads every `.wasm` (or `.wat`) file in `dir`.
@@ -1130,6 +1154,10 @@ mod tests {
         let report = load_dir(&dir, Limits::default());
         assert_eq!(report.plugins.len(), 1);
         assert_eq!(report.plugins[0].id(), "example");
+        assert_eq!(
+            report.plugins[0].source_path(),
+            Some(dir.join("good.wasm").as_path())
+        );
         assert_eq!(report.errors.len(), 1);
         assert!(report.errors[0].path.ends_with("bad.wasm"));
         let _ = std::fs::remove_dir_all(&dir);

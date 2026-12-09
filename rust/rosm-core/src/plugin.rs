@@ -13,6 +13,7 @@
 //! a plugin cannot edit the document.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
 
 use crate::model::DataSet;
 use crate::validation::ValidationError;
@@ -72,6 +73,13 @@ pub trait Plugin {
     /// Whether a fresh configuration starts with this plugin enabled.
     fn default_enabled(&self) -> bool {
         false
+    }
+    /// Where a loaded plugin came from, when it is not compiled in.
+    ///
+    /// The GUI uses this to warn about a guest loaded from outside the user
+    /// plugin directory. Built-in plugins have no source path.
+    fn source_path(&self) -> Option<&Path> {
+        None
     }
     /// Extra validator findings, using the same type as the built-in checks.
     fn validate(&self, _data: &DataSet) -> Vec<ValidationError> {

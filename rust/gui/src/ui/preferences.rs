@@ -1147,8 +1147,8 @@ fn plugins_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
     ui.label(
         RichText::new(
             "Built-in Rust modules and WASM plugins loaded from the plugin directory. \
-             A change here is saved immediately but only takes effect the next time \
-             ROSM starts.",
+             A change here is saved immediately; Reload plugins applies it without \
+             restarting ROSM.",
         )
         .weak()
         .size(11.5),
@@ -1160,8 +1160,18 @@ fn plugins_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
                 .size(10.5),
         );
     }
+    if ui
+        .button("Reload plugins")
+        .on_hover_text(
+            "Rescan the WASM directory and start or stop the plugins enabled here now",
+        )
+        .clicked()
+    {
+        app.reload_plugins();
+    }
     ui.separator();
 
+    let trusted = rosm_core::plugin::wasm::user_plugins_dir();
     let entries: Vec<_> = app
         .plugins
         .all()
@@ -1172,6 +1182,7 @@ fn plugins_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
                 plugin.description().to_owned(),
                 app.plugins.preference(plugin.id()).unwrap_or(false),
                 app.plugins.is_active(plugin.id()),
+                plugin.source_path().map(std::path::Path::to_path_buf),
             )
         })
         .collect();
@@ -1181,31 +1192,57 @@ fn plugins_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
     }
 
     let mut changed = false;
-    for (id, name, description, mut enabled, active) in entries {
+    let mut untrusted = Vec::new();
+    for (id, name, description, mut enabled, active, source) in entries {
         ui.horizontal(|ui| {
             if ui.checkbox(&mut enabled, &name).changed() {
                 app.plugins.set_preference(&id, enabled);
                 changed = true;
             }
             if enabled != active {
-                ui.label(
-                    RichText::new(if enabled {
-                        "starts at next start"
-                    } else {
-                        "stops at next start"
-                    })
-                    .weak()
-                    .size(10.5),
-                );
+                ui.label(RichText::new("pending: Reload plugins").weak().size(10.5));
             } else if active {
                 ui.label(RichText::new("running").weak().size(10.5));
             }
         });
         ui.label(RichText::new(description).weak().size(11.0));
+        if let Some(source) = &source {
+            let outside = match &trusted {
+                Some(dir) => source.parent() != Some(dir.as_path()),
+                None => true,
+            };
+            if outside {
+                untrusted.push(format!("{} ({id}) is loaded from {}", name, source.display()));
+            }
+        }
         ui.add_space(5.0);
     }
     if changed {
         app.remember_ui_settings();
+    }
+
+    if !untrusted.is_empty() {
+        ui.separator();
+        ui.colored_label(
+            egui::Color32::from_rgb(230, 160, 40),
+            RichText::new("Plugins outside the user plugin directory").strong(),
+        );
+        let trusted = trusted
+            .as_ref()
+            .map(|dir| dir.display().to_string())
+            .unwrap_or_else(|| "the user plugin directory".to_owned());
+        ui.label(
+            RichText::new(format!(
+                "Trusted location: {trusted}. A guest anywhere else still runs in the WASM \
+                 sandbox, but only enable plugins you trust."
+            ))
+            .weak()
+            .size(10.5),
+        );
+        for line in &untrusted {
+            ui.colored_label(egui::Color32::from_rgb(230, 160, 40), line)
+                .on_hover_text("This module is outside the trusted plugin directory");
+        }
     }
 
     if !app.plugin_errors.is_empty() {

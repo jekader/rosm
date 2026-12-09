@@ -236,6 +236,35 @@ impl RosmApp {
         *self.plugin_overlays.borrow_mut() = (u64::MAX, u64::MAX, Vec::new());
     }
 
+    /// Rescans the plugin directory and applies the enable choices now, without
+    /// a restart. Choices already known are kept, and a plugin newly dropped
+    /// into the directory takes its saved choice from the config file.
+    pub fn reload_plugins(&mut self) {
+        let mut preferences = self.plugins.preferences();
+        if let Some(path) = &self.settings_path
+            && let Ok(saved) = crate::settings::SavedSettings::load(path)
+        {
+            for (id, enabled) in saved.plugins {
+                preferences.insert(id, enabled);
+            }
+        }
+        match self
+            .plugin_dir
+            .clone()
+            .or_else(rosm_core::plugin::wasm::default_plugins_dir)
+        {
+            Some(dir) => self.load_wasm_plugins_from(&dir),
+            None => {
+                self.plugins = rosm_core::plugin::Registry::with_builtins();
+                *self.plugin_overlays.borrow_mut() = (u64::MAX, u64::MAX, Vec::new());
+            }
+        }
+        self.plugins.apply_saved(&preferences);
+        let active = self.plugins.enabled().count();
+        let total = self.plugins.all().count();
+        self.shell.status = format!("Reloaded plugins: {total} registered, {active} running");
+    }
+
     /// Drops cached views of the document after it changed outside a normal
     /// edit path (a download, an upload or a conflict resolution).
     pub fn invalidate_caches(&mut self) {

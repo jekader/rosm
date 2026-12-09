@@ -15,6 +15,7 @@ pub mod model;
 pub mod opening_hours;
 pub mod orthogonalize;
 pub mod pbf;
+pub mod plugin;
 pub mod preset;
 pub mod search;
 pub mod simplify;

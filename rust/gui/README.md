@@ -123,11 +123,13 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
   (OAuth2 or per-user password authentication, proxy, Overpass endpoint),
   Remote control (port and endpoint), Shortcuts
   (rebindable keys with conflict checks and per-command reset), Validator,
-  Plugins (built-in and WASM modules with their enable checkboxes) and Advanced
+  Plugins (built-in and WASM modules with their enable checkboxes and a
+  Reload plugins button) and Advanced
   (effective configuration paths plus a raw config-text editor that validates,
   writes and reloads the file). The tab search filters by label or keyword,
-  and every change applies immediately and is persisted, except a plugin
-  enable choice, which takes effect at the next start and says so.
+  and every change applies immediately and is persisted; a plugin enable
+  choice takes effect at the next start or when Reload plugins is pressed, and
+  a guest stored outside the user plugin directory carries a trust warning.
 - **Toolbar**: open, save, the JOSM-style down-arrow download (opens the
   download modal) and up-arrow upload (opens the changeset window; enabled only
   with pending changes), JOSM's undo/redo arrow icons, and Split / Combine /

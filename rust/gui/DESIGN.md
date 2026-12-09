@@ -572,8 +572,9 @@ pub enum MapOverlay {
 **Registry and enable state.** `Registry` owns the plugin values. It keeps the
 user's `preferences` (what the `[plugins]` config table stores) apart from the
 `active` set fixed at startup, so a checkbox change is saved immediately but
-does not start a plugin in the running process. `apply_saved` merges a config
-file, `apply_preferences` instantiates the chosen set,
+does not start a plugin until Preferences → Reload plugins rescans the
+directory and reapplies the choices (no restart needed). `apply_saved` merges a
+config file, `apply_preferences` instantiates the chosen set,
 `Registry::with_builtins` is the production entry point for built-ins, and
 `Registry::with_builtins_and` appends loaded WASM guests. The registry
 `revision` lets the GUI cache overlays until the document or the active set
@@ -605,7 +606,10 @@ with a bad import, missing export, wrong signature, oversized body, memory
 over the limit, invalid id or duplicate id is skipped; the path and reason
 appear under "Skipped WASM plugins" in Preferences and on stderr. Runtime
 problems (trap, fuel exhaustion, malformed JSON, out-of-bounds result) are
-logged and produce an empty hook result. Neither path panics.
+logged and produce an empty hook result. Neither path panics. A module whose
+file sits outside the user plugin directory (`ROSM_PLUGINS_DIR` can point
+elsewhere) is listed with a trust warning: it runs under the same host limits,
+but there is no signature or trust store yet, so only enable what you trust.
 
 **Isolation.** The host keeps the compiled `Module` and instantiates a fresh
 `Store` for every hook call. Guest memory and globals therefore never leak

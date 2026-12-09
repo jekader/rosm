@@ -14,6 +14,7 @@ pub mod layers;
 pub mod media;
 pub mod menu;
 pub mod minimap;
+pub mod palette;
 pub mod preferences;
 pub mod presets;
 pub mod relations;
@@ -307,6 +308,10 @@ pub struct Shell {
     pub merge_selection_dialog: bool,
     pub merge_selection_target: Option<usize>,
     pub merge_selection_error: Option<String>,
+    /// The command/menu search (JOSM's `MenuItemSearchDialog`).
+    pub menu_search: bool,
+    pub menu_search_query: String,
+    pub menu_search_highlight: usize,
     /// The optional lat/lon grid overlay.
     pub grid: GridSettings,
     /// Interface pixel scale (look and feel).
@@ -369,6 +374,9 @@ impl Default for Shell {
             merge_selection_dialog: false,
             merge_selection_target: None,
             merge_selection_error: None,
+            menu_search: false,
+            menu_search_query: String::new(),
+            menu_search_highlight: 0,
             grid: GridSettings::default(),
             ui_scale: 1.0,
             font_size: 14.5,

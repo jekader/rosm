@@ -426,6 +426,11 @@ fn view_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
 
 fn help_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
     ui.menu_button("Help", |ui| {
+        if item(app, ui, "Search menu items…", Command::MenuSearch).clicked() {
+            app.run_command(Command::MenuSearch, ui.ctx());
+            ui.close();
+        }
+        ui.separator();
         if ui.button("Keyboard shortcuts").clicked() {
             app.shell.shortcuts_dialog = true;
             ui.close();

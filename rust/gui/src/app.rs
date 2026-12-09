@@ -3746,6 +3746,16 @@ impl RosmApp {
             .set_status("Advanced info for the current selection");
     }
 
+    /// Opens the command palette (Ctrl+Alt+F), JOSM's
+    /// `MenuItemSearchDialog`.
+    pub fn open_menu_search(&mut self) {
+        self.shell.menu_search = true;
+        self.shell.menu_search_query.clear();
+        self.shell.menu_search_highlight = 0;
+        self.shell
+            .set_status("Search menu items: type to filter, Enter runs the highlighted one");
+    }
+
     /// Opens the tabbed Preferences window (F12), JOSM's `PreferencesAction`.
     pub fn open_preferences(&mut self) {
         self.shell.preferences.open = true;
@@ -3933,6 +3943,7 @@ impl RosmApp {
             Command::CloseWay => self.close_selected_way(),
             Command::Presets => self.open_presets(),
             Command::Preferences => self.open_preferences(),
+            Command::MenuSearch => self.open_menu_search(),
             Command::Fit => self.request_fit(),
             Command::ZoomIn => self.zoom_in(),
             Command::ZoomOut => self.zoom_out(),
@@ -3998,6 +4009,7 @@ impl RosmApp {
             &mut shell.history_dialog,
             &mut shell.inspect_dialog,
             &mut shell.selection_list,
+            &mut shell.menu_search,
             &mut self.filters.open,
             &mut shell.preferences.open,
             &mut remote.dialog,
@@ -4046,6 +4058,7 @@ impl RosmApp {
         crate::ui::filters::windows(self, ui);
         crate::ui::selection::windows(self, ui);
         crate::ui::minimap::windows(self, ui);
+        crate::ui::palette::windows(self, ui);
         services::windows(self, ui);
         crate::ui::layers::windows(self, ui);
         crate::ui::session::windows(self, ui);

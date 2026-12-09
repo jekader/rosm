@@ -67,11 +67,12 @@ pub enum Command {
     ZoomOut,
     Finish,
     Preferences,
+    MenuSearch,
     Escape,
 }
 
 impl Command {
-    pub const ALL: [Self; 57] = [
+    pub const ALL: [Self; 58] = [
         Self::Open,
         Self::Save,
         Self::Quit,
@@ -128,6 +129,7 @@ impl Command {
         Self::ZoomOut,
         Self::Finish,
         Self::Preferences,
+        Self::MenuSearch,
         Self::Escape,
     ];
 
@@ -194,6 +196,7 @@ impl Command {
             Self::ZoomOut => "zoom_out",
             Self::Finish => "finish",
             Self::Preferences => "preferences",
+            Self::MenuSearch => "menu_search",
             Self::Escape => "escape",
         }
     }
@@ -387,6 +390,14 @@ impl Command {
             Self::ZoomOut => KeyboardShortcut::new(Modifiers::NONE, Key::Minus),
             Self::Finish => KeyboardShortcut::new(Modifiers::NONE, Key::Enter),
             Self::Preferences => KeyboardShortcut::new(Modifiers::NONE, Key::F12),
+            Self::MenuSearch => KeyboardShortcut::new(
+                Modifiers {
+                    alt: true,
+                    ctrl: true,
+                    ..Modifiers::NONE
+                },
+                Key::F,
+            ),
             Self::Escape => KeyboardShortcut::new(Modifiers::NONE, Key::Escape),
         }
     }
@@ -449,6 +460,7 @@ impl Command {
             Self::ZoomOut => "-",
             Self::Finish => "Enter",
             Self::Preferences => "F12",
+            Self::MenuSearch => "Ctrl+Alt+F",
             Self::Escape => "Esc",
         }
     }
@@ -512,6 +524,7 @@ impl Command {
             Self::ZoomOut => "Zoom out",
             Self::Finish => "Finish drawing a way",
             Self::Preferences => "Open Preferences",
+            Self::MenuSearch => "Search menu items",
             Self::Escape => "Cancel drawing / clear selection",
         }
     }

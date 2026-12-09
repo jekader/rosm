@@ -464,6 +464,10 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
             .set_enabled(rest.trim(), false)
             .map_err(|error| error)?,
         "preferences" => app.open_preferences(),
+        "menu-search" => {
+            app.open_menu_search();
+            app.shell.menu_search_query = rest.to_owned();
+        }
         "preferences-advanced-demo" => {
             app.shell.preferences.tab = crate::ui::preferences::PreferencesTab::Advanced;
             app.shell.preferences.open = true;

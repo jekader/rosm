@@ -1061,8 +1061,9 @@ fn download_window(app: &mut RosmApp, ui: &mut egui::Ui) {
         ui.add_space(2.0);
         ui.label(
             RichText::new(
-                "Drag the box to move it, a corner to resize it and elsewhere to pan; \
-                 the wheel zooms. The download never moves the map view.",
+                "Drag to pan and use the wheel to zoom. Shift+drag draws a new box, \
+                 drag a corner to resize it and Alt+drag inside the box to move it. \
+                 A successful download frames the downloaded area.",
             )
             .weak()
             .size(11.5),
@@ -1123,16 +1124,16 @@ fn slippy_map_tab(dialog: &mut crate::services::DownloadDialog, ui: &mut egui::U
                 .zoom_at(rect, pos, (f64::from(scroll) * 0.002).exp());
         }
     }
-    // Drag a corner to resize, the box to move it, elsewhere to pan.
+    // Drag a corner to resize, Shift-drag to draw a new box, Alt-drag inside
+    // the box to move it, and a plain drag anywhere to pan the map.
     if response.drag_started()
         && let Some(pos) = response.interact_pointer_pos()
     {
-        let mut mode = bbox_drag_mode(&dialog.map, rect, dialog.selection, pos, 10.0);
-        if mode == BBoxDragMode::NewSelection
-            && ui.input(|input| input.modifiers.alt)
-        {
-            mode = BBoxDragMode::Pan;
-        }
+        let modifiers = ui.input(|input| crate::services::DragModifiers {
+            shift: input.modifiers.shift,
+            alt: input.modifiers.alt,
+        });
+        let mode = bbox_drag_mode(&dialog.map, rect, dialog.selection, pos, 10.0, modifiers);
         let (lat, lon) = dialog.map.lat_lon_at(rect, pos);
         dialog.drag = Some(crate::services::BBoxDrag {
             mode,

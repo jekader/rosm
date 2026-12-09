@@ -104,16 +104,33 @@ pub fn bbox_screen_rect(map: &MapView, rect: egui::Rect, bounds: Bounds) -> egui
     egui::Rect::from_two_pos(a, b)
 }
 
-/// What dragging from `pos` should do: a corner handle resizes, the inside of
-/// the box moves it and everything else pans the map.
+/// Keyboard modifiers that change what a drag on the download overview map
+/// does. Plain dragging pans the map; Shift draws a new box and Alt moves the
+/// existing one.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct DragModifiers {
+    pub shift: bool,
+    pub alt: bool,
+}
+
+/// What dragging from `pos` should do: Shift always draws a new box, Alt
+/// inside the box moves it, a corner handle resizes it and everything else
+/// pans the map.
 pub fn bbox_drag_mode(
     map: &MapView,
     rect: egui::Rect,
     bounds: Bounds,
     pos: egui::Pos2,
     handle_radius: f32,
+    modifiers: DragModifiers,
 ) -> BBoxDragMode {
+    if modifiers.shift {
+        return BBoxDragMode::NewSelection;
+    }
     let box_rect = bbox_screen_rect(map, rect, bounds);
+    if modifiers.alt && box_rect.contains(pos) {
+        return BBoxDragMode::Move;
+    }
     let corners = [
         (BBoxCorner::SouthWest, box_rect.left_bottom()),
         (BBoxCorner::SouthEast, box_rect.right_bottom()),
@@ -125,11 +142,7 @@ pub fn bbox_drag_mode(
             return BBoxDragMode::Resize(corner);
         }
     }
-    if box_rect.contains(pos) {
-        BBoxDragMode::Move
-    } else {
-        BBoxDragMode::NewSelection
-    }
+    BBoxDragMode::Pan
 }
 
 /// The box spanned by a new-selection drag from one coordinate to another.
@@ -1209,7 +1222,7 @@ impl RosmApp {
             return;
         }
         let new_layer = self.services.download.new_layer;
-        self.apply_download(bounds, true, new_layer);
+        self.apply_download(bounds, true, new_layer, true);
     }
 
     /// Searches the download modal's places tab with Nominatim.
@@ -1259,9 +1272,8 @@ impl RosmApp {
 
     /// The toolbar's down-arrow quick action: fetch the current view straight
     /// from the OSM API. The buttons open [`open_download_dialog`] instead; this
-    /// stays as the programmatic equivalent of "download this view". The
-    /// viewport is left exactly where it was, even when the result reaches past
-    /// it.
+    /// stays as the programmatic equivalent of "download this view". A
+    /// successful download frames the downloaded area.
     pub fn download_in_view(&mut self) {
         let Some(bounds) = self.view_bounds() else {
             self.shell
@@ -1278,7 +1290,7 @@ impl RosmApp {
             ));
             return;
         }
-        self.apply_download(bounds, false, false);
+        self.apply_download(bounds, false, false, true);
     }
 
     /// Opens the download modal on its coordinates tab, prefilled with the
@@ -1363,6 +1375,7 @@ impl RosmApp {
                              {} added, {} updated",
                             report.added, report.updated
                         ));
+                        self.frame_bounds(bounds);
                     }
                     Err(error) => self.shell.set_status(error.to_string()),
                 }
@@ -1381,7 +1394,7 @@ impl RosmApp {
         };
         self.shell
             .set_status("Updating the loaded data from OSM");
-        self.apply_download(bounds.padded(0.01), false, false);
+        self.apply_download(bounds.padded(0.01), false, false, false);
     }
 
     /// Re-downloads the selected primitives from the server (JOSM
@@ -1571,7 +1584,14 @@ impl RosmApp {
                 self.services.download.error =
                     Some(format!("The server has no {} {id}", kind.as_str()));
             }
-            Ok(data) => self.apply_downloaded(data, new_layer, true),
+            Ok(data) => {
+                let bounds = Self::downloaded_bounds(&data);
+                if self.apply_downloaded(data, new_layer, true)
+                    && let Some(bounds) = bounds
+                {
+                    self.frame_bounds(bounds);
+                }
+            }
             Err(error) => self.download_failed(error, true),
         }
     }
@@ -1579,15 +1599,27 @@ impl RosmApp {
     /// Merges one downloaded area into the active layer, or opens it as a new
     /// layer. A dialog download reports failures inside the dialog; a direct
     /// download reports them in the status bar.
-    fn apply_download(&mut self, bounds: Bounds, from_dialog: bool, new_layer: bool) {
+    fn apply_download(
+        &mut self,
+        bounds: Bounds,
+        from_dialog: bool,
+        new_layer: bool,
+        frame_view: bool,
+    ) {
         self.remember_download_source(bounds);
         match self.api.download(bounds) {
-            Ok(data) => self.apply_downloaded(data, new_layer, from_dialog),
+            Ok(data) => {
+                if self.apply_downloaded(data, new_layer, from_dialog) && frame_view {
+                    self.frame_bounds(bounds);
+                }
+            }
             Err(error) => self.download_failed(error, from_dialog),
         }
     }
 
-    fn apply_downloaded(&mut self, data: DataSet, new_layer: bool, from_dialog: bool) {
+    /// Merges a download; returns whether it was applied (a failed merge keeps
+    /// the data untouched).
+    fn apply_downloaded(&mut self, data: DataSet, new_layer: bool, from_dialog: bool) -> bool {
         let count = data.nodes.len() + data.ways.len() + data.relations.len();
         if new_layer {
             self.add_data_layer_from_data("OSM download".to_owned(), data);
@@ -1595,7 +1627,7 @@ impl RosmApp {
             self.services.download.error = None;
             self.shell
                 .set_status(format!("Downloaded {count} primitive(s) into a new layer"));
-            return;
+            return true;
         }
         match self.editor.merge_download(&data) {
             Ok(report) => {
@@ -1608,6 +1640,7 @@ impl RosmApp {
                     report.updated,
                     report.kept_local.len()
                 ));
+                true
             }
             Err(error) => {
                 if from_dialog {
@@ -1615,8 +1648,26 @@ impl RosmApp {
                 } else {
                     self.shell.set_status(format!("Download failed: {error}"));
                 }
+                false
             }
         }
+    }
+
+    /// The coordinate extent of a downloaded primitive set, for framing the
+    /// map after a download that was not requested as a bounding box.
+    fn downloaded_bounds(data: &DataSet) -> Option<Bounds> {
+        let mut min_lat = f64::INFINITY;
+        let mut min_lon = f64::INFINITY;
+        let mut max_lat = f64::NEG_INFINITY;
+        let mut max_lon = f64::NEG_INFINITY;
+        for node in data.nodes.values().filter(|node| !node.deleted) {
+            min_lat = min_lat.min(node.lat);
+            min_lon = min_lon.min(node.lon);
+            max_lat = max_lat.max(node.lat);
+            max_lon = max_lon.max(node.lon);
+        }
+        (min_lat <= max_lat && min_lon <= max_lon)
+            .then(|| Bounds::new((min_lat, min_lon), (max_lat, max_lon)))
     }
 
     /// Shows a download failure: the OSM bbox guidance for an area refusal or
@@ -3764,16 +3815,41 @@ mod tests {
         let (lat, lon) = map.lat_lon_at(rect, rect.center());
         let bounds = bbox(lat - 1.0, lon - 1.0, lat + 1.0, lon + 1.0);
         let box_rect = bbox_screen_rect(&map, rect, bounds);
+        let plain = DragModifiers::default();
         assert_eq!(
-            bbox_drag_mode(&map, rect, bounds, box_rect.left_top(), 10.0),
+            bbox_drag_mode(&map, rect, bounds, box_rect.left_top(), 10.0, plain),
             BBoxDragMode::Resize(BBoxCorner::NorthWest)
         );
+        // A plain drag pans everywhere, including over the box.
         assert_eq!(
-            bbox_drag_mode(&map, rect, bounds, box_rect.center(), 10.0),
+            bbox_drag_mode(&map, rect, bounds, box_rect.center(), 10.0, plain),
+            BBoxDragMode::Pan
+        );
+        assert_eq!(
+            bbox_drag_mode(&map, rect, bounds, rect.min + egui::vec2(2.0, 2.0), 10.0, plain),
+            BBoxDragMode::Pan
+        );
+        // Alt moves the existing box; Shift draws a new one anywhere.
+        assert_eq!(
+            bbox_drag_mode(
+                &map,
+                rect,
+                bounds,
+                box_rect.center(),
+                10.0,
+                DragModifiers { shift: false, alt: true }
+            ),
             BBoxDragMode::Move
         );
         assert_eq!(
-            bbox_drag_mode(&map, rect, bounds, rect.min + egui::vec2(2.0, 2.0), 10.0),
+            bbox_drag_mode(
+                &map,
+                rect,
+                bounds,
+                rect.min + egui::vec2(2.0, 2.0),
+                10.0,
+                DragModifiers { shift: true, alt: false }
+            ),
             BBoxDragMode::NewSelection
         );
         let drawn = drag_bounds(52.0, 8.0, 51.0, 9.0);
@@ -3861,7 +3937,7 @@ mod tests {
     }
 
     #[test]
-    fn download_in_view_uses_the_api_and_keeps_the_viewport() {
+    fn download_in_view_frames_the_viewed_area() {
         let (mut app, transport) = app_with(vec![HttpResponse::ok(
             "<osm version='0.6'><node id='1' lat='52.95' lon='8.45'/>\
              <node id='2' lat='10.0' lon='20.0'/></osm>",
@@ -3887,16 +3963,19 @@ mod tests {
             "{}",
             app.shell.status
         );
-        assert_eq!(
-            (app.map.center_lat, app.map.center_lon, app.map.zoom),
-            view,
-            "downloading data outside the view must not pan or zoom"
+        // The downloaded box is the padded view, so the fit keeps it centred
+        // and applies its margin to the zoom instead of freezing the view.
+        assert!((app.map.center_lat - view.0).abs() < 1e-3);
+        assert!((app.map.center_lon - view.1).abs() < 1e-3);
+        assert!(
+            (app.map.zoom - view.2).abs() > 1e-9,
+            "a successful download frames the downloaded area"
         );
         assert!(!app.services.download.open, "no dialog for the quick action");
     }
 
     #[test]
-    fn a_dialog_download_keeps_the_viewport_too() {
+    fn a_dialog_download_frames_the_requested_area() {
         let (mut app, _) = app_with(vec![HttpResponse::ok(
             "<osm version='0.6'><node id='2' lat='10.0' lon='20.0'/></osm>",
         )]);
@@ -3905,14 +3984,26 @@ mod tests {
             egui::Pos2::ZERO,
             egui::vec2(800.0, 600.0),
         ));
-        let view = (app.map.center_lat, app.map.center_lon, app.map.zoom);
+        let old_zoom = app.map.zoom;
         app.open_download_dialog();
+        app.services
+            .download
+            .set_bounds(bbox(10.0, 20.0, 10.2, 20.2));
         app.download_from_osm();
         assert!(!app.services.download.open);
-        assert_eq!(
-            (app.map.center_lat, app.map.center_lon, app.map.zoom),
-            view,
-            "the bbox dialog download must not fit the result either"
+        assert!(
+            (app.map.center_lat - 10.1).abs() < 1e-3,
+            "{}",
+            app.map.center_lat
+        );
+        assert!(
+            (app.map.center_lon - 20.1).abs() < 1e-3,
+            "{}",
+            app.map.center_lon
+        );
+        assert!(
+            (app.map.zoom - old_zoom).abs() > 1e-9,
+            "the map zooms to the downloaded box"
         );
     }
 
@@ -3929,7 +4020,7 @@ mod tests {
     }
 
     #[test]
-    fn download_to_new_layer_creates_it_and_keeps_the_viewport() {
+    fn download_to_new_layer_creates_it_and_frames_the_download() {
         let (mut app, _) = app_with(vec![HttpResponse::ok(
             "<osm version='0.6'><node id='2' lat='10.0' lon='20.0'/></osm>",
         )]);
@@ -3949,10 +4040,11 @@ mod tests {
             app.data().node(1).is_none(),
             "the new layer holds only the download"
         );
-        assert_eq!(
-            (app.map.center_lat, app.map.center_lon, app.map.zoom),
-            view,
-            "a new layer must not fit the viewport"
+        assert!((app.map.center_lat - view.0).abs() < 1e-3);
+        assert!((app.map.center_lon - view.1).abs() < 1e-3);
+        assert!(
+            (app.map.zoom - view.2).abs() > 1e-9,
+            "a successful download frames the downloaded area"
         );
         assert!(!app.services.download.open);
     }

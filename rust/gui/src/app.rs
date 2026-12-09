@@ -135,8 +135,9 @@ pub struct RosmApp {
     pub data_layers: DataLayers,
     /// The JOSM-style remote-control HTTP endpoint.
     pub remote_control: crate::remote_control::RemoteControl,
-    /// A bounding box received from remote control, framed on the next canvas.
-    remote_bounds: Option<(f64, f64, f64, f64)>,
+    /// A bounding box from remote control or a download, framed on the next
+    /// canvas when the map size is not known yet.
+    pending_view_bounds: Option<(f64, f64, f64, f64)>,
     /// Zoom undo/redo stacks for JOSM's AutoScale previous/next modes.
     zoom_undo: Vec<ZoomSnapshot>,
     zoom_redo: Vec<ZoomSnapshot>,
@@ -208,7 +209,7 @@ impl RosmApp {
             preset_form: None,
             data_layers: DataLayers::default(),
             remote_control: crate::remote_control::RemoteControl::default(),
-            remote_bounds: None,
+            pending_view_bounds: None,
             zoom_undo: Vec::new(),
             zoom_redo: Vec::new(),
             last_wheel_zoom: None,
@@ -1398,7 +1399,7 @@ impl RosmApp {
 
     /// Frames the data once; the canvas calls this before painting.
     pub fn fit_if_needed(&mut self, rect: egui::Rect) {
-        if let Some((min_lat, min_lon, max_lat, max_lon)) = self.remote_bounds.take() {
+        if let Some((min_lat, min_lon, max_lat, max_lon)) = self.pending_view_bounds.take() {
             self.map
                 .fit_bounds(rect, min_lat, min_lon, max_lat, max_lon);
             self.needs_fit = false;
@@ -1412,6 +1413,25 @@ impl RosmApp {
                 .fit_bounds(rect, min_lat, min_lon, max_lat, max_lon);
         }
         self.needs_fit = false;
+    }
+
+    /// Frames `bounds` on the map right away, or on the next canvas frame when
+    /// the map size is not known yet (the app has just opened or a modal is
+    /// still up). Used by remote control and after a successful download.
+    pub(crate) fn frame_bounds(&mut self, bounds: Bounds) {
+        self.remember_zoom();
+        if let Some(rect) = self.last_map_rect {
+            self.map
+                .fit_bounds(rect, bounds.min_lat, bounds.min_lon, bounds.max_lat, bounds.max_lon);
+            self.needs_fit = false;
+        } else {
+            self.pending_view_bounds = Some((
+                bounds.min_lat,
+                bounds.min_lon,
+                bounds.max_lat,
+                bounds.max_lon,
+            ));
+        }
     }
 
     /// The active plugins' map overlays, rebuilt only when the document, the
@@ -1737,7 +1757,7 @@ impl RosmApp {
                 max_lon,
                 select,
             } => {
-                self.remote_bounds = Some((min_lat, min_lon, max_lat, max_lon));
+                self.pending_view_bounds = Some((min_lat, min_lon, max_lat, max_lon));
                 self.select_remote_objects(&select);
                 self.shell.set_status(format!(
                     "Remote control: zoomed to {min_lat:.5},{min_lon:.5},{max_lat:.5},{max_lon:.5}"
@@ -1767,7 +1787,7 @@ impl RosmApp {
                 self.select_remote_objects(&objects);
                 if let Some((min_lat, min_lon, max_lat, max_lon)) = self.remote_selection_bounds()
                 {
-                    self.remote_bounds = Some((min_lat, min_lon, max_lat, max_lon));
+                    self.pending_view_bounds = Some((min_lat, min_lon, max_lat, max_lon));
                 }
             }
             RemoteCommand::Select { objects } => self.select_remote_objects(&objects),

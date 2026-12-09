@@ -437,7 +437,10 @@ fn check_ring_segments(
     errors: &mut Vec<ValidationError>,
 ) -> (HashSet<(usize, usize)>, bool) {
     let ring_of = |way: i64| rings.iter().position(|ring| ring.way_ids.contains(&way));
+    let mut grid = crossing_ways::SegmentGrid::default();
+    let mut near = Vec::new();
     let mut processed: Vec<Segment> = Vec::new();
+    let mut unlocated: Vec<Segment> = Vec::new();
     let mut crossings: Vec<(Vec<i64>, ())> = Vec::new();
     let mut shared: Vec<(Vec<i64>, ())> = Vec::new();
 
@@ -449,21 +452,49 @@ fn check_ring_segments(
             continue;
         };
         for segment in crossing_ways::segments(way) {
-            for other in &processed {
-                if segment.way == other.way {
-                    continue;
-                }
-                if crossing_ways::intersects(ds, &segment, other) {
-                    let key = vec![segment.way, other.way];
-                    if !crossings.iter().any(|(k, _)| *k == key) {
-                        crossings.push((key, ()));
+            let located = crossing_ways::projected(ds, &segment);
+            if let Some((a, b)) = located {
+                grid.candidates(a, b, &mut near);
+                for &index in &near {
+                    let other = grid.segment(index);
+                    if segment.way == other.segment().way {
+                        continue;
                     }
-                } else if segments_similar(&segment, other) {
-                    let key = vec![segment.way, other.way];
-                    if !shared.iter().any(|(k, _)| *k == key) {
-                        shared.push((key, ()));
+                    if crossing_ways::crosses(&segment, (a, b), other.segment(), other.points()) {
+                        let key = vec![segment.way, other.segment().way];
+                        if !crossings.iter().any(|(k, _)| *k == key) {
+                            crossings.push((key, ()));
+                        }
+                    } else if segments_similar(&segment, other.segment()) {
+                        let key = vec![segment.way, other.segment().way];
+                        if !shared.iter().any(|(k, _)| *k == key) {
+                            shared.push((key, ()));
+                        }
                     }
                 }
+                // A member segment whose node is missing cannot cross, but it
+                // can still be the same node pair as this one.
+                for other in &unlocated {
+                    if segment.way != other.way && segments_similar(&segment, other) {
+                        let key = vec![segment.way, other.way];
+                        if !shared.iter().any(|(k, _)| *k == key) {
+                            shared.push((key, ()));
+                        }
+                    }
+                }
+                grid.insert(segment, a, b);
+            } else {
+                // Compare an unlocatable segment with everything seen so far:
+                // its only possible finding is a shared node pair.
+                for other in &processed {
+                    if segment.way != other.way && segments_similar(&segment, other) {
+                        let key = vec![segment.way, other.way];
+                        if !shared.iter().any(|(k, _)| *k == key) {
+                            shared.push((key, ()));
+                        }
+                    }
+                }
+                unlocated.push(segment);
             }
             processed.push(segment);
         }

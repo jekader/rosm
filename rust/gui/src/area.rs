@@ -98,6 +98,7 @@ struct ScanEdge {
 /// Scanline cursor over a fixed ring set. A fill visits every ring edge once
 /// when it becomes active instead of rescanning all edges on every scanline,
 /// which keeps a country-sized multipolygon interactive.
+#[derive(Default)]
 struct EdgeScan {
     /// Edges sorted by their top y.
     edges: Vec<ScanEdge>,
@@ -109,7 +110,16 @@ struct EdgeScan {
 
 impl EdgeScan {
     fn new(rings: &[Vec<Pos2>]) -> Self {
-        let mut edges = Vec::new();
+        let mut scan = Self::default();
+        scan.reset(rings.iter().map(Vec::as_slice));
+        scan
+    }
+
+    /// Rebuilds the edge list for another set of rings, reusing the allocations.
+    fn reset<'a>(&mut self, rings: impl IntoIterator<Item = &'a [Pos2]>) {
+        self.edges.clear();
+        self.active.clear();
+        self.next = 0;
         for ring in rings {
             if ring.len() < 3 {
                 continue;
@@ -128,7 +138,7 @@ impl EdgeScan {
                 } else {
                     (y1, y0, b.x, a.x, -1)
                 };
-                edges.push(ScanEdge {
+                self.edges.push(ScanEdge {
                     top,
                     bottom,
                     x_top,
@@ -137,12 +147,8 @@ impl EdgeScan {
                 });
             }
         }
-        edges.sort_by(|left, right| left.top.total_cmp(&right.top));
-        Self {
-            edges,
-            next: 0,
-            active: Vec::new(),
-        }
+        self.edges
+            .sort_by(|left, right| left.top.total_cmp(&right.top));
     }
 
     /// The x crossings at scanline `y`, appended to `out` without allocating.
@@ -183,11 +189,24 @@ pub fn fill_mesh_step(
     step: f32,
     even_odd: bool,
 ) {
+    let rings: Vec<&[Pos2]> = rings.iter().map(Vec::as_slice).collect();
+    fill_mesh_step_slices(mesh, &rings, color, step, even_odd);
+}
+
+/// [`fill_mesh_step`] over borrowed rings, so callers with screen-space slices
+/// do not have to copy every ring first.
+pub fn fill_mesh_step_slices(
+    mesh: &mut Mesh,
+    rings: &[&[Pos2]],
+    color: Color32,
+    step: f32,
+    even_odd: bool,
+) {
     let step = step.max(0.01);
     let mut min_y = f32::INFINITY;
     let mut max_y = f32::NEG_INFINITY;
     for ring in rings {
-        for point in ring {
+        for point in *ring {
             min_y = min_y.min(point.y);
             max_y = max_y.max(point.y);
         }
@@ -195,7 +214,8 @@ pub fn fill_mesh_step(
     if !min_y.is_finite() || !max_y.is_finite() || max_y <= min_y {
         return;
     }
-    let mut scan = EdgeScan::new(rings);
+    let mut scan = EdgeScan::default();
+    scan.reset(rings.iter().copied());
     let mut crossings = Vec::new();
     let mut spans = Vec::new();
     let mut y = min_y + step * 0.5;
@@ -288,8 +308,19 @@ pub fn paint_filled_rings_step(
     color: Color32,
     step: f32,
 ) {
+    let rings: Vec<&[Pos2]> = rings.iter().map(Vec::as_slice).collect();
+    paint_filled_rings_step_slices(painter, &rings, color, step);
+}
+
+/// [`paint_filled_rings_step`] over borrowed rings.
+pub fn paint_filled_rings_step_slices(
+    painter: &Painter,
+    rings: &[&[Pos2]],
+    color: Color32,
+    step: f32,
+) {
     let mut mesh = Mesh::default();
-    fill_mesh_step(&mut mesh, rings, color, step, true);
+    fill_mesh_step_slices(&mut mesh, rings, color, step, true);
     if !mesh.is_empty() {
         painter.add(Shape::mesh(mesh));
     }
@@ -304,14 +335,79 @@ pub fn paint_filled_rings(painter: &Painter, rings: &[Vec<Pos2>], color: Color32
     }
 }
 
+/// Reusable scanline state for one-ring fills. A country view paints thousands
+/// of building fills per frame, so reusing the edge/crossing/span vectors keeps
+/// the allocator out of the inner loop.
+#[derive(Default)]
+struct RingFill {
+    scan: EdgeScan,
+    crossings: Vec<(f32, i32)>,
+    spans: Vec<(f32, f32)>,
+}
+
+impl RingFill {
+    fn paint(&mut self, painter: &Painter, ring: &[Pos2], color: Color32, step: f32) {
+        let step = step.max(0.01);
+        let mut min_y = f32::INFINITY;
+        let mut max_y = f32::NEG_INFINITY;
+        for point in ring {
+            min_y = min_y.min(point.y);
+            max_y = max_y.max(point.y);
+        }
+        if !min_y.is_finite() || !max_y.is_finite() || max_y <= min_y {
+            return;
+        }
+        self.scan.reset(std::iter::once(ring));
+        let mut mesh = Mesh::default();
+        let mut y = min_y + step * 0.5;
+        while y < max_y {
+            self.scan.crossings_into(y, &mut self.crossings);
+            spans_from_crossings_into(&mut self.crossings, true, &mut self.spans);
+            for &(left, right) in &self.spans {
+                if right - left <= 0.01 {
+                    continue;
+                }
+                let top = y - step * 0.5;
+                let bottom = y + step * 0.5;
+                let index = mesh.vertices.len() as u32;
+                mesh.colored_vertex(Pos2::new(left, top), color);
+                mesh.colored_vertex(Pos2::new(right, top), color);
+                mesh.colored_vertex(Pos2::new(right, bottom), color);
+                mesh.colored_vertex(Pos2::new(left, bottom), color);
+                mesh.add_triangle(index, index + 1, index + 2);
+                mesh.add_triangle(index, index + 2, index + 3);
+            }
+            y += step;
+        }
+        if !mesh.is_empty() {
+            painter.add(Shape::mesh(mesh));
+        }
+    }
+}
+
+thread_local! {
+    static RING_FILL: std::cell::RefCell<RingFill> = std::cell::RefCell::new(RingFill::default());
+}
+
+/// [`paint_filled_rings_step`] for a single ring, with reusable scratch state.
+pub fn paint_ring_step(painter: &Painter, ring: &[Pos2], color: Color32, step: f32) {
+    RING_FILL.with(|fill| fill.borrow_mut().paint(painter, ring, color, step));
+}
+
 /// Total area enclosed by the rings under the even-odd rule, approximated
 /// from horizontal spans. Used to decide whether a partial fill would cover
 /// the whole area.
 pub fn ring_area(rings: &[Vec<Pos2>]) -> f32 {
+    let rings: Vec<&[Pos2]> = rings.iter().map(Vec::as_slice).collect();
+    ring_area_slices(&rings)
+}
+
+/// [`ring_area`] over borrowed rings.
+pub fn ring_area_slices(rings: &[&[Pos2]]) -> f32 {
     let mut min_y = f32::INFINITY;
     let mut max_y = f32::NEG_INFINITY;
     for ring in rings {
-        for point in ring {
+        for point in *ring {
             min_y = min_y.min(point.y);
             max_y = max_y.max(point.y);
         }
@@ -320,7 +416,8 @@ pub fn ring_area(rings: &[Vec<Pos2>]) -> f32 {
         return 0.0;
     }
     let mut area = 0.0;
-    let mut scan = EdgeScan::new(rings);
+    let mut scan = EdgeScan::default();
+    scan.reset(rings.iter().copied());
     let mut crossings = Vec::new();
     let mut spans = Vec::new();
     let mut y = min_y + SCAN_STEP * 0.5;
@@ -337,6 +434,12 @@ pub fn ring_area(rings: &[Vec<Pos2>]) -> f32 {
 
 /// Perimeter of all rings, used by the partial-fill estimate.
 pub fn ring_perimeter(rings: &[Vec<Pos2>]) -> f32 {
+    let rings: Vec<&[Pos2]> = rings.iter().map(Vec::as_slice).collect();
+    ring_perimeter_slices(&rings)
+}
+
+/// [`ring_perimeter`] over borrowed rings.
+pub fn ring_perimeter_slices(rings: &[&[Pos2]]) -> f32 {
     let mut total = 0.0;
     for ring in rings {
         if ring.len() < 2 {
@@ -471,6 +574,20 @@ mod tests {
         assert!(mesh.indices.len() % 3 == 0);
         // The scanlines at y=0.25 .. 9.75 give 20 rows of two triangles.
         assert!(mesh.indices.len() >= 2 * 2 * 19);
+    }
+
+    #[test]
+    fn slice_helpers_match_the_owned_ring_path() {
+        let rings = vec![square(0.0, 10.0), square(3.0, 7.0)];
+        let mut owned = Mesh::default();
+        fill_mesh_step(&mut owned, &rings, Color32::RED, 0.5, true);
+        let borrowed: Vec<&[Pos2]> = rings.iter().map(Vec::as_slice).collect();
+        let mut sliced = Mesh::default();
+        fill_mesh_step_slices(&mut sliced, &borrowed, Color32::RED, 0.5, true);
+        assert_eq!(owned.vertices.len(), sliced.vertices.len());
+        assert_eq!(owned.indices, sliced.indices);
+        assert_eq!(ring_area(&rings), ring_area_slices(&borrowed));
+        assert_eq!(ring_perimeter(&rings), ring_perimeter_slices(&borrowed));
     }
 
     #[test]

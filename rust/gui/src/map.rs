@@ -335,12 +335,12 @@ fn should_use_partial_fill(
     if extent <= 0.0 || threshold <= 0.0 {
         return false;
     }
-    let all: Vec<Vec<Pos2>> = rings.iter().map(|(ring, _)| ring.to_vec()).collect();
-    let area = crate::area::ring_area(&all);
+    let all: Vec<&[Pos2]> = rings.iter().map(|(ring, _)| *ring).collect();
+    let area = crate::area::ring_area_slices(&all);
     if area <= 1.0 {
         return false;
     }
-    let ratio = crate::area::ring_perimeter(&all) * extent / area;
+    let ratio = crate::area::ring_perimeter_slices(&all) * extent / area;
     ratio < threshold
 }
 
@@ -362,10 +362,22 @@ fn paint_area_fill(
         }
         return;
     }
-    let all: Vec<Vec<Pos2>> = rings.iter().map(|(ring, _)| ring.to_vec()).collect();
+    // The common case is one closed way: skip building a second ring vector
+    // and reuse the rasteriser's scanline buffers.
+    if let [(ring, _)] = rings {
+        let (mut min_y, mut max_y) = (f32::INFINITY, f32::NEG_INFINITY);
+        for point in *ring {
+            min_y = min_y.min(point.y);
+            max_y = max_y.max(point.y);
+        }
+        let step = ((max_y - min_y) / 200.0).clamp(crate::area::SCAN_STEP, 4.0);
+        crate::area::paint_ring_step(painter, ring, color, step);
+        return;
+    }
+    let all: Vec<&[Pos2]> = rings.iter().map(|(ring, _)| *ring).collect();
     let (mut min_y, mut max_y) = (f32::INFINITY, f32::NEG_INFINITY);
     for ring in &all {
-        for point in ring {
+        for point in *ring {
             min_y = min_y.min(point.y);
             max_y = max_y.max(point.y);
         }
@@ -373,7 +385,7 @@ fn paint_area_fill(
     // Keep at most ~200 scanlines per filled area. Buildings keep the fine
     // step; a boundary covering the window coarsens instead of paying 0.5 px.
     let step = ((max_y - min_y) / 200.0).clamp(crate::area::SCAN_STEP, 4.0);
-    crate::area::paint_filled_rings_step(painter, &all, color, step);
+    crate::area::paint_filled_rings_step_slices(painter, &all, color, step);
 }
 
 /// Tile centres and directions along a polyline for `repeat-image`.

@@ -355,6 +355,7 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
             app.layers
                 .add_imagery_with(rest.trim(), std::rc::Rc::new(NoTileFetcher));
         }
+        "save-layers" => app.open_save_layers_dialog(),
         "open-dialog" => {
             app.shell.open_dialog = true;
             app.shell.path_input = rest.trim().to_owned();

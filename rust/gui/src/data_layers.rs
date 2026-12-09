@@ -61,6 +61,30 @@ impl OsmDataLayer {
     }
 }
 
+/// One row of JOSM's `SaveLayersDialog`: a data layer, whether it is checked
+/// and where it should be written.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SaveLayerRow {
+    /// Index in [`DataLayers::items`].
+    pub index: usize,
+    pub name: String,
+    pub dirty: bool,
+    pub active: bool,
+    pub include: bool,
+    pub path: String,
+}
+
+impl SaveLayerRow {
+    /// A usable file name when the layer has never been saved.
+    fn suggested_path(name: &str) -> String {
+        let stem: String = name
+            .chars()
+            .map(|ch| if ch.is_alphanumeric() || ch == '-' || ch == '_' { ch } else { '_' })
+            .collect();
+        format!("{stem}.osm")
+    }
+}
+
 /// The OSM data layers of one window and which one is active.
 pub struct DataLayers {
     pub items: Vec<OsmDataLayer>,
@@ -100,6 +124,88 @@ impl DataLayers {
 }
 
 impl RosmApp {
+    /// Fills the Save layers dialog with every data layer and its current
+    /// source path.
+    pub fn open_save_layers_dialog(&mut self) {
+        let active = self.data_layers.active;
+        let active_dirty = self.dirty;
+        let rows: Vec<SaveLayerRow> = self
+            .data_layers
+            .items
+            .iter()
+            .enumerate()
+            .map(|(index, layer)| {
+                let source = if index == active {
+                    self.source.clone()
+                } else {
+                    layer.source.clone()
+                };
+                let dirty = if index == active { active_dirty } else { layer.dirty };
+                SaveLayerRow {
+                    index,
+                    name: layer.name.clone(),
+                    dirty,
+                    active: index == active,
+                    include: true,
+                    path: source
+                        .map(|path| path.display().to_string())
+                        .unwrap_or_else(|| SaveLayerRow::suggested_path(&layer.name)),
+                }
+            })
+            .collect();
+        self.shell.save_layers = rows;
+        self.shell.save_layers_error = None;
+        self.shell.save_layers_dialog = true;
+        self.shell
+            .set_status("Save layers: choose the files to write");
+    }
+
+    /// Writes every checked data layer and clears its dirty flag. All paths
+    /// are validated before the first file is written.
+    pub fn save_layers(&mut self) -> Result<usize, String> {
+        let rows = self.shell.save_layers.clone();
+        let mut jobs: Vec<(usize, std::path::PathBuf)> = Vec::new();
+        for row in rows.iter().filter(|row| row.include) {
+            let path = row.path.trim();
+            if path.is_empty() {
+                return Err(format!("Choose a file for {}", row.name));
+            }
+            jobs.push((row.index, PathBuf::from(path)));
+        }
+        if jobs.is_empty() {
+            return Err("No layer is selected".to_owned());
+        }
+        for (index, path) in &jobs {
+            let data = if *index == self.data_layers.active {
+                &self.editor.data
+            } else {
+                match self.data_layers.items.get(*index).and_then(|layer| layer.editor()) {
+                    Some(editor) => &editor.data,
+                    None => return Err(format!("Layer {} is gone", index)),
+                }
+            };
+            crate::app::write_osm_file(path, data)
+                .map_err(|error| format!("Could not save {}: {error}", path.display()))?;
+        }
+        for (index, path) in &jobs {
+            if *index == self.data_layers.active {
+                self.set_source(path);
+                self.dirty = false;
+            } else if let Some(layer) = self.data_layers.items.get_mut(*index) {
+                layer.source = Some(path.clone());
+                layer.name = OsmDataLayer::name_from_source(path);
+                layer.dirty = false;
+            }
+        }
+        self.shell.save_layers_dialog = false;
+        self.shell.save_layers_error = None;
+        self.shell.set_status(format!(
+            "Saved {} data layer(s)",
+            jobs.len()
+        ));
+        Ok(jobs.len())
+    }
+
     /// How many OSM data layers the window has.
     pub fn data_layer_count(&self) -> usize {
         self.data_layers.len()
@@ -573,6 +679,44 @@ mod tests {
         assert_eq!(app.source.as_deref(), Some(path.as_path()));
         assert_eq!(app.active_layer_name(), "rosm-gui-data-layer-test.osm");
         let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn save_layers_writes_every_checked_layer_and_rejects_empty_paths() {
+        let base = std::env::temp_dir();
+        let first = base.join(format!("rosm-gui-save-layer-{}-a.osm", std::process::id()));
+        let second = base.join(format!("rosm-gui-save-layer-{}-b.osm", std::process::id()));
+        std::fs::write(
+            &first,
+            "<osm version='0.6'><node id='7' lat='1' lon='2'/></osm>",
+        )
+        .unwrap();
+        let mut app = fixture_app();
+        app.open_data_layer(&first).unwrap();
+        app.add_data_layer();
+        app.open_save_layers_dialog();
+        assert!(app.shell.save_layers_dialog);
+        assert_eq!(app.shell.save_layers.len(), 3);
+        assert!(app.shell.save_layers.iter().all(|row| row.include));
+
+        app.shell.save_layers[0].path = first.display().to_string();
+        app.shell.save_layers[1].path = second.display().to_string();
+        app.shell.save_layers[2].include = false;
+        assert_eq!(app.save_layers().unwrap(), 2);
+        assert!(!app.shell.save_layers_dialog);
+        assert!(!app.dirty);
+        let written = crate::app::read_osm_file(&second).unwrap();
+        assert!(written.node(7).is_some());
+        assert_eq!(app.data_layers.items[1].source.as_deref(), Some(second.as_path()));
+
+        app.open_save_layers_dialog();
+        app.shell.save_layers[0].path.clear();
+        assert!(app.save_layers().is_err());
+        app.shell.save_layers.iter_mut().for_each(|row| row.include = false);
+        assert!(app.save_layers().is_err());
+
+        let _ = std::fs::remove_file(first);
+        let _ = std::fs::remove_file(second);
     }
 
     #[test]

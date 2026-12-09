@@ -36,6 +36,10 @@ fn file_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
             app.run_command(Command::Save, ui.ctx());
             ui.close();
         }
+        if ui.button("Save layers…").clicked() {
+            app.open_save_layers_dialog();
+            ui.close();
+        }
         let recent = app.shell.recent_files.clone();
         ui.add_enabled_ui(!recent.is_empty(), |ui| {
             ui.menu_button("Open recent", |ui| {

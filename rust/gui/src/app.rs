@@ -233,7 +233,7 @@ impl RosmApp {
         Ok(app)
     }
 
-    fn set_source(&mut self, path: &Path) {
+    pub(crate) fn set_source(&mut self, path: &Path) {
         self.source = Some(path.to_path_buf());
         self.sync_path_inputs();
         let index = self.data_layers.active;
@@ -4003,6 +4003,7 @@ impl RosmApp {
             &mut validator.management_open,
             &mut shell.open_dialog,
             &mut shell.save_dialog,
+            &mut shell.save_layers_dialog,
             &mut shell.move_dialog,
             &mut shell.simplify_dialog,
             &mut shell.about_dialog,

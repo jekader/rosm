@@ -7,6 +7,76 @@ use crate::app::RosmApp;
 pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
     imagery_window(app, ui);
     gpx_window(app, ui);
+    save_layers_window(app, ui);
+}
+
+/// JOSM's `SaveLayersDialog`: one file per checked data layer.
+fn save_layers_window(app: &mut RosmApp, ui: &mut egui::Ui) {
+    if !app.shell.save_layers_dialog {
+        return;
+    }
+    let mut open = true;
+    let mut save = false;
+    egui::Window::new("Save layers")
+        .collapsible(false)
+        .resizable(true)
+        .default_width(560.0)
+        .open(&mut open)
+        .show(ui.ctx(), |ui| {
+            ui.label(
+                RichText::new(
+                    "Choose which data layers to write and where. An existing source \
+                     path is prefilled; edit it for Save as.",
+                )
+                .weak()
+                .size(11.5),
+            );
+            ui.separator();
+            egui::Grid::new("save_layers_grid")
+                .num_columns(3)
+                .spacing([10.0, 6.0])
+                .show(ui, |ui| {
+                    for row in &mut app.shell.save_layers {
+                        ui.checkbox(&mut row.include, "");
+                        let mut name = row.name.clone();
+                        if row.active {
+                            name.push_str(" (active)");
+                        }
+                        if row.dirty {
+                            name.push_str(" •");
+                        }
+                        ui.label(name);
+                        ui.add(
+                            TextEdit::singleline(&mut row.path)
+                                .desired_width(320.0)
+                                .hint_text("/path/to/layer.osm"),
+                        );
+                        ui.end_row();
+                    }
+                });
+            if let Some(error) = &app.shell.save_layers_error {
+                ui.add_space(4.0);
+                ui.label(RichText::new(error).color(ui.visuals().error_fg_color));
+            }
+            ui.separator();
+            ui.horizontal(|ui| {
+                if ui.button("Save selected").clicked() {
+                    save = true;
+                }
+                if ui.button("Cancel").clicked() {
+                    app.shell.save_layers_dialog = false;
+                }
+            });
+        });
+    if !open {
+        app.shell.save_layers_dialog = false;
+    }
+    if save {
+        // Let the dialog show why a path was rejected instead of closing.
+        if let Err(error) = app.save_layers() {
+            app.shell.save_layers_error = Some(error);
+        }
+    }
 }
 
 fn imagery_window(app: &mut RosmApp, ui: &mut egui::Ui) {

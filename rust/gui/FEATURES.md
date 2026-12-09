@@ -135,7 +135,7 @@ Priority is for the next slices: **P1** next, **P2** after that, **P3** later,
 | `gui/io/UploadDialog` | ported | - | Comment/source tags and osmChange upload work, and File → Upload selection sends only the selected primitives plus the members they reference. The dialog shows a per-object created/modified/deleted summary by node/way/relation and offers Single request, Chunked (configurable size) and Individual-object strategies, with dependent creates/deletes ordered safely; the choice persists. |
 | `gui/io/CloseChangesetDialog` | ported | P2 | File → Close changeset… loads a changeset by id, finds a user's open changesets, shows its tags/count/creation and closes it; the changeset manager can close one too. |
 | `gui/io/RecentlyOpenedFilesMenu` | ported | P2 | File → Open recent lists the last ten opened OSM files (newest first), reopens one and persists the list in the config file, with Clear recent. |
-| `gui/io/SaveLayersDialog` | missing | P3 | Only the active layer is saved. |
+| `gui/io/SaveLayersDialog` | ported | - | File → Save layers lists every data layer with a per-layer checkbox and target path (prefilled from its source), validates all paths before writing, saves each selected layer and clears that layer's dirty flag. |
 | `gui/dialogs/LatLonDialog` | ported | - | Edit → Move selection to coordinates. |
 | `gui/dialogs/PropertiesMembershipChoiceDialog` | missing | P3 | Deleting a tagged relation member cannot additionally remove it from relations. |
 | `gui/dialogs/DeleteFromRelationConfirmationDialog` | partial | P3 | Reference-aware delete removes members silently; JOSM asks per relation. |

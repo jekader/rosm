@@ -12,6 +12,7 @@ use crate::app::RosmApp;
 /// A non-command entry that opens a window or runs a shell action.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ShellAction {
+    SaveLayers,
     Download,
     DownloadPrimitive,
     DownloadAlong,
@@ -51,6 +52,11 @@ pub struct PaletteEntry {
 }
 
 const SHELL_ENTRIES: &[PaletteEntry] = &[
+    PaletteEntry {
+        label: "Save layers…",
+        keywords: "file save all data layers multiple files",
+        action: PaletteAction::Shell(ShellAction::SaveLayers),
+    },
     PaletteEntry {
         label: "Download from OSM…",
         keywords: "file download area osm modal",
@@ -292,6 +298,7 @@ pub fn run_action(app: &mut RosmApp, ctx: &egui::Context, action: PaletteAction)
     match action {
         PaletteAction::Command(command) => app.run_command(command, ctx),
         PaletteAction::Shell(action) => match action {
+            ShellAction::SaveLayers => app.open_save_layers_dialog(),
             ShellAction::Download => app.open_download_dialog(),
             ShellAction::DownloadPrimitive => app.open_download_primitive_dialog(),
             ShellAction::DownloadAlong => app.open_download_along_dialog(),

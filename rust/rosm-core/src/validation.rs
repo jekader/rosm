@@ -610,6 +610,7 @@ fn direction_nodes(data: &DataSet) -> Vec<ValidationError> {
     const TEST: &str = "Direction nodes";
     const INVALID_USE: &str = "Invalid usage of direction on node";
     const DISPUTED_USE: &str = "Disputed usage of direction on node";
+    let by_node = ways_by_node(data);
     let mut errors = Vec::new();
     for node in live_nodes(data) {
         if !is_tagged(&node.tags) {
@@ -623,8 +624,8 @@ fn direction_nodes(data: &DataSet) -> Vec<ValidationError> {
                 let mut ways: Vec<&Way> = Vec::new();
                 let mut count = 0;
                 let mut count_highways = 0;
-                for way in live_ways(data) {
-                    if !way.nodes.contains(&node.id) {
+                for way in by_node.get(&node.id).map_or(&[][..], Vec::as_slice) {
+                    if way.deleted {
                         continue;
                     }
                     let suitable = way.tags.contains_key("highway")
@@ -1381,16 +1382,21 @@ impl UnconnectedClass {
         }
     }
 
-    fn ignore_end_node(self, data: &DataSet, node: &crate::model::Node) -> bool {
+    fn ignore_end_node(
+        self,
+        data: &DataSet,
+        node: &crate::model::Node,
+        by_node: &HashMap<i64, Vec<&Way>>,
+    ) -> bool {
         match self {
-            Self::Highway => highway_ignore(data, node),
+            Self::Highway => highway_ignore(node, by_node),
             Self::Railway => {
                 if node.tags.get("railway") == Some("buffer_stop")
                     || osm_boolean(node.tags.get("noexit").unwrap_or("")) == Some(true)
                 {
                     return true;
                 }
-                if let Some(parent) = wanted_parent_way(data, node.id, Self::Railway) {
+                if let Some(parent) = wanted_parent_way(node.id, Self::Railway, by_node) {
                     let next = if parent.nodes.first() == Some(&node.id) {
                         parent.nodes.get(1)
                     } else if parent.nodes.last() == Some(&node.id) {
@@ -1418,14 +1424,58 @@ impl UnconnectedClass {
 }
 
 fn unconnected_ways(data: &DataSet) -> Vec<ValidationError> {
+    let by_node = ways_by_node(data);
     let mut errors = Vec::new();
     for class in UNCONNECTED_CLASSES {
-        errors.extend(unconnected_class(data, *class));
+        errors.extend(unconnected_class(data, *class, &by_node));
     }
     errors
 }
 
-fn unconnected_class(data: &DataSet, class: UnconnectedClass) -> Vec<ValidationError> {
+/// A grid of the candidate segments, so a node within `mindist` of a segment
+/// only tests that segment instead of every segment of every way. A segment is
+/// added to the cells its bounding box covers once expanded by `mindist`; the
+/// cell of any point close enough to the segment therefore holds it.
+struct SegmentBuckets {
+    cell: f64,
+    cells: HashMap<(i64, i64), Vec<u32>>,
+}
+
+impl SegmentBuckets {
+    fn new(cell: f64) -> Self {
+        Self {
+            cell: cell.max(1e-9),
+            cells: HashMap::new(),
+        }
+    }
+
+    fn key(&self, x: f64, y: f64) -> (i64, i64) {
+        ((x / self.cell).floor() as i64, (y / self.cell).floor() as i64)
+    }
+
+    fn insert(&mut self, a: (f64, f64), b: (f64, f64), margin: f64, id: u32) {
+        let min = self.key(a.0.min(b.0) - margin, a.1.min(b.1) - margin);
+        let max = self.key(a.0.max(b.0) + margin, a.1.max(b.1) + margin);
+        for row in min.1..=max.1 {
+            for col in min.0..=max.0 {
+                self.cells.entry((col, row)).or_default().push(id);
+            }
+        }
+    }
+
+    fn query(&self, point: (f64, f64), out: &mut Vec<u32>) {
+        out.clear();
+        if let Some(list) = self.cells.get(&self.key(point.0, point.1)) {
+            out.extend_from_slice(list);
+        }
+    }
+}
+
+fn unconnected_class(
+    data: &DataSet,
+    class: UnconnectedClass,
+    by_node: &HashMap<i64, Vec<&Way>>,
+) -> Vec<ValidationError> {
     let mindist = if class == UnconnectedClass::Railway {
         1.0
     } else {
@@ -1449,16 +1499,40 @@ fn unconnected_class(data: &DataSet, class: UnconnectedClass) -> Vec<ValidationE
     }
     endnodes.retain(|id| {
         data.node(*id)
-            .is_some_and(|node| !class.ignore_end_node(data, node))
+            .is_some_and(|node| !class.ignore_end_node(data, node, by_node))
     });
 
+    // Project every candidate segment once and bucket it; `entries` keeps the
+    // (way, segment) order, so candidate ids sort back into the same order the
+    // exhaustive scan used.
+    let mut buckets = SegmentBuckets::new(mindist * 2.0);
+    let mut entries: Vec<(usize, usize)> = Vec::new();
+    for (way_index, way) in wanted.iter().enumerate() {
+        for index in 0..way.nodes.len().saturating_sub(1) {
+            let (Some(a), Some(b)) = (
+                data.node(way.nodes[index]),
+                data.node(way.nodes[index + 1]),
+            ) else {
+                continue;
+            };
+            let a = project_web_mercator(a.lat, a.lon);
+            let b = project_web_mercator(b.lat, b.lon);
+            buckets.insert(a, b, mindist, entries.len() as u32);
+            entries.push((way_index, index));
+        }
+    }
+
     let mut found: Vec<(i64, i64)> = Vec::new();
+    let mut candidates = Vec::new();
     for node_id in &endnodes {
         let Some(node) = data.node(*node_id) else {
             continue;
         };
         let point = project_web_mercator(node.lat, node.lon);
-        for way in &wanted {
+        buckets.query(point, &mut candidates);
+        for &seg in &candidates {
+            let (way_index, index) = entries[seg as usize];
+            let way = wanted[way_index];
             if class.is_highway() && way.tags.get("highway") == Some("platform") {
                 continue;
             }
@@ -1468,50 +1542,47 @@ fn unconnected_class(data: &DataSet, class: UnconnectedClass) -> Vec<ValidationE
             if !class.is_highway() && has_area_tags(&way.tags) {
                 continue;
             }
-            for index in 0..way.nodes.len().saturating_sub(1) {
-                let (Some(a), Some(b)) =
-                    (data.node(way.nodes[index]), data.node(way.nodes[index + 1]))
-                else {
-                    continue;
-                };
-                let distance = point_segment_distance(
-                    point,
-                    project_web_mercator(a.lat, a.lon),
-                    project_web_mercator(b.lat, b.lon),
-                );
-                if distance >= mindist {
-                    continue;
-                }
-                let Some(parent) = wanted_parent_way(data, *node_id, class) else {
-                    continue;
-                };
-                if class.is_highway() {
-                    if parent.tags.get("highway") == Some("platform")
-                        || get_layer(&parent.tags) != get_layer(&way.tags)
-                    {
-                        continue;
-                    }
-                } else if class == UnconnectedClass::Power && way.tags.contains_key("power") {
-                    let bad = ["voltage", "frequency"].iter().any(|key| {
-                        matches!(
-                            (way.tags.get(key), parent.tags.get(key)),
-                            (Some(v1), Some(v2)) if v1 != v2
-                        )
-                    });
-                    if bad {
-                        continue;
-                    }
-                }
-                if connected(data, way, index, *node_id, mindist) {
+            let (Some(a), Some(b)) = (
+                data.node(way.nodes[index]),
+                data.node(way.nodes[index + 1]),
+            ) else {
+                continue;
+            };
+            let distance = point_segment_distance(
+                point,
+                project_web_mercator(a.lat, a.lon),
+                project_web_mercator(b.lat, b.lon),
+            );
+            if distance >= mindist {
+                continue;
+            }
+            let Some(parent) = wanted_parent_way(*node_id, class, by_node) else {
+                continue;
+            };
+            if class.is_highway() {
+                if parent.tags.get("highway") == Some("platform")
+                    || get_layer(&parent.tags) != get_layer(&way.tags)
+                {
                     continue;
                 }
-                if !found.iter().any(|(id, _)| id == node_id) {
-                    found.push((*node_id, way.id));
+            } else if class == UnconnectedClass::Power && way.tags.contains_key("power") {
+                let bad = ["voltage", "frequency"].iter().any(|key| {
+                    matches!(
+                        (way.tags.get(key), parent.tags.get(key)),
+                        (Some(v1), Some(v2)) if v1 != v2
+                    )
+                });
+                if bad {
+                    continue;
                 }
             }
+            if connected(data, by_node, way, index, *node_id, mindist) {
+                continue;
+            }
+            found.push((*node_id, way.id));
+            break;
         }
     }
-
     found
         .into_iter()
         .map(|(node, way)| {
@@ -1534,7 +1605,7 @@ fn real_nodes(way: &Way) -> usize {
     }
 }
 
-fn highway_ignore(data: &DataSet, node: &crate::model::Node) -> bool {
+fn highway_ignore(node: &crate::model::Node, by_node: &HashMap<i64, Vec<&Way>>) -> bool {
     if matches!(
         node.tags.get("highway"),
         Some("turning_circle") | Some("bus_stop") | Some("elevator")
@@ -1547,15 +1618,15 @@ fn highway_ignore(data: &DataSet, node: &crate::model::Node) -> bool {
     {
         return true;
     }
-    live_ways(data)
-        .filter(|way| way.nodes.contains(&node.id))
-        .any(|way| {
+    by_node.get(&node.id).is_some_and(|ways| {
+        ways.iter().filter(|way| !way.deleted).any(|way| {
             is_building(&way.tags)
                 || matches!(
                     way.tags.get("railway"),
                     Some("platform") | Some("platform_edge")
                 )
         })
+    })
 }
 
 fn is_building(tags: &Tags) -> bool {
@@ -1611,8 +1682,16 @@ fn has_area_tags(tags: &Tags) -> bool {
         || tags.get("aeroway") == Some("aerodrome")
 }
 
-fn wanted_parent_way(data: &DataSet, node: i64, class: UnconnectedClass) -> Option<&Way> {
-    live_ways(data).find(|way| class.candidate(&way.tags) && way.nodes.contains(&node))
+fn wanted_parent_way<'a>(
+    node: i64,
+    class: UnconnectedClass,
+    by_node: &'a HashMap<i64, Vec<&'a Way>>,
+) -> Option<&'a Way> {
+    by_node
+        .get(&node)?
+        .iter()
+        .copied()
+        .find(|way| !way.deleted && class.candidate(&way.tags))
 }
 
 fn get_layer(tags: &Tags) -> Option<&str> {
@@ -1636,17 +1715,25 @@ fn point_segment_distance(point: (f64, f64), a: (f64, f64), b: (f64, f64)) -> f6
     ((px - cx).powi(2) + (py - cy).powi(2)).sqrt()
 }
 
-fn connected(data: &DataSet, way: &Way, index: usize, start: i64, mindist: f64) -> bool {
+fn connected(
+    data: &DataSet,
+    by_node: &HashMap<i64, Vec<&Way>>,
+    way: &Way,
+    index: usize,
+    start: i64,
+    mindist: f64,
+) -> bool {
     let (Some(first), Some(second)) = (way.nodes.get(index), way.nodes.get(index + 1)) else {
         return false;
     };
     let mut visited = vec![start];
-    connected_rec(data, *first, *second, start, &mut visited, 0.0, mindist)
+    connected_rec(data, by_node, *first, *second, start, &mut visited, 0.0, mindist)
 }
 
 #[allow(clippy::too_many_arguments)]
 fn connected_rec(
     data: &DataSet,
+    by_node: &HashMap<i64, Vec<&Way>>,
     target1: i64,
     target2: i64,
     node: i64,
@@ -1663,7 +1750,15 @@ fn connected_rec(
     if data.node(node).is_none() {
         return false;
     }
-    for way in live_ways(data) {
+    // Only ways that actually use this node; the exhaustive scan is a
+    // 42k-way walk per recursion step on a country extract.
+    let Some(ways) = by_node.get(&node) else {
+        return false;
+    };
+    for way in ways {
+        if way.deleted {
+            continue;
+        }
         if !way.tags.contains_key("highway")
             && !way.tags.contains_key("railway")
             && !way.tags.contains_key("waterway")
@@ -1698,6 +1793,7 @@ fn connected_rec(
             visited.push(next);
             if connected_rec(
                 data,
+                by_node,
                 target1,
                 target2,
                 next,
@@ -1892,6 +1988,7 @@ fn barriers_entrances(data: &DataSet) -> Vec<ValidationError> {
 
 fn way_connected_to_area(data: &DataSet) -> Vec<ValidationError> {
     const TEST: &str = "Way connected to Area";
+    let by_node = ways_by_node(data);
     let mut errors = Vec::new();
     for way in live_ways(data) {
         if way.is_closed() || !way.tags.contains_key("highway") {
@@ -1901,8 +1998,12 @@ fn way_connected_to_area(data: &DataSet) -> Vec<ValidationError> {
             continue;
         };
         for node_id in [*first, *last] {
-            let referrers: Vec<&Way> = live_ways(data)
-                .filter(|other| other.nodes.contains(&node_id))
+            let referrers: Vec<&Way> = by_node
+                .get(&node_id)
+                .map_or(&[][..], Vec::as_slice)
+                .iter()
+                .copied()
+                .filter(|other| !other.deleted)
                 .collect();
             if referrers
                 .iter()

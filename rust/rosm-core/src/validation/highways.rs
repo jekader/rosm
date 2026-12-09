@@ -75,7 +75,7 @@ pub(super) fn run(data: &DataSet) -> Vec<ValidationError> {
         visit_node(node, &by_node, &mut errors);
     }
     for way in data.ways.values() {
-        visit_way(data, way, &by_node, &mut errors);
+        visit_way(way, &by_node, &mut errors);
     }
     errors
 }
@@ -112,7 +112,6 @@ fn visit_node(
 }
 
 fn visit_way(
-    data: &DataSet,
     way: &Way,
     by_node: &HashMap<i64, Vec<&Way>>,
     errors: &mut Vec<ValidationError>,

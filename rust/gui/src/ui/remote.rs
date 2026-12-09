@@ -32,22 +32,40 @@ pub(crate) fn remote_body(app: &mut RosmApp, ui: &mut egui::Ui) {
         .changed()
     {
         app.remote_control.apply_enabled(enabled);
+        app.remember_ui_settings();
     }
+    let mut auto_start = app.remote_control.auto_start;
+    if ui
+        .checkbox(&mut auto_start, "Start it when ROSM starts")
+        .on_hover_text("The port and this choice are saved in the config file")
+        .changed()
+    {
+        app.remote_control.auto_start = auto_start;
+        app.remember_ui_settings();
+    }
+    let mut restart = false;
     ui.horizontal(|ui| {
         ui.label("Port");
-        ui.add(
+        let response = ui.add(
             egui::TextEdit::singleline(&mut app.remote_control.port_input)
                 .desired_width(70.0),
         );
+        if response.lost_focus() {
+            app.remember_ui_settings();
+        }
         if ui
             .button("Restart")
             .on_hover_text("Stop and start on the port above")
             .clicked()
         {
-            app.remote_control.stop();
-            app.remote_control.apply_enabled(true);
+            restart = true;
         }
     });
+    if restart {
+        app.remote_control.stop();
+        app.remote_control.apply_enabled(true);
+        app.remember_ui_settings();
+    }
     ui.label(RichText::new(&app.remote_control.status).weak());
     ui.separator();
     ui.label(RichText::new("Commands").strong());

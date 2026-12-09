@@ -76,6 +76,10 @@ pub struct SavedSettings {
     pub recent_files: Vec<String>,
     /// Validator test names switched off in Preferences → Validator.
     pub disabled_validator_tests: Vec<String>,
+    /// Whether the remote-control endpoint starts with the app.
+    pub remote_control_enabled: bool,
+    /// The remote-control port (8111 is JOSM's default).
+    pub remote_control_port: u16,
     /// `dark` or `light`.
     pub theme: String,
     /// Legacy name; now the Layers section of the right dock.
@@ -110,6 +114,8 @@ impl Default for SavedSettings {
             filters: Vec::new(),
             recent_files: Vec::new(),
             disabled_validator_tests: Vec::new(),
+            remote_control_enabled: false,
+            remote_control_port: 8111,
             theme: "dark".to_owned(),
             left_dock_open: true,
             right_dock_open: true,
@@ -139,6 +145,7 @@ enum Section {
     Filters,
     Recent,
     Validator,
+    Remote,
     Unknown,
 }
 
@@ -320,6 +327,11 @@ impl SavedSettings {
                 ));
             }
         }
+        if self.remote_control_enabled || self.remote_control_port != 8111 {
+            out.push_str("\n[remote]\n");
+            out.push_str(&format!("enabled = {}\n", self.remote_control_enabled));
+            out.push_str(&format!("port = {}\n", self.remote_control_port));
+        }
         if !self.disabled_validator_tests.is_empty() {
             out.push_str("\n[validator]\n");
             for (index, test) in self.disabled_validator_tests.iter().enumerate() {
@@ -370,6 +382,8 @@ impl SavedSettings {
                     Section::Recent
                 } else if header == "validator" {
                     Section::Validator
+                } else if header == "remote" {
+                    Section::Remote
                 } else {
                     Section::Unknown
                 };
@@ -498,6 +512,19 @@ impl SavedSettings {
                         settings.disabled_validator_tests.push(value);
                     }
                 }
+                Section::Remote => match key.as_str() {
+                    "enabled" => {
+                        if let Some(value) = toml_bool(value) {
+                            settings.remote_control_enabled = value;
+                        }
+                    }
+                    "port" => {
+                        if let Some(value) = value.trim().parse::<u16>().ok() {
+                            settings.remote_control_port = value;
+                        }
+                    }
+                    _ => {}
+                },
                 Section::Root | Section::Unknown => {}
             }
         }
@@ -991,6 +1018,8 @@ mod tests {
                 "/data/village.osm".to_owned(),
             ],
             disabled_validator_tests: vec!["Long segments".to_owned()],
+            remote_control_enabled: true,
+            remote_control_port: 8112,
         };
         let text = settings.to_text();
         assert!(text.contains("[ui]"), "{text}");
@@ -1003,6 +1032,8 @@ mod tests {
         assert!(text.contains("[filters]"), "{text}");
         assert!(text.contains("[recent]"), "{text}");
         assert!(text.contains("[validator]"), "{text}");
+        assert!(text.contains("[remote]"), "{text}");
+        assert!(text.contains("port = 8112"), "{text}");
         assert_eq!(SavedSettings::parse(&text).unwrap(), settings);
     }
 

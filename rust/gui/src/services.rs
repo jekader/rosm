@@ -2037,6 +2037,12 @@ impl RosmApp {
             .iter()
             .cloned()
             .collect();
+        self.remote_control.port = saved.remote_control_port;
+        self.remote_control.port_input = saved.remote_control_port.to_string();
+        self.remote_control.auto_start = saved.remote_control_enabled;
+        if saved.remote_control_enabled {
+            self.remote_control.apply_enabled(true);
+        }
         self.shell.theme = if saved.theme == "light" {
             crate::ui::ThemeMode::Light
         } else {
@@ -2116,6 +2122,13 @@ impl RosmApp {
             .iter()
             .cloned()
             .collect();
+        saved.remote_control_enabled = self.remote_control.auto_start;
+        saved.remote_control_port = self
+            .remote_control
+            .port_input
+            .trim()
+            .parse()
+            .unwrap_or(self.remote_control.port);
         saved.theme = match self.shell.theme {
             crate::ui::ThemeMode::Dark => "dark".to_owned(),
             crate::ui::ThemeMode::Light => "light".to_owned(),
@@ -3610,6 +3623,32 @@ mod tests {
             restored.map.style.setting_value("highway_labels"),
             Some(false)
         );
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn the_remote_control_port_and_auto_start_are_persisted() {
+        let (mut app, _) = app_with(Vec::new());
+        let path = std::env::temp_dir().join(format!(
+            "rosm-gui-remote-{}.txt",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_file(&path);
+        app.settings_path = Some(path.clone());
+        app.remote_control.port = 8113;
+        app.remote_control.port_input = "8113".to_owned();
+        app.remote_control.auto_start = false;
+        app.persist_settings().unwrap();
+        let saved = SavedSettings::load(&path).unwrap();
+        assert_eq!(saved.remote_control_port, 8113);
+        assert!(!saved.remote_control_enabled);
+
+        let (mut restored, _) = app_with(Vec::new());
+        restored.load_settings_from(&path).unwrap();
+        assert_eq!(restored.remote_control.port_input, "8113");
+        assert_eq!(restored.remote_control.port, 8113);
+        assert!(!restored.remote_control.auto_start);
+        assert!(!restored.remote_control.is_running());
         let _ = std::fs::remove_file(path);
     }
 

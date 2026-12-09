@@ -70,6 +70,8 @@ impl RemoteObject {
 pub struct RemoteControl {
     /// Whether the listener should be running; the UI checkbox.
     pub enabled: bool,
+    /// Whether the endpoint starts with the app.
+    pub auto_start: bool,
     /// The configured port (8111 is JOSM's default).
     pub port: u16,
     /// Whether the small remote-control window is open.
@@ -94,6 +96,7 @@ impl Default for RemoteControl {
         let (sender, receiver) = channel();
         Self {
             enabled: false,
+            auto_start: false,
             port: 8111,
             dialog: false,
             port_input: "8111".to_owned(),

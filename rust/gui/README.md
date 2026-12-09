@@ -102,10 +102,10 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
   keyword, and every change applies immediately and is persisted.
 - **Toolbar**: open, save, the JOSM-style down-arrow download (opens the
   download modal) and up-arrow upload (opens the changeset window; enabled only
-  with pending changes), undo, redo, and Split / Combine / Close / Reverse /
-  Mirror edit actions that enable with the selection, plus dock and theme
-  toggles. Undo/redo disable when the history is empty and show the next
-  command's name.
+  with pending changes), JOSM's undo/redo arrow icons, and Split / Combine /
+  Close / Reverse / Mirror edit actions that enable with the selection, plus
+  dock and theme toggles. Undo/redo disable when the history is empty and their
+  tooltips show the next command's name.
 - **Tool strip**: a narrow vertical strip on the left edge with icon buttons
   for select, zoom, move, draw node, draw way, insert, split, lasso, extrude,
   accuracy, parallel and delete, plus fit at the bottom. The icons are inlined

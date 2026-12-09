@@ -18,6 +18,8 @@ fn source(name: &str) -> Option<&'static str> {
     Some(match name {
         "download_in_view" => include_str!("../../../../resources/images/download_in_view.svg"),
         "upload" => include_str!("../../../../resources/images/upload.svg"),
+        "undo" => include_str!("../../../../resources/images/undo.svg"),
+        "redo" => include_str!("../../../../resources/images/redo.svg"),
         "cursor/normal" => include_str!("../../../../resources/images/cursor/normal.svg"),
         "addnode" => include_str!("../../../../resources/images/addnode.svg"),
         "way-select" => include_str!("../../../../resources/images/way-select.svg"),
@@ -121,6 +123,8 @@ mod tests {
         for name in [
             "download_in_view",
             "upload",
+            "undo",
+            "redo",
             "cursor/normal",
             "addnode",
             "way-select",

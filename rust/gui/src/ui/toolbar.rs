@@ -61,12 +61,13 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
                     Some(label) => format!("Undo {label}"),
                     None => "Undo".to_owned(),
                 };
-                if action_enabled(
+                if icons::icon_button(
                     ui,
-                    "Undo",
-                    &undo_label,
+                    "undo",
+                    false,
                     app.editor.can_undo(),
-                    "Undo the last edit (Ctrl+Z)",
+                    icon_size,
+                    &format!("{undo_label} (Ctrl+Z)"),
                 ) {
                     app.run_command(Command::Undo, ui.ctx());
                 }
@@ -74,12 +75,13 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
                     Some(label) => format!("Redo {label}"),
                     None => "Redo".to_owned(),
                 };
-                if action_enabled(
+                if icons::icon_button(
                     ui,
-                    "Redo",
-                    &redo_label,
+                    "redo",
+                    false,
                     app.editor.can_redo(),
-                    "Redo the last undone edit (Ctrl+Y)",
+                    icon_size,
+                    &format!("{redo_label} (Ctrl+Y)"),
                 ) {
                     app.run_command(Command::Redo, ui.ctx());
                 }

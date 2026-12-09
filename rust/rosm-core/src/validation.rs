@@ -2326,45 +2326,54 @@ fn analyse_overlap(
 
 fn duplicate_nodes(data: &DataSet) -> Vec<ValidationError> {
     const TEST: &str = "Duplicated nodes";
-    let mut groups: Vec<((i64, i64), Vec<i64>)> = Vec::new();
-    for node in live_nodes(data) {
-        // Java's Math.round to OSM precision.
-        let key = (
-            (node.lat * 1e7 + 0.5).floor() as i64,
-            (node.lon * 1e7 + 0.5).floor() as i64,
-        );
-        match groups.iter_mut().find(|(group, _)| *group == key) {
-            Some((_, members)) => members.push(node.id),
-            None => groups.push((key, vec![node.id])),
-        }
-    }
+    // Group nodes by OSM coordinate. A linear scan over a growing group list
+    // is quadratic: a country extract has hundreds of thousands of nodes, so
+    // sort one (coordinate, id) vector instead and walk the equal-key runs.
+    let mut points: Vec<((i64, i64), i64)> = live_nodes(data)
+        .map(|node| {
+            // Java's Math.round to OSM precision.
+            let key = (
+                (node.lat * 1e7 + 0.5).floor() as i64,
+                (node.lon * 1e7 + 0.5).floor() as i64,
+            );
+            (key, node.id)
+        })
+        .collect();
+    // Live nodes arrive in id order and the sort is stable, so each run keeps
+    // its members in id order, exactly like the old insertion-order grouping.
+    points.sort_by_key(|(key, _)| *key);
     let mut errors = Vec::new();
-    for (_, members) in groups {
-        if members.len() < 2 {
-            continue;
+    let mut start = 0;
+    while start < points.len() {
+        let mut end = start + 1;
+        while end < points.len() && points[end].0 == points[start].0 {
+            end += 1;
         }
-        let nodes: Vec<&crate::model::Node> =
-            members.iter().filter_map(|id| data.node(*id)).collect();
-        // Nodes with distinct elevations are a legitimate stack, as in JOSM.
-        let mut elevations: Vec<&str> = nodes
-            .iter()
-            .filter_map(|node| node.tags.get("ele"))
-            .collect();
-        elevations.sort_unstable();
-        elevations.dedup();
-        if elevations.len() == nodes.len() {
-            continue;
+        if end - start >= 2 {
+            let members: Vec<i64> = points[start..end].iter().map(|(_, id)| *id).collect();
+            let nodes: Vec<&crate::model::Node> =
+                members.iter().filter_map(|id| data.node(*id)).collect();
+            // Nodes with distinct elevations are a legitimate stack, as in JOSM.
+            let mut elevations: Vec<&str> = nodes
+                .iter()
+                .filter_map(|node| node.tags.get("ele"))
+                .collect();
+            elevations.sort_unstable();
+            elevations.dedup();
+            if elevations.len() != nodes.len() {
+                errors.push(
+                    ValidationError::new(
+                        TEST,
+                        "Nodes at same position",
+                        None,
+                        Severity::Warning,
+                        nodes.iter().map(|node| Primitive::Node(node.id)).collect(),
+                    )
+                    .with_fix(Fix::MergeNodes(nodes.iter().map(|node| node.id).collect())),
+                );
+            }
         }
-        errors.push(
-            ValidationError::new(
-                TEST,
-                "Nodes at same position",
-                None,
-                Severity::Warning,
-                nodes.iter().map(|node| Primitive::Node(node.id)).collect(),
-            )
-            .with_fix(Fix::MergeNodes(nodes.iter().map(|node| node.id).collect())),
-        );
+        start = end;
     }
     errors
 }

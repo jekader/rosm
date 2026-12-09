@@ -76,6 +76,10 @@ pub struct SavedSettings {
     pub recent_files: Vec<String>,
     /// Validator test names switched off in Preferences → Validator.
     pub disabled_validator_tests: Vec<String>,
+    /// Upload strategy key (`single`, `chunked`, `individual`).
+    pub upload_strategy: String,
+    /// Maximum primitives per chunked upload request.
+    pub upload_chunk_size: usize,
     /// Whether the remote-control endpoint starts with the app.
     pub remote_control_enabled: bool,
     /// The remote-control port (8111 is JOSM's default).
@@ -114,6 +118,8 @@ impl Default for SavedSettings {
             filters: Vec::new(),
             recent_files: Vec::new(),
             disabled_validator_tests: Vec::new(),
+            upload_strategy: "single".to_owned(),
+            upload_chunk_size: 1000,
             remote_control_enabled: false,
             remote_control_port: 8111,
             theme: "dark".to_owned(),
@@ -145,6 +151,7 @@ enum Section {
     Filters,
     Recent,
     Validator,
+    Upload,
     Remote,
     Unknown,
 }
@@ -332,6 +339,14 @@ impl SavedSettings {
             out.push_str(&format!("enabled = {}\n", self.remote_control_enabled));
             out.push_str(&format!("port = {}\n", self.remote_control_port));
         }
+        if self.upload_strategy != "single" || self.upload_chunk_size != 1000 {
+            out.push_str("\n[upload]\n");
+            out.push_str(&format!(
+                "strategy = \"{}\"\n",
+                toml_escape(&self.upload_strategy)
+            ));
+            out.push_str(&format!("chunk_size = {}\n", self.upload_chunk_size));
+        }
         if !self.disabled_validator_tests.is_empty() {
             out.push_str("\n[validator]\n");
             for (index, test) in self.disabled_validator_tests.iter().enumerate() {
@@ -382,6 +397,8 @@ impl SavedSettings {
                     Section::Recent
                 } else if header == "validator" {
                     Section::Validator
+                } else if header == "upload" {
+                    Section::Upload
                 } else if header == "remote" {
                     Section::Remote
                 } else {
@@ -521,6 +538,19 @@ impl SavedSettings {
                     "port" => {
                         if let Some(value) = value.trim().parse::<u16>().ok() {
                             settings.remote_control_port = value;
+                        }
+                    }
+                    _ => {}
+                },
+                Section::Upload => match key.as_str() {
+                    "strategy" => {
+                        if let Some(value) = toml_string(value) {
+                            settings.upload_strategy = value;
+                        }
+                    }
+                    "chunk_size" => {
+                        if let Some(value) = value.trim().parse::<usize>().ok() {
+                            settings.upload_chunk_size = value;
                         }
                     }
                     _ => {}
@@ -1025,6 +1055,8 @@ mod tests {
                 "/data/village.osm".to_owned(),
             ],
             disabled_validator_tests: vec!["Long segments".to_owned()],
+            upload_strategy: "chunked".to_owned(),
+            upload_chunk_size: 250,
             remote_control_enabled: true,
             remote_control_port: 8112,
         };
@@ -1039,6 +1071,8 @@ mod tests {
         assert!(text.contains("[filters]"), "{text}");
         assert!(text.contains("[recent]"), "{text}");
         assert!(text.contains("[validator]"), "{text}");
+        assert!(text.contains("[upload]"), "{text}");
+        assert!(text.contains("chunk_size = 250"), "{text}");
         assert!(text.contains("[remote]"), "{text}");
         assert!(text.contains("port = 8112"), "{text}");
         assert_eq!(SavedSettings::parse(&text).unwrap(), settings);

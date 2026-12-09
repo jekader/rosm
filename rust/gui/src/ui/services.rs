@@ -4,8 +4,8 @@ use egui::{Button, RichText, TextEdit};
 
 use crate::app::RosmApp;
 use crate::services::{
-    BBoxDragMode, ConflictChoice, DownloadSize, DownloadTab, bbox_drag_mode, bbox_screen_rect,
-    move_bounds, resize_bounds,
+    BBoxDragMode, ConflictChoice, DownloadSize, DownloadTab, UploadStrategy, bbox_drag_mode,
+    bbox_screen_rect, move_bounds, resize_bounds,
 };
 use rosm_core::api::gui::PrimitiveKind;
 
@@ -1306,7 +1306,10 @@ fn upload_window(app: &mut RosmApp, ui: &mut egui::Ui) {
         .show(ui.ctx(), |ui| {
             let pending = app.pending_upload_count();
             let selected_changes = app.selection_upload_count();
-            ui.label(format!("{pending} primitive(s) changed since the last upload."));
+            let summary = app.upload_summary();
+            ui.label(format!(
+                "{pending} primitive(s) changed since the last upload."
+            ));
             ui.checkbox(
                 &mut app.services.upload.selection_only,
                 format!("Upload selection only ({selected_changes} selected change(s))"),
@@ -1314,6 +1317,79 @@ fn upload_window(app: &mut RosmApp, ui: &mut egui::Ui) {
             .on_hover_text(
                 "Send only the selected primitives and the members they reference",
             );
+            ui.add_space(4.0);
+            ui.label(RichText::new("Objects to upload").strong());
+            egui::Grid::new("upload_summary")
+                .num_columns(5)
+                .spacing([12.0, 3.0])
+                .striped(true)
+                .show(ui, |ui| {
+                    for heading in ["", "Created", "Modified", "Deleted", "Total"] {
+                        ui.label(RichText::new(heading).strong());
+                    }
+                    ui.end_row();
+                    for (name, counts) in [
+                        ("Nodes", summary.nodes),
+                        ("Ways", summary.ways),
+                        ("Relations", summary.relations),
+                    ] {
+                        ui.label(name);
+                        ui.monospace(counts.created.to_string());
+                        ui.monospace(counts.modified.to_string());
+                        ui.monospace(counts.deleted.to_string());
+                        ui.monospace(counts.total().to_string());
+                        ui.end_row();
+                    }
+                    ui.label(RichText::new("All").strong());
+                    ui.label("");
+                    ui.label("");
+                    ui.label("");
+                    ui.monospace(RichText::new(summary.total().to_string()).strong());
+                    ui.end_row();
+                });
+            ui.add_space(4.0);
+            ui.horizontal(|ui| {
+                ui.label("Upload strategy");
+                egui::ComboBox::from_id_salt("upload_strategy")
+                    .width(150.0)
+                    .selected_text(app.services.upload.strategy.label())
+                    .show_ui(ui, |ui| {
+                        for strategy in [
+                            UploadStrategy::SingleRequest,
+                            UploadStrategy::Chunked,
+                            UploadStrategy::IndividualObjects,
+                        ] {
+                            if ui
+                                .selectable_value(
+                                    &mut app.services.upload.strategy,
+                                    strategy,
+                                    strategy.label(),
+                                )
+                                .on_hover_text(strategy.description())
+                                .changed()
+                            {
+                                app.services.upload.error = None;
+                            }
+                        }
+                    });
+                if app.services.upload.strategy == UploadStrategy::Chunked {
+                    ui.label("Chunk size");
+                    ui.add(
+                        TextEdit::singleline(&mut app.services.upload.chunk_size)
+                            .desired_width(60.0)
+                            .hint_text("1000"),
+                    );
+                    let chunks = app.services.upload.chunk_size.trim().parse::<usize>();
+                    if let Ok(size) = chunks {
+                        if size > 0 {
+                            let requests = summary.total().div_ceil(size.max(1));
+                            ui.label(
+                                RichText::new(format!("{requests} request(s)")).weak(),
+                            );
+                        }
+                    }
+                }
+            });
             ui.add_space(4.0);
             ui.label("Changeset tags:");
             egui::Grid::new("upload_tags")

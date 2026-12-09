@@ -356,6 +356,208 @@ impl DownloadDialog {
     }
 }
 
+/// How the upload is split into requests, JOSM's `UploadStrategy`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum UploadStrategy {
+    /// One osmChange diff for every pending primitive.
+    #[default]
+    SingleRequest,
+    /// Groups of `chunk_size` primitives, created/modified nodes first and
+    /// deleted relations first, so references always exist server-side.
+    Chunked,
+    /// One request per primitive, in the same safe order.
+    IndividualObjects,
+}
+
+impl UploadStrategy {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::SingleRequest => "Single request",
+            Self::Chunked => "Chunked",
+            Self::IndividualObjects => "Individual objects",
+        }
+    }
+
+    pub fn description(self) -> &'static str {
+        match self {
+            Self::SingleRequest => "Send every change in one osmChange diff.",
+            Self::Chunked => "Split the upload into chunks of the given size.",
+            Self::IndividualObjects => "Send one request per primitive.",
+        }
+    }
+
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::SingleRequest => "single",
+            Self::Chunked => "chunked",
+            Self::IndividualObjects => "individual",
+        }
+    }
+
+    pub fn from_key(key: &str) -> Option<Self> {
+        match key.trim().to_lowercase().as_str() {
+            "single" | "singlerequest" | "single_request" => Some(Self::SingleRequest),
+            "chunked" => Some(Self::Chunked),
+            "individual" | "individualobjects" | "individual_objects" => {
+                Some(Self::IndividualObjects)
+            }
+            _ => None,
+        }
+    }
+}
+
+/// Per-primitive-kind counts for the upload summary.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct UploadCounts {
+    pub created: usize,
+    pub modified: usize,
+    pub deleted: usize,
+}
+
+impl UploadCounts {
+    pub fn total(self) -> usize {
+        self.created + self.modified + self.deleted
+    }
+}
+
+/// The per-object summary shown at the top of the upload dialog.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct UploadSummary {
+    pub nodes: UploadCounts,
+    pub ways: UploadCounts,
+    pub relations: UploadCounts,
+}
+
+impl UploadSummary {
+    pub fn total(&self) -> usize {
+        self.nodes.total() + self.ways.total() + self.relations.total()
+    }
+
+    /// Counts the pending primitives of a data set, JOSM's "Objects to upload".
+    pub fn count(data: &DataSet) -> Self {
+        let mut summary = Self::default();
+        for node in data.nodes.values() {
+            count_one(&mut summary.nodes, node.id, node.modified, node.deleted);
+        }
+        for way in data.ways.values() {
+            count_one(&mut summary.ways, way.id, way.modified, way.deleted);
+        }
+        for relation in data.relations.values() {
+            count_one(
+                &mut summary.relations,
+                relation.id,
+                relation.modified,
+                relation.deleted,
+            );
+        }
+        summary
+    }
+}
+
+fn count_one(counts: &mut UploadCounts, id: i64, modified: bool, deleted: bool) {
+    if deleted {
+        counts.deleted += 1;
+    } else if id < 0 {
+        counts.created += 1;
+    } else if modified {
+        counts.modified += 1;
+    }
+}
+
+/// Splits the pending primitives into upload requests.
+///
+/// Created and modified primitives go nodes → ways → relations; deleted
+/// primitives go relations → ways → nodes, so a referenced object exists
+/// before it is used and is removed after its referrers. `chunk_size` bounds
+/// each request; 1 gives JOSM's individual-object strategy.
+pub fn upload_parts(data: &DataSet, chunk_size: usize) -> Vec<DataSet> {
+    let chunk = chunk_size.max(1);
+    let modified_nodes: Vec<i64> = data
+        .nodes
+        .values()
+        .filter(|node| !node.deleted && (node.modified || node.id < 0))
+        .map(|node| node.id)
+        .collect();
+    let modified_ways: Vec<i64> = data
+        .ways
+        .values()
+        .filter(|way| !way.deleted && (way.modified || way.id < 0))
+        .map(|way| way.id)
+        .collect();
+    let modified_relations: Vec<i64> = data
+        .relations
+        .values()
+        .filter(|relation| !relation.deleted && (relation.modified || relation.id < 0))
+        .map(|relation| relation.id)
+        .collect();
+    let deleted_relations: Vec<i64> = data
+        .relations
+        .values()
+        .filter(|relation| relation.deleted)
+        .map(|relation| relation.id)
+        .collect();
+    let deleted_ways: Vec<i64> = data
+        .ways
+        .values()
+        .filter(|way| way.deleted)
+        .map(|way| way.id)
+        .collect();
+    let deleted_nodes: Vec<i64> = data
+        .nodes
+        .values()
+        .filter(|node| node.deleted)
+        .map(|node| node.id)
+        .collect();
+
+    let mut parts = Vec::new();
+    append_parts(&mut parts, data, &modified_nodes, chunk, PartKind::Node);
+    append_parts(&mut parts, data, &modified_ways, chunk, PartKind::Way);
+    append_parts(&mut parts, data, &modified_relations, chunk, PartKind::Relation);
+    append_parts(&mut parts, data, &deleted_relations, chunk, PartKind::Relation);
+    append_parts(&mut parts, data, &deleted_ways, chunk, PartKind::Way);
+    append_parts(&mut parts, data, &deleted_nodes, chunk, PartKind::Node);
+    parts
+}
+
+#[derive(Clone, Copy)]
+enum PartKind {
+    Node,
+    Way,
+    Relation,
+}
+
+fn append_parts(
+    parts: &mut Vec<DataSet>,
+    data: &DataSet,
+    ids: &[i64],
+    chunk: usize,
+    kind: PartKind,
+) {
+    for group in ids.chunks(chunk) {
+        let mut part = DataSet::default();
+        for id in group {
+            match kind {
+                PartKind::Node => {
+                    if let Some(node) = data.node(*id) {
+                        part.insert_node(node.clone());
+                    }
+                }
+                PartKind::Way => {
+                    if let Some(way) = data.way(*id) {
+                        part.insert_way(way.clone());
+                    }
+                }
+                PartKind::Relation => {
+                    if let Some(relation) = data.relation(*id) {
+                        part.insert_relation(relation.clone());
+                    }
+                }
+            }
+        }
+        parts.push(part);
+    }
+}
+
 /// The changeset-tags upload dialog.
 #[derive(Clone, Debug, Default)]
 pub struct UploadDialog {
@@ -365,6 +567,10 @@ pub struct UploadDialog {
     /// Send only the selected primitives (and the members they reference)
     /// instead of every pending change in the active layer.
     pub selection_only: bool,
+    /// How many requests the upload is split into.
+    pub strategy: UploadStrategy,
+    /// Maximum primitives per request for [`UploadStrategy::Chunked`].
+    pub chunk_size: String,
     pub error: Option<String>,
 }
 
@@ -1117,6 +1323,9 @@ impl RosmApp {
     /// in the dialog, not raised as a panic.
     pub fn open_upload_dialog(&mut self) {
         self.services.upload.selection_only = false;
+        if self.services.upload.chunk_size.trim().is_empty() {
+            self.services.upload.chunk_size = "1000".to_owned();
+        }
         self.services.upload.error = if self.api.has_token() {
             None
         } else {
@@ -1172,6 +1381,16 @@ impl RosmApp {
         }
     }
 
+    /// The per-object summary the upload dialog shows.
+    pub fn upload_summary(&self) -> UploadSummary {
+        if self.services.upload.selection_only {
+            let subset = upload_subset(&self.editor.data, self.shell.selection.items());
+            UploadSummary::count(&subset)
+        } else {
+            UploadSummary::count(&self.editor.data)
+        }
+    }
+
     /// The changeset tags for the upload dialog.
     pub fn changeset_tags(&self) -> Result<Vec<(String, String)>, String> {
         let comment = self.services.upload.comment.trim();
@@ -1190,7 +1409,7 @@ impl RosmApp {
         Ok(tags)
     }
 
-    /// Uploads the pending changes as one changeset.
+    /// Uploads the pending changes with the chosen strategy.
     pub fn upload_changes(&mut self) {
         if !self.api.has_token() {
             self.services.upload.error = Some(
@@ -1221,9 +1440,64 @@ impl RosmApp {
             self.services.upload.error = Some(message.to_owned());
             return;
         }
-        match self.api.upload(&data, &tags) {
-            Ok(result) => self.finish_upload(result.changeset, &result.diff),
-            Err(error) => self.upload_failed(error),
+        let strategy = self.services.upload.strategy;
+        if strategy == UploadStrategy::SingleRequest {
+            match self.api.upload(&data, &tags) {
+                Ok(result) => self.finish_upload(result.changeset, &result.diff),
+                Err(error) => self.upload_failed(error),
+            }
+            return;
+        }
+        let chunk = if strategy == UploadStrategy::IndividualObjects {
+            1
+        } else {
+            match self.services.upload.chunk_size.trim().parse::<usize>() {
+                Ok(size) if size > 0 => size,
+                _ => {
+                    self.services.upload.error =
+                        Some("The chunk size must be a positive number".to_owned());
+                    return;
+                }
+            }
+        };
+        let parts = upload_parts(&data, chunk);
+        if parts.is_empty() {
+            self.services.upload.error = Some("There is nothing to upload".to_owned());
+            return;
+        }
+        let mut uploaded = 0;
+        let mut changesets = Vec::new();
+        for part in parts {
+            match self.api.upload(&part, &tags) {
+                Ok(result) => {
+                    match self.editor.apply_upload(&result.diff) {
+                        Ok(count) => uploaded += count,
+                        Err(error) => {
+                            self.services.upload.error = Some(format!(
+                                "Uploaded changeset {}, but applying it failed: {error}",
+                                result.changeset
+                            ));
+                            return;
+                        }
+                    }
+                    changesets.push(result.changeset);
+                }
+                Err(error) => {
+                    self.upload_failed(error);
+                    return;
+                }
+            }
+        }
+        self.invalidate_caches();
+        self.dirty = false;
+        self.services.upload.open = false;
+        self.services.upload.error = None;
+        if let Some(last) = changesets.last() {
+            self.services.changesets.id_input = last.to_string();
+            self.shell.set_status(format!(
+                "Uploaded {uploaded} primitive(s) in {} changeset(s); last {last}",
+                changesets.len()
+            ));
         }
     }
 
@@ -2043,6 +2317,9 @@ impl RosmApp {
         if saved.remote_control_enabled {
             self.remote_control.apply_enabled(true);
         }
+        self.services.upload.strategy = UploadStrategy::from_key(&saved.upload_strategy)
+            .unwrap_or(UploadStrategy::SingleRequest);
+        self.services.upload.chunk_size = saved.upload_chunk_size.max(1).to_string();
         self.shell.theme = if saved.theme == "light" {
             crate::ui::ThemeMode::Light
         } else {
@@ -2129,6 +2406,15 @@ impl RosmApp {
             .trim()
             .parse()
             .unwrap_or(self.remote_control.port);
+        saved.upload_strategy = self.services.upload.strategy.key().to_owned();
+        saved.upload_chunk_size = self
+            .services
+            .upload
+            .chunk_size
+            .trim()
+            .parse()
+            .unwrap_or(1000)
+            .max(1);
         saved.theme = match self.shell.theme {
             crate::ui::ThemeMode::Dark => "dark".to_owned(),
             crate::ui::ThemeMode::Light => "light".to_owned(),
@@ -3219,6 +3505,115 @@ mod tests {
         let body = requests[1].body.as_deref().unwrap_or("");
         assert!(body.contains("<node id='1'"), "{body}");
         assert!(!body.contains("<node id='2'"), "{body}");
+    }
+
+    #[test]
+    fn upload_summary_counts_created_modified_and_deleted_objects() {
+        let data = rosm_core::xml::parse_str(
+            "<osm version='0.6'>
+               <node id='1' lat='1' lon='1'/>
+               <node id='2' lat='2' lon='2'/>
+               <node id='3' lat='3' lon='3'/>
+               <way id='10'><nd ref='1'/><nd ref='2'/></way>
+               <relation id='20'><member type='way' ref='10' role=''/></relation>
+             </osm>",
+        );
+        let mut data = data;
+        data.nodes.get_mut(&1).unwrap().modified = true;
+        data.nodes.get_mut(&2).unwrap().deleted = true;
+        data.insert_node(rosm_core::model::Node::new(-1, 4.0, 4.0));
+        data.ways.get_mut(&10).unwrap().modified = true;
+        data.relations.get_mut(&20).unwrap().deleted = true;
+        let summary = UploadSummary::count(&data);
+        assert_eq!(summary.nodes.created, 1);
+        assert_eq!(summary.nodes.modified, 1);
+        assert_eq!(summary.nodes.deleted, 1);
+        assert_eq!(summary.ways.modified, 1);
+        assert_eq!(summary.relations.deleted, 1);
+        assert_eq!(summary.total(), 5);
+    }
+
+    #[test]
+    fn upload_parts_order_creates_and_deletes_safely() {
+        let mut data = rosm_core::xml::parse_str(
+            "<osm version='0.6'>
+               <node id='1' lat='1' lon='1'/>
+               <node id='2' lat='2' lon='2'/>
+               <node id='3' lat='3' lon='3'/>
+               <way id='10'><nd ref='1'/><nd ref='2'/></way>
+               <way id='11'><nd ref='2'/><nd ref='3'/></way>
+               <relation id='20'><member type='way' ref='10' role=''/></relation>
+               <relation id='21'><member type='way' ref='11' role=''/></relation>
+             </osm>",
+        );
+        data.nodes.get_mut(&1).unwrap().modified = true;
+        data.nodes.get_mut(&2).unwrap().modified = true;
+        data.nodes.get_mut(&3).unwrap().deleted = true;
+        data.ways.get_mut(&10).unwrap().modified = true;
+        data.ways.get_mut(&11).unwrap().deleted = true;
+        data.relations.get_mut(&20).unwrap().modified = true;
+        data.relations.get_mut(&21).unwrap().deleted = true;
+
+        let parts = upload_parts(&data, 100);
+        assert_eq!(parts.len(), 6);
+        assert!(parts[0].node(1).is_some() && parts[0].node(2).is_some());
+        assert!(parts[1].way(10).is_some());
+        assert!(parts[2].relation(20).is_some());
+        assert!(parts[3].relation(21).is_some());
+        assert!(parts[4].way(11).is_some());
+        assert!(parts[5].node(3).is_some());
+
+        let chunked = upload_parts(&data, 1);
+        assert_eq!(chunked.len(), 7, "one primitive per part");
+        assert!(chunked[0].node(1).is_some());
+        assert!(chunked[1].node(2).is_some());
+    }
+
+    #[test]
+    fn chunked_upload_sends_separate_requests_and_applies_each_diff() {
+        let (mut app, transport) = app_with(vec![
+            HttpResponse::ok("42"),
+            HttpResponse::ok(
+                "<diffResult><node old_id='1' new_id='1' new_version='2'/>\
+                 <node old_id='2' new_id='2' new_version='2'/></diffResult>",
+            ),
+            HttpResponse::ok(""),
+            HttpResponse::ok("43"),
+            HttpResponse::ok(
+                "<diffResult><way old_id='10' new_id='10' new_version='2'/></diffResult>",
+            ),
+            HttpResponse::ok(""),
+        ]);
+        app.editor.data = rosm_core::xml::parse_str(
+            "<osm version='0.6'>
+               <node id='1' version='1' lat='1' lon='1'/>
+               <node id='2' version='1' lat='2' lon='2'/>
+               <way id='10' version='1'><nd ref='1'/><nd ref='2'/></way>
+             </osm>",
+        );
+        app.editor.data.nodes.get_mut(&1).unwrap().modified = true;
+        app.editor.data.nodes.get_mut(&2).unwrap().modified = true;
+        app.editor.data.ways.get_mut(&10).unwrap().modified = true;
+        app.services.upload.strategy = UploadStrategy::Chunked;
+        app.services.upload.chunk_size = "2".to_owned();
+        app.services.upload.comment = "Chunked".to_owned();
+        app.upload_changes();
+
+        assert_eq!(app.services.upload.error, None);
+        assert!(!app.services.upload.open);
+        let requests = transport.requests.borrow();
+        assert_eq!(requests.len(), 6, "two changesets with three calls each");
+        let first = requests[1].body.as_deref().unwrap_or("");
+        assert!(first.contains("<node id='1'"), "{first}");
+        assert!(!first.contains("<way"), "{first}");
+        let second = requests[4].body.as_deref().unwrap_or("");
+        assert!(second.contains("<way id='10'"), "{second}");
+        assert!(!second.contains("<node"), "{second}");
+        assert!(
+            app.shell.status.contains("2 changeset(s)"),
+            "{}",
+            app.shell.status
+        );
     }
 
     #[test]

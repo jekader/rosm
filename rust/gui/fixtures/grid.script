@@ -1,0 +1,3 @@
+# Scripted state for docs/grid.png: the lat/lon grid overlay at 0.002°.
+grid on
+grid-spacing 0.002

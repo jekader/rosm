@@ -51,7 +51,7 @@ use std::time::Duration;
 use crate::services::SettingsDialog;
 
 /// The OAuth fields, UI state and map style that are kept across sessions.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct SavedSettings {
     pub authorize_url: String,
     pub token_url: String,
@@ -88,6 +88,18 @@ pub struct SavedSettings {
     pub imagery_cache_tiles: usize,
     /// Provider names hidden from the Add imagery dialog.
     pub disabled_imagery: Vec<String>,
+    /// Map background as `#rrggbb`.
+    pub map_background: String,
+    /// Selection highlight as `#rrggbb`.
+    pub selection_color: String,
+    /// Grid overlay on/off.
+    pub grid_visible: bool,
+    /// Grid spacing in degrees.
+    pub grid_spacing: f64,
+    /// Interface scale factor.
+    pub ui_scale: f32,
+    /// Interface language code (English is the bundled deck).
+    pub language: String,
     /// Upload strategy key (`single`, `chunked`, `individual`).
     pub upload_strategy: String,
     /// Maximum primitives per chunked upload request.
@@ -136,6 +148,12 @@ impl Default for SavedSettings {
             imagery_default: String::new(),
             imagery_cache_tiles: 1024,
             disabled_imagery: Vec::new(),
+            map_background: String::new(),
+            selection_color: String::new(),
+            grid_visible: false,
+            grid_spacing: 0.01,
+            ui_scale: 1.0,
+            language: "en".to_owned(),
             upload_strategy: "single".to_owned(),
             upload_chunk_size: 1000,
             remote_control_enabled: false,
@@ -172,6 +190,7 @@ enum Section {
     Upload,
     Shortcuts,
     Imagery,
+    Display,
     Remote,
     Unknown,
 }
@@ -397,6 +416,31 @@ impl SavedSettings {
                 ));
             }
         }
+        if !self.map_background.is_empty()
+            || !self.selection_color.is_empty()
+            || self.grid_visible
+            || self.grid_spacing != 0.01
+            || self.ui_scale != 1.0
+            || self.language != "en"
+        {
+            out.push_str("\n[display]\n");
+            if !self.map_background.is_empty() {
+                out.push_str(&format!(
+                    "map_background = \"{}\"\n",
+                    toml_escape(&self.map_background)
+                ));
+            }
+            if !self.selection_color.is_empty() {
+                out.push_str(&format!(
+                    "selection_color = \"{}\"\n",
+                    toml_escape(&self.selection_color)
+                ));
+            }
+            out.push_str(&format!("grid_visible = {}\n", self.grid_visible));
+            out.push_str(&format!("grid_spacing = {}\n", self.grid_spacing));
+            out.push_str(&format!("ui_scale = {}\n", self.ui_scale));
+            out.push_str(&format!("language = \"{}\"\n", toml_escape(&self.language)));
+        }
         if !self.disabled_validator_tests.is_empty() {
             out.push_str("\n[validator]\n");
             for (index, test) in self.disabled_validator_tests.iter().enumerate() {
@@ -470,6 +514,8 @@ impl SavedSettings {
                     Section::Shortcuts
                 } else if header == "imagery" {
                     Section::Imagery
+                } else if header == "display" {
+                    Section::Display
                 } else if header == "remote" {
                     Section::Remote
                 } else {
@@ -657,6 +703,39 @@ impl SavedSettings {
                             settings.disabled_imagery.push(value);
                         }
                     }
+                },
+                Section::Display => match key.as_str() {
+                    "map_background" => {
+                        if let Some(value) = toml_string(value) {
+                            settings.map_background = value;
+                        }
+                    }
+                    "selection_color" => {
+                        if let Some(value) = toml_string(value) {
+                            settings.selection_color = value;
+                        }
+                    }
+                    "grid_visible" => {
+                        if let Some(value) = toml_bool(value) {
+                            settings.grid_visible = value;
+                        }
+                    }
+                    "grid_spacing" => {
+                        if let Some(value) = value.trim().parse::<f64>().ok() {
+                            settings.grid_spacing = value;
+                        }
+                    }
+                    "ui_scale" => {
+                        if let Some(value) = value.trim().parse::<f32>().ok() {
+                            settings.ui_scale = value;
+                        }
+                    }
+                    "language" => {
+                        if let Some(value) = toml_string(value) {
+                            settings.language = value;
+                        }
+                    }
+                    _ => {}
                 },
                 Section::Root | Section::Unknown => {}
             }
@@ -1164,6 +1243,12 @@ mod tests {
             imagery_default: "https://tile.example/{z}/{x}/{y}.png".to_owned(),
             imagery_cache_tiles: 512,
             disabled_imagery: vec!["CyclOSM".to_owned()],
+            map_background: "#102030".to_owned(),
+            selection_color: "#ff8800".to_owned(),
+            grid_visible: true,
+            grid_spacing: 0.02,
+            ui_scale: 1.25,
+            language: "de".to_owned(),
             upload_strategy: "chunked".to_owned(),
             upload_chunk_size: 250,
             remote_control_enabled: true,
@@ -1188,6 +1273,8 @@ mod tests {
         assert!(text.contains("\"0\" = \"open=Ctrl+Alt+P\""), "{text}");
         assert!(text.contains("[imagery]"), "{text}");
         assert!(text.contains("cache_tiles = 512"), "{text}");
+        assert!(text.contains("[display]"), "{text}");
+        assert!(text.contains("grid_spacing = 0.02"), "{text}");
         assert!(text.contains("[remote]"), "{text}");
         assert!(text.contains("port = 8112"), "{text}");
         assert_eq!(SavedSettings::parse(&text).unwrap(), settings);

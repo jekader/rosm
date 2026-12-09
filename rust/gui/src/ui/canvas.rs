@@ -24,7 +24,7 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
         // The canvas background is filled once, then imagery is drawn over it
         // and the OSM data layers over the imagery. The data layers must not
         // fill the background themselves or they would hide the tiles.
-        painter.rect_filled(rect, 0.0, crate::map::MAP_BACKGROUND);
+        painter.rect_filled(rect, 0.0, app.map.background);
         let hover_pos = response.hover_pos();
         // The node under the pointer: the draw tool snaps to it, and it stays
         // visible when the node level of detail hides the rest.
@@ -149,6 +149,7 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
             layers.paint_background(ui.ctx(), &painter, rect, map);
         }
         app.paint_data_layers(&painter, rect, preview.as_ref(), hovered);
+        app.paint_grid(&painter, rect);
         app.layers.paint_foreground(&painter, rect, &app.map);
         if app.media.visible {
             app.map.paint_media(

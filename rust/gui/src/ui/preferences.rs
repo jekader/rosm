@@ -125,6 +125,12 @@ pub struct PreferencesState {
     pub preset_filter: String,
     /// The Imagery tab's cache-size field.
     pub imagery_cache: String,
+    /// Display tab drafts: colour hex values, grid spacing and UI scale.
+    pub background_hex: String,
+    pub selection_hex: String,
+    pub grid_spacing: String,
+    pub ui_scale: String,
+    pub language: String,
     /// The Advanced tab's raw configuration text and whether it was loaded.
     pub config_text: String,
     pub config_loaded: bool,
@@ -143,6 +149,11 @@ impl Default for PreferencesState {
             rebinding: None,
             preset_filter: String::new(),
             imagery_cache: "1024".to_owned(),
+            background_hex: String::new(),
+            selection_hex: String::new(),
+            grid_spacing: String::new(),
+            ui_scale: "1.0".to_owned(),
+            language: "en".to_owned(),
             config_text: String::new(),
             config_loaded: false,
             message: None,
@@ -250,6 +261,29 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
     }
 }
 
+pub(crate) fn color_hex(color: egui::Color32) -> String {
+    format!("#{:02x}{:02x}{:02x}", color.r(), color.g(), color.b())
+}
+
+/// Parses `#rrggbb` or `#rgb`.
+pub(crate) fn parse_hex_color(text: &str) -> Option<egui::Color32> {
+    let text = text.trim().trim_start_matches('#');
+    let value = u32::from_str_radix(text, 16).ok()?;
+    match text.len() {
+        6 => Some(egui::Color32::from_rgb(
+            (value >> 16) as u8,
+            (value >> 8) as u8,
+            value as u8,
+        )),
+        3 => Some(egui::Color32::from_rgb(
+            ((value >> 8) & 0xf) as u8 * 17,
+            ((value >> 4) & 0xf) as u8 * 17,
+            (value & 0xf) as u8 * 17,
+        )),
+        _ => None,
+    }
+}
+
 fn display_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
     ui.label(RichText::new("Appearance").strong());
     let mut dirty = false;
@@ -302,6 +336,138 @@ fn display_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
     if dock_dirty {
         app.remember_ui_settings();
     }
+
+    ui.separator();
+    ui.label(RichText::new("Map colours").strong());
+    ui.horizontal(|ui| {
+        ui.label("Background");
+        ui.add(
+            TextEdit::singleline(&mut app.shell.preferences.background_hex)
+                .desired_width(90.0)
+                .hint_text("#181c24"),
+        );
+        ui.label("Selection");
+        ui.add(
+            TextEdit::singleline(&mut app.shell.preferences.selection_hex)
+                .desired_width(90.0)
+                .hint_text("#ff9640"),
+        );
+    });
+    ui.horizontal(|ui| {
+        if ui.button("Apply colours").clicked() {
+            let background = parse_hex_color(&app.shell.preferences.background_hex);
+            let selection = parse_hex_color(&app.shell.preferences.selection_hex);
+            match (background, selection) {
+                (Some(background), Some(selection)) => {
+                    app.map.background = background;
+                    app.map.selection_color = selection;
+                    app.remember_ui_settings();
+                    app.shell.preferences.error = None;
+                    app.shell.preferences.message = Some("Map colours updated".to_owned());
+                }
+                _ => {
+                    app.shell.preferences.error =
+                        Some("Use #rrggbb colour values".to_owned());
+                }
+            }
+        }
+        if ui.button("Reset colours").clicked() {
+            app.map.background = crate::map::MAP_BACKGROUND;
+            app.map.selection_color = crate::map::SELECTION_COLOR;
+            app.shell.preferences.background_hex =
+                color_hex(app.map.background);
+            app.shell.preferences.selection_hex =
+                color_hex(app.map.selection_color);
+            app.remember_ui_settings();
+        }
+    });
+
+    ui.separator();
+    ui.label(RichText::new("Grid").strong());
+    ui.horizontal(|ui| {
+        if ui
+            .checkbox(&mut app.shell.grid.visible, "Show the grid")
+            .changed()
+        {
+            app.remember_ui_settings();
+        }
+        ui.label("Spacing");
+        ui.add(
+            TextEdit::singleline(&mut app.shell.preferences.grid_spacing)
+                .desired_width(70.0)
+                .hint_text("0.01"),
+        );
+        ui.label("degrees");
+        if ui.button("Apply grid").clicked() {
+            match app.shell.preferences.grid_spacing.trim().parse::<f64>() {
+                Ok(value) if value > 0.0 => {
+                    app.set_grid_spacing(value);
+                    app.shell.preferences.grid_spacing = format!("{}", app.shell.grid.spacing_deg);
+                    app.shell.preferences.error = None;
+                }
+                _ => {
+                    app.shell.preferences.error =
+                        Some("The grid spacing must be a positive number of degrees".to_owned());
+                }
+            }
+        }
+    });
+
+    ui.separator();
+    ui.label(RichText::new("Look and feel").strong());
+    ui.horizontal(|ui| {
+        ui.label("Interface scale");
+        ui.add(
+            TextEdit::singleline(&mut app.shell.preferences.ui_scale)
+                .desired_width(60.0)
+                .hint_text("1.0"),
+        );
+        if ui.button("Apply scale").clicked() {
+            match app.shell.preferences.ui_scale.trim().parse::<f32>() {
+                Ok(value) if (0.7..=2.0).contains(&value) => {
+                    app.shell.ui_scale = value;
+                    ui.ctx().set_pixels_per_point(value);
+                    app.remember_ui_settings();
+                    app.shell.preferences.error = None;
+                    app.shell.preferences.message =
+                        Some(format!("Interface scale: {value}"));
+                }
+                _ => {
+                    app.shell.preferences.error =
+                        Some("The interface scale must be between 0.7 and 2.0".to_owned());
+                }
+            }
+        }
+    });
+    ui.horizontal(|ui| {
+        ui.label("Language");
+        egui::ComboBox::from_id_salt("preferences_language")
+            .width(140.0)
+            .selected_text(match app.shell.preferences.language.as_str() {
+                "de" => "Deutsch",
+                _ => "English",
+            })
+            .show_ui(ui, |ui| {
+                ui.selectable_value(
+                    &mut app.shell.preferences.language,
+                    "en".to_owned(),
+                    "English",
+                );
+                ui.selectable_value(
+                    &mut app.shell.preferences.language,
+                    "de".to_owned(),
+                    "Deutsch",
+                );
+            });
+    });
+    ui.label(
+        RichText::new(
+            "The shell strings ship in English; the language choice is stored \
+             so a translation deck can be added without changing the config.",
+        )
+        .weak()
+        .size(11.0),
+    );
 }
 
 fn map_style_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
@@ -1003,8 +1169,7 @@ mod tests {
     }
 
     #[test]
-    fn script_keys_select_a_tab() {
-        assert_eq!(
+    fn script_keys_select_a_tab() {        assert_eq!(
             PreferencesTab::from_key("display"),
             Some(PreferencesTab::Display)
         );
@@ -1050,5 +1215,26 @@ mod tests {
             Some(PreferencesTab::Advanced)
         );
         assert_eq!(PreferencesTab::from_key("no such tab"), None);
+    }
+
+    #[test]
+    fn colour_hex_values_parse_and_format() {
+        let color = parse_hex_color("#102030").unwrap();
+        assert_eq!(color, egui::Color32::from_rgb(0x10, 0x20, 0x30));
+        assert_eq!(color_hex(color), "#102030");
+        assert_eq!(
+            parse_hex_color("#f80"),
+            Some(egui::Color32::from_rgb(255, 136, 0))
+        );
+        assert_eq!(parse_hex_color("not a colour"), None);
+    }
+
+    #[test]
+    fn grid_spacing_is_clamped_to_a_usable_range() {
+        let mut grid = crate::ui::GridSettings::default();
+        grid.set_spacing(0.0);
+        assert!((grid.spacing_deg - 1e-5).abs() < 1e-12);
+        grid.set_spacing(90.0);
+        assert_eq!(grid.spacing_deg, 10.0);
     }
 }

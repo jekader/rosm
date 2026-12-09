@@ -392,6 +392,15 @@ fn view_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
             app.shell.minimap_open = minimap;
             ui.close();
         }
+        let mut grid = app.shell.grid.visible;
+        if ui
+            .checkbox(&mut grid, "Grid")
+            .on_hover_text("Latitude/longitude grid overlay")
+            .changed()
+        {
+            app.set_grid_visible(grid);
+            ui.close();
+        }
         let mut dark = app.shell.theme == ThemeMode::Dark;
         if ui.checkbox(&mut dark, "Dark theme").changed() {
             app.shell.theme = if dark {

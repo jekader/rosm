@@ -1111,6 +1111,57 @@ impl RosmApp {
         self.needs_fit = false;
     }
 
+    /// Draws the optional geographic grid over the map (View → Grid).
+    pub fn paint_grid(&self, painter: &egui::Painter, rect: egui::Rect) {
+        let grid = self.shell.grid;
+        if !grid.visible || rect.width() < 1.0 || rect.height() < 1.0 {
+            return;
+        }
+        let step = grid.spacing_deg.clamp(1e-5, 10.0);
+        let (min_lat, min_lon) = self.map.lat_lon_at(rect, egui::pos2(rect.min.x, rect.max.y));
+        let (max_lat, max_lon) = self.map.lat_lon_at(rect, egui::pos2(rect.max.x, rect.min.y));
+        let stroke = egui::Stroke::new(1.0, grid.color);
+        let mut lon = (min_lon / step).floor() * step;
+        while lon <= max_lon + step {
+            let x = self.map.screen_pos(rect, 0.0, lon).x;
+            if rect.x_range().contains(x) {
+                painter.line_segment(
+                    [egui::pos2(x, rect.top()), egui::pos2(x, rect.bottom())],
+                    stroke,
+                );
+            }
+            lon += step;
+        }
+        let mut lat = (min_lat / step).floor() * step;
+        while lat <= max_lat + step {
+            let y = self.map.screen_pos(rect, lat, 0.0).y;
+            if rect.y_range().contains(y) {
+                painter.line_segment(
+                    [egui::pos2(rect.left(), y), egui::pos2(rect.right(), y)],
+                    stroke,
+                );
+            }
+            lat += step;
+        }
+    }
+
+    /// Sets the grid overlay (View → Grid and the Display preferences).
+    pub fn set_grid_visible(&mut self, visible: bool) {
+        self.shell.grid.visible = visible;
+        self.remember_ui_settings();
+        self.shell.set_status(if visible {
+            "Grid on"
+        } else {
+            "Grid off"
+        });
+    }
+
+    /// Sets the grid spacing in degrees.
+    pub fn set_grid_spacing(&mut self, spacing_deg: f64) {
+        self.shell.grid.set_spacing(spacing_deg);
+        self.remember_ui_settings();
+    }
+
     // ------------------------------------------------------------------
     // Remote control
     // ------------------------------------------------------------------
@@ -3635,6 +3686,9 @@ impl RosmApp {
         self.shell.preferences.error = None;
         self.shell.preferences.message = None;
         self.shell.preferences.imagery_cache = self.layers.imagery_cache_tiles.to_string();
+        self.shell.preferences.background_hex = crate::ui::preferences::color_hex(self.map.background);
+        self.shell.preferences.selection_hex = crate::ui::preferences::color_hex(self.map.selection_color);
+        self.shell.preferences.grid_spacing = format!("{}", self.shell.grid.spacing_deg);
         self.shell.set_status("Preferences");
     }
 
@@ -3895,6 +3949,7 @@ impl RosmApp {
             theme::apply(ui.ctx(), self.shell.theme);
             self.applied_theme = Some(self.shell.theme);
         }
+        ui.ctx().set_pixels_per_point(self.shell.ui_scale.clamp(0.7, 2.0));
         let title = if self.dirty {
             "ROSM • unsaved changes"
         } else {

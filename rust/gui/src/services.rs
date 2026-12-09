@@ -2531,6 +2531,17 @@ impl RosmApp {
         self.layers.default_imagery = (!saved.imagery_default.is_empty())
             .then(|| saved.imagery_default.clone());
         self.layers.add_default_imagery();
+        if let Some(color) = crate::ui::preferences::parse_hex_color(&saved.map_background) {
+            self.map.background = color;
+        }
+        if let Some(color) = crate::ui::preferences::parse_hex_color(&saved.selection_color) {
+            self.map.selection_color = color;
+        }
+        self.shell.grid.visible = saved.grid_visible;
+        self.shell.grid.set_spacing(saved.grid_spacing);
+        self.shell.ui_scale = saved.ui_scale.clamp(0.7, 2.0);
+        self.shell.preferences.language = saved.language.clone();
+        self.shell.preferences.ui_scale = format!("{}", self.shell.ui_scale);
         self.remote_control.port = saved.remote_control_port;
         self.remote_control.port_input = saved.remote_control_port.to_string();
         self.remote_control.auto_start = saved.remote_control_enabled;
@@ -2637,6 +2648,12 @@ impl RosmApp {
         saved.imagery_default = self.layers.default_imagery.clone().unwrap_or_default();
         saved.imagery_cache_tiles = self.layers.imagery_cache_tiles;
         saved.disabled_imagery = self.layers.disabled_imagery.iter().cloned().collect();
+        saved.map_background = crate::ui::preferences::color_hex(self.map.background);
+        saved.selection_color = crate::ui::preferences::color_hex(self.map.selection_color);
+        saved.grid_visible = self.shell.grid.visible;
+        saved.grid_spacing = self.shell.grid.spacing_deg;
+        saved.ui_scale = self.shell.ui_scale;
+        saved.language = self.shell.preferences.language.clone();
         saved.remote_control_enabled = self.remote_control.auto_start;
         saved.remote_control_port = self
             .remote_control

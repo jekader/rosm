@@ -770,6 +770,10 @@ pub struct MapView {
     pub show_ways: bool,
     /// The projection used by the viewport and the projected geometry cache.
     pub projection: Projection,
+    /// Map canvas background override (Display → colours).
+    pub background: Color32,
+    /// Selection highlight override (Display → colours).
+    pub selection_color: Color32,
     /// The active MapCSS map paint style.
     pub style: MapStyle,
     /// Filter-dialog primitives removed from the map.
@@ -790,6 +794,8 @@ impl Default for MapView {
             show_nodes: true,
             show_ways: true,
             projection: Projection::Mercator,
+            background: MAP_BACKGROUND,
+            selection_color: SELECTION_COLOR,
             style: MapStyle::default(),
             hidden: HashSet::new(),
             disabled: HashSet::new(),
@@ -1266,7 +1272,7 @@ impl MapView {
         hovered: Option<i64>,
         before_data: impl FnOnce(&Painter, Rect, &Self),
     ) {
-        painter.rect_filled(rect, 0.0, MAP_BACKGROUND);
+        painter.rect_filled(rect, 0.0, self.background);
         before_data(painter, rect, self);
         self.paint_data(painter, rect, data, selection, preview, hovered);
     }
@@ -1622,7 +1628,7 @@ impl MapView {
                 }
             }
             // Selected ways go on top of their neighbours, at full detail.
-            let selected_stroke = Stroke::new(3.0, SELECTION_COLOR);
+            let selected_stroke = Stroke::new(3.0, self.selection_color);
             for primitive in selection.items() {
                 let PrimitiveRef::Way(id) = *primitive else {
                     continue;
@@ -1739,7 +1745,7 @@ impl MapView {
                     pos += preview.offset(id);
                 }
                 painter.circle_filled(pos, 4.0, NODE_COLOR);
-                painter.circle_stroke(pos, 7.0, Stroke::new(2.0, SELECTION_COLOR));
+                painter.circle_stroke(pos, 7.0, Stroke::new(2.0, self.selection_color));
                 stats.nodes_drawn += 1;
             }
             // The hovered node is highlighted only when the LOD hid the regular
@@ -1803,7 +1809,7 @@ impl MapView {
             painter.circle_filled(pos, 6.0, color);
             painter.circle_stroke(pos, 6.0, Stroke::new(1.5, Color32::from_black_alpha(180)));
             if selected == Some(note.id) {
-                painter.circle_stroke(pos, 10.0, Stroke::new(2.0, SELECTION_COLOR));
+                painter.circle_stroke(pos, 10.0, Stroke::new(2.0, self.selection_color));
                 painter.text(
                     pos + Vec2::new(12.0, -10.0),
                     Align2::LEFT_BOTTOM,
@@ -1882,7 +1888,7 @@ impl MapView {
             painter.circle_filled(pos, 4.5, color);
             painter.circle_stroke(pos, 6.5, Stroke::new(1.0, Color32::from_black_alpha(160)));
             if selected == Some(index) {
-                painter.circle_stroke(pos, 10.0, Stroke::new(2.0, SELECTION_COLOR));
+                painter.circle_stroke(pos, 10.0, Stroke::new(2.0, self.selection_color));
                 painter.text(
                     pos + Vec2::new(12.0, -10.0),
                     Align2::LEFT_BOTTOM,

@@ -399,6 +399,17 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
             app.layers.imagery_dialog = true;
             app.layers.error = None;
         }
+        "grid" => {
+            let visible = !matches!(rest.trim(), "off" | "false" | "0");
+            app.set_grid_visible(visible);
+        }
+        "grid-spacing" => {
+            let spacing: f64 = rest
+                .trim()
+                .parse()
+                .map_err(|_| "grid spacing is not a number".to_owned())?;
+            app.set_grid_spacing(spacing);
+        }
         "zoom-in" => app.zoom_in(),
         "zoom-out" => app.zoom_out(),
         "selection-list" => app.open_selection_list(),

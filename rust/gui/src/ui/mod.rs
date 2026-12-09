@@ -176,6 +176,32 @@ pub enum CloseRequest {
 }
 
 /// Shell state that is not OSM data and not the map viewport.
+/// The optional geographic grid overlay (View → Grid, Display preferences).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct GridSettings {
+    pub visible: bool,
+    /// Grid spacing in degrees of latitude/longitude.
+    pub spacing_deg: f64,
+    pub color: egui::Color32,
+}
+
+impl Default for GridSettings {
+    fn default() -> Self {
+        Self {
+            visible: false,
+            spacing_deg: 0.01,
+            color: egui::Color32::from_rgba_unmultiplied(160, 190, 230, 90),
+        }
+    }
+}
+
+impl GridSettings {
+    /// Clamps the spacing to a usable range (about 1 m to 10°).
+    pub fn set_spacing(&mut self, spacing_deg: f64) {
+        self.spacing_deg = spacing_deg.clamp(1e-5, 10.0);
+    }
+}
+
 pub struct Shell {
     pub theme: ThemeMode,
     pub tool: Tool,
@@ -250,6 +276,10 @@ pub struct Shell {
     pub merge_selection_dialog: bool,
     pub merge_selection_target: Option<usize>,
     pub merge_selection_error: Option<String>,
+    /// The optional lat/lon grid overlay.
+    pub grid: GridSettings,
+    /// Interface pixel scale (look and feel).
+    pub ui_scale: f32,
 }
 
 impl Default for Shell {
@@ -305,6 +335,8 @@ impl Default for Shell {
             merge_selection_dialog: false,
             merge_selection_target: None,
             merge_selection_error: None,
+            grid: GridSettings::default(),
+            ui_scale: 1.0,
         }
     }
 }

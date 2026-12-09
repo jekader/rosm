@@ -125,6 +125,10 @@ pub struct RosmApp {
     /// Zoom undo/redo stacks for JOSM's AutoScale previous/next modes.
     zoom_undo: Vec<ZoomSnapshot>,
     zoom_redo: Vec<ZoomSnapshot>,
+    /// Time of the last wheel-zoom event, so one wheel gesture is one entry.
+    last_wheel_zoom: Option<f64>,
+    /// True while a pan drag has already pushed its undo entry.
+    pan_zoom_active: bool,
     /// Bounds of the last downloads, newest last, for AutoScale "download".
     download_sources: Vec<Bounds>,
     /// The source "download" shows next; `usize::MAX` means the newest.
@@ -180,6 +184,8 @@ impl RosmApp {
             remote_bounds: None,
             zoom_undo: Vec::new(),
             zoom_redo: Vec::new(),
+            last_wheel_zoom: None,
+            pan_zoom_active: false,
             download_sources: Vec::new(),
             download_source: usize::MAX,
             last_map_rect: None,
@@ -1046,6 +1052,37 @@ impl RosmApp {
         self.map.zoom_at(rect, rect.center(), factor);
         self.shell
             .set_status(format!("Zoom {:.1}", self.map.zoom_level()));
+    }
+
+    /// Wheel zoom at the cursor. One wheel gesture (events less than half a
+    /// second apart) is one zoom-history entry, JOSM's `AutoScaleAction`
+    /// behaviour.
+    pub fn wheel_zoom(&mut self, rect: egui::Rect, pos: egui::Pos2, scroll: f32, now: f64) {
+        let first = self
+            .last_wheel_zoom
+            .is_none_or(|last| now - last > 0.5 || now < last);
+        self.last_wheel_zoom = Some(now);
+        if first {
+            self.remember_zoom();
+        }
+        self.map
+            .zoom_at(rect, pos, (f64::from(scroll) * 0.002).exp());
+        self.shell
+            .set_status(format!("Zoom {:.1}", self.map.zoom_level()));
+    }
+
+    /// Pushes the view once when a drag pans the map, so a whole pan gesture
+    /// is one entry in the zoom history.
+    pub(crate) fn remember_pan_zoom(&mut self) {
+        if !self.pan_zoom_active {
+            self.remember_zoom();
+            self.pan_zoom_active = true;
+        }
+    }
+
+    /// Ends the current pan gesture.
+    pub(crate) fn finish_pan(&mut self) {
+        self.pan_zoom_active = false;
     }
 
     /// Sets the view immediately (used by the screenshot/script path).
@@ -3881,6 +3918,26 @@ mod tests {
             "{}",
             app.shell.status
         );
+    }
+
+    #[test]
+    fn wheel_and_pan_gestures_enter_the_zoom_history() {
+        let mut app = app();
+        let rect = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(800.0, 600.0));
+        app.last_map_rect = Some(rect);
+        app.map.zoom = 1000.0;
+        app.wheel_zoom(rect, rect.center(), 10.0, 100.0);
+        assert_eq!(app.zoom_undo.len(), 1);
+        app.wheel_zoom(rect, rect.center(), 10.0, 100.2);
+        assert_eq!(app.zoom_undo.len(), 1, "one wheel gesture, one entry");
+        app.wheel_zoom(rect, rect.center(), -10.0, 101.0);
+        assert_eq!(app.zoom_undo.len(), 2, "a pause starts a new gesture");
+        app.remember_pan_zoom();
+        app.remember_pan_zoom();
+        assert_eq!(app.zoom_undo.len(), 3, "one pan gesture, one entry");
+        app.finish_pan();
+        app.remember_pan_zoom();
+        assert_eq!(app.zoom_undo.len(), 4);
     }
 
     #[test]

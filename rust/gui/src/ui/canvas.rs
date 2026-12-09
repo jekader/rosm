@@ -88,11 +88,15 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
                         }
                         ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
                     }
-                    None => app.map.pan(response.drag_delta()),
+                    None => {
+                        app.remember_pan_zoom();
+                        app.map.pan(response.drag_delta());
+                    }
                 }
             }
         }
         if response.drag_stopped() {
+            app.finish_pan();
             app.commit_drag(rect);
             app.commit_extrude(rect);
             app.commit_accuracy(rect);
@@ -105,8 +109,8 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
             app.cursor = Some(app.map.lat_lon_at(rect, pos));
             let scroll = ui.input(|input| input.smooth_scroll_delta.y);
             if scroll != 0.0 {
-                app.map
-                    .zoom_at(rect, pos, (f64::from(scroll) * 0.002).exp());
+                let now = ui.input(|input| input.time);
+                app.wheel_zoom(rect, pos, scroll, now);
             }
         } else {
             app.cursor = None;

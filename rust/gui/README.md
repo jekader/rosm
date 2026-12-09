@@ -242,8 +242,9 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
 - **Download from OSM**: File → Download from OSM… and the toolbar down-arrow
   open the same modal download window, with three tabs. **Slippy map** shows an
   OSM-tile overview map with the current view's bounding box selected on top;
-  drag the box to move it, a corner to resize it, elsewhere to pan and the wheel
-  to zoom. **Areas around places** searches Nominatim, lists the results and
+  drag the box to move it, a corner to resize it, drag empty map to draw a
+  replacement box (the old one disappears), Alt-drag to pan and the wheel to
+  zoom. **Areas around places** searches Nominatim, lists the results and
   builds the box from a radius in kilometres around the chosen place.
   **Bookmarks / Coordinates** has direct min/max fields and a primitive-id
   download (`node 123`, `way 456`, `relation 789`). The live size readout shows

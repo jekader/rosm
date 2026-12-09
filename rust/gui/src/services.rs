@@ -84,6 +84,8 @@ pub enum BBoxDragMode {
     Pan,
     Move,
     Resize(BBoxCorner),
+    /// Drag on the empty map draws a replacement bounding box.
+    NewSelection,
 }
 
 /// An in-progress drag of the download box (or of the map).
@@ -126,8 +128,17 @@ pub fn bbox_drag_mode(
     if box_rect.contains(pos) {
         BBoxDragMode::Move
     } else {
-        BBoxDragMode::Pan
+        BBoxDragMode::NewSelection
     }
+}
+
+/// The box spanned by a new-selection drag from one coordinate to another.
+pub fn drag_bounds(from_lat: f64, from_lon: f64, lat: f64, lon: f64) -> Bounds {
+    Bounds::new(
+        (from_lat.min(lat), from_lon.min(lon)),
+        (from_lat.max(lat), from_lon.max(lon)),
+    )
+    .clamped()
 }
 
 /// Moves a download box by a latitude/longitude delta.
@@ -3436,8 +3447,12 @@ mod tests {
         );
         assert_eq!(
             bbox_drag_mode(&map, rect, bounds, rect.min + egui::vec2(2.0, 2.0), 10.0),
-            BBoxDragMode::Pan
+            BBoxDragMode::NewSelection
         );
+        let drawn = drag_bounds(52.0, 8.0, 51.0, 9.0);
+        assert_eq!(drawn.min_lat, 51.0);
+        assert_eq!(drawn.max_lon, 9.0);
+        assert_eq!(drag_bounds(52.0, 8.0, 51.0, 9.0), drawn);
     }
 
     #[test]

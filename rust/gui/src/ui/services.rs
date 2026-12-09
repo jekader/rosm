@@ -1127,7 +1127,12 @@ fn slippy_map_tab(dialog: &mut crate::services::DownloadDialog, ui: &mut egui::U
     if response.drag_started()
         && let Some(pos) = response.interact_pointer_pos()
     {
-        let mode = bbox_drag_mode(&dialog.map, rect, dialog.selection, pos, 10.0);
+        let mut mode = bbox_drag_mode(&dialog.map, rect, dialog.selection, pos, 10.0);
+        if mode == BBoxDragMode::NewSelection
+            && ui.input(|input| input.modifiers.alt)
+        {
+            mode = BBoxDragMode::Pan;
+        }
         let (lat, lon) = dialog.map.lat_lon_at(rect, pos);
         dialog.drag = Some(crate::services::BBoxDrag {
             mode,
@@ -1152,6 +1157,15 @@ fn slippy_map_tab(dialog: &mut crate::services::DownloadDialog, ui: &mut egui::U
             BBoxDragMode::Resize(corner) => {
                 let (lat, lon) = dialog.map.lat_lon_at(rect, pos);
                 dialog.set_bounds(resize_bounds(drag.start, corner, lat, lon));
+            }
+            BBoxDragMode::NewSelection => {
+                let (lat, lon) = dialog.map.lat_lon_at(rect, pos);
+                dialog.set_bounds(crate::services::drag_bounds(
+                    drag.start_lat,
+                    drag.start_lon,
+                    lat,
+                    lon,
+                ));
             }
         }
     }
@@ -1187,9 +1201,12 @@ fn slippy_map_tab(dialog: &mut crate::services::DownloadDialog, ui: &mut egui::U
 
     ui.add_space(2.0);
     ui.label(
-        RichText::new("Preselected from the current view; drag the box or a corner to adjust.")
-            .weak()
-            .size(11.5),
+        RichText::new(
+            "Preselected from the current view; drag empty map to draw a new box, \
+             the box to move it, a corner to resize it, Alt-drag to pan.",
+        )
+        .weak()
+        .size(11.5),
     );
 }
 

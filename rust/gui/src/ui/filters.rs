@@ -58,6 +58,11 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
                 for index in 0..count {
                     ui.horizontal(|ui| {
                         let entry = &mut app.filters.entries[index];
+                        let key = crate::filter::multikey_label(index)
+                            .map(|key| key.to_string())
+                            .unwrap_or_default();
+                        ui.label(RichText::new(key).monospace().weak())
+                            .on_hover_text("Multikey number for Ctrl+Alt+E / Ctrl+Alt+H");
                         if ui.checkbox(&mut entry.enabled, "").changed() {
                             changed = true;
                         }
@@ -155,7 +160,8 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
         ui.label(
             RichText::new(
                 "The JOSM search syntax from Ctrl+F works here, including type:, \
-                 key=value, key~text, selected, modified and parentheses.",
+                 key=value, key~text, selected, modified and parentheses. \
+                 Ctrl+Alt+E then a row number toggles a filter, Ctrl+Alt+H its hide mode.",
             )
             .weak()
             .size(11.0),

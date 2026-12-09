@@ -53,6 +53,35 @@ impl FilterMode {
     }
 }
 
+/// The JOSM multikey actions on the filter table: Alt+Ctrl+E toggles a
+/// filter's enabled switch, Alt+Ctrl+H toggles its hide/disable mode.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FilterAction {
+    Enable,
+    Hide,
+}
+
+impl FilterAction {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Enable => "Enable filter",
+            Self::Hide => "Hiding filter",
+        }
+    }
+}
+
+/// The number key JOSM shows for a filter row: `1`…`9`, `0`, then `A`…`Z`.
+pub fn multikey_label(index: usize) -> Option<char> {
+    const DIGITS: [char; 10] = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'];
+    if index < DIGITS.len() {
+        Some(DIGITS[index])
+    } else if index < DIGITS.len() + 26 {
+        Some((b'A' + (index - DIGITS.len()) as u8) as char)
+    } else {
+        None
+    }
+}
+
 /// One filter row.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FilterEntry {
@@ -136,6 +165,8 @@ pub struct FilterState {
     pub new_mode: FilterMode,
     pub new_inverted: bool,
     pub error: Option<String>,
+    /// The row toggled last by a multikey action, for the repeat shortcut.
+    pub last_action: Option<(FilterAction, usize)>,
     marks: FilterMarks,
     signature: u64,
     revision: u64,
@@ -208,7 +239,39 @@ impl FilterState {
     pub fn clear(&mut self) {
         self.entries.clear();
         self.selected = None;
+        self.last_action = None;
         self.computed = false;
+    }
+
+    /// Applies one JOSM multikey action to a row. Returns whether it ran.
+    pub fn apply_multikey(&mut self, action: FilterAction, index: usize) -> bool {
+        let Some(entry) = self.entries.get_mut(index) else {
+            return false;
+        };
+        match action {
+            FilterAction::Enable => entry.enabled = !entry.enabled,
+            FilterAction::Hide => {
+                entry.mode = match entry.mode {
+                    FilterMode::Hide => FilterMode::Disable,
+                    FilterMode::Disable => FilterMode::Hide,
+                }
+            }
+        }
+        self.last_action = Some((action, index));
+        self.computed = false;
+        true
+    }
+
+    /// Repeats the last multikey action for the same action kind, JOSM's
+    /// "press the shortcut twice" shortcut.
+    pub fn repeat_multikey(&mut self, action: FilterAction) -> bool {
+        let Some((last, index)) = self.last_action else {
+            return false;
+        };
+        if last != action {
+            return false;
+        }
+        self.apply_multikey(action, index)
     }
 
     /// The rows' current signature, so an unchanged list skips matching.
@@ -658,5 +721,38 @@ mod tests {
         assert_eq!(state.entries.len(), 2);
         state.clear();
         assert!(state.entries.is_empty());
+    }
+
+    #[test]
+    fn multikey_actions_toggle_enabled_and_hiding_and_repeat() {
+        let mut state = FilterState::default();
+        state.entries = vec![
+            FilterEntry::new("building", FilterMode::Hide),
+            FilterEntry::new("highway", FilterMode::Disable),
+        ];
+        assert!(state.apply_multikey(FilterAction::Enable, 0));
+        assert!(!state.entries[0].enabled);
+        assert!(state.repeat_multikey(FilterAction::Enable));
+        assert!(state.entries[0].enabled, "repeat toggles the same row back");
+
+        assert!(state.apply_multikey(FilterAction::Hide, 0));
+        assert_eq!(state.entries[0].mode, FilterMode::Disable);
+        assert!(state.repeat_multikey(FilterAction::Hide));
+        assert_eq!(state.entries[0].mode, FilterMode::Hide);
+        assert!(
+            !state.repeat_multikey(FilterAction::Enable),
+            "a different action does not repeat"
+        );
+        assert!(!state.apply_multikey(FilterAction::Hide, 9));
+    }
+
+    #[test]
+    fn multikey_labels_match_josm_numbering() {
+        assert_eq!(multikey_label(0), Some('1'));
+        assert_eq!(multikey_label(8), Some('9'));
+        assert_eq!(multikey_label(9), Some('0'));
+        assert_eq!(multikey_label(10), Some('A'));
+        assert_eq!(multikey_label(35), Some('Z'));
+        assert_eq!(multikey_label(36), None);
     }
 }

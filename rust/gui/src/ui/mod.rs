@@ -241,6 +241,8 @@ pub struct Shell {
     pub style_settings_error: Option<String>,
     /// The tabbed Preferences window.
     pub preferences: PreferencesState,
+    /// A filter multikey action waiting for its row number (Alt+Ctrl+E/H).
+    pub filter_multikey: Option<crate::filter::FilterAction>,
 }
 
 impl Default for Shell {
@@ -291,6 +293,7 @@ impl Default for Shell {
             style_settings_dialog: false,
             style_settings_error: None,
             preferences: PreferencesState::default(),
+            filter_multikey: None,
         }
     }
 }

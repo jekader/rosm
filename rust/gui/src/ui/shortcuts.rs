@@ -44,6 +44,8 @@ pub enum Command {
     UnjoinNodeFromWay,
     Search,
     Filter,
+    FilterEnable,
+    FilterHide,
     Presets,
     FollowLine,
     AlignInLine,
@@ -68,7 +70,7 @@ pub enum Command {
 }
 
 impl Command {
-    pub const ALL: [Self; 54] = [
+    pub const ALL: [Self; 56] = [
         Self::Open,
         Self::Save,
         Self::Quit,
@@ -102,6 +104,8 @@ impl Command {
         Self::UnjoinNodeFromWay,
         Self::Search,
         Self::Filter,
+        Self::FilterEnable,
+        Self::FilterHide,
         Self::Presets,
         Self::FollowLine,
         Self::AlignInLine,
@@ -207,6 +211,22 @@ impl Command {
                     ..Modifiers::NONE
                 },
                 Key::F,
+            ),
+            Self::FilterEnable => KeyboardShortcut::new(
+                Modifiers {
+                    alt: true,
+                    ctrl: true,
+                    ..Modifiers::NONE
+                },
+                Key::E,
+            ),
+            Self::FilterHide => KeyboardShortcut::new(
+                Modifiers {
+                    alt: true,
+                    ctrl: true,
+                    ..Modifiers::NONE
+                },
+                Key::H,
             ),
             Self::Presets => KeyboardShortcut::new(Modifiers::NONE, Key::F3),
             Self::FollowLine => KeyboardShortcut::new(
@@ -322,6 +342,8 @@ impl Command {
             Self::UnjoinNodeFromWay => "Alt+J",
             Self::Search => "Ctrl+F",
             Self::Filter => "Alt+Shift+F",
+            Self::FilterEnable => "Ctrl+Alt+E",
+            Self::FilterHide => "Ctrl+Alt+H",
             Self::Presets => "F3",
             Self::FollowLine => "Shift+F",
             Self::AlignInLine => "L",
@@ -382,6 +404,8 @@ impl Command {
             Self::UnjoinNodeFromWay => "Disconnect node from way",
             Self::Search => "Search the data set",
             Self::Filter => "Filter, hide or disable objects",
+            Self::FilterEnable => "Enable/disable a filter by its number",
+            Self::FilterHide => "Toggle a filter between hide and disable by its number",
             Self::Presets => "Search tagging presets",
             Self::FollowLine => "Continue the draft along a selected way",
             Self::AlignInLine => "Align selected nodes in a line",
@@ -407,10 +431,81 @@ impl Command {
     }
 }
 
+/// The row JOSM maps to a pressed key: 1–9, 0, then A–Z.
+pub fn multikey_index(key: Key) -> Option<usize> {
+    use Key::*;
+    Some(match key {
+        Num1 => 0,
+        Num2 => 1,
+        Num3 => 2,
+        Num4 => 3,
+        Num5 => 4,
+        Num6 => 5,
+        Num7 => 6,
+        Num8 => 7,
+        Num9 => 8,
+        Num0 => 9,
+        A => 10,
+        B => 11,
+        C => 12,
+        D => 13,
+        E => 14,
+        F => 15,
+        G => 16,
+        H => 17,
+        I => 18,
+        J => 19,
+        K => 20,
+        L => 21,
+        M => 22,
+        N => 23,
+        O => 24,
+        P => 25,
+        Q => 26,
+        R => 27,
+        S => 28,
+        T => 29,
+        U => 30,
+        V => 31,
+        W => 32,
+        X => 33,
+        Y => 34,
+        Z => 35,
+        _ => return None,
+    })
+}
+
 /// Runs every shortcut pressed this frame. While a text field has focus only
 /// Quit is honoured, so typing a path never triggers Open or Delete.
 pub fn handle(app: &mut RosmApp, ctx: &Context) {
     let typing = ctx.egui_wants_keyboard_input();
+    // A filter multikey action swallows the next key press: its row number
+    // applies the action, Escape cancels.
+    if let Some(action) = app.shell.filter_multikey {
+        if !typing {
+            let pressed = ctx.input_mut(|input| {
+                let index = input.events.iter().position(|event| {
+                    matches!(event, egui::Event::Key { pressed: true, .. })
+                });
+                index.and_then(|index| match input.events.remove(index) {
+                    egui::Event::Key { key, .. } => Some(key),
+                    _ => None,
+                })
+            });
+            if let Some(key) = pressed {
+                app.shell.filter_multikey = None;
+                if key == Key::Escape {
+                    app.shell.set_status("Filter action cancelled");
+                } else if let Some(index) = multikey_index(key) {
+                    app.apply_filter_multikey(action, index);
+                } else {
+                    app.shell.set_status("Type a filter number to apply the action");
+                }
+                return;
+            }
+        }
+        return;
+    }
     for command in Command::ALL {
         if typing && command != Command::Quit {
             continue;
@@ -478,6 +573,57 @@ mod tests {
         let labels: HashSet<_> = Command::ALL.iter().map(|c| c.shortcut_label()).collect();
         assert_eq!(shortcuts.len(), Command::ALL.len());
         assert_eq!(labels.len(), Command::ALL.len());
+    }
+
+    #[test]
+    fn multikey_numbers_map_to_rows() {
+        assert_eq!(multikey_index(Key::Num1), Some(0));
+        assert_eq!(multikey_index(Key::Num0), Some(9));
+        assert_eq!(multikey_index(Key::A), Some(10));
+        assert_eq!(multikey_index(Key::Z), Some(35));
+        assert_eq!(multikey_index(Key::Escape), None);
+    }
+
+    #[test]
+    fn ctrl_alt_e_then_a_number_toggles_a_filter() {
+        let ctx = egui::Context::default();
+        let mut app = crate::app::RosmApp::new(crate::osm::DataSet::default());
+        app.filters.entries = vec![
+            crate::filter::FilterEntry::new("building", crate::filter::FilterMode::Hide),
+            crate::filter::FilterEntry::new("highway", crate::filter::FilterMode::Hide),
+        ];
+        let mut input = egui::RawInput::default();
+        input.events.push(egui::Event::Key {
+            key: Key::E,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers {
+                ctrl: true,
+                alt: true,
+                ..Modifiers::NONE
+            },
+        });
+        let mut output = ctx.run_ui(input, |ui| handle(&mut app, ui.ctx()));
+        output.textures_delta.clear();
+        assert_eq!(
+            app.shell.filter_multikey,
+            Some(crate::filter::FilterAction::Enable)
+        );
+
+        let mut input = egui::RawInput::default();
+        input.events.push(egui::Event::Key {
+            key: Key::Num2,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        });
+        let mut output = ctx.run_ui(input, |ui| handle(&mut app, ui.ctx()));
+        output.textures_delta.clear();
+        assert!(app.filters.entries[0].enabled);
+        assert!(!app.filters.entries[1].enabled);
+        assert_eq!(app.shell.filter_multikey, None);
     }
 
     #[test]

@@ -3548,6 +3548,43 @@ impl RosmApp {
         self.shell.set_status("Filter objects: hide, disable or show only");
     }
 
+    /// Starts a filter multikey action (Alt+Ctrl+E / Alt+Ctrl+H): the next
+    /// number key picks the row. Pressing the shortcut again repeats the last
+    /// row, like JOSM's `MultikeyActionsHandler`.
+    pub fn start_filter_multikey(&mut self, action: crate::filter::FilterAction) {
+        if self.shell.filter_multikey == Some(action) {
+            self.shell.filter_multikey = None;
+            if self.filters.repeat_multikey(action) {
+                self.sync_filters();
+                self.remember_ui_settings();
+                self.shell.set_status(format!("{} repeated", action.label()));
+            } else {
+                self.shell
+                    .set_status(format!("{}: no earlier filter action", action.label()));
+            }
+            return;
+        }
+        self.shell.filter_multikey = Some(action);
+        self.shell
+            .set_status(format!("{}... [type its number]", action.label()));
+    }
+
+    /// Applies a pending filter multikey action to its numbered row.
+    pub fn apply_filter_multikey(&mut self, action: crate::filter::FilterAction, index: usize) {
+        if !self.filters.apply_multikey(action, index) {
+            self.shell
+                .set_status("There is no filter with that number");
+            return;
+        }
+        self.sync_filters();
+        self.remember_ui_settings();
+        let row = crate::filter::multikey_label(index)
+            .map(|key| key.to_string())
+            .unwrap_or_default();
+        self.shell
+            .set_status(format!("{} on filter {row}", action.label()));
+    }
+
     /// Opens the advanced-info window (Ctrl+I), JOSM's `InfoAction`.
     pub fn open_inspect(&mut self) {
         self.shell.inspect_dialog = true;
@@ -3621,6 +3658,8 @@ impl RosmApp {
             Command::ObjectHistory => self.open_object_history(),
             Command::Inspect => self.open_inspect(),
             Command::Filter => self.open_filter(),
+            Command::FilterEnable => self.start_filter_multikey(crate::filter::FilterAction::Enable),
+            Command::FilterHide => self.start_filter_multikey(crate::filter::FilterAction::Hide),
             Command::CloseWay => self.close_selected_way(),
             Command::Presets => self.open_presets(),
             Command::Preferences => self.open_preferences(),

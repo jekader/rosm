@@ -24,6 +24,7 @@ const FOUND_INSIDE: u8 = 1;
 const FOUND_OUTSIDE: u8 = 2;
 
 pub(super) fn run(data: &DataSet) -> Vec<ValidationError> {
+    let by_node = super::ways_by_node(data);
     let mut errors = Vec::new();
     for relation in data.relations.values() {
         if !is_multipolygon(relation) || relation.members.is_empty() {
@@ -38,7 +39,7 @@ pub(super) fn run(data: &DataSet) -> Vec<ValidationError> {
         let mut found = Vec::new();
         if !unexpected_way_role && !repeated {
             check_style_consistency(relation, &mut found);
-            check_geometry_and_roles(data, relation, &mut found);
+            check_geometry_and_roles(data, relation, &by_node, &mut found);
             tmp.retain(|error| {
                 error.message != "Role for multipolygon way member should be inner or outer"
             });
@@ -281,7 +282,12 @@ fn join_ways(ways: &[&Way]) -> Vec<(Vec<i64>, Vec<i64>)> {
 // Geometry checks
 // ---------------------------------------------------------------------------------------
 
-fn check_geometry_and_roles(ds: &DataSet, relation: &Relation, errors: &mut Vec<ValidationError>) {
+fn check_geometry_and_roles(
+    ds: &DataSet,
+    relation: &Relation,
+    by_node: &HashMap<i64, Vec<&Way>>,
+    errors: &mut Vec<ValidationError>,
+) {
     let old_errors = errors.len();
 
     let mut way_map: HashMap<i64, String> = HashMap::new();
@@ -322,7 +328,7 @@ fn check_geometry_and_roles(ds: &DataSet, relation: &Relation, errors: &mut Vec<
     let mut all_polygons: Vec<PolyData> = outer_polygons;
     all_polygons.extend(inner_polygons);
 
-    let (shared_nodes, intersection_ways) = find_intersection_nodes(ds, relation);
+    let (shared_nodes, intersection_ways) = find_intersection_nodes(ds, relation, by_node);
     let (crossing_pairs, _blocking) = check_ring_segments(ds, relation, &all_polygons, errors);
 
     if !shared_nodes.is_empty() {
@@ -391,7 +397,14 @@ fn check_polygon_for_self_intersection(
 
 /// `findIntersectionNodes`: nodes used by more than two member ways (or twice by one way and
 /// once by another) and the ways involved.
-fn find_intersection_nodes(ds: &DataSet, relation: &Relation) -> (HashSet<i64>, HashSet<i64>) {
+///
+/// The node referrer count comes from the run-wide parent index; scanning every way for
+/// every member node is quadratic and takes minutes on a country extract.
+fn find_intersection_nodes(
+    ds: &DataSet,
+    relation: &Relation,
+    by_node: &HashMap<i64, Vec<&Way>>,
+) -> (HashSet<i64>, HashSet<i64>) {
     let mut node_map: HashMap<i64, Vec<i64>> = HashMap::new();
     let mut shared_nodes = HashSet::new();
     let mut intersection_ways = HashSet::new();
@@ -404,11 +417,7 @@ fn find_intersection_nodes(ds: &DataSet, relation: &Relation) -> (HashSet<i64>, 
         };
         let num_nodes = way.nodes.len();
         for (index, node) in way.nodes.iter().enumerate() {
-            let referrers = ds
-                .ways
-                .values()
-                .filter(|way| way.nodes.contains(node))
-                .count();
+            let referrers = by_node.get(node).map_or(0, Vec::len);
             if referrers <= 1 {
                 continue;
             }
@@ -1132,11 +1141,13 @@ mod tests {
     fn touching_rings_share_segments_and_nodes() {
         let mut ds = load("regress/17768/touching-inner.osm");
         let relation = relation_from_all_ways(&mut ds);
-        let (shared_nodes, intersection_ways) = find_intersection_nodes(&ds, &relation);
+        let by_node = crate::validation::ways_by_node(&ds);
+        let (shared_nodes, intersection_ways) =
+            find_intersection_nodes(&ds, &relation, &by_node);
         assert_eq!(shared_nodes.len(), 2);
         assert_eq!(intersection_ways.len(), 2);
         let mut errors = Vec::new();
-        check_geometry_and_roles(&ds, &relation, &mut errors);
+        check_geometry_and_roles(&ds, &relation, &by_node, &mut errors);
         assert!(
             errors
                 .iter()
@@ -1232,16 +1243,18 @@ mod tests {
     #[test]
     fn correct_nesting_roles_are_accepted() {
         let (ds, relation) = nested_relation(true);
+        let by_node = crate::validation::ways_by_node(&ds);
         let mut errors = Vec::new();
-        check_geometry_and_roles(&ds, &relation, &mut errors);
+        check_geometry_and_roles(&ds, &relation, &by_node, &mut errors);
         assert!(errors.is_empty(), "{errors:?}");
     }
 
     #[test]
     fn swapped_nesting_roles_are_reported() {
         let (ds, relation) = nested_relation(false);
+        let by_node = crate::validation::ways_by_node(&ds);
         let mut errors = Vec::new();
-        check_geometry_and_roles(&ds, &relation, &mut errors);
+        check_geometry_and_roles(&ds, &relation, &by_node, &mut errors);
         assert!(
             errors
                 .iter()

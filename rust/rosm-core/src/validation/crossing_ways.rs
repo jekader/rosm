@@ -318,20 +318,6 @@ pub(super) fn crosses(
     lines_intersect(a_points.0, a_points.1, b_points.0, b_points.1)
 }
 
-pub(super) fn intersects(data: &DataSet, a: &Segment, b: &Segment) -> bool {
-    if a.first == b.first || a.second == b.second || a.first == b.second || a.second == b.first {
-        return false;
-    }
-    let (Some(a1), Some(a2), Some(b1), Some(b2)) = (
-        east_north(data, a.first),
-        east_north(data, a.second),
-        east_north(data, b.first),
-        east_north(data, b.second),
-    ) else {
-        return false;
-    };
-    lines_intersect(a1, a2, b1, b2)
-}
 
 /// `java.awt.geom.Line2D.linesIntersect`.
 fn lines_intersect(

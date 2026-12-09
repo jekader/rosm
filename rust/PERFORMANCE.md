@@ -224,3 +224,89 @@ harness row above is the authoritative total):
 
 All checks were run from scratch with `CARGO_BUILD_JOBS=1`,
 `CARGO_PROFILE_DEV_DEBUG=0` and `TMPDIR=/home/jekader/code/tmp`.
+
+## Round 2 (item 36)
+
+Same machine and harness, started from `18a2d63794`. The "before" rows were
+measured first in this sitting with `--repeat 1 --frames 3 --size 960x600`
+(the same command as the round-1 baseline); the "after" rows are
+`--repeat 2 --frames 10 --size 960x600` unless noted. Numbers within a table
+are comparable; absolute frame times still move with the software rasteriser.
+
+| Phase | Before | After |
+| --- | --- | --- |
+| parse (PBF, median) | 0.91 s | **0.60–0.65 s** |
+| app-init | 15 ms | 15–20 ms |
+| validator (full run) | **88.8 s** | **41.1 s** |
+| render-country (z 9.52) | 292 ms/frame (ui 175, tess 38, gpu 79) | **274 ms/frame** (ui 164, tess 37, gpu 73) |
+| render-close (z 13.52) | 320 ms/frame (ui 194, tess 41, gpu 84) | **297 ms/frame** (ui 186, tess 40, gpu 71) |
+| peak RSS | 559 MiB | 559 MiB (render-cache bound, see below) |
+
+Validator results are still **54 errors and 4,641 warnings**.
+
+### Hot spots
+
+| Check | Before | After | Fix |
+| --- | --- | --- | --- |
+| MapCSS tag checker | **~76 s** | **~37 s** | rule index by kind/parent key, regex key guard, shared parent matches |
+| Duplicated ways | **5.9 s** | **0.38 s** | hash groups by canonical coordinates and cleaned tags |
+| Unclosed ways | **1.64 s** | **0.015 s** | build the multipolygon member set once |
+| PBF inflate | **~0.9–1.06 s** | **0.60–0.65 s** | use `miniz_oxide`, already in the tree |
+| Peak RSS | 559 MiB | 559 MiB | tag storage is shared; the peak is now render-bound |
+| Render frame | 292 / 320 ms | 274 / 297 ms | reuse fill scanline buffers and borrow rings |
+
+Per-stylesheet MapCSS times (diagnostic run, milliseconds):
+
+| Stylesheet | Before | After |
+| --- | --- | --- |
+| unnecessary | 6003 | 4005 |
+| combinations | 6479 | 5145 |
+| numeric | 1236 | 1233 |
+| deprecated | 10688 | 2763 |
+| addresses | 918 | 760 |
+| geometry | 21489 | 4187 |
+| highway | 19558 | 6280 |
+| multiple | 2406 | 2390 |
+| relation | 228 | 177 |
+| religion | 161 | 158 |
+| territories | 4270 | 4248 |
+| wikipedia | 856 | 166 |
+
+The remaining tag-checker time is dominated by the regex value conditions
+(`highway`, `surface`, `maxspeed`, …) and the territory point-in-polygon
+checks, not by rule selection.
+
+### Fixes (one commit each)
+
+- `8b331048cb` — MapCSS: bucket rules by primitive kind, index child link
+  rules by a key their parent must carry, derive cheap literal guards from
+  regex tag keys, and match each parent once per stylesheet pass instead of
+  re-walking it for every member (`[index=1]`/`[index=-1]` jump straight to
+  the end child).
+- `ea74a3b171` — validation: hash duplicate-way groups and build the
+  multipolygon member set once.
+- `bb6641982b` — PBF: inflate with the pure-Rust `miniz_oxide` already in the
+  dependency tree; the stored-block writer is unchanged.
+- `fafbbe0643` — model: keep tags behind `Option<Arc<Vec<…>>>` so the checker
+  and undo snapshots share them (copy-on-write on edit).
+- `0b89d708d9` — render: reuse one-ring fill scanline state, borrow relation
+  rings instead of deep-copying them, and skip the single-ring wrapper.
+
+### Peak RSS
+
+The MapCSS checker no longer duplicates tag storage, but the run's `VmHWM`
+is reached during the close-view render (559 MiB) rather than during the
+validator (about 400 MiB with the read-only view). Skipping the validator
+still peaks at 543 MiB, so the remaining peak is the projected geometry and
+software-GPU caches, not the document copy.
+
+### Verification after round 2
+
+| Suite | Result |
+| --- | --- |
+| `rosm-core` `cargo test` | 355 passed (327 + 7 + 20 + 1) |
+| `rosm-core` `cargo test --features wasm` | 371 passed (340 + 7 + 20 + 3 + 1) |
+| `rosm-gui` `cargo test` | 534 passed, 1 ignored |
+| `rosm` `cargo test` | 201 passed |
+| Recorded CLI replay | 397/397, fallback 0.0% |
+

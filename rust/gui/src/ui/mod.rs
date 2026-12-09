@@ -246,6 +246,10 @@ pub struct Shell {
     pub filter_multikey: Option<crate::filter::FilterAction>,
     /// The user's keyboard bindings.
     pub shortcuts: ShortcutBindings,
+    /// Edit → Merge selection: the target layer chooser.
+    pub merge_selection_dialog: bool,
+    pub merge_selection_target: Option<usize>,
+    pub merge_selection_error: Option<String>,
 }
 
 impl Default for Shell {
@@ -298,6 +302,9 @@ impl Default for Shell {
             preferences: PreferencesState::default(),
             filter_multikey: None,
             shortcuts: ShortcutBindings::default(),
+            merge_selection_dialog: false,
+            merge_selection_target: None,
+            merge_selection_error: None,
         }
     }
 }

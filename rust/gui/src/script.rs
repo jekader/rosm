@@ -477,6 +477,7 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
             app.load_session(std::path::Path::new(rest.trim()))?;
         }
         "download-dialog" => app.open_download_dialog(),
+        "merge-selection-dialog" => app.open_merge_selection_dialog(),
         "download-primitive" => {
             if let Some(way) = app.data().ways.keys().next().copied() {
                 app.select_primitive(crate::osm::PrimitiveRef::Way(way));

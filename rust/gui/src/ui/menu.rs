@@ -290,6 +290,7 @@ fn edit_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
             ("Close way", Command::CloseWay),
             ("Reverse ways", Command::ReverseWay),
             ("Merge nodes", Command::MergeNodes),
+            ("Merge selection…", Command::MergeSelection),
             ("Join node to way", Command::JoinNodeToWay),
             ("Move node onto way", Command::MoveNodeOntoWay),
             ("Unglue node", Command::UnglueNode),
@@ -790,6 +791,58 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
             });
         if !open {
             app.shell.about_dialog = false;
+        }
+    }
+
+    if app.shell.merge_selection_dialog {
+        let mut open = true;
+        let active = app.data_layers.active;
+        let layers: Vec<(usize, String)> = app
+            .data_layers
+            .items
+            .iter()
+            .enumerate()
+            .filter(|(index, _)| *index != active)
+            .map(|(index, layer)| (index, layer.name.clone()))
+            .collect();
+        let mut chosen = None;
+        egui::Window::new("Merge selection")
+            .collapsible(false)
+            .resizable(false)
+            .open(&mut open)
+            .show(&ctx, |ui| {
+                ui.label(format!(
+                    "Merge {} selected object(s) into:",
+                    app.shell.selection.len()
+                ));
+                for (index, name) in &layers {
+                    let selected = app.shell.merge_selection_target == Some(*index);
+                    if ui.selectable_label(selected, name).clicked() {
+                        app.shell.merge_selection_target = Some(*index);
+                    }
+                }
+                if let Some(error) = &app.shell.merge_selection_error {
+                    ui.label(RichText::new(error).color(ui.visuals().error_fg_color));
+                }
+                ui.separator();
+                ui.horizontal(|ui| {
+                    let target = app.shell.merge_selection_target;
+                    if ui
+                        .add_enabled(target.is_some(), Button::new("Merge"))
+                        .clicked()
+                    {
+                        chosen = target;
+                    }
+                    if ui.button("Cancel").clicked() {
+                        app.shell.merge_selection_dialog = false;
+                    }
+                });
+            });
+        if !open {
+            app.shell.merge_selection_dialog = false;
+        }
+        if let Some(target) = chosen {
+            app.merge_selection_into(target);
         }
     }
 

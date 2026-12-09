@@ -3637,6 +3637,44 @@ impl RosmApp {
         self.shell.set_status("Preferences");
     }
 
+    /// Edit → Merge selection: choose another data layer for the selected
+    /// objects, JOSM's `MergeSelectionAction`.
+    pub fn open_merge_selection_dialog(&mut self) {
+        if self.shell.selection.is_empty() {
+            self.shell.set_status("Select the objects to merge first");
+            return;
+        }
+        if self.data_layers.len() < 2 {
+            self.shell
+                .set_status("Add another data layer before merging the selection");
+            return;
+        }
+        self.shell.merge_selection_target = Some(if self.data_layers.active == 0 {
+            1
+        } else {
+            0
+        });
+        self.shell.merge_selection_error = None;
+        self.shell.merge_selection_dialog = true;
+        self.shell
+            .set_status("Merge the selection into another data layer");
+    }
+
+    /// Applies the Merge selection dialog's chosen target layer.
+    pub fn merge_selection_into(&mut self, target: usize) {
+        match self.merge_selection_into_layer(target) {
+            Ok(message) => {
+                self.shell.merge_selection_dialog = false;
+                self.shell.merge_selection_error = None;
+                self.shell.set_status(message);
+            }
+            Err(error) => {
+                self.shell.merge_selection_error = Some(error.clone());
+                self.shell.set_status(format!("Merge selection failed: {error}"));
+            }
+        }
+    }
+
     /// Starts recording a new key combination in the Shortcuts tab.
     pub fn start_shortcut_rebind(&mut self, command: Command) {
         self.shell.preferences.rebinding = Some(command);
@@ -3748,6 +3786,7 @@ impl RosmApp {
             Command::CombineWays => self.combine_selected_ways(),
             Command::ReverseWay => self.reverse_selected_ways(),
             Command::MergeNodes => self.merge_selected_nodes(),
+            Command::MergeSelection => self.open_merge_selection_dialog(),
             Command::JoinNodeToWay => self.join_selected_node_to_way(false),
             Command::MoveNodeOntoWay => self.join_selected_node_to_way(true),
             Command::UnglueNode => self.unglue_selected_node(),

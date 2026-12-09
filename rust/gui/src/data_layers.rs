@@ -266,6 +266,48 @@ impl RosmApp {
         }
     }
 
+    /// Merges the selected primitives (and the objects they reference) into
+    /// another data layer, JOSM's `MergeSelectionAction`. The source layer
+    /// stays unchanged; the target layer gets one undoable merge command.
+    pub fn merge_selection_into_layer(&mut self, target: usize) -> Result<String, String> {
+        if target >= self.data_layers.len() {
+            return Err("No such layer".to_owned());
+        }
+        if target == self.data_layers.active {
+            return Err("Choose a different layer than the active one".to_owned());
+        }
+        let selected = self.shell.selection.items().to_vec();
+        if selected.is_empty() {
+            return Err("Select the objects to merge first".to_owned());
+        }
+        let source = crate::services::upload_subset(&self.editor.data, &selected);
+        let count = source.nodes.len() + source.ways.len() + source.relations.len();
+        let Some(layer) = self.data_layers.items.get_mut(target) else {
+            return Err("No such layer".to_owned());
+        };
+        let Some(editor) = layer.editor.as_mut() else {
+            return Err("The target layer is active; switch layers first".to_owned());
+        };
+        let report = editor
+            .merge_layer(&source)
+            .map_err(|error| error.to_string())?;
+        layer.dirty = true;
+        layer.render.invalidate();
+        let name = layer.name.clone();
+        self.invalidate_caches();
+        let conflicts = report.conflicts.len();
+        Ok(format!(
+            "Merged {count} object(s) into {name}: {} added, {} updated{}",
+            report.added,
+            report.updated,
+            if conflicts > 0 {
+                format!(", {conflicts} conflict(s) kept")
+            } else {
+                String::new()
+            }
+        ))
+    }
+
     /// Merges data layer `index` into the active layer as one undoable
     /// command and removes it. Shared primitives follow JOSM's `DataSetMerger`
     /// rules (see `Editor::merge_layer`); conflicting ones keep the active
@@ -470,6 +512,42 @@ mod tests {
         assert!(app.shell.status.starts_with("Merged layer:"));
         assert!(app.editor.undo());
         assert_eq!(app.data().nodes.len(), 2);
+    }
+
+    #[test]
+    fn merging_the_selection_copies_the_objects_into_the_target_layer() {
+        let mut app = fixture_app();
+        app.add_data_layer();
+        app.switch_data_layer(0);
+        app.select_primitive(PrimitiveRef::Node(1));
+        let message = app.merge_selection_into_layer(1).unwrap();
+        assert!(message.contains("into OSM data 2"), "{message}");
+        assert_eq!(app.data_layers.active, 0, "the source layer stays active");
+        assert!(app.data().node(1).is_some(), "the source keeps its object");
+        let target = app.data_layers.items[1].editor().unwrap();
+        assert!(target.data.node(1).is_some());
+        assert!(target.data.way(10).is_none(), "only the selection is copied");
+        assert!(app.data_layers.items[1].dirty);
+    }
+
+    #[test]
+    fn merging_a_selection_needs_a_selected_target() {
+        let mut app = fixture_app();
+        assert!(app.merge_selection_into_layer(0).is_err());
+        app.add_data_layer();
+        app.switch_data_layer(0);
+        assert!(
+            app.merge_selection_into_layer(1).is_err(),
+            "nothing selected"
+        );
+        app.select_primitive(PrimitiveRef::Way(10));
+        app.merge_selection_into_layer(1).unwrap();
+        let target = app.data_layers.items[1].editor().unwrap();
+        assert!(target.data.way(10).is_some());
+        assert!(
+            target.data.node(1).is_some() && target.data.node(2).is_some(),
+            "the way's nodes come along"
+        );
     }
 
     #[test]

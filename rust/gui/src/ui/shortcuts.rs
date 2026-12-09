@@ -38,6 +38,7 @@ pub enum Command {
     CombineWays,
     ReverseWay,
     MergeNodes,
+    MergeSelection,
     JoinNodeToWay,
     MoveNodeOntoWay,
     UnglueNode,
@@ -70,7 +71,7 @@ pub enum Command {
 }
 
 impl Command {
-    pub const ALL: [Self; 56] = [
+    pub const ALL: [Self; 57] = [
         Self::Open,
         Self::Save,
         Self::Quit,
@@ -98,6 +99,7 @@ impl Command {
         Self::CombineWays,
         Self::ReverseWay,
         Self::MergeNodes,
+        Self::MergeSelection,
         Self::JoinNodeToWay,
         Self::MoveNodeOntoWay,
         Self::UnglueNode,
@@ -163,6 +165,7 @@ impl Command {
             Self::CombineWays => "combine_ways",
             Self::ReverseWay => "reverse_way",
             Self::MergeNodes => "merge_nodes",
+            Self::MergeSelection => "merge_selection",
             Self::JoinNodeToWay => "join_node_to_way",
             Self::MoveNodeOntoWay => "move_node_onto_way",
             Self::UnglueNode => "unglue_node",
@@ -266,6 +269,14 @@ impl Command {
             Self::CombineWays => KeyboardShortcut::new(Modifiers::NONE, Key::C),
             Self::ReverseWay => KeyboardShortcut::new(Modifiers::NONE, Key::R),
             Self::MergeNodes => KeyboardShortcut::new(Modifiers::NONE, Key::M),
+            Self::MergeSelection => KeyboardShortcut::new(
+                Modifiers {
+                    ctrl: true,
+                    shift: true,
+                    ..Modifiers::NONE
+                },
+                Key::M,
+            ),
             Self::JoinNodeToWay => KeyboardShortcut::new(Modifiers::NONE, Key::J),
             Self::MoveNodeOntoWay => KeyboardShortcut::new(Modifiers::NONE, Key::N),
             Self::UnglueNode => KeyboardShortcut::new(Modifiers::NONE, Key::G),
@@ -409,6 +420,7 @@ impl Command {
             Self::CombineWays => "C",
             Self::ReverseWay => "R",
             Self::MergeNodes => "M",
+            Self::MergeSelection => "Ctrl+Shift+M",
             Self::JoinNodeToWay => "J",
             Self::MoveNodeOntoWay => "N",
             Self::UnglueNode => "G",
@@ -471,6 +483,7 @@ impl Command {
             Self::CombineWays => "Combine selected ways",
             Self::ReverseWay => "Reverse selected ways",
             Self::MergeNodes => "Merge selected nodes",
+            Self::MergeSelection => "Merge the selection into another layer",
             Self::JoinNodeToWay => "Join node to nearest way",
             Self::MoveNodeOntoWay => "Move node onto nearest way",
             Self::UnglueNode => "Unglue node from the ways sharing it",

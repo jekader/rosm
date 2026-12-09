@@ -1,0 +1,6 @@
+# Scripted state for docs/merge-selection.png: merge the selected way into
+# the second data layer.
+layer-open fixtures/areas.osm
+layer-switch 0
+select way:-103749
+merge-selection-dialog

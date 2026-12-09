@@ -62,23 +62,32 @@ impl fmt::Debug for OAuthSession {
 }
 
 impl OAuthSession {
+    /// Locks the session state, recovering the data if another thread panicked while
+    /// holding it. The state is a plain token bag, so a poisoned lock is still usable;
+    /// propagating the panic here would take the whole editor down for no gain.
+    fn lock(&self) -> std::sync::MutexGuard<'_, OAuthState> {
+        self.inner
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
     pub fn new(refresh_token: impl Into<String>) -> Self {
         let session = OAuthSession::default();
         {
-            let mut state = session.inner.lock().expect("oauth lock");
+            let mut state = session.lock();
             state.refresh_token = Some(refresh_token.into());
         }
         session
     }
 
     pub fn with_access_token(self, access_token: impl Into<String>) -> Self {
-        self.inner.lock().expect("oauth lock").access_token = Some(access_token.into());
+        self.lock().access_token = Some(access_token.into());
         self
     }
 
     pub fn with_client(self, client_id: impl Into<String>, client_secret: Option<String>) -> Self {
         {
-            let mut state = self.inner.lock().expect("oauth lock");
+            let mut state = self.lock();
             state.client_id = Some(client_id.into());
             state.client_secret = client_secret;
         }
@@ -86,13 +95,13 @@ impl OAuthSession {
     }
 
     pub fn with_token_url(self, url: impl Into<String>) -> Self {
-        self.inner.lock().expect("oauth lock").token_url = Some(url.into());
+        self.lock().token_url = Some(url.into());
         self
     }
 
     pub fn with_expires_at(self, unix_seconds: u64) -> Self {
         {
-            let mut state = self.inner.lock().expect("oauth lock");
+            let mut state = self.lock();
             state.issued_at = Some(now());
             state.expires_at = Some(unix_seconds);
         }
@@ -100,25 +109,25 @@ impl OAuthSession {
     }
 
     pub fn with_scopes(self, scopes: Vec<String>) -> Self {
-        self.inner.lock().expect("oauth lock").scopes = scopes;
+        self.lock().scopes = scopes;
         self
     }
 
     pub fn access_token(&self) -> Option<String> {
-        self.inner.lock().expect("oauth lock").access_token.clone()
+        self.lock().access_token.clone()
     }
 
     pub fn refresh_token(&self) -> Option<String> {
-        self.inner.lock().expect("oauth lock").refresh_token.clone()
+        self.lock().refresh_token.clone()
     }
 
     pub fn token_url(&self) -> Option<String> {
-        self.inner.lock().expect("oauth lock").token_url.clone()
+        self.lock().token_url.clone()
     }
 
     /// `OAuth20Token.shouldRefresh`: refresh once 10% of the token's lifespan is left.
     pub fn should_refresh(&self, now: u64) -> bool {
-        let state = self.inner.lock().expect("oauth lock");
+        let state = self.lock();
         if state.refresh_token.is_none() {
             return false;
         }
@@ -135,7 +144,7 @@ impl OAuthSession {
 
     /// The form body for a refresh request (`OAuth20Token.refresh`).
     pub fn refresh_form(&self) -> Option<String> {
-        let state = self.inner.lock().expect("oauth lock");
+        let state = self.lock();
         let refresh = state.refresh_token.as_ref()?;
         let mut form = format!(
             "grant_type=refresh_token&refresh_token={}",
@@ -163,7 +172,7 @@ impl OAuthSession {
         refresh_token: Option<String>,
         expires_in: Option<u64>,
     ) {
-        let mut state = self.inner.lock().expect("oauth lock");
+        let mut state = self.lock();
         state.access_token = Some(access_token);
         if let Some(refresh_token) = refresh_token {
             state.refresh_token = Some(refresh_token);
@@ -396,5 +405,20 @@ mod tests {
             ApiConfig::from_values(None, None, Some(PathBuf::from("/nonexistent/rosm-token")))
                 .unwrap_err();
         assert!(matches!(error, ApiError::Config(_)));
+    }
+
+    #[test]
+    fn a_poisoned_oauth_lock_is_recovered_instead_of_panicking() {
+        let session = OAuthSession::new("refresh-token").with_access_token("access-token");
+        let shared = session.clone();
+        // A panicking thread poisons the mutex; the session must keep working.
+        let _ = std::thread::spawn(move || {
+            let _guard = shared.inner.lock().expect("lock");
+            panic!("poison the OAuth lock");
+        })
+        .join();
+        assert_eq!(session.access_token().as_deref(), Some("access-token"));
+        assert_eq!(session.refresh_token().as_deref(), Some("refresh-token"));
+        assert!(!session.should_refresh(0));
     }
 }

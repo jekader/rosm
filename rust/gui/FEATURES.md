@@ -230,9 +230,9 @@ narrow, **low** is marginal or covered by another path.
 | `SelectAllAction`, `UnselectAllAction`, `InvertSelectionAction` | ported | high | Edit → Select all / Unselect all / Invert selection, Selection list and `Ctrl+A` / `Ctrl+Shift+A` / `Esc`. |
 | `SelectNonBranchingWaySequencesAction` | ported | high | Edit → Non-branching way sequences (`Shift+W`): extends the selected ways along endpoints that have exactly one unselected continuation, stopping at branches, selected ways and way ends. Pure selection, no undo entry. |
 | `SelectSharedChildObjectsAction` | ported | medium | Edit → Select shared child objects intersects the selected ways' nodes and relations' members; no shortcut, like JOSM. Pure selection, no undo entry. |
-| `SelectByInternalPointAction` | missing | medium | Double-click in JOSM selects the smallest closed way or multipolygon under the pointer; ROSM's Select-tool double-click still fits the data. |
+| `SelectByInternalPointAction` | ported | medium | Select-tool double-click selects the smallest closed way or multipolygon containing the pointer; Shift adds the smallest area and Ctrl removes every enclosing area. Member ways of a containing multipolygon are not returned, and holes/nested islands use even-odd ring containment. |
 | `SelectLassoAction` (select all inside a drawn area) | ported | high | Lasso tool selects nodes inside and ways fully inside the drawn polygon (Shift adds). |
-| `mapmode/SelectAction` | partial | high | Click/shift select, drag move, rotate and scale work. JOSM's double-click surrounding-object selection and repeated-click cycling through overlapping objects are absent. |
+| `mapmode/SelectAction` | partial | high | Click/shift select, drag move, rotate, scale and double-click select-by-internal-point work. JOSM's repeated-click cycling through overlapping objects is absent. |
 | `mapmode/DrawAction` | ported | high | Nodes, snapping, closing, extension, insertion and Follow line. |
 | `mapmode/DeleteAction`, `command/DeleteCommand` | ported | high | Delete tool and Delete/`Ctrl+Delete`, segment delete, reference-aware delete. |
 | `ExtrudeAction` | ported | high | Extrude tool with 90° Shift lock, core `extrude_segment`. |
@@ -257,8 +257,8 @@ narrow, **low** is marginal or covered by another path.
 | `ReportBugAction`, `ShowStatusReportAction`, `RestartAction` | missing | low | Application shell actions, not editing. |
 
 The remaining gap in this audit is therefore small and selection-focused.
-Non-branching way sequences, shared child objects and updating an existing
-multipolygon are now ported; select-by-internal-point double-click and the
+Non-branching way sequences, shared child objects, updating an existing
+multipolygon and select-by-internal-point double-click are now ported; the
 download-refresh actions stay as the listed medium-value work.
 
 ## Commands added to the core for the GUI

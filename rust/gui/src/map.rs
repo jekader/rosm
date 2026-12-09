@@ -1217,6 +1217,112 @@ impl MapView {
         selection
     }
 
+    /// JOSM's `SelectByInternalPointAction`: every closed way and multipolygon
+    /// relation that contains the geographic point, smallest first.
+    ///
+    /// A multipolygon counts as containing the point when an odd number of its
+    /// closed way members contain it, so inner rings and nested islands work
+    /// without depending on the outer/inner roles. The relation is ordered by
+    /// its bounding-box area, as JOSM does.
+    pub fn surrounding_objects(
+        &self,
+        data: &DataSet,
+        lat: f64,
+        lon: f64,
+    ) -> Vec<PrimitiveRef> {
+        let point = self.projection.project(lat, lon);
+        let mut found: Vec<(f64, PrimitiveRef)> = Vec::new();
+        let mut multipolygon_members: HashSet<i64> = HashSet::new();
+
+        for way in data.ways.values() {
+            if way.deleted
+                || !way.is_closed()
+                || self.filtered_out(PrimitiveRef::Way(way.id))
+            {
+                continue;
+            }
+            let Some(points) = self.projected_ring(data, way) else {
+                continue;
+            };
+            if point_in_polygon(point, &points) {
+                found.push((polygon_area(&points), PrimitiveRef::Way(way.id)));
+            }
+        }
+
+        for relation in data.relations.values() {
+            if relation.deleted
+                || relation.tags.get("type") != Some("multipolygon")
+                || self.filtered_out(PrimitiveRef::Relation(relation.id))
+            {
+                continue;
+            }
+            let mut rings: Vec<Vec<(f64, f64)>> = Vec::new();
+            for member in &relation.members {
+                if member.kind != "way" {
+                    continue;
+                }
+                let Some(way) = data.way(member.id).filter(|way| !way.deleted) else {
+                    continue;
+                };
+                if let Some(points) = self.projected_ring(data, way) {
+                    rings.push(points);
+                }
+            }
+            if rings.is_empty() {
+                continue;
+            }
+            let enclosing = rings
+                .iter()
+                .filter(|ring| point_in_polygon(point, ring))
+                .count();
+            if enclosing % 2 == 1 {
+                // JOSM excludes the member ways of a containing multipolygon
+                // from the result, so a double-click selects the relation.
+                for member in &relation.members {
+                    if member.kind == "way"
+                        && data
+                            .way(member.id)
+                            .is_some_and(|way| !way.deleted && way.is_closed())
+                    {
+                        multipolygon_members.insert(member.id);
+                    }
+                }
+                let mut bounds = WorldBounds::empty();
+                for ring in &rings {
+                    for (x, y) in ring {
+                        bounds.extend(*x, *y);
+                    }
+                }
+                let area = (bounds.max_x - bounds.min_x) * (bounds.max_y - bounds.min_y);
+                found.push((area.abs(), PrimitiveRef::Relation(relation.id)));
+            }
+        }
+        found.retain(|(_, primitive)| match primitive {
+            PrimitiveRef::Way(id) => !multipolygon_members.contains(id),
+            _ => true,
+        });
+
+        found.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+        found.into_iter().map(|(_, primitive)| primitive).collect()
+    }
+
+    /// A way's nodes in projected coordinates, or `None` when a node is
+    /// missing (which makes the ring unwinding impossible).
+    fn projected_ring(&self, data: &DataSet, way: &crate::osm::Way) -> Option<Vec<(f64, f64)>> {
+        if way.nodes.len() < 3 {
+            return None;
+        }
+        let mut points = Vec::with_capacity(way.nodes.len());
+        for id in &way.nodes {
+            let node = data.node(*id)?;
+            if node.deleted {
+                return None;
+            }
+            points.push(self.projection.project(node.lat, node.lon));
+        }
+        Some(points)
+    }
+
     #[cfg(test)]
     fn way_points(
         &self,
@@ -2017,6 +2123,22 @@ fn dist_point_segment(point: Pos2, a: Pos2, b: Pos2) -> f32 {
 }
 
 /// Even-odd point-in-polygon test on plain coordinates.
+/// Absolute shoelace area of a projected ring.
+fn polygon_area(polygon: &[(f64, f64)]) -> f64 {
+    if polygon.len() < 3 {
+        return 0.0;
+    }
+    let mut area = 0.0;
+    let mut j = polygon.len() - 1;
+    for i in 0..polygon.len() {
+        let (xi, yi) = polygon[i];
+        let (xj, yj) = polygon[j];
+        area += xj * yi - xi * yj;
+        j = i;
+    }
+    (area / 2.0).abs()
+}
+
 pub fn point_in_polygon(point: (f64, f64), polygon: &[(f64, f64)]) -> bool {
     if polygon.len() < 3 {
         return false;
@@ -2457,6 +2579,50 @@ mod tests {
             "way 11 leaves the polygon through node 4"
         );
         assert!(view.lasso_selection(&data, &polygon[..2]).is_empty());
+    }
+
+    #[test]
+    fn internal_point_finds_the_smallest_area_and_prefers_multipolygons() {
+        let data = parse_str(
+            r#"<osm version='0.6'>
+              <node id='1' lat='0.000' lon='0.000'/>
+              <node id='2' lat='0.000' lon='0.004'/>
+              <node id='3' lat='0.004' lon='0.004'/>
+              <node id='4' lat='0.004' lon='0.000'/>
+              <way id='10'><nd ref='1'/><nd ref='2'/><nd ref='3'/><nd ref='4'/><nd ref='1'/></way>
+              <node id='5' lat='0.001' lon='0.001'/>
+              <node id='6' lat='0.001' lon='0.003'/>
+              <node id='7' lat='0.003' lon='0.003'/>
+              <node id='8' lat='0.003' lon='0.001'/>
+              <way id='11'><nd ref='5'/><nd ref='6'/><nd ref='7'/><nd ref='8'/><nd ref='5'/></way>
+              <node id='9' lat='-0.001' lon='-0.001'/>
+              <node id='12' lat='-0.001' lon='0.005'/>
+              <node id='13' lat='0.005' lon='0.005'/>
+              <node id='14' lat='0.005' lon='-0.001'/>
+              <way id='15'><nd ref='9'/><nd ref='12'/><nd ref='13'/><nd ref='14'/><nd ref='9'/></way>
+              <relation id='20'>
+                <member type='way' ref='10' role='outer'/>
+                <member type='way' ref='11' role='inner'/>
+                <tag k='type' v='multipolygon'/>
+              </relation>
+            </osm>"#,
+        );
+        let view = MapView::default();
+        assert_eq!(
+            view.surrounding_objects(&data, 0.0005, 0.0005),
+            vec![PrimitiveRef::Relation(20), PrimitiveRef::Way(15)],
+            "the outer member way is replaced by its containing multipolygon"
+        );
+        assert_eq!(
+            view.surrounding_objects(&data, 0.002, 0.002),
+            vec![
+                PrimitiveRef::Way(11),
+                PrimitiveRef::Way(10),
+                PrimitiveRef::Way(15)
+            ],
+            "the hole is not part of the multipolygon, so the inner ring wins"
+        );
+        assert!(view.surrounding_objects(&data, 0.010, 0.010).is_empty());
     }
 
     #[test]

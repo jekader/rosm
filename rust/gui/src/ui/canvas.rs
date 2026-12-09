@@ -127,7 +127,11 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
             if app.shell.tool == Tool::DrawWay {
                 app.finish_way();
             } else if app.shell.tool == Tool::Select {
-                app.request_fit();
+                if let Some(pos) = response.interact_pointer_pos() {
+                    let (shift, ctrl) =
+                        ui.input(|input| (input.modifiers.shift, input.modifiers.ctrl));
+                    app.select_by_internal_point_at(rect, pos, shift, ctrl);
+                }
             }
             ui.ctx().request_repaint();
         } else if response.clicked() {

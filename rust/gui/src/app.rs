@@ -581,6 +581,68 @@ impl RosmApp {
         }
     }
 
+    /// Selects the smallest closed way or multipolygon containing a point
+    /// (JOSM `SelectByInternalPointAction`, double-click in the Select tool).
+    /// Shift adds the smallest area; Ctrl removes every surrounding area.
+    pub fn select_by_internal_point(
+        &mut self,
+        lat: f64,
+        lon: f64,
+        add: bool,
+        remove: bool,
+    ) {
+        let surrounding = self
+            .map
+            .surrounding_objects(&self.editor.data, lat, lon);
+        if surrounding.is_empty() {
+            self.shell
+                .set_status("No closed way or multipolygon contains this point");
+            return;
+        }
+        if remove {
+            let before = self.shell.selection.len();
+            for primitive in &surrounding {
+                self.shell.selection.remove(*primitive);
+            }
+            let removed = before.saturating_sub(self.shell.selection.len());
+            self.ensure_tags();
+            self.shell.set_status(format!(
+                "Removed {removed} surrounding area(s) from the selection"
+            ));
+            return;
+        }
+        let smallest = surrounding[0];
+        if add {
+            let contains = self.shell.selection.contains(smallest);
+            if !contains {
+                let mut items = self.shell.selection.items().to_vec();
+                items.push(smallest);
+                self.shell.selection.set_many(items);
+            }
+            self.ensure_tags();
+            self.shell
+                .set_status(format!("Added {} by internal point", smallest.label()));
+        } else {
+            self.shell.selection.set(smallest);
+            self.ensure_tags();
+            self.shell
+                .set_status(format!("Selected {} by internal point", smallest.label()));
+        }
+    }
+
+    /// Applies [`select_by_internal_point`](Self::select_by_internal_point) to
+    /// a screen position.
+    pub fn select_by_internal_point_at(
+        &mut self,
+        rect: egui::Rect,
+        pos: egui::Pos2,
+        add: bool,
+        remove: bool,
+    ) {
+        let (lat, lon) = self.map.lat_lon_at(rect, pos);
+        self.select_by_internal_point(lat, lon, add, remove);
+    }
+
     /// Extends the selected ways along unambiguous continuations (JOSM
     /// `SelectNonBranchingWaySequencesAction`, Shift+W). A selection command,
     /// so it does not add an undo entry.
@@ -6029,6 +6091,50 @@ mod tests {
         );
         assert!(app.shell.status.contains("Added 1 way"));
         assert_eq!(app.editor.undo_len(), undo_before, "selection has no undo entry");
+    }
+
+    #[test]
+    fn selecting_an_area_by_an_internal_point() {
+        let mut app = RosmApp::new(rosm_core::xml::parse_str(
+            r#"<osm version='0.6'>
+              <node id='1' lat='0.000' lon='0.000'/>
+              <node id='2' lat='0.000' lon='0.004'/>
+              <node id='3' lat='0.004' lon='0.004'/>
+              <node id='4' lat='0.004' lon='0.000'/>
+              <way id='10'><nd ref='1'/><nd ref='2'/><nd ref='3'/><nd ref='4'/><nd ref='1'/></way>
+              <node id='5' lat='0.001' lon='0.001'/>
+              <node id='6' lat='0.001' lon='0.003'/>
+              <node id='7' lat='0.003' lon='0.003'/>
+              <node id='8' lat='0.003' lon='0.001'/>
+              <way id='11'><nd ref='5'/><nd ref='6'/><nd ref='7'/><nd ref='8'/><nd ref='5'/></way>
+              <node id='9' lat='-0.001' lon='-0.001'/>
+              <node id='12' lat='-0.001' lon='0.005'/>
+              <node id='13' lat='0.005' lon='0.005'/>
+              <node id='14' lat='0.005' lon='-0.001'/>
+              <way id='15'><nd ref='9'/><nd ref='12'/><nd ref='13'/><nd ref='14'/><nd ref='9'/></way>
+              <relation id='20'>
+                <member type='way' ref='10' role='outer'/>
+                <member type='way' ref='11' role='inner'/>
+                <tag k='type' v='multipolygon'/>
+              </relation>
+            </osm>"#,
+        ));
+        app.select_by_internal_point(0.0005, 0.0005, false, false);
+        assert_eq!(app.shell.selection.single(), Some(PrimitiveRef::Relation(20)));
+        app.select_by_internal_point(0.002, 0.002, false, false);
+        assert_eq!(app.shell.selection.single(), Some(PrimitiveRef::Way(11)));
+
+        app.shell.selection.set(PrimitiveRef::Way(15));
+        app.select_by_internal_point(0.0005, 0.0005, true, false);
+        assert_eq!(
+            app.shell.selection.items(),
+            &[PrimitiveRef::Way(15), PrimitiveRef::Relation(20)]
+        );
+        app.select_by_internal_point(0.0005, 0.0005, false, true);
+        assert!(app.shell.selection.is_empty());
+
+        app.select_by_internal_point(0.01, 0.01, false, false);
+        assert!(app.shell.status.contains("No closed way"));
     }
 
     #[test]

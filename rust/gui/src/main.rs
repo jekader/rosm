@@ -156,10 +156,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     })?;
     let parse_start = std::time::Instant::now();
     let mut app = app::RosmApp::open(&file)?;
-    app.load_wasm_plugins();
     if let Err(error) = app.load_default_settings() {
         eprintln!("warning: could not load the OAuth settings: {error}");
     }
+    // Load the plugins after the settings: the config holds the SHA-256
+    // allow-list that decides whether a module outside the user plugin
+    // directory may run.
+    app.load_wasm_plugins();
+    app.restore_plugin_choices();
     app.load_installed_presets();
     let parse_time = parse_start.elapsed();
     if let Some(primitive) = selection {

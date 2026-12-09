@@ -46,6 +46,7 @@ use wasmi::{
 };
 
 use crate::model::DataSet;
+use crate::plugin::trust::{ModuleTrust, TrustPolicy, sha256_hex};
 use crate::plugin::{MapOverlay, Plugin};
 use crate::validation::{Primitive, Severity, ValidationError};
 
@@ -155,9 +156,13 @@ pub struct WasmPlugin {
     /// host leaks one short string per loaded plugin instead of per finding.
     test_name: &'static str,
     /// The module file, when the plugin was loaded from disk rather than from
-    /// an in-memory source. Preferences shows a trust warning for a path
+    /// an in-memory source. Preferences shows the trust state for a path
     /// outside the user plugin directory.
     path: Option<PathBuf>,
+    /// SHA-256 of the module bytes; the identity a trust entry records.
+    hash: String,
+    /// Whether the trust policy allows this module to run.
+    trust: ModuleTrust,
     engine: Engine,
     module: Module,
     limits: Limits,
@@ -166,6 +171,9 @@ pub struct WasmPlugin {
 impl WasmPlugin {
     /// Compiles `source`, which may be a WASM binary or (because wasmi is built
     /// with its `wat` feature) WAT text. Nothing touches the filesystem here.
+    ///
+    /// An in-memory module starts trusted: its caller already has the bytes,
+    /// and [`load_dir_with_trust`] applies the allow-list when one is wanted.
     pub fn from_bytes(source: &[u8], limits: Limits) -> Result<Self, WasmError> {
         if source.len() > limits.max_module_bytes {
             return Err(WasmError::new(format!(
@@ -186,6 +194,8 @@ impl WasmPlugin {
             description: String::new(),
             test_name: "WASM plugin",
             path: None,
+            hash: sha256_hex(source),
+            trust: ModuleTrust::Trusted,
             engine,
             module,
             limits,
@@ -230,6 +240,21 @@ impl WasmPlugin {
     /// The module file this plugin was loaded from, if any.
     pub fn path(&self) -> Option<&Path> {
         self.path.as_deref()
+    }
+
+    /// SHA-256 of the module bytes.
+    pub fn hash(&self) -> &str {
+        &self.hash
+    }
+
+    /// Applies a trust decision from [`TrustPolicy::evaluate`].
+    pub fn set_trust(&mut self, trust: ModuleTrust) {
+        self.trust = trust;
+    }
+
+    /// The trust decision currently applied to this module.
+    pub fn trust(&self) -> &ModuleTrust {
+        &self.trust
     }
 
     /// Instantiates a store with no state carried over from a previous call.
@@ -413,6 +438,18 @@ impl Plugin for WasmPlugin {
         self.path.as_deref()
     }
 
+    fn content_hash(&self) -> Option<&str> {
+        Some(&self.hash)
+    }
+
+    fn is_trusted(&self) -> bool {
+        self.trust.is_trusted()
+    }
+
+    fn trust_reason(&self) -> Option<&str> {
+        self.trust.reason()
+    }
+
     fn validate(&self, data: &DataSet) -> Vec<ValidationError> {
         match self.run_hook("validate", data) {
             Ok(bytes) => match self.parse_findings(&bytes) {
@@ -449,8 +486,8 @@ impl Plugin for WasmPlugin {
 /// The user's plugin directory, ignoring `ROSM_PLUGINS_DIR`:
 /// `$XDG_CONFIG_HOME/rosm/plugins`, else `~/.config/rosm/plugins`.
 ///
-/// This is the trusted location Preferences compares a loaded module's path
-/// against; a guest elsewhere gets a trust warning.
+/// This is the trusted location the trust policy compares a loaded module's
+/// path against; a guest elsewhere needs an allow-list entry.
 pub fn user_plugins_dir() -> Option<PathBuf> {
     let config = std::env::var_os("XDG_CONFIG_HOME")
         .map(PathBuf::from)
@@ -470,8 +507,23 @@ pub fn default_plugins_dir() -> Option<PathBuf> {
 ///
 /// A missing directory is not an error. A bad module is skipped and reported
 /// in [`LoadReport::errors`] with the path and reason; duplicate ids keep the
-/// first file and report the second.
+/// first file and report the second. Every module starts trusted; the GUI uses
+/// [`load_dir_with_trust`] so the allow-list decides.
 pub fn load_dir(dir: &Path, limits: Limits) -> LoadReport {
+    load_dir_with_trust(dir, limits, &mut TrustPolicy::permissive())
+}
+
+/// Loads every module in `dir` and applies `policy` to each one.
+///
+/// Modules the policy refuses stay in the report so Preferences can show their
+/// SHA-256 and the reason; the registry never starts them until they are
+/// trusted. A path whose recorded hash no longer matches is revoked inside the
+/// policy, so persisting `policy.store()` after this call drops the stale trust.
+pub fn load_dir_with_trust(
+    dir: &Path,
+    limits: Limits,
+    policy: &mut TrustPolicy,
+) -> LoadReport {
     let mut report = LoadReport::default();
     let entries = match std::fs::read_dir(dir) {
         Ok(entries) => entries,
@@ -499,7 +551,7 @@ pub fn load_dir(dir: &Path, limits: Limits) -> LoadReport {
     let mut ids = BTreeSet::new();
     for path in paths {
         match WasmPlugin::from_file(&path, limits.clone()) {
-            Ok(plugin) => {
+            Ok(mut plugin) => {
                 let id = plugin.id().to_owned();
                 if !ids.insert(id.clone()) {
                     report.errors.push(PluginLoadError {
@@ -508,6 +560,7 @@ pub fn load_dir(dir: &Path, limits: Limits) -> LoadReport {
                     });
                     continue;
                 }
+                plugin.set_trust(policy.evaluate(&path, plugin.hash()));
                 report.plugins.push(Box::new(plugin));
             }
             Err(error) => {
@@ -1138,8 +1191,60 @@ mod tests {
     }
 
     #[test]
-    fn load_dir_skips_bad_files_and_reports_why() {
-        let dir = std::env::temp_dir().join(format!(
+    fn loader_applies_the_trust_policy_and_revokes_a_changed_hash() {
+        use crate::plugin::trust::TrustStore;
+
+        let root = std::env::temp_dir().join(format!(
+            "rosm-wasm-trust-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let plugins = root.join("plugins");
+        let downloads = root.join("downloads");
+        std::fs::create_dir_all(&plugins).unwrap();
+        std::fs::create_dir_all(&downloads).unwrap();
+        let module = downloads.join("example.wat");
+        std::fs::write(&module, BASIC).unwrap();
+
+        let mut policy =
+            TrustPolicy::sandboxed(Some(plugins.clone()), TrustStore::default());
+        let report = load_dir_with_trust(&downloads, Limits::default(), &mut policy);
+        assert_eq!(report.plugins.len(), 1);
+        assert!(!report.plugins[0].is_trusted());
+        let hash = report.plugins[0]
+            .content_hash()
+            .expect("a disk module has a hash")
+            .to_owned();
+        assert_eq!(hash, sha256_hex(BASIC.as_bytes()));
+        assert!(report.plugins[0].trust_reason().unwrap().contains("allow-list"));
+
+        // Trust the exact bytes and reload: the module may run now.
+        let hash = report.plugins[0].content_hash().unwrap().to_owned();
+        let mut store = TrustStore::default();
+        assert!(store.trust(&module, &hash));
+        let mut policy = TrustPolicy::sandboxed(Some(plugins.clone()), store);
+        let report = load_dir_with_trust(&downloads, Limits::default(), &mut policy);
+        assert!(report.plugins[0].is_trusted());
+        assert!(report.plugins[0].trust_reason().is_none());
+
+        // Change the bytes at the same path: the entry is dropped, not reused.
+        std::fs::write(&module, BASIC.replace("Example plugin", "Changed plugin")).unwrap();
+        let report = load_dir_with_trust(&downloads, Limits::default(), &mut policy);
+        assert!(!report.plugins[0].is_trusted());
+        assert!(report.plugins[0]
+            .trust_reason()
+            .unwrap()
+            .contains("changed since it was trusted"));
+        assert!(policy.store().trusted_hash(&module).is_none());
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn load_dir_skips_bad_files_and_reports_why() {        let dir = std::env::temp_dir().join(format!(
             "rosm-wasm-plugins-{}-{}",
             std::process::id(),
             std::time::SystemTime::now()

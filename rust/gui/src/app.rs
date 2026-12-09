@@ -110,6 +110,8 @@ pub struct RosmApp {
     pub plugins: rosm_core::plugin::Registry,
     /// Where WASM plugins were loaded from, once the desktop shell scanned it.
     pub plugin_dir: Option<PathBuf>,
+    /// Allow-listed module paths with their SHA-256, persisted in the config.
+    pub plugin_trust: rosm_core::plugin::trust::TrustStore,
     /// Modules skipped at load, with the path and reason. Shown in Preferences.
     pub plugin_errors: Vec<String>,
     /// Cached plugin overlays: (editor revision, registry revision, overlays).
@@ -183,6 +185,7 @@ impl RosmApp {
             validator: ValidatorState::default(),
             plugins: rosm_core::plugin::Registry::with_builtins(),
             plugin_dir: None,
+            plugin_trust: rosm_core::plugin::trust::TrustStore::default(),
             plugin_errors: Vec::new(),
             plugin_overlays: std::cell::RefCell::new((u64::MAX, u64::MAX, Vec::new())),
             history: HistoryBrowser::default(),
@@ -219,7 +222,8 @@ impl RosmApp {
 
     /// Scans the default plugin directory (or `ROSM_PLUGINS_DIR`) for WASM
     /// guests and merges them into the registry. Called by the desktop shell
-    /// before settings are loaded; tests call [`Self::load_wasm_plugins_from`].
+    /// after the saved settings (and so the trust allow-list) are loaded;
+    /// tests call [`Self::load_wasm_plugins_from`].
     pub fn load_wasm_plugins(&mut self) {
         if let Some(dir) = rosm_core::plugin::wasm::default_plugins_dir() {
             self.load_wasm_plugins_from(&dir);
@@ -228,12 +232,47 @@ impl RosmApp {
 
     /// Loads `.wasm` files from `dir`, skipping bad modules with a reason that
     /// Preferences can display. The built-ins stay registered first.
+    ///
+    /// A module outside the user plugin directory is listed but not trusted
+    /// until its SHA-256 is on [`Self::plugin_trust`]; a stale entry for a path
+    /// whose bytes changed is dropped here and the updated store is persisted.
     pub fn load_wasm_plugins_from(&mut self, dir: &Path) {
-        let report = rosm_core::plugin::wasm::load_dir(dir, Default::default());
+        let trusted_dir = rosm_core::plugin::wasm::user_plugins_dir();
+        let mut policy = rosm_core::plugin::trust::TrustPolicy::sandboxed(
+            trusted_dir,
+            self.plugin_trust.clone(),
+        );
+        let report =
+            rosm_core::plugin::wasm::load_dir_with_trust(dir, Default::default(), &mut policy);
+        // `evaluate` drops a stale entry for a changed module; the in-memory
+        // store is authoritative and the next config save writes the removal.
+        self.plugin_trust = policy.into_store();
         self.plugin_dir = Some(dir.to_path_buf());
         self.plugin_errors = report.errors.iter().map(ToString::to_string).collect();
         self.plugins = rosm_core::plugin::Registry::with_builtins_and(report.plugins);
         *self.plugin_overlays.borrow_mut() = (u64::MAX, u64::MAX, Vec::new());
+    }
+
+    /// Re-applies the saved `[plugins]` choices after the WASM modules are
+    /// registered. The early settings load only had the built-ins; this second
+    /// pass starts the persisted guests too (untrusted ones stay off).
+    pub fn restore_plugin_choices(&mut self) {
+        let Some(path) = self.settings_path.clone() else {
+            return;
+        };
+        if let Ok(saved) = crate::settings::SavedSettings::load(&path) {
+            self.plugins.apply_saved(&saved.plugins);
+        }
+    }
+
+    /// Records `path` with exactly `hash` as trusted and rescans the plugin
+    /// directory, so the module can be enabled in the same session.
+    pub fn trust_plugin(&mut self, path: &Path, hash: &str) {
+        if !self.plugin_trust.trust(path, hash) {
+            return;
+        }
+        self.remember_ui_settings();
+        self.reload_plugins();
     }
 
     /// Rescans the plugin directory and applies the enable choices now, without

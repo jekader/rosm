@@ -96,6 +96,9 @@ pub struct SavedSettings {
     pub ignored_validator_errors: Vec<String>,
     /// Compiled-in plugin id → enabled choice from Preferences → Plugins.
     pub plugins: BTreeMap<String, bool>,
+    /// Trusted WASM modules as module path → SHA-256 hex digest. A module
+    /// outside the user plugin directory only runs when it is listed here.
+    pub plugin_trust: BTreeMap<String, String>,
     /// Rebound shortcuts as `command=Ctrl+Alt+K`.
     pub shortcut_overrides: Vec<String>,
     /// Toolbar button order, left to right.
@@ -188,6 +191,7 @@ impl Default for SavedSettings {
             disabled_checker_styles: Vec::new(),
             ignored_validator_errors: Vec::new(),
             plugins: BTreeMap::new(),
+            plugin_trust: BTreeMap::new(),
             shortcut_overrides: Vec::new(),
             toolbar_order: Vec::new(),
             toolbar_hidden: Vec::new(),
@@ -248,6 +252,7 @@ enum Section {
     Imagery,
     Display,
     Remote,
+    PluginTrust,
     Unknown,
 }
 
@@ -652,6 +657,16 @@ impl SavedSettings {
                 ));
             }
         }
+        if !self.plugin_trust.is_empty() {
+            out.push_str("\n[plugin_trust]\n");
+            for (path, hash) in &self.plugin_trust {
+                out.push_str(&format!(
+                    "\"{}\" = \"{}\"\n",
+                    toml_escape(path),
+                    toml_escape(hash)
+                ));
+            }
+        }
         out
     }
 
@@ -709,6 +724,8 @@ impl SavedSettings {
                     Section::Display
                 } else if header == "remote" {
                     Section::Remote
+                } else if header == "plugin_trust" {
+                    Section::PluginTrust
                 } else {
                     Section::Unknown
                 };
@@ -900,6 +917,14 @@ impl SavedSettings {
                 Section::Plugins => {
                     if let Some(enabled) = toml_bool(value) {
                         settings.plugins.insert(key, enabled);
+                    }
+                }
+                Section::PluginTrust => {
+                    if let Some(hash) = toml_string(value)
+                        && hash.len() == 64
+                        && hash.chars().all(|c| c.is_ascii_hexdigit())
+                    {
+                        settings.plugin_trust.insert(key, hash.to_ascii_lowercase());
                     }
                 }
                 Section::Remote => match key.as_str() {
@@ -1554,6 +1579,10 @@ mod tests {
                 ("fixme-checker".to_owned(), true),
                 ("oneway-arrows".to_owned(), false),
             ]),
+            plugin_trust: BTreeMap::from([(
+                "/plugins/guest.wasm".to_owned(),
+                "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad".to_owned(),
+            )]),
             shortcut_overrides: vec!["open=Ctrl+Alt+J".to_owned()],
             toolbar_order: vec!["open".to_owned(), "save".to_owned(), "undo".to_owned()],
             toolbar_hidden: vec!["mirror".to_owned()],
@@ -1677,6 +1706,25 @@ mod tests {
         assert!(parsed.data_browser_open);
         let parsed = SavedSettings::parse("[ui]\ndata_browser_open = nope\n").unwrap();
         assert!(!parsed.data_browser_open);
+    }
+
+    #[test]
+    fn plugin_trust_round_trips_and_ignores_malformed_hashes() {
+        let digest = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+        let text = format!(
+            "[plugin_trust]\n\"/home/x/guest.wasm\" = \"{digest}\"\n\"/home/x/short.wasm\" = \"abc\"\n"
+        );
+        let parsed = SavedSettings::parse(&text).unwrap();
+        assert_eq!(parsed.plugin_trust["/home/x/guest.wasm"], digest);
+        assert!(!parsed.plugin_trust.contains_key("/home/x/short.wasm"));
+        let settings = SavedSettings {
+            plugin_trust: parsed.plugin_trust,
+            ..SavedSettings::default()
+        };
+        let text = settings.to_text();
+        assert!(text.contains("[plugin_trust]"), "{text}");
+        assert_eq!(SavedSettings::parse(&text).unwrap(), settings);
+        assert!(SavedSettings::default().plugin_trust.is_empty());
     }
 
     #[test]

@@ -1171,7 +1171,7 @@ fn plugins_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
     }
     ui.separator();
 
-    let trusted = rosm_core::plugin::wasm::user_plugins_dir();
+    let user_dir = rosm_core::plugin::wasm::user_plugins_dir();
     let entries: Vec<_> = app
         .plugins
         .all()
@@ -1183,6 +1183,9 @@ fn plugins_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
                 app.plugins.preference(plugin.id()).unwrap_or(false),
                 app.plugins.is_active(plugin.id()),
                 plugin.source_path().map(std::path::Path::to_path_buf),
+                plugin.content_hash().map(str::to_owned),
+                plugin.is_trusted(),
+                plugin.trust_reason().map(str::to_owned),
             )
         })
         .collect();
@@ -1190,35 +1193,85 @@ fn plugins_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
         ui.label(RichText::new("This build has no plugins registered.").weak());
         return;
     }
+    // A blocked module needs attention, so it goes above the ready ones.
+    let mut entries = entries;
+    entries.sort_by(|a, b| a.7.cmp(&b.7).then_with(|| a.1.cmp(&b.1)));
 
     let mut changed = false;
+    let mut trust_request: Option<(std::path::PathBuf, String)> = None;
     let mut untrusted = Vec::new();
-    for (id, name, description, mut enabled, active, source) in entries {
+    for (id, name, description, mut enabled, active, source, hash, is_trusted, reason) in entries {
         ui.horizontal(|ui| {
-            if ui.checkbox(&mut enabled, &name).changed() {
-                app.plugins.set_preference(&id, enabled);
-                changed = true;
-            }
-            if enabled != active {
+            ui.add_enabled_ui(is_trusted, |ui| {
+                if ui.checkbox(&mut enabled, &name).changed() {
+                    app.plugins.set_preference(&id, enabled);
+                    changed = true;
+                }
+            });
+            if !is_trusted {
+                ui.label(RichText::new("blocked: untrusted").weak().size(10.5));
+            } else if enabled != active {
                 ui.label(RichText::new("pending: Reload plugins").weak().size(10.5));
             } else if active {
                 ui.label(RichText::new("running").weak().size(10.5));
             }
         });
+        ui.horizontal(|ui| {
+            if let Some(hash) = &hash {
+                ui.label(
+                    RichText::new(format!("SHA-256: {hash}"))
+                        .monospace()
+                        .weak()
+                        .size(10.0),
+                )
+                .on_hover_text("Identity recorded by the trust allow-list");
+            }
+            if !is_trusted
+                && let (Some(hash), Some(source)) = (&hash, &source)
+                && ui
+                    .button("Trust this build")
+                    .on_hover_text(
+                        "Add this module's SHA-256 to the config allow-list and rescan",
+                    )
+                    .clicked()
+            {
+                trust_request = Some((source.clone(), hash.clone()));
+            }
+        });
         ui.label(RichText::new(description).weak().size(11.0));
         if let Some(source) = &source {
-            let outside = match &trusted {
+            let outside = match &user_dir {
                 Some(dir) => source.parent() != Some(dir.as_path()),
                 None => true,
             };
             if outside {
                 untrusted.push(format!("{} ({id}) is loaded from {}", name, source.display()));
             }
+            if !is_trusted {
+                let full_reason = reason
+                    .as_deref()
+                    .unwrap_or("not in the trusted allow-list");
+                // The hash is already on its own line, so the short reason
+                // keeps the tab compact; the full text is the tooltip.
+                let short_reason = full_reason
+                    .split(" (SHA-256")
+                    .next()
+                    .unwrap_or(full_reason)
+                    .trim_end_matches(';');
+                ui.colored_label(
+                    egui::Color32::from_rgb(230, 160, 40),
+                    RichText::new(format!("Disabled: {short_reason}")).size(10.5),
+                )
+                .on_hover_text(full_reason);
+            }
         }
         ui.add_space(5.0);
     }
     if changed {
         app.remember_ui_settings();
+    }
+    if let Some((path, hash)) = trust_request {
+        app.trust_plugin(&path, &hash);
     }
 
     if !untrusted.is_empty() {
@@ -1227,21 +1280,21 @@ fn plugins_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
             egui::Color32::from_rgb(230, 160, 40),
             RichText::new("Plugins outside the user plugin directory").strong(),
         );
-        let trusted = trusted
+        let trusted = user_dir
             .as_ref()
             .map(|dir| dir.display().to_string())
             .unwrap_or_else(|| "the user plugin directory".to_owned());
         ui.label(
             RichText::new(format!(
-                "Trusted location: {trusted}. A guest anywhere else still runs in the WASM \
-                 sandbox, but only enable plugins you trust."
+                "Trusted location: {trusted}. A guest elsewhere stays disabled until its \
+                 SHA-256 is on the allow-list; it never runs silently."
             ))
             .weak()
             .size(10.5),
         );
         for line in &untrusted {
             ui.colored_label(egui::Color32::from_rgb(230, 160, 40), line)
-                .on_hover_text("This module is outside the trusted plugin directory");
+                .on_hover_text("This module is outside the user plugin directory");
         }
     }
 

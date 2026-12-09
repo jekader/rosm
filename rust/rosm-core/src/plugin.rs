@@ -19,6 +19,7 @@ use crate::model::DataSet;
 use crate::validation::ValidationError;
 
 mod builtin;
+pub mod trust;
 
 #[cfg(feature = "wasm")]
 pub mod wasm;
@@ -81,6 +82,19 @@ pub trait Plugin {
     fn source_path(&self) -> Option<&Path> {
         None
     }
+    /// SHA-256 of the module bytes, for a plugin loaded from disk.
+    fn content_hash(&self) -> Option<&str> {
+        None
+    }
+    /// Whether this plugin may run. Built-in plugins always may; a disk module
+    /// outside the user plugin directory only may when its hash is trusted.
+    fn is_trusted(&self) -> bool {
+        true
+    }
+    /// Why an untrusted plugin is disabled, shown in Preferences.
+    fn trust_reason(&self) -> Option<&str> {
+        None
+    }
     /// Extra validator findings, using the same type as the built-in checks.
     fn validate(&self, _data: &DataSet) -> Vec<ValidationError> {
         Vec::new()
@@ -117,7 +131,7 @@ impl Registry {
         }
         let active = preferences
             .iter()
-            .filter(|(_, enabled)| **enabled)
+            .filter(|(id, enabled)| **enabled && plugin_is_trusted(&plugins, id))
             .map(|(id, _)| id.clone())
             .collect();
         Self {
@@ -147,10 +161,19 @@ impl Registry {
         self.plugins.iter().map(|plugin| plugin.as_ref())
     }
 
-    /// The plugins instantiated for this process.
+    /// The registered plugin with `id`.
+    pub fn plugin(&self, id: &str) -> Option<&dyn Plugin> {
+        self.plugins
+            .iter()
+            .map(|plugin| plugin.as_ref())
+            .find(|plugin| plugin.id() == id)
+    }
+
+    /// The plugins instantiated for this process. An untrusted module is never
+    /// active, whatever the saved preference says.
     pub fn enabled(&self) -> impl Iterator<Item = &dyn Plugin> + '_ {
         self.all()
-            .filter(|plugin| self.active.contains(plugin.id()))
+            .filter(|plugin| self.active.contains(plugin.id()) && plugin.is_trusted())
     }
 
     /// The checkbox state shown in Preferences, or `None` for an unknown id.
@@ -181,23 +204,26 @@ impl Registry {
     }
 
     /// Starts the plugins the stored preferences enable. Called once at
-    /// startup, after the configuration file has been read.
+    /// startup, after the configuration file has been read. Untrusted modules
+    /// are skipped even when the config enables them.
     pub fn apply_preferences(&mut self) {
         self.active = self
             .preferences
             .iter()
-            .filter(|(_, enabled)| **enabled)
+            .filter(|(id, enabled)| **enabled && self.plugin(id).is_some_and(Plugin::is_trusted))
             .map(|(id, _)| id.clone())
             .collect();
         self.revision += 1;
     }
 
     /// Merges a saved `[plugins]` table into the preferences and applies it.
-    /// Unknown ids are ignored so a config from a newer build still loads.
+    /// Unknown ids are ignored so a config from a newer build still loads. An
+    /// untrusted module is forced off, so its checkbox cannot claim it runs.
     pub fn apply_saved(&mut self, saved: &BTreeMap<String, bool>) {
         for (id, enabled) in saved {
+            let trusted = self.plugin(id).is_some_and(Plugin::is_trusted);
             if let Some(slot) = self.preferences.get_mut(id) {
-                *slot = *enabled;
+                *slot = *enabled && trusted;
             }
         }
         self.apply_preferences();
@@ -221,6 +247,14 @@ impl Registry {
             .flat_map(|plugin| plugin.map_overlays(data))
             .collect()
     }
+}
+
+/// Whether the registered plugin `id` may run.
+fn plugin_is_trusted(plugins: &[Box<dyn Plugin>], id: &str) -> bool {
+    plugins
+        .iter()
+        .find(|plugin| plugin.id() == id)
+        .is_some_and(|plugin| plugin.is_trusted())
 }
 
 #[cfg(test)]

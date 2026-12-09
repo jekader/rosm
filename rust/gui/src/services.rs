@@ -2611,6 +2611,17 @@ impl RosmApp {
             .cloned()
             .collect();
         self.validator.ignored = saved.ignored_validator_errors.iter().cloned().collect();
+        self.plugin_trust = rosm_core::plugin::trust::TrustStore::from_pairs(
+            saved
+                .plugin_trust
+                .iter()
+                .map(|(path, hash)| (path.as_str(), hash.as_str())),
+        );
+        if let Some(dir) = self.plugin_dir.clone() {
+            // Re-apply the allow-list to the modules already on disk before
+            // the saved enable choices decide what starts.
+            self.load_wasm_plugins_from(&dir);
+        }
         self.plugins.apply_saved(&saved.plugins);
         self.shell.shortcuts.restore(&saved.shortcut_overrides);
         self.shell
@@ -2741,6 +2752,11 @@ impl RosmApp {
             .collect();
         saved.ignored_validator_errors = self.validator.ignored.iter().cloned().collect();
         saved.plugins = self.plugins.preferences();
+        saved.plugin_trust = self
+            .plugin_trust
+            .pairs()
+            .into_iter()
+            .collect::<std::collections::BTreeMap<_, _>>();
         saved.shortcut_overrides = self.shell.shortcuts.overrides();
         saved.toolbar_order = self.shell.toolbar.order_keys();
         saved.toolbar_hidden = self.shell.toolbar.hidden_keys();
@@ -4647,6 +4663,18 @@ mod tests {
         assert!(app.plugin_errors[0].contains("broken.wasm"));
         assert!(!app.plugins.is_active("persisted"));
 
+        // The temp directory is outside the user plugin directory, so the
+        // module needs an explicit trust entry before it may start.
+        let module = dir.join("persisted.wasm");
+        let hash = app
+            .plugins
+            .plugin("persisted")
+            .unwrap()
+            .content_hash()
+            .unwrap()
+            .to_owned();
+        assert!(app.plugin_trust.trust(&module, &hash));
+
         let path = std::env::temp_dir().join(format!(
             "rosm-gui-wasm-settings-{}.txt",
             std::process::id()
@@ -4696,6 +4724,15 @@ mod tests {
         assert!(app.plugins.all().any(|plugin| {
             plugin.id() == "reloaded" && plugin.source_path().is_some()
         }));
+        let module = dir.join("reloaded.wasm");
+        let hash = app
+            .plugins
+            .plugin("reloaded")
+            .unwrap()
+            .content_hash()
+            .unwrap()
+            .to_owned();
+        assert!(app.plugin_trust.trust(&module, &hash));
         app.plugins.set_preference("reloaded", true);
         assert!(!app.plugins.is_active("reloaded"), "waits for a reload");
 

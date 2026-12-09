@@ -14,6 +14,7 @@ pub mod layers;
 pub mod media;
 pub mod menu;
 pub mod minimap;
+pub mod navigation;
 pub mod palette;
 pub mod preferences;
 pub mod presets;
@@ -265,6 +266,11 @@ pub struct Shell {
     pub save_path_input: String,
     pub about_dialog: bool,
     pub shortcuts_dialog: bool,
+    /// View → Jump to position.
+    pub jump_dialog: bool,
+    pub jump_lat: String,
+    pub jump_lon: String,
+    pub jump_error: Option<String>,
     /// Exact-coordinate entry for the selection.
     pub move_dialog: bool,
     pub move_lat: String,
@@ -354,6 +360,10 @@ impl Default for Shell {
             save_path_input: String::new(),
             about_dialog: false,
             shortcuts_dialog: false,
+            jump_dialog: false,
+            jump_lat: String::new(),
+            jump_lon: String::new(),
+            jump_error: None,
             move_dialog: false,
             move_lat: String::new(),
             move_lon: String::new(),

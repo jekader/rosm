@@ -429,6 +429,10 @@ fn view_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
             ui.close();
         }
         ui.separator();
+        if item(app, ui, "Jump to position…", Command::JumpToPosition).clicked() {
+            app.run_command(Command::JumpToPosition, ui.ctx());
+            ui.close();
+        }
         if ui.button("Go to place…").clicked() {
             app.open_geocode_dialog();
             ui.close();

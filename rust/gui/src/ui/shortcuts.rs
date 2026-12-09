@@ -26,6 +26,7 @@ pub enum Command {
     ZoomToProblem,
     ZoomPrevious,
     ZoomNext,
+    JumpToPosition,
     Copy,
     CopyCoordinates,
     CopyUrl,
@@ -74,7 +75,7 @@ pub enum Command {
 }
 
 impl Command {
-    pub const ALL: [Self; 60] = [
+    pub const ALL: [Self; 61] = [
         Self::Open,
         Self::Save,
         Self::Quit,
@@ -90,6 +91,7 @@ impl Command {
         Self::ZoomToProblem,
         Self::ZoomPrevious,
         Self::ZoomNext,
+        Self::JumpToPosition,
         Self::Copy,
         Self::CopyCoordinates,
         Self::CopyUrl,
@@ -159,6 +161,7 @@ impl Command {
             Self::ZoomToProblem => "zoom_to_problem",
             Self::ZoomPrevious => "zoom_previous",
             Self::ZoomNext => "zoom_next",
+            Self::JumpToPosition => "jump_to_position",
             Self::Copy => "copy",
             Self::CopyCoordinates => "copy_coordinates",
             Self::CopyUrl => "copy_url",
@@ -245,6 +248,7 @@ impl Command {
             Self::ZoomToProblem => KeyboardShortcut::new(Modifiers::NONE, Key::Num6),
             Self::ZoomPrevious => KeyboardShortcut::new(Modifiers::NONE, Key::Num8),
             Self::ZoomNext => KeyboardShortcut::new(Modifiers::NONE, Key::Num9),
+            Self::JumpToPosition => KeyboardShortcut::new(Modifiers::CTRL, Key::J),
             Self::Copy => KeyboardShortcut::new(Modifiers::CTRL, Key::C),
             Self::CopyCoordinates => KeyboardShortcut::new(
                 Modifiers {
@@ -441,6 +445,7 @@ impl Command {
             Self::ZoomToProblem => "6",
             Self::ZoomPrevious => "8",
             Self::ZoomNext => "9",
+            Self::JumpToPosition => "Ctrl+J",
             Self::Copy => "Ctrl+C",
             Self::CopyCoordinates => "Ctrl+Shift+C",
             Self::CopyUrl => "Ctrl+Shift+U",
@@ -507,6 +512,7 @@ impl Command {
             Self::ZoomToProblem => "Zoom to the selected validator problem",
             Self::ZoomPrevious => "Zoom to the previous view",
             Self::ZoomNext => "Zoom to the next view",
+            Self::JumpToPosition => "Jump to position",
             Self::Copy => "Copy selection",
             Self::CopyCoordinates => "Copy the selected nodes' coordinates",
             Self::CopyUrl => "Copy the selection's server URLs",

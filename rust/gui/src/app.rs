@@ -3782,6 +3782,40 @@ impl RosmApp {
             .set_status("Advanced info for the current selection");
     }
 
+    /// Opens View → Jump to position (Ctrl+J), prefilled with the map centre
+    /// or the last cursor position.
+    pub fn open_jump_dialog(&mut self) {
+        let (lat, lon) = self.cursor.unwrap_or((self.map.center_lat, self.map.center_lon));
+        self.shell.jump_lat = format!("{lat:.7}");
+        self.shell.jump_lon = format!("{lon:.7}");
+        self.shell.jump_error = None;
+        self.shell.jump_dialog = true;
+        self.shell.set_status("Jump to a latitude/longitude");
+    }
+
+    /// Parses the Jump to position fields and centres the map there, keeping
+    /// the current zoom.
+    pub fn jump_to_position(&mut self) {
+        match crate::ui::navigation::parse_position(
+            &self.shell.jump_lat,
+            &self.shell.jump_lon,
+        ) {
+            Ok((lat, lon)) => {
+                self.map.center_lat = lat;
+                self.map.center_lon = lon;
+                self.needs_fit = false;
+                self.shell.jump_error = None;
+                self.shell.jump_dialog = false;
+                self.shell
+                    .set_status(format!("Jumped to {lat:.5}, {lon:.5}"));
+            }
+            Err(error) => {
+                self.shell.jump_error = Some(error);
+                self.shell.jump_dialog = true;
+            }
+        }
+    }
+
     /// Opens the command palette (Ctrl+Alt+F), JOSM's
     /// `MenuItemSearchDialog`.
     pub fn open_menu_search(&mut self) {
@@ -3942,6 +3976,7 @@ impl RosmApp {
             Command::ZoomToProblem => self.fit_problem(),
             Command::ZoomPrevious => self.zoom_previous(),
             Command::ZoomNext => self.zoom_next(),
+            Command::JumpToPosition => self.open_jump_dialog(),
             Command::Copy => self.copy_selection(),
             Command::CopyCoordinates => self.copy_coordinates(ctx),
             Command::CopyUrl => self.copy_urls(ctx),
@@ -4043,6 +4078,7 @@ impl RosmApp {
             &mut shell.save_dialog,
             &mut shell.save_layers_dialog,
             &mut shell.move_dialog,
+            &mut shell.jump_dialog,
             &mut shell.simplify_dialog,
             &mut shell.about_dialog,
             &mut shell.shortcuts_dialog,
@@ -4100,6 +4136,7 @@ impl RosmApp {
         crate::ui::selection::windows(self, ui);
         crate::ui::minimap::windows(self, ui);
         crate::ui::palette::windows(self, ui);
+        crate::ui::navigation::windows(self, ui);
         crate::ui::users::windows(self, ui);
         services::windows(self, ui);
         crate::ui::layers::windows(self, ui);

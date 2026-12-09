@@ -156,7 +156,7 @@ Priority is for the next slices: **P1** next, **P2** after that, **P3** later,
 | `View → Wireframe`, `Tiled render`, `Hatch area outside download` | missing | P4 | Rendering experiments, not needed for editing parity. |
 | `View → Grid` (`GridPreference`, grid actions) | missing | P3 | No grid overlay or grid origin. |
 | `View → Fullscreen` | missing | P3 | The window is always windowed. |
-| `View → Jump to position` | missing | P3 | Lat/lon jump exists only as a selection move. |
+| `View → Jump to position` | ported | - | View → Jump to position (Ctrl+J) validates and centres the map on a latitude/longitude while keeping the zoom, prefilled from the cursor or the map centre. |
 | `View → Info / History info` web links | missing | P3 | No browser hand-off. |
 | `Edit → Purge` | ported | - | Edit → Purge (Ctrl+Alt+P) removes every deleted primitive from the data set as one undoable `rosm_core::Editor::purge` command and reports the count. |
 | `Edit → Copy coordinates`, `Copy URL` | ported | - | Edit → Copy coordinates (Ctrl+Shift+C) writes one JOSM decimal-degrees `lat, lon` line per selected node; Edit → Copy server URLs (Ctrl+Shift+U) writes an osm.org browse URL per selected saved primitive plus the selected note. |

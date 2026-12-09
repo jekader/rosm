@@ -68,6 +68,24 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
         "clear" => app.clear_selection(),
         "purge" => app.purge_deleted(),
         "paste-source" => app.paste_clipboard_at_source(),
+        "jump-dialog" => {
+            app.open_jump_dialog();
+            if !rest.is_empty() {
+                let mut parts = rest.split_whitespace();
+                if let Some(lat) = parts.next() {
+                    app.shell.jump_lat = lat.to_owned();
+                }
+                if let Some(lon) = parts.next() {
+                    app.shell.jump_lon = lon.to_owned();
+                }
+            }
+        }
+        "jump" => {
+            let (lat, lon) = parse_lat_lon(rest)?;
+            app.shell.jump_lat = lat.to_string();
+            app.shell.jump_lon = lon.to_string();
+            app.jump_to_position();
+        }
         "select-all" => app.select_all(),
         "invert-selection" => app.invert_selection(),
         "tool" => app.shell.tool = parse_tool(rest)?,

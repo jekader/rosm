@@ -463,6 +463,7 @@ cargo run -- --screenshot docs/menu-search.png --script fixtures/menu-search.scr
 cargo run -- --screenshot docs/validator-management.png --script fixtures/validator-management.script fixtures/validation.osm
 cargo run -- --screenshot docs/user-list.png --script fixtures/user-list.script fixtures/users.osm
 cargo run -- --screenshot docs/save-layers.png --script fixtures/save-layers.script fixtures/crossingWays.osm
+cargo run -- --screenshot docs/jump-to-position.png --script fixtures/jump-to-position.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/advanced-settings.png --script fixtures/advanced-settings.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/presets-tab.png --script fixtures/presets-tab.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/imagery-preferences.png --script fixtures/imagery-preferences.script fixtures/crossingWays.osm

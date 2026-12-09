@@ -137,7 +137,7 @@ Priority is for the next slices: **P1** next, **P2** after that, **P3** later,
 | `gui/io/RecentlyOpenedFilesMenu` | ported | P2 | File → Open recent lists the last ten opened OSM files (newest first), reopens one and persists the list in the config file, with Clear recent. |
 | `gui/io/SaveLayersDialog` | ported | - | File → Save layers lists every data layer with a per-layer checkbox and target path (prefilled from its source), validates all paths before writing, saves each selected layer and clears that layer's dirty flag. |
 | `gui/dialogs/LatLonDialog` | ported | - | Edit → Move selection to coordinates. |
-| `gui/dialogs/PropertiesMembershipChoiceDialog` | missing | P3 | Deleting a tagged relation member cannot additionally remove it from relations. |
+| `gui/dialogs/PropertiesMembershipChoiceDialog` | ported | - | Delete from relations offers Delete anyway (remove the objects and their members) or Remove from relations only (keep the objects, drop the memberships through one undoable `detach_from_relations` command), alongside Cancel. |
 | `gui/dialogs/DeleteFromRelationConfirmationDialog` | ported | - | Deleting a selected object or clicking Delete on one that is still in relations opens Delete from relations, which lists every referring relation by id and name and removes the members only after Delete anyway; Ctrl+Delete still cascades through references without asking. |
 | `actions/mapmode/SelectAction` | ported | - | Click/shift select, drag move, rotate and scale. |
 | `actions/mapmode/DrawAction` | ported | - | Nodes, ways, snapping, closing, extension and insertion. |
@@ -231,6 +231,8 @@ the GUI has no second model:
   `RotateCommand` and `ScaleCommand` over the selection.
 - `history` / `go_to_history` - `CommandStackDialog`'s command list and jump.
 - `purge` - `PurgeAction`'s removal of deleted primitives as one undo step.
+- `detach_from_relations` - `PropertiesMembershipChoiceDialog`'s keep-the-object,
+  remove-the-membership choice as one undo step.
 - `close_way` - the draw mode's "click the first node" close as a command.
 - `rosm_core::search` - the JOSM search syntax parser and matcher.
 - `rosm_core::preset` - the built-in tagging preset catalog and search.

@@ -1640,6 +1640,29 @@ impl RosmApp {
         self.shell.set_status("Delete cancelled");
     }
 
+    /// The PropertiesMembershipChoiceDialog choice: keep the objects and only
+    /// remove their membership in the referring relations, as one undo step.
+    pub fn remove_pending_from_relations(&mut self) {
+        let Some(confirm) = self.shell.delete_confirm.take() else {
+            return;
+        };
+        let items: Vec<rosm_core::Primitive> = confirm
+            .pending
+            .iter()
+            .map(|primitive| (*primitive).into())
+            .collect();
+        match self.editor.detach_from_relations(&items) {
+            Ok(count) => {
+                self.dirty = true;
+                self.reload_tags();
+                self.shell.set_status(format!(
+                    "Removed {count} relation membership(s); the objects stay"
+                ));
+            }
+            Err(error) => self.shell.set_status(error.to_string()),
+        }
+    }
+
     fn perform_delete(&mut self, selected: Vec<PrimitiveRef>, with_references: bool) {
         let items: Vec<rosm_core::Primitive> =
             selected.iter().map(|primitive| (*primitive).into()).collect();
@@ -4374,6 +4397,27 @@ mod tests {
         );
         app.undo();
         assert!(app.editor.data.way(10).is_some_and(|way| !way.deleted));
+        assert_eq!(app.editor.data.relation(20).unwrap().members.len(), 1);
+    }
+
+    #[test]
+    fn removing_a_member_from_relations_keeps_the_object() {
+        let mut app = RosmApp::new(rosm_core::xml::parse_str(
+            "<osm version='0.6'>\
+               <node id='1' lat='1' lon='1'/>\
+               <node id='2' lat='2' lon='2'/>\
+               <way id='10'><nd ref='1'/><nd ref='2'/></way>\
+               <relation id='20'><member type='way' ref='10' role='outer'/></relation>\
+             </osm>",
+        ));
+        app.select_primitive(PrimitiveRef::Way(10));
+        app.delete_selection();
+        app.remove_pending_from_relations();
+        assert!(app.shell.delete_confirm.is_none());
+        assert!(app.editor.data.way(10).is_some_and(|way| !way.deleted));
+        assert!(app.editor.data.relation(20).unwrap().members.is_empty());
+        assert!(app.shell.status.contains("membership"));
+        app.undo();
         assert_eq!(app.editor.data.relation(20).unwrap().members.len(), 1);
     }
 

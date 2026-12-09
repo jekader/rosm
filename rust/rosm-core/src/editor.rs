@@ -3852,6 +3852,40 @@ impl Editor {
         self.apply("Merge layer", |data, ids| merge_data(data, ids, source))
     }
 
+    /// Removes the given primitives from every relation that still contains
+    /// them, keeping the primitives themselves. One undoable command; returns
+    /// how many memberships were removed. JOSM's
+    /// `PropertiesMembershipChoiceDialog` "remove from relation" choice.
+    pub fn detach_from_relations(&mut self, primitives: &[Primitive]) -> Result<usize, EditError> {
+        if primitives.is_empty() {
+            return err("no primitives to detach");
+        }
+        self.apply("Remove from relations", |data, _| {
+            let mut removed = 0;
+            let relations: Vec<i64> = data.relation_ids().collect();
+            for id in relations {
+                let Some(relation) = data.relation_mut(id).filter(|relation| !relation.deleted)
+                else {
+                    continue;
+                };
+                let before = relation.members.len();
+                relation.members.retain(|member| {
+                    let primitive = match member.kind.as_str() {
+                        "way" => Primitive::Way(member.id),
+                        "relation" => Primitive::Relation(member.id),
+                        _ => Primitive::Node(member.id),
+                    };
+                    !primitives.contains(&primitive)
+                });
+                if relation.members.len() != before {
+                    removed += before - relation.members.len();
+                    relation.modified = true;
+                }
+            }
+            Ok(removed)
+        })
+    }
+
     /// JOSM's `PurgeAction`: removes every deleted primitive (tombstone) from
     /// the data set for good. One undoable command; returns how many
     /// primitives were removed.
@@ -6662,5 +6696,29 @@ mod tests {
         assert!(editor.data.way(10).is_some_and(|way| way.deleted));
         assert_eq!(editor.purge().unwrap(), 1);
         assert_eq!(editor.purge().unwrap(), 0);
+    }
+
+    #[test]
+    fn detaching_keeps_the_primitive_and_removes_its_memberships() {
+        let mut editor = Editor::from_data(crate::xml::parse_str(
+            "<osm version='0.6'>\
+               <node id='1' lat='1' lon='1'/>\
+               <node id='2' lat='2' lon='2'/>\
+               <node id='3' lat='3' lon='3'/>\
+               <way id='10'><nd ref='1'/><nd ref='2'/></way>\
+               <relation id='20'><member type='way' ref='10' role='outer'/>\
+                 <member type='node' ref='3' role=''/></relation>\
+             </osm>",
+        ));
+        let removed = editor
+            .detach_from_relations(&[Primitive::Way(10)])
+            .unwrap();
+        assert_eq!(removed, 1);
+        assert!(!editor.data.way(10).unwrap().deleted);
+        let relation = editor.data.relation(20).unwrap();
+        assert_eq!(relation.members.len(), 1);
+        assert_eq!(relation.members[0].id, 3);
+        editor.undo();
+        assert_eq!(editor.data.relation(20).unwrap().members.len(), 2);
     }
 }

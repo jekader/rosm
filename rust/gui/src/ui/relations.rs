@@ -26,6 +26,7 @@ fn delete_confirmation_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     };
     let mut open = true;
     let mut delete = false;
+    let mut detach = false;
     egui::Window::new("Delete from relations")
         .collapsible(false)
         .resizable(false)
@@ -56,6 +57,13 @@ fn delete_confirmation_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 {
                     delete = true;
                 }
+                if ui
+                    .button("Remove from relations only")
+                    .on_hover_text("Keep the objects and drop their memberships")
+                    .clicked()
+                {
+                    detach = true;
+                }
                 if ui.button("Cancel").clicked() {
                     app.cancel_delete_relations();
                 }
@@ -63,6 +71,8 @@ fn delete_confirmation_window(app: &mut RosmApp, ui: &mut egui::Ui) {
         });
     if delete {
         app.confirm_delete_relations();
+    } else if detach {
+        app.remove_pending_from_relations();
     } else if !open {
         app.shell.delete_confirm = None;
     }

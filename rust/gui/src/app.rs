@@ -106,8 +106,12 @@ pub struct RosmApp {
     pub filters: crate::filter::FilterState,
     /// The validator panel and its last results.
     pub validator: ValidatorState,
-    /// The compiled-in plugin registry (M5; ADR-017).
+    /// The plugin registry (built-in trait modules plus loaded WASM guests).
     pub plugins: rosm_core::plugin::Registry,
+    /// Where WASM plugins were loaded from, once the desktop shell scanned it.
+    pub plugin_dir: Option<PathBuf>,
+    /// Modules skipped at load, with the path and reason. Shown in Preferences.
+    pub plugin_errors: Vec<String>,
     /// Cached plugin overlays: (editor revision, registry revision, overlays).
     plugin_overlays: std::cell::RefCell<(u64, u64, Vec<rosm_core::plugin::MapOverlay>)>,
     /// The object history browser and reverter.
@@ -178,6 +182,8 @@ impl RosmApp {
             filters: crate::filter::FilterState::default(),
             validator: ValidatorState::default(),
             plugins: rosm_core::plugin::Registry::with_builtins(),
+            plugin_dir: None,
+            plugin_errors: Vec::new(),
             plugin_overlays: std::cell::RefCell::new((u64::MAX, u64::MAX, Vec::new())),
             history: HistoryBrowser::default(),
             media: Media::default(),
@@ -209,6 +215,25 @@ impl RosmApp {
 
     pub fn data(&self) -> &DataSet {
         &self.editor.data
+    }
+
+    /// Scans the default plugin directory (or `ROSM_PLUGINS_DIR`) for WASM
+    /// guests and merges them into the registry. Called by the desktop shell
+    /// before settings are loaded; tests call [`Self::load_wasm_plugins_from`].
+    pub fn load_wasm_plugins(&mut self) {
+        if let Some(dir) = rosm_core::plugin::wasm::default_plugins_dir() {
+            self.load_wasm_plugins_from(&dir);
+        }
+    }
+
+    /// Loads `.wasm` files from `dir`, skipping bad modules with a reason that
+    /// Preferences can display. The built-ins stay registered first.
+    pub fn load_wasm_plugins_from(&mut self, dir: &Path) {
+        let report = rosm_core::plugin::wasm::load_dir(dir, Default::default());
+        self.plugin_dir = Some(dir.to_path_buf());
+        self.plugin_errors = report.errors.iter().map(ToString::to_string).collect();
+        self.plugins = rosm_core::plugin::Registry::with_builtins_and(report.plugins);
+        *self.plugin_overlays.borrow_mut() = (u64::MAX, u64::MAX, Vec::new());
     }
 
     /// Drops cached views of the document after it changed outside a normal

@@ -156,6 +156,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     })?;
     let parse_start = std::time::Instant::now();
     let mut app = app::RosmApp::open(&file)?;
+    app.load_wasm_plugins();
     if let Err(error) = app.load_default_settings() {
         eprintln!("warning: could not load the OAuth settings: {error}");
     }

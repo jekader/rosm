@@ -4615,6 +4615,58 @@ mod tests {
     }
 
     #[test]
+    fn wasm_plugins_join_the_registry_and_persist_their_choice() {
+        let dir = std::env::temp_dir().join(format!(
+            "rosm-gui-wasm-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let guest = r#"
+        (module
+          (memory (export "memory") 1)
+          (data (i32.const 1024) "persisted")
+          (data (i32.const 1034) "Persisted plugin")
+          (func (export "alloc") (param i32) (result i32) (i32.const 512))
+          (func (export "plugin_id") (result i64) (i64.const 0x040000000009))
+          (func (export "plugin_name") (result i64) (i64.const 0x040A00000010))
+          (func (export "validate") (param i32 i32) (result i64) (i64.const 0))
+          (func (export "map_overlays") (param i32 i32) (result i64) (i64.const 0))
+        )"#;
+        std::fs::write(dir.join("persisted.wasm"), guest).unwrap();
+        std::fs::write(dir.join("broken.wasm"), "not wasm").unwrap();
+
+        let (mut app, _) = app_with(Vec::new());
+        app.load_wasm_plugins_from(&dir);
+        let ids: Vec<_> = app.plugins.all().map(|plugin| plugin.id()).collect();
+        assert_eq!(ids, vec!["fixme-checker", "oneway-arrows", "persisted"]);
+        assert_eq!(app.plugin_errors.len(), 1);
+        assert!(app.plugin_errors[0].contains("broken.wasm"));
+        assert!(!app.plugins.is_active("persisted"));
+
+        let path = std::env::temp_dir().join(format!(
+            "rosm-gui-wasm-settings-{}.txt",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_file(&path);
+        app.settings_path = Some(path.clone());
+        assert!(app.plugins.set_preference("persisted", true));
+        app.persist_settings().unwrap();
+
+        let (mut restored, _) = app_with(Vec::new());
+        restored.load_wasm_plugins_from(&dir);
+        restored.load_settings_from(&path).unwrap();
+        assert!(restored.plugins.is_active("persisted"));
+        assert_eq!(restored.plugins.preference("persisted"), Some(true));
+
+        let _ = std::fs::remove_file(path);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
     fn enabled_plugin_checks_run_with_the_validator() {
         let (mut app, _) = app_with(Vec::new());
         let mut node = rosm_core::model::Node::new(2, 52.9, 8.4);

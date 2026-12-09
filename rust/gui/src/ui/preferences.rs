@@ -1143,16 +1143,23 @@ fn validator_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
 }
 
 fn plugins_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
-    ui.label(RichText::new("Compiled-in plugins").strong());
+    ui.label(RichText::new("Plugins").strong());
     ui.label(
         RichText::new(
-            "ROSM plugins are Rust modules built into this binary (ADR-017: traits now, \
-             WASM later). A change here is saved immediately but only takes effect the \
-             next time ROSM starts.",
+            "Built-in Rust modules and WASM plugins loaded from the plugin directory. \
+             A change here is saved immediately but only takes effect the next time \
+             ROSM starts.",
         )
         .weak()
         .size(11.5),
     );
+    if let Some(dir) = &app.plugin_dir {
+        ui.label(
+            RichText::new(format!("WASM directory: {}", dir.display()))
+                .weak()
+                .size(10.5),
+        );
+    }
     ui.separator();
 
     let entries: Vec<_> = app
@@ -1201,11 +1208,19 @@ fn plugins_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
         app.remember_ui_settings();
     }
 
+    if !app.plugin_errors.is_empty() {
+        ui.separator();
+        ui.label(RichText::new("Skipped WASM plugins").strong());
+        for error in &app.plugin_errors {
+            ui.label(RichText::new(error).weak().size(10.5));
+        }
+    }
+
     ui.separator();
     ui.label(
         RichText::new(
             "A plugin can add validator checks and map overlays. See DESIGN.md, \
-             section Plugins, for the trait and the WASM-later path.",
+             section Plugins, for the trait, the WASM ABI and how to build a guest.",
         )
         .weak()
         .size(11.0),

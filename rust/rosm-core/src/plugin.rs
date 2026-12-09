@@ -126,6 +126,14 @@ impl Registry {
         Self::new(builtin::all())
     }
 
+    /// The built-ins plus already-loaded third-party plugins, such as the WASM
+    /// modules the GUI scans at startup (ADR-031).
+    pub fn with_builtins_and(mut extra: Vec<Box<dyn Plugin>>) -> Self {
+        let mut plugins = builtin::all();
+        plugins.append(&mut extra);
+        Self::new(plugins)
+    }
+
     /// Every registered plugin, in registration order.
     pub fn all(&self) -> impl Iterator<Item = &dyn Plugin> + '_ {
         self.plugins.iter().map(|plugin| plugin.as_ref())
@@ -312,6 +320,30 @@ mod tests {
                 color: [255, 0, 0, 255],
             }]
         );
+    }
+
+    struct Loaded;
+
+    impl Plugin for Loaded {
+        fn id(&self) -> &str {
+            "loaded"
+        }
+
+        fn name(&self) -> &str {
+            "Loaded"
+        }
+
+        fn description(&self) -> &str {
+            "A third-party module"
+        }
+    }
+
+    #[test]
+    fn extra_plugins_join_the_builtins_in_registration_order() {
+        let registry = Registry::with_builtins_and(vec![Box::new(Loaded)]);
+        let ids: Vec<_> = registry.all().map(|plugin| plugin.id()).collect();
+        assert_eq!(ids, vec!["fixme-checker", "oneway-arrows", "loaded"]);
+        assert_eq!(registry.preference("loaded"), Some(false));
     }
 
     #[test]

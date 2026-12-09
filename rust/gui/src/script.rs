@@ -402,6 +402,7 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
         "zoom-in" => app.zoom_in(),
         "zoom-out" => app.zoom_out(),
         "selection-list" => app.open_selection_list(),
+        "minimap" => app.shell.minimap_open = true,
         "zoom-to-selection" => app.fit_selection(),
         "filter" => app.open_filter(),
         "filter-add" => {
@@ -457,6 +458,7 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
         }
         "download-dialog" => app.open_download_dialog(),
         "upload-dialog" => app.open_upload_dialog(),
+        "upload-selection-dialog" => app.open_upload_selection_dialog(),
         "notes-demo" => {
             use rosm_core::api::{Note, NoteComment};
             let comment = |action: &str, text: &str, user: &str, when: &str| NoteComment {
@@ -508,6 +510,47 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
                 .parse()
                 .map_err(|_| "note id is not a number".to_owned())?;
             app.select_note(id);
+        }
+        "close-changeset" => app.open_close_changeset_dialog(),
+        "close-changeset-demo" => {
+            app.open_close_changeset_dialog();
+            app.services.close_changeset.id_input = "1234567".to_owned();
+            app.services.close_changeset.info = Some(rosm_core::api::Changeset {
+                id: 1234567,
+                open: true,
+                tags: vec![
+                    ("comment".to_owned(), "Add building outline".to_owned()),
+                    ("source".to_owned(), "survey".to_owned()),
+                    ("created_by".to_owned(), "ROSM".to_owned()),
+                ],
+                user: Some("rosm".to_owned()),
+                created_at: Some("2026-12-06 10:00".to_owned()),
+                changes_count: Some(3),
+                comments_count: Some(0),
+                comments: Vec::new(),
+            });
+            app.services.close_changeset.results = vec![
+                rosm_core::api::Changeset {
+                    id: 1234567,
+                    open: true,
+                    tags: vec![("comment".to_owned(), "Add building outline".to_owned())],
+                    user: Some("rosm".to_owned()),
+                    created_at: Some("2026-12-06 10:00".to_owned()),
+                    changes_count: Some(3),
+                    comments_count: Some(0),
+                    comments: Vec::new(),
+                },
+                rosm_core::api::Changeset {
+                    id: 1234568,
+                    open: true,
+                    tags: vec![("comment".to_owned(), "Fix roundabout".to_owned())],
+                    user: Some("rosm".to_owned()),
+                    created_at: Some("2026-12-06 11:30".to_owned()),
+                    changes_count: Some(7),
+                    comments_count: Some(0),
+                    comments: Vec::new(),
+                },
+            ];
         }
         "changeset-demo" => {
             // A read-only changeset manager state for screenshots: a plausible

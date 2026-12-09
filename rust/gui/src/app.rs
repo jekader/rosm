@@ -244,8 +244,18 @@ impl RosmApp {
         self.map.show_nodes = true;
         self.map.show_ways = true;
         self.request_fit();
+        self.remember_recent_file(path);
         self.shell.set_status(format!("Opened {}", path.display()));
         Ok(())
+    }
+
+    /// Adds a file to the recent list and persists it when a config path is
+    /// known (the menu's File → Open recent entries).
+    pub fn remember_recent_file(&mut self, path: &Path) {
+        self.shell.remember_recent_file(path);
+        if let Err(error) = self.persist_settings() {
+            eprintln!("warning: could not save the recent files: {error}");
+        }
     }
 
     /// Opens the pure-Rust file selector for an OSM XML/PBF file.
@@ -3441,6 +3451,7 @@ impl RosmApp {
         crate::ui::inspect::windows(self, ui);
         crate::ui::filters::windows(self, ui);
         crate::ui::selection::windows(self, ui);
+        crate::ui::minimap::windows(self, ui);
         services::windows(self, ui);
         crate::ui::layers::windows(self, ui);
         crate::ui::session::windows(self, ui);

@@ -26,16 +26,18 @@ pub enum PreferencesTab {
     Server,
     RemoteControl,
     Shortcuts,
+    Validator,
     Advanced,
 }
 
 impl PreferencesTab {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Display,
         Self::MapStyle,
         Self::Server,
         Self::RemoteControl,
         Self::Shortcuts,
+        Self::Validator,
         Self::Advanced,
     ];
 
@@ -46,6 +48,7 @@ impl PreferencesTab {
             Self::Server => "Server",
             Self::RemoteControl => "Remote control",
             Self::Shortcuts => "Shortcuts",
+            Self::Validator => "Validator",
             Self::Advanced => "Advanced",
         }
     }
@@ -58,6 +61,7 @@ impl PreferencesTab {
             Self::Server => "osm api oauth oauth2 token account server endpoint login",
             Self::RemoteControl => "remote control http port 8111 endpoint",
             Self::Shortcuts => "keyboard keys key bindings hotkeys commands",
+            Self::Validator => "validation tests checks errors warnings enable disable ignore",
             Self::Advanced => "config configuration file paths raw environment advanced",
         }
     }
@@ -83,6 +87,7 @@ impl PreferencesTab {
                     (Self::Server, "oauth" | "account" | "osm") => true,
                     (Self::RemoteControl, "remote" | "http") => true,
                     (Self::Shortcuts, "keys" | "keyboard" | "commands") => true,
+                    (Self::Validator, "validation" | "checks" | "tests" | "errors") => true,
                     (Self::Advanced, "config" | "configuration") => true,
                     _ => false,
                 }
@@ -182,6 +187,7 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
                         PreferencesTab::Server => services::oauth_body(app, ui),
                         PreferencesTab::RemoteControl => super::remote::remote_body(app, ui),
                         PreferencesTab::Shortcuts => shortcuts_tab(app, ui),
+                        PreferencesTab::Validator => validator_tab(app, ui),
                         PreferencesTab::Advanced => advanced_tab(app, ui),
                     });
             }
@@ -354,6 +360,45 @@ fn shortcuts_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
     );
 }
 
+fn validator_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
+    ui.horizontal(|ui| {
+        if ui.button("Enable all").clicked() {
+            app.validator.disabled_tests.clear();
+            app.persist_validator_preferences();
+        }
+        if ui.button("Disable all").clicked() {
+            app.validator.disabled_tests = app.validator.test_names().into_iter().collect();
+            app.persist_validator_preferences();
+        }
+    });
+    ui.label(
+        RichText::new(
+            "Switched-off checks are left out of every validation run, like JOSM's \
+             Validator preferences.",
+        )
+        .weak()
+        .size(11.5),
+    );
+    ui.separator();
+    let mut changed = None;
+    egui::ScrollArea::vertical()
+        .id_salt("preferences_validator_tests")
+        .max_height(300.0)
+        .auto_shrink([false, true])
+        .show(ui, |ui| {
+            for name in app.validator.test_names() {
+                let mut enabled = app.validator.test_enabled(&name);
+                if ui.checkbox(&mut enabled, &name).changed() {
+                    changed = Some((name.clone(), enabled));
+                }
+            }
+        });
+    if let Some((name, enabled)) = changed {
+        app.validator.set_test_enabled(&name, enabled);
+        app.persist_validator_preferences();
+    }
+}
+
 fn advanced_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
     let path = app
         .settings_path
@@ -492,6 +537,11 @@ mod tests {
             PreferencesTab::from_key("keys"),
             Some(PreferencesTab::Shortcuts)
         );
+        assert_eq!(
+            PreferencesTab::from_key("validation"),
+            Some(PreferencesTab::Validator)
+        );
+        assert!(PreferencesTab::Validator.matches("checks"));
         assert_eq!(
             PreferencesTab::from_key("config"),
             Some(PreferencesTab::Advanced)

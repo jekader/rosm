@@ -362,7 +362,60 @@ pub struct UploadDialog {
     pub open: bool,
     pub comment: String,
     pub source: String,
+    /// Send only the selected primitives (and the members they reference)
+    /// instead of every pending change in the active layer.
+    pub selection_only: bool,
     pub error: Option<String>,
+}
+
+/// A data set holding the selected primitives plus everything they reference,
+/// so an upload selection sends complete ways and relations. Unchanged
+/// referenced objects are included for the diff writer but are not sent.
+pub fn upload_subset(data: &DataSet, selected: &[PrimitiveRef]) -> DataSet {
+    use std::collections::HashSet;
+
+    let mut subset = DataSet::default();
+    let mut nodes = HashSet::new();
+    let mut ways = HashSet::new();
+    let mut relations = HashSet::new();
+    let mut pending: Vec<PrimitiveRef> = selected.to_vec();
+    while let Some(primitive) = pending.pop() {
+        match primitive {
+            PrimitiveRef::Node(id) => {
+                if !nodes.insert(id) {
+                    continue;
+                }
+                if let Some(node) = data.node(id) {
+                    subset.insert_node(node.clone());
+                }
+            }
+            PrimitiveRef::Way(id) => {
+                if !ways.insert(id) {
+                    continue;
+                }
+                if let Some(way) = data.way(id) {
+                    subset.insert_way(way.clone());
+                    pending.extend(way.nodes.iter().copied().map(PrimitiveRef::Node));
+                }
+            }
+            PrimitiveRef::Relation(id) => {
+                if !relations.insert(id) {
+                    continue;
+                }
+                if let Some(relation) = data.relation(id) {
+                    subset.insert_relation(relation.clone());
+                    for member in &relation.members {
+                        pending.push(match member.kind.as_str() {
+                            "node" => PrimitiveRef::Node(member.id),
+                            "way" => PrimitiveRef::Way(member.id),
+                            _ => PrimitiveRef::Relation(member.id),
+                        });
+                    }
+                }
+            }
+        }
+    }
+    subset
 }
 
 /// What the user chose for one conflicting primitive.
@@ -570,6 +623,28 @@ pub struct ConflictDialog {
     pub error: Option<String>,
 }
 
+/// JOSM's dedicated CloseChangesetDialog: load a changeset by id or find the
+/// user's open changesets, inspect it and close it.
+#[derive(Default)]
+pub struct CloseChangesetDialog {
+    pub open: bool,
+    pub id_input: String,
+    pub info: Option<Changeset>,
+    /// User name for finding open changesets.
+    pub user: String,
+    pub results: Vec<Changeset>,
+    pub error: Option<String>,
+}
+
+impl CloseChangesetDialog {
+    pub fn id(&self) -> Result<i64, String> {
+        self.id_input
+            .trim()
+            .parse()
+            .map_err(|_| "The changeset id is not a number".to_owned())
+    }
+}
+
 /// The changeset manager window.
 #[derive(Default)]
 pub struct ChangesetManager {
@@ -716,6 +791,7 @@ pub struct Services {
     pub upload: UploadDialog,
     pub conflicts: ConflictDialog,
     pub changesets: ChangesetManager,
+    pub close_changeset: CloseChangesetDialog,
     pub notes: NotesState,
     pub geocode: GeocodeState,
     pub settings: SettingsDialog,
@@ -973,9 +1049,10 @@ impl RosmApp {
         self.pending_upload_count() > 0
     }
 
-    /// Opens the upload dialog. A missing token is shown in the dialog, not
-    /// raised as a panic.
+    /// Opens the upload dialog for the whole layer. A missing token is shown
+    /// in the dialog, not raised as a panic.
     pub fn open_upload_dialog(&mut self) {
+        self.services.upload.selection_only = false;
         self.services.upload.error = if self.api.has_token() {
             None
         } else {
@@ -988,6 +1065,47 @@ impl RosmApp {
         let pending = self.pending_upload_count();
         self.shell
             .set_status(format!("Upload: {pending} change(s) to send"));
+    }
+
+    /// Opens the upload dialog with "Upload selection only" checked, the
+    /// JOSM File → Upload selection workflow.
+    pub fn open_upload_selection_dialog(&mut self) {
+        self.open_upload_dialog();
+        self.services.upload.selection_only = true;
+        let count = self.selection_upload_count();
+        self.shell
+            .set_status(format!("Upload selection: {count} primitive(s) selected"));
+    }
+
+    /// Pending changes inside the current selection, counted through the
+    /// upload subset so parents and referenced nodes are included.
+    pub fn selection_upload_count(&self) -> usize {
+        let subset = upload_subset(&self.editor.data, self.shell.selection.items());
+        subset
+            .nodes
+            .values()
+            .filter(|node| node.modified || node.deleted || node.id < 0)
+            .count()
+            + subset
+                .ways
+                .values()
+                .filter(|way| way.modified || way.deleted || way.id < 0)
+                .count()
+            + subset
+                .relations
+                .values()
+                .filter(|relation| relation.modified || relation.deleted || relation.id < 0)
+                .count()
+    }
+
+    /// The data set the upload dialog sends: the whole layer, or the selected
+    /// primitives with their members.
+    pub fn upload_data_set(&self) -> DataSet {
+        if self.services.upload.selection_only {
+            upload_subset(&self.editor.data, self.shell.selection.items())
+        } else {
+            self.editor.data.clone()
+        }
     }
 
     /// The changeset tags for the upload dialog.
@@ -1024,11 +1142,22 @@ impl RosmApp {
                 return;
             }
         };
-        if self.pending_upload_count() == 0 {
-            self.services.upload.error = Some("There is nothing to upload".to_owned());
+        let data = self.upload_data_set();
+        let pending = if self.services.upload.selection_only {
+            self.selection_upload_count()
+        } else {
+            self.pending_upload_count()
+        };
+        if pending == 0 {
+            let message = if self.services.upload.selection_only {
+                "The selection has no pending changes to upload"
+            } else {
+                "There is nothing to upload"
+            };
+            self.services.upload.error = Some(message.to_owned());
             return;
         }
-        match self.api.upload(&self.editor.data, &tags) {
+        match self.api.upload(&data, &tags) {
             Ok(result) => self.finish_upload(result.changeset, &result.diff),
             Err(error) => self.upload_failed(error),
         }
@@ -1413,6 +1542,103 @@ impl RosmApp {
         }
     }
 
+    /// Opens JOSM's Close changeset dialog, prefilled with the last uploaded
+    /// changeset or the changeset kept open by a conflict.
+    pub fn open_close_changeset_dialog(&mut self) {
+        self.services.close_changeset.open = true;
+        self.services.close_changeset.error = None;
+        if self.services.close_changeset.id_input.is_empty() {
+            self.services.close_changeset.id_input = if !self.services.changesets.id_input.is_empty() {
+                self.services.changesets.id_input.clone()
+            } else {
+                self.services
+                    .conflicts
+                    .changeset
+                    .map(|id| id.to_string())
+                    .unwrap_or_default()
+            };
+        }
+        self.shell
+            .set_status("Close changeset: load an id or find open changesets");
+    }
+
+    /// Loads the changeset shown by the Close changeset dialog.
+    pub fn load_close_changeset(&mut self) {
+        let id = match self.services.close_changeset.id() {
+            Ok(id) => id,
+            Err(error) => {
+                self.services.close_changeset.error = Some(error);
+                return;
+            }
+        };
+        match self.api.changeset(id) {
+            Ok(info) => {
+                self.services.close_changeset.info = Some(info);
+                self.services.close_changeset.error = None;
+            }
+            Err(error) => {
+                self.services.close_changeset.info = None;
+                self.services.close_changeset.error = Some(error.to_string());
+            }
+        }
+    }
+
+    /// Finds the open changesets of the user named in the dialog.
+    pub fn find_open_changesets(&mut self) {
+        let user = self.services.close_changeset.user.trim().to_owned();
+        if user.is_empty() {
+            self.services.close_changeset.error = Some("Enter a user name first".to_owned());
+            return;
+        }
+        match self.api.search_changesets(&user, None, true) {
+            Ok(results) => {
+                self.services.close_changeset.error = None;
+                self.services.close_changeset.info = None;
+                self.services.close_changeset.results = results;
+            }
+            Err(error) => {
+                self.services.close_changeset.results.clear();
+                self.services.close_changeset.error = Some(error.to_string());
+            }
+        }
+    }
+
+    /// Closes the changeset named by the Close changeset dialog.
+    pub fn close_dialog_changeset(&mut self) {
+        let id = match self.services.close_changeset.id() {
+            Ok(id) => id,
+            Err(error) => {
+                self.services.close_changeset.error = Some(error);
+                return;
+            }
+        };
+        match self.api.close_changeset(id) {
+            Ok(()) => {
+                self.services.close_changeset.error = None;
+                if let Some(info) = &mut self.services.close_changeset.info
+                    && info.id == id
+                {
+                    info.open = false;
+                }
+                self.services
+                    .close_changeset
+                    .results
+                    .retain(|changeset| changeset.id != id);
+                if self
+                    .services
+                    .changesets
+                    .info
+                    .as_ref()
+                    .is_some_and(|info| info.id == id)
+                {
+                    self.services.changesets.info = None;
+                }
+                self.shell.set_status(format!("Closed changeset {id}"));
+            }
+            Err(error) => self.services.close_changeset.error = Some(error.to_string()),
+        }
+    }
+
     /// Closes the loaded changeset (`POST /changeset/{id}/close`).
     pub fn close_loaded_changeset(&mut self) {
         let id = match self.services.changesets.id() {
@@ -1676,6 +1902,17 @@ impl RosmApp {
             .restore_settings(&saved.style_setting_map());
         self.filters.restore(&saved.filters);
         self.filters.open = false;
+        self.shell.recent_files = saved
+            .recent_files
+            .iter()
+            .map(std::path::PathBuf::from)
+            .take(crate::ui::Shell::RECENT_LIMIT)
+            .collect();
+        self.validator.disabled_tests = saved
+            .disabled_validator_tests
+            .iter()
+            .cloned()
+            .collect();
         self.shell.theme = if saved.theme == "light" {
             crate::ui::ThemeMode::Light
         } else {
@@ -1741,6 +1978,18 @@ impl RosmApp {
         saved.style = self.map.style.source_id.clone();
         saved.set_style_setting_map(self.map.style.setting_overrides());
         saved.filters = self.filters.encoded();
+        saved.recent_files = self
+            .shell
+            .recent_files
+            .iter()
+            .map(|path| path.display().to_string())
+            .collect();
+        saved.disabled_validator_tests = self
+            .validator
+            .disabled_tests
+            .iter()
+            .cloned()
+            .collect();
         saved.theme = match self.shell.theme {
             crate::ui::ThemeMode::Dark => "dark".to_owned(),
             crate::ui::ThemeMode::Light => "light".to_owned(),
@@ -2710,6 +2959,76 @@ mod tests {
         );
         app.upload_changes();
         assert!(!app.api.has_token());
+    }
+
+    #[test]
+    fn the_close_changeset_dialog_closes_the_named_changeset() {
+        let (mut app, transport) = app_with(vec![HttpResponse::ok("")]);
+        app.open_close_changeset_dialog();
+        app.services.close_changeset.id_input = "77".to_owned();
+        app.services.close_changeset.results = vec![rosm_core::api::Changeset {
+            id: 77,
+            open: true,
+            ..Default::default()
+        }];
+        app.close_dialog_changeset();
+        assert_eq!(app.services.close_changeset.error, None);
+        assert!(app.services.close_changeset.results.is_empty());
+        assert_eq!(transport.requests.borrow().len(), 1);
+        assert!(
+            transport.requests.borrow()[0]
+                .url
+                .ends_with("/changeset/77/close")
+        );
+    }
+
+    #[test]
+    fn an_upload_subset_carries_the_selected_way_and_its_nodes() {
+        let data = rosm_core::xml::parse_str(
+            "<osm version='0.6'>
+               <node id='1' lat='1' lon='1'/>
+               <node id='2' lat='2' lon='2'/>
+               <node id='3' lat='3' lon='3'/>
+               <way id='10'><nd ref='1'/><nd ref='2'/><tag k='highway' v='path'/></way>
+               <way id='11'><nd ref='2'/><nd ref='3'/></way>
+               <relation id='20'><member type='way' ref='11' role=''/></relation>
+             </osm>",
+        );
+        let subset = upload_subset(&data, &[PrimitiveRef::Way(10)]);
+        assert!(subset.way(10).is_some());
+        assert!(subset.node(1).is_some() && subset.node(2).is_some());
+        assert!(subset.node(3).is_none(), "unrelated node");
+        assert!(subset.way(11).is_none(), "unrelated way");
+        let subset = upload_subset(&data, &[PrimitiveRef::Relation(20)]);
+        assert!(subset.relation(20).is_some());
+        assert!(subset.way(11).is_some());
+        assert!(subset.node(2).is_some() && subset.node(3).is_some());
+    }
+
+    #[test]
+    fn upload_selection_only_sends_just_the_selected_change() {
+        let (mut app, transport) = app_with(vec![
+            HttpResponse::ok("42"),
+            HttpResponse::ok("<diffResult><node old_id='1' new_id='1' new_version='2'/></diffResult>"),
+            HttpResponse::ok(""),
+        ]);
+        app.editor
+            .data
+            .insert_node(rosm_core::model::Node::new(2, 1.0, 1.0));
+        app.move_node_to(1, 2.0, 2.0);
+        app.move_node_to(2, 3.0, 3.0);
+        assert_eq!(app.pending_upload_count(), 2);
+        app.shell.selection.set_many(vec![PrimitiveRef::Node(1)]);
+        assert_eq!(app.selection_upload_count(), 1);
+        app.services.upload.selection_only = true;
+        app.services.upload.comment = "Selection".to_owned();
+        app.upload_changes();
+        assert_eq!(app.services.upload.error, None);
+        let requests = transport.requests.borrow();
+        assert_eq!(requests.len(), 3);
+        let body = requests[1].body.as_deref().unwrap_or("");
+        assert!(body.contains("<node id='1'"), "{body}");
+        assert!(!body.contains("<node id='2'"), "{body}");
     }
 
     #[test]

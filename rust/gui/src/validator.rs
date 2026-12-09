@@ -3,10 +3,55 @@
 //! The checks themselves are in `rosm_core::validation`; this module keeps the
 //! result list and turns a clicked error into a selection.
 
+use std::collections::BTreeSet;
+
 use rosm_core::validation::{Primitive as ValidationPrimitive, ValidationError};
 
 use crate::app::RosmApp;
 use crate::osm::PrimitiveRef;
+
+/// Every check the validator can run, in JOSM test-name order. The list drives
+/// the Preferences → Validator toggles; a check discovered in a result but not
+/// listed here is still shown by the dialog.
+pub const VALIDATOR_TESTS: &[&str] = &[
+    "Addresses",
+    "Almost right angle buildings",
+    "Barriers and entrances",
+    "Coastlines",
+    "Conditional Keys",
+    "Connectivity Relations",
+    "Crossing boundaries",
+    "Crossing ways",
+    "Cycle detector",
+    "Direction nodes",
+    "Duplicated nodes",
+    "Duplicated relations",
+    "Duplicated way nodes",
+    "Duplicated ways",
+    "Highways",
+    "Internet tags",
+    "Lane tags",
+    "Long segments",
+    "Missing name:* translation",
+    "Multipolygon",
+    "Opening hours syntax",
+    "Overlapping ways",
+    "Power lines",
+    "Public Transport Route",
+    "Relation checker",
+    "Self crossing ways",
+    "Self-intersecting ways",
+    "Sharp angles",
+    "Similarly named ways",
+    "Tag checker",
+    "Turn restrictions",
+    "Unclosed Ways",
+    "Unconnected highways",
+    "Untagged and unconnected nodes",
+    "Untagged, empty and one node ways",
+    "Way connected to Area",
+    "Wrongly Ordered Ways",
+];
 
 /// The validator panel: the last results and the highlighted row.
 #[derive(Default)]
@@ -14,9 +59,37 @@ pub struct ValidatorState {
     pub open: bool,
     pub errors: Vec<ValidationError>,
     pub selected: Option<usize>,
+    /// Tests switched off in Preferences → Validator. They are filtered out
+    /// of every run, like JOSM's per-test enable flags.
+    pub disabled_tests: BTreeSet<String>,
 }
 
 impl ValidatorState {
+    pub fn test_enabled(&self, test: &str) -> bool {
+        !self.disabled_tests.contains(test)
+    }
+
+    pub fn set_test_enabled(&mut self, test: &str, enabled: bool) {
+        if enabled {
+            self.disabled_tests.remove(test);
+        } else {
+            self.disabled_tests.insert(test.to_owned());
+        }
+    }
+
+    /// The tests shown by the preferences list: the built-in list plus any
+    /// test name that appeared in the last run.
+    pub fn test_names(&self) -> Vec<String> {
+        let mut names: Vec<String> = VALIDATOR_TESTS.iter().map(|name| (*name).to_owned()).collect();
+        for error in &self.errors {
+            if !names.iter().any(|name| name == error.test) {
+                names.push(error.test.to_owned());
+            }
+        }
+        names.sort();
+        names
+    }
+
     pub fn error_count(&self) -> usize {
         self.errors
             .iter()
@@ -36,11 +109,23 @@ impl RosmApp {
         self.run_validator();
     }
 
+    /// Applies a per-test enable change: re-runs an open validator window and
+    /// writes the choice to the config file.
+    pub fn persist_validator_preferences(&mut self) {
+        if self.validator.open {
+            self.run_validator();
+        }
+        if let Err(error) = self.persist_settings() {
+            eprintln!("warning: could not save the validator preferences: {error}");
+        }
+    }
+
     /// Runs every validator check over the editor's data.
     pub fn run_validator(&mut self) {
         let start = std::time::Instant::now();
         let mut errors = rosm_core::validation::validate(&self.editor.data);
         errors.extend(crate::mapcss::checker::run(&self.editor.data));
+        errors.retain(|error| self.validator.test_enabled(error.test));
         self.validator.errors = errors;
         self.validator.selected = None;
         let elapsed = start.elapsed().as_secs_f64() * 1000.0;
@@ -150,6 +235,29 @@ mod tests {
                 .any(|error| error.test == "Unclosed Ways")
         );
         assert!(app.shell.status.starts_with("Validator:"));
+    }
+
+    #[test]
+    fn disabling_a_test_removes_it_from_the_run() {
+        let mut app = app();
+        assert!(app.validator.test_enabled("Unclosed Ways"));
+        app.validator.set_test_enabled("Unclosed Ways", false);
+        app.open_validator();
+        assert!(
+            app.validator
+                .errors
+                .iter()
+                .all(|error| error.test != "Unclosed Ways")
+        );
+        app.validator.set_test_enabled("Unclosed Ways", true);
+        app.run_validator();
+        assert!(
+            app.validator
+                .errors
+                .iter()
+                .any(|error| error.test == "Unclosed Ways")
+        );
+        assert!(app.validator.test_names().iter().any(|name| name == "Multipolygon"));
     }
 
     #[test]

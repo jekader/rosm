@@ -47,6 +47,13 @@ possible:
   toolbar or View → Right dock.
 - The map canvas is the central panel and owns the `MapView` projection, pan,
   zoom and fit behaviour.
+- View → Minimap opens a small overview window: `Overview` unions the data and
+  view bounds (padded), draws the ways and the viewport rectangle in the same
+  Mercator plane and turns a click or drag back into a map centre. The
+  projection/click maths is pure data and unit-tested.
+- File → Open recent keeps the last ten successfully opened files in the shell
+  state and the config file; File → Close changeset and Upload selection are
+  dedicated windows around the same API client.
 
 ## Core integration
 
@@ -91,7 +98,13 @@ against a mock HTTP server as well as canned transports.
   creates/modifies/deletes (`POST /changeset/{id}/upload`) and closes it on
   success. The diffResult is applied by `Editor::apply_upload`: placeholder ids
   are remapped (with way/relation references), versions updated, modified flags
-  cleared and deleted primitives purged.
+  cleared and deleted primitives purged. The dialog can restrict the diff to
+  the selection: `upload_subset` copies the selected primitives and everything
+  they reference (way nodes, relation members recursively) into a small data
+  set, so the same osmChange writer sends only those changes.
+- **Close changeset** is its own window as well as a manager button: it loads a
+  changeset by id or searches a user's open changesets, shows the tags and
+  change count and calls `PUT /changeset/{id}/close`.
 - A **409** keeps the changeset open and carries the server's per-primitive
   errors; the conflict window fetches each server primitive (`/node/1`,
   `/way/1/full`) and shows both versions. Keep mine is an undoable command that

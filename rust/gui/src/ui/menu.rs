@@ -37,6 +37,36 @@ fn file_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
             app.run_command(Command::Save, ui.ctx());
             ui.close();
         }
+        let recent = app.shell.recent_files.clone();
+        ui.add_enabled_ui(!recent.is_empty(), |ui| {
+            ui.menu_button("Open recent", |ui| {
+                let mut chosen = None;
+                for path in &recent {
+                    if ui
+                        .button(path.display().to_string())
+                        .on_hover_text(path.display().to_string())
+                        .clicked()
+                    {
+                        chosen = Some(path.clone());
+                    }
+                }
+                ui.separator();
+                if ui.button("Clear recent").clicked() {
+                    app.shell.clear_recent_files();
+                    app.remember_ui_settings();
+                    ui.close();
+                }
+                if let Some(path) = chosen {
+                    match app.open_path(&path) {
+                        Ok(()) => {}
+                        Err(error) => app
+                            .shell
+                            .set_status(format!("Could not open {}: {error}", path.display())),
+                    }
+                    ui.close();
+                }
+            });
+        });
         ui.separator();
         if ui.button("Download from OSM…").clicked() {
             app.open_download_dialog();
@@ -46,8 +76,23 @@ fn file_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
             app.open_upload_dialog();
             ui.close();
         }
+        if ui
+            .add_enabled(
+                !app.shell.selection.is_empty(),
+                Button::new("Upload selection…"),
+            )
+            .on_hover_text("Upload only the selected primitives and their members")
+            .clicked()
+        {
+            app.open_upload_selection_dialog();
+            ui.close();
+        }
         if ui.button("Changeset manager…").clicked() {
             app.open_changeset_manager();
+            ui.close();
+        }
+        if ui.button("Close changeset…").clicked() {
+            app.open_close_changeset_dialog();
             ui.close();
         }
         if ui.button("Notes…").clicked() {
@@ -262,6 +307,15 @@ fn view_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
         }
         if item(ui, "Filter…", Command::Filter).clicked() {
             app.run_command(Command::Filter, ui.ctx());
+            ui.close();
+        }
+        let mut minimap = app.shell.minimap_open;
+        if ui
+            .checkbox(&mut minimap, "Minimap")
+            .on_hover_text("Overview map of the data and the current view")
+            .changed()
+        {
+            app.shell.minimap_open = minimap;
             ui.close();
         }
         let mut dark = app.shell.theme == ThemeMode::Dark;

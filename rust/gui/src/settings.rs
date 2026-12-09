@@ -67,6 +67,10 @@ pub struct SavedSettings {
     pub style_settings: BTreeMap<String, BTreeMap<String, bool>>,
     /// The Filter dialog rows in their `enabled|mode|inverted|expression` form.
     pub filters: Vec<String>,
+    /// Recently opened OSM files, newest first.
+    pub recent_files: Vec<String>,
+    /// Validator test names switched off in Preferences → Validator.
+    pub disabled_validator_tests: Vec<String>,
     /// `dark` or `light`.
     pub theme: String,
     /// Legacy name; now the Layers section of the right dock.
@@ -97,6 +101,8 @@ impl Default for SavedSettings {
             style: String::new(),
             style_settings: BTreeMap::new(),
             filters: Vec::new(),
+            recent_files: Vec::new(),
+            disabled_validator_tests: Vec::new(),
             theme: "dark".to_owned(),
             left_dock_open: true,
             right_dock_open: true,
@@ -123,6 +129,8 @@ enum Section {
     Map,
     StyleSettings,
     Filters,
+    Recent,
+    Validator,
     Unknown,
 }
 
@@ -281,6 +289,24 @@ impl SavedSettings {
                 ));
             }
         }
+        if !self.recent_files.is_empty() {
+            out.push_str("\n[recent]\n");
+            for (index, path) in self.recent_files.iter().enumerate() {
+                out.push_str(&format!(
+                    "\"{index}\" = \"{}\"\n",
+                    toml_escape(path)
+                ));
+            }
+        }
+        if !self.disabled_validator_tests.is_empty() {
+            out.push_str("\n[validator]\n");
+            for (index, test) in self.disabled_validator_tests.iter().enumerate() {
+                out.push_str(&format!(
+                    "\"disabled_{index}\" = \"{}\"\n",
+                    toml_escape(test)
+                ));
+            }
+        }
         out
     }
 
@@ -316,6 +342,10 @@ impl SavedSettings {
                     Section::StyleSettings
                 } else if header == "filters" {
                     Section::Filters
+                } else if header == "recent" {
+                    Section::Recent
+                } else if header == "validator" {
+                    Section::Validator
                 } else {
                     Section::Unknown
                 };
@@ -417,6 +447,18 @@ impl SavedSettings {
                 Section::Filters => {
                     if let Some(value) = toml_string(value) {
                         settings.filters.push(value);
+                    }
+                }
+                Section::Recent => {
+                    if let Some(value) = toml_string(value) {
+                        settings.recent_files.push(value);
+                    }
+                }
+                Section::Validator => {
+                    if key.starts_with("disabled_")
+                        && let Some(value) = toml_string(value)
+                    {
+                        settings.disabled_validator_tests.push(value);
                     }
                 }
                 Section::Root | Section::Unknown => {}
@@ -902,6 +944,11 @@ mod tests {
                 "1|hide|0|building".to_owned(),
                 "0|disable|1|highway".to_owned(),
             ],
+            recent_files: vec![
+                "/data/town.osm".to_owned(),
+                "/data/village.osm".to_owned(),
+            ],
+            disabled_validator_tests: vec!["Long segments".to_owned()],
         };
         let text = settings.to_text();
         assert!(text.contains("[ui]"), "{text}");
@@ -909,6 +956,8 @@ mod tests {
         assert!(text.contains("[oauth]"), "{text}");
         assert!(text.contains("[map.style_settings.\"builtin:JOSM default\"]"), "{text}");
         assert!(text.contains("[filters]"), "{text}");
+        assert!(text.contains("[recent]"), "{text}");
+        assert!(text.contains("[validator]"), "{text}");
         assert_eq!(SavedSettings::parse(&text).unwrap(), settings);
     }
 

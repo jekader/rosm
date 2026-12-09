@@ -13,6 +13,7 @@ pub mod inspect;
 pub mod layers;
 pub mod media;
 pub mod menu;
+pub mod minimap;
 pub mod preferences;
 pub mod presets;
 pub mod relations;
@@ -27,6 +28,8 @@ pub mod styles;
 pub mod toolbar;
 pub mod tool_strip;
 pub mod validator;
+
+use std::path::PathBuf;
 
 use crate::osm::PrimitiveRef;
 use crate::relations::RelationEditor;
@@ -220,6 +223,10 @@ pub struct Shell {
     pub inspect_dialog: bool,
     /// The selection list window (JOSM's SelectionListDialog).
     pub selection_list: bool,
+    /// The overview minimap (JOSM's MinimapDialog).
+    pub minimap_open: bool,
+    /// The most recently opened OSM files, newest first.
+    pub recent_files: Vec<PathBuf>,
     /// The map style chooser.
     pub style_dialog: bool,
     pub style_path_input: String,
@@ -271,6 +278,8 @@ impl Default for Shell {
             history_dialog: false,
             inspect_dialog: false,
             selection_list: false,
+            minimap_open: false,
+            recent_files: Vec::new(),
             style_dialog: false,
             style_path_input: String::new(),
             style_error: None,
@@ -284,6 +293,22 @@ impl Default for Shell {
 impl Shell {
     pub fn set_status(&mut self, message: impl Into<String>) {
         self.status = message.into();
+    }
+
+    /// The maximum number of entries in the File → Open recent list.
+    pub const RECENT_LIMIT: usize = 10;
+
+    /// Records a successfully opened file at the top of the recent list,
+    /// dropping an older duplicate and keeping the list bounded.
+    pub fn remember_recent_file(&mut self, path: &std::path::Path) {
+        let path = path.to_path_buf();
+        self.recent_files.retain(|existing| existing != &path);
+        self.recent_files.insert(0, path);
+        self.recent_files.truncate(Self::RECENT_LIMIT);
+    }
+
+    pub fn clear_recent_files(&mut self) {
+        self.recent_files.clear();
     }
 
     pub fn toggle_right_dock(&mut self) {
@@ -475,6 +500,24 @@ mod tests {
         for tool in Tool::ALL {
             assert!(!tool.icon().is_empty(), "{tool:?} has an icon");
         }
+    }
+
+    #[test]
+    fn recent_files_are_deduplicated_and_bounded() {
+        let mut shell = Shell::default();
+        for index in 0..Shell::RECENT_LIMIT + 3 {
+            shell.remember_recent_file(std::path::Path::new(&format!("/data/{index}.osm")));
+        }
+        assert_eq!(shell.recent_files.len(), Shell::RECENT_LIMIT);
+        assert_eq!(
+            shell.recent_files[0],
+            std::path::PathBuf::from(format!("/data/{}.osm", Shell::RECENT_LIMIT + 2))
+        );
+        shell.remember_recent_file(std::path::Path::new("/data/3.osm"));
+        assert_eq!(shell.recent_files[0], std::path::PathBuf::from("/data/3.osm"));
+        assert_eq!(shell.recent_files.len(), Shell::RECENT_LIMIT);
+        shell.clear_recent_files();
+        assert!(shell.recent_files.is_empty());
     }
 
     #[test]

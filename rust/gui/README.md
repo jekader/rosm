@@ -51,13 +51,24 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
 - **Filter**: Alt+Shift+F or View → Filter hides or disables (greys out)
   primitives using JOSM search expressions, with an inverse "show only" mode,
   ordering and persistence in the config file. Hidden ways also hide their
-  untagged nodes; filtered primitives drop out of the selection.
+  untagged nodes, hidden multipolygons hide their untagged member ways, and
+  show-only filters keep a shown way's nodes and a shown multipolygon's
+  members visible; filtered primitives drop out of the selection.
 - **Selection list**: Alt+Shift+T or Edit → Selection list lists the current
   selection with per-object Zoom and remove buttons, Zoom to selection
   (also `3`) and Clear.
 - **Advanced info**: Ctrl+I or View → Advanced info shows the selection's
   version, user, changeset, timestamp, coordinates/node list/relation members
   and every tag, with a Copy button.
+- **Minimap**: View → Minimap shows the data and the current viewport on a small
+  overview map; click or drag there to move the map.
+- **Recent files and close changeset**: File → Open recent reopens the last ten
+  files (the list is persisted), and File → Close changeset… loads and closes an
+  open changeset by id or finds a user's open ones.
+- **Upload selection**: File → Upload selection… (or the dialog's checkbox)
+  sends only the selected primitives and the members they reference.
+- **Validator preferences**: Preferences → Validator enables or disables each
+  check; disabled tests are left out of every run and the choice persists.
 - **Preferences**: F12 or Edit → Preferences opens a tabbed modal with Display
   (theme, nodes/ways, dock sections), Map style (catalog, style settings),
   Server (the OAuth2 account), Remote control (port and endpoint), Shortcuts

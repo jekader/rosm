@@ -14,6 +14,7 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
     upload_window(app, ui);
     conflict_window(app, ui);
     changeset_window(app, ui);
+    close_changeset_window(app, ui);
     notes_window(app, ui);
     geocode_window(app, ui);
     settings_window(app, ui);
@@ -246,6 +247,146 @@ fn truncate(text: &str, max: usize) -> String {
         text.to_owned()
     } else {
         format!("{}…", text.chars().take(max).collect::<String>())
+    }
+}
+
+fn close_changeset_window(app: &mut RosmApp, ui: &mut egui::Ui) {
+    if !app.services.close_changeset.open {
+        return;
+    }
+    let mut open = true;
+    let mut close = false;
+    egui::Window::new("Close changeset")
+        .collapsible(false)
+        .resizable(true)
+        .default_width(420.0)
+        .open(&mut open)
+        .show(ui.ctx(), |ui| {
+            ui.label(
+                RichText::new(
+                    "Close an open changeset so its changes are visible to everyone.",
+                )
+                .weak(),
+            );
+            ui.horizontal(|ui| {
+                ui.label("Changeset");
+                let response = ui.add(
+                    TextEdit::singleline(&mut app.services.close_changeset.id_input)
+                        .desired_width(110.0)
+                        .hint_text("id"),
+                );
+                let submitted =
+                    response.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
+                if ui.button("Load").clicked() || submitted {
+                    app.load_close_changeset();
+                }
+                if ui
+                    .add_enabled(
+                        app.api.has_token(),
+                        Button::new("Close"),
+                    )
+                    .on_hover_text("POST /changeset/{id}/close")
+                    .clicked()
+                {
+                    close = true;
+                }
+            });
+            ui.horizontal(|ui| {
+                ui.add(
+                    TextEdit::singleline(&mut app.services.close_changeset.user)
+                        .desired_width(140.0)
+                        .hint_text("user"),
+                );
+                if ui.button("Find open changesets").clicked() {
+                    app.find_open_changesets();
+                }
+            });
+            if let Some(error) = &app.services.close_changeset.error {
+                ui.add_space(4.0);
+                ui.label(RichText::new(error).color(ui.visuals().error_fg_color));
+            }
+            if !app.services.close_changeset.results.is_empty() {
+                ui.separator();
+                ui.label(
+                    RichText::new(format!(
+                        "{} open changeset(s)",
+                        app.services.close_changeset.results.len()
+                    ))
+                    .strong(),
+                );
+                let mut load = None;
+                egui::ScrollArea::vertical()
+                    .id_salt("close_changeset_results")
+                    .max_height(150.0)
+                    .auto_shrink([false, true])
+                    .show(ui, |ui| {
+                        for changeset in &app.services.close_changeset.results {
+                            let comment = changeset.tag("comment").unwrap_or("");
+                            let label = format!(
+                                "{} {} {}",
+                                changeset.id,
+                                changeset.user.as_deref().unwrap_or("anonymous"),
+                                truncate(comment, 42)
+                            );
+                            if ui.selectable_label(false, label).clicked() {
+                                load = Some(changeset.id);
+                            }
+                        }
+                    });
+                if let Some(id) = load {
+                    app.services.close_changeset.id_input = id.to_string();
+                    app.load_close_changeset();
+                }
+            }
+            if let Some(info) = &app.services.close_changeset.info {
+                ui.separator();
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new(format!("Changeset {}", info.id)).strong());
+                    ui.label(
+                        RichText::new(if info.open { "open" } else { "closed" }).weak(),
+                    );
+                    if let Some(user) = &info.user {
+                        ui.label(RichText::new(format!("by {user}")).weak());
+                    }
+                });
+                if let Some(count) = info.changes_count {
+                    ui.label(format!("{count} primitive(s) changed"));
+                }
+                if let Some(created) = &info.created_at {
+                    ui.label(RichText::new(format!("Created {created}")).weak());
+                }
+                egui::Grid::new("close_changeset_tags")
+                    .num_columns(2)
+                    .striped(true)
+                    .spacing([12.0, 3.0])
+                    .show(ui, |ui| {
+                        for (key, value) in &info.tags {
+                            ui.label(RichText::new(key).monospace());
+                            ui.label(truncate(value, 60));
+                            ui.end_row();
+                        }
+                    });
+                if !info.open {
+                    ui.label(RichText::new("This changeset is already closed.").weak());
+                }
+            }
+            if !app.api.has_token() {
+                ui.add_space(4.0);
+                ui.label(
+                    RichText::new(
+                        "Closing a changeset needs a token: set ROSM_OSM_TOKEN or \
+                         use the OAuth flow in Preferences → Server.",
+                    )
+                    .weak()
+                    .size(11.0),
+                );
+            }
+        });
+    if !open {
+        app.services.close_changeset.open = false;
+    }
+    if close {
+        app.close_dialog_changeset();
     }
 }
 
@@ -1131,7 +1272,15 @@ fn upload_window(app: &mut RosmApp, ui: &mut egui::Ui) {
         .open(&mut open)
         .show(ui.ctx(), |ui| {
             let pending = app.pending_upload_count();
+            let selected_changes = app.selection_upload_count();
             ui.label(format!("{pending} primitive(s) changed since the last upload."));
+            ui.checkbox(
+                &mut app.services.upload.selection_only,
+                format!("Upload selection only ({selected_changes} selected change(s))"),
+            )
+            .on_hover_text(
+                "Send only the selected primitives and the members they reference",
+            );
             ui.add_space(4.0);
             ui.label("Changeset tags:");
             egui::Grid::new("upload_tags")
@@ -1155,10 +1304,19 @@ fn upload_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 });
             ui.add_space(4.0);
             ui.horizontal(|ui| {
+                let can_upload = if app.services.upload.selection_only {
+                    selected_changes > 0
+                } else {
+                    pending > 0
+                };
                 if ui
                     .add_enabled(
-                        pending > 0 && app.api.has_token(),
-                        Button::new("Upload"),
+                        can_upload && app.api.has_token(),
+                        Button::new(if app.services.upload.selection_only {
+                            "Upload selection"
+                        } else {
+                            "Upload"
+                        }),
                     )
                     .on_hover_text("Create a changeset and send the changes")
                     .clicked()

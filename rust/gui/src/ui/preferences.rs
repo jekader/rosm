@@ -130,6 +130,7 @@ pub struct PreferencesState {
     pub selection_hex: String,
     pub grid_spacing: String,
     pub ui_scale: String,
+    pub font_size: String,
     pub language: String,
     /// The Advanced tab's raw configuration text and whether it was loaded.
     pub config_text: String,
@@ -153,6 +154,7 @@ impl Default for PreferencesState {
             selection_hex: String::new(),
             grid_spacing: String::new(),
             ui_scale: "1.0".to_owned(),
+            font_size: "14.5".to_owned(),
             language: "en".to_owned(),
             config_text: String::new(),
             config_loaded: false,
@@ -435,6 +437,30 @@ fn display_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
                 _ => {
                     app.shell.preferences.error =
                         Some("The interface scale must be between 0.7 and 2.0".to_owned());
+                }
+            }
+        }
+    });
+    ui.horizontal(|ui| {
+        ui.label("Font size");
+        ui.add(
+            TextEdit::singleline(&mut app.shell.preferences.font_size)
+                .desired_width(60.0)
+                .hint_text("14.5"),
+        );
+        ui.label("pt");
+        if ui.button("Apply font size").clicked() {
+            match app.shell.preferences.font_size.trim().parse::<f32>() {
+                Ok(value) if (9.0..=24.0).contains(&value) => {
+                    app.shell.font_size = value;
+                    app.remember_ui_settings();
+                    app.shell.preferences.error = None;
+                    app.shell.preferences.message =
+                        Some(format!("Font size: {value} pt"));
+                }
+                _ => {
+                    app.shell.preferences.error =
+                        Some("The font size must be between 9 and 24 pt".to_owned());
                 }
             }
         }

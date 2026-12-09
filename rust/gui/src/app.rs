@@ -141,6 +141,7 @@ pub struct RosmApp {
     /// Live primitive counts, cached per editor revision.
     counts: Cell<(u64, usize, usize, usize)>,
     applied_theme: Option<ThemeMode>,
+    applied_font_size: Option<f32>,
     applied_title: Option<String>,
 }
 
@@ -193,6 +194,7 @@ impl RosmApp {
             needs_fit: true,
             counts: Cell::new((u64::MAX, 0, 0, 0)),
             applied_theme: None,
+            applied_font_size: None,
             applied_title: None,
         };
         app.layers.load_installed_imagery();
@@ -3753,6 +3755,7 @@ impl RosmApp {
         self.shell.preferences.background_hex = crate::ui::preferences::color_hex(self.map.background);
         self.shell.preferences.selection_hex = crate::ui::preferences::color_hex(self.map.selection_color);
         self.shell.preferences.grid_spacing = format!("{}", self.shell.grid.spacing_deg);
+        self.shell.preferences.font_size = format!("{}", self.shell.font_size);
         self.shell.set_status("Preferences");
     }
 
@@ -4009,9 +4012,12 @@ impl RosmApp {
 
     /// Draws one frame of the whole shell.
     pub fn show(&mut self, ui: &mut egui::Ui) {
-        if self.applied_theme != Some(self.shell.theme) {
-            theme::apply(ui.ctx(), self.shell.theme);
+        if self.applied_theme != Some(self.shell.theme)
+            || self.applied_font_size != Some(self.shell.font_size)
+        {
+            theme::apply(ui.ctx(), self.shell.theme, self.shell.font_size);
             self.applied_theme = Some(self.shell.theme);
+            self.applied_font_size = Some(self.shell.font_size);
         }
         ui.ctx().set_pixels_per_point(self.shell.ui_scale.clamp(0.7, 2.0));
         let title = if self.dirty {

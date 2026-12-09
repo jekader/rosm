@@ -91,8 +91,8 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
   check, overrides any check's error/warning/other severity, and switches the
   twelve MapCSS tag-checker stylesheets on or off; every choice persists.
 - **Preferences**: F12 or Edit → Preferences opens a tabbed modal with Display
-  (theme, nodes/ways, dock sections, map background/selection colours, grid and
-  interface scale), Map style (catalog, style settings), Presets (the
+  (theme, nodes/ways, dock sections, map background/selection colours, grid, interface
+  scale and font size), Map style (catalog, style settings), Presets (the
   tagging-preset catalog with filter, reload and XML import), Imagery
   (providers, default startup layer and tile-cache bound), Projection, Server
   (the OAuth2 account), Remote control (port and endpoint), Shortcuts

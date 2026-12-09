@@ -2597,6 +2597,7 @@ impl RosmApp {
         self.shell.grid.visible = saved.grid_visible;
         self.shell.grid.set_spacing(saved.grid_spacing);
         self.shell.ui_scale = saved.ui_scale.clamp(0.7, 2.0);
+        self.shell.font_size = saved.font_size.clamp(9.0, 24.0);
         self.shell.preferences.language = saved.language.clone();
         self.shell.preferences.ui_scale = format!("{}", self.shell.ui_scale);
         self.remote_control.port = saved.remote_control_port;
@@ -2710,6 +2711,7 @@ impl RosmApp {
         saved.grid_visible = self.shell.grid.visible;
         saved.grid_spacing = self.shell.grid.spacing_deg;
         saved.ui_scale = self.shell.ui_scale;
+        saved.font_size = self.shell.font_size;
         saved.language = self.shell.preferences.language.clone();
         saved.remote_control_enabled = self.remote_control.auto_start;
         saved.remote_control_port = self

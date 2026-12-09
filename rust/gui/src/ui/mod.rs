@@ -280,6 +280,8 @@ pub struct Shell {
     pub grid: GridSettings,
     /// Interface pixel scale (look and feel).
     pub ui_scale: f32,
+    /// Base body font size in points (Preferences → Display).
+    pub font_size: f32,
 }
 
 impl Default for Shell {
@@ -337,6 +339,7 @@ impl Default for Shell {
             merge_selection_error: None,
             grid: GridSettings::default(),
             ui_scale: 1.0,
+            font_size: 14.5,
         }
     }
 }

@@ -60,14 +60,21 @@ const WIDGET_HOVER: Color32 = Color32::from_rgb(56, 64, 77);
 const WIDGET_ACTIVE: Color32 = Color32::from_rgb(58, 95, 160);
 
 /// Installs both styles and switches the context to `mode`.
-pub fn apply(ctx: &egui::Context, mode: ThemeMode) {
+pub fn apply(ctx: &egui::Context, mode: ThemeMode, font_size: f32) {
     ctx.set_theme(mode.egui());
-    ctx.set_style_of(egui::Theme::Dark, style(dark_visuals()));
-    ctx.set_style_of(egui::Theme::Light, style(light_visuals()));
+    ctx.set_style_of(egui::Theme::Dark, style_scaled(dark_visuals(), font_size));
+    ctx.set_style_of(egui::Theme::Light, style_scaled(light_visuals(), font_size));
 }
 
 /// Shared spacing and typography around a given [`Visuals`].
 pub fn style(visuals: Visuals) -> Style {
+    style_scaled(visuals, 14.5)
+}
+
+/// Like [`style`] with the body font size the Preferences set.
+pub fn style_scaled(visuals: Visuals, body_size: f32) -> Style {
+    let body_size = body_size.clamp(9.0, 24.0);
+    let scale = body_size / 14.5;
     let mut style = Style::default();
     style.visuals = visuals;
     style.spacing.item_spacing = egui::vec2(8.0, 6.0);
@@ -81,20 +88,23 @@ pub fn style(visuals: Visuals) -> Style {
     style.text_styles = [
         (
             TextStyle::Heading,
-            FontId::new(19.0, FontFamily::Proportional),
+            FontId::new(19.0 * scale, FontFamily::Proportional),
         ),
-        (TextStyle::Body, FontId::new(14.5, FontFamily::Proportional)),
+        (
+            TextStyle::Body,
+            FontId::new(body_size, FontFamily::Proportional),
+        ),
         (
             TextStyle::Button,
-            FontId::new(13.5, FontFamily::Proportional),
+            FontId::new(13.5 * scale, FontFamily::Proportional),
         ),
         (
             TextStyle::Small,
-            FontId::new(11.5, FontFamily::Proportional),
+            FontId::new(11.5 * scale, FontFamily::Proportional),
         ),
         (
             TextStyle::Monospace,
-            FontId::new(13.0, FontFamily::Monospace),
+            FontId::new(13.0 * scale, FontFamily::Monospace),
         ),
     ]
     .into();
@@ -209,6 +219,32 @@ mod tests {
         assert_eq!(
             style.visuals.widgets.inactive.corner_radius,
             CornerRadius::same(6)
+        );
+    }
+
+    #[test]
+    fn the_body_font_size_scales_the_whole_typography() {
+        let style = style_scaled(dark_visuals(), 20.0);
+        assert_eq!(
+            style
+                .text_styles
+                .get(&TextStyle::Body)
+                .map(|font| font.size),
+            Some(20.0)
+        );
+        let heading = style
+            .text_styles
+            .get(&TextStyle::Heading)
+            .map(|font| font.size)
+            .unwrap();
+        assert!(heading > 19.0);
+        let clamped = style_scaled(dark_visuals(), 2.0);
+        assert_eq!(
+            clamped
+                .text_styles
+                .get(&TextStyle::Body)
+                .map(|font| font.size),
+            Some(9.0)
         );
     }
 

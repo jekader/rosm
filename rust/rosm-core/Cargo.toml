@@ -9,6 +9,12 @@ description = "ROSM headless editor core: OSM data model, XML/PBF I/O, undoable 
 name = "rosm_core"
 path = "src/lib.rs"
 
+[features]
+default = []
+# The third-party WASM plugin host (ADR-031). Off by default so a plain
+# `rosm-core` build does not compile the interpreter; the GUI enables it.
+wasm = ["dep:wasmi", "dep:serde", "dep:serde_json"]
+
 [dependencies]
 # Blocking HTTP client for both OSM API 0.6 clients (M2 app client and GUI client).
 # Small, no async runtime. Default features include rustls TLS; the GUI client
@@ -16,6 +22,16 @@ path = "src/lib.rs"
 ureq = "2"
 # The OSM boolean helpers (`OsmUtils`) the tag-switcher logic reads.
 osm-utils-rs = { path = "../osm-utils-rs" }
+# Pure-Rust WASM interpreter for the plugin host. Only built with `--features wasm`.
+# `wat` is enabled so tests and the example guest need no wasm32 target.
+wasmi = { version = "2", optional = true, default-features = false, features = [
+    "std",
+    "validate",
+    "wat",
+] }
+# JSON is the plugin ABI (ADR-031), so both sides share one documented format.
+serde = { version = "1", optional = true, features = ["derive"] }
+serde_json = { version = "1", optional = true }
 
 [[bin]]
 name = "rosm-workflow"

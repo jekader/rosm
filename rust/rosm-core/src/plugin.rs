@@ -58,11 +58,14 @@ pub enum MapOverlay {
 /// values, and the hooks receive the current data set by reference.
 pub trait Plugin {
     /// Stable identifier written to the configuration file.
-    fn id(&self) -> &'static str;
+    ///
+    /// A borrowed `&str` (rather than `&'static str`) lets a WASM plugin keep
+    /// its id in a heap string read from guest memory (ADR-031).
+    fn id(&self) -> &str;
     /// Name shown in Preferences → Plugins.
-    fn name(&self) -> &'static str;
+    fn name(&self) -> &str;
     /// One sentence shown under the name in Preferences → Plugins.
-    fn description(&self) -> &'static str;
+    fn description(&self) -> &str;
     /// Whether a fresh configuration starts with this plugin enabled.
     fn default_enabled(&self) -> bool {
         false

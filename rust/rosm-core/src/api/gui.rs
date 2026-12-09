@@ -971,6 +971,25 @@ impl OsmApi {
         }
     }
 
+    /// Fetches the ways and relations that refer to one primitive
+    /// (`GET /node/1/referrers`, JOSM's `DownloadReferrersAction`).
+    pub fn referrers(&self, kind: PrimitiveKind, id: i64) -> Result<DataSet, ApiError> {
+        let request = self.authorized(HttpRequest::get(
+            self.config
+                .url(&format!("{}/{id}/referrers", kind.as_str())),
+        ))?;
+        match self.send(request)? {
+            HttpResponse { status: 200, body } => Ok(xml::parse_str(&body)),
+            HttpResponse {
+                status: 404 | 410, ..
+            } => Ok(DataSet::default()),
+            response => Err(ApiError::Status {
+                code: response.status,
+                body: response.body,
+            }),
+        }
+    }
+
     // ------------------------------------------------------------------
     // Changesets and upload
     // ------------------------------------------------------------------
@@ -2283,6 +2302,32 @@ mod tests {
         let data = api.primitive(PrimitiveKind::Way, 5).unwrap();
         assert_eq!(data.way(5).unwrap().nodes, vec![1]);
         assert!(requests(&transport)[0].url.ends_with("/way/5/full"));
+    }
+
+    #[test]
+    fn referrers_fetch_the_parent_ways_and_relations() {
+        let (api, transport) = api_with(
+            Some("t"),
+            vec![HttpResponse::ok(
+                "<osm><way id='8'><nd ref='5'/></way><relation id='9'/></osm>",
+            )],
+        );
+        let data = api.referrers(PrimitiveKind::Node, 5).unwrap();
+        assert!(data.way(8).is_some());
+        assert!(data.relation(9).is_some());
+        let request = &requests(&transport)[0];
+        assert!(request.url.ends_with("/node/5/referrers"), "{}", request.url);
+        assert_eq!(
+            request
+                .headers
+                .iter()
+                .find(|(name, _)| name == "Authorization")
+                .map(|(_, value)| value.as_str()),
+            Some("Bearer t")
+        );
+
+        let (gone, _) = api_with(Some("t"), vec![HttpResponse::status(410, "Gone")]);
+        assert!(gone.referrers(PrimitiveKind::Way, 5).unwrap().ways.is_empty());
     }
 
     #[test]

@@ -4701,6 +4701,9 @@ impl RosmApp {
             Command::Save => {
                 let _ = self.save();
             }
+            Command::DownloadReferrers => self.download_referrers(),
+            Command::UpdateSelection => self.update_selection(),
+            Command::UpdateModified => self.update_modified(),
             Command::Quit => self.quit(ctx),
             Command::Undo => self.undo(),
             Command::Redo => self.redo(),

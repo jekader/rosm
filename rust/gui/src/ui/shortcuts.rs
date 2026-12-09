@@ -13,6 +13,9 @@ use crate::app::RosmApp;
 pub enum Command {
     Open,
     Save,
+    DownloadReferrers,
+    UpdateSelection,
+    UpdateModified,
     Quit,
     Undo,
     Redo,
@@ -82,9 +85,12 @@ pub enum Command {
 }
 
 impl Command {
-    pub const ALL: [Self; 68] = [
+    pub const ALL: [Self; 71] = [
         Self::Open,
         Self::Save,
+        Self::DownloadReferrers,
+        Self::UpdateSelection,
+        Self::UpdateModified,
         Self::Quit,
         Self::Undo,
         Self::Redo,
@@ -162,6 +168,9 @@ impl Command {
         match self {
             Self::Open => "open",
             Self::Save => "save",
+            Self::DownloadReferrers => "download_referrers",
+            Self::UpdateSelection => "update_selection",
+            Self::UpdateModified => "update_modified",
             Self::Quit => "quit",
             Self::Undo => "undo",
             Self::Redo => "redo",
@@ -242,6 +251,30 @@ impl Command {
         match self {
             Self::Open => KeyboardShortcut::new(Modifiers::CTRL, Key::O),
             Self::Save => KeyboardShortcut::new(Modifiers::CTRL, Key::S),
+            Self::DownloadReferrers => KeyboardShortcut::new(
+                Modifiers {
+                    alt: true,
+                    ctrl: true,
+                    ..Modifiers::NONE
+                },
+                Key::D,
+            ),
+            Self::UpdateSelection => KeyboardShortcut::new(
+                Modifiers {
+                    alt: true,
+                    ctrl: true,
+                    ..Modifiers::NONE
+                },
+                Key::U,
+            ),
+            Self::UpdateModified => KeyboardShortcut::new(
+                Modifiers {
+                    alt: true,
+                    ctrl: true,
+                    ..Modifiers::NONE
+                },
+                Key::M,
+            ),
             Self::Quit => KeyboardShortcut::new(Modifiers::CTRL, Key::Q),
             Self::Undo => KeyboardShortcut::new(Modifiers::CTRL, Key::Z),
             Self::Redo => KeyboardShortcut::new(Modifiers::CTRL, Key::Y),
@@ -494,6 +527,9 @@ impl Command {
         match self {
             Self::Open => "Ctrl+O",
             Self::Save => "Ctrl+S",
+            Self::DownloadReferrers => "Ctrl+Alt+D",
+            Self::UpdateSelection => "Ctrl+Alt+U",
+            Self::UpdateModified => "Ctrl+Alt+M",
             Self::Quit => "Ctrl+Q",
             Self::Undo => "Ctrl+Z",
             Self::Redo => "Ctrl+Y",
@@ -568,6 +604,9 @@ impl Command {
         match self {
             Self::Open => "Open file",
             Self::Save => "Save file",
+            Self::DownloadReferrers => "Download parent ways and relations",
+            Self::UpdateSelection => "Update the selection from the server",
+            Self::UpdateModified => "Update modified objects from the server",
             Self::Quit => "Quit ROSM",
             Self::Undo => "Undo",
             Self::Redo => "Redo",

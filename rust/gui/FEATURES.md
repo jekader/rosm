@@ -250,7 +250,7 @@ narrow, **low** is marginal or covered by another path.
 | `relation/RecentRelationsAction` | missing | low | No recent-relations list. |
 | `relation/ExportRelationToGpxAction` | missing | low | Export only; outside the editing core. |
 | `RestorePropertyAction` | missing | low | The tags inspector has no per-row "restore selected tags" from object history. |
-| `UpdateSelectionAction`, `UpdateModifiedAction`, `DownloadReferrersAction` | missing | medium | Download-focused: File → Update data refreshes the active area, but there is no update-selection, update-modified or download-parent-ways command. Excluded from this stage. |
+| `UpdateSelectionAction`, `UpdateModifiedAction`, `DownloadReferrersAction` | ported | medium | File → Update selection (`Ctrl+Alt+U`), Update modified (`Ctrl+Alt+M`) and Download parent ways/relations… (`Ctrl+Alt+D`): each fetches the saved targets one by one, merges the whole response as one undoable download step and reports added/updated/local edits kept. Update modified covers every locally modified saved primitive; referrers uses `GET /{type}/{id}/referrers`. |
 | `GpxExportAction` | missing | low | Export only; outside the editing core. |
 | `RenameLayerAction`, `DeleteLayerAction`, `ReorderImageryLayersAction` | partial | low | Layers can be added, merged and removed; renaming and imagery reordering are absent. |
 | `DrawBoundariesOfDownloadedDataAction`, `DialogsToggleAction`, `ExpertToggleAction`, `ViewportFollowToggleAction`, `WireframeToggleAction`, `TiledRenderToggleAction` | missing | low | View/shell preferences, not editing actions. |
@@ -258,8 +258,9 @@ narrow, **low** is marginal or covered by another path.
 
 The remaining gap in this audit is therefore small and selection-focused.
 Non-branching way sequences, shared child objects, updating an existing
-multipolygon and select-by-internal-point double-click are now ported; the
-download-refresh actions stay as the listed medium-value work.
+multipolygon, select-by-internal-point double-click and the download-refresh
+actions are now ported; relation-list management stays as the medium-value
+work.
 
 ## Commands added to the core for the GUI
 
@@ -317,10 +318,10 @@ the GUI has no second model:
 - `rosm_core::preset` - the built-in tagging preset catalog and search.
 - `rosm_core::preset::xml` - the JOSM preset XML reader: groups, items,
   chunks/references, combo/multiselect/check/text fields and matching rules.
-- `rosm_core::api` - the OSM API 0.6 client (map download, osmChange
-  generation, diffResult parsing, changeset create/upload/close/read/download,
-  notes) behind a `Transport` trait, plus `merge_download` / `apply_upload` in
-  the editor.
+- `rosm_core::api` - the OSM API 0.6 client (map download, single primitive and
+  `/full` fetches, parent referrers, osmChange generation, diffResult parsing,
+  changeset create/upload/close/read/download, notes) behind a `Transport`
+  trait, plus `merge_download` / `apply_upload` in the editor.
 - `rosm_core::gpx` - the GPX track/route/waypoint parser used by the GPX layer.
 - `rosm_core::validation` - the validator checks ported from
   `rust/app/src/validate` (unconnected nodes, untagged ways, unclosed ways,

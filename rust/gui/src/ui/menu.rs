@@ -101,6 +101,51 @@ fn file_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
             app.update_data();
             ui.close();
         }
+        let saved_selection = app
+            .shell
+            .selection
+            .items()
+            .iter()
+            .any(|primitive| primitive.id() > 0);
+        if ui
+            .add_enabled(
+                saved_selection,
+                Button::new("Download parent ways/relations…").shortcut_text(
+                    app.shell.shortcuts.label(Command::DownloadReferrers),
+                ),
+            )
+            .on_hover_text("Download the ways and relations that refer to the selection")
+            .clicked()
+        {
+            app.run_command(Command::DownloadReferrers, ui.ctx());
+            ui.close();
+        }
+        if ui
+            .add_enabled(
+                saved_selection,
+                Button::new("Update selection").shortcut_text(
+                    app.shell.shortcuts.label(Command::UpdateSelection),
+                ),
+            )
+            .on_hover_text("Re-download the selected objects from the server")
+            .clicked()
+        {
+            app.run_command(Command::UpdateSelection, ui.ctx());
+            ui.close();
+        }
+        if ui
+            .add_enabled(
+                app.can_update_modified(),
+                Button::new("Update modified").shortcut_text(
+                    app.shell.shortcuts.label(Command::UpdateModified),
+                ),
+            )
+            .on_hover_text("Re-download the locally modified saved objects")
+            .clicked()
+        {
+            app.run_command(Command::UpdateModified, ui.ctx());
+            ui.close();
+        }
         if ui.button("Upload changes…").clicked() {
             app.open_upload_dialog();
             ui.close();

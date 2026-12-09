@@ -1384,6 +1384,176 @@ impl RosmApp {
         self.apply_download(bounds.padded(0.01), false, false);
     }
 
+    /// Re-downloads the selected primitives from the server (JOSM
+    /// `UpdateSelectionAction`, Ctrl+Alt+U).
+    pub fn update_selection(&mut self) {
+        let selected = self.shell.selection.items().to_vec();
+        if selected.is_empty() {
+            self.shell.set_status("Select the objects to update first");
+            return;
+        }
+        self.update_primitives(&selected, "selection");
+    }
+
+    /// Re-downloads every locally modified saved primitive (JOSM
+    /// `UpdateModifiedAction`, Ctrl+Alt+M).
+    pub fn update_modified(&mut self) {
+        let modified = self.modified_primitives();
+        if modified.is_empty() {
+            self.shell
+                .set_status("There are no modified saved objects to update");
+            return;
+        }
+        self.update_primitives(&modified, "modified objects");
+    }
+
+    /// Whether update-modified has anything to fetch.
+    pub fn can_update_modified(&self) -> bool {
+        !self.modified_primitives().is_empty()
+    }
+
+    fn modified_primitives(&self) -> Vec<PrimitiveRef> {
+        let data = &self.editor.data;
+        data.nodes
+            .values()
+            .filter(|node| !node.deleted && node.modified && node.id > 0)
+            .map(|node| PrimitiveRef::Node(node.id))
+            .chain(
+                data.ways
+                    .values()
+                    .filter(|way| !way.deleted && way.modified && way.id > 0)
+                    .map(|way| PrimitiveRef::Way(way.id)),
+            )
+            .chain(
+                data.relations
+                    .values()
+                    .filter(|relation| !relation.deleted && relation.modified && relation.id > 0)
+                    .map(|relation| PrimitiveRef::Relation(relation.id)),
+            )
+            .collect()
+    }
+
+    /// Fetches each saved primitive and merges the result as one undo step.
+    fn update_primitives(&mut self, primitives: &[PrimitiveRef], label: &str) {
+        let targets: Vec<PrimitiveRef> = primitives
+            .iter()
+            .copied()
+            .filter(|primitive| primitive.id() > 0)
+            .collect();
+        if targets.is_empty() {
+            self.shell
+                .set_status(format!("No saved {label} to update"));
+            return;
+        }
+        let mut downloaded = DataSet::default();
+        let mut missing: Vec<PrimitiveRef> = Vec::new();
+        for primitive in &targets {
+            match self.api.primitive(kind_of(*primitive), primitive.id()) {
+                Ok(fetched) => {
+                    if fetched.nodes.is_empty()
+                        && fetched.ways.is_empty()
+                        && fetched.relations.is_empty()
+                    {
+                        missing.push(*primitive);
+                    } else {
+                        absorb(&mut downloaded, &fetched);
+                    }
+                }
+                Err(error) => {
+                    self.shell.set_status(format!(
+                        "Update failed for {}: {error}",
+                        primitive.label()
+                    ));
+                    return;
+                }
+            }
+        }
+        if downloaded.nodes.is_empty()
+            && downloaded.ways.is_empty()
+            && downloaded.relations.is_empty()
+        {
+            self.shell.set_status(format!(
+                "The server no longer has {}",
+                missing
+                    .iter()
+                    .map(|primitive| primitive.label())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ));
+            return;
+        }
+        match self.editor.merge_download(&downloaded) {
+            Ok(report) => {
+                self.invalidate_caches();
+                self.shell.set_status(format!(
+                    "Updated {} {label}(s): {} added, {} updated, {} with local edits kept{}",
+                    targets.len(),
+                    report.added,
+                    report.updated,
+                    report.kept_local.len(),
+                    if missing.is_empty() {
+                        String::new()
+                    } else {
+                        format!("; {} no longer on the server", missing.len())
+                    }
+                ));
+            }
+            Err(error) => self.shell.set_status(format!("Update failed: {error}")),
+        }
+    }
+
+    /// Downloads the parent ways and relations of the selection (JOSM
+    /// `DownloadReferrersAction`, Ctrl+Alt+D).
+    pub fn download_referrers(&mut self) {
+        let selected: Vec<PrimitiveRef> = self
+            .shell
+            .selection
+            .items()
+            .iter()
+            .copied()
+            .filter(|primitive| primitive.id() > 0)
+            .collect();
+        if selected.is_empty() {
+            self.shell
+                .set_status("Select saved objects to download their parent ways and relations");
+            return;
+        }
+        let mut downloaded = DataSet::default();
+        for primitive in &selected {
+            match self.api.referrers(kind_of(*primitive), primitive.id()) {
+                Ok(data) => absorb(&mut downloaded, &data),
+                Err(error) => {
+                    self.shell.set_status(format!(
+                        "Downloading referrers of {} failed: {error}",
+                        primitive.label()
+                    ));
+                    return;
+                }
+            }
+        }
+        if downloaded.nodes.is_empty()
+            && downloaded.ways.is_empty()
+            && downloaded.relations.is_empty()
+        {
+            self.shell
+                .set_status("The server returned no parent ways or relations");
+            return;
+        }
+        let count = downloaded.nodes.len() + downloaded.ways.len() + downloaded.relations.len();
+        match self.editor.merge_download(&downloaded) {
+            Ok(report) => {
+                self.invalidate_caches();
+                self.shell.set_status(format!(
+                    "Downloaded {count} parent object(s): {} added, {} updated, {} with local edits kept",
+                    report.added,
+                    report.updated,
+                    report.kept_local.len()
+                ));
+            }
+            Err(error) => self.shell.set_status(format!("Download failed: {error}")),
+        }
+    }
+
     /// Downloads one primitive by id from the coordinates tab.
     pub fn download_object(&mut self) {
         let (kind, id) = match self.services.download.object_primitive() {
@@ -3341,6 +3511,28 @@ fn open_in_browser(url: &str) -> Result<(), String> {
         .map_err(|error| error.to_string())
 }
 
+fn kind_of(primitive: PrimitiveRef) -> PrimitiveKind {
+    match primitive {
+        PrimitiveRef::Node(_) => PrimitiveKind::Node,
+        PrimitiveRef::Way(_) => PrimitiveKind::Way,
+        PrimitiveRef::Relation(_) => PrimitiveKind::Relation,
+    }
+}
+
+/// Copies every primitive of one downloaded set into another. The update
+/// actions fetch one primitive at a time but merge the whole result once.
+fn absorb(target: &mut DataSet, source: &DataSet) {
+    for node in source.nodes.values() {
+        target.insert_node(node.clone());
+    }
+    for way in source.ways.values() {
+        target.insert_way(way.clone());
+    }
+    for relation in source.relations.values() {
+        target.insert_relation(relation.clone());
+    }
+}
+
 /// A random-enough OAuth `state`: the time, the process and an in-process
 /// counter (no RNG dependency is needed for a one-shot desktop flow).
 fn fresh_oauth_state() -> String {
@@ -3431,6 +3623,73 @@ mod tests {
         let mut empty = RosmApp::new(DataSet::default());
         empty.update_data();
         assert!(empty.shell.status.contains("no loaded data"));
+    }
+
+    #[test]
+    fn update_selection_refetches_the_selected_primitive_once() {
+        let (mut app, transport) = app_with(vec![HttpResponse::ok(
+            "<osm version='0.6'><node id='1' version='2' lat='53.0' lon='9.0'/></osm>",
+        )]);
+        app.select_primitive(PrimitiveRef::Node(1));
+        let undo_before = app.editor.undo_len();
+        app.update_selection();
+        let requests = transport.requests.borrow();
+        assert_eq!(requests.len(), 1);
+        assert!(requests[0].url.ends_with("/node/1"), "{}", requests[0].url);
+        assert_eq!(app.data().node(1).unwrap().lat, 53.0);
+        assert_eq!(app.data().node(1).unwrap().meta.version, 2);
+        assert_eq!(app.editor.undo_len(), undo_before + 1);
+        assert!(app.shell.status.contains("Updated 1 selection"), "{}", app.shell.status);
+        app.undo();
+        assert_eq!(app.data().node(1).unwrap().lat, 52.9);
+
+        app.clear_selection();
+        app.update_selection();
+        assert!(app.shell.status.contains("Select the objects"));
+    }
+
+    #[test]
+    fn update_modified_keeps_local_edits_and_needs_a_modified_saved_object() {
+        let (mut app, transport) = app_with(vec![HttpResponse::ok(
+            "<osm version='0.6'><node id='1' version='2' lat='53.0' lon='9.0'/></osm>",
+        )]);
+        app.update_modified();
+        assert!(transport.requests.borrow().is_empty());
+        assert!(app.shell.status.contains("no modified saved objects"));
+
+        app.editor.data.nodes.get_mut(&1).unwrap().modified = true;
+        assert!(app.can_update_modified());
+        app.update_modified();
+        assert_eq!(transport.requests.borrow().len(), 1);
+        assert!(transport.requests.borrow()[0].url.ends_with("/node/1"));
+        assert_eq!(
+            app.data().node(1).unwrap().lat,
+            52.9,
+            "the local edit is kept like the download merge"
+        );
+        assert!(app.shell.status.contains("local edits kept"), "{}", app.shell.status);
+    }
+
+    #[test]
+    fn download_referrers_fetches_the_parent_objects() {
+        let (mut app, transport) = app_with(vec![HttpResponse::ok(
+            "<osm version='0.6'>
+               <way id='8'><nd ref='1'/></way>
+               <relation id='9'><member type='way' ref='8' role=''/></relation>
+             </osm>",
+        )]);
+        app.select_primitive(PrimitiveRef::Node(1));
+        app.download_referrers();
+        let requests = transport.requests.borrow();
+        assert_eq!(requests.len(), 1);
+        assert!(requests[0].url.ends_with("/node/1/referrers"), "{}", requests[0].url);
+        assert!(app.data().way(8).is_some());
+        assert!(app.data().relation(9).is_some());
+        assert!(app.shell.status.contains("Downloaded 2 parent"), "{}", app.shell.status);
+
+        app.clear_selection();
+        app.download_referrers();
+        assert!(app.shell.status.contains("Select saved objects"));
     }
 
     #[test]

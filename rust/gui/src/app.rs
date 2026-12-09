@@ -114,8 +114,9 @@ pub struct RosmApp {
     pub plugin_trust: rosm_core::plugin::trust::TrustStore,
     /// Modules skipped at load, with the path and reason. Shown in Preferences.
     pub plugin_errors: Vec<String>,
-    /// Cached plugin overlays: (editor revision, registry revision, overlays).
-    plugin_overlays: std::cell::RefCell<(u64, u64, Vec<rosm_core::plugin::MapOverlay>)>,
+    /// Cached plugin overlays: (editor revision, registry revision, context
+    /// signature, overlays).
+    plugin_overlays: std::cell::RefCell<(u64, u64, String, Vec<rosm_core::plugin::MapOverlay>)>,
     /// The object history browser and reverter.
     pub history: HistoryBrowser,
     /// Photos and audio markers correlated with the GPX track.
@@ -187,7 +188,12 @@ impl RosmApp {
             plugin_dir: None,
             plugin_trust: rosm_core::plugin::trust::TrustStore::default(),
             plugin_errors: Vec::new(),
-            plugin_overlays: std::cell::RefCell::new((u64::MAX, u64::MAX, Vec::new())),
+            plugin_overlays: std::cell::RefCell::new((
+                u64::MAX,
+                u64::MAX,
+                String::new(),
+                Vec::new(),
+            )),
             history: HistoryBrowser::default(),
             media: Media::default(),
             layers: Layers::default(),
@@ -250,7 +256,7 @@ impl RosmApp {
         self.plugin_dir = Some(dir.to_path_buf());
         self.plugin_errors = report.errors.iter().map(ToString::to_string).collect();
         self.plugins = rosm_core::plugin::Registry::with_builtins_and(report.plugins);
-        *self.plugin_overlays.borrow_mut() = (u64::MAX, u64::MAX, Vec::new());
+        *self.plugin_overlays.borrow_mut() = (u64::MAX, u64::MAX, String::new(), Vec::new());
     }
 
     /// Re-applies the saved `[plugins]` choices after the WASM modules are
@@ -295,7 +301,7 @@ impl RosmApp {
             Some(dir) => self.load_wasm_plugins_from(&dir),
             None => {
                 self.plugins = rosm_core::plugin::Registry::with_builtins();
-                *self.plugin_overlays.borrow_mut() = (u64::MAX, u64::MAX, Vec::new());
+                *self.plugin_overlays.borrow_mut() = (u64::MAX, u64::MAX, String::new(), Vec::new());
             }
         }
         self.plugins.apply_saved(&preferences);
@@ -309,7 +315,7 @@ impl RosmApp {
     pub fn invalidate_caches(&mut self) {
         self.map.invalidate();
         self.counts.set((u64::MAX, 0, 0, 0));
-        *self.plugin_overlays.borrow_mut() = (u64::MAX, u64::MAX, Vec::new());
+        *self.plugin_overlays.borrow_mut() = (u64::MAX, u64::MAX, String::new(), Vec::new());
     }
 
     /// Live node/way/relation counts, cached per editor revision so the docks
@@ -1228,19 +1234,55 @@ impl RosmApp {
         self.needs_fit = false;
     }
 
-    /// The active plugins' map overlays, rebuilt only when the document or the
-    /// active plugin set changes.
+    /// The active plugins' map overlays, rebuilt only when the document, the
+    /// active plugin set, the selection or the viewport changed.
     fn plugin_overlays(&self) -> std::cell::Ref<'_, Vec<rosm_core::plugin::MapOverlay>> {
+        let viewport = self
+            .last_map_rect
+            .map(|rect| self.map.viewport_bounds(rect));
+        let selection = self.plugin_selection();
+        let signature = plugin_context_signature(&selection, viewport);
         let key = (self.editor.revision(), self.plugins.revision());
         let fresh = {
             let cache = self.plugin_overlays.borrow();
-            cache.0 == key.0 && cache.1 == key.1
+            cache.0 == key.0 && cache.1 == key.1 && cache.2 == signature
         };
         if !fresh {
-            let overlays = self.plugins.map_overlays(&self.editor.data);
-            *self.plugin_overlays.borrow_mut() = (key.0, key.1, overlays);
+            let context = rosm_core::plugin::PluginContext {
+                data: &self.editor.data,
+                selection,
+                viewport,
+            };
+            let overlays = self.plugins.map_overlays_with(&context);
+            *self.plugin_overlays.borrow_mut() = (key.0, key.1, signature, overlays);
         }
-        std::cell::Ref::map(self.plugin_overlays.borrow(), |cache| &cache.2)
+        std::cell::Ref::map(self.plugin_overlays.borrow(), |cache| &cache.3)
+    }
+
+    /// The current selection with tags, as the plugin hook context sees it.
+    fn plugin_selection(&self) -> Vec<rosm_core::plugin::SelectedPrimitive> {
+        self.shell
+            .selection
+            .items()
+            .iter()
+            .filter_map(|primitive| {
+                let (primitive, tags) = match primitive {
+                    PrimitiveRef::Node(id) => (
+                        rosm_core::Primitive::Node(*id),
+                        self.editor.data.nodes.get(id)?.tags.clone(),
+                    ),
+                    PrimitiveRef::Way(id) => (
+                        rosm_core::Primitive::Way(*id),
+                        self.editor.data.ways.get(id)?.tags.clone(),
+                    ),
+                    PrimitiveRef::Relation(id) => (
+                        rosm_core::Primitive::Relation(*id),
+                        self.editor.data.relations.get(id)?.tags.clone(),
+                    ),
+                };
+                Some(rosm_core::plugin::SelectedPrimitive { primitive, tags })
+            })
+            .collect()
     }
 
     /// Draws the compiled-in plugins' map paint additions over the data layer.
@@ -1296,6 +1338,36 @@ impl RosmApp {
                         painter.line_segment([to_pos, base + side * 4.5], stroke);
                         painter.line_segment([to_pos, base - side * 4.5], stroke);
                     }
+                }
+                rosm_core::plugin::MapOverlay::Text {
+                    lat,
+                    lon,
+                    text,
+                    size,
+                    color,
+                } => {
+                    let pos = self.map.screen_pos(rect, *lat, *lon);
+                    if !rect.contains(pos) {
+                        continue;
+                    }
+                    let color = plugin_color(*color);
+                    let galley = painter.layout_no_wrap(
+                        text.clone(),
+                        egui::FontId::proportional(*size),
+                        color,
+                    );
+                    // A small plate keeps the label readable over dense map
+                    // paint without hiding the feature it describes.
+                    let plate = egui::Rect::from_min_size(
+                        pos + egui::vec2(0.0, -galley.size().y - 2.0),
+                        galley.size() + egui::vec2(4.0, 2.0),
+                    );
+                    painter.rect_filled(
+                        plate.translate(egui::vec2(-2.0, 0.0)),
+                        2.0,
+                        egui::Color32::from_black_alpha(170),
+                    );
+                    painter.galley(plate.min + egui::vec2(0.0, 0.0), galley, color);
                 }
             }
         }
@@ -4701,6 +4773,36 @@ fn plugin_color([red, green, blue, alpha]: [u8; 4]) -> egui::Color32 {
     egui::Color32::from_rgba_unmultiplied(red, green, blue, alpha)
 }
 
+/// The parts of the hook context that affect a guest's answer, so the overlay
+/// cache rebuilds when the selection or the viewport moves. Coordinates are
+/// rounded to six decimals (about 0.1 m) to avoid a rebuild per sub-pixel pan.
+fn plugin_context_signature(
+    selection: &[rosm_core::plugin::SelectedPrimitive],
+    viewport: Option<rosm_core::model::Bounds>,
+) -> String {
+    let ids: Vec<String> = selection
+        .iter()
+        .map(|selected| {
+            let kind = match selected.primitive {
+                rosm_core::Primitive::Node(_) => "node",
+                rosm_core::Primitive::Way(_) => "way",
+                rosm_core::Primitive::Relation(_) => "relation",
+            };
+            format!("{kind}:{}", selected.primitive.id())
+        })
+        .collect();
+    let viewport = viewport.map_or_else(
+        || "none".to_owned(),
+        |bounds| {
+            format!(
+                "{:.6},{:.6},{:.6},{:.6}",
+                bounds.min_lat, bounds.min_lon, bounds.max_lat, bounds.max_lon
+            )
+        },
+    );
+    format!("{}|{viewport}", ids.join(","))
+}
+
 fn format_decimal_degrees(value: f64) -> String {
     let mut text = format!("{value:.7}");
     while text.ends_with('0') && !text.ends_with(".0") {
@@ -4731,6 +4833,129 @@ mod tests {
               <way id='10'><nd ref='1'/><nd ref='2'/></way>
             </osm>"#,
         ))
+    }
+
+    #[test]
+    fn an_untrusted_guest_is_disabled_until_its_hash_is_trusted() {
+        const GUEST: &str =
+            include_str!("../../rosm-core/tests/plugins/selection-info.wat");
+        let dir = std::env::temp_dir().join(format!(
+            "rosm-gui-plugin-trust-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let module = dir.join("selection-info.wat");
+        std::fs::write(&module, GUEST).unwrap();
+
+        let mut app = app();
+        app.load_wasm_plugins_from(&dir);
+        let hash = app
+            .plugins
+            .plugin("selection-info")
+            .expect("the guest is listed")
+            .content_hash()
+            .expect("a disk module has a hash")
+            .to_owned();
+        assert!(!app.plugins.plugin("selection-info").unwrap().is_trusted());
+        assert!(app
+            .plugins
+            .plugin("selection-info")
+            .unwrap()
+            .trust_reason()
+            .unwrap()
+            .contains("allow-list"));
+
+        // The checkbox cannot start it while untrusted.
+        app.plugins.set_preference("selection-info", true);
+        app.plugins.apply_preferences();
+        assert!(!app.plugins.is_active("selection-info"));
+
+        // Trusting the exact hash is the only way in.
+        app.trust_plugin(&module, &hash);
+        app.plugins.set_preference("selection-info", true);
+        app.plugins.apply_preferences();
+        assert!(app.plugins.is_active("selection-info"));
+
+        // The hook context carries selection and viewport to the guest.
+        let mut node = rosm_core::model::Node::new(7, 52.5, 13.4);
+        node.tags.put("amenity", "bench");
+        app.editor.data.insert_node(node);
+        app.shell.selection.set(PrimitiveRef::Node(7));
+        app.last_map_rect = Some(egui::Rect::from_min_size(
+            egui::pos2(0.0, 0.0),
+            egui::vec2(800.0, 600.0),
+        ));
+        let overlays = app.plugin_overlays();
+        assert!(matches!(
+            overlays.as_slice(),
+            [rosm_core::plugin::MapOverlay::Text { text, .. }] if text == "Selection active"
+        ));
+        drop(overlays);
+
+        // Changing the bytes at the trusted path drops the trust.
+        std::fs::write(&module, GUEST.replace("Selection info", "Changed info")).unwrap();
+        app.load_wasm_plugins_from(&dir);
+        assert!(!app.plugins.plugin("selection-info").unwrap().is_trusted());
+        assert!(app
+            .plugins
+            .plugin("selection-info")
+            .unwrap()
+            .trust_reason()
+            .unwrap()
+            .contains("changed since it was trusted"));
+        assert!(app.plugin_trust.trusted_hash(&module).is_none());
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn startup_restores_a_trusted_guest_enable_choice() {
+        let dir = std::env::temp_dir().join(format!(
+            "rosm-gui-plugin-startup-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let guest = r#"
+        (module
+          (memory (export "memory") 1)
+          (data (i32.const 1024) "startup")
+          (data (i32.const 1032) "Startup plugin")
+          (func (export "alloc") (param i32) (result i32) (i32.const 512))
+          (func (export "plugin_id") (result i64) (i64.const 0x040000000007))
+          (func (export "plugin_name") (result i64) (i64.const 0x04080000000E))
+          (func (export "validate") (param i32 i32) (result i64) (i64.const 0))
+          (func (export "map_overlays") (param i32 i32) (result i64) (i64.const 0))
+        )"#;
+        let module = dir.join("startup.wat");
+        std::fs::write(&module, guest).unwrap();
+        let hash = rosm_core::plugin::trust::sha256_hex(guest.as_bytes());
+
+        // Startup order: settings (with the allow-list) load first, then the
+        // module scan, then the saved enable choices are applied.
+        let mut app = app();
+        app.plugin_trust.trust(&module, &hash);
+        app.load_wasm_plugins_from(&dir);
+
+        let config = dir.join("settings.toml");
+        let mut saved = crate::settings::SavedSettings::default();
+        saved.plugins.insert("startup".to_owned(), true);
+        saved.plugin_trust.insert(module.display().to_string(), hash);
+        saved.save(&config).unwrap();
+        app.settings_path = Some(config);
+
+        assert!(!app.plugins.is_active("startup"));
+        app.restore_plugin_choices();
+        assert!(app.plugins.is_active("startup"));
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

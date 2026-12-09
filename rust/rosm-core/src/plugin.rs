@@ -15,7 +15,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-use crate::model::DataSet;
+use crate::editor::Primitive;
+use crate::model::{Bounds, DataSet, Tags};
 use crate::validation::ValidationError;
 
 mod builtin;
@@ -55,6 +56,57 @@ pub enum MapOverlay {
         width: f32,
         color: [u8; 4],
     },
+    /// A one-line label drawn above a geographic point.
+    ///
+    /// The guest API caps the text at [`TEXT_OVERLAY_MAX_CHARS`] characters and
+    /// the GUI keeps it on screen only while the point is visible. This is the
+    /// first overlay kind that carries text, so a guest can describe a
+    /// selection or a viewport condition next to the data.
+    Text {
+        lat: f64,
+        lon: f64,
+        text: String,
+        /// Font size in screen points.
+        size: f32,
+        color: [u8; 4],
+    },
+}
+
+/// Longest label accepted from a guest overlay, in characters.
+pub const TEXT_OVERLAY_MAX_CHARS: usize = 160;
+
+/// One selected primitive and its tags, handed to plugin hooks.
+///
+/// A guest sees the same values in the input JSON (`selection`); a built-in
+/// plugin can read them without re-parsing anything.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SelectedPrimitive {
+    pub primitive: Primitive,
+    pub tags: Tags,
+}
+
+/// Everything a hook may look at besides the document.
+///
+/// The data set is always present. `selection` lists the current selection
+/// with its tags (in click order) and `viewport` is the geographic bounding box
+/// of the map canvas, when the GUI has drawn one. Neither value is required,
+/// so a headless caller can pass [`PluginContext::new`].
+#[derive(Clone, Debug)]
+pub struct PluginContext<'a> {
+    pub data: &'a DataSet,
+    pub selection: Vec<SelectedPrimitive>,
+    pub viewport: Option<Bounds>,
+}
+
+impl<'a> PluginContext<'a> {
+    /// A context with no selection and no viewport.
+    pub fn new(data: &'a DataSet) -> Self {
+        Self {
+            data,
+            selection: Vec::new(),
+            viewport: None,
+        }
+    }
 }
 
 /// The interface every plugin implements, built-in or WASM.
@@ -99,9 +151,20 @@ pub trait Plugin {
     fn validate(&self, _data: &DataSet) -> Vec<ValidationError> {
         Vec::new()
     }
+    /// Validator findings with the full hook context (selection, viewport).
+    ///
+    /// The default ignores the extra context so existing plugins keep working;
+    /// the WASM host overrides it to add the values to the guest JSON.
+    fn validate_with(&self, context: &PluginContext<'_>) -> Vec<ValidationError> {
+        self.validate(context.data)
+    }
     /// Extra map paint layers, drawn after the OSM data and the grid.
     fn map_overlays(&self, _data: &DataSet) -> Vec<MapOverlay> {
         Vec::new()
+    }
+    /// Map overlays with the full hook context, including the viewport.
+    fn map_overlays_with(&self, context: &PluginContext<'_>) -> Vec<MapOverlay> {
+        self.map_overlays(context.data)
     }
 }
 
@@ -236,15 +299,26 @@ impl Registry {
 
     /// Runs every active plugin's validator hook.
     pub fn validate(&self, data: &DataSet) -> Vec<ValidationError> {
+        self.validate_with(&PluginContext::new(data))
+    }
+
+    /// Runs every active plugin's validator hook with the full context.
+    pub fn validate_with(&self, context: &PluginContext<'_>) -> Vec<ValidationError> {
         self.enabled()
-            .flat_map(|plugin| plugin.validate(data))
+            .flat_map(|plugin| plugin.validate_with(context))
             .collect()
     }
 
     /// Collects every active plugin's map overlays.
     pub fn map_overlays(&self, data: &DataSet) -> Vec<MapOverlay> {
+        self.map_overlays_with(&PluginContext::new(data))
+    }
+
+    /// Collects every active plugin's map overlays with the full context,
+    /// including the selection and the current viewport.
+    pub fn map_overlays_with(&self, context: &PluginContext<'_>) -> Vec<MapOverlay> {
         self.enabled()
-            .flat_map(|plugin| plugin.map_overlays(data))
+            .flat_map(|plugin| plugin.map_overlays_with(context))
             .collect()
     }
 }
@@ -378,6 +452,75 @@ mod tests {
         fn description(&self) -> &str {
             "A third-party module"
         }
+    }
+
+    struct Untrusted;
+
+    impl Plugin for Untrusted {
+        fn id(&self) -> &str {
+            "untrusted"
+        }
+
+        fn name(&self) -> &str {
+            "Untrusted"
+        }
+
+        fn description(&self) -> &str {
+            "A module outside the user plugin directory"
+        }
+
+        fn default_enabled(&self) -> bool {
+            true
+        }
+
+        fn is_trusted(&self) -> bool {
+            false
+        }
+
+        fn trust_reason(&self) -> Option<&str> {
+            Some("not in the trusted allow-list")
+        }
+    }
+
+    #[test]
+    fn untrusted_plugins_stay_disabled_even_when_the_config_enables_them() {
+        let mut registry = Registry::new(vec![Box::new(DemoPlugin), Box::new(Untrusted)]);
+        assert!(!registry.is_active("untrusted"), "default on, but untrusted");
+        assert!(registry.is_active("demo"));
+
+        // A checkbox attempt is stored but cannot start the module ...
+        assert!(registry.set_preference("untrusted", true));
+        registry.apply_preferences();
+        assert!(!registry.is_active("untrusted"));
+        assert!(!registry.enabled().any(|plugin| plugin.id() == "untrusted"));
+        assert_eq!(
+            registry.plugin("untrusted").unwrap().trust_reason(),
+            Some("not in the trusted allow-list")
+        );
+
+        // ... and a saved config that enables it is forced off.
+        let saved = BTreeMap::from([("untrusted".to_owned(), true)]);
+        registry.apply_saved(&saved);
+        assert_eq!(registry.preference("untrusted"), Some(false));
+        assert!(!registry.is_active("untrusted"));
+    }
+
+    #[test]
+    fn context_hooks_default_to_the_data_set() {
+        let plugin = DemoPlugin;
+        let data = DataSet::default();
+        let context = PluginContext {
+            data: &data,
+            selection: Vec::new(),
+            viewport: Some(crate::model::Bounds {
+                min_lat: 0.0,
+                min_lon: 0.0,
+                max_lat: 1.0,
+                max_lon: 1.0,
+            }),
+        };
+        assert!(plugin.validate_with(&context).is_empty());
+        assert!(plugin.map_overlays_with(&context).is_empty());
     }
 
     #[test]

@@ -896,9 +896,23 @@ impl MapView {
         self.projection.unproject(cx + dx, cy - dy)
     }
 
+    /// The geographic bounding box currently visible in `rect`.
+    ///
+    /// The two opposite corners are unprojected and clamped to the WGS84
+    /// range, so a guest receives a valid `viewport` even at Mercator's poles.
+    pub fn viewport_bounds(&self, rect: Rect) -> rosm_core::model::Bounds {
+        let (lat_a, lon_a) = self.lat_lon_at(rect, rect.left_top());
+        let (lat_b, lon_b) = self.lat_lon_at(rect, rect.right_bottom());
+        rosm_core::model::Bounds {
+            min_lat: lat_a.min(lat_b).clamp(-90.0, 90.0),
+            min_lon: lon_a.min(lon_b).clamp(-180.0, 180.0),
+            max_lat: lat_a.max(lat_b).clamp(-90.0, 90.0),
+            max_lon: lon_a.max(lon_b).clamp(-180.0, 180.0),
+        }
+    }
+
     /// Moves the map with a screen-space drag (the content follows the pointer).
-    pub fn pan(&mut self, delta: Vec2) {
-        let (cx, cy) = self.projection.project(self.center_lat, self.center_lon);
+    pub fn pan(&mut self, delta: Vec2) {        let (cx, cy) = self.projection.project(self.center_lat, self.center_lon);
         let (lat, lon) = self.projection.unproject(
             cx - delta.x as f64 / self.zoom,
             cy + delta.y as f64 / self.zoom,

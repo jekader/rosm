@@ -22,12 +22,22 @@
 //!   level is passed through as text and the message is capped.
 //!
 //! The input JSON has `bounds` (`null` or a `{min_lat,min_lon,max_lat,max_lon}`
-//! object), `nodes` (`{id,lat,lon,tags,deleted}`), `ways`
-//! (`{id,nodes,tags,deleted}`) and `relations`
-//! (`{id,members:[{type,ref,role}],tags,deleted}`). Findings are an array of
-//! `{message,description?,severity?,primitives:[{type,id}]}` and overlays are
-//! an array of `{kind:"marker"|"line"|"arrow",...}`; DESIGN.md documents the
-//! exact fields.
+//! object), `viewport` (the same shape for the current map view, or `null`),
+//! `summary` (`{nodes,ways,relations}` counts), `selection` (an array of
+//! `{type,id,tags}` plus `lat`/`lon` for a node), `nodes`
+//! (`{id,lat,lon,tags,deleted}`), `ways` (`{id,nodes,tags,deleted}`) and
+//! `relations` (`{id,members:[{type,ref,role}],tags,deleted}`). Findings are an
+//! array of `{message,description?,severity?,primitives:[{type,id}]}` and
+//! overlays are an array of `{kind:"marker"|"line"|"arrow"|"text",...}`;
+//! DESIGN.md documents the exact fields.
+//!
+//! # Trust
+//!
+//! A module inside the user plugin directory runs; a module elsewhere is only
+//! loaded when its SHA-256 is on the allow-list ([`crate::plugin::trust`]).
+//! [`load_dir_with_trust`] applies that policy. An untrusted module stays in
+//! the report so Preferences can show its hash and reason, but the registry
+//! never starts it.
 //!
 //! # Limits
 //!
@@ -47,7 +57,7 @@ use wasmi::{
 
 use crate::model::DataSet;
 use crate::plugin::trust::{ModuleTrust, TrustPolicy, sha256_hex};
-use crate::plugin::{MapOverlay, Plugin};
+use crate::plugin::{MapOverlay, Plugin, PluginContext, TEXT_OVERLAY_MAX_CHARS};
 use crate::validation::{Primitive, Severity, ValidationError};
 
 /// Environment variable that overrides the plugin directory.
@@ -317,9 +327,13 @@ impl WasmPlugin {
         Ok(Some(text))
     }
 
-    /// Serialises the data set, instantiates the guest, and runs one hook.
-    fn run_hook(&self, export: &'static str, data: &DataSet) -> Result<Vec<u8>, WasmError> {
-        let input = dataset_json(data, self.limits.max_input_bytes).ok_or_else(|| {
+    /// Serialises the hook context, instantiates the guest, and runs one hook.
+    fn run_hook(
+        &self,
+        export: &'static str,
+        context: &PluginContext<'_>,
+    ) -> Result<Vec<u8>, WasmError> {
+        let input = context_json(context, self.limits.max_input_bytes).ok_or_else(|| {
             WasmError::new(format!(
                 "the document is larger than the {} byte input limit",
                 self.limits.max_input_bytes
@@ -451,7 +465,11 @@ impl Plugin for WasmPlugin {
     }
 
     fn validate(&self, data: &DataSet) -> Vec<ValidationError> {
-        match self.run_hook("validate", data) {
+        self.validate_with(&PluginContext::new(data))
+    }
+
+    fn validate_with(&self, context: &PluginContext<'_>) -> Vec<ValidationError> {
+        match self.run_hook("validate", context) {
             Ok(bytes) => match self.parse_findings(&bytes) {
                 Ok(findings) => findings,
                 Err(error) => {
@@ -467,7 +485,11 @@ impl Plugin for WasmPlugin {
     }
 
     fn map_overlays(&self, data: &DataSet) -> Vec<MapOverlay> {
-        match self.run_hook("map_overlays", data) {
+        self.map_overlays_with(&PluginContext::new(data))
+    }
+
+    fn map_overlays_with(&self, context: &PluginContext<'_>) -> Vec<MapOverlay> {
+        match self.run_hook("map_overlays", context) {
             Ok(bytes) => match self.parse_overlays(&bytes) {
                 Ok(overlays) => overlays,
                 Err(error) => {
@@ -781,6 +803,16 @@ enum GuestOverlay {
         #[serde(default = "default_color")]
         color: [u8; 4],
     },
+    Text {
+        lat: f64,
+        lon: f64,
+        #[serde(default)]
+        text: String,
+        #[serde(default = "default_text_size")]
+        size: f64,
+        #[serde(default = "default_color")]
+        color: [u8; 4],
+    },
 }
 
 impl GuestOverlay {
@@ -791,7 +823,7 @@ impl GuestOverlay {
                 lon,
                 radius,
                 color,
-            } => (finite(lat) && finite(lon)).then(|| MapOverlay::Marker {
+            } => valid_lat_lon(lat, lon).then(|| MapOverlay::Marker {
                 lat,
                 lon,
                 radius: radius.clamp(0.5, 64.0) as f32,
@@ -804,7 +836,7 @@ impl GuestOverlay {
             } => {
                 let points: Vec<(f64, f64)> = points
                     .into_iter()
-                    .filter(|[lat, lon]| finite(*lat) && finite(*lon))
+                    .filter(|[lat, lon]| valid_lat_lon(*lat, *lon))
                     .map(|[lat, lon]| (lat, lon))
                     .take(4096)
                     .collect();
@@ -819,18 +851,43 @@ impl GuestOverlay {
                 to,
                 width,
                 color,
+            } => (valid_lat_lon(from[0], from[1]) && valid_lat_lon(to[0], to[1])).then(|| {
+                MapOverlay::Arrow {
+                    from: (from[0], from[1]),
+                    to: (to[0], to[1]),
+                    width: width.clamp(0.5, 32.0) as f32,
+                    color,
+                }
+            }),
+            Self::Text {
+                lat,
+                lon,
+                text,
+                size,
+                color,
             } => {
-                (finite(from[0]) && finite(from[1]) && finite(to[0]) && finite(to[1])).then(|| {
-                    MapOverlay::Arrow {
-                        from: (from[0], from[1]),
-                        to: (to[0], to[1]),
-                        width: width.clamp(0.5, 32.0) as f32,
-                        color,
-                    }
+                let text = label(text);
+                (!text.is_empty() && valid_lat_lon(lat, lon)).then(|| MapOverlay::Text {
+                    lat,
+                    lon,
+                    text,
+                    size: size.clamp(6.0, 48.0) as f32,
+                    color,
                 })
             }
         }
     }
+}
+
+/// A guest label: one line, no control characters, capped at
+/// [`TEXT_OVERLAY_MAX_CHARS`] characters and otherwise passed through.
+fn label(text: String) -> String {
+    text.chars()
+        .filter(|character| !character.is_control())
+        .take(TEXT_OVERLAY_MAX_CHARS)
+        .collect::<String>()
+        .trim()
+        .to_owned()
 }
 
 fn default_radius() -> f64 {
@@ -841,12 +898,24 @@ fn default_width() -> f64 {
     2.0
 }
 
+fn default_text_size() -> f64 {
+    12.0
+}
+
 fn default_color() -> [u8; 4] {
     [232, 72, 64, 220]
 }
 
 fn finite(value: f64) -> bool {
     value.is_finite()
+}
+
+/// A guest coordinate must be finite and inside the WGS84 range.
+///
+/// The host drops an overlay with an impossible coordinate instead of handing
+/// the painter a value that would project to infinity.
+fn valid_lat_lon(lat: f64, lon: f64) -> bool {
+    finite(lat) && finite(lon) && (-90.0..=90.0).contains(&lat) && (-180.0..=180.0).contains(&lon)
 }
 
 fn severity(text: Option<&str>) -> Severity {
@@ -898,7 +967,15 @@ fn tags_size(tags: &crate::model::Tags) -> usize {
         .sum()
 }
 
+#[cfg(test)]
 fn dataset_json(data: &DataSet, limit: usize) -> Option<Vec<u8>> {
+    context_json(&PluginContext::new(data), limit)
+}
+
+/// The full hook input: data set, counts, selection with tags, and the
+/// viewport box when the GUI has one.
+fn context_json(context: &PluginContext<'_>, limit: usize) -> Option<Vec<u8>> {
+    let data = context.data;
     if !input_fits(data, limit) {
         return None;
     }
@@ -950,6 +1027,31 @@ fn dataset_json(data: &DataSet, limit: usize) -> Option<Vec<u8>> {
             })
         })
         .collect();
+    let selection: Vec<serde_json::Value> = context
+        .selection
+        .iter()
+        .map(|selected| {
+            let (kind, id) = match selected.primitive {
+                crate::editor::Primitive::Node(id) => ("node", id),
+                crate::editor::Primitive::Way(id) => ("way", id),
+                crate::editor::Primitive::Relation(id) => ("relation", id),
+            };
+            let mut value = serde_json::json!({
+                "type": kind,
+                "id": id,
+                "tags": tags_json(&selected.tags),
+            });
+            // A node's position is cheap to repeat and saves the guest a
+            // lookup for the common "label the selected node" case.
+            if let crate::editor::Primitive::Node(id) = selected.primitive
+                && let Some(node) = data.nodes.get(&id)
+            {
+                value["lat"] = node.lat.into();
+                value["lon"] = node.lon.into();
+            }
+            value
+        })
+        .collect();
     let bounds = data.bounds.map(|bounds| {
         serde_json::json!({
             "min_lat": bounds.min_lat,
@@ -958,13 +1060,40 @@ fn dataset_json(data: &DataSet, limit: usize) -> Option<Vec<u8>> {
             "max_lon": bounds.max_lon,
         })
     });
-    let bytes = serde_json::to_vec(&serde_json::json!({
+    let viewport = context.viewport.map(|bounds| {
+        serde_json::json!({
+            "min_lat": bounds.min_lat,
+            "min_lon": bounds.min_lon,
+            "max_lat": bounds.max_lat,
+            "max_lon": bounds.max_lon,
+        })
+    });
+    let body = serde_json::to_vec(&serde_json::json!({
         "bounds": bounds,
+        "viewport": viewport,
+        "summary": {
+            "nodes": data.nodes.len(),
+            "ways": data.ways.len(),
+            "relations": data.relations.len(),
+        },
+        "selection": selection,
         "nodes": nodes,
         "ways": ways,
         "relations": relations,
     }))
     .ok()?;
+    // A tiny fixed-width prologue lets a small guest such as the WAT example
+    // branch without a JSON parser: `selection_active` is byte 20 and
+    // `viewport_active` is byte 40, both `0` or `1`. The values repeat the
+    // real `selection`/`viewport` fields below, which remain authoritative.
+    let prefix = format!(
+        "{{\"selection_active\":{},\"viewport_active\":{},",
+        u8::from(!context.selection.is_empty()),
+        u8::from(context.viewport.is_some())
+    );
+    let mut bytes = Vec::with_capacity(prefix.len() + body.len());
+    bytes.extend_from_slice(prefix.as_bytes());
+    bytes.extend_from_slice(&body[1..]);
     (bytes.len() <= limit).then_some(bytes)
 }
 
@@ -1125,7 +1254,9 @@ mod tests {
         )
         .expect("loads");
         let data = DataSet::default();
-        let error = plugin.run_hook("map_overlays", &data).unwrap_err();
+        let error = plugin
+            .run_hook("map_overlays", &PluginContext::new(&data))
+            .unwrap_err();
         assert!(error.message().contains("fuel"), "{error}");
         // The public hook still returns an empty vector, never a panic.
         assert!(plugin.map_overlays(&data).is_empty());
@@ -1172,10 +1303,109 @@ mod tests {
         let json = dataset_json(&data, MAX_INPUT_BYTES).unwrap();
         let value: serde_json::Value = serde_json::from_slice(&json).unwrap();
         assert_eq!(value["bounds"]["max_lat"], 3.0);
+        assert_eq!(value["summary"]["nodes"], 1);
+        assert_eq!(value["summary"]["ways"], 1);
+        assert_eq!(value["summary"]["relations"], 1);
+        assert_eq!(value["selection"], serde_json::json!([]));
+        assert_eq!(value["viewport"], serde_json::Value::Null);
         assert_eq!(value["nodes"][0]["tags"]["k"], "v");
         assert_eq!(value["ways"][0]["nodes"][1], 3);
         assert_eq!(value["relations"][0]["members"][0]["type"], "way");
         assert_eq!(value["relations"][0]["members"][0]["role"], "outer");
+    }
+
+    #[test]
+    fn context_json_carries_selection_tags_and_the_viewport() {
+        let mut data = DataSet::default();
+        let mut node = Node::new(7, 52.5, 13.4);
+        node.tags.put("amenity", "bench");
+        data.insert_node(node);
+        let mut way = Way::new(8);
+        way.tags.put("highway", "path");
+        data.insert_way(way);
+
+        let context = PluginContext {
+            data: &data,
+            selection: vec![
+                crate::plugin::SelectedPrimitive {
+                    primitive: crate::editor::Primitive::Node(7),
+                    tags: data.nodes[&7].tags.clone(),
+                },
+                crate::plugin::SelectedPrimitive {
+                    primitive: crate::editor::Primitive::Way(8),
+                    tags: data.ways[&8].tags.clone(),
+                },
+            ],
+            viewport: Some(crate::model::Bounds {
+                min_lat: 52.0,
+                min_lon: 13.0,
+                max_lat: 53.0,
+                max_lon: 14.0,
+            }),
+        };
+        let json = context_json(&context, MAX_INPUT_BYTES).unwrap();
+        assert!(json.starts_with(b"{\"selection_active\":1,\"viewport_active\":1,"));
+        let value: serde_json::Value = serde_json::from_slice(&json).unwrap();
+        assert_eq!(value["selection_active"], 1);
+        assert_eq!(value["viewport_active"], 1);
+        assert_eq!(value["selection"][0]["type"], "node");
+        assert_eq!(value["selection"][0]["id"], 7);
+        assert_eq!(value["selection"][0]["tags"]["amenity"], "bench");
+        assert_eq!(value["selection"][0]["lat"], 52.5);
+        assert_eq!(value["selection"][0]["lon"], 13.4);
+        assert_eq!(value["selection"][1]["type"], "way");
+        assert_eq!(value["selection"][1]["tags"]["highway"], "path");
+        assert_eq!(value["viewport"]["max_lat"], 53.0);
+        assert_eq!(value["viewport"]["min_lon"], 13.0);
+    }
+
+    #[test]
+    fn guest_text_overlays_are_bounded_and_dropped_out_of_range() {
+        let text = r#"
+        (module
+          (memory (export "memory") 1 2)
+          (data (i32.const 1024) "example")
+          (data (i32.const 1031) "Example plugin")
+          (data (i32.const 4096) "TEXT_RESULT")
+          (func (export "alloc") (param i32) (result i32) (i32.const 1024))
+          (func (export "plugin_id") (result i64) (i64.const 0x040000000007))
+          (func (export "plugin_name") (result i64) (i64.const 0x04070000000E))
+          (func (export "validate") (param i32 i32) (result i64) (i64.const 0))
+          (func (export "map_overlays") (param i32 i32) (result i64) (i64.const 0))
+        )"#;
+        let payload = serde_json::json!([
+            {"kind": "text", "lat": 52.5, "lon": 13.4, "text": "Selected node", "size": 14},
+            {"kind": "text", "lat": 91.0, "lon": 13.4, "text": "off the globe"},
+            {"kind": "text", "lat": 52.5, "lon": 13.4, "text": "  "},
+            {"kind": "text", "lat": 52.5, "lon": 13.4, "text": "x".repeat(TEXT_OVERLAY_MAX_CHARS + 20)}
+        ]);
+        let json = serde_json::to_string(&payload).unwrap();
+        let escaped = json.replace('\\', "\\\\").replace('"', "\\\"");
+        let data_len = json.len();
+        let source = text.replace("TEXT_RESULT", &escaped);
+        let source = source.replace(
+            "(func (export \"map_overlays\") (param i32 i32) (result i64) (i64.const 0))",
+            &format!(
+                "(func (export \"map_overlays\") (param i32 i32) (result i64) (i64.const 0x1000{:08X}))",
+                data_len
+            ),
+        );
+        let plugin = WasmPlugin::from_bytes(source.as_bytes(), Limits::default()).expect("loads");
+        let overlays = plugin.map_overlays(&DataSet::default());
+        assert_eq!(overlays.len(), 2);
+        match &overlays[0] {
+            MapOverlay::Text { text, size, .. } => {
+                assert_eq!(text, "Selected node");
+                assert_eq!(*size, 14.0);
+            }
+            other => panic!("unexpected overlay {other:?}"),
+        }
+        match &overlays[1] {
+            MapOverlay::Text { text, .. } => {
+                assert_eq!(text.chars().count(), TEXT_OVERLAY_MAX_CHARS);
+            }
+            other => panic!("unexpected overlay {other:?}"),
+        }
     }
 
     #[test]

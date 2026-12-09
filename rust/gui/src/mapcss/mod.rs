@@ -538,10 +538,16 @@ pub struct Env<'a> {
 }
 
 impl Selector {
-    pub fn matches(&self, env: &Env, osm: Prim, state: &mut MatchState) -> bool {
+    pub fn matches(
+        &self,
+        env: &Env,
+        osm: Prim,
+        state: &mut MatchState,
+        cache: &mut LinkMatchCache,
+    ) -> bool {
         match self {
             Selector::General(general) => general.matches(env, osm, state),
-            Selector::Link(link) => link.matches(env, osm, state),
+            Selector::Link(link) => link.matches(env, osm, state, cache),
         }
     }
 
@@ -612,43 +618,60 @@ fn child_at(ds: &DataSet, prim: Prim, index: usize) -> Option<Prim> {
     }
 }
 
+/// Cached left-hand match results for link selectors, keyed by selector
+/// identity, zoom and the parent/child primitive. Only selectors whose result
+/// cannot depend on the primitive's classes are cached.
+pub type LinkMatchCache = std::collections::HashMap<(usize, u64, u8, i64), bool>;
+
+fn prim_cache_key(prim: Prim) -> (u8, i64) {
+    match prim {
+        Prim::Node(id) => (0, id),
+        Prim::Way(id) => (1, id),
+        Prim::Relation(id) => (2, id),
+    }
+}
+
+fn selector_depends_on_classes(selector: &Selector) -> bool {
+    match selector {
+        Selector::General(general) => general
+            .conditions
+            .iter()
+            .any(|condition| matches!(condition, Cond::Class { .. })),
+        Selector::Link(link) => {
+            selector_depends_on_classes(&link.left) || selector_depends_on_classes(&link.right)
+        }
+    }
+}
+
 impl LinkSelector {
-    fn matches(&self, env: &Env, osm: Prim, state: &mut MatchState) -> bool {
+    fn matches(
+        &self,
+        env: &Env,
+        osm: Prim,
+        state: &mut MatchState,
+        cache: &mut LinkMatchCache,
+    ) -> bool {
         let mut right_state = MatchState::default();
-        if !self.right.matches(env, osm, &mut right_state) {
+        if !self.right.matches(env, osm, &mut right_state, cache) {
             return false;
         }
         match self.kind {
             LinkKind::Child => {
-                for parent in expr::referrers(env.ds, osm) {
-                    let mut left_state = MatchState::default();
-                    if !self.left.matches(env, parent, &mut left_state) {
-                        continue;
-                    }
-                    let count = child_count(env.ds, parent);
-                    if self.link.is_empty() {
-                        state.parent = Some(parent);
-                        state.count = Some(count);
-                        return true;
-                    }
-                    for index in 0..count {
-                        if child_at(env.ds, parent, index) != Some(osm) {
-                            continue;
+                // Walk the parent index directly instead of materialising a
+                // referrer vector for every member.
+                let (kind, id) = prim_cache_key(osm);
+                if kind == 0
+                    && let Some(ways) = env.ds.node_ways().get(&id)
+                {
+                    for way in ways {
+                        if self.match_child(env, osm, Prim::Way(*way), cache, state) {
+                            return true;
                         }
-                        let link_state = MatchState {
-                            parent: Some(parent),
-                            index: Some(index),
-                            count: Some(count),
-                            ..MatchState::default()
-                        };
-                        if self
-                            .link
-                            .iter()
-                            .all(|condition| condition.applies(env, osm, &link_state))
-                        {
-                            state.parent = Some(parent);
-                            state.index = Some(index);
-                            state.count = Some(count);
+                    }
+                }
+                if let Some(relations) = env.ds.member_relations().get(&(kind, id)) {
+                    for relation in relations {
+                        if self.match_child(env, osm, Prim::Relation(*relation), cache, state) {
                             return true;
                         }
                     }
@@ -661,8 +684,7 @@ impl LinkSelector {
                     let Some(child) = child_at(env.ds, osm, index) else {
                         continue;
                     };
-                    let mut left_state = MatchState::default();
-                    if !self.left.matches(env, child, &mut left_state) {
+                    if !self.match_left(env, child, cache) {
                         continue;
                     }
                     let link_state = MatchState {
@@ -685,6 +707,111 @@ impl LinkSelector {
                 false
             }
         }
+    }
+
+    fn match_child(
+        &self,
+        env: &Env,
+        osm: Prim,
+        parent: Prim,
+        cache: &mut LinkMatchCache,
+        state: &mut MatchState,
+    ) -> bool {
+        if !self.match_left(env, parent, cache) {
+            return false;
+        }
+        let count = child_count(env.ds, parent);
+        if self.link.is_empty() {
+            state.parent = Some(parent);
+            state.count = Some(count);
+            return true;
+        }
+        if let Some(indices) = self.exact_indices(count) {
+            // `[index=1]`/`[index=-1]` only ever allow the first/last child.
+            for index in indices {
+                if index >= count || child_at(env.ds, parent, index) != Some(osm) {
+                    continue;
+                }
+                if self.link_applies(env, osm, parent, index, count) {
+                    state.parent = Some(parent);
+                    state.index = Some(index);
+                    state.count = Some(count);
+                    return true;
+                }
+            }
+            return false;
+        }
+        for index in 0..count {
+            if child_at(env.ds, parent, index) != Some(osm) {
+                continue;
+            }
+            if self.link_applies(env, osm, parent, index, count) {
+                state.parent = Some(parent);
+                state.index = Some(index);
+                state.count = Some(count);
+                return true;
+            }
+        }
+        false
+    }
+
+    fn link_applies(
+        &self,
+        env: &Env,
+        osm: Prim,
+        parent: Prim,
+        index: usize,
+        count: usize,
+    ) -> bool {
+        let link_state = MatchState {
+            parent: Some(parent),
+            index: Some(index),
+            count: Some(count),
+            ..MatchState::default()
+        };
+        self.link
+            .iter()
+            .all(|condition| condition.applies(env, osm, &link_state))
+    }
+
+    /// The only positions `[index=1]`/`[index=-1]` can accept, or `None` when
+    /// the conditions need the generic walk over the parent's children.
+    fn exact_indices(&self, count: usize) -> Option<Vec<usize>> {
+        let mut indices = Vec::with_capacity(self.link.len());
+        for condition in &self.link {
+            let LinkCond::Index { op, expected } = condition else {
+                return None;
+            };
+            if *op != Op::Eq {
+                return None;
+            }
+            let index = match expected.as_str() {
+                "1" => 0,
+                "-1" => count.saturating_sub(1),
+                _ => return None,
+            };
+            indices.push(index);
+        }
+        Some(indices)
+    }
+
+    /// Matches the left selector once per parent/child. The same way is the
+    /// parent of all its nodes, so without this every member re-evaluated the
+    /// parent's tag conditions (including regexes).
+    fn match_left(&self, env: &Env, prim: Prim, cache: &mut LinkMatchCache) -> bool {
+        let mut left_state = MatchState::default();
+        if selector_depends_on_classes(&self.left) {
+            return self.left.matches(env, prim, &mut left_state, cache);
+        }
+        let (kind, id) = prim_cache_key(prim);
+        let zoom = env.zoom.map(f64::to_bits).unwrap_or(u64::MAX);
+        let key = (self as *const LinkSelector as usize, zoom, kind, id);
+        if let Some(&cached) = cache.get(&key) {
+            return cached;
+        }
+        let matches = self.left.matches(env, prim, &mut left_state, cache);
+        cache.insert(key, matches);
+        matches
     }
 }
 
@@ -754,6 +881,19 @@ impl Rule {
         osm: Prim,
         classes: &mut HashSet<String>,
     ) -> Vec<Match> {
+        let mut cache = LinkMatchCache::new();
+        self.evaluate_all_cached(ds, osm, classes, &mut cache)
+    }
+
+    /// Like [`Self::evaluate_all`], but reuses parent-match results across
+    /// primitives within one stylesheet pass.
+    pub fn evaluate_all_cached(
+        &self,
+        ds: &DataSet,
+        osm: Prim,
+        classes: &mut HashSet<String>,
+        cache: &mut LinkMatchCache,
+    ) -> Vec<Match> {
         let mut matches = Vec::new();
         for selector in &self.selectors {
             let state = {
@@ -763,7 +903,7 @@ impl Rule {
                     zoom: None,
                 };
                 let mut state = MatchState::default();
-                if !selector.matches(&env, osm, &mut state) {
+                if !selector.matches(&env, osm, &mut state, cache) {
                     continue;
                 }
                 state

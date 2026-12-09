@@ -11,8 +11,10 @@ use std::sync::OnceLock;
 
 use rosm_core::validation::{Fix, Primitive as Prim, Severity, ValidationError};
 
-use crate::mapcss::data::DataSet;
-use crate::mapcss::{Cond, KeyPattern, Match, Op, ResolvedFix, Rule, Selector, TagCond};
+use crate::mapcss::data::{DataSet, Tags};
+use crate::mapcss::{
+    Base, Cond, KeyPattern, LinkKind, Match, Op, ResolvedFix, Rule, Selector, TagCond,
+};
 
 const TEST_NAME: &str = "Tag checker";
 
@@ -38,10 +40,18 @@ pub fn run(data: &rosm_core::model::DataSet) -> Vec<ValidationError> {
     run_with(data, &BTreeSet::new())
 }
 
-/// Rules that can be skipped when a primitive lacks a key: the first literal
-/// tag key the selector's conditions require. `None` means the rule must be
-/// tried for every primitive.
-fn selector_required_key(selector: &'static Selector) -> Option<&'static str> {
+/// The first tag key a selector's conditions require, in the form the rule
+/// index understands.
+#[derive(Clone, Copy, Debug)]
+enum RequiredKey {
+    Literal(&'static str),
+    Regex(&'static str),
+}
+
+/// Rules that can be skipped when a primitive lacks a key: the first tag key
+/// the selector's conditions require. `None` means the rule must be tried for
+/// every primitive.
+fn selector_required_key(selector: &'static Selector) -> Option<RequiredKey> {
     match selector {
         Selector::General(general) => general
             .conditions
@@ -53,7 +63,7 @@ fn selector_required_key(selector: &'static Selector) -> Option<&'static str> {
     }
 }
 
-fn condition_required_key(condition: &'static Cond) -> Option<&'static str> {
+fn condition_required_key(condition: &'static Cond) -> Option<RequiredKey> {
     let (key, required) = match condition {
         Cond::Tag(TagCond::Key { key, negated, .. }) => (key, !negated),
         Cond::Tag(TagCond::Compare { key, op, .. }) => {
@@ -65,46 +75,349 @@ fn condition_required_key(condition: &'static Cond) -> Option<&'static str> {
         return None;
     }
     match key {
-        KeyPattern::Literal(key) => Some(key.as_str()),
-        KeyPattern::Regex(_) => None,
+        KeyPattern::Literal(key) => Some(RequiredKey::Literal(key.as_str())),
+        KeyPattern::Regex(pattern) => Some(RequiredKey::Regex(pattern.as_str())),
+    }
+}
+
+/// A cheap necessary condition for a regex tag-key pattern: every key the
+/// pattern matches must contain the literal prefix, suffix and/or substring
+/// extracted here. `None` when the pattern yields nothing useful (for example
+/// `^..$`, which matches almost any two-character key).
+///
+/// This is deliberately conservative: anything after a top-level `|`, inside a
+/// group or a character class, or followed by an optional quantifier is not
+/// treated as required.
+#[derive(Clone, Debug)]
+struct KeyFilter {
+    prefix: Option<String>,
+    suffix: Option<String>,
+    contains: Option<String>,
+}
+
+impl KeyFilter {
+    fn from_regex(pattern: &str) -> Option<Self> {
+        // Case folding and Unicode classes make literal checks unsound.
+        if pattern.contains("(?i)") || pattern.contains("(?-i)") {
+            return None;
+        }
+        let bytes = pattern.as_bytes();
+        let mut start = 0;
+        let anchored_start = bytes.first() == Some(&b'^');
+        if anchored_start {
+            start = 1;
+        }
+        let mut end = bytes.len();
+        let anchored_end = end > start && bytes[end - 1] == b'$' && !is_escaped(bytes, end - 1);
+        if anchored_end {
+            end -= 1;
+        }
+
+        // (run text, original start, original end, optional)
+        let mut runs: Vec<(String, usize, usize, bool)> = Vec::new();
+        let mut literal = String::new();
+        let mut literal_start = 0;
+        let mut in_class = false;
+        let mut depth = 0usize;
+        let mut index = start;
+        let mut alternation = false;
+
+        let flush = |literal: &mut String,
+                     literal_start: usize,
+                     literal_end: usize,
+                     runs: &mut Vec<(String, usize, usize, bool)>,
+                     optional: bool| {
+            if !literal.is_empty() {
+                runs.push((std::mem::take(literal), literal_start, literal_end, optional));
+            }
+        };
+
+        while index < end {
+            let byte = bytes[index];
+            if in_class {
+                if byte == b'\\' {
+                    index += 2;
+                    continue;
+                }
+                index += 1;
+                if byte == b']' {
+                    in_class = false;
+                }
+                continue;
+            }
+            match byte {
+                b'\\' => {
+                    if index + 1 < end && !bytes[index + 1].is_ascii_alphanumeric() {
+                        if literal.is_empty() {
+                            literal_start = index;
+                        }
+                        literal.push(bytes[index + 1] as char);
+                        index += 2;
+                    } else {
+                        flush(&mut literal, literal_start, index, &mut runs, false);
+                        index += 2;
+                    }
+                }
+                b'[' => {
+                    flush(&mut literal, literal_start, index, &mut runs, false);
+                    in_class = true;
+                    index += 1;
+                }
+                b'(' => {
+                    flush(&mut literal, literal_start, index, &mut runs, false);
+                    depth += 1;
+                    index += 1;
+                }
+                b')' => {
+                    flush(&mut literal, literal_start, index, &mut runs, false);
+                    depth = depth.saturating_sub(1);
+                    index += 1;
+                }
+                b'|' if depth == 0 => {
+                    flush(&mut literal, literal_start, index, &mut runs, false);
+                    alternation = true;
+                    index += 1;
+                }
+                b'.' | b'^' | b'$' | b'*' | b'+' | b'?' | b'{' | b'}' => {
+                    flush(&mut literal, literal_start, index, &mut runs, false);
+                    index += 1;
+                }
+                _ => {
+                    if depth == 0 {
+                        if literal.is_empty() {
+                            literal_start = index;
+                        }
+                        literal.push(byte as char);
+                    }
+                    index += 1;
+                }
+            }
+        }
+        flush(&mut literal, literal_start, end, &mut runs, false);
+
+        if alternation {
+            return None;
+        }
+
+        // A run directly before an optional quantifier is not required.
+        let mut optional_flags = vec![false; runs.len()];
+        for (position, run) in runs.iter().enumerate() {
+            if run.2 < end && matches!(bytes[run.2], b'?' | b'*' | b'{') {
+                optional_flags[position] = true;
+            }
+        }
+
+        let prefix = if anchored_start {
+            runs.iter()
+                .enumerate()
+                .find(|(position, run)| !optional_flags[*position] && run.1 == start)
+                .map(|(_, run)| run.0.clone())
+        } else {
+            None
+        };
+        let suffix = if anchored_end {
+            runs.iter()
+                .enumerate()
+                .rev()
+                .find(|(position, run)| !optional_flags[*position] && run.2 == end)
+                .map(|(_, run)| run.0.clone())
+        } else {
+            None
+        };
+        let contains = runs
+            .iter()
+            .enumerate()
+            .filter(|(position, run)| {
+                !optional_flags[*position]
+                    && run.0 != prefix.as_deref().unwrap_or("")
+                    && run.0 != suffix.as_deref().unwrap_or("")
+            })
+            .max_by_key(|(_, run)| run.0.len())
+            .map(|(_, run)| run.0.clone());
+
+        if prefix.is_none() && suffix.is_none() && contains.is_none() {
+            return None;
+        }
+        Some(Self {
+            prefix,
+            suffix,
+            contains,
+        })
+    }
+
+    fn allows(&self, key: &str) -> bool {
+        self.prefix.as_deref().is_none_or(|prefix| key.starts_with(prefix))
+            && self.suffix.as_deref().is_none_or(|suffix| key.ends_with(suffix))
+            && self.contains.as_deref().is_none_or(|part| key.contains(part))
+    }
+}
+
+fn is_escaped(bytes: &[u8], position: usize) -> bool {
+    let mut backslashes = 0;
+    let mut index = position;
+    while index > 0 && bytes[index - 1] == b'\\' {
+        backslashes += 1;
+        index -= 1;
+    }
+    backslashes % 2 == 1
+}
+
+/// The primitive kinds a selector's right-hand side can match, as bit flags.
+const KIND_NODE: u8 = 1;
+const KIND_WAY: u8 = 2;
+const KIND_RELATION: u8 = 4;
+
+fn prim_kind_index(prim: Prim) -> usize {
+    match prim {
+        Prim::Node(_) => 0,
+        Prim::Way(_) => 1,
+        Prim::Relation(_) => 2,
+    }
+}
+
+fn base_kind_mask(base: Base) -> u8 {
+    match base {
+        Base::Any => KIND_NODE | KIND_WAY | KIND_RELATION,
+        Base::Node => KIND_NODE,
+        // `area` selectors match closed ways and multipolygon relations.
+        Base::Way => KIND_WAY,
+        Base::Area => KIND_WAY | KIND_RELATION,
+        Base::Relation => KIND_RELATION,
+    }
+}
+
+fn selector_kind_mask(selector: &Selector) -> u8 {
+    match selector {
+        Selector::General(general) => base_kind_mask(general.base),
+        // The right-hand selector is matched against the primitive under test.
+        Selector::Link(link) => selector_kind_mask(&link.right),
+    }
+}
+
+/// For a child link selector whose right-hand side requires no key, the literal
+/// key the left-hand (parent) selector requires. A primitive can only match the
+/// selector when one of its parents has that key, so the checker can index the
+/// rule by parent key instead of trying it for every primitive.
+fn selector_parent_key(selector: &'static Selector) -> Option<&'static str> {
+    let Selector::Link(link) = selector else {
+        return None;
+    };
+    if link.kind != LinkKind::Child {
+        return None;
+    }
+    let Selector::General(_) = link.left.as_ref() else {
+        return None;
+    };
+    match selector_required_key(&link.left)? {
+        RequiredKey::Literal(key) => Some(key),
+        RequiredKey::Regex(_) => None,
     }
 }
 
 /// Rule lookup by tag key, JOSM's `MapCSSTagChecker.tagChecks`.
 struct RuleIndex {
-    /// Rules without a key that is always required.
-    generic: Vec<usize>,
+    /// Rules with no indexable guard, per primitive kind (node, way, relation).
+    generic: [Vec<usize>; 3],
+    /// Rules without a required key on the primitive itself, indexed by a key
+    /// one of their parents must carry. Split by the child primitive kind.
+    link_by_parent_key: std::collections::HashMap<&'static str, [Vec<usize>; 3]>,
+    /// Which child kinds have parent-keyed rules, so the checker only walks
+    /// parents when it can help.
+    link_parent_kinds: [bool; 3],
     by_key: std::collections::HashMap<&'static str, Vec<usize>>,
+    /// Rules whose required key is a regex, with a cheap necessary filter on
+    /// the primitive's tag keys.
+    by_key_regex: Vec<(KeyFilter, Vec<usize>)>,
+    /// Selector kinds a rule can match, so a key hit on the wrong kind is skipped.
+    masks: Vec<u8>,
 }
 
 fn index_rules(rules: &'static [Rule]) -> RuleIndex {
     let mut index = RuleIndex {
-        generic: Vec::new(),
+        generic: std::array::from_fn(|_| Vec::new()),
+        link_by_parent_key: std::collections::HashMap::new(),
+        link_parent_kinds: [false; 3],
         by_key: std::collections::HashMap::new(),
+        by_key_regex: Vec::new(),
+        masks: Vec::with_capacity(rules.len()),
     };
     for (rule_index, rule) in rules.iter().enumerate() {
-        let mut keys = Vec::new();
-        let mut indexable = true;
+        let mut mask = 0;
         for selector in &rule.selectors {
+            mask |= selector_kind_mask(selector);
+        }
+        index.masks.push(mask);
+        for selector in &rule.selectors {
+            let kinds = selector_kind_mask(selector);
             match selector_required_key(selector) {
-                Some(key) => keys.push(key),
+                Some(RequiredKey::Literal(key)) => {
+                    // The primitive under test must carry this key.
+                    index.by_key.entry(key).or_default().push(rule_index);
+                }
+                Some(RequiredKey::Regex(pattern)) => {
+                    // The primitive must carry a key the pattern can match.
+                    if let Some(filter) = KeyFilter::from_regex(pattern) {
+                        index
+                            .by_key_regex
+                            .push((filter, vec![rule_index]));
+                    } else {
+                        for (kind, list) in index.generic.iter_mut().enumerate() {
+                            if kinds & (1 << kind) != 0 {
+                                list.push(rule_index);
+                            }
+                        }
+                    }
+                }
                 None => {
-                    indexable = false;
-                    break;
+                    if let Some(parent_key) = selector_parent_key(selector) {
+                        // The primitive need not carry a key, but a parent must.
+                        let lists = index.link_by_parent_key.entry(parent_key).or_default();
+                        for (kind, list) in lists.iter_mut().enumerate() {
+                            if kinds & (1 << kind) != 0 {
+                                list.push(rule_index);
+                                index.link_parent_kinds[kind] = true;
+                            }
+                        }
+                    } else {
+                        // No key on either side: the rule has to see every
+                        // primitive of the kinds its selectors accept.
+                        for (kind, list) in index.generic.iter_mut().enumerate() {
+                            if kinds & (1 << kind) != 0 {
+                                list.push(rule_index);
+                            }
+                        }
+                    }
                 }
             }
         }
-        if !indexable {
-            index.generic.push(rule_index);
-            continue;
-        }
-        keys.sort_unstable();
-        keys.dedup();
-        for key in keys {
-            index.by_key.entry(key).or_default().push(rule_index);
-        }
     }
     index
+}
+
+/// Calls `visit` with the tags of every primitive that references `prim` (a
+/// node's ways and relations, a way's or relation's parent relations).
+fn for_each_parent_tags(ds: &DataSet, prim: Prim, mut visit: impl FnMut(&Tags)) {
+    let (kind, id) = match prim {
+        Prim::Node(id) => (0u8, id),
+        Prim::Way(id) => (1, id),
+        Prim::Relation(id) => (2, id),
+    };
+    if kind == 0
+        && let Some(ways) = ds.node_ways().get(&id)
+    {
+        for way in ways {
+            if let Some(way) = ds.way(*way) {
+                visit(&way.tags);
+            }
+        }
+    }
+    if let Some(relations) = ds.member_relations().get(&(kind, id)) {
+        for relation in relations {
+            if let Some(relation) = ds.relation(*relation) {
+                visit(&relation.tags);
+            }
+        }
+    }
 }
 
 /// Runs the tag-checker stylesheets except the ids in `disabled`.
@@ -129,22 +442,49 @@ pub fn run_with(
         }
         let index = index_rules(rules);
         let mut chosen = Vec::new();
+        let mut link_cache = crate::mapcss::LinkMatchCache::new();
         for prim in &primitives {
             let mut classes = HashSet::new();
+            let kind = prim_kind_index(*prim);
             chosen.clear();
-            chosen.extend_from_slice(&index.generic);
+            chosen.extend_from_slice(&index.generic[kind]);
             if let Some(tags) = crate::mapcss::expr::tags_of(&ds, *prim) {
+                let bit = 1 << kind;
                 for (key, _) in tags.iter() {
                     if let Some(list) = index.by_key.get(key) {
-                        chosen.extend_from_slice(list);
+                        chosen.extend(list.iter().copied().filter(|&rule| {
+                            index.masks[rule] & bit != 0
+                        }));
                     }
                 }
+                if !index.by_key_regex.is_empty() {
+                    for (key, _) in tags.iter() {
+                        for (filter, list) in &index.by_key_regex {
+                            if filter.allows(key) {
+                                chosen.extend(list.iter().copied().filter(|&rule| {
+                                    index.masks[rule] & bit != 0
+                                }));
+                            }
+                        }
+                    }
+                }
+            }
+            if index.link_parent_kinds[kind] {
+                for_each_parent_tags(&ds, *prim, |tags| {
+                    for (key, _) in tags.iter() {
+                        if let Some(lists) = index.link_by_parent_key.get(key) {
+                            chosen.extend_from_slice(&lists[kind]);
+                        }
+                    }
+                });
             }
             // Evaluate in stylesheet order so `set` classes reach later rules.
             chosen.sort_unstable();
             chosen.dedup();
             for &rule_index in &chosen {
-                for found in rules[rule_index].evaluate_all(&ds, *prim, &mut classes) {
+                let matches =
+                    rules[rule_index].evaluate_all_cached(&ds, *prim, &mut classes, &mut link_cache);
+                for found in matches {
                     if found.severity == Severity::Other {
                         // `ValidationTask.finish` drops info-level errors when the
                         // `validator.other` preference is off (the GUI default).
@@ -295,8 +635,7 @@ mod tests {
     }
 
     #[test]
-    fn mapcss_fix_instructions_become_validation_fixes() {
-        let data = rosm_core::xml::parse_str(
+    fn mapcss_fix_instructions_become_validation_fixes() {        let data = rosm_core::xml::parse_str(
             r#"<osm version="0.6">
                  <node id="1" lat="0" lon="0"/>
                  <node id="2" lat="0" lon="1"/>
@@ -328,5 +667,101 @@ mod tests {
             }),
             "{errors:?}"
         );
+    }
+
+    fn leaked_rules(text: &str) -> &'static [Rule] {
+        Box::leak(crate::mapcss::parse_stylesheet(text).into_boxed_slice())
+    }
+
+    #[test]
+    fn child_link_rules_are_indexed_by_the_key_their_parent_needs() {
+        let rules = leaked_rules(
+            r#"way[highway] > node { throwWarning: "node on highway"; }
+               way[!barrier] > node { throwWarning: "node on any non-barrier way"; }
+               node[amenity] { throwWarning: "amenity node"; }"#,
+        );
+        let index = index_rules(rules);
+        let keyed = index
+            .link_by_parent_key
+            .get("highway")
+            .expect("highway link rule indexed by parent key");
+        assert_eq!(keyed[0], vec![0]);
+        assert!(index.link_parent_kinds[0]);
+        // The negated-barrier rule has no required key and must stay generic.
+        assert!(index.generic[0].contains(&1));
+        // The plain node rule is indexed by its own key and only for nodes.
+        assert_eq!(index.by_key.get("amenity"), Some(&vec![2]));
+        assert_eq!(index.masks[2], KIND_NODE);
+        assert!(!index.generic[1].contains(&2));
+    }
+
+    #[test]
+    fn regex_key_patterns_get_a_cheap_literal_guard() {
+        let prefix = KeyFilter::from_regex("^gpx:").expect("prefix");
+        assert!(prefix.allows("gpx:name"));
+        assert!(!prefix.allows("name"));
+
+        let suffix = KeyFilter::from_regex("^.*:lanes$").expect("suffix");
+        assert!(suffix.allows("cycleway:lanes"));
+        assert!(!suffix.allows("lanes"));
+
+        let contains = KeyFilter::from_regex("^[^t][^i][^g].+_[0-9]$").expect("substring");
+        assert!(contains.allows("foo_bar_1"));
+        assert!(!contains.allows("foobar"));
+
+        // No literal run: nothing to prefilter with.
+        assert!(KeyFilter::from_regex("^[0-9]+$").is_none());
+        // A top-level alternation has no shared literal.
+        assert!(KeyFilter::from_regex("^a|^b").is_none());
+    }
+
+    #[test]
+    fn link_rules_share_a_parent_match_cache_across_members() {
+        let rules = leaked_rules(r#"way[highway] > node { throwWarning: "node on highway"; }"#);
+        let data = rosm_core::xml::parse_str(
+            r#"<osm version="0.6">
+                 <node id="1" lat="0" lon="0"/>
+                 <node id="2" lat="0" lon="1"/>
+                 <node id="3" lat="0" lon="2"/>
+                 <way id="10"><nd ref="1"/><nd ref="2"/><tag k="highway" v="residential"/></way>
+                 <way id="11"><nd ref="3"/><tag k="building" v="yes"/></way>
+               </osm>"#,
+        );
+        let ds = DataSet::from_core(&data);
+        let mut cache = crate::mapcss::LinkMatchCache::new();
+        let mut classes = HashSet::new();
+        for node in [1, 2] {
+            let matches =
+                rules[0].evaluate_all_cached(&ds, Prim::Node(node), &mut classes, &mut cache);
+            assert_eq!(matches.len(), 1, "node {node} should match via its highway way");
+        }
+        let matches = rules[0].evaluate_all_cached(&ds, Prim::Node(3), &mut classes, &mut cache);
+        assert!(matches.is_empty(), "a building way is not a highway");
+    }
+
+    #[test]
+    fn first_and_last_index_link_checks_only_look_at_the_ends() {
+        let first = leaked_rules(r#"way >[index=1] node { throwWarning: "first node"; }"#);
+        let last = leaked_rules(r#"way >[index=-1] node { throwWarning: "last node"; }"#);
+        let data = rosm_core::xml::parse_str(
+            r#"<osm version="0.6">
+                 <node id="1" lat="0" lon="0"/>
+                 <node id="2" lat="0" lon="1"/>
+                 <node id="3" lat="0" lon="2"/>
+                 <way id="10"><nd ref="1"/><nd ref="2"/><nd ref="3"/></way>
+               </osm>"#,
+        );
+        let ds = DataSet::from_core(&data);
+        let mut cache = crate::mapcss::LinkMatchCache::new();
+        let mut classes = HashSet::new();
+        for (node, first_match, last_match) in [(1, true, false), (2, false, false), (3, false, true)]
+        {
+            let first_matches =
+                first[0].evaluate_all_cached(&ds, Prim::Node(node), &mut classes, &mut cache);
+            assert_eq!(first_matches.len(), usize::from(first_match), "first node {node}");
+            let last_matches =
+                last[0].evaluate_all_cached(&ds, Prim::Node(node), &mut classes, &mut cache);
+            assert_eq!(last_matches.len(), usize::from(last_match), "last node {node}");
+        }
     }
 }

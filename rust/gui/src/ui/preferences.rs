@@ -2,7 +2,8 @@
 //!
 //! JOSM's Preferences is a large tree of tabs; this is the reduced ROSM shell
 //! with the tabs that map onto settings the app really has: Display, Map
-//! style, Server (the OAuth2 account), Remote control, Shortcuts and Advanced.
+//! style, Presets, Imagery, Projection, Server (the OAuth2 account), Remote
+//! control, Shortcuts, Validator, Plugins and Advanced.
 //! Every change applies immediately and is persisted through the same config
 //! file as the rest of the UI state, like the existing View toggles.
 //!
@@ -30,11 +31,12 @@ pub enum PreferencesTab {
     RemoteControl,
     Shortcuts,
     Validator,
+    Plugins,
     Advanced,
 }
 
 impl PreferencesTab {
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::Display,
         Self::MapStyle,
         Self::Presets,
@@ -44,6 +46,7 @@ impl PreferencesTab {
         Self::RemoteControl,
         Self::Shortcuts,
         Self::Validator,
+        Self::Plugins,
         Self::Advanced,
     ];
 
@@ -58,6 +61,7 @@ impl PreferencesTab {
             Self::RemoteControl => "Remote control",
             Self::Shortcuts => "Shortcuts",
             Self::Validator => "Validator",
+            Self::Plugins => "Plugins",
             Self::Advanced => "Advanced",
         }
     }
@@ -74,6 +78,7 @@ impl PreferencesTab {
             Self::RemoteControl => "remote control http port 8111 endpoint",
             Self::Shortcuts => "keyboard keys key bindings hotkeys commands",
             Self::Validator => "validation tests checks errors warnings enable disable ignore",
+            Self::Plugins => "plugin plugins extension extensions module modules compiled wasm built-in builtin",
             Self::Advanced => "config configuration file paths raw environment advanced",
         }
     }
@@ -103,6 +108,7 @@ impl PreferencesTab {
                     (Self::RemoteControl, "remote" | "http") => true,
                     (Self::Shortcuts, "keys" | "keyboard" | "commands") => true,
                     (Self::Validator, "validation" | "checks" | "tests" | "errors") => true,
+                    (Self::Plugins, "plugin" | "plugins" | "extension" | "extensions" | "modules" | "wasm") => true,
                     (Self::Advanced, "config" | "configuration") => true,
                     _ => false,
                 }
@@ -245,6 +251,7 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
                         PreferencesTab::RemoteControl => super::remote::remote_body(app, ui),
                         PreferencesTab::Shortcuts => shortcuts_tab(app, ui),
                         PreferencesTab::Validator => validator_tab(app, ui),
+                        PreferencesTab::Plugins => plugins_tab(app, ui),
                         PreferencesTab::Advanced => advanced_tab(app, ui),
                     });
             }
@@ -1127,6 +1134,76 @@ fn validator_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
     }
 }
 
+fn plugins_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
+    ui.label(RichText::new("Compiled-in plugins").strong());
+    ui.label(
+        RichText::new(
+            "ROSM plugins are Rust modules built into this binary (ADR-017: traits now, \
+             WASM later). A change here is saved immediately but only takes effect the \
+             next time ROSM starts.",
+        )
+        .weak()
+        .size(11.5),
+    );
+    ui.separator();
+
+    let entries: Vec<_> = app
+        .plugins
+        .all()
+        .map(|plugin| {
+            (
+                plugin.id().to_owned(),
+                plugin.name().to_owned(),
+                plugin.description().to_owned(),
+                app.plugins.preference(plugin.id()).unwrap_or(false),
+                app.plugins.is_active(plugin.id()),
+            )
+        })
+        .collect();
+    if entries.is_empty() {
+        ui.label(RichText::new("This build has no plugins registered.").weak());
+        return;
+    }
+
+    let mut changed = false;
+    for (id, name, description, mut enabled, active) in entries {
+        ui.horizontal(|ui| {
+            if ui.checkbox(&mut enabled, &name).changed() {
+                app.plugins.set_preference(&id, enabled);
+                changed = true;
+            }
+            if enabled != active {
+                ui.label(
+                    RichText::new(if enabled {
+                        "starts at next start"
+                    } else {
+                        "stops at next start"
+                    })
+                    .weak()
+                    .size(10.5),
+                );
+            } else if active {
+                ui.label(RichText::new("running").weak().size(10.5));
+            }
+        });
+        ui.label(RichText::new(description).weak().size(11.0));
+        ui.add_space(5.0);
+    }
+    if changed {
+        app.remember_ui_settings();
+    }
+
+    ui.separator();
+    ui.label(
+        RichText::new(
+            "A plugin can add validator checks and map overlays. See DESIGN.md → \
+             Plugins for the trait and the WASM-later path.",
+        )
+        .weak()
+        .size(11.0),
+    );
+}
+
 fn advanced_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
     let path = app
         .settings_path
@@ -1280,6 +1357,7 @@ mod tests {
         assert_eq!(visible_tabs("oauth"), vec![PreferencesTab::Server]);
         assert_eq!(visible_tabs("theme"), vec![PreferencesTab::Display]);
         assert_eq!(visible_tabs("port"), vec![PreferencesTab::RemoteControl]);
+        assert_eq!(visible_tabs("plugin"), vec![PreferencesTab::Plugins]);
         assert!(visible_tabs("nonsense").is_empty());
     }
 
@@ -1325,6 +1403,14 @@ mod tests {
             Some(PreferencesTab::Validator)
         );
         assert!(PreferencesTab::Validator.matches("checks"));
+        assert_eq!(
+            PreferencesTab::from_key("plugin"),
+            Some(PreferencesTab::Plugins)
+        );
+        assert_eq!(
+            PreferencesTab::from_key("extensions"),
+            Some(PreferencesTab::Plugins)
+        );
         assert_eq!(
             PreferencesTab::from_key("config"),
             Some(PreferencesTab::Advanced)

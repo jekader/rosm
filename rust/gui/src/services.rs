@@ -1391,6 +1391,119 @@ impl RosmApp {
         }
     }
 
+    /// Downloads the members of the edited relation that are not in the data
+    /// set yet (nested relation members included), then merges them as one
+    /// undoable download. JOSM's "Download missing members".
+    pub fn download_relation_members(&mut self) {
+        let Some(id) = self.shell.relation_editor.target else {
+            self.shell.set_status("Open a relation first");
+            return;
+        };
+        let Some(relation) = self.editor.data.relation(id).cloned() else {
+            self.shell.set_status("The relation is not in the data");
+            return;
+        };
+        let mut queue: Vec<PrimitiveRef> = relation
+            .members
+            .iter()
+            .map(member_primitive)
+            .filter(|primitive| !crate::osm::is_live(&self.editor.data, *primitive))
+            .collect();
+        if queue.is_empty() {
+            self.shell
+                .set_status("Every member of the relation is already downloaded");
+            return;
+        }
+        let mut seen = std::collections::HashSet::new();
+        let mut fetched = DataSet::default();
+        let mut added = 0;
+        let mut failed = Vec::new();
+        while let Some(primitive) = queue.pop() {
+            if !seen.insert(primitive) {
+                continue;
+            }
+            if crate::osm::is_live(&fetched, primitive) {
+                continue;
+            }
+            let kind = match primitive {
+                PrimitiveRef::Node(_) => PrimitiveKind::Node,
+                PrimitiveRef::Way(_) => PrimitiveKind::Way,
+                PrimitiveRef::Relation(_) => PrimitiveKind::Relation,
+            };
+            match self.api.primitive(kind, primitive.id()) {
+                Ok(data) => {
+                    for node in data.nodes.values() {
+                        fetched.insert_node(node.clone());
+                        added += 1;
+                    }
+                    for way in data.ways.values() {
+                        fetched.insert_way(way.clone());
+                        added += 1;
+                    }
+                    for relation in data.relations.values() {
+                        fetched.insert_relation(relation.clone());
+                        added += 1;
+                        for member in &relation.members {
+                            let member = member_primitive(member);
+                            if !crate::osm::is_live(&fetched, member) {
+                                queue.push(member);
+                            }
+                        }
+                    }
+                }
+                Err(error) => failed.push(format!("{}: {error}", primitive.label())),
+            }
+        }
+        if added > 0 {
+            match self.editor.merge_download(&fetched) {
+                Ok(report) => {
+                    self.invalidate_caches();
+                    if let Some(relation) = self.editor.data.relation(id) {
+                        self.shell.relation_editor.sync(relation);
+                    }
+                    self.reload_tags();
+                    let suffix = if failed.is_empty() {
+                        String::new()
+                    } else {
+                        format!("; {} failed: {}", failed.len(), failed.join(", "))
+                    };
+                    self.shell.set_status(format!(
+                        "Downloaded relation {id} members: {} added, {} updated{suffix}",
+                        report.added, report.updated
+                    ));
+                }
+                Err(error) => self.shell.set_status(error.to_string()),
+            }
+        } else if failed.is_empty() {
+            self.shell
+                .set_status("The missing members no longer exist on the server");
+        } else {
+            self.shell
+                .set_status(format!("Downloading members failed: {}", failed.join(", ")));
+        }
+    }
+
+    /// Selects every downloaded member of the edited relation.
+    pub fn select_relation_members(&mut self) {
+        let Some(id) = self.shell.relation_editor.target else {
+            return;
+        };
+        let Some(relation) = self.editor.data.relation(id) else {
+            return;
+        };
+        let refs: Vec<PrimitiveRef> = relation
+            .members
+            .iter()
+            .map(member_primitive)
+            .filter(|primitive| crate::osm::is_live(&self.editor.data, *primitive))
+            .collect();
+        let count = refs.len();
+        self.shell.selection.set_many(refs);
+        self.reload_tags();
+        self.shell
+            .set_status(format!("Selected {count} member(s) of relation {id}"));
+    }
+
     /// The changeset tags for the upload dialog.
     pub fn changeset_tags(&self) -> Result<Vec<(String, String)>, String> {
         let comment = self.services.upload.comment.trim();
@@ -2927,8 +3040,15 @@ impl RosmApp {
     }
 }
 
-fn primitive_ref(kind: PrimitiveKind, id: i64) -> PrimitiveRef {
-    match kind {
+fn member_primitive(member: &rosm_core::model::Member) -> PrimitiveRef {
+    match member.kind.as_str() {
+        "node" => PrimitiveRef::Node(member.id),
+        "way" => PrimitiveRef::Way(member.id),
+        _ => PrimitiveRef::Relation(member.id),
+    }
+}
+
+fn primitive_ref(kind: PrimitiveKind, id: i64) -> PrimitiveRef {    match kind {
         PrimitiveKind::Node => PrimitiveRef::Node(id),
         PrimitiveKind::Way => PrimitiveRef::Way(id),
         PrimitiveKind::Relation => PrimitiveRef::Relation(id),
@@ -3537,6 +3657,64 @@ mod tests {
         let body = requests[1].body.as_deref().unwrap_or("");
         assert!(body.contains("<node id='1'"), "{body}");
         assert!(!body.contains("<node id='2'"), "{body}");
+    }
+
+    #[test]
+    fn downloading_missing_relation_members_follows_nested_relations() {
+        let (mut app, transport) = app_with(vec![
+            HttpResponse::ok(
+                "<osm version='0.6'>
+                   <relation id='21'><member type='node' ref='98' role=''/></relation>
+                 </osm>",
+            ),
+            HttpResponse::ok("<osm version='0.6'><node id='98' lat='1' lon='1'/></osm>"),
+            HttpResponse::ok("<osm version='0.6'><node id='99' lat='2' lon='2'/></osm>"),
+        ]);
+        app.editor.data = rosm_core::xml::parse_str(
+            "<osm version='0.6'>
+               <node id='1' lat='0' lon='0'/>
+               <relation id='20'>
+                 <member type='node' ref='1' role=''/>
+                 <member type='node' ref='99' role='label'/>
+                 <member type='relation' ref='21' role='sub'/>
+               </relation>
+             </osm>",
+        );
+        app.shell.relation_editor.open(
+            20,
+            app.editor.data.relation(20).expect("the relation"),
+        );
+        app.download_relation_members();
+        assert!(app.editor.data.relation(21).is_some());
+        assert!(app.editor.data.node(98).is_some());
+        assert!(app.editor.data.node(99).is_some());
+        let requests = transport.requests.borrow();
+        assert_eq!(requests.len(), 3);
+        assert!(requests[0].url.ends_with("/relation/21/full"), "{}", requests[0].url);
+        assert!(app.shell.status.contains("Downloaded relation 20 members"));
+    }
+
+    #[test]
+    fn selecting_relation_members_uses_only_downloaded_objects() {
+        let (mut app, _) = app_with(Vec::new());
+        app.editor.data = rosm_core::xml::parse_str(
+            "<osm version='0.6'>
+               <node id='1' lat='0' lon='0'/>
+               <way id='10'><nd ref='1'/></way>
+               <relation id='20'>
+                 <member type='node' ref='1' role=''/>
+                 <member type='way' ref='10' role=''/>
+                 <member type='node' ref='99' role=''/>
+               </relation>
+             </osm>",
+        );
+        app.shell
+            .relation_editor
+            .open(20, app.editor.data.relation(20).expect("the relation"));
+        app.select_relation_members();
+        assert_eq!(app.shell.selection.len(), 2);
+        assert!(app.shell.selection.contains(PrimitiveRef::Node(1)));
+        assert!(app.shell.selection.contains(PrimitiveRef::Way(10)));
     }
 
     #[test]

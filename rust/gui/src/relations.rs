@@ -4,7 +4,84 @@
 //! the row selection and the draft role used when adding members. The drafts
 //! are kept here so typing a role never commits one undo entry per keystroke.
 
-use crate::osm::Relation;
+use crate::osm::{DataSet, Member, PrimitiveRef, Relation};
+
+/// One row of the relation tree: a member, whether it is downloaded, and the
+/// members of a nested relation.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MemberNode {
+    pub kind: String,
+    pub id: i64,
+    pub role: String,
+    pub present: bool,
+    pub children: Vec<MemberNode>,
+}
+
+impl MemberNode {
+    pub fn primitive(&self) -> PrimitiveRef {
+        match self.kind.as_str() {
+            "node" => PrimitiveRef::Node(self.id),
+            "way" => PrimitiveRef::Way(self.id),
+            _ => PrimitiveRef::Relation(self.id),
+        }
+    }
+
+    pub fn label(&self) -> String {
+        if self.role.is_empty() {
+            format!("{} {}", self.kind, self.id)
+        } else {
+            format!("{} {} ({})", self.kind, self.id, self.role)
+        }
+    }
+}
+
+/// Walks a relation's members into a tree, expanding nested relations and
+/// stopping at cycles or eight levels.
+pub fn relation_tree(data: &DataSet, id: i64) -> Vec<MemberNode> {
+    let mut path = std::collections::HashSet::new();
+    path.insert(id);
+    relation_tree_inner(data, id, &mut path, 0)
+}
+
+fn relation_tree_inner(
+    data: &DataSet,
+    id: i64,
+    path: &mut std::collections::HashSet<i64>,
+    depth: usize,
+) -> Vec<MemberNode> {
+    let Some(relation) = data.relation(id) else {
+        return Vec::new();
+    };
+    relation
+        .members
+        .iter()
+        .map(|member| {
+            let primitive = member_ref(member);
+            let present = crate::osm::is_live(data, primitive);
+            let mut children = Vec::new();
+            if member.kind == "relation" && depth < 8 && path.insert(member.id) {
+                children = relation_tree_inner(data, member.id, path, depth + 1);
+                path.remove(&member.id);
+            }
+            MemberNode {
+                kind: member.kind.clone(),
+                id: member.id,
+                role: member.role.clone(),
+                present,
+                children,
+            }
+        })
+        .collect()
+}
+
+fn member_ref(member: &Member) -> PrimitiveRef {
+    match member.kind.as_str() {
+        "node" => PrimitiveRef::Node(member.id),
+        "way" => PrimitiveRef::Way(member.id),
+        _ => PrimitiveRef::Relation(member.id),
+    }
+}
+
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct RelationEditor {
@@ -127,6 +204,51 @@ mod tests {
             });
         }
         relation
+    }
+
+    #[test]
+    fn the_tree_expands_nested_relations_and_marks_missing_members() {
+        let data = rosm_core::xml::parse_str(
+            "<osm version='0.6'>
+               <node id='1' lat='1' lon='1'/>
+               <way id='10'><nd ref='1'/></way>
+               <relation id='20'>
+                 <member type='way' ref='10' role='outer'/>
+                 <member type='relation' ref='21' role='sub'/>
+                 <member type='node' ref='99' role='label'/>
+               </relation>
+               <relation id='21'>
+                 <member type='node' ref='1' role=''/>
+               </relation>
+             </osm>",
+        );
+        let tree = relation_tree(&data, 20);
+        assert_eq!(tree.len(), 3);
+        assert!(tree[0].present);
+        assert_eq!(tree[1].children.len(), 1);
+        assert_eq!(tree[1].children[0].primitive(), PrimitiveRef::Node(1));
+        assert!(!tree[2].present, "node 99 is not downloaded");
+        assert!(tree[2].children.is_empty());
+        assert!(relation_tree(&data, 404).is_empty());
+    }
+
+    #[test]
+    fn the_tree_stops_at_a_cycle() {
+        let data = rosm_core::xml::parse_str(
+            "<osm version='0.6'>
+               <relation id='1'><member type='relation' ref='2' role=''/></relation>
+               <relation id='2'><member type='relation' ref='1' role=''/></relation>
+             </osm>",
+        );
+        let tree = relation_tree(&data, 1);
+        assert_eq!(tree.len(), 1);
+        assert_eq!(tree[0].id, 2);
+        assert_eq!(tree[0].children.len(), 1);
+        assert_eq!(tree[0].children[0].id, 1);
+        assert!(
+            tree[0].children[0].children.is_empty(),
+            "the cycle is cut at the repeated relation"
+        );
     }
 
     #[test]

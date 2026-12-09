@@ -8,7 +8,8 @@
 use egui::{Button, RichText, ScrollArea, TextEdit};
 
 use crate::app::RosmApp;
-use crate::osm::{Member, Relation, Tags};
+use crate::osm::{Member, PrimitiveRef, Relation, Tags};
+use crate::relations::{MemberNode, relation_tree};
 
 /// Draws both relation windows; call from the shell after the docks.
 pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
@@ -108,6 +109,7 @@ fn editor_window(app: &mut RosmApp, ui: &mut egui::Ui) {
         .into_iter()
         .map(|role| (role.key.clone(), role.label()))
         .collect();
+    let tree = relation_tree(&app.editor.data, id);
 
     let ctx = ui.ctx().clone();
     let mut open = true;
@@ -115,6 +117,9 @@ fn editor_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     let mut move_member: Option<(usize, usize)> = None;
     let mut role_edit: Option<(usize, String)> = None;
     let mut add_members = false;
+    let mut select_members = false;
+    let mut download_members = false;
+    let mut linked_select: Option<PrimitiveRef> = None;
 
     egui::Window::new(format!("Relation {id}"))
         .open(&mut open)
@@ -129,6 +134,34 @@ fn editor_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                     ))
                     .weak(),
                 );
+                if ui
+                    .small_button("Select members")
+                    .on_hover_text("Select every downloaded member in the map")
+                    .clicked()
+                {
+                    select_members = true;
+                }
+                if ui
+                    .small_button("Download missing members")
+                    .on_hover_text("Fetch member objects that are not in the data set")
+                    .clicked()
+                {
+                    download_members = true;
+                }
+            });
+            egui::CollapsingHeader::new(format!(
+                "Relation tree ({} member(s))",
+                relation.members.len()
+            ))
+            .id_salt(("relation_tree", id))
+            .default_open(true)
+            .show(ui, |ui| {
+                if tree.is_empty() {
+                    ui.label(RichText::new("The relation has no members.").weak());
+                }
+                for node in &tree {
+                    tree_rows(node, ui, &app.shell.selection.items().to_vec(), &mut linked_select);
+                }
             });
             ui.separator();
             egui::ScrollArea::vertical()
@@ -146,11 +179,22 @@ fn editor_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                             ui.label(RichText::new("Order").strong());
                             ui.end_row();
                             for (index, member) in relation.members.iter().enumerate() {
+                                let reference = member_primitive(member);
+                                let linked = app.shell.selection.contains(reference);
                                 let mut ticked = app.shell.relation_editor.is_selected(index);
                                 if ui.checkbox(&mut ticked, "").changed() {
                                     app.shell.relation_editor.toggle(index);
                                 }
-                                ui.label(RichText::new(member_label(member)).monospace());
+                                if ui
+                                    .selectable_label(
+                                        linked,
+                                        RichText::new(member_label(member)).monospace(),
+                                    )
+                                    .on_hover_text("Select this member in the map")
+                                    .clicked()
+                                {
+                                    linked_select = Some(reference);
+                                }
                                 if let Some(role) =
                                     app.shell.relation_editor.roles.get_mut(index)
                                 {
@@ -260,6 +304,67 @@ fn editor_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     }
     if add_members {
         app.add_selection_to_relation();
+    }
+    if select_members {
+        app.select_relation_members();
+    }
+    if download_members {
+        app.download_relation_members();
+    }
+    if let Some(primitive) = linked_select {
+        app.select_primitive(primitive);
+    }
+}
+
+fn member_primitive(member: &Member) -> PrimitiveRef {
+    match member.kind.as_str() {
+        "node" => PrimitiveRef::Node(member.id),
+        "way" => PrimitiveRef::Way(member.id),
+        _ => PrimitiveRef::Relation(member.id),
+    }
+}
+
+fn tree_rows(
+    node: &MemberNode,
+    ui: &mut egui::Ui,
+    selected: &[PrimitiveRef],
+    linked_select: &mut Option<PrimitiveRef>,
+) {
+    let primitive = node.primitive();
+    let linked = selected.contains(&primitive);
+    if node.children.is_empty() {
+        ui.horizontal(|ui| {
+            ui.add_space(14.0);
+            let label = if node.present {
+                RichText::new(node.label()).monospace()
+            } else {
+                RichText::new(format!("{} (not downloaded)", node.label()))
+                    .monospace()
+                    .weak()
+            };
+            if ui
+                .selectable_label(linked, label)
+                .on_hover_text("Select this member in the map")
+                .clicked()
+                && node.present
+            {
+                *linked_select = Some(primitive);
+            }
+        });
+    } else {
+        egui::CollapsingHeader::new(node.label())
+            .id_salt(("relation_tree_node", node.kind.as_str(), node.id))
+            .show(ui, |ui| {
+                if ui
+                    .selectable_label(linked, RichText::new("Select this relation").weak())
+                    .clicked()
+                {
+                    *linked_select = Some(primitive);
+                }
+                for child in &node.children {
+                    tree_rows(child, ui, selected, linked_select);
+                }
+            });
     }
 }
 

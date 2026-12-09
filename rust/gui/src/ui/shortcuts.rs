@@ -18,6 +18,7 @@ pub enum Command {
     Redo,
     SelectAll,
     InvertSelection,
+    SelectNonBranchingWaySequences,
     SelectionList,
     ZoomToSelection,
     ZoomToLayer,
@@ -80,7 +81,7 @@ pub enum Command {
 }
 
 impl Command {
-    pub const ALL: [Self; 66] = [
+    pub const ALL: [Self; 67] = [
         Self::Open,
         Self::Save,
         Self::Quit,
@@ -88,6 +89,7 @@ impl Command {
         Self::Redo,
         Self::SelectAll,
         Self::InvertSelection,
+        Self::SelectNonBranchingWaySequences,
         Self::SelectionList,
         Self::ZoomToSelection,
         Self::ZoomToLayer,
@@ -163,6 +165,7 @@ impl Command {
             Self::Redo => "redo",
             Self::SelectAll => "select_all",
             Self::InvertSelection => "invert_selection",
+            Self::SelectNonBranchingWaySequences => "select_non_branching_way_sequences",
             Self::SelectionList => "selection_list",
             Self::ZoomToSelection => "zoom_to_selection",
             Self::ZoomToLayer => "zoom_to_layer",
@@ -247,6 +250,13 @@ impl Command {
                     ..Modifiers::NONE
                 },
                 Key::A,
+            ),
+            Self::SelectNonBranchingWaySequences => KeyboardShortcut::new(
+                Modifiers {
+                    shift: true,
+                    ..Modifiers::NONE
+                },
+                Key::W,
             ),
             Self::SelectionList => KeyboardShortcut::new(
                 Modifiers {
@@ -478,6 +488,7 @@ impl Command {
             Self::Redo => "Ctrl+Y",
             Self::SelectAll => "Ctrl+A",
             Self::InvertSelection => "Ctrl+Shift+A",
+            Self::SelectNonBranchingWaySequences => "Shift+W",
             Self::SelectionList => "Alt+Shift+T",
             Self::ZoomToSelection => "3",
             Self::ZoomToLayer => "2",
@@ -550,6 +561,7 @@ impl Command {
             Self::Redo => "Redo",
             Self::SelectAll => "Select all",
             Self::InvertSelection => "Invert selection",
+            Self::SelectNonBranchingWaySequences => "Select non-branching way sequences",
             Self::SelectionList => "Open the selection list",
             Self::ZoomToSelection => "Zoom to the selection",
             Self::ZoomToLayer => "Zoom to the active layer",

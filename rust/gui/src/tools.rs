@@ -3,6 +3,8 @@
 //! Everything here is plain data with small methods, so the behaviour of the
 //! editing tools can be unit-tested without an egui context or a window.
 
+use std::collections::HashSet;
+
 use egui::{Pos2, Vec2};
 
 use crate::osm::{self, DataSet, PrimitiveRef, Way};
@@ -100,6 +102,89 @@ impl Selection {
         self.items = live_primitives(data)
             .filter(|primitive| !self.items.contains(primitive))
             .collect();
+    }
+
+    /// Extends the selected ways along their endpoints while the continuation
+    /// is unambiguous, JOSM's `SelectNonBranchingWaySequencesAction` (Shift+W).
+    ///
+    /// A node sequences on when exactly one unselected live way has it as an
+    /// endpoint; two or more candidates are a branch and stop that end. Other
+    /// selected primitives stay selected, and no undo entry is created because
+    /// this only changes the selection.
+    pub fn extend_non_branching_way_sequences(&mut self, data: &DataSet) {
+        let mut selected_ways: HashSet<i64> = self
+            .items
+            .iter()
+            .filter_map(|primitive| match primitive {
+                PrimitiveRef::Way(id) => Some(*id),
+                _ => None,
+            })
+            .collect();
+        if selected_ways.is_empty() {
+            return;
+        }
+
+        let mut endpoints: HashSet<i64> = HashSet::new();
+        let mut outer: HashSet<i64> = HashSet::new();
+        for id in selected_ways.iter().copied().collect::<Vec<_>>() {
+            if let Some(way) = data.way(id).filter(|way| !way.deleted) {
+                add_endpoints(&way.nodes, &mut endpoints, &mut outer);
+            }
+        }
+
+        let mut added = Vec::new();
+        loop {
+            let mut candidates: Vec<i64> = outer.iter().copied().collect();
+            candidates.sort_unstable();
+            let mut next = None;
+            for node in candidates {
+                let mut found: Option<i64> = None;
+                for way in data.ways.values() {
+                    if way.deleted
+                        || way.nodes.len() < 2
+                        || selected_ways.contains(&way.id)
+                        || (way.nodes.first() != Some(&node)
+                            && way.nodes.last() != Some(&node))
+                    {
+                        continue;
+                    }
+                    if found.is_some() {
+                        // A branch: more than one way continues here.
+                        found = None;
+                        break;
+                    }
+                    found = Some(way.id);
+                }
+                if let Some(id) = found {
+                    next = Some(id);
+                    break;
+                }
+            }
+            let Some(id) = next else { break };
+            selected_ways.insert(id);
+            added.push(PrimitiveRef::Way(id));
+            if let Some(way) = data.way(id).filter(|way| !way.deleted) {
+                add_endpoints(&way.nodes, &mut endpoints, &mut outer);
+            }
+        }
+
+        if !added.is_empty() {
+            let mut items = self.items.clone();
+            items.extend(added);
+            self.set_many(items);
+        }
+    }
+}
+
+/// Registers a way's endpoints for the non-branching sequence search. An
+/// endpoint seen twice is an inner junction, not an outer end.
+fn add_endpoints(nodes: &[i64], endpoints: &mut HashSet<i64>, outer: &mut HashSet<i64>) {
+    for node in [nodes.first(), nodes.last()].into_iter().flatten() {
+        if endpoints.insert(*node) {
+            outer.insert(*node);
+        } else {
+            outer.remove(node);
+        }
     }
 }
 
@@ -619,6 +704,72 @@ mod tests {
         );
         selection.invert(&data);
         assert_eq!(selection.items(), &[PrimitiveRef::Way(10)]);
+    }
+
+    #[test]
+    fn non_branching_sequences_extend_both_ends_and_stop_at_a_branch() {
+        let data = rosm_core::xml::parse_str(
+            r#"<osm version='0.6'>
+              <node id='1' lat='1' lon='1'/>
+              <node id='2' lat='1' lon='2'/>
+              <node id='3' lat='1' lon='3'/>
+              <node id='4' lat='1' lon='4'/>
+              <node id='5' lat='1' lon='5'/>
+              <node id='6' lat='2' lon='4'/>
+              <way id='10'><nd ref='1'/><nd ref='2'/></way>
+              <way id='11'><nd ref='2'/><nd ref='3'/></way>
+              <way id='12'><nd ref='3'/><nd ref='4'/></way>
+              <way id='13'><nd ref='4'/><nd ref='5'/></way>
+              <way id='14'><nd ref='4'/><nd ref='6'/></way>
+            </osm>"#,
+        );
+        let mut selection = Selection::default();
+        selection.set(PrimitiveRef::Way(11));
+        selection.extend_non_branching_way_sequences(&data);
+        assert_eq!(
+            selection.items(),
+            &[
+                PrimitiveRef::Way(11),
+                PrimitiveRef::Way(10),
+                PrimitiveRef::Way(12)
+            ],
+            "both ends extend, the branch at node 4 stops the sequence"
+        );
+    }
+
+    #[test]
+    fn non_branching_sequences_need_a_selected_way_and_stop_at_a_shared_endpoint() {
+        let data = rosm_core::xml::parse_str(
+            r#"<osm version='0.6'>
+              <node id='1' lat='1' lon='1'/>
+              <node id='2' lat='1' lon='2'/>
+              <node id='3' lat='1' lon='3'/>
+              <node id='4' lat='2' lon='2'/>
+              <way id='10'><nd ref='1'/><nd ref='2'/></way>
+              <way id='20'><nd ref='2'/><nd ref='3'/></way>
+              <way id='21'><nd ref='2'/><nd ref='4'/></way>
+            </osm>"#,
+        );
+        let mut empty = Selection::default();
+        empty.extend_non_branching_way_sequences(&data);
+        assert!(empty.is_empty(), "no selected way means no change");
+
+        let mut selection = Selection::default();
+        selection.set(PrimitiveRef::Node(1));
+        selection.extend_non_branching_way_sequences(&data);
+        assert_eq!(
+            selection.items(),
+            &[PrimitiveRef::Node(1)],
+            "non-way selection is left alone"
+        );
+
+        selection.set(PrimitiveRef::Way(10));
+        selection.extend_non_branching_way_sequences(&data);
+        assert_eq!(
+            selection.items(),
+            &[PrimitiveRef::Way(10)],
+            "two ways branch off node 2, so the sequence cannot extend"
+        );
     }
 
     #[test]

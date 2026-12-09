@@ -562,6 +562,26 @@ impl RosmApp {
         ));
     }
 
+    /// Extends the selected ways along unambiguous continuations (JOSM
+    /// `SelectNonBranchingWaySequencesAction`, Shift+W). A selection command,
+    /// so it does not add an undo entry.
+    pub fn extend_non_branching_way_sequences(&mut self) {
+        let before = self.shell.selection.len();
+        self.shell
+            .selection
+            .extend_non_branching_way_sequences(&self.editor.data);
+        let added = self.shell.selection.len().saturating_sub(before);
+        self.ensure_tags();
+        if added == 0 {
+            self.shell
+                .set_status("No non-branching way to add to the selection");
+        } else {
+            self.shell.set_status(format!(
+                "Added {added} way(s) to the non-branching sequence"
+            ));
+        }
+    }
+
     // ------------------------------------------------------------------
     // Search
     // ------------------------------------------------------------------
@@ -4540,6 +4560,9 @@ impl RosmApp {
             Command::Redo => self.redo(),
             Command::SelectAll => self.select_all(),
             Command::InvertSelection => self.invert_selection(),
+            Command::SelectNonBranchingWaySequences => {
+                self.extend_non_branching_way_sequences()
+            }
             Command::SelectionList => self.open_selection_list(),
             Command::ZoomToSelection => self.fit_selection(),
             Command::ZoomToLayer => self.fit_layer(),
@@ -5896,6 +5919,31 @@ mod tests {
         );
         app.clear_selection();
         assert!(app.shell.selection.is_empty());
+    }
+
+    #[test]
+    fn non_branching_sequence_command_extends_the_selection() {
+        let mut app = RosmApp::new(rosm_core::xml::parse_str(
+            r#"<osm version='0.6'>
+              <node id='1' lat='1' lon='1'/>
+              <node id='2' lat='1' lon='2'/>
+              <node id='3' lat='1' lon='3'/>
+              <way id='10'><nd ref='1'/><nd ref='2'/></way>
+              <way id='11'><nd ref='2'/><nd ref='3'/></way>
+            </osm>"#,
+        ));
+        app.shell.selection.set(PrimitiveRef::Way(11));
+        let undo_before = app.editor.undo_len();
+        app.run_command(
+            Command::SelectNonBranchingWaySequences,
+            &egui::Context::default(),
+        );
+        assert_eq!(
+            app.shell.selection.items(),
+            &[PrimitiveRef::Way(11), PrimitiveRef::Way(10)]
+        );
+        assert!(app.shell.status.contains("Added 1 way"));
+        assert_eq!(app.editor.undo_len(), undo_before, "selection has no undo entry");
     }
 
     #[test]

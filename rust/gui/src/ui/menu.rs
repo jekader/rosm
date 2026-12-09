@@ -7,6 +7,7 @@ use egui::{Button, Margin, RichText};
 use super::shortcuts::Command;
 use super::theme;
 use crate::app::RosmApp;
+use crate::osm::PrimitiveRef;
 
 /// Draws File / Edit / View / Help.
 pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
@@ -190,6 +191,27 @@ fn edit_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
         }
         if item(app, ui, "Invert selection", Command::InvertSelection).clicked() {
             app.run_command(Command::InvertSelection, ui.ctx());
+            ui.close();
+        }
+        let has_way = app
+            .shell
+            .selection
+            .items()
+            .iter()
+            .any(|primitive| matches!(primitive, PrimitiveRef::Way(_)));
+        if ui
+            .add_enabled(
+                has_way,
+                Button::new("Non-branching way sequences").shortcut_text(
+                    app.shell
+                        .shortcuts
+                        .label(Command::SelectNonBranchingWaySequences),
+                ),
+            )
+            .on_hover_text("Extend the selected ways along their unambiguous continuations")
+            .clicked()
+        {
+            app.run_command(Command::SelectNonBranchingWaySequences, ui.ctx());
             ui.close();
         }
         if ui.button("Unselect all").clicked() {

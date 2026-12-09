@@ -228,7 +228,7 @@ narrow, **low** is marginal or covered by another path.
 | `CreateMultipolygonAction` (create) | ported | high | Edit → Create multipolygon (`Ctrl+B`), core `create_multipolygon`. |
 | `CreateMultipolygonAction` (update) | missing | medium | No Edit → Update multipolygon (`Ctrl+Shift+B`): ROSM can create but not recompute the roles/tags of an existing selected multipolygon. |
 | `SelectAllAction`, `UnselectAllAction`, `InvertSelectionAction` | ported | high | Edit → Select all / Unselect all / Invert selection, Selection list and `Ctrl+A` / `Ctrl+Shift+A` / `Esc`. |
-| `SelectNonBranchingWaySequencesAction` | missing | high | JOSM's Edit → Non-branching way sequences (`Shift+W`) extends the selected ways along endpoints that have exactly one unselected continuation; ROSM has no such command yet. |
+| `SelectNonBranchingWaySequencesAction` | ported | high | Edit → Non-branching way sequences (`Shift+W`): extends the selected ways along endpoints that have exactly one unselected continuation, stopping at branches, selected ways and way ends. Pure selection, no undo entry. |
 | `SelectSharedChildObjectsAction` | missing | medium | JOSM's Edit → Select shared child objects intersects the selected ways' nodes and relations' members; ROSM has no such command yet. |
 | `SelectByInternalPointAction` | missing | medium | Double-click in JOSM selects the smallest closed way or multipolygon under the pointer; ROSM's Select-tool double-click still fits the data. |
 | `SelectLassoAction` (select all inside a drawn area) | ported | high | Lasso tool selects nodes inside and ways fully inside the drawn polygon (Shift adds). |

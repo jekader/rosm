@@ -526,6 +526,48 @@ enum PartKind {
     Relation,
 }
 
+/// Rewrites negative ids in upload parts after the server assigned real ids to
+/// a previous part, so a new way that references a new node stays valid.
+fn remap_pending(parts: &mut [DataSet], entries: &[rosm_core::api::gui::DiffEntry]) {
+    use rosm_core::api::gui::PrimitiveKind;
+    for entry in entries {
+        if entry.old_id >= 0 {
+            continue;
+        }
+        for part in parts.iter_mut() {
+            match entry.kind {
+                PrimitiveKind::Node => {
+                    for way in part.ways.values_mut() {
+                        for node in &mut way.nodes {
+                            if *node == entry.old_id {
+                                *node = entry.new_id;
+                            }
+                        }
+                    }
+                }
+                PrimitiveKind::Way => {
+                    for relation in part.relations.values_mut() {
+                        for member in &mut relation.members {
+                            if member.kind == "way" && member.id == entry.old_id {
+                                member.id = entry.new_id;
+                            }
+                        }
+                    }
+                }
+                PrimitiveKind::Relation => {
+                    for relation in part.relations.values_mut() {
+                        for member in &mut relation.members {
+                            if member.kind == "relation" && member.id == entry.old_id {
+                                member.id = entry.new_id;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 fn append_parts(
     parts: &mut Vec<DataSet>,
     data: &DataSet,
@@ -1658,14 +1700,15 @@ impl RosmApp {
                 }
             }
         };
-        let parts = upload_parts(&data, chunk);
+        let mut parts = upload_parts(&data, chunk);
         if parts.is_empty() {
             self.services.upload.error = Some("There is nothing to upload".to_owned());
             return;
         }
         let mut uploaded = 0;
         let mut changesets = Vec::new();
-        for part in parts {
+        for index in 0..parts.len() {
+            let part = parts[index].clone();
             match self.api.upload(&part, &tags) {
                 Ok(result) => {
                     match self.editor.apply_upload(&result.diff) {
@@ -1678,6 +1721,9 @@ impl RosmApp {
                             return;
                         }
                     }
+                    // A created node/way gets a server id: rewrite the id in
+                    // the not-yet-sent parts so their references stay valid.
+                    remap_pending(&mut parts[index + 1..], &result.diff.entries);
                     changesets.push(result.changeset);
                 }
                 Err(error) => {
@@ -3934,6 +3980,32 @@ mod tests {
         assert_eq!(chunked.len(), 7, "one primitive per part");
         assert!(chunked[0].node(1).is_some());
         assert!(chunked[1].node(2).is_some());
+    }
+
+    #[test]
+    fn remapping_rewrites_references_in_pending_upload_parts() {
+        let mut data = DataSet::default();
+        let mut node = rosm_core::model::Node::new(-1, 1.0, 1.0);
+        node.modified = true;
+        data.insert_node(node);
+        let mut way = rosm_core::model::Way::new(-2);
+        way.nodes = vec![-1, -1];
+        way.modified = true;
+        data.insert_way(way);
+        let mut parts = upload_parts(&data, 1);
+        assert_eq!(parts.len(), 2);
+        let entries = [rosm_core::api::gui::DiffEntry {
+            kind: rosm_core::api::gui::PrimitiveKind::Node,
+            old_id: -1,
+            new_id: 100,
+            new_version: 1,
+        }];
+        remap_pending(&mut parts[1..], &entries);
+        assert_eq!(
+            parts[1].way(-2).unwrap().nodes,
+            vec![100, 100],
+            "the pending way now references the created node"
+        );
     }
 
     #[test]

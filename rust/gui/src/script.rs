@@ -514,6 +514,10 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
         "zoom-out" => app.zoom_out(),
         "selection-list" => app.open_selection_list(),
         "minimap" => app.shell.minimap_open = true,
+        "dock" => {
+            let open = !matches!(rest.trim(), "off" | "false" | "0");
+            app.shell.right_dock_open = open;
+        }
         "zoom-to-selection" => app.fit_selection(),
         "filter" => app.open_filter(),
         "filter-add" => {

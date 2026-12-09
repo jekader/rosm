@@ -212,16 +212,6 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
                     }
                     toolbar_button(app, ui, item);
                 }
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui
-                        .selectable_label(app.shell.right_dock_open, "Dock")
-                        .on_hover_text("Show or hide the right dock")
-                        .clicked()
-                    {
-                        app.shell.toggle_right_dock();
-                        app.remember_ui_settings();
-                    }
-                });
             });
         });
 }

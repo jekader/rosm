@@ -565,6 +565,7 @@ cargo run -- --screenshot docs/simplify.png --script fixtures/simplify.script fi
 cargo run -- --screenshot docs/distribute.png --script fixtures/distribute.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/mirror.png --script fixtures/mirror.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/download.png --script fixtures/download.script fixtures/crossingWays.osm
+cargo run -- --screenshot docs/dock-collapsed.png --script fixtures/dock-collapsed.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/download-primitive.png --script fixtures/download-primitive.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/preferences.png --script fixtures/preferences.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/plugins.png --script fixtures/plugins.script fixtures/plugins.osm
@@ -651,7 +652,8 @@ detail (see [DESIGN.md](DESIGN.md#rendering-and-large-data-sets)).
 `docs/selection-list.png`,
 `docs/map-style-JOSM-default.png`, `docs/map-style-Minimal.png`,
 `docs/map-style-contrast.png`, `docs/help-browser.png`,
-`docs/grid-engineering.png`, `docs/photo-thumbnails.png` and
+`docs/grid-engineering.png`, `docs/dock-collapsed.png`,
+`docs/photo-thumbnails.png` and
 `docs/photo-viewer.png` are the committed results. The
 editing screenshots show
 a way drawn from an existing node, tagged in the inspector, with a node moved;

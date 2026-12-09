@@ -12,6 +12,7 @@ use crate::tools::Selection;
 
 pub fn show_right(app: &mut RosmApp, ui: &mut egui::Ui) {
     if !app.shell.right_dock_open {
+        dock_tab(app, ui);
         return;
     }
     let sections: Vec<DockSection> = DockSection::ALL
@@ -53,6 +54,36 @@ pub fn show_right(app: &mut RosmApp, ui: &mut egui::Ui) {
                         ui.add_space(2.0);
                     }
                 });
+        });
+}
+
+/// The collapsed right dock: a slim folder tab on the right edge. Clicking it
+/// reopens the dock; there is no separate toolbar toggle any more.
+fn dock_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let dark = ui.visuals().dark_mode;
+    egui::Panel::right("right_dock_tab")
+        .resizable(false)
+        .default_size(24.0)
+        .min_size(24.0)
+        .max_size(24.0)
+        .frame(
+            egui::Frame::new()
+                .fill(theme::dock_bg(dark))
+                .inner_margin(Margin::symmetric(2, 6)),
+        )
+        .show(ui, |ui| {
+            let (rect, response) = ui.allocate_exact_size(ui.available_size(), Sense::click());
+            ui.painter().text(
+                rect.center(),
+                egui::Align2::CENTER_CENTER,
+                "D\no\nc\nk",
+                egui::FontId::proportional(10.5),
+                ui.visuals().strong_text_color(),
+            );
+            if response.on_hover_text("Show the right dock").clicked() {
+                app.shell.right_dock_open = true;
+                app.remember_ui_settings();
+            }
         });
 }
 

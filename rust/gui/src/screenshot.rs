@@ -535,6 +535,26 @@ mod tests {
     }
 
     #[test]
+    fn renders_the_collapsed_right_dock_as_a_tab() {
+        let mut app = RosmApp::open(&fixture()).expect("fixture parses");
+        app.shell.right_dock_open = false;
+        let image = render_and_check(&mut app, "dock-collapsed.png");
+        let dark = crate::ui::theme::dock_bg(true);
+        let light = crate::ui::theme::dock_bg(false);
+        let tab = image
+            .pixels()
+            .filter(|pixel| {
+                pixel.0[..3] == [dark.r(), dark.g(), dark.b()]
+                    || pixel.0[..3] == [light.r(), light.g(), light.b()]
+            })
+            .count();
+        assert!(
+            tab > 1000,
+            "expected the collapsed dock tab, got {tab} pixels"
+        );
+    }
+
+    #[test]
     fn bench_reports_timings_and_paint_stats() {
         let _guard = RENDER_LOCK
             .lock()

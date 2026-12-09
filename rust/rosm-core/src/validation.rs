@@ -876,21 +876,66 @@ struct WayGroup {
     ways: Vec<i64>,
 }
 
+/// Duplicate-way groups in first-seen order, with a hash index so a way is only
+/// compared against groups that share its coordinate/tag fingerprint.
+#[derive(Default)]
+struct WayGroups {
+    groups: Vec<WayGroup>,
+    by_hash: HashMap<u64, Vec<usize>>,
+}
+
+impl WayGroups {
+    fn insert(&mut self, coords: &[(f64, f64)], tags: &[(String, String)], way: i64) {
+        let hash = way_group_hash(coords, tags);
+        if let Some(indices) = self.by_hash.get(&hash) {
+            for &index in indices {
+                let group = &mut self.groups[index];
+                if group.coords == coords && group.tags == tags {
+                    group.ways.push(way);
+                    return;
+                }
+            }
+        }
+        let index = self.groups.len();
+        self.groups.push(WayGroup {
+            coords: coords.to_vec(),
+            tags: tags.to_vec(),
+            ways: vec![way],
+        });
+        self.by_hash.entry(hash).or_default().push(index);
+    }
+}
+
+fn way_group_hash(coords: &[(f64, f64)], tags: &[(String, String)]) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    coords.len().hash(&mut hasher);
+    for (lat, lon) in coords {
+        // `f64 ==` treats -0.0 and 0.0 as the same coordinate.
+        let lat = if *lat == 0.0 { 0.0 } else { *lat };
+        let lon = if *lon == 0.0 { 0.0 } else { *lon };
+        lat.to_bits().hash(&mut hasher);
+        lon.to_bits().hash(&mut hasher);
+    }
+    tags.hash(&mut hasher);
+    hasher.finish()
+}
+
 fn duplicate_ways(data: &DataSet) -> Vec<ValidationError> {
     const TEST: &str = "Duplicated ways";
-    let mut by_tags: Vec<WayGroup> = Vec::new();
-    let mut by_coords: Vec<WayGroup> = Vec::new();
+    let mut by_tags = WayGroups::default();
+    let mut by_coords = WayGroups::default();
     for way in live_ways(data) {
         let Some(coords) = ordered_coords(data, way) else {
             continue;
         };
         let coords = canonical_coords(coords, has_direction_keys(&way.tags));
         let tags = cleaned_tags(&way.tags);
-        insert_way_group(&mut by_tags, &coords, &tags, way.id);
-        insert_way_group(&mut by_coords, &coords, &[], way.id);
+        by_tags.insert(&coords, &tags, way.id);
+        by_coords.insert(&coords, &[], way.id);
     }
     let mut errors = Vec::new();
-    for group in &by_tags {
+    for group in &by_tags.groups {
         if group.ways.len() > 1 {
             let mut error = ValidationError::new(
                 TEST,
@@ -905,7 +950,7 @@ fn duplicate_ways(data: &DataSet) -> Vec<ValidationError> {
             errors.push(error);
         }
     }
-    for group in &by_coords {
+    for group in &by_coords.groups {
         if group.ways.len() <= 1 {
             continue;
         }
@@ -935,26 +980,6 @@ fn duplicate_ways(data: &DataSet) -> Vec<ValidationError> {
         }
     }
     errors
-}
-
-fn insert_way_group(
-    groups: &mut Vec<WayGroup>,
-    coords: &[(f64, f64)],
-    tags: &[(String, String)],
-    way: i64,
-) {
-    if let Some(group) = groups
-        .iter_mut()
-        .find(|group| group.coords == coords && group.tags == tags)
-    {
-        group.ways.push(way);
-    } else {
-        groups.push(WayGroup {
-            coords: coords.to_vec(),
-            tags: tags.to_vec(),
-            ways: vec![way],
-        });
-    }
 }
 
 /// One way is kept (the one a relation uses, else the first) and the others
@@ -2762,13 +2787,22 @@ const CHECKS: &[Check] = &[
 ];
 
 fn unclosed_ways(data: &DataSet) -> Vec<ValidationError> {
+    // Relations are scanned once rather than once per candidate way.
+    let multipolygon_members: HashSet<i64> = data
+        .relations
+        .values()
+        .filter(|relation| relation.tags.get("type") == Some("multipolygon"))
+        .flat_map(|relation| relation.members.iter())
+        .filter(|member| member.kind == "way")
+        .map(|member| member.id)
+        .collect();
     let mut errors = Vec::new();
     for way in live_ways(data) {
         if way.is_closed() {
             continue;
         }
         for check in CHECKS {
-            if check.key == "boundary" && is_multipolygon_member(data, way.id) {
+            if check.key == "boundary" && multipolygon_members.contains(&way.id) {
                 break;
             }
             if let Some(error) = unclosed_error(way, check) {
@@ -2814,16 +2848,6 @@ fn unclosed_error(way: &Way, check: &Check) -> Option<ValidationError> {
         error.with_fix(Fix::CloseWay(way.id))
     } else {
         error
-    })
-}
-
-fn is_multipolygon_member(data: &DataSet, way_id: i64) -> bool {
-    data.relations.values().any(|relation| {
-        relation.tags.get("type") == Some("multipolygon")
-            && relation
-                .members
-                .iter()
-                .any(|member| member.kind == "way" && member.id == way_id)
     })
 }
 
@@ -3163,6 +3187,58 @@ mod tests {
             .expect("same position");
         assert_eq!(error.severity, Severity::Warning);
         assert!(error.fixes.is_empty());
+    }
+
+    #[test]
+    fn duplicated_way_groups_keep_first_seen_order() {
+        let data = parse(
+            "<osm><node id='1' lat='1' lon='1'/><node id='2' lat='1.001' lon='1.001'/>\
+             <way id='10'><nd ref='1'/><nd ref='2'/><tag k='highway' v='path'/></way>\
+             <way id='11'><nd ref='1'/><nd ref='2'/><tag k='highway' v='path'/></way>\
+             <way id='12'><nd ref='1'/><nd ref='2'/><tag k='highway' v='path'/></way></osm>",
+        );
+        let error = validate(&data)
+            .into_iter()
+            .find(|error| error.test == "Duplicated ways")
+            .expect("duplicated ways");
+        assert_eq!(
+            error.primitives,
+            vec![
+                Primitive::Way(10),
+                Primitive::Way(11),
+                Primitive::Way(12)
+            ]
+        );
+        assert_eq!(
+            error.fixes,
+            vec![Fix::DeleteAll(vec![Primitive::Way(11), Primitive::Way(12)])]
+        );
+    }
+
+    #[test]
+    fn unclosed_boundary_way_inside_a_multipolygon_is_skipped() {
+        let data = parse(
+            "<osm><node id='1' lat='1' lon='1'/><node id='2' lat='1.001' lon='1'/>\
+             <way id='10'><nd ref='1'/><nd ref='2'/><tag k='boundary' v='administrative'/></way></osm>",
+        );
+        assert!(
+            validate(&data)
+                .iter()
+                .any(|error| error.test == "Unclosed Ways"),
+            "a plain unclosed boundary way is reported"
+        );
+        let data = parse(
+            "<osm><node id='1' lat='1' lon='1'/><node id='2' lat='1.001' lon='1'/>\
+             <way id='10'><nd ref='1'/><nd ref='2'/><tag k='boundary' v='administrative'/></way>\
+             <relation id='20'><member type='way' ref='10' role='outer'/>\
+               <tag k='type' v='multipolygon'/></relation></osm>",
+        );
+        assert!(
+            !validate(&data)
+                .iter()
+                .any(|error| error.test == "Unclosed Ways"),
+            "a multipolygon member boundary way is not reported"
+        );
     }
 
     #[test]

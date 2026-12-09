@@ -1,7 +1,7 @@
 # ROSM port status
 
-Snapshot: 2026-12-09, branch `rust-port`, integration stage on top of
-`2a9c50c9aa` (plugin depth: trust allow-list, richer guest context, text
+Snapshot: 2026-12-09, branch `rust-port`, editing-actions stage on top of
+`4fa6a28c9d` (plugin depth: trust allow-list, richer guest context, text
 overlays). ROSM is the pure-Rust rewrite of JOSM: a headless editor core,
 the `rosm` CLI and the `rosm-gui` desktop editor. The Java checkout stays as
 reference only (ADR-015).
@@ -26,8 +26,8 @@ example guest.
 - **`rosm-core`** — OSM model and id generator; OSM XML and PBF I/O (zlib
   inflate/deflate, dense nodes, full metadata); exact undo/redo; every edit
   command the GUI uses; geometry actions (orthogonalize, align, distribute,
-  join areas); search expressions; preset XML engine; validator; OSM API 0.6;
-  plugin trait, registry and WASM host.
+  join areas, update multipolygon); search expressions; preset XML engine;
+  validator; OSM API 0.6; plugin trait, registry and WASM host.
 - **`rosm` CLI** — `project` (all 14 JOSM `Proj` classes and the DMS parser),
   `validate` (the complete JOSM validator family, MapCSS tag checker subset,
   MapRoulette GeoJSON output), `edit` (workflow scripts, XML/PBF save,
@@ -65,13 +65,15 @@ each crate was built and tested from scratch with
 
 | Suite | Result |
 | --- | --- |
-| `rosm-core` — `cargo test` | **348 passed, 0 failed** (320 library + 7 `api_editor` + 20 `api_mock` + 1 `workflow_cases`; the PBF/workflow bins and doc-tests have no cases) |
-| `rosm-core` — `cargo test --features wasm` | **364 passed, 0 failed** (333 library + 7 `api_editor` + 20 `api_mock` + 3 `wasm_plugin` + 1 `workflow_cases`) |
+| `rosm-core` — `cargo test` | **350 passed, 0 failed** (322 library + 7 `api_editor` + 20 `api_mock` + 1 `workflow_cases`; the PBF/workflow bins and doc-tests have no cases) |
+| `rosm-core` — `cargo test --features wasm` | **366 passed, 0 failed** (335 library + 7 `api_editor` + 20 `api_mock` + 3 `wasm_plugin` + 1 `workflow_cases`) |
 | `rosm` — `cargo test` | **201 passed, 0 failed** (183 library + 1 recorded-cases harness that runs all 397 trycmd cases + 7 `edit_api` + 6 `local_offline` + 4 `runjosm`) |
 | Recorded CLI replay | **397/397 passed, fallback rate 0.0%** (`rust-anything app replay` against `rust/app/target/debug/rosm`) |
-| `rosm-gui` — `cargo test` | **508 passed, 0 failed, 1 ignored** (the ignored test is the live OpenStreetMap tile fetch, marked `network`) |
+| `rosm-gui` — `cargo test` | **515 passed, 0 failed, 1 ignored** (the ignored test is the live OpenStreetMap tile fetch, marked `network`) |
 
-No failure or flake was observed in the clean run.
+No failure or flake was observed in the clean run. These counts include the
+editing-actions stage: Edit → Non-branching way sequences, Select shared child
+objects and Update multipolygon, audited in `rust/gui/FEATURES.md`.
 
 ## Binaries
 

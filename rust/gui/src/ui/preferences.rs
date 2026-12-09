@@ -129,6 +129,9 @@ pub struct PreferencesState {
     pub background_hex: String,
     pub selection_hex: String,
     pub grid_spacing: String,
+    pub grid_color_hex: String,
+    pub grid_origin_lat: String,
+    pub grid_origin_lon: String,
     pub ui_scale: String,
     pub font_size: String,
     pub language: String,
@@ -153,6 +156,9 @@ impl Default for PreferencesState {
             background_hex: String::new(),
             selection_hex: String::new(),
             grid_spacing: String::new(),
+            grid_color_hex: String::new(),
+            grid_origin_lat: String::new(),
+            grid_origin_lon: String::new(),
             ui_scale: "1.0".to_owned(),
             font_size: "14.5".to_owned(),
             language: "en".to_owned(),
@@ -400,16 +406,53 @@ fn display_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
                 .hint_text("0.01"),
         );
         ui.label("degrees");
+    });
+    ui.horizontal(|ui| {
+        ui.label("Origin");
+        ui.add(
+            TextEdit::singleline(&mut app.shell.preferences.grid_origin_lat)
+                .desired_width(80.0)
+                .hint_text("lat"),
+        );
+        ui.add(
+            TextEdit::singleline(&mut app.shell.preferences.grid_origin_lon)
+                .desired_width(80.0)
+                .hint_text("lon"),
+        );
+        ui.label("Colour");
+        ui.add(
+            TextEdit::singleline(&mut app.shell.preferences.grid_color_hex)
+                .desired_width(80.0)
+                .hint_text("#a0bef0"),
+        );
         if ui.button("Apply grid").clicked() {
-            match app.shell.preferences.grid_spacing.trim().parse::<f64>() {
-                Ok(value) if value > 0.0 => {
+            let spacing = app.shell.preferences.grid_spacing.trim().parse::<f64>();
+            let origin_lat = app.shell.preferences.grid_origin_lat.trim().parse::<f64>();
+            let origin_lon = app.shell.preferences.grid_origin_lon.trim().parse::<f64>();
+            let color = parse_hex_color(&app.shell.preferences.grid_color_hex);
+            match (spacing, origin_lat, origin_lon, color) {
+                (Ok(value), Ok(lat), Ok(lon), Some(color))
+                    if value > 0.0
+                        && (-90.0..=90.0).contains(&lat)
+                        && (-180.0..=180.0).contains(&lon) =>
+                {
                     app.set_grid_spacing(value);
-                    app.shell.preferences.grid_spacing = format!("{}", app.shell.grid.spacing_deg);
+                    app.shell.grid.origin_lat = lat;
+                    app.shell.grid.origin_lon = lon;
+                    app.shell.grid.color = color;
+                    app.remember_ui_settings();
+                    app.shell.preferences.grid_spacing =
+                        format!("{}", app.shell.grid.spacing_deg);
                     app.shell.preferences.error = None;
+                    app.shell.preferences.message =
+                        Some("Grid spacing, origin and colour updated".to_owned());
                 }
                 _ => {
-                    app.shell.preferences.error =
-                        Some("The grid spacing must be a positive number of degrees".to_owned());
+                    app.shell.preferences.error = Some(
+                        "Use a positive spacing, a valid origin and a #rrggbb colour \
+                         for the grid"
+                            .to_owned(),
+                    );
                 }
             }
         }

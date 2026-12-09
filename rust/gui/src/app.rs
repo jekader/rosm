@@ -1138,7 +1138,7 @@ impl RosmApp {
         let (min_lat, min_lon) = self.map.lat_lon_at(rect, egui::pos2(rect.min.x, rect.max.y));
         let (max_lat, max_lon) = self.map.lat_lon_at(rect, egui::pos2(rect.max.x, rect.min.y));
         let stroke = egui::Stroke::new(1.0, grid.color);
-        let mut lon = (min_lon / step).floor() * step;
+        let mut lon = grid.first_line(min_lon, grid.origin_lon);
         while lon <= max_lon + step {
             let x = self.map.screen_pos(rect, 0.0, lon).x;
             if rect.x_range().contains(x) {
@@ -1149,7 +1149,7 @@ impl RosmApp {
             }
             lon += step;
         }
-        let mut lat = (min_lat / step).floor() * step;
+        let mut lat = grid.first_line(min_lat, grid.origin_lat);
         while lat <= max_lat + step {
             let y = self.map.screen_pos(rect, lat, 0.0).y;
             if rect.y_range().contains(y) {
@@ -3950,6 +3950,9 @@ impl RosmApp {
         self.shell.preferences.background_hex = crate::ui::preferences::color_hex(self.map.background);
         self.shell.preferences.selection_hex = crate::ui::preferences::color_hex(self.map.selection_color);
         self.shell.preferences.grid_spacing = format!("{}", self.shell.grid.spacing_deg);
+        self.shell.preferences.grid_color_hex = crate::ui::preferences::color_hex(self.shell.grid.color);
+        self.shell.preferences.grid_origin_lat = format!("{}", self.shell.grid.origin_lat);
+        self.shell.preferences.grid_origin_lon = format!("{}", self.shell.grid.origin_lon);
         self.shell.preferences.font_size = format!("{}", self.shell.font_size);
         self.shell.set_status("Preferences");
     }

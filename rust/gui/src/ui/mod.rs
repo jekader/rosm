@@ -215,6 +215,10 @@ pub struct GridSettings {
     /// Grid spacing in degrees of latitude/longitude.
     pub spacing_deg: f64,
     pub color: egui::Color32,
+    /// A point every grid line is offset from, so the grid is not tied to the
+    /// prime meridian/equator.
+    pub origin_lat: f64,
+    pub origin_lon: f64,
 }
 
 impl Default for GridSettings {
@@ -223,6 +227,8 @@ impl Default for GridSettings {
             visible: false,
             spacing_deg: 0.01,
             color: egui::Color32::from_rgba_unmultiplied(160, 190, 230, 90),
+            origin_lat: 0.0,
+            origin_lon: 0.0,
         }
     }
 }
@@ -231,6 +237,14 @@ impl GridSettings {
     /// Clamps the spacing to a usable range (about 1 m to 10°).
     pub fn set_spacing(&mut self, spacing_deg: f64) {
         self.spacing_deg = spacing_deg.clamp(1e-5, 10.0);
+    }
+
+    /// The first grid line at or below `min` for one axis. The origin shifts
+    /// the whole grid, so the lines no longer have to follow the equator or
+    /// the prime meridian.
+    pub fn first_line(&self, min: f64, origin: f64) -> f64 {
+        let step = self.spacing_deg.clamp(1e-5, 10.0);
+        origin + ((min - origin) / step).floor() * step
     }
 }
 
@@ -654,6 +668,17 @@ mod tests {
         assert_eq!(shell.recent_files.len(), Shell::RECENT_LIMIT);
         shell.clear_recent_files();
         assert!(shell.recent_files.is_empty());
+    }
+
+    #[test]
+    fn the_grid_origin_shifts_the_first_line() {
+        let mut grid = GridSettings::default();
+        grid.set_spacing(0.01);
+        assert!((grid.first_line(0.023, 0.0) - 0.02).abs() < 1e-9);
+        assert!((grid.first_line(0.023, 0.005) - 0.015).abs() < 1e-9);
+        assert!((grid.first_line(-0.001, 0.005) - -0.005).abs() < 1e-9);
+        grid.set_spacing(0.0);
+        assert!(grid.spacing_deg > 0.0, "spacing is clamped to a usable range");
     }
 
     #[test]

@@ -114,6 +114,11 @@ pub struct SavedSettings {
     pub grid_visible: bool,
     /// Grid spacing in degrees.
     pub grid_spacing: f64,
+    /// Grid line colour as `#rrggbb`.
+    pub grid_color: String,
+    /// Grid origin latitude/longitude in degrees.
+    pub grid_origin_lat: f64,
+    pub grid_origin_lon: f64,
     /// Interface scale factor.
     pub ui_scale: f32,
     /// Base body font size in points.
@@ -184,6 +189,9 @@ impl Default for SavedSettings {
             selection_color: String::new(),
             grid_visible: false,
             grid_spacing: 0.01,
+            grid_color: String::new(),
+            grid_origin_lat: 0.0,
+            grid_origin_lon: 0.0,
             ui_scale: 1.0,
             font_size: 14.5,
             language: "en".to_owned(),
@@ -536,6 +544,9 @@ impl SavedSettings {
             || !self.selection_color.is_empty()
             || self.grid_visible
             || self.grid_spacing != 0.01
+            || !self.grid_color.is_empty()
+            || self.grid_origin_lat != 0.0
+            || self.grid_origin_lon != 0.0
             || self.ui_scale != 1.0
             || self.font_size != 14.5
             || self.language != "en"
@@ -555,6 +566,18 @@ impl SavedSettings {
             }
             out.push_str(&format!("grid_visible = {}\n", self.grid_visible));
             out.push_str(&format!("grid_spacing = {}\n", self.grid_spacing));
+            if !self.grid_color.is_empty() {
+                out.push_str(&format!(
+                    "grid_color = \"{}\"\n",
+                    toml_escape(&self.grid_color)
+                ));
+            }
+            if self.grid_origin_lat != 0.0 {
+                out.push_str(&format!("grid_origin_lat = {}\n", self.grid_origin_lat));
+            }
+            if self.grid_origin_lon != 0.0 {
+                out.push_str(&format!("grid_origin_lon = {}\n", self.grid_origin_lon));
+            }
             out.push_str(&format!("ui_scale = {}\n", self.ui_scale));
             out.push_str(&format!("font_size = {}\n", self.font_size));
             out.push_str(&format!("language = \"{}\"\n", toml_escape(&self.language)));
@@ -917,6 +940,21 @@ impl SavedSettings {
                     "grid_spacing" => {
                         if let Some(value) = value.trim().parse::<f64>().ok() {
                             settings.grid_spacing = value;
+                        }
+                    }
+                    "grid_color" => {
+                        if let Some(value) = toml_string(value) {
+                            settings.grid_color = value;
+                        }
+                    }
+                    "grid_origin_lat" => {
+                        if let Some(value) = value.trim().parse::<f64>().ok() {
+                            settings.grid_origin_lat = value;
+                        }
+                    }
+                    "grid_origin_lon" => {
+                        if let Some(value) = value.trim().parse::<f64>().ok() {
+                            settings.grid_origin_lon = value;
                         }
                     }
                     "ui_scale" => {
@@ -1465,6 +1503,9 @@ mod tests {
             selection_color: "#ff8800".to_owned(),
             grid_visible: true,
             grid_spacing: 0.02,
+            grid_color: "#ffcc00".to_owned(),
+            grid_origin_lat: 52.5,
+            grid_origin_lon: 8.4,
             ui_scale: 1.25,
             font_size: 16.0,
             language: "de".to_owned(),
@@ -1501,6 +1542,8 @@ mod tests {
         assert!(text.contains("cache_tiles = 512"), "{text}");
         assert!(text.contains("[display]"), "{text}");
         assert!(text.contains("grid_spacing = 0.02"), "{text}");
+        assert!(text.contains("grid_color = \"#ffcc00\""), "{text}");
+        assert!(text.contains("grid_origin_lat = 52.5"), "{text}");
         assert!(text.contains("font_size = 16"), "{text}");
         assert!(text.contains("[remote]"), "{text}");
         assert!(text.contains("port = 8112"), "{text}");

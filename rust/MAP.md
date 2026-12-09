@@ -20,7 +20,7 @@ ADR-001 shape (headless first, GUI later) · ADR-002 scope · ADR-003 entry poin
   - **M2 download-upload**: OSM API 0.6, changesets, conflict resolution, OAuth.
   - **M3 map GUI**: viewport, layers, selection, drawing tools, tag panel (first usable editor).
   - **M4 depth**: relations, presets, imagery, search/filters, styles, validators.
-  - **M5 extensions**: plugin mechanism (traits now, WASM later).
+  - **M5 extensions**: plugin mechanism (traits now, WASM later). — **started (first slice, 2026-12-09)**: a compile-time `rosm_core::plugin::Plugin` trait (validator findings and geographic map overlays), a startup registry with per-plugin enable state persisted in `[plugins]`, the Preferences → Plugins tab, and two built-ins (FIXME checker, oneway arrows). No dynamic loading or WASM host yet.
 - Parallel tracks run in separate worktrees/branches with disjoint files (GUI is its own crate `rust/gui`); claim units here before starting.
 
 ## Track A waves (reference backlog)
@@ -74,6 +74,8 @@ The full unit list and port order come from `rust-anything analyze --whole-app` 
 | Full metadata in PBF (timestamp/user/changeset on write) | `done` (M1) — Info written for nodes/ways/relations; nodes without metadata go to DenseNodes |
 | OSM API 0.6 client (`rust/rosm-core/src/api`) | `done` (M2 first slice) — capabilities, bbox map download, object-id downloads (`/0.6/node/1`), changeset create/close, diff upload, typed 409 conflicts; upload purges uploaded tombstones; OAuth2 token refresh in the core and authorization (browser redirect + code exchange) in `rust/gui`; the CLI stays bearer-token only |
 | App/GUI wiring to `rosm-core` | `done` (M1/M2) — `rust/app` path-depends on the core (`validate` opens OSM XML through it; `rosm edit` runs a workflow script and saves) and `rust/gui` consumes the core's model, editor and API client after its branch merge |
+| Plugin trait + registry (`rust/rosm-core/src/plugin.rs`) | `done` (M5 first slice) — `Plugin` with id/name/description, `default_enabled`, `validate(&DataSet) -> Vec<ValidationError>` and `map_overlays(&DataSet) -> Vec<MapOverlay>` (markers, lines, arrows in geographic coordinates); `Registry` separates saved preferences from the active set fixed at startup, and derives the GUI overlay cache from its revision |
+| Built-in plugins + Preferences (`src/plugin/builtin.rs`, `rust/gui/src/ui/preferences.rs`) | `done` (M5 first slice) — FIXME checker (validator test "FIXME tags" plus red markers) and oneway arrows; Preferences → Plugins lists name/description/enabled, persists `[plugins]` and applies at the next start; GUI projects overlays after data layers and grid |
 
 ## Per-unit loop (Java) — how to run it
 Use the **CLI** at `/home/jekader/Downloads/rust-anything` (not the MCP tools), because the MCP server has no `CLASSPATH` and Java `record`/`diff`/`gate` fail without it. Once (after `ant dist`):

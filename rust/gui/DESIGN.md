@@ -62,11 +62,12 @@ possible:
   JOSM's `AutoScaleAction`. Download areas are remembered newest-first; the
   zoom history is a bounded viewport stack fed by the fit and zoom actions.
 - Preferences has Display, Map style, Presets, Projection, Server, Remote
-  control, Shortcuts, Validator and Advanced tabs. Presets manages the tagging
-  catalog; Projection switches Mercator/WGS84; Server stores OAuth2 or basic
-  credentials together with the proxy and Overpass endpoint; Advanced edits the
-  raw config text through the same validating reader/writer; Remote control
-  persists its port and auto-start choice.
+  control, Shortcuts, Validator, Plugins and Advanced tabs. Presets manages the
+  tagging catalog; Projection switches Mercator/WGS84; Server stores OAuth2 or
+  basic credentials together with the proxy and Overpass endpoint; Advanced
+  edits the raw config text through the same validating reader/writer; Remote
+  control persists its port and auto-start choice; Plugins lists the
+  compiled-in modules and persists their enable checkboxes for the next start.
 - Help → Search menu items is a data-driven palette over `Command::ALL` plus
   the shell windows, so a new command appears in the search automatically.
 - The P3 windows keep their data separate from their widgets: the user list is
@@ -530,7 +531,74 @@ slices are:
   layers, GPX and imagery layers are in).
 - **Online services and engines**: internet-tag reachability, WMS and
   geocoding.
-- **Later GUI subsystem**: plugins.
+- **Later extension work**: the WASM host for third-party plugins (the
+  compiled-in trait registry is in).
+
+## Plugins
+
+The extension mechanism is the first slice of M5 (ADR-017): compiled-in Rust
+trait objects now, a WASM component host later. A plugin is not a Swing
+plugin, a jar, or a dynamically loaded library.
+
+**Where it lives.** The trait, registry and both examples are in
+`rosm-core/src/plugin.rs` and `rosm-core/src/plugin/builtin.rs`, not in the
+GUI. The core runs `validate(&DataSet)` and `map_overlays(&DataSet)`, and the
+GUI turns the overlay values into egui shapes. That keeps the data-facing
+contract usable by the headless core and leaves rendering in the one place
+that knows the viewport. The paint hook is deliberately data-space instead of
+an egui painter: it stays object-safe in the core, and a future non-egui
+renderer can consume the same values.
+
+```rust
+pub trait Plugin {
+    fn id(&self) -> &'static str;
+    fn name(&self) -> &'static str;
+    fn description(&self) -> &'static str;
+    fn default_enabled(&self) -> bool { false }
+    fn validate(&self, data: &DataSet) -> Vec<ValidationError> { Vec::new() }
+    fn map_overlays(&self, data: &DataSet) -> Vec<MapOverlay> { Vec::new() }
+}
+
+pub enum MapOverlay {
+    Marker { lat: f64, lon: f64, radius: f32, color: [u8; 4] },
+    Line { points: Vec<(f64, f64)>, width: f32, color: [u8; 4] },
+    Arrow { from: (f64, f64), to: (f64, f64), width: f32, color: [u8; 4] },
+}
+```
+
+**Registry and enable state.** `Registry` owns the plugin values. It keeps the
+user's `preferences` (what the `[plugins]` config table stores) apart from the
+`active` set fixed at startup, so a checkbox change is saved immediately but
+does not start a plugin in the running process. `apply_saved` merges a config
+file, `apply_preferences` instantiates the chosen set, and
+`Registry::with_builtins` is the production entry point. The registry
+`revision` lets the GUI cache overlays until the document or the active set
+changes.
+
+**Hooks.** `validate` returns the same `ValidationError` type the built-in
+checks use, so plugin findings appear in the Validator window, can be ignored
+and can take a severity override. `map_overlays` returns geographic markers,
+polylines and arrows; the GUI draws them after the data layers and grid, and
+the arrow head is sized in screen points. Both hooks are read-only: a plugin
+cannot edit the document, which keeps the undo stack and upload path
+untouched.
+
+**Examples.** `fixme-checker` reports `fixme` tags on nodes, ways and
+relations and marks them red on the map. `oneway-arrows` draws a direction
+arrow on highway ways carrying a oneway tag. Both default to off, are listed
+in Preferences → Plugins, and have unit tests.
+
+**Writing one.** Implement `Plugin` in a module under
+`rosm-core/src/plugin/`, add a `Box::new(MyPlugin)` to `builtin::all`, and add
+a test. The `id` is the config key, so keep it stable. No runtime registration
+call is needed: the registry reads the config at startup and instantiates the
+enabled plugins.
+
+**WASM later.** The trait is the host-facing contract. A future plugin host
+can load WASM components, marshal a data-set summary into their exports, and
+turn the returned findings and overlays into the same `ValidationError` and
+`MapOverlay` values; the GUI, registry and Preferences list stay unchanged.
+Until then there is no dynamic loading, no ABI, and no third-party binary.
 
 ## Module structure
 

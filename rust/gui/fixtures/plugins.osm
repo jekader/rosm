@@ -1,0 +1,43 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<osm version='0.6' generator='ROSM plugin demo'>
+  <bounds minlat='52.4965' minlon='13.3945' maxlat='52.5035' maxlon='13.4055'/>
+  <node id='1' lat='52.5000' lon='13.3950' />
+  <node id='2' lat='52.5000' lon='13.3975' />
+  <node id='3' lat='52.5000' lon='13.4000' />
+  <node id='4' lat='52.5000' lon='13.4025' />
+  <node id='5' lat='52.5000' lon='13.4050' />
+  <node id='6' lat='52.4970' lon='13.4000' />
+  <node id='7' lat='52.5000' lon='13.4000' />
+  <node id='8' lat='52.5030' lon='13.4000' />
+  <node id='9' lat='52.4990' lon='13.4020'>
+    <tag k='amenity' v='bench' />
+    <tag k='fixme' v='Survey the bench material' />
+  </node>
+  <node id='10' lat='52.5008' lon='13.3960' />
+  <node id='11' lat='52.5008' lon='13.4000' />
+  <node id='12' lat='52.5008' lon='13.4040' />
+  <way id='20'>
+    <nd ref='1' />
+    <nd ref='2' />
+    <nd ref='3' />
+    <nd ref='4' />
+    <nd ref='5' />
+    <tag k='highway' v='residential' />
+    <tag k='name' v='Beispielstraße' />
+    <tag k='oneway' v='yes' />
+  </way>
+  <way id='21'>
+    <nd ref='6' />
+    <nd ref='7' />
+    <nd ref='8' />
+    <tag k='highway' v='residential' />
+    <tag k='name' v='Querstraße' />
+  </way>
+  <way id='22'>
+    <nd ref='10' />
+    <nd ref='11' />
+    <nd ref='12' />
+    <tag k='highway' v='footway' />
+    <tag k='fixme' v='Map the missing connection to the street' />
+  </way>
+</osm>

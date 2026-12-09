@@ -122,10 +122,12 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
   (providers, default startup layer and tile-cache bound), Projection, Server
   (OAuth2 or per-user password authentication, proxy, Overpass endpoint),
   Remote control (port and endpoint), Shortcuts
-  (rebindable keys with conflict checks and per-command reset), Validator and
-  Advanced (effective configuration paths plus a raw config-text editor that
-  validates, writes and reloads the file). The tab search filters by label or
-  keyword, and every change applies immediately and is persisted.
+  (rebindable keys with conflict checks and per-command reset), Validator,
+  Plugins (compiled-in modules and their enable checkboxes) and Advanced
+  (effective configuration paths plus a raw config-text editor that validates,
+  writes and reloads the file). The tab search filters by label or keyword,
+  and every change applies immediately and is persisted, except a plugin
+  enable choice, which takes effect at the next start and says so.
 - **Toolbar**: open, save, the JOSM-style down-arrow download (opens the
   download modal) and up-arrow upload (opens the changeset window; enabled only
   with pending changes), JOSM's undo/redo arrow icons, and Split / Combine /
@@ -454,6 +456,32 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
 While a text field has focus only `Ctrl+Q` is handled, so typing a path or tag
 never triggers the other commands.
 
+## Plugins
+
+ROSM has a compile-time plugin mechanism (ADR-017): a plugin is a Rust trait
+implementation linked into the binary, not a downloaded jar or a dynamic
+library. Two small examples ship with the app and are off by default:
+
+- **FIXME checker** adds every `fixme` tag on a node, way or relation to the
+  Validator (test name "FIXME tags") and draws a red marker on the object.
+- **Oneway arrows** draws a direction arrow on every highway way carrying
+  `oneway=yes|true|1|-1|reverse`.
+
+Preferences → Plugins lists each plugin with its name, description and an
+enabled checkbox. The choice is written to the `[plugins]` table of the
+configuration file and applies at the next start; the tab marks a pending
+change. The trait, registry and both examples live in `rosm_core::plugin`.
+
+To write a plugin, implement `rosm_core::plugin::Plugin` in a module under
+`rosm-core/src/plugin/`, add it to `builtin::all`, and cover it with a unit
+test. `validate(&DataSet)` returns ordinary `ValidationError` values, so the
+findings appear in the Validator window and honour its ignore list and
+severity overrides. `map_overlays(&DataSet)` returns markers, lines or arrows
+in geographic coordinates and the GUI projects them after the data layers.
+The `id` is the config key, so keep it stable. The next step after this slice
+is a WASM component host behind the same trait; there is no dynamic loading
+today. DESIGN.md → Plugins has the full API and the WASM-later path.
+
 ## Headless screenshot
 
 Rendering is also available without a window: `--screenshot` runs one frame of
@@ -494,6 +522,8 @@ cargo run -- --screenshot docs/mirror.png --script fixtures/mirror.script fixtur
 cargo run -- --screenshot docs/download.png --script fixtures/download.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/download-primitive.png --script fixtures/download-primitive.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/preferences.png --script fixtures/preferences.script fixtures/crossingWays.osm
+cargo run -- --screenshot docs/plugins.png --script fixtures/plugins.script fixtures/plugins.osm
+cargo run -- --screenshot docs/plugin-preferences.png --script fixtures/plugin-preferences.script fixtures/plugins.osm
 cargo run -- --screenshot docs/server-preferences.png --script fixtures/server-preferences.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/menu-search.png --script fixtures/menu-search.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/validator-management.png --script fixtures/validator-management.script fixtures/validation.osm
@@ -564,7 +594,8 @@ detail (see [DESIGN.md](DESIGN.md#rendering-and-large-data-sets)).
 `docs/changeset-manager.png`, `docs/notes.png`, `docs/layers.png`,
 `docs/multi-layer.png`, `docs/open-pbf.png`, `docs/notes-editing.png`,
 `docs/session.png`, `docs/validator.png`, `docs/advanced-info.png`,
-`docs/filter.png`, `docs/preferences.png`, `docs/selection-list.png`,
+`docs/filter.png`, `docs/preferences.png`, `docs/plugins.png`,
+`docs/plugin-preferences.png`, `docs/selection-list.png`,
 `docs/map-style-JOSM-default.png`, `docs/map-style-Minimal.png`,
 `docs/map-style-contrast.png`, `docs/help-browser.png`,
 `docs/grid-engineering.png`, `docs/photo-thumbnails.png` and
@@ -643,6 +674,10 @@ lavapipe) is enough, no display is required.
   `docks`, `status`, `canvas`, `shortcuts`, `help`.
 - `src/screenshot.rs` – headless egui-wgpu one-frame renderer to PNG.
 
+The plugin trait, registry and the two built-in examples are in
+`rust/rosm-core/src/plugin.rs` and `rust/rosm-core/src/plugin/builtin.rs`; the
+GUI only projects their overlays and draws the Preferences tab.
+
 ## What is next
 
 The full JOSM inventory, with status and priorities, is in
@@ -650,4 +685,5 @@ The full JOSM inventory, with status and priorities, is in
 
 - Online-service features (internet-tag reachability, WMS, geocoding) and the
   full preset/MapCSS engines.
-- The remaining JOSM GUI subsystem: plugins.
+- The WASM component host for third-party plugins (the compiled-in trait,
+  registry, Preferences tab and two examples are in).

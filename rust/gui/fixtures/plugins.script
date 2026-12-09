@@ -1,0 +1,4 @@
+# Scripted state for docs/plugins.png: both built-in plugins applied.
+plugin-enable fixme-checker
+plugin-enable oneway-arrows
+view 52.5000 13.4000 16.8

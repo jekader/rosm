@@ -78,7 +78,9 @@ impl PreferencesTab {
             Self::RemoteControl => "remote control http port 8111 endpoint",
             Self::Shortcuts => "keyboard keys key bindings hotkeys commands",
             Self::Validator => "validation tests checks errors warnings enable disable ignore",
-            Self::Plugins => "plugin plugins extension extensions module modules compiled wasm built-in builtin",
+            Self::Plugins => {
+                "plugin plugins extension extensions module modules compiled wasm built-in builtin"
+            }
             Self::Advanced => "config configuration file paths raw environment advanced",
         }
     }
@@ -108,7 +110,10 @@ impl PreferencesTab {
                     (Self::RemoteControl, "remote" | "http") => true,
                     (Self::Shortcuts, "keys" | "keyboard" | "commands") => true,
                     (Self::Validator, "validation" | "checks" | "tests" | "errors") => true,
-                    (Self::Plugins, "plugin" | "plugins" | "extension" | "extensions" | "modules" | "wasm") => true,
+                    (
+                        Self::Plugins,
+                        "plugin" | "plugins" | "extension" | "extensions" | "modules" | "wasm",
+                    ) => true,
                     (Self::Advanced, "config" | "configuration") => true,
                     _ => false,
                 }
@@ -271,9 +276,12 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
                 close = true;
             }
             ui.label(
-                RichText::new("Changes apply immediately and are saved in the config file.")
-                    .weak()
-                    .size(11.5),
+                RichText::new(
+                    "Changes are saved in the config file; plugin enable choices \
+                     apply at the next start.",
+                )
+                .weak()
+                .size(11.5),
             );
         });
     });
@@ -1196,8 +1204,8 @@ fn plugins_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
     ui.separator();
     ui.label(
         RichText::new(
-            "A plugin can add validator checks and map overlays. See DESIGN.md → \
-             Plugins for the trait and the WASM-later path.",
+            "A plugin can add validator checks and map overlays. See DESIGN.md, \
+             section Plugins, for the trait and the WASM-later path.",
         )
         .weak()
         .size(11.0),

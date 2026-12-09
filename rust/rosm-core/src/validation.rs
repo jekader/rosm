@@ -6,7 +6,7 @@
 //! ways whose tags imply an area, and duplicated nodes. Every error carries the
 //! primitives to select in the GUI.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use crate::model::{DataSet, Tags, Way};
 
@@ -2146,6 +2146,10 @@ fn overlapping_ways(data: &DataSet) -> Vec<ValidationError> {
     const TEST: &str = "Overlapping ways";
     let mut errors = Vec::new();
     let mut pairs: Vec<((i64, i64), Vec<i64>)> = Vec::new();
+    // Index into `pairs` by segment. A linear scan over a growing list is
+    // quadratic on a country extract; the index keeps the insertion order the
+    // output depends on while making each lookup constant time.
+    let mut pair_index: HashMap<(i64, i64), usize> = HashMap::new();
 
     for way in live_ways(data) {
         let mut seen: HashSet<(i64, i64)> = HashSet::new();
@@ -2171,12 +2175,17 @@ fn overlapping_ways(data: &DataSet) -> Vec<ValidationError> {
         }
         for pair in way.nodes.windows(2) {
             let key = (pair[0].min(pair[1]), pair[0].max(pair[1]));
-            if let Some((_, list)) = pairs.iter_mut().find(|(k, _)| *k == key) {
-                if !list.contains(&way.id) {
-                    list.push(way.id);
+            match pair_index.get(&key) {
+                Some(&index) => {
+                    let list = &mut pairs[index].1;
+                    if !list.contains(&way.id) {
+                        list.push(way.id);
+                    }
                 }
-            } else {
-                pairs.push((key, vec![way.id]));
+                None => {
+                    pair_index.insert(key, pairs.len());
+                    pairs.push((key, vec![way.id]));
+                }
             }
         }
     }

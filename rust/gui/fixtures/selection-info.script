@@ -1,0 +1,5 @@
+# Scripted state for docs/plugin-selection-overlay.png: the selection-info
+# guest paints a text label for the selected node inside the current viewport.
+plugin-enable selection-info
+select node:1
+view 52.5000 13.4000 17.5

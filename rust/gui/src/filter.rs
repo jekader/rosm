@@ -239,8 +239,16 @@ impl FilterState {
 }
 
 /// Applies every enabled filter to the data set.
+///
+/// The direct matches are extended with JOSM's inheritance rules
+/// (`FilterMatcher`): a hidden multipolygon hides its untagged member ways, a
+/// hidden way hides its untagged nodes, and an inverted (show-only) filter
+/// keeps the members of a matching multipolygon and the nodes of a matching
+/// way visible. A primitive hidden by an inverted filter alone is "passive" and
+/// becomes visible again when any parent way or multipolygon is visible.
 pub fn compute_marks(data: &DataSet, entries: &[FilterEntry]) -> FilterMarks {
-    let mut marks = FilterMarks::default();
+    let mut hidden = MarksByExplicit::default();
+    let mut disabled = MarksByExplicit::default();
     let mut keep_visible = HashSet::new();
     for entry in entries.iter().filter(|entry| entry.enabled) {
         let Ok(query) = SearchQuery::parse(&entry.expression) else {
@@ -248,47 +256,43 @@ pub fn compute_marks(data: &DataSet, entries: &[FilterEntry]) -> FilterMarks {
         };
         let matches: HashSet<PrimitiveRef> =
             query.select(data, &[]).into_iter().map(Into::into).collect();
+        let target = match entry.mode {
+            FilterMode::Hide => &mut hidden,
+            FilterMode::Disable => &mut disabled,
+        };
         if entry.inverted {
             // Keep the nodes of a visible way editable: a road has no
             // highway tag on its nodes, but they must stay visible when the
-            // inverted filter shows the road.
+            // inverted filter shows the road. Multipolygon members are kept
+            // visible by the parent check below.
             for way in data.ways.values().filter(|way| !way.deleted) {
                 let reference = PrimitiveRef::Way(way.id);
                 if matches.contains(&reference) {
                     keep_visible.extend(
-                        way.nodes
-                            .iter()
-                            .copied()
-                            .map(PrimitiveRef::Node),
+                        way.nodes.iter().copied().map(PrimitiveRef::Node),
                     );
                 }
             }
             for primitive in live_primitives(data) {
                 if !matches.contains(&primitive) {
-                    flag(&mut marks, primitive, entry.mode);
+                    target.passive.insert(primitive);
                 }
             }
         } else {
             for primitive in &matches {
-                flag(&mut marks, *primitive, entry.mode);
+                target.explicit.insert(*primitive);
             }
         }
     }
 
-    // A hidden way hides its untagged nodes, so a landuse or building filter
-    // does not leave a cloud of loose dots.
-    for way in data.ways.values().filter(|way| !way.deleted) {
-        if marks.hidden.contains(&PrimitiveRef::Way(way.id)) {
-            for node in &way.nodes {
-                let untagged = data
-                    .node(*node)
-                    .is_some_and(|node| node.tags.is_empty() && !node.deleted);
-                if untagged {
-                    marks.hidden.insert(PrimitiveRef::Node(*node));
-                }
-            }
-        }
-    }
+    let mut marks = FilterMarks {
+        hidden: hidden.all(),
+        disabled: disabled.all(),
+    };
+    inherit_relation_members(data, &mut marks.hidden, &mut hidden.explicit);
+    inherit_relation_members(data, &mut marks.disabled, &mut disabled.explicit);
+    inherit_way_nodes(data, &mut marks.hidden, &hidden.explicit);
+    inherit_way_nodes(data, &mut marks.disabled, &disabled.explicit);
 
     for node in &keep_visible {
         marks.hidden.remove(node);
@@ -301,13 +305,107 @@ pub fn compute_marks(data: &DataSet, entries: &[FilterEntry]) -> FilterMarks {
     marks
 }
 
-fn flag(marks: &mut FilterMarks, primitive: PrimitiveRef, mode: FilterMode) {
-    match mode {
-        FilterMode::Hide => {
-            marks.hidden.insert(primitive);
+/// The primitives matched by non-inverted filters and by inverted ones.
+#[derive(Clone, Debug, Default)]
+struct MarksByExplicit {
+    explicit: HashSet<PrimitiveRef>,
+    passive: HashSet<PrimitiveRef>,
+}
+
+impl MarksByExplicit {
+    fn all(&self) -> HashSet<PrimitiveRef> {
+        self.explicit.union(&self.passive).copied().collect()
+    }
+}
+
+/// `IPrimitive.isMultipolygon`: a `type=multipolygon` or `type=boundary`
+/// relation (the boundary type also forms multipolygon areas in the renderer).
+fn is_multipolygon(tags: &rosm_core::model::Tags) -> bool {
+    matches!(tags.get("type"), Some("multipolygon") | Some("boundary"))
+}
+
+/// Hides (or disables) the untagged member ways of a filtered multipolygon,
+/// and keeps a passively filtered member way visible while one of its
+/// multipolygon parents is visible.
+fn inherit_relation_members(
+    data: &DataSet,
+    marks: &mut HashSet<PrimitiveRef>,
+    explicit: &mut HashSet<PrimitiveRef>,
+) {
+    for way in data.ways.values().filter(|way| !way.deleted) {
+        let reference = PrimitiveRef::Way(way.id);
+        let parents: Vec<&rosm_core::model::Relation> = data
+            .relations
+            .values()
+            .filter(|relation| !relation.deleted && is_multipolygon(&relation.tags))
+            .filter(|relation| {
+                relation
+                    .members
+                    .iter()
+                    .any(|member| member.kind == "way" && member.id == way.id)
+            })
+            .collect();
+        if parents.is_empty() {
+            continue;
         }
-        FilterMode::Disable => {
-            marks.disabled.insert(primitive);
+        let all_hidden = parents
+            .iter()
+            .all(|relation| marks.contains(&PrimitiveRef::Relation(relation.id)));
+        let any_explicit = parents
+            .iter()
+            .any(|relation| explicit.contains(&PrimitiveRef::Relation(relation.id)));
+        if marks.contains(&reference) {
+            if !explicit.contains(&reference) && !all_hidden {
+                marks.remove(&reference);
+            }
+        } else if !rosm_core::validation::is_tagged(&way.tags)
+            && all_hidden
+            && any_explicit
+        {
+            marks.insert(reference);
+            // The way is hidden because its parent is; its nodes inherit it.
+            explicit.insert(reference);
+        }
+    }
+}
+
+/// Hides the untagged nodes of a filtered way, and keeps a passively filtered
+/// node visible while one of its parent ways is visible.
+fn inherit_way_nodes(
+    data: &DataSet,
+    marks: &mut HashSet<PrimitiveRef>,
+    explicit: &HashSet<PrimitiveRef>,
+) {
+    let mut parents: std::collections::HashMap<i64, Vec<i64>> = std::collections::HashMap::new();
+    for way in data.ways.values().filter(|way| !way.deleted) {
+        for node in &way.nodes {
+            parents.entry(*node).or_default().push(way.id);
+        }
+    }
+    for node in data.nodes.values().filter(|node| !node.deleted) {
+        let reference = PrimitiveRef::Node(node.id);
+        let Some(ways) = parents.get(&node.id) else {
+            continue;
+        };
+        let all_hidden = ways
+            .iter()
+            .all(|way| marks.contains(&PrimitiveRef::Way(*way)));
+        let any_explicit = ways
+            .iter()
+            .any(|way| explicit.contains(&PrimitiveRef::Way(*way)));
+        if marks.contains(&reference) {
+            if !explicit.contains(&reference)
+                && ways
+                    .iter()
+                    .any(|way| !marks.contains(&PrimitiveRef::Way(*way)))
+            {
+                marks.remove(&reference);
+            }
+        } else if !rosm_core::validation::is_tagged(&node.tags)
+            && all_hidden
+            && any_explicit
+        {
+            marks.insert(reference);
         }
     }
 }
@@ -373,7 +471,14 @@ mod tests {
         let marks = compute_marks(&data(), &[FilterEntry::new("building", FilterMode::Disable)]);
         assert!(marks.disabled.contains(&PrimitiveRef::Way(11)));
         assert!(marks.hidden.is_empty());
-        assert!(!marks.disabled.contains(&PrimitiveRef::Node(4)), "only hidden inherits nodes");
+        assert!(
+            marks.disabled.contains(&PrimitiveRef::Node(4)),
+            "an untagged node inherits its explicitly disabled parent way"
+        );
+        assert!(
+            !marks.disabled.contains(&PrimitiveRef::Node(3)),
+            "a tagged node of the way stays enabled"
+        );
     }
 
     #[test]
@@ -434,6 +539,85 @@ mod tests {
         assert!(state.refresh(&data, 2), "revision changed");
         state.entries.push(FilterEntry::new("railway", FilterMode::Disable));
         assert!(state.refresh(&data, 2), "filters changed");
+    }
+
+    #[test]
+    fn hidden_multipolygon_hides_untagged_members_and_their_nodes() {
+        let data = rosm_core::xml::parse_str(
+            "<osm version='0.6'>
+               <node id='1' lat='1' lon='1'/>
+               <node id='2' lat='2' lon='2'/>
+               <node id='3' lat='3' lon='3'/>
+               <way id='10'><nd ref='1'/><nd ref='2'/><nd ref='1'/></way>
+               <way id='11'><nd ref='2'/><nd ref='3'/><tag k='name' v='Kept'/></way>
+               <relation id='20'>
+                 <member type='way' ref='10' role='outer'/>
+                 <member type='way' ref='11' role='outer'/>
+                 <tag k='type' v='multipolygon'/>
+                 <tag k='natural' v='water'/>
+               </relation>
+             </osm>",
+        );
+        let marks = compute_marks(&data, &[FilterEntry::new("natural=water", FilterMode::Hide)]);
+        assert!(marks.hidden.contains(&PrimitiveRef::Relation(20)));
+        assert!(
+            marks.hidden.contains(&PrimitiveRef::Way(10)),
+            "untagged member way inherits"
+        );
+        assert!(
+            marks.hidden.contains(&PrimitiveRef::Node(1)),
+            "node of the inherited member way"
+        );
+        assert!(
+            !marks.hidden.contains(&PrimitiveRef::Way(11)),
+            "a tagged member way stays visible"
+        );
+    }
+
+    #[test]
+    fn inverted_multipolygon_filter_keeps_members_visible() {
+        let data = rosm_core::xml::parse_str(
+            "<osm version='0.6'>
+               <node id='1' lat='1' lon='1'/>
+               <node id='2' lat='2' lon='2'/>
+               <node id='3' lat='3' lon='3'/>
+               <way id='10'><nd ref='1'/><nd ref='2'/></way>
+               <way id='11'><nd ref='2'/><nd ref='3'/></way>
+               <relation id='20'>
+                 <member type='way' ref='10' role='outer'/>
+                 <tag k='type' v='multipolygon'/>
+                 <tag k='natural' v='water'/>
+               </relation>
+             </osm>",
+        );
+        let mut entry = FilterEntry::new("natural=water", FilterMode::Hide);
+        entry.inverted = true;
+        let marks = compute_marks(&data, &[entry]);
+        assert!(!marks.hidden.contains(&PrimitiveRef::Relation(20)));
+        assert!(
+            !marks.hidden.contains(&PrimitiveRef::Way(10)),
+            "member way of a shown multipolygon"
+        );
+        assert!(!marks.hidden.contains(&PrimitiveRef::Node(1)));
+        assert!(marks.hidden.contains(&PrimitiveRef::Way(11)), "other way hidden");
+    }
+
+    #[test]
+    fn a_shared_node_stays_when_one_parent_way_is_visible() {
+        let data = rosm_core::xml::parse_str(
+            "<osm version='0.6'>
+               <node id='1' lat='1' lon='1'/>
+               <node id='2' lat='2' lon='2'/>
+               <way id='10'><nd ref='1'/><nd ref='2'/><tag k='building' v='yes'/></way>
+               <way id='11'><nd ref='1'/><nd ref='2'/><tag k='highway' v='residential'/></way>
+             </osm>",
+        );
+        let marks = compute_marks(&data, &[FilterEntry::new("building", FilterMode::Hide)]);
+        assert!(marks.hidden.contains(&PrimitiveRef::Way(10)));
+        assert!(
+            !marks.hidden.contains(&PrimitiveRef::Node(1)),
+            "the highway still uses the node"
+        );
     }
 
     #[test]

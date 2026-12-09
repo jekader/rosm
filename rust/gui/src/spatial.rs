@@ -8,7 +8,7 @@
 //! zooming do not invalidate it: the cached geometry is in world coordinates
 //! and the view applies its centre and scale when drawing.
 
-use crate::map::project;
+use crate::map::Projection;
 use crate::osm::DataSet;
 
 /// Maximum number of node circles drawn in one frame. Above it only the
@@ -329,6 +329,8 @@ fn assemble_rings(
 pub struct MapCache {
     revision: u64,
     built: bool,
+    /// The projection the cached coordinates were built in.
+    projection: Projection,
     nodes: Vec<CachedNode>,
     node_grid: Grid,
     ways: Vec<CachedWay>,
@@ -369,8 +371,18 @@ impl MapCache {
         }
     }
 
-    /// Builds the cache if it is empty.
+    /// Builds the cache if it is empty, in the default Mercator projection.
     pub fn ensure(&mut self, data: &DataSet) {
+        self.ensure_with(data, Projection::Mercator);
+    }
+
+    /// Builds the cache in `projection`; changing the projection drops the
+    /// cached coordinates so the next frame reprojects them.
+    pub fn ensure_with(&mut self, data: &DataSet, projection: Projection) {
+        if self.built && self.projection != projection {
+            self.reset(self.revision);
+        }
+        self.projection = projection;
         if !self.built {
             self.build(data);
         }
@@ -438,7 +450,7 @@ impl MapCache {
         let mut nodes = Vec::new();
         let mut bounds = WorldBounds::empty();
         for node in data.nodes.values().filter(|node| !node.deleted) {
-            let (x, y) = project(node.lat, node.lon);
+            let (x, y) = self.projection.project(node.lat, node.lon);
             bounds.extend(x, y);
             nodes.push(CachedNode {
                 id: node.id,

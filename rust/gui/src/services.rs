@@ -1900,6 +1900,10 @@ impl RosmApp {
         self.map
             .style
             .restore_settings(&saved.style_setting_map());
+        self.map.set_projection(
+            crate::map::Projection::from_id(&saved.projection)
+                .unwrap_or(crate::map::Projection::Mercator),
+        );
         self.filters.restore(&saved.filters);
         self.filters.open = false;
         self.shell.recent_files = saved
@@ -1976,6 +1980,7 @@ impl RosmApp {
             self.api.config().token.as_deref(),
         );
         saved.style = self.map.style.source_id.clone();
+        saved.projection = self.map.projection.id().to_owned();
         saved.set_style_setting_map(self.map.style.setting_overrides());
         saved.filters = self.filters.encoded();
         saved.recent_files = self
@@ -3447,6 +3452,26 @@ mod tests {
             restored.map.style.setting_value("highway_labels"),
             Some(false)
         );
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn the_projection_is_persisted_and_restored() {
+        let (mut app, _) = app_with(Vec::new());
+        let path = std::env::temp_dir().join(format!(
+            "rosm-gui-projection-{}.txt",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_file(&path);
+        app.settings_path = Some(path.clone());
+        app.map.set_projection(crate::map::Projection::Wgs84);
+        app.persist_settings().unwrap();
+        let saved = SavedSettings::load(&path).unwrap();
+        assert_eq!(saved.projection, "wgs84");
+
+        let (mut restored, _) = app_with(Vec::new());
+        restored.load_settings_from(&path).unwrap();
+        assert_eq!(restored.map.projection, crate::map::Projection::Wgs84);
         let _ = std::fs::remove_file(path);
     }
 

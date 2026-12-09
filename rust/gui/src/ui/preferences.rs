@@ -23,6 +23,7 @@ pub enum PreferencesTab {
     #[default]
     Display,
     MapStyle,
+    Projection,
     Server,
     RemoteControl,
     Shortcuts,
@@ -31,9 +32,10 @@ pub enum PreferencesTab {
 }
 
 impl PreferencesTab {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Display,
         Self::MapStyle,
+        Self::Projection,
         Self::Server,
         Self::RemoteControl,
         Self::Shortcuts,
@@ -45,6 +47,7 @@ impl PreferencesTab {
         match self {
             Self::Display => "Display",
             Self::MapStyle => "Map style",
+            Self::Projection => "Projection",
             Self::Server => "Server",
             Self::RemoteControl => "Remote control",
             Self::Shortcuts => "Shortcuts",
@@ -58,6 +61,7 @@ impl PreferencesTab {
         match self {
             Self::Display => "appearance theme dark light colours colors nodes ways dock panel layout",
             Self::MapStyle => "mapcss map paint style stylesheet rendering",
+            Self::Projection => "projection mercator wgs84 epsg 3857 4326 coordinates map view",
             Self::Server => "osm api oauth oauth2 token account server endpoint login",
             Self::RemoteControl => "remote control http port 8111 endpoint",
             Self::Shortcuts => "keyboard keys key bindings hotkeys commands",
@@ -84,6 +88,7 @@ impl PreferencesTab {
                 || match (tab, key.as_str()) {
                     (Self::Display, "ui" | "appearance" | "theme") => true,
                     (Self::MapStyle, "map" | "style" | "styles" | "mapcss") => true,
+                    (Self::Projection, "projection" | "mercator" | "wgs84" | "epsg") => true,
                     (Self::Server, "oauth" | "account" | "osm") => true,
                     (Self::RemoteControl, "remote" | "http") => true,
                     (Self::Shortcuts, "keys" | "keyboard" | "commands") => true,
@@ -184,6 +189,7 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
                     .show(ui, |ui| match app.shell.preferences.tab {
                         PreferencesTab::Display => display_tab(app, ui),
                         PreferencesTab::MapStyle => map_style_tab(app, ui),
+                        PreferencesTab::Projection => projection_tab(app, ui),
                         PreferencesTab::Server => services::oauth_body(app, ui),
                         PreferencesTab::RemoteControl => super::remote::remote_body(app, ui),
                         PreferencesTab::Shortcuts => shortcuts_tab(app, ui),
@@ -308,6 +314,58 @@ fn map_style_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
         RichText::new(
             "The active stylesheet, its setting::* toggles and loaded .mapcss \
              files are the same catalog as View → Map style…",
+        )
+        .weak()
+        .size(11.5),
+    );
+}
+
+fn projection_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
+    ui.label(RichText::new("Map projection").strong());
+    ui.label(
+        RichText::new(
+            "Changing the projection re-renders the same geographic data; the \
+             centre stays put.",
+        )
+        .weak()
+        .size(11.5),
+    );
+    let current = app.map.projection;
+    for projection in crate::map::Projection::ALL {
+        let selected = projection == current;
+        let label = format!("{} (EPSG:{})", projection.label(), projection.epsg());
+        if ui
+            .selectable_label(selected, label)
+            .on_hover_text(projection.description())
+            .clicked()
+            && !selected
+        {
+            app.map.set_projection(projection);
+            match app.persist_settings() {
+                Ok(()) => {
+                    app.shell.preferences.error = None;
+                    app.shell.preferences.message =
+                        Some(format!("Projection: {}", projection.label()));
+                }
+                Err(error) => app.shell.preferences.error = Some(error),
+            }
+        }
+    }
+    ui.separator();
+    ui.label(
+        RichText::new(format!(
+            "Active: {} (EPSG:{}). {}",
+            current.label(),
+            current.epsg(),
+            current.description()
+        ))
+        .weak()
+        .size(11.5),
+    );
+    ui.label(
+        RichText::new(
+            "The tile layer still fetches Web-Mercator tiles; the viewport maps \
+             their corners into the chosen projection.",
         )
         .weak()
         .size(11.5),
@@ -501,6 +559,8 @@ mod tests {
         assert!(PreferencesTab::RemoteControl.matches("port"));
         assert!(PreferencesTab::Shortcuts.matches("keyboard"));
         assert!(PreferencesTab::MapStyle.matches("mapcss"));
+        assert!(PreferencesTab::Projection.matches("mercator"));
+        assert!(PreferencesTab::Projection.matches("epsg"));
         assert!(PreferencesTab::Advanced.matches("config"));
         assert!(!PreferencesTab::Display.matches("oauth"));
         assert!(PreferencesTab::Display.matches("  "));
@@ -524,6 +584,14 @@ mod tests {
         assert_eq!(
             PreferencesTab::from_key("Map style"),
             Some(PreferencesTab::MapStyle)
+        );
+        assert_eq!(
+            PreferencesTab::from_key("projection"),
+            Some(PreferencesTab::Projection)
+        );
+        assert_eq!(
+            PreferencesTab::from_key("wgs84"),
+            Some(PreferencesTab::Projection)
         );
         assert_eq!(
             PreferencesTab::from_key("oauth"),

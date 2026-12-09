@@ -47,6 +47,83 @@ pub const NODE_HIT_RADIUS: f32 = 8.0;
 /// Click radius (in points) for picking a way.
 pub const WAY_HIT_RADIUS: f32 = 6.0;
 
+/// The map projection chosen in Preferences → Projection.
+///
+/// JOSM ships a long list of regional projections; ROSM keeps the two global
+/// choices that the rest of the map machinery can support without a datum
+/// library: spherical Mercator (the default and the OSM slippy-map projection)
+/// and plain geographic coordinates (WGS84, EPSG:4326). The tile layer still
+/// fetches Web-Mercator tiles; only the viewport transform changes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Projection {
+    #[default]
+    Mercator,
+    Wgs84,
+}
+
+impl Projection {
+    pub const ALL: [Self; 2] = [Self::Mercator, Self::Wgs84];
+
+    /// The stable id written to the configuration file.
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Mercator => "mercator",
+            Self::Wgs84 => "wgs84",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Mercator => "Mercator",
+            Self::Wgs84 => "WGS84 Geographic",
+        }
+    }
+
+    pub fn epsg(self) -> u32 {
+        match self {
+            Self::Mercator => 3857,
+            Self::Wgs84 => 4326,
+        }
+    }
+
+    pub fn description(self) -> &'static str {
+        match self {
+            Self::Mercator => {
+                "Spherical Mercator, the OSM slippy-map projection; mercator \
+                 latitude keeps shapes sane away from the equator."
+            }
+            Self::Wgs84 => {
+                "Direct latitude/longitude; equal spacing in degrees, so east-west \
+                 distances look longer towards the poles."
+            }
+        }
+    }
+
+    pub fn from_id(id: &str) -> Option<Self> {
+        match id.trim().to_ascii_lowercase().as_str() {
+            "mercator" | "web mercator" | "3857" => Some(Self::Mercator),
+            "wgs84" | "wgs84 geographic" | "geographic" | "4326" => Some(Self::Wgs84),
+            _ => None,
+        }
+    }
+
+    /// Projects latitude/longitude into the view plane.
+    pub fn project(self, lat: f64, lon: f64) -> (f64, f64) {
+        match self {
+            Self::Mercator => project(lat, lon),
+            Self::Wgs84 => (lon, lat.clamp(-85.0, 85.0)),
+        }
+    }
+
+    /// Inverse of [`Projection::project`].
+    pub fn unproject(self, x: f64, y: f64) -> (f64, f64) {
+        match self {
+            Self::Mercator => unproject(x, y),
+            Self::Wgs84 => (y, x),
+        }
+    }
+}
+
 /// Web-Mercator-style projection: longitude in degrees, latitude in Mercator
 /// degrees. The map only needs a locally consistent projection, and this one
 /// keeps shapes sane away from the equator while the inverse stays exact.
@@ -72,9 +149,20 @@ pub fn closest_point_on_segment(
     b: (f64, f64),
     p: (f64, f64),
 ) -> (f64, f64) {
-    let (ax, ay) = project(a.0, a.1);
-    let (bx, by) = project(b.0, b.1);
-    let (px, py) = project(p.0, p.1);
+    closest_point_on_segment_in(Projection::Mercator, a, b, p)
+}
+
+/// [`closest_point_on_segment`] in an explicit projection, so the hit maths
+/// matches the viewport when Preferences → Projection changes.
+pub fn closest_point_on_segment_in(
+    projection: Projection,
+    a: (f64, f64),
+    b: (f64, f64),
+    p: (f64, f64),
+) -> (f64, f64) {
+    let (ax, ay) = projection.project(a.0, a.1);
+    let (bx, by) = projection.project(b.0, b.1);
+    let (px, py) = projection.project(p.0, p.1);
     let (abx, aby) = (bx - ax, by - ay);
     let len_sq = abx * abx + aby * aby;
     let t = if len_sq <= f64::EPSILON {
@@ -82,7 +170,7 @@ pub fn closest_point_on_segment(
     } else {
         (((px - ax) * abx + (py - ay) * aby) / len_sq).clamp(0.0, 1.0)
     };
-    unproject(ax + abx * t, ay + aby * t)
+    projection.unproject(ax + abx * t, ay + aby * t)
 }
 
 /// Bounding box of the live nodes of a data set in
@@ -680,6 +768,8 @@ pub struct MapView {
     pub zoom: f64,
     pub show_nodes: bool,
     pub show_ways: bool,
+    /// The projection used by the viewport and the projected geometry cache.
+    pub projection: Projection,
     /// The active MapCSS map paint style.
     pub style: MapStyle,
     /// Filter-dialog primitives removed from the map.
@@ -699,6 +789,7 @@ impl Default for MapView {
             zoom: 200.0,
             show_nodes: true,
             show_ways: true,
+            projection: Projection::Mercator,
             style: MapStyle::default(),
             hidden: HashSet::new(),
             disabled: HashSet::new(),
@@ -715,6 +806,15 @@ impl MapView {
     /// Drops the cached projected geometry after the document changed.
     pub fn invalidate(&self) {
         self.cache.borrow_mut().reset(0);
+    }
+
+    /// Switches the viewport projection, rebuilding the projected geometry on
+    /// the next frame. The centre stays the same geographic point.
+    pub fn set_projection(&mut self, projection: Projection) {
+        if self.projection != projection {
+            self.projection = projection;
+            self.invalidate();
+        }
     }
 
     /// Applies the Filter dialog's hide/disable sets.
@@ -735,12 +835,12 @@ impl MapView {
 
     /// Screen position of a geographic point inside `rect`.
     pub fn screen_pos(&self, rect: Rect, lat: f64, lon: f64) -> Pos2 {
-        let (x, y) = project(lat, lon);
+        let (x, y) = self.projection.project(lat, lon);
         self.screen_from_world(rect, self.center_projection(), x, y)
     }
 
     fn center_projection(&self) -> (f64, f64) {
-        project(self.center_lat, self.center_lon)
+        self.projection.project(self.center_lat, self.center_lon)
     }
 
     /// Screen position of a projected point; the centre projection is hoisted
@@ -779,16 +879,16 @@ impl MapView {
 
     /// Geographic position under a screen point.
     pub fn lat_lon_at(&self, rect: Rect, pos: Pos2) -> (f64, f64) {
-        let (cx, cy) = project(self.center_lat, self.center_lon);
+        let (cx, cy) = self.projection.project(self.center_lat, self.center_lon);
         let dx = (pos.x - rect.center().x) as f64 / self.zoom;
         let dy = (pos.y - rect.center().y) as f64 / self.zoom;
-        unproject(cx + dx, cy - dy)
+        self.projection.unproject(cx + dx, cy - dy)
     }
 
     /// Moves the map with a screen-space drag (the content follows the pointer).
     pub fn pan(&mut self, delta: Vec2) {
-        let (cx, cy) = project(self.center_lat, self.center_lon);
-        let (lat, lon) = unproject(
+        let (cx, cy) = self.projection.project(self.center_lat, self.center_lon);
+        let (lat, lon) = self.projection.unproject(
             cx - delta.x as f64 / self.zoom,
             cy + delta.y as f64 / self.zoom,
         );
@@ -802,12 +902,12 @@ impl MapView {
             return;
         }
         let (lat, lon) = self.lat_lon_at(rect, anchor);
-        let (ax, ay) = project(lat, lon);
+        let (ax, ay) = self.projection.project(lat, lon);
         self.zoom = (self.zoom * factor).clamp(Self::MIN_ZOOM, Self::MAX_ZOOM);
         // Put the anchor back under the cursor after the scale change.
         let dx = (anchor.x - rect.center().x) as f64 / self.zoom;
         let dy = (anchor.y - rect.center().y) as f64 / self.zoom;
-        let (lat, lon) = unproject(ax - dx, ay + dy);
+        let (lat, lon) = self.projection.unproject(ax - dx, ay + dy);
         self.center_lat = lat;
         self.center_lon = lon;
     }
@@ -821,8 +921,8 @@ impl MapView {
         max_lat: f64,
         max_lon: f64,
     ) {
-        let (x0, y0) = project(min_lat, min_lon);
-        let (x1, y1) = project(max_lat, max_lon);
+        let (x0, y0) = self.projection.project(min_lat, min_lon);
+        let (x1, y1) = self.projection.project(max_lat, max_lon);
         let (x0, x1) = (x0.min(x1), x0.max(x1));
         let (y0, y1) = (y0.min(y1), y0.max(y1));
         let span_x = (x1 - x0).max(1e-9);
@@ -830,7 +930,7 @@ impl MapView {
         let zoom_x = f64::from(rect.width()) / span_x;
         let zoom_y = f64::from(rect.height()) / span_y;
         self.zoom = (zoom_x.min(zoom_y) * 0.9).clamp(Self::MIN_ZOOM, Self::MAX_ZOOM);
-        let (lat, lon) = unproject((x0 + x1) / 2.0, (y0 + y1) / 2.0);
+        let (lat, lon) = self.projection.unproject((x0 + x1) / 2.0, (y0 + y1) / 2.0);
         self.center_lat = lat;
         self.center_lon = lon;
     }
@@ -886,7 +986,7 @@ impl MapView {
             return None;
         }
         let mut cache = self.cache.borrow_mut();
-        cache.ensure(data);
+        cache.ensure_with(data, self.projection);
         let area = self.world_around(rect, pos, NODE_HIT_RADIUS);
         let mut candidates = Vec::new();
         cache.query_nodes(&area, &mut candidates);
@@ -919,7 +1019,7 @@ impl MapView {
             return None;
         }
         let mut cache = self.cache.borrow_mut();
-        cache.ensure(data);
+        cache.ensure_with(data, self.projection);
         let area = self.world_around(rect, pos, WAY_HIT_RADIUS);
         let mut candidates = Vec::new();
         cache.query_ways(&area, &mut candidates);
@@ -961,9 +1061,9 @@ impl MapView {
         only_way: Option<i64>,
         exclude_node: Option<i64>,
     ) -> Option<(i64, usize, (f64, f64))> {
-        let (px, py) = project(point.0, point.1);
+        let (px, py) = self.projection.project(point.0, point.1);
         let mut cache = self.cache.borrow_mut();
-        cache.ensure(data);
+        cache.ensure_with(data, self.projection);
         let world = cache.bounds();
         if world.is_empty() {
             return None;
@@ -1006,12 +1106,13 @@ impl MapView {
                     {
                         continue;
                     }
-                    let closest = closest_point_on_segment(
+                    let closest = closest_point_on_segment_in(
+                        self.projection,
                         (first.lat, first.lon),
                         (second.lat, second.lon),
                         point,
                     );
-                    let (cx, cy) = project(closest.0, closest.1);
+                    let (cx, cy) = self.projection.project(closest.0, closest.1);
                     let distance = ((cx - px).powi(2) + (cy - py).powi(2)).sqrt();
                     if best.is_none_or(|(best, _, _, _)| distance < best) {
                         best = Some((distance, way_id, segment, closest));
@@ -1048,7 +1149,7 @@ impl MapView {
         }
         let projected: Vec<(f64, f64)> = polygon
             .iter()
-            .map(|(lat, lon)| project(*lat, *lon))
+            .map(|(lat, lon)| self.projection.project(*lat, *lon))
             .collect();
         let mut bounds = WorldBounds::empty();
         for (x, y) in &projected {
@@ -1057,7 +1158,7 @@ impl MapView {
         let inside = |point: (f64, f64)| point_in_polygon(point, &projected);
 
         let mut cache = self.cache.borrow_mut();
-        cache.ensure(data);
+        cache.ensure_with(data, self.projection);
         let mut selection = Vec::new();
         let mut indices = Vec::new();
         cache.query_nodes(&bounds, &mut indices);
@@ -1904,6 +2005,39 @@ mod tests {
             assert!((lat - lat2).abs() < 1e-9, "{lat} vs {lat2}");
             assert!((lon - lon2).abs() < 1e-9, "{lon} vs {lon2}");
         }
+    }
+
+    #[test]
+    fn wgs84_is_plain_longitude_latitude() {
+        let (x, y) = Projection::Wgs84.project(52.5, 13.4);
+        assert_eq!((x, y), (13.4, 52.5));
+        assert_eq!(Projection::Wgs84.unproject(x, y), (52.5, 13.4));
+        assert_eq!(Projection::Mercator.id(), "mercator");
+        assert_eq!(Projection::Wgs84.id(), "wgs84");
+        assert_eq!(Projection::from_id("EPSG:4326"), None);
+        assert_eq!(Projection::from_id("4326"), Some(Projection::Wgs84));
+        assert_eq!(Projection::from_id("mercator"), Some(Projection::Mercator));
+        assert_eq!(Projection::from_id("nope"), None);
+    }
+
+    #[test]
+    fn switching_the_projection_keeps_the_centre_and_reprojects() {
+        let mut view = MapView::default();
+        view.center_lat = 52.9;
+        view.center_lon = 8.4;
+        view.zoom = 10_000.0;
+        let mercator = view.screen_pos(rect(), 52.901, 8.406);
+        view.set_projection(Projection::Wgs84);
+        assert_eq!(view.projection, Projection::Wgs84);
+        let wgs84 = view.screen_pos(rect(), 52.901, 8.406);
+        assert!(
+            (mercator - wgs84).length() > 1e-6,
+            "the same point projects differently"
+        );
+        let (lat, lon) = view.lat_lon_at(rect(), wgs84);
+        assert!((lat - 52.901).abs() < 1e-9);
+        assert!((lon - 8.406).abs() < 1e-9);
+        assert_eq!((view.center_lat, view.center_lon), (52.9, 8.4));
     }
 
     #[test]

@@ -63,6 +63,8 @@ pub struct SavedSettings {
     pub refresh_token: String,
     /// The active map style id (`builtin:JOSM default` or `file:/path`).
     pub style: String,
+    /// The viewport projection id (`mercator` or `wgs84`).
+    pub projection: String,
     /// Map style `setting::*` overrides, keyed by style id then setting name.
     pub style_settings: BTreeMap<String, BTreeMap<String, bool>>,
     /// The Filter dialog rows in their `enabled|mode|inverted|expression` form.
@@ -99,6 +101,7 @@ impl Default for SavedSettings {
             access_token: String::new(),
             refresh_token: String::new(),
             style: String::new(),
+            projection: "mercator".to_owned(),
             style_settings: BTreeMap::new(),
             filters: Vec::new(),
             recent_files: Vec::new(),
@@ -260,9 +263,17 @@ impl SavedSettings {
             }
         }
 
-        if !self.style.is_empty() {
+        if !self.style.is_empty() || self.projection != "mercator" {
             out.push_str("\n[map]\n");
-            out.push_str(&format!("style = \"{}\"\n", toml_escape(&self.style)));
+            if !self.style.is_empty() {
+                out.push_str(&format!("style = \"{}\"\n", toml_escape(&self.style)));
+            }
+            if self.projection != "mercator" {
+                out.push_str(&format!(
+                    "projection = \"{}\"\n",
+                    toml_escape(&self.projection)
+                ));
+            }
         }
         for (style, settings) in &self.style_settings {
             if settings.is_empty() {
@@ -425,13 +436,21 @@ impl SavedSettings {
                         _ => {}
                     }
                 }
-                Section::Map => {
-                    if key == "style"
-                        && let Some(value) = toml_string(value)
-                    {
-                        settings.style = value;
+                Section::Map => match key.as_str() {
+                    "style" => {
+                        if let Some(value) = toml_string(value) {
+                            settings.style = value;
+                        }
                     }
-                }
+                    "projection" => {
+                        if let Some(value) = toml_string(value)
+                            && crate::map::Projection::from_id(&value).is_some()
+                        {
+                            settings.projection = value.to_ascii_lowercase();
+                        }
+                    }
+                    _ => {}
+                },
                 Section::StyleSettings => {
                     if style.is_empty() || key.is_empty() {
                         continue;
@@ -923,6 +942,7 @@ mod tests {
             access_token: "access".to_owned(),
             refresh_token: "refresh".to_owned(),
             style: "builtin:Minimal".to_owned(),
+            projection: "wgs84".to_owned(),
             style_settings: BTreeMap::from([(
                 "builtin:JOSM default".to_owned(),
                 BTreeMap::from([
@@ -954,6 +974,7 @@ mod tests {
         assert!(text.contains("[ui]"), "{text}");
         assert!(text.contains("data_browser_open = true"), "{text}");
         assert!(text.contains("[oauth]"), "{text}");
+        assert!(text.contains("projection = \"wgs84\""), "{text}");
         assert!(text.contains("[map.style_settings.\"builtin:JOSM default\"]"), "{text}");
         assert!(text.contains("[filters]"), "{text}");
         assert!(text.contains("[recent]"), "{text}");

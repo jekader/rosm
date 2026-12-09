@@ -109,6 +109,9 @@ pub struct PreferencesState {
     pub search: String,
     /// The Shortcuts tab's own filter.
     pub shortcut_filter: String,
+    /// The Advanced tab's raw configuration text and whether it was loaded.
+    pub config_text: String,
+    pub config_loaded: bool,
     /// Last save or apply message.
     pub message: Option<String>,
     pub error: Option<String>,
@@ -121,6 +124,8 @@ impl Default for PreferencesState {
             tab: PreferencesTab::Display,
             search: String::new(),
             shortcut_filter: String::new(),
+            config_text: String::new(),
+            config_loaded: false,
             message: None,
             error: None,
         }
@@ -469,6 +474,72 @@ fn advanced_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
         .values()
         .map(std::collections::HashMap::len)
         .sum();
+    ui.separator();
+    ui.horizontal(|ui| {
+        if ui.button("Save configuration now").clicked() {
+            match app.persist_settings() {
+                Ok(()) => {
+                    app.shell.preferences.error = None;
+                    app.shell.preferences.message =
+                        Some("Configuration saved.".to_owned());
+                }
+                Err(error) => app.shell.preferences.error = Some(error),
+            }
+        }
+        if ui
+            .button("Load style settings…")
+            .on_hover_text("Open the active style's setting::* toggles")
+            .clicked()
+        {
+            app.shell.style_settings_dialog = true;
+            app.shell.style_settings_error = None;
+        }
+    });
+    ui.separator();
+    ui.label(RichText::new("Raw configuration").strong());
+    if !app.shell.preferences.config_loaded {
+        app.shell.preferences.config_text = path
+            .as_ref()
+            .filter(|path| path.exists())
+            .and_then(|path| std::fs::read_to_string(path).ok())
+            .unwrap_or_default();
+        app.shell.preferences.config_loaded = true;
+    }
+    ui.label(
+        RichText::new(
+            "Edit the config file as text. Apply validates the file, writes it \
+             and reloads every setting; a rejected file changes nothing.",
+        )
+        .weak()
+        .size(11.5),
+    );
+    ui.add(
+        egui::TextEdit::multiline(&mut app.shell.preferences.config_text)
+            .code_editor()
+            .desired_width(f32::INFINITY)
+            .desired_rows(8),
+    );
+    ui.horizontal(|ui| {
+        if ui.button("Apply text").clicked() {
+            let text = app.shell.preferences.config_text.clone();
+            match app.apply_config_text(&text) {
+                Ok(()) => {
+                    app.shell.preferences.error = None;
+                    app.shell.preferences.message =
+                        Some("Configuration text applied.".to_owned());
+                }
+                Err(error) => {
+                    app.shell.preferences.error = Some(error);
+                    app.shell.preferences.message = None;
+                }
+            }
+        }
+        if ui.button("Reload from file").clicked() {
+            app.shell.preferences.config_loaded = false;
+            app.shell.preferences.error = None;
+        }
+    });
+    ui.separator();
     egui::Grid::new("preferences_advanced")
         .num_columns(2)
         .spacing([18.0, 5.0])
@@ -503,36 +574,6 @@ fn advanced_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
             );
             ui.end_row();
         });
-    ui.separator();
-    ui.horizontal(|ui| {
-        if ui.button("Save configuration now").clicked() {
-            match app.persist_settings() {
-                Ok(()) => {
-                    app.shell.preferences.error = None;
-                    app.shell.preferences.message =
-                        Some("Configuration saved.".to_owned());
-                }
-                Err(error) => app.shell.preferences.error = Some(error),
-            }
-        }
-        if ui
-            .button("Load style settings…")
-            .on_hover_text("Open the active style's setting::* toggles")
-            .clicked()
-        {
-            app.shell.style_settings_dialog = true;
-            app.shell.style_settings_error = None;
-        }
-    });
-    ui.add_space(4.0);
-    ui.label(
-        RichText::new(
-            "ROSM has no raw key/value editor yet; this page reports the \
-             effective state the config file persists.",
-        )
-        .weak()
-        .size(11.5),
-    );
 }
 
 #[cfg(test)]

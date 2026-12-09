@@ -453,6 +453,12 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
             .set_enabled(rest.trim(), false)
             .map_err(|error| error)?,
         "preferences" => app.open_preferences(),
+        "preferences-advanced-demo" => {
+            app.shell.preferences.tab = crate::ui::preferences::PreferencesTab::Advanced;
+            app.shell.preferences.open = true;
+            app.shell.preferences.config_text = "# ROSM configuration.\n\n[ui]\ntheme = \"dark\"\nright_dock_open = true\nshow_nodes = true\nshow_ways = true\n\n[map]\nprojection = \"mercator\"\n\n[validator]\n\"disabled_0\" = \"Long segments\"\n".to_owned();
+            app.shell.preferences.config_loaded = true;
+        }
         "preferences-tab" => {
             let tab = crate::ui::preferences::PreferencesTab::from_key(rest)
                 .ok_or_else(|| format!("unknown preferences tab {rest:?}"))?;

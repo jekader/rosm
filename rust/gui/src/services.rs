@@ -2156,6 +2156,20 @@ impl RosmApp {
         self.save_settings_to(&path)
     }
 
+    /// Applies the Advanced tab's raw configuration text: validates it, writes
+    /// it to the config file and reloads every setting from it.
+    pub fn apply_config_text(&mut self, text: &str) -> Result<(), String> {
+        let path = self
+            .settings_path
+            .clone()
+            .or_else(SavedSettings::default_path)
+            .ok_or_else(|| "There is no configuration directory to save to".to_owned())?;
+        SavedSettings::parse(text)?;
+        SavedSettings::save_text(&path, text)?;
+        self.load_settings_from(&path)?;
+        Ok(())
+    }
+
     /// The Settings window's Save button: persists to the known path, or to
     /// the default one when the app has none yet.
     pub fn save_oauth_settings(&mut self) {
@@ -3623,6 +3637,26 @@ mod tests {
             restored.map.style.setting_value("highway_labels"),
             Some(false)
         );
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn the_advanced_tab_applies_raw_configuration_text() {
+        let (mut app, _) = app_with(Vec::new());
+        let path = std::env::temp_dir().join(format!(
+            "rosm-gui-raw-apply-{}.txt",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_file(&path);
+        app.settings_path = Some(path.clone());
+        let error = app.apply_config_text("rosm-settings 9\n").unwrap_err();
+        assert!(error.contains("version"), "{error}");
+        assert!(!path.exists(), "invalid text is not written");
+
+        app.apply_config_text("[ui]\ntheme = \"light\"\nshow_nodes = false\n")
+            .unwrap();
+        assert_eq!(app.shell.theme, crate::ui::ThemeMode::Light);
+        assert!(!app.map.show_nodes);
         let _ = std::fs::remove_file(path);
     }
 

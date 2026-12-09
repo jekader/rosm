@@ -616,6 +616,13 @@ impl SavedSettings {
     /// Writes the file with owner-only permissions (0600 on Unix), creating
     /// the directory as needed.
     pub fn save(&self, path: &Path) -> Result<(), String> {
+        Self::save_text(path, &self.to_text())
+    }
+
+    /// Writes raw configuration text (the Advanced tab's editor) with the
+    /// same private-file permissions as [`Self::save`]. The caller validates
+    /// it with [`Self::parse`] first.
+    pub fn save_text(path: &Path, text: &str) -> Result<(), String> {
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent).map_err(|error| {
                 format!("Could not create {}: {error}", parent.display())
@@ -645,7 +652,7 @@ impl SavedSettings {
             // An existing file keeps its mode with open(); enforce 0600.
             let _ = file.set_permissions(std::fs::Permissions::from_mode(0o600));
         }
-        file.write_all(self.to_text().as_bytes())
+        file.write_all(text.as_bytes())
             .map_err(|error| format!("Could not write {}: {error}", path.display()))
     }
 }
@@ -1035,6 +1042,21 @@ mod tests {
         assert!(text.contains("[remote]"), "{text}");
         assert!(text.contains("port = 8112"), "{text}");
         assert_eq!(SavedSettings::parse(&text).unwrap(), settings);
+    }
+
+    #[test]
+    fn raw_configuration_text_is_written_verbatim() {
+        let path = std::env::temp_dir().join(format!(
+            "rosm-gui-raw-settings-{}.txt",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_file(&path);
+        SavedSettings::save_text(&path, "[ui]\ntheme = \"light\"\n").unwrap();
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            "[ui]\ntheme = \"light\"\n"
+        );
+        let _ = std::fs::remove_file(path);
     }
 
     #[test]

@@ -1681,7 +1681,8 @@ mod tests {
 
     #[test]
     fn plugin_preferences_round_trip_and_ignore_bad_values() {
-        let text = "[plugins]\n\"fixme-checker\" = true\n\"oneway-arrows\" = false\n\"broken\" = maybe\n";
+        let text =
+            "[plugins]\n\"fixme-checker\" = true\n\"oneway-arrows\" = false\n\"broken\" = maybe\n";
         let parsed = SavedSettings::parse(text).unwrap();
         assert_eq!(parsed.plugins["fixme-checker"], true);
         assert_eq!(parsed.plugins["oneway-arrows"], false);

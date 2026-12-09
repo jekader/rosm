@@ -4582,6 +4582,77 @@ mod tests {
     }
 
     #[test]
+    fn the_plugin_registry_ships_builtins_and_persists_choices() {
+        let (mut app, _) = app_with(Vec::new());
+        let ids: Vec<_> = app.plugins.all().map(|plugin| plugin.id()).collect();
+        assert_eq!(ids, vec!["fixme-checker", "oneway-arrows"]);
+        assert!(!app.plugins.is_active("fixme-checker"));
+        assert!(!app.plugins.is_active("oneway-arrows"));
+
+        let path =
+            std::env::temp_dir().join(format!("rosm-gui-plugins-{}.txt", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        app.settings_path = Some(path.clone());
+        assert!(app.plugins.set_preference("fixme-checker", true));
+        assert!(
+            !app.plugins.is_active("fixme-checker"),
+            "waits for a restart"
+        );
+        app.persist_settings().unwrap();
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(text.contains("[plugins]"), "{text}");
+        assert!(text.contains("\"fixme-checker\" = true"), "{text}");
+        let saved = SavedSettings::load(&path).unwrap();
+        assert_eq!(saved.plugins["fixme-checker"], true);
+        assert_eq!(saved.plugins["oneway-arrows"], false);
+
+        let (mut restored, _) = app_with(Vec::new());
+        restored.load_settings_from(&path).unwrap();
+        assert!(restored.plugins.is_active("fixme-checker"));
+        assert!(!restored.plugins.is_active("oneway-arrows"));
+        assert!(restored.plugins.preference("oneway-arrows").unwrap() == false);
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn enabled_plugin_checks_run_with_the_validator() {
+        let (mut app, _) = app_with(Vec::new());
+        let mut node = rosm_core::model::Node::new(2, 52.9, 8.4);
+        node.tags.put("fixme", "survey the name");
+        app.editor.data.insert_node(node);
+
+        app.run_validator();
+        assert!(
+            !app.validator
+                .errors
+                .iter()
+                .any(|error| error.test == rosm_core::plugin::FIXME_TEST)
+        );
+
+        assert!(app.plugins.set_preference("fixme-checker", true));
+        app.plugins.apply_preferences();
+        app.run_validator();
+        let fixme: Vec<_> = app
+            .validator
+            .errors
+            .iter()
+            .filter(|error| error.test == rosm_core::plugin::FIXME_TEST)
+            .collect();
+        assert_eq!(fixme.len(), 1);
+        assert!(fixme[0].message.contains("survey the name"));
+        assert_eq!(
+            fixme[0].primitives,
+            vec![rosm_core::validation::Primitive::Node(2)]
+        );
+        assert!(
+            app.validator
+                .test_names()
+                .iter()
+                .any(|name| name == rosm_core::plugin::FIXME_TEST)
+        );
+    }
+
+    #[test]
     fn the_projection_is_persisted_and_restored() {
         let (mut app, _) = app_with(Vec::new());
         let path = std::env::temp_dir().join(format!(

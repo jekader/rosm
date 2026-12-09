@@ -108,6 +108,8 @@ pub struct RosmApp {
     pub validator: ValidatorState,
     /// The compiled-in plugin registry (M5; ADR-017).
     pub plugins: rosm_core::plugin::Registry,
+    /// Cached plugin overlays: (editor revision, registry revision, overlays).
+    plugin_overlays: std::cell::RefCell<(u64, u64, Vec<rosm_core::plugin::MapOverlay>)>,
     /// The object history browser and reverter.
     pub history: HistoryBrowser,
     /// Photos and audio markers correlated with the GPX track.
@@ -175,7 +177,8 @@ impl RosmApp {
             file_dialog_target: None,
             filters: crate::filter::FilterState::default(),
             validator: ValidatorState::default(),
-            plugins: rosm_core::plugin::Registry::new(Vec::new()),
+            plugins: rosm_core::plugin::Registry::with_builtins(),
+            plugin_overlays: std::cell::RefCell::new((u64::MAX, u64::MAX, Vec::new())),
             history: HistoryBrowser::default(),
             media: Media::default(),
             layers: Layers::default(),
@@ -213,6 +216,7 @@ impl RosmApp {
     pub fn invalidate_caches(&mut self) {
         self.map.invalidate();
         self.counts.set((u64::MAX, 0, 0, 0));
+        *self.plugin_overlays.borrow_mut() = (u64::MAX, u64::MAX, Vec::new());
     }
 
     /// Live node/way/relation counts, cached per editor revision so the docks
@@ -1129,6 +1133,79 @@ impl RosmApp {
                 .fit_bounds(rect, min_lat, min_lon, max_lat, max_lon);
         }
         self.needs_fit = false;
+    }
+
+    /// The active plugins' map overlays, rebuilt only when the document or the
+    /// active plugin set changes.
+    fn plugin_overlays(&self) -> std::cell::Ref<'_, Vec<rosm_core::plugin::MapOverlay>> {
+        let key = (self.editor.revision(), self.plugins.revision());
+        let fresh = {
+            let cache = self.plugin_overlays.borrow();
+            cache.0 == key.0 && cache.1 == key.1
+        };
+        if !fresh {
+            let overlays = self.plugins.map_overlays(&self.editor.data);
+            *self.plugin_overlays.borrow_mut() = (key.0, key.1, overlays);
+        }
+        std::cell::Ref::map(self.plugin_overlays.borrow(), |cache| &cache.2)
+    }
+
+    /// Draws the compiled-in plugins' map paint additions over the data layer.
+    /// Plugins supply geographic markers, lines and arrows; this is the only
+    /// place that turns them into screen shapes.
+    pub fn paint_plugin_overlays(&self, painter: &egui::Painter, rect: egui::Rect) {
+        if rect.width() < 1.0 || rect.height() < 1.0 {
+            return;
+        }
+        let overlays = self.plugin_overlays();
+        for overlay in overlays.iter() {
+            match overlay {
+                rosm_core::plugin::MapOverlay::Marker {
+                    lat,
+                    lon,
+                    radius,
+                    color,
+                } => {
+                    let pos = self.map.screen_pos(rect, *lat, *lon);
+                    painter.circle_filled(pos, *radius, plugin_color(*color));
+                }
+                rosm_core::plugin::MapOverlay::Line {
+                    points,
+                    width,
+                    color,
+                } => {
+                    let points: Vec<_> = points
+                        .iter()
+                        .map(|(lat, lon)| self.map.screen_pos(rect, *lat, *lon))
+                        .collect();
+                    if points.len() >= 2 {
+                        painter.add(egui::Shape::line(
+                            points,
+                            egui::Stroke::new(*width, plugin_color(*color)),
+                        ));
+                    }
+                }
+                rosm_core::plugin::MapOverlay::Arrow {
+                    from,
+                    to,
+                    width,
+                    color,
+                } => {
+                    let from_pos = self.map.screen_pos(rect, from.0, from.1);
+                    let to_pos = self.map.screen_pos(rect, to.0, to.1);
+                    let stroke = egui::Stroke::new(*width, plugin_color(*color));
+                    painter.line_segment([from_pos, to_pos], stroke);
+                    let delta = to_pos - from_pos;
+                    if delta.length_sq() > 0.01 {
+                        let direction = delta.normalized();
+                        let side = egui::vec2(-direction.y, direction.x);
+                        let base = to_pos - direction * 9.0;
+                        painter.line_segment([to_pos, base + side * 4.5], stroke);
+                        painter.line_segment([to_pos, base - side * 4.5], stroke);
+                    }
+                }
+            }
+        }
     }
 
     /// Draws the optional grid over the map (View → Grid).
@@ -4526,6 +4603,11 @@ pub fn read_osm_file(path: &Path) -> io::Result<DataSet> {
 
 /// JOSM's `###0.0######` decimal-degrees format: seven decimals at most and
 /// at least one, so a whole-number latitude still carries its `.0`.
+/// A plugin overlay colour as an egui colour, keeping its alpha.
+fn plugin_color([red, green, blue, alpha]: [u8; 4]) -> egui::Color32 {
+    egui::Color32::from_rgba_unmultiplied(red, green, blue, alpha)
+}
+
 fn format_decimal_degrees(value: f64) -> String {
     let mut text = format!("{value:.7}");
     while text.ends_with('0') && !text.ends_with(".0") {
@@ -4556,6 +4638,32 @@ mod tests {
               <way id='10'><nd ref='1'/><nd ref='2'/></way>
             </osm>"#,
         ))
+    }
+
+    #[test]
+    fn plugin_overlays_follow_the_document_and_the_active_set() {
+        let mut app = app();
+        app.plugins.set_preference("fixme-checker", true);
+        app.plugins.apply_preferences();
+        assert!(app.plugin_overlays().is_empty());
+
+        let mut node = rosm_core::model::Node::new(99, 52.9, 8.4);
+        node.tags.put("fixme", "survey");
+        app.editor.data.insert_node(node);
+        app.invalidate_caches();
+        {
+            let overlays = app.plugin_overlays();
+            assert_eq!(overlays.len(), 1);
+            assert!(matches!(
+                overlays[0],
+                rosm_core::plugin::MapOverlay::Marker { lat, lon, .. }
+                    if (lat - 52.9).abs() < 1e-12 && (lon - 8.4).abs() < 1e-12
+            ));
+        }
+
+        app.plugins.set_preference("fixme-checker", false);
+        app.plugins.apply_preferences();
+        assert!(app.plugin_overlays().is_empty());
     }
 
     #[test]

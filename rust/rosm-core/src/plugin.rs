@@ -17,6 +17,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::model::DataSet;
 use crate::validation::ValidationError;
 
+mod builtin;
+
+/// The validator test name added by the built-in FIXME checker.
+pub use builtin::FIXME_TEST;
+
 /// One thing a plugin wants drawn on the map, in geographic coordinates.
 ///
 /// Sizes are in screen points, so an overlay stays legible at every zoom. The
@@ -107,6 +112,12 @@ impl Registry {
             active,
             revision: 1,
         }
+    }
+
+    /// The plugins that ship with ROSM, registered and started from their
+    /// defaults (all off until Preferences → Plugins enables them).
+    pub fn with_builtins() -> Self {
+        Self::new(builtin::all())
     }
 
     /// Every registered plugin, in registration order.
@@ -316,10 +327,7 @@ mod tests {
         assert!(registry.is_active("bare"));
         assert_eq!(
             registry.preferences(),
-            BTreeMap::from([
-                ("bare".to_owned(), true),
-                ("demo".to_owned(), false),
-            ])
+            BTreeMap::from([("bare".to_owned(), true), ("demo".to_owned(), false),])
         );
         assert_eq!(registry.preference("from-a-newer-build"), None);
     }

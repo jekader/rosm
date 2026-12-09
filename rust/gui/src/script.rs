@@ -564,6 +564,16 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
             .set_enabled(rest.trim(), false)
             .map_err(|error| error)?,
         "preferences" => app.open_preferences(),
+        "plugin-enable" | "plugin-disable" => {
+            let id = rest.trim();
+            if !app.plugins.set_preference(id, command == "plugin-enable") {
+                return Err(format!("unknown plugin {id:?}"));
+            }
+            // The script path is also how the screenshots enable a plugin;
+            // the Preferences checkbox deliberately waits for the next start.
+            app.plugins.apply_preferences();
+        }
+        "plugin-apply" => app.plugins.apply_preferences(),
         "validator-management" => app.open_validator_management(),
         "user-list" => {
             app.open_user_list();
@@ -981,6 +991,21 @@ mod tests {
 
     fn app() -> RosmApp {
         RosmApp::new(rosm_core::xml::parse_str(&fixture()))
+    }
+
+    #[test]
+    fn plugin_script_commands_change_the_registry() {
+        let mut app = app();
+        run_script(
+            &mut app,
+            "plugin-enable fixme-checker\nplugin-enable oneway-arrows\nplugin-disable oneway-arrows\nplugin-apply\n",
+        )
+        .unwrap();
+        assert!(app.plugins.is_active("fixme-checker"));
+        assert!(!app.plugins.is_active("oneway-arrows"));
+
+        let error = run_script(&mut app, "plugin-enable no-such-plugin\n").unwrap_err();
+        assert!(error.contains("unknown plugin"), "{error}");
     }
 
     #[test]

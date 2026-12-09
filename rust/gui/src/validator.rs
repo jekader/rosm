@@ -28,6 +28,7 @@ pub const VALIDATOR_TESTS: &[&str] = &[
     "Duplicated relations",
     "Duplicated way nodes",
     "Duplicated ways",
+    rosm_core::plugin::FIXME_TEST,
     "Highways",
     "Internet tags",
     "Lane tags",
@@ -251,6 +252,7 @@ impl RosmApp {
             &self.editor.data,
             &self.validator.disabled_checker_styles,
         ));
+        errors.extend(self.plugins.validate(&self.editor.data));
         errors.retain(|error| {
             self.validator.test_enabled(&error.test) && !self.validator.error_ignored(error)
         });

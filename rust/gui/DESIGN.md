@@ -301,6 +301,28 @@ style.
 - **Place search**: View → Go to place… searches Nominatim and centres the map
   on a clicked result. The JSON array is parsed without a JSON dependency and
   the endpoint can be overridden with `ROSM_NOMINATIM_URL`.
+- **Help**: `F1` or Help → Help opens the offline help browser. The topics
+  are bundled Markdown parsed into headings, bullets, numbered steps,
+  paragraphs and inline emphasis/code (`src/help.rs`); the window adds a topic
+  list and a case-insensitive title/body search. Nothing is fetched from the
+  network, so there is no web engine or HTML renderer.
+- **Browser hand-off**: View → Advanced info (web) and History (web) build
+  osm.org URLs for the saved selection (max ten) plus the selected note, or the
+  current map location for the info action, and launch `xdg-open`/`open`/
+  `cmd start` (`src/links.rs`). URL building is pure and unit-tested; the
+  launch is detached so a missing browser only sets the status line.
+- **Grid**: View → Grid switches between the latitude/longitude overlay and
+  the projected engineering grid. The latter works in the viewport's
+  projection: metre spacings become projected units at the grid origin, the
+  lines are generated for the rotated frame (`src/grid.rs`), thinned by powers
+  of ten until they are at least 12 px apart, and clipped by the canvas. The
+  rotation comes from the Display preferences or from Align grid rotation to
+  selection, which uses the first-to-last direction of a selected way or two
+  selected nodes and normalises it into [0, 90) like JOSM.
+- **Photos**: File → Photos/audio… decodes JPEG thumbnails for the list and the
+  map. Clicking a photo marker or Show opens the viewer with the full image,
+  time, position and Previous/Next. Audio entries keep their marker, time and
+  WAV duration; playback is deferred because there is no audio backend.
 - **Lasso**: pick the Lasso tool and drag a polygon around the primitives.
   Nodes inside the polygon and ways whose nodes are all inside are selected;
   Shift adds the result to the current selection.
@@ -473,6 +495,11 @@ value never triggers the other commands.
 
 ## What is real in this slice
 
+- An offline help browser (F1), osm.org browse/history hand-offs and the
+  rotated projected grid with its align-to-selection action.
+- Photo thumbnails in the list and on the map, plus a photo viewer. Audio
+  playback remains deferred (no backend); audio entries keep their markers,
+  time and WAV duration.
 - OSM XML loading and saving through `rosm-core`, with a dirty indicator in the
   status bar, layer list and window title.
 - Selection (single and shift-click multi), from canvas or data tree, plus
@@ -525,7 +552,10 @@ src/layers.rs      imagery/GPX layers, provider/default/cache state, tile math
 src/data_layers.rs multiple OSM data layers: per-layer editors, switching
 src/session.rs     session file format and save/load
 src/history.rs     object history browser state, version diff and revert command
-src/media.rs       photo/audio EXIF/WAV readers, GPX time correlation, markers
+src/media.rs       photo/audio EXIF/WAV readers, GPX correlation, thumbnails and viewer
+src/help.rs        bundled help topics and the Markdown subset parser
+src/links.rs       osm.org URL builders and the system-browser hand-off
+src/grid.rs        projected engineering-grid lines, thinning and rotation
 src/validator.rs   validator panel state, severity overrides, tag-checker switches
 src/mapcss/        MapCSS parser/evaluator and the tag-checker rules
 src/script.rs      scripted edit language for screenshots and tests
@@ -533,6 +563,7 @@ src/screenshot.rs  headless egui-wgpu one-frame renderer to PNG
 src/ui/mod.rs      Shell state: theme mode, tool, selection, docks, grid, status
 src/ui/theme.rs    palette and tuned dark/light egui styles
 src/ui/menu.rs     menu bar, data-layer dialogs and the about/shortcuts windows
+src/ui/help.rs     the Help → Help topic list, search and Markdown rendering
 src/ui/preferences.rs tabbed Preferences, colours, grid, shortcuts, validator
 src/ui/palette.rs  menu-item search command palette
 src/ui/navigation.rs jump-to-position dialog
@@ -570,6 +601,10 @@ cargo run -- --screenshot docs/lasso.png --script fixtures/lasso.script fixtures
 cargo run -- --screenshot docs/relations.png --script fixtures/relation.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/imagery-preferences.png --script fixtures/imagery-preferences.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/grid.png --script fixtures/grid.script fixtures/crossingWays.osm
+cargo run -- --screenshot docs/grid-engineering.png --script fixtures/grid-engineering.script fixtures/crossingWays.osm
+cargo run -- --screenshot docs/help-browser.png --script fixtures/help.script fixtures/crossingWays.osm
+cargo run -- --screenshot docs/photo-thumbnails.png --script fixtures/photos.script fixtures/crossingWays.osm
+cargo run -- --screenshot docs/photo-viewer.png --script fixtures/photo-viewer.script fixtures/crossingWays.osm
 ```
 
 `--select KIND:ID` is also handy interactively: it preselects a primitive on

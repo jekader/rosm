@@ -50,7 +50,8 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
 - **Menu bar**: File (Open, Save, Save layers, Download from OSM, Upload
   changes, Quit), Edit (Undo, Redo, Delete, Purge, Paste at source, Users,
   Preferences), View (dock sections, zoom, jump to position, fullscreen,
-  toolbar, fit, advanced info, filter), Help (search menu items, shortcuts,
+  toolbar, fit, advanced info, its web variant, history web, grid and the
+  engineering grid, filter), Help (help browser, search menu items, shortcuts,
   about).
 - **Filter**: Alt+Shift+F or View → Filter hides or disables (greys out)
   primitives using JOSM search expressions, with an inverse "show only" mode,
@@ -72,6 +73,26 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
   and every tag, with a Copy button.
 - **Minimap**: View → Minimap shows the data and the current viewport on a small
   overview map; click or drag there to move the map.
+- **Help browser**: Help → Help (F1) opens an offline window with ten short
+  topics, a topic list and a search field. The topics are bundled Markdown with
+  headings, lists, numbered steps, emphasis and inline code; no web engine and
+  no network access. The footer points at the JOSM wiki for the full manual.
+- **Web links**: View → Advanced info (web) (Ctrl+Shift+I) opens the osm.org
+  page of every saved selected primitive (at most ten) and the selected note,
+  or the current map location when nothing is selected. View → History (web)
+  (Ctrl+Shift+H) opens the `/{type}/{id}/history` pages. The system browser is
+  launched through `xdg-open`, `open` or `cmd start`; `ROSM_OSM_BROWSE_URL`
+  redirects the base URL.
+- **Engineering grid**: View → Grid draws the latitude/longitude grid, or the
+  projected engineering grid with a spacing in metres, a rotation angle and an
+  origin. View → Align grid rotation to selection sets the angle from one way
+  or two nodes. The Display preferences edit spacing, metres, rotation, origin
+  and colour, and everything persists in the config file.
+- **Photos and audio**: File → Photos/audio… imports geotagged JPEGs and audio,
+  draws photo thumbnails and markers on the map, and opens a photo viewer with
+  time, position and Previous/Next when a photo is clicked. Audio markers show
+  their position, time and duration; playback is deferred because this build
+  has no audio backend (the window says so).
 - **Zoom modes**: besides F (data) and 3 (selection), View offers JOSM's
   AutoScale modes: 2 fits the active layer, 4 the first upload conflict, 5
   steps back through the downloaded areas, 6 the selected validator problem,
@@ -414,6 +435,9 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
 | `Shift+M` | Mirror selection             |
 | `Alt+Shift+O` | Command history          |
 | `Ctrl+H` | Object history of the selection |
+| `Ctrl+Shift+I` | Open the selection's OSM page in the browser |
+| `Ctrl+Shift+H` | Open the selection's OSM history in the browser |
+| `F1` | Open the help browser |
 | `Ctrl+F` | Search the data set           |
 | `F3`     | Search tagging presets        |
 | `F`      | Fit map to data               |
@@ -480,6 +504,10 @@ cargo run -- --screenshot docs/toolbar-preferences.png --script fixtures/toolbar
 cargo run -- --screenshot docs/merge-gpx.png --script fixtures/merge-gpx.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/delete-from-relation.png --script fixtures/delete-from-relation.script fixtures/delete-from-relation.osm
 cargo run -- --screenshot docs/grid-preferences.png --script fixtures/grid-preferences.script fixtures/crossingWays.osm
+cargo run -- --screenshot docs/grid-engineering.png --script fixtures/grid-engineering.script fixtures/crossingWays.osm
+cargo run -- --screenshot docs/help-browser.png --script fixtures/help.script fixtures/crossingWays.osm
+cargo run -- --screenshot docs/photo-thumbnails.png --script fixtures/photos.script fixtures/crossingWays.osm
+cargo run -- --screenshot docs/photo-viewer.png --script fixtures/photo-viewer.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/advanced-settings.png --script fixtures/advanced-settings.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/presets-tab.png --script fixtures/presets-tab.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/imagery-preferences.png --script fixtures/imagery-preferences.script fixtures/crossingWays.osm
@@ -537,8 +565,10 @@ detail (see [DESIGN.md](DESIGN.md#rendering-and-large-data-sets)).
 `docs/multi-layer.png`, `docs/open-pbf.png`, `docs/notes-editing.png`,
 `docs/session.png`, `docs/validator.png`, `docs/advanced-info.png`,
 `docs/filter.png`, `docs/preferences.png`, `docs/selection-list.png`,
-`docs/map-style-JOSM-default.png`, `docs/map-style-Minimal.png` and
-`docs/map-style-contrast.png` are the committed results. The
+`docs/map-style-JOSM-default.png`, `docs/map-style-Minimal.png`,
+`docs/map-style-contrast.png`, `docs/help-browser.png`,
+`docs/grid-engineering.png`, `docs/photo-thumbnails.png` and
+`docs/photo-viewer.png` are the committed results. The
 editing screenshots show
 a way drawn from an existing node, tagged in the inspector, with a node moved;
 a way extended, inserted into and split; a selection lasso in progress; the
@@ -562,7 +592,7 @@ cargo build
 cargo test
 ```
 
-`cargo test` runs 364 tests: the map viewport and hit-testing (node, way and
+`cargo test` runs 498 tests: the map viewport and hit-testing (node, way and
 segment), the spatial index (grid queries, way de-duplication, cache
 invalidation by revision), viewport culling, the node level of detail (bounded
 at country zoom, selected/hovered nodes kept), the frame benchmark, geometry
@@ -598,7 +628,11 @@ lavapipe) is enough, no display is required.
   local redirect listener used by the authorize flow.
 - `src/layers.rs` – the imagery/GPX layer list, tile math and texture cache.
 - `src/media.rs` – photo/audio entries: JPEG EXIF and WAV readers, file-name
-  timestamps, GPX time correlation and marker hit-testing.
+  timestamps, GPX time correlation, marker hit-testing, photo thumbnails and
+  the viewer image.
+- `src/help.rs` – the bundled help topics and their small Markdown parser.
+- `src/links.rs` – osm.org browse/history/location URLs and the browser launch.
+- `src/grid.rs` – projected engineering-grid lines, thinning and rotation.
 - `src/session.rs` – the session file format and the save/load operations.
 - `src/history.rs` – the object history browser state, version comparison and
   the undoable revert command.
@@ -606,7 +640,7 @@ lavapipe) is enough, no display is required.
 - `src/app.rs` – `RosmApp`: the core `Editor`, map, shell state and command
   handling.
 - `src/ui/` – the shell: `theme`, `menu`, `toolbar`, `tool_strip`, `icons`,
-  `docks`, `status`, `canvas`, `shortcuts`.
+  `docks`, `status`, `canvas`, `shortcuts`, `help`.
 - `src/screenshot.rs` – headless egui-wgpu one-frame renderer to PNG.
 
 ## What is next

@@ -1038,6 +1038,7 @@ impl RosmApp {
     /// layer. A dialog download reports failures inside the dialog; a direct
     /// download reports them in the status bar.
     fn apply_download(&mut self, bounds: Bounds, from_dialog: bool, new_layer: bool) {
+        self.remember_download_source(bounds);
         match self.api.download(bounds) {
             Ok(data) => self.apply_downloaded(data, new_layer, from_dialog),
             Err(error) => self.download_failed(error, from_dialog),

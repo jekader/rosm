@@ -66,6 +66,10 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
   and every tag, with a Copy button.
 - **Minimap**: View → Minimap shows the data and the current viewport on a small
   overview map; click or drag there to move the map.
+- **Zoom modes**: besides F (data) and 3 (selection), View offers JOSM's
+  AutoScale modes: 2 fits the active layer, 4 the first upload conflict, 5
+  steps back through the downloaded areas, 6 the selected validator problem,
+  and 8/9 undo and redo the last zoom actions.
 - **Download primitive and update data**: File → Download primitive… opens the
   download modal on its primitive tab prefilled with a single selected object,
   and File → Update data re-downloads the active layer's area and merges it
@@ -371,6 +375,13 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
 | `Ctrl+F` | Search the data set           |
 | `F3`     | Search tagging presets        |
 | `F`      | Fit map to data               |
+| `2`      | Zoom to the active layer      |
+| `3`      | Zoom to the selection         |
+| `4`      | Zoom to the first conflict    |
+| `5`      | Zoom to the downloaded areas  |
+| `6`      | Zoom to the selected validator problem |
+| `8`      | Zoom to the previous view     |
+| `9`      | Zoom to the next view         |
 | `Enter`  | Finish the way being drawn    |
 | `Esc`    | Cancel drawing / clear selection / close dialog |
 

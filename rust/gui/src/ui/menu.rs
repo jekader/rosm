@@ -348,6 +348,19 @@ fn view_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
             app.run_command(Command::Fit, ui.ctx());
             ui.close();
         }
+        for (label, command) in [
+            ("Zoom to layer", Command::ZoomToLayer),
+            ("Zoom to download", Command::ZoomToDownload),
+            ("Zoom to conflict", Command::ZoomToConflict),
+            ("Zoom to problem", Command::ZoomToProblem),
+            ("Zoom to previous", Command::ZoomPrevious),
+            ("Zoom to next", Command::ZoomNext),
+        ] {
+            if item(ui, label, command).clicked() {
+                app.run_command(command, ui.ctx());
+                ui.close();
+            }
+        }
         ui.separator();
         if item(ui, "Advanced info…", Command::Inspect).clicked() {
             app.run_command(Command::Inspect, ui.ctx());

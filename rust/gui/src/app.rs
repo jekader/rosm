@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 use egui_file_dialog::FileDialog;
 use rosm_core::Editor;
+use rosm_core::api::Bounds;
 use rosm_core::api::gui::OsmApi;
 
 use crate::data_layers::DataLayers;
@@ -42,6 +43,14 @@ pub enum FileDialogTarget {
     OpenOsm,
     SaveOsm,
     ImportGpx,
+}
+
+/// One viewport state on the AutoScale zoom undo/redo stacks.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct ZoomSnapshot {
+    center_lat: f64,
+    center_lon: f64,
+    zoom: f64,
 }
 
 /// The whole GUI state. Everything except [`RosmApp::show`] is window-free.
@@ -112,6 +121,13 @@ pub struct RosmApp {
     pub remote_control: crate::remote_control::RemoteControl,
     /// A bounding box received from remote control, framed on the next canvas.
     remote_bounds: Option<(f64, f64, f64, f64)>,
+    /// Zoom undo/redo stacks for JOSM's AutoScale previous/next modes.
+    zoom_undo: Vec<ZoomSnapshot>,
+    zoom_redo: Vec<ZoomSnapshot>,
+    /// Bounds of the last downloads, newest last, for AutoScale "download".
+    download_sources: Vec<Bounds>,
+    /// The source "download" shows next; `usize::MAX` means the newest.
+    download_source: usize,
     /// The map canvas rectangle of the last frame, for "download the current view".
     pub last_map_rect: Option<egui::Rect>,
     /// True when there are edits that have not been saved.
@@ -161,6 +177,10 @@ impl RosmApp {
             data_layers: DataLayers::default(),
             remote_control: crate::remote_control::RemoteControl::default(),
             remote_bounds: None,
+            zoom_undo: Vec::new(),
+            zoom_redo: Vec::new(),
+            download_sources: Vec::new(),
+            download_source: usize::MAX,
             last_map_rect: None,
             dirty: false,
             needs_fit: true,
@@ -788,8 +808,148 @@ impl RosmApp {
         }
     }
 
+    fn zoom_snapshot(&self) -> ZoomSnapshot {
+        ZoomSnapshot {
+            center_lat: self.map.center_lat,
+            center_lon: self.map.center_lon,
+            zoom: self.map.zoom,
+        }
+    }
+
+    fn restore_zoom(&mut self, snapshot: ZoomSnapshot) {
+        self.map.center_lat = snapshot.center_lat;
+        self.map.center_lon = snapshot.center_lon;
+        self.map.zoom = snapshot.zoom;
+        self.needs_fit = false;
+    }
+
+    /// Pushes the viewport before a zoom action, JOSM's zoom undo history.
+    fn remember_zoom(&mut self) {
+        self.zoom_undo.push(self.zoom_snapshot());
+        if self.zoom_undo.len() > 64 {
+            self.zoom_undo.remove(0);
+        }
+        self.zoom_redo.clear();
+    }
+
     pub fn request_fit(&mut self) {
+        self.remember_zoom();
         self.needs_fit = true;
+    }
+
+    /// JOSM AutoScale "layer": frame the active data layer.
+    pub fn fit_layer(&mut self) {
+        if self.data_bounds().is_none() {
+            self.shell.set_status("There is no layer to zoom to");
+            return;
+        }
+        self.request_fit();
+        self.shell.set_status("Zoomed to the active layer");
+    }
+
+    /// Remembers one downloaded area for the AutoScale "download" mode.
+    pub(crate) fn remember_download_source(&mut self, bounds: Bounds) {
+        self.download_sources.push(bounds);
+        if self.download_sources.len() > 32 {
+            self.download_sources.remove(0);
+        }
+        self.download_source = usize::MAX;
+    }
+
+    /// JOSM AutoScale "download": step back through the downloaded areas,
+    /// newest first.
+    pub fn fit_download(&mut self) {
+        if self.download_sources.is_empty() {
+            self.shell.set_status("There is no downloaded area to zoom to");
+            return;
+        }
+        let len = self.download_sources.len();
+        let index = if self.download_source < len {
+            self.download_source
+        } else {
+            len - 1
+        };
+        let bounds = self.download_sources[index];
+        self.download_source = if index > 0 { index - 1 } else { len };
+        let Some(rect) = self.last_map_rect else {
+            self.shell.set_status("The map is not visible yet");
+            return;
+        };
+        self.remember_zoom();
+        self.map
+            .fit_bounds(rect, bounds.min_lat, bounds.min_lon, bounds.max_lat, bounds.max_lon);
+        self.shell.set_status(format!(
+            "Zoomed to downloaded area {} of {len}",
+            index + 1
+        ));
+    }
+
+    /// JOSM AutoScale "conflict": frame the first conflicting primitive.
+    pub fn fit_conflict(&mut self) {
+        let primitives: Vec<PrimitiveRef> = self
+            .services
+            .conflicts
+            .items
+            .iter()
+            .map(|item| item.primitive)
+            .collect();
+        if primitives.is_empty() {
+            self.shell.set_status("There is no conflict to zoom to");
+            return;
+        }
+        self.fit_primitives(&primitives);
+    }
+
+    /// JOSM AutoScale "problem": frame the selected validator error.
+    pub fn fit_problem(&mut self) {
+        let Some(index) = self.validator.selected else {
+            self.shell.set_status("Select a validator problem to zoom to");
+            return;
+        };
+        let Some(error) = self.validator.errors.get(index) else {
+            self.shell.set_status("Select a validator problem to zoom to");
+            return;
+        };
+        let primitives: Vec<PrimitiveRef> = error
+            .primitives
+            .iter()
+            .map(|primitive| match primitive {
+                rosm_core::validation::Primitive::Node(id) => PrimitiveRef::Node(*id),
+                rosm_core::validation::Primitive::Way(id) => PrimitiveRef::Way(*id),
+                rosm_core::validation::Primitive::Relation(id) => {
+                    PrimitiveRef::Relation(*id)
+                }
+            })
+            .collect();
+        if primitives.is_empty() {
+            self.shell.set_status("The validator problem has no primitive to zoom to");
+            return;
+        }
+        self.fit_primitives(&primitives);
+    }
+
+    /// JOSM AutoScale "previous": undo the last zoom action.
+    pub fn zoom_previous(&mut self) {
+        let Some(previous) = self.zoom_undo.pop() else {
+            self.shell.set_status("No previous zoom to go back to");
+            return;
+        };
+        let current = self.zoom_snapshot();
+        self.zoom_redo.push(current);
+        self.restore_zoom(previous);
+        self.shell.set_status("Zoomed to the previous view");
+    }
+
+    /// JOSM AutoScale "next": redo a zoom action.
+    pub fn zoom_next(&mut self) {
+        let Some(next) = self.zoom_redo.pop() else {
+            self.shell.set_status("No next zoom to go forward to");
+            return;
+        };
+        let current = self.zoom_snapshot();
+        self.zoom_undo.push(current);
+        self.restore_zoom(next);
+        self.shell.set_status("Zoomed to the next view");
     }
 
     /// Frames the selected primitives, JOSM's AutoScale "selection" mode.
@@ -811,6 +971,7 @@ impl RosmApp {
             self.shell.set_status("Select something to zoom to");
             return;
         };
+        self.remember_zoom();
         self.map
             .fit_bounds(rect, min_lat, min_lon, max_lat, max_lon);
         self.shell.set_status(format!(
@@ -828,6 +989,7 @@ impl RosmApp {
         if !zoom.is_meaningful() {
             return;
         }
+        self.remember_zoom();
         self.map.zoom_to_screen_rect(rect, zoom.rect());
         self.shell
             .set_status(format!("Zoom {:.1}", self.map.zoom_level()));
@@ -848,6 +1010,7 @@ impl RosmApp {
             self.shell.set_status("The map is not visible yet");
             return;
         };
+        self.remember_zoom();
         self.map.zoom_at(rect, rect.center(), factor);
         self.shell
             .set_status(format!("Zoom {:.1}", self.map.zoom_level()));
@@ -3389,6 +3552,12 @@ impl RosmApp {
             Command::InvertSelection => self.invert_selection(),
             Command::SelectionList => self.open_selection_list(),
             Command::ZoomToSelection => self.fit_selection(),
+            Command::ZoomToLayer => self.fit_layer(),
+            Command::ZoomToConflict => self.fit_conflict(),
+            Command::ZoomToDownload => self.fit_download(),
+            Command::ZoomToProblem => self.fit_problem(),
+            Command::ZoomPrevious => self.zoom_previous(),
+            Command::ZoomNext => self.zoom_next(),
             Command::Copy => self.copy_selection(),
             Command::CopyCoordinates => self.copy_coordinates(ctx),
             Command::CopyUrl => self.copy_urls(ctx),
@@ -3600,6 +3769,68 @@ mod tests {
               <way id='10'><nd ref='1'/><nd ref='2'/></way>
             </osm>"#,
         ))
+    }
+
+    #[test]
+    fn auto_scale_modes_frame_layers_downloads_and_conflicts() {
+        let mut app = app();
+        let rect = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(800.0, 600.0));
+        app.last_map_rect = Some(rect);
+        app.map.center_lat = 0.0;
+        app.map.center_lon = 0.0;
+        app.map.zoom = 1000.0;
+        app.fit_layer();
+        app.fit_if_needed(rect);
+        assert!((app.map.center_lat - 52.905).abs() < 0.01, "{}", app.map.center_lat);
+
+        app.remember_download_source(rosm_core::api::Bounds::new(
+            (10.0, 20.0),
+            (10.2, 20.4),
+        ));
+        app.fit_download();
+        assert!((app.map.center_lat - 10.1).abs() < 0.01);
+        assert!((app.map.center_lon - 20.2).abs() < 0.01);
+        app.fit_download();
+        assert!(
+            app.shell.status.contains("downloaded area"),
+            "{}",
+            app.shell.status
+        );
+
+        app.services.conflicts.items.push(crate::services::ConflictItem::new(
+            PrimitiveRef::Way(10),
+            None,
+            2,
+            1,
+        ));
+        app.fit_conflict();
+        assert!((app.map.center_lat - 52.905).abs() < 0.01);
+        assert!(
+            app.shell.status.contains("selected object"),
+            "{}",
+            app.shell.status
+        );
+    }
+
+    #[test]
+    fn auto_scale_previous_and_next_undo_zoom_actions() {
+        let mut app = app();
+        let rect = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(800.0, 600.0));
+        app.last_map_rect = Some(rect);
+        app.map.center_lat = 0.0;
+        app.map.center_lon = 0.0;
+        app.map.zoom = 1000.0;
+        app.zoom_in();
+        assert!((app.map.zoom - 1500.0).abs() < 1e-6);
+        app.zoom_previous();
+        assert!((app.map.zoom - 1000.0).abs() < 1e-6);
+        app.zoom_next();
+        assert!((app.map.zoom - 1500.0).abs() < 1e-6);
+        app.zoom_next();
+        assert!(app.shell.status.contains("No next zoom"));
+        app.zoom_previous();
+        app.zoom_previous();
+        assert!(app.shell.status.contains("No previous zoom"));
     }
 
     #[test]

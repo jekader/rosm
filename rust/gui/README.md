@@ -54,6 +54,10 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
   untagged nodes, hidden multipolygons hide their untagged member ways, and
   show-only filters keep a shown way's nodes and a shown multipolygon's
   members visible; filtered primitives drop out of the selection.
+- **Copy helpers**: Edit → Copy coordinates (Ctrl+Shift+C) writes the selected
+  nodes' `lat, lon` lines (the `###0.0######` decimal format) to the clipboard,
+  and Edit → Copy server URLs (Ctrl+Shift+U) writes one osm.org browse URL per
+  selected saved primitive, plus the selected note.
 - **Selection list**: Alt+Shift+T or Edit → Selection list lists the current
   selection with per-object Zoom and remove buttons, Zoom to selection
   (also `3`) and Clear.
@@ -336,6 +340,8 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
 | `Ctrl+A` | Select all                    |
 | `Ctrl+Shift+A` | Invert selection        |
 | `Ctrl+C` | Copy selection                |
+| `Ctrl+Shift+C` | Copy the selected nodes' coordinates |
+| `Ctrl+Shift+U` | Copy the selection's server URLs |
 | `Ctrl+V` | Paste                         |
 | `Ctrl+Shift+V` | Paste tags onto the selection |
 | `Ctrl+D` | Duplicate selection           |

@@ -21,6 +21,8 @@ pub enum Command {
     SelectionList,
     ZoomToSelection,
     Copy,
+    CopyCoordinates,
+    CopyUrl,
     Paste,
     PasteTags,
     Duplicate,
@@ -60,7 +62,7 @@ pub enum Command {
 }
 
 impl Command {
-    pub const ALL: [Self; 46] = [
+    pub const ALL: [Self; 48] = [
         Self::Open,
         Self::Save,
         Self::Quit,
@@ -71,6 +73,8 @@ impl Command {
         Self::SelectionList,
         Self::ZoomToSelection,
         Self::Copy,
+        Self::CopyCoordinates,
+        Self::CopyUrl,
         Self::Paste,
         Self::PasteTags,
         Self::Duplicate,
@@ -135,6 +139,22 @@ impl Command {
             ),
             Self::ZoomToSelection => KeyboardShortcut::new(Modifiers::NONE, Key::Num3),
             Self::Copy => KeyboardShortcut::new(Modifiers::CTRL, Key::C),
+            Self::CopyCoordinates => KeyboardShortcut::new(
+                Modifiers {
+                    ctrl: true,
+                    shift: true,
+                    ..Modifiers::NONE
+                },
+                Key::C,
+            ),
+            Self::CopyUrl => KeyboardShortcut::new(
+                Modifiers {
+                    ctrl: true,
+                    shift: true,
+                    ..Modifiers::NONE
+                },
+                Key::U,
+            ),
             Self::Paste => KeyboardShortcut::new(Modifiers::CTRL, Key::V),
             Self::PasteTags => KeyboardShortcut::new(
                 Modifiers {
@@ -261,6 +281,8 @@ impl Command {
             Self::SelectionList => "Alt+Shift+T",
             Self::ZoomToSelection => "3",
             Self::Copy => "Ctrl+C",
+            Self::CopyCoordinates => "Ctrl+Shift+C",
+            Self::CopyUrl => "Ctrl+Shift+U",
             Self::Paste => "Ctrl+V",
             Self::PasteTags => "Ctrl+Shift+V",
             Self::Duplicate => "Ctrl+D",
@@ -313,6 +335,8 @@ impl Command {
             Self::SelectionList => "Open the selection list",
             Self::ZoomToSelection => "Zoom to the selection",
             Self::Copy => "Copy selection",
+            Self::CopyCoordinates => "Copy the selected nodes' coordinates",
+            Self::CopyUrl => "Copy the selection's server URLs",
             Self::Paste => "Paste",
             Self::PasteTags => "Paste tags onto the selection",
             Self::Duplicate => "Duplicate selection",

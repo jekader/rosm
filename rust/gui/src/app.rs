@@ -2851,6 +2851,80 @@ impl RosmApp {
         }
     }
 
+    /// The selected nodes' coordinates as JOSM's decimal-degrees list, one
+    /// `lat, lon` line per node (`CopyCoordinatesAction`).
+    pub fn copy_coordinates_text(&self) -> Option<String> {
+        let lines: Vec<String> = self
+            .selected_nodes()
+            .into_iter()
+            .filter_map(|id| self.editor.data.node(id))
+            .filter(|node| !node.deleted)
+            .map(|node| {
+                format!(
+                    "{}, {}",
+                    format_decimal_degrees(node.lat),
+                    format_decimal_degrees(node.lon)
+                )
+            })
+            .collect();
+        (!lines.is_empty()).then(|| lines.join("\n"))
+    }
+
+    /// The osm.org browse URLs of the selection (and a selected note), one per
+    /// line, skipping primitives that are not on the server yet
+    /// (`CopyUrlAction`).
+    pub fn copy_urls_text(&self) -> Option<String> {
+        let mut lines: Vec<String> = self
+            .shell
+            .selection
+            .items()
+            .iter()
+            .filter(|primitive| primitive.id() > 0)
+            .map(|primitive| {
+                format!(
+                    "https://www.openstreetmap.org/{}/{}",
+                    primitive.kind(),
+                    primitive.id()
+                )
+            })
+            .collect();
+        if let Some(id) = self.services.notes.selected {
+            if id > 0 {
+                lines.push(format!("https://www.openstreetmap.org/note/{id}"));
+            }
+        }
+        (!lines.is_empty()).then(|| lines.join("\n"))
+    }
+
+    /// Copies the selected node coordinates to the system clipboard.
+    pub fn copy_coordinates(&mut self, ctx: &egui::Context) {
+        match self.copy_coordinates_text() {
+            Some(text) => {
+                ctx.copy_text(text);
+                self.shell.set_status(format!(
+                    "Copied {} coordinate(s)",
+                    self.selected_nodes().len()
+                ));
+            }
+            None => self.shell.set_status("Select at least one node first"),
+        }
+    }
+
+    /// Copies the selection's osm.org URLs to the system clipboard.
+    pub fn copy_urls(&mut self, ctx: &egui::Context) {
+        match self.copy_urls_text() {
+            Some(text) => {
+                let count = text.lines().count();
+                ctx.copy_text(text);
+                self.shell
+                    .set_status(format!("Copied {count} server URL(s)"));
+            }
+            None => self
+                .shell
+                .set_status("The selection has no primitive saved on the server"),
+        }
+    }
+
     /// The paste offset: the clipboard centre under the map cursor, or none.
     fn paste_offset(&self, clipboard: &rosm_core::Clipboard) -> (f64, f64) {
         match (self.cursor, clipboard.center()) {
@@ -3312,6 +3386,8 @@ impl RosmApp {
             Command::SelectionList => self.open_selection_list(),
             Command::ZoomToSelection => self.fit_selection(),
             Command::Copy => self.copy_selection(),
+            Command::CopyCoordinates => self.copy_coordinates(ctx),
+            Command::CopyUrl => self.copy_urls(ctx),
             Command::Paste => self.paste_clipboard(),
             Command::PasteTags => self.paste_tags_to_selection(),
             Command::Duplicate => self.duplicate_selection(),
@@ -3488,6 +3564,16 @@ pub fn read_osm_file(path: &Path) -> io::Result<DataSet> {
     }
 }
 
+/// JOSM's `###0.0######` decimal-degrees format: seven decimals at most and
+/// at least one, so a whole-number latitude still carries its `.0`.
+fn format_decimal_degrees(value: f64) -> String {
+    let mut text = format!("{value:.7}");
+    while text.ends_with('0') && !text.ends_with(".0") {
+        text.pop();
+    }
+    text
+}
+
 /// Writes an OSM file, choosing the format from the extension like
 /// [`read_osm_file`], so saving an opened `.pbf` keeps it a PBF.
 pub fn write_osm_file(path: &Path, data: &DataSet) -> io::Result<()> {
@@ -3510,6 +3596,47 @@ mod tests {
               <way id='10'><nd ref='1'/><nd ref='2'/></way>
             </osm>"#,
         ))
+    }
+
+    #[test]
+    fn copy_coordinates_lists_selected_nodes_in_josm_format() {
+        let mut app = app();
+        app.select_primitive(PrimitiveRef::Node(1));
+        assert_eq!(app.copy_coordinates_text().as_deref(), Some("52.9, 8.4"));
+        app.add_to_selection(PrimitiveRef::Node(2));
+        assert_eq!(
+            app.copy_coordinates_text().as_deref(),
+            Some("52.9, 8.4\n52.91, 8.41")
+        );
+        app.select_primitive(PrimitiveRef::Way(10));
+        assert_eq!(app.copy_coordinates_text(), None);
+        assert_eq!(format_decimal_degrees(52.0), "52.0");
+        assert_eq!(format_decimal_degrees(-8.405_060_0), "-8.40506");
+    }
+
+    #[test]
+    fn copy_urls_skips_new_primitives_and_includes_the_selected_note() {
+        let mut app = app();
+        app.select_primitive(PrimitiveRef::Way(10));
+        app.add_to_selection(PrimitiveRef::Node(1));
+        assert_eq!(
+            app.copy_urls_text().as_deref(),
+            Some(
+                "https://www.openstreetmap.org/way/10\n\
+                 https://www.openstreetmap.org/node/1"
+            )
+        );
+        app.shell.selection.set(PrimitiveRef::Node(-1));
+        assert_eq!(app.copy_urls_text(), None);
+        app.shell.selection.set(PrimitiveRef::Way(10));
+        app.services.notes.selected = Some(101);
+        assert_eq!(
+            app.copy_urls_text().as_deref(),
+            Some(
+                "https://www.openstreetmap.org/way/10\n\
+                 https://www.openstreetmap.org/note/101"
+            )
+        );
     }
 
     #[test]

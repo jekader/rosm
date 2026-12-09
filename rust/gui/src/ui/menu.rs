@@ -205,6 +205,40 @@ fn edit_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
             }
         }
         ui.separator();
+        let has_node = app
+            .shell
+            .selection
+            .items()
+            .iter()
+            .any(|primitive| matches!(primitive, crate::osm::PrimitiveRef::Node(_)));
+        let has_saved = app
+            .shell
+            .selection
+            .items()
+            .iter()
+            .any(|primitive| primitive.id() > 0);
+        if ui
+            .add_enabled(
+                has_node,
+                Button::new("Copy coordinates")
+                    .shortcut_text(Command::CopyCoordinates.shortcut_label()),
+            )
+            .clicked()
+        {
+            app.run_command(Command::CopyCoordinates, ui.ctx());
+            ui.close();
+        }
+        if ui
+            .add_enabled(
+                has_saved,
+                Button::new("Copy server URLs").shortcut_text(Command::CopyUrl.shortcut_label()),
+            )
+            .clicked()
+        {
+            app.run_command(Command::CopyUrl, ui.ctx());
+            ui.close();
+        }
+        ui.separator();
         if ui.button("Move selection to coordinates…").clicked() {
             app.open_move_dialog();
             ui.close();

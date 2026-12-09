@@ -22,6 +22,10 @@ wasm = ["dep:wasmi", "dep:serde", "dep:serde_json"]
 ureq = "2"
 # The OSM boolean helpers (`OsmUtils`) the tag-switcher logic reads.
 osm-utils-rs = { path = "../osm-utils-rs" }
+# Pure-Rust DEFLATE decoder for PBF blobs and zip entries. It is already in the
+# dependency tree through `flate2`/`ureq`; the hand-rolled bit-at-a-time reader
+# was the slowest part of opening an extract.
+miniz_oxide = "0.9"
 # Pure-Rust WASM interpreter for the plugin host. Only built with `--features wasm`.
 # `wat` is enabled so tests and the example guest need no wasm32 target.
 wasmi = { version = "2", optional = true, default-features = false, features = [

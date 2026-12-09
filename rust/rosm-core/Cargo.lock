@@ -430,6 +430,7 @@ dependencies = [
 name = "rosm-core"
 version = "0.1.0"
 dependencies = [
+ "miniz_oxide",
  "osm-utils-rs",
  "serde",
  "serde_json",

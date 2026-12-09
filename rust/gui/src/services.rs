@@ -720,8 +720,11 @@ pub struct NotesState {
     pub visible: bool,
     pub notes: Vec<Note>,
     pub selected: Option<i64>,
-    /// Text of a new note to create at the map centre.
+    /// Text of a new note to create.
     pub new_text: String,
+    /// The position picked by the Add note map mode, or `None` for the map
+    /// centre.
+    pub new_position: Option<(f64, f64)>,
     /// Text of the comment/close/reopen action on the selected note.
     pub comment_text: String,
     /// Leave closed notes out of the list and the map layer.
@@ -1314,20 +1317,38 @@ impl RosmApp {
         self.services.notes.error = None;
     }
 
-    /// Creates a note at the map centre with the composed text.
+    /// The Add note map mode's click: remembers the clicked position, shows
+    /// the Notes window and asks for the text there.
+    pub fn start_note_at(&mut self, lat: f64, lon: f64) {
+        self.services.notes.open = true;
+        self.services.notes.visible = true;
+        self.services.notes.error = None;
+        self.services.notes.new_position = Some((lat, lon));
+        self.map.center_lat = lat;
+        self.map.center_lon = lon;
+        self.shell.set_status(format!(
+            "New note at {lat:.5}, {lon:.5}: type the note and press Create note"
+        ));
+    }
+
+    /// Creates a note at the position picked in the Add note mode, or at the
+    /// map centre when the mode was not used.
     pub fn create_note_at_center(&mut self) {
         let text = self.services.notes.new_text.trim().to_owned();
         if text.is_empty() {
             self.services.notes.error = Some("Enter the note text first".to_owned());
             return;
         }
-        match self
-            .api
-            .create_note(self.map.center_lat, self.map.center_lon, &text)
-        {
+        let (lat, lon) = self
+            .services
+            .notes
+            .new_position
+            .unwrap_or((self.map.center_lat, self.map.center_lon));
+        match self.api.create_note(lat, lon, &text) {
             Ok(note) => {
                 let id = note.id;
                 self.services.notes.new_text.clear();
+                self.services.notes.new_position = None;
                 self.update_note(note);
                 self.shell.set_status(format!("Created note {id}"));
             }
@@ -4113,6 +4134,28 @@ mod tests {
                </comment>\
              </note></osm>"
         ))
+    }
+
+    #[test]
+    fn the_note_mode_creates_the_note_at_the_clicked_position() {
+        let (mut app, transport) = app_with(vec![note_response(56, "open", "opened", "bench")]);
+        app.start_note_at(52.5163, 13.3777);
+        assert!(app.services.notes.open);
+        assert!(app.services.notes.visible);
+        assert_eq!(
+            app.services.notes.new_position,
+            Some((52.5163, 13.3777))
+        );
+        app.services.notes.new_text = "bench".to_owned();
+        app.create_note_at_center();
+        let requests = transport.requests.borrow();
+        assert!(
+            requests[0].url.contains("lat=52.5163&lon=13.3777&text=bench"),
+            "{}",
+            requests[0].url
+        );
+        assert_eq!(app.services.notes.new_position, None);
+        assert_eq!(app.services.notes.selected, Some(56));
     }
 
     #[test]

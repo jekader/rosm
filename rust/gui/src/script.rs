@@ -522,6 +522,11 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
                 },
             ];
         }
+        "note-mode-demo" => {
+            app.activate_tool(crate::ui::Tool::AddNote);
+            app.start_note_at(52.9008, 8.4056);
+            app.services.notes.new_text = "Bench missing here".to_owned();
+        }
         "note-new" => app.services.notes.new_text = rest.to_owned(),
         "note-comment" => app.services.notes.comment_text = rest.to_owned(),
         "note-select" => {

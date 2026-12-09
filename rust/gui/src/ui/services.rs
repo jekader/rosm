@@ -122,10 +122,14 @@ fn notes_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 ui.label(RichText::new(format!("{shown} of {total}")).weak());
             });
             ui.horizontal(|ui| {
+                let hint = match app.services.notes.new_position {
+                    Some((lat, lon)) => format!("New note at {lat:.5}, {lon:.5}"),
+                    None => "New note at the map centre".to_owned(),
+                };
                 let response = ui.add(
                     TextEdit::singleline(&mut app.services.notes.new_text)
                         .desired_width(260.0)
-                        .hint_text("New note at the map centre"),
+                        .hint_text(hint),
                 );
                 let submitted =
                     response.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));

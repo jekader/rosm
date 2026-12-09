@@ -265,9 +265,10 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
   places files without a position on it. No thumbnails or playback.
 - **Notes**: File → Notes… downloads the OSM notes in view and lists them;
   open notes are amber markers on the map, closed ones grey. Clicking a note
-  centres the map on it and shows its comments. With an OSM token you can
-  create a note at the map centre and comment on, close or reopen the selected
-  note; the window shows what the API answered (a missing token is a message,
+  centres the map on it and shows its comments. The Note tool places a new
+  note at the clicked position, while the window can also create one at the
+  map centre; with an OSM token you can comment on, close or reopen the
+  selected note and the window shows what the API answered (a missing token is a message,
   not a panic). "Hide closed" and the text filter narrow both the list and the
   map markers, and "Reload" refetches the selected note with comments other
   users added since the download.
@@ -418,6 +419,7 @@ cargo run -- --screenshot docs/conflicts.png --script fixtures/conflict.script f
 cargo run -- --screenshot docs/changeset-manager.png --script fixtures/changeset.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/changeset-query.png --script fixtures/changeset-query.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/notes.png --script fixtures/notes.script fixtures/crossingWays.osm
+cargo run -- --screenshot docs/add-note.png --script fixtures/add-note.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/layers.png --script fixtures/layers.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/session.png --script fixtures/session.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/validator.png --script fixtures/validate.script fixtures/validation.osm

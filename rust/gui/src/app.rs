@@ -3213,6 +3213,10 @@ impl RosmApp {
                         .set_status("Drag a way node to place it precisely"),
                 }
             }
+            crate::ui::Tool::AddNote => {
+                let (lat, lon) = self.map.lat_lon_at(rect, pos);
+                self.start_note_at(lat, lon);
+            }
             crate::ui::Tool::Delete => {
                 if shift {
                     match self.map.hit_test_segment(rect, pos, &self.editor.data) {

@@ -83,12 +83,13 @@ pub enum Tool {
     Extrude,
     Accuracy,
     Parallel,
+    AddNote,
     Delete,
 }
 
 impl Tool {
     /// The order of the vertical tool strip, select and move first.
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 13] = [
         Self::Select,
         Self::Zoom,
         Self::Move,
@@ -100,6 +101,7 @@ impl Tool {
         Self::Extrude,
         Self::Accuracy,
         Self::Parallel,
+        Self::AddNote,
         Self::Delete,
     ];
 
@@ -116,6 +118,7 @@ impl Tool {
             Self::Extrude => "Extrude",
             Self::Accuracy => "Accuracy",
             Self::Parallel => "Parallel",
+            Self::AddNote => "Note",
             Self::Delete => "Delete",
         }
     }
@@ -134,6 +137,7 @@ impl Tool {
             Self::Extrude => "mapmode/extrude/extrude",
             Self::Accuracy => "mapmode/improvewayaccuracy",
             Self::Parallel => "mapmode/parallel",
+            Self::AddNote => "mapmode/addnote",
             Self::Delete => "mapmode/delete",
         }
     }
@@ -153,6 +157,7 @@ impl Tool {
             Self::Extrude => "Drag a way segment to extrude it into a rectangle",
             Self::Accuracy => "Drag a way node to place it precisely (snaps to nodes and segments)",
             Self::Parallel => "Drag a way sideways to create a parallel copy",
+            Self::AddNote => "Click the map to place a new OSM note there",
             Self::Delete => {
                 "Click a primitive to delete it; Shift-click a segment, Ctrl-click deletes referrers"
             }
@@ -483,6 +488,7 @@ mod tests {
             Tool::Extrude,
             Tool::Accuracy,
             Tool::Parallel,
+            Tool::AddNote,
             Tool::Delete,
         ] {
             assert!(!tool.label().is_empty());
@@ -492,7 +498,7 @@ mod tests {
 
     #[test]
     fn the_tool_strip_covers_every_tool_in_order() {
-        assert_eq!(Tool::ALL.len(), 12);
+        assert_eq!(Tool::ALL.len(), 13);
         assert_eq!(Tool::ALL[0], Tool::Select);
         assert_eq!(Tool::ALL[1], Tool::Zoom);
         assert_eq!(Tool::ALL[2], Tool::Move);

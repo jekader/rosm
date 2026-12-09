@@ -289,6 +289,7 @@ fn set_cursor(app: &RosmApp, ctx: &Context, response: &egui::Response) {
         | Tool::Extrude
         | Tool::Accuracy
         | Tool::Parallel
+        | Tool::AddNote
         | Tool::Zoom => egui::CursorIcon::Crosshair,
     };
     ctx.set_cursor_icon(icon);

@@ -1061,13 +1061,15 @@ mod tests {
 
     #[test]
     fn serialisation_covers_tags_ways_relations_and_bounds() {
-        let mut data = DataSet::default();
-        data.bounds = Some(crate::model::Bounds {
-            min_lat: 1.0,
-            min_lon: 2.0,
-            max_lat: 3.0,
-            max_lon: 4.0,
-        });
+        let mut data = DataSet {
+            bounds: Some(crate::model::Bounds {
+                min_lat: 1.0,
+                min_lon: 2.0,
+                max_lat: 3.0,
+                max_lon: 4.0,
+            }),
+            ..DataSet::default()
+        };
         let mut node = Node::new(1, 1.0, 2.0);
         node.tags.put("k", "v");
         data.insert_node(node);

@@ -2877,6 +2877,9 @@ impl RosmApp {
     /// Persists the UI state after a theme, dock or layer toggle. Errors are
     /// warnings: a read-only home directory must not break editing.
     pub fn remember_ui_settings(&mut self) {
+        if !self.persist_ui_settings {
+            return;
+        }
         if let Err(error) = self.persist_settings() {
             eprintln!("warning: could not save the settings: {error}");
         }
@@ -2980,6 +2983,9 @@ impl RosmApp {
     /// Saves to the path the settings came from; a no-op when nothing is
     /// configured. Errors are returned for the caller to show.
     pub fn persist_settings(&mut self) -> Result<(), String> {
+        if !self.persist_ui_settings {
+            return Ok(());
+        }
         let Some(path) = self.settings_path.clone() else {
             return Ok(());
         };

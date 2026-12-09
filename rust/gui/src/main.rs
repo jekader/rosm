@@ -197,6 +197,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     let parse_start = std::time::Instant::now();
     let mut app = app::RosmApp::open(&file)?;
+    // Scripted and headless runs exist to produce docs or benchmarks. Their
+    // demo state (for example the rotated engineering grid) must not be
+    // written back as the user's own preference.
+    if script.is_some() || screenshot.is_some() || bench.is_some() {
+        app.persist_ui_settings = false;
+    }
     if let Err(error) = app.load_default_settings() {
         eprintln!("warning: could not load the OAuth settings: {error}");
     }

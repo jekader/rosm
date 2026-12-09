@@ -98,6 +98,10 @@ pub struct RosmApp {
     /// Where the OAuth settings are persisted, when the app was started from
     /// the desktop shell (`None` in tests keeps them off the real disk).
     pub settings_path: Option<PathBuf>,
+    /// Whether UI changes are written back to the settings file. Scripted and
+    /// headless runs (`--script`, `--screenshot`, `--bench-*`) turn this off
+    /// so a demo state never clobbers the user's preferences.
+    pub persist_ui_settings: bool,
     /// The pure-Rust file selector shared by the open/save/GPX dialogs.
     pub file_dialog: FileDialog,
     /// What the next picked path should do.
@@ -180,6 +184,7 @@ impl RosmApp {
             services: Services::default(),
             session: SessionState::default(),
             settings_path: None,
+            persist_ui_settings: true,
             file_dialog: FileDialog::new(),
             file_dialog_target: None,
             filters: crate::filter::FilterState::default(),
@@ -5489,6 +5494,58 @@ mod tests {
         assert_eq!(info.len(), 1);
         assert!(info[0].contains("#map="), "{}", info[0]);
         assert!(app.history_web_urls().is_err());
+    }
+
+    #[test]
+    fn the_default_grid_is_axis_aligned() {
+        let fresh = app();
+        assert_eq!(fresh.shell.grid.rotation_deg, 0.0);
+        assert!(!fresh.shell.grid.engineering);
+        // Switching to the engineering grid must not inherit a rotation from
+        // anywhere; only set_grid_rotation or align_grid_rotation turns it.
+        let mut app = app();
+        app.set_grid_engineering(true);
+        assert_eq!(app.shell.grid.rotation_deg, 0.0);
+    }
+
+    #[test]
+    fn a_scripted_demo_does_not_persist_its_grid_state() {
+        let dir = std::env::temp_dir().join("rosm-grid-script-test");
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let path = dir.join("config.toml");
+        std::fs::write(&path, "[display]\ngrid_rotation = 0\n").expect("initial config");
+
+        let mut app = app();
+        app.settings_path = Some(path.clone());
+        app.persist_ui_settings = false;
+        crate::script::run_script(
+            &mut app,
+            "grid on\ngrid-engineering on\ngrid-spacing-m 100\ngrid-rotation 20",
+        )
+        .expect("grid script runs");
+        // The demo state is applied in memory...
+        assert!((app.shell.grid.rotation_deg - 20.0).abs() < 1e-9);
+        assert!(app.shell.grid.engineering);
+        // ...but a docs/benchmark run leaves the user's config untouched.
+        let saved = std::fs::read_to_string(&path).expect("config still readable");
+        assert!(!saved.contains("grid_rotation = 20"), "{saved}");
+        assert!(!saved.contains("grid_engineering"), "{saved}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_interactive_grid_change_is_persisted() {
+        let dir = std::env::temp_dir().join("rosm-grid-persist-test");
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let path = dir.join("config.toml");
+        std::fs::write(&path, "").expect("initial config");
+
+        let mut app = app();
+        app.settings_path = Some(path.clone());
+        app.set_grid_rotation(7.5);
+        let saved = std::fs::read_to_string(&path).expect("config written");
+        assert!(saved.contains("grid_rotation = 7.5"), "{saved}");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

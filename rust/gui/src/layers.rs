@@ -409,7 +409,7 @@ pub fn gpx_to_data(gpx: &rosm_core::gpx::Gpx, options: GpxMergeOptions) -> (rosm
     let mut ids = rosm_core::IdGenerator::default();
     let mut summary = GpxMergeSummary::default();
 
-    let mut add_way = |points: &[rosm_core::gpx::GpxPoint],
+    let add_way = |points: &[rosm_core::gpx::GpxPoint],
                        name: Option<&str>,
                        kind: &str,
                        data: &mut rosm_core::DataSet,

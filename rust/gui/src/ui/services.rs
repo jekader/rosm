@@ -1658,6 +1658,19 @@ pub(crate) fn server_body(app: &mut RosmApp, ui: &mut egui::Ui) {
             );
             ui.end_row();
         });
+    let proxy = crate::settings::SavedSettings::from_dialog(
+        &app.services.settings,
+        None,
+    )
+    .proxy_url();
+    ui.label(
+        RichText::new(match proxy {
+            Some(url) => format!("HTTP proxy: {url}"),
+            None => "No HTTP proxy (direct connection)".to_owned(),
+        })
+        .weak()
+        .size(11.0),
+    );
     if ui.button("Clear proxy").clicked() {
         app.services.settings.proxy_host.clear();
         app.services.settings.proxy_user.clear();

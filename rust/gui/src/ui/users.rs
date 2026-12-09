@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use egui::RichText;
 
 use crate::app::RosmApp;
-use crate::osm::{self, DataSet, PrimitiveRef};
+use crate::osm::{DataSet, PrimitiveRef};
 
 /// One user that appears in the current data set.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -201,7 +201,11 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
                                 ui.label(row.last_timestamp.as_deref().unwrap_or("-"));
                                 if ui
                                     .small_button("Select")
-                                    .on_hover_text("Select every object this user last edited")
+                                    .on_hover_text(format!(
+                                        "Select the {} object(s) {} last edited",
+                                        row.total(),
+                                        row.label()
+                                    ))
                                     .clicked()
                                 {
                                     select = Some(row.clone());
@@ -310,7 +314,7 @@ mod tests {
         );
         let bob = user_objects(&data, &rows[1]);
         assert_eq!(bob, vec![PrimitiveRef::Node(3), PrimitiveRef::Way(10)]);
-        assert!(osm::is_live(&data, bob[0]));
+        assert!(crate::osm::is_live(&data, bob[0]));
     }
 
     #[test]

@@ -471,6 +471,12 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
             app.load_session(std::path::Path::new(rest.trim()))?;
         }
         "download-dialog" => app.open_download_dialog(),
+        "download-primitive" => {
+            if let Some(way) = app.data().ways.keys().next().copied() {
+                app.select_primitive(crate::osm::PrimitiveRef::Way(way));
+            }
+            app.open_download_primitive_dialog();
+        }
         "upload-dialog" => app.open_upload_dialog(),
         "upload-selection-dialog" => app.open_upload_selection_dialog(),
         "notes-demo" => {

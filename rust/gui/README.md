@@ -66,6 +66,10 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
   and every tag, with a Copy button.
 - **Minimap**: View → Minimap shows the data and the current viewport on a small
   overview map; click or drag there to move the map.
+- **Download primitive and update data**: File → Download primitive… opens the
+  download modal on its primitive tab prefilled with a single selected object,
+  and File → Update data re-downloads the active layer's area and merges it
+  without moving the viewport.
 - **Recent files and close changeset**: File → Open recent reopens the last ten
   files (the list is persisted), and File → Close changeset… loads and closes an
   open changeset by id or finds a user's open ones.
@@ -407,6 +411,7 @@ cargo run -- --screenshot docs/simplify.png --script fixtures/simplify.script fi
 cargo run -- --screenshot docs/distribute.png --script fixtures/distribute.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/mirror.png --script fixtures/mirror.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/download.png --script fixtures/download.script fixtures/crossingWays.osm
+cargo run -- --screenshot docs/download-primitive.png --script fixtures/download-primitive.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/preferences.png --script fixtures/preferences.script fixtures/crossingWays.osm
 ROSM_OSM_TOKEN=demo cargo run -- --screenshot docs/upload.png --script fixtures/upload.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/conflicts.png --script fixtures/conflict.script fixtures/crossingWays.osm

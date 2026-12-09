@@ -981,6 +981,34 @@ impl RosmApp {
         self.apply_download(bounds, false, false);
     }
 
+    /// Opens the download modal on its coordinates tab, prefilled with the
+    /// single selected primitive (JOSM `DownloadPrimitiveAction`).
+    pub fn open_download_primitive_dialog(&mut self) {
+        self.open_download_dialog();
+        self.services.download.tab = DownloadTab::Coordinates;
+        self.services.download.object_id = match self.shell.selection.items() {
+            [primitive] => format!("{} {}", primitive.kind(), primitive.id()),
+            _ => String::new(),
+        };
+        self.services.download.error = None;
+        self.shell.set_status(
+            "Download primitive: enter a node, way or relation id, or select one first",
+        );
+    }
+
+    /// Re-downloads every primitive in the active layer's area and merges it
+    /// (JOSM File → Update data). The viewport stays where it is.
+    pub fn update_data(&mut self) {
+        let Some(bounds) = self.data_bounds() else {
+            self.shell
+                .set_status("There is no loaded data to update");
+            return;
+        };
+        self.shell
+            .set_status("Updating the loaded data from OSM");
+        self.apply_download(bounds.padded(0.01), false, false);
+    }
+
     /// Downloads one primitive by id from the coordinates tab.
     pub fn download_object(&mut self) {
         let (kind, id) = match self.services.download.object_primitive() {
@@ -2650,6 +2678,43 @@ mod tests {
             Box::new(Shared(transport.clone())),
         );
         (app, transport)
+    }
+
+    #[test]
+    fn download_primitive_prefills_the_single_selection() {
+        let (mut app, _transport) = app_with(Vec::new());
+        app.select_primitive(crate::osm::PrimitiveRef::Node(1));
+        app.open_download_primitive_dialog();
+        assert!(app.services.download.open);
+        assert_eq!(app.services.download.tab, DownloadTab::Coordinates);
+        assert_eq!(app.services.download.object_id, "node 1");
+
+        app.shell.selection.set_many([
+            crate::osm::PrimitiveRef::Node(1),
+            crate::osm::PrimitiveRef::Node(2),
+        ]);
+        app.open_download_primitive_dialog();
+        assert_eq!(app.services.download.object_id, "");
+    }
+
+    #[test]
+    fn update_data_downloads_the_loaded_area_and_merges_it() {
+        let (mut app, transport) = app_with(vec![HttpResponse::ok(
+            "<osm version='0.6'><node id='1' lat='52.9' lon='8.4'/></osm>",
+        )]);
+        app.update_data();
+        let requests = transport.requests.borrow();
+        assert_eq!(requests.len(), 1);
+        assert!(requests[0].url.contains("map?bbox="), "{}", requests[0].url);
+        assert!(
+            app.shell.status.contains("Downloaded"),
+            "{}",
+            app.shell.status
+        );
+
+        let mut empty = RosmApp::new(DataSet::default());
+        empty.update_data();
+        assert!(empty.shell.status.contains("no loaded data"));
     }
 
     #[test]

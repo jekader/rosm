@@ -72,6 +72,20 @@ fn file_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
             app.open_download_dialog();
             ui.close();
         }
+        if ui.button("Download primitive…").clicked() {
+            app.open_download_primitive_dialog();
+            ui.close();
+        }
+        if ui
+            .add_enabled(app.data_bounds().is_some(), Button::new("Update data"))
+            .on_hover_text(
+                "Re-download the active layer's area and merge the result, keeping local edits",
+            )
+            .clicked()
+        {
+            app.update_data();
+            ui.close();
+        }
         if ui.button("Upload changes…").clicked() {
             app.open_upload_dialog();
             ui.close();

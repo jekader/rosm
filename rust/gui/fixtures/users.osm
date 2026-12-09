@@ -1,0 +1,20 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<osm version='0.6' generator='ROSM'>
+  <node id='1' lat='52.9005' lon='8.4055' user='alice' uid='7' timestamp='2024-03-02T10:00:00Z'/>
+  <node id='2' lat='52.9010' lon='8.4060' user='alice' uid='7' timestamp='2024-03-03T10:00:00Z'/>
+  <node id='3' lat='52.9015' lon='8.4050' user='bob' uid='9' timestamp='2024-02-01T10:00:00Z'/>
+  <node id='4' lat='52.9008' lon='8.4068' user='carol' uid='12' timestamp='2024-01-15T10:00:00Z'/>
+  <way id='10' user='alice' uid='7' timestamp='2024-03-04T10:00:00Z'>
+    <nd ref='1'/><nd ref='2'/><nd ref='3'/>
+    <tag k='highway' v='residential'/>
+    <tag k='name' v='Example street'/>
+  </way>
+  <way id='11' user='bob' uid='9' timestamp='2024-02-02T10:00:00Z'>
+    <nd ref='1'/><nd ref='4'/>
+    <tag k='highway' v='footway'/>
+  </way>
+  <relation id='20' user='carol' uid='12' timestamp='2024-01-20T10:00:00Z'>
+    <member type='way' ref='10' role=''/>
+    <tag k='type' v='route'/>
+  </relation>
+</osm>

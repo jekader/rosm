@@ -22,6 +22,7 @@ pub enum ShellAction {
     Notes,
     Session,
     Relations,
+    UserList,
     Validator,
     ValidatorManagement,
     MapStyle,
@@ -99,6 +100,11 @@ const SHELL_ENTRIES: &[PaletteEntry] = &[
         label: "Relations…",
         keywords: "edit relation list members",
         action: PaletteAction::Shell(ShellAction::Relations),
+    },
+    PaletteEntry {
+        label: "Users…",
+        keywords: "edit data set users list uid last editor",
+        action: PaletteAction::Shell(ShellAction::UserList),
     },
     PaletteEntry {
         label: "Validator…",
@@ -296,6 +302,7 @@ pub fn run_action(app: &mut RosmApp, ctx: &egui::Context, action: PaletteAction)
             ShellAction::Notes => app.open_notes_dialog(),
             ShellAction::Session => app.session.dialog = true,
             ShellAction::Relations => app.open_relation_list(),
+            ShellAction::UserList => app.open_user_list(),
             ShellAction::Validator => app.open_validator(),
             ShellAction::ValidatorManagement => app.open_validator_management(),
             ShellAction::MapStyle => {

@@ -125,7 +125,7 @@ Priority is for the next slices: **P1** next, **P2** after that, **P3** later,
 | `gui/dialogs/layer/LayerListDialog` | ported | - | Data, imagery and GPX layers with visibility, merge, remove and dock sections. |
 | `gui/dialogs/InspectPrimitiveDialog`, `actions/InfoAction` | ported | - | Ctrl+I or View → Advanced info lists every selected primitive's metadata, coordinates/node list/members and sorted tags, with Copy. |
 | `gui/dialogs/SelectionListDialog` | ported | - | Alt+Shift+T lists the selection with per-row Zoom/remove, Zoom to selection, Clear and Close. |
-| `gui/dialogs/UserListDialog` | missing | P3 | No list of the data set's users. |
+| `gui/dialogs/UserListDialog` | ported | - | Edit → Users lists every distinct last editor with uid, node/way/relation counts and the newest timestamp, filters by name or uid, and Select selects all objects that user last edited. |
 | `gui/dialogs/MinimapDialog` | ported | P2 | View → Minimap shows the document (or the union of the data and the current view) with every way and the viewport rectangle; clicking or dragging centres the map there. |
 | `gui/dialogs/MenuItemSearchDialog` | ported | - | Help → Search menu items (Ctrl+Alt+F) filters every menu command and shell window by words or shortcut, with an arrow-key/Enter list that runs the highlighted entry. |
 | `gui/dialogs/MapPaintDialog` | ported | - | The Map style window lists the enabled styles bottom-first with enable/disable checkboxes and Up/Down ordering, the available catalog and the active style's settings panel. |

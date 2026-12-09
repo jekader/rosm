@@ -204,6 +204,10 @@ fn edit_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
             app.open_relation_list();
             ui.close();
         }
+        if ui.button("Users…").clicked() {
+            app.open_user_list();
+            ui.close();
+        }
         if item(app, ui, "Presets…", Command::Presets).clicked() {
             app.run_command(Command::Presets, ui.ctx());
             ui.close();

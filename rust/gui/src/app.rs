@@ -4011,6 +4011,7 @@ impl RosmApp {
             &mut shell.inspect_dialog,
             &mut shell.selection_list,
             &mut shell.menu_search,
+            &mut shell.user_list,
             &mut self.filters.open,
             &mut shell.preferences.open,
             &mut remote.dialog,
@@ -4060,6 +4061,7 @@ impl RosmApp {
         crate::ui::selection::windows(self, ui);
         crate::ui::minimap::windows(self, ui);
         crate::ui::palette::windows(self, ui);
+        crate::ui::users::windows(self, ui);
         services::windows(self, ui);
         crate::ui::layers::windows(self, ui);
         crate::ui::session::windows(self, ui);

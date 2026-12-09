@@ -28,6 +28,7 @@ pub mod theme;
 pub mod styles;
 pub mod toolbar;
 pub mod tool_strip;
+pub mod users;
 pub mod validator;
 
 use std::path::PathBuf;
@@ -289,6 +290,9 @@ pub struct Shell {
     pub selection_list: bool,
     /// The overview minimap (JOSM's MinimapDialog).
     pub minimap_open: bool,
+    /// The data-set user list and its filter.
+    pub user_list: bool,
+    pub user_filter: String,
     /// The most recently opened OSM files, newest first.
     pub recent_files: Vec<PathBuf>,
     /// The map style chooser.
@@ -362,6 +366,8 @@ impl Default for Shell {
             inspect_dialog: false,
             selection_list: false,
             minimap_open: false,
+            user_list: false,
+            user_filter: String::new(),
             recent_files: Vec::new(),
             style_dialog: false,
             style_path_input: String::new(),

@@ -465,6 +465,10 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
             .map_err(|error| error)?,
         "preferences" => app.open_preferences(),
         "validator-management" => app.open_validator_management(),
+        "user-list" => {
+            app.open_user_list();
+            app.shell.user_filter = rest.to_owned();
+        }
         "validator-ignore" => {
             let index = rest
                 .trim()

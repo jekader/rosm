@@ -3306,6 +3306,13 @@ impl RosmApp {
         self.paste_from(&clipboard);
     }
 
+    /// Pastes the clipboard at the coordinates it was copied from, JOSM's
+    /// `PasteAtSourceAction` (Ctrl+Alt+V), instead of under the pointer.
+    pub fn paste_clipboard_at_source(&mut self) {
+        let clipboard = self.clipboard.clone();
+        self.paste_from_offset(&clipboard, (0.0, 0.0), "at the source position");
+    }
+
     /// Applies the clipboard's shared tags to the selection (JOSM
     /// `PasteTagsAction`, Ctrl+Shift+V) as one undoable command.
     pub fn paste_tags_to_selection(&mut self) {
@@ -3361,6 +3368,15 @@ impl RosmApp {
 
     fn paste_from(&mut self, clipboard: &rosm_core::Clipboard) {
         let offset = self.paste_offset(clipboard);
+        self.paste_from_offset(clipboard, offset, "");
+    }
+
+    fn paste_from_offset(
+        &mut self,
+        clipboard: &rosm_core::Clipboard,
+        offset: (f64, f64),
+        where_: &str,
+    ) {
         match self.editor.paste(clipboard, offset) {
             Ok(pasted) => {
                 self.dirty = true;
@@ -3372,8 +3388,13 @@ impl RosmApp {
                     }
                 }));
                 self.reload_tags();
+                let suffix = if where_.is_empty() {
+                    String::new()
+                } else {
+                    format!(" {where_}")
+                };
                 self.shell
-                    .set_status(format!("Pasted {} primitive(s)", pasted.len()));
+                    .set_status(format!("Pasted {} primitive(s){suffix}", pasted.len()));
             }
             Err(error) => self.shell.set_status(error.to_string()),
         }
@@ -3925,6 +3946,7 @@ impl RosmApp {
             Command::CopyCoordinates => self.copy_coordinates(ctx),
             Command::CopyUrl => self.copy_urls(ctx),
             Command::Paste => self.paste_clipboard(),
+            Command::PasteAtSource => self.paste_clipboard_at_source(),
             Command::PasteTags => self.paste_tags_to_selection(),
             Command::Duplicate => self.duplicate_selection(),
             Command::Delete => self.delete_selection(),
@@ -4188,6 +4210,38 @@ mod tests {
             "{}",
             app.shell.status
         );
+    }
+
+    #[test]
+    fn paste_at_source_keeps_the_copied_coordinates() {
+        let mut app = app();
+        app.select_primitive(PrimitiveRef::Node(1));
+        app.copy_selection();
+        app.cursor = Some((10.0, 20.0));
+        app.paste_clipboard();
+        let moved = app
+            .shell
+            .selection
+            .single()
+            .and_then(|primitive| match primitive {
+                PrimitiveRef::Node(id) => app.editor.data.node(id),
+                _ => None,
+            })
+            .unwrap();
+        assert!((moved.lat - 10.0).abs() < 1e-9 && (moved.lon - 20.0).abs() < 1e-9);
+        app.undo();
+        app.paste_clipboard_at_source();
+        let source = app
+            .shell
+            .selection
+            .single()
+            .and_then(|primitive| match primitive {
+                PrimitiveRef::Node(id) => app.editor.data.node(id),
+                _ => None,
+            })
+            .unwrap();
+        assert!((source.lat - 52.90).abs() < 1e-9 && (source.lon - 8.40).abs() < 1e-9);
+        assert!(app.shell.status.contains("source position"));
     }
 
     #[test]

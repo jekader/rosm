@@ -232,6 +232,7 @@ fn edit_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
         for (label, command) in [
             ("Copy", Command::Copy),
             ("Paste", Command::Paste),
+            ("Paste at source", Command::PasteAtSource),
             ("Paste tags", Command::PasteTags),
             ("Duplicate", Command::Duplicate),
         ] {

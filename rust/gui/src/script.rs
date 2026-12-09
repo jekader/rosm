@@ -67,6 +67,7 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
         }
         "clear" => app.clear_selection(),
         "purge" => app.purge_deleted(),
+        "paste-source" => app.paste_clipboard_at_source(),
         "select-all" => app.select_all(),
         "invert-selection" => app.invert_selection(),
         "tool" => app.shell.tool = parse_tool(rest)?,

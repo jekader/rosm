@@ -30,6 +30,7 @@ pub enum Command {
     CopyCoordinates,
     CopyUrl,
     Paste,
+    PasteAtSource,
     PasteTags,
     Duplicate,
     Delete,
@@ -73,7 +74,7 @@ pub enum Command {
 }
 
 impl Command {
-    pub const ALL: [Self; 59] = [
+    pub const ALL: [Self; 60] = [
         Self::Open,
         Self::Save,
         Self::Quit,
@@ -93,6 +94,7 @@ impl Command {
         Self::CopyCoordinates,
         Self::CopyUrl,
         Self::Paste,
+        Self::PasteAtSource,
         Self::PasteTags,
         Self::Duplicate,
         Self::Delete,
@@ -161,6 +163,7 @@ impl Command {
             Self::CopyCoordinates => "copy_coordinates",
             Self::CopyUrl => "copy_url",
             Self::Paste => "paste",
+            Self::PasteAtSource => "paste_at_source",
             Self::PasteTags => "paste_tags",
             Self::Duplicate => "duplicate",
             Self::Delete => "delete",
@@ -260,6 +263,14 @@ impl Command {
                 Key::U,
             ),
             Self::Paste => KeyboardShortcut::new(Modifiers::CTRL, Key::V),
+            Self::PasteAtSource => KeyboardShortcut::new(
+                Modifiers {
+                    alt: true,
+                    ctrl: true,
+                    ..Modifiers::NONE
+                },
+                Key::V,
+            ),
             Self::PasteTags => KeyboardShortcut::new(
                 Modifiers {
                     ctrl: true,
@@ -434,6 +445,7 @@ impl Command {
             Self::CopyCoordinates => "Ctrl+Shift+C",
             Self::CopyUrl => "Ctrl+Shift+U",
             Self::Paste => "Ctrl+V",
+            Self::PasteAtSource => "Ctrl+Alt+V",
             Self::PasteTags => "Ctrl+Shift+V",
             Self::Duplicate => "Ctrl+D",
             Self::Delete => "Del",
@@ -499,6 +511,7 @@ impl Command {
             Self::CopyCoordinates => "Copy the selected nodes' coordinates",
             Self::CopyUrl => "Copy the selection's server URLs",
             Self::Paste => "Paste",
+            Self::PasteAtSource => "Paste at the copied objects' source position",
             Self::PasteTags => "Paste tags onto the selection",
             Self::Duplicate => "Duplicate selection",
             Self::Delete => "Delete selection",

@@ -1,0 +1,5 @@
+# Scripted state for docs/map-style-stack.png: the Map style dialog with two
+# enabled styles (the active-style list, ordering and per-style toggles).
+view 52.5048 13.4045 16.4
+style-enable builtin:Minimal
+map-style

@@ -1319,15 +1319,15 @@ impl MapView {
             ) {
                 Some(style) => (*style).clone(),
                 None => {
-                    let depth = self.style.sheet.link_depth().clamp(1, 4);
+                    let depth = self.style.link_depth().clamp(1, 4);
                     let parents =
-                        if self.style.sheet.needs_parent_links(PrimKind::Relation) {
+                        if self.style.needs_parent_links(PrimKind::Relation) {
                             parent_links(data, cache, PrimKind::Relation, relation.id, depth)
                         } else {
                             Vec::new()
                         };
                     let children =
-                        if self.style.sheet.needs_child_links(PrimKind::Relation) {
+                        if self.style.needs_child_links(PrimKind::Relation) {
                             child_links(data, cache, PrimKind::Relation, relation.id, depth)
                         } else {
                             Vec::new()
@@ -1508,9 +1508,9 @@ impl MapView {
             visible.sort_unstable();
             stats.ways_visible = visible.len();
             let mut painted = Vec::new();
-            let depth = self.style.sheet.link_depth().clamp(1, 4);
-            let needs_parents = self.style.sheet.needs_parent_links(PrimKind::Way);
-            let needs_children = self.style.sheet.needs_child_links(PrimKind::Way);
+            let depth = self.style.link_depth().clamp(1, 4);
+            let needs_parents = self.style.needs_parent_links(PrimKind::Way);
+            let needs_children = self.style.needs_child_links(PrimKind::Way);
             for &index in &visible {
                 let way = cache.way(index);
                 if self.hidden.contains(&PrimitiveRef::Way(way.id)) {
@@ -1672,9 +1672,9 @@ impl MapView {
                 if visible.len() > NODE_DRAW_CAP {
                     lod = true;
                 } else {
-                    let depth = self.style.sheet.link_depth().clamp(1, 4);
-                    let needs_parents = self.style.sheet.needs_parent_links(PrimKind::Node);
-                    let needs_children = self.style.sheet.needs_child_links(PrimKind::Node);
+                    let depth = self.style.link_depth().clamp(1, 4);
+                    let needs_parents = self.style.needs_parent_links(PrimKind::Node);
+                    let needs_children = self.style.needs_child_links(PrimKind::Node);
                     let empty_tags = rosm_core::model::Tags::new();
                     for (id, pos) in &visible {
                         let tags = data

@@ -16,28 +16,81 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
         return;
     }
     let mut open = true;
-    let mut selected: Option<String> = None;
+    let mut toggle: Option<(String, bool)> = None;
+    let mut reorder: Option<(String, i32)> = None;
     let mut load_path: Option<PathBuf> = None;
     let current = app.map.style.source_id.clone();
     egui::Window::new("Map style")
         .collapsible(false)
         .resizable(true)
         .default_width(430.0)
+        .default_pos(egui::pos2(410.0, 150.0))
+        .fade_in(false)
         .open(&mut open)
         .show(ui.ctx(), |ui| {
             ui.label(
-                RichText::new("MapCSS stylesheets applied to the map canvas.").weak(),
+                RichText::new(
+                    "MapCSS stylesheets painted onto the map canvas, bottom first; \
+                     a later style overlays the ones below it.",
+                )
+                .weak(),
             );
             ui.separator();
-            let entries = app.map.style.entries.clone();
-            for entry in entries {
-                let selected_style = entry.id() == current;
-                if ui
-                    .selectable_label(selected_style, entry.name.clone())
-                    .clicked()
-                    && !selected_style
-                {
-                    selected = Some(entry.id());
+            ui.label(RichText::new("Active styles").strong());
+            let enabled = app.map.style.enabled_entries();
+            let count = enabled.len();
+            for (index, entry) in enabled.iter().enumerate() {
+                let id = entry.id();
+                ui.horizontal(|ui| {
+                    let mut on = true;
+                    if ui
+                        .checkbox(&mut on, &entry.name)
+                        .on_hover_text(if count > 1 {
+                            "Disable this style"
+                        } else {
+                            "At least one style must stay enabled"
+                        })
+                        .changed()
+                        && !on
+                    {
+                        toggle = Some((id.clone(), false));
+                    }
+                    if index + 1 < count
+                        && ui
+                            .small_button("Up")
+                            .on_hover_text("Paint this style later (on top)")
+                            .clicked()
+                    {
+                        reorder = Some((id.clone(), 1));
+                    }
+                    if index > 0
+                        && ui
+                            .small_button("Down")
+                            .on_hover_text("Paint this style earlier (below)")
+                            .clicked()
+                    {
+                        reorder = Some((id.clone(), -1));
+                    }
+                    if id == current {
+                        ui.label(RichText::new("topmost").weak().size(11.0));
+                    }
+                });
+            }
+            let available: Vec<_> = app
+                .map
+                .style
+                .entries
+                .iter()
+                .filter(|entry| !app.map.style.is_enabled(&entry.id()))
+                .cloned()
+                .collect();
+            if !available.is_empty() {
+                ui.add_space(4.0);
+                ui.label(RichText::new("Available styles").weak());
+                for entry in available {
+                    if ui.button(format!("Enable {}", entry.name)).clicked() {
+                        toggle = Some((entry.id(), true));
+                    }
                 }
             }
             ui.separator();
@@ -83,10 +136,24 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
     if !open {
         app.shell.style_dialog = false;
     }
-    if let Some(id) = selected {
-        if let Err(error) = select_style(app, &id) {
-            app.shell.style_error = Some(error);
+    if let Some((id, enabled)) = toggle {
+        match app.map.style.set_enabled(&id, enabled) {
+            Ok(()) => {
+                app.shell.style_error = app.persist_settings().err();
+                app.shell.set_status(if enabled {
+                    format!("Map style enabled: {id}")
+                } else {
+                    format!("Map style disabled: {id}")
+                });
+            }
+            Err(error) => app.shell.style_error = Some(error),
         }
+    }
+    if let Some((id, delta)) = reorder
+        && app.map.style.move_style(&id, delta)
+    {
+        app.shell.style_error = app.persist_settings().err();
+        app.shell.set_status(format!("Map style order: {id}"));
     }
     if let Some(path) = load_path {
         match app.map.style.load_file(&path) {

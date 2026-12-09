@@ -438,6 +438,20 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
             app.sync_filters();
         }
         "validate" => app.open_validator(),
+        "map-style" => {
+            app.shell.style_dialog = true;
+            app.shell.style_error = None;
+        }
+        "style-enable" => app
+            .map
+            .style
+            .set_enabled(rest.trim(), true)
+            .map_err(|error| error)?,
+        "style-disable" => app
+            .map
+            .style
+            .set_enabled(rest.trim(), false)
+            .map_err(|error| error)?,
         "preferences" => app.open_preferences(),
         "preferences-tab" => {
             let tab = crate::ui::preferences::PreferencesTab::from_key(rest)

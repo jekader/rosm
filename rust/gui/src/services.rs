@@ -1891,7 +1891,9 @@ impl RosmApp {
             config.token = Some(saved.access_token.clone());
             self.api.set_config(config);
         }
-        if !saved.style.is_empty()
+        if !saved.enabled_styles.is_empty() {
+            self.map.style.restore_enabled(&saved.enabled_styles);
+        } else if !saved.style.is_empty()
             && let Err(error) = self.map.style.select(&saved.style)
         {
             // A style file may have been moved; keep the default style.
@@ -1980,6 +1982,7 @@ impl RosmApp {
             self.api.config().token.as_deref(),
         );
         saved.style = self.map.style.source_id.clone();
+        saved.enabled_styles = self.map.style.enabled_ids();
         saved.projection = self.map.projection.id().to_owned();
         saved.set_style_setting_map(self.map.style.setting_overrides());
         saved.filters = self.filters.encoded();
@@ -3472,6 +3475,36 @@ mod tests {
         let (mut restored, _) = app_with(Vec::new());
         restored.load_settings_from(&path).unwrap();
         assert_eq!(restored.map.projection, crate::map::Projection::Wgs84);
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn the_enabled_style_stack_is_persisted_and_restored() {
+        let (mut app, _) = app_with(Vec::new());
+        let path = std::env::temp_dir().join(format!(
+            "rosm-gui-style-stack-{}.txt",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_file(&path);
+        app.settings_path = Some(path.clone());
+        app.map
+            .style
+            .set_enabled("builtin:Minimal", true)
+            .unwrap();
+        app.persist_settings().unwrap();
+        let saved = SavedSettings::load(&path).unwrap();
+        assert_eq!(
+            saved.enabled_styles,
+            vec!["builtin:JOSM default", "builtin:Minimal"]
+        );
+
+        let (mut restored, _) = app_with(Vec::new());
+        restored.load_settings_from(&path).unwrap();
+        assert_eq!(
+            restored.map.style.enabled_ids(),
+            vec!["builtin:JOSM default", "builtin:Minimal"]
+        );
+        assert_eq!(restored.map.style.source_id, "builtin:Minimal");
         let _ = std::fs::remove_file(path);
     }
 

@@ -930,6 +930,72 @@ impl Style {
     }
 }
 
+impl Style {
+    /// Paints `top` over `self`, the MapPaint dialog's style stacking. A
+    /// declaration the upper style does not set leaves the lower one visible.
+    pub fn overlay(&mut self, top: &Style) {
+        if top.line_color.is_some() {
+            self.line_color = top.line_color;
+        }
+        if top.line_width > 0.0 {
+            self.line_width = top.line_width;
+            self.line_dashes = top.line_dashes.clone();
+        }
+        if top.casing_color.is_some() || top.casing_width > 0.0 {
+            if top.casing_color.is_some() {
+                self.casing_color = top.casing_color;
+            }
+            if top.casing_width > 0.0 {
+                self.casing_width = top.casing_width;
+                self.casing_dashes = top.casing_dashes.clone();
+            }
+        }
+        if top.fill_color.is_some() {
+            self.fill_color = top.fill_color;
+            self.fill_opacity = top.fill_opacity;
+            self.fill_extent = top.fill_extent;
+            self.fill_extent_threshold = top.fill_extent_threshold;
+        }
+        if top.repeat_image.is_some() {
+            self.repeat_image = top.repeat_image.clone();
+            self.repeat_image_align = top.repeat_image_align;
+            self.repeat_image_offset = top.repeat_image_offset;
+        }
+        if top.opacity != 1.0 {
+            self.opacity *= top.opacity;
+        }
+        if top.icon.is_some() {
+            self.icon = top.icon.clone();
+            self.icon_opacity = top.icon_opacity;
+        }
+        if top.symbol_size > 0.0 || top.symbol_fill.is_some() {
+            if top.symbol_size > 0.0 {
+                self.symbol_size = top.symbol_size;
+                self.symbol_shape = top.symbol_shape;
+                self.symbol_stroke = top.symbol_stroke;
+                self.symbol_stroke_width = top.symbol_stroke_width;
+            }
+            if top.symbol_fill.is_some() {
+                self.symbol_fill = top.symbol_fill;
+            }
+        }
+        if !matches!(top.text, TextValue::None) {
+            self.text = top.text.clone();
+            self.text_color = top.text_color;
+            self.font_size = top.font_size;
+            self.halo_color = top.halo_color;
+            self.halo_radius = top.halo_radius;
+            self.text_offset = top.text_offset;
+            self.text_along_line = top.text_along_line;
+        }
+        if top.z_index != 0.0 {
+            self.z_index = top.z_index;
+        }
+        self.props.extend(top.props.clone());
+        self.classes.extend(top.classes.iter().cloned());
+    }
+}
+
 impl Default for Style {
     fn default() -> Self {
         Self {
@@ -1322,15 +1388,29 @@ struct StyleCache {
     styles: HashMap<(u8, i64), Rc<Style>>,
 }
 
-/// The active style plus the chooser catalog and the per-primitive cache.
+/// One enabled paint style: its chooser entry, parsed sheet and effective
+/// `setting::*` values. The stack is painted bottom-first.
+#[derive(Clone, Debug)]
+struct StyleLayer {
+    entry: StyleEntry,
+    sheet: Arc<StyleSheet>,
+    setting_values: HashMap<String, bool>,
+}
+
+/// The active style stack plus the chooser catalog and the per-primitive
+/// cache. More than one style can be enabled in the Map style dialog; each
+/// layer's declarations are overlaid on the ones below it.
 pub struct MapStyle {
+    /// The topmost style's name, shown in menus and the status bar.
     pub name: String,
+    /// The topmost style's stable id, used for settings and persistence.
     pub source_id: String,
-    pub sheet: Arc<StyleSheet>,
+    /// Enabled styles in paint order, bottom first.
+    layers: Vec<StyleLayer>,
     pub entries: Vec<StyleEntry>,
     /// User overrides of the style's `setting::*` declarations, per style id.
     setting_overrides: HashMap<String, HashMap<String, bool>>,
-    /// The effective values for the active style (defaults plus overrides).
+    /// The effective values for the topmost style (defaults plus overrides).
     setting_values: HashMap<String, bool>,
     cache: RefCell<StyleCache>,
 }
@@ -1340,7 +1420,7 @@ impl Clone for MapStyle {
         Self {
             name: self.name.clone(),
             source_id: self.source_id.clone(),
-            sheet: self.sheet.clone(),
+            layers: self.layers.clone(),
             entries: self.entries.clone(),
             setting_overrides: self.setting_overrides.clone(),
             setting_values: self.setting_values.clone(),
@@ -1372,11 +1452,16 @@ impl Default for MapStyle {
             },
         ];
         let sheet = default_sheet();
+        let setting_values = sheet.default_setting_values();
         Self {
             name: entries[0].name.clone(),
             source_id: entries[0].id(),
-            setting_values: sheet.default_setting_values(),
-            sheet,
+            setting_values,
+            layers: vec![StyleLayer {
+                entry: entries[0].clone(),
+                sheet,
+                setting_values: default_sheet().default_setting_values(),
+            }],
             entries,
             setting_overrides: HashMap::new(),
             cache: RefCell::new(StyleCache {
@@ -1389,8 +1474,9 @@ impl Default for MapStyle {
 }
 
 impl MapStyle {
-    /// Selects a style by its stable id (`builtin:…` or `file:…`). A file
-    /// style that no longer exists is reloaded and reported as an error.
+    /// Selects a style by its stable id (`builtin:…` or `file:…`) and makes it
+    /// the only enabled style. A file style that no longer exists is reloaded
+    /// and reported as an error.
     pub fn select(&mut self, id: &str) -> Result<(), String> {
         if let Some(entry) = self.entries.iter().find(|entry| entry.id() == id).cloned() {
             return self.activate(entry);
@@ -1402,25 +1488,170 @@ impl MapStyle {
     }
 
     fn activate(&mut self, entry: StyleEntry) -> Result<(), String> {
-        let sheet = match &entry.source {
-            StyleSource::Builtin("Minimal") => minimal_sheet(),
-            StyleSource::Builtin(_) => default_sheet(),
-            StyleSource::File(path) => Arc::new(StyleSheet::parse(&read_with_imports(path)?)),
-        };
-        self.source_id = entry.id();
-        self.name = entry.name;
-        self.sheet = sheet;
+        let layer = self.make_layer(entry)?;
+        self.layers = vec![layer];
+        self.refresh_top();
+        Ok(())
+    }
+
+    fn sheet_for(&self, entry: &StyleEntry) -> Result<Arc<StyleSheet>, String> {
+        match &entry.source {
+            StyleSource::Builtin("Minimal") => Ok(minimal_sheet()),
+            StyleSource::Builtin(_) => Ok(default_sheet()),
+            StyleSource::File(path) => Ok(Arc::new(StyleSheet::parse(&read_with_imports(path)?))),
+        }
+    }
+
+    fn make_layer(&self, entry: StyleEntry) -> Result<StyleLayer, String> {
+        let sheet = self.sheet_for(&entry)?;
+        let mut setting_values = sheet.default_setting_values();
+        if let Some(overrides) = self.setting_overrides.get(&entry.id()) {
+            for (name, value) in overrides {
+                if sheet.setting(name).is_some() {
+                    setting_values.insert(name.clone(), *value);
+                }
+            }
+        }
+        Ok(StyleLayer {
+            entry,
+            sheet,
+            setting_values,
+        })
+    }
+
+    /// Keeps the topmost layer's identity and settings in step after the
+    /// stack changed, then drops the evaluated-style cache.
+    fn refresh_top(&mut self) {
+        if let Some(layer) = self.layers.last() {
+            self.source_id = layer.entry.id();
+            self.name = layer.entry.name.clone();
+        }
         self.recompute_setting_values();
         *self.cache.borrow_mut() = StyleCache {
             revision: u64::MAX,
             ..StyleCache::default()
         };
+    }
+
+    /// The enabled style ids in paint order, bottom first.
+    pub fn enabled_ids(&self) -> Vec<String> {
+        self.layers.iter().map(|layer| layer.entry.id()).collect()
+    }
+
+    /// The enabled styles in paint order, bottom first.
+    pub fn enabled_entries(&self) -> Vec<StyleEntry> {
+        self.layers
+            .iter()
+            .map(|layer| layer.entry.clone())
+            .collect()
+    }
+
+    pub fn is_enabled(&self, id: &str) -> bool {
+        self.layers.iter().any(|layer| layer.entry.id() == id)
+    }
+
+    /// Enables or disables one style. At least one style stays enabled, like
+    /// JOSM's MapPaint dialog.
+    pub fn set_enabled(&mut self, id: &str, enabled: bool) -> Result<(), String> {
+        let running = self.is_enabled(id);
+        if enabled == running {
+            return Ok(());
+        }
+        if enabled {
+            let entry = self
+                .entries
+                .iter()
+                .find(|entry| entry.id() == id)
+                .cloned()
+                .ok_or_else(|| format!("Unknown map style {id}"))?;
+            let layer = self.make_layer(entry)?;
+            self.layers.push(layer);
+        } else {
+            if self.layers.len() <= 1 {
+                return Err("At least one map style must stay enabled".to_owned());
+            }
+            self.layers.retain(|layer| layer.entry.id() != id);
+        }
+        self.refresh_top();
         Ok(())
     }
 
-    /// The settings the active stylesheet declares.
+    /// Restores an enabled-style stack from the configuration file. Unknown or
+    /// missing files are skipped so a stale entry cannot break startup; an
+    /// empty result keeps the current stack.
+    pub fn restore_enabled(&mut self, ids: &[String]) {
+        let mut layers = Vec::new();
+        for id in ids {
+            let Some(entry) = self.entries.iter().find(|entry| entry.id() == *id).cloned() else {
+                eprintln!("warning: enabled map style {id} is no longer in the catalog");
+                continue;
+            };
+            match self.make_layer(entry) {
+                Ok(layer) => layers.push(layer),
+                Err(error) => eprintln!("warning: could not restore map style {id}: {error}"),
+            }
+        }
+        if layers.is_empty() {
+            return;
+        }
+        self.layers = layers;
+        self.refresh_top();
+    }
+
+    /// Moves an enabled style `delta` positions in the bottom-first paint
+    /// order: positive paints it later (on top), negative earlier. Returns
+    /// whether the order changed.
+    pub fn move_style(&mut self, id: &str, delta: i32) -> bool {
+        let Some(index) = self
+            .layers
+            .iter()
+            .position(|layer| layer.entry.id() == id)
+        else {
+            return false;
+        };
+        let target = index as i32 + delta;
+        if target < 0 || target as usize >= self.layers.len() {
+            return false;
+        }
+        let layer = self.layers.remove(index);
+        self.layers.insert(target as usize, layer);
+        self.refresh_top();
+        true
+    }
+
+    /// The deepest parent/child selector link depth across enabled styles.
+    pub fn link_depth(&self) -> usize {
+        self.layers
+            .iter()
+            .map(|layer| layer.sheet.link_depth())
+            .max()
+            .unwrap_or(0)
+    }
+
+    /// Whether any enabled style needs this primitive kind's parent links.
+    pub fn needs_parent_links(&self, kind: PrimKind) -> bool {
+        self.layers
+            .iter()
+            .any(|layer| layer.sheet.needs_parent_links(kind))
+    }
+
+    /// Whether any enabled style needs this primitive kind's child links.
+    pub fn needs_child_links(&self, kind: PrimKind) -> bool {
+        self.layers
+            .iter()
+            .any(|layer| layer.sheet.needs_child_links(kind))
+    }
+
+    /// The settings the topmost stylesheet declares.
     pub fn settings(&self) -> &[StyleSetting] {
-        &self.sheet.settings
+        self.layers
+            .last()
+            .map(|layer| layer.sheet.settings.as_slice())
+            .unwrap_or(&[])
+    }
+
+    fn top_sheet(&self) -> Option<&StyleSheet> {
+        self.layers.last().map(|layer| layer.sheet.as_ref())
     }
 
     /// The effective value of one setting (default plus any user override).
@@ -1428,17 +1659,18 @@ impl MapStyle {
         self.setting_values.get(name).copied()
     }
 
-    /// Changes one setting for the active style. Changing a setting back to
+    /// Changes one setting for the topmost style. Changing a setting back to
     /// its default removes the stored override.
     pub fn set_setting(&mut self, name: &str, value: bool) {
-        let Some(setting) = self.sheet.setting(name) else {
+        let Some(setting) = self.top_sheet().and_then(|sheet| sheet.setting(name)) else {
             return;
         };
+        let default = setting.default;
         let overrides = self
             .setting_overrides
             .entry(self.source_id.clone())
             .or_default();
-        if value == setting.default {
+        if value == default {
             overrides.remove(name);
         } else {
             overrides.insert(name.to_owned(), value);
@@ -1447,10 +1679,13 @@ impl MapStyle {
             self.setting_overrides.remove(&self.source_id);
         }
         self.setting_values.insert(name.to_owned(), value);
+        if let Some(layer) = self.layers.last_mut() {
+            layer.setting_values.insert(name.to_owned(), value);
+        }
         self.cache.borrow_mut().styles.clear();
     }
 
-    /// Restores every setting of the active style to its declared default.
+    /// Restores every setting of the topmost style to its declared default.
     pub fn reset_settings(&mut self) {
         self.setting_overrides.remove(&self.source_id);
         self.recompute_setting_values();
@@ -1470,15 +1705,22 @@ impl MapStyle {
     }
 
     fn recompute_setting_values(&mut self) {
-        let mut values = self.sheet.default_setting_values();
-        if let Some(overrides) = self.setting_overrides.get(&self.source_id) {
-            for (name, value) in overrides {
-                if self.sheet.setting(name).is_some() {
-                    values.insert(name.clone(), *value);
+        for layer in &mut self.layers {
+            let mut values = layer.sheet.default_setting_values();
+            if let Some(overrides) = self.setting_overrides.get(&layer.entry.id()) {
+                for (name, value) in overrides {
+                    if layer.sheet.setting(name).is_some() {
+                        values.insert(name.clone(), *value);
+                    }
                 }
             }
+            layer.setting_values = values;
         }
-        self.setting_values = values;
+        self.setting_values = self
+            .layers
+            .last()
+            .map(|layer| layer.setting_values.clone())
+            .unwrap_or_default();
     }
 
     /// Loads a `.mapcss` file, adds it to the chooser and activates it.
@@ -1559,14 +1801,22 @@ impl MapStyle {
             .styles
             .entry(key)
             .or_insert_with(|| {
-                Rc::new(self.sheet.evaluate_with_links_and_settings(
-                    prim,
-                    tags,
-                    geometry,
-                    zoom,
-                    links,
-                    &self.setting_values,
-                ))
+                let mut merged: Option<Style> = None;
+                for layer in &self.layers {
+                    let style = layer.sheet.evaluate_with_links_and_settings(
+                        prim,
+                        tags,
+                        geometry,
+                        zoom,
+                        links,
+                        &layer.setting_values,
+                    );
+                    match &mut merged {
+                        Some(base) => base.overlay(&style),
+                        None => merged = Some(style),
+                    }
+                }
+                Rc::new(merged.unwrap_or_default())
             })
             .clone()
     }
@@ -2130,6 +2380,80 @@ mod tests {
         assert_eq!(map_style.name, "JOSM default");
         map_style.select(&id).unwrap();
         assert_eq!(map_style.name, "contrast");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn styles_can_be_enabled_disabled_and_reordered() {
+        let mut style = MapStyle::default();
+        assert_eq!(style.enabled_ids(), vec!["builtin:JOSM default"]);
+        assert!(!style.is_enabled("builtin:Minimal"));
+        style.set_enabled("builtin:Minimal", true).unwrap();
+        assert_eq!(
+            style.enabled_ids(),
+            vec!["builtin:JOSM default", "builtin:Minimal"]
+        );
+        assert_eq!(style.source_id, "builtin:Minimal");
+        assert!(style.move_style("builtin:JOSM default", 1));
+        assert_eq!(
+            style.enabled_ids(),
+            vec!["builtin:Minimal", "builtin:JOSM default"]
+        );
+        assert_eq!(style.source_id, "builtin:JOSM default");
+        assert!(!style.move_style("builtin:JOSM default", 1));
+        style.set_enabled("builtin:Minimal", false).unwrap();
+        assert_eq!(style.enabled_ids(), vec!["builtin:JOSM default"]);
+        let error = style
+            .set_enabled("builtin:JOSM default", false)
+            .unwrap_err();
+        assert!(error.contains("At least one"), "{error}");
+        assert!(style.set_enabled("no such style", true).is_err());
+    }
+
+    #[test]
+    fn an_upper_style_overlays_only_its_own_declarations() {
+        let mut base = Style::default();
+        base.line_color = Some(Color32::RED);
+        base.line_width = 2.0;
+        base.fill_color = Some(Color32::BLUE);
+        let mut top = Style::default();
+        top.line_width = 5.0;
+        top.fill_color = Some(Color32::GREEN);
+        top.symbol_size = 4.0;
+        base.overlay(&top);
+        assert_eq!(base.line_color, Some(Color32::RED), "lower colour stays");
+        assert_eq!(base.line_width, 5.0);
+        assert_eq!(base.fill_color, Some(Color32::GREEN));
+        assert_eq!(base.symbol_size, 4.0);
+    }
+
+    #[test]
+    fn the_enabled_stack_drives_the_merged_paint_style() {
+        let dir = std::env::temp_dir().join(format!("rosm-style-stack-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let base = dir.join("base.mapcss");
+        let top = dir.join("top.mapcss");
+        std::fs::write(&base, "way[highway] { color: #102030; width: 2; }\n").unwrap();
+        std::fs::write(&top, "way[highway] { width: 6; }\n").unwrap();
+        let mut style = MapStyle::default();
+        style.load_file(&base).unwrap();
+        style.load_file(&top).unwrap();
+        let base_id = format!("file:{}", base.canonicalize().unwrap().display());
+        let top_id = format!("file:{}", top.canonicalize().unwrap().display());
+        style.select(&base_id).unwrap();
+        style.set_enabled(&top_id, true).unwrap();
+        let way_tags = tags(&[("highway", "residential")]);
+        let merged = style.style_for(
+            PrimKind::Way,
+            1,
+            &way_tags,
+            Geometry::default(),
+            17.0,
+            1,
+            Links::default(),
+        );
+        assert_eq!(merged.line_width, 6.0);
+        assert_eq!(merged.line_color, Some(Color32::from_rgb(0x10, 0x20, 0x30)));
         let _ = std::fs::remove_dir_all(dir);
     }
 

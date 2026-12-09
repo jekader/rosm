@@ -65,6 +65,9 @@ pub struct SavedSettings {
     pub style: String,
     /// The viewport projection id (`mercator` or `wgs84`).
     pub projection: String,
+    /// Enabled map styles in paint order, bottom first. Empty means only
+    /// `style` is enabled (the pre-stacking format).
+    pub enabled_styles: Vec<String>,
     /// Map style `setting::*` overrides, keyed by style id then setting name.
     pub style_settings: BTreeMap<String, BTreeMap<String, bool>>,
     /// The Filter dialog rows in their `enabled|mode|inverted|expression` form.
@@ -102,6 +105,7 @@ impl Default for SavedSettings {
             refresh_token: String::new(),
             style: String::new(),
             projection: "mercator".to_owned(),
+            enabled_styles: Vec::new(),
             style_settings: BTreeMap::new(),
             filters: Vec::new(),
             recent_files: Vec::new(),
@@ -131,6 +135,7 @@ enum Section {
     Oauth,
     Map,
     StyleSettings,
+    MapStyles,
     Filters,
     Recent,
     Validator,
@@ -275,6 +280,12 @@ impl SavedSettings {
                 ));
             }
         }
+        if !self.enabled_styles.is_empty() {
+            out.push_str("\n[map.styles]\n");
+            for (index, style) in self.enabled_styles.iter().enumerate() {
+                out.push_str(&format!("\"{index}\" = \"{}\"\n", toml_escape(style)));
+            }
+        }
         for (style, settings) in &self.style_settings {
             if settings.is_empty() {
                 continue;
@@ -351,6 +362,8 @@ impl SavedSettings {
                 } else if let Some(rest) = header.strip_prefix("map.style_settings.") {
                     style = toml_key(rest).unwrap_or_default();
                     Section::StyleSettings
+                } else if header == "map.styles" {
+                    Section::MapStyles
                 } else if header == "filters" {
                     Section::Filters
                 } else if header == "recent" {
@@ -461,6 +474,11 @@ impl SavedSettings {
                             .entry(style.clone())
                             .or_default()
                             .insert(key, value);
+                    }
+                }
+                Section::MapStyles => {
+                    if let Some(value) = toml_string(value) {
+                        settings.enabled_styles.push(value);
                     }
                 }
                 Section::Filters => {
@@ -943,6 +961,10 @@ mod tests {
             refresh_token: "refresh".to_owned(),
             style: "builtin:Minimal".to_owned(),
             projection: "wgs84".to_owned(),
+            enabled_styles: vec![
+                "builtin:JOSM default".to_owned(),
+                "builtin:Minimal".to_owned(),
+            ],
             style_settings: BTreeMap::from([(
                 "builtin:JOSM default".to_owned(),
                 BTreeMap::from([
@@ -975,6 +997,8 @@ mod tests {
         assert!(text.contains("data_browser_open = true"), "{text}");
         assert!(text.contains("[oauth]"), "{text}");
         assert!(text.contains("projection = \"wgs84\""), "{text}");
+        assert!(text.contains("[map.styles]"), "{text}");
+        assert!(text.contains("\"1\" = \"builtin:Minimal\""), "{text}");
         assert!(text.contains("[map.style_settings.\"builtin:JOSM default\"]"), "{text}");
         assert!(text.contains("[filters]"), "{text}");
         assert!(text.contains("[recent]"), "{text}");

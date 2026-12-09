@@ -16,6 +16,85 @@ pub(super) struct Segment {
     pub(super) second: i64,
 }
 
+/// Cell size of the segment lookup grid: JOSM's `OsmValidator.getGridDetail()`
+/// of 0.01 on the EPSG:3857 plane, i.e. roughly 100 m cells.
+const SEGMENT_GRID_DETAIL: f64 = 0.01;
+
+#[derive(Clone, Copy)]
+pub(super) struct GridSegment {
+    segment: Segment,
+    a: (f64, f64),
+    b: (f64, f64),
+}
+
+impl GridSegment {
+    pub(super) fn segment(&self) -> &Segment {
+        &self.segment
+    }
+
+    pub(super) fn points(&self) -> ((f64, f64), (f64, f64)) {
+        (self.a, self.b)
+    }
+}
+
+/// Uniform grid of the segments seen so far, so a new segment is only tested
+/// against segments whose bounding box shares a cell. This replaces the
+/// quadratic "compare with every processed segment" loop, which is minutes on
+/// a country extract. `segments` keeps insertion order, and candidates are
+/// returned in that order, so the reported pairs stay in the same order as the
+/// exhaustive scan.
+#[derive(Default)]
+pub(super) struct SegmentGrid {
+    cells: HashMap<(i64, i64), Vec<u32>>,
+    segments: Vec<GridSegment>,
+}
+
+fn grid_cell(x: f64, y: f64) -> (i64, i64) {
+    (
+        (x * SEGMENT_GRID_DETAIL).floor() as i64,
+        (y * SEGMENT_GRID_DETAIL).floor() as i64,
+    )
+}
+
+impl SegmentGrid {
+    /// Inserts a segment whose endpoints are already projected.
+    pub(super) fn insert(&mut self, segment: Segment, a: (f64, f64), b: (f64, f64)) {
+        let min = grid_cell(a.0.min(b.0), a.1.min(b.1));
+        let max = grid_cell(a.0.max(b.0), a.1.max(b.1));
+        let index = self.segments.len() as u32;
+        for row in min.1..=max.1 {
+            for col in min.0..=max.0 {
+                self.cells.entry((col, row)).or_default().push(index);
+            }
+        }
+        self.segments.push(GridSegment {
+            segment,
+            a,
+            b,
+        });
+    }
+
+    /// Indices of the previously inserted segments whose bounding box shares a
+    /// cell with this segment, in insertion order and without duplicates.
+    pub(super) fn candidates(&self, a: (f64, f64), b: (f64, f64), out: &mut Vec<u32>) {
+        out.clear();
+        let min = grid_cell(a.0.min(b.0), a.1.min(b.1));
+        let max = grid_cell(a.0.max(b.0), a.1.max(b.1));
+        for row in min.1..=max.1 {
+            for col in min.0..=max.0 {
+                if let Some(list) = self.cells.get(&(col, row)) {
+                    out.extend_from_slice(list);
+                }
+            }
+        }
+        out.sort_unstable();
+        out.dedup();
+    }
+
+    pub(super) fn segment(&self, index: u32) -> &GridSegment {
+        &self.segments[index as usize]
+    }}
+
 pub(super) fn run(data: &DataSet) -> Vec<ValidationError> {
     let mut errors = run_self_crossing(data);
     errors.extend(run_ways(data));
@@ -44,20 +123,26 @@ fn run_boundaries(data: &DataSet) -> Vec<ValidationError> {
 
     let mut errors: Vec<ValidationError> = Vec::new();
     let mut seen: HashMap<Vec<i64>, usize> = HashMap::new();
-    let mut processed: Vec<Segment> = Vec::new();
+    let mut grid = SegmentGrid::default();
+    let mut near = Vec::new();
     for id in candidates {
         let Some(way) = data.way(id) else {
             continue;
         };
         for segment in segments(way) {
-            for other in &processed {
-                if !intersects(data, &segment, other) {
+            let Some((a, b)) = projected(data, &segment) else {
+                continue;
+            };
+            grid.candidates(a, b, &mut near);
+            for &index in &near {
+                let other = grid.segment(index);
+                if !crosses(&segment, (a, b), &other.segment, (other.a, other.b)) {
                     continue;
                 }
-                if !share_boundary_tags(data, segment.way, other.way) {
+                if !share_boundary_tags(data, segment.way, other.segment.way) {
                     continue;
                 }
-                let primitives = [segment.way, other.way];
+                let primitives = [segment.way, other.segment.way];
                 if seen.contains_key(primitives.as_slice()) {
                     continue;
                 }
@@ -67,10 +152,10 @@ fn run_boundaries(data: &DataSet) -> Vec<ValidationError> {
                     "Crossing boundaries",
                     None,
                     Severity::Warning,
-                    vec![Primitive::Way(segment.way), Primitive::Way(other.way)],
+                    vec![Primitive::Way(segment.way), Primitive::Way(other.segment.way)],
                 ));
             }
-            processed.push(segment);
+            grid.insert(segment, a, b);
         }
     }
     errors
@@ -117,16 +202,31 @@ fn boundary_tags(data: &DataSet, way_id: i64) -> Vec<String> {
 fn run_self_crossing(data: &DataSet) -> Vec<ValidationError> {
     let mut errors = Vec::new();
     for way in data.ways.values() {
-        let mut processed: Vec<Segment> = Vec::new();
+        // Project every node once; the pairwise loop below would otherwise
+        // repeat the node lookup and projection for both segments.
+        let points: Vec<Option<(f64, f64)>> = way
+            .nodes
+            .iter()
+            .map(|id| east_north(data, *id))
+            .collect();
         let mut found = false;
-        for segment in segments(way) {
-            for other in &processed {
-                if !intersects(data, &segment, other) {
+        for second in 1..way.nodes.len().saturating_sub(1) {
+            let (b, b_next) = (points[second], points[second + 1]);
+            for first in 0..second {
+                if way.nodes[first] == way.nodes[second]
+                    || way.nodes[first + 1] == way.nodes[second + 1]
+                    || way.nodes[first] == way.nodes[second + 1]
+                    || way.nodes[first + 1] == way.nodes[second]
+                {
                     continue;
                 }
-                found = true;
+                let (a, a_next) = (points[first], points[first + 1]);
+                if let (Some(a), Some(a_next), Some(b), Some(b_next)) = (a, a_next, b, b_next)
+                    && lines_intersect(a, a_next, b, b_next)
+                {
+                    found = true;
+                }
             }
-            processed.push(segment);
         }
         if found {
             errors.push(ValidationError::new(
@@ -144,32 +244,41 @@ fn run_self_crossing(data: &DataSet) -> Vec<ValidationError> {
 fn run_ways(data: &DataSet) -> Vec<ValidationError> {
     let mut errors: Vec<ValidationError> = Vec::new();
     let mut seen: HashMap<Vec<i64>, usize> = HashMap::new();
-    let mut processed: Vec<Segment> = Vec::new();
+    let mut grid = SegmentGrid::default();
+    let mut near = Vec::new();
     for way in data.ways.values().filter(|way| is_primitive_usable(way)) {
         for segment in segments(way) {
-            for other in &processed {
-                if !intersects(data, &segment, other) {
+            let Some((a, b)) = projected(data, &segment) else {
+                // Java warns and skips a segment with a missing node; it can
+                // never intersect, so leaving it out of the grid is the same.
+                continue;
+            };
+            grid.candidates(a, b, &mut near);
+            for &index in &near {
+                let other = grid.segment(index);
+                if !crosses(&segment, (a, b), &other.segment, (other.a, other.b)) {
                     continue;
                 }
-                if segment.way == other.way || ignore_way_segment_combination(data, way, other.way)
+                if segment.way == other.segment.way
+                    || ignore_way_segment_combination(data, way, other.segment.way)
                 {
                     continue;
                 }
-                let primitives = [segment.way, other.way];
+                let primitives = [segment.way, other.segment.way];
                 if seen.contains_key(primitives.as_slice()) {
                     continue;
                 }
-                let message = create_message(data, segment.way, other.way);
+                let message = create_message(data, segment.way, other.segment.way);
                 seen.insert(primitives.to_vec(), errors.len());
                 errors.push(ValidationError::new(
                     "Crossing ways",
                     message,
                     None,
                     Severity::Warning,
-                    vec![Primitive::Way(segment.way), Primitive::Way(other.way)],
+                    vec![Primitive::Way(segment.way), Primitive::Way(other.segment.way)],
                 ));
             }
-            processed.push(segment);
+            grid.insert(segment, a, b);
         }
     }
     errors
@@ -183,9 +292,30 @@ pub(super) fn segments(way: &Way) -> impl Iterator<Item = Segment> + '_ {
     })
 }
 
+/// Projected endpoints of one segment, or `None` when a node is missing.
+pub(super) fn projected(data: &DataSet, segment: &Segment) -> Option<((f64, f64), (f64, f64))> {
+    Some((
+        east_north(data, segment.first)?,
+        east_north(data, segment.second)?,
+    ))
+}
+
 fn east_north(data: &DataSet, id: i64) -> Option<(f64, f64)> {
     let node = data.node(id)?;
     Some(project_web_mercator(node.lat, node.lon))
+}
+
+/// `intersects` on endpoints that the caller has already projected.
+pub(super) fn crosses(
+    a: &Segment,
+    a_points: ((f64, f64), (f64, f64)),
+    b: &Segment,
+    b_points: ((f64, f64), (f64, f64)),
+) -> bool {
+    if a.first == b.first || a.second == b.second || a.first == b.second || a.second == b.first {
+        return false;
+    }
+    lines_intersect(a_points.0, a_points.1, b_points.0, b_points.1)
 }
 
 pub(super) fn intersects(data: &DataSet, a: &Segment, b: &Segment) -> bool {

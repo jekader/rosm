@@ -273,7 +273,7 @@ mod tests {
         let mut data = DataSet::default();
         data.insert_node(Node::new(1, 52.0, 13.0));
         let plugins: Vec<Box<dyn Plugin>> = vec![Box::new(Bare), Box::new(DemoPlugin)];
-        assert_eq!(plugins[0].default_enabled(), false);
+        assert!(!plugins[0].default_enabled());
         assert!(plugins[0].validate(&data).is_empty());
         assert!(plugins[0].map_overlays(&data).is_empty());
         assert!(plugins[1].default_enabled());

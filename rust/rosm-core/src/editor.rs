@@ -6691,7 +6691,7 @@ mod tests {
         let removed = editor.purge().unwrap();
         assert_eq!(removed, 1);
         assert!(editor.data.way(10).is_none());
-        assert_eq!(editor.undo_label().as_deref(), Some("Purge"));
+        assert_eq!(editor.undo_label(), Some("Purge"));
         editor.undo();
         assert!(editor.data.way(10).is_some_and(|way| way.deleted));
         assert_eq!(editor.purge().unwrap(), 1);

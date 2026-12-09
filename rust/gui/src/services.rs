@@ -4603,14 +4603,14 @@ mod tests {
         assert!(text.contains("[plugins]"), "{text}");
         assert!(text.contains("\"fixme-checker\" = true"), "{text}");
         let saved = SavedSettings::load(&path).unwrap();
-        assert_eq!(saved.plugins["fixme-checker"], true);
-        assert_eq!(saved.plugins["oneway-arrows"], false);
+        assert!(saved.plugins["fixme-checker"]);
+        assert!(!saved.plugins["oneway-arrows"]);
 
         let (mut restored, _) = app_with(Vec::new());
         restored.load_settings_from(&path).unwrap();
         assert!(restored.plugins.is_active("fixme-checker"));
         assert!(!restored.plugins.is_active("oneway-arrows"));
-        assert!(restored.plugins.preference("oneway-arrows").unwrap() == false);
+        assert!(!restored.plugins.preference("oneway-arrows").unwrap());
         let _ = std::fs::remove_file(path);
     }
 

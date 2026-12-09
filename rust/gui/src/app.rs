@@ -14,7 +14,7 @@ use crate::history::HistoryBrowser;
 use crate::layers::Layers;
 use crate::media::Media;
 use crate::map::{MapView, data_bounds};
-use crate::services::{Services, UploadStrategy, UploadSummary, upload_parts, upload_subset};
+use crate::services::Services;
 use crate::session::SessionState;
 use crate::validator::ValidatorState;
 use crate::osm::{self, DataSet, PrimitiveRef};

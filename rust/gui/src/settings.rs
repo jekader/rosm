@@ -1684,8 +1684,8 @@ mod tests {
         let text =
             "[plugins]\n\"fixme-checker\" = true\n\"oneway-arrows\" = false\n\"broken\" = maybe\n";
         let parsed = SavedSettings::parse(text).unwrap();
-        assert_eq!(parsed.plugins["fixme-checker"], true);
-        assert_eq!(parsed.plugins["oneway-arrows"], false);
+        assert!(parsed.plugins["fixme-checker"]);
+        assert!(!parsed.plugins["oneway-arrows"]);
         assert!(!parsed.plugins.contains_key("broken"));
         let settings = SavedSettings {
             plugins: parsed.plugins,

@@ -12,6 +12,7 @@ mod filter;
 mod history;
 mod imagery;
 mod layers;
+mod links;
 mod map;
 mod mapcss;
 mod mappaint;

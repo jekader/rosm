@@ -395,6 +395,14 @@ fn view_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
             app.run_command(Command::Inspect, ui.ctx());
             ui.close();
         }
+        if item(app, ui, "Advanced info (web)", Command::InfoWeb).clicked() {
+            app.run_command(Command::InfoWeb, ui.ctx());
+            ui.close();
+        }
+        if item(app, ui, "History (web)", Command::HistoryWeb).clicked() {
+            app.run_command(Command::HistoryWeb, ui.ctx());
+            ui.close();
+        }
         if item(app, ui, "Filter…", Command::Filter).clicked() {
             app.run_command(Command::Filter, ui.ctx());
             ui.close();

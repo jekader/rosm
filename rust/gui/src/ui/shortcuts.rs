@@ -65,6 +65,8 @@ pub enum Command {
     History,
     ObjectHistory,
     Inspect,
+    InfoWeb,
+    HistoryWeb,
     CloseWay,
     Fit,
     ZoomIn,
@@ -77,7 +79,7 @@ pub enum Command {
 }
 
 impl Command {
-    pub const ALL: [Self; 63] = [
+    pub const ALL: [Self; 65] = [
         Self::Open,
         Self::Save,
         Self::Quit,
@@ -132,6 +134,8 @@ impl Command {
         Self::History,
         Self::ObjectHistory,
         Self::Inspect,
+        Self::InfoWeb,
+        Self::HistoryWeb,
         Self::CloseWay,
         Self::Fit,
         Self::ZoomIn,
@@ -204,6 +208,8 @@ impl Command {
             Self::History => "history",
             Self::ObjectHistory => "object_history",
             Self::Inspect => "inspect",
+            Self::InfoWeb => "info_web",
+            Self::HistoryWeb => "history_web",
             Self::CloseWay => "close_way",
             Self::Fit => "fit",
             Self::ZoomIn => "zoom_in",
@@ -411,6 +417,22 @@ impl Command {
             ),
             Self::ObjectHistory => KeyboardShortcut::new(Modifiers::CTRL, Key::H),
             Self::Inspect => KeyboardShortcut::new(Modifiers::CTRL, Key::I),
+            Self::InfoWeb => KeyboardShortcut::new(
+                Modifiers {
+                    ctrl: true,
+                    shift: true,
+                    ..Modifiers::NONE
+                },
+                Key::I,
+            ),
+            Self::HistoryWeb => KeyboardShortcut::new(
+                Modifiers {
+                    ctrl: true,
+                    shift: true,
+                    ..Modifiers::NONE
+                },
+                Key::H,
+            ),
             Self::CloseWay => KeyboardShortcut::new(
                 Modifiers {
                     shift: true,
@@ -499,6 +521,8 @@ impl Command {
             Self::History => "Alt+Shift+O",
             Self::ObjectHistory => "Ctrl+H",
             Self::Inspect => "Ctrl+I",
+            Self::InfoWeb => "Ctrl+Shift+I",
+            Self::HistoryWeb => "Ctrl+Shift+H",
             Self::CloseWay => "Shift+C",
             Self::Fit => "F",
             Self::ZoomIn => "+",
@@ -568,6 +592,8 @@ impl Command {
             Self::History => "Open the command history",
             Self::ObjectHistory => "Open the object history of the selection",
             Self::Inspect => "Show advanced info for the selection",
+            Self::InfoWeb => "Open the selection's OSM page in the browser",
+            Self::HistoryWeb => "Open the selection's OSM history in the browser",
             Self::CloseWay => "Close the selected open way",
             Self::Fit => "Fit map to data",
             Self::ZoomIn => "Zoom in",

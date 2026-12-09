@@ -3333,25 +3333,107 @@ impl RosmApp {
     /// The osm.org browse URLs of the selection (and a selected note), one per
     /// line, skipping primitives that are not on the server yet
     /// (`CopyUrlAction`).
+    /// The osm.org pages View → Advanced info (web) would open: one per saved
+    /// selected primitive (at most ten, like JOSM), the selected note, or the
+    /// current map location when nothing is selected.
+    pub fn info_web_urls(&self) -> Result<Vec<String>, String> {
+        let mut urls = Vec::new();
+        for primitive in self.shell.selection.items() {
+            if primitive.id() <= 0 {
+                continue;
+            }
+            if urls.len() >= 10 {
+                break;
+            }
+            if let Some(url) = crate::links::browse_url(*primitive) {
+                urls.push(url);
+            }
+        }
+        if let Some(id) = self.services.notes.selected
+            && let Some(url) = crate::links::note_url(id)
+        {
+            urls.push(url);
+        }
+        if !urls.is_empty() {
+            return Ok(urls);
+        }
+        if !self.shell.selection.is_empty() {
+            return Err(
+                "Select at least one object that is already saved on the server".to_owned(),
+            );
+        }
+        Ok(vec![crate::links::location_url(
+            self.map.center_lat,
+            self.map.center_lon,
+            self.map.zoom_level(),
+        )])
+    }
+
+    /// The osm.org history pages View → History (web) would open.
+    pub fn history_web_urls(&self) -> Result<Vec<String>, String> {
+        let urls: Vec<String> = self
+            .shell
+            .selection
+            .items()
+            .iter()
+            .filter(|primitive| primitive.id() > 0)
+            .filter_map(|primitive| crate::links::history_url(*primitive))
+            .take(10)
+            .collect();
+        if urls.is_empty() {
+            return Err(
+                "Select at least one object that is already saved on the server".to_owned(),
+            );
+        }
+        Ok(urls)
+    }
+
+    fn open_browser_urls(&mut self, urls: Vec<String>, what: &str) {
+        let mut opened = 0;
+        for url in &urls {
+            match crate::links::open_url(url) {
+                Ok(()) => opened += 1,
+                Err(error) => {
+                    self.shell.set_status(error);
+                    return;
+                }
+            }
+        }
+        self.shell.set_status(format!(
+            "Opened {opened} {what} page(s) in the browser"
+        ));
+    }
+
+    /// View → Advanced info (web): open the selection (or the current
+    /// location) on osm.org.
+    pub fn open_info_web(&mut self) {
+        match self.info_web_urls() {
+            Ok(urls) => self.open_browser_urls(urls, "object"),
+            Err(error) => self.shell.set_status(error),
+        }
+    }
+
+    /// View → History (web): open the selected objects' history pages.
+    pub fn open_history_web(&mut self) {
+        match self.history_web_urls() {
+            Ok(urls) => self.open_browser_urls(urls, "history"),
+            Err(error) => self.shell.set_status(error),
+        }
+    }
+
+    /// The osm.org browse URLs of the saved selection plus the selected note.
     pub fn copy_urls_text(&self) -> Option<String> {
         let mut lines: Vec<String> = self
             .shell
             .selection
             .items()
             .iter()
-            .filter(|primitive| primitive.id() > 0)
-            .map(|primitive| {
-                format!(
-                    "https://www.openstreetmap.org/{}/{}",
-                    primitive.kind(),
-                    primitive.id()
-                )
-            })
+            .filter_map(|primitive| crate::links::browse_url(*primitive))
             .collect();
-        if let Some(id) = self.services.notes.selected {
-            if id > 0 {
-                lines.push(format!("https://www.openstreetmap.org/note/{id}"));
-            }
+        if let Some(id) = self.services.notes.selected
+            && let Some(url) = crate::links::note_url(id)
+        {
+            lines.push(url);
         }
         (!lines.is_empty()).then(|| lines.join("\n"))
     }
@@ -4129,6 +4211,8 @@ impl RosmApp {
             Command::History => self.open_history(),
             Command::ObjectHistory => self.open_object_history(),
             Command::Inspect => self.open_inspect(),
+            Command::InfoWeb => self.open_info_web(),
+            Command::HistoryWeb => self.open_history_web(),
             Command::Filter => self.open_filter(),
             Command::FilterEnable => self.start_filter_multikey(crate::filter::FilterAction::Enable),
             Command::FilterHide => self.start_filter_multikey(crate::filter::FilterAction::Hide),
@@ -4565,6 +4649,32 @@ mod tests {
                  https://www.openstreetmap.org/note/101"
             )
         );
+    }
+
+    #[test]
+    fn info_and_history_web_urls_follow_the_selection() {
+        let mut app = app();
+        app.shell.selection.set(PrimitiveRef::Way(10));
+        let info = app.info_web_urls().unwrap();
+        assert_eq!(info, vec!["https://www.openstreetmap.org/way/10"]);
+        let history = app.history_web_urls().unwrap();
+        assert_eq!(
+            history,
+            vec!["https://www.openstreetmap.org/way/10/history"]
+        );
+
+        app.shell.selection.set(PrimitiveRef::Node(-1));
+        assert!(app.info_web_urls().is_err(), "new objects have no page");
+        assert!(app.history_web_urls().is_err());
+
+        // With no selection, Advanced info (web) falls back to the location.
+        app.clear_selection();
+        app.map.center_lat = 52.9;
+        app.map.center_lon = 8.4;
+        let info = app.info_web_urls().unwrap();
+        assert_eq!(info.len(), 1);
+        assert!(info[0].contains("#map="), "{}", info[0]);
+        assert!(app.history_web_urls().is_err());
     }
 
     #[test]

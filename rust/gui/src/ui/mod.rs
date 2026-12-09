@@ -326,6 +326,8 @@ pub struct Shell {
     pub menu_search: bool,
     pub menu_search_query: String,
     pub menu_search_highlight: usize,
+    /// Whether the window is fullscreen (View → Fullscreen, F11).
+    pub fullscreen: bool,
     /// The optional lat/lon grid overlay.
     pub grid: GridSettings,
     /// Interface pixel scale (look and feel).
@@ -400,6 +402,7 @@ impl Default for Shell {
             menu_search: false,
             menu_search_query: String::new(),
             menu_search_highlight: 0,
+            fullscreen: false,
             grid: GridSettings::default(),
             ui_scale: 1.0,
             font_size: 14.5,

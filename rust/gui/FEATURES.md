@@ -155,7 +155,7 @@ Priority is for the next slices: **P1** next, **P2** after that, **P3** later,
 | `actions/MapMover`, `MapScaler` (select-mode modifiers) | ported | - | Drag pans; Shift/Alt drag rotates/scales the selection. |
 | `View → Wireframe`, `Tiled render`, `Hatch area outside download` | missing | P4 | Rendering experiments, not needed for editing parity. |
 | `View → Grid` (`GridPreference`, grid actions) | missing | P3 | No grid overlay or grid origin. |
-| `View → Fullscreen` | missing | P3 | The window is always windowed. |
+| `View → Fullscreen` | ported | - | View → Fullscreen (F11) toggles the window's fullscreen state and reports it in the status bar. |
 | `View → Jump to position` | ported | - | View → Jump to position (Ctrl+J) validates and centres the map on a latitude/longitude while keeping the zoom, prefilled from the cursor or the map centre. |
 | `View → Info / History info` web links | missing | P3 | No browser hand-off. |
 | `Edit → Purge` | ported | - | Edit → Purge (Ctrl+Alt+P) removes every deleted primitive from the data set as one undoable `rosm_core::Editor::purge` command and reports the count. |

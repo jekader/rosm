@@ -3782,6 +3782,17 @@ impl RosmApp {
             .set_status("Advanced info for the current selection");
     }
 
+    /// View → Fullscreen (F11): asks the window to enter or leave fullscreen.
+    pub fn toggle_fullscreen(&mut self, ctx: &egui::Context) {
+        self.shell.fullscreen = !self.shell.fullscreen;
+        ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(self.shell.fullscreen));
+        self.shell.set_status(if self.shell.fullscreen {
+            "Fullscreen on (F11 leaves it)"
+        } else {
+            "Fullscreen off"
+        });
+    }
+
     /// Opens View → Jump to position (Ctrl+J), prefilled with the map centre
     /// or the last cursor position.
     pub fn open_jump_dialog(&mut self) {
@@ -3977,6 +3988,7 @@ impl RosmApp {
             Command::ZoomPrevious => self.zoom_previous(),
             Command::ZoomNext => self.zoom_next(),
             Command::JumpToPosition => self.open_jump_dialog(),
+            Command::Fullscreen => self.toggle_fullscreen(ctx),
             Command::Copy => self.copy_selection(),
             Command::CopyCoordinates => self.copy_coordinates(ctx),
             Command::CopyUrl => self.copy_urls(ctx),
@@ -4247,6 +4259,19 @@ mod tests {
             "{}",
             app.shell.status
         );
+    }
+
+    #[test]
+    fn fullscreen_toggles_and_reports_the_state() {
+        let ctx = egui::Context::default();
+        let mut app = app();
+        assert!(!app.shell.fullscreen);
+        app.toggle_fullscreen(&ctx);
+        assert!(app.shell.fullscreen);
+        assert!(app.shell.status.contains("Fullscreen on"));
+        app.toggle_fullscreen(&ctx);
+        assert!(!app.shell.fullscreen);
+        assert!(app.shell.status.contains("Fullscreen off"));
     }
 
     #[test]

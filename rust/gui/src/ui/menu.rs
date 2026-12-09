@@ -408,6 +408,10 @@ fn view_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
             app.shell.minimap_open = minimap;
             ui.close();
         }
+        if item(app, ui, "Fullscreen", Command::Fullscreen).clicked() {
+            app.run_command(Command::Fullscreen, ui.ctx());
+            ui.close();
+        }
         let mut grid = app.shell.grid.visible;
         if ui
             .checkbox(&mut grid, "Grid")

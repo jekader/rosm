@@ -86,6 +86,7 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
             app.shell.jump_lon = lon.to_string();
             app.jump_to_position();
         }
+        "fullscreen" => app.shell.fullscreen = !app.shell.fullscreen,
         "select-all" => app.select_all(),
         "invert-selection" => app.invert_selection(),
         "tool" => app.shell.tool = parse_tool(rest)?,

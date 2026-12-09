@@ -190,6 +190,78 @@ audio backend; the rows below say exactly what is missing.
   pattern/marker pipeline stays out of scope.
 - **Plugins**: JOSM's jar loader and Java plugin API stay out of scope; the trait registry and the WASM guest ABI are the replacements (see the Plugins row).
 
+## Editing-actions audit 2026-12-09
+
+The 2026-12-08 sweep walked `gui/`. This audit walks the user-facing editing
+and geometry actions in
+`/home/jekader/code/josm/src/org/openstreetmap/josm/actions/**` (including the
+`mapmode/` and `relation/` helpers they use) against the ROSM menus and
+`rosm-core` commands. File, download, upload, session, preference, imagery,
+layer-management and geometry-less view actions are excluded because the GUI
+sweep already covers them; they only appear at the bottom for completeness.
+
+Status: **ported** works in `rosm-gui`; **partial** has a reduced form (the note
+says what is missing); **missing** has no ROSM counterpart. Value is for
+editing parity: **high** is a commonly used edit, **medium** is useful but
+narrow, **low** is marginal or covered by another path.
+
+| JOSM action | Status | Value | ROSM menu / note |
+| --- | --- | --- | --- |
+| `AlignInLineAction` | ported | high | Edit → Align nodes in line (`L`), core `align_in_line`. |
+| `AlignInCircleAction` | ported | high | Edit → Align nodes in circle (`Shift+L`), core `align_in_circle`. |
+| `DistributeAction` | ported | high | Edit → Distribute nodes (`Shift+B`), core `distribute_nodes` / `distribute_along_way`. |
+| `OrthogonalizeAction` | ported | high | Edit → Orthogonalize shape (`Q`), core `orthogonalize_way`. |
+| `CreateCircleAction` | ported | high | Edit → Create circle (`Shift+O`); two nodes, three nodes or one way, core `create_circle`. |
+| `JoinAreasAction` | ported | high | Edit → Join areas (`Shift+J`), core `join_areas`. |
+| `JoinNodeWayAction` | ported | high | Edit → Join node to way (`J`) and Move node onto way (`N`), core `join_node_to_way`. |
+| `UnJoinNodeWayAction` | ported | high | Edit → Disconnect node from way (`Alt+J`), core `remove_nodes_from_way`. |
+| `UnGlueAction` | ported | high | Edit → Unglue node (`G`), core `unglue_node`. |
+| `SplitWayAction` | ported | high | Edit → Split way (`P`), core `split_way`; the Split tool also inserts and splits (`split_way_at_segment`). |
+| `CombineWayAction` | ported | high | Edit → Combine ways (`C`), core `combine_ways`. |
+| `ReverseWayAction` | ported | high | Edit → Reverse ways (`R`), core `reverse_way` with tag correction. |
+| `MergeNodesAction` | ported | high | Edit → Merge nodes (`M`), core `merge_nodes`. |
+| `SimplifyWayAction` | ported | high | Edit → Simplify way… (`Shift+Y`), core `simplify_way`. |
+| `MirrorAction`, `RotateCommand`, `ScaleCommand` | ported | high | Edit → Mirror (`Shift+M`) and Select-tool Shift/Alt drag, core `mirror_nodes` / `rotate_nodes` / `scale_nodes`. |
+| `MoveNodeAction`, `AddNodeAction`, `MoveAction` | ported | high | Draw tool adds nodes, Select/Move tools drag them, Edit → Move selection to coordinates sets an exact position; core `add_node` / `move_nodes`. |
+| `DuplicateAction` | ported | high | Edit → Duplicate (`Ctrl+D`), core clipboard duplication. |
+| `FollowLineAction` | ported | high | Draw-tool continuation (`Shift+F`), core `extend_way`. |
+| `CreateMultipolygonAction` (create) | ported | high | Edit → Create multipolygon (`Ctrl+B`), core `create_multipolygon`. |
+| `CreateMultipolygonAction` (update) | missing | medium | No Edit → Update multipolygon (`Ctrl+Shift+B`): ROSM can create but not recompute the roles/tags of an existing selected multipolygon. |
+| `SelectAllAction`, `UnselectAllAction`, `InvertSelectionAction` | ported | high | Edit → Select all / Unselect all / Invert selection, Selection list and `Ctrl+A` / `Ctrl+Shift+A` / `Esc`. |
+| `SelectNonBranchingWaySequencesAction` | missing | high | JOSM's Edit → Non-branching way sequences (`Shift+W`) extends the selected ways along endpoints that have exactly one unselected continuation; ROSM has no such command yet. |
+| `SelectSharedChildObjectsAction` | missing | medium | JOSM's Edit → Select shared child objects intersects the selected ways' nodes and relations' members; ROSM has no such command yet. |
+| `SelectByInternalPointAction` | missing | medium | Double-click in JOSM selects the smallest closed way or multipolygon under the pointer; ROSM's Select-tool double-click still fits the data. |
+| `SelectLassoAction` (select all inside a drawn area) | ported | high | Lasso tool selects nodes inside and ways fully inside the drawn polygon (Shift adds). |
+| `mapmode/SelectAction` | partial | high | Click/shift select, drag move, rotate and scale work. JOSM's double-click surrounding-object selection and repeated-click cycling through overlapping objects are absent. |
+| `mapmode/DrawAction` | ported | high | Nodes, snapping, closing, extension, insertion and Follow line. |
+| `mapmode/DeleteAction`, `command/DeleteCommand` | ported | high | Delete tool and Delete/`Ctrl+Delete`, segment delete, reference-aware delete. |
+| `ExtrudeAction` | ported | high | Extrude tool with 90° Shift lock, core `extrude_segment`. |
+| `ParallelWayAction` | ported | high | Parallel tool, core `parallel_way`. |
+| `ImproveWayAccuracyAction` | ported | high | Accuracy tool with snapping. |
+| `mapmode/SplitMode` | ported | high | Split at node or inserted segment point. |
+| `ZoomAction` | ported | medium | Zoom tool frames the dragged box. |
+| `AddNoteAction` | ported | medium | Note tool places a note and opens the Notes window. |
+| `PlayHeadDragMode` | missing | low | Deferred with audio playback (no audio backend). |
+| `relation/SelectMembersAction` | ported | high | Relation editor → Select members. |
+| `relation/AddSelectionToRelations` | partial | medium | Relation editor → Add selected primitives appends the selection with the draft role. |
+| `relation/SelectRelationAction`, `SelectInRelationListAction` | partial | medium | Clicking a relation in the list/editor selects it; there is no separate "select relation in list" command. |
+| `relation/DeleteRelationsAction` | missing | medium | No relation-list delete action (the objects can still be deleted through the normal Delete path). |
+| `relation/DuplicateRelationAction` | missing | low | No relation duplicate command. |
+| `relation/RecentRelationsAction` | missing | low | No recent-relations list. |
+| `relation/ExportRelationToGpxAction` | missing | low | Export only; outside the editing core. |
+| `RestorePropertyAction` | missing | low | The tags inspector has no per-row "restore selected tags" from object history. |
+| `UpdateSelectionAction`, `UpdateModifiedAction`, `DownloadReferrersAction` | missing | medium | Download-focused: File → Update data refreshes the active area, but there is no update-selection, update-modified or download-parent-ways command. Excluded from this stage. |
+| `GpxExportAction` | missing | low | Export only; outside the editing core. |
+| `RenameLayerAction`, `DeleteLayerAction`, `ReorderImageryLayersAction` | partial | low | Layers can be added, merged and removed; renaming and imagery reordering are absent. |
+| `DrawBoundariesOfDownloadedDataAction`, `DialogsToggleAction`, `ExpertToggleAction`, `ViewportFollowToggleAction`, `WireframeToggleAction`, `TiledRenderToggleAction` | missing | low | View/shell preferences, not editing actions. |
+| `ReportBugAction`, `ShowStatusReportAction`, `RestartAction` | missing | low | Application shell actions, not editing. |
+
+The remaining gap in this audit is therefore small and selection-focused.
+The highest-value missing editing actions are non-branching way sequences and
+shared child objects; updating an existing multipolygon,
+select-by-internal-point double-click and the download-refresh actions stay as
+the listed medium-value work.
+
 ## Commands added to the core for the GUI
 
 Every editing feature above is backed by an undoable `rosm-core` command, so

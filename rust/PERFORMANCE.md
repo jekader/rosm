@@ -58,29 +58,17 @@ harness rows do not depend on them.
 
 ## Baseline (before this stage)
 
-Harness run with `--repeat 1 --frames 3 --size 960x600` (a longer
-`--repeat 3 --frames 10` run gave 361 ms and 711 ms per frame for the two
-views, so the box's sustained-load variance is large; the phase split below
-is from the instrumented run):
+Harness run with `--repeat 1 --frames 3 --size 960x600`; the frame rows are
+the alternating A/B baseline described under "Render A/B" below (the same
+binary shape measured twice):
 
 | Phase | Time |
 | --- | --- |
 | parse (PBF) | 0.92 s |
 | app-init | 0.4–15 ms |
-| render-country (z 9.52) | **300 ms/frame** (ui 179, tessellate 39, gpu 82) |
-| render-close (z 13.52) | **328 ms/frame** (ui 214, tessellate 41, gpu 73) |
+| render-country (z 9.52) | **385–388 ms/frame** (ui 265–268, tessellate 41, gpu 76–82) |
+| render-close (z 13.52) | **668–709 ms/frame** (ui 555–584, tessellate 41–43, gpu 72–82) |
 | peak RSS | 550 MiB |
-
-Map paint per pass (one of the two `ui` passes):
-
-| Work | country | close |
-| --- | --- | --- |
-| relation area fill (scanline mesh) | 24.2 ms | 11.4 ms |
-| relation outlines | 8.0 ms | 7.0 ms |
-| closed-way fills (1,720 / 4,548 fills) | 9.2 ms | 43–51 ms |
-| way polylines (32,487 / 75,549 points) | 5.9 ms | 10 ms |
-| way projection + style lookup | 3.1 ms | 2.5 ms |
-| node pass | 0.2 ms | 3–4 ms |
 
 The full validator does **not finish** on this extract. A single run with the
 per-check timing switch was stopped after 25 minutes; the checks it had
@@ -118,11 +106,121 @@ the render caches.
    `Vec` for every node; `Duplicated ways` compares full coordinate vectors
    against every group.
 4. **Polygon fill rasterisation.** `area::fill_mesh_step` walks all ring edges
-   for every scanline. A country-sized multipolygon ring is ~24 ms per pass
-   and closed building ways add 9–51 ms per pass.
+   for every scanline and allocates two buffers per line. A country view has
+   1,301 relation rings plus 1,720 closed-way fills; the close view has 4,548
+   fills, which is where most of the frame's paint time went (see the render
+   A/B below).
 5. **PBF inflate.** The dependency-free DEFLATE reader is bit-at-a-time; a
    0.92 s parse for 3.4 MiB is roughly 3.7 MiB/s of compressed input.
 
 ## After the stage
 
-See the "After" section at the end of this file (added with the fix commits).
+Same harness, same machine, after the fixes below: `--repeat 2 --frames 10
+--size 960x600`.
+
+| Phase | Before | After |
+| --- | --- | --- |
+| parse (PBF) | 0.92 s | 1.05 s (unchanged code; run noise) |
+| app-init | 0.4–15 ms | 16 ms |
+| validator (full run) | **did not finish in 25 min** (three checks alone exceeded 10, 22 and 7.7 min) | **98.9 s** |
+| render-country (z 9.52) | 300–388 ms/frame | **284–308 ms/frame** |
+| render-close (z 13.52) | 328–711 ms/frame | **305–343 ms/frame** |
+| peak RSS | 550 MiB | 563 MiB |
+
+The frame rows are ranges over repeated runs; the two shapes of the range are
+explained by the render A/B below. Validator results are unchanged (the same
+54 errors and 4,641 warnings after the enabled-test/ignored-error filters).
+
+### Render A/B
+
+The only render-path change is the polygon fill (`area.rs`). Two binaries —
+one built with the old `area.rs`, one with the new one, everything else
+identical — were run alternately with the same command
+(`--bench-perf --skip-validator --repeat 1 --frames 10 --size 960x600`):
+
+| View | Old fill | New fill | Change |
+| --- | --- | --- | --- |
+| country, total | 385 / 388 ms | 275 / 288 ms | 1.36x |
+| country, `ui` | 265 / 268 ms | 168 / 178 ms | 1.5x |
+| close, total | 668 / 709 ms | 305 / 311 ms | 2.2x |
+| close, `ui` | 555 / 584 ms | 190 / 195 ms | 2.9x |
+
+### Validator checks
+
+Per-check times from one instrumented run (diagnostic switches only; the
+harness row above is the authoritative total):
+
+| Check | Before | After |
+| --- | --- | --- |
+| Crossing ways | **> 10 min, stopped** | 1.6 s |
+| Highways | **> 22 min, stopped** | 0.4 s |
+| Power lines | **> 7.7 min, stopped** | 1.1 s |
+| Unconnected ways | **> 7 min, stopped** | 2.5 s |
+| Multipolygon | 415 s | 0.42 s |
+| Duplicated nodes | 122 s | 0.11 s |
+| Duplicated ways | 6.4 s | 6.5 s (**remaining**) |
+| Overlapping ways | 5.1 s | 0.21 s |
+| Direction nodes | 1.8 s | 0.25 s |
+| Unclosed ways | 1.6 s | 1.6 s (**remaining**) |
+| Way connected to area | part of the unfinished tail | 0.25 s |
+| MapCSS tag checker | **> 10 min, stopped** | 74 s (**remaining**) |
+
+### Fixes (one commit each)
+
+- `b0a4930f42` — duplicated nodes: sort `(coordinate, id)` instead of a
+  growing `Vec` search (122 s → 0.11 s).
+- `f92dc4da8b` — overlapping ways: index segment groups by node pair.
+- `452938266f` — highways: build the node → ways parent index once instead of
+  scanning every way per node, twice.
+- `cd706453db` — power lines: same parent index for the node visit and the
+  connection checks.
+- `0a85d5c280` — crossing ways: 100 m segment grid (JOSM's grid detail),
+  project each segment once, candidates in insertion order.
+- `56cf084e4f` — multipolygon: same segment grid for `findIntersectingWays`,
+  with the exhaustive scan kept as a fallback for segments with missing nodes.
+- `8410917b42` — unconnected/direction/area checks: parent index plus a 20 m
+  candidate grid instead of end-node × every segment.
+- `951e0d0ea5` — multipolygon `findIntersectionNodes`: count referrers from
+  the parent index instead of scanning all ways per member node (415 s → 0.4 s
+  together with the grid).
+- `c2d24dbc57` — area fills: active edge table and reused scanline buffers
+  (render A/B above).
+- `f533336e0b` — MapCSS: lazy id → index and node → ways indexes on the
+  style/checker data set, and a compiled-regex cache (was recompiling per
+  match).
+- `6565db1d33` — MapCSS tag checker: index rules by the literal tag key they
+  require and only evaluate primitives that have it (plus keyless rules).
+
+### What remains
+
+1. **MapCSS tag checker, 74 s.** The key index removed most evaluations, but
+   link rules (`way[...] > node`) have no required key on the node and still
+   run for every primitive; geometry is 21 s, highways 20 s, deprecated 11 s.
+   The next step is JOSM's per-primitive-kind buckets plus evaluating link
+   rules from the parent way side.
+2. **Duplicated ways, 6.5 s.** Groups are searched linearly and compared by
+   whole coordinate vectors; a coordinate hash or a sort key would make it
+   linearithmic.
+3. **PBF inflate, 1.0 s.** `rosm-core::inflate` reads bits one at a time and
+   compiles no tables per block; a 64-bit bit buffer would cut the open time.
+4. **Render frame, ~300 ms at 960x600.** `ui` is 170–195 ms (egui shell plus
+   map paint; 5,247 ways / 32k points at country, 8,660 / 76k at close),
+   tessellation ~40 ms and the software Vulkan pass 70–90 ms. On a machine
+   with a real GPU adapter the GPU part would mostly disappear; the CPU paint
+   and the two `RosmApp::show` passes are the rest.
+5. **Peak RSS 563 MiB.** The MapCSS checker clones the whole document into
+   `mapcss::data::DataSet` (tags included) and now keeps id/parent indexes;
+   a view/borrow over the core data would remove the copy.
+
+## Verification after the stage
+
+| Suite | Result |
+| --- | --- |
+| `rosm-core` `cargo test` | 351 passed (323 + 7 + 20 + 1) |
+| `rosm-core` `cargo test --features wasm` | 367 passed (336 + 7 + 20 + 3 + 1) |
+| `rosm-gui` `cargo test` | 521 passed, 1 ignored |
+| `rosm` `cargo test` | 201 passed (183 + 1 + 7 + 6 + 4) |
+| Recorded CLI replay | 397/397, fallback 0.0% |
+
+All checks were run from scratch with `CARGO_BUILD_JOBS=1`,
+`CARGO_PROFILE_DEV_DEBUG=0` and `TMPDIR=/home/jekader/code/tmp`.

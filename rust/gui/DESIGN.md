@@ -655,6 +655,23 @@ viewport math, hit-testing, the tool state machines, tag-editor commits, the
 script runner, `PrimitiveRef` parsing, theme construction, shell toggles and
 shortcut mapping.
 
+## Robustness
+
+A hardening pass over `rosm-core`, `rosm-gui` and the `rosm` app swept the
+non-test sources for `TODO`/`FIXME`/`HACK`/`XXX`, stubs (`todo!`,
+`unimplemented!`, `panic!`) and `unwrap()`/`expect(`. Production code has no
+stubs or panics; the remaining `expect`s are local invariants (non-empty ways
+and paths, ids checked a few lines above, typed opening-hours tokens) and carry
+a comment saying why they cannot fail. Two real failure paths were fixed:
+the OAuth session now recovers a poisoned mutex instead of panicking, and the
+PBF reader compares blob/field lengths against the bytes that remain so a
+corrupt `u64::MAX` length returns an error instead of overflowing. Malformed
+XML, truncated zip archives and overflowing PBF lengths have regression tests
+that assert a graceful error or empty result. `cargo clippy --all-targets`
+reports no correctness or suspicious findings in `rosm-core` or the app; the
+GUI's remaining warnings are style-only (collapsible `if`, deprecated egui ids,
+dead code).
+
 ## Screenshots
 
 All are generated headlessly through the same `RosmApp::show` code the window

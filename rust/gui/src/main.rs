@@ -4,9 +4,11 @@
 //!   rosm-gui <file.osm>
 //!   rosm-gui --screenshot <out.png> [--size WxH] [--select KIND:ID] [--script FILE] <file.osm>
 //!   rosm-gui --bench-frames N [--size WxH] <file.osm>
+//!   rosm-gui --bench-perf [--frames N] [--repeat N] [--size WxH] <file.osm>
 
 mod app;
 mod area;
+mod bench;
 mod data_layers;
 mod filter;
 mod grid;
@@ -46,10 +48,15 @@ USAGE:
     rosm-gui <file.osm>
     rosm-gui --screenshot <out.png> [--size WxH] [--style NAME|FILE] [--select KIND:ID] [--script FILE] <file.osm>
     rosm-gui --bench-frames N [--size WxH] [--style NAME|FILE] <file.osm>
+    rosm-gui --bench-perf [--frames N] [--repeat N] [--size WxH] <file.osm>
 
 OPTIONS:
     --screenshot <out.png>  Render one frame headlessly and save it as a PNG.
     --bench-frames <N>      Render N frames headlessly and print the average phase times.
+    --bench-perf            Time parse, app build, validator and two map views.
+    --frames <N>            Frames per view for --bench-perf (default 10).
+    --repeat <N>            Repeats for the parse/build/validator phases (default 3).
+    --skip-validator        Leave the validator phase out of --bench-perf.
     --size <WxH>            Screenshot/bench size in pixels (default 1280x800).
     --style <NAME|FILE>     Map paint style: a built-in name (JOSM default, Minimal)
                             or a .mapcss file path.
@@ -65,6 +72,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut style: Option<String> = None;
     let mut size = (1280u32, 800u32);
     let mut selection: Option<PrimitiveRef> = None;
+    let mut bench_perf = false;
+    let mut perf_frames = 10usize;
+    let mut perf_repeats = 3usize;
+    let mut perf_validate = true;
 
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
@@ -84,6 +95,24 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 bench = Some(value.parse().map_err(|_| {
                     io::Error::new(io::ErrorKind::InvalidInput, "bad frame count")
                 })?);
+            }
+            "--bench-perf" => bench_perf = true,
+            "--skip-validator" => perf_validate = false,
+            "--frames" => {
+                let value = args.next().ok_or_else(|| {
+                    io::Error::new(io::ErrorKind::InvalidInput, "--frames needs a count")
+                })?;
+                perf_frames = value.parse().map_err(|_| {
+                    io::Error::new(io::ErrorKind::InvalidInput, "bad frame count")
+                })?;
+            }
+            "--repeat" => {
+                let value = args.next().ok_or_else(|| {
+                    io::Error::new(io::ErrorKind::InvalidInput, "--repeat needs a count")
+                })?;
+                perf_repeats = value.parse().map_err(|_| {
+                    io::Error::new(io::ErrorKind::InvalidInput, "bad repeat count")
+                })?;
             }
             "--size" => {
                 let value = args.next().ok_or_else(|| {
@@ -154,6 +183,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             format!("missing OSM file\n\n{USAGE}"),
         )
     })?;
+    if bench_perf {
+        bench::run(
+            &file,
+            bench::PerfOptions {
+                repeats: perf_repeats,
+                frames: perf_frames,
+                size,
+                validate: perf_validate,
+            },
+        )?;
+        return Ok(());
+    }
     let parse_start = std::time::Instant::now();
     let mut app = app::RosmApp::open(&file)?;
     if let Err(error) = app.load_default_settings() {

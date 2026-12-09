@@ -106,6 +106,64 @@ pub struct DataSet {
     pub relations: Vec<Relation>,
     /// The data source bounds; the GUI does not track a download area yet.
     pub bounds: Option<Bounds>,
+    /// Ways that reference each node, in way order. Built lazily because the
+    /// stylesheets ask a node for its parent ways once per rule, and scanning
+    /// every way there is quadratic on a country extract.
+    node_ways: std::sync::OnceLock<std::collections::HashMap<i64, Vec<i64>>>,
+    /// Id -> index lookups. The accessors used to scan the vectors linearly,
+    /// which every tag condition paid for once per rule per primitive.
+    node_index: std::sync::OnceLock<std::collections::HashMap<i64, usize>>,
+    way_index: std::sync::OnceLock<std::collections::HashMap<i64, usize>>,
+    relation_index: std::sync::OnceLock<std::collections::HashMap<i64, usize>>,
+    /// Relations that reference each member, keyed by (kind 0=node,1=way,2=relation, id).
+    member_relations:
+        std::sync::OnceLock<std::collections::HashMap<(u8, i64), Vec<i64>>>,
+}
+
+impl DataSet {
+    /// Relations that reference a primitive of `kind` with `id`, in id order.
+    pub fn member_relations(&self) -> &std::collections::HashMap<(u8, i64), Vec<i64>> {
+        self.member_relations.get_or_init(|| {
+            let mut by_member: std::collections::HashMap<(u8, i64), Vec<i64>> =
+                std::collections::HashMap::new();
+            for relation in &self.relations {
+                for (kind, member, _) in &relation.members {
+                    let kind = match kind.as_str() {
+                        "node" => 0,
+                        "way" => 1,
+                        "relation" => 2,
+                        _ => continue,
+                    };
+                    by_member
+                        .entry((kind, *member))
+                        .or_default()
+                        .push(relation.id);
+                }
+            }
+            by_member
+        })
+    }
+}
+
+impl DataSet {
+    /// Ways that reference each node id, in the order the ways appear here.
+    pub fn node_ways(&self) -> &std::collections::HashMap<i64, Vec<i64>> {
+        self.node_ways.get_or_init(|| {
+            let mut by_node: std::collections::HashMap<i64, Vec<i64>> =
+                std::collections::HashMap::new();
+            for way in &self.ways {
+                for node in &way.nodes {
+                    let list = by_node.entry(*node).or_default();
+                    // A way that repeats a node keeps one entry, matching a
+                    // `ways.filter(|w| w.nodes.contains(&node))` scan.
+                    if list.last() != Some(&way.id) {
+                        list.push(way.id);
+                    }
+                }
+            }
+            by_node
+        })
+    }
 }
 
 impl DataSet {
@@ -144,20 +202,43 @@ impl DataSet {
                 })
                 .collect(),
             bounds: None,
+            node_ways: std::sync::OnceLock::new(),
+            node_index: std::sync::OnceLock::new(),
+            way_index: std::sync::OnceLock::new(),
+            relation_index: std::sync::OnceLock::new(),
+            member_relations: std::sync::OnceLock::new(),
         }
     }
 
     pub fn node(&self, id: i64) -> Option<&Node> {
-        self.nodes.iter().find(|node| node.id == id)
+        self.node_index
+            .get_or_init(|| index_by_id(self.nodes.iter().map(|node| node.id)))
+            .get(&id)
+            .and_then(|index| self.nodes.get(*index))
     }
 
     pub fn way(&self, id: i64) -> Option<&Way> {
-        self.ways.iter().find(|way| way.id == id)
+        self.way_index
+            .get_or_init(|| index_by_id(self.ways.iter().map(|way| way.id)))
+            .get(&id)
+            .and_then(|index| self.ways.get(*index))
     }
 
     pub fn relation(&self, id: i64) -> Option<&Relation> {
-        self.relations.iter().find(|relation| relation.id == id)
+        self.relation_index
+            .get_or_init(|| index_by_id(self.relations.iter().map(|relation| relation.id)))
+            .get(&id)
+            .and_then(|index| self.relations.get(*index))
     }
+}
+
+fn index_by_id(ids: impl Iterator<Item = i64>) -> std::collections::HashMap<i64, usize> {
+    let mut map = std::collections::HashMap::new();
+    for (index, id) in ids.enumerate() {
+        // The first occurrence wins, matching the old linear `find`.
+        map.entry(id).or_insert(index);
+    }
+    map
 }
 
 /// `Double.toString`, used by the MapCSS expression engine.

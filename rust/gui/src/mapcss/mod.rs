@@ -66,6 +66,26 @@ pub enum Op {
     Contains,
 }
 
+/// Compiled regular expressions keyed by pattern.
+///
+/// The validator stylesheets are matched against every primitive, and the map
+/// paint style against every drawn primitive; compiling the same pattern per
+/// match dominates those runs. The cache turns it into a hash lookup. Invalid
+/// patterns are cached as `None` too.
+pub(crate) fn regex(pattern: &str) -> Option<fancy_regex::Regex> {
+    use std::collections::HashMap;
+    use std::sync::{Mutex, OnceLock};
+    static CACHE: OnceLock<Mutex<HashMap<String, Option<fancy_regex::Regex>>>> = OnceLock::new();
+    let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    let mut guard = cache
+        .lock()
+        .unwrap_or_else(|poison| poison.into_inner());
+    guard
+        .entry(pattern.to_owned())
+        .or_insert_with(|| fancy_regex::Regex::new(pattern).ok())
+        .clone()
+}
+
 impl Op {
     fn eval(self, test: Option<&str>, prototype: &str) -> bool {
         match test {
@@ -87,7 +107,7 @@ impl Op {
                     }
                 }
                 Op::Regex | Op::NRegex => {
-                    let matches = fancy_regex::Regex::new(prototype)
+                    let matches = regex(prototype)
                         .map(|regex| regex.is_match(test).unwrap_or(false))
                         .unwrap_or(false);
                     if self == Op::Regex {
@@ -139,7 +159,7 @@ impl TagCond {
                 .iter()
                 .map(|(key, _)| key)
                 .find(|key| {
-                    fancy_regex::Regex::new(pattern)
+                    regex(pattern)
                         .map(|regex| regex.is_match(key).unwrap_or(false))
                         .unwrap_or(false)
                 })
@@ -167,7 +187,7 @@ impl TagCond {
                         KeyMatch::False => tags.get(key).is_some_and(is_false),
                     },
                     KeyPattern::Regex(pattern) => {
-                        let regex = fancy_regex::Regex::new(pattern).ok();
+                        let regex = regex(pattern);
                         let found = regex.is_some_and(|regex| {
                             tags.iter()
                                 .any(|(key, _)| regex.is_match(key).unwrap_or(false))
@@ -196,7 +216,7 @@ impl TagCond {
                     op.eval(test, prototype)
                 }
                 KeyPattern::Regex(pattern) => {
-                    let regex = fancy_regex::Regex::new(pattern).ok();
+                    let regex = regex(pattern);
                     regex.is_some_and(|regex| {
                         tags.iter().any(|(key, tag_value)| {
                             regex.is_match(key).unwrap_or(false)
@@ -296,13 +316,11 @@ fn pseudo_applies(env: &Env, osm: Prim, state: &MatchState, name: &str) -> bool 
             Prim::Node(_) => false,
         },
         "unconnected" => match osm {
-            Prim::Node(id) => !ds.ways.iter().any(|way| way.nodes.contains(&id)),
+            Prim::Node(id) => !ds.node_ways().contains_key(&id),
             _ => false,
         },
         "connection" => match osm {
-            Prim::Node(id) => {
-                ds.ways.iter().filter(|way| way.nodes.contains(&id)).count() >= 2
-            }
+            Prim::Node(id) => ds.node_ways().get(&id).is_some_and(|ways| ways.len() >= 2),
             _ => false,
         },
         "completelydownloaded" => completely_downloaded(ds, osm),

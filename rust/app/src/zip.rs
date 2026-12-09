@@ -230,4 +230,13 @@ mod tests {
         );
         assert!(archive.read_entry(&bytes, "missing").is_err());
     }
+
+    #[test]
+    fn truncated_archives_are_errors_not_panics() {
+        for bytes in [&b""[..], &b"PK"[..], &b"PK\x03\x04"[..]] {
+            assert!(ZipArchive::read(bytes).is_err());
+        }
+        let bytes = write_entries(&[("a".to_string(), b"hello".to_vec())]);
+        assert!(ZipArchive::read(&bytes[..bytes.len() / 2]).is_err());
+    }
 }

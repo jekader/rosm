@@ -681,4 +681,15 @@ mod tests {
             parse_str("<osm><node id='5' version='2' action='delete' lat='1' lon='2'/></osm>");
         assert!(data.node(5).unwrap().deleted);
     }
+
+    #[test]
+    fn malformed_xml_is_ignored_instead_of_panicking() {
+        // Unterminated attributes and elements must stop the scanner, not slice out of
+        // bounds. The parser is intentionally tolerant and yields whatever was complete.
+        assert!(parse_str("").nodes.is_empty());
+        assert!(parse_str("<osm><node id='1' lat='2' lon='3'").nodes.is_empty());
+        assert!(parse_str("<osm><way id='7'><nd ref='1'").ways.is_empty());
+        assert!(parse_str("<<<>>>").nodes.is_empty());
+        assert!(parse_str("<osm><node id='1' lat='2' lon='3'/></osm>").node(1).is_some());
+    }
 }

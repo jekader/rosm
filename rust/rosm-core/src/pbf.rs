@@ -72,10 +72,11 @@ pub fn read_bytes(input: &[u8]) -> Result<DataSet, String> {
         if position + 4 > input.len() {
             return Err("truncated PBF blob header length".to_string());
         }
+        // The slice is exactly four bytes because of the check above.
         let header_length =
             u32::from_be_bytes(input[position..position + 4].try_into().expect("4 bytes")) as usize;
         position += 4;
-        if position + header_length > input.len() {
+        if header_length > input.len() - position {
             return Err("truncated PBF blob header".to_string());
         }
         let header = &input[position..position + header_length];
@@ -92,7 +93,7 @@ pub fn read_bytes(input: &[u8]) -> Result<DataSet, String> {
                 _ => cursor.skip(wire)?,
             }
         }
-        if position + data_size > input.len() {
+        if data_size > input.len() - position {
             return Err("truncated PBF blob".to_string());
         }
         let blob = &input[position..position + data_size];
@@ -930,7 +931,9 @@ impl<'a> Cursor<'a> {
 
     fn bytes(&mut self) -> Result<&'a [u8], String> {
         let length = self.varint()? as usize;
-        if self.position + length > self.data.len() {
+        // Compare against the remaining bytes, not `position + length`: a corrupt varint
+        // can be `u64::MAX`, and the addition would overflow before the bounds check.
+        if length > self.data.len() - self.position {
             return Err("truncated protobuf field".to_string());
         }
         let bytes = &self.data[self.position..self.position + length];
@@ -1147,5 +1150,29 @@ mod tests {
         assert_eq!(data.nodes.len(), 2);
         assert!((data.node(1).unwrap().lat - 10.0).abs() < 1e-9);
         assert!((data.node(2).unwrap().lon - 20.1).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_blob_data_length_that_overflows_is_an_error_not_a_panic() {
+        // A header that claims a `u64::MAX` data size: `position + data_size` would wrap.
+        let mut header = Vec::new();
+        encode_bytes_field(&mut header, 1, b"OSMData");
+        encode_varint_field(&mut header, 3, u64::MAX);
+        let mut file = Vec::new();
+        file.extend_from_slice(&(header.len() as u32).to_be_bytes());
+        file.extend_from_slice(&header);
+
+        let error = read_bytes(&file).unwrap_err();
+        assert!(error.contains("truncated PBF blob"), "{error}");
+    }
+
+    #[test]
+    fn a_field_length_that_overflows_is_an_error_not_a_panic() {
+        // A length-delimited field whose length varint is `u64::MAX`.
+        let mut data = vec![0xFF; 9];
+        data.push(0x01);
+        let mut cursor = Cursor::new(&data);
+        let error = cursor.bytes().unwrap_err();
+        assert!(error.contains("truncated protobuf field"), "{error}");
     }
 }

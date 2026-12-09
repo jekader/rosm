@@ -295,6 +295,10 @@ fn edit_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
             app.run_command(Command::DeleteWithReferences, ui.ctx());
             ui.close();
         }
+        if item(app, ui, "Purge", Command::Purge).clicked() {
+            app.run_command(Command::Purge, ui.ctx());
+            ui.close();
+        }
         ui.separator();
         for (label, command) in [
             ("Follow line", Command::FollowLine),

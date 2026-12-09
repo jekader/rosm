@@ -34,6 +34,7 @@ pub enum Command {
     Duplicate,
     Delete,
     DeleteWithReferences,
+    Purge,
     SplitWay,
     CombineWays,
     ReverseWay,
@@ -72,7 +73,7 @@ pub enum Command {
 }
 
 impl Command {
-    pub const ALL: [Self; 58] = [
+    pub const ALL: [Self; 59] = [
         Self::Open,
         Self::Save,
         Self::Quit,
@@ -96,6 +97,7 @@ impl Command {
         Self::Duplicate,
         Self::Delete,
         Self::DeleteWithReferences,
+        Self::Purge,
         Self::SplitWay,
         Self::CombineWays,
         Self::ReverseWay,
@@ -163,6 +165,7 @@ impl Command {
             Self::Duplicate => "duplicate",
             Self::Delete => "delete",
             Self::DeleteWithReferences => "delete_with_references",
+            Self::Purge => "purge",
             Self::SplitWay => "split_way",
             Self::CombineWays => "combine_ways",
             Self::ReverseWay => "reverse_way",
@@ -268,6 +271,14 @@ impl Command {
             Self::Duplicate => KeyboardShortcut::new(Modifiers::CTRL, Key::D),
             Self::Delete => KeyboardShortcut::new(Modifiers::NONE, Key::Delete),
             Self::DeleteWithReferences => KeyboardShortcut::new(Modifiers::CTRL, Key::Delete),
+            Self::Purge => KeyboardShortcut::new(
+                Modifiers {
+                    alt: true,
+                    ctrl: true,
+                    ..Modifiers::NONE
+                },
+                Key::P,
+            ),
             Self::SplitWay => KeyboardShortcut::new(Modifiers::NONE, Key::P),
             Self::CombineWays => KeyboardShortcut::new(Modifiers::NONE, Key::C),
             Self::ReverseWay => KeyboardShortcut::new(Modifiers::NONE, Key::R),
@@ -427,6 +438,7 @@ impl Command {
             Self::Duplicate => "Ctrl+D",
             Self::Delete => "Del",
             Self::DeleteWithReferences => "Ctrl+Del",
+            Self::Purge => "Ctrl+Alt+P",
             Self::SplitWay => "P",
             Self::CombineWays => "C",
             Self::ReverseWay => "R",
@@ -491,6 +503,7 @@ impl Command {
             Self::Duplicate => "Duplicate selection",
             Self::Delete => "Delete selection",
             Self::DeleteWithReferences => "Delete selection and its referrers",
+            Self::Purge => "Purge deleted objects",
             Self::SplitWay => "Split way at selected nodes",
             Self::CombineWays => "Combine selected ways",
             Self::ReverseWay => "Reverse selected ways",
@@ -919,19 +932,19 @@ mod tests {
         let mut bindings = ShortcutBindings::default();
         bindings.set(
             Command::Open,
-            KeyBinding::new(true, true, false, Key::P),
+            KeyBinding::new(true, true, false, Key::J),
         );
-        assert_eq!(bindings.label(Command::Open), "Ctrl+Alt+P");
+        assert_eq!(bindings.label(Command::Open), "Ctrl+Alt+J");
         assert_eq!(bindings.conflict(Command::Open, bindings.binding(Command::Open)), None);
         assert_eq!(
             bindings.conflict(Command::Save, bindings.binding(Command::Open)),
             Some(Command::Open)
         );
         let overrides = bindings.overrides();
-        assert_eq!(overrides, vec!["open=Ctrl+Alt+P"]);
+        assert_eq!(overrides, vec!["open=Ctrl+Alt+J"]);
         let mut restored = ShortcutBindings::default();
         restored.restore(&overrides);
-        assert_eq!(restored.label(Command::Open), "Ctrl+Alt+P");
+        assert_eq!(restored.label(Command::Open), "Ctrl+Alt+J");
         assert_eq!(restored.label(Command::Save), "Ctrl+S");
         restored.reset_all();
         assert_eq!(restored.label(Command::Open), "Ctrl+O");
@@ -944,7 +957,7 @@ mod tests {
         app.start_shortcut_rebind(Command::Open);
         let mut input = egui::RawInput::default();
         input.events.push(egui::Event::Key {
-            key: Key::P,
+            key: Key::J,
             physical_key: None,
             pressed: true,
             repeat: false,
@@ -956,7 +969,7 @@ mod tests {
         });
         let mut output = ctx.run_ui(input, |ui| handle(&mut app, ui.ctx()));
         output.textures_delta.clear();
-        assert_eq!(app.shell.shortcuts.label(Command::Open), "Ctrl+Alt+P");
+        assert_eq!(app.shell.shortcuts.label(Command::Open), "Ctrl+Alt+J");
         assert_eq!(app.shell.preferences.rebinding, None);
 
         let mut input = egui::RawInput::default();
@@ -973,7 +986,7 @@ mod tests {
 
         let mut input = egui::RawInput::default();
         input.events.push(egui::Event::Key {
-            key: Key::P,
+            key: Key::J,
             physical_key: None,
             pressed: true,
             repeat: false,

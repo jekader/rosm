@@ -158,7 +158,7 @@ Priority is for the next slices: **P1** next, **P2** after that, **P3** later,
 | `View → Fullscreen` | missing | P3 | The window is always windowed. |
 | `View → Jump to position` | missing | P3 | Lat/lon jump exists only as a selection move. |
 | `View → Info / History info` web links | missing | P3 | No browser hand-off. |
-| `Edit → Purge` | missing | P3 | Deleted primitives are purged on upload only. |
+| `Edit → Purge` | ported | - | Edit → Purge (Ctrl+Alt+P) removes every deleted primitive from the data set as one undoable `rosm_core::Editor::purge` command and reports the count. |
 | `Edit → Copy coordinates`, `Copy URL` | ported | - | Edit → Copy coordinates (Ctrl+Shift+C) writes one JOSM decimal-degrees `lat, lon` line per selected node; Edit → Copy server URLs (Ctrl+Shift+U) writes an osm.org browse URL per selected saved primitive plus the selected note. |
 | `Edit → Paste at source` | missing | P3 | Paste is always at the original location. |
 | `Edit → Merge`, `Merge selection` | ported | - | Layer merge and Edit → Merge selection… (`Ctrl+Shift+M`) coexist: the latter copies the selected primitives and the objects they reference into a chosen other data layer as one undoable merge, leaving the source layer untouched. |
@@ -230,6 +230,7 @@ the GUI has no second model:
 - `mirror_nodes` / `rotate_nodes` / `scale_nodes` - `MirrorAction`,
   `RotateCommand` and `ScaleCommand` over the selection.
 - `history` / `go_to_history` - `CommandStackDialog`'s command list and jump.
+- `purge` - `PurgeAction`'s removal of deleted primitives as one undo step.
 - `close_way` - the draw mode's "click the first node" close as a command.
 - `rosm_core::search` - the JOSM search syntax parser and matcher.
 - `rosm_core::preset` - the built-in tagging preset catalog and search.

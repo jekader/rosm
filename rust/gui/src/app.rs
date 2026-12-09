@@ -391,6 +391,21 @@ impl RosmApp {
         Ok(())
     }
 
+    /// Edit → Purge (Ctrl+Alt+P): removes deleted primitives for good as one
+    /// undoable command, JOSM's `PurgeAction`.
+    pub fn purge_deleted(&mut self) {
+        match self.editor.purge() {
+            Ok(0) => self.shell.set_status("Nothing to purge"),
+            Ok(count) => {
+                self.dirty = true;
+                self.invalidate_caches();
+                self.shell
+                    .set_status(format!("Purged {count} deleted object(s)"));
+            }
+            Err(error) => self.shell.set_status(error.to_string()),
+        }
+    }
+
     /// Selects a primitive if it exists; returns whether it did.
     pub fn select_primitive(&mut self, primitive: PrimitiveRef) -> bool {
         if !osm::is_live(&self.editor.data, primitive) {
@@ -3914,6 +3929,7 @@ impl RosmApp {
             Command::Duplicate => self.duplicate_selection(),
             Command::Delete => self.delete_selection(),
             Command::DeleteWithReferences => self.delete_selection_with_references(),
+            Command::Purge => self.purge_deleted(),
             Command::SplitWay => self.split_selected_way(),
             Command::CombineWays => self.combine_selected_ways(),
             Command::ReverseWay => self.reverse_selected_ways(),
@@ -4172,6 +4188,22 @@ mod tests {
             "{}",
             app.shell.status
         );
+    }
+
+    #[test]
+    fn purge_removes_deleted_objects_and_is_undoable() {
+        let mut app = app();
+        app.select_primitive(PrimitiveRef::Way(10));
+        app.delete_selection();
+        assert!(app.editor.data.way(10).is_some_and(|way| way.deleted));
+        app.purge_deleted();
+        assert!(app.editor.data.way(10).is_none());
+        assert!(app.shell.status.contains("Purged"), "{}", app.shell.status);
+        app.undo();
+        assert!(app.editor.data.way(10).is_some_and(|way| way.deleted));
+        app.purge_deleted();
+        app.purge_deleted();
+        assert!(app.shell.status.contains("Nothing to purge"));
     }
 
     #[test]

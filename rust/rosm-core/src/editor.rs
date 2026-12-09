@@ -3852,6 +3852,28 @@ impl Editor {
         self.apply("Merge layer", |data, ids| merge_data(data, ids, source))
     }
 
+    /// JOSM's `PurgeAction`: removes every deleted primitive (tombstone) from
+    /// the data set for good. One undoable command; returns how many
+    /// primitives were removed.
+    pub fn purge(&mut self) -> Result<usize, EditError> {
+        self.apply("Purge", |data, _| {
+            let before = data
+                .node_ids()
+                .filter(|id| data.node(*id).is_some_and(|node| node.deleted))
+                .count()
+                + data
+                    .way_ids()
+                    .filter(|id| data.way(*id).is_some_and(|way| way.deleted))
+                    .count()
+                + data
+                    .relation_ids()
+                    .filter(|id| data.relation(*id).is_some_and(|relation| relation.deleted))
+                    .count();
+            data.purge_deleted();
+            Ok(before)
+        })
+    }
+
     /// Applies the server's diffResult after a successful upload: new
     /// primitives take their server ids (references are remapped), every
     /// uploaded primitive takes its new version, modifications are cleared
@@ -6619,5 +6641,26 @@ mod tests {
             editor.data.node(node).unwrap().tags.get("fence"),
             Some("fence")
         );
+    }
+
+    #[test]
+    fn purge_removes_deleted_primitives_as_one_undo_step() {
+        let mut editor = Editor::from_data(crate::xml::parse_str(
+            "<osm version='0.6'>\
+               <node id='1' lat='1' lon='1'/>\
+               <node id='2' lat='2' lon='2'/>\
+               <way id='10'><nd ref='1'/><nd ref='2'/></way>\
+             </osm>",
+        ));
+        editor.delete(Primitive::Way(10)).unwrap();
+        assert!(editor.data.way(10).unwrap().deleted);
+        let removed = editor.purge().unwrap();
+        assert_eq!(removed, 1);
+        assert!(editor.data.way(10).is_none());
+        assert_eq!(editor.undo_label().as_deref(), Some("Purge"));
+        editor.undo();
+        assert!(editor.data.way(10).is_some_and(|way| way.deleted));
+        assert_eq!(editor.purge().unwrap(), 1);
+        assert_eq!(editor.purge().unwrap(), 0);
     }
 }

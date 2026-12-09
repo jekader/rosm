@@ -66,6 +66,7 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
             app.set_view(lat, lon, zoom);
         }
         "clear" => app.clear_selection(),
+        "purge" => app.purge_deleted(),
         "select-all" => app.select_all(),
         "invert-selection" => app.invert_selection(),
         "tool" => app.shell.tool = parse_tool(rest)?,

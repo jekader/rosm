@@ -38,11 +38,16 @@ pub(super) fn run(data: &DataSet) -> Vec<ValidationError> {
         let repeated = check_repeated_way_members(data, relation, &mut tmp);
         let mut found = Vec::new();
         if !unexpected_way_role && !repeated {
-            check_style_consistency(relation, &mut found);
-            check_geometry_and_roles(data, relation, &by_node, &mut found);
-            tmp.retain(|error| {
-                error.message != "Role for multipolygon way member should be inner or outer"
-            });
+            if super::has_incomplete_members(data, relation) {
+                // JOSM only runs the incomplete-member intersection pass here; the
+                // style and geometry checks would guess at missing members.
+            } else {
+                check_style_consistency(relation, &mut found);
+                check_geometry_and_roles(data, relation, &by_node, &mut found);
+                tmp.retain(|error| {
+                    error.message != "Role for multipolygon way member should be inner or outer"
+                });
+            }
         }
         found.extend(tmp);
         errors.extend(found);
@@ -97,6 +102,12 @@ fn tags_have_area_style(tags: &Tags) -> bool {
         "water",
         "waterway",
         "boundary",
+        // The default map paint style gives these an area style on a
+        // multipolygon; JOSM asks the style engine, this is the same answer for
+        // the keys the engine's area selectors cover.
+        "piste:type",
+        "highway",
+        "area",
     ];
     if tags.get("area") == Some("no") {
         return false;

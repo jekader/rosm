@@ -181,7 +181,10 @@ fn boundary_tags(data: &DataSet, way_id: i64) -> Vec<String> {
         types.push(value.to_string());
     }
     for relation in data.relations.values() {
-        if relation.tags.get("type") != Some("multipolygon") {
+        if !matches!(
+            relation.tags.get("type"),
+            Some("multipolygon") | Some("boundary")
+        ) {
             continue;
         }
         if !relation

@@ -354,6 +354,17 @@ fn live_relations(data: &DataSet) -> impl Iterator<Item = &crate::model::Relatio
     data.relations.values().filter(|relation| !relation.deleted)
 }
 
+/// `Relation.hasIncompleteMembers`: at least one member primitive is not in the
+/// data set (not downloaded), so geometry/type checks on it would be guesses.
+pub(crate) fn has_incomplete_members(data: &DataSet, relation: &crate::model::Relation) -> bool {
+    relation.members.iter().any(|member| match member.kind.as_str() {
+        "node" => data.node(member.id).is_none(),
+        "way" => data.way(member.id).is_none(),
+        "relation" => data.relations.get(&member.id).is_none(),
+        _ => true,
+    })
+}
+
 /// `AbstractPrimitive.getDiscardableKeys()` defaults, used when comparing
 /// duplicates: a way or relation differing only in these keys is a duplicate.
 const DISCARDABLE: &[&str] = &[
@@ -2194,6 +2205,7 @@ fn public_transport_routes(data: &DataSet) -> Vec<ValidationError> {
         if relation.tags.get("type") != Some("route")
             || !relation.tags.contains_key("route")
             || relation.tags.get("public_transport:version") != Some("2")
+            || has_incomplete_members(data, relation)
         {
             continue;
         }
@@ -2791,7 +2803,12 @@ fn unclosed_ways(data: &DataSet) -> Vec<ValidationError> {
     let multipolygon_members: HashSet<i64> = data
         .relations
         .values()
-        .filter(|relation| relation.tags.get("type") == Some("multipolygon"))
+        .filter(|relation| {
+            matches!(
+                relation.tags.get("type"),
+                Some("multipolygon") | Some("boundary")
+            )
+        })
         .flat_map(|relation| relation.members.iter())
         .filter(|member| member.kind == "way")
         .map(|member| member.id)
@@ -3324,7 +3341,9 @@ mod tests {
     #[test]
     fn a_public_transport_route_reports_bad_roles_and_gaps() {
         let data = parse(
-            "<osm><relation id='20'><member type='way' ref='10' role='forward'/>\
+            "<osm><node id='1' lat='1' lon='1'/><node id='2' lat='1.001' lon='1.001'/>\
+             <way id='10'><nd ref='1'/><nd ref='2'/></way>\
+             <relation id='20'><member type='way' ref='10' role='forward'/>\
                <tag k='type' v='route'/><tag k='route' v='bus'/>\
                <tag k='public_transport:version' v='2'/></relation></osm>",
         );

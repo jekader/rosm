@@ -6,7 +6,10 @@ use egui::{Button, Context, CornerRadius, Frame, Margin, Rect};
 use super::{Tool, context_menu, theme};
 use crate::app::RosmApp;
 use crate::osm::PrimitiveRef;
-use crate::tools::{AccuracyDrag, ExtrudeDrag, MoveDrag, ParallelDrag, ZoomBox};
+use crate::tools::{
+    AccuracyDrag, ExtrudeDrag, MoveDrag, ParallelDrag, SelectCandidate, SelectCommit, SelectPress,
+    ZoomBox,
+};
 
 /// What a drag on the map canvas does, decided from the pointer buttons.
 ///
@@ -62,7 +65,15 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
         // in the same frame instead of waiting for the next input event.
         // Only the primary button runs the tool: a right-button drag always
         // pans and must never start a rubber band or move a node.
-        if response.drag_started_by(egui::PointerButton::Primary) {
+        // Select/move is a two-phase gesture: the target is captured on press
+        // with the hover picking, and only a pointer beyond the threshold
+        // commits to moving it or to a rubber-band box on empty space.
+        let select_dragging = if app.shell.tool == Tool::Select {
+            handle_select_pointer(app, rect, ui, &response)
+        } else {
+            false
+        };
+        if response.drag_started_by(egui::PointerButton::Primary) && app.shell.tool != Tool::Select {
             let (shift, ctrl, alt) = ui.input(|input| {
                 (input.modifiers.shift, input.modifiers.ctrl, input.modifiers.alt)
             });
@@ -152,6 +163,15 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
                 }
             }
         }
+        // A 3 px gesture is below egui's own click threshold, so the release
+        // can arrive without a drag_stopped event: commit the gesture started
+        // by the press handler here as well.
+        if app.shell.tool == Tool::Select
+            && ui.input(|input| input.pointer.button_released(egui::PointerButton::Primary))
+        {
+            app.finish_select_box(rect);
+            app.commit_drag(rect);
+        }
         if response.drag_stopped_by(egui::PointerButton::Primary) {
             app.finish_select_box(rect);
             app.finish_pan();
@@ -197,7 +217,7 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
                 }
             }
             ui.ctx().request_repaint();
-        } else if response.clicked() {
+        } else if response.clicked() && !select_dragging {
             if let Some(pos) = response.interact_pointer_pos() {
                 let (shift, ctrl) = ui.input(|input| (input.modifiers.shift, input.modifiers.ctrl));
                 app.canvas_click(rect, pos, shift, ctrl);
@@ -283,9 +303,9 @@ fn start_drag(
     app: &mut RosmApp,
     rect: Rect,
     response: &egui::Response,
-    shift: bool,
-    ctrl: bool,
-    alt: bool,
+    _shift: bool,
+    _ctrl: bool,
+    _alt: bool,
 ) {
     if app.shell.tool == Tool::Zoom {
         if let Some(pos) = response.interact_pointer_pos() {
@@ -319,46 +339,122 @@ fn start_drag(
         if let Some((way, segment)) = app.map.hit_test_segment(rect, pos, app.data()) {
             app.extrude = Some(ExtrudeDrag::new(way, segment, pos));
         }
-        return;
     }
-    if app.shell.tool != Tool::Select {
-        return;
-    }
-    let Some(pos) = response.interact_pointer_pos() else {
-        return;
-    };
-    // A node under the pointer wins, then a way, then empty space starts the
-    // rubber band. This is JOSM's one select/move/rotate mode.
-    if let Some(id) = app.map.hit_test_node(rect, pos, app.data()) {
-        let primitive = PrimitiveRef::Node(id);
-        if !app.shell.selection.contains(primitive) {
-            app.shell.selection.click(Some(primitive), shift);
-            app.ensure_tags();
-        }
-        if (shift || alt) && let Some(pivot) = app.selection_pivot(rect) {
-            let kind = if shift {
-                crate::tools::TransformKind::Rotate
+}
+
+/// The two-phase select/move gesture. Captures the target of a press with the
+/// hover picking, then commits to a move (or a box on empty space) once the
+/// pointer moved past [`SelectPress::DRAG_THRESHOLD`]. Returns true when a
+/// gesture is or was running, so the click handler stays out of the way.
+fn handle_select_pointer(
+    app: &mut RosmApp,
+    rect: Rect,
+    ui: &egui::Ui,
+    response: &egui::Response,
+) -> bool {
+    let (pressed, released, pointer, shift, ctrl, alt) = ui.input(|input| {
+        (
+            input.pointer.button_pressed(egui::PointerButton::Primary),
+            input.pointer.button_released(egui::PointerButton::Primary),
+            input.pointer.latest_pos(),
+            input.modifiers.shift,
+            input.modifiers.ctrl,
+            input.modifiers.alt,
+        )
+    });
+    if pressed
+        && response.is_pointer_button_down_on()
+        && app.drag.is_none()
+        && app.select_box.is_none()
+        && app.transform.is_none()
+    {
+        let start = ui
+            .input(|input| input.pointer.press_origin())
+            .or(pointer);
+        if let Some(start) = start {
+            let candidate = if let Some(node) = app.map.hit_test_node(rect, start, app.data()) {
+                Some(SelectCandidate::Node(node))
             } else {
-                crate::tools::TransformKind::Scale
+                app.map
+                    .hit_test_segment(rect, start, app.data())
+                    .map(|(way, segment)| SelectCandidate::Way(way, segment))
             };
-            app.transform = Some(crate::tools::TransformDrag::new(kind, pivot, pos));
-            return;
+            app.select_press = Some(SelectPress {
+                start,
+                candidate,
+                shift,
+                ctrl,
+                alt,
+            });
         }
-        app.drag = Some(MoveDrag::new(id, pos));
-        return;
     }
-    if let Some((way, segment)) = app.map.hit_test_segment(rect, pos, app.data()) {
-        let primitive = PrimitiveRef::Way(way);
-        if !app.shell.selection.contains(primitive) {
-            app.shell.selection.click(Some(primitive), shift);
-            app.ensure_tags();
+
+    let dragging = app.drag.is_some() || app.select_box.is_some() || app.transform.is_some();
+    let Some(press) = app.select_press else {
+        return dragging;
+    };
+    let Some(pointer) = pointer else {
+        return dragging;
+    };
+    let Some(commit) = press.update(pointer, released) else {
+        return dragging;
+    };
+    app.select_press = None;
+    match commit {
+        SelectCommit::Move(candidate) => {
+            begin_select_move(app, rect, candidate, press);
+            true
         }
-        if let Some(anchor) = app.way_drag_anchor(way, segment) {
-            app.drag = Some(MoveDrag::new(anchor, pos));
+        SelectCommit::Box => {
+            app.select_box =
+                Some(crate::tools::SelectBox::new(press.start, press.shift, press.ctrl));
+            true
         }
-        return;
+        // A press below the threshold is an ordinary click; the click
+        // handler selects or clears exactly as before.
+        SelectCommit::Click => false,
     }
-    app.select_box = Some(crate::tools::SelectBox::new(pos, shift, ctrl));
+}
+
+/// Starts moving the primitive a select press grabbed. An already-selected
+/// object keeps the whole selection, which then moves together.
+fn begin_select_move(
+    app: &mut RosmApp,
+    rect: Rect,
+    candidate: SelectCandidate,
+    press: SelectPress,
+) {
+    match candidate {
+        SelectCandidate::Node(id) => {
+            let primitive = PrimitiveRef::Node(id);
+            if !app.shell.selection.contains(primitive) {
+                app.shell.selection.click(Some(primitive), press.shift);
+                app.ensure_tags();
+            }
+            if (press.shift || press.alt)
+                && let Some(pivot) = app.selection_pivot(rect)
+            {
+                let kind = if press.shift {
+                    crate::tools::TransformKind::Rotate
+                } else {
+                    crate::tools::TransformKind::Scale
+                };
+                app.transform = Some(crate::tools::TransformDrag::new(kind, pivot, press.start));
+                return;
+            }
+            app.drag = Some(MoveDrag::new(id, press.start));
+        }
+        SelectCandidate::Way(id, segment) => {
+            let primitive = PrimitiveRef::Way(id);
+            if !app.shell.selection.contains(primitive) {
+                app.shell.selection.click(Some(primitive), press.shift);
+                app.ensure_tags();
+            }
+            if let Some(anchor) = app.way_drag_anchor(id, segment) {
+                app.drag = Some(MoveDrag::new(anchor, press.start));
+            }
+        }
+    }
 }
 
 fn set_cursor(app: &RosmApp, ctx: &Context, response: &egui::Response) {

@@ -83,6 +83,8 @@ pub struct RosmApp {
     pub zoom_box: Option<ZoomBox>,
     /// The rubber-band box dragged on empty canvas in the select/move mode.
     pub select_box: Option<crate::tools::SelectBox>,
+    /// The select-mode press waiting for the drag threshold, if any.
+    pub select_press: Option<crate::tools::SelectPress>,
     /// The node being dragged, if any.
     pub drag: Option<MoveDrag>,
     /// The way segment being extruded, if any.
@@ -189,6 +191,7 @@ impl RosmApp {
             lasso: Lasso::default(),
             zoom_box: None,
             select_box: None,
+            select_press: None,
             drag: None,
             extrude: None,
             accuracy: None,

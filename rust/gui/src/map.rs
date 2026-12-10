@@ -1663,14 +1663,24 @@ impl MapView {
             .map(|(way, _)| PrimitiveRef::Way(way))
     }
 
+    /// Click radius (in points) for picking a node: the drawn dot radius plus
+    /// 4 px, but never less than 8 px. Hover highlighting and press both use
+    /// this through [`Self::hit_test_node`], so what is highlighted is exactly
+    /// what a press grabs.
+    pub fn node_hit_radius(&self) -> f32 {
+        let dot = node_dot_radius(self.zoom_level(), NODE_DOT_RADIUS).unwrap_or(0.0);
+        (dot + 4.0).max(NODE_HIT_RADIUS)
+    }
+
     /// Picks only a node, the snap target of the draw tool.
     pub fn hit_test_node(&self, rect: Rect, pos: Pos2, data: &DataSet) -> Option<i64> {
         if !self.show_nodes {
             return None;
         }
+        let radius = self.node_hit_radius();
         let mut cache = self.cache.borrow_mut();
         cache.ensure_with(data, self.projection);
-        let area = self.world_around(rect, pos, NODE_HIT_RADIUS);
+        let area = self.world_around(rect, pos, radius);
         let mut candidates = Vec::new();
         cache.query_nodes(&area, &mut candidates);
         let center = self.center_projection();
@@ -1683,7 +1693,7 @@ impl MapView {
             let distance = self
                 .screen_from_world(rect, center, node.x, node.y)
                 .distance(pos);
-            if distance <= NODE_HIT_RADIUS && best.is_none_or(|(best, _)| distance < best) {
+            if distance <= radius && best.is_none_or(|(best, _)| distance < best) {
                 best = Some((distance, node.id));
             }
         }
@@ -3853,6 +3863,38 @@ mod tests {
 
         // Far outside the data.
         assert_eq!(view.hit_test(r, Pos2::new(1.0, 1.0), &data), None);
+    }
+
+    #[test]
+    fn node_hit_radius_is_forgiving_and_follows_the_dot() {
+        let data = parse_str(
+            r#"<osm version='0.6'>
+              <node id='1' lat='52.90' lon='8.40'/>
+              <node id='2' lat='52.91' lon='8.41'/>
+              <way id='10'><nd ref='1'/><nd ref='2'/></way>
+            </osm>"#,
+        );
+        let r = rect();
+        let mut view = MapView::default();
+        let (min_lat, min_lon, max_lat, max_lon) = data_bounds(&data).unwrap();
+        view.fit_bounds(r, min_lat, min_lon, max_lat, max_lon);
+        let node_pos = view.screen_pos(r, 52.90, 8.40);
+        // 5 px away is still the hovered node, not the way or empty space.
+        assert_eq!(
+            view.hit_test_node(r, node_pos + Vec2::new(5.0, 0.0), &data),
+            Some(1)
+        );
+        let radius = view.node_hit_radius();
+        assert!(
+            view.hit_test_node(r, node_pos + Vec2::new(radius + 1.0, 0.0), &data)
+                .is_none()
+        );
+        // A way is grabbed within its 6 px tolerance as well.
+        let mid = view.screen_pos(r, 52.905, 8.405);
+        assert_eq!(view.hit_test_segment(r, mid + Vec2::new(0.0, 5.0), &data), Some((10, 0)));
+        // The tolerance is the documented formula, never below 8 px.
+        let dot = node_dot_radius(view.zoom_level(), NODE_DOT_RADIUS).unwrap_or(0.0);
+        assert_eq!(radius, (dot + 4.0).max(8.0));
     }
 
     #[test]

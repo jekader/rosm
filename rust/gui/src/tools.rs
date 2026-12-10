@@ -491,6 +491,56 @@ pub fn way_to_continue(data: &DataSet, node: i64) -> Option<i64> {
     }
 }
 
+/// What a press in the select/move mode grabbed, decided with the same
+/// picking the hover highlight uses.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SelectCandidate {
+    Node(i64),
+    /// A way and the lower index of the segment under the pointer.
+    Way(i64, usize),
+}
+
+/// A press that has not moved past the drag threshold yet. The candidate is
+/// fixed at press time: once a gesture commits it never switches target.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SelectPress {
+    pub start: Pos2,
+    pub candidate: Option<SelectCandidate>,
+    pub shift: bool,
+    pub ctrl: bool,
+    pub alt: bool,
+}
+
+/// What a select-mode press commits to once the pointer moved.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SelectCommit {
+    /// Move the grabbed primitive (the whole selection moves with it).
+    Move(SelectCandidate),
+    /// Start the rubber-band box.
+    Box,
+    /// Released without leaving the threshold: a plain click.
+    Click,
+}
+
+impl SelectPress {
+    /// Movement in points before a press becomes a drag.
+    pub const DRAG_THRESHOLD: f32 = 3.0;
+
+    /// Decides what the pointer position commits to. Before the threshold
+    /// nothing happens; releasing below it is a click. The candidate captured
+    /// at press time decides between moving and the rubber band, so a drag can
+    /// never turn into a box once it started on an object.
+    pub fn update(&self, pointer: Pos2, released: bool) -> Option<SelectCommit> {
+        if pointer.distance(self.start) <= Self::DRAG_THRESHOLD {
+            return released.then_some(SelectCommit::Click);
+        }
+        Some(match self.candidate {
+            Some(candidate) => SelectCommit::Move(candidate),
+            None => SelectCommit::Box,
+        })
+    }
+}
+
 /// A rubber-band selection box dragged on empty canvas in the combined
 /// select/move mode.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -1148,5 +1198,59 @@ mod tests {
         assert_eq!(preview.offset(7), Vec2::new(6.0, -8.0));
         assert_eq!(preview.offset(9), Vec2::new(6.0, -8.0));
         assert_eq!(preview.offset(3), Vec2::ZERO);
+    }
+
+    #[test]
+    fn select_press_needs_the_threshold_before_committing() {
+        let press = SelectPress {
+            start: Pos2::new(100.0, 100.0),
+            candidate: Some(SelectCandidate::Node(7)),
+            shift: false,
+            ctrl: false,
+            alt: false,
+        };
+        // Below 3 px: nothing while the button is down, a click on release.
+        assert_eq!(press.update(Pos2::new(102.0, 100.0), false), None);
+        assert_eq!(
+            press.update(Pos2::new(102.0, 100.0), true),
+            Some(SelectCommit::Click)
+        );
+        // Just past 3 px: a move of the node captured at press time.
+        assert_eq!(
+            press.update(Pos2::new(103.5, 100.0), false),
+            Some(SelectCommit::Move(SelectCandidate::Node(7)))
+        );
+    }
+
+    #[test]
+    fn select_press_on_empty_space_commits_to_a_box_only_after_the_threshold() {
+        let press = SelectPress {
+            start: Pos2::new(10.0, 10.0),
+            candidate: None,
+            shift: false,
+            ctrl: false,
+            alt: false,
+        };
+        assert_eq!(press.update(Pos2::new(11.0, 10.0), false), None);
+        assert_eq!(press.update(Pos2::new(11.0, 10.0), true), Some(SelectCommit::Click));
+        assert_eq!(press.update(Pos2::new(20.0, 10.0), false), Some(SelectCommit::Box));
+    }
+
+    #[test]
+    fn a_select_press_that_grabbed_an_object_never_becomes_a_box() {
+        let press = SelectPress {
+            start: Pos2::new(0.0, 0.0),
+            candidate: Some(SelectCandidate::Way(10, 1)),
+            shift: false,
+            ctrl: false,
+            alt: false,
+        };
+        // However far the pointer goes, the captured way stays the target.
+        for x in [4.0, 40.0, 400.0] {
+            assert_eq!(
+                press.update(Pos2::new(x, x), false),
+                Some(SelectCommit::Move(SelectCandidate::Way(10, 1)))
+            );
+        }
     }
 }

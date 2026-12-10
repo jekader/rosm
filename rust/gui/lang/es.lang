@@ -1,8 +1,9 @@
 # ROSM language catalog: es
 # Format: msgid<TAB>msgstr (escapes: \\, \t, \n).
 # Generated from JOSM's .lang files by tools/josm-translations.
-# 129 of 732 English msgids matched (18%); the rest fall back to English.
+# 141 of 1335 English msgids matched (11%); the rest fall back to English.
 # Hand edits are welcome; regenerating replaces this file.
+Action	Acción
 Add	Añadir
 Add tag	Añadir etiqueta
 Add to selection	Añadir a selección
@@ -30,13 +31,15 @@ Default	Predeterminado
 Delete	Eliminar
 Discard	Descartar
 Discussion	Discusión
-Dock	Muelle
+Dock	Panel
 Down	Bajar
 Download	Descargar
 Download from OSM	Descargar de OSM
 Download object	Descargar objeto
 Duplicate	Duplicar
 Edit	Editar
+Enable	Activar
+Extrude	Extruir
 Filter	Filtrar
 Fix	Corregir
 Geometry	Geometría
@@ -46,9 +49,11 @@ History (web)	Historial (web)
 Home	Inicio
 Ignore	Ignorar
 Imagery	Imágenes
+Info	Información
 Keep	Mantener
 Key	Clave
 Language	Idioma
+Lasso	Lazo
 Latitude	Latitud
 Layers	Capas
 Longitude	Longitud
@@ -56,7 +61,7 @@ Map	Mapa
 Merge	Unir
 Merge selection	Unir la selección
 Method	Método
-Mine	Mina
+Mine	Mío
 Mirror	Invertir
 Move down	Mover hacia abajo
 Move up	Mover hacia arriba
@@ -74,7 +79,9 @@ Open OSM file	Abrir archivo OSM
 Open file	Abrir archivo
 Other	Otro
 Overwrite	Sobrescribir
+Parallel	Paralelo
 Password	Contraseña
+Paste	Pegar
 Path	Camino o sendero
 Photo	Fotografia
 Places	Lugares
@@ -100,15 +107,18 @@ Role	Función
 Save	Guardar
 Save OSM file	Guardar el archivo OSM
 Search	Buscar
+Search menu items	Buscar elementos del menú
 Select	Seleccionar
 Select members	Seleccionar miembros
 Select shared child objects	Seleccionar objetos hijos compartidos
 Selection	Selección
+Selection must consist only of ways and nodes.	La selección debe consistir solo de nodos y formas
 Show	Mostrar
 Simplify	Simplificar
 Simplify way	Simplificar vía
 Slippy map	Mapa deslizante
 Source	Fuente
+Split mode	Modo de dividr
 Tag checker rules	Reglas del Validador de etiquetas
 Tags	Etiquetas
 Toolbar	Barra de herramientas
@@ -119,6 +129,7 @@ Update data	Actualizar datos
 Update modified	Actualizar modificados
 Update selection	Actualizar selección
 Upload	Subir
+Validating	Validando
 Value	Valor
 View	Ver
 Warning	Atención
@@ -126,9 +137,10 @@ Ways	Vías
 Zoom to selection	Zoom a la selección
 closed	cerrado
 default	predeterminado
-disabled	discapacitado
+disabled	Desactivado
 imagery	Imágenes
 layer	capa
 none	ninguno
-open	abrir
+open	abierto
+role	rol
 unknown	desconocido

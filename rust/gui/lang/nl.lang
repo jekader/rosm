@@ -1,8 +1,9 @@
 # ROSM language catalog: nl
 # Format: msgid<TAB>msgstr (escapes: \\, \t, \n).
 # Generated from JOSM's .lang files by tools/josm-translations.
-# 128 of 732 English msgids matched (17%); the rest fall back to English.
+# 137 of 1335 English msgids matched (10%); the rest fall back to English.
 # Hand edits are welcome; regenerating replaces this file.
+Action	Opdracht
 Add	Toevoegen
 Add tag	Tag toevoegen
 Add to selection	Aan selectie toevoegen
@@ -31,14 +32,16 @@ Default	Standaard
 Delete	Verwijderen
 Discard	Negeren
 Discussion	Bespreking
-Dock	Droogdok
+Dock	Dock
 Down	Omlaag
 Download	Downloaden
 Download from OSM	Downloaden vanaf OSM
 Download object	Object downloaden
 Duplicate	Dupliceren
 Edit	Bewerken
+Enable	Inschakelen
 Error	Fout
+Extrude	Uittrekken
 Filter	Filteren
 Fix	Herstellen
 Geometry	Geometrie
@@ -67,7 +70,7 @@ Node	Knoop
 Nodes	Knopen
 Non-branching way sequences	Reeksen niet-aftakkende weg
 Note	Notitie
-Notes	Opmerkingen
+Notes	Notities
 Opacity	Dekking
 Open	Openen
 Open OSM file	Open OSM-bestand
@@ -75,6 +78,7 @@ Open file	Bestand openen
 Other	Andere
 Overwrite	Overschrijven
 Password	Wachtwoord
+Paste	Plakken
 Path	Pad
 Photo	Foto
 Places	Locaties
@@ -100,15 +104,18 @@ Role	Rol
 Save	Opslaan
 Save OSM file	OSM-bestand opslaan
 Search	Zoeken
+Search menu items	Items Zoekmenu
 Select	Selecteren
 Select members	Selecteer de leden
 Select shared child objects	Gedeelde kind-objecten selecteren
 Selection	Selectie
+Selection must consist only of ways and nodes.	De selectie mag uitsluitend bestaan uit wegen en knopen.
 Show	Weergeven
 Simplify	Vereenvoudigen
 Simplify way	Weg vereenvoudigen
 Slippy map	Slippy-kaart
 Source	Bron
+Split mode	Modus Splitsen
 Tag checker rules	Regels voor tagcontrole
 Toolbar	Werkbalk
 Undo	Ongedaan maken
@@ -118,6 +125,7 @@ Update data	Gegevens bijwerken
 Update modified	Wijzigingen bijwerken
 Update selection	Werk selectie bij
 Upload	Uploaden
+Validating	Valideren
 Value	Waarde
 View	Beeld
 Warning	Waarschuwing
@@ -125,9 +133,10 @@ Ways	Wegen
 Zoom to selection	Op selectie inzoomen
 closed	gesloten
 default	standaard
-disabled	gehandicapt
+disabled	Uitgeschakeld
 imagery	afbeeldingen
 layer	laag
 none	geen
 open	geopend
+role	rol
 unknown	onbekend

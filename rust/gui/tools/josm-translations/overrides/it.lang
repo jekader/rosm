@@ -1,0 +1,14 @@
+# Hand-curated corrections for Italian msgids whose JOSM translation is
+# ambiguous in ROSM's context. Only msgids from lang/en.lang are used.
+# "Aperto" is the adjective; the button opens a file.
+Open	Apri
+# "Cancella" is also Delete; this control empties a field or a search.
+Clear	Pulisci
+# "Miniera" is a mine (noun); the conflict dialog means the possessive.
+Mine	Mio
+# The dock is a UI panel, not a harbour basin.
+Dock	Pannello
+# Filtered objects are greyed out, not handicapped people.
+disabled	Disabilitato
+# OSM notes, not generic annotations.
+Notes	Note

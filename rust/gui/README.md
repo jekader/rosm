@@ -625,13 +625,13 @@ locale maps to a shipped catalog and otherwise uses English.
 
 | Language | Code | Translated | Coverage |
 | --- | --- | ---: | ---: |
-| English (source) | `en` | 768 | 100% |
-| Deutsch | `de` | 127 | 17% |
-| Français | `fr` | 120 | 16% |
-| Español | `es` | 129 | 17% |
-| Nederlands | `nl` | 128 | 17% |
-| Italiano | `it` | 129 | 17% |
-| Português (Brasil) | `pt_BR` | 130 | 17% |
+| English (source) | `en` | 1335 | 100% |
+| Deutsch | `de` | 137 | 10% |
+| Français | `fr` | 130 | 10% |
+| Español | `es` | 141 | 11% |
+| Nederlands | `nl` | 137 | 10% |
+| Italiano | `it` | 140 | 10% |
+| Português (Brasil) | `pt_BR` | 142 | 11% |
 
 ![The Display preferences in German, with the language list and coverage](docs/preferences-language.png)
 
@@ -649,8 +649,10 @@ descriptions (127 strings), so the core UI strings come from JOSM's
 `resources/data/*.lang`. Only exact English msgids are copied; similar-looking
 strings with a different meaning are deliberately left to the English
 fallback. A small curated catalog per language corrects the msgids whose JOSM
-translation is ambiguous in ROSM's context; German needs `Open` (verb, not
-`Offen`), `Clear` (empty, not delete) and `Default` (standard, not preset).
+translation is ambiguous in ROSM's context: `Open` is the verb (German
+`Öffnen`, not the adjective `Offen`; French `Ouvrir`, not `État`), `Clear`
+empties a field rather than deleting it, `Note` is an OSM note, and
+`disabled` (a filtered object, greyed out) is not a handicapped person.
 
 Regenerate the shipped catalogs and the coverage table from `rust/gui`:
 

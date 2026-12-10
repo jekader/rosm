@@ -364,7 +364,8 @@ ship.
 - `lang/en.lang` is the identity list and the canonical msgid inventory; the
   generator uses it to decide which JOSM translations are relevant.
 - `lang/<code>.lang` is UTF-8 text, `msgid<TAB>msgstr`, with `\\`, `\t`, `\n`
-  and `\r` escapes. Comments start with `#`; the first duplicate wins.
+  and `\r` escapes. A line without a TAB is a comment; a msgid may itself
+  start with `#` (a help page's Markdown heading). The first duplicate wins.
 - `PreferencesState.language` stores the setting (`system`, `en`, `de`, ...);
   `Shell.language` holds the resolved catalog and is refreshed by
   `RosmApp::set_language`. Because translation happens while drawing, a change

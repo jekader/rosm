@@ -1,0 +1,10 @@
+# Hand-curated corrections for Spanish msgids whose JOSM translation is
+# ambiguous in ROSM's context. Only msgids from lang/en.lang are used.
+# The lowercase "open" is the state of a note, not the verb.
+open	abierto
+# "Mina" is a mine (noun); the conflict dialog means the possessive.
+Mine	Mío
+# The dock is a UI panel, not a pier.
+Dock	Panel
+# Filtered objects are greyed out, not handicapped people.
+disabled	Desactivado

@@ -1,8 +1,9 @@
 # ROSM language catalog: it
 # Format: msgid<TAB>msgstr (escapes: \\, \t, \n).
 # Generated from JOSM's .lang files by tools/josm-translations.
-# 129 of 732 English msgids matched (18%); the rest fall back to English.
+# 140 of 1335 English msgids matched (10%); the rest fall back to English.
 # Hand edits are welcome; regenerating replaces this file.
+Action	Azione
 Add	Aggiungi
 Add tag	Aggiungi etichetta
 Add to selection	Aggiungi alla selezione
@@ -17,7 +18,7 @@ Cancel	Annulla
 Changeset	Gruppo di modifiche
 Changeset tags:	Tag del changeset:
 Changesets	Gruppi di modifiche
-Clear	Cancella
+Clear	Pulisci
 Close	Chiudi
 Close note	Chiudi nota
 Comment	Commento
@@ -30,14 +31,16 @@ Default	Predefinito
 Delete	Cancella
 Discard	Annulla
 Discussion	Discussione
-Dock	Darsena/bacino navale
+Dock	Pannello
 Down	Giù
 Download	Scarica
 Download from OSM	Scarica da OSM
 Download object	Scarica oggetto
 Duplicate	Duplica
 Edit	Modifica
+Enable	Abilita
 Error	Errore
+Extrude	Estrudi
 Filter	Filtro
 Fix	Correggi
 Geometry	Geometria
@@ -46,6 +49,7 @@ History (web)	Cronologia (web)
 Home	Cartella principale
 Ignore	Ignora
 Imagery	Immagini aeree
+Info	Informazioni
 Keep	Mantieni
 Key	Chiave
 Language	Lingua
@@ -56,7 +60,7 @@ Map	Mappa
 Merge	Unisci
 Merge selection	Unisci selezione
 Method	Metodo
-Mine	Miniera
+Mine	Mio
 Mirror	Rispecchia
 Move down	Sposta in basso
 Move up	Sposta in alto
@@ -67,14 +71,16 @@ Node	Nodo
 Nodes	Nodi
 Non-branching way sequences	Sequenze di percorsi non ramificati
 Note	Nota
-Notes	Annotazioni
+Notes	Note
 OSM API	API OSM
 Opacity	Opacità
-Open	Aperto
+Open	Apri
 Open OSM file	Apri file OSM
 Open file	Apri file
 Other	Altro
 Overwrite	Sovrascrivi
+Parallel	Parallelo
+Paste	Incolla
 Path	Sentiero
 Photo	Fotografia
 Places	Luoghi
@@ -100,14 +106,17 @@ Role	Ruolo
 Save	Salva
 Save OSM file	Salva file OSM
 Search	Cerca
+Search menu items	Cerca elementi nel menu
 Select	Seleziona
 Select members	Seleziona membri
 Select shared child objects	Seleziona oggetti figlio condivisi
 Selection	Selezione
+Selection must consist only of ways and nodes.	La selezione deve comprendere solamente percorsi e nodi.
 Show	Visualizza
 Simplify	Semplifica
 Simplify way	Semplifica percorso
 Source	Fonte
+Split mode	Modalità suddivisione
 Tag checker rules	Regole controllo etichette
 Tags	Etichette
 Toolbar	Barra degli strumenti
@@ -119,6 +128,7 @@ Update data	Aggiorna dati
 Update modified	Aggiorna oggetti modificati
 Update selection	Aggiorna selezione
 Upload	Carica
+Validating	Validazione
 Value	Valore
 View	Visualizza
 Warning	Attenzione
@@ -126,9 +136,10 @@ Ways	Percorsi
 Zoom to selection	Ingrandisci visuale sulla selezione
 closed	chiuso
 default	predefinito
-disabled	disabili
+disabled	Disabilitato
 imagery	immagini aeree
 layer	livello
 none	nessuno
 open	aperto
+role	ruolo
 unknown	sconosciuto

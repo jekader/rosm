@@ -1,0 +1,8 @@
+# Hand-curated corrections for Dutch msgids whose JOSM translation is
+# ambiguous in ROSM's context. Only msgids from lang/en.lang are used.
+# The dock is a UI panel, not a dry dock.
+Dock	Dock
+# Filtered objects are greyed out, not handicapped people.
+disabled	Uitgeschakeld
+# OSM notes, not remarks.
+Notes	Notities

@@ -6,3 +6,14 @@ Open	Öffnen
 Clear	Leeren
 # JOSM's "Voreinstellung" means preset; this is the default choice.
 Default	Standard
+# An OSM note, not a hint.
+Note	Notiz
+Notes	Notizen
+# Filtered objects are greyed out, not handicapped people.
+disabled	Deaktiviert
+# The validator severity.
+Warning	Warnung
+# The validation process, not the imperative "check".
+Validating	Validierung
+# "Mine" in the conflict dialog is the possessive.
+Mine	Meine

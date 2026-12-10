@@ -1,8 +1,9 @@
 # ROSM language catalog: pt_BR
 # Format: msgid<TAB>msgstr (escapes: \\, \t, \n).
 # Generated from JOSM's .lang files by tools/josm-translations.
-# 130 of 732 English msgids matched (18%); the rest fall back to English.
+# 142 of 1335 English msgids matched (11%); the rest fall back to English.
 # Hand edits are welcome; regenerating replaces this file.
+Action	Ação
 Add	Adicionar
 Add tag	Adicionar etiqueta
 Add to selection	Adicionar à seleção
@@ -38,7 +39,9 @@ Download from OSM	Baixar do OSM
 Download object	Baixar objeto
 Duplicate	Duplicar
 Edit	Editar
+Enable	Ativado
 Error	Erro
+Extrude	Extrudar
 Filter	Filtro
 Fix	Corrigir
 Gamma	Gama
@@ -48,15 +51,17 @@ Help	Ajuda
 History (web)	Histórico (web)
 Ignore	Ignorar
 Imagery	Imagens
+Info	Informações
 Keep	Manter
 Key	Chave
 Language	Idioma
+Lasso	Laço
 Layers	Camadas
 Map	Mapa
 Merge	Combinar
 Merge selection	Mesclar seleção
 Method	Método
-Mine	Mina
+Mine	Minha
 Mirror	Espelhar
 Move down	Mover para baixo
 Move up	Mover para cima
@@ -75,7 +80,9 @@ Open OSM file	Abrir arquivo OSM
 Open file	Abrir arquivo
 Other	Outro
 Overwrite	Sobrescrever
+Parallel	Paralela
 Password	Senha
+Paste	Colar
 Path	Caminho
 Photo	Fotografia
 Places	Lugares
@@ -100,15 +107,18 @@ Role	Função
 Save	Salvar
 Save OSM file	Salvar arquivo OSM
 Search	Buscar
+Search menu items	Buscar itens do menu
 Select	Selecionar
 Select members	Selecionar membros
 Select shared child objects	Selecionar objetos filhos
 Selection	Seleção
+Selection must consist only of ways and nodes.	A seleção deve consistir apenas em lihnas e nós.
 Show	Mostrar
 Simplify	Simplificar
 Simplify way	Simplificar linha
 Slippy map	Mapa deslizante
 Source	Fonte
+Split mode	Modo de divisão
 Tag checker rules	Regras de verificação
 Tags	Etiquetas
 Toolbar	Barra de ferramentas
@@ -119,6 +129,7 @@ Update data	Atualizar dados
 Update modified	Atualizar objetos modificados
 Update selection	Atualizar seleção
 Upload	Enviar
+Validating	Validando
 Value	Valor
 View	Visualizar
 Warning	Aviso
@@ -127,9 +138,10 @@ Zoom to selection	Zoom para seleção
 audio	áudio
 closed	fechado
 default	padrão
-disabled	inválidos
+disabled	Desativado
 imagery	imagem
 layer	camada
 none	nenhum
 open	aberto
+role	função
 unknown	desconhecido

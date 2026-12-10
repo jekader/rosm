@@ -1,0 +1,7 @@
+# Hand-curated corrections for Brazilian Portuguese msgids whose JOSM
+# translation is ambiguous in ROSM's context. Only msgids from lang/en.lang
+# are used.
+# "Mina" is a mine (noun); the conflict dialog means the possessive.
+Mine	Minha
+# Filtered objects are greyed out, not handicapped people.
+disabled	Desativado

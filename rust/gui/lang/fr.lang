@@ -1,7 +1,7 @@
 # ROSM language catalog: fr
 # Format: msgid<TAB>msgstr (escapes: \\, \t, \n).
 # Generated from JOSM's .lang files by tools/josm-translations.
-# 120 of 732 English msgids matched (16%); the rest fall back to English.
+# 130 of 1335 English msgids matched (10%); the rest fall back to English.
 # Hand edits are welcome; regenerating replaces this file.
 Add	Ajouter
 Add tag	Ajouter un attribut
@@ -35,7 +35,9 @@ Download from OSM	Télécharger depuis OSM
 Download object	Télécharger un objet
 Duplicate	Dupliquer
 Edit	Modifier
+Enable	Activer
 Error	Erreur
+Extrude	Extruder
 Filter	Filtrer
 Fix	Réparer
 Geometry	Géométrie
@@ -45,6 +47,7 @@ History (web)	Historique (web)
 Home	Accueil
 Ignore	Ignorer
 Imagery	Imagerie
+Info	Informations
 Keep	Conserver
 Key	Clé
 Language	Langue
@@ -64,12 +67,14 @@ Nodes	Nœuds
 Non-branching way sequences	Suite de chemins sans branches
 OSM API	API OSM
 Opacity	Opacité
-Open	État
+Open	Ouvrir
 Open OSM file	Ouvrir un fichier OSM
 Open file	Ouvrir un fichier
 Other	Autre
 Overwrite	Écraser
+Parallel	Parallèle
 Password	Mot de passe :
+Paste	Coller
 Path	Chemin
 Photo	Photographie
 Places	Lieu
@@ -91,14 +96,17 @@ Role	Rôle
 Save	Enregistrer
 Save OSM file	Enregistrer le fichier OSM
 Search	Rechercher
+Search menu items	Rechercher dans les éléments du menu
 Select	Sélectionner
 Select members	Sélectionner les membres
 Select shared child objects	Sélectionner les objets enfant partagés
 Selection	Sélection
+Selection must consist only of ways and nodes.	La sélection ne peut contenir que des chemins et des nœuds.
 Show	Afficher
 Simplify	Simplifier
 Simplify way	Simplifier le chemin
 Slippy map	Carte glissante
+Split mode	Mode découper
 Tag checker rules	Règles du vérificateur d’attributs
 Tags	Attributs
 Toolbar	Barre d’outils
@@ -110,6 +118,7 @@ Update data	Mettre à jour les données
 Update modified	Mettre à jour les modifications
 Update selection	Mettre à jour la sélection
 Upload	Envoyer
+Validating	Validation…
 Value	Valeur
 View	Affichage
 Warning	Avertissement
@@ -117,9 +126,10 @@ Ways	Chemins
 Zoom to selection	Zoomer sur la sélection
 closed	fermé
 default	défaut
-disabled	handicapé
+disabled	Désactivé
 imagery	imagerie
 layer	calque
 none	aucun
-open	ouvrir
+open	ouvert
+role	rôle
 unknown	inconnu

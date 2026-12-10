@@ -337,7 +337,10 @@ impl RosmApp {
         self.plugins.apply_saved(&preferences);
         let active = self.plugins.enabled().count();
         let total = self.plugins.all().count();
-        self.shell.status = format!("Reloaded plugins: {total} registered, {active} running");
+        self.shell.status = self.shell.tf(
+            "Reloaded plugins: {0} registered, {1} running",
+            &[&total, &active],
+        );
     }
 
     /// Drops cached views of the document after it changed outside a normal
@@ -410,7 +413,7 @@ impl RosmApp {
         self.map.show_ways = true;
         self.request_fit();
         self.remember_recent_file(path);
-        self.shell.set_status(format!("Opened {}", path.display()));
+        self.shell.set_status(self.shell.tf("Opened {0}", &[&path.display()]));
         Ok(())
     }
 
@@ -558,9 +561,7 @@ impl RosmApp {
                 self.shell.path_input = path.display().to_string();
                 match self.open_data_layer(&path) {
                     Ok(_) => self.shell.open_dialog = false,
-                    Err(error) => self
-                        .shell
-                        .set_status(format!("Could not open {}: {error}", path.display())),
+                    Err(error) => self.shell.set_status(self.shell.tf("Could not open {0}: {1}", &[&path.display(), &error])),
                 }
             }
             Some(FileDialogTarget::SaveOsm) => {
@@ -603,7 +604,7 @@ impl RosmApp {
     pub fn save(&mut self) -> Result<(), String> {
         let Some(path) = self.source.clone() else {
             self.pick_save_file();
-            self.shell.set_status("Choose where to save the OSM file");
+            self.shell.set_status(self.shell.t("Choose where to save the OSM file"));
             return Ok(());
         };
         self.save_as(&path)
@@ -620,7 +621,7 @@ impl RosmApp {
         self.dirty = false;
         self.shell.save_dialog = false;
         self.cleanup_autosave_if_clean();
-        self.shell.set_status(format!("Saved {}", path.display()));
+        self.shell.set_status(self.shell.tf("Saved {0}", &[&path.display()]));
         Ok(())
     }
 
@@ -628,12 +629,11 @@ impl RosmApp {
     /// undoable command, JOSM's `PurgeAction`.
     pub fn purge_deleted(&mut self) {
         match self.editor.purge() {
-            Ok(0) => self.shell.set_status("Nothing to purge"),
+            Ok(0) => self.shell.set_status(self.shell.t("Nothing to purge")),
             Ok(count) => {
                 self.dirty = true;
                 self.invalidate_caches();
-                self.shell
-                    .set_status(format!("Purged {count} deleted object(s)"));
+                self.shell.set_status(self.shell.tf("Purged {0} deleted object(s)", &[&count]));
             }
             Err(error) => self.shell.set_status(error.to_string()),
         }
@@ -646,8 +646,7 @@ impl RosmApp {
         }
         self.shell.selection.set(primitive);
         self.ensure_tags();
-        self.shell
-            .set_status(format!("Selected {}", primitive.label()));
+        self.shell.set_status(self.shell.tf("Selected {0}", &[&primitive.label()]));
         true
     }
 
@@ -658,15 +657,14 @@ impl RosmApp {
         }
         self.shell.selection.click(Some(primitive), true);
         self.ensure_tags();
-        self.shell
-            .set_status(format!("Toggled {}", primitive.label()));
+        self.shell.set_status(self.shell.tf("Toggled {0}", &[&primitive.label()]));
         true
     }
 
     pub fn clear_selection(&mut self) {
         self.shell.selection.clear();
         self.reload_tags();
-        self.shell.set_status("Selection cleared");
+        self.shell.set_status(self.shell.t("Selection cleared"));
     }
 
     /// Selects every live primitive (JOSM `SelectAllAction`, Ctrl+A).
@@ -674,8 +672,7 @@ impl RosmApp {
         self.shell.selection.select_all(&self.editor.data);
         self.ensure_tags();
         let count = self.shell.selection.len();
-        self.shell
-            .set_status(format!("Selected all {count} primitive(s)"));
+        self.shell.set_status(self.shell.tf("Selected all {0} primitive(s)", &[&count]));
     }
 
     /// Selects exactly the live primitives that were not selected (JOSM
@@ -684,9 +681,7 @@ impl RosmApp {
         self.shell.selection.invert(&self.editor.data);
         self.ensure_tags();
         let count = self.shell.selection.len();
-        self.shell.set_status(format!(
-            "Inverted selection: {count} primitive(s) selected"
-        ));
+        self.shell.set_status(self.shell.tf("Inverted selection: {0} primitive(s) selected", &[&count]));
     }
 
     /// Selects the way nodes and relation members shared by the whole
@@ -699,12 +694,9 @@ impl RosmApp {
         let count = self.shell.selection.len();
         self.ensure_tags();
         if count == 0 {
-            self.shell
-                .set_status("The selection shares no child objects");
+            self.shell.set_status(self.shell.t("The selection shares no child objects"));
         } else {
-            self.shell.set_status(format!(
-                "Selected {count} shared child object(s) (from {before} selected)"
-            ));
+            self.shell.set_status(self.shell.tf("Selected {0} shared child object(s) (from {1} selected)", &[&count, &before]));
         }
     }
 
@@ -722,8 +714,7 @@ impl RosmApp {
             .map
             .surrounding_objects(&self.editor.data, lat, lon);
         if surrounding.is_empty() {
-            self.shell
-                .set_status("No closed way or multipolygon contains this point");
+            self.shell.set_status(self.shell.t("No closed way or multipolygon contains this point"));
             return;
         }
         if remove {
@@ -733,9 +724,7 @@ impl RosmApp {
             }
             let removed = before.saturating_sub(self.shell.selection.len());
             self.ensure_tags();
-            self.shell.set_status(format!(
-                "Removed {removed} surrounding area(s) from the selection"
-            ));
+            self.shell.set_status(self.shell.tf("Removed {0} surrounding area(s) from the selection", &[&removed]));
             return;
         }
         let smallest = surrounding[0];
@@ -747,13 +736,11 @@ impl RosmApp {
                 self.shell.selection.set_many(items);
             }
             self.ensure_tags();
-            self.shell
-                .set_status(format!("Added {} by internal point", smallest.label()));
+            self.shell.set_status(self.shell.tf("Added {0} by internal point", &[&smallest.label()]));
         } else {
             self.shell.selection.set(smallest);
             self.ensure_tags();
-            self.shell
-                .set_status(format!("Selected {} by internal point", smallest.label()));
+            self.shell.set_status(self.shell.tf("Selected {0} by internal point", &[&smallest.label()]));
         }
     }
 
@@ -781,12 +768,9 @@ impl RosmApp {
         let added = self.shell.selection.len().saturating_sub(before);
         self.ensure_tags();
         if added == 0 {
-            self.shell
-                .set_status("No non-branching way to add to the selection");
+            self.shell.set_status(self.shell.t("No non-branching way to add to the selection"));
         } else {
-            self.shell.set_status(format!(
-                "Added {added} way(s) to the non-branching sequence"
-            ));
+            self.shell.set_status(self.shell.tf("Added {0} way(s) to the non-branching sequence", &[&added]));
         }
     }
 
@@ -798,9 +782,7 @@ impl RosmApp {
     pub fn open_search(&mut self) {
         self.shell.search_dialog = true;
         self.refresh_search();
-        self.shell.set_status(
-            "Search with JOSM syntax, e.g. highway=residential type:way",
-        );
+        self.shell.set_status(self.shell.t("Search with JOSM syntax, e.g. highway=residential type:way"));
     }
 
     /// Re-runs the current query against the data set and the selection.
@@ -838,7 +820,7 @@ impl RosmApp {
     pub fn select_search_results(&mut self, additive: bool) {
         let results = self.shell.search_results.clone();
         if results.is_empty() {
-            self.shell.set_status("The search found nothing");
+            self.shell.set_status(self.shell.t("The search found nothing"));
             return;
         }
         let count = results.len();
@@ -850,9 +832,10 @@ impl RosmApp {
             self.shell.selection.set_many(results);
         }
         self.ensure_tags();
-        self.shell.set_status(format!(
-            "{} {count} search result(s)",
-            if additive { "Added" } else { "Selected" }
+        let action = self.shell.t(if additive { "Added" } else { "Selected" });
+        self.shell.set_status(self.shell.tf(
+            "{0} {1} search result(s)",
+            &[&action, &count],
         ));
     }
 
@@ -863,8 +846,7 @@ impl RosmApp {
     /// Opens the relation list window.
     pub fn open_relation_list(&mut self) {
         self.shell.relation_list = true;
-        self.shell
-            .set_status("Relations - edit one or create a relation from the selection");
+        self.shell.set_status(self.shell.t("Relations - edit one or create a relation from the selection"));
     }
 
 
@@ -877,15 +859,14 @@ impl RosmApp {
             .filter(|relation| !relation.deleted)
             .cloned()
         else {
-            self.shell
-                .set_status(format!("Relation {id} is not in the data"));
+            self.shell.set_status(self.shell.tf("Relation {0} is not in the data", &[&id]));
             return;
         };
         self.shell.selection.set(PrimitiveRef::Relation(id));
         self.shell.relation_editor.open(id, &relation);
         self.remember_recent_relation(id);
         self.reload_tags();
-        self.shell.set_status(format!("Editing relation {id}"));
+        self.shell.set_status(self.shell.tf("Editing relation {0}", &[&id]));
     }
 
     /// Puts a relation first in the recent-relations list (newest first,
@@ -905,8 +886,7 @@ impl RosmApp {
             .relation(id)
             .is_some_and(|relation| !relation.deleted)
         {
-            self.shell
-                .set_status(format!("Relation {id} is not in the data"));
+            self.shell.set_status(self.shell.tf("Relation {0} is not in the data", &[&id]));
             return;
         }
         match self.editor.delete_detaching(
@@ -922,10 +902,7 @@ impl RosmApp {
                 }
                 self.shell.recent_relations.retain(|recent| *recent != id);
                 self.reload_tags();
-                self.shell.set_status(format!(
-                    "Deleted relation {id} ({} primitive(s) removed)",
-                    report.deleted.len()
-                ));
+                self.shell.set_status(self.shell.tf("Deleted relation {0} ({1} primitive(s) removed)", &[&id, &report.deleted.len()]));
             }
             Err(error) => self.shell.set_status(error.to_string()),
         }
@@ -941,8 +918,7 @@ impl RosmApp {
             .filter(|relation| !relation.deleted)
             .cloned()
         else {
-            self.shell
-                .set_status(format!("Relation {id} is not in the data"));
+            self.shell.set_status(self.shell.tf("Relation {0} is not in the data", &[&id]));
             return;
         };
         match self
@@ -953,8 +929,7 @@ impl RosmApp {
                 self.dirty = true;
                 self.invalidate_caches();
                 self.open_relation_editor(new_id);
-                self.shell
-                    .set_status(format!("Duplicated relation {id} as {new_id}"));
+                self.shell.set_status(self.shell.tf("Duplicated relation {0} as {1}", &[&id, &new_id]));
             }
             Err(error) => self.shell.set_status(error.to_string()),
         }
@@ -969,8 +944,7 @@ impl RosmApp {
     pub fn create_relation_from_selection(&mut self) {
         let selection = self.shell.selection.items().to_vec();
         if selection.is_empty() {
-            self.shell
-                .set_status("Select the primitives to put in the relation first");
+            self.shell.set_status(self.shell.t("Select the primitives to put in the relation first"));
             return;
         }
         let members = self.suggest_relation_members(&selection);
@@ -989,11 +963,7 @@ impl RosmApp {
                 self.shell.relation_editor.open(id, &relation);
                 self.remember_recent_relation(id);
                 self.reload_tags();
-                self.shell.set_status(format!(
-                    "Created relation {id} ({}) with {} member(s)",
-                    relation.tags.get("type").unwrap_or("collection"),
-                    members.len()
-                ));
+                self.shell.set_status(self.shell.tf("Created relation {0} ({1}) with {2} member(s)", &[&id, &relation.tags.get("type").unwrap_or("collection"), &members.len()]));
             }
             Err(error) => self.shell.set_status(error.to_string()),
         }
@@ -1039,7 +1009,7 @@ impl RosmApp {
     /// suggested roles so two added stops do not carry the same role.
     pub fn add_selection_to_relation(&mut self) {
         let Some(id) = self.shell.relation_editor.target else {
-            self.shell.set_status("Open a relation first");
+            self.shell.set_status(self.shell.t("Open a relation first"));
             return;
         };
         let typed_role = self.shell.relation_editor.new_role.clone();
@@ -1068,8 +1038,7 @@ impl RosmApp {
             });
         }
         if members.is_empty() {
-            self.shell
-                .set_status("Select primitives (other than the relation) to add");
+            self.shell.set_status(self.shell.t("Select primitives (other than the relation) to add"));
             return;
         }
         // Number repeated roles of suggested route members; a role the user
@@ -1101,8 +1070,7 @@ impl RosmApp {
                     self.shell.relation_editor.sync(relation);
                 }
                 self.reload_tags();
-                self.shell
-                    .set_status(format!("Added {count} member(s) to relation {id}"));
+                self.shell.set_status(self.shell.tf("Added {0} member(s) to relation {1}", &[&count, &id]));
             }
             Err(error) => self.shell.set_status(error.to_string()),
         }
@@ -1142,7 +1110,7 @@ impl RosmApp {
     /// primitive is not downloaded (JOSM's add-member-by-id). One undo step.
     pub fn add_relation_member_by_id(&mut self) {
         let Some(id) = self.shell.relation_editor.target else {
-            self.shell.set_status("Open a relation first");
+            self.shell.set_status(self.shell.t("Open a relation first"));
             return;
         };
         let input = self.shell.relation_editor.add_id.clone();
@@ -1154,7 +1122,7 @@ impl RosmApp {
             }
         };
         if kind == "relation" && member_id == id {
-            self.shell.set_status("A relation cannot contain itself");
+            self.shell.set_status(self.shell.t("A relation cannot contain itself"));
             return;
         }
         let role = self.shell.relation_editor.new_role.clone();
@@ -1184,9 +1152,14 @@ impl RosmApp {
                 }
                 self.shell.relation_editor.add_id.clear();
                 self.reload_tags();
-                self.shell.set_status(format!(
-                    "Added {kind} {member_id} to relation {id}{}",
-                    if present { "" } else { " (not downloaded yet)" }
+                let suffix = if present {
+                    ""
+                } else {
+                    self.shell.t(" (not downloaded yet)")
+                };
+                self.shell.set_status(self.shell.tf(
+                    "Added {0} {1} to relation {2}{3}",
+                    &[&kind, &member_id, &id, &suffix],
                 ));
             }
             Err(error) => self.shell.set_status(error.to_string()),
@@ -1196,11 +1169,11 @@ impl RosmApp {
     /// Removes member rows from the edited relation.
     pub fn remove_relation_members(&mut self, indices: &[usize]) {
         let Some(id) = self.shell.relation_editor.target else {
-            self.shell.set_status("Open a relation first");
+            self.shell.set_status(self.shell.t("Open a relation first"));
             return;
         };
         if indices.is_empty() {
-            self.shell.set_status("Tick the member rows to remove");
+            self.shell.set_status(self.shell.t("Tick the member rows to remove"));
             return;
         }
         match self.editor.remove_relation_members(id, indices) {
@@ -1211,8 +1184,7 @@ impl RosmApp {
                     self.shell.relation_editor.sync(relation);
                 }
                 self.reload_tags();
-                self.shell
-                    .set_status(format!("Removed {} member(s) from relation {id}", indices.len()));
+                self.shell.set_status(self.shell.tf("Removed {0} member(s) from relation {1}", &[&indices.len(), &id]));
             }
             Err(error) => self.shell.set_status(error.to_string()),
         }
@@ -1221,15 +1193,14 @@ impl RosmApp {
     /// Moves one member row up or down in the edited relation.
     pub fn move_relation_member(&mut self, from: usize, to: usize) {
         let Some(id) = self.shell.relation_editor.target else {
-            self.shell.set_status("Open a relation first");
+            self.shell.set_status(self.shell.t("Open a relation first"));
             return;
         };
         match self.editor.move_relation_member(id, from, to) {
             Ok(()) => {
                 self.dirty = true;
                 self.shell.relation_editor.after_move(from, to);
-                self.shell
-                    .set_status(format!("Moved member {} to position {}", from + 1, to + 1));
+                self.shell.set_status(self.shell.tf("Moved member {0} to position {1}", &[&(from + 1), &(to + 1)]));
             }
             Err(error) => self.shell.set_status(error.to_string()),
         }
@@ -1238,7 +1209,7 @@ impl RosmApp {
     /// Commits one member role.
     pub fn set_relation_member_role(&mut self, index: usize, role: &str) {
         let Some(id) = self.shell.relation_editor.target else {
-            self.shell.set_status("Open a relation first");
+            self.shell.set_status(self.shell.t("Open a relation first"));
             return;
         };
         match self.editor.set_relation_member_role(id, index, role) {
@@ -1247,8 +1218,7 @@ impl RosmApp {
                 if let Some(relation) = self.editor.data.relation(id) {
                     self.shell.relation_editor.sync(relation);
                 }
-                self.shell
-                    .set_status(format!("Member {} role is now '{role}'", index + 1));
+                self.shell.set_status(self.shell.tf("Member {0} role is now '{1}'", &[&(index + 1), &role]));
             }
             Err(error) => self.shell.set_status(error.to_string()),
         }
@@ -1257,7 +1227,7 @@ impl RosmApp {
     /// Changes one member's type, keeping its id, role and position.
     pub fn set_relation_member_type(&mut self, index: usize, kind: &str) {
         let Some(id) = self.shell.relation_editor.target else {
-            self.shell.set_status("Open a relation first");
+            self.shell.set_status(self.shell.t("Open a relation first"));
             return;
         };
         match self.editor.set_relation_member_type(id, index, kind) {
@@ -1266,8 +1236,7 @@ impl RosmApp {
                 if let Some(relation) = self.editor.data.relation(id) {
                     self.shell.relation_editor.sync(relation);
                 }
-                self.shell
-                    .set_status(format!("Member {} is now a {kind}", index + 1));
+                self.shell.set_status(self.shell.tf("Member {0} is now a {1}", &[&(index + 1), &kind]));
             }
             Err(error) => self.shell.set_status(error.to_string()),
         }
@@ -1283,17 +1252,16 @@ impl RosmApp {
     /// orderings, as one undo step.
     pub fn order_relation_members(&mut self, ordering: crate::relations::MemberOrder) {
         let Some(id) = self.shell.relation_editor.target else {
-            self.shell.set_status("Open a relation first");
+            self.shell.set_status(self.shell.t("Open a relation first"));
             return;
         };
         let Some(relation) = self.editor.data.relation(id) else {
-            self.shell
-                .set_status(format!("Relation {id} is not in the data"));
+            self.shell.set_status(self.shell.tf("Relation {0} is not in the data", &[&id]));
             return;
         };
         let order = crate::relations::member_order(&relation.members, ordering);
         if order.iter().copied().eq(0..order.len()) {
-            self.shell.set_status("The members are already in that order");
+            self.shell.set_status(self.shell.t("The members are already in that order"));
             return;
         }
         match self.editor.reorder_relation_members(id, &order) {
@@ -1302,11 +1270,7 @@ impl RosmApp {
                 if let Some(relation) = self.editor.data.relation(id) {
                     self.shell.relation_editor.reset(relation);
                 }
-                self.shell.set_status(format!(
-                    "Reordered {} members of relation {id} ({})",
-                    order.len(),
-                    ordering.label()
-                ));
+                self.shell.set_status(self.shell.tf("Reordered {0} members of relation {1} ({2})", &[&order.len(), &id, &ordering.label()]));
             }
             Err(error) => self.shell.set_status(error.to_string()),
         }
@@ -1320,8 +1284,7 @@ impl RosmApp {
     pub fn open_presets(&mut self) {
         self.ensure_presets();
         self.shell.presets_dialog = true;
-        self.shell
-            .set_status("Search a preset and click it to tag the selection");
+        self.shell.set_status(self.shell.t("Search a preset and click it to tag the selection"));
     }
 
     /// Applies a preset to every selected primitive, one command each.
@@ -1335,8 +1298,7 @@ impl RosmApp {
             .map(|primitive| (*primitive).into())
             .collect();
         if items.is_empty() {
-            self.shell
-                .set_status("Select the primitive(s) to tag with the preset");
+            self.shell.set_status(self.shell.t("Select the primitive(s) to tag with the preset"));
             return;
         }
         let mut applied = 0;
@@ -1356,10 +1318,7 @@ impl RosmApp {
         }
         match error {
             Some(error) => self.shell.set_status(error),
-            None => self.shell.set_status(format!(
-                "Applied preset {} to {applied} primitive(s)",
-                preset.name
-            )),
+            None => self.shell.set_status(self.shell.tf("Applied preset {0} to {1} primitive(s)", &[&preset.name, &applied])),
         }
     }
 
@@ -1418,8 +1377,7 @@ impl RosmApp {
             .map(|primitive| (*primitive).into())
             .collect();
         if items.is_empty() {
-            self.shell
-                .set_status("Select the primitive(s) to tag with the preset");
+            self.shell.set_status(self.shell.t("Select the primitive(s) to tag with the preset"));
             return;
         }
         // A check's off value is a removal, not a tag to write.
@@ -1457,10 +1415,7 @@ impl RosmApp {
         }
         match error {
             Some(error) => self.shell.set_status(error),
-            None => self.shell.set_status(format!(
-                "Applied preset {} to {applied} primitive(s)",
-                item.name
-            )),
+            None => self.shell.set_status(self.shell.tf("Applied preset {0} to {1} primitive(s)", &[&item.name, &applied])),
         }
     }
 
@@ -1496,11 +1451,11 @@ impl RosmApp {
     /// JOSM AutoScale "layer": frame the active data layer.
     pub fn fit_layer(&mut self) {
         if self.data_bounds().is_none() {
-            self.shell.set_status("There is no layer to zoom to");
+            self.shell.set_status(self.shell.t("There is no layer to zoom to"));
             return;
         }
         self.request_fit();
-        self.shell.set_status("Zoomed to the active layer");
+        self.shell.set_status(self.shell.t("Zoomed to the active layer"));
     }
 
     /// Remembers one downloaded area for the AutoScale "download" mode.
@@ -1524,7 +1479,7 @@ impl RosmApp {
     /// newest first.
     pub fn fit_download(&mut self) {
         if self.download_sources.is_empty() {
-            self.shell.set_status("There is no downloaded area to zoom to");
+            self.shell.set_status(self.shell.t("There is no downloaded area to zoom to"));
             return;
         }
         let len = self.download_sources.len();
@@ -1536,16 +1491,13 @@ impl RosmApp {
         let bounds = self.download_sources[index];
         self.download_source = if index > 0 { index - 1 } else { len };
         let Some(rect) = self.last_map_rect else {
-            self.shell.set_status("The map is not visible yet");
+            self.shell.set_status(self.shell.t("The map is not visible yet"));
             return;
         };
         self.remember_zoom();
         self.map
             .fit_bounds(rect, bounds.min_lat, bounds.min_lon, bounds.max_lat, bounds.max_lon);
-        self.shell.set_status(format!(
-            "Zoomed to downloaded area {} of {len}",
-            index + 1
-        ));
+        self.shell.set_status(self.shell.tf("Zoomed to downloaded area {0} of {1}", &[&(index + 1), &len]));
     }
 
     /// JOSM AutoScale "conflict": frame the first conflicting primitive.
@@ -1558,7 +1510,7 @@ impl RosmApp {
             .map(|item| item.primitive)
             .collect();
         if primitives.is_empty() {
-            self.shell.set_status("There is no conflict to zoom to");
+            self.shell.set_status(self.shell.t("There is no conflict to zoom to"));
             return;
         }
         self.fit_primitives(&primitives);
@@ -1567,11 +1519,11 @@ impl RosmApp {
     /// JOSM AutoScale "problem": frame the selected validator error.
     pub fn fit_problem(&mut self) {
         let Some(index) = self.validator.selected else {
-            self.shell.set_status("Select a validator problem to zoom to");
+            self.shell.set_status(self.shell.t("Select a validator problem to zoom to"));
             return;
         };
         let Some(error) = self.validator.errors.get(index) else {
-            self.shell.set_status("Select a validator problem to zoom to");
+            self.shell.set_status(self.shell.t("Select a validator problem to zoom to"));
             return;
         };
         let primitives: Vec<PrimitiveRef> = error
@@ -1586,7 +1538,7 @@ impl RosmApp {
             })
             .collect();
         if primitives.is_empty() {
-            self.shell.set_status("The validator problem has no primitive to zoom to");
+            self.shell.set_status(self.shell.t("The validator problem has no primitive to zoom to"));
             return;
         }
         self.fit_primitives(&primitives);
@@ -1595,25 +1547,25 @@ impl RosmApp {
     /// JOSM AutoScale "previous": undo the last zoom action.
     pub fn zoom_previous(&mut self) {
         let Some(previous) = self.zoom_undo.pop() else {
-            self.shell.set_status("No previous zoom to go back to");
+            self.shell.set_status(self.shell.t("No previous zoom to go back to"));
             return;
         };
         let current = self.zoom_snapshot();
         self.zoom_redo.push(current);
         self.restore_zoom(previous);
-        self.shell.set_status("Zoomed to the previous view");
+        self.shell.set_status(self.shell.t("Zoomed to the previous view"));
     }
 
     /// JOSM AutoScale "next": redo a zoom action.
     pub fn zoom_next(&mut self) {
         let Some(next) = self.zoom_redo.pop() else {
-            self.shell.set_status("No next zoom to go forward to");
+            self.shell.set_status(self.shell.t("No next zoom to go forward to"));
             return;
         };
         let current = self.zoom_snapshot();
         self.zoom_undo.push(current);
         self.restore_zoom(next);
-        self.shell.set_status("Zoomed to the next view");
+        self.shell.set_status(self.shell.t("Zoomed to the next view"));
     }
 
     /// Frames the selected primitives, JOSM's AutoScale "selection" mode.
@@ -1626,22 +1578,19 @@ impl RosmApp {
     /// selection list's per-row Zoom buttons).
     pub fn fit_primitives(&mut self, primitives: &[PrimitiveRef]) {
         let Some(rect) = self.last_map_rect else {
-            self.shell.set_status("The map is not visible yet");
+            self.shell.set_status(self.shell.t("The map is not visible yet"));
             return;
         };
         let Some((min_lat, min_lon, max_lat, max_lon)) =
             osm::selection_bounds(&self.editor.data, primitives)
         else {
-            self.shell.set_status("Select something to zoom to");
+            self.shell.set_status(self.shell.t("Select something to zoom to"));
             return;
         };
         self.remember_zoom();
         self.map
             .fit_bounds(rect, min_lat, min_lon, max_lat, max_lon);
-        self.shell.set_status(format!(
-            "Zoomed to {} selected object(s)",
-            primitives.len()
-        ));
+        self.shell.set_status(self.shell.tf("Zoomed to {0} selected object(s)", &[&primitives.len()]));
     }
 
     /// The Zoom map mode's release: frame the dragged box, JOSM's
@@ -1656,7 +1605,7 @@ impl RosmApp {
         self.remember_zoom();
         self.map.zoom_to_screen_rect(rect, zoom.rect());
         self.shell
-            .set_status(format!("Zoom {:.1}", self.map.zoom_level()));
+            .set_status(format!("{} {:.1}", self.shell.t("Zoom"), self.map.zoom_level()));
     }
 
     /// One View → Zoom in step, around the viewport centre.
@@ -1671,13 +1620,13 @@ impl RosmApp {
 
     fn zoom_by(&mut self, factor: f64) {
         let Some(rect) = self.last_map_rect else {
-            self.shell.set_status("The map is not visible yet");
+            self.shell.set_status(self.shell.t("The map is not visible yet"));
             return;
         };
         self.remember_zoom();
         self.map.zoom_at(rect, rect.center(), factor);
         self.shell
-            .set_status(format!("Zoom {:.1}", self.map.zoom_level()));
+            .set_status(format!("{} {:.1}", self.shell.t("Zoom"), self.map.zoom_level()));
     }
 
     /// Wheel zoom at the cursor. One wheel gesture (events less than half a
@@ -1694,7 +1643,7 @@ impl RosmApp {
         self.map
             .zoom_at(rect, pos, (f64::from(scroll) * 0.002).exp());
         self.shell
-            .set_status(format!("Zoom {:.1}", self.map.zoom_level()));
+            .set_status(format!("{} {:.1}", self.shell.t("Zoom"), self.map.zoom_level()));
     }
 
     /// Pushes the view once when a drag pans the map, so a whole pan gesture
@@ -1723,21 +1672,21 @@ impl RosmApp {
     /// screenshot/script path, which has no rendered map rectangle yet).
     pub fn set_zoom_level(&mut self, zoom_level: f64) {
         if !zoom_level.is_finite() {
-            self.shell.set_status("Zoom level is not a finite number");
+            self.shell.set_status(self.shell.t("Zoom level is not a finite number"));
             return;
         }
         self.map.zoom = (2f64.powf(zoom_level) * 256.0 / 360.0)
             .clamp(crate::map::MapView::MIN_ZOOM, crate::map::MapView::MAX_ZOOM);
         self.needs_fit = false;
         self.shell
-            .set_status(format!("Zoom {:.1}", self.map.zoom_level()));
+            .set_status(format!("{} {:.1}", self.shell.t("Zoom"), self.map.zoom_level()));
     }
 
     /// Pans the map by a screen-space delta (a scripted drag).
     pub fn pan_by(&mut self, dx: f32, dy: f32) {
         self.remember_zoom();
         self.map.pan(egui::vec2(dx, dy));
-        self.shell.set_status("Panned the map");
+        self.shell.set_status(self.shell.t("Panned the map"));
     }
 
     /// Frames the data once; the canvas calls this before painting.
@@ -2005,11 +1954,8 @@ impl RosmApp {
     pub fn set_grid_visible(&mut self, visible: bool) {
         self.shell.grid.visible = visible;
         self.remember_ui_settings();
-        self.shell.set_status(if visible {
-            "Grid on"
-        } else {
-            "Grid off"
-        });
+        self.shell
+            .set_status(self.shell.t(if visible { "Grid on" } else { "Grid off" }));
     }
 
     /// Sets the grid spacing in degrees.
@@ -2022,11 +1968,11 @@ impl RosmApp {
     pub fn set_grid_engineering(&mut self, engineering: bool) {
         self.shell.grid.engineering = engineering;
         self.remember_ui_settings();
-        self.shell.set_status(if engineering {
+        self.shell.set_status(self.shell.t(if engineering {
             "Engineering grid on"
         } else {
             "Latitude/longitude grid on"
-        });
+        }));
     }
 
     /// Sets the projected grid spacing in metres.
@@ -2063,9 +2009,7 @@ impl RosmApp {
             _ => None,
         };
         let Some((a, b)) = direction else {
-            self.shell.set_status(
-                "Select one way with at least two nodes, or two nodes, to align the grid",
-            );
+            self.shell.set_status(self.shell.t("Select one way with at least two nodes, or two nodes, to align the grid"));
             return false;
         };
         let (Some(a), Some(b)) = (self.data().node(a), self.data().node(b)) else {
@@ -2079,7 +2023,10 @@ impl RosmApp {
         self.shell.grid.visible = true;
         self.remember_ui_settings();
         self.shell
-            .set_status(format!("Grid rotation aligned to the selection ({rotation:.1}°)"));
+            .set_status(format!(
+                "{} ({rotation:.1}°)",
+                self.shell.t("Grid rotation aligned to the selection")
+            ));
         true
     }
 
@@ -2122,7 +2069,8 @@ impl RosmApp {
                         self.frame_bounds(frame);
                     }
                     self.shell.set_status(format!(
-                        "Remote control: downloaded and zoomed to {min_lat:.5},{min_lon:.5},{max_lat:.5},{max_lon:.5}"
+                        "{} {min_lat:.5},{min_lon:.5},{max_lat:.5},{max_lon:.5}",
+                        self.shell.t("Remote control: downloaded and zoomed to")
                     ));
                 }
             }
@@ -2136,42 +2084,36 @@ impl RosmApp {
                 self.pending_view_bounds = Some((min_lat, min_lon, max_lat, max_lon));
                 self.select_remote_objects(&select);
                 self.shell.set_status(format!(
-                    "Remote control: zoomed to {min_lat:.5},{min_lon:.5},{max_lat:.5},{max_lon:.5}"
+                    "{} {min_lat:.5},{min_lon:.5},{max_lat:.5},{max_lon:.5}",
+                    self.shell.t("Remote control: zoomed to")
                 ));
             }
             RemoteCommand::Import { url } => match self.remote_import_url(&url) {
                 Ok(count) => {
-                    self.shell.set_status(format!(
-                        "Remote control: imported {count} primitive(s) from {url}"
-                    ));
+                    self.shell.set_status(self.shell.tf("Remote control: imported {0} primitive(s) from {1}", &[&count, &url]));
                     if let Some((min_lat, min_lon, max_lat, max_lon)) =
                         crate::map::data_bounds(&self.editor.data)
                     {
                         self.frame_bounds(Bounds::new((min_lat, min_lon), (max_lat, max_lon)));
                     }
                 }
-                Err(error) => self
-                    .shell
-                    .set_status(format!("Remote control: import failed: {error}")),
+                Err(error) => self.shell.set_status(self.shell.tf("Remote control: import failed: {0}", &[&error])),
             },
             RemoteCommand::AddNode { lat, lon } => match self.editor.add_node(lat, lon) {
                 Ok(id) => {
                     self.dirty = true;
                     self.shell.selection.set(PrimitiveRef::Node(id));
                     self.reload_tags();
-                    self.shell
-                        .set_status(format!("Remote control: added node {id} at {lat},{lon}"));
+                    self.shell.set_status(self.shell.tf("Remote control: added node {0} at {1},{2}", &[&id, &lat, &lon]));
                 }
                 Err(error) => self.shell.set_status(error.to_string()),
             },
             RemoteCommand::Imagery { url } => {
                 if !url.contains("{z}") || !url.contains("{x}") || !url.contains("{y}") {
-                    self.shell
-                        .set_status("Remote control: the imagery URL needs {z}, {x} and {y}");
+                    self.shell.set_status(self.shell.t("Remote control: the imagery URL needs {z}, {x} and {y}"));
                 } else {
                     self.layers.add_imagery(&url);
-                    self.shell
-                        .set_status(format!("Remote control: added imagery {url}"));
+                    self.shell.set_status(self.shell.tf("Remote control: added imagery {0}", &[&url]));
                 }
             }
             RemoteCommand::LoadObject {
@@ -2184,10 +2126,7 @@ impl RosmApp {
                     {
                         self.frame_bounds(Bounds::new((min_lat, min_lon), (max_lat, max_lon)));
                     }
-                    self.shell.set_status(format!(
-                        "Remote control: loaded {} object(s)",
-                        objects.len()
-                    ));
+                    self.shell.set_status(self.shell.tf("Remote control: loaded {0} object(s)", &[&objects.len()]));
                 }
             }
             RemoteCommand::Select { objects } => self.select_remote_objects(&objects),
@@ -2216,7 +2155,7 @@ impl RosmApp {
         }
         if refs.is_empty() {
             if !objects.is_empty() {
-                self.shell.set_status("Remote control: no such object in the data");
+                self.shell.set_status(self.shell.t("Remote control: no such object in the data"));
             }
             return;
         }
@@ -2320,7 +2259,7 @@ impl RosmApp {
         self.reload_tags();
         match error {
             Some(error) => self.shell.set_status(error),
-            None => self.shell.set_status("Tags updated"),
+            None => self.shell.set_status(self.shell.t("Tags updated")),
         }
     }
 
@@ -2337,8 +2276,7 @@ impl RosmApp {
             .map(|primitive| (*primitive).into())
             .collect();
         if items.is_empty() {
-            self.shell
-                .set_status("Select the primitive(s) to tag first");
+            self.shell.set_status(self.shell.t("Select the primitive(s) to tag first"));
             return;
         }
         let mut applied = 0;
@@ -2352,14 +2290,13 @@ impl RosmApp {
             self.tag_suggestions.record(key, value);
             self.reload_tags();
         }
-        self.shell
-            .set_status(format!("Tagged {applied} primitive(s) with {key}={value}"));
+        self.shell.set_status(self.shell.tf("Tagged {0} primitive(s) with {1}={2}", &[&applied, &key, &value]));
     }
 
     /// Forgets every remembered tag.
     pub fn clear_recent_tags(&mut self) {
         self.tag_suggestions.recent.clear();
-        self.shell.set_status("Cleared the recent tags");
+        self.shell.set_status(self.shell.t("Cleared the recent tags"));
     }
 
     /// Keeps the multi-selection tag table in step with the selection.
@@ -2386,10 +2323,14 @@ impl RosmApp {
                 }
                 let count = primitives.len();
                 self.ensure_multi_tags();
-                self.shell.set_status(format!(
-                    "{} {key} on {count} primitive(s)",
-                    if edit.value.is_some() { "Set" } else { "Removed" },
-                    key = edit.key
+                let action = self.shell.t(if edit.value.is_some() {
+                    "Set"
+                } else {
+                    "Removed"
+                });
+                self.shell.set_status(self.shell.tf(
+                    "{0} {1} on {2} primitive(s)",
+                    &[&action, &edit.key, &count],
                 ));
             }
             Err(error) => self.shell.set_status(error.to_string()),
@@ -2406,19 +2347,18 @@ impl RosmApp {
             self.after_history_change();
             self.dirty = true;
             self.shell.set_status(match label {
-                Some(label) => format!("Undid {label}"),
-                None => "Undo".to_owned(),
+                Some(label) => self.shell.tf("Undid {0}", &[&label]),
+                None => self.shell.t("Undo").to_owned(),
             });
         } else {
-            self.shell.set_status("Nothing to undo");
+            self.shell.set_status(self.shell.t("Nothing to undo"));
         }
     }
 
     /// Opens the command stack window (JOSM `CommandStackDialog`, Alt+Shift+O).
     pub fn open_history(&mut self) {
         self.shell.history_dialog = true;
-        self.shell
-            .set_status("Command history - click a command to undo/redo to it");
+        self.shell.set_status(self.shell.t("Command history - click a command to undo/redo to it"));
     }
 
     /// Jumps to a point of the history (0 = before every command).
@@ -2426,16 +2366,14 @@ impl RosmApp {
         let target = self.editor.go_to_history(position);
         self.after_history_change();
         self.dirty = true;
-        self.shell
-            .set_status(format!("History: {target} command(s) applied"));
+        self.shell.set_status(self.shell.tf("History: {0} command(s) applied", &[&target]));
     }
 
     /// Opens the object history browser for the single selected primitive and
     /// loads its versions from the OSM API (JOSM `HistoryBrowserDialog`, Ctrl+H).
     pub fn open_object_history(&mut self) {
         let Some(primitive) = self.shell.selection.single() else {
-            self.shell
-                .set_status("Select one primitive to show its history");
+            self.shell.set_status(self.shell.t("Select one primitive to show its history"));
             return;
         };
         self.history.open_for(primitive);
@@ -2454,10 +2392,7 @@ impl RosmApp {
                         primitive.label()
                     ));
                 } else {
-                    self.shell.set_status(format!(
-                        "History of {}: {count} version(s)",
-                        primitive.label()
-                    ));
+                    self.shell.set_status(self.shell.tf("History of {0}: {1} version(s)", &[&primitive.label(), &count]));
                 }
             }
             Err(error) => self.history.error = Some(error.to_string()),
@@ -2491,11 +2426,11 @@ impl RosmApp {
             self.after_history_change();
             self.dirty = true;
             self.shell.set_status(match label {
-                Some(label) => format!("Redid {label}"),
-                None => "Redo".to_owned(),
+                Some(label) => self.shell.tf("Redid {0}", &[&label]),
+                None => self.shell.t("Redo").to_owned(),
             });
         } else {
-            self.shell.set_status("Nothing to redo");
+            self.shell.set_status(self.shell.t("Nothing to redo"));
         }
     }
 
@@ -2533,17 +2468,13 @@ impl RosmApp {
     fn delete_items(&mut self, with_references: bool) {
         let selected = self.shell.selection.items().to_vec();
         if selected.is_empty() {
-            self.shell.set_status("Nothing selected to delete");
+            self.shell.set_status(self.shell.t("Nothing selected to delete"));
             return;
         }
         if !with_references {
             let relations = self.parent_relations(&selected);
             if !relations.is_empty() {
-                self.shell.set_status(format!(
-                    "{} object(s) are still in {} relation(s); confirm the delete",
-                    selected.len(),
-                    relations.len()
-                ));
+                self.shell.set_status(self.shell.tf("{0} object(s) are still in {1} relation(s); confirm the delete", &[&selected.len(), &relations.len()]));
                 self.shell.delete_confirm = Some(crate::ui::DeleteRelationConfirm {
                     pending: selected,
                     with_references,
@@ -2593,7 +2524,7 @@ impl RosmApp {
 
     pub fn cancel_delete_relations(&mut self) {
         self.shell.delete_confirm = None;
-        self.shell.set_status("Delete cancelled");
+        self.shell.set_status(self.shell.t("Delete cancelled"));
     }
 
     /// The PropertiesMembershipChoiceDialog choice: keep the objects and only
@@ -2611,9 +2542,7 @@ impl RosmApp {
             Ok(count) => {
                 self.dirty = true;
                 self.reload_tags();
-                self.shell.set_status(format!(
-                    "Removed {count} relation membership(s); the objects stay"
-                ));
+                self.shell.set_status(self.shell.tf("Removed {0} relation membership(s); the objects stay", &[&count]));
             }
             Err(error) => self.shell.set_status(error.to_string()),
         }
@@ -2682,11 +2611,7 @@ impl RosmApp {
         if !with_references {
             let relations = self.parent_relations(&[primitive]);
             if !relations.is_empty() {
-                self.shell.set_status(format!(
-                    "{} is still in {} relation(s); confirm the delete",
-                    primitive.label(),
-                    relations.len()
-                ));
+                self.shell.set_status(self.shell.tf("{0} is still in {1} relation(s); confirm the delete", &[&primitive.label(), &relations.len()]));
                 self.shell.delete_confirm = Some(crate::ui::DeleteRelationConfirm {
                     pending: vec![primitive],
                     with_references,
@@ -2706,11 +2631,7 @@ impl RosmApp {
                 self.dirty = true;
                 self.shell.selection.retain_existing(&self.editor.data);
                 self.reload_tags();
-                self.shell.set_status(format!(
-                    "Deleted {} primitive(s) starting at {}",
-                    report.deleted.len(),
-                    primitive.label()
-                ));
+                self.shell.set_status(self.shell.tf("Deleted {0} primitive(s) starting at {1}", &[&report.deleted.len(), &primitive.label()]));
             }
             Err(error) => self.shell.set_status(error.to_string()),
         }
@@ -2757,13 +2678,12 @@ impl RosmApp {
     pub fn split_selected_way(&mut self) {
         let ways = self.selected_ways();
         if ways.len() != 1 {
-            self.shell
-                .set_status("Select exactly one way and the node(s) to split it at");
+            self.shell.set_status(self.shell.t("Select exactly one way and the node(s) to split it at"));
             return;
         }
         let way = ways[0];
         let Some(target) = self.editor.data.way(way) else {
-            self.shell.set_status(format!("Way {way} is not in the data"));
+            self.shell.set_status(self.shell.tf("Way {0} is not in the data", &[&way]));
             return;
         };
         let nodes = target.nodes.clone();
@@ -2777,16 +2697,14 @@ impl RosmApp {
             })
             .collect();
         if at_nodes.is_empty() {
-            self.shell
-                .set_status("Select the node(s) on the way to split at");
+            self.shell.set_status(self.shell.t("Select the node(s) on the way to split at"));
             return;
         }
         match self.editor.split_way(way, &at_nodes) {
             Ok(new_ways) => {
                 self.dirty = true;
                 self.select_split_chunks(way, &new_ways);
-                self.shell
-                    .set_status(format!("Split way {way} into {} ways", new_ways.len() + 1));
+                self.shell.set_status(self.shell.tf("Split way {0} into {1} ways", &[&way, &(new_ways.len() + 1)]));
             }
             Err(error) => self.shell.set_status(error.to_string()),
         }
@@ -2818,8 +2736,7 @@ impl RosmApp {
             .map(|way| way.id)
             .collect();
         if candidates.is_empty() {
-            self.shell
-                .set_status(format!("Node {node} is not in the middle of an open way"));
+            self.shell.set_status(self.shell.tf("Node {0} is not in the middle of an open way", &[&node]));
             return;
         }
         let selected = self.selected_ways();
@@ -2832,10 +2749,7 @@ impl RosmApp {
             candidates = preferred;
         }
         if candidates.len() > 1 {
-            self.shell.set_status(format!(
-                "{} ways use node {node} - select the one to split",
-                candidates.len()
-            ));
+            self.shell.set_status(self.shell.tf("{0} ways use node {1} - select the one to split", &[&candidates.len(), &node]));
             return;
         }
         let way = candidates[0];
@@ -2843,8 +2757,7 @@ impl RosmApp {
             Ok(new_ways) => {
                 self.dirty = true;
                 self.select_split_chunks(way, &new_ways);
-                self.shell
-                    .set_status(format!("Split way {way} at node {node}"));
+                self.shell.set_status(self.shell.tf("Split way {0} at node {1}", &[&way, &node]));
             }
             Err(error) => self.shell.set_status(error.to_string()),
         }
@@ -2865,8 +2778,7 @@ impl RosmApp {
             .way(way)
             .is_some_and(|target| target.is_closed())
         {
-            self.shell
-                .set_status("Splitting closed ways is not supported yet");
+            self.shell.set_status(self.shell.t("Splitting closed ways is not supported yet"));
             return;
         }
         let position = self
@@ -2892,10 +2804,7 @@ impl RosmApp {
             Ok(new_ways) => {
                 self.dirty = true;
                 self.select_split_chunks(way, &new_ways);
-                self.shell.set_status(format!(
-                    "Split way {way} at segment {segment} into {} ways",
-                    new_ways.len() + 1
-                ));
+                self.shell.set_status(self.shell.tf("Split way {0} at segment {1} into {2} ways", &[&way, &segment, &(new_ways.len() + 1)]));
             }
             Err(error) => self.shell.set_status(error.to_string()),
         }
@@ -2905,7 +2814,7 @@ impl RosmApp {
     pub fn combine_selected_ways(&mut self) {
         let ways = self.selected_ways();
         if ways.len() < 2 {
-            self.shell.set_status("Select at least two ways to combine");
+            self.shell.set_status(self.shell.t("Select at least two ways to combine"));
             return;
         }
         match self.editor.combine_ways(&ways) {
@@ -2913,8 +2822,7 @@ impl RosmApp {
                 self.dirty = true;
                 self.shell.selection.set(PrimitiveRef::Way(target));
                 self.reload_tags();
-                self.shell
-                    .set_status(format!("Combined {} ways into way {target}", ways.len()));
+                self.shell.set_status(self.shell.tf("Combined {0} ways into way {1}", &[&ways.len(), &target]));
             }
             Err(error) => self.shell.set_status(error.to_string()),
         }
@@ -2924,7 +2832,7 @@ impl RosmApp {
     pub fn reverse_selected_ways(&mut self) {
         let ways = self.selected_ways();
         if ways.is_empty() {
-            self.shell.set_status("Select at least one way to reverse");
+            self.shell.set_status(self.shell.t("Select at least one way to reverse"));
             return;
         }
         let mut reversed = 0;
@@ -2941,7 +2849,7 @@ impl RosmApp {
         }
         match error {
             Some(error) => self.shell.set_status(error),
-            None => self.shell.set_status(format!("Reversed {reversed} way(s)")),
+            None => self.shell.set_status(self.shell.tf("Reversed {0} way(s)", &[&reversed])),
         }
     }
 
@@ -2949,7 +2857,7 @@ impl RosmApp {
     pub fn merge_selected_nodes(&mut self) {
         let nodes = self.selected_nodes();
         if nodes.len() < 2 {
-            self.shell.set_status("Select at least two nodes to merge");
+            self.shell.set_status(self.shell.t("Select at least two nodes to merge"));
             return;
         }
         let target = nodes[0];
@@ -2958,8 +2866,7 @@ impl RosmApp {
                 self.dirty = true;
                 self.shell.selection.set(PrimitiveRef::Node(target));
                 self.reload_tags();
-                self.shell
-                    .set_status(format!("Merged {} nodes into node {target}", nodes.len()));
+                self.shell.set_status(self.shell.tf("Merged {0} nodes into node {1}", &[&nodes.len(), &target]));
             }
             Err(error) => self.shell.set_status(error.to_string()),
         }
@@ -2972,7 +2879,7 @@ impl RosmApp {
             return;
         };
         if drag.delta().length() < 2.0 {
-            self.shell.set_status("Drag a selected object to move it");
+            self.shell.set_status(self.shell.t("Drag a selected object to move it"));
             return;
         }
         let (lat, lon) = self.map.lat_lon_at(rect, drag.current);
@@ -3061,10 +2968,7 @@ impl RosmApp {
             self.shell.selection.set_many(found);
         }
         self.ensure_tags();
-        self.shell.set_status(format!(
-            "{} primitives selected",
-            self.shell.selection.len()
-        ));
+        self.shell.set_status(self.shell.tf("{0} primitives selected", &[&self.shell.selection.len()]));
     }
 
     /// Middle-click in the select mode: shows the properties (tags and
@@ -3124,7 +3028,7 @@ impl RosmApp {
             return;
         };
         if drag.delta().length() < 2.0 {
-            self.shell.set_status("Drag a way node to place it precisely");
+            self.shell.set_status(self.shell.t("Drag a way node to place it precisely"));
             return;
         }
         let (lat, lon) = self.map.lat_lon_at(rect, drag.current);
@@ -3132,8 +3036,7 @@ impl RosmApp {
         let (lat, lon, snapped) = self.snap_position(drag.node, lat, lon, tolerance);
         self.move_node_to(drag.node, lat, lon);
         if let Some(snapped) = snapped {
-            self.shell
-                .set_status(format!("Placed node {} on {}", drag.node, snapped.label()));
+            self.shell.set_status(self.shell.tf("Placed node {0} on {1}", &[&drag.node, &snapped.label()]));
         }
     }
 
@@ -3150,8 +3053,7 @@ impl RosmApp {
         let (lat, lon, snapped) = self.snap_position(node, lat, lon, 2e-5);
         self.move_node_to(node, lat, lon);
         if let Some(snapped) = snapped {
-            self.shell
-                .set_status(format!("Placed node {node} on {}", snapped.label()));
+            self.shell.set_status(self.shell.tf("Placed node {0} on {1}", &[&node, &snapped.label()]));
         }
     }
 
@@ -3161,7 +3063,7 @@ impl RosmApp {
             return;
         };
         if drag.delta().length() < 2.0 {
-            self.shell.set_status("Drag a way sideways to create a parallel copy");
+            self.shell.set_status(self.shell.t("Drag a way sideways to create a parallel copy"));
             return;
         }
         let (lat0, lon0) = self.map.lat_lon_at(rect, drag.start);
@@ -3176,8 +3078,7 @@ impl RosmApp {
                 self.dirty = true;
                 self.shell.selection.set(PrimitiveRef::Way(id));
                 self.reload_tags();
-                self.shell
-                    .set_status(format!("Created parallel way {id} of way {way}"));
+                self.shell.set_status(self.shell.tf("Created parallel way {0} of way {1}", &[&id, &way]));
             }
             Err(error) => self.shell.set_status(error.to_string()),
         }
@@ -3191,7 +3092,7 @@ impl RosmApp {
         };
         drag.angle_lock = angle_lock;
         if drag.delta().length() < 2.0 {
-            self.shell.set_status("Drag a way segment to extrude it");
+            self.shell.set_status(self.shell.t("Drag a way segment to extrude it"));
             return;
         }
         let normal = self
@@ -3249,9 +3150,7 @@ impl RosmApp {
                 self.dirty = true;
                 self.shell.selection.set(PrimitiveRef::Way(way));
                 self.reload_tags();
-                self.shell.set_status(format!(
-                    "Extruded segment {segment} of way {way} (new nodes {first}, {second})"
-                ));
+                self.shell.set_status(self.shell.tf("Extruded segment {0} of way {1} (new nodes {2}, {3})", &[&segment, &way, &first, &second]));
             }
             Err(error) => self.shell.set_status(error.to_string()),
         }
@@ -3261,7 +3160,7 @@ impl RosmApp {
         match self.editor.move_node(id, lat, lon) {
             Ok(()) => {
                 self.dirty = true;
-                self.shell.set_status(format!("Moved node {id}"));
+                self.shell.set_status(self.shell.tf("Moved node {0}", &[&id]));
             }
             Err(error) => self.shell.set_status(error.to_string()),
         }
@@ -3272,8 +3171,7 @@ impl RosmApp {
         match self.editor.move_nodes(moves) {
             Ok(()) => {
                 self.dirty = true;
-                self.shell
-                    .set_status(format!("Moved {} node(s)", moves.len()));
+                self.shell.set_status(self.shell.tf("Moved {0} node(s)", &[&moves.len()]));
             }
             Err(error) => self.shell.set_status(error.to_string()),
         }
@@ -3316,8 +3214,7 @@ impl RosmApp {
                     self.dirty = true;
                     self.reload_tags();
                 }
-                self.shell
-                    .set_status(format!("Mirrored {moved} node(s)"));
+                self.shell.set_status(self.shell.tf("Mirrored {0} node(s)", &[&moved]));
             }
             Err(error) => self.shell.set_status(error.to_string()),
         }
@@ -3333,7 +3230,8 @@ impl RosmApp {
                     self.reload_tags();
                 }
                 self.shell.set_status(format!(
-                    "Rotated {moved} node(s) by {degrees:.1}°"
+                    "{} {moved} node(s) by {degrees:.1}°",
+                    self.shell.t("Rotated")
                 ));
             }
             Err(error) => self.shell.set_status(error.to_string()),
@@ -3350,7 +3248,10 @@ impl RosmApp {
                     self.reload_tags();
                 }
                 self.shell
-                    .set_status(format!("Scaled {moved} node(s) by {factor:.2}×"));
+                    .set_status(format!(
+                        "{} {moved} node(s) by {factor:.2}×",
+                        self.shell.t("Scaled")
+                    ));
             }
             Err(error) => self.shell.set_status(error.to_string()),
         }
@@ -3362,8 +3263,7 @@ impl RosmApp {
             return;
         };
         if drag.delta().length() < 2.0 {
-            self.shell
-                .set_status("Drag around the selection to rotate or scale it");
+            self.shell.set_status(self.shell.t("Drag around the selection to rotate or scale it"));
             return;
         }
         match drag.kind {
@@ -3417,7 +3317,7 @@ impl RosmApp {
             })
             .collect();
         if moves.is_empty() {
-            self.shell.set_status("Select at least one node to move");
+            self.shell.set_status(self.shell.t("Select at least one node to move"));
             return;
         }
         self.move_nodes_to(&moves);
@@ -3425,22 +3325,22 @@ impl RosmApp {
 
     /// Moves the selected nodes so the first one lands exactly on `lat`/`lon`
     /// (JOSM `MoveNodeAction` with `LatLonDialog`); the rest keep their offset.
-    pub fn set_selection_coordinates(&mut self, lat: f64, lon: f64) {
+    /// Returns whether the coordinates were valid and applied.
+    pub fn set_selection_coordinates(&mut self, lat: f64, lon: f64) -> bool {
         if !(-90.0..=90.0).contains(&lat) || !(-180.0..=180.0).contains(&lon) {
-            self.shell
-                .set_status("Latitude must be -90..90 and longitude -180..180");
-            return;
+            self.shell.set_status(self.shell.t("Latitude must be -90..90 and longitude -180..180"));
+            return false;
         }
         let Some(first) = self.shell.selection.items().iter().find_map(|primitive| match primitive {
             PrimitiveRef::Node(id) => Some(*id),
             _ => None,
         }) else {
-            self.shell.set_status("Select at least one node to move");
-            return;
+            self.shell.set_status(self.shell.t("Select at least one node to move"));
+            return false;
         };
         let Some(node) = self.editor.data.node(first) else {
-            self.shell.set_status(format!("Node {first} is not in the data"));
-            return;
+            self.shell.set_status(self.shell.tf("Node {0} is not in the data", &[&first]));
+            return false;
         };
         let (dlat, dlon) = (lat - node.lat, lon - node.lon);
         let moves: Vec<(i64, f64, f64)> = self
@@ -3458,6 +3358,7 @@ impl RosmApp {
             })
             .collect();
         self.move_nodes_to(&moves);
+        true
     }
 
     /// Aligns the selected nodes in a line (`in_line`) or on a circle, as one
@@ -3465,8 +3366,7 @@ impl RosmApp {
     pub fn align_selected_nodes(&mut self, in_line: bool) {
         let nodes = self.selected_nodes();
         if nodes.len() < 3 {
-            self.shell
-                .set_status("Select at least three nodes to align");
+            self.shell.set_status(self.shell.t("Select at least three nodes to align"));
             return;
         }
         let result = if in_line {
@@ -3478,11 +3378,11 @@ impl RosmApp {
             Ok(moved) => {
                 self.dirty = true;
                 self.reload_tags();
-                self.shell.set_status(format!(
-                    "{} {} node(s) in {}",
-                    if moved > 0 { "Aligned" } else { "Checked" },
-                    nodes.len(),
-                    if in_line { "a line" } else { "a circle" }
+                let action = self.shell.t(if moved > 0 { "Aligned" } else { "Checked" });
+                let shape = self.shell.t(if in_line { "a line" } else { "a circle" });
+                self.shell.set_status(self.shell.tf(
+                    "{0} {1} node(s) in {2}",
+                    &[&action, &nodes.len(), &shape],
                 ));
             }
             Err(error) => self.shell.set_status(error.to_string()),
@@ -3497,16 +3397,14 @@ impl RosmApp {
         let (circle_nodes, replace) = if nodes.is_empty() && ways.len() == 1 {
             let way = ways[0];
             let Some(target) = self.editor.data.way(way) else {
-                self.shell.set_status(format!("Way {way} is not in the data"));
+                self.shell.set_status(self.shell.tf("Way {0} is not in the data", &[&way]));
                 return;
             };
             (target.nodes.clone(), Some(way))
         } else if ways.is_empty() && (2..=3).contains(&nodes.len()) {
             (nodes, None)
         } else {
-            self.shell.set_status(
-                "Select exactly two or three nodes, or one way with two or three nodes",
-            );
+            self.shell.set_status(self.shell.t("Select exactly two or three nodes, or one way with two or three nodes"));
             return;
         };
         match self.editor.create_circle(&circle_nodes, replace) {
@@ -3520,8 +3418,7 @@ impl RosmApp {
                     .way(id)
                     .map(|way| way.nodes.len().saturating_sub(1))
                     .unwrap_or(0);
-                self.shell
-                    .set_status(format!("Created circle way {id} with {count} nodes"));
+                self.shell.set_status(self.shell.tf("Created circle way {0} with {1} nodes", &[&id, &count]));
             }
             Err(error) => self.shell.set_status(error.to_string()),
         }
@@ -3537,9 +3434,7 @@ impl RosmApp {
         } else if ways.is_empty() && nodes.len() >= 3 {
             self.editor.distribute_nodes(&nodes)
         } else {
-            self.shell.set_status(
-                "Select three nodes, or one way with at most two of its nodes",
-            );
+            self.shell.set_status(self.shell.t("Select three nodes, or one way with at most two of its nodes"));
             return;
         };
         match result {
@@ -3548,8 +3443,7 @@ impl RosmApp {
                     self.dirty = true;
                     self.reload_tags();
                 }
-                self.shell
-                    .set_status(format!("Distributed {moved} node(s) evenly"));
+                self.shell.set_status(self.shell.tf("Distributed {0} node(s) evenly", &[&moved]));
             }
             Err(error) => self.shell.set_status(error.to_string()),
         }
@@ -3559,13 +3453,11 @@ impl RosmApp {
     /// `SimplifyWayAction`, Shift+Y, which asks for the maximum error).
     pub fn open_simplify_dialog(&mut self) {
         if self.selected_ways().is_empty() {
-            self.shell
-                .set_status("Select at least one way to simplify");
+            self.shell.set_status(self.shell.t("Select at least one way to simplify"));
             return;
         }
         self.shell.simplify_dialog = true;
-        self.shell
-            .set_status("Enter the maximum error in meters and simplify");
+        self.shell.set_status(self.shell.t("Enter the maximum error in meters and simplify"));
     }
 
     /// Applies the Simplify way dialog's threshold.
@@ -3575,9 +3467,7 @@ impl RosmApp {
                 self.simplify_selected_ways(threshold);
                 self.shell.simplify_dialog = false;
             }
-            _ => self
-                .shell
-                .set_status("The maximum error must be a positive number"),
+            _ => self.shell.set_status(self.shell.t("The maximum error must be a positive number")),
         }
     }
 
@@ -3586,8 +3476,7 @@ impl RosmApp {
     pub fn simplify_selected_ways(&mut self, threshold: f64) {
         let ways = self.selected_ways();
         if ways.is_empty() {
-            self.shell
-                .set_status("Select at least one way to simplify");
+            self.shell.set_status(self.shell.t("Select at least one way to simplify"));
             return;
         }
         let mut removed = 0;
@@ -3610,9 +3499,7 @@ impl RosmApp {
         }
         match error {
             Some(error) => self.shell.set_status(error),
-            None => self.shell.set_status(format!(
-                "Simplified {changed} way(s), removed {removed} node(s)"
-            )),
+            None => self.shell.set_status(self.shell.tf("Simplified {0} way(s), removed {1} node(s)", &[&changed, &removed])),
         }
     }
 
@@ -3621,8 +3508,7 @@ impl RosmApp {
     pub fn create_multipolygon_from_selection(&mut self) {
         let ways = self.selected_ways();
         if ways.is_empty() {
-            self.shell
-                .set_status("Select at least one closed way to create a multipolygon");
+            self.shell.set_status(self.shell.t("Select at least one closed way to create a multipolygon"));
             return;
         }
         match self.editor.create_multipolygon(&ways) {
@@ -3636,9 +3522,7 @@ impl RosmApp {
                     .relation(id)
                     .map(|relation| relation.members.len())
                     .unwrap_or(0);
-                self.shell.set_status(format!(
-                    "Created multipolygon relation {id} with {members} member(s)"
-                ));
+                self.shell.set_status(self.shell.tf("Created multipolygon relation {0} with {1} member(s)", &[&id, &members]));
             }
             Err(error) => self.shell.set_status(error.to_string()),
         }
@@ -3649,22 +3533,18 @@ impl RosmApp {
     /// Ctrl+Shift+B).
     pub fn update_multipolygon_from_selection(&mut self) {
         let Some(relation) = self.selected_multipolygon_relation() else {
-            self.shell.set_status(
-                "Select the ways of one multipolygon relation to update it",
-            );
+            self.shell.set_status(self.shell.t("Select the ways of one multipolygon relation to update it"));
             return;
         };
         let ways = self.selected_ways();
         match self.editor.update_multipolygon(relation, &ways) {
-            Ok(0) => self.shell.set_status("The multipolygon is already up to date"),
+            Ok(0) => self.shell.set_status(self.shell.t("The multipolygon is already up to date")),
             Ok(members) => {
                 self.dirty = true;
                 self.invalidate_caches();
                 self.shell.selection.set(PrimitiveRef::Relation(relation));
                 self.reload_tags();
-                self.shell.set_status(format!(
-                    "Updated multipolygon relation {relation} ({members} member(s))"
-                ));
+                self.shell.set_status(self.shell.tf("Updated multipolygon relation {0} ({1} member(s))", &[&relation, &members]));
             }
             Err(error) => self.shell.set_status(error.to_string()),
         }
@@ -3714,15 +3594,14 @@ impl RosmApp {
     pub fn close_selected_way(&mut self) {
         let ways = self.selected_ways();
         let [way] = ways.as_slice() else {
-            self.shell
-                .set_status("Select exactly one open way to close");
+            self.shell.set_status(self.shell.t("Select exactly one open way to close"));
             return;
         };
         match self.editor.close_way(*way) {
             Ok(()) => {
                 self.dirty = true;
                 self.reload_tags();
-                self.shell.set_status(format!("Closed way {way}"));
+                self.shell.set_status(self.shell.tf("Closed way {0}", &[&way]));
             }
             Err(error) => self.shell.set_status(error.to_string()),
         }
@@ -3773,8 +3652,7 @@ impl RosmApp {
         let ways = self.selected_ways();
         let relations = self.selected_relations();
         if ways.is_empty() && relations.is_empty() {
-            self.shell
-                .set_status("Select closed ways or multipolygons to join");
+            self.shell.set_status(self.shell.t("Select closed ways or multipolygons to join"));
             return;
         }
         match self.editor.join_areas(&ways, &relations) {
@@ -3792,10 +3670,7 @@ impl RosmApp {
                     .relation
                     .map(|id| format!(" (multipolygon {id})"))
                     .unwrap_or_default();
-                self.shell.set_status(format!(
-                    "Joined areas into {} way(s){relation}",
-                    report.ways.len()
-                ));
+                self.shell.set_status(self.shell.tf("Joined areas into {0} way(s){1}", &[&report.ways.len(), &relation]));
             }
             Err(error) => self.shell.set_status(error.to_string()),
         }
@@ -3806,8 +3681,7 @@ impl RosmApp {
     /// of more than two nodes alone.
     pub fn orthogonalize_selected_ways(&mut self) {
         if !self.selected_relations().is_empty() {
-            self.shell
-                .set_status("Selection must consist only of ways and nodes.");
+            self.shell.set_status(self.shell.t("Selection must consist only of ways and nodes."));
             return;
         }
         let ways = self.selected_ways();
@@ -3816,8 +3690,7 @@ impl RosmApp {
             Ok(moved) => {
                 self.dirty = true;
                 self.reload_tags();
-                self.shell
-                    .set_status(format!("Orthogonalized the selection, moved {moved} node(s)"));
+                self.shell.set_status(self.shell.tf("Orthogonalized the selection, moved {0} node(s)", &[&moved]));
             }
             Err(error) => self.shell.set_status(error.to_string()),
         }
@@ -3826,7 +3699,7 @@ impl RosmApp {
     /// Selects every live node of a way (script and tests helper).
     pub fn select_way_nodes(&mut self, way: i64) {
         let Some(target) = self.editor.data.way(way).filter(|way| !way.deleted) else {
-            self.shell.set_status(format!("Way {way} is not in the data"));
+            self.shell.set_status(self.shell.tf("Way {0} is not in the data", &[&way]));
             return;
         };
         let nodes: Vec<PrimitiveRef> = target
@@ -3838,8 +3711,7 @@ impl RosmApp {
         let count = nodes.len();
         self.shell.selection.set_many(nodes);
         self.reload_tags();
-        self.shell
-            .set_status(format!("Selected {count} node(s) of way {way}"));
+        self.shell.set_status(self.shell.tf("Selected {0} node(s) of way {1}", &[&count, &way]));
     }
 
     /// Continues the draft along the selected way (JOSM `FollowLineAction`,
@@ -3847,23 +3719,20 @@ impl RosmApp {
     /// endpoints; its nodes are appended in that direction.
     pub fn follow_line(&mut self) {
         let Some(last) = self.draft.nodes.last().copied() else {
-            self.shell
-                .set_status("Start drawing before following a line");
+            self.shell.set_status(self.shell.t("Start drawing before following a line"));
             return;
         };
         let ways = self.selected_ways();
         let [way] = ways.as_slice() else {
-            self.shell
-                .set_status("Select exactly one way to follow");
+            self.shell.set_status(self.shell.t("Select exactly one way to follow"));
             return;
         };
         let Some(target) = self.editor.data.way(*way).filter(|way| !way.deleted) else {
-            self.shell.set_status(format!("Way {way} is not in the data"));
+            self.shell.set_status(self.shell.tf("Way {0} is not in the data", &[&way]));
             return;
         };
         if target.is_closed() {
-            self.shell
-                .set_status("A closed way cannot be followed");
+            self.shell.set_status(self.shell.t("A closed way cannot be followed"));
             return;
         }
         let nodes = target.nodes.clone();
@@ -3872,9 +3741,7 @@ impl RosmApp {
         } else if nodes.last() == Some(&last) {
             nodes[..nodes.len() - 1].iter().rev().copied().collect()
         } else {
-            self.shell.set_status(
-                "The draft must end on the first or last node of the way to follow",
-            );
+            self.shell.set_status(self.shell.t("The draft must end on the first or last node of the way to follow"));
             return;
         };
         let mut added = 0;
@@ -3883,9 +3750,7 @@ impl RosmApp {
                 added += 1;
             }
         }
-        self.shell.set_status(format!(
-            "Followed way {way} with {added} node(s) - Enter finishes, Esc ends and keeps the way"
-        ));
+        self.shell.set_status(self.shell.tf("Followed way {0} with {1} node(s) - Enter finishes, Esc ends and keeps the way", &[&way, &added]));
     }
 
     /// Starts extending a way explicitly (script and tests); cancels any draft.
@@ -3894,15 +3759,14 @@ impl RosmApp {
         match self.editor.data.way(way).filter(|target| !target.deleted) {
             Some(target) if self.draft.start_from_way(target, at_start) => {
                 self.shell.selection.set(PrimitiveRef::Way(way));
-                self.shell.set_status(format!(
-                    "Extending way {way} from its {}",
-                    if at_start { "start" } else { "end" }
+                let end = self.shell.t(if at_start { "start" } else { "end" });
+                self.shell.set_status(self.shell.tf(
+                    "Extending way {0} from its {1}",
+                    &[&way, &end],
                 ));
             }
-            Some(_) => self
-                .shell
-                .set_status(format!("Way {way} needs at least two nodes")),
-            None => self.shell.set_status(format!("Way {way} is not in the data")),
+            Some(_) => self.shell.set_status(self.shell.tf("Way {0} needs at least two nodes", &[&way])),
+            None => self.shell.set_status(self.shell.tf("Way {0} is not in the data", &[&way])),
         }
     }
 
@@ -3917,9 +3781,7 @@ impl RosmApp {
         };
         if let Some(way) = self.editor.data.way(id).filter(|way| !way.deleted) {
             if self.draft.start_from_way(way, false) {
-                self.shell.set_status(format!(
-                    "Extending way {id} - click nodes, Enter finishes, Esc ends and keeps the way"
-                ));
+                self.shell.set_status(self.shell.tf("Extending way {0} - click nodes, Enter finishes, Esc ends and keeps the way", &[&id]));
             }
         }
     }
@@ -3941,9 +3803,10 @@ impl RosmApp {
         let at_start = way.nodes.first() == Some(&node);
         if self.draft.start_from_way(way, at_start) {
             self.shell.selection.set(PrimitiveRef::Way(way_id));
-            self.shell.set_status(format!(
-                "Extending way {way_id} from its {} - click nodes, Enter finishes, Esc ends and keeps the way",
-                if at_start { "start" } else { "end" }
+            let end = self.shell.t(if at_start { "start" } else { "end" });
+            self.shell.set_status(self.shell.tf(
+                "Extending way {0} from its {1} - click nodes, Enter finishes, Esc ends and keeps the way",
+                &[&way_id, &end],
             ));
             return true;
         }
@@ -3971,10 +3834,10 @@ impl RosmApp {
             return false;
         }
         self.draft.switch_end(node);
-        self.shell.set_status(format!(
-            "Extending way {} from its {}",
-            extension.way,
-            if extension.at_start { "end" } else { "start" }
+        let end = self.shell.t(if extension.at_start { "end" } else { "start" });
+        self.shell.set_status(self.shell.tf(
+            "Extending way {0} from its {1}",
+            &[&extension.way, &end],
         ));
         true
     }
@@ -3995,8 +3858,7 @@ impl RosmApp {
         }
         if let Some(id) = snap {
             if self.editor.data.node(id).is_none_or(|node| node.deleted) {
-                self.shell
-                    .set_status(format!("Node {id} is not in the data"));
+                self.shell.set_status(self.shell.tf("Node {0} is not in the data", &[&id]));
                 return;
             }
             if self.switch_extension_end(id) {
@@ -4018,8 +3880,7 @@ impl RosmApp {
                 } else if self.draft.extension().is_some() {
                     self.cancel_draw();
                 } else {
-                    self.shell
-                        .set_status("Click another node to continue the way");
+                    self.shell.set_status(self.shell.t("Click another node to continue the way"));
                 }
                 return;
             }
@@ -4041,9 +3902,7 @@ impl RosmApp {
                     return;
                 }
             }
-            self.shell.set_status(format!(
-                "Snapped to node {id} - Enter finishes, Esc ends and keeps the way"
-            ));
+            self.shell.set_status(self.shell.tf("Snapped to node {0} - Enter finishes, Esc ends and keeps the way", &[&id]));
             return;
         }
         let node = match self.editor.add_node(lat, lon) {
@@ -4057,8 +3916,7 @@ impl RosmApp {
             }
         };
         self.draft.push(node);
-        self.shell
-            .set_status(format!("Added node {node} - Enter finishes, Esc ends and keeps the way"));
+        self.shell.set_status(self.shell.tf("Added node {0} - Enter finishes, Esc ends and keeps the way", &[&node]));
     }
 
     /// Finishes the draft way (or the extension of an existing way) and selects
@@ -4066,8 +3924,7 @@ impl RosmApp {
     pub fn finish_way(&mut self) {
         let extension = self.draft.extension();
         let Some(nodes) = self.draft.finish() else {
-            self.shell
-                .set_status("A way needs at least two nodes (Esc keeps the node)");
+            self.shell.set_status(self.shell.t("A way needs at least two nodes (Esc keeps the node)"));
             return;
         };
         if let Some(extension) = extension {
@@ -4080,11 +3937,7 @@ impl RosmApp {
                     self.dirty = true;
                     self.shell.selection.set(PrimitiveRef::Way(extension.way));
                     self.reload_tags();
-                    self.shell.set_status(format!(
-                        "Extended way {} with {} node(s)",
-                        extension.way,
-                        added.len()
-                    ));
+                    self.shell.set_status(self.shell.tf("Extended way {0} with {1} node(s)", &[&extension.way, &added.len()]));
                 }
                 Err(error) => self.shell.set_status(error.to_string()),
             }
@@ -4095,10 +3948,7 @@ impl RosmApp {
                 self.dirty = true;
                 self.shell.selection.set(PrimitiveRef::Way(id));
                 self.reload_tags();
-                self.shell.set_status(format!(
-                    "Created way {id} with {} nodes - set its tags",
-                    nodes.len()
-                ));
+                self.shell.set_status(self.shell.tf("Created way {0} with {1} nodes - set its tags", &[&id, &nodes.len()]));
             }
             Err(error) => self.shell.set_status(error.to_string()),
         }
@@ -4106,12 +3956,11 @@ impl RosmApp {
 
     pub fn cancel_draw(&mut self) {
         if !self.draft.is_active() {
-            self.shell.set_status("Nothing to cancel");
+            self.shell.set_status(self.shell.t("Nothing to cancel"));
             return;
         }
         self.draft.cancel();
-        self.shell
-            .set_status("Drawing cancelled - nodes already created stay in the data");
+        self.shell.set_status(self.shell.t("Drawing cancelled - nodes already created stay in the data"));
     }
 
     /// Esc while drawing: keep the geometry already created, like JOSM. Two
@@ -4119,7 +3968,7 @@ impl RosmApp {
     /// stays as a node but cannot form a way.
     pub fn end_draw_gracefully(&mut self) {
         if !self.draft.is_active() {
-            self.shell.set_status("Nothing to cancel");
+            self.shell.set_status(self.shell.t("Nothing to cancel"));
             return;
         }
         if self.draft.nodes.len() >= 2 {
@@ -4127,10 +3976,7 @@ impl RosmApp {
             return;
         }
         let nodes = self.draft.cancel();
-        self.shell.set_status(format!(
-            "Drawing ended - {} node(s) kept in the data",
-            nodes.len()
-        ));
+        self.shell.set_status(self.shell.tf("Drawing ended - {0} node(s) kept in the data", &[&nodes.len()]));
     }
 
     /// Opens the exact-coordinate dialog for the selection, prefilled with the
@@ -4150,12 +3996,9 @@ impl RosmApp {
                 self.shell.move_lat = format!("{:.7}", node.lat);
                 self.shell.move_lon = format!("{:.7}", node.lon);
                 self.shell.move_dialog = true;
-                self.shell
-                    .set_status("Enter the coordinates of the first selected node");
+                self.shell.set_status(self.shell.t("Enter the coordinates of the first selected node"));
             }
-            None => self
-                .shell
-                .set_status("Select at least one node to move"),
+            None => self.shell.set_status(self.shell.t("Select at least one node to move")),
         }
     }
 
@@ -4166,14 +4009,11 @@ impl RosmApp {
             self.shell.move_lon.trim().parse::<f64>(),
         ) {
             (Ok(lat), Ok(lon)) => {
-                self.set_selection_coordinates(lat, lon);
-                if !self.shell.status.contains("is not") {
+                if self.set_selection_coordinates(lat, lon) {
                     self.shell.move_dialog = false;
                 }
             }
-            _ => self
-                .shell
-                .set_status("Latitude and longitude must be numbers"),
+            _ => self.shell.set_status(self.shell.t("Latitude and longitude must be numbers")),
         }
     }
 
@@ -4183,8 +4023,7 @@ impl RosmApp {
     pub fn join_selected_node_to_way(&mut self, move_node: bool) {
         let nodes = self.selected_nodes();
         if nodes.len() != 1 {
-            self.shell
-                .set_status("Select exactly one node to join to a way");
+            self.shell.set_status(self.shell.t("Select exactly one node to join to a way"));
             return;
         }
         let node = nodes[0];
@@ -4194,7 +4033,7 @@ impl RosmApp {
             .node(node)
             .map(|candidate| (candidate.lat, candidate.lon))
         else {
-            self.shell.set_status(format!("Node {node} is not in the data"));
+            self.shell.set_status(self.shell.tf("Node {0} is not in the data", &[&node]));
             return;
         };
         let only_way = self.selected_ways().first().copied();
@@ -4204,8 +4043,7 @@ impl RosmApp {
             only_way,
             Some(node),
         ) else {
-            self.shell
-                .set_status("No way segment near the node (select the way to restrict)");
+            self.shell.set_status(self.shell.t("No way segment near the node (select the way to restrict)"));
             return;
         };
         self.join_node_to_way_at(node, way, segment, move_node);
@@ -4234,9 +4072,14 @@ impl RosmApp {
             Ok(()) => {
                 self.dirty = true;
                 self.reload_tags();
-                self.shell.set_status(format!(
-                    "Joined node {node} to way {way}{}",
-                    if move_node { " (moved onto it)" } else { "" }
+                let moved = if move_node {
+                    self.shell.t(" (moved onto it)")
+                } else {
+                    ""
+                };
+                self.shell.set_status(self.shell.tf(
+                    "Joined node {0} to way {1}{2}",
+                    &[&node, &way, &moved],
                 ));
             }
             Err(error) => self.shell.set_status(error.to_string()),
@@ -4257,8 +4100,7 @@ impl RosmApp {
     fn unglue_selected_node_restricted(&mut self, way: Option<i64>) {
         let nodes = self.selected_nodes();
         if nodes.len() != 1 {
-            self.shell
-                .set_status("Select exactly one node to unglue");
+            self.shell.set_status(self.shell.t("Select exactly one node to unglue"));
             return;
         }
         let way = way.or_else(|| self.selected_ways().first().copied());
@@ -4267,11 +4109,7 @@ impl RosmApp {
                 self.dirty = true;
                 self.shell.selection.set(PrimitiveRef::Node(clones[0]));
                 self.reload_tags();
-                self.shell.set_status(format!(
-                    "Unglued node {} into {} node(s)",
-                    nodes[0],
-                    clones.len() + 1
-                ));
+                self.shell.set_status(self.shell.tf("Unglued node {0} into {1} node(s)", &[&nodes[0], &(clones.len() + 1)]));
             }
             Err(error) => self.shell.set_status(error.to_string()),
         }
@@ -4291,8 +4129,7 @@ impl RosmApp {
     fn unjoin_nodes(&mut self, only_way: Option<i64>) {
         let nodes = self.selected_nodes();
         if nodes.is_empty() {
-            self.shell
-                .set_status("Select at least one node to disconnect");
+            self.shell.set_status(self.shell.t("Select at least one node to disconnect"));
             return;
         }
         let ways = self.selected_ways();
@@ -4313,21 +4150,19 @@ impl RosmApp {
                     match (containing.next(), containing.next()) {
                         (Some(way), None) => way,
                         _ => {
-                            self.shell.set_status(
-                                "The nodes are in no way or in more than one: select the way",
-                            );
+                            self.shell.set_status(self.shell.t("The nodes are in no way or in more than one: select the way"));
                             return;
                         }
                     }
                 }
                 _ => {
-                    self.shell.set_status("Select one way at most");
+                    self.shell.set_status(self.shell.t("Select one way at most"));
                     return;
                 }
             },
         };
         let Some(target) = self.editor.data.way(way) else {
-            self.shell.set_status(format!("Way {way} is not in the data"));
+            self.shell.set_status(self.shell.tf("Way {0} is not in the data", &[&way]));
             return;
         };
         let real = if target.is_closed() {
@@ -4340,24 +4175,18 @@ impl RosmApp {
             .filter(|node| target.nodes.contains(node))
             .count();
         if selected_in_way == 0 {
-            self.shell
-                .set_status(format!("Way {way} does not use the selected nodes"));
+            self.shell.set_status(self.shell.tf("Way {0} does not use the selected nodes", &[&way]));
             return;
         }
         if real < selected_in_way + 2 {
-            self.shell.set_status(
-                "The way would be left with fewer than two nodes; delete it instead",
-            );
+            self.shell.set_status(self.shell.t("The way would be left with fewer than two nodes; delete it instead"));
             return;
         }
         match self.editor.remove_nodes_from_way(way, &nodes) {
             Ok(()) => {
                 self.dirty = true;
                 self.reload_tags();
-                self.shell.set_status(format!(
-                    "Disconnected {} node(s) from way {way}",
-                    selected_in_way
-                ));
+                self.shell.set_status(self.shell.tf("Disconnected {0} node(s) from way {1}", &[&selected_in_way, &way]));
             }
             Err(error) => self.shell.set_status(error.to_string()),
         }
@@ -4374,15 +4203,14 @@ impl RosmApp {
             .map(|primitive| (*primitive).into())
             .collect();
         if items.is_empty() {
-            self.shell.set_status("Nothing selected to copy");
+            self.shell.set_status(self.shell.t("Nothing selected to copy"));
             return;
         }
         match rosm_core::Clipboard::copy(&self.editor.data, &items) {
             Ok(clipboard) => {
                 let count = clipboard.len();
                 self.clipboard = clipboard;
-                self.shell
-                    .set_status(format!("Copied {count} primitive(s)"));
+                self.shell.set_status(self.shell.tf("Copied {0} primitive(s)", &[&count]));
             }
             Err(error) => self.shell.set_status(error.to_string()),
         }
@@ -4476,9 +4304,7 @@ impl RosmApp {
                 }
             }
         }
-        self.shell.set_status(format!(
-            "Opened {opened} {what} page(s) in the browser"
-        ));
+        self.shell.set_status(self.shell.tf("Opened {0} {1} page(s) in the browser", &[&opened, &what]));
     }
 
     /// View → Advanced info (web): open the selection (or the current
@@ -4502,13 +4328,13 @@ impl RosmApp {
     pub fn open_help(&mut self) {
         self.shell.help.open = true;
         self.shell.help.scroll_to_top = true;
-        self.shell.set_status("Help");
+        self.shell.set_status(self.shell.t("Help"));
     }
 
     /// Opens the help browser on one bundled topic id.
     pub fn open_help_topic(&mut self, topic: &str) {
         self.shell.help.open_topic(topic);
-        self.shell.set_status("Help");
+        self.shell.set_status(self.shell.t("Help"));
     }
 
     /// The osm.org browse URLs of the saved selection plus the selected note.
@@ -4533,12 +4359,9 @@ impl RosmApp {
         match self.copy_coordinates_text() {
             Some(text) => {
                 ctx.copy_text(text);
-                self.shell.set_status(format!(
-                    "Copied {} coordinate(s)",
-                    self.selected_nodes().len()
-                ));
+                self.shell.set_status(self.shell.tf("Copied {0} coordinate(s)", &[&self.selected_nodes().len()]));
             }
-            None => self.shell.set_status("Select at least one node first"),
+            None => self.shell.set_status(self.shell.t("Select at least one node first")),
         }
     }
 
@@ -4548,12 +4371,9 @@ impl RosmApp {
             Some(text) => {
                 let count = text.lines().count();
                 ctx.copy_text(text);
-                self.shell
-                    .set_status(format!("Copied {count} server URL(s)"));
+                self.shell.set_status(self.shell.tf("Copied {0} server URL(s)", &[&count]));
             }
-            None => self
-                .shell
-                .set_status("The selection has no primitive saved on the server"),
+            None => self.shell.set_status(self.shell.t("The selection has no primitive saved on the server")),
         }
     }
 
@@ -4586,7 +4406,7 @@ impl RosmApp {
     pub fn paste_tags_to_selection(&mut self) {
         let tags = self.clipboard.common_tags();
         if tags.is_empty() {
-            self.shell.set_status("The clipboard has no tags to paste");
+            self.shell.set_status(self.shell.t("The clipboard has no tags to paste"));
             return;
         }
         let items: Vec<rosm_core::Primitive> = self
@@ -4597,18 +4417,14 @@ impl RosmApp {
             .map(|primitive| (*primitive).into())
             .collect();
         if items.is_empty() {
-            self.shell.set_status("Nothing selected to paste tags onto");
+            self.shell.set_status(self.shell.t("Nothing selected to paste tags onto"));
             return;
         }
         match self.editor.paste_tags(&items, &tags) {
             Ok(()) => {
                 self.dirty = true;
                 self.reload_tags();
-                self.shell.set_status(format!(
-                    "Pasted {} tag(s) onto {} primitive(s)",
-                    tags.len(),
-                    items.len()
-                ));
+                self.shell.set_status(self.shell.tf("Pasted {0} tag(s) onto {1} primitive(s)", &[&tags.len(), &items.len()]));
             }
             Err(error) => self.shell.set_status(error.to_string()),
         }
@@ -4625,7 +4441,7 @@ impl RosmApp {
             .map(|primitive| (*primitive).into())
             .collect();
         if items.is_empty() {
-            self.shell.set_status("Nothing selected to duplicate");
+            self.shell.set_status(self.shell.t("Nothing selected to duplicate"));
             return;
         }
         match rosm_core::Clipboard::copy(&self.editor.data, &items) {
@@ -4661,8 +4477,7 @@ impl RosmApp {
                 } else {
                     format!(" {where_}")
                 };
-                self.shell
-                    .set_status(format!("Pasted {} primitive(s){suffix}", pasted.len()));
+                self.shell.set_status(self.shell.tf("Pasted {0} primitive(s){1}", &[&pasted.len(), &suffix]));
             }
             Err(error) => self.shell.set_status(error.to_string()),
         }
@@ -4679,8 +4494,7 @@ impl RosmApp {
     pub fn lasso_finish(&mut self, additive: bool) {
         let Some(polygon) = self.lasso.finish() else {
             self.lasso.cancel();
-            self.shell
-                .set_status("The lasso needs at least three points");
+            self.shell.set_status(self.shell.t("The lasso needs at least three points"));
             return;
         };
         let found = self.map.lasso_selection(&self.editor.data, &polygon);
@@ -4693,17 +4507,14 @@ impl RosmApp {
             }
         }
         self.ensure_tags();
-        self.shell.set_status(format!(
-            "Lasso selected {} primitive(s)",
-            found.len()
-        ));
+        self.shell.set_status(self.shell.tf("Lasso selected {0} primitive(s)", &[&found.len()]));
     }
 
     /// Abandons the polygon.
     pub fn lasso_cancel(&mut self) {
         if self.lasso.is_active() {
             self.lasso.cancel();
-            self.shell.set_status("Lasso cancelled");
+            self.shell.set_status(self.shell.t("Lasso cancelled"));
         }
     }
 
@@ -4714,7 +4525,7 @@ impl RosmApp {
                 self.dirty = true;
                 self.shell.selection.set(PrimitiveRef::Node(id));
                 self.reload_tags();
-                self.shell.set_status(format!("Added node {id}"));
+                self.shell.set_status(self.shell.tf("Added node {0}", &[&id]));
             }
             Err(error) => self.shell.set_status(error.to_string()),
         }
@@ -4734,8 +4545,7 @@ impl RosmApp {
                 self.dirty = true;
                 self.shell.selection.set(PrimitiveRef::Node(id));
                 self.reload_tags();
-                self.shell
-                    .set_status(format!("Inserted node {id} into way {way}"));
+                self.shell.set_status(self.shell.tf("Inserted node {0} into way {1}", &[&id, &way]));
                 Some(id)
             }
             Err(error) => {
@@ -4770,9 +4580,7 @@ impl RosmApp {
             .unwrap_or((lat, lon));
         if let Some(id) = self.insert_node_into_segment(way, segment, position.0, position.1) {
             self.draw_way_add(position.0, position.1, Some(id));
-            self.shell.set_status(format!(
-                "Inserted node {id} into way {way} - Enter finishes, Esc ends and keeps the way"
-            ));
+            self.shell.set_status(self.shell.tf("Inserted node {0} into way {1} - Enter finishes, Esc ends and keeps the way", &[&id, &way]));
         }
     }
 
@@ -4821,9 +4629,7 @@ impl RosmApp {
                     Some((way, segment)) => {
                         self.insert_node_into_segment(way, segment, lat, lon);
                     }
-                    None => self
-                        .shell
-                        .set_status("Click a way segment to insert a node"),
+                    None => self.shell.set_status(self.shell.t("Click a way segment to insert a node")),
                 }
             }
             crate::ui::Tool::Split => {
@@ -4835,21 +4641,17 @@ impl RosmApp {
                     let (lat, lon) = self.map.lat_lon_at(rect, pos);
                     self.split_at_segment_from_mode(way, segment, lat, lon);
                 } else {
-                    self.shell
-                        .set_status("Click a way or a node to split it");
+                    self.shell.set_status(self.shell.t("Click a way or a node to split it"));
                 }
             }
             crate::ui::Tool::Lasso => {
-                self.shell
-                    .set_status("Drag around primitives to select them");
+                self.shell.set_status(self.shell.t("Drag around primitives to select them"));
             }
             crate::ui::Tool::Extrude => {
-                self.shell
-                    .set_status("Drag a way segment to extrude it; hold Shift for 90°");
+                self.shell.set_status(self.shell.t("Drag a way segment to extrude it; hold Shift for 90°"));
             }
             crate::ui::Tool::Parallel => {
-                self.shell
-                    .set_status("Drag a way sideways to create a parallel copy");
+                self.shell.set_status(self.shell.t("Drag a way sideways to create a parallel copy"));
             }
             crate::ui::Tool::Improve => {
                 match self.map.hit_test_segment(rect, pos, &self.editor.data) {
@@ -4857,9 +4659,7 @@ impl RosmApp {
                         let (lat, lon) = self.map.lat_lon_at(rect, pos);
                         self.insert_node_into_segment(way, segment, lat, lon);
                     }
-                    None => self
-                        .shell
-                        .set_status("Drag a way node to place it precisely"),
+                    None => self.shell.set_status(self.shell.t("Drag a way node to place it precisely")),
                 }
             }
             crate::ui::Tool::AddNote => {
@@ -4870,7 +4670,7 @@ impl RosmApp {
                 if shift {
                     match self.map.hit_test_segment(rect, pos, &self.editor.data) {
                         Some((way, segment)) => self.delete_way_segment(way, segment),
-                        None => self.shell.set_status("No way segment under the cursor"),
+                        None => self.shell.set_status(self.shell.t("No way segment under the cursor")),
                     }
                     return;
                 }
@@ -4880,7 +4680,7 @@ impl RosmApp {
                         self.delete_primitive_with_references(primitive)
                     }
                     Some(primitive) => self.delete_primitive(primitive),
-                    None => self.shell.set_status("Nothing under the cursor"),
+                    None => self.shell.set_status(self.shell.t("Nothing under the cursor")),
                 }
             }
         }
@@ -4893,8 +4693,7 @@ impl RosmApp {
     /// Selects a map tool from the strip, the toolbar or a script.
     pub fn activate_tool(&mut self, tool: crate::ui::Tool) {
         self.shell.tool = tool;
-        self.shell
-            .set_status(format!("{} tool active", tool.label()));
+        self.shell.set_status(self.shell.tf("{0} tool active", &[&tool.label()]));
     }
 
     /// Whether a quit can proceed now or has to ask about unsaved edits.
@@ -4912,7 +4711,7 @@ impl RosmApp {
         if self.source.is_none() {
             self.shell.quit_after_save = true;
             self.pick_save_file();
-            self.shell.set_status("Choose where to save the OSM file");
+            self.shell.set_status(self.shell.t("Choose where to save the OSM file"));
             return QuitDecision::Ask;
         }
         match self.save() {
@@ -4983,26 +4782,21 @@ impl RosmApp {
             self.ensure_tags();
         }
         if !self.filters.entries.is_empty() || changed {
-            self.shell.set_status(format!(
-                "Filter: {} hidden, {} disabled",
-                marks.hidden_count(),
-                marks.disabled_count()
-            ));
+            self.shell.set_status(self.shell.tf("Filter: {0} hidden, {1} disabled", &[&marks.hidden_count(), &marks.disabled_count()]));
         }
     }
 
     /// Opens the selection list (Alt+Shift+T), JOSM's `SelectionListDialog`.
     pub fn open_selection_list(&mut self) {
         self.shell.selection_list = true;
-        self.shell
-            .set_status("Selection list: zoom to or remove single objects");
+        self.shell.set_status(self.shell.t("Selection list: zoom to or remove single objects"));
     }
 
     /// Opens the Filter dialog (Alt+Shift+F), JOSM's `FilterDialog`.
     pub fn open_filter(&mut self) {
         self.filters.open = true;
         self.sync_filters();
-        self.shell.set_status("Filter objects: hide, disable or show only");
+        self.shell.set_status(self.shell.t("Filter objects: hide, disable or show only"));
     }
 
     /// Starts a filter multikey action (Alt+Ctrl+E / Alt+Ctrl+H): the next
@@ -5014,23 +4808,20 @@ impl RosmApp {
             if self.filters.repeat_multikey(action) {
                 self.sync_filters();
                 self.remember_ui_settings();
-                self.shell.set_status(format!("{} repeated", action.label()));
+                self.shell.set_status(self.shell.tf("{0} repeated", &[&action.label()]));
             } else {
-                self.shell
-                    .set_status(format!("{}: no earlier filter action", action.label()));
+                self.shell.set_status(self.shell.tf("{0}: no earlier filter action", &[&action.label()]));
             }
             return;
         }
         self.shell.filter_multikey = Some(action);
-        self.shell
-            .set_status(format!("{}... [type its number]", action.label()));
+        self.shell.set_status(self.shell.tf("{0}... [type its number]", &[&action.label()]));
     }
 
     /// Applies a pending filter multikey action to its numbered row.
     pub fn apply_filter_multikey(&mut self, action: crate::filter::FilterAction, index: usize) {
         if !self.filters.apply_multikey(action, index) {
-            self.shell
-                .set_status("There is no filter with that number");
+            self.shell.set_status(self.shell.t("There is no filter with that number"));
             return;
         }
         self.sync_filters();
@@ -5038,26 +4829,24 @@ impl RosmApp {
         let row = crate::filter::multikey_label(index)
             .map(|key| key.to_string())
             .unwrap_or_default();
-        self.shell
-            .set_status(format!("{} on filter {row}", action.label()));
+        self.shell.set_status(self.shell.tf("{0} on filter {1}", &[&action.label(), &row]));
     }
 
     /// Opens the advanced-info window (Ctrl+I), JOSM's `InfoAction`.
     pub fn open_inspect(&mut self) {
         self.shell.inspect_dialog = true;
-        self.shell
-            .set_status("Advanced info for the current selection");
+        self.shell.set_status(self.shell.t("Advanced info for the current selection"));
     }
 
     /// View → Fullscreen (F11): asks the window to enter or leave fullscreen.
     pub fn toggle_fullscreen(&mut self, ctx: &egui::Context) {
         self.shell.fullscreen = !self.shell.fullscreen;
         ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(self.shell.fullscreen));
-        self.shell.set_status(if self.shell.fullscreen {
+        self.shell.set_status(self.shell.t(if self.shell.fullscreen {
             "Fullscreen on (F11 leaves it)"
         } else {
             "Fullscreen off"
-        });
+        }));
     }
 
     /// Opens View → Jump to position (Ctrl+J), prefilled with the map centre
@@ -5068,7 +4857,7 @@ impl RosmApp {
         self.shell.jump_lon = format!("{lon:.7}");
         self.shell.jump_error = None;
         self.shell.jump_dialog = true;
-        self.shell.set_status("Jump to a latitude/longitude");
+        self.shell.set_status(self.shell.t("Jump to a latitude/longitude"));
     }
 
     /// Parses the Jump to position fields and centres the map there, keeping
@@ -5085,7 +4874,7 @@ impl RosmApp {
                 self.shell.jump_error = None;
                 self.shell.jump_dialog = false;
                 self.shell
-                    .set_status(format!("Jumped to {lat:.5}, {lon:.5}"));
+                    .set_status(format!("{} {lat:.5}, {lon:.5}", self.shell.t("Jumped to")));
             }
             Err(error) => {
                 self.shell.jump_error = Some(error);
@@ -5098,8 +4887,7 @@ impl RosmApp {
     /// `ToolbarPreferences`.
     pub fn open_toolbar_preferences(&mut self) {
         self.shell.toolbar.open = true;
-        self.shell
-            .set_status("Customize the toolbar: reorder or hide buttons");
+        self.shell.set_status(self.shell.t("Customize the toolbar: reorder or hide buttons"));
     }
 
     /// Opens the command palette (Ctrl+Alt+F), JOSM's
@@ -5108,8 +4896,7 @@ impl RosmApp {
         self.shell.menu_search = true;
         self.shell.menu_search_query.clear();
         self.shell.menu_search_highlight = 0;
-        self.shell
-            .set_status("Search menu items: type to filter, Enter runs the highlighted one");
+        self.shell.set_status(self.shell.t("Search menu items: type to filter, Enter runs the highlighted one"));
     }
 
     /// Applies a language setting (`system`, `en`, `de`, ...) immediately.
@@ -5144,19 +4931,18 @@ impl RosmApp {
         self.shell.preferences.grid_spacing_m = format!("{}", self.shell.grid.spacing_m);
         self.shell.preferences.grid_rotation = format!("{}", self.shell.grid.rotation_deg);
         self.shell.preferences.font_size = format!("{}", self.shell.font_size);
-        self.shell.set_status("Preferences");
+        self.shell.set_status(self.shell.t("Preferences"));
     }
 
     /// Edit → Merge selection: choose another data layer for the selected
     /// objects, JOSM's `MergeSelectionAction`.
     pub fn open_merge_selection_dialog(&mut self) {
         if self.shell.selection.is_empty() {
-            self.shell.set_status("Select the objects to merge first");
+            self.shell.set_status(self.shell.t("Select the objects to merge first"));
             return;
         }
         if self.data_layers.len() < 2 {
-            self.shell
-                .set_status("Add another data layer before merging the selection");
+            self.shell.set_status(self.shell.t("Add another data layer before merging the selection"));
             return;
         }
         self.shell.merge_selection_target = Some(if self.data_layers.active == 0 {
@@ -5166,8 +4952,7 @@ impl RosmApp {
         });
         self.shell.merge_selection_error = None;
         self.shell.merge_selection_dialog = true;
-        self.shell
-            .set_status("Merge the selection into another data layer");
+        self.shell.set_status(self.shell.t("Merge the selection into another data layer"));
     }
 
     /// Applies the Merge selection dialog's chosen target layer.
@@ -5180,7 +4965,7 @@ impl RosmApp {
             }
             Err(error) => {
                 self.shell.merge_selection_error = Some(error.clone());
-                self.shell.set_status(format!("Merge selection failed: {error}"));
+                self.shell.set_status(self.shell.tf("Merge selection failed: {0}", &[&error]));
             }
         }
     }
@@ -5191,10 +4976,7 @@ impl RosmApp {
         self.shell.preferences.error = None;
         self.shell.preferences.message =
             Some(format!("Press the new keys for {} (Esc cancels)", command.title()));
-        self.shell.set_status(format!(
-            "Press the new keys for {}...",
-            command.title()
-        ));
+        self.shell.set_status(self.shell.tf("Press the new keys for {0}...", &[&command.title()]));
     }
 
     /// Finishes recording: validates the conflict, stores and persists it.
@@ -5207,7 +4989,7 @@ impl RosmApp {
         if key == egui::Key::Escape {
             self.shell.preferences.rebinding = None;
             self.shell.preferences.message = Some("Shortcut rebinding cancelled".to_owned());
-            self.shell.set_status("Shortcut rebinding cancelled");
+            self.shell.set_status(self.shell.t("Shortcut rebinding cancelled"));
             return;
         }
         let binding = KeyBinding::new(modifiers.ctrl, modifiers.alt, modifiers.shift, key);
@@ -5227,8 +5009,7 @@ impl RosmApp {
             command.title(),
             binding.label()
         ));
-        self.shell
-            .set_status(format!("{}: {}", command.title(), binding.label()));
+        self.shell.set_status(self.shell.tf("{0}: {1}", &[&command.title(), &binding.label()]));
         self.persist_shortcut_settings();
     }
 
@@ -5261,7 +5042,7 @@ impl RosmApp {
         match command {
             Command::Open => {
                 self.pick_open_file();
-                self.shell.set_status("Choose an OSM file to open");
+                self.shell.set_status(self.shell.t("Choose an OSM file to open"));
             }
             Command::Save => {
                 let _ = self.save();
@@ -5351,7 +5132,7 @@ impl RosmApp {
                     } else if self.shell.tool == crate::ui::Tool::Add {
                         self.end_draw_gracefully();
                     } else if self.shell.selection.is_empty() {
-                        self.shell.set_status("Ready");
+                        self.shell.set_status(self.shell.t("Ready"));
                     } else {
                         self.clear_selection();
                     }
@@ -5378,7 +5159,7 @@ impl RosmApp {
             return true;
         }
         if self.shell.delete_confirm.take().is_some() {
-            self.shell.set_status("Delete cancelled");
+            self.shell.set_status(self.shell.t("Delete cancelled"));
             return true;
         }
         if self.media.viewer.take().is_some() {

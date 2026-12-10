@@ -748,7 +748,7 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
         }
         "close-dialog" => {
             if !app.dismiss_top_dialog() {
-                app.shell.set_status("No dialog is open");
+                app.shell.set_status(app.shell.t("No dialog is open"));
             }
         }
         "zoom-to-selection" => app.fit_selection(),

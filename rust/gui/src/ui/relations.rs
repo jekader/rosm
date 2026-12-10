@@ -662,7 +662,7 @@ fn editor_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     }
     if edit_tags {
         if app.select_primitive(PrimitiveRef::Relation(id)) {
-            app.shell.set_status(format!("Editing tags of relation {id}"));
+            app.shell.set_status(app.shell.tf("Editing tags of relation {0}", &[&id]));
         }
     }
     if zoom_relation {
@@ -673,7 +673,7 @@ fn editor_window(app: &mut RosmApp, ui: &mut egui::Ui) {
             .filter(|primitive| crate::osm::is_live(&app.editor.data, *primitive))
             .collect();
         if refs.is_empty() {
-            app.shell.set_status("The relation has no downloaded members to zoom to");
+            app.shell.set_status(app.shell.t("The relation has no downloaded members to zoom to"));
         } else {
             app.fit_primitives(&refs);
         }

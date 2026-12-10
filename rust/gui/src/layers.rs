@@ -755,20 +755,19 @@ impl RosmApp {
         self.layers.imagery_dialog = false;
         self.layers.imagery_name.clear();
         self.layers.error = None;
-        self.shell.set_status(format!("Added imagery layer {name}"));
+        self.shell.set_status(self.shell.tf("Added imagery layer {0}", &[&name]));
     }
 
     /// Opens MergeGpxLayerDialog for one GPX layer.
     pub fn open_gpx_merge_dialog(&mut self, index: usize) {
         if !matches!(self.layers.items.get(index), Some(Layer::Gpx(_))) {
-            self.shell.set_status("Choose a GPX layer to convert");
+            self.shell.set_status(self.shell.t("Choose a GPX layer to convert"));
             return;
         }
         self.layers.gpx_merge_dialog = true;
         self.layers.gpx_merge_index = Some(index);
         self.layers.gpx_merge = GpxMergeOptions::default();
-        self.shell
-            .set_status("Convert the GPX layer into OSM data");
+        self.shell.set_status(self.shell.t("Convert the GPX layer into OSM data"));
     }
 
     /// Converts the chosen GPX layer with the dialog's options into the active
@@ -795,10 +794,7 @@ impl RosmApp {
         self.layers.gpx_merge_dialog = false;
         self.layers.gpx_merge_index = None;
         self.invalidate_caches();
-        self.shell.set_status(format!(
-            "Converted {name}: {} node(s), {} way(s)",
-            summary.nodes, summary.ways
-        ));
+        self.shell.set_status(self.shell.tf("Converted {0}: {1} node(s), {2} way(s)", &[&name, &summary.nodes, &summary.ways]));
         Ok(())
     }
 
@@ -813,8 +809,7 @@ impl RosmApp {
             Ok(_) => {
                 self.layers.gpx_dialog = false;
                 self.layers.error = None;
-                self.shell
-                    .set_status(format!("Imported {}", path.display()));
+                self.shell.set_status(self.shell.tf("Imported {0}", &[&path.display()]));
             }
             Err(error) => self.layers.error = Some(error),
         }

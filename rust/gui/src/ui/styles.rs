@@ -166,11 +166,7 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
                 if let Err(error) = app.persist_settings() {
                     app.shell.style_error = Some(error);
                 }
-                app.shell.set_status(format!(
-                    "Loaded map style {} from {}",
-                    app.map.style.name,
-                    path.display()
-                ));
+                app.shell.set_status(app.shell.tf("Loaded map style {0} from {1}", &[&app.map.style.name, &path.display()]));
             }
             Err(error) => app.shell.style_error = Some(error),
         }

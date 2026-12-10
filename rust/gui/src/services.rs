@@ -1195,8 +1195,7 @@ impl RosmApp {
         self.services.download.needs_fit = true;
         self.services.download.ensure_background();
         self.services.download.open = true;
-        self.shell
-            .set_status("Download from OSM: choose the area and download");
+        self.shell.set_status(self.shell.t("Download from OSM: choose the area and download"));
     }
 
     /// Fills the download box from the current view.
@@ -1254,7 +1253,7 @@ impl RosmApp {
                 self.services.download.place_results = results;
                 self.services.download.place_selected = None;
                 self.services.download.error = None;
-                self.shell.set_status(format!("Found {count} place(s)"));
+                self.shell.set_status(self.shell.tf("Found {0} place(s)", &[&count]));
             }
             Err(error) => {
                 self.services.download.place_results.clear();
@@ -1272,10 +1271,7 @@ impl RosmApp {
                 self.services.download.set_bounds(bounds);
                 self.services.download.needs_fit = true;
                 self.services.download.error = None;
-                self.shell.set_status(format!(
-                    "Place selected: {}",
-                    self.services.download.place_results[index].short_name()
-                ));
+                self.shell.set_status(self.shell.tf("Place selected: {0}", &[&self.services.download.place_results[index].short_name()]));
             }
             Err(error) => self.services.download.error = Some(error),
         }
@@ -1287,17 +1283,18 @@ impl RosmApp {
     /// successful download frames the downloaded area.
     pub fn download_in_view(&mut self) {
         let Some(bounds) = self.view_bounds() else {
-            self.shell
-                .set_status("The map view is not known yet; open a file first");
+            self.shell.set_status(self.shell.t("The map view is not known yet; open a file first"));
             return;
         };
         let bounds = bounds.padded(0.01);
         let size = DownloadSize::of(bounds);
         if size.is_too_large() {
-            self.shell.set_status(format!(
-                "The view is {:.4} square degrees; the OSM API allows at most \
-                 {MAX_DOWNLOAD_AREA_DEG2:.2}. Zoom in or use the download dialog.",
-                size.area_deg2
+            let area = format!("{:.4}", size.area_deg2);
+            let maximum = format!("{MAX_DOWNLOAD_AREA_DEG2:.2}");
+            self.shell.set_status(self.shell.tf(
+                "The view is {0} square degrees; the OSM API allows at most {1}. \
+                 Zoom in or use the download dialog.",
+                &[&area, &maximum],
             ));
             return;
         }
@@ -1314,16 +1311,13 @@ impl RosmApp {
             _ => String::new(),
         };
         self.services.download.error = None;
-        self.shell.set_status(
-            "Download primitive: enter a node, way or relation id, or select one first",
-        );
+        self.shell.set_status(self.shell.t("Download primitive: enter a node, way or relation id, or select one first"));
     }
 
     /// Opens the Download along way dialog (JOSM `DownloadAlongAction`).
     pub fn open_download_along_dialog(&mut self) {
         if self.shell.selection.is_empty() {
-            self.shell
-                .set_status("Select a way or node to download along first");
+            self.shell.set_status(self.shell.t("Select a way or node to download along first"));
             return;
         }
         if self.services.download_along.distance.trim().is_empty() {
@@ -1331,9 +1325,7 @@ impl RosmApp {
         }
         self.services.download_along.error = None;
         self.services.download_along.open = true;
-        self.shell.set_status(
-            "Download along the selected ways: set the distance around them",
-        );
+        self.shell.set_status(self.shell.t("Download along the selected ways: set the distance around them"));
     }
 
     /// Downloads the area around the selection, buffered by the dialog's
@@ -1381,11 +1373,8 @@ impl RosmApp {
                 match self.editor.merge_download(&data) {
                     Ok(report) => {
                         self.invalidate_caches();
-                        self.shell.set_status(format!(
-                            "Downloaded {count} primitive(s) along the selection: \
-                             {} added, {} updated",
-                            report.added, report.updated
-                        ));
+                        self.shell.set_status(self.shell.tf("Downloaded {0} primitive(s) along the selection: \
+                             {1} added, {2} updated", &[&count, &report.added, &report.updated]));
                         self.frame_bounds(bounds);
                     }
                     Err(error) => self.shell.set_status(error.to_string()),
@@ -1399,12 +1388,10 @@ impl RosmApp {
     /// (JOSM File → Update data). The viewport stays where it is.
     pub fn update_data(&mut self) {
         let Some(bounds) = self.data_bounds() else {
-            self.shell
-                .set_status("There is no loaded data to update");
+            self.shell.set_status(self.shell.t("There is no loaded data to update"));
             return;
         };
-        self.shell
-            .set_status("Updating the loaded data from OSM");
+        self.shell.set_status(self.shell.t("Updating the loaded data from OSM"));
         self.apply_download(bounds.padded(0.01), false, false, false);
     }
 
@@ -1413,7 +1400,7 @@ impl RosmApp {
     pub fn update_selection(&mut self) {
         let selected = self.shell.selection.items().to_vec();
         if selected.is_empty() {
-            self.shell.set_status("Select the objects to update first");
+            self.shell.set_status(self.shell.t("Select the objects to update first"));
             return;
         }
         self.update_primitives(&selected, "selection");
@@ -1424,8 +1411,7 @@ impl RosmApp {
     pub fn update_modified(&mut self) {
         let modified = self.modified_primitives();
         if modified.is_empty() {
-            self.shell
-                .set_status("There are no modified saved objects to update");
+            self.shell.set_status(self.shell.t("There are no modified saved objects to update"));
             return;
         }
         self.update_primitives(&modified, "modified objects");
@@ -1465,8 +1451,7 @@ impl RosmApp {
             .filter(|primitive| primitive.id() > 0)
             .collect();
         if targets.is_empty() {
-            self.shell
-                .set_status(format!("No saved {label} to update"));
+            self.shell.set_status(self.shell.tf("No saved {0} to update", &[&label]));
             return;
         }
         let mut downloaded = DataSet::default();
@@ -1484,10 +1469,7 @@ impl RosmApp {
                     }
                 }
                 Err(error) => {
-                    self.shell.set_status(format!(
-                        "Update failed for {}: {error}",
-                        primitive.label()
-                    ));
+                    self.shell.set_status(self.shell.tf("Update failed for {0}: {1}", &[&primitive.label(), &error]));
                     return;
                 }
             }
@@ -1496,33 +1478,37 @@ impl RosmApp {
             && downloaded.ways.is_empty()
             && downloaded.relations.is_empty()
         {
-            self.shell.set_status(format!(
-                "The server no longer has {}",
-                missing
+            self.shell.set_status(self.shell.tf("The server no longer has {0}", &[&missing
                     .iter()
                     .map(|primitive| primitive.label())
                     .collect::<Vec<_>>()
-                    .join(", ")
-            ));
+                    .join(", ")]));
             return;
         }
         match self.editor.merge_download(&downloaded) {
             Ok(report) => {
                 self.invalidate_caches();
-                self.shell.set_status(format!(
-                    "Updated {} {label}(s): {} added, {} updated, {} with local edits kept{}",
-                    targets.len(),
-                    report.added,
-                    report.updated,
-                    report.kept_local.len(),
-                    if missing.is_empty() {
-                        String::new()
-                    } else {
-                        format!("; {} no longer on the server", missing.len())
-                    }
+                let missing_note = if missing.is_empty() {
+                    String::new()
+                } else {
+                    self.shell.tf(
+                        "; {0} no longer on the server",
+                        &[&missing.len()],
+                    )
+                };
+                self.shell.set_status(self.shell.tf(
+                    "Updated {0} {1}(s): {2} added, {3} updated, {4} with local edits kept{5}",
+                    &[
+                        &targets.len(),
+                        &label,
+                        &report.added,
+                        &report.updated,
+                        &report.kept_local.len(),
+                        &missing_note,
+                    ],
                 ));
             }
-            Err(error) => self.shell.set_status(format!("Update failed: {error}")),
+            Err(error) => self.shell.set_status(self.shell.tf("Update failed: {0}", &[&error])),
         }
     }
 
@@ -1538,8 +1524,7 @@ impl RosmApp {
             .filter(|primitive| primitive.id() > 0)
             .collect();
         if selected.is_empty() {
-            self.shell
-                .set_status("Select saved objects to download their parent ways and relations");
+            self.shell.set_status(self.shell.t("Select saved objects to download their parent ways and relations"));
             return;
         }
         let mut downloaded = DataSet::default();
@@ -1547,10 +1532,7 @@ impl RosmApp {
             match self.api.referrers(kind_of(*primitive), primitive.id()) {
                 Ok(data) => absorb(&mut downloaded, &data),
                 Err(error) => {
-                    self.shell.set_status(format!(
-                        "Downloading referrers of {} failed: {error}",
-                        primitive.label()
-                    ));
+                    self.shell.set_status(self.shell.tf("Downloading referrers of {0} failed: {1}", &[&primitive.label(), &error]));
                     return;
                 }
             }
@@ -1559,22 +1541,16 @@ impl RosmApp {
             && downloaded.ways.is_empty()
             && downloaded.relations.is_empty()
         {
-            self.shell
-                .set_status("The server returned no parent ways or relations");
+            self.shell.set_status(self.shell.t("The server returned no parent ways or relations"));
             return;
         }
         let count = downloaded.nodes.len() + downloaded.ways.len() + downloaded.relations.len();
         match self.editor.merge_download(&downloaded) {
             Ok(report) => {
                 self.invalidate_caches();
-                self.shell.set_status(format!(
-                    "Downloaded {count} parent object(s): {} added, {} updated, {} with local edits kept",
-                    report.added,
-                    report.updated,
-                    report.kept_local.len()
-                ));
+                self.shell.set_status(self.shell.tf("Downloaded {0} parent object(s): {1} added, {2} updated, {3} with local edits kept", &[&count, &report.added, &report.updated, &report.kept_local.len()]));
             }
-            Err(error) => self.shell.set_status(format!("Download failed: {error}")),
+            Err(error) => self.shell.set_status(self.shell.tf("Download failed: {0}", &[&error])),
         }
     }
 
@@ -1658,24 +1634,16 @@ impl RosmApp {
         }
         if combined.nodes.is_empty() && combined.ways.is_empty() && combined.relations.is_empty() {
             if let Some(error) = failed.first() {
-                self.shell
-                    .set_status(format!("Remote control: download failed: {error}"));
+                self.shell.set_status(self.shell.tf("Remote control: download failed: {0}", &[&error]));
             }
             return false;
         }
         let applied = self.apply_downloaded(combined, false, false);
         if applied {
             if failed.is_empty() {
-                self.shell.set_status(format!(
-                    "Remote control: downloaded {} object(s)",
-                    objects.len()
-                ));
+                self.shell.set_status(self.shell.tf("Remote control: downloaded {0} object(s)", &[&objects.len()]));
             } else {
-                self.shell.set_status(format!(
-                    "Remote control: downloaded {} object(s), {} failed",
-                    objects.len(),
-                    failed.len()
-                ));
+                self.shell.set_status(self.shell.tf("Remote control: downloaded {0} object(s), {1} failed", &[&objects.len(), &failed.len()]));
             }
         }
         applied
@@ -1732,8 +1700,7 @@ impl RosmApp {
             self.add_data_layer_from_data("OSM download".to_owned(), data);
             self.services.download.open = false;
             self.services.download.error = None;
-            self.shell
-                .set_status(format!("Downloaded {count} primitive(s) into a new layer"));
+            self.shell.set_status(self.shell.tf("Downloaded {0} primitive(s) into a new layer", &[&count]));
             return true;
         }
         match self.editor.merge_download(&data) {
@@ -1741,19 +1708,14 @@ impl RosmApp {
                 self.invalidate_caches();
                 self.services.download.open = false;
                 self.services.download.error = None;
-                self.shell.set_status(format!(
-                    "Downloaded {count} primitive(s): {} added, {} updated, {} with local edits kept",
-                    report.added,
-                    report.updated,
-                    report.kept_local.len()
-                ));
+                self.shell.set_status(self.shell.tf("Downloaded {0} primitive(s): {1} added, {2} updated, {3} with local edits kept", &[&count, &report.added, &report.updated, &report.kept_local.len()]));
                 true
             }
             Err(error) => {
                 if from_dialog {
                     self.services.download.error = Some(error.to_string());
                 } else {
-                    self.shell.set_status(format!("Download failed: {error}"));
+                    self.shell.set_status(self.shell.tf("Download failed: {0}", &[&error]));
                 }
                 false
             }
@@ -1784,7 +1746,7 @@ impl RosmApp {
         if from_dialog {
             self.services.download.error = Some(message);
         } else {
-            self.shell.set_status(format!("Download failed: {message}"));
+            self.shell.set_status(self.shell.tf("Download failed: {0}", &[&message]));
         }
     }
 
@@ -1830,8 +1792,7 @@ impl RosmApp {
         };
         self.services.upload.open = true;
         let pending = self.pending_upload_count();
-        self.shell
-            .set_status(format!("Upload: {pending} change(s) to send"));
+        self.shell.set_status(self.shell.tf("Upload: {0} change(s) to send", &[&pending]));
     }
 
     /// Opens the upload dialog with "Upload selection only" checked, the
@@ -1840,8 +1801,7 @@ impl RosmApp {
         self.open_upload_dialog();
         self.services.upload.selection_only = true;
         let count = self.selection_upload_count();
-        self.shell
-            .set_status(format!("Upload selection: {count} primitive(s) selected"));
+        self.shell.set_status(self.shell.tf("Upload selection: {0} primitive(s) selected", &[&count]));
     }
 
     /// Pending changes inside the current selection, counted through the
@@ -1890,11 +1850,11 @@ impl RosmApp {
     /// undoable download. JOSM's "Download missing members".
     pub fn download_relation_members(&mut self) {
         let Some(id) = self.shell.relation_editor.target else {
-            self.shell.set_status("Open a relation first");
+            self.shell.set_status(self.shell.t("Open a relation first"));
             return;
         };
         let Some(relation) = self.editor.data.relation(id).cloned() else {
-            self.shell.set_status("The relation is not in the data");
+            self.shell.set_status(self.shell.t("The relation is not in the data"));
             return;
         };
         let missing: Vec<PrimitiveRef> = relation
@@ -1904,8 +1864,7 @@ impl RosmApp {
             .filter(|primitive| !crate::osm::is_live(&self.editor.data, *primitive))
             .collect();
         if missing.is_empty() {
-            self.shell
-                .set_status("Every member of the relation is already downloaded");
+            self.shell.set_status(self.shell.t("Every member of the relation is already downloaded"));
             return;
         }
         // One request: `/relation/{id}/full` returns the relation and every
@@ -1913,8 +1872,7 @@ impl RosmApp {
         let fetched = match self.api.primitive(PrimitiveKind::Relation, id) {
             Ok(fetched) => fetched,
             Err(error) => {
-                self.shell
-                    .set_status(format!("Downloading relation {id} members failed: {error}"));
+                self.shell.set_status(self.shell.tf("Downloading relation {0} members failed: {1}", &[&id, &error]));
                 return;
             }
         };
@@ -1955,10 +1913,7 @@ impl RosmApp {
                         still_missing.join(", ")
                     )
                 };
-                self.shell.set_status(format!(
-                    "Downloaded relation {id} members: {} added, {} updated{suffix}",
-                    report.added, report.updated
-                ));
+                self.shell.set_status(self.shell.tf("Downloaded relation {0} members: {1} added, {2} updated{3}", &[&id, &report.added, &report.updated, &suffix]));
             }
             Err(error) => self.shell.set_status(error.to_string()),
         }
@@ -1981,8 +1936,7 @@ impl RosmApp {
         let count = refs.len();
         self.shell.selection.set_many(refs);
         self.reload_tags();
-        self.shell
-            .set_status(format!("Selected {count} member(s) of relation {id}"));
+        self.shell.set_status(self.shell.tf("Selected {0} member(s) of relation {1}", &[&count, &id]));
     }
 
     /// The changeset tags for the upload dialog.
@@ -2092,10 +2046,7 @@ impl RosmApp {
         self.services.upload.error = None;
         if let Some(last) = changesets.last() {
             self.services.changesets.id_input = last.to_string();
-            self.shell.set_status(format!(
-                "Uploaded {uploaded} primitive(s) in {} changeset(s); last {last}",
-                changesets.len()
-            ));
+            self.shell.set_status(self.shell.tf("Uploaded {0} primitive(s) in {1} changeset(s); last {2}", &[&uploaded, &changesets.len(), &last]));
         }
     }
 
@@ -2107,9 +2058,7 @@ impl RosmApp {
                 self.services.upload.open = false;
                 self.services.upload.error = None;
                 self.services.changesets.id_input = changeset.to_string();
-                self.shell.set_status(format!(
-                    "Uploaded {count} primitive(s) in changeset {changeset}"
-                ));
+                self.shell.set_status(self.shell.tf("Uploaded {0} primitive(s) in changeset {1}", &[&count, &changeset]));
             }
             Err(error) => {
                 self.services.upload.error =
@@ -2133,8 +2082,7 @@ impl RosmApp {
     pub fn open_notes_dialog(&mut self) {
         self.services.notes.open = true;
         self.services.notes.visible = true;
-        self.shell
-            .set_status("Notes: download them for the current view");
+        self.shell.set_status(self.shell.t("Notes: download them for the current view"));
     }
 
     /// Downloads the notes of the current view (or of the loaded data).
@@ -2149,7 +2097,7 @@ impl RosmApp {
                 self.services.notes.notes = notes;
                 self.services.notes.error = None;
                 self.services.notes.visible = true;
-                self.shell.set_status(format!("Downloaded {count} note(s)"));
+                self.shell.set_status(self.shell.tf("Downloaded {0} note(s)", &[&count]));
             }
             Err(error) => self.services.notes.error = Some(error.to_string()),
         }
@@ -2170,8 +2118,7 @@ impl RosmApp {
         self.services.notes.selected = Some(id);
         self.map.center_lat = note.lat;
         self.map.center_lon = note.lon;
-        self.shell
-            .set_status(format!("Note {id}: {}", note.last_text()));
+        self.shell.set_status(self.shell.tf("Note {0}: {1}", &[&id, &note.last_text()]));
     }
 
     /// Replaces (or adds) one note from a server answer and selects it.
@@ -2199,8 +2146,10 @@ impl RosmApp {
         self.services.notes.new_position = Some((lat, lon));
         self.map.center_lat = lat;
         self.map.center_lon = lon;
-        self.shell.set_status(format!(
-            "New note at {lat:.5}, {lon:.5}: type the note and press Create note"
+        let position = format!("{lat:.5}, {lon:.5}");
+        self.shell.set_status(self.shell.tf(
+            "New note at {0}: type the note and press Create note",
+            &[&position],
         ));
     }
 
@@ -2223,7 +2172,7 @@ impl RosmApp {
                 self.services.notes.new_text.clear();
                 self.services.notes.new_position = None;
                 self.update_note(note);
-                self.shell.set_status(format!("Created note {id}"));
+                self.shell.set_status(self.shell.tf("Created note {0}", &[&id]));
             }
             Err(error) => self.services.notes.error = Some(error.to_string()),
         }
@@ -2244,7 +2193,7 @@ impl RosmApp {
             Ok(note) => {
                 self.services.notes.comment_text.clear();
                 self.update_note(note);
-                self.shell.set_status(format!("Commented on note {id}"));
+                self.shell.set_status(self.shell.tf("Commented on note {0}", &[&id]));
             }
             Err(error) => self.services.notes.error = Some(error.to_string()),
         }
@@ -2261,7 +2210,7 @@ impl RosmApp {
             Ok(note) => {
                 self.services.notes.comment_text.clear();
                 self.update_note(note);
-                self.shell.set_status(format!("Closed note {id}"));
+                self.shell.set_status(self.shell.tf("Closed note {0}", &[&id]));
             }
             Err(error) => self.services.notes.error = Some(error.to_string()),
         }
@@ -2278,7 +2227,7 @@ impl RosmApp {
             Ok(note) => {
                 self.services.notes.comment_text.clear();
                 self.update_note(note);
-                self.shell.set_status(format!("Reopened note {id}"));
+                self.shell.set_status(self.shell.tf("Reopened note {0}", &[&id]));
             }
             Err(error) => self.services.notes.error = Some(error.to_string()),
         }
@@ -2294,7 +2243,7 @@ impl RosmApp {
         match self.api.note(id) {
             Ok(note) => {
                 self.update_note(note);
-                self.shell.set_status(format!("Reloaded note {id}"));
+                self.shell.set_status(self.shell.tf("Reloaded note {0}", &[&id]));
             }
             Err(error) => self.services.notes.error = Some(error.to_string()),
         }
@@ -2322,8 +2271,7 @@ impl RosmApp {
         {
             self.services.changesets.id_input = changeset.to_string();
         }
-        self.shell
-            .set_status("Changeset manager: load a changeset by id");
+        self.shell.set_status(self.shell.t("Changeset manager: load a changeset by id"));
     }
 
     /// Fetches the changeset's metadata and its uploaded contents.
@@ -2371,7 +2319,7 @@ impl RosmApp {
             Ok(()) => {
                 self.services.changesets.comment.clear();
                 self.services.changesets.error = None;
-                self.shell.set_status(format!("Commented on changeset {id}"));
+                self.shell.set_status(self.shell.tf("Commented on changeset {0}", &[&id]));
                 if let Ok(info) = self.api.changeset(id) {
                     self.services.changesets.info = Some(info);
                 }
@@ -2422,8 +2370,7 @@ impl RosmApp {
                 let count = results.len();
                 self.services.changesets.results = results;
                 self.services.changesets.error = None;
-                self.shell
-                    .set_status(format!("Found {count} changeset(s)"));
+                self.shell.set_status(self.shell.tf("Found {0} changeset(s)", &[&count]));
             }
             Err(error) => {
                 self.services.changesets.results.clear();
@@ -2461,8 +2408,7 @@ impl RosmApp {
         match self.api.update_changeset(id, &tags) {
             Ok(()) => {
                 self.services.changesets.error = None;
-                self.shell
-                    .set_status(format!("Updated changeset {id}"));
+                self.shell.set_status(self.shell.tf("Updated changeset {0}", &[&id]));
                 if let Ok(info) = self.api.changeset(id) {
                     self.services.changesets.info = Some(info);
                 }
@@ -2521,12 +2467,7 @@ impl RosmApp {
             Ok(report) => {
                 self.invalidate_caches();
                 self.services.changesets.error = None;
-                self.shell.set_status(format!(
-                    "Merged changeset contents: {} added, {} updated, {} kept",
-                    report.added,
-                    report.updated,
-                    report.kept_local.len()
-                ));
+                self.shell.set_status(self.shell.tf("Merged changeset contents: {0} added, {1} updated, {2} kept", &[&report.added, &report.updated, &report.kept_local.len()]));
             }
             Err(error) => self.services.changesets.error = Some(error.to_string()),
         }
@@ -2548,8 +2489,7 @@ impl RosmApp {
                     .unwrap_or_default()
             };
         }
-        self.shell
-            .set_status("Close changeset: load an id or find open changesets");
+        self.shell.set_status(self.shell.t("Close changeset: load an id or find open changesets"));
     }
 
     /// Loads the changeset shown by the Close changeset dialog.
@@ -2623,7 +2563,7 @@ impl RosmApp {
                 {
                     self.services.changesets.info = None;
                 }
-                self.shell.set_status(format!("Closed changeset {id}"));
+                self.shell.set_status(self.shell.tf("Closed changeset {0}", &[&id]));
             }
             Err(error) => self.services.close_changeset.error = Some(error.to_string()),
         }
@@ -2641,7 +2581,7 @@ impl RosmApp {
         match self.api.close_changeset(id) {
             Ok(()) => {
                 self.services.changesets.error = None;
-                self.shell.set_status(format!("Closed changeset {id}"));
+                self.shell.set_status(self.shell.tf("Closed changeset {0}", &[&id]));
                 if let Ok(info) = self.api.changeset(id) {
                     self.services.changesets.info = Some(info);
                 }
@@ -2673,7 +2613,7 @@ impl RosmApp {
                 let count = results.len();
                 self.services.geocode.results = results;
                 self.services.geocode.error = None;
-                self.shell.set_status(format!("Found {count} place(s)"));
+                self.shell.set_status(self.shell.tf("Found {0} place(s)", &[&count]));
             }
             Err(error) => {
                 self.services.geocode.results.clear();
@@ -2692,8 +2632,7 @@ impl RosmApp {
         if self.map.zoom < 14.0 {
             self.map.zoom = 14.0;
         }
-        self.shell
-            .set_status(format!("Centred on {}", result.short_name()));
+        self.shell.set_status(self.shell.tf("Centred on {0}", &[&result.short_name()]));
     }
 
     // ------------------------------------------------------------------
@@ -3258,8 +3197,7 @@ impl RosmApp {
             items,
             error: fetch_error,
         };
-        self.shell
-            .set_status("Upload conflict: choose keep mine or keep theirs for each primitive");
+        self.shell.set_status(self.shell.t("Upload conflict: choose keep mine or keep theirs for each primitive"));
     }
 
     fn local_version(&self, primitive: PrimitiveRef) -> u32 {
@@ -3605,8 +3543,7 @@ impl RosmApp {
             if let Some(changeset) = changeset {
                 let _ = self.api.close_changeset(changeset);
             }
-            self.shell
-                .set_status("Conflicts resolved: nothing left to upload");
+            self.shell.set_status(self.shell.t("Conflicts resolved: nothing left to upload"));
             return;
         }
         match changeset {

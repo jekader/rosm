@@ -724,7 +724,7 @@ impl RosmApp {
                 Err(error) => {
                     self.clear_autosave_marks();
                     self.backup.last_result = Some(error.clone());
-                    self.shell.set_status(format!("Autosave failed: {error}"));
+                    self.shell.set_status(self.shell.tf("Autosave failed: {0}", &[&error]));
                 }
             }
         }
@@ -886,8 +886,7 @@ impl RosmApp {
         if errors.is_empty() {
             self.recovery.message = Some(format!("Recovered {loaded} layer(s)"));
             self.recovery.error = None;
-            self.shell
-                .set_status(format!("Recovered {loaded} autosaved layer(s)"));
+            self.shell.set_status(self.shell.tf("Recovered {0} autosaved layer(s)", &[&loaded]));
         } else {
             self.recovery.error = Some(errors.join("; "));
         }
@@ -906,7 +905,7 @@ impl RosmApp {
         self.recovery.checked.clear();
         self.recovery.dialog = false;
         self.recovery.message = Some("Discarded the autosaved layers".to_owned());
-        self.shell.set_status("Discarded the autosaved layers");
+        self.shell.set_status(self.shell.t("Discarded the autosaved layers"));
     }
 
     /// Dismisses the recovery dialog without touching the files; the next

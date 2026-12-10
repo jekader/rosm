@@ -454,7 +454,7 @@ impl Default for Shell {
             confirm_close: false,
             quit_after_save: false,
             data_browser_open: false,
-            status: "Ready".to_owned(),
+            status: String::new(),
             open_dialog: false,
             save_dialog: false,
             save_layers_dialog: false,
@@ -523,6 +523,16 @@ impl Default for Shell {
 impl Shell {
     pub fn set_status(&mut self, message: impl Into<String>) {
         self.status = message.into();
+    }
+
+    /// Translates `msgid` with the active language.
+    pub fn t<'a>(&self, msgid: &'a str) -> &'a str {
+        self.language.t(msgid)
+    }
+
+    /// Translates `msgid` and fills its `{0}`, `{1}`, ... placeholders.
+    pub fn tf(&self, msgid: &str, values: &[&dyn std::fmt::Display]) -> String {
+        crate::i18n::fill(self.language.t(msgid), values)
     }
 
     /// The maximum number of entries in the File → Open recent list.

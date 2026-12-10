@@ -173,8 +173,7 @@ impl RosmApp {
         self.shell.save_layers = rows;
         self.shell.save_layers_error = None;
         self.shell.save_layers_dialog = true;
-        self.shell
-            .set_status("Save layers: choose the files to write");
+        self.shell.set_status(self.shell.t("Save layers: choose the files to write"));
     }
 
     /// Writes every checked data layer and clears its dirty flag. All paths
@@ -217,10 +216,7 @@ impl RosmApp {
         self.shell.save_layers_dialog = false;
         self.shell.save_layers_error = None;
         self.cleanup_autosave_if_clean();
-        self.shell.set_status(format!(
-            "Saved {} data layer(s)",
-            jobs.len()
-        ));
+        self.shell.set_status(self.shell.tf("Saved {0} data layer(s)", &[&jobs.len()]));
         Ok(jobs.len())
     }
 
@@ -305,7 +301,7 @@ impl RosmApp {
         self.stash_active_layer();
         self.load_active_layer(index, false);
         let name = self.active_layer_name();
-        self.shell.set_status(format!("Active layer: {name}"));
+        self.shell.set_status(self.shell.tf("Active layer: {0}", &[&name]));
     }
 
     /// Adds an empty data layer and makes it active.
@@ -319,8 +315,7 @@ impl RosmApp {
         ));
         let index = self.data_layers.items.len() - 1;
         self.load_active_layer(index, true);
-        self.shell
-            .set_status(format!("Added {}", self.active_layer_name()));
+        self.shell.set_status(self.shell.tf("Added {0}", &[&self.active_layer_name()]));
         index
     }
 
@@ -353,8 +348,7 @@ impl RosmApp {
         let index = self.data_layers.items.len() - 1;
         self.data_layers.items[index].extent = extent;
         self.load_active_layer(index, true);
-        self.shell
-            .set_status(format!("Opened {}", path.display()));
+        self.shell.set_status(self.shell.tf("Opened {0}", &[&path.display()]));
         Ok(index)
     }
 
@@ -382,7 +376,7 @@ impl RosmApp {
             self.shell.selection.clear();
             self.tags.reload(None, None);
             self.invalidate_caches();
-            self.shell.set_status("Removed the last data layer");
+            self.shell.set_status(self.shell.t("Removed the last data layer"));
             return;
         }
         if was_active {
@@ -392,11 +386,9 @@ impl RosmApp {
         }
         let name = self.active_layer_name();
         if was_dirty {
-            self.shell.set_status(format!(
-                "Removed a layer with unsaved changes; active layer: {name}"
-            ));
+            self.shell.set_status(self.shell.tf("Removed a layer with unsaved changes; active layer: {0}", &[&name]));
         } else {
-            self.shell.set_status(format!("Active layer: {name}"));
+            self.shell.set_status(self.shell.tf("Active layer: {0}", &[&name]));
         }
     }
 
@@ -464,15 +456,14 @@ impl RosmApp {
         self.remove_data_layer(index);
         self.invalidate_caches();
         let conflicts = report.conflicts.len();
-        self.shell.set_status(format!(
-            "Merged layer: {} added, {} updated{}",
-            report.added,
-            report.updated,
-            if conflicts > 0 {
-                format!(", {conflicts} conflict(s) kept")
-            } else {
-                String::new()
-            }
+        let kept = if conflicts > 0 {
+            self.shell.tf(", {0} conflict(s) kept", &[&conflicts])
+        } else {
+            String::new()
+        };
+        self.shell.set_status(self.shell.tf(
+            "Merged layer: {0} added, {1} updated{2}",
+            &[&report.added, &report.updated, &kept],
         ));
         Ok(())
     }

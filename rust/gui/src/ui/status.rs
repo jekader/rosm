@@ -120,9 +120,14 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
                     ui.label(RichText::new("●").strong())
                         .on_hover_text(tr.t("Unsaved changes"));
                 }
+                let status = if app.shell.status.is_empty() {
+                    tr.t("Ready")
+                } else {
+                    app.shell.status.as_str()
+                };
                 ui.add(
                     egui::Label::new(
-                        RichText::new(&app.shell.status).color(ui.visuals().weak_text_color()),
+                        RichText::new(status).color(ui.visuals().weak_text_color()),
                     )
                     .truncate(),
                 );

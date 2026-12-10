@@ -196,8 +196,7 @@ impl RosmApp {
     /// `ValidatorListManagementDialog`.
     pub fn open_validator_management(&mut self) {
         self.validator.management_open = true;
-        self.shell
-            .set_status("Validator rules and the ignore list");
+        self.shell.set_status(self.shell.t("Validator rules and the ignore list"));
     }
 
     /// Adds the error at `index` to the ignore list and re-runs the checks.
@@ -210,7 +209,7 @@ impl RosmApp {
         self.validator.open = true;
         self.run_validator();
         if self.validator.ignored.contains(&key) {
-            self.shell.set_status(format!("Ignored: {}", error.summary()));
+            self.shell.set_status(self.shell.tf("Ignored: {0}", &[&error.summary()]));
         }
         if let Err(error) = self.persist_settings() {
             eprintln!("warning: could not save the validator ignore list: {error}");
@@ -283,10 +282,14 @@ impl RosmApp {
         self.validator.errors = errors;
         self.validator.selected = None;
         let elapsed = start.elapsed().as_secs_f64() * 1000.0;
-        self.shell.set_status(format!(
-            "Validator: {} error(s), {} warning(s) in {elapsed:.0} ms",
-            self.validator.error_count(),
-            self.validator.warning_count()
+        let elapsed = format!("{elapsed:.0}");
+        self.shell.set_status(self.shell.tf(
+            "Validator: {0} error(s), {1} warning(s) in {2} ms",
+            &[
+                &self.validator.error_count(),
+                &self.validator.warning_count(),
+                &elapsed,
+            ],
         ));
     }
 
@@ -305,8 +308,7 @@ impl RosmApp {
             ValidationPrimitive::Relation(id) => PrimitiveRef::Relation(*id),
         };
         if !self.select_primitive(primitive) {
-            self.shell
-                .set_status(format!("{} is no longer in the data", primitive.label()));
+            self.shell.set_status(self.shell.tf("{0} is no longer in the data", &[&primitive.label()]));
         }
     }
 
@@ -323,11 +325,9 @@ impl RosmApp {
             Ok(()) => {
                 self.invalidate_caches();
                 self.run_validator();
-                self.shell.set_status(format!("Validator: {}", fix.label()));
+                self.shell.set_status(self.shell.tf("Validator: {0}", &[&fix.label()]));
             }
-            Err(error) => self
-                .shell
-                .set_status(format!("Validator fix failed: {error}")),
+            Err(error) => self.shell.set_status(self.shell.tf("Validator fix failed: {0}", &[&error])),
         }
     }
 
@@ -350,13 +350,14 @@ impl RosmApp {
         }
         self.invalidate_caches();
         self.run_validator();
-        self.shell.set_status(format!(
-            "Validator: {applied} fix(es) applied{}",
-            if failed > 0 {
-                format!(", {failed} skipped")
-            } else {
-                String::new()
-            }
+        let skipped = if failed > 0 {
+            self.shell.tf(", {0} skipped", &[&failed])
+        } else {
+            String::new()
+        };
+        self.shell.set_status(self.shell.tf(
+            "Validator: {0} fix(es) applied{1}",
+            &[&applied, &skipped],
         ));
     }
 }

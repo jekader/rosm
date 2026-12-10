@@ -919,8 +919,7 @@ impl crate::app::RosmApp {
         match self.media.import_path(&path) {
             Ok(count) => {
                 self.media.error = None;
-                self.shell
-                    .set_status(format!("Imported {count} photo/audio file(s)"));
+                self.shell.set_status(self.shell.tf("Imported {0} photo/audio file(s)", &[&count]));
             }
             Err(error) => self.media.error = Some(error),
         }
@@ -937,8 +936,7 @@ impl crate::app::RosmApp {
             return;
         };
         let matched = self.media.correlate(&gpx);
-        self.shell
-            .set_status(format!("Correlated {matched} photo/audio marker(s) with the GPX track"));
+        self.shell.set_status(self.shell.tf("Correlated {0} photo/audio marker(s) with the GPX track", &[&matched]));
     }
 
     /// Selects the media marker under the pointer; returns whether one was hit.
@@ -956,11 +954,9 @@ impl crate::app::RosmApp {
         let name = entry.name();
         if kind == MediaKind::Photo {
             self.media.open_viewer(index);
-            self.shell.set_status(format!("Photo {name} ({time})"));
+            self.shell.set_status(self.shell.tf("Photo {0} ({1})", &[&name, &time]));
         } else {
-            self.shell.set_status(format!(
-                "Audio {name} ({time}); audio playback is deferred in this build"
-            ));
+            self.shell.set_status(self.shell.tf("Audio {0} ({1}); audio playback is deferred in this build", &[&name, &time]));
         }
         true
     }

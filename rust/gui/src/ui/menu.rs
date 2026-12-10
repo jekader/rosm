@@ -65,9 +65,7 @@ fn file_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
                 if let Some(path) = chosen {
                     match app.open_data_layer(&path) {
                         Ok(_) => {}
-                        Err(error) => app
-                            .shell
-                            .set_status(format!("Could not open {}: {error}", path.display())),
+                        Err(error) => app.shell.set_status(app.shell.tf("Could not open {0}: {1}", &[&path.display(), &error])),
                     }
                     ui.close();
                 }

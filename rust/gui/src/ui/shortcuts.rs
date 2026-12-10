@@ -1024,11 +1024,11 @@ pub fn handle(app: &mut RosmApp, ctx: &Context) {
             if let Some(key) = pressed {
                 app.shell.filter_multikey = None;
                 if key == Key::Escape {
-                    app.shell.set_status("Filter action cancelled");
+                    app.shell.set_status(app.shell.t("Filter action cancelled"));
                 } else if let Some(index) = multikey_index(key) {
                     app.apply_filter_multikey(action, index);
                 } else {
-                    app.shell.set_status("Type a filter number to apply the action");
+                    app.shell.set_status(app.shell.t("Type a filter number to apply the action"));
                 }
                 return;
             }

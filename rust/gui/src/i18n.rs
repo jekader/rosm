@@ -250,6 +250,56 @@ impl Language {
     }
 }
 
+/// Fills `{0}`, `{1}`, ... placeholders in a translated template.
+///
+/// Catalogs use positional placeholders (JOSM's convention too), so a
+/// translation can reorder or repeat a value. Anything that is not a closed
+/// `{digits}` group - a Rust `{}`, a format spec such as `{0:.1}`, or JOSM's
+/// plural `{0,choice,...}` syntax - is kept verbatim, and an out-of-range
+/// placeholder stays visible instead of panicking.
+pub fn fill(template: &str, values: &[&dyn std::fmt::Display]) -> String {
+    let mut out = String::with_capacity(template.len());
+    let mut chars = template.chars().peekable();
+    while let Some(ch) = chars.next() {
+        if ch != '{' {
+            out.push(ch);
+            continue;
+        }
+        let mut digits = String::new();
+        let mut closed = false;
+        while let Some(&next) = chars.peek() {
+            if next.is_ascii_digit() {
+                digits.push(next);
+                chars.next();
+            } else if next == '}' {
+                chars.next();
+                closed = true;
+                break;
+            } else {
+                break;
+            }
+        }
+        if closed && !digits.is_empty() {
+            let index: usize = digits.parse().unwrap_or(usize::MAX);
+            match values.get(index) {
+                Some(value) => out.push_str(&value.to_string()),
+                None => {
+                    out.push('{');
+                    out.push_str(&digits);
+                    out.push('}');
+                }
+            }
+        } else {
+            out.push('{');
+            out.push_str(&digits);
+            if closed {
+                out.push('}');
+            }
+        }
+    }
+    out
+}
+
 fn normalise_code(code: &str) -> String {
     code.trim().replace('-', "_").to_ascii_lowercase()
 }
@@ -311,6 +361,18 @@ fn unescape(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn placeholders_are_filled_without_touching_other_braces() {
+        assert_eq!(fill("Opened {0}", &[&"a.osm"]), "Opened a.osm");
+        // A translation may reorder or repeat the values.
+        assert_eq!(fill("{1}: {0} ({1})", &[&7, &"nodes"]), "nodes: 7 (nodes)");
+        // Unknown syntax and out-of-range placeholders stay literal.
+        assert_eq!(fill("{} {0:.1} {2}", &[&5]), "{} {0:.1} {2}");
+        assert_eq!(fill("{0,choice,0#none|1#one}", &[&1]), "{0,choice,0#none|1#one}");
+        assert_eq!(fill("no placeholders", &[]), "no placeholders");
+        assert_eq!(fill("{", &[]), "{");
+    }
 
     #[test]
     fn catalog_lookup_and_english_fallback() {
@@ -407,7 +469,8 @@ mod tests {
 
     #[test]
     fn every_tr_literal_is_in_the_english_catalog() {
-        // Diagnostics, examples and units are deliberately not translated.
+        // Diagnostics, examples, units and symbols are deliberately not
+        // translated; the last entry is a test fixture, not a UI string.
         const SKIPPED: &[&str] = &[
             "",
             "ROSM",
@@ -429,6 +492,16 @@ mod tests {
             "⤓",
             "•",
             "#",
+            "A string no catalog carries",
+        ];
+        // Every way a literal reaches the catalog: a `tr` handle, the shell,
+        // or the language field directly.
+        const PATTERNS: &[&str] = &[
+            "tr.t(\"",
+            "tr.tf(\"",
+            "shell.t(\"",
+            "shell.tf(\"",
+            "language.t(\"",
         ];
         fn collect(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
             let Ok(entries) = std::fs::read_dir(dir) else {
@@ -443,17 +516,54 @@ mod tests {
                 }
             }
         }
+        fn unescape_source(text: &str) -> String {
+            let mut out = String::new();
+            let mut chars = text.chars().peekable();
+            while let Some(ch) = chars.next() {
+                if ch != '\\' {
+                    out.push(ch);
+                    continue;
+                }
+                match chars.next() {
+                    Some('n') => out.push('\n'),
+                    Some('t') => out.push('\t'),
+                    Some('r') => out.push('\r'),
+                    Some('"') => out.push('"'),
+                    Some('\\') => out.push('\\'),
+                    // A line continuation joins the next line without its indent.
+                    Some('\n') => {
+                        while chars.peek().is_some_and(|ch| ch.is_whitespace()) {
+                            chars.next();
+                        }
+                    }
+                    Some(other) => {
+                        out.push('\\');
+                        out.push(other);
+                    }
+                    None => out.push('\\'),
+                }
+            }
+            out
+        }
         let mut files = Vec::new();
         collect(
             &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
             &mut files,
         );
         let english = Language::english().catalog();
+        println!("English catalog inventory: {} msgids", english.len());
         for path in files {
             let source = std::fs::read_to_string(&path).unwrap();
             let mut rest = source.as_str();
-            while let Some(start) = rest.find("tr.t(\"") {
-                rest = &rest[start + 6..];
+            loop {
+                let next = PATTERNS
+                    .iter()
+                    .filter_map(|pattern| rest.find(pattern).map(|start| (start, pattern.len())))
+                    .min_by_key(|(start, _)| *start);
+                let Some((start, len)) = next else {
+                    break;
+                };
+                rest = &rest[start + len..];
                 let mut end = 0;
                 let mut escaped = false;
                 for (index, ch) in rest.char_indices() {
@@ -466,7 +576,7 @@ mod tests {
                         break;
                     }
                 }
-                let msgid = unescape(&rest[..end]);
+                let msgid = unescape_source(&rest[..end]);
                 if !SKIPPED.contains(&msgid.as_str()) {
                     assert!(
                         english.get(&msgid).is_some(),

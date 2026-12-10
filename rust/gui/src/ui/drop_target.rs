@@ -83,10 +83,7 @@ pub fn open_dropped_file(app: &mut RosmApp, path: &Path) -> Result<(), String> {
             app.layers
                 .import_gpx(path)
                 .map(|_| {
-                    app.shell.set_status(format!(
-                        "Imported {} as a GPX layer",
-                        path.display()
-                    ));
+                    app.shell.set_status(app.shell.tf("Imported {0} as a GPX layer", &[&path.display()]));
                 })
                 .map_err(|error| format!("Could not import {}: {error}", path.display()))
         }
@@ -113,10 +110,7 @@ fn import_imagery_file(app: &mut RosmApp, path: &Path) -> Result<(), String> {
     for preset in presets {
         app.layers.add_imagery_named(&preset.name, &preset.url);
     }
-    app.shell.set_status(format!(
-        "Added {count} imagery layer(s) from {}",
-        path.display()
-    ));
+    app.shell.set_status(app.shell.tf("Added {0} imagery layer(s) from {1}", &[&count, &path.display()]));
     Ok(())
 }
 

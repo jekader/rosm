@@ -264,8 +264,7 @@ impl RosmApp {
     pub fn save_session(&mut self, path: &Path) -> Result<(), String> {
         let text = Session::from_app(self).to_text();
         crate::settings::write_private_atomic(path, &text)?;
-        self.shell
-            .set_status(format!("Saved session {}", path.display()));
+        self.shell.set_status(self.shell.tf("Saved session {0}", &[&path.display()]));
         Ok(())
     }
 
@@ -345,8 +344,7 @@ impl RosmApp {
         for imagery in &session.imagery {
             self.layers.add_imagery(imagery);
         }
-        self.shell
-            .set_status(format!("Loaded session {}", path.display()));
+        self.shell.set_status(self.shell.tf("Loaded session {0}", &[&path.display()]));
         if problems.is_empty() {
             Ok(())
         } else {

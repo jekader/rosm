@@ -156,7 +156,7 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui, rect: Rect) {
                                     app.shell.right_dock_open = true;
                                     app.shell.tags_section_open = true;
                                     app.ensure_tags();
-                                    app.shell.set_status("Opened the tag inspector");
+                                    app.shell.set_status(app.shell.t("Opened the tag inspector"));
                                     close = true;
                                 }
                             }
@@ -293,8 +293,7 @@ fn download_here(app: &mut RosmApp, lat: f64, lon: f64) {
     app.services.download.needs_fit = true;
     app.services.download.ensure_background();
     app.services.download.open = true;
-    app.shell
-        .set_status("Download from OSM: the box is centred on the map click");
+    app.shell.set_status(app.shell.t("Download from OSM: the box is centred on the map click"));
 }
 
 #[cfg(test)]

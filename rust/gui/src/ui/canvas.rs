@@ -223,6 +223,8 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
             layers.paint_background(ui.ctx(), &painter, rect, map);
         }
         app.paint_downloaded_extents(&painter, rect);
+        app.map
+            .set_hover_highlight(app.shell.relation_editor.hover_member);
         app.paint_data_layers(&painter, rect, preview.as_ref(), hovered);
         paint_select_hover(app, &painter, rect, hover_pos);
         app.paint_grid(&painter, rect);

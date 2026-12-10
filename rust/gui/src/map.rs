@@ -264,6 +264,20 @@ fn selected_relation_members(data: &DataSet, selection: &Selection) -> HashSet<P
     members
 }
 
+/// The primitives highlighted like selected objects: the members of the
+/// selected relations plus the hovered relation editor row.
+fn relation_member_highlights(
+    data: &DataSet,
+    selection: &Selection,
+    hover: Option<PrimitiveRef>,
+) -> HashSet<PrimitiveRef> {
+    let mut members = selected_relation_members(data, selection);
+    if let Some(hover) = hover {
+        members.insert(hover);
+    }
+    members
+}
+
 /// One way's staged paint data between the fill pass and the z-index line pass.
 struct PaintedWay {
     id: i64,
@@ -1400,6 +1414,9 @@ pub struct MapView {
     /// Vertex allowance for one painted frame; the paint path degrades
     /// instead of handing egui more than this.
     vertex_budget: Cell<usize>,
+    /// A primitive highlighted on top of the selection (the hovered relation
+    /// editor row). Set by the UI before painting.
+    hover_highlight: Cell<Option<PrimitiveRef>>,
 }
 
 impl Default for MapView {
@@ -1419,6 +1436,7 @@ impl Default for MapView {
             cache: RefCell::new(MapCache::default()),
             stats: Cell::new(PaintStats::default()),
             vertex_budget: Cell::new(FRAME_VERTEX_BUDGET),
+            hover_highlight: Cell::new(None),
         }
     }
 }
@@ -1441,6 +1459,17 @@ impl MapView {
     /// Drops the cached projected geometry after the document changed.
     pub fn invalidate(&self) {
         self.cache.borrow_mut().reset(0);
+    }
+
+    /// Sets the primitive highlighted like a selected one for the next paint
+    /// (the hovered relation editor row), or clears it.
+    pub fn set_hover_highlight(&self, primitive: Option<PrimitiveRef>) {
+        self.hover_highlight.set(primitive);
+    }
+
+    /// The primitive currently highlighted on hover.
+    pub fn hover_highlight(&self) -> Option<PrimitiveRef> {
+        self.hover_highlight.get()
     }
 
     /// Switches the viewport projection, rebuilding the projected geometry on
@@ -2261,8 +2290,10 @@ impl MapView {
                 }
             }
         }
-        // Members of a selected relation are highlighted like selected objects.
-        let relation_members = selected_relation_members(data, selection);
+        // Members of a selected relation are highlighted like selected
+        // objects; the hovered relation editor row joins them.
+        let relation_members =
+            relation_member_highlights(data, selection, self.hover_highlight.get());
 
         // ---- gather: relation areas ----
         let mut areas = Vec::new();
@@ -3278,6 +3309,37 @@ mod tests {
         let mut selection = Selection::default();
         selection.set(PrimitiveRef::Way(10));
         assert!(selected_relation_members(&data, &selection).is_empty());
+    }
+
+    #[test]
+    fn the_hovered_member_joins_the_highlight_set() {
+        let data = parse_str(
+            "<osm version='0.6'>
+               <node id='1' lat='0' lon='0'/>
+               <node id='2' lat='1' lon='1'/>
+               <way id='10'><nd ref='1'/></way>
+               <relation id='20'><member type='way' ref='10' role='outer'/></relation>
+             </osm>",
+        );
+        // Hover alone highlights, with no selection at all.
+        let highlighted =
+            relation_member_highlights(&data, &Selection::default(), Some(PrimitiveRef::Node(2)));
+        assert_eq!(highlighted, HashSet::from([PrimitiveRef::Node(2)]));
+        // Hover adds to the selected relation's members.
+        let mut selection = Selection::default();
+        selection.set(PrimitiveRef::Relation(20));
+        let highlighted =
+            relation_member_highlights(&data, &selection, Some(PrimitiveRef::Node(2)));
+        assert!(highlighted.contains(&PrimitiveRef::Node(2)));
+        assert!(highlighted.contains(&PrimitiveRef::Way(10)));
+        assert_eq!(highlighted.len(), 2);
+        // The view keeps the hover between frames.
+        let view = MapView::default();
+        assert_eq!(view.hover_highlight(), None);
+        view.set_hover_highlight(Some(PrimitiveRef::Node(2)));
+        assert_eq!(view.hover_highlight(), Some(PrimitiveRef::Node(2)));
+        view.set_hover_highlight(None);
+        assert_eq!(view.hover_highlight(), None);
     }
 
     #[test]

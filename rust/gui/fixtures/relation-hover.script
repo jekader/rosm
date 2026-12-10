@@ -1,0 +1,6 @@
+# Scripted state for docs/relation-hover.png: the pointer is over the first
+# member row, so way 10 is highlighted on the map even though the relation is
+# not the selection.
+relation-edit relation:20
+select node:1
+relation-hover 0

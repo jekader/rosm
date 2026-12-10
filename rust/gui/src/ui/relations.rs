@@ -253,13 +253,15 @@ fn editor_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     let mut zoom_member: Option<PrimitiveRef> = None;
     let mut linked_select: Option<PrimitiveRef> = None;
     let mut switch_relation: Option<i64> = None;
+    // Kept between frames so the map highlight follows the pointer without
+    // flickering; a row overwrites it and leaving the window clears it.
+    let mut hover_member: Option<PrimitiveRef> = app.shell.relation_editor.hover_member;
 
-    egui::Window::new(format!("Relation {id}"))
+    let window = egui::Window::new(format!("Relation {id}"))
         .open(&mut open)
         .default_width(600.0)
         .resizable(true)
-        .show(&ctx, |ui| {
-            ui.horizontal(|ui| {
+        .show(&ctx, |ui| {            ui.horizontal(|ui| {
                 ui.label(
                     RichText::new(format!(
                         "{} members - tick rows to remove, edit roles, reorder with the arrows",
@@ -403,15 +405,20 @@ fn editor_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                                 if ui.checkbox(&mut ticked, tr.t("")).changed() {
                                     app.shell.relation_editor.toggle(index);
                                 }
-                                if ui
+                                let label = ui
                                     .selectable_label(
                                         linked,
                                         RichText::new(member_label(member)).monospace(),
                                     )
-                                    .on_hover_text(tr.t("Select this member in the map"))
-                                    .clicked()
-                                {
+                                    .on_hover_text(tr.t("Select this member in the map"));
+                                if label.hovered() {
+                                    hover_member = Some(reference);
+                                }
+                                if label.clicked() {
+                                    // A click selects the member and frames it
+                                    // on the map (JOSM's double-click zoom).
                                     linked_select = Some(reference);
+                                    zoom_member = Some(reference);
                                 }
                                 let mut kind = member.kind.clone();
                                 egui::ComboBox::from_id_salt(("member_kind", id, index))
@@ -543,6 +550,21 @@ fn editor_window(app: &mut RosmApp, ui: &mut egui::Ui) {
             });
         });
 
+    // Leaving the editor window drops the hover highlight; inside it the last
+    // hovered row stays until another row is hovered.
+    if let Some(window) = &window
+        && ctx
+            .pointer_hover_pos()
+            .is_some_and(|pos| !window.response.rect.contains(pos))
+    {
+        hover_member = None;
+    }
+    if app.shell.relation_editor.hover_member != hover_member {
+        app.shell.relation_editor.hover_member = hover_member;
+        // The map painted before this window; ask for the frame that shows
+        // the new hover highlight.
+        ctx.request_repaint();
+    }
     if !open {
         app.shell.relation_editor.close();
     }

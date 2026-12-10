@@ -128,6 +128,8 @@ pub struct RelationEditor {
     pub new_role: String,
     /// Filter for the member table (kind, id or role).
     pub member_filter: String,
+    /// The member row under the pointer, highlighted on the map.
+    pub hover_member: Option<PrimitiveRef>,
 }
 
 impl RelationEditor {
@@ -136,6 +138,7 @@ impl RelationEditor {
         self.selected.clear();
         self.new_role.clear();
         self.member_filter.clear();
+        self.hover_member = None;
         self.roles = relation
             .members
             .iter()
@@ -163,6 +166,7 @@ impl RelationEditor {
         self.target = None;
         self.selected.clear();
         self.roles.clear();
+        self.hover_member = None;
     }
 
     pub fn is_open(&self) -> bool {

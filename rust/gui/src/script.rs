@@ -1260,6 +1260,33 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
             };
             app.order_relation_members(ordering);
         }
+        "relation-hover" => {
+            // relation-hover INDEX|none
+            let text = rest.trim();
+            if text.is_empty() || text == "none" {
+                app.shell.relation_editor.hover_member = None;
+            } else {
+                let index: usize = text
+                    .parse()
+                    .map_err(|_| "member index is not a number".to_owned())?;
+                let id = app
+                    .shell
+                    .relation_editor
+                    .target
+                    .ok_or_else(|| "open a relation first".to_owned())?;
+                let member = app
+                    .editor
+                    .data
+                    .relation(id)
+                    .and_then(|relation| relation.members.get(index))
+                    .ok_or_else(|| format!("relation {id} has no member {index}"))?;
+                app.shell.relation_editor.hover_member = Some(match member.kind.as_str() {
+                    "node" => PrimitiveRef::Node(member.id),
+                    "way" => PrimitiveRef::Way(member.id),
+                    _ => PrimitiveRef::Relation(member.id),
+                });
+            }
+        }
         "relation-filter" => {
             app.shell.relation_editor.member_filter = rest.trim().to_owned();
         }

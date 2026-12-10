@@ -504,6 +504,22 @@ mod tests {
     }
 
     #[test]
+    fn renders_the_hovered_relation_member() {
+        let fixture =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/relation-editor.osm");
+        let mut app = RosmApp::open(&fixture).expect("fixture parses");
+        app.open_relation_editor(20);
+        app.shell.selection.set(crate::osm::PrimitiveRef::Node(1));
+        app.shell.relation_editor.hover_member = Some(crate::osm::PrimitiveRef::Way(10));
+        render_and_check(&mut app, "relation-hover.png");
+        assert_eq!(
+            app.map.hover_highlight(),
+            Some(crate::osm::PrimitiveRef::Way(10)),
+            "the hover survives the window frame so the map can paint it"
+        );
+    }
+
+    #[test]
     fn renders_every_map_style() {
         let mut app = RosmApp::open(&style_fixture()).expect("style fixture parses");
         app.map.style.select("builtin:JOSM default").unwrap();

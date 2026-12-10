@@ -16,6 +16,7 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use egui::{Pos2, Rect, Vec2};
+use rosm_core::{DataSet, Editor, Primitive};
 
 use crate::app::{RosmApp, read_osm_file};
 use crate::map::data_bounds;
@@ -143,6 +144,217 @@ fn print_phase(name: &str, label: &str, wall: Duration, note: &str) {
         millis(wall),
         rss_label()
     );
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct EditOptions {
+    pub repeats: usize,
+}
+
+fn median_seconds(samples: &[Duration]) -> f64 {
+    let mut sorted = samples.to_vec();
+    sorted.sort_unstable();
+    sorted[sorted.len() / 2].as_secs_f64()
+}
+
+fn print_edit_line(name: &str, seconds: f64, note: &str) {
+    println!("phase {name:<18} {:9.1} ms  {note}", seconds * 1000.0);
+}
+
+fn subset(data: &DataSet, divisor: usize) -> DataSet {
+    let divisor = divisor.max(1);
+    let nodes = data.nodes.len() / divisor;
+    let ways = data.ways.len() / divisor;
+    let relations = data.relations.len() / divisor;
+    DataSet {
+        nodes: data
+            .nodes
+            .iter()
+            .take(nodes)
+            .map(|(id, node)| (*id, node.clone()))
+            .collect(),
+        ways: data
+            .ways
+            .iter()
+            .take(ways)
+            .map(|(id, way)| (*id, way.clone()))
+            .collect(),
+        relations: data
+            .relations
+            .iter()
+            .take(relations)
+            .map(|(id, relation)| (*id, relation.clone()))
+            .collect(),
+        bounds: data.bounds,
+        node_order: data.node_order.iter().take(nodes).copied().collect(),
+        way_order: data.way_order.iter().take(ways).copied().collect(),
+        relation_order: data
+            .relation_order
+            .iter()
+            .take(relations)
+            .copied()
+            .collect(),
+    }
+}
+
+/// Measures the edit snapshot cost: a whole `DataSet` clone, the three maps
+/// separately, real single commands through [`Editor`] and undo, and how the
+/// clone scales with the number of primitives.
+pub fn run_edits(path: &Path, options: EditOptions) -> Result<(), Box<dyn Error>> {
+    let data = read_osm_file(path)?;
+    let repeats = options.repeats.max(1);
+    let (nodes, ways, relations) = (data.nodes.len(), data.ways.len(), data.relations.len());
+    println!(
+        "rosm-gui edit bench: {} ({nodes} nodes, {ways} ways, {relations} relations), repeats {repeats}",
+        path.display(),
+    );
+
+    let mut whole = Vec::new();
+    for _ in 0..repeats {
+        let start = Instant::now();
+        let copy = data.clone();
+        whole.push(start.elapsed());
+        std::hint::black_box(&copy);
+        drop(copy);
+    }
+    print_edit_line(
+        "edit-clone",
+        median_seconds(&whole),
+        "whole DataSet, the one snapshot every command pays",
+    );
+
+    let mut maps = [Vec::new(), Vec::new(), Vec::new(), Vec::new()];
+    for _ in 0..repeats {
+        let start = Instant::now();
+        let copy = data.nodes.clone();
+        maps[0].push(start.elapsed());
+        std::hint::black_box(&copy);
+        drop(copy);
+
+        let start = Instant::now();
+        let copy = data.ways.clone();
+        maps[1].push(start.elapsed());
+        std::hint::black_box(&copy);
+        drop(copy);
+
+        let start = Instant::now();
+        let copy = data.relations.clone();
+        maps[2].push(start.elapsed());
+        std::hint::black_box(&copy);
+        drop(copy);
+
+        let start = Instant::now();
+        let copy = (
+            data.node_order.clone(),
+            data.way_order.clone(),
+            data.relation_order.clone(),
+        );
+        maps[3].push(start.elapsed());
+        std::hint::black_box(&copy);
+        drop(copy);
+    }
+    print_edit_line("edit-clone-nodes", median_seconds(&maps[0]), &format!("{nodes} entries"));
+    print_edit_line("edit-clone-ways", median_seconds(&maps[1]), &format!("{ways} entries"));
+    print_edit_line(
+        "edit-clone-relations",
+        median_seconds(&maps[2]),
+        &format!("{relations} entries"),
+    );
+    print_edit_line("edit-clone-orders", median_seconds(&maps[3]), "three Vec<i64>");
+
+    let node_id = *data.nodes.keys().next().expect("at least one node");
+    let node = data.node(node_id).expect("node exists");
+    let (lat, lon) = (node.lat, node.lon);
+    let (way_id, split_node) = data
+        .ways
+        .iter()
+        .find(|(_, way)| way.nodes.len() >= 4)
+        .map(|(id, way)| (*id, way.nodes[way.nodes.len() / 2]))
+        .expect("a way with at least four nodes");
+
+    let command = |name: &str,
+                   run: &dyn Fn(&mut Editor),
+                   data: &DataSet,
+                   repeats: usize| {
+        let mut command_samples = Vec::new();
+        let mut undo_samples = Vec::new();
+        for _ in 0..repeats {
+            let mut editor = Editor::from_data(data.clone());
+            let start = Instant::now();
+            run(&mut editor);
+            command_samples.push(start.elapsed());
+            std::hint::black_box(&editor);
+            let start = Instant::now();
+            editor.undo();
+            undo_samples.push(start.elapsed());
+            std::hint::black_box(&editor);
+        }
+        println!(
+            "phase edit-{:<13} {:9.1} ms  undo {:6.3} ms",
+            name,
+            median_seconds(&command_samples) * 1000.0,
+            median_seconds(&undo_samples) * 1000.0,
+        );
+    };
+    command(
+        "move-node",
+        &|editor| {
+            editor
+                .move_node(node_id, lat + 0.0001, lon + 0.0001)
+                .expect("move succeeds");
+        },
+        &data,
+        repeats,
+    );
+    command(
+        "set-tag",
+        &|editor| {
+            editor
+                .set_tag(Primitive::Node(node_id), "rosm:bench", Some("yes"))
+                .expect("tag succeeds");
+        },
+        &data,
+        repeats,
+    );
+    command(
+        "split-way",
+        &|editor| {
+            editor.split_way(way_id, &[split_node]).expect("split succeeds");
+        },
+        &data,
+        repeats,
+    );
+    command(
+        "reverse-way",
+        &|editor| {
+            editor.reverse_way(way_id).expect("reverse succeeds");
+        },
+        &data,
+        repeats,
+    );
+
+    println!("phase edit-scaling: whole DataSet clone by size");
+    for divisor in [8usize, 4, 2, 1] {
+        let small = subset(&data, divisor);
+        let count = small.nodes.len();
+        let mut samples = Vec::new();
+        for _ in 0..repeats {
+            let start = Instant::now();
+            let copy = small.clone();
+            samples.push(start.elapsed());
+            std::hint::black_box(&copy);
+            drop(copy);
+        }
+        let seconds = median_seconds(&samples);
+        println!(
+            "phase edit-scale-{:<4} {:9.1} ms  {:>7} nodes, {:>8.2} ns/node",
+            format!("1/{divisor}"),
+            seconds * 1000.0,
+            count,
+            seconds * 1e9 / count.max(1) as f64,
+        );
+    }
+    Ok(())
 }
 
 /// Runs the whole harness and prints one line per phase.

@@ -627,3 +627,69 @@ All checks were run from scratch with `CARGO_BUILD_JOBS=1`,
    mutation journal needs the command/map access rewrite described there.
 4. **Render frame and peak RSS** are unchanged (about 310–345 ms at 960×600
    and 560 MiB); they were round-2 targets.
+
+## Round 5 (item 48)
+
+Started from `d5821a8e7d` on the same machine and dataset. This round targets
+the last round-4 item: every edit pays one whole `DataSet` clone because the
+copy-on-write `DataStore` deep-clones on the first mutation of a command.
+
+### What the clone really copies
+
+Two harnesses were added to measure it reproducibly:
+
+```sh
+# wall time: whole clone, per map, real commands, undo, scaling
+cd rust/gui
+TMPDIR=/home/jekader/code/tmp ./target/debug/rosm-gui --bench-edit --repeat 7 \
+  /home/jekader/rosm-demo/liechtenstein-latest.osm.pbf
+
+# allocation counts and bytes (counts do not depend on opt-level)
+cd rust/rosm-core
+TMPDIR=/home/jekader/code/tmp cargo run --example edit_clone -- \
+  /home/jekader/rosm-demo/liechtenstein-latest.osm.pbf
+```
+
+`rosm-gui --bench-edit` (opt-level-1 dev build, median of seven):
+
+| Part | Before |
+| --- | ---: |
+| whole `DataSet` clone | **49.4 ms** |
+| `nodes` (357,487) | 35.5 ms |
+| `ways` (42,305) | 20.9 ms |
+| `relations` (1,051) | 7.5 ms |
+| order vectors | 0.5 ms |
+| `move_node` (snapshot + mutation) | 52.3 ms |
+| `set_tag` | 47.5 ms |
+| `split_way` | 46.8 ms |
+| `reverse_way` | 49.1 ms |
+| undo / redo | 0.001 ms |
+
+The scaling rows clone subsets of the extract; the cost is linear at
+**130–152 ns per node** (5.8 ms at 44,685 nodes, 11.7 at 89,371, 23.2 at
+178,743, 54.2 at 357,487). A command costs exactly one clone: the
+snapshot before the mutation is a refcount bump, the first mutable access
+clones, and the snapshot after it is another refcount bump.
+
+`examples/edit_clone.rs` installs a counting global allocator around one
+clone. For the same extract:
+
+| Part | Allocations | Bytes |
+| --- | ---: | ---: |
+| whole `DataSet` | **554,919** | 74.3 MB |
+| `nodes` | 389,989 | 56.6 MB |
+| `ways` | 88,459 | 10.7 MB |
+| `relations` | 76,468 | 3.8 MB |
+| order vectors | 3 | 3.2 MB |
+
+`nodes` dominates because every one of the 357,487 nodes owns a timestamp
+`String` (the extract is anonymous, so `user` is `Some("")` and does not
+allocate): one 20-byte string plus one `BTreeMap` leaf block per 11 entries is
+390k allocations. Each way owns its `nodes: Vec<i64>` (42k allocations) and a
+timestamp string (42k); tags are already `Arc`-shared. Relations are only
+1,051, but their 60,359 members each own a `kind` and a `role` `String`, so
+cloning the relation map is 76k allocations for 3.8 MB. Order vectors are one
+allocation each and only 3.2 MB: cheap.
+
+So the clone is not dominated by map structure but by one owned field string
+per node/way and per relation member, re-allocated on every snapshot.

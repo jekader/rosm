@@ -52,12 +52,14 @@ USAGE:
     rosm-gui --screenshot <out.png> [--size WxH] [--style NAME|FILE] [--select KIND:ID] [--script FILE] [--script-times] <file.osm>
     rosm-gui --bench-frames N [--size WxH] [--style NAME|FILE] <file.osm>
     rosm-gui --bench-perf [--frames N] [--repeat N] [--size WxH] <file.osm>
+    rosm-gui --bench-edit [--repeat N] <file.osm>
     rosm-gui --validate-dump <out.tsv> <file.osm>
 
 OPTIONS:
     --screenshot <out.png>  Render one frame headlessly and save it as a PNG.
     --bench-frames <N>      Render N frames headlessly and print the average phase times.
     --bench-perf            Time parse, app build, validator and two map views.
+    --bench-edit            Time the edit snapshot clone, real commands and undo.
     --validate-dump <out>   Run the validator once and write every finding as TSV.
     --frames <N>            Frames per view for --bench-perf (default 10).
     --repeat <N>            Repeats for the parse/build/validator phases (default 3).
@@ -80,6 +82,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut size = (1280u32, 800u32);
     let mut selection: Option<PrimitiveRef> = None;
     let mut bench_perf = false;
+    let mut bench_edit = false;
     let mut perf_frames = 10usize;
     let mut perf_repeats = 3usize;
     let mut perf_validate = true;
@@ -105,6 +108,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 })?);
             }
             "--bench-perf" => bench_perf = true,
+            "--bench-edit" => bench_edit = true,
             "--skip-validator" => perf_validate = false,
             "--validate-dump" => {
                 validate_dump = Some(PathBuf::from(args.next().ok_or_else(|| {
@@ -210,6 +214,22 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 frames: perf_frames,
                 size,
                 validate: perf_validate,
+            },
+        )?;
+        return Ok(());
+    }
+    if bench_edit {
+        let Some(file) = file.as_ref() else {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!("--bench-edit needs an OSM file\n\n{USAGE}"),
+            )
+            .into());
+        };
+        bench::run_edits(
+            file,
+            bench::EditOptions {
+                repeats: perf_repeats,
             },
         )?;
         return Ok(());

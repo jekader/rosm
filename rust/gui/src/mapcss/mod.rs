@@ -136,12 +136,17 @@ pub enum TagCond {
         key: KeyPattern,
         negated: bool,
         match_type: KeyMatch,
+        /// The compiled key regex, so a match does not hash the pattern and
+        /// lock the global cache for every primitive.
+        key_regex: Option<fancy_regex::Regex>,
     },
     Compare {
         key: KeyPattern,
         op: Op,
         value: String,
         consider_val_as_key: bool,
+        key_regex: Option<fancy_regex::Regex>,
+        value_regex: Option<fancy_regex::Regex>,
     },
 }
 
@@ -180,6 +185,7 @@ impl TagCond {
                 key,
                 negated,
                 match_type,
+                key_regex,
             } => {
                 let result = match key {
                     KeyPattern::Literal(key) => match match_type {
@@ -188,10 +194,8 @@ impl TagCond {
                         KeyMatch::False => tags.get(key).is_some_and(is_false),
                     },
                     KeyPattern::Regex(pattern) => {
-                        let regex = regex(pattern);
-                        let found = regex.is_some_and(|regex| {
-                            tags.iter()
-                                .any(|(key, _)| regex.is_match(key).unwrap_or(false))
+                        let found = tags.iter().any(|(key, _)| {
+                            regex_matches(key_regex.as_ref(), pattern, key)
                         });
                         match match_type {
                             KeyMatch::Eq => found,
@@ -206,6 +210,8 @@ impl TagCond {
                 op,
                 value,
                 consider_val_as_key,
+                key_regex,
+                value_regex,
             } => match key {
                 KeyPattern::Literal(key) => {
                     let test = tags.get(key);
@@ -214,19 +220,50 @@ impl TagCond {
                     } else {
                         value.as_str()
                     };
+                    if !consider_val_as_key
+                        && matches!(op, Op::Regex | Op::NRegex)
+                        && value_regex.is_some()
+                    {
+                        // The pattern is fixed (`value`), so use the compiled
+                        // regex instead of the prototype lookup.
+                        let matched = test.is_some_and(|test| {
+                            regex_matches(value_regex.as_ref(), value, test)
+                        });
+                        return if *op == Op::Regex { matched } else { !matched };
+                    }
                     op.eval(test, prototype)
                 }
-                KeyPattern::Regex(pattern) => {
-                    let regex = regex(pattern);
-                    regex.is_some_and(|regex| {
-                        tags.iter().any(|(key, tag_value)| {
-                            regex.is_match(key).unwrap_or(false)
-                                && op.eval(Some(tag_value), value)
-                        })
-                    })
-                }
+                KeyPattern::Regex(pattern) => tags.iter().any(|(key, tag_value)| {
+                    regex_matches(key_regex.as_ref(), pattern, key)
+                        && if !consider_val_as_key
+                            && matches!(op, Op::Regex | Op::NRegex)
+                            && value_regex.is_some()
+                        {
+                            let matched =
+                                regex_matches(value_regex.as_ref(), value, tag_value);
+                            if *op == Op::Regex { matched } else { !matched }
+                        } else {
+                            op.eval(Some(tag_value), value)
+                        }
+                }),
             },
         }
+    }
+}
+
+/// Match `text` against a compiled regex, falling back to the global cache
+/// when the condition was built without one (an invalid pattern stays
+/// non-matching, as before).
+fn regex_matches(
+    compiled: Option<&fancy_regex::Regex>,
+    pattern: &str,
+    text: &str,
+) -> bool {
+    match compiled {
+        Some(regex) => regex.is_match(text).unwrap_or(false),
+        None => regex(pattern)
+            .map(|regex| regex.is_match(text).unwrap_or(false))
+            .unwrap_or(false),
     }
 }
 
@@ -1864,11 +1901,16 @@ fn parse_tag_condition(content: &str) -> Option<TagCond> {
         KeyMatch::Eq
     };
     parser.skip_ws();
+    let key_regex = match &key {
+        KeyPattern::Regex(pattern) => regex(pattern),
+        KeyPattern::Literal(_) => None,
+    };
     if parser.at_end() {
         return Some(TagCond::Key {
             key,
             negated,
             match_type,
+            key_regex,
         });
     }
     if negated || match_type != KeyMatch::Eq {
@@ -1882,11 +1924,18 @@ fn parse_tag_condition(content: &str) -> Option<TagCond> {
     if !parser.at_end() {
         return None;
     }
+    let value_regex = if matches!(op, Op::Regex | Op::NRegex) && !consider_val_as_key {
+        regex(&value)
+    } else {
+        None
+    };
     Some(TagCond::Compare {
         key,
         op,
         value,
         consider_val_as_key,
+        key_regex,
+        value_regex,
     })
 }
 

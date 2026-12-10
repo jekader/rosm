@@ -325,7 +325,7 @@ fn editor_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 ui.add(
                     TextEdit::singleline(&mut app.shell.relation_editor.member_filter)
                         .desired_width(150.0)
-                        .hint_text(tr.t("kind, id or role")),
+                        .hint_text(tr.t("type:way role:outer n123")),
                 );
                 let shown = relation
                     .members

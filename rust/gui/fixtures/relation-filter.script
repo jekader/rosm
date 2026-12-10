@@ -1,0 +1,4 @@
+# Scripted state for docs/relation-filter.png: the member table filtered to
+# the ways with a role, using the JOSM-style filter tokens.
+relation-edit relation:20
+relation-filter type:way role:outer

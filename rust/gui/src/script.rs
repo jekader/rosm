@@ -1238,8 +1238,7 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
                 .map_err(|_| "to index is not a number".to_owned())?;
             app.move_relation_member(from, to);
         }
-        "relation-type" => {
-            // relation-type INDEX KIND
+        "relation-type" => {            // relation-type INDEX KIND
             let mut parts = rest.splitn(2, char::is_whitespace);
             let index: usize = parts
                 .next()
@@ -1260,6 +1259,9 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
                 other => return Err(format!("unknown relation ordering {other:?}")),
             };
             app.order_relation_members(ordering);
+        }
+        "relation-filter" => {
+            app.shell.relation_editor.member_filter = rest.trim().to_owned();
         }
         "relation-remove" => {
             let indices: Result<Vec<usize>, String> = rest

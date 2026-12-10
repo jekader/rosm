@@ -82,6 +82,39 @@ fn member_ref(member: &Member) -> PrimitiveRef {
     }
 }
 
+/// One token of the member filter; see [`RelationEditor::member_visible`].
+fn member_matches_token(member: &Member, token: &str) -> bool {
+    if let Some(rest) = token.strip_prefix('-') {
+        return !rest.is_empty() && !member_matches_token(member, rest);
+    }
+    let kind = member.kind.to_lowercase();
+    let role = member.role.to_lowercase();
+    let id = member.id.to_string();
+    // type:way / role:outer / id:10, and the `=` spelling.
+    if let Some((key, value)) = token.split_once([':', '=']) {
+        return match key {
+            "type" | "kind" => kind.contains(value),
+            "role" => role.contains(value),
+            "id" => id.contains(value),
+            _ => false,
+        };
+    }
+    // n10 / w10 / r10 name one primitive exactly.
+    let (prefix, number) = token.split_at(1);
+    if let Ok(number) = number.parse::<i64>() {
+        let named_kind = match prefix {
+            "n" => Some("node"),
+            "w" => Some("way"),
+            "r" => Some("relation"),
+            _ => None,
+        };
+        if let Some(named_kind) = named_kind {
+            return kind == named_kind && member.id == number;
+        }
+    }
+    kind.contains(token) || id.contains(token) || role.contains(token)
+}
+
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct RelationEditor {
@@ -111,14 +144,19 @@ impl RelationEditor {
     }
 
     /// Whether a member row matches the table filter.
+    ///
+    /// The filter is a list of whitespace-separated tokens, all of which must
+    /// match (JOSM search style): plain text matches the kind, id or role;
+    /// `type:way`, `role:outer` and `id:10` match one field; `n10`, `w10` and
+    /// `r10` match one primitive; a leading `-` negates a token.
     pub fn member_visible(&self, member: &Member) -> bool {
         let filter = self.member_filter.trim().to_lowercase();
         if filter.is_empty() {
             return true;
         }
-        member.kind.to_lowercase().contains(&filter)
-            || member.id.to_string().contains(&filter)
-            || member.role.to_lowercase().contains(&filter)
+        filter
+            .split_whitespace()
+            .all(|token| member_matches_token(member, token))
     }
 
     pub fn close(&mut self) {
@@ -308,6 +346,50 @@ mod tests {
         assert!(editor.member_visible(&relation.members[1]));
         editor.open(1, &relation);
         assert!(editor.member_filter.is_empty(), "opening resets the filter");
+    }
+
+    #[test]
+    fn the_member_filter_understands_search_tokens() {
+        let relation = relation();
+        let mut editor = RelationEditor::default();
+        editor.open(1, &relation);
+        let way = &relation.members[0];
+        let node = &relation.members[1];
+
+        editor.member_filter = "type:way".to_owned();
+        assert!(editor.member_visible(way));
+        assert!(!editor.member_visible(node));
+        editor.member_filter = "kind=node".to_owned();
+        assert!(editor.member_visible(node));
+        assert!(!editor.member_visible(way));
+
+        editor.member_filter = "role:label".to_owned();
+        assert!(editor.member_visible(node));
+        assert!(!editor.member_visible(way));
+        editor.member_filter = "id:10".to_owned();
+        assert!(editor.member_visible(way));
+        assert!(!editor.member_visible(node));
+
+        // Several tokens must all match.
+        editor.member_filter = "type:way role:outer".to_owned();
+        assert!(editor.member_visible(way));
+        editor.member_filter = "type:way role:label".to_owned();
+        assert!(!editor.member_visible(way));
+
+        // Primitive shorthand names one object exactly.
+        editor.member_filter = "w10".to_owned();
+        assert!(editor.member_visible(way));
+        assert!(!editor.member_visible(node));
+        editor.member_filter = "n2".to_owned();
+        assert!(editor.member_visible(node));
+        assert!(!editor.member_visible(way));
+        editor.member_filter = "n10".to_owned();
+        assert!(!editor.member_visible(way), "the id must match the type too");
+
+        // A leading minus negates one token.
+        editor.member_filter = "-type:way".to_owned();
+        assert!(!editor.member_visible(way));
+        assert!(editor.member_visible(node));
     }
 
     #[test]

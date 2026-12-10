@@ -781,3 +781,4 @@ Drag a way sideways to copy it	Drag a way sideways to copy it
 Click to add an OSM note	Click to add an OSM note
 Click to delete · Shift deletes a segment	Click to delete · Shift deletes a segment
 Mode	Mode
+type:way role:outer n123	type:way role:outer n123

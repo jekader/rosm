@@ -12,7 +12,7 @@ use std::io;
 use std::path::Path;
 
 use crate::inflate::{zlib_decompress, zlib_store};
-use crate::model::{DataSet, Member, Node, OsmMeta, Relation, Tags, Way};
+use crate::model::{Bounds, DataSet, Member, Node, OsmMeta, Relation, Tags, Way};
 
 // ---------------------------------------------------------------------------
 // Public API
@@ -36,6 +36,8 @@ struct DataBuilder {
     nodes: Vec<Node>,
     ways: Vec<Way>,
     relations: Vec<Relation>,
+    /// `HeaderBlock.bbox` from the OSMHeader blob, in OSM precision degrees.
+    bounds: Option<Bounds>,
 }
 
 impl DataBuilder {
@@ -60,7 +62,7 @@ impl DataBuilder {
                 .into_iter()
                 .map(|relation| (relation.id, relation))
                 .collect(),
-            bounds: None,
+            bounds: self.bounds,
         }
     }
 }
@@ -102,7 +104,7 @@ pub fn read_bytes(input: &[u8]) -> Result<DataSet, String> {
         match kind.as_str() {
             "OSMHeader" => {
                 let block = decode_blob(blob)?;
-                check_header(&block)?;
+                data.bounds = check_header(&block)?;
             }
             "OSMData" => {
                 let block = decode_blob(blob)?;
@@ -117,6 +119,14 @@ pub fn read_bytes(input: &[u8]) -> Result<DataSet, String> {
 pub fn write_bytes(data: &DataSet) -> Vec<u8> {
     let mut out = Vec::new();
     let mut header = Vec::new();
+    if let Some(bounds) = data.bounds {
+        let mut bbox = Vec::new();
+        encode_zigzag_field(&mut bbox, 1, (bounds.min_lon * 1e9).round() as i64);
+        encode_zigzag_field(&mut bbox, 2, (bounds.max_lon * 1e9).round() as i64);
+        encode_zigzag_field(&mut bbox, 3, (bounds.max_lat * 1e9).round() as i64);
+        encode_zigzag_field(&mut bbox, 4, (bounds.min_lat * 1e9).round() as i64);
+        encode_bytes_field(&mut header, 1, &bbox);
+    }
     encode_bytes_field(&mut header, 4, b"OsmSchema-V0.6");
     encode_bytes_field(&mut header, 4, b"DenseNodes");
     encode_bytes_field(&mut header, 16, b"ROSM");
@@ -168,11 +178,13 @@ fn decode_blob(blob: &[u8]) -> Result<Vec<u8>, String> {
     Err("unsupported PBF blob compression (expected raw or zlib)".to_string())
 }
 
-fn check_header(block: &[u8]) -> Result<(), String> {
+fn check_header(block: &[u8]) -> Result<Option<Bounds>, String> {
     let mut cursor = Cursor::new(block);
+    let mut bounds = None;
     while !cursor.done() {
         let (field, wire) = cursor.key()?;
         match (field, wire) {
+            (1, 2) => bounds = parse_header_bbox(&cursor.bytes()?)?,
             (4, 2) => {
                 let feature = String::from_utf8_lossy(cursor.bytes()?).into_owned();
                 if !matches!(
@@ -185,7 +197,38 @@ fn check_header(block: &[u8]) -> Result<(), String> {
             _ => cursor.skip(wire)?,
         }
     }
-    Ok(())
+    Ok(bounds)
+}
+
+/// Decodes `HeaderBlock.bbox` (`HeaderBBox`): `left`/`right`/`top`/`bottom` in
+/// nanodegrees. `top` is the northern edge, `bottom` the southern one.
+fn parse_header_bbox(block: &[u8]) -> Result<Option<Bounds>, String> {
+    let mut cursor = Cursor::new(block);
+    let mut left = None;
+    let mut right = None;
+    let mut top = None;
+    let mut bottom = None;
+    while !cursor.done() {
+        let (field, wire) = cursor.key()?;
+        match (field, wire) {
+            (1, 0) => left = Some(cursor.zigzag()?),
+            (2, 0) => right = Some(cursor.zigzag()?),
+            (3, 0) => top = Some(cursor.zigzag()?),
+            (4, 0) => bottom = Some(cursor.zigzag()?),
+            _ => cursor.skip(wire)?,
+        }
+    }
+    let (Some(left), Some(right), Some(top), Some(bottom)) = (left, right, top, bottom) else {
+        // A partial bbox is malformed; like JOSM, ignore it rather than fail the
+        // whole read, so the data is still usable.
+        return Ok(None);
+    };
+    Ok(Some(Bounds {
+        min_lat: bottom as f64 * 1e-9,
+        min_lon: left as f64 * 1e-9,
+        max_lat: top as f64 * 1e-9,
+        max_lon: right as f64 * 1e-9,
+    }))
 }
 
 // ---------------------------------------------------------------------------
@@ -1023,6 +1066,46 @@ mod tests {
         let bytes = write_bytes(&data);
         let reparsed = read_bytes(&bytes).unwrap();
         assert_eq!(dump_data(&data), dump_data(&reparsed));
+    }
+
+    #[test]
+    fn pbf_round_trips_header_bounds() {
+        let mut data = sample();
+        data.bounds = Some(crate::model::Bounds {
+            min_lat: 47.04774,
+            min_lon: 9.471078,
+            max_lat: 47.27128,
+            max_lon: 9.636217,
+        });
+        let reparsed = read_bytes(&write_bytes(&data)).unwrap();
+        let bounds = reparsed.bounds.expect("bounds survive a write/read");
+        let expected = data.bounds.unwrap();
+        assert!((bounds.min_lat - expected.min_lat).abs() < 1e-9);
+        assert!((bounds.min_lon - expected.min_lon).abs() < 1e-9);
+        assert!((bounds.max_lat - expected.max_lat).abs() < 1e-9);
+        assert!((bounds.max_lon - expected.max_lon).abs() < 1e-9);
+    }
+
+    #[test]
+    fn reads_header_bbox() {
+        // Hand-built header with a HeaderBBox in nanodegrees.
+        let mut bbox = Vec::new();
+        encode_zigzag_field(&mut bbox, 1, 9_471_078_000);
+        encode_zigzag_field(&mut bbox, 2, 9_636_217_000);
+        encode_zigzag_field(&mut bbox, 3, 47_271_280_000);
+        encode_zigzag_field(&mut bbox, 4, 47_047_740_000);
+        let mut header = Vec::new();
+        encode_bytes_field(&mut header, 1, &bbox);
+        encode_bytes_field(&mut header, 4, b"OsmSchema-V0.6");
+        encode_bytes_field(&mut header, 4, b"DenseNodes");
+        let mut file = Vec::new();
+        write_blob(&mut file, "OSMHeader", &header);
+        let data = read_bytes(&file).unwrap();
+        let bounds = data.bounds.expect("header bbox must become data bounds");
+        assert!((bounds.min_lon - 9.471078).abs() < 1e-9);
+        assert!((bounds.max_lon - 9.636217).abs() < 1e-9);
+        assert!((bounds.min_lat - 47.047740).abs() < 1e-9);
+        assert!((bounds.max_lat - 47.271280).abs() < 1e-9);
     }
 
     #[test]

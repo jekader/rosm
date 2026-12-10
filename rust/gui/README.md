@@ -914,11 +914,11 @@ Known gaps found by the scenario:
   spatial rules), the preset tag checker about 15 s and the core checks about
   8 s. Memory is unchanged per entry (two full data sets, now shared by
   reference count).
-- Every core edit still pays one full `DataSet` clone (69–81 ms) on the first
-  mutation of the copy-on-write store; undo and redo are now free. A mutation
-  journal or per-primitive diff in `rosm-core` would remove the remaining
-  clone; the scenario deliberately makes only a handful of edits so the run
-  stays bounded.
+- Core edits no longer copy the data set: since performance round 5 the
+  store is an `im::OrdMap`, so a snapshot is O(1) and a tag edit or node move
+  costs 0.3–1.6 ms (see [PERFORMANCE.md](../PERFORMANCE.md#round-5-item-48)).
+  Opening the PBF is about 1 s now because the persistent map is built by
+  insertion; undo and redo remain free.
 - The note layer is the offline `notes-demo` state (the real Notes download
   needs the OSM API) and the download dialog is opened and closed without
   pressing Download, because this fixture must never touch the network.

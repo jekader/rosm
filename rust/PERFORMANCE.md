@@ -693,3 +693,106 @@ allocation each and only 3.2 MB: cheap.
 
 So the clone is not dominated by map structure but by one owned field string
 per node/way and per relation member, re-allocated on every snapshot.
+
+### Persistent maps: the fix
+
+Chosen approach: back `DataSet.nodes`, `ways` and `relations` with
+`im::OrdMap` (a persistent ordered map). Cloning a map is a root refcount
+bump; a command's first mutation copies only the O(log n) path to the
+primitive it changes, so a snapshot is O(1) plus the changed path.
+
+The migration was checked against the whole code base, not only the 47
+`editor.rs` accesses:
+
+- `get`, `get_mut`, `insert`, `remove`, `contains_key`, `iter`, `values`,
+  `keys`, `range` and `len` exist on `OrdMap` with the same shape, so the
+  serializers (`pbf.rs`, `xml.rs`, `dump.rs`, `api/changes.rs`), the
+  validators and the GUI readers compile unchanged.
+- Only `pbf.rs` constructs a `DataSet` from a map literal; the other data
+  sets use `DataSet::default()` or a reader.
+- `OrdMap` has no `values_mut`/`retain`. There were 26 such sites
+  (`editor.rs` 20, `model.rs` 3, `api/changes.rs` 2, `gui/services.rs` 3);
+  each now collects the keys and calls `get_mut`, or removes the deleted
+  keys. That is the only non-mechanical shape, and it is local.
+- The whole migration was 77 compiler errors, all of the two kinds above
+  (missing `values_mut`/`retain`, and `Vec<&T>` collected from `values()`).
+  No serializer, validator or GUI logic changed.
+
+| Edit phase | Before | After |
+| --- | ---: | ---: |
+| whole `DataSet` clone | 49.4 ms | **0.1 ms** |
+| `move_node` (snapshot + mutation) | 52.3 ms | **0.3 ms** |
+| `set_tag` | 47.5 ms | **0.3 ms** |
+| `split_way` | 46.8 ms | **1.2 ms** |
+| `reverse_way` | 49.1 ms | **1.6 ms** |
+| undo / redo | 0.001 ms | 0.001 ms |
+| clone scaling | 130–152 ns/node | **0.3–0.4 ns/node**, flat |
+
+The remaining command cost is the touched primitive's clone and path copy,
+not the data set size: at 44,685 nodes the whole clone is still 0.0 ms and at
+357,487 it is 0.2 ms. Composite commands that touch every way or relation
+still copy every touched value, as they did before, but a node/way/tag move
+no longer does.
+
+The price is in the open path and map overhead, measured in the same sitting:
+
+| Phase | Before | After |
+| --- | ---: | ---: |
+| parse (PBF) | 663.8 ms | 988.5 ms |
+| app-init | 23.3 ms | 23.7 ms |
+| validator | 29.2–30.5 s (round 4) | 29.7–31.4 s |
+| render-country | 305.6 ms | 275.8–355.8 ms (run noise) |
+| render-close | 365.9 ms | 339.7–361.8 ms (run noise) |
+| peak RSS | 547.6 MiB | 608–622 MiB |
+
+Parse grows because `im::OrdMap`'s `FromIterator` is n insertion-path copies;
+it allocates no per-node strings, but the tree path is rebuilt per insert.
+Peak RSS grows because the RRB tree stores entries in its own chunks instead
+of the `BTreeMap` leaves. Both are one-time session costs; the edit path was
+paid on every command.
+
+A second structural option was measured before deciding: keep `BTreeMap` and
+store `Arc<Node>`/`Arc<Way>`/`Arc<Relation>` as the values (share primitive
+payloads, keep the public map type). It preserved parse (738.7 ms) and RSS
+(563.2 MiB) but a snapshot still copies the map spine and atomically bumps
+about 400k `Arc` refcounts, so commands stayed at 13–17 ms. It is recorded
+here as the fallback if the open-time cost is judged too high; its diff was
+not committed.
+
+### Verification after round 5
+
+All checks were run from scratch with `CARGO_BUILD_JOBS=1`,
+`CARGO_PROFILE_DEV_DEBUG=0` and `TMPDIR=/home/jekader/code/tmp`.
+
+| Suite | Result |
+| --- | --- |
+| `rosm-core` `cargo test` | 391 passed (363 + 7 + 20 + 1) |
+| `rosm-core` `cargo test --features wasm` | 407 passed (376 + 7 + 20 + 3 + 1) |
+| `rosm-gui` `cargo test` | 606 passed, 1 ignored |
+| `rosm` `cargo test` | 201 passed (183 + 1 + 7 + 6 + 4) |
+| Recorded CLI replay | 397/397, fallback 0.0% |
+| `--validate-dump` parity | 4,446 findings identical |
+
+### Fixes (one commit each)
+
+- `5955e648a1` — `rosm-gui --bench-edit` and the `edit_clone` core example:
+  the clone/allocation breakdown above, reproducible on any extract.
+- `4f29733484` — `rosm-core`: back the data set with `im::OrdMap`, so the
+  copy-on-write snapshot is O(1) plus the changed path.
+
+### What remains
+
+1. **Parse regression, 663.8 → 988.5 ms.** The next step is a bulk builder
+   for the persistent map (build the RRB tree from already-sorted
+   `Vec<(id, primitive)>` in one pass instead of n insert paths), or a
+   persistent map with an O(n) constructor. That would keep the O(1)
+   snapshots without the open-time cost.
+2. **Base RSS +60–75 MiB.** A chunked map with tighter leaf packing, or the
+   `Arc`-value fallback above, trades some edit time back for memory. The
+   undo history now shares unchanged subtrees instead of keeping one full
+   data set per edit, so long sessions should use much less memory than the
+   peak RSS row shows; that needs an edit-heavy run to measure.
+3. **MapCSS tag checker, 17.9 s, and core checks, 8.6 s**, are unchanged
+   from round 4 and remain the validator's cost.
+4. **Render frame** (about 310–360 ms at 960×600) is unchanged within run
+   noise and was a round-2 target.

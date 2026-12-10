@@ -44,9 +44,13 @@ bbox 9.471078–9.636217 E, 47.047740–47.271280 N. One JVM at a time, `-Xmx2g`
 ## Result
 
 Starting point: ROSM reported **54 errors / 4,641 warnings** (4,695 findings).
-After the fixes below: **73 errors / 1,697 warnings / 2,640 other**
-(4,410 findings) against JOSM's **74 / 1,751 / 2,630** (4,455 findings).
-24 of the 33 test classes match exactly (class, severity and primitive set).
+After round 2: **74 errors / 1,742 warnings / 2,630 other**
+(4,446 findings) against JOSM's **74 / 1,751 / 2,630** (4,455 findings).
+27 of the 29 test classes that produce findings match exactly (class,
+severity and primitive set); the two remaining classes are explained below.
+`Opening hours syntax` now matches JOSM's default (`validator.other=false`)
+and produces no rows on either side, so it is intentionally absent from the
+table.
 
 | Test | JOSM error/warning/other | ROSM error/warning/other | diff |
 | --- | ---: | ---: | ---: |
@@ -61,21 +65,20 @@ After the fixes below: **73 errors / 1,697 warnings / 2,640 other**
 | Highways | 0/56/191 | 0/56/191 | +0 |
 | Lane tags | 0/3/0 | 0/3/0 | +0 |
 | Missing name:* translation | 0/0/122 | 0/0/122 | +0 |
-| Multipolygon | 1/3/44 | 0/1/40 | -7 |
-| Opening hours syntax | 0/0/0 | 0/0/50 | +50 |
+| Multipolygon | 1/3/44 | 1/3/44 | +0 |
 | Overlapping ways | 0/2/0 | 0/2/0 | +0 |
 | Power lines | 0/3/0 | 0/3/0 | +0 |
 | Public Transport Route | 0/2/0 | 0/2/0 | +0 |
-| Relation checker | 0/67/25 | 0/47/0 | -45 |
+| Relation checker | 0/67/25 | 0/67/25 | +0 |
 | Self-intersecting ways | 0/2/0 | 0/2/0 | +0 |
 | Sharp angles | 0/9/0 | 0/9/0 | +0 |
 | Similarly named ways | 0/17/0 | 0/17/0 | +0 |
-| Tag checker | 0/21/1 | 0/0/0 | -22 |
-| Tag checker (MapCSS based) | 8/592/10 | 8/538/0 | -64 |
+| Tag checker | 0/21/1 | 0/21/1 | +0 |
+| Tag checker (MapCSS based) | 8/592/10 | 8/582/10 | -10 |
 | Turn restrictions | 2/1/1 | 2/1/1 | +0 |
 | Unclosed Ways | 0/1/0 | 0/1/0 | +0 |
-| Unconnected highways | 0/329/0 | 0/371/0 | +42 |
-| Unconnected power ways | 0/12/0 | 0/13/0 | +1 |
+| Unconnected highways | 0/329/0 | 0/330/0 | +1 |
+| Unconnected power ways | 0/12/0 | 0/12/0 | +0 |
 | Unconnected waterways | 0/8/0 | 0/8/0 | +0 |
 | Untagged and unconnected nodes | 0/7/0 | 0/7/0 | +0 |
 | Untagged, empty and one node ways | 0/70/0 | 0/70/0 | +0 |
@@ -99,7 +102,13 @@ change is the harness itself. On this branch the fixes are:
 | `ce5a72fa99` | Named roads/junctions; `OverlappingWays` area predicate |
 | `3b70032dd4` | Regression tests for the batch |
 | `fb30fee7ec` | `rosm-gui --validate-dump` |
-| this commit | This harness and report |
+| `a9de5d5876` | This harness and the round-1 report |
+| `d1bbaa61f9` | Complete relation preset catalog and unknown-type finding |
+| `4f0fe10d80` | `validator.other=false` default |
+| `1efbaeffa0` | Preset-driven `TagChecker` in the GUI |
+| `367c8b02a3` | Multipolygon style and incomplete-intersection passes |
+| `17771bfd91` | Unconnected-way BBox threshold, tie and connection order |
+| this commit | MapCSS spatial selectors and the round-2 report |
 
 1. **PBF header bbox was dropped.** `pbf::read_header` skipped
    `HeaderBlock.bbox`, so `DataSet.bounds` was always `None` for a PBF. JOSM
@@ -164,27 +173,66 @@ change is the harness itself. On this branch the fixes are:
     (fixes the 28 skiing findings' primitive sets and the associated false
     "extra" warnings).
 
+11. **Relation presets were a minimal subset.** Added the Superroute,
+    Bicycle Route, Mountain Biking Route, Fitness Trail, Railway Route, Road
+    Route, Piste Route, Building and Lane Connectivity presets from
+    `defaultpresets.xml`, the Other "Relation type is unknown" branch and
+    JOSM's "point at the relation when the member is absent" primitive rule.
+    Member expressions now compare values exactly (`type=superroute` no longer
+    satisfies `type=route`).
+12. **`validator.other` default.** `ValidationOptions`/`validate_with` mirror
+    JOSM's `includeOtherSeverityChecks`: opening-hour prettifying, sharp
+    angles, overlapping and unconnected-way Other findings are suppressed by
+    default, exactly like JOSM's GUI (`validator.other=false`).
+13. **Core `TagChecker` was missing.** Ported the preset-independent key/value
+    checks (control characters, lengths, spaces, empty values, unusual
+    Unicode, multipolygon area tags and outer-way tag repeats), the
+    preset-driven spelling checks with `ignoretags.cfg`/`words.cfg`, the
+    deprecated-suggestion filter and the region-specific preset fields
+    (using the embedded territories). The MapCSS checker was renamed to
+    JOSM's `Tag checker (MapCSS based)` so both classes are distinct.
+14. **Multipolygon style and incomplete passes.** Added the inner-equal,
+    outer-mismatch and area-style-on-outer checks (the default style's area
+    family/value approximates `ElemStyles`) and JOSM's
+    `findIntersectingWaysIncomplete` crossing/shared-segment pass.
+15. **Unconnected-way threshold and order.** `MyWaySegment.nearbyNodes`
+    searches a lat/lon BBox grown by the metre threshold converted with the
+    equatorial circumference; a node inside the metric radius but outside that
+    degree box is never a candidate. Reproduced that quirk, the later-segment
+    tie rule and `isConnectedTo`'s parent-way rotation/append quirk.
+16. **MapCSS spatial selectors.** Implemented `∈`/`⊆` (inside/equal),
+    `⊇` (contains) and `⧉` (crossing), including multipolygon ring joining,
+    inner rings, member exclusion, layer matching and one error per found
+    child. Also made the stylesheet scanner regex-aware: regex quantifiers
+    such as `{3}` were being mistaken for rule-opening braces, which silently
+    dropped every later rule (the six `incline` findings).
+
 ## Differences that are explained, not fixed
 
 | Difference | Count | Reason |
 | --- | ---: | --- |
-| Opening hours syntax extra | +50 | JOSM's default `validator.other=false` suppresses Other-severity `TagTest` checks (`OpeningHourTest` "value can be prettified"). ROSM's GUI reports Other-severity findings by design; the parser output itself agrees. This is a default-setting difference, not a finding difference. |
-| Core `Tag checker` missing | -22 | JOSM's preset-driven `TagChecker` (tag combinations, whitespace/non-printing checks, multipolygon outer tags) is not ported into `rosm-core`. `rust/app/src/validate/tag_checker.rs` has the CLI port but it operates on the app's own model. Known feature gap. |
-| MapCSS tag checker | -77 / +13 | The ROSM MapCSS engine lacks the spatial selectors JOSM uses (`∈`, `⧉`, `⊆`, `⊇`), some selector/pseudo-class combinations (`>[index=-1]`, `:connection`, `:in-downloaded-area` interactions) and a few functions. These are the overlapping-area, "inside", guidepost, waterway-end and incline rules. The 13 extra rows are the same rules matching a different parent way or a different rule of the same class (12 "marker node" findings choose another parent pipeline way; 1 foot-route finding). 2 rows are extra warnings on a primitive JOSM reports once fewer. Known engine gap. |
-| Relation checker | -45 | The ROSM preset catalog is deliberately minimal. Missing Superroute, Bicycle Route and Mountain Biking Route presets account for 20 warnings; JOSM's `Relation type is unknown` Other branch (25 relations whose `type` even JOSM does not know) is not ported because ROSM's smaller catalog would over-report it. Known preset gap. |
-| Multipolygon | -7 | 6 findings are style-engine checks (outer/inner style mismatch, "Area style on outer way") that need the full mappaint style engine; 1 is JOSM's incomplete-member intersection pass (`findIntersectingWaysIncomplete`). Known feature gap. |
-| Unconnected highways | +42 / -7 | Node sets agree except 2 JOSM-only and 44 ROSM-only nodes. Most of the extra rows are the same node reported against a different segment: JOSM picks the last of two equidistant candidates in `Storage` iteration order, ROSM keeps the first in dataset order. The 2 JOSM-only nodes sit on the 10 m threshold/JOSM's parent selection. Residual ordering/threshold difference, not a different check. |
-| Unconnected power | +1 | Same ordering edge as above. |
+| MapCSS parent choice | -19 / +19 | 12 `marker node connected to an underground object`, 6 `information=guidepost node connected to a highway` (Other) and 1 `way with foot=use_sidepath ...` finding choose a different parent way. Both sides report the same nodes; JOSM's `Node.getParentWays()` follows its `Storage`/referrer hash order, which is not the document order ROSM can reproduce. |
+| MapCSS area geometry | -10 | 5 `Overlapping buildings`, 3 `Overlapping Identical Landuses`, 1 `Overlapping Identical Natural Areas` and 1 `Building inside building` are absent. JOSM decides these with `java.awt.geom.Area` (`polygonIntersection`/`FIRST_INSIDE_SECOND`), including winding and hole behaviour that differs from ROSM's lon/lat even-odd ring tests on multipolygons with many inner rings. The crossing/subset/contains selectors themselves are implemented; this is a geometry-kernel difference. |
+| Unconnected highways | +1 (net) | One node is an exact-distance tie resolved by JOSM's `Storage` iteration order (`n11778647242` picks `w298583449` in JOSM, `w298583501` in ROSM), and one ROSM-only node (`n13008516370`) is connected in JOSM only because its connection walk visits parent ways in that same hash order. Node selection, the 10 m BBox quirk, obstacles and the detour limit now agree. |
+
+Resolved in round 2, no longer differences: `Opening hours syntax` (matches
+JOSM's `validator.other=false` default), `Tag checker` (0/21/1 exactly),
+`Relation checker` (0/67/25 exactly), `Multipolygon` (1/3/44 exactly) and
+`Unconnected power ways` (0/12/0 exactly).
 
 ## Verification
 
-- `rosm-core`: full `cargo test` (default features) green after the changes;
-  new tests cover the PBF bbox round-trip and read, duplicate-node
-  classification, boundary relation membership, unnamed roads, the
-  multipolygon relation fallback, linear-way overlapping, incomplete
-  multipolygon skipping, the `highway|route=ferry` expression grammar and the
-  route preset gating.
-- `rosm-gui`: full `cargo test` green; new tests cover the MapCSS non-ASCII
-  comment stripping, the `:in-downloaded-area` semantics and the #23397 parent
-  rule.
-- The comparison numbers above are from the final run of `run.sh`.
+- `rosm-core`: 361 tests green (default features). Round-2 tests cover the
+  relation-preset extension and unknown type, `validator.other`, the
+  multipolygon style/incomplete geometry, the unconnected-way BBox quirk, and
+  the pre-existing bbox/duplicate/relation fixes.
+- `rosm-gui`: 545 tests green + 1 ignored. Round-2 tests cover the TagChecker
+  (spaces/control characters, preset suggestions, region-specific values,
+  multipolygon outer tags), the deprecated-suggestion filter, the Java
+  UTF-16 unusual-Unicode semantics, the spatial selectors and the
+  regex-aware stylesheet scanner.
+- `rust/app`: 201 tests green, including the 397/397 recorded-case replay,
+  0.0% fallback.
+- The comparison numbers above are from the final run of `run.sh`. A run now
+  evaluates the spatial selectors, so the ROSM side takes about 3.5 minutes
+  instead of a few seconds.

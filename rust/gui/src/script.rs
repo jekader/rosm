@@ -18,8 +18,39 @@ use crate::osm::PrimitiveRef;
 use crate::tags::{MultiTagEdit, TagEdit, TagOp};
 use crate::ui::Tool;
 
+/// One executed script line and how long it took.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ScriptTiming {
+    /// 1-based source line.
+    pub line: usize,
+    /// The command as written (without the indentation).
+    pub command: String,
+    pub elapsed: std::time::Duration,
+}
+
 /// Runs every command in `script`, stopping at the first error.
 pub fn run_script(app: &mut RosmApp, script: &str) -> Result<(), String> {
+    run_script_timed(app, script).map(|_| ())
+}
+
+/// Runs every command in `script` and reports one timing per executed command.
+/// Comments and blank lines are skipped.
+pub fn run_script_timed(
+    app: &mut RosmApp,
+    script: &str,
+) -> Result<Vec<ScriptTiming>, String> {
+    let mut timings = Vec::new();
+    run_script_profiled(app, script, |timing| timings.push(timing.clone()))?;
+    Ok(timings)
+}
+
+/// Like [`run_script_timed`], but calls `on_step` as each command finishes so
+/// a long session still prints its timings when a later command fails.
+pub fn run_script_profiled(
+    app: &mut RosmApp,
+    script: &str,
+    mut on_step: impl FnMut(&ScriptTiming),
+) -> Result<(), String> {
     for (number, line) in script.lines().enumerate() {
         let line = line.trim();
         if line.is_empty() || line.starts_with('#') {
@@ -29,8 +60,14 @@ pub fn run_script(app: &mut RosmApp, script: &str) -> Result<(), String> {
             Some((command, rest)) => (command, rest.trim()),
             None => (line, ""),
         };
+        let start = std::time::Instant::now();
         run_command(app, command, rest)
             .map_err(|error| format!("script line {}: {error}", number + 1))?;
+        on_step(&ScriptTiming {
+            line: number + 1,
+            command: line.to_owned(),
+            elapsed: start.elapsed(),
+        });
     }
     Ok(())
 }
@@ -89,6 +126,49 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
         "fullscreen" => app.shell.fullscreen = !app.shell.fullscreen,
         "select-all" => app.select_all(),
         "invert-selection" => app.invert_selection(),
+        "select-search" => {
+            // select-search EXPRESSION [add]
+            let mut parts: Vec<&str> = rest.split_whitespace().collect();
+            let additive = parts.last().is_some_and(|part| *part == "add");
+            if additive {
+                parts.pop();
+            }
+            let expression = parts.join(" ");
+            if expression.is_empty() {
+                return Err("select-search needs a search expression".to_owned());
+            }
+            app.shell.search_query = expression;
+            app.open_search();
+            if let Some(error) = &app.shell.search_error {
+                return Err(format!("search expression is invalid: {error}"));
+            }
+            app.select_search_results(additive);
+        }
+        "select-way-node" => {
+            // select-way-node way:ID NODE_INDEX (keeps the way selected)
+            let mut parts = rest.split_whitespace();
+            let primitive = parse_primitive(parts.next().unwrap_or_default())?;
+            let PrimitiveRef::Way(way) = primitive else {
+                return Err(format!("{} is not a way", primitive.label()));
+            };
+            let index: usize = parts
+                .next()
+                .ok_or_else(|| "missing node index".to_owned())?
+                .parse()
+                .map_err(|_| "node index is not a number".to_owned())?;
+            let node = app
+                .data()
+                .way(way)
+                .and_then(|target| target.nodes.get(index).copied())
+                .ok_or_else(|| format!("way {way} has no node at index {index}"))?;
+            if !crate::osm::is_live(app.data(), PrimitiveRef::Node(node)) {
+                return Err(format!("node {node} is not in the data"));
+            }
+            app.shell
+                .selection
+                .set_many(vec![PrimitiveRef::Way(way), PrimitiveRef::Node(node)]);
+            app.reload_tags();
+        }
         "tool" => app.shell.tool = parse_tool(rest)?,
         "draw-begin" => {
             app.draft.cancel();
@@ -108,6 +188,10 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
         "draw-at" => {
             let (lat, lon) = parse_lat_lon(rest)?;
             app.draw_way_add(lat, lon, None);
+        }
+        "add-node" => {
+            let (lat, lon) = parse_lat_lon(rest)?;
+            app.draw_node_at(lat, lon);
         }
         "draw-end" => app.finish_way(),
         "follow" => app.follow_line(),
@@ -420,6 +504,76 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
                 .map_err(|_| "layer index is not a number".to_owned())?;
             app.remove_data_layer(index);
         }
+        "counts" => {
+            let (nodes, ways, relations) = layer_counts(app.data());
+            println!("counts: {nodes} nodes, {ways} ways, {relations} relations");
+        }
+        "expect-counts" => {
+            // expect-counts NODES WAYS RELATIONS (live primitives of the active
+            // layer). Useful as a regression check after a round trip.
+            let mut parts = rest.split_whitespace();
+            let mut expected = [0usize; 3];
+            for value in &mut expected {
+                *value = parts
+                    .next()
+                    .ok_or_else(|| "expect-counts needs NODES WAYS RELATIONS".to_owned())?
+                    .parse()
+                    .map_err(|_| "expected count is not a number".to_owned())?;
+            }
+            let actual = layer_counts(app.data());
+            if actual != (expected[0], expected[1], expected[2]) {
+                return Err(format!(
+                    "expected {} nodes, {} ways and {} relations, but found {} nodes, {} ways and {} relations",
+                    expected[0], expected[1], expected[2], actual.0, actual.1, actual.2
+                ));
+            }
+        }
+        "compare-counts" => {
+            // compare-counts LAYER_INDEX: the active layer must have the same
+            // live node/way/relation counts as the named data layer.
+            let index: usize = rest
+                .trim()
+                .parse()
+                .map_err(|_| "compare-counts needs a layer index".to_owned())?;
+            let other = if index == app.data_layers.active {
+                layer_counts(app.data())
+            } else {
+                let Some(data) = app
+                    .data_layers
+                    .items
+                    .get(index)
+                    .and_then(|layer| layer.editor())
+                    .map(|editor| &editor.data)
+                else {
+                    return Err(format!("layer {index} is not available for comparison"));
+                };
+                layer_counts(data)
+            };
+            let active = layer_counts(app.data());
+            if active != other {
+                return Err(format!(
+                    "active layer has {} nodes, {} ways and {} relations, layer {index} has {} nodes, {} ways and {} relations",
+                    active.0, active.1, active.2, other.0, other.1, other.2
+                ));
+            }
+        }
+        "gpx-remove" => {
+            let index: usize = rest
+                .trim()
+                .parse()
+                .map_err(|_| "gpx-remove needs a layer index".to_owned())?;
+            if index >= app.layers.items.len() {
+                return Err(format!("no overlay layer at index {index}"));
+            }
+            app.layers.remove(index);
+        }
+        "notes-layer" => {
+            let visible = !matches!(rest.trim(), "off" | "false" | "0");
+            app.services.notes.visible = visible;
+            if visible {
+                app.services.notes.open = true;
+            }
+        }
         "gpx-dialog" => {
             app.layers.gpx_dialog = true;
             app.layers.error = None;
@@ -512,11 +666,64 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
         "media" => app.media.open = true,
         "zoom-in" => app.zoom_in(),
         "zoom-out" => app.zoom_out(),
+        "zoom" => {
+            // Set the JOSM-style zoom level while keeping the centre.
+            let level = parse_f64(Some(rest), "zoom level")?;
+            app.set_zoom_level(level);
+        }
+        "pan" => {
+            // Pan the map by a screen-space delta, like a drag.
+            let mut parts = rest.split_whitespace();
+            let dx: f32 = parts
+                .next()
+                .ok_or_else(|| "pan needs DX DY".to_owned())?
+                .parse()
+                .map_err(|_| "pan X delta is not a number".to_owned())?;
+            let dy: f32 = parts
+                .next()
+                .ok_or_else(|| "pan needs DX DY".to_owned())?
+                .parse()
+                .map_err(|_| "pan Y delta is not a number".to_owned())?;
+            app.pan_by(dx, dy);
+        }
+        "save" => app.save()?,
+        "save-as" => {
+            let path = rest.trim();
+            if path.is_empty() {
+                return Err("save-as needs a file path".to_owned());
+            }
+            app.save_as(std::path::Path::new(path))?;
+        }
         "selection-list" => app.open_selection_list(),
         "minimap" => app.shell.minimap_open = true,
         "dock" => {
             let open = !matches!(rest.trim(), "off" | "false" | "0");
             app.shell.right_dock_open = open;
+        }
+        "dock-section" => {
+            // dock-section layers|tags|data-browser|changesets|notes|validator on|off
+            let mut parts = rest.split_whitespace();
+            let section = parts
+                .next()
+                .ok_or_else(|| "dock-section needs a section name".to_owned())?;
+            let open = !matches!(
+                parts.next(),
+                Some("off") | Some("false") | Some("0") | Some("hide")
+            );
+            match section {
+                "layers" => app.shell.layers_section_open = open,
+                "tags" => app.shell.tags_section_open = open,
+                "data-browser" | "data" => app.shell.data_browser_section_open = open,
+                "changesets" => app.shell.changesets_section_open = open,
+                "notes" => app.shell.notes_section_open = open,
+                "validator" => app.shell.validator_section_open = open,
+                other => return Err(format!("unknown dock section {other:?}")),
+            }
+        }
+        "close-dialog" => {
+            if !app.dismiss_top_dialog() {
+                app.shell.set_status("No dialog is open");
+            }
         }
         "zoom-to-selection" => app.fit_selection(),
         "filter" => app.open_filter(),
@@ -553,6 +760,94 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
             app.sync_filters();
         }
         "validate" => app.open_validator(),
+        "validator-select" => {
+            let index: usize = rest
+                .trim()
+                .parse()
+                .map_err(|_| "validator-select needs a finding index".to_owned())?;
+            if index >= app.validator.errors.len() {
+                return Err(format!(
+                    "validator finding {index} does not exist ({} findings)",
+                    app.validator.errors.len()
+                ));
+            }
+            app.select_validation_error(index);
+        }
+        "validator-find" => {
+            // Select the first finding whose test, message or description
+            // contains TEXT, like clicking that row in the validator list.
+            let needle = rest.trim().to_lowercase();
+            if needle.is_empty() {
+                return Err("validator-find needs a text to look for".to_owned());
+            }
+            let index = app
+                .validator
+                .errors
+                .iter()
+                .position(|error| finding_matches(error, &needle));
+            let Some(index) = index else {
+                return Err(format!(
+                    "no validator finding contains {needle:?} ({} findings)",
+                    app.validator.errors.len()
+                ));
+            };
+            app.select_validation_error(index);
+        }
+        "validator-fix" => {
+            // validator-fix INDEX, or the first fixable finding containing TEXT.
+            let text = rest.trim();
+            if text.is_empty() {
+                return Err("validator-fix needs a finding index or text".to_owned());
+            }
+            let index = match text.parse::<usize>() {
+                Ok(index) => {
+                    if index >= app.validator.errors.len() {
+                        return Err(format!(
+                            "validator finding {index} does not exist ({} findings)",
+                            app.validator.errors.len()
+                        ));
+                    }
+                    index
+                }
+                Err(_) => {
+                    let needle = text.to_lowercase();
+                    app.validator
+                        .errors
+                        .iter()
+                        .position(|error| {
+                            !error.fixes.is_empty() && finding_matches(error, &needle)
+                        })
+                        .ok_or_else(|| {
+                            format!(
+                                "no fixable validator finding contains {needle:?} ({} findings)",
+                                app.validator.errors.len()
+                            )
+                        })?
+                }
+            };
+            if app.validator.errors[index].fixes.is_empty() {
+                return Err(format!("validator finding {index} has no automatic fix"));
+            }
+            app.fix_validation_error(index);
+        }
+        "validator-lacks" => {
+            // Fail if any current finding still contains TEXT. Run `validate`
+            // first when the data changed after the last run.
+            let needle = rest.trim().to_lowercase();
+            if needle.is_empty() {
+                return Err("validator-lacks needs a text to look for".to_owned());
+            }
+            let found = app
+                .validator
+                .errors
+                .iter()
+                .any(|error| finding_matches(error, &needle));
+            if found {
+                return Err(format!(
+                    "the validator still reports a finding containing {needle:?}"
+                ));
+            }
+        }
         "map-style" => {
             app.shell.style_dialog = true;
             app.shell.style_error = None;
@@ -1002,6 +1297,32 @@ impl crate::layers::TileFetcher for NoTileFetcher {
     }
 }
 
+/// Whether a validator finding's test, message or description contains
+/// `needle` (already lower-cased).
+fn finding_matches(
+    error: &rosm_core::validation::ValidationError,
+    needle: &str,
+) -> bool {
+    error.test.to_lowercase().contains(needle)
+        || error.message.to_lowercase().contains(needle)
+        || error
+            .description
+            .as_deref()
+            .is_some_and(|text| text.to_lowercase().contains(needle))
+}
+
+/// Live node/way/relation counts of one data set.
+fn layer_counts(data: &crate::osm::DataSet) -> (usize, usize, usize) {
+    (
+        data.nodes.values().filter(|node| !node.deleted).count(),
+        data.ways.values().filter(|way| !way.deleted).count(),
+        data.relations
+            .values()
+            .filter(|relation| !relation.deleted)
+            .count(),
+    )
+}
+
 fn selected(app: &RosmApp) -> Result<PrimitiveRef, String> {
     app.shell
         .selection
@@ -1214,5 +1535,156 @@ mod tests {
         assert_eq!(app.data().way(10).unwrap().nodes, vec![2, 1]);
         run_script(&mut app, "undo\n").unwrap();
         assert_eq!(app.data().way(10).unwrap().nodes, vec![1, 2]);
+    }
+
+    #[test]
+    fn timed_runs_report_one_entry_per_command() {
+        let mut app = app();
+        let timings =
+            run_script_timed(&mut app, "# a comment\nselect node:1\n\nzoom 12\n").unwrap();
+        assert_eq!(timings.len(), 2);
+        assert_eq!(timings[0].line, 2);
+        assert_eq!(timings[0].command, "select node:1");
+        assert_eq!(timings[1].line, 4);
+        assert!(timings.iter().all(|timing| timing.elapsed.as_nanos() > 0));
+    }
+
+    #[test]
+    fn pan_and_zoom_change_the_viewport_without_a_rendered_frame() {
+        let mut app = app();
+        run_script(&mut app, "view 52.9 8.4 14\npan 100 -50\nzoom 16\n").unwrap();
+        assert!((app.map.zoom_level() - 16.0).abs() < 1e-9);
+        assert_ne!(app.map.center_lat, 52.9);
+        assert_ne!(app.map.center_lon, 8.4);
+    }
+
+    #[test]
+    fn add_node_selects_the_new_primitive() {
+        let mut app = app();
+        run_script(&mut app, "add-node 52.95 8.45\n").unwrap();
+        let Some(PrimitiveRef::Node(id)) = app.shell.selection.single() else {
+            panic!("the new node is selected");
+        };
+        assert_eq!(app.data().node(id).unwrap().lat, 52.95);
+    }
+
+    #[test]
+    fn select_way_node_then_split_makes_two_ways() {
+        let mut app = app();
+        run_script(
+            &mut app,
+            "draw-begin\ndraw-at 52.92 8.42\ndraw-at 52.93 8.43\ndraw-at 52.94 8.44\ndraw-end\nselect-way-node way:-1 1\nsplit\n",
+        )
+        .unwrap();
+        let live_ways = app
+            .data()
+            .ways
+            .values()
+            .filter(|way| !way.deleted)
+            .count();
+        assert_eq!(live_ways, 3, "way 10 plus the two split chunks");
+    }
+
+    #[test]
+    fn validator_find_and_lacks_follow_a_tag_fix() {
+        let mut app = app();
+        run_script(
+            &mut app,
+            "add-node 52.95 8.45\n\
+             tag name Dogfood bench\n\
+             tag name:en Wrong translation\n\
+             validate\n\
+             validator-find Dogfood bench\n\
+             tag name:en Dogfood bench\n\
+             validate\n\
+             validator-lacks Dogfood bench\n",
+        )
+        .unwrap();
+        assert!(app.validator.errors.iter().all(|error| {
+            !error.summary().contains("Dogfood bench")
+        }));
+    }
+
+    #[test]
+    fn validator_fix_applies_the_first_matching_fix() {
+        let mut app = RosmApp::new(rosm_core::xml::parse_str(
+            r#"<osm version='0.6'>
+              <node id='1' lat='52.90' lon='8.40'/>
+              <node id='2' lat='52.91' lon='8.41'/>
+              <way id='10'><nd ref='1'/><nd ref='2'/><tag k='highway' v='path'/></way>
+              <way id='11'><nd ref='1'/><nd ref='2'/><tag k='highway' v='path'/></way>
+            </osm>"#,
+        ));
+        run_script(
+            &mut app,
+            "validate\nvalidator-fix Duplicated ways\nvalidator-lacks Duplicated ways\n",
+        )
+        .unwrap();
+        assert_eq!(
+            app.data()
+                .ways
+                .values()
+                .filter(|way| !way.deleted)
+                .count(),
+            1
+        );
+    }
+
+    #[test]
+    fn select_search_uses_the_search_expression() {
+        let mut app = app();
+        run_script(&mut app, "select-search type:way\n").unwrap();
+        assert_eq!(app.shell.selection.single(), Some(PrimitiveRef::Way(10)));
+        assert!(run_script(&mut app, "select-search (\n").is_err());
+    }
+
+    #[test]
+    fn close_dialog_dismisses_the_frontmost_window() {
+        let mut app = app();
+        run_script(&mut app, "help\nclose-dialog\n").unwrap();
+        assert!(!app.shell.help.open);
+        run_script(&mut app, "cheatsheet\nclose-dialog\n").unwrap();
+        assert!(!app.shell.shortcuts_dialog);
+        assert!(run_script(&mut app, "close-dialog\n").is_ok());
+    }
+
+    #[test]
+    fn overlay_dock_and_notes_commands_run() {
+        let mut app = app();
+        run_script(
+            &mut app,
+            "help\ndock-section tags off\ndock off\n\
+             gpx fixtures/track.gpx\ngpx-remove 0\n\
+             notes-demo\nnotes-layer off\nclose-dialog\n",
+        )
+        .unwrap();
+        assert!(!app.shell.help.open);
+        assert!(!app.shell.tags_section_open);
+        assert!(!app.shell.right_dock_open);
+        assert!(app.layers.items.is_empty());
+        assert!(!app.services.notes.visible);
+        assert!(run_script(&mut app, "dock-section bogus\n").is_err());
+    }
+
+    #[test]
+    fn save_as_counts_and_layer_compare_round_trip() {
+        let dir = std::env::temp_dir().join(format!(
+            "rosm-gui-script-roundtrip-{}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("roundtrip.osm");
+        let mut app = app();
+        run_script(
+            &mut app,
+            &format!(
+                "save-as {}\nlayer-open {}\ncompare-counts 0\nexpect-counts 2 1 0\nlayer-remove 1\ncounts\n",
+                path.display(),
+                path.display()
+            ),
+        )
+        .unwrap();
+        assert_eq!(app.data_layer_count(), 1);
+        assert!(run_script(&mut app, "expect-counts 9 9 9\n").is_err());
     }
 }

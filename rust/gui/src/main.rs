@@ -49,7 +49,7 @@ ROSM - a pure-Rust OpenStreetMap editor
 
 USAGE:
     rosm-gui [<file.osm>]
-    rosm-gui --screenshot <out.png> [--size WxH] [--style NAME|FILE] [--select KIND:ID] [--script FILE] <file.osm>
+    rosm-gui --screenshot <out.png> [--size WxH] [--style NAME|FILE] [--select KIND:ID] [--script FILE] [--script-times] <file.osm>
     rosm-gui --bench-frames N [--size WxH] [--style NAME|FILE] <file.osm>
     rosm-gui --bench-perf [--frames N] [--repeat N] [--size WxH] <file.osm>
     rosm-gui --validate-dump <out.tsv> <file.osm>
@@ -67,6 +67,7 @@ OPTIONS:
                             or a .mapcss file path.
     --select <KIND:ID>      Preselect a primitive, e.g. way:-103749.
     --script <FILE>         Run a scripted edit state before the window/screenshot.
+    --script-times          Print one timing per script command (profiling).
     -h, --help              Print this help.";
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -74,6 +75,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut screenshot: Option<PathBuf> = None;
     let mut bench: Option<usize> = None;
     let mut script: Option<PathBuf> = None;
+    let mut script_times = false;
     let mut style: Option<String> = None;
     let mut size = (1280u32, 800u32);
     let mut selection: Option<PrimitiveRef> = None;
@@ -163,6 +165,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     io::Error::new(io::ErrorKind::InvalidInput, "--script needs a file")
                 })?));
             }
+            "--script-times" => script_times = true,
             "--style" => {
                 style = Some(args.next().ok_or_else(|| {
                     io::Error::new(io::ErrorKind::InvalidInput, "--style needs a name or file")
@@ -280,12 +283,37 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     if let Some(script_path) = script {
         let text = std::fs::read_to_string(&script_path)?;
-        script::run_script(&mut app, &text).map_err(|error| {
-            io::Error::new(
-                io::ErrorKind::InvalidInput,
-                format!("{}: {error}", script_path.display()),
-            )
-        })?;
+        if script_times {
+            let mut commands = 0usize;
+            let mut total = std::time::Duration::ZERO;
+            script::run_script_profiled(&mut app, &text, |timing| {
+                commands += 1;
+                total += timing.elapsed;
+                println!(
+                    "script line {:>3}: {:>9.1} ms  {}",
+                    timing.line,
+                    timing.elapsed.as_secs_f64() * 1000.0,
+                    timing.command
+                );
+            })
+            .map_err(|error| {
+                io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    format!("{}: {error}", script_path.display()),
+                )
+            })?;
+            println!(
+                "script total: {:.1} ms in {commands} command(s)",
+                total.as_secs_f64() * 1000.0
+            );
+        } else {
+            script::run_script(&mut app, &text).map_err(|error| {
+                io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    format!("{}: {error}", script_path.display()),
+                )
+            })?;
+        }
     }
 
     if let Some(out) = screenshot {

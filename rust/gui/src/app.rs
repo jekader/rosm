@@ -1459,6 +1459,27 @@ impl RosmApp {
         self.needs_fit = false;
     }
 
+    /// Sets the JOSM-style zoom level without moving the centre (used by the
+    /// screenshot/script path, which has no rendered map rectangle yet).
+    pub fn set_zoom_level(&mut self, zoom_level: f64) {
+        if !zoom_level.is_finite() {
+            self.shell.set_status("Zoom level is not a finite number");
+            return;
+        }
+        self.map.zoom = (2f64.powf(zoom_level) * 256.0 / 360.0)
+            .clamp(crate::map::MapView::MIN_ZOOM, crate::map::MapView::MAX_ZOOM);
+        self.needs_fit = false;
+        self.shell
+            .set_status(format!("Zoom {:.1}", self.map.zoom_level()));
+    }
+
+    /// Pans the map by a screen-space delta (a scripted drag).
+    pub fn pan_by(&mut self, dx: f32, dy: f32) {
+        self.remember_zoom();
+        self.map.pan(egui::vec2(dx, dy));
+        self.shell.set_status("Panned the map");
+    }
+
     /// Frames the data once; the canvas calls this before painting.
     pub fn fit_if_needed(&mut self, rect: egui::Rect) {
         if let Some((min_lat, min_lon, max_lat, max_lon)) = self.pending_view_bounds.take() {
@@ -5091,6 +5112,12 @@ impl RosmApp {
             }
         }
         false
+    }
+
+    /// Closes the frontmost modal exactly like Esc; returns whether one was
+    /// open. The script runner uses it to open and dismiss real dialogs.
+    pub fn dismiss_top_dialog(&mut self) -> bool {
+        self.close_dialog()
     }
 
     /// Draws one frame of the whole shell.

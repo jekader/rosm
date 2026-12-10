@@ -1,3 +1,26 @@
 # ROSM language catalog: es
 # Format: msgid<TAB>msgstr (escapes: \\, \t, \n).
-# English is the canonical msgid list; a miss falls back to the msgid.
+# Generated from JOSM's .lang files by tools/josm-translations.
+# 21 of 135 English msgids matched (16%); the rest fall back to English.
+# Hand edits are welcome; regenerating replaces this file.
+Add	Añadir
+Advanced	Avanzado
+Apply	Aplicar
+Changesets	Modificaciones
+Clear	Limpiar
+Close	Cerrar
+Default	Predeterminado
+Filter	Filtrar
+Grid	Grilla
+Imagery	Imágenes
+Language	Idioma
+Layers	Capas
+Notes	Notas
+Plugins	Complementos
+Preferences	Preferencias
+Projection	Proyección
+Reload from file	Recargar desde el archivo
+Reset	Reiniciar
+Selection	Selección
+Tag checker rules	Reglas del Validador de etiquetas
+Tags	Etiquetas

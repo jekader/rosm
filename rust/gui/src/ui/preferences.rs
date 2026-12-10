@@ -358,6 +358,45 @@ fn display_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
     }
 
     ui.separator();
+    ui.label(RichText::new(tr.t("Language")).strong());
+    let setting = app.shell.preferences.language.clone();
+    let mut chosen: Option<String> = None;
+    ui.horizontal_wrapped(|ui| {
+        let system = i18n::Language::from_setting(i18n::SYSTEM_SETTING);
+        let system_label = format!("{} ({})", tr.t("System"), system.name());
+        let system_selected = setting.trim().is_empty()
+            || setting == i18n::SYSTEM_SETTING
+            || Language::from_code(&setting).is_none();
+        if ui
+            .selectable_label(system_selected, system_label)
+            .on_hover_text(tr.t("Follow the desktop locale when a shipped language matches"))
+            .clicked()
+        {
+            chosen = Some(i18n::SYSTEM_SETTING.to_owned());
+        }
+        for language in Language::all() {
+            if ui
+                .selectable_label(setting == language.code(), language.label())
+                .clicked()
+            {
+                chosen = Some(language.code().to_owned());
+            }
+        }
+    });
+    if let Some(setting) = chosen {
+        app.set_language(&setting);
+        app.remember_ui_settings();
+    }
+    ui.label(
+        RichText::new(tr.t(
+            "Coverage is the share of English strings the catalog carries; missing \
+             strings stay English. A change applies immediately.",
+        ))
+        .weak()
+        .size(11.0),
+    );
+
+    ui.separator();
     ui.label(RichText::new(tr.t("Panels")).strong());
     let mut dock_dirty = false;
     if ui
@@ -582,44 +621,6 @@ fn display_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
             }
         }
     });
-    ui.separator();
-    ui.label(RichText::new(tr.t("Language")).strong());
-    let setting = app.shell.preferences.language.clone();
-    let mut chosen: Option<String> = None;
-    ui.horizontal_wrapped(|ui| {
-        let system = i18n::Language::from_setting(i18n::SYSTEM_SETTING);
-        let system_label = format!("{} ({})", tr.t("System"), system.name());
-        let system_selected = setting.trim().is_empty()
-            || setting == i18n::SYSTEM_SETTING
-            || Language::from_code(&setting).is_none();
-        if ui
-            .selectable_label(system_selected, system_label)
-            .on_hover_text(tr.t("Follow the desktop locale when a shipped language matches"))
-            .clicked()
-        {
-            chosen = Some(i18n::SYSTEM_SETTING.to_owned());
-        }
-        for language in Language::all() {
-            if ui
-                .selectable_label(setting == language.code(), language.label())
-                .clicked()
-            {
-                chosen = Some(language.code().to_owned());
-            }
-        }
-    });
-    if let Some(setting) = chosen {
-        app.set_language(&setting);
-        app.remember_ui_settings();
-    }
-    ui.label(
-        RichText::new(tr.t(
-            "Coverage is the share of English strings the catalog carries; missing \
-             strings stay English. A change applies immediately.",
-        ))
-        .weak()
-        .size(11.0),
-    );
 }
 
 fn map_style_tab(app: &mut RosmApp, ui: &mut egui::Ui) {

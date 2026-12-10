@@ -1,0 +1,5 @@
+# Scripted state for docs/preferences-language.png: the Display tab in German,
+# showing the shipped language list and its coverage.
+language de
+preferences
+preferences-tab display

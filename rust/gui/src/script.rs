@@ -567,6 +567,13 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
             .style
             .set_enabled(rest.trim(), false)
             .map_err(|error| error)?,
+        "language" => {
+            let setting = rest.trim();
+            if setting.is_empty() {
+                return Err("language needs a code such as de or system".to_owned());
+            }
+            app.set_language(setting);
+        }
         "preferences" => app.open_preferences(),
         "plugin-enable" | "plugin-disable" => {
             let id = rest.trim();
@@ -1043,6 +1050,16 @@ mod tests {
 
     fn app() -> RosmApp {
         RosmApp::new(rosm_core::xml::parse_str(&fixture()))
+    }
+
+    #[test]
+    fn language_script_command_switches_the_catalog() {
+        let mut app = app();
+        run_script(&mut app, "language de\npreferences\n").unwrap();
+        assert_eq!(app.shell.language.code(), "de");
+        assert_eq!(app.shell.language.t("Preferences"), "Einstellungen");
+        assert!(app.shell.preferences.open);
+        assert!(run_script(&mut app, "language\n").is_err());
     }
 
     #[test]

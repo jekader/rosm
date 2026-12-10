@@ -370,7 +370,10 @@ mod tests {
     fn language_codes_and_coverage() {
         assert_eq!(Language::from_code("de"), Language::from_code("DE"));
         assert_eq!(Language::from_code("pt-BR"), Language::from_code("pt_BR"));
-        assert_eq!(Language::from_code("pt_BR").map(Language::code), Some("pt_BR"));
+        assert_eq!(
+            Language::from_code("pt_BR").map(Language::code),
+            Some("pt_BR")
+        );
         assert_eq!(Language::from_code("xx"), None);
         assert_eq!(Language::default(), Language::english());
         assert!(Language::english().is_english());
@@ -383,7 +386,10 @@ mod tests {
     #[test]
     fn system_locales_map_when_a_catalog_exists() {
         assert_eq!(locale_to_language("de_DE.UTF-8"), Language::from_code("de"));
-        assert_eq!(locale_to_language("pt_BR.UTF-8"), Language::from_code("pt_BR"));
+        assert_eq!(
+            locale_to_language("pt_BR.UTF-8"),
+            Language::from_code("pt_BR")
+        );
         assert_eq!(locale_to_language("pt-BR"), Language::from_code("pt_BR"));
         assert_eq!(locale_to_language("fr_FR@euro"), Language::from_code("fr"));
         assert_eq!(locale_to_language("en_GB.UTF-8"), Some(Language::english()));
@@ -399,7 +405,10 @@ mod tests {
     fn a_partial_catalog_keeps_the_english_source() {
         let de = Language::from_code("de").unwrap();
         // Whatever German ships, a miss is the English msgid itself.
-        assert_eq!(de.t("A string no catalog could contain 12345"), "A string no catalog could contain 12345");
+        assert_eq!(
+            de.t("A string no catalog could contain 12345"),
+            "A string no catalog could contain 12345"
+        );
         assert_eq!(Language::english().t("Preferences"), "Preferences");
     }
 }

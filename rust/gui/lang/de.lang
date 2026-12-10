@@ -1,8 +1,26 @@
 # ROSM language catalog: de
 # Format: msgid<TAB>msgstr (escapes: \\, \t, \n).
-# Generated from JOSM's .lang files by tools/josm-translations; hand edits welcome.
+# Generated from JOSM's .lang files by tools/josm-translations.
+# 21 of 135 English msgids matched (16%); the rest fall back to English.
+# Hand edits are welcome; regenerating replaces this file.
+Add	Hinzufügen
+Advanced	Erweitert
 Apply	Übernehmen
+Changesets	Änderungssätze
+Clear	Löschen
 Close	Schließen
+Default	Voreinstellung
+Grid	Gitter
+Imagery	Hintergrundbild
 Language	Sprache
+Layers	Ebenen
+Notes	Hinweise
+OSM API	OSM-API
+Plugins	Erweiterungen
 Preferences	Einstellungen
+Projection	Projektion
+Reload from file	Von Datei nachladen
 Reset	Zurücksetzen
+Selection	Auswahl
+Tag checker rules	Merkmalsregeln
+Tags	Merkmale

@@ -260,17 +260,23 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
   shows the union of their tags; a shared value is prefilled, mixed values are
   hinted, and each change applies to all of them as one undoable command.
 - **Relations**: Edit → Relations… lists every relation (with a filter),
-  creates one from the selection, and opens the member table: tick rows to
-  remove, edit roles in place, reorder with `↑`/`↓`, append the current
-  selection with a role. Each change is one undoable core command. A
+  creates one from the selection (suggesting multipolygon, route or
+  collection and the preset's member roles), and opens the member table: tick
+  rows to remove, edit roles in place, reorder with `↑`/`↓` or by dragging a
+  row, add the current selection with a role (preset-suggested and numbered
+  for routes) or an id (`n123`, `w123`, `r123`, even when the object is not
+  downloaded - missing members are marked), and sort by type/id/role,
+  role/id, id or reverse. Each change is one undoable core command. A
   collapsible relation tree expands nested relations and marks members that
-  are not downloaded; clicking a tree row or a member selects it on the map,
-  Select members selects the whole relation, Zoom to relation frames its
-  downloaded members, the member filter narrows the table by kind/id/role,
-  Edit relation tags selects the relation for the Tags inspector, and Download
-  missing members fetches the absent objects (nested relations included) as one
-  undoable download. The relation list can also show only relations that
-  contain a selected object. Edit → Merge selection… (`Ctrl+Shift+M`) copies the selected
+  are not downloaded; hovering a member highlights it on the map and
+  clicking selects and frames it, Select members selects the whole relation,
+  Zoom to relation frames its downloaded members, the member filter takes
+  JOSM-style tokens (`type:way role:outer n123`), the parent relations list
+  jumps to a relation that contains this one, Edit relation tags selects the
+  relation for the Tags inspector, and Download missing members fetches the
+  absent objects in one `/full` request and reports what could not be
+  fetched. The relation list can also show only relations that contain a
+  selected object. Edit → Merge selection… (`Ctrl+Shift+M`) copies the selected
   objects into another data layer without changing the source.
 - **Presets**: `F3` opens the preset search (name, group, tag or field value)
   over the JOSM-XML preset catalog - the embedded built-in definitions plus any

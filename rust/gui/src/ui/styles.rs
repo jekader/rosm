@@ -30,10 +30,10 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
         .open(&mut open)
         .show(ui.ctx(), |ui| {
             ui.label(
-                RichText::new(
+                RichText::new(tr.t(
                     "MapCSS stylesheets painted onto the map canvas, bottom first; \
                      a later style overlays the ones below it.",
-                )
+                ))
                 .weak(),
             );
             ui.separator();
@@ -45,12 +45,12 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
                 ui.horizontal(|ui| {
                     let mut on = true;
                     if ui
-                        .checkbox(&mut on, &entry.name)
-                        .on_hover_text(if count > 1 {
+                        .checkbox(&mut on, tr.t(&entry.name))
+                        .on_hover_text(tr.t(if count > 1 {
                             "Disable this style"
                         } else {
                             "At least one style must stay enabled"
-                        })
+                        }))
                         .changed()
                         && !on
                     {
@@ -89,7 +89,10 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
                 ui.add_space(4.0);
                 ui.label(RichText::new(tr.t("Available styles")).weak());
                 for entry in available {
-                    if ui.button(format!("Enable {}", entry.name)).clicked() {
+                    if ui
+                        .button(format!("{} {}", tr.t("Enable"), tr.t(&entry.name)))
+                        .clicked()
+                    {
                         toggle = Some((entry.id(), true));
                     }
                 }
@@ -116,18 +119,18 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
                 if ui.button(tr.t("Load")).clicked() {
                     let path = PathBuf::from(app.shell.style_path_input.trim());
                     if path.as_os_str().is_empty() {
-                        app.shell.style_error = Some("Choose a .mapcss file".to_owned());
+                        app.shell.style_error = Some(tr.t("Choose a .mapcss file").to_owned());
                     } else {
                         load_path = Some(path);
                     }
                 }
             });
             ui.label(
-                RichText::new(
+                RichText::new(tr.t(
                     "Styles are also discovered in ROSM_STYLES_DIR or \
                      $XDG_CONFIG_HOME/rosm/styles. @import is resolved relative to \
                      the loaded file.",
-                )
+                ))
                 .weak()
                 .size(11.0),
             );
@@ -166,7 +169,10 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
                 if let Err(error) = app.persist_settings() {
                     app.shell.style_error = Some(error);
                 }
-                app.shell.set_status(app.shell.tf("Loaded map style {0} from {1}", &[&app.map.style.name, &path.display()]));
+                app.shell.set_status(app.shell.tf(
+                    "Loaded map style {0} from {1}",
+                    &[&tr.t(&app.map.style.name), &path.display()],
+                ));
             }
             Err(error) => app.shell.style_error = Some(error),
         }
@@ -181,7 +187,7 @@ pub(crate) fn select_style(app: &mut RosmApp, id: &str) -> Result<(), String> {
     app.map.style.select(id)?;
     app.persist_settings()?;
     app.shell
-        .set_status(format!("{}: {}", tr.t("Map style"), app.map.style.name));
+        .set_status(format!("{}: {}", tr.t("Map style"), tr.t(&app.map.style.name)));
     Ok(())
 }
 
@@ -204,7 +210,11 @@ fn settings_window(app: &mut RosmApp, ui: &mut egui::Ui) {
         .open(&mut open)
         .show(ui.ctx(), |ui| {
             ui.label(
-                RichText::new(format!("Settings declared by the {style_name} style.")).weak(),
+                RichText::new(app.shell.tf(
+                    "Settings declared by the {0} style.",
+                    &[&tr.t(&style_name)],
+                ))
+                .weak(),
             );
             ui.separator();
             if settings.is_empty() {
@@ -217,7 +227,7 @@ fn settings_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                     .style
                     .setting_value(&setting.name)
                     .unwrap_or(setting.default);
-                if ui.checkbox(&mut value, &setting.label).changed() {
+                if ui.checkbox(&mut value, tr.t(&setting.label)).changed() {
                     changed = Some((setting.name.clone(), value));
                 }
                 ui.horizontal(|ui| {
@@ -255,7 +265,7 @@ fn settings_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     }
     if reset {
         app.map.style.reset_settings();
-        finish_setting_change(app, "Style settings reset to defaults".to_owned());
+        finish_setting_change(app, tr.t("Style settings reset to defaults").to_owned());
     }
 }
 

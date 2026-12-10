@@ -96,6 +96,7 @@ Apply to the selection	Apply to the selection
 Area size:	Area size:
 Areas around places	Areas around places
 Ask	Ask
+At least one style must stay enabled	At least one style must stay enabled
 Audio	Audio
 Audio {0} ({1}); audio playback is deferred in this build	Audio {0} ({1}); audio playback is deferred in this build
 Authentication	Authentication
@@ -124,6 +125,7 @@ Changeset manager…	Changeset manager…
 Changeset tags:	Changeset tags:
 Changesets	Changesets
 Checked	Checked
+Choose a .mapcss file	Choose a .mapcss file
 Choose a GPX layer to convert	Choose a GPX layer to convert
 Choose an OSM file to open	Choose an OSM file to open
 Choose where to save the OSM file	Choose where to save the OSM file
@@ -239,6 +241,7 @@ Deny	Deny
 Desktop	Desktop
 Devices	Devices
 Disable all	Disable all
+Disable this style	Disable this style
 Discard	Discard
 Discard all	Discard all
 Discarded the autosaved layers	Discarded the autosaved layers
@@ -309,6 +312,7 @@ Edit relation…	Edit relation…
 Edit the ignore list and the enabled validator rules	Edit the ignore list and the enabled validator rules
 Editing relation {0}	Editing relation {0}
 Editing tags of relation {0}	Editing tags of relation {0}
+Enable	Enable
 Enable all	Enable all
 Enable the remote-control HTTP endpoint	Enable the remote-control HTTP endpoint
 Engineering grid	Engineering grid
@@ -406,6 +410,7 @@ Inserted node {0} into way {1} - Enter finishes, Esc ends and keeps the way	Inse
 Interface scale	Interface scale
 Invert selection	Invert selection
 Inverted selection: {0} primitive(s) selected	Inverted selection: {0} primitive(s) selected
+JOSM default	JOSM default
 Join node to way	Join node to way
 Joined areas into {0} way(s){1}	Joined areas into {0} way(s){1}
 Joined node {0} to way {1}{2}	Joined node {0} to way {1}{2}
@@ -461,6 +466,7 @@ Map style order	Map style order
 Map style settings	Map style settings
 Map style settings…	Map style settings…
 Map style…	Map style…
+MapCSS stylesheets painted onto the map canvas, bottom first; a later style overlays the ones below it.	MapCSS stylesheets painted onto the map canvas, bottom first; a later style overlays the ones below it.
 Max lat	Max lat
 Max lon	Max lon
 Maximum error in meters (larger removes more nodes):	Maximum error in meters (larger removes more nodes):
@@ -483,6 +489,7 @@ Method	Method
 Min lat	Min lat
 Min lon	Min lon
 Mine	Mine
+Minimal	Minimal
 Minimap	Minimap
 Minimize the dock (View → Panels → Right dock)	Minimize the dock (View → Panels → Right dock)
 Mirror	Mirror
@@ -841,6 +848,7 @@ Session…	Session…
 Set	Set
 Set tag	Set tag
 Set the key and value above on every selected primitive	Set the key and value above on every selected primitive
+Settings declared by the {0} style.	Settings declared by the {0} style.
 Shortcut rebinding cancelled	Shortcut rebinding cancelled
 Shortcuts	Shortcuts
 Show	Show
@@ -883,7 +891,9 @@ Stop and start on the port above	Stop and start on the port above
 Style	Style
 Style setting	Style setting
 Style setting overrides	Style setting overrides
+Style settings reset to defaults	Style settings reset to defaults
 Style settings…	Style settings…
+Styles are also discovered in ROSM_STYLES_DIR or $XDG_CONFIG_HOME/rosm/styles. @import is resolved relative to the loaded file.	Styles are also discovered in ROSM_STYLES_DIR or $XDG_CONFIG_HOME/rosm/styles. @import is resolved relative to the loaded file.
 Styles directory	Styles directory
 Suggest:	Suggest:
 System	System
@@ -896,6 +906,7 @@ Tags (all selected)	Tags (all selected)
 Tags updated	Tags updated
 Tags:	Tags:
 The Download button below fetches this box.	The Download button below fetches this box.
+The active stylesheet, its setting::* toggles and loaded .mapcss files are the same catalog as View → Style → Map style…	The active stylesheet, its setting::* toggles and loaded .mapcss files are the same catalog as View → Style → Map style…
 The clipboard has no tags to paste	The clipboard has no tags to paste
 The data set has unsaved changes.	The data set has unsaved changes.
 The draft must end on the first or last node of the way to follow	The draft must end on the first or last node of the way to follow

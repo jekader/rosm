@@ -626,18 +626,30 @@ fn display_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
 fn map_style_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
     let tr = app.shell.language;
     ui.label(RichText::new(tr.t("Active style")).strong());
-    ui.label(format!("{} ({})", app.map.style.name, app.map.style.source_id));
+    ui.label(format!(
+        "{} ({})",
+        tr.t(&app.map.style.name),
+        app.map.style.source_id
+    ));
     ui.separator();
     let entries = app.map.style.entries.clone();
     let current = app.map.style.source_id.clone();
     for entry in entries {
         let selected = entry.id() == current;
-        if ui.selectable_label(selected, entry.name.clone()).clicked() && !selected {
+        if ui
+            .selectable_label(selected, tr.t(&entry.name))
+            .clicked()
+            && !selected
+        {
             match select_style(app, &entry.id()) {
                 Ok(()) => {
                     app.shell.preferences.error = None;
                     app.shell.preferences.message =
-                        Some(format!("Map style: {}", app.map.style.name));
+                        Some(format!(
+                            "{}: {}",
+                            tr.t("Map style"),
+                            tr.t(&app.map.style.name)
+                        ));
                 }
                 Err(error) => app.shell.preferences.error = Some(error),
             }
@@ -657,10 +669,10 @@ fn map_style_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
         }
     });
     ui.label(
-        RichText::new(
+        RichText::new(tr.t(
             "The active stylesheet, its setting::* toggles and loaded .mapcss \
              files are the same catalog as View → Style → Map style…",
-        )
+        ))
         .weak()
         .size(11.5),
     );

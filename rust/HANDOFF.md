@@ -13,10 +13,31 @@ Snapshot for a fresh session. Pointers only; read the files for detail.
 - **Wave 4:** all validator test classes and the MapCSS selector set are ported. `io/session` is ported manually for OSM data layers (`rust/app/src/session.rs`, `.jos`/`.joz`). `data/validation/util` is partially ported (Entities, aggregation, segment cells).
 - **Wave 5 (2026-12-06):** the projection manual math is complete — all 14 `Proj` classes are hand-ported in `rust/app/src/proj.rs`. The actions geometry is headless in `rust/rosm-core`: `orthogonalize.rs` (OrthogonalizeAction), `align.rs` (AlignInLineAction), `distribute.rs` (DistributeAction) and `join_areas.rs` (JoinAreasAction assembly core + command side: intersection insertion, splitting, relation fixup; recorded via the `join_areas` workflow oracle command). Search criteria `timestamp:`, `wayLength:` and `areaSize:` (closed ways) are done in `rust/app/src/search.rs`.
 - **Track B / M2 (2026-12-06):** OSM API 0.6 client in `rust/rosm-core/src/api` (map download, object-id downloads through `download_url`, changeset create/close, diff upload, typed conflicts) wired into `rosm edit --download/--download-url/--upload`. A successful upload applies the server diff as one undo step and purges uploaded tombstones (`DataSet.cleanupDeletedPrimitives`). OAuth2 token refresh lives in the core client and the authorization flow (browser redirect, state check, code exchange) in `rust/gui`; the CLI stays bearer-token only (env/file).
-- **Track B / M1 (new, 2026-12-06):** editor core in **`rust/rosm-core`** — data model, OSM XML read/write, OSM PBF read/write (zlib/DEFLATE decode, stored-zlib/raw write, dense-node write, full Info metadata), snapshot undo/redo, and add/move/delete/draw/extend/split/combine/reverse/merge/tag commands with relation-membership updates and JOSM's reverse tag correction. Verified by `rust/workflow-cases`: a Java harness runs each script through JOSM's command classes and `cargo test` diffs the canonical dump; XML save is byte-identical for the recorded case, and JOSM reads the Rust-written PBF. 22 workflow cases pass. `rust/app` path-depends on the core (validate opens through it; `rosm edit` runs a workflow script and saves). See ADR-019.
+- **Track B / M1 (new, 2026-12-06):** editor core in **`rust/rosm-core`** — data model, OSM XML read/write, OSM PBF read/write (zlib/DEFLATE decode, stored-zlib/raw write, dense-node write, full Info metadata), snapshot undo/redo, and add/move/delete/draw/extend/split/combine/reverse/merge/tag commands with relation-membership updates and JOSM's reverse tag correction. Verified by `rust/workflow-cases`: a Java harness runs each script through JOSM's command classes and `cargo test` diffs the canonical dump; XML save is byte-identical for the recorded case, and JOSM reads the Rust-written PBF. 52 workflow cases pass. `rust/app` path-depends on the core (validate opens through it; `rosm edit` runs a workflow script and saves). See ADR-019.
 
-## M1 workflow verification (important)
-`rust/workflow-cases/record.sh` re-records oracle dumps with `dist/josm-custom.jar` + ivy jars. `rust/rosm-core/tests/workflow_cases.rs` runs `rosm-workflow` for every case and diffs `expected.dump` (and `expected.osm` for save). `cargo test` in `rust/rosm-core` covers XML/PBF round-trips, inflate (stored/fixed/dynamic), and the recorded edit workflows. `./target/debug/rosm-pbf in.osm out.pbf` converts formats for manual JOSM cross-checks.
+## Workflow-oracle verification (important)
+`rust/workflow-cases/record.sh` re-records oracle dumps with `dist/josm-custom.jar` + ivy jars (JVM capped at `-Xmx2g`, one JVM at a time). `rust/rosm-core/tests/workflow_cases.rs` runs `rosm-workflow` for every case and diffs `expected.dump` (and `expected.osm` for save). `cargo test` in `rust/rosm-core` covers XML/PBF round-trips, inflate (stored/fixed/dynamic), and the recorded edit workflows. `./target/debug/rosm-pbf in.osm out.pbf` converts formats for manual JOSM cross-checks.
+
+**52 cases now.** The M1 set was 26; 26 more were recorded for the later command families:
+relation member add (append and at index), remove, move, role change, type change and sort;
+purge; detach from relations; delete with references; delete detaching; multipolygon create
+and update (inner rings, duplicate/non-way members, role rewrite); align in line and in
+circle; create circle; distribute nodes and along a way; join node to way with and without
+moving the node; unglue a shared node and a self-crossing way; simplify; split at a segment;
+delete a way segment; mirror; close way. How to add a case is in
+`rust/workflow-cases/README.md`: fixture + script, record the JOSM side, copy the case into
+`rust/rosm-core/tests/workflow-cases/cases/`, then run `cargo test --test workflow_cases`.
+
+### Known differences (deliberate, no recorded case)
+| Area | Difference from JOSM | Reason |
+|---|---|---|
+| `OrthogonalizeAction` | ROSM squares a way in an anchored local frame (first node fixed); JOSM computes a best-fit heading, rotates, averages each horizontal/vertical node chain and rotates back. | The port is explicitly simplified; porting JOSM's full algorithm is separate work. |
+| Undo granularity of split-at-segment | ROSM inserts the node and splits as one undoable command; JOSM records the insertion and the split separately. | The case is marked `canonical`, which ignores undo/redo counts but compares all data. |
+| Negative id allocation | JOSM consumes throw-away ids (outside-world check nodes in create-circle, discarded ways in delete-way-segment); ROSM allocates one id per kept primitive. | Ids are arbitrary; `canonical` cases relabel negative ids and still compare coordinates, references and tags. |
+
+Commands that are GUI-interaction-only in JOSM have no headless counterpart and therefore no
+case: parallel way, extrude, rotate/scale by drag, and paste (map-view/clipboard driven).
+
 
 ## How `validate` is verified (important)
 Recorded cases live in `rust/app-cases/`; fixtures in `test/data/rust-port/`, inputs in `rust/inputs-all.jsonl`. Two normalizers make JVM internals ignorable (ADR-014): local negative OSM ids (`localid`) and durations (`dur`); JOSM's disk cache is kept out of the sandbox (`/tmp/opencode/josm-cache-$$`). Re-record with `app record` using `rust/app-cases/rust-anything.json`'s run/effects/fresh settings, then `app replay --build rust/app/target/debug/rosm`.

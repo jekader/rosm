@@ -1,0 +1,4 @@
+delete n100
+delete w200
+delete r300
+purge

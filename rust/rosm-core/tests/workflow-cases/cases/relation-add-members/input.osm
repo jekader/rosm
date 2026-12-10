@@ -1,0 +1,11 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<osm version='0.6' upload='never' generator='JOSM'>
+  <node id='100' version='1' lat='10.000' lon='20.000' />
+  <node id='101' version='1' lat='10.001' lon='20.001' />
+  <way id='200' version='1' action='modify' visible='true'><nd ref='100' /><nd ref='101' /><tag k='natural' v='wood' /></way>
+  <way id='201' version='1' action='modify' visible='true'><nd ref='101' /><nd ref='100' /><tag k='natural' v='water' /></way>
+  <relation id='300' version='1' action='modify' visible='true'>
+    <member type='way' ref='200' role='outer' />
+    <tag k='type' v='multipolygon' />
+  </relation>
+</osm>

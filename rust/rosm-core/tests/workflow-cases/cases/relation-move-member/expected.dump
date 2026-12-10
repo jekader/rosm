@@ -1,0 +1,7 @@
+dataset
+node 100 10.0000000 20.0000000
+node 101 10.0010000 20.0010000
+way 200 100,101
+relation 300 way:200:forward node:101:platform node:100:stop
+undo 1
+redo 0

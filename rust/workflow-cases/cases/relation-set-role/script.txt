@@ -1,0 +1,2 @@
+relation_role r300 0 inner
+relation_role r300 1 outer

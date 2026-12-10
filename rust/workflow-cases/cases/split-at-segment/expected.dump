@@ -1,0 +1,10 @@
+dataset
+node -1 10.0015000 20.0012000
+node 100 10.0000000 20.0000000
+node 101 10.0010000 20.0010000
+node 102 10.0020000 20.0020000
+node 103 10.0030000 20.0030000
+way -3 -1,102,103 [highway=residential,name=Split]
+way 200 100,101,-1 [highway=residential]
+undo 3
+redo 0

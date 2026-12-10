@@ -1,0 +1,8 @@
+dataset
+node 100 10.0000000 20.0000000
+node 101 10.0010000 20.0010000
+node 102 10.0020000 20.0020000
+way 100 101,102
+relation 300 way:100:part node:101:other
+undo 1
+redo 0

@@ -1,0 +1,1 @@
+join_node_way_move n103 w200 1 10.0015 20.0008

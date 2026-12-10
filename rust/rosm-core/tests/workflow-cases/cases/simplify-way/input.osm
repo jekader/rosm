@@ -1,0 +1,13 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<osm version='0.6' upload='never' generator='JOSM'>
+  <node id='100' version='1' lat='10.0000' lon='20.0000' />
+  <node id='101' version='1' lat='10.0005' lon='20.0010' />
+  <node id='102' version='1' lat='10.0010' lon='20.0020' />
+  <node id='103' version='1' lat='10.0015' lon='20.0030' />
+  <node id='104' version='1' lat='10.0020' lon='20.0040' />
+  <node id='105' version='1' lat='10.0025' lon='20.0050'><tag k='barrier' v='gate' /></node>
+  <node id='106' version='1' lat='10.0030' lon='20.0060' />
+  <node id='107' version='1' lat='10.0000' lon='20.0025' />
+  <way id='200' version='1' action='modify' visible='true'><nd ref='100' /><nd ref='101' /><nd ref='102' /><nd ref='103' /><nd ref='104' /><nd ref='105' /><nd ref='106' /><tag k='highway' v='residential' /></way>
+  <way id='201' version='1' action='modify' visible='true'><nd ref='102' /><nd ref='107' /><tag k='highway' v='service' /></way>
+</osm>

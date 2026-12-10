@@ -10,7 +10,7 @@ checkout stays as reference only (ADR-015).
 
 | Milestone | Status | What ships |
 | --- | --- | --- |
-| **M1 open-edit-save** | **done** | `rosm-core` data model, OSM XML/PBF read+write, snapshot undo/redo, add/move/delete/draw/split/combine/reverse/merge/tag commands with relation handling and JOSM reverse-tag correction; 22 workflow oracle cases, byte-identical XML save, JOSM reads the written PBF |
+| **M1 open-edit-save** | **done** | `rosm-core` data model, OSM XML/PBF read+write, snapshot undo/redo, add/move/delete/draw/split/combine/reverse/merge/tag commands with relation handling and JOSM reverse-tag correction; 52 workflow oracle cases, byte-identical XML save, JOSM reads the written PBF |
 | **M2 download-upload** | **done** | OSM API 0.6 client in `rosm-core::api` (capabilities, bbox and object downloads, changeset create/close, diff upload, typed 409 conflicts, OAuth2 refresh); GUI OAuth authorization, download/upload dialogs, conflict resolution and changeset manager |
 | **M3 map GUI** | **done** | `eframe`/`egui`/wgpu shell: map viewport, data/imagery/GPX layers, selection and editing tools, tag inspector, docks, shortcuts, headless `--screenshot`/`--bench-frames`; feature inventory in `rust/gui/FEATURES.md` |
 | **M4 depth** | **done** | Relations editor/list, presets (JOSM XML engine), imagery, search/filters, MapCSS map paint (incl. SVG icons), the full validator suite, history browser, notes, changeset manager, remote control, sessions, photo/GPX mapping |
@@ -36,6 +36,16 @@ originally deferred.
   vs JOSM **74 / 1,751 / 2,630**; 27 of the 29 producing test classes match
   exactly. `rust/validator-parity/` reproduces it; differences are in
   `VALIDATOR-PARITY.md`.
+- **Workflow-oracle coverage.** The JOSM oracle in `rust/workflow-cases` grew from 26 to
+  52 cases: relation member add/remove/move/role/type/sort, purge, detach from relations,
+  delete with references and detaching, multipolygon create/update, align in line/circle,
+  create circle, distribute nodes and along a way, join node to way, unglue shared and
+  self-crossing nodes, simplify, split at a segment, delete a way segment, mirror and close
+  way. Four port bugs were found and fixed: `delete_with_references` cascaded further than
+  JOSM, align-in-line and align-in-circle computed in lat/lon instead of JOSM's EastNorth
+  geometry (circle also redistributed angles instead of keeping them), and create-circle now
+  follows JOSM's exact arc distribution and orientation. Known differences are listed in
+  `rust/HANDOFF.md`.
 - **Editing-actions audit.** Non-branching way sequences, shared child
   objects, Update multipolygon, select-by-internal-point double-click, Update
   selection/modified, Download parent ways/relations, and relation-list
@@ -96,11 +106,11 @@ Everything was built and tested from scratch with
 
 | Suite | Result |
 | --- | --- |
-| `rosm-core` — `cargo test` | **391 passed, 0 failed** (363 library + 7 `api_editor` + 20 `api_mock` + 1 `workflow_cases`; other bins and doc-tests have no cases) |
-| `rosm-core` — `cargo test --features wasm` | **407 passed, 0 failed** (376 library + 7 + 20 + 3 `wasm_plugin` + 1) |
+| `rosm-core` — `cargo test` | **395 passed, 0 failed** (367 library + 7 `api_editor` + 20 `api_mock` + 1 `workflow_cases`; other bins and doc-tests have no cases) |
+| `rosm-core` — `cargo test --features wasm` | **411 passed, 0 failed** (380 library + 7 + 20 + 3 `wasm_plugin` + 1) |
 | `rosm` — `cargo test` | **201 passed, 0 failed** (183 library + 1 recorded-cases harness running all 397 trycmd cases + 7 `edit_api` + 6 `local_offline` + 4 `runjosm`) |
 | Recorded CLI replay | **397/397 passed, fallback rate 0.0%** (`rust-anything app replay` against `rust/app/target/debug/rosm`) |
-| `rosm-gui` — `cargo test` | **566 passed, 0 failed, 1 ignored** (the ignored test is the live OpenStreetMap tile fetch, marked `network`) |
+| `rosm-gui` — `cargo test` | **676 passed, 0 failed, 1 ignored** (the ignored test is the live OpenStreetMap tile fetch, marked `network`) |
 
 No failure or flake was observed in the clean run. The two new `rosm-core`
 gzip tests and the GUI remote-import test are included in the counts above.

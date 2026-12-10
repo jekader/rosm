@@ -81,6 +81,8 @@ pub struct RosmApp {
     pub lasso: Lasso,
     /// The rectangle dragged by the Zoom map mode.
     pub zoom_box: Option<ZoomBox>,
+    /// The rubber-band box dragged on empty canvas in the select/move mode.
+    pub select_box: Option<crate::tools::SelectBox>,
     /// The node being dragged, if any.
     pub drag: Option<MoveDrag>,
     /// The way segment being extruded, if any.
@@ -186,6 +188,7 @@ impl RosmApp {
             draft: DrawState::default(),
             lasso: Lasso::default(),
             zoom_box: None,
+            select_box: None,
             drag: None,
             extrude: None,
             accuracy: None,
@@ -2769,7 +2772,7 @@ impl RosmApp {
             return;
         };
         if drag.delta().length() < 2.0 {
-            self.shell.set_status("Drag a selected node to move it");
+            self.shell.set_status("Drag a selected object to move it");
             return;
         }
         let (lat, lon) = self.map.lat_lon_at(rect, drag.current);
@@ -2777,18 +2780,104 @@ impl RosmApp {
             return;
         };
         let (dlat, dlon) = (lat - dragged.lat, lon - dragged.lon);
-        let mut moves = Vec::new();
+        // Move every selected node and every node of a selected way.
+        let mut ids: Vec<i64> = Vec::new();
         for primitive in self.shell.selection.items() {
-            if let PrimitiveRef::Node(id) = primitive {
-                if let Some(node) = self.editor.data.node(*id) {
-                    moves.push((*id, node.lat + dlat, node.lon + dlon));
+            match primitive {
+                PrimitiveRef::Node(id) => ids.push(*id),
+                PrimitiveRef::Way(id) => {
+                    if let Some(way) = self.editor.data.way(*id) {
+                        ids.extend(way.nodes.iter().copied());
+                    }
                 }
+                PrimitiveRef::Relation(_) => {}
+            }
+        }
+        ids.sort_unstable();
+        ids.dedup();
+        let mut moves = Vec::new();
+        for id in ids {
+            if let Some(node) = self.editor.data.node(id) {
+                moves.push((id, node.lat + dlat, node.lon + dlon));
             }
         }
         if moves.is_empty() {
             moves.push((drag.node, lat, lon));
         }
         self.move_nodes_to(&moves);
+    }
+
+    /// A node of the way segment a way drag starts on, used as the dragged
+    /// anchor so the whole selected way moves with the pointer.
+    pub fn way_drag_anchor(&self, way: i64, segment: usize) -> Option<i64> {
+        self.editor.data.way(way)?.nodes.get(segment).copied()
+    }
+
+    /// Ends a rubber-band drag: selects every node and way fully inside the
+    /// box (Shift adds, Ctrl removes).
+    pub fn finish_select_box(&mut self, rect: egui::Rect) {
+        let Some(select_box) = self.select_box.take() else {
+            return;
+        };
+        let area = select_box.rect();
+        if area.width() < 2.0 && area.height() < 2.0 {
+            return;
+        }
+        let screen = |lat: f64, lon: f64| self.map.screen_pos(rect, lat, lon);
+        let inside = |pos: egui::Pos2| area.contains(pos);
+        let mut found: Vec<PrimitiveRef> = Vec::new();
+        for node in self.editor.data.nodes.values().filter(|node| !node.deleted) {
+            if inside(screen(node.lat, node.lon)) {
+                found.push(PrimitiveRef::Node(node.id));
+            }
+        }
+        for way in self.editor.data.ways.values().filter(|way| !way.deleted) {
+            // Fully inside: every node of the way is in the box.
+            if way.nodes.is_empty() {
+                continue;
+            }
+            if way.nodes.iter().all(|id| {
+                self.editor
+                    .data
+                    .node(*id)
+                    .is_some_and(|node| inside(screen(node.lat, node.lon)))
+            }) {
+                found.push(PrimitiveRef::Way(way.id));
+            }
+        }
+        if select_box.subtractive {
+            for primitive in found {
+                self.shell.selection.remove(primitive);
+            }
+        } else if select_box.additive {
+            let mut items = self.shell.selection.items().to_vec();
+            for primitive in found {
+                if !items.contains(&primitive) {
+                    items.push(primitive);
+                }
+            }
+            self.shell.selection.set_many(items);
+        } else {
+            self.shell.selection.set_many(found);
+        }
+        self.ensure_tags();
+        self.shell.set_status(format!(
+            "{} primitives selected",
+            self.shell.selection.len()
+        ));
+    }
+
+    /// Middle-click in the select mode: shows the properties (tags and
+    /// membership) of the object under the pointer, or of the selection when
+    /// the clicked object is already selected.
+    pub fn open_properties_at(&mut self, rect: egui::Rect, pos: egui::Pos2) {
+        if let Some(hit) = self.map.hit_test(rect, pos, &self.editor.data)
+            && !self.shell.selection.contains(hit)
+        {
+            self.shell.selection.set(hit);
+            self.ensure_tags();
+        }
+        self.open_inspect();
     }
 
     /// Snaps a position for the Accuracy tool: a nearby node wins, then the
@@ -3644,42 +3733,21 @@ impl RosmApp {
         }
     }
 
-    /// Starts extending the way that has `node` as its first or last node, so
-    /// clicking an existing way's end continues it instead of starting a new
-    /// way (JOSM's `findNodeToContinueFrom`). A selected way wins over the
-    /// others, then the lowest id. Returns whether an extension was started.
+    /// Starts extending the one way that ends at `node`, so clicking an
+    /// existing way's end continues it instead of starting a new way (JOSM's
+    /// `findNodeToContinueFrom`). Two ways ending there are ambiguous and
+    /// start a new way instead. Returns whether an extension was started.
     fn begin_extension_at_node(&mut self, node: i64) -> bool {
         if self.draft.is_active() {
             return false;
         }
-        let selected = match self.shell.selection.single() {
-            Some(PrimitiveRef::Way(id)) => Some(id),
-            _ => None,
-        };
-        let mut candidates: Vec<(i64, bool)> = self
-            .editor
-            .data
-            .ways
-            .values()
-            .filter(|way| !way.deleted && way.nodes.len() >= 2)
-            .filter_map(|way| {
-                if way.nodes.first() == Some(&node) {
-                    Some((way.id, true))
-                } else if way.nodes.last() == Some(&node) {
-                    Some((way.id, false))
-                } else {
-                    None
-                }
-            })
-            .collect();
-        if candidates.is_empty() {
+        let Some(way_id) = crate::tools::way_to_continue(&self.editor.data, node) else {
             return false;
-        }
-        candidates.sort_by_key(|(id, _)| (Some(*id) != selected, *id));
-        let (way_id, at_start) = candidates[0];
+        };
         let Some(way) = self.editor.data.way(way_id) else {
             return false;
         };
+        let at_start = way.nodes.first() == Some(&node);
         if self.draft.start_from_way(way, at_start) {
             self.shell.selection.set(PrimitiveRef::Way(way_id));
             self.shell.set_status(format!(
@@ -4526,7 +4594,7 @@ impl RosmApp {
         ctrl: bool,
     ) {
         match self.shell.tool {
-            crate::ui::Tool::Select | crate::ui::Tool::Move => {
+            crate::ui::Tool::Select => {
                 if self.select_media_at(rect, pos) {
                     return;
                 }
@@ -4544,7 +4612,7 @@ impl RosmApp {
                 // A click without a dragged box does nothing, like a tiny
                 // selection rectangle in JOSM's Zoom mode.
             }
-            crate::ui::Tool::DrawWay => {
+            crate::ui::Tool::Add => {
                 let (lat, lon) = self.map.lat_lon_at(rect, pos);
                 if let Some(snap) = self.map.hit_test_node(rect, pos, &self.editor.data) {
                     self.draw_way_add(lat, lon, Some(snap));
@@ -4555,10 +4623,6 @@ impl RosmApp {
                 } else {
                     self.draw_way_add(lat, lon, None);
                 }
-            }
-            crate::ui::Tool::DrawNode => {
-                let (lat, lon) = self.map.lat_lon_at(rect, pos);
-                self.draw_node_at(lat, lon);
             }
             crate::ui::Tool::Insert => {
                 let (lat, lon) = self.map.lat_lon_at(rect, pos);
@@ -4596,7 +4660,7 @@ impl RosmApp {
                 self.shell
                     .set_status("Drag a way sideways to create a parallel copy");
             }
-            crate::ui::Tool::Accuracy => {
+            crate::ui::Tool::Improve => {
                 match self.map.hit_test_segment(rect, pos, &self.editor.data) {
                     Some((way, segment)) => {
                         let (lat, lon) = self.map.lat_lon_at(rect, pos);
@@ -5081,15 +5145,19 @@ impl RosmApp {
             Command::ZoomIn => self.zoom_in(),
             Command::ZoomOut => self.zoom_out(),
             Command::Finish => {
-                if self.shell.tool == crate::ui::Tool::DrawWay {
+                if self.shell.tool == crate::ui::Tool::Add {
                     self.finish_way();
                 }
             }
+            Command::ToolSelect => self.activate_tool(crate::ui::Tool::Select),
+            Command::ToolAdd => self.activate_tool(crate::ui::Tool::Add),
+            Command::ToolImprove => self.activate_tool(crate::ui::Tool::Improve),
+            Command::ToolSplit => self.activate_tool(crate::ui::Tool::Split),
             Command::Escape => {
                 if !self.close_dialog() {
                     if self.lasso.is_active() {
                         self.lasso_cancel();
-                    } else if self.shell.tool == crate::ui::Tool::DrawWay {
+                    } else if self.shell.tool == crate::ui::Tool::Add {
                         self.end_draw_gracefully();
                     } else if self.shell.selection.is_empty() {
                         self.shell.set_status("Ready");
@@ -5959,15 +6027,15 @@ mod tests {
     #[test]
     fn tool_strip_actions_switch_the_active_tool() {
         let mut app = app();
-        app.activate_tool(crate::ui::Tool::Move);
-        assert_eq!(app.shell.tool, crate::ui::Tool::Move);
+        app.activate_tool(crate::ui::Tool::Select);
+        assert_eq!(app.shell.tool, crate::ui::Tool::Select);
         assert!(
-            app.shell.status.contains("Move tool active"),
+            app.shell.status.contains("Select/move tool active"),
             "{}",
             app.shell.status
         );
-        app.activate_tool(crate::ui::Tool::DrawWay);
-        assert_eq!(app.shell.tool, crate::ui::Tool::DrawWay);
+        app.activate_tool(crate::ui::Tool::Add);
+        assert_eq!(app.shell.tool, crate::ui::Tool::Add);
     }
 
     #[test]
@@ -6160,7 +6228,7 @@ mod tests {
     #[test]
     fn draw_way_creates_nodes_and_a_selected_way() {
         let mut app = app();
-        app.shell.tool = crate::ui::Tool::DrawWay;
+        app.shell.tool = crate::ui::Tool::Add;
         app.draw_way_add(52.92, 8.42, None);
         app.draw_way_add(52.93, 8.43, None);
         app.draw_way_add(52.94, 8.44, None);
@@ -6175,7 +6243,7 @@ mod tests {
     #[test]
     fn drawing_closes_a_new_way_on_its_first_node() {
         let mut app = app();
-        app.shell.tool = crate::ui::Tool::DrawWay;
+        app.shell.tool = crate::ui::Tool::Add;
         app.draw_way_add(52.92, 8.42, None);
         app.draw_way_add(52.93, 8.43, None);
         let first = app.draft.nodes[0];
@@ -6192,7 +6260,7 @@ mod tests {
     #[test]
     fn clicking_the_last_node_again_finishes_the_way() {
         let mut app = app();
-        app.shell.tool = crate::ui::Tool::DrawWay;
+        app.shell.tool = crate::ui::Tool::Add;
         app.draw_way_add(52.92, 8.42, None);
         app.draw_way_add(52.93, 8.43, None);
         let last = *app.draft.nodes.last().unwrap();
@@ -6204,10 +6272,94 @@ mod tests {
         ));
     }
 
+    fn canvas_rect() -> egui::Rect {
+        egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(800.0, 600.0))
+    }
+
+    #[test]
+    fn the_selection_box_takes_only_fully_inside_ways() {
+        let mut app = app();
+        let rect = canvas_rect();
+        app.fit_if_needed(rect);
+        let first = app.map.screen_pos(rect, 52.90, 8.40);
+        let second = app.map.screen_pos(rect, 52.91, 8.41);
+        // A box around one endpoint takes the node but not the way.
+        let mut select_box =
+            crate::tools::SelectBox::new(first - egui::vec2(5.0, 5.0), false, false);
+        select_box.update(first + egui::vec2(5.0, 5.0));
+        app.select_box = Some(select_box);
+        app.finish_select_box(rect);
+        assert!(app.shell.selection.contains(PrimitiveRef::Node(1)));
+        assert!(
+            !app.shell.selection.contains(PrimitiveRef::Way(10)),
+            "a partially inside way is not selected"
+        );
+        // A box around both endpoints takes the whole way.
+        let min = egui::pos2(first.x.min(second.x) - 5.0, first.y.min(second.y) - 5.0);
+        let max = egui::pos2(first.x.max(second.x) + 5.0, first.y.max(second.y) + 5.0);
+        let mut select_box = crate::tools::SelectBox::new(min, false, false);
+        select_box.update(max);
+        app.select_box = Some(select_box);
+        app.finish_select_box(rect);
+        assert!(app.shell.selection.contains(PrimitiveRef::Way(10)));
+    }
+
+    #[test]
+    fn dragging_a_way_moves_its_nodes_as_one_undo_step() {
+        let mut app = app();
+        let rect = canvas_rect();
+        app.fit_if_needed(rect);
+        app.shell.selection.set(PrimitiveRef::Way(10));
+        let before = {
+            let first = app.data().node(1).unwrap();
+            let second = app.data().node(2).unwrap();
+            (first.lat, first.lon, second.lat, second.lon)
+        };
+        let start = app.map.screen_pos(rect, before.0, before.1);
+        let mut drag = MoveDrag::new(1, start);
+        drag.update(start + egui::vec2(20.0, 20.0));
+        app.drag = Some(drag);
+        let undo_before = app.editor.undo_len();
+        app.commit_drag(rect);
+
+        let first = app.data().node(1).unwrap();
+        let second = app.data().node(2).unwrap();
+        let moved = (first.lat, first.lon, second.lat, second.lon);
+        assert!(moved != before, "the way moved");
+        assert!((moved.0 - before.0 - (moved.2 - before.2)).abs() < 1e-12);
+        assert!((moved.1 - before.1 - (moved.3 - before.3)).abs() < 1e-12);
+        assert_eq!(app.editor.undo_len(), undo_before + 1);
+        app.undo();
+        let first = app.data().node(1).unwrap();
+        let second = app.data().node(2).unwrap();
+        assert_eq!((first.lat, first.lon, second.lat, second.lon), before);
+    }
+
+    #[test]
+    fn panning_the_map_does_not_change_the_selection() {
+        let mut app = app();
+        app.shell.selection.set(PrimitiveRef::Node(1));
+        let center = (app.map.center_lat, app.map.center_lon);
+        app.pan_by(20.0, 10.0);
+        assert_eq!(app.shell.selection.single(), Some(PrimitiveRef::Node(1)));
+        assert_ne!((app.map.center_lat, app.map.center_lon), center);
+    }
+
+    #[test]
+    fn middle_click_opens_properties_for_the_object_under_it() {
+        let mut app = app();
+        let rect = canvas_rect();
+        app.fit_if_needed(rect);
+        let pos = app.map.screen_pos(rect, 52.90, 8.40);
+        app.open_properties_at(rect, pos);
+        assert!(app.shell.inspect_dialog);
+        assert_eq!(app.shell.selection.single(), Some(PrimitiveRef::Node(1)));
+    }
+
     #[test]
     fn drawing_on_a_segment_inserts_a_node_and_continues_from_it() {
         let mut app = app();
-        app.shell.tool = crate::ui::Tool::DrawWay;
+        app.shell.tool = crate::ui::Tool::Add;
         let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(800.0, 600.0));
         app.fit_if_needed(rect);
         let pos = app.map.screen_pos(rect, 52.905, 8.405);
@@ -6216,6 +6368,15 @@ mod tests {
         assert_eq!(app.draft.nodes.len(), 1);
         let inserted = app.draft.nodes[0];
         assert!(app.data().way(10).unwrap().nodes.contains(&inserted));
+        // The insertion is the nearest point on the segment, not the nearest
+        // existing node (which are the segment's endpoints).
+        let node = app.data().node(inserted).unwrap();
+        assert!(
+            (node.lat - 52.905).abs() < 1e-6 && (node.lon - 8.405).abs() < 1e-6,
+            "inserted at {} {}",
+            node.lat,
+            node.lon
+        );
         assert!(app.shell.status.contains("Inserted node"), "{}", app.shell.status);
     }
 
@@ -6223,7 +6384,7 @@ mod tests {
     fn drawing_extends_a_selected_way_at_its_end() {
         let mut app = app();
         app.select_primitive(PrimitiveRef::Way(10));
-        app.shell.tool = crate::ui::Tool::DrawWay;
+        app.shell.tool = crate::ui::Tool::Add;
         app.draw_way_add(52.92, 8.42, None);
         app.draw_way_add(52.93, 8.43, None);
         app.finish_way();
@@ -6253,7 +6414,7 @@ mod tests {
         use crate::tools::WayExtension;
         use crate::ui::Tool;
         let mut app = way_app();
-        app.shell.tool = Tool::DrawWay;
+        app.shell.tool = Tool::Add;
         // Node 4 is the end of way 11; no way is selected.
         app.draw_way_add(52.93, 8.43, Some(4));
         assert_eq!(
@@ -6284,7 +6445,7 @@ mod tests {
         use crate::tools::WayExtension;
         use crate::ui::Tool;
         let mut app = way_app();
-        app.shell.tool = Tool::DrawWay;
+        app.shell.tool = Tool::Add;
         // Node 1 is the first node of way 10.
         app.draw_way_add(52.90, 8.40, Some(1));
         assert_eq!(
@@ -6305,7 +6466,7 @@ mod tests {
     fn each_draw_click_adds_a_node_to_the_data_immediately() {
         use crate::ui::Tool;
         let mut app = app();
-        app.shell.tool = Tool::DrawWay;
+        app.shell.tool = Tool::Add;
         let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(800.0, 600.0));
         app.fit_if_needed(rect);
         let nodes_before = app.data().nodes.len();
@@ -6329,7 +6490,7 @@ mod tests {
     fn enter_finishes_and_escape_keeps_the_drawn_way() {
         use crate::ui::Tool;
         let mut app = app();
-        app.shell.tool = Tool::DrawWay;
+        app.shell.tool = Tool::Add;
         app.draw_way_add(52.92, 8.42, None);
         app.draw_way_add(52.93, 8.43, None);
         app.run_command(Command::Finish, &egui::Context::default());
@@ -6361,7 +6522,7 @@ mod tests {
     fn escape_with_one_draft_node_keeps_the_node_without_a_way() {
         use crate::ui::Tool;
         let mut app = app();
-        app.shell.tool = Tool::DrawWay;
+        app.shell.tool = Tool::Add;
         let ways_before = app.data().ways.len();
         app.draw_way_add(52.96, 8.46, None);
         let node = app.draft.nodes[0];

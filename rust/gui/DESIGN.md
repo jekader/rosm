@@ -33,11 +33,15 @@ possible:
 ```
 
 - The menu bar and toolbar span the window; the status bar spans the bottom.
-- The left edge is the vertical tool strip: icon buttons for select, move,
-  draw node, draw way, insert, split, lasso, extrude, accuracy, parallel and
-  delete, with fit at the bottom. The icons are inlined from JOSM's
+- The left edge is the vertical tool strip: icon buttons for select/move,
+  add, improve geometry, split, insert, extrude, parallel, zoom, lasso, note
+  and delete, with fit at the bottom. The icons are inlined from JOSM's
   `resources/images` (GPL-2.0-or-later, the same licence as ROSM). The strip is
-  40 px wide, so it costs almost no map space.
+  40 px wide, so it costs almost no map space. The four editing modes are
+  select/move (S), add (A), improve geometry (W) and split (T); select/move is
+  one JOSM-style mode (hover highlights, drag moves the object, drag on empty
+  space rubber-bands a fully-inside selection, right-drag pans, middle-click
+  shows properties).
 - The right dock is one scrollable stack of collapsible sections in JOSM's
   top-to-bottom order: **Layers**, **Tags**, then **Data browser**,
   **Changesets**, **Notes** and **Validator**. Every section is toggled in

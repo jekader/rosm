@@ -38,8 +38,10 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
         // Handle input before painting so a node added by this click is drawn
         // in the same frame instead of waiting for the next input event.
         if response.drag_started() {
-            let (shift, alt) = ui.input(|input| (input.modifiers.shift, input.modifiers.alt));
-            start_drag(app, rect, &response, shift, alt);
+            let (shift, ctrl, alt) = ui.input(|input| {
+                (input.modifiers.shift, input.modifiers.ctrl, input.modifiers.alt)
+            });
+            start_drag(app, rect, &response, shift, ctrl, alt);
         }
         if app.shell.tool == Tool::Lasso {
             if response.drag_started() {
@@ -59,8 +61,24 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
                 let shift = ui.input(|input| input.modifiers.shift);
                 app.lasso_finish(shift);
             }
-        } else if response.dragged() {
-            if let Some(zoom) = &mut app.zoom_box {
+        }
+        if response.dragged_by(egui::PointerButton::Secondary) {
+            // JOSM pans with the right button; the primary button belongs to
+            // the tool (rubber band, move, draw).
+            app.remember_pan_zoom();
+            app.map.pan(response.drag_delta());
+            ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+        }
+        if response.drag_stopped_by(egui::PointerButton::Secondary) {
+            app.finish_pan();
+        }
+        if response.dragged() {
+            if let Some(select_box) = &mut app.select_box {
+                if let Some(pos) = response.interact_pointer_pos() {
+                    select_box.update(pos);
+                }
+                ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
+            } else if let Some(zoom) = &mut app.zoom_box {
                 if let Some(pos) = response.interact_pointer_pos() {
                     zoom.update(pos);
                 }
@@ -95,13 +113,18 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
                         ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
                     }
                     None => {
-                        app.remember_pan_zoom();
-                        app.map.pan(response.drag_delta());
+                        // The lasso owns the left drag; every other tool pans
+                        // when the drag started on nothing.
+                        if app.shell.tool != Tool::Lasso {
+                            app.remember_pan_zoom();
+                            app.map.pan(response.drag_delta());
+                        }
                     }
                 }
             }
         }
         if response.drag_stopped() {
+            app.finish_select_box(rect);
             app.finish_pan();
             app.commit_drag(rect);
             let angle_lock = ui.input(|input| input.modifiers.shift);
@@ -128,9 +151,14 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
         {
             context_menu::open_at(app, rect, pos);
         }
+        if response.middle_clicked()
+            && let Some(pos) = response.interact_pointer_pos().or(hover_pos)
+        {
+            app.open_properties_at(rect, pos);
+        }
 
         if response.double_clicked() {
-            if app.shell.tool == Tool::DrawWay {
+            if app.shell.tool == Tool::Add {
                 app.finish_way();
             } else if app.shell.tool == Tool::Select {
                 if let Some(pos) = response.interact_pointer_pos() {
@@ -167,6 +195,7 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
         }
         app.paint_downloaded_extents(&painter, rect);
         app.paint_data_layers(&painter, rect, preview.as_ref(), hovered);
+        paint_select_hover(app, &painter, rect, hover_pos);
         app.paint_grid(&painter, rect);
         app.paint_plugin_overlays(&painter, rect);
         paint_extrude_hover(app, &painter, rect, extrude_hover);
@@ -201,7 +230,7 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
         }
 
         if let Some(pos) = hover_pos {
-            let snap = if app.shell.tool == Tool::DrawWay {
+            let snap = if app.shell.tool == Tool::Add {
                 hovered
             } else {
                 None
@@ -210,6 +239,7 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
                 .paint_draft(&painter, rect, app.data(), &app.draft, Some(pos), snap);
         }
         paint_lasso(app, &painter, rect);
+        paint_select_box(app, &painter);
         paint_zoom_box(app, &painter);
 
         let ctx = ui.ctx().clone();
@@ -223,6 +253,7 @@ fn start_drag(
     rect: Rect,
     response: &egui::Response,
     shift: bool,
+    ctrl: bool,
     alt: bool,
 ) {
     if app.shell.tool == Tool::Zoom {
@@ -240,7 +271,7 @@ fn start_drag(
         }
         return;
     }
-    if app.shell.tool == Tool::Accuracy {
+    if app.shell.tool == Tool::Improve {
         let Some(pos) = response.interact_pointer_pos() else {
             return;
         };
@@ -259,43 +290,44 @@ fn start_drag(
         }
         return;
     }
-    if app.shell.tool == Tool::Move {
-        let Some(pos) = response.interact_pointer_pos() else {
-            return;
-        };
-        let Some(PrimitiveRef::Node(id)) = app.map.hit_test(rect, pos, app.data()) else {
-            return;
-        };
-        if !app.shell.selection.contains(PrimitiveRef::Node(id)) {
-            app.shell.selection.click(Some(PrimitiveRef::Node(id)), false);
-            app.ensure_tags();
-        }
-        app.drag = Some(MoveDrag::new(id, pos));
-        return;
-    }
     if app.shell.tool != Tool::Select {
         return;
     }
     let Some(pos) = response.interact_pointer_pos() else {
         return;
     };
-    let Some(PrimitiveRef::Node(id)) = app.map.hit_test(rect, pos, app.data()) else {
-        return;
-    };
-    if app.shell.selection.contains(PrimitiveRef::Node(id)) {
-        if shift || alt {
-            if let Some(pivot) = app.selection_pivot(rect) {
-                let kind = if shift {
-                    crate::tools::TransformKind::Rotate
-                } else {
-                    crate::tools::TransformKind::Scale
-                };
-                app.transform = Some(crate::tools::TransformDrag::new(kind, pivot, pos));
-                return;
-            }
+    // A node under the pointer wins, then a way, then empty space starts the
+    // rubber band. This is JOSM's one select/move/rotate mode.
+    if let Some(id) = app.map.hit_test_node(rect, pos, app.data()) {
+        let primitive = PrimitiveRef::Node(id);
+        if !app.shell.selection.contains(primitive) {
+            app.shell.selection.click(Some(primitive), shift);
+            app.ensure_tags();
+        }
+        if (shift || alt) && let Some(pivot) = app.selection_pivot(rect) {
+            let kind = if shift {
+                crate::tools::TransformKind::Rotate
+            } else {
+                crate::tools::TransformKind::Scale
+            };
+            app.transform = Some(crate::tools::TransformDrag::new(kind, pivot, pos));
+            return;
         }
         app.drag = Some(MoveDrag::new(id, pos));
+        return;
     }
+    if let Some((way, segment)) = app.map.hit_test_segment(rect, pos, app.data()) {
+        let primitive = PrimitiveRef::Way(way);
+        if !app.shell.selection.contains(primitive) {
+            app.shell.selection.click(Some(primitive), shift);
+            app.ensure_tags();
+        }
+        if let Some(anchor) = app.way_drag_anchor(way, segment) {
+            app.drag = Some(MoveDrag::new(anchor, pos));
+        }
+        return;
+    }
+    app.select_box = Some(crate::tools::SelectBox::new(pos, shift, ctrl));
 }
 
 fn set_cursor(app: &RosmApp, ctx: &Context, response: &egui::Response) {
@@ -303,7 +335,7 @@ fn set_cursor(app: &RosmApp, ctx: &Context, response: &egui::Response) {
         return;
     }
     let icon = match app.shell.tool {
-        Tool::Select | Tool::Move => {
+        Tool::Select => {
             if app.drag.is_some() {
                 egui::CursorIcon::Grabbing
             } else {
@@ -311,13 +343,12 @@ fn set_cursor(app: &RosmApp, ctx: &Context, response: &egui::Response) {
             }
         }
         Tool::Delete => egui::CursorIcon::NotAllowed,
-        Tool::DrawNode
-        | Tool::DrawWay
+        Tool::Add
+        | Tool::Improve
         | Tool::Insert
         | Tool::Split
         | Tool::Lasso
         | Tool::Extrude
-        | Tool::Accuracy
         | Tool::Parallel
         | Tool::AddNote
         | Tool::Zoom => egui::CursorIcon::Crosshair,
@@ -446,6 +477,69 @@ fn paint_lasso(app: &RosmApp, painter: &egui::Painter, rect: Rect) {
     ));
     for point in points {
         painter.circle_filled(point, 2.0, crate::map::DRAFT_COLOR);
+    }
+}
+
+/// Draws the in-progress rubber-band selection box.
+fn paint_select_box(app: &RosmApp, painter: &egui::Painter) {
+    let Some(select_box) = app.select_box else {
+        return;
+    };
+    let rect = select_box.rect();
+    painter.rect_filled(
+        rect,
+        2.0,
+        egui::Color32::from_rgba_unmultiplied(91, 157, 255, 28),
+    );
+    painter.rect_stroke(
+        rect,
+        2.0,
+        egui::Stroke::new(1.5, theme::ACCENT),
+        egui::StrokeKind::Inside,
+    );
+}
+
+/// Highlights the object under the pointer in the combined select/move mode.
+fn paint_select_hover(
+    app: &RosmApp,
+    painter: &egui::Painter,
+    rect: Rect,
+    hover: Option<egui::Pos2>,
+) {
+    if app.shell.tool != Tool::Select {
+        return;
+    }
+    let Some(pos) = hover else {
+        return;
+    };
+    if let Some(id) = app.map.hit_test_node(rect, pos, app.data())
+        && let Some(node) = app.data().node(id)
+    {
+        let point = app.map.screen_pos(rect, node.lat, node.lon);
+        painter.circle_stroke(
+            point,
+            7.0,
+            egui::Stroke::new(2.0, crate::map::SELECTION_COLOR),
+        );
+    }
+    if let Some((way, _)) = app.map.hit_test_segment(rect, pos, app.data())
+        && let Some(way) = app.data().way(way)
+    {
+        let points: Vec<egui::Pos2> = way
+            .nodes
+            .iter()
+            .filter_map(|id| app.data().node(*id))
+            .map(|node| app.map.screen_pos(rect, node.lat, node.lon))
+            .collect();
+        if points.len() >= 2 {
+            painter.add(egui::Shape::line(
+                points,
+                egui::Stroke::new(
+                    5.0,
+                    egui::Color32::from_rgba_unmultiplied(255, 210, 90, 80),
+                ),
+            ));
+        }
     }
 }
 

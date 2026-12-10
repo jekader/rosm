@@ -81,11 +81,15 @@ pub enum Command {
     ToolbarPreferences,
     MenuSearch,
     Help,
+    ToolSelect,
+    ToolAdd,
+    ToolImprove,
+    ToolSplit,
     Escape,
 }
 
 impl Command {
-    pub const ALL: [Self; 71] = [
+    pub const ALL: [Self; 75] = [
         Self::Open,
         Self::Save,
         Self::DownloadReferrers,
@@ -156,6 +160,10 @@ impl Command {
         Self::ToolbarPreferences,
         Self::MenuSearch,
         Self::Help,
+        Self::ToolSelect,
+        Self::ToolAdd,
+        Self::ToolImprove,
+        Self::ToolSplit,
         Self::Escape,
     ];
 
@@ -236,6 +244,10 @@ impl Command {
             Self::ToolbarPreferences => "toolbar_preferences",
             Self::MenuSearch => "menu_search",
             Self::Help => "help",
+            Self::ToolSelect => "tool_select",
+            Self::ToolAdd => "tool_add",
+            Self::ToolImprove => "tool_improve",
+            Self::ToolSplit => "tool_split",
             Self::Escape => "escape",
         }
     }
@@ -519,6 +531,10 @@ impl Command {
                 },
                 Key::F,
             ),
+            Self::ToolSelect => KeyboardShortcut::new(Modifiers::NONE, Key::S),
+            Self::ToolAdd => KeyboardShortcut::new(Modifiers::NONE, Key::A),
+            Self::ToolImprove => KeyboardShortcut::new(Modifiers::NONE, Key::W),
+            Self::ToolSplit => KeyboardShortcut::new(Modifiers::NONE, Key::T),
             Self::Escape => KeyboardShortcut::new(Modifiers::NONE, Key::Escape),
         }
     }
@@ -595,6 +611,10 @@ impl Command {
             Self::ToolbarPreferences => "Ctrl+Alt+T",
             Self::MenuSearch => "Ctrl+Alt+F",
             Self::Help => "F1",
+            Self::ToolSelect => "S",
+            Self::ToolAdd => "A",
+            Self::ToolImprove => "W",
+            Self::ToolSplit => "T",
             Self::Escape => "Esc",
         }
     }
@@ -626,7 +646,11 @@ impl Command {
             | Self::Fit
             | Self::ZoomIn
             | Self::ZoomOut
-            | Self::ToolbarPreferences => "View",
+            | Self::ToolbarPreferences
+            | Self::ToolSelect
+            | Self::ToolAdd
+            | Self::ToolImprove
+            | Self::ToolSplit => "View",
             Self::MenuSearch | Self::Help => "Help",
             _ => "Edit",
         }
@@ -705,6 +729,10 @@ impl Command {
             Self::ToolbarPreferences => "Customize the toolbar",
             Self::MenuSearch => "Search menu items",
             Self::Help => "Open the help browser",
+            Self::ToolSelect => "Select/move mode",
+            Self::ToolAdd => "Add mode",
+            Self::ToolImprove => "Improve geometry mode",
+            Self::ToolSplit => "Split mode",
             Self::Escape => "Cancel drawing / clear selection",
         }
     }

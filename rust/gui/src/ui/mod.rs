@@ -109,53 +109,51 @@ impl ThemeMode {
 /// The active map tool.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Tool {
+    /// One JOSM-style mode: hover, click-select, drag to move, drag on empty
+    /// space for a rubber band, right-drag to pan, middle-click for properties.
     #[default]
     Select,
-    Zoom,
-    Move,
-    DrawNode,
-    DrawWay,
-    Insert,
+    /// Click empty space to add a node, click a way or node to continue drawing.
+    Add,
+    /// JOSM's Improve way accuracy.
+    Improve,
     Split,
-    Lasso,
+    Insert,
     Extrude,
-    Accuracy,
     Parallel,
+    Zoom,
+    Lasso,
     AddNote,
     Delete,
 }
 
 impl Tool {
-    /// The order of the vertical tool strip, select and move first.
-    pub const ALL: [Self; 13] = [
+    /// The order of the vertical tool strip, the four JOSM-style modes first.
+    pub const ALL: [Self; 11] = [
         Self::Select,
-        Self::Zoom,
-        Self::Move,
-        Self::DrawNode,
-        Self::DrawWay,
-        Self::Insert,
+        Self::Add,
+        Self::Improve,
         Self::Split,
-        Self::Lasso,
+        Self::Insert,
         Self::Extrude,
-        Self::Accuracy,
         Self::Parallel,
+        Self::Zoom,
+        Self::Lasso,
         Self::AddNote,
         Self::Delete,
     ];
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Select => "Select",
-            Self::Zoom => "Zoom",
-            Self::Move => "Move",
-            Self::DrawNode => "Node",
-            Self::DrawWay => "Way",
-            Self::Insert => "Insert",
+            Self::Select => "Select/move",
+            Self::Add => "Add",
+            Self::Improve => "Improve geometry",
             Self::Split => "Split",
-            Self::Lasso => "Lasso",
+            Self::Insert => "Insert",
             Self::Extrude => "Extrude",
-            Self::Accuracy => "Accuracy",
             Self::Parallel => "Parallel",
+            Self::Zoom => "Zoom",
+            Self::Lasso => "Lasso",
             Self::AddNote => "Note",
             Self::Delete => "Delete",
         }
@@ -164,17 +162,16 @@ impl Tool {
     /// The inlined JOSM icon for the tool-strip button.
     pub fn icon(self) -> &'static str {
         match self {
-            Self::Select => "cursor/normal",
-            Self::Zoom => "mapmode/zoom",
-            Self::Move => "mapmode/move/move",
-            Self::DrawNode => "addnode",
-            Self::DrawWay => "way-select",
-            Self::Insert => "mapmode/node/autonode",
+            // The combined select/move/rotate mode uses the move icon.
+            Self::Select => "mapmode/move/move",
+            Self::Add => "way-select",
+            Self::Improve => "mapmode/improvewayaccuracy",
             Self::Split => "mapmode/splitway",
-            Self::Lasso => "cursor/modifier/rope",
+            Self::Insert => "mapmode/node/autonode",
             Self::Extrude => "mapmode/extrude/extrude",
-            Self::Accuracy => "mapmode/improvewayaccuracy",
             Self::Parallel => "mapmode/parallel",
+            Self::Zoom => "mapmode/zoom",
+            Self::Lasso => "cursor/modifier/rope",
             Self::AddNote => "mapmode/addnote",
             Self::Delete => "mapmode/delete",
         }
@@ -183,17 +180,15 @@ impl Tool {
     /// One short line for the status bar.
     pub fn short_hint(self) -> &'static str {
         match self {
-            Self::Select => "Click to select · drag a node to move",
-            Self::Zoom => "Drag a box to zoom",
-            Self::Move => "Drag a node to move the selection",
-            Self::DrawNode => "Click to add a node",
-            Self::DrawWay => "Click to add way nodes · Enter finishes",
-            Self::Insert => "Click a segment to insert a node",
+            Self::Select => "Click or drag to select · drag an object to move · right-drag pans",
+            Self::Add => "Click to add a node · click a way or node to continue a way",
+            Self::Improve => "Drag a node to place it precisely",
             Self::Split => "Click a way or node to split",
-            Self::Lasso => "Drag around primitives to select",
+            Self::Insert => "Click a segment to insert a node",
             Self::Extrude => "Drag a segment to extrude",
-            Self::Accuracy => "Drag a node to place it precisely",
             Self::Parallel => "Drag a way sideways to copy it",
+            Self::Zoom => "Drag a box to zoom",
+            Self::Lasso => "Drag around primitives to select",
             Self::AddNote => "Click to add an OSM note",
             Self::Delete => "Click to delete · Shift deletes a segment",
         }
@@ -202,18 +197,16 @@ impl Tool {
     pub fn hint(self) -> &'static str {
         match self {
             Self::Select => {
-                "Select a primitive; drag a selected node to move it, Shift-drag rotates, Alt-drag scales"
+                "Hover highlights, drag moves the object, drag empty space selects inside a box, right-drag pans, middle-click shows properties; Shift adds, Ctrl removes, Shift-drag rotates and Alt-drag scales a selection"
             }
-            Self::Zoom => "Drag a box to zoom into it (View also has Zoom in and Zoom out)",
-            Self::Move => "Drag a node to move it and the rest of the selection with it",
-            Self::DrawNode => "Click the map to add a node",
-            Self::DrawWay => "Click to add way nodes; click the first node to close, Enter or double-click finishes, Esc keeps what is drawn",
-            Self::Insert => "Click a way segment to insert a node into it",
+            Self::Add => "Click empty space to add a node; click a way to insert a node and branch off it; click a node to continue the way that ends there; Enter finishes, Esc keeps what is drawn",
+            Self::Improve => "Drag a way node to place it precisely (snaps to nodes and segments)",
             Self::Split => "Click a way or a node to split the way there",
-            Self::Lasso => "Drag around primitives to select them (Shift adds)",
+            Self::Insert => "Click a way segment to insert a node into it",
             Self::Extrude => "Drag a way segment to extrude it into a rectangle",
-            Self::Accuracy => "Drag a way node to place it precisely (snaps to nodes and segments)",
             Self::Parallel => "Drag a way sideways to create a parallel copy",
+            Self::Zoom => "Drag a box to zoom into it (View also has Zoom in and Zoom out)",
+            Self::Lasso => "Drag around primitives to select them (Shift adds)",
             Self::AddNote => "Click the map to place a new OSM note there",
             Self::Delete => {
                 "Click a primitive to delete it; Shift-click a segment, Ctrl-click deletes referrers"
@@ -709,20 +702,7 @@ mod tests {
 
     #[test]
     fn every_tool_has_a_label_and_hint() {
-        for tool in [
-            Tool::Select,
-            Tool::Move,
-            Tool::DrawNode,
-            Tool::DrawWay,
-            Tool::Insert,
-            Tool::Split,
-            Tool::Lasso,
-            Tool::Extrude,
-            Tool::Accuracy,
-            Tool::Parallel,
-            Tool::AddNote,
-            Tool::Delete,
-        ] {
+        for tool in Tool::ALL {
             assert!(!tool.label().is_empty());
             assert!(!tool.hint().is_empty());
             assert!(!tool.short_hint().is_empty());
@@ -731,14 +711,18 @@ mod tests {
 
     #[test]
     fn the_tool_strip_covers_every_tool_in_order() {
-        assert_eq!(Tool::ALL.len(), 13);
+        assert_eq!(Tool::ALL.len(), 11);
         assert_eq!(Tool::ALL[0], Tool::Select);
-        assert_eq!(Tool::ALL[1], Tool::Zoom);
-        assert_eq!(Tool::ALL[2], Tool::Move);
+        assert_eq!(Tool::ALL[1], Tool::Add);
+        assert_eq!(Tool::ALL[2], Tool::Improve);
+        assert_eq!(Tool::ALL[3], Tool::Split);
         assert_eq!(*Tool::ALL.last().unwrap(), Tool::Delete);
         for tool in Tool::ALL {
             assert!(!tool.icon().is_empty(), "{tool:?} has an icon");
         }
+        // The four JOSM-style editing modes come first; zoom and lasso stay.
+        assert!(Tool::ALL.contains(&Tool::Zoom));
+        assert!(Tool::ALL.contains(&Tool::Lasso));
     }
 
     #[test]

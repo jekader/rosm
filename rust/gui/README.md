@@ -157,8 +157,12 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
   Edit → Purge (Ctrl+Alt+P), Paste at source (Ctrl+Alt+V), View → Jump to
   position (Ctrl+J) and Fullscreen (F11) are direct actions.
 - **Tool strip**: a narrow vertical strip on the left edge with icon buttons
-  for select, zoom, move, draw node, draw way, insert, split, lasso, extrude,
-  accuracy, parallel and delete, plus fit at the bottom. The icons are inlined
+  for select/move, add, improve geometry, split, insert, extrude, parallel,
+  zoom, lasso, note and delete, plus fit at the bottom. Select/move is one
+  JOSM-style mode: hover highlights, dragging an object moves it, dragging
+  empty space selects everything fully inside the box (Shift adds, Ctrl
+  removes), right-drag pans and middle-click opens the properties dialog.
+  The S/A/W/T shortcuts pick the four editing modes. The icons are inlined
   from JOSM's `resources/images` (GPL-2.0-or-later). The zoom tool drags a box
   and frames it; View → Zoom in / Zoom out (or `+` / `-`) step around the
   viewport centre.

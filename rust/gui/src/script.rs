@@ -242,6 +242,26 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
         }
         "lasso-end" => app.lasso_finish(rest.trim() == "add"),
         "lasso-cancel" => app.lasso_cancel(),
+        "select-box" => {
+            // select-box MINX MINY MAXX MAXY (canvas points; for screenshots)
+            let mut parts = rest.split_whitespace();
+            let mut number = |what: &str| -> Result<f32, String> {
+                parts
+                    .next()
+                    .ok_or_else(|| format!("select-box needs {what}"))?
+                    .parse()
+                    .map_err(|_| format!("select-box {what} is not a number"))
+            };
+            let x1 = number("MINX")?;
+            let y1 = number("MINY")?;
+            let x2 = number("MAXX")?;
+            let y2 = number("MAXY")?;
+            let min = egui::pos2(x1, y1);
+            let max = egui::pos2(x2, y2);
+            let mut select_box = crate::tools::SelectBox::new(min, false, false);
+            select_box.update(max);
+            app.select_box = Some(select_box);
+        }
         "parallel-way" => {
             // parallel-way way:ID DLAT DLON
             let mut parts = rest.split_whitespace();
@@ -1369,15 +1389,13 @@ fn parse_f64(text: Option<&str>, what: &str) -> Result<f64, String> {
 
 fn parse_tool(text: &str) -> Result<Tool, String> {
     match text {
-        "select" => Ok(Tool::Select),
-        "move" => Ok(Tool::Move),
-        "draw-node" | "node" => Ok(Tool::DrawNode),
-        "draw-way" | "way" => Ok(Tool::DrawWay),
+        "select" | "move" => Ok(Tool::Select),
+        "add" | "draw-node" | "draw-way" | "node" | "way" => Ok(Tool::Add),
+        "improve" | "accuracy" => Ok(Tool::Improve),
         "insert" => Ok(Tool::Insert),
         "split" => Ok(Tool::Split),
         "lasso" => Ok(Tool::Lasso),
         "extrude" => Ok(Tool::Extrude),
-        "accuracy" => Ok(Tool::Accuracy),
         "parallel" => Ok(Tool::Parallel),
         "delete" => Ok(Tool::Delete),
         other => Err(format!("unknown tool {other}")),

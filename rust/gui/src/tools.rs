@@ -5,7 +5,7 @@
 
 use std::collections::HashSet;
 
-use egui::{Pos2, Vec2};
+use egui::{Pos2, Rect, Vec2};
 
 use crate::osm::{self, DataSet, PrimitiveRef, Way};
 
@@ -472,6 +472,56 @@ impl MoveDrag {
     }
 }
 
+/// JOSM's `findNodeToContinueFrom` decision for the Add mode: when a node is
+/// clicked, continue the one way that ends there; if no way or more than one
+/// way ends there (or the node is only an interior node), start a new way from
+/// the node.
+pub fn way_to_continue(data: &DataSet, node: i64) -> Option<i64> {
+    let mut ending = data
+        .ways
+        .values()
+        .filter(|way| !way.deleted && way.nodes.len() >= 2)
+        .filter(|way| way.nodes.first() == Some(&node) || way.nodes.last() == Some(&node))
+        .map(|way| way.id);
+    let first = ending.next()?;
+    if ending.next().is_some() {
+        None
+    } else {
+        Some(first)
+    }
+}
+
+/// A rubber-band selection box dragged on empty canvas in the combined
+/// select/move mode.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SelectBox {
+    pub start: Pos2,
+    pub current: Pos2,
+    /// Shift was held at the start: add to the selection.
+    pub additive: bool,
+    /// Ctrl was held at the start: remove from the selection.
+    pub subtractive: bool,
+}
+
+impl SelectBox {
+    pub fn new(start: Pos2, additive: bool, subtractive: bool) -> Self {
+        Self {
+            start,
+            current: start,
+            additive,
+            subtractive,
+        }
+    }
+
+    pub fn update(&mut self, pos: Pos2) {
+        self.current = pos;
+    }
+
+    pub fn rect(&self) -> Rect {
+        Rect::from_two_pos(self.start, self.current)
+    }
+}
+
 /// A way node being placed precisely by the Accuracy tool: the pointer
 /// position is snapped to nearby nodes and segments before committing.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -674,6 +724,55 @@ mod tests {
         assert_eq!(drag.delta(), Vec2::new(10.0, -3.0));
         assert_eq!(drag.way, 10);
         assert_eq!(drag.segment, 1);
+    }
+
+    fn data(xml: &str) -> DataSet {
+        rosm_core::xml::parse_str(xml)
+    }
+
+    #[test]
+    fn add_mode_continues_the_one_way_that_ends_at_the_node() {
+        // One ending way (plus another way using the node inside).
+        let ds = data(
+            "<osm version='0.6'>
+               <node id='1' lat='0' lon='0'/><node id='2' lat='1' lon='0'/>
+               <node id='3' lat='2' lon='0'/><node id='4' lat='3' lon='0'/>
+               <node id='5' lat='4' lon='0'/>
+               <way id='10'><nd ref='1'/><nd ref='2'/><nd ref='3'/></way>
+               <way id='11'><nd ref='3'/><nd ref='4'/><nd ref='5'/></way>
+             </osm>",
+        );
+        // Two ways end at node 3 now: ambiguous.
+        assert_eq!(way_to_continue(&ds, 3), None);
+        // Node 1 ends only way 10; node 2 is one of its interior nodes.
+        assert_eq!(way_to_continue(&ds, 1), Some(10));
+        assert_eq!(way_to_continue(&ds, 2), None);
+        // The other way's interior node 4 starts a new way; its end 5 continues it.
+        assert_eq!(way_to_continue(&ds, 4), None);
+        assert_eq!(way_to_continue(&ds, 5), Some(11));
+        // A node used by a single way is continued only at its end.
+        let ds = data(
+            "<osm version='0.6'>
+               <node id='1' lat='0' lon='0'/><node id='2' lat='1' lon='0'/>
+               <node id='3' lat='2' lon='0'/>
+               <way id='10'><nd ref='1'/><nd ref='2'/><nd ref='3'/></way>
+             </osm>",
+        );
+        assert_eq!(way_to_continue(&ds, 2), None, "interior node");
+        assert_eq!(way_to_continue(&ds, 3), Some(10), "endpoint");
+        assert_eq!(way_to_continue(&ds, 99), None, "node on no way");
+    }
+
+    #[test]
+    fn the_selection_box_is_the_dragged_rectangle() {
+        let mut select_box = SelectBox::new(Pos2::new(10.0, 20.0), true, false);
+        select_box.update(Pos2::new(4.0, 30.0));
+        assert_eq!(
+            select_box.rect(),
+            Rect::from_min_max(Pos2::new(4.0, 20.0), Pos2::new(10.0, 30.0))
+        );
+        assert!(select_box.additive);
+        assert!(!select_box.subtractive);
     }
 
     #[test]

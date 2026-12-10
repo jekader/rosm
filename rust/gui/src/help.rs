@@ -45,8 +45,10 @@ cancel a draft, then again to clear the selection.
 1. Open a file with Ctrl+O, or download an area with File -> Download from OSM…
 2. Pan by dragging the map, zoom with the wheel, and press **F** to fit the
    data or **3** to frame the selection.
-3. Pick the Select tool and click a way or node. Shift-click adds to the
-   selection; dragging a selected node moves it.
+3. In the Select/move mode click a way or node. Shift-click adds to the
+   selection, dragging an object moves it, dragging empty space selects
+   everything fully inside the box, right-drag pans and middle-click shows
+   the properties. S/A/W/T switch between the four editing modes.
 4. Edit tags in the Tags panel on the right. F3 searches the tagging presets.
 5. Press Ctrl+S to save, or File -> Upload changes… to send a changeset.
 
@@ -60,8 +62,10 @@ have negative ids until then.
         body: "\
 # Drawing and editing
 
-- **Draw node** adds a standalone node; **Draw way** adds nodes and connects
-  them. Click the first node to close a way.
+- **Add** is one mode: clicking empty space adds a node, clicking a way
+  inserts a node at the nearest point and branches the new way from it, and
+  clicking a node continues the way that ends there (or starts a new way).
+  Click the first node to close a way.
 - Enter or a double-click finishes a way; Esc ends it and keeps what is drawn.
 - Click a segment with the Insert tool to add a node there.
 - **P** splits a way at the selected nodes, **C** combines ways, **R** reverses

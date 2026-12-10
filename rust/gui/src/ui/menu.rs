@@ -698,6 +698,11 @@ pub fn command_menu_path(command: Command) -> &'static str {
         "view panels"
     } else if matches!(command, Command::JumpToPosition) {
         "view navigate"
+    } else if matches!(
+        command,
+        Command::ToolSelect | Command::ToolAdd | Command::ToolImprove | Command::ToolSplit
+    ) {
+        "view mode"
     } else {
         ""
     }

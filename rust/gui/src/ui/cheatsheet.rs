@@ -38,6 +38,7 @@ fn submenu(command: Command) -> Option<&'static str> {
         "view panels" => Some("Panels"),
         "view data" => Some("Data"),
         "view navigate" => Some("Navigate"),
+        "view mode" => Some("Mode"),
         _ => None,
     }
 }

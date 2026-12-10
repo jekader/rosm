@@ -188,8 +188,20 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
   shadows. View → Map style settings… lists the style's `setting::*` toggles;
   the values persist per style and feed the `setting()` selector, with a reset
   button for the declared defaults.
-- **Status bar**: live primitive counts, cursor latitude/longitude, zoom level,
-  active tool, unsaved-changes indicator and the latest status message.
+- **Map context menu**: right-click a primitive to select it and open the
+  actions that apply (zoom, tags, advanced info, copy, object history,
+  geometry, relation and delete); right-click empty map for paste, select all,
+  zoom, fit and Download here. Entries share the menu bar's command registry,
+  shortcuts and enabled states.
+- **Drag-and-drop**: dropping OSM XML/PBF opens another data layer, `.gpx`
+  adds a GPX overlay and JOSM imagery XML adds imagery layers; a drop hint
+  names the files and formats while they hover over the window.
+- **Status bar**: active layer, live node/way/relation counts, per-type
+  selection counts, cursor latitude/longitude, zoom level, the current map
+  mode with a one-line hint, unsaved-changes indicator and the latest message.
+- **Keyboard cheat sheet**: Help → Keyboard shortcuts opens a searchable,
+  category-grouped table generated from the live shortcut registry, with the
+  action, keys and full menu path.
 - **Window**: titled `ROSM`, opens at 1280×800, minimum 900×600.
 
 ## Editing
@@ -603,13 +615,13 @@ locale maps to a shipped catalog and otherwise uses English.
 
 | Language | Code | Translated | Coverage |
 | --- | --- | ---: | ---: |
-| English (source) | `en` | 732 | 100% |
+| English (source) | `en` | 768 | 100% |
 | Deutsch | `de` | 127 | 17% |
 | Français | `fr` | 120 | 16% |
-| Español | `es` | 129 | 18% |
+| Español | `es` | 129 | 17% |
 | Nederlands | `nl` | 128 | 17% |
-| Italiano | `it` | 129 | 18% |
-| Português (Brasil) | `pt_BR` | 130 | 18% |
+| Italiano | `it` | 129 | 17% |
+| Português (Brasil) | `pt_BR` | 130 | 17% |
 
 ![The Display preferences in German, with the language list and coverage](docs/preferences-language.png)
 
@@ -737,6 +749,10 @@ cargo run -- --screenshot docs/validator.png --script fixtures/validate.script f
 cargo run -- --screenshot docs/map-style-JOSM-default.png --size 900x600 --style "JOSM default" --script fixtures/styles.script fixtures/styles.osm
 cargo run -- --screenshot docs/map-style-Minimal.png --size 900x600 --style Minimal --script fixtures/styles.script fixtures/styles.osm
 cargo run -- --screenshot docs/map-style-contrast.png --size 900x600 --style fixtures/styles/contrast.mapcss --script fixtures/styles.script fixtures/styles.osm
+cargo run -- --screenshot docs/context-menu.png --script fixtures/context-menu.script fixtures/crossingWays.osm
+cargo run -- --screenshot docs/keyboard-shortcuts.png --script fixtures/keyboard-shortcuts.script fixtures/crossingWays.osm
+cargo run -- --screenshot docs/drop-hint.png --script fixtures/drop-hint.script fixtures/crossingWays.osm
+cargo run -- --screenshot docs/status-bar.png --script fixtures/status-bar.script fixtures/crossingWays.osm
 ```
 
 `--style NAME|FILE` selects a built-in style name or a `.mapcss` file for the

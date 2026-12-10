@@ -756,3 +756,16 @@ Zoom to layer	Zoom to layer
 Active data layer	Active data layer
 Nodes · ways · relations in the active layer	Nodes · ways · relations in the active layer
 Selected nodes · ways · relations	Selected nodes · ways · relations
+Click to select · drag a node to move	Click to select · drag a node to move
+Drag a box to zoom	Drag a box to zoom
+Drag a node to move the selection	Drag a node to move the selection
+Click to add a node	Click to add a node
+Click to add way nodes · Enter finishes	Click to add way nodes · Enter finishes
+Click a segment to insert a node	Click a segment to insert a node
+Click a way or node to split	Click a way or node to split
+Drag around primitives to select	Drag around primitives to select
+Drag a segment to extrude	Drag a segment to extrude
+Drag a node to place it precisely	Drag a node to place it precisely
+Drag a way sideways to copy it	Drag a way sideways to copy it
+Click to add an OSM note	Click to add an OSM note
+Click to delete · Shift deletes a segment	Click to delete · Shift deletes a segment

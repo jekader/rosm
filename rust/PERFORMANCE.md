@@ -796,3 +796,129 @@ All checks were run from scratch with `CARGO_BUILD_JOBS=1`,
    from round 4 and remain the validator's cost.
 4. **Render frame** (about 310–360 ms at 960×600) is unchanged within run
    noise and was a round-2 target.
+
+## Round 5 follow-up (item 49)
+
+Started from `8eeba17894` on the same machine and dataset, after the
+`im::OrdMap` switch. This round takes the three follow-ups that switch left:
+the open/parse regression, the edit-history RSS, and the MapCSS residual.
+
+### 1. Bulk-building the data set maps
+
+`im::OrdMap` has no bulk constructor: its `FromIterator` is one B-tree insert
+per entry, and a node insert clones the value down every level. With sorted
+input the tree stays on its right edge, but each insert still shifts chunk
+entries and splits leaves, which is the 280-320 ms the parse paid for the
+357k-node map alone.
+
+The data set maps are now `rosm_core::pmap::PMap`: entries are packed in
+sorted 256-entry leaf vectors and an `im::OrdMap` indexes the leaves by their
+largest key. `FromIterator` sorts (the PBF reader is already sorted), fills
+the leaves directly and inserts one index entry per leaf, so the index has
+about 1,400 entries instead of 357k. Cloning is still O(1) (index root and
+leaves shared), a lookup is one index lookup plus a binary search in one
+leaf, and a mutation copies one leaf plus the index path. The serializers and
+validators were not changed.
+
+| Phase | Round 5 (`im::OrdMap`) | This round (`PMap`) |
+| --- | ---: | ---: |
+| parse (PBF), `--bench-perf` | 988.5-994.6 ms | **668-711 ms** |
+| peak RSS (full run) | 608-677 MiB | **574 MiB** |
+| `edit-clone` | 0.1 ms | 0.0 ms |
+| `move-node` / `set-tag` | 0.3 ms | 0.0 ms |
+| `split-way` | 1.2 ms | 0.7 ms |
+| `reverse-way` | 1.6 ms | 0.8 ms |
+
+The parse regression is recovered (994.6 - 711.4 = 283 ms; the earlier run
+measured 327 ms) and peak RSS is below the `im::OrdMap` figure, because the
+packed leaves replace `im`'s chunks.
+
+### 2. Edit-heavy RSS
+
+The long-session harness is a scripted session of 4,500 commands: five
+rounds of 300 real edits (`move-node`, `select`, `tag`) followed by 200
+undos, 200 redos and 200 undos, run through `rosm-gui --script` with peak RSS
+from `RUSAGE_CHILDREN`:
+
+```sh
+rosm-gui --script long-edit.txt liechtenstein-latest.osm.pbf
+```
+
+| Run | Peak RSS |
+| --- | ---: |
+| round start (`im::OrdMap`, `Vec` order lists) | **1241.5 MiB** |
+| `PMap` maps, `Vec` order lists | 1205.2 MiB |
+| final (`PMap` maps, persistent order lists) | **586.7 MiB** |
+| empty script (open + app only) | 548.0 MiB |
+
+The maps were not the retention: the `node_order`/`way_order`/`relation_order`
+lists were plain `Vec<i64>`, so every copy-on-write snapshot cloned about
+3.6 MiB of them, and each undo entry kept its own copy alive. They are
+`im::Vector<i64>` now: O(1) clone, same iteration order, `push_back` on read.
+The undo and redo entries hold only `Arc<DataSet>` snapshots; a new command
+clears redo and drops those snapshots, and the map leaves only point down
+(index to leaf), so there is no `Arc` cycle. The long session peaked 38 MiB
+over the empty-script run of the same build (586.7 vs 548.0 MiB); at round
+start the same session peaked at 1241.5 MiB.
+
+### 3. MapCSS residual
+
+`ROSM_MAPCSS_TIMING=1 ROSM_MAPCSS_RULES=1` on `--validate-dump` splits the
+17.9 s tag checker. The per-sheet totals are dominated by dispatch (choosing
+which rules to try per primitive), not only by rule evaluation: the parent
+index was walked for every primitive of a sheet with a parent-keyed rule, and
+each parent's tags were hashed again for every child.
+
+Safe fixes, all producing the same dump:
+
+- Each parent's matching keys become a cached bit mask, so a way's tags are
+  scanned once instead of once per node (the largest dispatch cost).
+- `[index=1]`/`[index=-1]` compare numerically and the exact-index path no
+  longer allocates a `Vec` per parent; bare type selectors skip the link
+  cache.
+- Area rings are shared from the ring cache behind an `Arc` instead of being
+  deep-copied per spatial query.
+- A very large bounding-box query scans only the requested primitive kinds
+  (nodes, ways, relations) instead of all objects.
+
+| Item | Before | After |
+| --- | ---: | ---: |
+| MapCSS total | 17.9 s | **17.5 s** (17.5-18.0 across runs) |
+| geometry sheet | 8.7 s | **7.7-8.3 s** |
+| top rule (`way >[index=1] node`) | 997.6 ms | **586.2 ms** |
+| parent-index dispatch | 2.7 s | **2.0 s** |
+
+The remaining MapCSS cost is spatial rule evaluation (geometry rules 17, 19,
+20, 24, 16) and the per-primitive tag dispatch; the core checks (8.6 s) were
+not touched.
+
+### Verification after the follow-up
+
+All checks were run from scratch with `CARGO_BUILD_JOBS=1`,
+`CARGO_PROFILE_DEV_DEBUG=0` and `TMPDIR=/home/jekader/code/tmp`.
+
+| Suite | Result |
+| --- | --- |
+| `rosm-core` `cargo test` | 395 passed (367 + 7 + 20 + 1; 4 new `pmap` tests) |
+| `rosm-core` `cargo test --features wasm` | 411 passed (380 + 7 + 20 + 3 + 1) |
+| `rosm-gui` `cargo test` | 613 passed, 1 ignored |
+| `rosm` `cargo test` | 201 passed (183 + 1 + 7 + 6 + 4) |
+| Recorded CLI replay | 397/397, fallback 0.0% |
+| `--validate-dump` parity | 4,446 findings byte-identical |
+
+### Fixes (one commit each)
+
+- `6945a3e681` - `rosm-core`: `PMap`, the bulk-built persistent data set maps.
+- `29cf3fd60a` - `rosm-core`: share the order lists across snapshots.
+- `1561f5bd92` - `gui`: MapCSS dispatch and spatial micro-optimisations.
+
+### What remains
+
+1. **MapCSS, 17.5 s.** Geometry is still 7.7-8.3 s: the spatial rules repeat
+   containment/crossing work for the same primitive pairs across rules and
+   selectors. Memoising those pair predicates, or evaluating the
+   `way >[index=...] node` rules from the parent way side, is the next step.
+2. **Core checks, 8.6 s**, unchanged.
+3. **Leaf fragmentation.** `PMap` never merges half-empty leaves on removal;
+   a session that deletes hundreds of thousands of primitives would grow the
+   leaf index. The current edit workloads do not.

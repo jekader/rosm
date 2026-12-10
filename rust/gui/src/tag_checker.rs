@@ -141,6 +141,49 @@ impl TagData {
     }
 }
 
+/// Presets indexed by a tag key they *require*, so a primitive only checks
+/// the presets its own tags can possibly match. `JOSM`'s `<key>` without
+/// `match="none"` is only a positive condition, but `key!`/`key_value!` veto
+/// the preset when the key is absent, which makes the key a safe index key.
+struct RegionIndex {
+    by_key: HashMap<&'static str, Vec<u32>>,
+    /// Presets without a required key (only 30 of the 914 in `defaultpresets.xml`).
+    generic: Vec<u32>,
+}
+
+fn required_preset_key(item: &'static rosm_core::preset_xml::PresetItem) -> Option<&'static str> {
+    use rosm_core::preset_xml::{MatchMode, PresetCondition};
+    item.conditions.iter().find_map(|condition| {
+        let (key, mode) = match condition {
+            PresetCondition::Key { key, mode, .. } | PresetCondition::Field { key, mode, .. } => {
+                (key, *mode)
+            }
+        };
+        matches!(mode, MatchMode::KeyRequired | MatchMode::KeyValueRequired).then_some(key.as_str())
+    })
+}
+
+fn region_index() -> &'static RegionIndex {
+    static INDEX: OnceLock<RegionIndex> = OnceLock::new();
+    INDEX.get_or_init(|| {
+        let mut index = RegionIndex {
+            by_key: HashMap::new(),
+            generic: Vec::new(),
+        };
+        for (slot, item) in catalog().items.iter().enumerate() {
+            match required_preset_key(item) {
+                Some(key) => index
+                    .by_key
+                    .entry(key)
+                    .or_default()
+                    .push(slot as u32),
+                None => index.generic.push(slot as u32),
+            }
+        }
+        index
+    })
+}
+
 /// Every key a preset knows, with all values it offers (possibly none).
 fn preset_index() -> &'static HashMap<String, HashSet<String>> {
     static INDEX: OnceLock<HashMap<String, HashSet<String>>> = OnceLock::new();
@@ -168,8 +211,12 @@ pub fn run(data: &DataSet) -> Vec<ValidationError> {
 
 /// Runs the tag checker, optionally reporting the Other-severity findings.
 pub fn run_with(data: &DataSet, include_other: bool) -> Vec<ValidationError> {
+    let timing = std::env::var_os("ROSM_VALIDATOR_TIMING").is_some();
+    let clone_start = std::time::Instant::now();
     let mapcss_data = crate::mapcss::data::DataSet::from_core(data);
+    let clone_elapsed = clone_start.elapsed();
     let mut errors = Vec::new();
+    let loop_start = std::time::Instant::now();
     for node in data.nodes.values().filter(|node| !node.deleted) {
         check_primitive(
             data,
@@ -198,6 +245,13 @@ pub fn run_with(data: &DataSet, include_other: bool) -> Vec<ValidationError> {
             &relation.tags,
             include_other,
             &mut errors,
+        );
+    }
+    if timing {
+        eprintln!(
+            "tag_checker clone {:.1} ms, loop {:.1} ms",
+            clone_elapsed.as_secs_f64() * 1000.0,
+            loop_start.elapsed().as_secs_f64() * 1000.0,
         );
     }
     errors
@@ -1065,7 +1119,22 @@ fn check_regions(
     tags: &Tags,
     errors: &mut Vec<ValidationError>,
 ) {
-    for preset in catalog().items.iter().filter(|item| item.matches_tags(tags)) {
+    let mut candidates: Vec<u32> = region_index().generic.clone();
+    for (key, _) in tags.iter() {
+        if let Some(list) = region_index().by_key.get(key) {
+            candidates.extend_from_slice(list);
+        }
+    }
+    // Restore catalogue order so findings stay deterministic even though the
+    // index visits presets by key.
+    candidates.sort_unstable();
+    candidates.dedup();
+    let items = &catalog().items;
+    for &index in &candidates {
+        let preset = &items[index as usize];
+        if !preset.matches_tags(tags) {
+            continue;
+        }
         if !preset.regions.is_empty()
             && in_region(mapcss_data, prim, &preset.regions) == preset.exclude_regions
         {

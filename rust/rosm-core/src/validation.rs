@@ -2615,22 +2615,9 @@ fn overlap_ignored(tags: &Tags) -> bool {
 }
 
 fn concerns_area(tags: &Tags) -> bool {
-    const AREA_KEYS: &[&str] = &[
-        "building",
-        "building:part",
-        "landuse",
-        "leisure",
-        "natural",
-        "amenity",
-        "shop",
-        "tourism",
-        "place",
-        "area:highway",
-        "man_made",
-        "waterway",
-        "boundary",
-    ];
-    tags.contains_key("area") || AREA_KEYS.iter().any(|key| tags.contains_key(key))
+    // `Way.concernsArea()` is `OsmPrimitive.hasAreaTags()`: the same predicate
+    // the unconnected-way tests use, not every `natural=*`/`waterway=*` value.
+    has_area_tags(tags)
 }
 
 fn other_linear(tags: &Tags) -> bool {
@@ -2923,9 +2910,22 @@ fn untagged_nodes(data: &DataSet) -> Vec<ValidationError> {
 
 fn untagged_ways(data: &DataSet) -> Vec<ValidationError> {
     const TEST: &str = "Untagged, empty and one node ways";
+    /// `UntaggedWay.NAMED_WAYS`: road types that should carry a name.
+    const NAMED_WAYS: &[&str] = &[
+        "motorway",
+        "trunk",
+        "primary",
+        "secondary",
+        "tertiary",
+        "residential",
+        "pedestrian",
+    ];
     let mut used_in_relations = HashSet::new();
     for relation in data.relations.values().filter(|relation| !relation.deleted) {
-        let multipolygon = relation.tags.get("type") == Some("multipolygon");
+        let multipolygon = matches!(
+            relation.tags.get("type"),
+            Some("multipolygon") | Some("boundary")
+        );
         for member in &relation.members {
             if member.kind != "way" {
                 continue;
@@ -2940,6 +2940,45 @@ fn untagged_ways(data: &DataSet) -> Vec<ValidationError> {
     }
     let mut errors = Vec::new();
     for way in live_ways(data) {
+        // `UntaggedWay.visit`: named road types need a name or ref. A junction
+        // key makes it "Unnamed junction" (Other) instead.
+        if !way.tags.is_empty()
+            && let Some(highway) = way.tags.get("highway")
+            && NAMED_WAYS.contains(&highway)
+            && !way.tags.contains_key("name")
+            && !way.tags.contains_key("ref")
+            && way.tags.get("noname") != Some("yes")
+        {
+            let mut has_name = false;
+            let mut is_junction = false;
+            for (key, _) in way.tags.iter() {
+                if key.starts_with("name:") || key.ends_with("_name") || key.ends_with("_ref") {
+                    has_name = true;
+                    break;
+                }
+                if key == "junction" {
+                    is_junction = true;
+                    break;
+                }
+            }
+            if !has_name && !is_junction {
+                errors.push(ValidationError::new(
+                    TEST,
+                    "Unnamed ways",
+                    None,
+                    Severity::Warning,
+                    vec![Primitive::Way(way.id)],
+                ));
+            } else if is_junction {
+                errors.push(ValidationError::new(
+                    TEST,
+                    "Unnamed junction",
+                    None,
+                    Severity::Other,
+                    vec![Primitive::Way(way.id)],
+                ));
+            }
+        }
         if !is_tagged(&way.tags)
             && way.tags.get("area") != Some("yes")
             && !used_in_relations.contains(&way.id)

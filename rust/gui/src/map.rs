@@ -224,6 +224,8 @@ struct PaintedWay {
     points: Vec<Pos2>,
     style: Rc<crate::mappaint::Style>,
     label: Option<String>,
+    /// `1` draws direction arrows along the node order, `-1` against it.
+    oneway: i8,
 }
 
 /// An assembled multipolygon ring in projected coordinates (tests use this
@@ -291,6 +293,70 @@ fn assemble_rings(mut segments: Vec<(bool, Vec<CachedPoint>)>) -> Vec<RelationRi
 fn with_opacity(color: Color32, opacity: f32) -> Color32 {
     let alpha = (f32::from(color.a()) * opacity.clamp(0.0, 1.0)) as u8;
     Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), alpha)
+}
+
+/// Whether a way is one-way and in which direction: `1` with its node order,
+/// `-1` against it, `0` not one-way. Like JOSM, motorways and roundabouts are
+/// one-way unless explicitly tagged `oneway=no`.
+fn oneway_direction(tags: &Tags) -> i8 {
+    match tags.get("oneway") {
+        Some("yes" | "true" | "1") => return 1,
+        Some("-1" | "reverse") => return -1,
+        Some("no" | "false" | "0") => return 0,
+        _ => {}
+    }
+    if tags.get("junction") == Some("roundabout") {
+        return 1;
+    }
+    matches!(
+        tags.get("highway"),
+        Some("motorway" | "motorway_link")
+    ) as i8
+}
+
+/// Arrow anchors and directions at a roughly constant screen spacing along a
+/// polyline. `reverse` flips the direction (for `oneway=-1`).
+fn oneway_arrows(points: &[Pos2], spacing: f32, reverse: bool) -> Vec<(Pos2, Vec2)> {
+    let mut arrows = Vec::new();
+    if points.len() < 2 || spacing <= 1.0 {
+        return arrows;
+    }
+    let mut next = spacing * 0.5;
+    let mut walked = 0.0f32;
+    for pair in points.windows(2) {
+        let delta = pair[1] - pair[0];
+        let length = delta.length();
+        if length <= f32::EPSILON {
+            continue;
+        }
+        let direction = delta / length;
+        while next <= walked + length {
+            let distance = next - walked;
+            let position = pair[0] + direction * distance;
+            let direction = if reverse { -direction } else { direction };
+            arrows.push((position, direction));
+            next += spacing;
+        }
+        walked += length;
+    }
+    arrows
+}
+
+/// Draws JOSM's one-way direction arrows on a way.
+fn paint_oneway_arrows(painter: &Painter, points: &[Pos2], reverse: bool) {
+    // Keep arrows apart on a long way and off the very short stubs.
+    let spacing = 64.0;
+    for (position, direction) in oneway_arrows(points, spacing, reverse) {
+        let normal = egui::vec2(-direction.y, direction.x);
+        let tip = position + direction * 6.0;
+        let left = position - direction * 4.0 + normal * 4.0;
+        let right = position - direction * 4.0 - normal * 4.0;
+        painter.add(egui::Shape::convex_polygon(
+            vec![tip, left, right],
+            Color32::from_rgb(245, 245, 245),
+            Stroke::new(1.0, Color32::from_black_alpha(220)),
+        ));
+    }
 }
 
 /// Whether no MapCSS rule matched a way, so it would otherwise be invisible.
@@ -1734,6 +1800,7 @@ impl MapView {
                     points,
                     style,
                     label,
+                    oneway: oneway_direction(&original.tags),
                 });
             }
             // Line z-index is the MapCSS `z-index`/`major-z-index` cascade;
@@ -1760,6 +1827,9 @@ impl MapView {
                     paint_styled_line(painter, &way.points, &way.style);
                 }
                 paint_repeat_image(painter, &way.points, &way.style);
+                if way.oneway != 0 {
+                    paint_oneway_arrows(painter, &way.points, way.oneway < 0);
+                }
             }
             // Labels sit above the lines they name.
             for way in &painted {
@@ -2876,5 +2946,37 @@ mod tests {
         let mut area = crate::mappaint::Style::default();
         area.fill_color = Some(Color32::RED);
         assert!(!is_unstyled(&area));
+    }
+
+    #[test]
+    fn oneway_tags_pick_the_arrow_direction() {
+        let mut tags = Tags::new();
+        assert_eq!(oneway_direction(&tags), 0);
+        tags.put("oneway", "yes");
+        assert_eq!(oneway_direction(&tags), 1);
+        tags.put("oneway", "-1");
+        assert_eq!(oneway_direction(&tags), -1);
+        tags.put("oneway", "no");
+        assert_eq!(oneway_direction(&tags), 0);
+        let mut roundabout = Tags::new();
+        roundabout.put("junction", "roundabout");
+        assert_eq!(oneway_direction(&roundabout), 1);
+        roundabout.put("oneway", "no");
+        assert_eq!(oneway_direction(&roundabout), 0);
+        let mut motorway = Tags::new();
+        motorway.put("highway", "motorway");
+        assert_eq!(oneway_direction(&motorway), 1);
+    }
+
+    #[test]
+    fn oneway_arrows_walk_the_line_and_can_reverse() {
+        let line = vec![Pos2::new(0.0, 0.0), Pos2::new(200.0, 0.0)];
+        let arrows = oneway_arrows(&line, 50.0, false);
+        assert_eq!(arrows.len(), 4);
+        assert!((arrows[0].0.x - 25.0).abs() < 1e-4);
+        assert!((arrows[0].1.x - 1.0).abs() < 1e-4);
+        let reversed = oneway_arrows(&line, 50.0, true);
+        assert!((reversed[0].1.x + 1.0).abs() < 1e-4);
+        assert!(oneway_arrows(&[Pos2::ZERO], 50.0, false).is_empty());
     }
 }

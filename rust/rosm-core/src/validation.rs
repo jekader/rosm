@@ -2025,6 +2025,23 @@ fn barriers_entrances(data: &DataSet) -> Vec<ValidationError> {
 fn way_connected_to_area(data: &DataSet) -> Vec<ValidationError> {
     const TEST: &str = "Way connected to Area";
     let by_node = ways_by_node(data);
+    // Multipolygon/boundary relations with landuse/natural tags: a way member of
+    // one of them is an area even without area tags of its own.
+    let mut area_relations: HashMap<i64, Vec<&crate::model::Relation>> = HashMap::new();
+    for relation in data.relations.values().filter(|relation| !relation.deleted) {
+        if !matches!(
+            relation.tags.get("type"),
+            Some("multipolygon") | Some("boundary")
+        ) || !(relation.tags.contains_key("landuse") || relation.tags.contains_key("natural"))
+        {
+            continue;
+        }
+        for member in &relation.members {
+            if member.kind == "way" {
+                area_relations.entry(member.id).or_default().push(relation);
+            }
+        }
+    }
     let mut errors = Vec::new();
     for way in live_ways(data) {
         if way.is_closed() || !way.tags.contains_key("highway") {
@@ -2034,6 +2051,17 @@ fn way_connected_to_area(data: &DataSet) -> Vec<ValidationError> {
             continue;
         };
         for node_id in [*first, *last] {
+            let Some(node) = data.node(node_id) else {
+                continue;
+            };
+            // `Node.isOutsideDownloadArea`: nodes beyond the extract box are not
+            // judged, their surroundings are not in the file.
+            if data
+                .bounds
+                .is_some_and(|bounds| !bounds.contains(node.lon, node.lat))
+            {
+                continue;
+            }
             let referrers: Vec<&Way> = by_node
                 .get(&node_id)
                 .map_or(&[][..], Vec::as_slice)
@@ -2053,13 +2081,7 @@ fn way_connected_to_area(data: &DataSet) -> Vec<ValidationError> {
             {
                 continue;
             }
-            let Some(node) = data.node(node_id) else {
-                continue;
-            };
             for other in referrers {
-                if !is_area(other) {
-                    continue;
-                }
                 // Legal cases (#10655, #17036).
                 if node.tags.get("leisure") == Some("slipway")
                     && other.tags.get("natural") == Some("water")
@@ -2069,13 +2091,19 @@ fn way_connected_to_area(data: &DataSet) -> Vec<ValidationError> {
                 if node.tags.get("noexit") == Some("yes") {
                     continue;
                 }
-                errors.push(ValidationError::new(
-                    TEST,
-                    "Way terminates on Area",
-                    None,
-                    Severity::Warning,
-                    vec![Primitive::Way(way.id), Primitive::Way(other.id)],
-                ));
+                if is_area(other)
+                    || area_relations
+                        .get(&other.id)
+                        .is_some_and(|relations| !relations.is_empty())
+                {
+                    errors.push(ValidationError::new(
+                        TEST,
+                        "Way terminates on Area",
+                        None,
+                        Severity::Warning,
+                        vec![Primitive::Way(way.id), Primitive::Way(other.id)],
+                    ));
+                }
             }
         }
     }

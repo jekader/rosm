@@ -76,6 +76,7 @@ fn dock_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
     let size = dock_tab_size(galley.size());
     egui::Area::new(egui::Id::new("right_dock_tab"))
         .anchor(egui::Align2::RIGHT_CENTER, egui::vec2(-4.0, 0.0))
+        .fade_in(false)
         .show(ui.ctx(), |ui| {
             let (rect, response) = ui.allocate_exact_size(size, Sense::click());
             let painter = ui.painter();

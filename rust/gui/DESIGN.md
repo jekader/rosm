@@ -434,7 +434,10 @@ session-restore and Backup-tab screenshots are headless renders.
 
 ## Interaction conventions
 
-- **Pan**: drag empty canvas.
+- **Pan**: drag empty canvas, or right-drag anywhere.
+- **Imagery alignment**: Ctrl+drag moves the topmost visible imagery layer under
+  the data without panning the map or running the active tool; the Layers
+  section shows the metre offset, arrow nudges (Shift = 10 m) and Reset.
 - **Zoom**: mouse wheel, anchored at the cursor; or the `+` / `-` buttons in the
   floating control stack at the top-right of the canvas.
 - **Fit**: `F`, the `F` button, the View menu, the Layers section's Fit to data
@@ -596,8 +599,13 @@ session-restore and Backup-tab screenshots are headless renders.
   filled per tile (`src/imagery.rs` holds the service presets and the JOSM
   imagery XML reader): tiles are chosen at the zoom where one tile is about
   256 px, fetched at most four per frame, decoded into textures and drawn
-  between the map background and the OSM data. GPX files are parsed by
-  `rosm_core::gpx` and drawn over the data.
+  between the map background and the OSM data. Each imagery layer has an
+  alignment offset in metres east/north; the viewport converts it to its
+  projected plane at paint time and shifts every tile rectangle, so the
+  `(z,x,y)` texture cache stays valid and a pure offset change never
+  refetches. Ctrl+drag adjusts the topmost visible layer, the dock's arrow
+  buttons nudge it and the offset is part of the session's `imagery-offset`
+  lines. GPX files are parsed by `rosm_core::gpx` and drawn over the data.
 - **Photos/audio**: File → Photos/audio… imports geotagged JPEGs (EXIF GPS and
   time), WAV and other audio; markers are drawn over the map and picked before
   OSM primitives, and "Correlate with GPX" interpolates each timed entry along
@@ -1022,6 +1030,7 @@ cargo run -- --screenshot docs/ways.png --script fixtures/ways.script fixtures/c
 cargo run -- --screenshot docs/lasso.png --script fixtures/lasso.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/relations.png --script fixtures/relation.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/imagery-preferences.png --script fixtures/imagery-preferences.script fixtures/crossingWays.osm
+cargo run -- --screenshot docs/imagery-offset.png --script fixtures/imagery-offset.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/grid.png --script fixtures/grid.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/grid-engineering.png --script fixtures/grid-engineering.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/help-browser.png --script fixtures/help.script fixtures/crossingWays.osm

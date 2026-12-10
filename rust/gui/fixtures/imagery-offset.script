@@ -1,0 +1,6 @@
+# Scripted state for docs/imagery-offset.png: the Imagery dock with its
+# alignment offset controls.
+imagery https://tile.openstreetmap.org/{z}/{x}/{y}.png
+imagery-offset 12.5 -7.5
+dock on
+dock-section layers on

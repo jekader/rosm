@@ -259,6 +259,7 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
     if !app.shell.menu_search {
         return;
     }
+    let tr = app.shell.language;
     let results = search(&app.shell.menu_search_query);
     if app.shell.menu_search_highlight >= results.len() {
         app.shell.menu_search_highlight = results.len().saturating_sub(1);
@@ -269,11 +270,11 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
     let area = egui::Modal::default_area(id).fade_in(false);
     egui::Modal::new(id).area(area).show(ui.ctx(), |ui| {
         ui.set_min_width(520.0);
-        ui.heading("Search menu items");
+        ui.heading(tr.t("Search menu items"));
         let response = ui.add(
             TextEdit::singleline(&mut app.shell.menu_search_query)
                 .desired_width(460.0)
-                .hint_text("Split way, download, preferences…"),
+                .hint_text(tr.t("Split way, download, preferences…")),
         );
         if !response.has_focus() {
             response.request_focus();
@@ -290,7 +291,7 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
         }
         ui.separator();
         if results.is_empty() {
-            ui.label(RichText::new("No menu item matches.").weak());
+            ui.label(RichText::new(tr.t("No menu item matches.")).weak());
         } else {
             egui::ScrollArea::vertical()
                 .id_salt("menu_item_search_rows")
@@ -300,10 +301,12 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
                     for (index, entry) in results.iter().enumerate() {
                         let selected = index == app.shell.menu_search_highlight;
                         let text = match entry.action {
-                            PaletteAction::Command(command) => {
-                                format!("{}    {}", entry.label, command.shortcut_label())
-                            }
-                            PaletteAction::Shell(_) => entry.label.to_owned(),
+                            PaletteAction::Command(command) => format!(
+                                "{}    {}",
+                                tr.t(entry.label),
+                                command.shortcut_label()
+                            ),
+                            PaletteAction::Shell(_) => tr.t(entry.label).to_owned(),
                         };
                         if ui.selectable_label(selected, RichText::new(text)).clicked() {
                             app.shell.menu_search_highlight = index;
@@ -314,11 +317,11 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
         }
         ui.separator();
         ui.horizontal(|ui| {
-            if ui.button("Close").clicked() {
+            if ui.button(tr.t("Close")).clicked() {
                 close = true;
             }
             ui.label(
-                RichText::new("Enter runs the highlighted item; ↑/↓ move the highlight.")
+                RichText::new(tr.t("Enter runs the highlighted item; ↑/↓ move the highlight."))
                     .weak()
                     .size(11.0),
             );

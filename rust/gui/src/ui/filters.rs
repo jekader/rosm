@@ -159,11 +159,11 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
             ui.label(RichText::new(error).color(ui.visuals().error_fg_color));
         }
         ui.label(
-            RichText::new(
+            RichText::new(tr.t(
                 "The JOSM search syntax from Ctrl+F works here, including type:, \
                  key=value, key~text, selected, modified and parentheses. \
                  Ctrl+Alt+E then a row number toggles a filter, Ctrl+Alt+H its hide mode.",
-            )
+            ))
             .weak()
             .size(11.0),
         );

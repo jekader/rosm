@@ -61,7 +61,7 @@ pub fn rows(bindings: &ShortcutBindings, tr: Language, filter: &str) -> Vec<Chea
     Command::ALL
         .into_iter()
         .filter_map(|command| {
-            let title = command.title();
+            let title = tr.t(command.title());
             let keys = bindings.label(command);
             let category = command.category();
             let menu_path = menu_path(command, tr);

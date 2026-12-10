@@ -46,10 +46,10 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
             }
             ui.add_space(4.0);
             ui.label(
-                RichText::new(
+                RichText::new(tr.t(
                     "Loading reopens the OSM file and restores the centre, zoom, theme, \
                      layer visibility, GPX layers and imagery URLs.",
-                )
+                ))
                 .weak()
                 .size(11.5),
             );

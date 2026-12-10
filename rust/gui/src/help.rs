@@ -401,21 +401,21 @@ impl Help {
     }
 
     /// Topic indices matching the search field, in bundle order.
-    pub fn filtered(&self) -> Vec<usize> {
-        search_topics(&self.query)
+    pub fn filtered(&self, tr: crate::i18n::Language) -> Vec<usize> {
+        search_topics(&self.query, tr)
     }
 }
 
-/// Case-insensitive topic search over the title and body.
-pub fn search_topics(query: &str) -> Vec<usize> {
-    let query = query.trim().to_ascii_lowercase();
+/// Case-insensitive topic search over the (translated) title and body.
+pub fn search_topics(query: &str, tr: crate::i18n::Language) -> Vec<usize> {
+    let query = query.trim().to_lowercase();
     TOPICS
         .iter()
         .enumerate()
         .filter(|(_, topic)| {
             query.is_empty()
-                || topic.title.to_ascii_lowercase().contains(&query)
-                || topic.body.to_ascii_lowercase().contains(&query)
+                || tr.t(topic.title).to_lowercase().contains(&query)
+                || tr.t(topic.body).to_lowercase().contains(&query)
                 || topic.id.contains(&query)
         })
         .map(|(index, _)| index)
@@ -425,6 +425,23 @@ pub fn search_topics(query: &str) -> Vec<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_help_topic_is_in_the_english_catalog() {
+        let catalog = crate::i18n::Language::english().catalog();
+        for topic in TOPICS {
+            assert!(
+                catalog.get(topic.title).is_some(),
+                "help topic title missing from lang/en.lang: {:?}",
+                topic.title
+            );
+            assert!(
+                catalog.get(topic.body).is_some(),
+                "help topic body missing from lang/en.lang: {}",
+                topic.id
+            );
+        }
+    }
 
     #[test]
     fn topics_have_unique_ids_and_non_empty_bodies() {
@@ -503,9 +520,21 @@ mod tests {
 
     #[test]
     fn search_matches_titles_bodies_and_ids() {
-        assert_eq!(search_topics(""), (0..TOPICS.len()).collect::<Vec<_>>());
-        assert!(search_topics("VALIDATOR").contains(&TOPICS.iter().position(|t| t.id == "validator").unwrap()));
-        assert!(search_topics("geotagged").iter().any(|index| TOPICS[*index].id == "imagery"));
-        assert!(search_topics("no such topic anywhere").is_empty());
+        assert_eq!(
+            search_topics("", crate::i18n::Language::english()),
+            (0..TOPICS.len()).collect::<Vec<_>>()
+        );
+        assert!(
+            search_topics("VALIDATOR", crate::i18n::Language::english())
+                .contains(&TOPICS.iter().position(|t| t.id == "validator").unwrap())
+        );
+        assert!(
+            search_topics("geotagged", crate::i18n::Language::english())
+                .iter()
+                .any(|index| TOPICS[*index].id == "imagery")
+        );
+        assert!(
+            search_topics("no such topic anywhere", crate::i18n::Language::english()).is_empty()
+        );
     }
 }

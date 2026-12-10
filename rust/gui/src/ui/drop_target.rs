@@ -88,9 +88,9 @@ pub fn open_dropped_file(app: &mut RosmApp, path: &Path) -> Result<(), String> {
                 .map_err(|error| format!("Could not import {}: {error}", path.display()))
         }
         Some(DroppedKind::Imagery) => import_imagery_file(app, path),
-        None => Err(format!(
-            "{} is not an OSM XML/PBF, GPX or imagery XML file",
-            path.display()
+        None => Err(app.shell.tf(
+            "{0} is not an OSM XML/PBF, GPX or imagery XML file",
+            &[&path.display()],
         )),
     }
 }

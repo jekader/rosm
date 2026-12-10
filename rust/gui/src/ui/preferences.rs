@@ -247,9 +247,9 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
 
             if !app.shell.preferences.tab.matches(&query) {
                 ui.label(
-                    RichText::new(format!(
-                        "The {} tab does not match the search; pick one above.",
-                        app.shell.preferences.tab.label()
+                    RichText::new(tr.tf(
+                        "The {0} tab does not match the search; pick one above.",
+                        &[&tr.t(app.shell.preferences.tab.label())],
                     ))
                     .weak(),
                 );
@@ -289,10 +289,10 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
                 close = true;
             }
             ui.label(
-                RichText::new(
+                RichText::new(tr.t(
                     "Changes are saved in the config file; plugin enable choices \
                      apply at the next start.",
-                )
+                ))
                 .weak()
                 .size(11.5),
             );
@@ -592,7 +592,7 @@ fn display_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
                 }
                 _ => {
                     app.shell.preferences.error =
-                        Some("The interface scale must be between 0.7 and 2.0".to_owned());
+                        Some(tr.t("The interface scale must be between 0.7 and 2.0").to_owned());
                 }
             }
         }
@@ -616,7 +616,7 @@ fn display_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
                 }
                 _ => {
                     app.shell.preferences.error =
-                        Some("The font size must be between 9 and 24 pt".to_owned());
+                        Some(tr.t("The font size must be between 9 and 24 pt").to_owned());
                 }
             }
         }
@@ -683,9 +683,9 @@ fn presets_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
     let tr = app.shell.language;
     ui.label(RichText::new(tr.t("Tagging presets")).strong());
     ui.label(
-        RichText::new(format!(
-            "{} preset(s) from the built-in catalog and the installed XML files.",
-            app.presets.len()
+        RichText::new(tr.tf(
+            "{0} preset(s) from the built-in catalog and the installed XML files.",
+            &[&app.presets.len()],
         ))
         .weak()
         .size(11.5),
@@ -750,8 +750,10 @@ fn presets_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
     ui.separator();
     ui.label(
         RichText::new(
-            "Files are discovered in ROSM_PRESETS, ~/.config/rosm/presets and \
-             the JOSM preset directories; F3 searches the same catalog.",
+            tr.t(
+                "Files are discovered in ROSM_PRESETS, ~/.config/rosm/presets and \
+                 the JOSM preset directories; F3 searches the same catalog.",
+            ),
         )
         .weak()
         .size(11.5),
@@ -793,8 +795,10 @@ fn imagery_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
     });
     ui.label(
         RichText::new(
-            "Providers come from the built-in list plus ROSM_IMAGERY, \
-             ~/.config/rosm/imagery.xml and ~/.josm/imagery.xml.",
+            tr.t(
+                "Providers come from the built-in list plus ROSM_IMAGERY, \
+                 ~/.config/rosm/imagery.xml and ~/.josm/imagery.xml.",
+            ),
         )
         .weak()
         .size(11.0),
@@ -924,8 +928,10 @@ fn imagery_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
     });
     ui.label(
         RichText::new(
-            "Tiles are fetched on demand and kept in memory; the oldest are \
-             dropped when a layer reaches the limit.",
+            tr.t(
+                "Tiles are fetched on demand and kept in memory; the oldest are \
+                 dropped when a layer reaches the limit.",
+            ),
         )
         .weak()
         .size(11.0),
@@ -936,8 +942,10 @@ fn projection_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
     let tr = app.shell.language;    ui.label(RichText::new(tr.t("Map projection")).strong());
     ui.label(
         RichText::new(
-            "Changing the projection re-renders the same geographic data; the \
-             centre stays put.",
+            tr.t(
+                "Changing the projection re-renders the same geographic data; the \
+                 centre stays put.",
+            ),
         )
         .weak()
         .size(11.5),
@@ -976,8 +984,10 @@ fn projection_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
     );
     ui.label(
         RichText::new(
-            "The tile layer still fetches Web-Mercator tiles; the viewport maps \
-             their corners into the chosen projection.",
+            tr.t(
+                "The tile layer still fetches Web-Mercator tiles; the viewport maps \
+                 their corners into the chosen projection.",
+            ),
         )
         .weak()
         .size(11.5),
@@ -1015,7 +1025,7 @@ fn shortcuts_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
                 .striped(true)
                 .show(ui, |ui| {
                     for command in Command::ALL {
-                        let title = command.title();
+                        let title = tr.t(command.title());
                         let keys = app.shell.shortcuts.label(command);
                         if !filter.is_empty()
                             && !title.to_lowercase().contains(&filter)
@@ -1055,8 +1065,10 @@ fn shortcuts_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
     ui.separator();
     ui.label(
         RichText::new(
-            "Click Rebind and press the new combination. Bindings are saved in \
-             the config file and the menus and shortcut window follow them.",
+            tr.t(
+                "Click Rebind and press the new combination. Bindings are saved in \
+                 the config file and the menus and shortcut window follow them.",
+            ),
         )
         .weak()
         .size(11.5),
@@ -1077,9 +1089,11 @@ fn validator_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
     });
     ui.label(
         RichText::new(
-            "Switched-off checks are left out of every validation run, like JOSM's \
-             Validator preferences. The severity column overrides a check's own \
-             error/warning level; Default keeps it.",
+            tr.t(
+                "Switched-off checks are left out of every validation run, like JOSM's \
+                 Validator preferences. The severity column overrides a check's own \
+                 error/warning level; Default keeps it.",
+            ),
         )
         .weak()
         .size(11.5),
@@ -1159,8 +1173,10 @@ fn validator_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
     });
     ui.label(
         RichText::new(
-            "The MapCSS tag-checker stylesheets from JOSM's validator rules. \
-             Untick one to leave its rules out of every run.",
+            tr.t(
+                "The MapCSS tag-checker stylesheets from JOSM's validator rules. \
+                 Untick one to leave its rules out of every run.",
+            ),
         )
         .weak()
         .size(11.0),
@@ -1191,9 +1207,11 @@ fn plugins_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
     ui.label(RichText::new(tr.t("Plugins")).strong());
     ui.label(
         RichText::new(
-            "Built-in Rust modules and WASM plugins loaded from the plugin directory. \
-             A change here is saved immediately; Reload plugins applies it without \
-             restarting ROSM.",
+            tr.t(
+                "Built-in Rust modules and WASM plugins loaded from the plugin directory. \
+                 A change here is saved immediately; Reload plugins applies it without \
+                 restarting ROSM.",
+            ),
         )
         .weak()
         .size(11.5),
@@ -1326,9 +1344,10 @@ fn plugins_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
             .map(|dir| dir.display().to_string())
             .unwrap_or_else(|| "the user plugin directory".to_owned());
         ui.label(
-            RichText::new(format!(
-                "Trusted location: {trusted}. A guest elsewhere stays disabled until its \
-                 SHA-256 is on the allow-list; it never runs silently."
+            RichText::new(tr.tf(
+                "Trusted location: {0}. A guest elsewhere stays disabled until its \
+                 SHA-256 is on the allow-list; it never runs silently.",
+                &[&trusted],
             ))
             .weak()
             .size(10.5),
@@ -1350,8 +1369,10 @@ fn plugins_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
     ui.separator();
     ui.label(
         RichText::new(
-            "A plugin can add validator checks and map overlays. See DESIGN.md, \
-             section Plugins, for the trait, the WASM ABI and how to build a guest.",
+            tr.t(
+                "A plugin can add validator checks and map overlays. See DESIGN.md, \
+                 section Plugins, for the trait, the WASM ABI and how to build a guest.",
+            ),
         )
         .weak()
         .size(11.0),
@@ -1439,9 +1460,11 @@ fn backup_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
     });
     ui.label(
         RichText::new(
-            "The open data layers, their sources and the viewport are remembered on \
-             exit. \"Always restore\" reopens them without asking, \"Ask\" shows the \
-             session prompt, \"Never restore\" keeps the last session ignored.",
+            tr.t(
+                "The open data layers, their sources and the viewport are remembered on \
+                 exit. \"Always restore\" reopens them without asking, \"Ask\" shows the \
+                 session prompt, \"Never restore\" keeps the last session ignored.",
+            ),
         )
         .weak()
         .size(11.5),
@@ -1457,9 +1480,11 @@ fn backup_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
     ui.separator();
     ui.label(
         RichText::new(
-            "Autosave keeps one OSM XML file per modified layer plus a manifest. On \
-             a crash the recovery dialog offers them back; after a normal save or \
-             discard they are deleted.",
+            tr.t(
+                "Autosave keeps one OSM XML file per modified layer plus a manifest. On \
+                 a crash the recovery dialog offers them back; after a normal save or \
+                 discard they are deleted.",
+            ),
         )
         .weak()
         .size(11.5),
@@ -1515,8 +1540,10 @@ fn advanced_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
     }
     ui.label(
         RichText::new(
-            "Edit the config file as text. Apply validates the file, writes it \
-             and reloads every setting; a rejected file changes nothing.",
+            tr.t(
+                "Edit the config file as text. Apply validates the file, writes it \
+                 and reloads every setting; a rejected file changes nothing.",
+            ),
         )
         .weak()
         .size(11.5),

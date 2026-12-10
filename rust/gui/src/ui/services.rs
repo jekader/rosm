@@ -74,7 +74,9 @@ fn geocode_window(app: &mut RosmApp, ui: &mut egui::Ui) {
             ui.separator();
             ui.label(
                 RichText::new(
+tr.t(
                     "Place search uses Nominatim; set ROSM_NOMINATIM_URL to use a mirror.",
+                ),
                 )
                 .weak()
                 .size(11.5),
@@ -156,14 +158,13 @@ fn notes_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 .visible_notes()
                 .into_iter()
                 .map(|note| {
-                    let state = if note.is_open() { "open" } else { "closed" };
+                    let state = tr.t(if note.is_open() { "open" } else { "closed" });
                     let text = truncate(note.first_text(), 60);
                     (
                         note.id,
-                        format!(
-                            "note {} ({state}, {} comment(s)): {text}",
-                            note.id,
-                            note.comments.len()
+                        tr.tf(
+                            "note {0} ({1}, {2} comment(s)): {3}",
+                            &[&note.id, &state, &note.comments.len(), &text],
                         ),
                     )
                 })
@@ -237,8 +238,10 @@ fn notes_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 });
                 ui.label(
                     RichText::new(
+tr.t(
                         "Creating, commenting, closing and reopening need an OSM token \
                          (ROSM_OSM_TOKEN or ROSM_OSM_TOKEN_FILE).",
+                ),
                     )
                     .weak()
                     .size(11.5),
@@ -273,7 +276,9 @@ fn close_changeset_window(app: &mut RosmApp, ui: &mut egui::Ui) {
         .show(ui.ctx(), |ui| {
             ui.label(
                 RichText::new(
+tr.t(
                     "Close an open changeset so its changes are visible to everyone.",
+                ),
                 )
                 .weak(),
             );
@@ -383,8 +388,10 @@ fn close_changeset_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 ui.add_space(4.0);
                 ui.label(
                     RichText::new(
+tr.t(
                         "Closing a changeset needs a token: set ROSM_OSM_TOKEN or \
                          use the OAuth flow in Preferences → Server.",
+                ),
                     )
                     .weak()
                     .size(11.0),
@@ -583,9 +590,9 @@ fn changeset_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                     ui.label(format!("{total} {}", tr.t("primitive(s) in the changeset")));
                     if ui
                         .small_button(tr.t("Merge into data"))
-                        .on_hover_text(
+                        .on_hover_text(tr.t(
                             "Add the changeset's primitives to the edited data as one undoable step",
-                        )
+                        ))
                         .clicked()
                     {
                         merge_contents = true;
@@ -679,10 +686,10 @@ fn conflict_window(app: &mut RosmApp, ui: &mut egui::Ui) {
         .default_width(560.0)
         .open(&mut open)
         .show(ui.ctx(), |ui| {
-            ui.label(
+            ui.label(tr.t(
                 "The server has newer versions of these primitives. Choose what to keep \
                  for each one; the resolution goes through the undo stack.",
-            );
+            ));
             if let Some(changeset) = app.services.conflicts.changeset {
                 ui.label(RichText::new(format!("{} {changeset} {}", tr.t("Changeset"), tr.t("stays open for the retry."))).weak());
             }
@@ -749,7 +756,9 @@ fn conflict_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                             if !has_server {
                                 ui.label(
                                     RichText::new(
+tr.t(
                                         "The server deleted it; keep mine or keep theirs.",
+                ),
                                     )
                                     .weak(),
                                 );
@@ -939,8 +948,10 @@ fn download_along_window(app: &mut RosmApp, ui: &mut egui::Ui) {
         .show(ui.ctx(), |ui| {
             ui.label(
                 RichText::new(
+tr.t(
                     "Download the area covered by the selected ways, buffered on \
                      both sides. The result is merged into the active layer.",
+                ),
                 )
                 .weak()
                 .size(11.5),
@@ -1071,10 +1082,12 @@ fn download_window(app: &mut RosmApp, ui: &mut egui::Ui) {
         ui.add_space(2.0);
         ui.label(
             RichText::new(
+tr.t(
                 "Drag to pan (right-drag pans too) and use the wheel to zoom. \
                  Shift+drag draws a new box, drag a corner to resize it and \
                  Alt+drag inside the box to move it. A successful download \
                  frames the downloaded area.",
+                ),
             )
             .weak()
             .size(11.5),
@@ -1211,8 +1224,10 @@ fn slippy_map_tab(
     ui.add_space(2.0);
     ui.label(
         RichText::new(
+tr.t(
             "Preselected from the current view; drag outside the box to draw a new one, \
              drag the box to move it, its edge to resize it, Alt-drag to pan.",
+                ),
         )
         .weak()
         .size(11.5),
@@ -1283,8 +1298,10 @@ fn places_tab(
         ui.add_space(4.0);
         ui.label(
             RichText::new(
+tr.t(
                 "Search a place, pick it in the list, then set how much area around it \
                  to download.",
+                ),
             )
             .weak()
             .size(11.5),
@@ -1529,8 +1546,10 @@ fn upload_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 ui.add_space(4.0);
                 ui.label(
                     RichText::new(
+tr.t(
                         "No token: set ROSM_OSM_TOKEN or ROSM_OSM_TOKEN_FILE \
                          (ROSM_OSM_API_URL changes the server).",
+                ),
                     )
                     .weak(),
                 );
@@ -1542,8 +1561,10 @@ fn upload_window(app: &mut RosmApp, ui: &mut egui::Ui) {
             ui.add_space(4.0);
             ui.label(
                 RichText::new(
+tr.t(
                     "A 409 answer opens the conflict window; the changeset stays open \
                      until every conflict is resolved.",
+                ),
                 )
                 .weak()
                 .size(11.5),
@@ -1610,8 +1631,10 @@ pub(crate) fn server_body(app: &mut RosmApp, ui: &mut egui::Ui) {
             });
         ui.label(
             RichText::new(
+tr.t(
                 "Credentials are kept in the owner-only config file, one account \
                  for this installation.",
+                ),
             )
             .weak()
             .size(11.5),
@@ -1718,9 +1741,11 @@ pub(crate) fn oauth_body(app: &mut RosmApp, ui: &mut egui::Ui) {
             ui.label(RichText::new(tr.t("OAuth2")).strong());
             ui.label(
                 RichText::new(
+tr.t(
                     "Authorize in the browser, paste the code back and exchange it; the \
                      access token then replaces the current one for this session. The \
                      refresh token renews it later.",
+                ),
                 )
                 .weak()
                 .size(11.5),
@@ -1780,7 +1805,9 @@ pub(crate) fn oauth_body(app: &mut RosmApp, ui: &mut egui::Ui) {
             if app.services.settings.redirect.is_some() {
                 ui.label(
                     RichText::new(
+tr.t(
                         "Listening on the redirect URI for the authorization code…",
+                ),
                     )
                     .weak()
                     .size(11.5),

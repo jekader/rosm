@@ -34,9 +34,9 @@ fn delete_confirmation_window(app: &mut RosmApp, ui: &mut egui::Ui) {
         .resizable(false)
         .open(&mut open)
         .show(ui.ctx(), |ui| {
-            ui.label(format!(
-                "{} selected object(s) are still members of these relations:",
-                confirm.pending.len()
+            ui.label(tr.tf(
+                "{0} selected object(s) are still members of these relations:",
+                &[&confirm.pending.len()],
             ));
             ui.separator();
             // A long relation list must not push the buttons off the screen.
@@ -50,10 +50,10 @@ fn delete_confirmation_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 });
             ui.separator();
             ui.label(
-                RichText::new(
+                RichText::new(tr.t(
                     "Deleting removes the objects and their membership from these \
                      relations; the relations themselves stay.",
-                )
+                ))
                 .weak()
                 .size(11.5),
             );
@@ -264,9 +264,9 @@ fn editor_window(app: &mut RosmApp, ui: &mut egui::Ui) {
         .resizable(true)
         .show(&ctx, |ui| {            ui.horizontal(|ui| {
                 ui.label(
-                    RichText::new(format!(
-                        "{} members - tick rows to remove, edit roles, reorder with the arrows",
-                        relation.members.len()
+                    RichText::new(tr.tf(
+                        "{0} members - tick rows to remove, edit roles, reorder with the arrows",
+                        &[&relation.members.len()],
                     ))
                     .weak(),
                 );

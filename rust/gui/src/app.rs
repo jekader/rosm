@@ -4974,9 +4974,11 @@ impl RosmApp {
     pub fn start_shortcut_rebind(&mut self, command: Command) {
         self.shell.preferences.rebinding = Some(command);
         self.shell.preferences.error = None;
-        self.shell.preferences.message =
-            Some(format!("Press the new keys for {} (Esc cancels)", command.title()));
-        self.shell.set_status(self.shell.tf("Press the new keys for {0}...", &[&command.title()]));
+        self.shell.preferences.message = Some(self.shell.tf(
+            "Press the new keys for {0} (Esc cancels)",
+            &[&self.shell.t(command.title())],
+        ));
+        self.shell.set_status(self.shell.tf("Press the new keys for {0}...", &[&self.shell.t(command.title())]));
     }
 
     /// Finishes recording: validates the conflict, stores and persists it.
@@ -4994,32 +4996,32 @@ impl RosmApp {
         }
         let binding = KeyBinding::new(modifiers.ctrl, modifiers.alt, modifiers.shift, key);
         if let Some(other) = self.shell.shortcuts.conflict(command, binding) {
-            self.shell.preferences.error = Some(format!(
-                "{} is already used by {}; press another combination",
-                binding.label(),
-                other.title()
+            self.shell.preferences.error = Some(self.shell.tf(
+                "{0} is already used by {1}; press another combination",
+                &[&binding.label(), &self.shell.t(other.title())],
             ));
             return;
         }
         self.shell.shortcuts.set(command, binding);
         self.shell.preferences.rebinding = None;
         self.shell.preferences.error = None;
-        self.shell.preferences.message = Some(format!(
-            "{} is now {}",
-            command.title(),
-            binding.label()
+        self.shell.preferences.message = Some(self.shell.tf(
+            "{0} is now {1}",
+            &[&self.shell.t(command.title()), &binding.label()],
         ));
-        self.shell.set_status(self.shell.tf("{0}: {1}", &[&command.title(), &binding.label()]));
+        self.shell.set_status(self.shell.tf(
+            "{0}: {1}",
+            &[&self.shell.t(command.title()), &binding.label()],
+        ));
         self.persist_shortcut_settings();
     }
 
     /// Restores one command's default binding.
     pub fn reset_shortcut(&mut self, command: Command) {
         self.shell.shortcuts.reset(command);
-        self.shell.preferences.message = Some(format!(
-            "{} is back to {}",
-            command.title(),
-            self.shell.shortcuts.label(command)
+        self.shell.preferences.message = Some(self.shell.tf(
+            "{0} is back to {1}",
+            &[&self.shell.t(command.title()), &self.shell.shortcuts.label(command)],
         ));
         self.persist_shortcut_settings();
     }

@@ -36,10 +36,10 @@ fn gpx_merge_window(app: &mut RosmApp, ui: &mut egui::Ui) {
             ui.checkbox(&mut app.layers.gpx_merge.routes, tr.t("Routes to ways"));
             ui.checkbox(&mut app.layers.gpx_merge.waypoints, tr.t("Waypoints to nodes"));
             ui.label(
-                RichText::new(
+                RichText::new(tr.t(
                     "Ways keep the track/route name and a gpx:type tag; waypoints keep \
                      their name. The GPX layer is removed after a successful conversion.",
-                )
+                ))
                 .weak()
                 .size(11.0),
             );
@@ -82,10 +82,10 @@ fn save_layers_window(app: &mut RosmApp, ui: &mut egui::Ui) {
         .open(&mut open)
         .show(ui.ctx(), |ui| {
             ui.label(
-                RichText::new(
+                RichText::new(tr.t(
                     "Choose which data layers to write and where. An existing source \
                      path is prefilled; edit it for Save as.",
-                )
+                ))
                 .weak()
                 .size(11.5),
             );
@@ -181,10 +181,10 @@ fn imagery_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                     }
                 });
             ui.separator();
-            ui.label(
+            ui.label(tr.t(
                 "Tile URL template ({z}, {x} and {y}) or a WMS GetMap template \
                  ({bbox}, {width}, {height}, optional {proj}):",
-            );
+            ));
             let response = ui.add(
                 TextEdit::singleline(&mut app.layers.imagery_url)
                     .desired_width(380.0)
@@ -214,9 +214,9 @@ fn imagery_window(app: &mut RosmApp, ui: &mut egui::Ui) {
             }
             ui.add_space(4.0);
             ui.label(
-                RichText::new(
+                RichText::new(tr.t(
                     "Tiles are fetched on demand and cached; 4 requests per frame at most.",
-                )
+                ))
                 .weak()
                 .size(11.5),
             );

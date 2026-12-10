@@ -35,10 +35,10 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
             }
             if app.history.versions.is_empty() {
                 ui.label(
-                    RichText::new(
+                    RichText::new(tr.t(
                         "No versions loaded. Select one primitive and open Edit → Object \
                          history… (Ctrl+H).",
-                    )
+                    ))
                     .weak(),
                 );
                 return;
@@ -147,11 +147,11 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
             });
             ui.add_space(4.0);
             ui.label(
-                RichText::new(
+                RichText::new(tr.t(
                     "Reverting restores the old tags and geometry as one undoable command; \
                      the primitive stays at its current server version so the change \
                      uploads as a normal modification.",
-                )
+                ))
                 .weak()
                 .size(11.5),
             );

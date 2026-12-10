@@ -164,10 +164,10 @@ fn management_window(app: &mut RosmApp, ui: &mut egui::Ui) {
         .show(ui.ctx(), |ui| {
             ui.label(RichText::new(tr.t("Ignored errors")).strong());
             ui.label(
-                RichText::new(
+                RichText::new(tr.t(
                     "Ignored errors stay out of every validation run until they are \
                      removed here.",
-                )
+                ))
                 .weak()
                 .size(11.5),
             );
@@ -202,10 +202,10 @@ fn management_window(app: &mut RosmApp, ui: &mut egui::Ui) {
             ui.separator();
             ui.label(RichText::new(tr.t("Rules")).strong());
             ui.label(
-                RichText::new(
+                RichText::new(tr.t(
                     "Switch checks off or override their severity; these are the same \
                      choices as Preferences → Validator.",
-                )
+                ))
                 .weak()
                 .size(11.5),
             );

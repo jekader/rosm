@@ -83,15 +83,17 @@ pub struct Catalog {
 impl Catalog {
     /// Parses the line-based catalog format.
     ///
-    /// Blank lines and lines starting with `#` are comments. Every other line
-    /// is `msgid<TAB>msgstr`; `\\`, `\t`, `\n` and `\r` are the only escapes.
+    /// Blank lines and lines without a TAB separator are ignored, which also
+    /// skips `#` comments. A line that starts with `#` but carries a TAB is an
+    /// entry: long prose msgids (the bundled help pages) start with a Markdown
+    /// heading. `\\`, `\t`, `\n` and `\r` are the only escapes.
     /// A duplicate msgid keeps its first translation, so a hand edit lower in
     /// the file cannot silently override the generated block.
     pub fn parse(raw: &str) -> Self {
         let mut entries = HashMap::new();
         for line in raw.lines() {
             let line = line.strip_suffix('\r').unwrap_or(line);
-            if line.is_empty() || line.starts_with('#') {
+            if line.is_empty() {
                 continue;
             }
             let Some((msgid, msgstr)) = split_unescaped_tab(line) else {
@@ -221,6 +223,11 @@ impl Language {
         // The catalog lives in a static; its values coerce to the msgid's
         // lifetime, so callers can keep holding `msgid` (usually a literal).
         self.catalog().get(msgid).unwrap_or(msgid)
+    }
+
+    /// Translates `msgid` and fills its `{0}`, `{1}`, ... placeholders.
+    pub fn tf(self, msgid: &str, values: &[&dyn std::fmt::Display]) -> String {
+        fill(self.t(msgid), values)
     }
 
     /// The translated entry count.

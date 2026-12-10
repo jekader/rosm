@@ -86,11 +86,11 @@ fn search_window(app: &mut RosmApp, ui: &mut egui::Ui) {
             }
             ui.separator();
             ui.label(
-                RichText::new(
+                RichText::new(tr.t(
                     "Click a preset (or press Enter) to apply it to the selection. \
                      Presets with fields open a form first. Every primitive gets \
                      the tags as one undoable command.",
-                )
+                ))
                 .weak()
                 .size(11.5),
             );

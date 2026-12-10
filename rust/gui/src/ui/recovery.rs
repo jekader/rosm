@@ -44,10 +44,10 @@ fn session_window(app: &mut RosmApp, ui: &mut egui::Ui) {
         .resizable(false)
         .default_width(440.0)
         .show(ui.ctx(), |ui| {
-            ui.label(
+            ui.label(tr.t(
                 "ROSM remembered these data layers and their viewport from the last \
                  session. Reopen them?",
-            );
+            ));
             ui.add_space(4.0);
             if layers.is_empty() {
                 ui.label(RichText::new(tr.t("(no data layers)")).weak());
@@ -58,10 +58,12 @@ fn session_window(app: &mut RosmApp, ui: &mut egui::Ui) {
             }
             ui.add_space(6.0);
             ui.label(
-                RichText::new("Preferences → Backup controls whether this is asked, \
-                               always restored or never restored.")
-                    .weak()
-                    .size(11.5),
+                RichText::new(tr.t(
+                    "Preferences → Backup controls whether this is asked, \
+                     always restored or never restored.",
+                ))
+                .weak()
+                .size(11.5),
             );
             ui.add_space(4.0);
             ui.horizontal(|ui| {
@@ -104,10 +106,10 @@ fn recovery_window(app: &mut RosmApp, ui: &mut egui::Ui) {
         .resizable(true)
         .default_width(560.0)
         .show(ui.ctx(), |ui| {
-            ui.label(
+            ui.label(tr.t(
                 "ROSM did not close normally. These modified layers were snapshotted \
                  automatically; recovering them loads them as normal data layers.",
-            );
+            ));
             ui.add_space(4.0);
             for index in 0..app.recovery.entries.len() {
                 let entry = &app.recovery.entries[index];

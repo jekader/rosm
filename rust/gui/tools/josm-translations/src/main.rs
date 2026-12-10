@@ -217,9 +217,11 @@ pub fn parse_catalog(text: &str) -> BTreeMap<String, String> {
     let mut entries = BTreeMap::new();
     for line in text.lines() {
         let line = line.strip_suffix('\r').unwrap_or(line);
-        if line.is_empty() || line.starts_with('#') {
+        if line.is_empty() {
             continue;
         }
+        // A line without a TAB (a `#` comment) is not an entry; a msgid may
+        // itself start with `#` (a Markdown heading in a help page).
         let Some((msgid, msgstr)) = split_unescaped_tab(line) else {
             continue;
         };

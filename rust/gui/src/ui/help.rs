@@ -44,7 +44,7 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
                 );
             });
             ui.separator();
-            let results = app.shell.help.filtered();
+            let results = app.shell.help.filtered(tr);
             if results.is_empty() {
                 ui.label(
                     RichText::new(tr.t("No topic matches the search."))
@@ -77,7 +77,7 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
                                     if ui
                                         .selectable_label(
                                             app.shell.help.selected == *index,
-                                            topic.title,
+                                            tr.t(topic.title),
                                         )
                                         .clicked()
                                     {
@@ -98,7 +98,7 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
                         app.shell.help.scroll_to_top = false;
                     }
                     let topic = app.shell.help.current();
-                    let blocks = parse_markdown(topic.body);
+                    let blocks = parse_markdown(tr.t(topic.body));
                     area.show(ui, |ui| {
                         ui.set_min_width((ui.available_width() - 12.0).max(200.0));
                         for block in &blocks {
@@ -106,10 +106,10 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
                         }
                         ui.add_space(8.0);
                         ui.label(
-                            RichText::new(format!(
-                                "Offline help bundled with ROSM {} · \
+                            RichText::new(app.shell.tf(
+                                "Offline help bundled with ROSM {0} · \
                                  the JOSM wiki has the complete manual",
-                                env!("CARGO_PKG_VERSION")
+                                &[&env!("CARGO_PKG_VERSION")],
                             ))
                             .weak()
                             .size(10.5),

@@ -70,11 +70,11 @@ fn media_window(app: &mut RosmApp, ctx: &egui::Context) {
             ui.separator();
             if media.entries.is_empty() {
                 ui.label(
-                    RichText::new(
+                    RichText::new(tr.t(
                         "Import geotagged JPEG photos or WAV/MP3 audio files. Photos get \
                          their position from EXIF; every timed file is placed on a GPX \
                          track by time when you correlate.",
-                    )
+                    ))
                     .weak(),
                 );
                 return;
@@ -167,11 +167,11 @@ fn media_window(app: &mut RosmApp, ctx: &egui::Context) {
                     MediaKind::Audio => {
                         ui.add_space(2.0);
                         ui.label(
-                            RichText::new(
+                            RichText::new(tr.t(
                                 "Audio playback is deferred: this build has no audio \
                                  backend, so the marker only shows the position, time and \
                                  duration. Open the file in your system player instead.",
-                            )
+                            ))
                             .weak()
                             .size(11.5),
                         );
@@ -180,11 +180,11 @@ fn media_window(app: &mut RosmApp, ctx: &egui::Context) {
             }
             ui.separator();
             ui.label(
-                RichText::new(
+                RichText::new(tr.t(
                     "Photos without GPS are placed on the track at their EXIF time; files \
                      without EXIF time use a timestamp in the file name or the file's \
                      modification time.",
-                )
+                ))
                 .weak()
                 .size(11.5),
             );

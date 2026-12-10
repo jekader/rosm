@@ -225,9 +225,9 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
                 close = true;
             }
             ui.label(
-                RichText::new(
+                RichText::new(tr.t(
                     "Users and counts come from the last-editor metadata of the data set.",
-                )
+                ))
                 .weak()
                 .size(11.0),
             );

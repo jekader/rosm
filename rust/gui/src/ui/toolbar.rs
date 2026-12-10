@@ -363,10 +363,10 @@ pub fn preferences_window(app: &mut RosmApp, ui: &mut egui::Ui) {
         .open(&mut open)
         .show(ui.ctx(), |ui| {
             ui.label(
-                RichText::new(
+                RichText::new(tr.t(
                     "Tick the buttons the toolbar shows and move them up or down. \
                      The left-to-right order here is the toolbar order.",
-                )
+                ))
                 .weak()
                 .size(11.5),
             );
@@ -383,7 +383,7 @@ pub fn preferences_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                                 visibility = Some((item, visible));
                             }
                             ui.label(
-                                RichText::new(item.description()).weak().size(11.0),
+                                RichText::new(tr.t(item.description())).weak().size(11.0),
                             );
                             ui.with_layout(
                                 egui::Layout::right_to_left(egui::Align::Center),

@@ -961,10 +961,10 @@ fn multi_inspector(app: &mut RosmApp, ui: &mut egui::Ui) {
     multi_tag_editor(app, ui);
     ui.add_space(8.0);
     ui.label(
-        RichText::new(
+        RichText::new(tr.t(
             "Delete removes all of them. Click a single primitive (or shift-click to \
              narrow the selection) to edit its tags one by one.",
-        )
+        ))
         .weak(),
     );
 }
@@ -1004,9 +1004,9 @@ fn multi_tag_editor(app: &mut RosmApp, ui: &mut egui::Ui) {
             let total = editor.total();
             let row = &mut editor.rows[index];
             let key = row.key.clone();
-            let hover = format!(
-                "{key}: {} of {total} selected primitives have this key",
-                row.present
+            let hover = tr.tf(
+                "{0}: {1} of {2} selected primitives have this key",
+                &[&key, &row.present, &total],
             );
             tag_label_cell(ui, key_rect, &key, Some(hover));
             let hint = match &row.common {
@@ -1094,10 +1094,10 @@ fn empty_inspector(ui: &mut egui::Ui, tr: crate::i18n::Language) {
     ui.add_space(12.0);
     ui.label(RichText::new(tr.t("Nothing selected")).strong());
     ui.add_space(4.0);
-    ui.label(
+    ui.label(tr.t(
         "Click a node or way on the map, or pick a primitive in the Layers dock, \
          to inspect and edit its tags.",
-    );
+    ));
     ui.add_space(12.0);
     ui.separator();
     ui.label(RichText::new(tr.t("Map")).strong());

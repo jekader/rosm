@@ -93,9 +93,9 @@ fn file_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
         }
         if ui
             .add_enabled(app.data_bounds().is_some(), Button::new(tr.t("Update data")))
-            .on_hover_text(
+            .on_hover_text(tr.t(
                 "Re-download the active layer's area and merge the result, keeping local edits",
-            )
+            ))
             .clicked()
         {
             app.update_data();
@@ -513,12 +513,12 @@ fn view_panels_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
         let mut open = section.is_open(&app.shell);
         if ui
             .checkbox(&mut open, tr.t(section.label()))
-            .on_hover_text(match section {
+            .on_hover_text(tr.t(match section {
                 crate::ui::DockSection::DataBrowser => {
                     "List every primitive; hidden by default for large data sets"
                 }
                 _ => "Show or hide this dock section",
-            })
+            }))
             .changed()
         {
             section.set_open(&mut app.shell, open);
@@ -581,9 +581,9 @@ fn view_grid_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
     let mut engineering = app.shell.grid.engineering;
     if ui
         .checkbox(&mut engineering, tr.t("Engineering grid"))
-        .on_hover_text(
+        .on_hover_text(tr.t(
             "Constant east/north lines at a spacing in metres, optionally rotated",
-        )
+        ))
         .changed()
     {
         app.set_grid_engineering(engineering);

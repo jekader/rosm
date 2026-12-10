@@ -35,8 +35,8 @@ pub fn show_right(app: &mut RosmApp, ui: &mut egui::Ui) {
                 ui.label(RichText::new(tr.t("Dock")).strong());
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui
-                        .small_button(tr.t("×"))
-                        .on_hover_text(tr.t("Hide the dock (View → Panels → Right dock)"))
+                        .small_button(tr.t(">>"))
+                        .on_hover_text(tr.t("Minimize the dock (View → Panels → Right dock)"))
                         .clicked()
                     {
                         app.shell.right_dock_open = false;
@@ -65,14 +65,18 @@ fn dock_tab_size(text: egui::Vec2) -> egui::Vec2 {
     egui::vec2(text.x + 12.0, text.y + 8.0)
 }
 
+/// The minimized tab's text: the dock name plus the explicit extend affordance.
+fn dock_tab_text(tr: crate::i18n::Language) -> String {
+    format!("{} <<", tr.t("Dock"))
+}
+
 fn dock_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
     let tr = app.shell.language;
     let dark = ui.visuals().dark_mode;
     let font = egui::FontId::proportional(10.5);
     let color = ui.visuals().strong_text_color();
-    let galley = ui
-        .painter()
-        .layout_no_wrap(tr.t("Dock").to_owned(), font.clone(), color);
+    let text = dock_tab_text(tr);
+    let galley = ui.painter().layout_no_wrap(text.clone(), font.clone(), color);
     let size = dock_tab_size(galley.size());
     egui::Area::new(egui::Id::new("right_dock_tab"))
         .anchor(egui::Align2::RIGHT_CENTER, egui::vec2(-4.0, 0.0))
@@ -84,11 +88,14 @@ fn dock_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
             painter.text(
                 rect.center(),
                 egui::Align2::CENTER_CENTER,
-                tr.t("Dock"),
+                text,
                 font,
                 color,
             );
-            if response.on_hover_text(tr.t("Show the right dock")).clicked() {
+            if response
+                .on_hover_text(tr.t("Show the right dock"))
+                .clicked()
+            {
                 app.shell.right_dock_open = true;
                 app.remember_ui_settings();
             }
@@ -1098,5 +1105,12 @@ mod tests {
         assert_eq!(size.y, 22.0);
         // A full-height side strip would be hundreds of points tall.
         assert!(size.y <= 24.0);
+    }
+
+    #[test]
+    fn the_minimized_tab_offers_an_explicit_extend_affordance() {
+        let text = dock_tab_text(crate::i18n::Language::english());
+        assert!(text.ends_with("<<"), "{text}");
+        assert!(text.starts_with("Dock"), "{text}");
     }
 }

@@ -1,0 +1,4 @@
+# Scripted state for docs/status-bar.png: a mixed selection so the status bar
+# shows the per-type selection counts and the active layer.
+select way:-103749
+select-add node:-128338

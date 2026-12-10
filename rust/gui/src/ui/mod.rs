@@ -180,6 +180,25 @@ impl Tool {
         }
     }
 
+    /// One short line for the status bar.
+    pub fn short_hint(self) -> &'static str {
+        match self {
+            Self::Select => "Click to select · drag a node to move",
+            Self::Zoom => "Drag a box to zoom",
+            Self::Move => "Drag a node to move the selection",
+            Self::DrawNode => "Click to add a node",
+            Self::DrawWay => "Click to add way nodes · Enter finishes",
+            Self::Insert => "Click a segment to insert a node",
+            Self::Split => "Click a way or node to split",
+            Self::Lasso => "Drag around primitives to select",
+            Self::Extrude => "Drag a segment to extrude",
+            Self::Accuracy => "Drag a node to place it precisely",
+            Self::Parallel => "Drag a way sideways to copy it",
+            Self::AddNote => "Click to add an OSM note",
+            Self::Delete => "Click to delete · Shift deletes a segment",
+        }
+    }
+
     pub fn hint(self) -> &'static str {
         match self {
             Self::Select => {
@@ -690,7 +709,8 @@ mod tests {
         ] {
             assert!(!tool.label().is_empty());
             assert!(!tool.hint().is_empty());
-            }
+            assert!(!tool.short_hint().is_empty());
+        }
     }
 
     #[test]

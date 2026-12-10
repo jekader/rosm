@@ -753,3 +753,6 @@ shortcut(s)	shortcut(s)
 Show tags	Show tags
 Split way	Split way
 Zoom to layer	Zoom to layer
+Active data layer	Active data layer
+Nodes · ways · relations in the active layer	Nodes · ways · relations in the active layer
+Selected nodes · ways · relations	Selected nodes · ways · relations

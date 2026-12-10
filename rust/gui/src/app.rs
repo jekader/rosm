@@ -1752,6 +1752,7 @@ impl RosmApp {
 
     /// Applies the commands the remote-control listener received.
     pub fn poll_remote_control(&mut self) {
+        self.remote_control.pump_permissions();
         for command in self.remote_control.poll() {
             self.apply_remote_command(command);
         }
@@ -1761,6 +1762,33 @@ impl RosmApp {
     pub fn apply_remote_command(&mut self, command: crate::remote_control::RemoteCommand) {
         use crate::remote_control::RemoteCommand;
         match command {
+            RemoteCommand::LoadAndZoom {
+                min_lat,
+                min_lon,
+                max_lat,
+                max_lon,
+                select,
+            } => {
+                let bounds = Bounds::new((min_lat, min_lon), (max_lat, max_lon)).clamped();
+                if self.remote_download(bounds) {
+                    self.select_remote_objects(&select);
+                    let frame = if select.is_empty() {
+                        Some(bounds)
+                    } else {
+                        self.remote_selection_bounds()
+                            .map(|(min_lat, min_lon, max_lat, max_lon)| {
+                                Bounds::new((min_lat, min_lon), (max_lat, max_lon))
+                            })
+                            .or(Some(bounds))
+                    };
+                    if let Some(frame) = frame {
+                        self.frame_bounds(frame);
+                    }
+                    self.shell.set_status(format!(
+                        "Remote control: downloaded and zoomed to {min_lat:.5},{min_lon:.5},{max_lat:.5},{max_lon:.5}"
+                    ));
+                }
+            }
             RemoteCommand::Zoom {
                 min_lat,
                 min_lon,
@@ -1774,6 +1802,21 @@ impl RosmApp {
                     "Remote control: zoomed to {min_lat:.5},{min_lon:.5},{max_lat:.5},{max_lon:.5}"
                 ));
             }
+            RemoteCommand::Import { url } => match self.remote_import_url(&url) {
+                Ok(count) => {
+                    self.shell.set_status(format!(
+                        "Remote control: imported {count} primitive(s) from {url}"
+                    ));
+                    if let Some((min_lat, min_lon, max_lat, max_lon)) =
+                        crate::map::data_bounds(&self.editor.data)
+                    {
+                        self.frame_bounds(Bounds::new((min_lat, min_lon), (max_lat, max_lon)));
+                    }
+                }
+                Err(error) => self
+                    .shell
+                    .set_status(format!("Remote control: import failed: {error}")),
+            },
             RemoteCommand::AddNode { lat, lon } => match self.editor.add_node(lat, lon) {
                 Ok(id) => {
                     self.dirty = true;
@@ -1794,11 +1837,20 @@ impl RosmApp {
                         .set_status(format!("Remote control: added imagery {url}"));
                 }
             }
-            RemoteCommand::LoadObject { objects } => {
-                self.select_remote_objects(&objects);
-                if let Some((min_lat, min_lon, max_lat, max_lon)) = self.remote_selection_bounds()
-                {
-                    self.pending_view_bounds = Some((min_lat, min_lon, max_lat, max_lon));
+            RemoteCommand::LoadObject {
+                objects,
+                relation_members,
+            } => {
+                if self.remote_load_objects(&objects, relation_members) {
+                    self.select_remote_objects(&objects);
+                    if let Some((min_lat, min_lon, max_lat, max_lon)) = self.remote_selection_bounds()
+                    {
+                        self.frame_bounds(Bounds::new((min_lat, min_lon), (max_lat, max_lon)));
+                    }
+                    self.shell.set_status(format!(
+                        "Remote control: loaded {} object(s)",
+                        objects.len()
+                    ));
                 }
             }
             RemoteCommand::Select { objects } => self.select_remote_objects(&objects),

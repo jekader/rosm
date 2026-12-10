@@ -19,6 +19,9 @@ use crate::settings::{RedirectListener, SavedSettings};
 /// The OSM API refuses a bounding box larger than 0.25 square degrees.
 pub const MAX_DOWNLOAD_AREA_DEG2: f64 = 0.25;
 
+/// The largest remote-control `/import` response accepted (64 MiB).
+pub const MAX_IMPORT_BYTES: usize = 64 * 1024 * 1024;
+
 /// The tile template the download dialog's overview map uses.
 pub const DOWNLOAD_TILE_URL: &str = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
 
@@ -1596,6 +1599,113 @@ impl RosmApp {
         }
     }
 
+    /// Downloads an area for a remote-control `load_and_zoom` request. The
+    /// result is merged into the active layer as one undoable download; the
+    /// caller does the selection and framing.
+    pub(crate) fn remote_download(&mut self, bounds: Bounds) -> bool {
+        self.remember_download_source(bounds);
+        match self.api.download(bounds) {
+            Ok(data) => self.apply_downloaded(data, false, false),
+            Err(error) => {
+                self.download_failed(error, false);
+                false
+            }
+        }
+    }
+
+    /// Downloads the objects of a remote-control `load_object` request into
+    /// one merged data set, so they arrive as a single undoable step.
+    pub(crate) fn remote_load_objects(
+        &mut self,
+        objects: &[crate::remote_control::RemoteObject],
+        relation_members: bool,
+    ) -> bool {
+        use crate::remote_control::RemoteObject;
+        let mut combined = DataSet::default();
+        let mut failed = Vec::new();
+        for object in objects {
+            let (kind, id) = match *object {
+                RemoteObject::Node(id) => (PrimitiveKind::Node, id),
+                RemoteObject::Way(id) => (PrimitiveKind::Way, id),
+                RemoteObject::Relation(id) => (PrimitiveKind::Relation, id),
+            };
+            match self.api.primitive(kind, id) {
+                Ok(data) => {
+                    for node in data.nodes.into_values() {
+                        combined.insert_node(node);
+                    }
+                    for way in data.ways.into_values() {
+                        combined.insert_way(way);
+                    }
+                    for relation in data.relations.into_values() {
+                        combined.insert_relation(relation);
+                    }
+                }
+                Err(error) => failed.push(format!("{object}: {error}")),
+            }
+        }
+        if relation_members {
+            // `/relation/{id}/full` already returns relation members and their
+            // nodes, so there is nothing extra to fetch here.
+        }
+        if combined.nodes.is_empty() && combined.ways.is_empty() && combined.relations.is_empty() {
+            if let Some(error) = failed.first() {
+                self.shell
+                    .set_status(format!("Remote control: download failed: {error}"));
+            }
+            return false;
+        }
+        let applied = self.apply_downloaded(combined, false, false);
+        if applied {
+            if failed.is_empty() {
+                self.shell.set_status(format!(
+                    "Remote control: downloaded {} object(s)",
+                    objects.len()
+                ));
+            } else {
+                self.shell.set_status(format!(
+                    "Remote control: downloaded {} object(s), {} failed",
+                    objects.len(),
+                    failed.len()
+                ));
+            }
+        }
+        applied
+    }
+
+    /// Fetches an OSM XML/PBF file from an `http(s)` URL for `/import` and
+    /// adds it as a new data layer. Local files and other schemes are rejected
+    /// before the request by `remote_control::parse_remote_request`.
+    pub(crate) fn remote_import_url(&mut self, url: &str) -> Result<usize, String> {
+        let bytes = rosm_core::api::http_get_bytes_limited(url, MAX_IMPORT_BYTES)
+            .map_err(|error| format!("could not fetch {url}: {error}"))?;
+        if bytes.starts_with(&[0x1f, 0x8b]) {
+            return Err("gzip-compressed files are not supported; use an uncompressed .osm or .pbf URL"
+                .to_owned());
+        }
+        let looks_like_xml = bytes
+            .iter()
+            .find(|byte| !byte.is_ascii_whitespace())
+            .is_some_and(|byte| *byte == b'<');
+        let data = if looks_like_xml {
+            rosm_core::xml::parse_bytes(&bytes)
+        } else {
+            rosm_core::pbf::read_bytes(&bytes)?
+        };
+        let count = data.nodes.len() + data.ways.len() + data.relations.len();
+        if count == 0 {
+            return Err("the URL contained no OSM primitives".to_owned());
+        }
+        let name = url
+            .split(['/', '?', '#'])
+            .next_back()
+            .filter(|name| !name.is_empty())
+            .unwrap_or("remote import")
+            .to_owned();
+        self.add_data_layer_from_data(name, data);
+        Ok(count)
+    }
+
     /// Merges one downloaded area into the active layer, or opens it as a new
     /// layer. A dialog download reports failures inside the dialog; a direct
     /// download reports them in the status bar.
@@ -2880,6 +2990,8 @@ impl RosmApp {
         self.remote_control.port = saved.remote_control_port;
         self.remote_control.port_input = saved.remote_control_port.to_string();
         self.remote_control.auto_start = saved.remote_control_enabled;
+        self.remote_control
+            .set_allowed_permission_keys(saved.remote_control_allow.iter());
         if saved.remote_control_enabled {
             self.remote_control.apply_enabled(true);
         }
@@ -3011,6 +3123,7 @@ impl RosmApp {
             .trim()
             .parse()
             .unwrap_or(self.remote_control.port);
+        saved.remote_control_allow = self.remote_control.allowed_permission_keys();
         saved.upload_strategy = self.services.upload.strategy.key().to_owned();
         saved.upload_chunk_size = self
             .services
@@ -4057,6 +4170,59 @@ mod tests {
     }
 
     #[test]
+    fn a_remote_load_and_zoom_downloads_merges_selects_and_frames() {
+        use crate::remote_control::{RemoteCommand, RemoteObject};
+        let (mut app, transport) = app_with(vec![HttpResponse::ok(
+            "<osm version='0.6'><node id='2' lat='10.1' lon='20.1'/></osm>",
+        )]);
+        app.set_view(52.9, 8.4, 12.0);
+        app.last_map_rect = Some(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::vec2(800.0, 600.0),
+        ));
+        app.apply_remote_command(RemoteCommand::LoadAndZoom {
+            min_lat: 10.0,
+            min_lon: 20.0,
+            max_lat: 10.2,
+            max_lon: 20.2,
+            select: vec![RemoteObject::Node(2)],
+        });
+        let requests = transport.requests.borrow();
+        assert_eq!(requests.len(), 1);
+        assert!(requests[0].url.contains("map?bbox="), "{}", requests[0].url);
+        assert!(app.data().node(2).is_some(), "the download was merged");
+        assert_eq!(
+            app.shell.selection.items(),
+            &[crate::osm::PrimitiveRef::Node(2)]
+        );
+        assert!(
+            app.shell.status.contains("Remote control"),
+            "{}",
+            app.shell.status
+        );
+    }
+
+    #[test]
+    fn a_remote_load_object_fetches_and_selects_the_object() {
+        use crate::remote_control::{RemoteCommand, RemoteObject};
+        let (mut app, transport) = app_with(vec![HttpResponse::ok(
+            "<osm version='0.6'><node id='2' lat='10.1' lon='20.1'/></osm>",
+        )]);
+        app.apply_remote_command(RemoteCommand::LoadObject {
+            objects: vec![RemoteObject::Node(2)],
+            relation_members: false,
+        });
+        let requests = transport.requests.borrow();
+        assert_eq!(requests.len(), 1);
+        assert!(requests[0].url.ends_with("/node/2"), "{}", requests[0].url);
+        assert!(app.data().node(2).is_some());
+        assert_eq!(
+            app.shell.selection.items(),
+            &[crate::osm::PrimitiveRef::Node(2)]
+        );
+    }
+
+    #[test]
     fn download_to_the_active_layer_keeps_one_layer() {
         let (mut app, _) = app_with(vec![HttpResponse::ok(
             "<osm version='0.6'><node id='2' lat='10.0' lon='20.0'/></osm>",
@@ -4947,10 +5113,15 @@ mod tests {
         app.remote_control.port = 8113;
         app.remote_control.port_input = "8113".to_owned();
         app.remote_control.auto_start = false;
+        app.remote_control.set_permission(
+            crate::remote_control::Feature::LoadData,
+            crate::remote_control::PermissionSetting::Allow,
+        );
         app.persist_settings().unwrap();
         let saved = SavedSettings::load(&path).unwrap();
         assert_eq!(saved.remote_control_port, 8113);
         assert!(!saved.remote_control_enabled);
+        assert_eq!(saved.remote_control_allow, vec!["load".to_owned()]);
 
         let (mut restored, _) = app_with(Vec::new());
         restored.load_settings_from(&path).unwrap();
@@ -4958,6 +5129,10 @@ mod tests {
         assert_eq!(restored.remote_control.port, 8113);
         assert!(!restored.remote_control.auto_start);
         assert!(!restored.remote_control.is_running());
+        assert_eq!(
+            restored.remote_control.allowed_permission_keys(),
+            vec!["load".to_owned()]
+        );
         let _ = std::fs::remove_file(path);
     }
 

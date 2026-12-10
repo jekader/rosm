@@ -1,13 +1,16 @@
-//! The remote-control settings window.
+//! The remote-control settings window and permission dialog.
 //!
 //! The listener itself lives in `crate::remote_control`; this window turns it
-//! on and off and shows the port and the last status.
+//! on and off, shows the port and the last status, lists the features that are
+//! allowed permanently and draws the per-request permission question.
 
 use egui::RichText;
 
 use crate::app::RosmApp;
+use crate::remote_control::{PermissionChoice, PermissionSetting};
 
 pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
+    permission_window(app, ui);
     if !app.remote_control.dialog {
         return;
     }
@@ -20,6 +23,69 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
         .show(&ctx, |ui| remote_body(app, ui));
     if !open {
         app.remote_control.dialog = false;
+    }
+}
+
+/// The permission question for one pending request. It is a modal so a
+/// website cannot drive the editor while the user is deciding.
+fn permission_window(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let Some(pending) = app.remote_control.pending_permission.as_ref() else {
+        return;
+    };
+    let feature = pending.feature;
+    let description = pending.description.clone();
+    let sender = pending.sender.clone();
+    let mut choice = None;
+    let id = egui::Id::new("remote_control_permission");
+    let area = egui::Modal::default_area(id).fade_in(false);
+    egui::Modal::new(id).area(area).show(ui.ctx(), |ui| {
+        ui.set_min_width(420.0);
+        ui.heading("Remote control permission");
+        ui.add_space(4.0);
+        ui.label(description);
+        ui.add_space(2.0);
+        ui.label(
+            RichText::new(format!(
+                "Feature: {} · requested by {sender}",
+                feature.label()
+            ))
+            .weak(),
+        );
+        ui.add_space(8.0);
+        ui.horizontal(|ui| {
+            if ui
+                .button("Allow once")
+                .on_hover_text("Run this request only")
+                .clicked()
+            {
+                choice = Some(PermissionChoice::AllowOnce);
+            }
+            if ui
+                .button("Always for this feature")
+                .on_hover_text("Remember this feature in the config file")
+                .clicked()
+            {
+                choice = Some(PermissionChoice::Always);
+            }
+            if ui
+                .button("Deny")
+                .on_hover_text("Refuse this request")
+                .clicked()
+            {
+                choice = Some(PermissionChoice::Deny);
+            }
+        });
+        ui.add_space(2.0);
+        ui.label(RichText::new("Press Escape to deny.").weak().size(11.0));
+    });
+    if ui.input(|input| input.key_pressed(egui::Key::Escape)) {
+        choice = Some(PermissionChoice::Deny);
+    }
+    if let Some(choice) = choice {
+        let remember = app.remote_control.answer_permission(choice);
+        if remember {
+            app.remember_ui_settings();
+        }
     }
 }
 
@@ -47,8 +113,7 @@ pub(crate) fn remote_body(app: &mut RosmApp, ui: &mut egui::Ui) {
     ui.horizontal(|ui| {
         ui.label("Port");
         let response = ui.add(
-            egui::TextEdit::singleline(&mut app.remote_control.port_input)
-                .desired_width(70.0),
+            egui::TextEdit::singleline(&mut app.remote_control.port_input).desired_width(70.0),
         );
         if response.lost_focus() {
             app.remember_ui_settings();
@@ -71,19 +136,37 @@ pub(crate) fn remote_body(app: &mut RosmApp, ui: &mut egui::Ui) {
     ui.label(RichText::new("Commands").strong());
     ui.label(
         RichText::new(
-            "/load_and_zoom?left=&right=&top=&bottom=  ·  /zoom?bbox=minlon,minlat,maxlon,maxlat\n\
+            "/load_and_zoom?left=&right=&top=&bottom=[&select=]  ·  /zoom?bbox=minlon,minlat,maxlon,maxlat\n\
+             /import?url=https://…/map.osm  ·  /load_object?objects=n1,w2&relation_members=true\n\
              /add_node?lat=&lon=  ·  /imagery?url={z}/{x}/{y}.png\n\
-             /load_object?objects=node1,way2  ·  /select?objects=node1\n\
-             /features  ·  /version",
+             /select?objects=node1,way2  ·  /features  ·  /version",
         )
         .size(11.5),
     );
     ui.add_space(4.0);
     ui.label(
-        RichText::new(
-            "The endpoint listens on 127.0.0.1 only and is off by default.",
-        )
-        .weak()
-        .size(11.5),
+        RichText::new("The endpoint listens on 127.0.0.1 only and asks before every request.")
+            .weak()
+            .size(11.5),
     );
+    ui.separator();
+    ui.label(RichText::new("Always allowed features").strong());
+    let allowed = app.remote_control.allowed_permission_keys();
+    use crate::remote_control::Feature;
+    for feature in Feature::ALL {
+        let mut is_allowed = allowed
+            .iter()
+            .any(|key| Feature::from_key(key) == Some(feature));
+        if ui.checkbox(&mut is_allowed, feature.label()).changed() {
+            app.remote_control.set_permission(
+                feature,
+                if is_allowed {
+                    PermissionSetting::Allow
+                } else {
+                    PermissionSetting::Ask
+                },
+            );
+            app.remember_ui_settings();
+        }
+    }
 }

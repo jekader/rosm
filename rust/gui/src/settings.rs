@@ -150,6 +150,8 @@ pub struct SavedSettings {
     pub remote_control_enabled: bool,
     /// The remote-control port (8111 is JOSM's default).
     pub remote_control_port: u16,
+    /// Features the user allowed permanently for remote control.
+    pub remote_control_allow: Vec<String>,
     /// `dark` or `light`.
     pub theme: String,
     /// Legacy name; now the Layers section of the right dock.
@@ -224,6 +226,7 @@ impl Default for SavedSettings {
             upload_chunk_size: 1000,
             remote_control_enabled: false,
             remote_control_port: 8111,
+            remote_control_allow: Vec::new(),
             theme: "system".to_owned(),
             left_dock_open: true,
             right_dock_open: true,
@@ -510,10 +513,19 @@ impl SavedSettings {
                 ));
             }
         }
-        if self.remote_control_enabled || self.remote_control_port != 8111 {
+        if self.remote_control_enabled
+            || self.remote_control_port != 8111
+            || !self.remote_control_allow.is_empty()
+        {
             out.push_str("\n[remote]\n");
             out.push_str(&format!("enabled = {}\n", self.remote_control_enabled));
             out.push_str(&format!("port = {}\n", self.remote_control_port));
+            if !self.remote_control_allow.is_empty() {
+                out.push_str(&format!(
+                    "allow = \"{}\"\n",
+                    self.remote_control_allow.join(",")
+                ));
+            }
         }
         if self.upload_strategy != "single" || self.upload_chunk_size != 1000 {
             out.push_str("\n[upload]\n");
@@ -981,6 +993,16 @@ impl SavedSettings {
                     "port" => {
                         if let Some(value) = value.trim().parse::<u16>().ok() {
                             settings.remote_control_port = value;
+                        }
+                    }
+                    "allow" => {
+                        if let Some(value) = toml_string(value) {
+                            settings.remote_control_allow = value
+                                .split(',')
+                                .map(str::trim)
+                                .filter(|key| !key.is_empty())
+                                .map(str::to_owned)
+                                .collect();
                         }
                     }
                     _ => {}
@@ -1654,6 +1676,7 @@ mod tests {
             upload_chunk_size: 250,
             remote_control_enabled: true,
             remote_control_port: 8112,
+            remote_control_allow: vec!["load".to_owned(), "viewport".to_owned()],
         };
         let text = settings.to_text();
         assert!(text.contains("[ui]"), "{text}");
@@ -1694,6 +1717,7 @@ mod tests {
         assert!(text.contains("font_size = 16"), "{text}");
         assert!(text.contains("[remote]"), "{text}");
         assert!(text.contains("port = 8112"), "{text}");
+        assert!(text.contains("allow = \"load,viewport\""), "{text}");
         assert!(text.contains("[backup]"), "{text}");
         assert!(text.contains("interval = 900"), "{text}");
         assert!(text.contains("restore = \"always\""), "{text}");

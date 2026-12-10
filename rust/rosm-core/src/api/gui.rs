@@ -375,6 +375,12 @@ fn read_response(response: ureq::Response) -> Result<(u16, Vec<u8>), ApiError> {
 /// rather than text. Uses the same `ureq` stack as [`UreqTransport`] with
 /// short timeouts so a dead tile server cannot stall the caller for long.
 pub fn http_get_bytes(url: &str) -> Result<Vec<u8>, String> {
+    http_get_bytes_limited(url, super::MAX_RESPONSE_BYTES)
+}
+
+/// Like [`http_get_bytes`] but refuses a body larger than `limit` bytes.
+/// Remote control uses this for `/import`, whose URL comes from a web page.
+pub fn http_get_bytes_limited(url: &str, limit: usize) -> Result<Vec<u8>, String> {
     use std::io::Read;
     let agent = ureq::AgentBuilder::new()
         .timeout_connect(std::time::Duration::from_secs(5))
@@ -388,11 +394,22 @@ pub fn http_get_bytes(url: &str) -> Result<Vec<u8>, String> {
         ))
         .build();
     let response = agent.get(url).call().map_err(|error| error.to_string())?;
+    if let Some(length) = response
+        .header("Content-Length")
+        .and_then(|value| value.trim().parse::<usize>().ok())
+        && length > limit
+    {
+        return Err(format!("the response is larger than the {limit}-byte limit"));
+    }
     let mut bytes = Vec::new();
     response
         .into_reader()
+        .take(limit as u64 + 1)
         .read_to_end(&mut bytes)
         .map_err(|error| error.to_string())?;
+    if bytes.len() > limit {
+        return Err(format!("the response is larger than the {limit}-byte limit"));
+    }
     Ok(bytes)
 }
 

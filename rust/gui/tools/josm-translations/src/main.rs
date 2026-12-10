@@ -25,7 +25,7 @@
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 fn main() {
     if let Err(error) = run(std::env::args().skip(1)) {
@@ -78,8 +78,8 @@ fn run(args: impl Iterator<Item = String>) -> Result<(), String> {
         let path = options.josm_dir.join(format!("{code}.lang"));
         let bytes = std::fs::read(&path)
             .map_err(|error| format!("cannot read {}: {error}", path.display()))?;
-        let translations = parse_josm_singles(&bytes)
-            .map_err(|error| format!("{}: {error}", path.display()))?;
+        let translations =
+            parse_josm_singles(&bytes).map_err(|error| format!("{}: {error}", path.display()))?;
         if translations.len() != josm_en.len() {
             return Err(format!(
                 "{} has {} single strings, en.lang has {}; the files do not pair",
@@ -154,9 +154,7 @@ fn parse_args(mut args: impl Iterator<Item = String>) -> Result<Options, String>
                 ));
             }
             "--en" => en_catalog = PathBuf::from(args.next().ok_or("--en needs a file")?),
-            "--out" => {
-                out_dir = PathBuf::from(args.next().ok_or("--out needs a directory")?)
-            }
+            "--out" => out_dir = PathBuf::from(args.next().ok_or("--out needs a directory")?),
             "--langs" => {
                 let value = args.next().ok_or("--langs needs a comma-separated list")?;
                 langs = value
@@ -166,11 +164,7 @@ fn parse_args(mut args: impl Iterator<Item = String>) -> Result<Options, String>
                     .map(str::to_owned)
                     .collect();
             }
-            "--report" => {
-                report = Some(PathBuf::from(
-                    args.next().ok_or("--report needs a file")?,
-                ))
-            }
+            "--report" => report = Some(PathBuf::from(args.next().ok_or("--report needs a file")?)),
             "--dry-run" => dry_run = true,
             "-h" | "--help" => {
                 println!(
@@ -234,14 +228,12 @@ pub fn render_catalog(code: &str, matches: &BTreeMap<String, String>, total: usi
             matches.len() as f32 * 100.0 / total as f32
         }
     );
-    let _ = writeln!(out, "# Hand edits are welcome; regenerating replaces this file.");
+    let _ = writeln!(
+        out,
+        "# Hand edits are welcome; regenerating replaces this file."
+    );
     for (msgid, msgstr) in matches {
-        let _ = writeln!(
-            out,
-            "{}\t{}",
-            escape(msgid),
-            escape(msgstr)
-        );
+        let _ = writeln!(out, "{}\t{}", escape(msgid), escape(msgstr));
     }
     out
 }
@@ -447,8 +439,14 @@ mod tests {
         let catalog = std::fs::read_to_string(out.join("de.lang")).unwrap();
         let parsed = parse_catalog(&catalog);
         assert_eq!(parsed.len(), 1, "{catalog}");
-        assert_eq!(parsed.get("Preferences").map(String::as_str), Some("Einstellungen"));
-        assert!(catalog.contains("1 of 3 English msgids matched (33%)"), "{catalog}");
+        assert_eq!(
+            parsed.get("Preferences").map(String::as_str),
+            Some("Einstellungen")
+        );
+        assert!(
+            catalog.contains("1 of 3 English msgids matched (33%)"),
+            "{catalog}"
+        );
         let report = std::fs::read_to_string(report).unwrap();
         assert!(report.contains("| Deutsch | `de` | 1 | 33% |"), "{report}");
         let _ = std::fs::remove_dir_all(&dir);
@@ -459,6 +457,9 @@ mod tests {
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap()
             .as_nanos();
-        std::env::temp_dir().join(format!("josm-translations-{name}-{}-{nanos}", std::process::id()))
+        std::env::temp_dir().join(format!(
+            "josm-translations-{name}-{}-{nanos}",
+            std::process::id()
+        ))
     }
 }

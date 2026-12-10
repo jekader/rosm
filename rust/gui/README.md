@@ -589,6 +589,54 @@ the host limits. To write a built-in plugin instead, implement
 `rosm_core::plugin::Plugin` under `rosm-core/src/plugin/`, add it to
 `builtin::all`, and cover it with a unit test.
 
+## Languages
+
+The shell strings are written in English in the source and looked up through
+`src/i18n.rs`; a miss falls back to the English msgid, so a catalog may cover
+only part of the UI. `lang/en.lang` is the canonical msgid list and
+`lang/<code>.lang` files are `msgid<TAB>msgstr` lines.
+
+Preferences → Display lists every shipped catalog with its coverage and a
+**System** entry. Picking a language applies on the next frame (no restart) and
+is saved as `[display] language`; `system` follows `LANG`/`LC_ALL` when the
+locale maps to a shipped catalog and otherwise uses English.
+
+| Language | Code | Translated | Coverage |
+| --- | --- | ---: | ---: |
+| English (source) | `en` | 135 | 100% |
+| Deutsch | `de` | 21 | 16% |
+| Français | `fr` | 20 | 15% |
+| Español | `es` | 21 | 16% |
+| Nederlands | `nl` | 20 | 15% |
+| Italiano | `it` | 21 | 16% |
+| Português (Brasil) | `pt_BR` | 21 | 16% |
+
+![The Display preferences in German, with the language list and coverage](docs/preferences-language.png)
+
+The catalogs are generated from JOSM's core translation files (the same
+Big-endian `.lang` format JOSM reads). `nodist/trans/*.lang` only holds plugin
+descriptions (127 strings), so the core UI strings come from JOSM's
+`resources/data/*.lang`. Only exact English msgids are copied; similar-looking
+strings with a different meaning are deliberately left to the English
+fallback.
+
+Regenerate the shipped catalogs and the coverage table from `rust/gui`:
+
+```sh
+cargo run --manifest-path tools/josm-translations/Cargo.toml -- \
+    --josm ../../../josm/resources/data \
+    --langs de,fr,es,nl,it,pt_BR \
+    --out lang --report lang/COVERAGE.md
+cargo test i18n
+```
+
+To add a string, write `tr.t("English text")` in the UI and add the same line
+to `lang/en.lang`; to add a language, add a `Definition` (code, native name and
+`include_str!`) to `DEFINITIONS` in `src/i18n.rs`, create the catalog with the
+tool, and run the tests. The tests reject a catalog entry whose msgid is not in
+`en.lang`, an empty translation, and an English catalog that is not the
+identity.
+
 ## Headless screenshot
 
 Rendering is also available without a window: `--screenshot` runs one frame of
@@ -630,6 +678,7 @@ cargo run -- --screenshot docs/download.png --script fixtures/download.script fi
 cargo run -- --screenshot docs/dock-collapsed.png --script fixtures/dock-collapsed.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/download-primitive.png --script fixtures/download-primitive.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/preferences.png --script fixtures/preferences.script fixtures/crossingWays.osm
+cargo run -- --screenshot docs/preferences-language.png --script fixtures/preferences-language.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/plugins.png --script fixtures/plugins.script fixtures/plugins.osm
 cargo run -- --screenshot docs/plugin-preferences.png --script fixtures/plugin-preferences.script fixtures/plugins.osm
 ROSM_PLUGINS_DIR=../rosm-core/tests/plugins cargo run -- --screenshot docs/wasm-plugin-preferences.png --script fixtures/plugin-preferences.script fixtures/plugins.osm
@@ -746,7 +795,7 @@ cargo build
 cargo test
 ```
 
-`cargo test` runs 558 tests (plus one ignored): the map viewport and hit-testing (node, way and
+`cargo test` runs 575 tests (plus one ignored): the map viewport and hit-testing (node, way and
 segment), the spatial index (grid queries, way de-duplication, cache
 invalidation by revision), viewport culling, the node level of detail (bounded
 at country zoom, selected/hovered nodes kept), the frame benchmark, geometry
@@ -796,6 +845,10 @@ lavapipe) is enough, no display is required.
 - `src/history.rs` – the object history browser state, version comparison and
   the undoable revert command.
 - `src/script.rs` – the small scripted-edit language used by screenshots/tests.
+- `src/i18n.rs` and `lang/*.lang` – the string catalogs, language list and
+  system-locale mapping.
+- `tools/josm-translations/` – the standalone generator that maps JOSM's
+  `.lang` translations onto ROSM's msgids and writes the coverage table.
 - `src/app.rs` – `RosmApp`: the core `Editor`, map, shell state and command
   handling.
 - `src/ui/` – the shell: `theme`, `menu`, `toolbar`, `tool_strip`, `icons`,

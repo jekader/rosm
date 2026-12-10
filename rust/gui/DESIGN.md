@@ -304,6 +304,36 @@ like most mapping tools that keep a neutral map under a light chrome. The light
 theme is a full alternative for the surrounding shell, not a separate map
 style.
 
+## Languages
+
+English is the source language: UI code calls `tr.t("Preferences")` and the
+returned `&str` is the catalog entry for the current `Language`, or the msgid
+itself when the catalog has no entry. `Language` is a small `Copy` handle over
+static, `OnceLock`-parsed catalogs, so it can be captured by egui closures
+while `RosmApp` is mutably borrowed, and a partial catalog is always safe to
+ship.
+
+- `lang/en.lang` is the identity list and the canonical msgid inventory; the
+  generator uses it to decide which JOSM translations are relevant.
+- `lang/<code>.lang` is UTF-8 text, `msgid<TAB>msgstr`, with `\\`, `\t`, `\n`
+  and `\r` escapes. Comments start with `#`; the first duplicate wins.
+- `PreferencesState.language` stores the setting (`system`, `en`, `de`, ...);
+  `Shell.language` holds the resolved catalog and is refreshed by
+  `RosmApp::set_language`. Because translation happens while drawing, a change
+  is visible on the next frame and needs no restart.
+- `Language::system_locale` reads `LC_ALL`, `LC_MESSAGES`, `LANG` and
+  `LANGUAGE`, maps `de_DE.UTF-8`/`pt-BR` style tags to a shipped code and falls
+  back to English. `system` is the default for a fresh config.
+- Coverage shown in the picker is `translated msgids / English msgids`; the
+  generator writes the same figure to `lang/COVERAGE.md`.
+
+`tools/josm-translations` reads JOSM's paired binary `.lang` files (Big-endian
+`u16` length + UTF-8, `0` missing, `0xFFFE` identical, `0xFFFF` end of the
+single-string block), keeps only exact msgid matches with a non-empty value
+that differs from English, and writes deterministic sorted catalogs. JOSM's
+`nodist/trans` directory only contains plugin descriptions; the core catalog is
+under `resources/data`.
+
 ## Durability: autosave, crash recovery and sessions
 
 An editor left running must not lose work. Three layers cover that, all in

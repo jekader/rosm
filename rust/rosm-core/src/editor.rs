@@ -1164,34 +1164,38 @@ impl Editor {
                 }
                 points.push((*node, target.lat, target.lon));
             }
-            let count = points.len() as f64;
-            let center_lat = points.iter().map(|(_, lat, _)| lat).sum::<f64>() / count;
-            let center_lon = points.iter().map(|(_, _, lon)| lon).sum::<f64>() / count;
-            // Work in a local planar frame so the circle is round at this latitude.
-            let scale = center_lat.to_radians().cos().max(1e-6);
-            let mut polar: Vec<(f64, f64, i64)> = points
+            let projected: Vec<(i64, f64, f64)> = points
                 .iter()
                 .map(|(id, lat, lon)| {
-                    let (y, x) = (lat - center_lat, (lon - center_lon) * scale);
-                    (x.atan2(y), (x * x + y * y).sqrt(), *id)
+                    let (east, north) = east_north(*lat, *lon);
+                    (*id, east, north)
                 })
                 .collect();
-            let radius = polar.iter().map(|(_, r, _)| r).sum::<f64>() / count;
-            if radius <= 1e-12 {
-                return err("the selected nodes are all at the same position");
-            }
-            polar.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
-            let start = polar[0].0;
-            let step = std::f64::consts::TAU / count;
+            // JOSM Geometry.getCenter: least-squares intersection of the edge bisectors.
+            let Some((center_east, center_north)) = circle_center(&projected) else {
+                return err("cannot determine center of circle for this geometry");
+            };
+            let count = projected.len() as f64;
+            let radius = projected
+                .iter()
+                .map(|(_, east, north)| {
+                    ((east - center_east).powi(2) + (north - center_north).powi(2)).sqrt()
+                })
+                .sum::<f64>()
+                / count;
             let mut moved = 0;
-            for (index, (_, _, id)) in polar.iter().enumerate() {
-                let angle = start + step * index as f64;
-                let lat = center_lat + radius * angle.cos();
-                let lon = center_lon + radius * angle.sin() / scale;
-                let target = data.node_mut(*id).expect("nodes checked above");
-                if (target.lat - lat).abs() > 1e-12 || (target.lon - lon).abs() > 1e-12 {
-                    target.lat = lat;
-                    target.lon = lon;
+            for (id, east, north) in &projected {
+                let angle = (north - center_north).atan2(east - center_east);
+                let (new_east, new_north) = (
+                    center_east + radius * angle.cos(),
+                    center_north + radius * angle.sin(),
+                );
+                let (new_lat, new_lon) = lat_lon(new_east, new_north);
+                let original = points.iter().find(|(p, _, _)| p == id).unwrap();
+                if (new_lat - original.1).abs() > 1e-12 || (new_lon - original.2).abs() > 1e-12 {
+                    let target = data.node_mut(*id).expect("nodes checked above");
+                    target.lat = new_lat;
+                    target.lon = new_lon;
                     target.modified = true;
                     moved += 1;
                 }
@@ -6358,32 +6362,36 @@ mod tests {
     }
 
     #[test]
-    fn align_in_circle_distributes_nodes_evenly() {
+    fn align_in_circle_keeps_angles_and_equalizes_radius() {
         let mut editor = Editor::default();
         let ids: Vec<i64> = [(0.0, 0.0), (0.002, 0.0), (0.002, 0.001), (0.001, 0.002)]
             .iter()
             .map(|(lat, lon)| editor.add_node(*lat, *lon).unwrap())
             .collect();
+        let before: Vec<(f64, f64)> = ids
+            .iter()
+            .map(|id| {
+                let n = editor.data.node(*id).unwrap();
+                east_north(n.lat, n.lon)
+            })
+            .collect();
         let undo_before = editor.undo_len();
         let moved = editor.align_in_circle(&ids).unwrap();
         assert!(moved > 0);
         assert_eq!(editor.undo_len(), undo_before + 1);
-        let center = (
-            ids.iter()
-                .map(|id| editor.data.node(*id).unwrap().lat)
-                .sum::<f64>()
-                / 4.0,
-            ids.iter()
-                .map(|id| editor.data.node(*id).unwrap().lon)
-                .sum::<f64>()
-                / 4.0,
-        );
-        let radii: Vec<f64> = ids
+        let projected: Vec<(i64, f64, f64)> = ids
             .iter()
             .map(|id| {
                 let n = editor.data.node(*id).unwrap();
-                let scale = center.0.to_radians().cos();
-                ((n.lat - center.0).powi(2) + ((n.lon - center.1) * scale).powi(2)).sqrt()
+                let (east, north) = east_north(n.lat, n.lon);
+                (*id, east, north)
+            })
+            .collect();
+        let (center_east, center_north) = circle_center(&projected).unwrap();
+        let radii: Vec<f64> = projected
+            .iter()
+            .map(|(_, east, north)| {
+                ((east - center_east).powi(2) + (north - center_north).powi(2)).sqrt()
             })
             .collect();
         let mean = radii.iter().sum::<f64>() / 4.0;
@@ -6392,6 +6400,12 @@ mod tests {
                 (radius - mean).abs() < 1e-6,
                 "all on one circle: {radius} vs {mean}"
             );
+        }
+        // JOSM keeps every node's angle around the center and only changes the radius.
+        for ((_, east, north), (before_east, before_north)) in projected.iter().zip(&before) {
+            let angle = (north - center_north).atan2(east - center_east);
+            let before_angle = (before_north - center_north).atan2(before_east - center_east);
+            assert!((angle - before_angle).abs() < 1e-9, "{angle} vs {before_angle}");
         }
         assert!(editor.align_in_circle(&ids[..2]).is_err());
     }

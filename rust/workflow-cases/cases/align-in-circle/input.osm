@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<osm version='0.6' upload='never' generator='JOSM'>
+  <node id='100' version='1' lat='10.0040' lon='20.0020' />
+  <node id='101' version='1' lat='10.0020' lon='20.0050' />
+  <node id='102' version='1' lat='10.0000' lon='20.0020' />
+  <node id='103' version='1' lat='10.0020' lon='20.0005' />
+</osm>

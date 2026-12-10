@@ -1890,7 +1890,13 @@ impl MapView {
                 if points.len() >= 2 {
                     stats.ways_drawn += 1;
                     stats.way_points += points.len();
-                    painter.add(egui::Shape::line(points, selected_stroke));
+                    painter.add(egui::Shape::line(points.clone(), selected_stroke));
+                    if let Some(original) = data.way(id) {
+                        let direction = oneway_direction(&original.tags);
+                        if direction != 0 {
+                            paint_oneway_arrows(painter, &points, direction < 0);
+                        }
+                    }
                 }
             }
         }

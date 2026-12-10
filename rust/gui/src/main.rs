@@ -64,6 +64,7 @@ OPTIONS:
     --bench-edit            Time the edit snapshot clone, real commands and undo.
     --bench-vertices        Report shapes and vertices per layer at each zoom level.
     --zooms <Z,Z,...>       Zoom levels for --bench-vertices (default 4,6,8,10,12,14,16,19).
+    --vertex-budget <N>     Vertex allowance for --bench-vertices (default unlimited).
     --synthetic <NxM>       Generate N nodes and M ways instead of reading a file.
     --validate-dump <out>   Run the validator once and write every finding as TSV.
     --frames <N>            Frames per view for --bench-perf (default 10).
@@ -90,6 +91,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut bench_edit = false;
     let mut bench_vertices = false;
     let mut vertex_zooms: Option<Vec<f64>> = None;
+    let mut vertex_budget: Option<usize> = None;
     let mut synthetic: Option<(usize, usize)> = None;
     let mut perf_frames = 10usize;
     let mut perf_repeats = 3usize;
@@ -138,6 +140,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     .into());
                 }
                 vertex_zooms = Some(zooms);
+            }
+            "--vertex-budget" => {
+                let value = args.next().ok_or_else(|| {
+                    io::Error::new(io::ErrorKind::InvalidInput, "--vertex-budget needs a count")
+                })?;
+                vertex_budget = Some(value.parse().map_err(|_| {
+                    io::Error::new(io::ErrorKind::InvalidInput, "bad vertex budget")
+                })?);
             }
             "--synthetic" => {
                 let value = args.next().ok_or_else(|| {
@@ -287,6 +297,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         options.size = size;
         if let Some(zooms) = vertex_zooms {
             options.zooms = zooms;
+        }
+        if let Some(budget) = vertex_budget {
+            options.budget = budget;
         }
         bench::run_vertices(file.as_deref(), synthetic, &options)?;
         return Ok(());

@@ -300,6 +300,20 @@ impl<'a> Charge<'a> {
         true
     }
 
+    /// Charges against the shared frame budget only. Selection and hover
+    /// overlays are not part of the data scene, so the category pools must not
+    /// starve them; the frame limit still applies.
+    pub fn charge_overlay(&mut self, layer: Layer, vertices: usize) -> bool {
+        if self.shared.remaining() < vertices {
+            let pool = &mut self.pools[layer.pool() as usize];
+            pool.dropped.add(1, vertices);
+            return false;
+        }
+        self.shared.used += vertices;
+        self.stats.record(layer, 1, vertices);
+        true
+    }
+
     /// Charges a shape with a known vertex count and records it.
     pub fn record(&mut self, layer: Layer, vertices: usize) -> bool {
         self.charge(layer, vertices)
@@ -597,10 +611,13 @@ impl Plan {
                 Pool::Labels => {}
             }
         }
-        // Caps are how many average primitives fit in each allowance.
+        // Caps are how many average primitives fit in each allowance. Ways are
+        // simplified at this stage, so cap against the simplified cost.
         let average = |cost: usize, count: usize| if count == 0 { 0 } else { cost / count };
+        let simplified_way =
+            scene.ways * Detail::Capped.way_fraction() / 100;
         plan.area_cap = plan.area_allowance / average(scene.areas, scene.area_count).max(1);
-        plan.way_cap = plan.way_allowance / average(scene.ways, scene.way_count).max(1);
+        plan.way_cap = plan.way_allowance / average(simplified_way, scene.way_count).max(1);
         plan.node_cap = plan.node_allowance / average(scene.nodes, scene.node_count).max(1);
         // Drop a whole category when its share cannot hold even one average
         // primitive: a partial sliver of a category is not worth the budget.

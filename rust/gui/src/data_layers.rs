@@ -487,6 +487,9 @@ impl RosmApp {
         preview: Option<&crate::tools::MovePreview>,
         hovered: Option<i64>,
     ) {
+        // One vertex budget for the whole frame: later layers paint with
+        // whatever the earlier ones left.
+        let mut budget = crate::budget::FrameBudget::default();
         let count = self.data_layers.items.len();
         let active = self.data_layers.active;
         for index in 0..count {
@@ -507,24 +510,26 @@ impl RosmApp {
             render.show_nodes = self.map.show_nodes;
             render.show_ways = self.map.show_ways;
             render.sync_revision(editor.revision());
-            render.paint_data(
+            render.paint_data_with_budget(
                 painter,
                 rect,
                 &editor.data,
                 &Selection::default(),
                 None,
                 None,
+                &mut budget,
             );
         }
         if self.active_layer_visible() {
             self.map.sync_revision(self.editor.revision());
-            self.map.paint_data(
+            self.map.paint_data_with_budget(
                 painter,
                 rect,
                 &self.editor.data,
                 &self.shell.selection,
                 preview,
                 hovered,
+                &mut budget,
             );
         }
     }

@@ -223,6 +223,10 @@ pub struct PaintStats {
     pub relation_rings: usize,
     /// The per-layer shape and vertex counts of this frame.
     pub vertices: VertexStats,
+    /// The staged scene's estimated cost at full detail.
+    pub scene_vertices: usize,
+    /// What the chosen plan allowed for this frame.
+    pub plan_vertices: usize,
     /// The vertex allowance this frame painted under.
     pub vertex_budget: usize,
     /// Shapes and vertices the budget refused.
@@ -246,6 +250,34 @@ struct PaintedWay {
     label: Option<String>,
     /// `1` draws direction arrows along the node order, `-1` against it.
     oneway: i8,
+    closed: bool,
+    building: bool,
+    /// Estimated vertices this way would emit at full detail.
+    cost: usize,
+    /// Thin, unfilled, short ways are the first to go when the budget shrinks.
+    minor: bool,
+}
+
+/// One relation area staged between the gather pass and the paint pass.
+struct PaintedArea {
+    rings: Vec<Vec<Pos2>>,
+    /// Whether each ring is an outer ring (the rest are holes).
+    outer: Vec<bool>,
+    bounds: Rect,
+    style: Rc<crate::mappaint::Style>,
+    label: Option<String>,
+    building: bool,
+    cost: usize,
+    minor: bool,
+}
+
+/// One node staged between the gather pass and the paint pass.
+struct PaintedNode {
+    id: i64,
+    pos: Pos2,
+    style: Rc<crate::mappaint::Style>,
+    label: Option<String>,
+    cost: usize,
 }
 
 /// An assembled multipolygon ring in projected coordinates (tests use this
@@ -343,6 +375,8 @@ struct BudgetedPainter<'p, 'a> {
     painter: &'p Painter,
     charge: &'p mut Charge<'a>,
     layer: Layer,
+    /// Selection and hover overlays bypass the category pools.
+    overlay: bool,
 }
 
 impl<'p, 'a> BudgetedPainter<'p, 'a> {
@@ -351,6 +385,7 @@ impl<'p, 'a> BudgetedPainter<'p, 'a> {
             painter,
             charge,
             layer,
+            overlay: false,
         }
     }
 
@@ -358,9 +393,17 @@ impl<'p, 'a> BudgetedPainter<'p, 'a> {
         self.layer = layer;
     }
 
+    fn set_overlay(&mut self, overlay: bool) {
+        self.overlay = overlay;
+    }
+
     /// Charges `vertices` against the current layer, drawing only if it fits.
     fn charge(&mut self, vertices: usize) -> bool {
-        self.charge.charge(self.layer, vertices)
+        if self.overlay {
+            self.charge.charge_overlay(self.layer, vertices)
+        } else {
+            self.charge.charge(self.layer, vertices)
+        }
     }
 
     fn add(&mut self, shape: egui::Shape) -> bool {
@@ -521,6 +564,144 @@ fn is_building(tags: &Tags) -> bool {
 /// Whether no MapCSS rule matched a way, so it would otherwise be invisible.
 fn is_unstyled(style: &crate::mappaint::Style) -> bool {
     style.line_color.is_none() && style.fill_color.is_none() && style.props.is_empty()
+}
+
+/// How many text runs [`paint_label`] draws for a style: the halo is eight
+/// offset copies plus the text itself.
+fn label_copies(style: &crate::mappaint::Style) -> usize {
+    if style.halo_color.is_some() && style.halo_radius > 0.0 {
+        9
+    } else {
+        1
+    }
+}
+
+/// Estimated vertices of one label, halo included.
+fn label_cost(style: &crate::mappaint::Style, label: &str) -> usize {
+    budget::text_cost(label) * label_copies(style)
+}
+
+fn screen_length(points: &[Pos2]) -> f32 {
+    points.windows(2).map(|pair| pair[0].distance(pair[1])).sum()
+}
+
+/// Estimated vertices of a dashed line: every "on" dash is a two-point
+/// segment, so its length over one pattern period is the dash count.
+fn dash_cost(points: &[Pos2], pattern: Option<&[f32]>) -> usize {
+    let Some(pattern) = pattern else {
+        return 0;
+    };
+    let period: f32 = pattern.iter().filter(|part| **part > 0.0).sum();
+    if period <= 0.0 {
+        return 0;
+    }
+    // The dash phase restarts at every segment, so each one paints at least
+    // one dash however short it is.
+    let dashes: usize = points
+        .windows(2)
+        .map(|pair| ((pair[0].distance(pair[1]) / period).ceil() as usize).max(1))
+        .sum();
+    dashes * budget::line_cost(2)
+}
+
+/// Scanlines a scanline fill of these points would touch.
+fn fill_scanlines(points: &[Pos2]) -> usize {
+    let (mut min_y, mut max_y) = (f32::INFINITY, f32::NEG_INFINITY);
+    for point in points {
+        min_y = min_y.min(point.y);
+        max_y = max_y.max(point.y);
+    }
+    if !min_y.is_finite() || max_y <= min_y {
+        return 0;
+    }
+    let step = ((max_y - min_y) / 200.0).clamp(crate::area::SCAN_STEP, 4.0);
+    ((max_y - min_y) / step).ceil() as usize + 1
+}
+
+/// Estimated vertices of one staged area: fills and ring outlines. Kept
+/// deliberately pessimistic - a scanline ring can produce several spans per
+/// line and a styled ring may paint a casing under the main line.
+fn area_cost(rings: &[Vec<Pos2>], style: &crate::mappaint::Style) -> usize {
+    let mut cost = 0;
+    let casing = usize::from(style.casing_width > 0.0 && style.casing_color.is_some());
+    for ring in rings {
+        cost += budget::line_cost(ring.len()) * (1 + casing);
+        cost += dash_cost(ring, style.line_dashes.as_deref());
+        cost += dash_cost(ring, style.casing_dashes.as_deref());
+        cost += 16 * fill_scanlines(ring);
+    }
+    cost
+}
+
+/// Estimated vertices of one staged way's geometry at full detail (its label
+/// is accounted for separately so the plan can drop labels first).
+fn way_cost(
+    points: &[Pos2],
+    style: &crate::mappaint::Style,
+    oneway: i8,
+    closed: bool,
+) -> usize {
+    let mut cost = budget::line_cost(points.len());
+    if style.casing_width > 0.0 && style.casing_color.is_some() {
+        cost += budget::line_cost(points.len());
+    }
+    cost += dash_cost(points, style.line_dashes.as_deref());
+    cost += dash_cost(points, style.casing_dashes.as_deref());
+    if closed && style.fill_color.is_some() {
+        cost += 4 * fill_scanlines(points);
+    }
+    if let Some(icon) = &style.repeat_image
+        && let Some(shape) = crate::svg::load(icon)
+    {
+        let tiles = repeat_positions(
+            points,
+            shape.natural_width.max(2.0),
+            style.repeat_image_offset,
+        )
+        .len();
+        cost += tiles * budget::icon_cost(&shape);
+    }
+    if oneway != 0 {
+        cost += oneway_arrows(points, 64.0, oneway < 0).len() * budget::polygon_cost(3);
+    }
+    cost
+}
+
+/// Estimated vertices of one node's symbol.
+fn node_symbol_cost(style: &crate::mappaint::Style, zoom: f64) -> usize {
+    let mut cost = 0;
+    if let Some(icon) = &style.icon {
+        cost += crate::svg::load(icon)
+            .map(|shape| budget::icon_cost(&shape))
+            .unwrap_or(32);
+    } else if style.symbol_shape != SymbolShape::None
+        && style.symbol_size > 0.0
+        && let Some(size) = node_dot_radius(zoom, style.symbol_size.clamp(1.0, 20.0))
+    {
+        cost += budget::circle_cost(size);
+        if style.symbol_stroke.is_some() {
+            cost += budget::circle_cost(size + 1.0);
+        }
+    } else if !style.has_paint()
+        && let Some(radius) = node_dot_radius(zoom, NODE_DOT_RADIUS)
+    {
+        cost += budget::circle_cost(radius);
+    }
+    cost
+}
+
+/// A way is minor when it is a thin, unfilled line that is short on screen:
+/// the first thing to drop once the budget has eaten the labels.
+fn way_is_minor(style: &crate::mappaint::Style, points: &[Pos2]) -> bool {
+    style.fill_color.is_none()
+        && style.icon.is_none()
+        && style.line_width < 2.0
+        && screen_length(points) < 200.0
+}
+
+/// A relation area is minor when it is small on screen and carries no fill.
+fn area_is_minor(bounds: Rect, style: &crate::mappaint::Style) -> bool {
+    style.fill_color.is_none() && bounds.width() * bounds.height() < 256.0
 }
 
 /// Draws a MapCSS line: casing first, then the main stroke, honouring dashes.
@@ -1018,6 +1199,19 @@ fn paint_styled_node(
         Some(dimmed) => dimmed,
         None => &style,
     };
+    paint_styled_node_with_style(painter, pos, tags, style, zoom, true);
+}
+
+/// Draws one node from an already resolved style. `labels` is the budget
+/// plan's label switch.
+fn paint_styled_node_with_style(
+    painter: &mut BudgetedPainter<'_, '_>,
+    pos: Pos2,
+    tags: &rosm_core::model::Tags,
+    style: &crate::mappaint::Style,
+    zoom: f64,
+    labels: bool,
+) {
     if !style.has_paint() {
         if let Some(radius) = node_dot_radius(zoom, NODE_DOT_RADIUS) {
             painter.circle_filled(pos, radius, NODE_COLOR);
@@ -1054,7 +1248,7 @@ fn paint_styled_node(
             SymbolShape::None => {}
         }
     }
-    if let Some(label) = style.label(tags) {
+    if labels && let Some(label) = style.label(tags) {
         let color = style.text_color.unwrap_or(Color32::WHITE);
         paint_label(
             painter,
@@ -1770,14 +1964,13 @@ impl MapView {
         self.paint_data(painter, rect, data, selection, preview, hovered);
     }
 
-    /// Draws the fills and outlines of multipolygon (and boundary) relation
-    /// areas. Inner rings punch holes through the even-odd fill; the relation
-    /// style wins and any unset paint property falls back to the largest outer
-    /// member way's style.
+    /// Gathers the fills and outlines of multipolygon (and boundary) relation
+    /// areas for the paint pass. Inner rings punch holes through the even-odd
+    /// fill; the relation style wins and any unset paint property falls back
+    /// to the largest outer member way's style.
     #[allow(clippy::too_many_arguments)]
-    fn paint_relation_areas(
+    fn gather_relation_areas(
         &self,
-        painter: &mut BudgetedPainter<'_, '_>,
         rect: Rect,
         center: (f64, f64),
         data: &DataSet,
@@ -1787,7 +1980,8 @@ impl MapView {
         revision: u64,
         cache: &MapCache,
         stats: &mut PaintStats,
-    ) {
+    ) -> Vec<PaintedArea> {
+        let mut painted = Vec::new();
         for area in cache.relation_areas() {
             let Some(relation) = data.relation(area.id) else {
                 continue;
@@ -1903,48 +2097,21 @@ impl MapView {
 
             stats.relation_areas += 1;
             stats.relation_rings += screen_rings.len();
-            if let Some(fill) = style.fill_color {
-                let colour = with_opacity(fill, style.fill_opacity * style.opacity);
-                let views: Vec<(&[Pos2], bool)> = screen_rings
-                    .iter()
-                    .zip(rings.iter())
-                    .map(|(points, (outer, _))| (points.as_slice(), *outer))
-                    .collect();
-                painter.set_layer(Layer::AreaFill);
-                paint_area_fill(
-                    painter,
-                    &views,
-                    &style,
-                    colour,
-                    is_building(&relation.tags),
-                );
-            }
-            for ring in &screen_rings {
-                let mut closed = ring.clone();
-                if closed.first().is_some_and(|first| {
-                    closed.last().is_some_and(|last| first.distance(*last) > 0.01)
-                }) {
-                    closed.push(closed[0]);
-                }
-                painter.set_layer(Layer::AreaLine);
-                paint_styled_line(painter, &closed, &style);
-            }
-            if let Some(label) = style.label(&relation.tags) {
-                let colour = style.text_color.unwrap_or(Color32::WHITE);
-                painter.set_layer(Layer::AreaLabel);
-                paint_label(
-                    painter,
-                    bounds.center(),
-                    &label,
-                    style.font_size,
-                    with_opacity(colour, style.opacity),
-                    style.halo_color,
-                    style.halo_radius,
-                    Align2::CENTER_CENTER,
-                    Vec2::new(style.text_offset.0, style.text_offset.1),
-                );
-            }
+            let label = style.label(&relation.tags);
+            let cost = area_cost(&screen_rings, &style);
+            let minor = area_is_minor(bounds, &style);
+            painted.push(PaintedArea {
+                outer: rings.iter().map(|(outer, _)| *outer).collect(),
+                rings: screen_rings,
+                bounds,
+                style: Rc::new(style),
+                label,
+                building: is_building(&relation.tags),
+                cost,
+                minor,
+            });
         }
+        painted
     }
 
     /// Draws only the OSM ways and nodes, without the background fill, so
@@ -1964,6 +2131,15 @@ impl MapView {
 
     /// [`MapView::paint_data`] against a frame budget shared by every data
     /// layer painted in the same egui frame.
+    #[allow(clippy::too_many_arguments)]
+    /// [`MapView::paint_data`] against a frame budget shared by every data
+    /// layer painted in the same egui frame.
+    ///
+    /// The layer is gathered first (areas, ways, nodes), then a [`Plan`] picks
+    /// the mildest degradation that fits the remaining budget, and only then
+    /// is anything painted. Every shape is charged before it reaches egui, so
+    /// the painted frame can never exceed the budget even when the estimate
+    /// was optimistic.
     #[allow(clippy::too_many_arguments)]
     pub fn paint_data_with_budget(
         &self,
@@ -1995,49 +2171,41 @@ impl MapView {
 
         let zoom = self.zoom_level();
         let revision = cache.revision();
-        // The first pass only measures: every shape is charged against an
-        // unlimited plan, so the frame's real cost can be recorded.
-        let plan = Plan::unlimited();
-        let mut charge = Charge::new(&plan, budget);
-        let mut paint = BudgetedPainter::new(painter, &mut charge, Layer::WayFill);
-        let mut relations_done = started.elapsed();
-        if self.show_ways {
-            stats.ways = cache.way_count();
-            let mut multipolygon_members = HashSet::new();
-            for relation in data.relations.values() {
-                if !relation.deleted
-                    && matches!(
-                        relation.tags.get("type"),
-                        Some("multipolygon") | Some("boundary")
-                    )
-                {
-                    for member in &relation.members {
-                        if member.kind == "way" {
-                            multipolygon_members.insert(member.id);
-                        }
+        let mut multipolygon_members = HashSet::new();
+        for relation in data.relations.values() {
+            if !relation.deleted
+                && matches!(
+                    relation.tags.get("type"),
+                    Some("multipolygon") | Some("boundary")
+                )
+            {
+                for member in &relation.members {
+                    if member.kind == "way" {
+                        multipolygon_members.insert(member.id);
                     }
                 }
             }
-            self.paint_relation_areas(
-                &mut paint,
-                rect,
-                center,
-                data,
-                selection,
-                preview,
-                zoom,
-                revision,
-                &cache,
-                &mut stats,
+        }
+
+        // ---- gather: relation areas ----
+        let mut areas = Vec::new();
+        if self.show_ways {
+            stats.ways = cache.way_count();
+            areas = self.gather_relation_areas(
+                rect, center, data, selection, preview, zoom, revision, &cache, &mut stats,
             );
-            relations_done = started.elapsed();
+        }
+        let relations_done = started.elapsed();
+
+        // ---- gather: ways ----
+        let mut painted = Vec::new();
+        if self.show_ways {
             let mut visible = Vec::new();
             cache.query_ways(&world, &mut visible);
             // The grid reports ways in cell order; draw them in id order like
             // the old full iteration so overlapping ways keep their stacking.
             visible.sort_unstable();
             stats.ways_visible = visible.len();
-            let mut painted = Vec::new();
             let depth = self.style.link_depth().clamp(1, 4);
             let needs_parents = self.style.needs_parent_links(PrimKind::Way);
             let needs_children = self.style.needs_child_links(PrimKind::Way);
@@ -2100,27 +2268,21 @@ impl MapView {
                 } else {
                     style
                 };
-                if closed
-                    && !multipolygon_members.contains(&way.id)
-                    && let Some(fill) = style.fill_color
-                {
-                    let colour = with_opacity(fill, style.fill_opacity * style.opacity);
-                    paint.set_layer(Layer::WayFill);
-                    paint_area_fill(
-                        &mut paint,
-                        &[(&points[..], true)],
-                        &style,
-                        colour,
-                        is_building(&original.tags),
-                    );
-                }
                 let label = style.label(&original.tags);
+                let oneway = oneway_direction(&original.tags);
+                let fill = closed && !multipolygon_members.contains(&way.id);
+                let cost = way_cost(&points, &style, oneway, fill);
+                let minor = way_is_minor(&style, &points);
                 painted.push(PaintedWay {
                     id: way.id,
                     points,
                     style,
                     label,
-                    oneway: oneway_direction(&original.tags),
+                    oneway,
+                    closed: fill,
+                    building: is_building(&original.tags),
+                    cost,
+                    minor,
                 });
             }
             // Line z-index is the MapCSS `z-index`/`major-z-index` cascade;
@@ -2131,83 +2293,18 @@ impl MapView {
                     .total_cmp(&b.style.z_index)
                     .then(a.id.cmp(&b.id))
             });
-            for way in &painted {
-                stats.ways_drawn += 1;
-                stats.way_points += way.points.len();
-                paint.set_layer(Layer::WayLine);
-                if is_unstyled(&way.style) {
-                    // No MapCSS rule matched this way (an untagged line): keep
-                    // it visible against the black background.
-                    paint_dashed_or_line(
-                        &mut paint,
-                        &way.points,
-                        Stroke::new(1.0, UNTAGGED_WAY_COLOR),
-                        None,
-                    );
-                } else {
-                    paint_styled_line(&mut paint, &way.points, &way.style);
-                }
-                paint_repeat_image(&mut paint, &way.points, &way.style);
-                if way.oneway != 0 {
-                    paint_oneway_arrows(&mut paint, &way.points, way.oneway < 0);
-                }
-            }
-            // Labels sit above the lines they name.
-            for way in &painted {
-                if let Some(label) = &way.label {
-                    let colour = way.style.text_color.unwrap_or(Color32::WHITE);
-                    let anchor = way
-                        .points
-                        .get(way.points.len() / 2)
-                        .copied()
-                        .unwrap_or_default();
-                    paint.set_layer(Layer::WayLabel);
-                    paint_label(
-                        &mut paint,
-                        anchor,
-                        label,
-                        way.style.font_size,
-                        with_opacity(colour, way.style.opacity),
-                        way.style.halo_color,
-                        way.style.halo_radius,
-                        Align2::CENTER_CENTER,
-                        Vec2::new(way.style.text_offset.0, way.style.text_offset.1),
-                    );
-                }
-            }
-            // Selected ways go on top of their neighbours, at full detail.
-            let selected_stroke = Stroke::new(3.0, self.selection_color);
-            for primitive in selection.items() {
-                let PrimitiveRef::Way(id) = *primitive else {
-                    continue;
-                };
-                let Some(way) = cache.way_by_id(id) else {
-                    continue;
-                };
-                let points = self.screen_way(rect, center, way, preview, false);
-                if points.len() >= 2 {
-                    stats.ways_drawn += 1;
-                    stats.way_points += points.len();
-                    paint.set_layer(Layer::WayLine);
-                    paint.add(egui::Shape::line(points.clone(), selected_stroke));
-                    if let Some(original) = data.way(id) {
-                        let direction = oneway_direction(&original.tags);
-                        if direction != 0 {
-                            paint_oneway_arrows(&mut paint, &points, direction < 0);
-                        }
-                    }
-                }
-            }
         }
 
-        let ways_done = started.elapsed();
+        // ---- gather: nodes ----
+        let mut nodes: Vec<PaintedNode> = Vec::new();
+        let mut node_lod = false;
         if self.show_nodes {
             stats.nodes = cache.node_count();
             // Cell counts are an upper bound; only pay for exact positions when
             // the viewport could plausibly be under the cap.
             let approximate = cache.count_nodes_in(&world);
-            let mut lod = approximate > NODE_DRAW_CAP * 2;
-            if lod {
+            node_lod = approximate > NODE_DRAW_CAP * 2;
+            if node_lod {
                 stats.nodes_visible = approximate;
             } else {
                 let mut candidates = Vec::new();
@@ -2231,7 +2328,7 @@ impl MapView {
                 }
                 stats.nodes_visible = visible.len();
                 if visible.len() > NODE_DRAW_CAP {
-                    lod = true;
+                    node_lod = true;
                 } else {
                     let depth = self.style.link_depth().clamp(1, 4);
                     let needs_parents = self.style.needs_parent_links(PrimKind::Node);
@@ -2242,11 +2339,11 @@ impl MapView {
                             .node(*id)
                             .map(|node| &node.tags)
                             .unwrap_or(&empty_tags);
-                        if self
-                            .style
-                            .cached_style(PrimKind::Node, *id, zoom, revision)
-                            .is_none()
+                        let style = if let Some(style) =
+                            self.style.cached_style(PrimKind::Node, *id, zoom, revision)
                         {
+                            style
+                        } else {
                             let parents = if needs_parents {
                                 parent_links(data, &cache, PrimKind::Node, *id, depth)
                             } else {
@@ -2257,7 +2354,7 @@ impl MapView {
                             } else {
                                 Vec::new()
                             };
-                            let _ = self.style.style_for(
+                            self.style.style_for(
                                 PrimKind::Node,
                                 *id,
                                 tags,
@@ -2268,27 +2365,245 @@ impl MapView {
                                     parents: &parents,
                                     children: &children,
                                 },
-                            );
-                        }
-                        paint.set_layer(Layer::NodeSymbol);
-                        paint_styled_node(
-                            &mut paint,
-                            *id,
-                            *pos,
-                            Some(tags),
-                            &self.style,
-                            zoom,
-                            revision,
-                            Links::default(),
-                            self.disabled.contains(&PrimitiveRef::Node(*id)),
-                        );
+                            )
+                        };
+                        let style = if self.disabled.contains(&PrimitiveRef::Node(*id)) {
+                            Rc::new(style.dimmed())
+                        } else {
+                            style
+                        };
+                        let label = style.label(tags);
+                        let cost = node_symbol_cost(&style, zoom);
+                        nodes.push(PaintedNode {
+                            id: *id,
+                            pos: *pos,
+                            style,
+                            label,
+                            cost,
+                        });
                     }
-                    stats.nodes_drawn += visible.len();
                 }
             }
-            stats.node_lod = lod;
+            stats.node_lod = node_lod;
+        } else {
+            stats.nodes = cache.node_count();
+        }
+
+        // ---- plan ----
+        // The scene is every staged shape at full detail; the plan picks the
+        // mildest degradation stage whose estimate fits what is left of the
+        // frame budget.
+        let mut scene = SceneCost::default();
+        for area in &areas {
+            scene.areas += area.cost;
+            scene.area_count += 1;
+            if area.minor {
+                scene.minor_areas += area.cost;
+            }
+            if let Some(label) = &area.label {
+                scene.area_labels += label_cost(&area.style, label);
+            }
+        }
+        for way in &painted {
+            scene.ways += way.cost;
+            scene.way_count += 1;
+            if way.minor {
+                scene.minor_ways += way.cost;
+            }
+            if let Some(label) = &way.label {
+                scene.way_labels += label_cost(&way.style, label);
+            }
+        }
+        for node in &nodes {
+            scene.nodes += node.cost;
+            scene.node_count += 1;
+            if let Some(label) = &node.label {
+                scene.node_labels += label_cost(&node.style, label);
+            }
+        }
+        let plan = Plan::for_scene(&scene, budget.remaining());
+        let mut charge = Charge::new(&plan, budget);
+        let mut paint = BudgetedPainter::new(painter, &mut charge, Layer::WayFill);
+        stats.scene_vertices = scene.total();
+        stats.plan_vertices = plan.allowance_total();
+
+        // ---- paint: relation areas ----
+        let mut drawn_areas = 0;
+        for area in &areas {
+            if !plan.draw_areas || drawn_areas >= plan.area_cap {
+                break;
+            }
+            if area.minor && !plan.detail.draws_minor() {
+                continue;
+            }
+            drawn_areas += 1;
+            paint.set_layer(Layer::AreaFill);
+            if let Some(fill) = area.style.fill_color {
+                let colour = with_opacity(fill, area.style.fill_opacity * area.style.opacity);
+                let views: Vec<(&[Pos2], bool)> = area
+                    .rings
+                    .iter()
+                    .zip(&area.outer)
+                    .map(|(ring, outer)| (ring.as_slice(), *outer))
+                    .collect();
+                paint_area_fill(&mut paint, &views, &area.style, colour, area.building);
+            }
+            paint.set_layer(Layer::AreaLine);
+            for ring in &area.rings {
+                let mut closed = ring.clone();
+                if closed.first().is_some_and(|first| {
+                    closed.last().is_some_and(|last| first.distance(*last) > 0.01)
+                }) {
+                    closed.push(closed[0]);
+                }
+                paint_styled_line(&mut paint, &closed, &area.style);
+            }
+            if plan.detail.draws_labels()
+                && let Some(label) = &area.label
+            {
+                paint.set_layer(Layer::AreaLabel);
+                let colour = area.style.text_color.unwrap_or(Color32::WHITE);
+                paint_label(
+                    &mut paint,
+                    area.bounds.center(),
+                    label,
+                    area.style.font_size,
+                    with_opacity(colour, area.style.opacity),
+                    area.style.halo_color,
+                    area.style.halo_radius,
+                    Align2::CENTER_CENTER,
+                    Vec2::new(area.style.text_offset.0, area.style.text_offset.1),
+                );
+            }
+        }
+
+        // ---- paint: ways ----
+        let tolerance = plan.detail.simplify_tolerance();
+        let mut kept: Vec<(&PaintedWay, Vec<Pos2>)> = Vec::new();
+        for way in &painted {
+            if !plan.draw_ways || kept.len() >= plan.way_cap {
+                break;
+            }
+            if way.minor && !plan.detail.draws_minor() {
+                continue;
+            }
+            let points = if tolerance > 0.0 {
+                budget::simplify_points(&way.points, tolerance)
+            } else {
+                way.points.clone()
+            };
+            if points.len() < 2 {
+                continue;
+            }
+            kept.push((way, points));
+        }
+        for (way, points) in &kept {
+            stats.ways_drawn += 1;
+            stats.way_points += points.len();
+            paint.set_layer(Layer::WayFill);
+            if way.closed
+                && let Some(fill) = way.style.fill_color
+            {
+                let colour = with_opacity(fill, way.style.fill_opacity * way.style.opacity);
+                paint_area_fill(&mut paint, &[(&points[..], true)], &way.style, colour, way.building);
+            }
+            paint.set_layer(Layer::WayLine);
+            if is_unstyled(&way.style) {
+                // No MapCSS rule matched this way (an untagged line): keep
+                // it visible against the black background.
+                paint_dashed_or_line(
+                    &mut paint,
+                    points,
+                    Stroke::new(1.0, UNTAGGED_WAY_COLOR),
+                    None,
+                );
+            } else {
+                paint_styled_line(&mut paint, points, &way.style);
+            }
+            paint_repeat_image(&mut paint, points, &way.style);
+            if way.oneway != 0 {
+                paint_oneway_arrows(&mut paint, points, way.oneway < 0);
+            }
+        }
+        // Labels sit above the lines they name, and only at full detail.
+        if plan.detail.draws_labels() {
+            for (way, points) in &kept {
+                if let Some(label) = &way.label {
+                    let colour = way.style.text_color.unwrap_or(Color32::WHITE);
+                    let anchor = points
+                        .get(points.len() / 2)
+                        .copied()
+                        .unwrap_or_default();
+                    paint.set_layer(Layer::WayLabel);
+                    paint_label(
+                        &mut paint,
+                        anchor,
+                        label,
+                        way.style.font_size,
+                        with_opacity(colour, way.style.opacity),
+                        way.style.halo_color,
+                        way.style.halo_radius,
+                        Align2::CENTER_CENTER,
+                        Vec2::new(way.style.text_offset.0, way.style.text_offset.1),
+                    );
+                }
+            }
+        }
+        // Selected ways go on top of their neighbours, at full detail.
+        let selected_stroke = Stroke::new(3.0, self.selection_color);
+        paint.set_overlay(true);
+        for primitive in selection.items() {
+            let PrimitiveRef::Way(id) = *primitive else {
+                continue;
+            };
+            let Some(way) = cache.way_by_id(id) else {
+                continue;
+            };
+            let points = self.screen_way(rect, center, way, preview, false);
+            if points.len() >= 2 {
+                stats.ways_drawn += 1;
+                stats.way_points += points.len();
+                paint.set_layer(Layer::WayLine);
+                paint.add(egui::Shape::line(points.clone(), selected_stroke));
+                if let Some(original) = data.way(id) {
+                    let direction = oneway_direction(&original.tags);
+                    if direction != 0 {
+                        paint_oneway_arrows(&mut paint, &points, direction < 0);
+                    }
+                }
+            }
+        }
+        paint.set_overlay(false);
+
+        let ways_done = started.elapsed();
+        // ---- paint: nodes ----
+        if self.show_nodes {
+            let labels = plan.detail.draws_labels();
+            let empty_tags = rosm_core::model::Tags::new();
+            let mut drawn = 0;
+            for node in &nodes {
+                if drawn >= plan.node_cap {
+                    break;
+                }
+                let tags = data
+                    .node(node.id)
+                    .map(|node| &node.tags)
+                    .unwrap_or(&empty_tags);
+                paint.set_layer(Layer::NodeSymbol);
+                paint_styled_node_with_style(
+                    &mut paint,
+                    node.pos,
+                    tags,
+                    &node.style,
+                    zoom,
+                    labels,
+                );
+                drawn += 1;
+            }
+            stats.nodes_drawn += drawn;
 
             // Selected nodes are always drawn, even when the LOD hides the rest.
+            paint.set_overlay(true);
             for primitive in selection.items() {
                 let PrimitiveRef::Node(id) = *primitive else {
                     continue;
@@ -2307,7 +2622,7 @@ impl MapView {
             }
             // The hovered node is highlighted only when the LOD hid the regular
             // dots; otherwise it is already drawn.
-            if lod
+            if node_lod
                 && let Some(id) = hovered
                 && !selection.contains(PrimitiveRef::Node(id))
                 && !self.filtered_out(PrimitiveRef::Node(id))
@@ -2322,8 +2637,7 @@ impl MapView {
                 paint.circle_stroke(pos, 6.0, Stroke::new(1.5, SNAP_COLOR));
                 stats.nodes_drawn += 1;
             }
-        } else {
-            stats.nodes = cache.node_count();
+            paint.set_overlay(false);
         }
         stats.vertices = paint.charge.stats();
         stats.dropped = paint.charge.dropped();
@@ -2332,13 +2646,14 @@ impl MapView {
         if timing {
             let total = started.elapsed();
             eprintln!(
-                "paint timing: relations {:.1} ms ({} areas, {} rings), ways {:.1} ms, nodes {:.1} ms, total {:.1} ms",
+                "paint timing: relations {:.1} ms ({} areas, {} rings), ways {:.1} ms, nodes {:.1} ms, total {:.1} ms; detail {}",
                 relations_done.as_secs_f64() * 1000.0,
                 stats.relation_areas,
                 stats.relation_rings,
                 (ways_done - relations_done).as_secs_f64() * 1000.0,
                 (total - ways_done).as_secs_f64() * 1000.0,
                 total.as_secs_f64() * 1000.0,
+                plan.detail.label(),
             );
         }
         self.stats.set(stats);
@@ -2605,6 +2920,11 @@ mod tests {
         Rect::from_min_size(Pos2::new(0.0, 0.0), Vec2::new(800.0, 600.0))
     }
 
+    fn painter() -> Painter {
+        let ctx = egui::Context::default();
+        Painter::new(ctx, egui::LayerId::background(), rect())
+    }
+
     #[test]
     fn projection_round_trips() {
         for (lat, lon) in [(0.0, 0.0), (52.5, 13.4), (-33.9, 151.2), (60.0, -120.0)] {
@@ -2800,6 +3120,87 @@ mod tests {
         view.zoom = MapView::MIN_ZOOM;
         view.zoom_at(rect(), rect().center(), 0.1);
         assert_eq!(view.zoom, MapView::MIN_ZOOM);
+    }
+
+    #[test]
+    fn a_large_synthetic_download_stays_inside_the_vertex_budget() {
+        // 200k nodes and 20k ways: a download far larger than Liechtenstein.
+        let data = crate::bench::synthetic_dataset(200_000, 20_000);
+        let r = rect();
+        let (min_lat, min_lon, max_lat, max_lon) = data_bounds(&data).unwrap();
+        let (center_lat, center_lon) = ((min_lat + max_lat) / 2.0, (min_lon + max_lon) / 2.0);
+        let mut view = MapView::default();
+        for zoom in 4..=19 {
+            view.center_lat = center_lat;
+            view.center_lon = center_lon;
+            view.zoom = 2f64.powi(zoom) * 256.0 / 360.0;
+            view.paint(&painter(), r, &data, &Selection::default(), None, None);
+            let stats = view.last_stats();
+            assert_eq!(stats.vertex_budget, FRAME_VERTEX_BUDGET);
+            assert!(
+                stats.estimated_vertices() <= stats.vertex_budget,
+                "zoom {zoom}: {} vertices over the {} budget ({:?})",
+                stats.estimated_vertices(),
+                stats.vertex_budget,
+                stats.detail
+            );
+        }
+    }
+
+    #[test]
+    fn a_small_vertex_budget_is_a_hard_cap() {
+        let data = crate::bench::synthetic_dataset(200_000, 20_000);
+        let r = rect();
+        let (min_lat, min_lon, max_lat, max_lon) = data_bounds(&data).unwrap();
+        let mut view = MapView::default();
+        view.center_lat = (min_lat + max_lat) / 2.0;
+        view.center_lon = (min_lon + max_lon) / 2.0;
+        view.zoom = 2f64.powi(6) * 256.0 / 360.0;
+        view.set_vertex_budget(50_000);
+        view.paint(&painter(), r, &data, &Selection::default(), None, None);
+        let stats = view.last_stats();
+        assert_eq!(stats.vertex_budget, 50_000);
+        assert!(
+            stats.estimated_vertices() <= 50_000,
+            "{} vertices over the 50k cap",
+            stats.estimated_vertices()
+        );
+        assert!(
+            stats.detail != Detail::Full || stats.dropped.shapes > 0,
+            "a 50k cap must degrade or drop something"
+        );
+
+        // A generous cap keeps the frame at full detail.
+        view.set_vertex_budget(FRAME_VERTEX_BUDGET);
+        view.paint(&painter(), r, &data, &Selection::default(), None, None);
+        assert_eq!(view.last_stats().detail, Detail::Full);
+        assert!(view.last_stats().dropped.is_empty());
+    }
+
+    #[test]
+    fn a_selection_still_draws_on_an_empty_scene() {
+        // The selected way is excluded from the staged scene, so its overlay
+        // must not be starved by an empty way pool.
+        let data = parse_str(
+            "<osm version='0.6'>
+               <node id='1' lat='52.900' lon='8.400'/>
+               <node id='2' lat='52.902' lon='8.402'/>
+               <way id='10'><nd ref='1'/><nd ref='2'/></way>
+             </osm>",
+        );
+        let mut view = MapView::default();
+        let r = rect();
+        view.fit_bounds(r, 52.899, 8.399, 52.903, 8.403);
+        let mut selection = Selection::default();
+        selection.set(PrimitiveRef::Way(10));
+        view.paint(&painter(), r, &data, &selection, None, None);
+        let stats = view.last_stats();
+        assert_eq!(stats.ways_drawn, 1);
+        assert!(
+            stats.vertices.get(Layer::WayLine).shapes > 0,
+            "the selected way overlay was dropped"
+        );
+        assert!(stats.estimated_vertices() <= stats.vertex_budget);
     }
 
     #[test]

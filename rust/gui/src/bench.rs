@@ -409,6 +409,8 @@ pub struct VertexOptions {
     pub size: (u32, u32),
     /// Slippy-map zoom levels (the status-bar z).
     pub zooms: Vec<f64>,
+    /// Vertex allowance; `usize::MAX` measures the undegraded frame.
+    pub budget: usize,
 }
 
 impl Default for VertexOptions {
@@ -416,6 +418,7 @@ impl Default for VertexOptions {
         Self {
             size: (1280, 800),
             zooms: vec![4.0, 6.0, 8.0, 10.0, 12.0, 14.0, 16.0, 19.0],
+            budget: usize::MAX,
         }
     }
 }
@@ -457,13 +460,18 @@ pub fn run_vertices(
         egui::LayerId::background(),
         rect,
     );
-    // Measure the undegraded frame.
-    app.map.set_vertex_budget(usize::MAX);
+    // Measure the undegraded frame unless a budget was given.
+    app.map.set_vertex_budget(options.budget);
     println!(
         "rosm-gui vertex bench: {title} ({nodes} nodes, {ways} ways, {relations} relations), \
-         {}x{}, budget unlimited (8 M vertices = {} MiB by default)",
+         {}x{}, budget {} (8 M vertices = {} MiB by default)",
         options.size.0,
         options.size.1,
+        if options.budget == usize::MAX {
+            "unlimited".to_owned()
+        } else {
+            options.budget.to_string()
+        },
         FRAME_VERTEX_BUDGET * VERTEX_BYTES / (1024 * 1024),
     );
     for &zoom_level in &options.zooms {
@@ -480,7 +488,7 @@ pub fn run_vertices(
         let total = stats.vertices.total();
         let bytes = total.vertices * VERTEX_BYTES;
         println!(
-            "zoom {:5.1}  detail {:<10} shapes {:>8}  vertices {:>10}  {:>8.2} MiB  {:5.1}% of 256 MiB  dropped {}",
+            "zoom {:5.1}  detail {:<10} shapes {:>8}  vertices {:>10}  {:>8.2} MiB  {:5.1}% of 256 MiB  dropped {}  scene {}  plan {}",
             zoom_level,
             stats.detail.label(),
             total.shapes,
@@ -488,6 +496,8 @@ pub fn run_vertices(
             mebibytes(bytes as u64),
             bytes as f64 * 100.0 / MAX_BUFFER_BYTES as f64,
             stats.dropped.shapes,
+            stats.scene_vertices,
+            stats.plan_vertices,
         );
         for layer in Layer::ALL {
             let cost = stats.vertices.get(layer);

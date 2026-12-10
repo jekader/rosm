@@ -63,7 +63,7 @@ fn handled_elsewhere(relation: &Relation) -> bool {
 }
 
 fn check_roles(data: &DataSet, relation: &Relation, errors: &mut Vec<ValidationError>) {
-    if handled_elsewhere(relation) || relation.members.is_empty() {
+    if handled_elsewhere(relation) {
         return;
     }
     let mut counts: BTreeMap<String, u32> = BTreeMap::new();
@@ -72,8 +72,6 @@ fn check_roles(data: &DataSet, relation: &Relation, errors: &mut Vec<ValidationE
     }
     let roles = all_roles(relation);
     if roles.is_empty() {
-        // The minimal catalog does not cover every JOSM relation preset, so
-        // only the route-scheme hint is kept from JOSM's "unknown type" case.
         if relation.tags.get("type") == Some("route")
             && matches!(
                 relation.tags.get("route").unwrap_or_default(),
@@ -94,7 +92,19 @@ fn check_roles(data: &DataSet, relation: &Relation, errors: &mut Vec<ValidationE
                 Severity::Warning,
                 vec![Primitive::Relation(relation.id)],
             ));
+        } else if relation.tags.get("type").is_some() {
+            // JOSM: a relation with a `type` no preset knows.
+            errors.push(ValidationError::new(
+                TEST_NAME,
+                "Relation type is unknown",
+                None,
+                Severity::Other,
+                vec![Primitive::Relation(relation.id)],
+            ));
         }
+        return;
+    }
+    if relation.members.is_empty() {
         return;
     }
     let preset_name = preset::matching_relation_presets(&relation.tags)
@@ -102,7 +112,7 @@ fn check_roles(data: &DataSet, relation: &Relation, errors: &mut Vec<ValidationE
         .map(|preset| preset.name)
         .unwrap_or("relation");
     for member in &relation.members {
-        check_member(data, &roles, member, preset_name, errors);
+        check_member(data, &roles, member, relation.id, preset_name, errors);
     }
     for role in &roles {
         let keyname = if role.key.is_empty() {
@@ -215,15 +225,35 @@ fn member_tags(data: &DataSet, member: &crate::model::Member) -> Option<Tags> {
     }
 }
 
+/// JOSM `OsmPrimitive.isUsable()`: in the data set and not deleted. The
+/// wrong-type and wrong-expression errors then point at the member when it is
+/// usable, else at the relation that contains it.
+fn member_usable(data: &DataSet, member: &crate::model::Member) -> bool {
+    match member.kind.as_str() {
+        "node" => data.node(member.id).is_some_and(|node| !node.deleted),
+        "way" => data.way(member.id).is_some_and(|way| !way.deleted),
+        "relation" => data
+            .relation(member.id)
+            .is_some_and(|relation| !relation.deleted),
+        _ => false,
+    }
+}
+
 fn check_member(
     data: &DataSet,
     roles: &[&RoleDef],
     member: &crate::model::Member,
+    relation_id: i64,
     preset_name: &str,
     errors: &mut Vec<ValidationError>,
 ) {
     let kind = member_type(data, member);
     let tags = member_tags(data, member);
+    let primitive = if member_usable(data, member) {
+        primitive_of(member)
+    } else {
+        Primitive::Relation(relation_id)
+    };
     let mut name: Option<&str> = None;
     let mut accepted_types: Vec<PresetType> = Vec::new();
     let mut possible_match_error: Option<ValidationError> = None;
@@ -243,7 +273,6 @@ fn check_member(
                     if matched {
                         return;
                     }
-                    let primitive = primitive_of(member);
                     possible_match_error = Some(ValidationError::new(
                         TEST_NAME,
                         format!(
@@ -291,7 +320,6 @@ fn check_member(
     if ignored {
         return;
     }
-    let primitive = primitive_of(member);
     errors.push(ValidationError::new(
         TEST_NAME,
         format!(
@@ -428,7 +456,7 @@ impl Expr {
                         key_matches
                             && values
                                 .iter()
-                                .any(|pattern| pattern == "*" || value.contains(pattern.as_str()))
+                                .any(|pattern| pattern == "*" || value == pattern)
                     }
                 }
             }),
@@ -608,9 +636,63 @@ mod tests {
             "<osm version='0.6'><relation id='1'><tag k='type' v='route'/></relation></osm>",
         );
         let errors = run(&data);
-        assert_eq!(errors.len(), 1);
+        // JOSM also reports the unknown relation type: an empty relation keeps
+        // its `type` tag, but no preset supplies roles for it.
+        assert_eq!(errors.len(), 2, "{errors:?}");
         assert_eq!(errors[0].message, "Relation is empty");
         assert_eq!(errors[0].severity, Severity::Error);
+        assert_eq!(errors[1].message, "Relation type is unknown");
+        assert_eq!(errors[1].severity, Severity::Other);
+    }
+
+    #[test]
+    fn a_relation_type_no_preset_knows_is_other() {
+        let data = crate::xml::parse_str(
+            "<osm version='0.6'>
+               <relation id='1'>
+                 <tag k='type' v='no_such_relation_type'/>
+                 <member type='way' ref='10' role=''/>
+               </relation>
+             </osm>",
+        );
+        let errors = run(&data);
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        assert_eq!(errors[0].message, "Relation type is unknown");
+        assert_eq!(errors[0].severity, Severity::Other);
+    }
+
+    #[test]
+    fn the_extended_route_presets_check_their_roles() {
+        // `route=bicycle` gets the JOSM route segment roles; a `main` role is
+        // not one of them and a relation member is not an accepted type.
+        let data = crate::xml::parse_str(
+            "<osm version='0.6'>
+               <relation id='1'>
+                 <tag k='type' v='route'/><tag k='route' v='bicycle'/>
+                 <member type='way' ref='10' role=''/>
+                 <member type='relation' ref='2' role='main'/>
+               </relation>
+               <relation id='2'><tag k='type' v='route'/><tag k='route' v='bicycle'/></relation>
+             </osm>",
+        );
+        let errors = run(&data);
+        let messages: Vec<&str> = errors.iter().map(|error| error.message.as_str()).collect();
+        assert!(messages.iter().any(|message| message.contains("'main'")), "{errors:?}");
+        let mut superroute = Tags::new();
+        superroute.put("type", "superroute");
+        assert!(
+            preset::matching_relation_presets(&superroute)
+                .iter()
+                .any(|preset| preset.name == "Superroute")
+        );
+        let mut mtb = Tags::new();
+        mtb.put("type", "route");
+        mtb.put("route", "mtb");
+        assert!(
+            preset::matching_relation_presets(&mtb)
+                .iter()
+                .any(|preset| preset.name == "Mountain Biking Route")
+        );
     }
 
     #[test]

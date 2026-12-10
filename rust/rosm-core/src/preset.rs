@@ -221,6 +221,7 @@ const NODE: &[PresetType] = &[PresetType::Node];
 const WAY: &[PresetType] = &[PresetType::Way];
 const WAY_CLOSED: &[PresetType] = &[PresetType::Way, PresetType::ClosedWay];
 const NODE_CLOSED: &[PresetType] = &[PresetType::Node, PresetType::ClosedWay];
+const NODE_WAY: &[PresetType] = &[PresetType::Node, PresetType::Way];
 const NODE_WAY_CLOSED: &[PresetType] = &[
     PresetType::Node,
     PresetType::Way,
@@ -326,6 +327,107 @@ pub static RELATION_PRESETS: &[RelationPreset] = &[
         name: "Route Master",
         tags: &[tag("type", &["route_master"])],
         roles: &[role_expr("", RELATION, true, 0, "type=route")],
+    },
+    RelationPreset {
+        name: "Superroute",
+        tags: &[tag("type", &["superroute"])],
+        roles: &[role_expr("", RELATION, true, 0, "type=route")],
+    },
+    RelationPreset {
+        name: "Bicycle Route",
+        tags: &[tag("type", &["route"]), tag("route", &["bicycle"])],
+        roles: &[
+            role_expr("", WAY_CLOSED, false, 0, "highway|route=ferry|leisure=track"),
+            role_expr("forward", WAY_CLOSED, false, 0, "highway|route=ferry|leisure=track"),
+            role_expr("backward", WAY_CLOSED, false, 0, "highway|route=ferry|leisure=track"),
+            role_expr("guidepost", NODE, false, 0, "information=guidepost"),
+        ],
+    },
+    RelationPreset {
+        name: "Mountain Biking Route",
+        tags: &[tag("type", &["route"]), tag("route", &["mtb"])],
+        roles: &[
+            role_expr("", WAY_CLOSED, false, 0, "highway|route=ferry|leisure=track"),
+            role_expr("forward", WAY_CLOSED, false, 0, "highway|route=ferry|leisure=track"),
+            role_expr("backward", WAY_CLOSED, false, 0, "highway|route=ferry|leisure=track"),
+            role_expr("guidepost", NODE, false, 0, "information=guidepost"),
+        ],
+    },
+    RelationPreset {
+        name: "Fitness Trail",
+        tags: &[tag("type", &["route"]), tag("route", &["fitness_trail"])],
+        roles: &[
+            role_expr("", WAY_CLOSED, false, 0, "highway|route=ferry|leisure=track"),
+            role_expr("forward", WAY_CLOSED, false, 0, "highway|route=ferry|leisure=track"),
+            role_expr("backward", WAY_CLOSED, false, 0, "highway|route=ferry|leisure=track"),
+            role_expr("guidepost", NODE, false, 0, "information=guidepost"),
+            role("start", NODE, false, 0),
+            role("stop", NODE, false, 0),
+            role("start_stop", NODE, false, 0),
+            role_expr("", NODE_WAY_CLOSED, false, 0, "leisure=fitness_station"),
+            role_expr("station", NODE_WAY_CLOSED, false, 0, "leisure=fitness_station"),
+        ],
+    },
+    RelationPreset {
+        name: "Railway Route",
+        tags: &[tag("type", &["route"]), tag("route", &["railway"])],
+        roles: &[role_expr("", WAY, true, 0, "railway|route=ferry")],
+    },
+    RelationPreset {
+        name: "Road Route",
+        tags: &[tag("type", &["route"]), tag("route", &["road"])],
+        roles: &[
+            role_expr("", WAY_CLOSED, false, 0, "highway|route=ferry"),
+            role_expr("forward", WAY_CLOSED, false, 0, "highway|route=ferry"),
+            role_expr("backward", WAY_CLOSED, false, 0, "highway|route=ferry"),
+            role_expr("link", WAY_CLOSED, false, 0, "highway|route=ferry"),
+            role_expr("guidepost", NODE, false, 0, "information=guidepost"),
+        ],
+    },
+    RelationPreset {
+        name: "Piste Route",
+        tags: &[tag("type", &["route"]), tag("route", &["piste"])],
+        roles: &[
+            role("", WAY, false, 0),
+            role("forward", WAY, false, 0),
+            role("backward", WAY, false, 0),
+            role("link", WAY, false, 0),
+            role("shortcut", WAY, false, 0),
+            role("variant", WAY, false, 0),
+            role("start", NODE, false, 0),
+            role_expr("guidepost", NODE, false, 0, "information=guidepost"),
+        ],
+    },
+    RelationPreset {
+        name: "Building",
+        tags: &[tag("type", &["building"])],
+        roles: &[
+            role_expr(
+                "outline",
+                MULTIPOLYGON_OR_CLOSED,
+                true,
+                1,
+                "building=*",
+            ),
+            role_expr(
+                "part",
+                MULTIPOLYGON_OR_CLOSED,
+                true,
+                0,
+                "\"building:part\"=*",
+            ),
+            role("ridge", WAY_CLOSED, false, 0),
+            role("edge", WAY_CLOSED, false, 0),
+        ],
+    },
+    RelationPreset {
+        name: "Lane Connectivity",
+        tags: &[tag("type", &["connectivity"])],
+        roles: &[
+            role("from", WAY, true, 1),
+            role("via", NODE_WAY, true, 0),
+            role("to", WAY, true, 1),
+        ],
     },
     RelationPreset {
         name: "Hiking Route",

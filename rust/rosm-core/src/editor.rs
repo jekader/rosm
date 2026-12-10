@@ -2425,36 +2425,32 @@ impl Editor {
     ) -> Result<DeleteReport, EditError> {
         self.apply("Delete with references", |data, _| {
             let mut to_delete = unique_live(data, primitives)?;
-            loop {
-                let mut added = false;
-                for way in data.ways.values() {
-                    if way.deleted || to_delete.contains(&Primitive::Way(way.id)) {
-                        continue;
-                    }
-                    if way
-                        .nodes
-                        .iter()
-                        .any(|node| to_delete.contains(&Primitive::Node(*node)))
-                    {
-                        to_delete.push(Primitive::Way(way.id));
-                        added = true;
-                    }
+            // JOSM's DeleteCommand.deleteWithReferences adds the direct referrers of the
+            // selection once (OsmPrimitive.getReferrer); it does not cascade to the referrers
+            // of those referrers.
+            let original = to_delete.clone();
+            for way in data.ways.values() {
+                if way.deleted || to_delete.contains(&Primitive::Way(way.id)) {
+                    continue;
                 }
-                for relation in data.relations.values() {
-                    if relation.deleted || to_delete.contains(&Primitive::Relation(relation.id)) {
-                        continue;
-                    }
-                    if relation
-                        .members
-                        .iter()
-                        .any(|member| to_delete.contains(&member_primitive(member)))
-                    {
-                        to_delete.push(Primitive::Relation(relation.id));
-                        added = true;
-                    }
+                if way
+                    .nodes
+                    .iter()
+                    .any(|node| original.contains(&Primitive::Node(*node)))
+                {
+                    to_delete.push(Primitive::Way(way.id));
                 }
-                if !added {
-                    break;
+            }
+            for relation in data.relations.values() {
+                if relation.deleted || to_delete.contains(&Primitive::Relation(relation.id)) {
+                    continue;
+                }
+                if relation
+                    .members
+                    .iter()
+                    .any(|member| original.contains(&member_primitive(member)))
+                {
+                    to_delete.push(Primitive::Relation(relation.id));
                 }
             }
             for primitive in &to_delete {
@@ -5574,7 +5570,7 @@ mod tests {
     }
 
     #[test]
-    fn delete_with_references_cascades_through_ways_and_relations() {
+    fn delete_with_references_deletes_direct_referrers_only() {
         let mut editor = Editor::from_data(DataSet::default());
         let a = editor.add_node(0.0, 0.0).unwrap();
         let b = editor.add_node(1.0, 0.0).unwrap();
@@ -5590,6 +5586,9 @@ mod tests {
         let parent = editor
             .add_relation(&[member("relation", relation)], &Tags::new())
             .unwrap();
+        let direct = editor
+            .add_relation(&[member("node", a)], &Tags::new())
+            .unwrap();
 
         let report = editor
             .delete_with_references(&[Primitive::Node(a)])
@@ -5597,11 +5596,14 @@ mod tests {
         for primitive in [
             Primitive::Node(a),
             Primitive::Way(way),
-            Primitive::Relation(relation),
-            Primitive::Relation(parent),
+            Primitive::Relation(direct),
         ] {
             assert!(report.deleted.contains(&primitive), "{primitive:?}");
         }
+        // JOSM adds only the direct referrers: the relation that refers to the deleted way
+        // and the relation that refers to that relation stay untouched.
+        assert!(!editor.data.relation(relation).unwrap().deleted);
+        assert!(!editor.data.relation(parent).unwrap().deleted);
         assert!(editor.data.node(b).is_none_or(|node| !node.deleted));
     }
 

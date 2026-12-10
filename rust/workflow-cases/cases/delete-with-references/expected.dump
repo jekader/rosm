@@ -1,0 +1,10 @@
+dataset
+node 100 10.0000000 20.0000000 deleted
+node 101 10.0010000 20.0010000
+node 102 10.0020000 20.0020000
+way 200  deleted
+way 201 101,102
+relation 300 way:200:outer [type=multipolygon]
+relation 301 [type=route] deleted
+undo 1
+redo 0

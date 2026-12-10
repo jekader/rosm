@@ -28,6 +28,30 @@ delete a way segment; mirror; close way. How to add a case is in
 `rust/workflow-cases/README.md`: fixture + script, record the JOSM side, copy the case into
 `rust/rosm-core/tests/workflow-cases/cases/`, then run `cargo test --test workflow_cases`.
 
+### Command → JOSM class → case
+| Script command(s) | JOSM class | Recorded case(s) |
+|---|---|---|
+| `add_node`, `move_node`, `tag_set`, `tag_remove`, `draw_way`, `extend_way`, `delete`, `undo`, `redo`, `save` | `AddCommand`, `MoveCommand`, `ChangePropertyCommand`, `ChangeNodesCommand`, `DeleteCommand`, `UndoRedoHandler`, `OsmWriter` | `add-move-delete`, `draw-extend-way`, `tag-remove`, `undo-redo`, `save-roundtrip` |
+| `split_way`, `split_segment` | `SplitWayCommand.split` (segment case after node insertion) | `split-way`, `split-way-relation`, `split-way-relation-multipolygon`, `split-way-relation-reverse`, `split-at-segment` |
+| `delete_segment` | `DeleteCommand.deleteWaySegment` | `delete-way-segment` |
+| `combine_ways` | `CombineWayAction.combineWaysWorker` | `combine-ways`, `combine-tags`, `combine-conflict`, `combine-ways-relation`, `combine-ways-relation-role-conflict` |
+| `reverse_way` | `ReverseWayAction` / `ReverseWayTagCorrector` (`HeadlessReverseWay`) | `reverse-way`, `reverse-way-tags` |
+| `merge_nodes` | `MergeNodesAction.mergeNodes` | `merge-nodes`, `merge-tags`, `merge-conflict`, `merge-nodes-relation*` |
+| `join_areas` | `JoinAreasAction.join` | `join-areas-adjacent`, `-duplicate`, `-overlap`, `-relation` |
+| `relation_add`, `relation_add_at`, `relation_remove`, `relation_move`, `relation_role`, `relation_type`, `relation_sort` | `ChangeMembersCommand`, `ChangeRelationMemberRoleCommand` | `relation-add-members`, `-remove-members`, `-move-member`, `-set-role`, `-set-type`, `-sort` |
+| `purge` | `PurgeCommand.build` | `purge` |
+| `detach` | `ChangeMembersCommand` (the "remove from relation" choice of `PropertiesMembershipChoiceDialog`) | `detach-from-relations` |
+| `delete_refs` | `DeleteCommand.deleteWithReferences` | `delete-with-references` |
+| `delete_detaching` | `DeleteCommand.delete` (dialogs answered with defaults) | `delete-detaching` |
+| `create_multipolygon`, `update_multipolygon` | `CreateMultipolygonAction.createMultipolygonCommand` | `create-multipolygon`, `update-multipolygon` |
+| `align_line`, `align_circle`, `create_circle` | `AlignInLineAction.buildCommand`, `AlignInCircleAction.buildCommand`, `CreateCircleAction.runOn` | `align-in-line`, `align-in-circle`, `create-circle` |
+| `distribute_nodes`, `distribute_way` | `DistributeAction` | `distribute-nodes`, `distribute-along-way` |
+| `join_node_way`, `join_node_way_move` | `JoinNodeWayAction` (command phase: `ChangeNodesCommand` + `MoveCommand`) | `join-node-to-way`, `join-node-to-way-move` |
+| `unglue`, `unglue_way` | `UnGlueAction` | `unglue-shared-node`, `unglue-self-crossing` |
+| `simplify` | `SimplifyWayAction.createSimplifyCommand` | `simplify-way` |
+| `close_way`, `mirror` | `ChangeNodesCommand` (draw-mode close), `MirrorAction` | `close-way`, `mirror-nodes` |
+| `orthogonalize` | `OrthogonalizeAction.orthogonalize` | none: known difference below |
+
 ### Known differences (deliberate, no recorded case)
 | Area | Difference from JOSM | Reason |
 |---|---|---|

@@ -235,6 +235,8 @@ fn editor_window(app: &mut RosmApp, ui: &mut egui::Ui) {
         .map(|role| (role.key.clone(), role.label()))
         .collect();
     let tree = relation_tree(&app.editor.data, id);
+    // Relations that refer to this one: JOSM's "referring relations" browser.
+    let parents = app.parent_relations(&[PrimitiveRef::Relation(id)]);
 
     let ctx = ui.ctx().clone();
     let mut open = true;
@@ -250,6 +252,7 @@ fn editor_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     let mut zoom_relation = false;
     let mut zoom_member: Option<PrimitiveRef> = None;
     let mut linked_select: Option<PrimitiveRef> = None;
+    let mut switch_relation: Option<i64> = None;
 
     egui::Window::new(format!("Relation {id}"))
         .open(&mut open)
@@ -313,6 +316,29 @@ fn editor_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                     }
                 });
             }
+            egui::CollapsingHeader::new(format!(
+                "{} ({})",
+                tr.t("Parent relations"),
+                parents.len()
+            ))
+            .id_salt(("relation_parents", id))
+            .default_open(true)
+            .show(ui, |ui| {
+                if parents.is_empty() {
+                    ui.label(
+                        RichText::new(tr.t("No parent relation contains this one.")).weak(),
+                    );
+                }
+                for (parent, name) in &parents {
+                    if ui
+                        .selectable_label(false, format!("Relation {parent}: {name}"))
+                        .on_hover_text(tr.t("Open this parent relation"))
+                        .clicked()
+                    {
+                        switch_relation = Some(*parent);
+                    }
+                }
+            });
             // The tags table edits the relation while it is the selection; a
             // member row click moves the selection, so the button comes back.
             if app.shell.selection.single() == Some(PrimitiveRef::Relation(id)) {
@@ -572,6 +598,9 @@ fn editor_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     }
     if let Some(primitive) = linked_select {
         app.select_primitive(primitive);
+    }
+    if let Some(parent) = switch_relation {
+        app.open_relation_editor(parent);
     }
 }
 

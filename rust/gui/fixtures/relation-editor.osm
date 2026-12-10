@@ -24,4 +24,9 @@
     <member type='node' ref='2' role=''/>
     <tag k='type' v='route'/>
   </relation>
+  <relation id='22'>
+    <member type='relation' ref='20' role=''/>
+    <tag k='type' v='collection'/>
+    <tag k='name' v='Parent demo'/>
+  </relation>
 </osm>

@@ -7348,6 +7348,27 @@ mod tests {
     }
 
     #[test]
+    fn the_relation_editor_switches_to_a_parent_relation() {
+        let mut app = RosmApp::new(rosm_core::xml::parse_str(
+            "<osm version='0.6'>\
+               <node id='1' lat='1' lon='1'/>\
+               <relation id='20'><member type='node' ref='1' role=''/></relation>\
+               <relation id='30'><member type='relation' ref='20' role=''/>\
+                 <tag k='name' v='Parent'/></relation>\
+             </osm>",
+        ));
+        app.open_relation_editor(20);
+        assert_eq!(
+            app.parent_relations(&[PrimitiveRef::Relation(20)]),
+            vec![(30, "Parent".to_owned())]
+        );
+        // The parent row opens the referring relation in the same editor.
+        app.open_relation_editor(30);
+        assert_eq!(app.shell.relation_editor.target, Some(30));
+        assert_eq!(app.shell.selection.single(), Some(PrimitiveRef::Relation(30)));
+    }
+
+    #[test]
     fn relation_list_duplicates_deletes_and_tracks_recent_relations() {
         let mut app = app();
         app.shell

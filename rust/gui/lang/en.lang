@@ -782,3 +782,6 @@ Click to add an OSM note	Click to add an OSM note
 Click to delete · Shift deletes a segment	Click to delete · Shift deletes a segment
 Mode	Mode
 type:way role:outer n123	type:way role:outer n123
+Parent relations	Parent relations
+Open this parent relation	Open this parent relation
+No parent relation contains this one.	No parent relation contains this one.

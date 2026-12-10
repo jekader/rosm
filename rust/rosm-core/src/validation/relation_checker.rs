@@ -247,8 +247,7 @@ fn check_member(
                     possible_match_error = Some(ValidationError::new(
                         TEST_NAME,
                         format!(
-                            "Role of relation member does not match template expression '{expression}' in preset {}",
-                            role.key
+                            "Role of relation member does not match template expression '{expression}' in preset {preset_name}"
                         ),
                         None,
                         Severity::Warning,
@@ -283,6 +282,12 @@ fn check_member(
         && data.way(member.id).is_none()
         && !unique_types.contains(&PresetType::Way)
         && unique_types.contains(&PresetType::ClosedWay);
+    // Likewise an incomplete relation member could be a multipolygon when the
+    // role accepts multipolygons (JOSM #17010 related skip).
+    let ignored = ignored
+        || (member.kind == "relation"
+            && data.relations.get(&member.id).is_none()
+            && unique_types.contains(&PresetType::Multipolygon));
     if ignored {
         return;
     }
@@ -445,7 +450,9 @@ impl ExpressionParser {
 
     fn parse_or(&mut self) -> Option<Expr> {
         let mut exprs = vec![self.parse_and()?];
-        while self.peek() == Some(&Token::Or) {
+        // `|` is an OR between whole search terms: `highway|route=ferry` reads
+        // as "has highway" OR "route=ferry" (JOSM SearchCompiler).
+        while matches!(self.peek(), Some(Token::Or) | Some(Token::Pipe)) {
             self.pos += 1;
             exprs.push(self.parse_and()?);
         }
@@ -502,25 +509,16 @@ impl ExpressionParser {
     }
 
     fn parse_alternatives(&mut self) -> Option<Vec<String>> {
-        let mut words = Vec::new();
+        // A single search word. `|` is handled as OR between terms in
+        // `parse_or`, not as an alternative inside one term.
         match self.peek() {
             Some(Token::Word(word)) => {
-                words.push(word.clone());
+                let word = word.clone();
                 self.pos += 1;
+                Some(vec![word])
             }
-            _ => return None,
+            _ => None,
         }
-        while self.peek() == Some(&Token::Pipe) {
-            self.pos += 1;
-            match self.peek() {
-                Some(Token::Word(word)) => {
-                    words.push(word.clone());
-                    self.pos += 1;
-                }
-                _ => return None,
-            }
-        }
-        Some(words)
     }
 }
 
@@ -760,19 +758,37 @@ mod tests {
                </relation>
              </osm>",
         );
-        // The generic Route preset matches type=route, so the hint does not
-        // apply; the role itself is accepted.
-        assert!(errors.is_empty(), "{errors:?}");
+        // Without public_transport:version=2 no preset matches, so JOSM falls
+        // back to the route-scheme hint.
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        assert_eq!(
+            errors[0].message,
+            "Route scheme is unspecified. Add public_transport:version (2=public_transport; 1=legacy)"
+        );
     }
 
     #[test]
     fn member_expressions_match_the_preset_subset() {
         let mut tags = Tags::new();
         tags.put("highway", "residential");
-        assert!(!matches_member_expression("highway|route=ferry", &tags));
-        tags.put("route", "ferry");
+        // `A|B=C` is "has A" OR "B=C", not "(A or B)=C".
         assert!(matches_member_expression("highway|route=ferry", &tags));
+        let mut ferry = Tags::new();
+        ferry.put("route", "ferry");
+        assert!(matches_member_expression("highway|route=ferry", &ferry));
+        assert!(!matches_member_expression(
+            "highway|route=ferry",
+            &Tags::new()
+        ));
         assert!(matches_member_expression("highway", &tags));
+        assert!(matches_member_expression(
+            "power=line|power=cable|power=minor_line",
+            &{
+                let mut power = Tags::new();
+                power.put("power", "cable");
+                power
+            }
+        ));
 
         let mut platform = Tags::new();
         platform.put("public_transport", "platform");

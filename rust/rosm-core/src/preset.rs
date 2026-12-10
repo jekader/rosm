@@ -220,6 +220,12 @@ pub fn matching_relation_presets(tags: &Tags) -> Vec<&'static RelationPreset> {
 const NODE: &[PresetType] = &[PresetType::Node];
 const WAY: &[PresetType] = &[PresetType::Way];
 const WAY_CLOSED: &[PresetType] = &[PresetType::Way, PresetType::ClosedWay];
+const NODE_CLOSED: &[PresetType] = &[PresetType::Node, PresetType::ClosedWay];
+const NODE_WAY_CLOSED: &[PresetType] = &[
+    PresetType::Node,
+    PresetType::Way,
+    PresetType::ClosedWay,
+];
 const WAY_OR_RELATION: &[PresetType] =
     &[PresetType::Way, PresetType::ClosedWay, PresetType::Relation];
 const ANY_AREA: &[PresetType] = &[
@@ -291,7 +297,13 @@ pub static RELATION_PRESETS: &[RelationPreset] = &[
     },
     RelationPreset {
         name: "Route",
-        tags: &[tag("type", &["route", "superroute"])],
+        // JOSM only has specific Public Transport Route presets, all of which
+        // require public_transport:version=2; without it there are no roles and
+        // RelationChecker falls back to the "route scheme" hint.
+        tags: &[
+            tag("type", &["route", "superroute"]),
+            tag("public_transport:version", &["2"]),
+        ],
         roles: &[
             role("", WAY_OR_RELATION, true, 0),
             role("forward", WAY_CLOSED, false, 0),
@@ -316,6 +328,46 @@ pub static RELATION_PRESETS: &[RelationPreset] = &[
         roles: &[role_expr("", RELATION, true, 0, "type=route")],
     },
     RelationPreset {
+        name: "Hiking Route",
+        tags: &[tag("type", &["route"]), tag("route", &["hiking"])],
+        roles: &[
+            role_expr("", WAY_OR_RELATION, true, 0, "highway|route=ferry"),
+            role_expr("alternative", WAY_OR_RELATION, false, 0, "highway|route=ferry"),
+            role_expr("approach", WAY_OR_RELATION, false, 0, "highway|route=ferry"),
+            role_expr("excursion", WAY_OR_RELATION, false, 0, "highway|route=ferry"),
+            role_expr("connection", WAY_OR_RELATION, false, 0, "highway|route=ferry"),
+            role_expr("", NODE_CLOSED, false, 0, "tourism|amenity"),
+            role_expr(
+                "",
+                NODE_CLOSED,
+                false,
+                0,
+                "natural=peak|natural=volcano|mountain_pass=yes|natural=water|tourism=viewpoint|amenity=drinking_water|natural=spring|place=locality",
+            ),
+            role_expr("guidepost", NODE, false, 0, "information=guidepost"),
+        ],
+    },
+    RelationPreset {
+        name: "Walking Route",
+        tags: &[tag("type", &["route"]), tag("route", &["foot"])],
+        roles: &[
+            role_expr("", WAY_OR_RELATION, true, 0, "highway|route=ferry"),
+            role_expr("alternative", WAY_OR_RELATION, false, 0, "highway|route=ferry"),
+            role_expr("approach", WAY_OR_RELATION, false, 0, "highway|route=ferry"),
+            role_expr("excursion", WAY_OR_RELATION, false, 0, "highway|route=ferry"),
+            role_expr("connection", WAY_OR_RELATION, false, 0, "highway|route=ferry"),
+            role_expr("", NODE_CLOSED, false, 0, "tourism|amenity"),
+            role_expr(
+                "",
+                NODE_CLOSED,
+                false,
+                0,
+                "natural=peak|natural=volcano|mountain_pass=yes|natural=water|tourism=viewpoint|amenity=drinking_water|natural=spring|place=locality",
+            ),
+            role_expr("guidepost", NODE, false, 0, "information=guidepost"),
+        ],
+    },
+    RelationPreset {
         name: "Stop Area",
         tags: &[
             tag("type", &["public_transport"]),
@@ -325,7 +377,7 @@ pub static RELATION_PRESETS: &[RelationPreset] = &[
             role_expr("stop", NODE, false, 0, "public_transport=stop_position"),
             role_expr("platform", ANY_AREA, false, 0, "public_transport=platform"),
             role_expr("", NODE, false, 0, "railway=subway_entrance"),
-            role("", ANY_AREA, false, 0),
+            role_expr("", ANY_AREA, false, 0, "amenity|public_transport=station"),
         ],
     },
     RelationPreset {
@@ -396,7 +448,9 @@ pub static RELATION_PRESETS: &[RelationPreset] = &[
         name: "Enforcement",
         tags: &[tag("type", &["enforcement"])],
         roles: &[
-            role("device", WAY_CLOSED, true, 0),
+            // JOSM: node, way or closed way (the device can be a camera node
+            // or the monitored way itself).
+            role("device", NODE_WAY_CLOSED, true, 0),
             role("from", NODE, true, 0),
             role("to", NODE, false, 0),
             role("force", NODE, false, 0),
@@ -468,6 +522,7 @@ mod tests {
 
         tags.put("type", "route");
         tags.put("route", "bus");
+        tags.put("public_transport:version", "2");
         let matched = matching_relation_presets(&tags);
         assert_eq!(matched.len(), 1);
         assert_eq!(matched[0].name, "Route");

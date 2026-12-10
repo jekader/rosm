@@ -120,9 +120,9 @@ impl DataLayers {
         self.next_number = 1;
     }
 
-    /// The active layer's entry.
-    pub fn active_layer(&self) -> &OsmDataLayer {
-        &self.items[self.active]
+    /// The active layer's entry, when the window still has one.
+    pub fn active_layer(&self) -> Option<&OsmDataLayer> {
+        self.items.get(self.active)
     }
 
     /// The name for a new unnamed layer.
@@ -227,12 +227,17 @@ impl RosmApp {
 
     /// The active layer's name, for the window title and status bar.
     pub fn active_layer_name(&self) -> String {
-        self.data_layers.active_layer().name.clone()
+        self.data_layers
+            .active_layer()
+            .map(|layer| layer.name.clone())
+            .unwrap_or_else(|| "OSM data".to_owned())
     }
 
     /// Whether the active layer is shown on the map.
     pub fn active_layer_visible(&self) -> bool {
-        self.data_layers.active_layer().visible
+        self.data_layers
+            .active_layer()
+            .is_none_or(|layer| layer.visible)
     }
 
     /// Shows or hides one data layer.
@@ -347,9 +352,9 @@ impl RosmApp {
         Ok(index)
     }
 
-    /// Removes one data layer. Removing the active one activates a neighbour,
-    /// or a fresh empty layer when it was the last; its unsaved edits are
-    /// discarded.
+    /// Removes one data layer. Removing the active one activates a neighbour;
+    /// removing the last leaves no data layer (JOSM allows an empty window).
+    /// Unsaved edits are discarded.
     pub fn remove_data_layer(&mut self, index: usize) {
         if index >= self.data_layers.len() {
             return;
@@ -364,12 +369,15 @@ impl RosmApp {
             self.data_layers.active -= 1;
         }
         if self.data_layers.items.is_empty() {
-            self.data_layers.items.push(OsmDataLayer::new(
-                "OSM data".to_owned(),
-                None,
-                Some(Editor::from_data(crate::osm::DataSet::default())),
-            ));
             self.data_layers.active = 0;
+            // `stash_active_layer` already left a fresh empty editor in place.
+            self.source = None;
+            self.dirty = false;
+            self.shell.selection.clear();
+            self.tags.reload(None, None);
+            self.invalidate_caches();
+            self.shell.set_status("Removed the last data layer");
+            return;
         }
         if was_active {
             let next = index.min(self.data_layers.items.len() - 1);
@@ -609,10 +617,17 @@ mod tests {
         assert_eq!(app.data_layer_count(), 1);
         assert_eq!(app.data_layers.active, 0);
 
-        // The last layer cannot vanish: a fresh empty one replaces it.
+        // Removing the last layer leaves an empty window, like JOSM.
         app.remove_data_layer(0);
+        assert_eq!(app.data_layer_count(), 0);
+        assert!(app.data().nodes.is_empty());
+        assert!(app.source.is_none());
+        assert!(!app.dirty);
+
+        // Adding a layer again starts a fresh one.
+        let index = app.add_data_layer();
+        assert_eq!(index, 0);
         assert_eq!(app.data_layer_count(), 1);
-        assert_eq!(app.data_layers.active, 0);
         assert!(app.data().nodes.is_empty());
     }
 

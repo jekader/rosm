@@ -1,5 +1,3 @@
-# Scripted state for docs/presets.png: the preset search with a selection.
+# Scripted state for docs/presets.png: the preset search with real groups.
 select way:-103749
-preset footway
-preset-apply footway
-preset footway
+preset parking

@@ -571,10 +571,16 @@ session-restore and Backup-tab screenshots are headless renders.
   selection with a draft role. A relation preset's `<roles>` list supplies the
   expected role values as one-click chips. Every change is one undoable core
   command; `Esc` closes the editor, then the list.
-- **Presets**: `F3` (or Edit → Presets…) searches the built-in preset catalog
-  by name, group or tag and groups the results by their nested group path;
-  clicking one (or Enter on the first match) applies its tags to every selected
-  primitive as one undoable command each.
+- **Presets**: `F3` (or Edit → Presets…) searches the full JOSM catalogue
+  (the vendored `defaultpresets.xml`, 914 entries, parsed once and lazily from
+  `rosm_core::preset::xml`) by name, group or tag and shows the real nested
+  group tree. Clicking one (or Enter on the first match) applies its fixed tags
+  and form values to every selected primitive as one undoable command. The form
+  renders combos (with JOSM display values and editable entries), checks,
+  texts, multiselects (checkbox tokens joined by the delimiter), space/label
+  layout elements, preset links and wiki links; unknown elements are skipped
+  and counted, never fatal. To regenerate the catalogue, replace
+  `resources/data/defaultpresets.xml` with JOSM's upstream file and rebuild.
 - **Layers**: the Layers dock holds every OSM data layer plus imagery and GPX
   view layers. Each OSM data layer has its own `Editor` (data set and undo
   stack): the active one lives in `RosmApp::editor` and the others keep theirs

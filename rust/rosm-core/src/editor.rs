@@ -983,6 +983,54 @@ impl Editor {
         self.apply_tags("Paste tags", primitives, tags)
     }
 
+    /// Applies `tags` and removes the `remove` keys on several primitives as
+    /// one undoable command (a preset with checked and unchecked fields).
+    pub fn change_tags_many(
+        &mut self,
+        primitives: &[Primitive],
+        tags: &Tags,
+        remove: &[String],
+    ) -> Result<(), EditError> {
+        if primitives.is_empty() {
+            return err("no primitives selected");
+        }
+        if tags.is_empty() && remove.is_empty() {
+            return err("there are no tag changes to apply");
+        }
+        self.apply("Apply preset", |data, _| {
+            for primitive in primitives {
+                let target = match primitive {
+                    Primitive::Node(id) => data
+                        .node_mut(*id)
+                        .filter(|node| !node.deleted)
+                        .map(|node| (&mut node.tags, &mut node.modified)),
+                    Primitive::Way(id) => data
+                        .way_mut(*id)
+                        .filter(|way| !way.deleted)
+                        .map(|way| (&mut way.tags, &mut way.modified)),
+                    Primitive::Relation(id) => data
+                        .relation_mut(*id)
+                        .filter(|relation| !relation.deleted)
+                        .map(|relation| (&mut relation.tags, &mut relation.modified)),
+                };
+                let Some((target_tags, modified)) = target else {
+                    return err(format!(
+                        "primitive {} does not exist or is deleted",
+                        primitive.id()
+                    ));
+                };
+                for (key, value) in tags.iter() {
+                    target_tags.put(key, value);
+                }
+                for key in remove {
+                    target_tags.remove(key);
+                }
+                *modified = true;
+            }
+            Ok(())
+        })
+    }
+
     fn apply_tags(
         &mut self,
         command: &str,

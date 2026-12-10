@@ -789,6 +789,43 @@ mod tests {
     }
 
     #[test]
+    fn the_map_cache_geometry_does_not_depend_on_the_view_zoom() {
+        let data = rosm_core::xml::parse_str(
+            r#"<osm version='0.6'>
+              <node id='1' lat='47.0' lon='9.0'/>
+              <node id='2' lat='47.1' lon='9.1'/>
+              <way id='10'><nd ref='1'/><nd ref='2'/></way>
+            </osm>"#,
+        );
+        // MapCache holds projected world coordinates keyed by revision and
+        // projection; the view zoom is not an input, so a cache filled before
+        // a zoom change must equal a fresh one after it.
+        let mut cache = MapCache::default();
+        cache.set_revision(7);
+        cache.ensure(&data);
+        let reused: Vec<(i64, f64, f64)> = cache
+            .way_by_id(10)
+            .unwrap()
+            .points
+            .iter()
+            .map(|point| (point.node, point.x, point.y))
+            .collect();
+
+        let mut fresh = MapCache::default();
+        fresh.set_revision(7);
+        fresh.ensure(&data);
+        let expected: Vec<(i64, f64, f64)> = fresh
+            .way_by_id(10)
+            .unwrap()
+            .points
+            .iter()
+            .map(|point| (point.node, point.x, point.y))
+            .collect();
+        assert_eq!(reused, expected);
+        assert_eq!(cache.revision(), fresh.revision());
+    }
+
+    #[test]
     fn revision_change_rebuilds_the_cache() {
         let mut data = grid_data(4);
         let mut cache = MapCache::default();

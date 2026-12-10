@@ -1395,7 +1395,10 @@ fn minimal_sheet() -> Arc<StyleSheet> {
 #[derive(Debug, Default)]
 struct StyleCache {
     revision: u64,
-    zoom: i32,
+    /// The exact zoom, as `f64` bits. MapCSS style output is in screen units
+    /// (widths, font sizes), so any zoom change invalidates it, not just a
+    /// change of the rounded zoom level.
+    zoom: u64,
     styles: HashMap<(u8, i64), Rc<Style>>,
 }
 
@@ -1477,7 +1480,7 @@ impl Default for MapStyle {
             setting_overrides: HashMap::new(),
             cache: RefCell::new(StyleCache {
                 revision: u64::MAX,
-                zoom: i32::MIN,
+                zoom: u64::MAX,
                 styles: HashMap::new(),
             }),
         }
@@ -1780,9 +1783,9 @@ impl MapStyle {
         zoom: f64,
         revision: u64,
     ) -> Option<Rc<Style>> {
-        let bucket = zoom.round() as i32;
+        let zoom_key = zoom.to_bits();
         let cache = self.cache.borrow();
-        if revision != cache.revision || bucket != cache.zoom {
+        if revision != cache.revision || zoom_key != cache.zoom {
             return None;
         }
         cache.styles.get(&(prim as u8, id)).cloned()
@@ -1800,12 +1803,12 @@ impl MapStyle {
         revision: u64,
         links: Links<'_>,
     ) -> Rc<Style> {
-        let bucket = zoom.round() as i32;
+        let zoom_key = zoom.to_bits();
         let mut cache = self.cache.borrow_mut();
-        if revision != cache.revision || bucket != cache.zoom {
+        if revision != cache.revision || zoom_key != cache.zoom {
             cache.styles.clear();
             cache.revision = revision;
-            cache.zoom = bucket;
+            cache.zoom = zoom_key;
         }
         let key = (prim as u8, id);
         cache
@@ -2294,6 +2297,47 @@ mod tests {
             Links::default(),
         );
         assert_eq!(reset.label(&tags).as_deref(), Some("Main Street"));
+    }
+
+    #[test]
+    fn a_style_cache_filled_at_one_zoom_is_not_reused_at_another() {
+        let mut style = MapStyle::default();
+        let tags = tags(&[("highway", "residential"), ("name", "Main Street")]);
+        let geometry = Geometry::default();
+        let _ = style.style_for(
+            PrimKind::Way,
+            1,
+            &tags,
+            geometry,
+            12.4,
+            1,
+            Links::default(),
+        );
+        assert!(style.cached_style(PrimKind::Way, 1, 12.4, 1).is_some());
+        assert!(
+            style.cached_style(PrimKind::Way, 1, 12.6, 1).is_none(),
+            "a fractional zoom change must invalidate screen-space style output"
+        );
+        // Reusing the cache after the zoom change must equal a fresh evaluation.
+        let reused = style.style_for(
+            PrimKind::Way,
+            1,
+            &tags,
+            geometry,
+            12.6,
+            1,
+            Links::default(),
+        );
+        let fresh = MapStyle::default().style_for(
+            PrimKind::Way,
+            1,
+            &tags,
+            geometry,
+            12.6,
+            1,
+            Links::default(),
+        );
+        assert_eq!(format!("{reused:?}"), format!("{fresh:?}"));
     }
 
     #[test]

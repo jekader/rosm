@@ -406,6 +406,79 @@ mod tests {
     }
 
     #[test]
+    fn every_tr_literal_is_in_the_english_catalog() {
+        // Diagnostics, examples and units are deliberately not translated.
+        const SKIPPED: &[&str] = &[
+            "",
+            "ROSM",
+            "Lat",
+            "Lon",
+            "m",
+            "3.0",
+            "52.9003523",
+            "8.4055171",
+            "/path/to/file.osm",
+            "/path/to/file.osm or /path/to/file.osm.pbf",
+            "highway=residential type:way",
+            "×",
+            "→",
+            "⤵",
+            "↑",
+            "↓",
+            "•",
+            "#",
+        ];
+        fn collect(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+            let Ok(entries) = std::fs::read_dir(dir) else {
+                return;
+            };
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    collect(&path, out);
+                } else if path.extension().is_some_and(|ext| ext == "rs") {
+                    out.push(path);
+                }
+            }
+        }
+        let mut files = Vec::new();
+        collect(
+            &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
+            &mut files,
+        );
+        let english = Language::english().catalog();
+        for path in files {
+            let source = std::fs::read_to_string(&path).unwrap();
+            let mut rest = source.as_str();
+            while let Some(start) = rest.find("tr.t(\"") {
+                rest = &rest[start + 6..];
+                let mut end = 0;
+                let mut escaped = false;
+                for (index, ch) in rest.char_indices() {
+                    if escaped {
+                        escaped = false;
+                    } else if ch == '\\' {
+                        escaped = true;
+                    } else if ch == '"' {
+                        end = index;
+                        break;
+                    }
+                }
+                let msgid = unescape(&rest[..end]);
+                if !SKIPPED.contains(&msgid.as_str()) {
+                    assert!(
+                        english.get(&msgid).is_some(),
+                        "{}: {:?} is missing from lang/en.lang",
+                        path.display(),
+                        msgid
+                    );
+                }
+                rest = &rest[end..];
+            }
+        }
+    }
+
+    #[test]
     fn a_partial_catalog_keeps_the_english_source() {
         let de = Language::from_code("de").unwrap();
         // Whatever German ships, a miss is the English msgid itself.

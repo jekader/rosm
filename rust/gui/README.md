@@ -603,22 +603,32 @@ locale maps to a shipped catalog and otherwise uses English.
 
 | Language | Code | Translated | Coverage |
 | --- | --- | ---: | ---: |
-| English (source) | `en` | 135 | 100% |
-| Deutsch | `de` | 21 | 16% |
-| Français | `fr` | 20 | 15% |
-| Español | `es` | 21 | 16% |
-| Nederlands | `nl` | 20 | 15% |
-| Italiano | `it` | 21 | 16% |
-| Português (Brasil) | `pt_BR` | 21 | 16% |
+| English (source) | `en` | 732 | 100% |
+| Deutsch | `de` | 127 | 17% |
+| Français | `fr` | 120 | 16% |
+| Español | `es` | 129 | 18% |
+| Nederlands | `nl` | 128 | 17% |
+| Italiano | `it` | 129 | 18% |
+| Português (Brasil) | `pt_BR` | 130 | 18% |
 
 ![The Display preferences in German, with the language list and coverage](docs/preferences-language.png)
+
+The same catalog covers the menus, the docks and inspectors and the main
+dialogs; untranslated entries fall back per string, which is why the mix below
+is expected:
+
+![The German dock and tag inspector](docs/language-de-dock.png)
+
+![The German Download from OSM dialog](docs/language-de-download.png)
 
 The catalogs are generated from JOSM's core translation files (the same
 Big-endian `.lang` format JOSM reads). `nodist/trans/*.lang` only holds plugin
 descriptions (127 strings), so the core UI strings come from JOSM's
 `resources/data/*.lang`. Only exact English msgids are copied; similar-looking
 strings with a different meaning are deliberately left to the English
-fallback.
+fallback. A small curated catalog per language corrects the msgids whose JOSM
+translation is ambiguous in ROSM's context; German needs `Open` (verb, not
+`Offen`), `Clear` (empty, not delete) and `Default` (standard, not preset).
 
 Regenerate the shipped catalogs and the coverage table from `rust/gui`:
 
@@ -626,9 +636,13 @@ Regenerate the shipped catalogs and the coverage table from `rust/gui`:
 cargo run --manifest-path tools/josm-translations/Cargo.toml -- \
     --josm ../../../josm/resources/data \
     --langs de,fr,es,nl,it,pt_BR \
-    --out lang --report lang/COVERAGE.md
+    --out lang --report lang/COVERAGE.md \
+    --overrides tools/josm-translations/overrides
 cargo test i18n
 ```
+
+`overrides/<code>.lang` uses the same `msgid<TAB>msgstr` format and wins over
+the generated match. Entries that are not in `lang/en.lang` are ignored.
 
 To add a string, write `tr.t("English text")` in the UI and add the same line
 to `lang/en.lang`; to add a language, add a `Definition` (code, native name and
@@ -679,6 +693,8 @@ cargo run -- --screenshot docs/dock-collapsed.png --script fixtures/dock-collaps
 cargo run -- --screenshot docs/download-primitive.png --script fixtures/download-primitive.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/preferences.png --script fixtures/preferences.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/preferences-language.png --script fixtures/preferences-language.script fixtures/crossingWays.osm
+cargo run -- --screenshot docs/language-de-dock.png --script fixtures/language-de-dock.script fixtures/crossingWays.osm
+cargo run -- --screenshot docs/language-de-download.png --script fixtures/language-de-download.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/plugins.png --script fixtures/plugins.script fixtures/plugins.osm
 cargo run -- --screenshot docs/plugin-preferences.png --script fixtures/plugin-preferences.script fixtures/plugins.osm
 ROSM_PLUGINS_DIR=../rosm-core/tests/plugins cargo run -- --screenshot docs/wasm-plugin-preferences.png --script fixtures/plugin-preferences.script fixtures/plugins.osm
@@ -795,7 +811,7 @@ cargo build
 cargo test
 ```
 
-`cargo test` runs 575 tests (plus one ignored): the map viewport and hit-testing (node, way and
+`cargo test` runs 578 tests (plus one ignored): the map viewport and hit-testing (node, way and
 segment), the spatial index (grid queries, way de-duplication, cache
 invalidation by revision), viewport culling, the node level of detail (bounded
 at country zoom, selected/hovered nodes kept), the frame benchmark, geometry

@@ -326,6 +326,14 @@ ship.
   back to English. `system` is the default for a fresh config.
 - Coverage shown in the picker is `translated msgids / English msgids`; the
   generator writes the same figure to `lang/COVERAGE.md`.
+- Enum labels (`DownloadTab`, `UploadStrategy`, `ConflictChoice`, layer and
+  media kinds) are looked up at render time like literals, so the English
+  inventory carries their labels too. The file selector is third-party: the
+  host replaces `FileDialogLabels` from the same catalog whenever a picker
+  opens or the language changes, keeping the icons.
+- `tools/josm-translations/overrides/<code>.lang` is a curated catalog applied
+  after generation. It exists for ambiguous JOSM msgids (German `Open` as a
+  verb rather than `Offen`); regeneration never drops those corrections.
 
 `tools/josm-translations` reads JOSM's paired binary `.lang` files (Big-endian
 `u16` length + UTF-8, `0` missing, `0xFFFE` identical, `0xFFFF` end of the

@@ -36,6 +36,9 @@ pub struct Session {
     pub gpx: Vec<String>,
     /// Imagery tile URL templates, in layer order.
     pub imagery: Vec<String>,
+    /// Alignment offsets (east/north metres) of the imagery layers, in the
+    /// same order as `imagery`. Shorter than `imagery` in older sessions.
+    pub imagery_offsets: Vec<(f64, f64)>,
     /// OSM data layer source files, in layer order. Empty in sessions written
     /// before automatic session restore existed.
     pub data_layers: Vec<String>,
@@ -57,6 +60,7 @@ impl Default for Session {
             show_ways: true,
             gpx: Vec::new(),
             imagery: Vec::new(),
+            imagery_offsets: Vec::new(),
             data_layers: Vec::new(),
             data_layer_extents: Vec::new(),
             active_layer: 0,
@@ -77,6 +81,7 @@ impl Session {
             show_ways: app.map.show_ways,
             gpx: Vec::new(),
             imagery: Vec::new(),
+            imagery_offsets: Vec::new(),
             data_layers: Vec::new(),
             data_layer_extents: Vec::new(),
             active_layer: 0,
@@ -110,7 +115,12 @@ impl Session {
                         session.gpx.push(path.display().to_string());
                     }
                 }
-                Layer::Imagery(imagery) => session.imagery.push(imagery.url_template.clone()),
+                Layer::Imagery(imagery) => {
+                    session.imagery.push(imagery.url_template.clone());
+                    session
+                        .imagery_offsets
+                        .push((imagery.offset.east, imagery.offset.north));
+                }
             }
         }
         session
@@ -129,8 +139,11 @@ impl Session {
         for gpx in &self.gpx {
             out.push_str(&format!("gpx {gpx}\n"));
         }
-        for imagery in &self.imagery {
+        for (index, imagery) in self.imagery.iter().enumerate() {
             out.push_str(&format!("imagery {imagery}\n"));
+            if let Some((east, north)) = self.imagery_offsets.get(index) {
+                out.push_str(&format!("imagery-offset {east} {north}\n"));
+            }
         }
         for layer in &self.data_layers {
             out.push_str(&format!("layer {layer}\n"));
@@ -212,6 +225,15 @@ impl Session {
                 "ways" => session.show_ways = rest != "false",
                 "gpx" if !rest.is_empty() => session.gpx.push(rest.to_owned()),
                 "imagery" if !rest.is_empty() => session.imagery.push(rest.to_owned()),
+                "imagery-offset" => match rest.split_once(char::is_whitespace) {
+                    Some((east, north)) => match (east.parse::<f64>(), north.trim().parse::<f64>()) {
+                        (Ok(east), Ok(north)) if east.is_finite() && north.is_finite() => {
+                            session.imagery_offsets.push((east, north));
+                        }
+                        _ => session.imagery_offsets.push((0.0, 0.0)),
+                    },
+                    None => session.imagery_offsets.push((0.0, 0.0)),
+                },
                 "layer" if !rest.is_empty() => session.data_layers.push(rest.to_owned()),
                 "extent" => {
                     if rest == "none" {
@@ -341,8 +363,13 @@ impl RosmApp {
                 problems.push(error);
             }
         }
-        for imagery in &session.imagery {
-            self.layers.add_imagery(imagery);
+        for (index, imagery) in session.imagery.iter().enumerate() {
+            let layer_index = self.layers.add_imagery(imagery);
+            if let Some((east, north)) = session.imagery_offsets.get(index)
+                && let Some(Layer::Imagery(layer)) = self.layers.items.get_mut(layer_index)
+            {
+                layer.set_offset(*east, *north);
+            }
         }
         self.shell.set_status(self.shell.tf("Loaded session {0}", &[&path.display()]));
         if problems.is_empty() {
@@ -399,6 +426,7 @@ mod tests {
             show_ways: true,
             gpx: vec!["/data/track.gpx".to_owned()],
             imagery: vec!["https://tiles.test/{z}/{x}/{y}.png".to_owned()],
+            imagery_offsets: vec![(12.5, -3.25)],
             data_layers: vec!["/data/one.osm".to_owned(), "/data/two.osm".to_owned()],
             data_layer_extents: vec![None, Some((51.0, 7.0, 52.0, 8.0))],
             active_layer: 1,
@@ -496,6 +524,47 @@ mod tests {
         assert!(!loaded.map.show_nodes);
         assert_eq!(loaded.shell.theme, ThemeMode::Light);
         assert_eq!(loaded.layers.items.len(), 1);
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn imagery_offsets_round_trip_through_the_session() {
+        let mut app = fixture();
+        app.layers.add_imagery_with(
+            "https://tiles.test/{z}/{x}/{y}.png",
+            std::rc::Rc::new(EmptyFetcher),
+        );
+        app.layers.topmost_imagery_mut().unwrap().set_offset(8.5, -2.0);
+        let path = std::env::temp_dir().join(format!(
+            "rosm-gui-session-offset-{}.rosmsession",
+            std::process::id()
+        ));
+        app.save_session(&path).unwrap();
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(text.contains("imagery-offset 8.5 -2"), "{text}");
+
+        let mut loaded = fixture();
+        loaded.load_session(&path).unwrap();
+        let offset = loaded.layers.topmost_imagery_mut().unwrap().offset;
+        assert_eq!(offset, crate::layers::ImageryOffset { east: 8.5, north: -2.0 });
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn an_old_session_without_offsets_loads_them_as_zero() {
+        let mut app = fixture();
+        let path = std::env::temp_dir().join(format!(
+            "rosm-gui-session-old-offset-{}.rosmsession",
+            std::process::id()
+        ));
+        std::fs::write(
+            &path,
+            "rosm-session 1\nimagery https://tiles.test/{z}/{x}/{y}.png\n",
+        )
+        .unwrap();
+        app.load_session(&path).unwrap();
+        let offset = app.layers.topmost_imagery_mut().unwrap().offset;
+        assert_eq!(offset, crate::layers::ImageryOffset::default());
         let _ = std::fs::remove_file(path);
     }
 

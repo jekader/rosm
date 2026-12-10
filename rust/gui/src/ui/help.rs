@@ -7,12 +7,13 @@ use crate::app::RosmApp;
 use crate::help::{parse_markdown, Block, Span, TOPICS};
 
 pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let tr = app.shell.language;
     if !app.shell.help.open {
         return;
     }
     let ctx = ui.ctx().clone();
     let mut open = true;
-    egui::Window::new("Help")
+    egui::Window::new(tr.t("Help"))
         .collapsible(false)
         .resizable(true)
         .default_rect(egui::Rect::from_min_size(
@@ -23,21 +24,21 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
         .fade_in(false)
         .show(&ctx, |ui| {
             ui.horizontal(|ui| {
-                ui.label("Search");
+                ui.label(tr.t("Search"));
                 let response = ui.add(
                     TextEdit::singleline(&mut app.shell.help.query)
                         .desired_width(320.0)
-                        .hint_text("topic, title or words in the text"),
+                        .hint_text(tr.t("topic, title or words in the text")),
                 );
                 if response.changed() {
                     app.shell.help.scroll_to_top = true;
                 }
-                if ui.button("Clear").clicked() {
+                if ui.button(tr.t("Clear")).clicked() {
                     app.shell.help.query.clear();
                     app.shell.help.scroll_to_top = true;
                 }
                 ui.label(
-                    RichText::new(format!("{} topic(s)", TOPICS.len()))
+                    RichText::new(format!("{} {}", TOPICS.len(), tr.t("topic(s)")))
                         .weak()
                         .size(11.0),
                 );
@@ -46,13 +47,13 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
             let results = app.shell.help.filtered();
             if results.is_empty() {
                 ui.label(
-                    RichText::new("No topic matches the search.")
+                    RichText::new(tr.t("No topic matches the search."))
                         .weak()
                         .size(12.0),
                 );
                 ui.add_space(4.0);
                 ui.label(
-                    RichText::new("Clear the search to list every topic again.")
+                    RichText::new(tr.t("Clear the search to list every topic again."))
                         .weak()
                         .size(11.0),
                 );

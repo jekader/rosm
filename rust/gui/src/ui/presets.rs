@@ -35,11 +35,13 @@ impl PresetForm {
 }
 
 pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let tr = app.shell.language;
     search_window(app, ui);
     form_window(app, ui);
 }
 
 fn search_window(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let tr = app.shell.language;
     if !app.shell.presets_dialog {
         return;
     }
@@ -48,7 +50,7 @@ fn search_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     // The preset to apply right away, or the one whose form to open.
     let mut apply: Option<PresetItem> = None;
     let mut configure: Option<PresetItem> = None;
-    egui::Window::new("Presets")
+    egui::Window::new(tr.t("Presets"))
         .open(&mut open)
         .default_width(380.0)
         .resizable(true)
@@ -56,13 +58,13 @@ fn search_window(app: &mut RosmApp, ui: &mut egui::Ui) {
             let response = ui.add(
                 TextEdit::singleline(&mut app.shell.preset_query)
                     .desired_width(350.0)
-                    .hint_text("search presets by name, group or tag"),
+                    .hint_text(tr.t("search presets by name, group or tag")),
             );
             let enter = response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
             ui.separator();
             let found = app.presets.search(&app.shell.preset_query);
             if found.is_empty() {
-                ui.label(RichText::new("No matching presets.").weak());
+                ui.label(RichText::new(tr.t("No matching presets.")).weak());
             }
             let mut first = None;
             ScrollArea::vertical()
@@ -152,6 +154,7 @@ fn group_presets<'a>(found: Vec<&'a PresetItem>) -> Vec<(String, Vec<&'a PresetI
 }
 
 fn form_window(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let tr = app.shell.language;
     let Some(form) = app.preset_form.clone() else {
         return;
     };
@@ -159,7 +162,7 @@ fn form_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     let mut open = true;
     let mut apply = false;
     let mut cancel = false;
-    let title = format!("Preset: {}", form.item.name);
+    let title = format!("{}: {}", tr.t("Preset"), form.item.name);
     egui::Window::new(title)
         .open(&mut open)
         .default_width(360.0)
@@ -193,7 +196,7 @@ fn form_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                                 ui.add(
                                     TextEdit::singleline(value)
                                         .desired_width(120.0)
-                                        .hint_text("value"),
+                                        .hint_text(tr.t("value")),
                                 );
                             }
                         }
@@ -203,7 +206,7 @@ fn form_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                             ..
                         } => {
                             let mut checked = *value == *value_on;
-                            if ui.checkbox(&mut checked, "").changed() {
+                            if ui.checkbox(&mut checked, tr.t("")).changed() {
                                 *value = if checked {
                                     value_on.clone()
                                 } else {
@@ -212,8 +215,8 @@ fn form_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                             }
                             if !value.is_empty()
                                 && ui
-                                    .small_button("×")
-                                    .on_hover_text("Leave the tag untouched")
+                                    .small_button(tr.t("×"))
+                                    .on_hover_text(tr.t("Leave the tag untouched"))
                                     .clicked()
                             {
                                 value.clear();
@@ -234,10 +237,10 @@ fn form_window(app: &mut RosmApp, ui: &mut egui::Ui) {
             }
             ui.separator();
             ui.horizontal(|ui| {
-                if ui.button("Apply").clicked() {
+                if ui.button(tr.t("Apply")).clicked() {
                     apply = true;
                 }
-                if ui.button("Cancel").clicked() {
+                if ui.button(tr.t("Cancel")).clicked() {
                     cancel = true;
                 }
             });

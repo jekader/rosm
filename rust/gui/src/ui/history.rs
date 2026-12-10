@@ -9,12 +9,13 @@ use egui::RichText;
 use crate::app::RosmApp;
 
 pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let tr = app.shell.language;
     if !app.history.open {
         return;
     }
     let ctx = ui.ctx().clone();
     let mut open = true;
-    egui::Window::new("Object history")
+    egui::Window::new(tr.t("Object history"))
         .collapsible(false)
         .resizable(true)
         .default_width(560.0)
@@ -50,8 +51,9 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
                 .show(ui, |ui| {
                     for (index, version) in app.history.versions.iter().enumerate() {
                         let label = format!(
-                            "{} · changeset {}",
+                            "{} · {} {}",
                             version.label(),
+                            tr.t("changeset"),
                             version
                                 .changeset
                                 .map(|id| id.to_string())
@@ -64,7 +66,7 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
                 });
             app.history.selected = selected;
             ui.horizontal(|ui| {
-                ui.label("Compare with:");
+                ui.label(tr.t("Compare with:"));
                 let reference_text = reference
                     .and_then(|index| app.history.versions.get(index))
                     .map(|version| version.label())
@@ -73,7 +75,7 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
                     .selected_text(reference_text)
                     .show_ui(ui, |ui| {
                         if ui
-                            .selectable_label(reference.is_none(), "(previous version)")
+                            .selectable_label(reference.is_none(), tr.t("(previous version)"))
                             .clicked()
                         {
                             reference = None;
@@ -91,18 +93,18 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
             app.history.reference = reference;
             ui.separator();
             if let Some(index) = app.history.selected {
-                ui.label(RichText::new("Geometry").strong());
+                ui.label(RichText::new(tr.t("Geometry")).strong());
                 ui.label(app.history.geometry_summary(index));
                 ui.add_space(4.0);
             }
-            ui.label(RichText::new("Tags").strong());
+            ui.label(RichText::new(tr.t("Tags")).strong());
             egui::Grid::new("history_tags")
                 .num_columns(3)
                 .striped(true)
                 .show(ui, |ui| {
-                    ui.label(RichText::new("Key").strong());
-                    ui.label(RichText::new("Reference").strong());
-                    ui.label(RichText::new("Selected").strong());
+                    ui.label(RichText::new(tr.t("Key")).strong());
+                    ui.label(RichText::new(tr.t("Reference")).strong());
+                    ui.label(RichText::new(tr.t("Selected")).strong());
                     ui.end_row();
                     for row in app.history.tag_diff() {
                         ui.label(&row.key);
@@ -131,12 +133,12 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
             ui.horizontal(|ui| {
                 let can_revert = app.history.selected.is_some();
                 if ui
-                    .add_enabled(can_revert, egui::Button::new("Revert to this version"))
+                    .add_enabled(can_revert, egui::Button::new(tr.t("Revert to this version")))
                     .clicked()
                 {
                     app.revert_history_version();
                 }
-                if ui.button("Close").clicked() {
+                if ui.button(tr.t("Close")).clicked() {
                     app.history.close();
                 }
                 if let Some(status) = &app.history.status {

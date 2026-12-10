@@ -23,11 +23,13 @@ enum SessionAction {
 }
 
 pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let tr = app.shell.language;
     session_window(app, ui);
     recovery_window(app, ui);
 }
 
 fn session_window(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let tr = app.shell.language;
     if !app.recovery.session_prompt {
         return;
     }
@@ -37,7 +39,7 @@ fn session_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     };
     let layers: Vec<String> = session.layers_for_display();
     let mut action = None;
-    egui::Window::new("Restore previous session")
+    egui::Window::new(tr.t("Restore previous session"))
         .collapsible(false)
         .resizable(false)
         .default_width(440.0)
@@ -48,7 +50,7 @@ fn session_window(app: &mut RosmApp, ui: &mut egui::Ui) {
             );
             ui.add_space(4.0);
             if layers.is_empty() {
-                ui.label(RichText::new("(no data layers)").weak());
+                ui.label(RichText::new(tr.t("(no data layers)")).weak());
             } else {
                 for layer in &layers {
                     ui.label(format!("• {layer}"));
@@ -63,10 +65,10 @@ fn session_window(app: &mut RosmApp, ui: &mut egui::Ui) {
             );
             ui.add_space(4.0);
             ui.horizontal(|ui| {
-                if ui.button("Restore").clicked() {
+                if ui.button(tr.t("Restore")).clicked() {
                     action = Some(SessionAction::Restore);
                 }
-                if ui.button("Not now").clicked() {
+                if ui.button(tr.t("Not now")).clicked() {
                     action = Some(SessionAction::NotNow);
                 }
             });
@@ -79,6 +81,7 @@ fn session_window(app: &mut RosmApp, ui: &mut egui::Ui) {
 }
 
 fn recovery_window(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let tr = app.shell.language;
     if !app.recovery.dialog {
         return;
     }
@@ -96,7 +99,7 @@ fn recovery_window(app: &mut RosmApp, ui: &mut egui::Ui) {
         .or_else(|| app.autosave_dir())
         .map(|path| path.display().to_string())
         .unwrap_or_default();
-    egui::Window::new("Recover unsaved work")
+    egui::Window::new(tr.t("Recover unsaved work"))
         .collapsible(false)
         .resizable(true)
         .default_width(560.0)
@@ -136,7 +139,7 @@ fn recovery_window(app: &mut RosmApp, ui: &mut egui::Ui) {
             if !directory.is_empty() {
                 ui.add_space(4.0);
                 ui.label(
-                    RichText::new(format!("Autosave directory: {directory}"))
+                    RichText::new(format!("{}: {directory}", tr.t("Autosave directory")))
                         .weak()
                         .size(11.0),
                 );
@@ -158,15 +161,15 @@ fn recovery_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                     .filter(|checked| **checked)
                     .count();
                 if ui
-                    .button(format!("Recover selected ({selected})"))
+                    .button(format!("{} ({selected})", tr.t("Recover selected")))
                     .clicked()
                 {
                     action = Some(RecoveryAction::Recover);
                 }
-                if ui.button("Discard all").clicked() {
+                if ui.button(tr.t("Discard all")).clicked() {
                     action = Some(RecoveryAction::Discard);
                 }
-                if ui.button("Later").clicked() {
+                if ui.button(tr.t("Later")).clicked() {
                     action = Some(RecoveryAction::Later);
                 }
             });

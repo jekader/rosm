@@ -197,6 +197,7 @@ impl ToolbarPrefs {
 }
 
 pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let tr = app.shell.language;
     egui::Panel::top("toolbar")
         .frame(
             egui::Frame::new()
@@ -217,16 +218,17 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
 }
 
 fn toolbar_button(app: &mut RosmApp, ui: &mut egui::Ui, item: ToolbarItem) {
+    let tr = app.shell.language;
     let icon_size = egui::vec2(26.0, 22.0);
     match item {
         ToolbarItem::Open => {
-            if action(ui, "Open", "Open an OSM file (Ctrl+O)") {
+            if action(ui, tr.t("Open"), tr.t("Open an OSM file (Ctrl+O)")) {
                 app.run_command(Command::Open, ui.ctx());
             }
         }
         ToolbarItem::Save => {
-            let label = if app.dirty { "Save •" } else { "Save" };
-            if action(ui, label, "Save the OSM file (Ctrl+S)") {
+            let label = if app.dirty { format!("{} •", tr.t("Save")) } else { tr.t("Save").to_owned() };
+            if action(ui, &label, tr.t("Save the OSM file (Ctrl+S)")) {
                 app.run_command(Command::Save, ui.ctx());
             }
         }
@@ -237,7 +239,7 @@ fn toolbar_button(app: &mut RosmApp, ui: &mut egui::Ui, item: ToolbarItem) {
                 false,
                 true,
                 icon_size,
-                "Download from OSM…",
+                tr.t("Download from OSM…"),
             ) {
                 app.open_download_dialog();
             }
@@ -251,9 +253,9 @@ fn toolbar_button(app: &mut RosmApp, ui: &mut egui::Ui, item: ToolbarItem) {
                 enabled,
                 icon_size,
                 if enabled {
-                    "Upload the pending changes to OSM"
+                    tr.t("Upload the pending changes to OSM")
                 } else {
-                    "Upload changes (no changes yet)"
+                    tr.t("Upload changes (no changes yet)")
                 },
             ) {
                 app.open_upload_dialog();
@@ -261,8 +263,8 @@ fn toolbar_button(app: &mut RosmApp, ui: &mut egui::Ui, item: ToolbarItem) {
         }
         ToolbarItem::Undo => {
             let label = match app.editor.undo_label() {
-                Some(label) => format!("Undo {label}"),
-                None => "Undo".to_owned(),
+                Some(label) => format!("{} {label}", tr.t("Undo")),
+                None => tr.t("Undo").to_owned(),
             };
             if icons::icon_button(
                 ui,
@@ -277,8 +279,8 @@ fn toolbar_button(app: &mut RosmApp, ui: &mut egui::Ui, item: ToolbarItem) {
         }
         ToolbarItem::Redo => {
             let label = match app.editor.redo_label() {
-                Some(label) => format!("Redo {label}"),
-                None => "Redo".to_owned(),
+                Some(label) => format!("{} {label}", tr.t("Redo")),
+                None => tr.t("Redo").to_owned(),
             };
             if icons::icon_button(
                 ui,
@@ -294,9 +296,9 @@ fn toolbar_button(app: &mut RosmApp, ui: &mut egui::Ui, item: ToolbarItem) {
         ToolbarItem::Split => {
             if action_enabled(
                 ui,
-                "Split",
+                tr.t("Split"),
                 app.can_split_way(),
-                "Split the selected way at the selected nodes (P)",
+                tr.t("Split the selected way at the selected nodes (P)"),
             ) {
                 app.run_command(Command::SplitWay, ui.ctx());
             }
@@ -304,9 +306,9 @@ fn toolbar_button(app: &mut RosmApp, ui: &mut egui::Ui, item: ToolbarItem) {
         ToolbarItem::Combine => {
             if action_enabled(
                 ui,
-                "Combine",
+                tr.t("Combine"),
                 app.can_combine_ways(),
-                "Combine the selected ways (C)",
+                tr.t("Combine the selected ways (C)"),
             ) {
                 app.run_command(Command::CombineWays, ui.ctx());
             }
@@ -314,9 +316,9 @@ fn toolbar_button(app: &mut RosmApp, ui: &mut egui::Ui, item: ToolbarItem) {
         ToolbarItem::Close => {
             if action_enabled(
                 ui,
-                "Close",
+                tr.t("Close"),
                 app.can_close_way(),
-                "Close the selected open way (Shift+C)",
+                tr.t("Close the selected open way (Shift+C)"),
             ) {
                 app.run_command(Command::CloseWay, ui.ctx());
             }
@@ -324,9 +326,9 @@ fn toolbar_button(app: &mut RosmApp, ui: &mut egui::Ui, item: ToolbarItem) {
         ToolbarItem::Reverse => {
             if action_enabled(
                 ui,
-                "Reverse",
+                tr.t("Reverse"),
                 app.can_reverse_ways(),
-                "Reverse the selected ways (R)",
+                tr.t("Reverse the selected ways (R)"),
             ) {
                 app.run_command(Command::ReverseWay, ui.ctx());
             }
@@ -334,9 +336,9 @@ fn toolbar_button(app: &mut RosmApp, ui: &mut egui::Ui, item: ToolbarItem) {
         ToolbarItem::Mirror => {
             if action_enabled(
                 ui,
-                "Mirror",
+                tr.t("Mirror"),
                 app.can_mirror_selection(),
-                "Mirror the selection east-west (Shift+M)",
+                tr.t("Mirror the selection east-west (Shift+M)"),
             ) {
                 app.run_command(Command::Mirror, ui.ctx());
             }
@@ -346,6 +348,7 @@ fn toolbar_button(app: &mut RosmApp, ui: &mut egui::Ui, item: ToolbarItem) {
 
 /// JOSM's Toolbar preferences: reorder and show/hide buttons.
 pub fn preferences_window(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let tr = app.shell.language;
     if !app.shell.toolbar.open {
         return;
     }
@@ -353,7 +356,7 @@ pub fn preferences_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     let mut move_item: Option<(usize, isize)> = None;
     let mut visibility: Option<(ToolbarItem, bool)> = None;
     let mut reset = false;
-    egui::Window::new("Toolbar")
+    egui::Window::new(tr.t("Toolbar"))
         .collapsible(false)
         .resizable(false)
         .default_width(460.0)
@@ -376,7 +379,7 @@ pub fn preferences_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                     for (index, item) in app.shell.toolbar.order.clone().into_iter().enumerate() {
                         ui.horizontal(|ui| {
                             let mut visible = app.shell.toolbar.is_visible(item);
-                            if ui.checkbox(&mut visible, item.label()).changed() {
+                            if ui.checkbox(&mut visible, tr.t(item.label())).changed() {
                                 visibility = Some((item, visible));
                             }
                             ui.label(
@@ -388,14 +391,14 @@ pub fn preferences_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                                     if ui
                                         .add_enabled(
                                             index + 1 < app.shell.toolbar.order.len(),
-                                            Button::new("↓"),
+                                            Button::new(tr.t("↓")),
                                         )
                                         .clicked()
                                     {
                                         move_item = Some((index, 1));
                                     }
                                     if ui
-                                        .add_enabled(index > 0, Button::new("↑"))
+                                        .add_enabled(index > 0, Button::new(tr.t("↑")))
                                         .clicked()
                                     {
                                         move_item = Some((index, -1));
@@ -407,10 +410,10 @@ pub fn preferences_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 });
             ui.separator();
             ui.horizontal(|ui| {
-                if ui.button("Reset to the default toolbar").clicked() {
+                if ui.button(tr.t("Reset to the default toolbar")).clicked() {
                     reset = true;
                 }
-                if ui.button("Close").clicked() {
+                if ui.button(tr.t("Close")).clicked() {
                     app.shell.toolbar.open = false;
                 }
             });

@@ -1,7 +1,7 @@
 # ROSM language catalog: es
 # Format: msgid<TAB>msgstr (escapes: \\, \t, \n).
 # Generated from JOSM's .lang files by tools/josm-translations.
-# 84 of 459 English msgids matched (18%); the rest fall back to English.
+# 124 of 700 English msgids matched (18%); the rest fall back to English.
 # Hand edits are welcome; regenerating replaces this file.
 Add	Añadir
 Add tag	Añadir etiqueta
@@ -9,19 +9,31 @@ Add to selection	Añadir a selección
 Advanced	Avanzado
 Advanced info	Información avanzada
 Advanced info (web)	Información avanzada (web)
+All	Todo
 Apply	Aplicar
+Areas around places	Áreas en torno a lugares
 Cancel	Cancelar
 Changeset	Conjunto de cambios
+Changeset tags:	Etiquetas del conjunto de cambios:
 Changesets	Modificaciones
 Clear	Limpiar
 Close	Cerrar
+Close note	Cerrar nota
+Comment	Comentario
 Convert	Convertir
 Copy	Copiar
 Copy server URLs	Copiar URLs del servidor
+Create note	Crear nota
+Created	Creado
 Default	Predeterminado
 Delete	Eliminar
 Discard	Descartar
+Discussion	Discusión
 Dock	Muelle
+Down	Bajar
+Download	Descargar
+Download from OSM	Descargar de OSM
+Download object	Descargar objeto
 Duplicate	Duplicar
 Edit	Editar
 Filter	Filtrar
@@ -32,6 +44,8 @@ Help	Ayuda
 History (web)	Historial (web)
 Ignore	Ignorar
 Imagery	Imágenes
+Keep	Mantener
+Key	Clave
 Language	Idioma
 Latitude	Latitud
 Layers	Capas
@@ -39,16 +53,24 @@ Longitude	Longitud
 Map	Mapa
 Merge	Unir
 Merge selection	Unir la selección
+Method	Método
+Mine	Mina
+Mirror	Invertir
 Move down	Mover hacia abajo
 Move up	Mover hacia arriba
 Next	Siguiente
+No proxy for	Sin proxy para
+No tags	Sin etiquetas
 Node	Nodo
 Nodes	Nodos
 Non-branching way sequences	Secuencias de vías que no se bifurcan
+Note	Nota
 Notes	Notas
 Opacity	Opacidad
 Open	Abrir
 Open OSM file	Abrir archivo OSM
+Other	Otro
+Password	Contraseña
 Path	Camino o sendero
 Photo	Fotografia
 Plugins	Complementos
@@ -57,11 +79,18 @@ Preferences	Preferencias
 Previous	Anterior
 Projection	Proyección
 Purge	Limpiar
+Redo	Rehacer
+Reference	Referencia
 Relation	Relación
 Relations	Relaciones
+Reload	Recargar
 Reload from file	Recargar desde el archivo
 Remove	Eliminar
+Reopen note	Reabrir nota
 Reset	Reiniciar
+Restart	Reiniciar
+Restore	Restaurar
+Reverse	Invertir
 Role	Función
 Save	Guardar
 Save OSM file	Guardar el archivo OSM
@@ -73,17 +102,28 @@ Selection	Selección
 Show	Mostrar
 Simplify	Simplificar
 Simplify way	Simplificar vía
+Slippy map	Mapa deslizante
+Source	Fuente
 Tag checker rules	Reglas del Validador de etiquetas
 Tags	Etiquetas
+Toolbar	Barra de herramientas
+Undo	Deshacer
 Unsaved changes	Cambios no guardados
+Up	Subir
 Update data	Actualizar datos
 Update modified	Actualizar modificados
 Update selection	Actualizar selección
+Upload	Subir
 Value	Valor
 View	Ver
+Warning	Atención
 Ways	Vías
 Zoom to selection	Zoom a la selección
+closed	cerrado
+default	predeterminado
 disabled	discapacitado
+imagery	Imágenes
 layer	capa
 none	ninguno
+open	abrir
 unknown	desconocido

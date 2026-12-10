@@ -1,7 +1,7 @@
 # ROSM language catalog: fr
 # Format: msgid<TAB>msgstr (escapes: \\, \t, \n).
 # Generated from JOSM's .lang files by tools/josm-translations.
-# 77 of 459 English msgids matched (17%); the rest fall back to English.
+# 115 of 700 English msgids matched (16%); the rest fall back to English.
 # Hand edits are welcome; regenerating replaces this file.
 Add	Ajouter
 Add tag	Ajouter un attribut
@@ -9,20 +9,32 @@ Add to selection	Ajouter à la sélection
 Advanced	Avancé
 Advanced info	Infos avancées
 Advanced info (web)	Infos avancées (web)
+All	Tous
 Apply	Appliquer
+Areas around places	Rechercher un lieu
 Cancel	Annuler
 Changeset	Groupe de modifications
+Changeset tags:	Attributs du groupe de modifications :
 Changesets	Groupes de modifications
 Clear	Effacer
 Close	Fermer
+Close note	Fermer une note
+Comment	Commentaire
 Convert	Convertir
 Copy	Copier
 Copy server URLs	Copier les URLs des serveurs
+Create note	Créer une note
+Created	Créé
 Default	Par défaut
 Delete	Supprimer
 Discard	Abandonner
+Down	Descendre
+Download	Télécharger
+Download from OSM	Télécharger depuis OSM
+Download object	Télécharger un objet
 Duplicate	Dupliquer
 Edit	Modifier
+Error	Erreur
 Filter	Filtrer
 Fix	Réparer
 Geometry	Géométrie
@@ -31,14 +43,20 @@ Help	Aide
 History (web)	Historique (web)
 Ignore	Ignorer
 Imagery	Imagerie
+Keep	Conserver
+Key	Clé
 Language	Langue
 Layers	Calques
 Map	Carte
 Merge	Fusionner
 Merge selection	Fusionner la sélection
+Method	Méthode
+Mirror	Miroir
 Move down	Déplacer vers le bas
 Move up	Déplacer vers le haut
 Next	Suivant
+No proxy for	Pas de proxy pour
+No tags	Aucun attribut
 Node	Nœud
 Nodes	Nœuds
 Non-branching way sequences	Suite de chemins sans branches
@@ -46,15 +64,24 @@ OSM API	API OSM
 Opacity	Opacité
 Open	État
 Open OSM file	Ouvrir un fichier OSM
+Other	Autre
+Password	Mot de passe :
 Path	Chemin
 Photo	Photographie
 Plugins	Greffons
 Preferences	Préférences
 Previous	Précédent
 Purge	Purger
+Redo	Répéter
+Reference	Référence
+Reload	Actualiser
 Reload from file	Mettre à jour depuis un fichier
 Remove	Supprimer
+Reopen note	Réouvrir une note
 Reset	Rétablir
+Restart	Redémarrer
+Restore	Restaurer
+Reverse	Inverser
 Role	Rôle
 Save	Enregistrer
 Save OSM file	Enregistrer le fichier OSM
@@ -66,17 +93,28 @@ Selection	Sélection
 Show	Afficher
 Simplify	Simplifier
 Simplify way	Simplifier le chemin
+Slippy map	Carte glissante
 Tag checker rules	Règles du vérificateur d’attributs
 Tags	Attributs
+Toolbar	Barre d’outils
+URL:	Adresse web :
+Undo	Annuler
 Unsaved changes	Modifications non enregistrées
+Up	Monter
 Update data	Mettre à jour les données
 Update modified	Mettre à jour les modifications
 Update selection	Mettre à jour la sélection
+Upload	Envoyer
 Value	Valeur
 View	Affichage
+Warning	Avertissement
 Ways	Chemins
 Zoom to selection	Zoomer sur la sélection
+closed	fermé
+default	défaut
 disabled	handicapé
+imagery	imagerie
 layer	calque
 none	aucun
+open	ouvrir
 unknown	inconnu

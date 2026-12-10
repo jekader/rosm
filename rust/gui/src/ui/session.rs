@@ -7,31 +7,32 @@ use egui::{RichText, TextEdit};
 use crate::app::RosmApp;
 
 pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let tr = app.shell.language;
     if !app.session.dialog {
         return;
     }
     let mut open = true;
-    egui::Window::new("Session")
+    egui::Window::new(tr.t("Session"))
         .collapsible(false)
         .resizable(false)
         .open(&mut open)
         .show(ui.ctx(), |ui| {
-            ui.label("Session file (open file, viewport and layers):");
+            ui.label(tr.t("Session file (open file, viewport and layers):"));
             let response = ui.add(
                 TextEdit::singleline(&mut app.session.path_input)
                     .desired_width(380.0)
-                    .hint_text("/path/to/editor.rosmsession"),
+                    .hint_text(tr.t("/path/to/editor.rosmsession")),
             );
             let submitted =
                 response.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
             ui.horizontal(|ui| {
-                if ui.button("Save").clicked() || submitted {
+                if ui.button(tr.t("Save")).clicked() || submitted {
                     save_session(app);
                 }
-                if ui.button("Load").clicked() {
+                if ui.button(tr.t("Load")).clicked() {
                     load_session(app);
                 }
-                if ui.button("Cancel").clicked() {
+                if ui.button(tr.t("Cancel")).clicked() {
                     app.session.dialog = false;
                 }
             });

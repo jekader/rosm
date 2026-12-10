@@ -10,6 +10,7 @@ use crate::services::{
 use rosm_core::api::gui::PrimitiveKind;
 
 pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let tr = app.shell.language;
     download_window(app, ui);
     download_along_window(app, ui);
     upload_window(app, ui);
@@ -22,12 +23,13 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
 }
 
 fn geocode_window(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let tr = app.shell.language;
     if !app.services.geocode.open {
         return;
     }
     let mut open = true;
     let mut go_to: Option<usize> = None;
-    egui::Window::new("Go to place")
+    egui::Window::new(tr.t("Go to place"))
         .collapsible(false)
         .resizable(true)
         .default_width(420.0)
@@ -37,11 +39,11 @@ fn geocode_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 let response = ui.add(
                     TextEdit::singleline(&mut app.services.geocode.query)
                         .desired_width(300.0)
-                        .hint_text("place, address or postcode"),
+                        .hint_text(tr.t("place, address or postcode")),
                 );
                 let submitted =
                     response.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
-                if ui.button("Search").clicked() || submitted {
+                if ui.button(tr.t("Search")).clicked() || submitted {
                     app.search_places();
                 }
             });
@@ -87,11 +89,12 @@ fn geocode_window(app: &mut RosmApp, ui: &mut egui::Ui) {
 }
 
 fn notes_window(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let tr = app.shell.language;
     if !app.services.notes.open {
         return;
     }
     let mut open = true;
-    egui::Window::new("Notes")
+    egui::Window::new(tr.t("Notes"))
         .collapsible(false)
         .resizable(true)
         .default_width(440.0)
@@ -99,15 +102,15 @@ fn notes_window(app: &mut RosmApp, ui: &mut egui::Ui) {
         .show(ui.ctx(), |ui| {
             ui.horizontal(|ui| {
                 if ui
-                    .button("Download notes in view")
-                    .on_hover_text("Fetch the OSM notes of the visible map")
+                    .button(tr.t("Download notes in view"))
+                    .on_hover_text(tr.t("Fetch the OSM notes of the visible map"))
                     .clicked()
                 {
                     app.download_notes();
                 }
-                ui.checkbox(&mut app.services.notes.visible, "Show on map");
-                ui.checkbox(&mut app.services.notes.hide_closed, "Hide closed");
-                if ui.button("Clear").clicked() {
+                ui.checkbox(&mut app.services.notes.visible, tr.t("Show on map"));
+                ui.checkbox(&mut app.services.notes.hide_closed, tr.t("Hide closed"));
+                if ui.button(tr.t("Clear")).clicked() {
                     app.services.notes.notes.clear();
                     app.services.notes.selected = None;
                 }
@@ -116,7 +119,7 @@ fn notes_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 ui.add(
                     TextEdit::singleline(&mut app.services.notes.filter)
                         .desired_width(220.0)
-                        .hint_text("filter notes and comments"),
+                        .hint_text(tr.t("filter notes and comments")),
                 );
                 let total = app.services.notes.notes.len();
                 let shown = app.services.notes.visible_notes().len();
@@ -124,7 +127,7 @@ fn notes_window(app: &mut RosmApp, ui: &mut egui::Ui) {
             });
             ui.horizontal(|ui| {
                 let hint = match app.services.notes.new_position {
-                    Some((lat, lon)) => format!("New note at {lat:.5}, {lon:.5}"),
+                    Some((lat, lon)) => format!("{} {lat:.5}, {lon:.5}", tr.t("New note at")),
                     None => "New note at the map centre".to_owned(),
                 };
                 let response = ui.add(
@@ -134,7 +137,7 @@ fn notes_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 );
                 let submitted =
                     response.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
-                if ui.button("Create note").clicked() || submitted {
+                if ui.button(tr.t("Create note")).clicked() || submitted {
                     app.create_note_at_center();
                 }
             });
@@ -144,7 +147,7 @@ fn notes_window(app: &mut RosmApp, ui: &mut egui::Ui) {
             }
             ui.separator();
             if app.services.notes.notes.is_empty() {
-                ui.label(RichText::new("No notes loaded yet.").weak());
+                ui.label(RichText::new(tr.t("No notes loaded yet.")).weak());
                 return;
             }
             let rows: Vec<(i64, String)> = app
@@ -167,7 +170,7 @@ fn notes_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 .collect();
             let mut clicked = None;
             if rows.is_empty() {
-                ui.label(RichText::new("No notes match the filter.").weak());
+                ui.label(RichText::new(tr.t("No notes match the filter.")).weak());
             }
             egui::ScrollArea::vertical()
                 .max_height(260.0)
@@ -198,10 +201,10 @@ fn notes_window(app: &mut RosmApp, ui: &mut egui::Ui) {
             {
                 ui.separator();
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new(format!("Note {}", note.id)).strong());
+                    ui.label(RichText::new(format!("{} {}", tr.t("Note"), note.id)).strong());
                     if ui
-                        .small_button("Reload")
-                        .on_hover_text("Fetch this note again, including new comments")
+                        .small_button(tr.t("Reload"))
+                        .on_hover_text(tr.t("Fetch this note again, including new comments"))
                         .clicked()
                     {
                         app.reload_selected_note();
@@ -219,16 +222,16 @@ fn notes_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                     ui.add(
                         TextEdit::singleline(&mut app.services.notes.comment_text)
                             .desired_width(240.0)
-                            .hint_text("Comment or resolution text"),
+                            .hint_text(tr.t("Comment or resolution text")),
                     );
-                    if ui.button("Comment").clicked() {
+                    if ui.button(tr.t("Comment")).clicked() {
                         app.comment_selected_note();
                     }
                     if note.is_open() {
-                        if ui.button("Close note").clicked() {
+                        if ui.button(tr.t("Close note")).clicked() {
                             app.close_selected_note();
                         }
-                    } else if ui.button("Reopen note").clicked() {
+                    } else if ui.button(tr.t("Reopen note")).clicked() {
                         app.reopen_selected_note();
                     }
                 });
@@ -256,12 +259,13 @@ fn truncate(text: &str, max: usize) -> String {
 }
 
 fn close_changeset_window(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let tr = app.shell.language;
     if !app.services.close_changeset.open {
         return;
     }
     let mut open = true;
     let mut close = false;
-    egui::Window::new("Close changeset")
+    egui::Window::new(tr.t("Close changeset"))
         .collapsible(false)
         .resizable(true)
         .default_width(420.0)
@@ -274,23 +278,23 @@ fn close_changeset_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 .weak(),
             );
             ui.horizontal(|ui| {
-                ui.label("Changeset");
+                ui.label(tr.t("Changeset"));
                 let response = ui.add(
                     TextEdit::singleline(&mut app.services.close_changeset.id_input)
                         .desired_width(110.0)
-                        .hint_text("id"),
+                        .hint_text(tr.t("id")),
                 );
                 let submitted =
                     response.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
-                if ui.button("Load").clicked() || submitted {
+                if ui.button(tr.t("Load")).clicked() || submitted {
                     app.load_close_changeset();
                 }
                 if ui
                     .add_enabled(
                         app.api.has_token(),
-                        Button::new("Close"),
+                        Button::new(tr.t("Close")),
                     )
-                    .on_hover_text("POST /changeset/{id}/close")
+                    .on_hover_text(tr.t("POST /changeset/{id}/close"))
                     .clicked()
                 {
                     close = true;
@@ -300,9 +304,9 @@ fn close_changeset_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 ui.add(
                     TextEdit::singleline(&mut app.services.close_changeset.user)
                         .desired_width(140.0)
-                        .hint_text("user"),
+                        .hint_text(tr.t("user")),
                 );
-                if ui.button("Find open changesets").clicked() {
+                if ui.button(tr.t("Find open changesets")).clicked() {
                     app.find_open_changesets();
                 }
             });
@@ -351,14 +355,14 @@ fn close_changeset_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                         RichText::new(if info.open { "open" } else { "closed" }).weak(),
                     );
                     if let Some(user) = &info.user {
-                        ui.label(RichText::new(format!("by {user}")).weak());
+                        ui.label(RichText::new(format!("{} {user}", tr.t("by"))).weak());
                     }
                 });
                 if let Some(count) = info.changes_count {
-                    ui.label(format!("{count} primitive(s) changed"));
+                    ui.label(format!("{count} {}", tr.t("primitive(s) changed")));
                 }
                 if let Some(created) = &info.created_at {
-                    ui.label(RichText::new(format!("Created {created}")).weak());
+                    ui.label(RichText::new(format!("{} {created}", tr.t("Created"))).weak());
                 }
                 egui::Grid::new("close_changeset_tags")
                     .num_columns(2)
@@ -372,7 +376,7 @@ fn close_changeset_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                         }
                     });
                 if !info.open {
-                    ui.label(RichText::new("This changeset is already closed.").weak());
+                    ui.label(RichText::new(tr.t("This changeset is already closed.")).weak());
                 }
             }
             if !app.api.has_token() {
@@ -396,6 +400,7 @@ fn close_changeset_window(app: &mut RosmApp, ui: &mut egui::Ui) {
 }
 
 fn changeset_window(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let tr = app.shell.language;
     if !app.services.changesets.open {
         return;
     }
@@ -404,7 +409,7 @@ fn changeset_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     let mut save_tag = false;
     let mut close_changeset = false;
     let mut merge_contents = false;
-    egui::Window::new("Changeset manager")
+    egui::Window::new(tr.t("Changeset manager"))
         .collapsible(false)
         .resizable(true)
         .default_width(520.0)
@@ -412,15 +417,15 @@ fn changeset_window(app: &mut RosmApp, ui: &mut egui::Ui) {
         .open(&mut open)
         .show(ui.ctx(), |ui| {
             ui.horizontal(|ui| {
-                ui.label("Changeset");
+                ui.label(tr.t("Changeset"));
                 let response = ui.add(
                     egui::TextEdit::singleline(&mut app.services.changesets.id_input)
                         .desired_width(110.0)
-                        .hint_text("id"),
+                        .hint_text(tr.t("id")),
                 );
                 let submitted =
                     response.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
-                if ui.button("Load").clicked() || submitted {
+                if ui.button(tr.t("Load")).clicked() || submitted {
                     app.load_changeset();
                 }
             });
@@ -428,39 +433,39 @@ fn changeset_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 ui.add(
                     egui::TextEdit::singleline(&mut app.services.changesets.search_user)
                         .desired_width(120.0)
-                        .hint_text("user"),
+                        .hint_text(tr.t("user")),
                 );
                 ui.add(
                     egui::TextEdit::singleline(&mut app.services.changesets.search_uid)
                         .desired_width(64.0)
-                        .hint_text("uid"),
+                        .hint_text(tr.t("uid")),
                 );
-                ui.checkbox(&mut app.services.changesets.search_open_only, "open only");
-                ui.checkbox(&mut app.services.changesets.search_closed_only, "closed only");
-                ui.checkbox(&mut app.services.changesets.search_in_view, "in view");
-                if ui.button("Search").clicked() {
+                ui.checkbox(&mut app.services.changesets.search_open_only, tr.t("open only"));
+                ui.checkbox(&mut app.services.changesets.search_closed_only, tr.t("closed only"));
+                ui.checkbox(&mut app.services.changesets.search_in_view, tr.t("in view"));
+                if ui.button(tr.t("Search")).clicked() {
                     app.find_changesets();
                 }
             });
             ui.horizontal_wrapped(|ui| {
-                ui.label(RichText::new("from").weak());
+                ui.label(RichText::new(tr.t("from")).weak());
                 ui.add(
                     egui::TextEdit::singleline(&mut app.services.changesets.search_date_from)
                         .desired_width(92.0)
-                        .hint_text("YYYY-MM-DD"),
+                        .hint_text(tr.t("YYYY-MM-DD")),
                 );
-                ui.label(RichText::new("to").weak());
+                ui.label(RichText::new(tr.t("to")).weak());
                 ui.add(
                     egui::TextEdit::singleline(&mut app.services.changesets.search_date_to)
                         .desired_width(92.0)
-                        .hint_text("YYYY-MM-DD"),
+                        .hint_text(tr.t("YYYY-MM-DD")),
                 );
                 ui.add(
                     egui::TextEdit::singleline(&mut app.services.changesets.search_url)
                         .desired_width(170.0)
-                        .hint_text("changeset URL"),
+                        .hint_text(tr.t("changeset URL")),
                 );
-                if ui.button("Load URL").clicked() {
+                if ui.button(tr.t("Load URL")).clicked() {
                     app.load_changeset_from_url();
                 }
             });
@@ -509,17 +514,17 @@ fn changeset_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                         RichText::new(if info.open { "open" } else { "closed" }).weak(),
                     );
                     if let Some(user) = &info.user {
-                        ui.label(RichText::new(format!("by {user}")).weak());
+                        ui.label(RichText::new(format!("{} {user}", tr.t("by"))).weak());
                     }
                 });
                 if let Some(created) = &info.created_at {
-                    ui.label(RichText::new(format!("Created {created}")).weak());
+                    ui.label(RichText::new(format!("{} {created}", tr.t("Created"))).weak());
                 }
                 if let Some(count) = info.changes_count {
-                    ui.label(format!("{count} primitive(s) changed"));
+                    ui.label(format!("{count} {}", tr.t("primitive(s) changed")));
                 }
                 if info.tags.is_empty() {
-                    ui.label(RichText::new("No tags").weak());
+                    ui.label(RichText::new(tr.t("No tags")).weak());
                 } else {
                     egui::Grid::new("changeset_tags")
                         .num_columns(3)
@@ -530,8 +535,8 @@ fn changeset_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                                 ui.label(RichText::new(key).monospace());
                                 ui.label(value);
                                 if ui
-                                    .small_button("×")
-                                    .on_hover_text("Remove this tag")
+                                    .small_button(tr.t("×"))
+                                    .on_hover_text(tr.t("Remove this tag"))
                                     .clicked()
                                 {
                                     remove_tag = Some(key.clone());
@@ -544,23 +549,23 @@ fn changeset_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                     ui.add(
                         egui::TextEdit::singleline(&mut app.services.changesets.tag_key)
                             .desired_width(120.0)
-                            .hint_text("key"),
+                            .hint_text(tr.t("key")),
                     );
                     ui.add(
                         egui::TextEdit::singleline(&mut app.services.changesets.tag_value)
                             .desired_width(150.0)
-                            .hint_text("value (empty removes)"),
+                            .hint_text(tr.t("value (empty removes)")),
                     );
-                    if ui.button("Set tag").clicked() {
+                    if ui.button(tr.t("Set tag")).clicked() {
                         save_tag = true;
                     }
-                    if info.open && ui.button("Close changeset").clicked() {
+                    if info.open && ui.button(tr.t("Close changeset")).clicked() {
                         close_changeset = true;
                     }
                 });
                 if !info.comments.is_empty() {
                     ui.separator();
-                    ui.label(RichText::new("Discussion").strong());
+                    ui.label(RichText::new(tr.t("Discussion")).strong());
                     for comment in &info.comments {
                         let who = comment.user.as_deref().unwrap_or("anonymous");
                         let when = comment.date.as_deref().unwrap_or("");
@@ -575,9 +580,9 @@ fn changeset_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 let total =
                     contents.nodes.len() + contents.ways.len() + contents.relations.len();
                 ui.horizontal(|ui| {
-                    ui.label(format!("{total} primitive(s) in the changeset"));
+                    ui.label(format!("{total} {}", tr.t("primitive(s) in the changeset")));
                     if ui
-                        .small_button("Merge into data")
+                        .small_button(tr.t("Merge into data"))
                         .on_hover_text(
                             "Add the changeset's primitives to the edited data as one undoable step",
                         )
@@ -586,7 +591,7 @@ fn changeset_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                         merge_contents = true;
                     }
                 });
-                egui::CollapsingHeader::new(format!("Uploaded contents ({total} primitives)"))
+                egui::CollapsingHeader::new(format!("{} ({total} {})", tr.t("Uploaded contents"), tr.t("primitives")))
                     .default_open(true)
                     .show(ui, |ui| {
                         let mut clicked = None;
@@ -605,7 +610,7 @@ fn changeset_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                                 }
                                 for way in contents.ways.values() {
                                     let label =
-                                        format!("way {}  {} nodes", way.id, way.nodes.len());
+                                        format!("{} {}  {} {}", tr.t("way"), way.id, way.nodes.len(), tr.t("nodes"));
                                     if ui.selectable_label(false, label).clicked() {
                                         clicked = Some(crate::osm::PrimitiveRef::Way(way.id));
                                     }
@@ -633,14 +638,14 @@ fn changeset_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 ui.add(
                     TextEdit::singleline(&mut app.services.changesets.comment)
                         .desired_width(260.0)
-                        .hint_text("Comment on this changeset"),
+                        .hint_text(tr.t("Comment on this changeset")),
                 );
-                if ui.button("Comment").clicked() {
+                if ui.button(tr.t("Comment")).clicked() {
                     app.comment_changeset();
                 }
             });
             ui.label(
-                RichText::new("Commenting needs an OSM token (ROSM_OSM_TOKEN or OAuth in settings).")
+                RichText::new(tr.t("Commenting needs an OSM token (ROSM_OSM_TOKEN or OAuth in settings)."))
                     .weak()
                     .size(11.5),
             );
@@ -663,11 +668,12 @@ fn changeset_window(app: &mut RosmApp, ui: &mut egui::Ui) {
 }
 
 fn conflict_window(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let tr = app.shell.language;
     if !app.services.conflicts.open {
         return;
     }
     let mut open = true;
-    egui::Window::new("Resolve upload conflicts")
+    egui::Window::new(tr.t("Resolve upload conflicts"))
         .collapsible(false)
         .resizable(true)
         .default_width(560.0)
@@ -678,7 +684,7 @@ fn conflict_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                  for each one; the resolution goes through the undo stack.",
             );
             if let Some(changeset) = app.services.conflicts.changeset {
-                ui.label(RichText::new(format!("Changeset {changeset} stays open for the retry.")).weak());
+                ui.label(RichText::new(format!("{} {changeset} {}", tr.t("Changeset"), tr.t("stays open for the retry."))).weak());
             }
             ui.separator();
             egui::ScrollArea::vertical()
@@ -722,18 +728,20 @@ fn conflict_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                                 ui.label(RichText::new(primitive.label()).strong());
                                 ui.label(
                                     RichText::new(format!(
-                                        "mine v{my_version} / server v{server_version}"
+                                        "{} v{my_version} / {} v{server_version}",
+                                        tr.t("mine"),
+                                        tr.t("server")
                                     ))
                                     .weak(),
                                 );
                             });
-                            ui.label(RichText::new(format!("Server: {server_summary}")).weak());
+                            ui.label(RichText::new(format!("{}: {server_summary}", tr.t("Server"))).weak());
                             ui.horizontal(|ui| {
-                                ui.label(RichText::new("Default:").weak());
+                                ui.label(RichText::new(tr.t("Default:")).weak());
                                 for option in
                                     [ConflictChoice::KeepMine, ConflictChoice::KeepTheirs]
                                 {
-                                    if ui.radio(choice == Some(option), option.label()).clicked() {
+                                    if ui.radio(choice == Some(option), tr.t(option.label())).clicked() {
                                         new_choice = Some(option);
                                     }
                                 }
@@ -753,10 +761,10 @@ fn conflict_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                                     .spacing([8.0, 3.0])
                                     .striped(true)
                                     .show(ui, |ui| {
-                                        ui.label(RichText::new("Tag").strong());
-                                        ui.label(RichText::new("Mine").strong());
-                                        ui.label(RichText::new("Server").strong());
-                                        ui.label(RichText::new("Keep").strong());
+                                        ui.label(RichText::new(tr.t("Tag")).strong());
+                                        ui.label(RichText::new(tr.t("Mine")).strong());
+                                        ui.label(RichText::new(tr.t("Server")).strong());
+                                        ui.label(RichText::new(tr.t("Keep")).strong());
                                         ui.end_row();
                                         for (row_index, (key, mine, theirs)) in
                                             rows.iter().enumerate()
@@ -765,7 +773,7 @@ fn conflict_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                                             ui.label(mine.as_deref().unwrap_or("-"));
                                             ui.label(theirs.as_deref().unwrap_or("-"));
                                             if mine == theirs {
-                                                ui.label("");
+                                                ui.label(tr.t(""));
                                             } else {
                                                 ui.horizontal(|ui| {
                                                     for option in [
@@ -799,7 +807,7 @@ fn conflict_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                                     };
                                     ui.label(RichText::new(format!("{label}:")).weak());
                                     ui.label(mine);
-                                    ui.label(RichText::new("→").weak());
+                                    ui.label(RichText::new(tr.t("→")).weak());
                                     ui.label(theirs);
                                     for option in
                                         [ConflictChoice::KeepMine, ConflictChoice::KeepTheirs]
@@ -823,10 +831,10 @@ fn conflict_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                                     .spacing([8.0, 3.0])
                                     .striped(true)
                                     .show(ui, |ui| {
-                                        ui.label(RichText::new("Member").strong());
-                                        ui.label(RichText::new("Mine").strong());
-                                        ui.label(RichText::new("Server").strong());
-                                        ui.label(RichText::new("Keep").strong());
+                                        ui.label(RichText::new(tr.t("Member")).strong());
+                                        ui.label(RichText::new(tr.t("Mine")).strong());
+                                        ui.label(RichText::new(tr.t("Server")).strong());
+                                        ui.label(RichText::new(tr.t("Keep")).strong());
                                         ui.end_row();
                                         for (row, (member, mine, theirs)) in
                                             members.iter().enumerate()
@@ -835,7 +843,7 @@ fn conflict_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                                             ui.label(mine.as_deref().unwrap_or("-"));
                                             ui.label(theirs.as_deref().unwrap_or("-"));
                                             if mine == theirs {
-                                                ui.label("");
+                                                ui.label(tr.t(""));
                                             } else {
                                                 ui.horizontal(|ui| {
                                                     for option in [
@@ -877,22 +885,22 @@ fn conflict_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 });
             ui.separator();
             ui.horizontal(|ui| {
-                if ui.button("Keep mine for all").clicked() {
+                if ui.button(tr.t("Keep mine for all")).clicked() {
                     app.choose_all_conflicts(ConflictChoice::KeepMine);
                 }
-                if ui.button("Keep theirs for all").clicked() {
+                if ui.button(tr.t("Keep theirs for all")).clicked() {
                     app.choose_all_conflicts(ConflictChoice::KeepTheirs);
                 }
                 if ui
                     .add_enabled(
                         app.conflicts_chosen(),
-                        Button::new("Apply and retry upload"),
+                        Button::new(tr.t("Apply and retry upload")),
                     )
                     .clicked()
                 {
                     app.resolve_conflicts();
                 }
-                if ui.button("Cancel").clicked() {
+                if ui.button(tr.t("Cancel")).clicked() {
                     app.services.conflicts.open = false;
                 }
             });
@@ -919,11 +927,12 @@ struct DownloadActions {
 }
 
 fn download_along_window(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let tr = app.shell.language;
     if !app.services.download_along.open {
         return;
     }
     let mut open = true;
-    egui::Window::new("Download along way")
+    egui::Window::new(tr.t("Download along way"))
         .collapsible(false)
         .resizable(false)
         .open(&mut open)
@@ -937,13 +946,13 @@ fn download_along_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 .size(11.5),
             );
             ui.horizontal(|ui| {
-                ui.label("Distance");
+                ui.label(tr.t("Distance"));
                 ui.add(
                     TextEdit::singleline(&mut app.services.download_along.distance)
                         .desired_width(70.0)
-                        .hint_text("100"),
+                        .hint_text(tr.t("100")),
                 );
-                ui.label("metres");
+                ui.label(tr.t("metres"));
             });
             if let Some(error) = &app.services.download_along.error {
                 ui.label(RichText::new(error).color(ui.visuals().error_fg_color));
@@ -951,19 +960,19 @@ fn download_along_window(app: &mut RosmApp, ui: &mut egui::Ui) {
             ui.separator();
             ui.horizontal(|ui| {
                 if ui
-                    .add_enabled(app.api.has_token(), Button::new("Download"))
-                    .on_hover_text("Fetch the buffered area from the OSM API")
+                    .add_enabled(app.api.has_token(), Button::new(tr.t("Download")))
+                    .on_hover_text(tr.t("Fetch the buffered area from the OSM API"))
                     .clicked()
                 {
                     app.download_along_ways();
                 }
-                if ui.button("Cancel").clicked() {
+                if ui.button(tr.t("Cancel")).clicked() {
                     app.services.download_along.open = false;
                 }
             });
             if !app.api.has_token() {
                 ui.label(
-                    RichText::new("A token is required to download from OSM.").weak(),
+                    RichText::new(tr.t("A token is required to download from OSM.")).weak(),
                 );
             }
         });
@@ -973,6 +982,7 @@ fn download_along_window(app: &mut RosmApp, ui: &mut egui::Ui) {
 }
 
 fn download_window(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let tr = app.shell.language;
     if !app.services.download.open {
         return;
     }
@@ -981,7 +991,7 @@ fn download_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     let area = egui::Modal::default_area(id).fade_in(false);
     egui::Modal::new(id).area(area).show(ui.ctx(), |ui| {
         ui.set_min_width(560.0);
-        ui.heading("Download from OSM");
+        ui.heading(tr.t("Download from OSM"));
         ui.add_space(2.0);
 
         // Keep the box drawn on the map in step with the text fields.
@@ -1000,15 +1010,15 @@ fn download_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 DownloadTab::Places,
                 DownloadTab::Coordinates,
             ] {
-                ui.selectable_value(&mut dialog.tab, tab, tab.label());
+                ui.selectable_value(&mut dialog.tab, tab, tr.t(tab.label()));
             }
         });
         ui.separator();
 
         match dialog.tab {
-            DownloadTab::SlippyMap => slippy_map_tab(dialog, ui),
-            DownloadTab::Places => places_tab(dialog, ui, &mut actions),
-            DownloadTab::Coordinates => coordinates_tab(dialog, ui, &mut actions),
+            DownloadTab::SlippyMap => slippy_map_tab(dialog, ui, tr),
+            DownloadTab::Places => places_tab(dialog, ui, tr, &mut actions),
+            DownloadTab::Coordinates => coordinates_tab(dialog, ui, tr, &mut actions),
         }
 
         ui.separator();
@@ -1016,7 +1026,7 @@ fn download_window(app: &mut RosmApp, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
             ui.label(RichText::new(size.summary()).monospace());
             if size.is_too_large() {
-                ui.label(RichText::new("too large").color(ui.visuals().error_fg_color));
+                ui.label(RichText::new(tr.t("too large")).color(ui.visuals().error_fg_color));
             }
         });
         if let Some(warning) = size.warning() {
@@ -1025,31 +1035,31 @@ fn download_window(app: &mut RosmApp, ui: &mut egui::Ui) {
 
         ui.add_space(4.0);
         ui.horizontal(|ui| {
-            ui.checkbox(&mut dialog.new_layer, "Download to new layer")
-                .on_hover_text(
+            ui.checkbox(&mut dialog.new_layer, tr.t("Download to new layer"))
+                .on_hover_text(tr.t(
                     "Create a new OSM data layer for the download instead of merging \
                  into the active one",
-                );
+                ));
         });
 
         ui.add_space(4.0);
         ui.horizontal(|ui| {
             if ui
-                .button("Use current view")
-                .on_hover_text("Fill the box from the visible map")
+                .button(tr.t("Use current view"))
+                .on_hover_text(tr.t("Fill the box from the visible map"))
                 .clicked()
             {
                 actions.use_view = true;
             }
             let label = if size.is_too_large() {
-                "Download anyway"
+                tr.t("Download anyway")
             } else {
-                "Download"
+                tr.t("Download")
             };
             if ui.button(label).clicked() {
                 actions.download = true;
             }
-            if ui.button("Cancel").clicked() {
+            if ui.button(tr.t("Cancel")).clicked() {
                 actions.cancel = true;
             }
         });
@@ -1092,7 +1102,11 @@ fn download_window(app: &mut RosmApp, ui: &mut egui::Ui) {
 }
 
 /// Tab (a): the OSM tile map with the draggable/resizable bbox.
-fn slippy_map_tab(dialog: &mut crate::services::DownloadDialog, ui: &mut egui::Ui) {
+fn slippy_map_tab(
+    dialog: &mut crate::services::DownloadDialog,
+    ui: &mut egui::Ui,
+    tr: crate::i18n::Language,
+) {
     let map_height = (ui.ctx().content_rect().height() * 0.45).clamp(220.0, 320.0);
     let map_size = egui::vec2(560.0, map_height);
     let (rect, response) = ui.allocate_exact_size(map_size, egui::Sense::click_and_drag());
@@ -1215,24 +1229,25 @@ fn slippy_map_tab(dialog: &mut crate::services::DownloadDialog, ui: &mut egui::U
 fn places_tab(
     dialog: &mut crate::services::DownloadDialog,
     ui: &mut egui::Ui,
+    tr: crate::i18n::Language,
     actions: &mut DownloadActions,
 ) {
     ui.horizontal(|ui| {
         let response = ui.add(
             egui::TextEdit::singleline(&mut dialog.place_query)
                 .desired_width(400.0)
-                .hint_text("city, address or postcode"),
+                .hint_text(tr.t("city, address or postcode")),
         );
         let submitted =
             response.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
-        if ui.button("Search").clicked() || submitted {
+        if ui.button(tr.t("Search")).clicked() || submitted {
             actions.search_places = true;
         }
     });
     ui.horizontal(|ui| {
-        ui.label("Area size:");
+        ui.label(tr.t("Area size:"));
         ui.add(egui::TextEdit::singleline(&mut dialog.place_radius_km).desired_width(60.0));
-        ui.label("km around the place");
+        ui.label(tr.t("km around the place"));
         match dialog.place_radius() {
             Ok(radius) => {
                 ui.label(
@@ -1289,7 +1304,7 @@ fn places_tab(
     }
     ui.add_space(2.0);
     ui.label(
-        RichText::new("Place search uses Nominatim; set ROSM_NOMINATIM_URL to use a mirror.")
+        RichText::new(tr.t("Place search uses Nominatim; set ROSM_NOMINATIM_URL to use a mirror."))
             .weak()
             .size(11.5),
     );
@@ -1299,30 +1314,31 @@ fn places_tab(
 fn coordinates_tab(
     dialog: &mut crate::services::DownloadDialog,
     ui: &mut egui::Ui,
+    tr: crate::i18n::Language,
     actions: &mut DownloadActions,
 ) {
-    ui.label("Bounding box to download (degrees):");
+    ui.label(tr.t("Bounding box to download (degrees):"));
     egui::Grid::new("download_bbox")
         .num_columns(4)
         .spacing([8.0, 4.0])
         .show(ui, |ui| {
-            ui.label("Min lat");
+            ui.label(tr.t("Min lat"));
             ui.add(egui::TextEdit::singleline(&mut dialog.min_lat).desired_width(120.0));
-            ui.label("Min lon");
+            ui.label(tr.t("Min lon"));
             ui.add(egui::TextEdit::singleline(&mut dialog.min_lon).desired_width(120.0));
             ui.end_row();
-            ui.label("Max lat");
+            ui.label(tr.t("Max lat"));
             ui.add(egui::TextEdit::singleline(&mut dialog.max_lat).desired_width(120.0));
-            ui.label("Max lon");
+            ui.label(tr.t("Max lon"));
             ui.add(egui::TextEdit::singleline(&mut dialog.max_lon).desired_width(120.0));
             ui.end_row();
         });
     ui.horizontal(|ui| {
-        if ui.button("Use current view").clicked() {
+        if ui.button(tr.t("Use current view")).clicked() {
             actions.use_view = true;
         }
         ui.label(
-            RichText::new("The Download button below fetches this box.")
+            RichText::new(tr.t("The Download button below fetches this box."))
                 .weak()
                 .size(11.5),
         );
@@ -1330,14 +1346,14 @@ fn coordinates_tab(
 
     ui.add_space(6.0);
     ui.separator();
-    ui.label("Download one object by id:");
+    ui.label(tr.t("Download one object by id:"));
     ui.horizontal(|ui| {
         ui.add(
             egui::TextEdit::singleline(&mut dialog.object_id)
                 .desired_width(220.0)
-                .hint_text("node 123, way 456 or relation 789"),
+                .hint_text(tr.t("node 123, way 456 or relation 789")),
         );
-        if ui.button("Download object").clicked() {
+        if ui.button(tr.t("Download object")).clicked() {
             actions.download_object = true;
         }
     });
@@ -1359,7 +1375,7 @@ fn coordinates_tab(
         Err(_) if !dialog.object_id.trim().is_empty() => {}
         Err(_) => {
             ui.label(
-                RichText::new("Bare ids are nodes; add a type for ways and relations.")
+                RichText::new(tr.t("Bare ids are nodes; add a type for ways and relations."))
                     .weak()
                     .size(11.5),
             );
@@ -1368,11 +1384,12 @@ fn coordinates_tab(
 }
 
 fn upload_window(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let tr = app.shell.language;
     if !app.services.upload.open {
         return;
     }
     let mut open = true;
-    egui::Window::new("Upload changes")
+    egui::Window::new(tr.t("Upload changes"))
         .collapsible(false)
         .resizable(false)
         .open(&mut open)
@@ -1381,24 +1398,29 @@ fn upload_window(app: &mut RosmApp, ui: &mut egui::Ui) {
             let selected_changes = app.selection_upload_count();
             let summary = app.upload_summary();
             ui.label(format!(
-                "{pending} primitive(s) changed since the last upload."
+                "{pending} {}",
+                tr.t("primitive(s) changed since the last upload.")
             ));
             ui.checkbox(
                 &mut app.services.upload.selection_only,
-                format!("Upload selection only ({selected_changes} selected change(s))"),
+                format!(
+                    "{} ({selected_changes} {})",
+                    tr.t("Upload selection only"),
+                    tr.t("selected change(s)")
+                ),
             )
-            .on_hover_text(
+            .on_hover_text(tr.t(
                 "Send only the selected primitives and the members they reference",
-            );
+            ));
             ui.add_space(4.0);
-            ui.label(RichText::new("Objects to upload").strong());
+            ui.label(RichText::new(tr.t("Objects to upload")).strong());
             egui::Grid::new("upload_summary")
                 .num_columns(5)
                 .spacing([12.0, 3.0])
                 .striped(true)
                 .show(ui, |ui| {
                     for heading in ["", "Created", "Modified", "Deleted", "Total"] {
-                        ui.label(RichText::new(heading).strong());
+                        ui.label(RichText::new(tr.t(heading)).strong());
                     }
                     ui.end_row();
                     for (name, counts) in [
@@ -1406,14 +1428,14 @@ fn upload_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                         ("Ways", summary.ways),
                         ("Relations", summary.relations),
                     ] {
-                        ui.label(name);
+                        ui.label(tr.t(name));
                         ui.monospace(counts.created.to_string());
                         ui.monospace(counts.modified.to_string());
                         ui.monospace(counts.deleted.to_string());
                         ui.monospace(counts.total().to_string());
                         ui.end_row();
                     }
-                    ui.label(RichText::new("All").strong());
+                    ui.label(RichText::new(tr.t("All")).strong());
                     ui.label("");
                     ui.label("");
                     ui.label("");
@@ -1422,10 +1444,10 @@ fn upload_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 });
             ui.add_space(4.0);
             ui.horizontal(|ui| {
-                ui.label("Upload strategy");
+                ui.label(tr.t("Upload strategy"));
                 egui::ComboBox::from_id_salt("upload_strategy")
                     .width(150.0)
-                    .selected_text(app.services.upload.strategy.label())
+                    .selected_text(tr.t(app.services.upload.strategy.label()))
                     .show_ui(ui, |ui| {
                         for strategy in [
                             UploadStrategy::SingleRequest,
@@ -1436,9 +1458,9 @@ fn upload_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                                 .selectable_value(
                                     &mut app.services.upload.strategy,
                                     strategy,
-                                    strategy.label(),
+                                    tr.t(strategy.label()),
                                 )
-                                .on_hover_text(strategy.description())
+                                .on_hover_text(tr.t(strategy.description()))
                                 .changed()
                             {
                                 app.services.upload.error = None;
@@ -1446,7 +1468,7 @@ fn upload_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                         }
                     });
                 if app.services.upload.strategy == UploadStrategy::Chunked {
-                    ui.label("Chunk size");
+                    ui.label(tr.t("Chunk size"));
                     ui.add(
                         TextEdit::singleline(&mut app.services.upload.chunk_size)
                             .desired_width(60.0)
@@ -1464,23 +1486,23 @@ fn upload_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 }
             });
             ui.add_space(4.0);
-            ui.label("Changeset tags:");
+            ui.label(tr.t("Changeset tags:"));
             egui::Grid::new("upload_tags")
                 .num_columns(2)
                 .spacing([8.0, 4.0])
                 .show(ui, |ui| {
-                    ui.label("Comment");
+                    ui.label(tr.t("Comment"));
                     ui.add(
                         egui::TextEdit::singleline(&mut app.services.upload.comment)
                             .desired_width(300.0)
-                            .hint_text("What did you change?"),
+                            .hint_text(tr.t("What did you change?")),
                     );
                     ui.end_row();
-                    ui.label("Source");
+                    ui.label(tr.t("Source"));
                     ui.add(
                         egui::TextEdit::singleline(&mut app.services.upload.source)
                             .desired_width(300.0)
-                            .hint_text("survey, Bing, ... (optional)"),
+                            .hint_text(tr.t("survey, Bing, ... (optional)")),
                     );
                     ui.end_row();
                 });
@@ -1500,12 +1522,12 @@ fn upload_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                             "Upload"
                         }),
                     )
-                    .on_hover_text("Create a changeset and send the changes")
+                    .on_hover_text(tr.t("Create a changeset and send the changes"))
                     .clicked()
                 {
                     app.upload_changes();
                 }
-                if ui.button("Cancel").clicked() {
+                if ui.button(tr.t("Cancel")).clicked() {
                     app.services.upload.open = false;
                 }
             });
@@ -1539,11 +1561,12 @@ fn upload_window(app: &mut RosmApp, ui: &mut egui::Ui) {
 }
 
 fn settings_window(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let tr = app.shell.language;
     if !app.services.settings.open {
         return;
     }
     let mut open = true;
-    egui::Window::new("OSM account")
+    egui::Window::new(tr.t("OSM account"))
         .collapsible(false)
         .resizable(false)
         .default_width(460.0)
@@ -1557,9 +1580,10 @@ fn settings_window(app: &mut RosmApp, ui: &mut egui::Ui) {
 /// The whole Preferences → Server tab: authentication, proxy, the Overpass
 /// endpoint and the OAuth2 account.
 pub(crate) fn server_body(app: &mut RosmApp, ui: &mut egui::Ui) {
-    ui.label(RichText::new("Authentication").strong());
+    let tr = app.shell.language;
+    ui.label(RichText::new(tr.t("Authentication")).strong());
     ui.horizontal(|ui| {
-        ui.label("Method");
+        ui.label(tr.t("Method"));
         ui.selectable_value(
             &mut app.services.settings.auth_method,
             "oauth2".to_owned(),
@@ -1576,13 +1600,13 @@ pub(crate) fn server_body(app: &mut RosmApp, ui: &mut egui::Ui) {
             .num_columns(2)
             .spacing([10.0, 4.0])
             .show(ui, |ui| {
-                ui.label("User name");
+                ui.label(tr.t("User name"));
                 ui.add(
                     TextEdit::singleline(&mut app.services.settings.auth_user)
                         .desired_width(260.0),
                 );
                 ui.end_row();
-                ui.label("Password");
+                ui.label(tr.t("Password"));
                 ui.add(
                     TextEdit::singleline(&mut app.services.settings.auth_password)
                         .desired_width(260.0)
@@ -1600,62 +1624,62 @@ pub(crate) fn server_body(app: &mut RosmApp, ui: &mut egui::Ui) {
         );
     } else {
         ui.label(
-            RichText::new("OAuth2 keeps the token below; no password is stored.")
+            RichText::new(tr.t("OAuth2 keeps the token below; no password is stored."))
                 .weak()
                 .size(11.5),
         );
     }
 
     ui.separator();
-    ui.label(RichText::new("Overpass server").strong());
+    ui.label(RichText::new(tr.t("Overpass server")).strong());
     ui.add(
         TextEdit::singleline(&mut app.services.settings.overpass_url)
             .desired_width(380.0)
-            .hint_text("https://overpass-api.de/api/interpreter"),
+            .hint_text(tr.t("https://overpass-api.de/api/interpreter")),
     );
     ui.label(
-        RichText::new("Overpass queries use this interpreter endpoint.")
+        RichText::new(tr.t("Overpass queries use this interpreter endpoint."))
             .weak()
             .size(11.5),
     );
 
     ui.separator();
-    ui.label(RichText::new("Proxy").strong());
+    ui.label(RichText::new(tr.t("Proxy")).strong());
     egui::Grid::new("settings_proxy")
         .num_columns(2)
         .spacing([10.0, 4.0])
         .show(ui, |ui| {
-            ui.label("Host");
+            ui.label(tr.t("Host"));
             ui.add(
                 TextEdit::singleline(&mut app.services.settings.proxy_host)
                     .desired_width(220.0)
-                    .hint_text("proxy.example.org"),
+                    .hint_text(tr.t("proxy.example.org")),
             );
             ui.end_row();
-            ui.label("Port");
+            ui.label(tr.t("Port"));
             ui.add(
                 TextEdit::singleline(&mut app.services.settings.proxy_port)
                     .desired_width(70.0),
             );
             ui.end_row();
-            ui.label("User name");
+            ui.label(tr.t("User name"));
             ui.add(
                 TextEdit::singleline(&mut app.services.settings.proxy_user)
                     .desired_width(220.0),
             );
             ui.end_row();
-            ui.label("Password");
+            ui.label(tr.t("Password"));
             ui.add(
                 TextEdit::singleline(&mut app.services.settings.proxy_password)
                     .desired_width(220.0)
                     .password(true),
             );
             ui.end_row();
-            ui.label("No proxy for");
+            ui.label(tr.t("No proxy for"));
             ui.add(
                 TextEdit::singleline(&mut app.services.settings.proxy_noproxy)
                     .desired_width(220.0)
-                    .hint_text("localhost, 127.0.0.1"),
+                    .hint_text(tr.t("localhost, 127.0.0.1")),
             );
             ui.end_row();
         });
@@ -1672,7 +1696,7 @@ pub(crate) fn server_body(app: &mut RosmApp, ui: &mut egui::Ui) {
         .weak()
         .size(11.0),
     );
-    if ui.button("Clear proxy").clicked() {
+    if ui.button(tr.t("Clear proxy")).clicked() {
         app.services.settings.proxy_host.clear();
         app.services.settings.proxy_user.clear();
         app.services.settings.proxy_password.clear();
@@ -1685,7 +1709,8 @@ pub(crate) fn server_body(app: &mut RosmApp, ui: &mut egui::Ui) {
 /// The OAuth2/API fields, shared by the standalone account window and the
 /// Preferences dialog's Server tab.
 pub(crate) fn oauth_body(app: &mut RosmApp, ui: &mut egui::Ui) {
-            ui.label(RichText::new("OSM API").strong());
+    let tr = app.shell.language;
+            ui.label(RichText::new(tr.t("OSM API")).strong());
             ui.label(format!("Endpoint: {}", app.api.config().base_url));
             ui.label(format!(
                 "Token: {}",
@@ -1696,7 +1721,7 @@ pub(crate) fn oauth_body(app: &mut RosmApp, ui: &mut egui::Ui) {
                 }
             ));
             ui.separator();
-            ui.label(RichText::new("OAuth2").strong());
+            ui.label(RichText::new(tr.t("OAuth2")).strong());
             ui.label(
                 RichText::new(
                     "Authorize in the browser, paste the code back and exchange it; the \
@@ -1710,44 +1735,44 @@ pub(crate) fn oauth_body(app: &mut RosmApp, ui: &mut egui::Ui) {
                 .num_columns(2)
                 .spacing([10.0, 4.0])
                 .show(ui, |ui| {
-                    ui.label("Authorize URL");
+                    ui.label(tr.t("Authorize URL"));
                     ui.add(
                         TextEdit::singleline(&mut app.services.settings.authorize_url)
                             .desired_width(320.0),
                     );
                     ui.end_row();
-                    ui.label("Token URL");
+                    ui.label(tr.t("Token URL"));
                     ui.add(
                         TextEdit::singleline(&mut app.services.settings.token_url)
                             .desired_width(320.0),
                     );
                     ui.end_row();
-                    ui.label("Client id");
+                    ui.label(tr.t("Client id"));
                     ui.add(
                         TextEdit::singleline(&mut app.services.settings.client_id)
                             .desired_width(320.0),
                     );
                     ui.end_row();
-                    ui.label("Client secret");
+                    ui.label(tr.t("Client secret"));
                     ui.add(
                         TextEdit::singleline(&mut app.services.settings.client_secret)
                             .desired_width(320.0)
                             .password(true),
                     );
                     ui.end_row();
-                    ui.label("Redirect URI");
+                    ui.label(tr.t("Redirect URI"));
                     ui.add(
                         TextEdit::singleline(&mut app.services.settings.redirect_uri)
                             .desired_width(320.0),
                     );
                     ui.end_row();
-                    ui.label("Scope");
+                    ui.label(tr.t("Scope"));
                     ui.add(
                         TextEdit::singleline(&mut app.services.settings.scope)
                             .desired_width(320.0),
                     );
                     ui.end_row();
-                    ui.label("Refresh token");
+                    ui.label(tr.t("Refresh token"));
                     ui.add(
                         TextEdit::singleline(&mut app.services.settings.refresh_token)
                             .desired_width(320.0)
@@ -1755,7 +1780,7 @@ pub(crate) fn oauth_body(app: &mut RosmApp, ui: &mut egui::Ui) {
                     );
                     ui.end_row();
                 });
-            if ui.button("Open authorization page").clicked() {
+            if ui.button(tr.t("Open authorization page")).clicked() {
                 app.start_oauth_authorization();
             }
             if app.services.settings.redirect.is_some() {
@@ -1769,7 +1794,7 @@ pub(crate) fn oauth_body(app: &mut RosmApp, ui: &mut egui::Ui) {
             }
             if let Some(link) = app.services.settings.authorize_link.clone() {
                 ui.horizontal_wrapped(|ui| {
-                    ui.label(RichText::new("URL:").weak());
+                    ui.label(RichText::new(tr.t("URL:")).weak());
                     ui.add(
                         egui::Label::new(RichText::new(link).monospace().size(11.0)).wrap(),
                     );
@@ -1779,19 +1804,19 @@ pub(crate) fn oauth_body(app: &mut RosmApp, ui: &mut egui::Ui) {
                 let response = ui.add(
                     TextEdit::singleline(&mut app.services.settings.code)
                         .desired_width(240.0)
-                        .hint_text("Authorization code"),
+                        .hint_text(tr.t("Authorization code")),
                 );
                 let submitted =
                     response.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
-                if ui.button("Exchange code").clicked() || submitted {
+                if ui.button(tr.t("Exchange code")).clicked() || submitted {
                     app.exchange_oauth_code();
                 }
             });
             ui.horizontal(|ui| {
-                if ui.button("Refresh token").clicked() {
+                if ui.button(tr.t("Refresh token")).clicked() {
                     app.refresh_oauth_token();
                 }
-                if ui.button("Save settings").clicked() {
+                if ui.button(tr.t("Save settings")).clicked() {
                     app.save_oauth_settings();
                 }
             });
@@ -1803,4 +1828,16 @@ pub(crate) fn oauth_body(app: &mut RosmApp, ui: &mut egui::Ui) {
                 ui.add_space(4.0);
                 ui.label(RichText::new(error).color(ui.visuals().error_fg_color));
             }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn dialog_strings_follow_the_catalog() {
+        let de = crate::i18n::Language::from_code("de").unwrap();
+        assert_eq!(de.t("Download from OSM"), "Von OSM herunterladen");
+        assert_eq!(de.t("Cancel"), "Abbrechen");
+        assert_eq!(de.t("Close"), "Schließen");
+        assert_eq!(de.t("No such dialog string"), "No such dialog string");
+    }
 }

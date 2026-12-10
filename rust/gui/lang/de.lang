@@ -1,7 +1,7 @@
 # ROSM language catalog: de
 # Format: msgid<TAB>msgstr (escapes: \\, \t, \n).
 # Generated from JOSM's .lang files by tools/josm-translations.
-# 81 of 459 English msgids matched (18%); the rest fall back to English.
+# 123 of 700 English msgids matched (18%); the rest fall back to English.
 # Hand edits are welcome; regenerating replaces this file.
 Add	Hinzufügen
 Add tag	Merkmal hinzufügen
@@ -9,20 +9,33 @@ Add to selection	Zur Auswahl hinzufügen
 Advanced	Erweitert
 Advanced info	Erweiterte Informationen
 Advanced info (web)	Erweiterte Informationen (Web)
+All	Alle
 Apply	Übernehmen
+Areas around places	Gebiete um bestimmte Orte
 Cancel	Abbrechen
 Changeset	Änderungssatz
+Changeset tags:	Merkmale des Änderungssatzes:
 Changesets	Änderungssätze
 Clear	Leeren
 Close	Schließen
+Close note	Hinweis schließen
+Comment	Kommentar
 Convert	Konvertieren
 Copy	Kopieren
 Copy server URLs	Server-Adressen kopieren
+Create note	OSM-Hinweis erstellen
+Created	Erstellt
 Default	Standard
 Delete	Löschen
 Discard	Verwerfen
+Discussion	Diskussion
+Down	Runter
+Download	Daten herunterladen
+Download from OSM	Von OSM herunterladen
+Download object	Objekt herunterladen
 Duplicate	Verdoppeln
 Edit	Bearbeiten
+Error	Fehler
 Fix	Reparieren
 Geometry	Geometrie
 Grid	Gitter
@@ -30,6 +43,8 @@ Help	Hilfe
 History (web)	Chronik (Web)
 Ignore	Ignorieren
 Imagery	Hintergrundbild
+Keep	Behalten
+Key	Schlüssel
 Language	Sprache
 Latitude	Breitengrad
 Layers	Ebenen
@@ -37,17 +52,24 @@ Longitude	Längengrad
 Map	Karte
 Merge	Vereinen
 Merge selection	Auswahl vereinigen
+Method	Methode
+Mirror	Spiegeln
 Move down	Nach unten verschieben
 Move up	Nach oben verschieben
 Next	Nächstes
+No proxy for	Kein Proxy für
+No tags	Keine Merkmale
 Node	Punkt
 Nodes	Punkte
 Non-branching way sequences	Abzweiglose Strecke
+Note	Hinweis
 Notes	Hinweise
 OSM API	OSM-API
 Opacity	Deckkraft
 Open	Öffnen
 Open OSM file	OSM-Datei öffnen
+Other	Andere
+Password	Passwort
 Path	Pfad
 Photo	Foto
 Plugins	Erweiterungen
@@ -55,10 +77,17 @@ Preferences	Einstellungen
 Previous	Vorheriges
 Projection	Projektion
 Purge	Bereinigen
+Redo	Wiederherstellen
+Reference	Referenz
 Relations	Relationen
+Reload	Neu laden
 Reload from file	Von Datei nachladen
 Remove	Entfernen
+Reopen note	Hinweis erneut öffnen
 Reset	Zurücksetzen
+Restart	Neu starten
+Restore	Wiederherstellen
+Reverse	Umkehren
 Role	Rolle
 Save	Speichern
 Save OSM file	OSM-Datei speichern
@@ -70,17 +99,30 @@ Selection	Auswahl
 Show	Anzeigen
 Simplify	Vereinfachen
 Simplify way	Linie vereinfachen
+Slippy map	Interaktive Karte
+Source	Quelle
 Tag checker rules	Merkmalsregeln
 Tags	Merkmale
+Toolbar	Symbolleiste
+URL:	Adresse:
+Undo	Rückgängig
 Unsaved changes	Ungespeicherte Änderungen
+Up	Hoch
 Update data	Daten aktualisieren
 Update modified	Geändertes aktualisieren
 Update selection	Auswahl aktualisieren
+Upload	Hochladen
 Value	Wert
 View	Ansicht
+Warning	Achtung
 Ways	Wege
 Zoom to selection	Auf Auswahl zoomen
+audio	Audio
+closed	geschlossen
+default	Standard
 disabled	Behinderte
+imagery	Hintergrundbilder
 layer	Ebene
 none	Kein
+open	offen
 unknown	unbekannt

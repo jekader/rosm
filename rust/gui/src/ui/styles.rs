@@ -12,6 +12,7 @@ use egui::{RichText, TextEdit};
 use crate::app::RosmApp;
 
 pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let tr = app.shell.language;
     if !app.shell.style_dialog {
         return;
     }
@@ -20,7 +21,7 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
     let mut reorder: Option<(String, i32)> = None;
     let mut load_path: Option<PathBuf> = None;
     let current = app.map.style.source_id.clone();
-    egui::Window::new("Map style")
+    egui::Window::new(tr.t("Map style"))
         .collapsible(false)
         .resizable(true)
         .default_width(430.0)
@@ -36,7 +37,7 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
                 .weak(),
             );
             ui.separator();
-            ui.label(RichText::new("Active styles").strong());
+            ui.label(RichText::new(tr.t("Active styles")).strong());
             let enabled = app.map.style.enabled_entries();
             let count = enabled.len();
             for (index, entry) in enabled.iter().enumerate() {
@@ -57,22 +58,22 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
                     }
                     if index + 1 < count
                         && ui
-                            .small_button("Up")
-                            .on_hover_text("Paint this style later (on top)")
+                            .small_button(tr.t("Up"))
+                            .on_hover_text(tr.t("Paint this style later (on top)"))
                             .clicked()
                     {
                         reorder = Some((id.clone(), 1));
                     }
                     if index > 0
                         && ui
-                            .small_button("Down")
-                            .on_hover_text("Paint this style earlier (below)")
+                            .small_button(tr.t("Down"))
+                            .on_hover_text(tr.t("Paint this style earlier (below)"))
                             .clicked()
                     {
                         reorder = Some((id.clone(), -1));
                     }
                     if id == current {
-                        ui.label(RichText::new("topmost").weak().size(11.0));
+                        ui.label(RichText::new(tr.t("topmost")).weak().size(11.0));
                     }
                 });
             }
@@ -86,7 +87,7 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
                 .collect();
             if !available.is_empty() {
                 ui.add_space(4.0);
-                ui.label(RichText::new("Available styles").weak());
+                ui.label(RichText::new(tr.t("Available styles")).weak());
                 for entry in available {
                     if ui.button(format!("Enable {}", entry.name)).clicked() {
                         toggle = Some((entry.id(), true));
@@ -95,22 +96,22 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
             }
             ui.separator();
             if !app.map.style.settings().is_empty()
-                && ui.button("Style settings…").clicked()
+                && ui.button(tr.t("Style settings…")).clicked()
             {
                 app.shell.style_settings_dialog = true;
                 app.shell.style_settings_error = None;
             }
             ui.separator();
-            ui.label(RichText::new("Load a stylesheet").strong());
+            ui.label(RichText::new(tr.t("Load a stylesheet")).strong());
             ui.horizontal(|ui| {
                 let response = ui.add(
                     TextEdit::singleline(&mut app.shell.style_path_input)
                         .desired_width(300.0)
-                        .hint_text("/path/to/style.mapcss"),
+                        .hint_text(tr.t("/path/to/style.mapcss")),
                 );
                 let submitted = response.lost_focus()
                     && ui.input(|input| input.key_pressed(egui::Key::Enter));
-                if ui.button("Load").clicked() || submitted {
+                if ui.button(tr.t("Load")).clicked() || submitted {
                     let path = PathBuf::from(app.shell.style_path_input.trim());
                     if path.as_os_str().is_empty() {
                         app.shell.style_error = Some("Enter a path to a .mapcss file".to_owned());
@@ -141,9 +142,9 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
             Ok(()) => {
                 app.shell.style_error = app.persist_settings().err();
                 app.shell.set_status(if enabled {
-                    format!("Map style enabled: {id}")
+                    format!("{}: {id}", tr.t("Map style enabled"))
                 } else {
-                    format!("Map style disabled: {id}")
+                    format!("{}: {id}", tr.t("Map style disabled"))
                 });
             }
             Err(error) => app.shell.style_error = Some(error),
@@ -153,7 +154,7 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
         && app.map.style.move_style(&id, delta)
     {
         app.shell.style_error = app.persist_settings().err();
-        app.shell.set_status(format!("Map style order: {id}"));
+        app.shell.set_status(format!("{}: {id}", tr.t("Map style order")));
     }
     if let Some(path) = load_path {
         match app.map.style.load_file(&path) {
@@ -178,16 +179,18 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
 /// Makes a catalog style active and persists the choice. Shared by the style
 /// dialog and the Preferences dialog's Map style tab.
 pub(crate) fn select_style(app: &mut RosmApp, id: &str) -> Result<(), String> {
+    let tr = app.shell.language;
     app.map.style.select(id)?;
     app.persist_settings()?;
     app.shell
-        .set_status(format!("Map style: {}", app.map.style.name));
+        .set_status(format!("{}: {}", tr.t("Map style"), app.map.style.name));
     Ok(())
 }
 
 /// The active style's `setting::*` declarations as checkboxes, with their
 /// current values and their defaults.
 fn settings_window(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let tr = app.shell.language;
     if !app.shell.style_settings_dialog {
         return;
     }
@@ -196,7 +199,7 @@ fn settings_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     let style_name = app.map.style.name.clone();
     let mut changed: Option<(String, bool)> = None;
     let mut reset = false;
-    egui::Window::new("Map style settings")
+    egui::Window::new(tr.t("Map style settings"))
         .collapsible(false)
         .resizable(true)
         .default_width(420.0)
@@ -207,7 +210,7 @@ fn settings_window(app: &mut RosmApp, ui: &mut egui::Ui) {
             );
             ui.separator();
             if settings.is_empty() {
-                ui.label("This style does not declare any settings.");
+                ui.label(tr.t("This style does not declare any settings."));
                 return;
             }
             for setting in &settings {
@@ -223,9 +226,10 @@ fn settings_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                     ui.add_space(18.0);
                     ui.label(
                         RichText::new(format!(
-                            "{}  ·  default: {}",
+                            "{}  ·  {}: {}",
                             setting.name,
-                            if setting.default { "on" } else { "off" }
+                            tr.t("default"),
+                            tr.t(if setting.default { "on" } else { "off" })
                         ))
                         .weak()
                         .size(11.0),
@@ -233,7 +237,7 @@ fn settings_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 });
             }
             ui.separator();
-            if ui.button("Reset to defaults").clicked() {
+            if ui.button(tr.t("Reset to defaults")).clicked() {
                 reset = true;
             }
             if let Some(error) = &app.shell.style_settings_error {
@@ -248,7 +252,7 @@ fn settings_window(app: &mut RosmApp, ui: &mut egui::Ui) {
         app.map.style.set_setting(&name, value);
         finish_setting_change(
             app,
-            format!("Style setting {name}: {}", if value { "on" } else { "off" }),
+            format!("{} {name}: {}", tr.t("Style setting"), tr.t(if value { "on" } else { "off" })),
         );
     }
     if reset {

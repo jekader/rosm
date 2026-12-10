@@ -1,7 +1,7 @@
 # ROSM language catalog: it
 # Format: msgid<TAB>msgstr (escapes: \\, \t, \n).
 # Generated from JOSM's .lang files by tools/josm-translations.
-# 84 of 459 English msgids matched (18%); the rest fall back to English.
+# 124 of 700 English msgids matched (18%); the rest fall back to English.
 # Hand edits are welcome; regenerating replaces this file.
 Add	Aggiungi
 Add tag	Aggiungi etichetta
@@ -9,21 +9,34 @@ Add to selection	Aggiungi alla selezione
 Advanced	Avanzate
 Advanced info	Informazioni avanzate
 Advanced info (web)	Informazioni avanzate (web)
+All	Tutti
 Apply	Applica
+Areas around places	Aree attorno le località
 Cancel	Annulla
 Changeset	Gruppo di modifiche
+Changeset tags:	Tag del changeset:
 Changesets	Gruppi di modifiche
 Clear	Cancella
 Close	Chiudi
+Close note	Chiudi nota
+Comment	Commento
 Convert	Converti
 Copy	Copia
 Copy server URLs	Copia indirizzi dei server
+Create note	Crea nota
+Created	Creato
 Default	Predefinito
 Delete	Cancella
 Discard	Annulla
+Discussion	Discussione
 Dock	Darsena/bacino navale
+Down	Giù
+Download	Scarica
+Download from OSM	Scarica da OSM
+Download object	Scarica oggetto
 Duplicate	Duplica
 Edit	Modifica
+Error	Errore
 Filter	Filtro
 Fix	Correggi
 Geometry	Geometria
@@ -31,6 +44,8 @@ Help	Aiuto
 History (web)	Cronologia (web)
 Ignore	Ignora
 Imagery	Immagini aeree
+Keep	Mantieni
+Key	Chiave
 Language	Lingua
 Latitude	Latitudine
 Layers	Livelli
@@ -38,17 +53,24 @@ Longitude	Longitudine
 Map	Mappa
 Merge	Unisci
 Merge selection	Unisci selezione
+Method	Metodo
+Mine	Miniera
+Mirror	Rispecchia
 Move down	Sposta in basso
 Move up	Sposta in alto
 Next	Successivo
+No proxy for	Nessun proxy per
+No tags	Nessun tag
 Node	Nodo
 Nodes	Nodi
 Non-branching way sequences	Sequenze di percorsi non ramificati
+Note	Nota
 Notes	Annotazioni
 OSM API	API OSM
 Opacity	Opacità
 Open	Aperto
 Open OSM file	Apri file OSM
+Other	Altro
 Path	Sentiero
 Photo	Fotografia
 Plugins	Estensioni
@@ -57,11 +79,18 @@ Preferences	Preferenze
 Previous	Precedente
 Projection	Proiezione
 Purge	Epura
+Redo	Ripeti
+Reference	Riferimento
 Relation	Relazione
 Relations	Relazioni
+Reload	Ricarica
 Reload from file	Ricarica da file
 Remove	Elimina
+Reopen note	Riapri la nota
 Reset	Azzera
+Restart	Riavvia
+Restore	Ripristina
+Reverse	Inverti
 Role	Ruolo
 Save	Salva
 Save OSM file	Salva file OSM
@@ -73,17 +102,28 @@ Selection	Selezione
 Show	Visualizza
 Simplify	Semplifica
 Simplify way	Semplifica percorso
+Source	Fonte
 Tag checker rules	Regole controllo etichette
 Tags	Etichette
+Toolbar	Barra degli strumenti
+URL:	Indirizzo URL:
+Undo	Annulla
 Unsaved changes	Modifiche non salvate
+Up	Su
 Update data	Aggiorna dati
 Update modified	Aggiorna oggetti modificati
 Update selection	Aggiorna selezione
+Upload	Carica
 Value	Valore
 View	Visualizza
+Warning	Attenzione
 Ways	Percorsi
 Zoom to selection	Ingrandisci visuale sulla selezione
+closed	chiuso
+default	predefinito
 disabled	disabili
+imagery	immagini aeree
 layer	livello
 none	nessuno
+open	aperto
 unknown	sconosciuto

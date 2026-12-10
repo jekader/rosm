@@ -639,20 +639,34 @@ mod tests {
         let image = render_and_check(&mut app, "dock-collapsed.png");
         let dark = crate::ui::theme::dock_bg(true);
         let light = crate::ui::theme::dock_bg(false);
-        let tab = image
-            .pixels()
-            .filter(|pixel| {
+        // Only the right edge: the tab is the dock-coloured block there.
+        let tab: Vec<(u32, u32)> = image
+            .enumerate_pixels()
+            .filter(|(x, _, _)| x + 60 >= image.width())
+            .filter(|(_, _, pixel)| {
                 pixel.0[..3] == [dark.r(), dark.g(), dark.b()]
                     || pixel.0[..3] == [light.r(), light.g(), light.b()]
             })
-            .count();
+            .map(|(x, y, _)| (x, y))
+            .collect();
         assert!(
-            tab > 300,
-            "expected the collapsed dock tab, got {tab} pixels"
+            tab.len() > 300,
+            "expected the collapsed dock tab, got {} pixels",
+            tab.len()
         );
         assert!(
-            tab < 3000,
-            "the collapsed dock tab must not be a full-height strip, got {tab} pixels"
+            tab.len() < 3000,
+            "the collapsed dock tab must not be a full-height strip, got {} pixels",
+            tab.len()
+        );
+        // The tab hugs the top of the right edge instead of being centred.
+        let min_y = tab.iter().map(|(_, y)| *y).min().unwrap();
+        assert!(min_y < 20, "the tab starts at y={min_y}, not the top");
+        let at_top = tab.iter().filter(|(_, y)| *y < 40).count();
+        assert!(
+            at_top * 2 > tab.len(),
+            "only {at_top} of {} tab pixels are at the top",
+            tab.len()
         );
     }
 

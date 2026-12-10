@@ -317,6 +317,8 @@ Mirror the selection east-west	Mirror the selection east-west
 Mirror the selection east-west (Shift+M)	Mirror the selection east-west (Shift+M)
 Move	Move
 Move down	Move down
+Move to the bottom	Move to the bottom
+Move to the top	Move to the top
 Move selection	Move selection
 Move selection to coordinates…	Move selection to coordinates…
 Move up	Move up
@@ -381,6 +383,7 @@ Open this recently edited relation	Open this recently edited relation
 Open…	Open…
 Order	Order
 Origin	Origin
+Order the members by type, id and role	Order the members by type, id and role
 Other	Other
 Overpass queries use this interpreter endpoint.	Overpass queries use this interpreter endpoint.
 Overpass server	Overpass server
@@ -552,6 +555,7 @@ Skipped WASM plugins	Skipped WASM plugins
 Slippy map	Slippy map
 Sort by tag	Sort by tag
 Sort by value	Sort by value
+Sort members	Sort members
 Source	Source
 Spacing	Spacing
 Split	Split

@@ -734,7 +734,13 @@ fn tag_label_cell(ui: &mut egui::Ui, rect: Rect, text: &str, hover: Option<Strin
     );
 }
 
-fn tag_editor(app: &mut RosmApp, ui: &mut egui::Ui) {
+pub(crate) fn tag_editor(app: &mut RosmApp, ui: &mut egui::Ui) {
+    tag_editor_salted(app, ui, "tags");
+}
+
+/// [`tag_editor`] with an id salt, so the table can also live in a window
+/// (the relation editor) without clashing with the dock's widget ids.
+pub(crate) fn tag_editor_salted(app: &mut RosmApp, ui: &mut egui::Ui, salt: &'static str) {
     let tr = app.shell.language;
     ui.label(RichText::new(tr.t("Tags")).strong());
     let data_keys = TagSuggestions::data_keys(app.data());
@@ -770,7 +776,7 @@ fn tag_editor(app: &mut RosmApp, ui: &mut egui::Ui) {
                 ui,
                 key_rect,
                 &mut row.key,
-                egui::Id::new(("tag-key", index)),
+                egui::Id::new((salt, "tag-key", index)),
                 "",
                 true,
             );
@@ -778,7 +784,7 @@ fn tag_editor(app: &mut RosmApp, ui: &mut egui::Ui) {
                 ui,
                 value_rect,
                 &mut row.value,
-                egui::Id::new(("tag-value", index)),
+                egui::Id::new((salt, "tag-value", index)),
                 "",
                 false,
             );
@@ -816,7 +822,7 @@ fn tag_editor(app: &mut RosmApp, ui: &mut egui::Ui) {
             ui,
             key_rect,
             &mut editor.new_key,
-            egui::Id::new("tag-new-key"),
+            egui::Id::new((salt, "tag-new-key")),
             "key",
             true,
         );
@@ -824,7 +830,7 @@ fn tag_editor(app: &mut RosmApp, ui: &mut egui::Ui) {
             ui,
             value_rect,
             &mut editor.new_value,
-            egui::Id::new("tag-new-value"),
+            egui::Id::new((salt, "tag-new-value")),
             "value",
             false,
         );
@@ -852,7 +858,7 @@ fn tag_editor(app: &mut RosmApp, ui: &mut egui::Ui) {
             ));
         }
         if enter_in_key && !editor.new_key.trim().is_empty() {
-            ui.memory_mut(|memory| memory.request_focus(egui::Id::new("tag-new-value")));
+            ui.memory_mut(|memory| memory.request_focus(egui::Id::new((salt, "tag-new-value"))));
         }
         ui.add_space(3.0);
         if ui
@@ -864,7 +870,7 @@ fn tag_editor(app: &mut RosmApp, ui: &mut egui::Ui) {
             if let Some(added) = editor.take_new() {
                 edit = Some(added);
                 // Leave a fresh row ready for the next tag.
-                ui.memory_mut(|memory| memory.request_focus(egui::Id::new("tag-new-key")));
+                ui.memory_mut(|memory| memory.request_focus(egui::Id::new((salt, "tag-new-key"))));
             }
         }
         if editor.rows.is_empty() {

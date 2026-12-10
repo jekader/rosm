@@ -242,6 +242,28 @@ impl PaintStats {
     }
 }
 
+/// The primitives directly referenced by the selected relations. Selecting a
+/// relation highlights its members, like JOSM's relation editor.
+fn selected_relation_members(data: &DataSet, selection: &Selection) -> HashSet<PrimitiveRef> {
+    let mut members = HashSet::new();
+    for primitive in selection.items() {
+        let PrimitiveRef::Relation(id) = *primitive else {
+            continue;
+        };
+        let Some(relation) = data.relation(id).filter(|relation| !relation.deleted) else {
+            continue;
+        };
+        for member in &relation.members {
+            members.insert(match member.kind.as_str() {
+                "node" => PrimitiveRef::Node(member.id),
+                "way" => PrimitiveRef::Way(member.id),
+                _ => PrimitiveRef::Relation(member.id),
+            });
+        }
+    }
+    members
+}
+
 /// One way's staged paint data between the fill pass and the z-index line pass.
 struct PaintedWay {
     id: i64,
@@ -2020,6 +2042,7 @@ impl MapView {
         center: (f64, f64),
         data: &DataSet,
         selection: &Selection,
+        relation_members: &HashSet<PrimitiveRef>,
         preview: Option<&MovePreview>,
         zoom: f64,
         revision: u64,
@@ -2044,10 +2067,12 @@ impl MapView {
             }
             let rings = &area.rings;
             let outer_ways = &area.outer_ways;
+            let selected = selection.contains(PrimitiveRef::Relation(relation.id))
+                || relation_members.contains(&PrimitiveRef::Relation(relation.id));
             let geometry = Geometry {
                 closed: true,
                 area_style: true,
-                selected: selection.contains(PrimitiveRef::Relation(relation.id)),
+                selected,
             };
             let mut style = match self.style.cached_style(
                 PrimKind::Relation,
@@ -2114,6 +2139,11 @@ impl MapView {
             }
             if disabled {
                 style = style.dimmed();
+            }
+            if selected {
+                // Keep the area's fill and mark the selection with a thicker
+                // accent outline.
+                style = style.selected(self.selection_color);
             }
 
             let screen_rings: Vec<Vec<Pos2>> = rings
@@ -2231,13 +2261,24 @@ impl MapView {
                 }
             }
         }
+        // Members of a selected relation are highlighted like selected objects.
+        let relation_members = selected_relation_members(data, selection);
 
         // ---- gather: relation areas ----
         let mut areas = Vec::new();
         if self.show_ways {
             stats.ways = cache.way_count();
             areas = self.gather_relation_areas(
-                rect, center, data, selection, preview, zoom, revision, &cache, &mut stats,
+                rect,
+                center,
+                data,
+                selection,
+                &relation_members,
+                preview,
+                zoom,
+                revision,
+                &cache,
+                &mut stats,
             );
         }
         let relations_done = started.elapsed();
@@ -2264,7 +2305,8 @@ impl MapView {
                     continue;
                 }
                 let disabled = self.disabled.contains(&PrimitiveRef::Way(way.id));
-                let selected = selection.contains(PrimitiveRef::Way(way.id));
+                let selected = selection.contains(PrimitiveRef::Way(way.id))
+                    || relation_members.contains(&PrimitiveRef::Way(way.id));
                 let screen_w = ((way.bounds.max_x - way.bounds.min_x) * self.zoom) as f32;
                 let screen_h = ((way.bounds.max_y - way.bounds.min_y) * self.zoom) as f32;
                 if screen_w.max(screen_h) < WAY_MIN_SCREEN_SIZE {
@@ -2378,6 +2420,7 @@ impl MapView {
                     let node = cache.node(index);
                     if self.hidden.contains(&PrimitiveRef::Node(node.id))
                         || selection.contains(PrimitiveRef::Node(node.id))
+                        || relation_members.contains(&PrimitiveRef::Node(node.id))
                     {
                         continue;
                     }
@@ -2624,12 +2667,25 @@ impl MapView {
             }
             stats.nodes_drawn += drawn;
 
-            // Selected nodes are always drawn, even when the LOD hides the rest.
+            // Selected nodes (and members of a selected relation) are always
+            // drawn, even when the LOD hides the rest.
             paint.set_overlay(true);
-            for primitive in selection.items() {
-                let PrimitiveRef::Node(id) = *primitive else {
-                    continue;
-                };
+            let mut highlighted_nodes: Vec<i64> = selection
+                .items()
+                .iter()
+                .filter_map(|primitive| match primitive {
+                    PrimitiveRef::Node(id) => Some(*id),
+                    _ => None,
+                })
+                .collect();
+            for primitive in &relation_members {
+                if let PrimitiveRef::Node(id) = primitive {
+                    highlighted_nodes.push(*id);
+                }
+            }
+            highlighted_nodes.sort_unstable();
+            highlighted_nodes.dedup();
+            for id in highlighted_nodes {
                 let Some(node) = cache.node_by_id(id) else {
                     continue;
                 };
@@ -3197,6 +3253,31 @@ mod tests {
         view.paint(&painter(), r, &data, &Selection::default(), None, None);
         assert_eq!(view.last_stats().detail, Detail::Full);
         assert!(view.last_stats().dropped.is_empty());
+    }
+
+    #[test]
+    fn selecting_a_relation_highlights_its_members() {
+        let data = parse_str(
+            "<osm version='0.6'>
+               <node id='1' lat='0' lon='0'/>
+               <way id='10'><nd ref='1'/></way>
+               <relation id='20'>
+                 <member type='node' ref='1' role=''/>
+                 <member type='way' ref='10' role='outer'/>
+                 <member type='relation' ref='21' role='sub'/>
+               </relation>
+             </osm>",
+        );
+        let mut selection = Selection::default();
+        selection.set(PrimitiveRef::Relation(20));
+        let members = selected_relation_members(&data, &selection);
+        assert!(members.contains(&PrimitiveRef::Node(1)));
+        assert!(members.contains(&PrimitiveRef::Way(10)));
+        assert!(members.contains(&PrimitiveRef::Relation(21)));
+        // A non-relation selection highlights nothing extra.
+        let mut selection = Selection::default();
+        selection.set(PrimitiveRef::Way(10));
+        assert!(selected_relation_members(&data, &selection).is_empty());
     }
 
     #[test]

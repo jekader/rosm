@@ -1098,6 +1098,55 @@ impl RosmApp {
         }
     }
 
+    /// Changes one member's type, keeping its id, role and position.
+    pub fn set_relation_member_type(&mut self, index: usize, kind: &str) {
+        let Some(id) = self.shell.relation_editor.target else {
+            self.shell.set_status("Open a relation first");
+            return;
+        };
+        match self.editor.set_relation_member_type(id, index, kind) {
+            Ok(()) => {
+                self.dirty = true;
+                if let Some(relation) = self.editor.data.relation(id) {
+                    self.shell.relation_editor.sync(relation);
+                }
+                self.shell
+                    .set_status(format!("Member {} is now a {kind}", index + 1));
+            }
+            Err(error) => self.shell.set_status(error.to_string()),
+        }
+    }
+
+    /// Sorts the edited relation's members by type, id and role as one undo
+    /// step (JOSM's sort members).
+    pub fn sort_relation_members(&mut self) {
+        let Some(id) = self.shell.relation_editor.target else {
+            self.shell.set_status("Open a relation first");
+            return;
+        };
+        let Some(relation) = self.editor.data.relation(id) else {
+            self.shell
+                .set_status(format!("Relation {id} is not in the data"));
+            return;
+        };
+        let order = crate::relations::sorted_member_order(&relation.members);
+        if order.iter().copied().eq(0..order.len()) {
+            self.shell.set_status("The members are already sorted");
+            return;
+        }
+        match self.editor.reorder_relation_members(id, &order) {
+            Ok(()) => {
+                self.dirty = true;
+                if let Some(relation) = self.editor.data.relation(id) {
+                    self.shell.relation_editor.reset(relation);
+                }
+                self.shell
+                    .set_status(format!("Sorted {} members of relation {id}", order.len()));
+            }
+            Err(error) => self.shell.set_status(error.to_string()),
+        }
+    }
+
     // ------------------------------------------------------------------
     // Presets
     // ------------------------------------------------------------------
@@ -7182,6 +7231,52 @@ mod tests {
         app.undo();
         assert_eq!(app.data().relation(id).unwrap().members.len(), 3);
         assert_eq!(app.shell.relation_editor.roles.len(), 3);
+    }
+
+    #[test]
+    fn relation_member_type_sort_and_top_bottom_edits_are_undoable() {
+        let mut app = app();
+        app.shell
+            .selection
+            .set_many([PrimitiveRef::Node(1), PrimitiveRef::Node(2)]);
+        app.create_relation_from_selection();
+        let Some(PrimitiveRef::Relation(id)) = app.shell.selection.single() else {
+            panic!("the new relation is selected");
+        };
+        app.shell.selection.set(PrimitiveRef::Way(10));
+        app.add_selection_to_relation();
+        assert_eq!(app.data().relation(id).unwrap().members.len(), 3);
+
+        // Changing the type of one member is one undo step.
+        app.set_relation_member_type(0, "relation");
+        assert_eq!(
+            app.data().relation(id).unwrap().members[0].kind,
+            "relation"
+        );
+        app.undo();
+        assert_eq!(app.data().relation(id).unwrap().members[0].kind, "node");
+
+        // Put the way first, then sort it back: the sort is one undo step.
+        app.move_relation_member(2, 0);
+        assert_eq!(app.data().relation(id).unwrap().members[0].kind, "way");
+        app.sort_relation_members();
+        let kinds: Vec<String> = app
+            .data()
+            .relation(id)
+            .unwrap()
+            .members
+            .iter()
+            .map(|member| member.kind.clone())
+            .collect();
+        assert_eq!(kinds, ["node", "node", "way"]);
+        app.undo();
+        assert_eq!(app.data().relation(id).unwrap().members[0].kind, "way");
+
+        // Top and bottom are moves too.
+        app.move_relation_member(0, 2);
+        assert_eq!(app.data().relation(id).unwrap().members[2].kind, "way");
+        app.move_relation_member(2, 0);
+        assert_eq!(app.data().relation(id).unwrap().members[0].kind, "way");
     }
 
     #[test]

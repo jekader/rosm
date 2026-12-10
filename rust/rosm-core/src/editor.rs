@@ -745,6 +745,74 @@ impl Editor {
         })
     }
 
+    /// Changes the type of one relation member, keeping its id, role and
+    /// position, as one undoable command (JOSM
+    /// `RelationMemberTypeChangeCommand`).
+    pub fn set_relation_member_type(
+        &mut self,
+        relation: i64,
+        index: usize,
+        kind: &str,
+    ) -> Result<(), EditError> {
+        self.apply("Change relation member type", |data, _| {
+            if !matches!(kind, "node" | "way" | "relation") {
+                return err(format!("unknown member type '{kind}'"));
+            }
+            let Some(target) = data.relation_mut(relation) else {
+                return err(format!("relation {relation} does not exist"));
+            };
+            if target.deleted {
+                return err(format!("relation {relation} is deleted"));
+            }
+            let Some(member) = target.members.get_mut(index) else {
+                return err(format!(
+                    "member index {index} is past the end of relation {relation}"
+                ));
+            };
+            if member.kind != kind {
+                member.kind = kind.to_owned();
+                target.modified = true;
+            }
+            Ok(())
+        })
+    }
+
+    /// Reorders a relation's members to `order`, a permutation of the current
+    /// indices, as one undoable command (JOSM `RelationMemberSortCommand`).
+    pub fn reorder_relation_members(
+        &mut self,
+        relation: i64,
+        order: &[usize],
+    ) -> Result<(), EditError> {
+        self.apply("Sort relation members", |data, _| {
+            let Some(target) = data.relation_mut(relation) else {
+                return err(format!("relation {relation} does not exist"));
+            };
+            if target.deleted {
+                return err(format!("relation {relation} is deleted"));
+            }
+            if order.len() != target.members.len() {
+                return err(format!(
+                    "order has {} entries for {} members",
+                    order.len(),
+                    target.members.len()
+                ));
+            }
+            let mut seen = vec![false; order.len()];
+            for &index in order {
+                if index >= order.len() || seen[index] {
+                    return err("order is not a permutation of the member indices");
+                }
+                seen[index] = true;
+            }
+            let reordered: Vec<Member> =
+                order.iter().map(|&index| target.members[index].clone()).collect();
+            target.members = reordered;
+            target.modified = true;
+            Ok(())
+        })
+    }
+
     pub fn move_node(&mut self, id: i64, lat: f64, lon: f64) -> Result<(), EditError> {
         self.apply("Move node", |data, _| {
             let Some(node) = data.node_mut(id) else {
@@ -5905,6 +5973,34 @@ mod tests {
         );
         assert!(editor.undo());
         assert_eq!(editor.data.relation(relation).unwrap().members[0].role, "");
+
+        // A member type change is one undoable command.
+        editor.set_relation_member_type(relation, 0, "way").unwrap();
+        assert_eq!(
+            editor.data.relation(relation).unwrap().members[0].kind,
+            "way"
+        );
+        assert!(editor.undo());
+        assert_eq!(
+            editor.data.relation(relation).unwrap().members[0].kind,
+            "node"
+        );
+
+        // Reordering the members is one undoable command too.
+        editor.reorder_relation_members(relation, &[1, 0]).unwrap();
+        assert_eq!(
+            editor.data.relation(relation).unwrap().members[0].kind,
+            "way"
+        );
+        assert!(editor.undo());
+        assert_eq!(
+            editor.data.relation(relation).unwrap().members[0].kind,
+            "node"
+        );
+        assert!(editor.reorder_relation_members(relation, &[0]).is_err());
+        assert!(editor.reorder_relation_members(relation, &[0, 0]).is_err());
+        assert!(editor.set_relation_member_type(relation, 0, "area").is_err());
+        assert!(editor.set_relation_member_type(relation, 9, "way").is_err());
 
         // Validation.
         assert!(editor.remove_relation_members(relation, &[9]).is_err());

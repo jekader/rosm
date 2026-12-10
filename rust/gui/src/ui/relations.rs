@@ -241,6 +241,8 @@ fn editor_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     let mut remove: Option<usize> = None;
     let mut move_member: Option<(usize, usize)> = None;
     let mut role_edit: Option<(usize, String)> = None;
+    let mut type_change: Option<(usize, String)> = None;
+    let mut sort_members = false;
     let mut add_members = false;
     let mut select_members = false;
     let mut download_members = false;
@@ -290,6 +292,13 @@ fn editor_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 {
                     download_members = true;
                 }
+                if ui
+                    .small_button(tr.t("Sort members"))
+                    .on_hover_text(tr.t("Order the members by type, id and role"))
+                    .clicked()
+                {
+                    sort_members = true;
+                }
             });
             if !relation.tags.is_empty() {
                 ui.horizontal_wrapped(|ui| {
@@ -298,6 +307,13 @@ fn editor_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                         ui.monospace(format!("{key}={value}"));
                     }
                 });
+            }
+            // The tags table edits the relation while it is the selection; a
+            // member row click moves the selection, so the button comes back.
+            if app.shell.selection.single() == Some(PrimitiveRef::Relation(id)) {
+                app.ensure_tags();
+                crate::ui::docks::tag_editor_salted(app, ui, "relation-tags");
+                ui.separator();
             }
             ui.horizontal(|ui| {
                 ui.label(RichText::new(tr.t("Filter members")).weak());
@@ -366,6 +382,22 @@ fn editor_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                                 {
                                     linked_select = Some(reference);
                                 }
+                                let mut kind = member.kind.clone();
+                                egui::ComboBox::from_id_salt(("member_kind", id, index))
+                                    .selected_text(kind.clone())
+                                    .width(70.0)
+                                    .show_ui(ui, |ui| {
+                                        for option in ["node", "way", "relation"] {
+                                            ui.selectable_value(
+                                                &mut kind,
+                                                option.to_owned(),
+                                                option,
+                                            );
+                                        }
+                                    });
+                                if kind != member.kind {
+                                    type_change = Some((index, kind));
+                                }
                                 if let Some(role) =
                                     app.shell.relation_editor.roles.get_mut(index)
                                 {
@@ -399,6 +431,23 @@ fn editor_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                                         .clicked()
                                     {
                                         move_member = Some((index, index + 1));
+                                    }
+                                    if ui
+                                        .add_enabled(index > 0, Button::new(tr.t("⤒")))
+                                        .on_hover_text(tr.t("Move to the top"))
+                                        .clicked()
+                                    {
+                                        move_member = Some((index, 0));
+                                    }
+                                    if ui
+                                        .add_enabled(
+                                            index + 1 < relation.members.len(),
+                                            Button::new(tr.t("⤓")),
+                                        )
+                                        .on_hover_text(tr.t("Move to the bottom"))
+                                        .clicked()
+                                    {
+                                        move_member = Some((index, relation.members.len() - 1));
                                     }
                                     if ui
                                         .small_button(tr.t("×"))
@@ -479,6 +528,12 @@ fn editor_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     }
     if let Some((index, role)) = role_edit {
         app.set_relation_member_role(index, &role);
+    }
+    if let Some((index, kind)) = type_change {
+        app.set_relation_member_type(index, &kind);
+    }
+    if sort_members {
+        app.sort_relation_members();
     }
     if add_members {
         app.add_selection_to_relation();

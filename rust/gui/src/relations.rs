@@ -203,6 +203,30 @@ impl RelationEditor {
     }
 }
 
+/// Rank of a member type for sorting: nodes, then ways, then relations.
+fn member_kind_rank(kind: &str) -> u8 {
+    match kind {
+        "node" => 0,
+        "way" => 1,
+        _ => 2,
+    }
+}
+
+/// Member indices sorted by type, id and role. The order is a permutation
+/// that the relation editor applies as one undoable command.
+pub fn sorted_member_order(members: &[Member]) -> Vec<usize> {
+    let mut order: Vec<usize> = (0..members.len()).collect();
+    order.sort_by(|&left, &right| {
+        let a = &members[left];
+        let b = &members[right];
+        member_kind_rank(&a.kind)
+            .cmp(&member_kind_rank(&b.kind))
+            .then(a.id.cmp(&b.id))
+            .then(a.role.cmp(&b.role))
+    });
+    order
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -235,6 +259,39 @@ mod tests {
         assert!(editor.member_visible(&relation.members[1]));
         editor.open(1, &relation);
         assert!(editor.member_filter.is_empty(), "opening resets the filter");
+    }
+
+    #[test]
+    fn sorting_orders_by_type_then_id_then_role() {
+        let members = vec![
+            Member {
+                kind: "relation".into(),
+                id: 1,
+                role: String::new(),
+            },
+            Member {
+                kind: "way".into(),
+                id: 30,
+                role: "outer".into(),
+            },
+            Member {
+                kind: "node".into(),
+                id: 5,
+                role: String::new(),
+            },
+            Member {
+                kind: "way".into(),
+                id: 10,
+                role: "inner".into(),
+            },
+            Member {
+                kind: "way".into(),
+                id: 10,
+                role: "outer".into(),
+            },
+        ];
+        assert_eq!(sorted_member_order(&members), vec![2, 3, 4, 1, 0]);
+        assert!(sorted_member_order(&[]).is_empty());
     }
 
     #[test]

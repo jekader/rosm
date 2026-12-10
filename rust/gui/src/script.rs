@@ -1238,6 +1238,18 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
                 .map_err(|_| "to index is not a number".to_owned())?;
             app.move_relation_member(from, to);
         }
+        "relation-type" => {
+            // relation-type INDEX KIND
+            let mut parts = rest.splitn(2, char::is_whitespace);
+            let index: usize = parts
+                .next()
+                .unwrap_or_default()
+                .parse()
+                .map_err(|_| "member index is not a number".to_owned())?;
+            let kind = parts.next().unwrap_or_default().trim();
+            app.set_relation_member_type(index, kind);
+        }
+        "relation-sort" => app.sort_relation_members(),
         "relation-remove" => {
             let indices: Result<Vec<usize>, String> = rest
                 .split_whitespace()

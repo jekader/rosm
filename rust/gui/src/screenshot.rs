@@ -493,6 +493,17 @@ mod tests {
     }
 
     #[test]
+    fn renders_the_relation_editor() {
+        let fixture =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/relation-editor.osm");
+        let mut app = RosmApp::open(&fixture).expect("fixture parses");
+        app.open_relation_editor(20);
+        assert!(app.shell.relation_editor.is_open());
+        assert_eq!(app.shell.relation_editor.roles.len(), 5);
+        render_and_check(&mut app, "relation-editor.png");
+    }
+
+    #[test]
     fn renders_every_map_style() {
         let mut app = RosmApp::open(&style_fixture()).expect("style fixture parses");
         app.map.style.select("builtin:JOSM default").unwrap();

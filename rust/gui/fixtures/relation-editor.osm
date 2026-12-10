@@ -1,0 +1,27 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<osm version='0.6' upload='never' generator='rosm'>
+  <node id='1' lat='52.5000' lon='13.4000'/>
+  <node id='2' lat='52.5010' lon='13.4010'/>
+  <node id='3' lat='52.5000' lon='13.4020'/>
+  <way id='10'>
+    <nd ref='1'/>
+    <nd ref='2'/>
+  </way>
+  <way id='11'>
+    <nd ref='2'/>
+    <nd ref='3'/>
+  </way>
+  <relation id='20'>
+    <member type='way' ref='10' role='outer'/>
+    <member type='node' ref='1' role='label'/>
+    <member type='way' ref='11' role='inner'/>
+    <member type='relation' ref='21' role='sub'/>
+    <member type='node' ref='99' role='missing'/>
+    <tag k='type' v='multipolygon'/>
+    <tag k='name' v='Editor demo'/>
+  </relation>
+  <relation id='21'>
+    <member type='node' ref='2' role=''/>
+    <tag k='type' v='route'/>
+  </relation>
+</osm>

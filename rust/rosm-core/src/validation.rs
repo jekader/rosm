@@ -2517,7 +2517,6 @@ fn analyse_overlap(
 // ----------------------------------------------------------------------
 
 fn duplicate_nodes(data: &DataSet) -> Vec<ValidationError> {
-    const TEST: &str = "Duplicated nodes";
     // Group nodes by OSM coordinate. A linear scan over a growing group list
     // is quadratic: a country extract has hundreds of thousands of nodes, so
     // sort one (coordinate, id) vector instead and walk the equal-key runs.
@@ -2534,6 +2533,7 @@ fn duplicate_nodes(data: &DataSet) -> Vec<ValidationError> {
     // Live nodes arrive in id order and the sort is stable, so each run keeps
     // its members in id order, exactly like the old insertion-order grouping.
     points.sort_by_key(|(key, _)| *key);
+    let by_node = ways_by_node(data);
     let mut errors = Vec::new();
     let mut start = 0;
     while start < points.len() {
@@ -2553,22 +2553,114 @@ fn duplicate_nodes(data: &DataSet) -> Vec<ValidationError> {
             elevations.sort_unstable();
             elevations.dedup();
             if elevations.len() != nodes.len() {
-                errors.push(
-                    ValidationError::new(
-                        TEST,
-                        "Nodes at same position",
-                        None,
-                        Severity::Warning,
-                        nodes.iter().map(|node| Primitive::Node(node.id)).collect(),
-                    )
-                    .with_fix(Fix::MergeNodes(nodes.iter().map(|node| node.id).collect())),
-                );
+                errors.extend(duplicate_node_groups(&nodes, &by_node));
             }
         }
         start = end;
     }
     errors
 }
+
+/// `DuplicateNode.buildTestErrors`: split a coordinate group by identical tag
+/// set. Same-tag groups are classified by the tags of their parent ways
+/// (highway/railway/... make the duplicate an error, mixed or untyped parents a
+/// warning). The remaining nodes with differing tags get one warning.
+fn duplicate_node_groups(
+    nodes: &[&crate::model::Node],
+    by_node: &HashMap<i64, Vec<&Way>>,
+) -> Vec<ValidationError> {
+    const TEST: &str = "Duplicated nodes";
+    let mut errors = Vec::new();
+    let mut groups: Vec<(Vec<(&str, &str)>, Vec<i64>)> = Vec::new();
+    for node in nodes {
+        let tags = node.tags.sorted();
+        if let Some((_, ids)) = groups.iter_mut().find(|(existing, _)| *existing == tags) {
+            ids.push(node.id);
+        } else {
+            groups.push((tags, vec![node.id]));
+        }
+    }
+    let mut remaining: Vec<i64> = Vec::new();
+    for (_, ids) in &groups {
+        if ids.len() < 2 {
+            remaining.extend(ids.iter().copied());
+            continue;
+        }
+        let mut flags = [false; 9];
+        for id in ids {
+            if let Some(ways) = by_node.get(id) {
+                for way in ways {
+                    let mut typed = false;
+                    for (index, key) in DUPLICATE_PARENT_TYPES.iter().enumerate() {
+                        if way.tags.contains_key(key) {
+                            flags[index] = true;
+                            typed = true;
+                        }
+                    }
+                    if !typed {
+                        flags[0] = true;
+                    }
+                }
+            }
+        }
+        let count = flags.iter().filter(|flag| **flag).count();
+        let (message, severity) = if count > 1 {
+            ("Mixed type duplicated nodes", Severity::Warning)
+        } else if flags[1] {
+            ("Highway duplicated nodes", Severity::Error)
+        } else if flags[2] {
+            ("Railway duplicated nodes", Severity::Error)
+        } else if flags[3] {
+            ("Waterway duplicated nodes", Severity::Error)
+        } else if flags[4] {
+            ("Boundary duplicated nodes", Severity::Error)
+        } else if flags[5] {
+            ("Power duplicated nodes", Severity::Error)
+        } else if flags[6] {
+            ("Natural duplicated nodes", Severity::Error)
+        } else if flags[8] {
+            ("Building duplicated nodes", Severity::Error)
+        } else if flags[7] {
+            ("Landuse duplicated nodes", Severity::Error)
+        } else {
+            ("Other duplicated nodes", Severity::Warning)
+        };
+        let error = ValidationError::new(
+            TEST,
+            message,
+            None,
+            severity,
+            ids.iter().map(|id| Primitive::Node(*id)).collect(),
+        );
+        // JOSM can merge same-tag duplicates; only the different-tag
+        // "Nodes at same position" error is not fixable.
+        errors.push(error.with_fix(Fix::MergeNodes(ids.clone())));
+    }
+    if remaining.len() > 1 {
+        errors.push(ValidationError::new(
+            TEST,
+            "Nodes at same position",
+            None,
+            Severity::Warning,
+            remaining.iter().map(|id| Primitive::Node(*id)).collect(),
+        ));
+    }
+    errors
+}
+
+/// `DuplicateNode.TYPES`: index 0 is "none", the others are checked in the
+/// original's priority order (building before landuse).
+const DUPLICATE_PARENT_TYPES: [&str; 9] = [
+    "none",
+    "highway",
+    "railway",
+    "waterway",
+    "boundary",
+    "power",
+    "natural",
+    "landuse",
+    "building",
+];
 
 // ----------------------------------------------------------------------
 // Untagged and unconnected nodes

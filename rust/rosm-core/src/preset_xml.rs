@@ -369,6 +369,12 @@ pub struct PresetField {
     pub label: String,
     pub kind: FieldKind,
     pub match_mode: MatchMode,
+    /// `regions="…"`: the field is only valid inside these ISO3166 codes.
+    pub regions: Vec<String>,
+    /// Per-value `regions="…"` of `<list_entry>` choices, keyed by value.
+    pub value_regions: Vec<(String, Vec<String>)>,
+    /// `exclude_regions="true"`: `regions` lists where the field is invalid.
+    pub exclude_regions: bool,
 }
 
 impl PresetField {
@@ -407,6 +413,10 @@ pub struct PresetItem {
     pub conditions: Vec<PresetCondition>,
     /// Expected relation member roles (`<roles><role .../></roles>`).
     pub roles: Vec<PresetRole>,
+    /// `regions="…"`: the preset is only valid inside these ISO3166 codes.
+    pub regions: Vec<String>,
+    /// `exclude_regions="true"`: `regions` lists where the preset is invalid.
+    pub exclude_regions: bool,
 }
 
 /// One expected relation member role of a preset (`<role>`).
@@ -825,6 +835,8 @@ impl PresetCatalog {
             name,
             group: group_path.join(" / "),
             icon: node.attr("icon").map(str::to_owned),
+            regions: split_regions(node.attr("regions")),
+            exclude_regions: node.attr("exclude_regions") == Some("true"),
             ..PresetItem::default()
         };
         if let Some(types) = node.attr("type") {
@@ -911,8 +923,10 @@ impl PresetCatalog {
                             .push(format!("unknown preset chunk {reference:?}")),
                     }
                 }
-                // Labels, spaces, separators and preset links carry no tags.
-                _ => {}
+                // Wrappers such as `<optional>`, `<checkgroup>` and labels
+                // contain keyed items too; recurse so their keys and values
+                // reach the tag checker like JOSM's recursive preset walk.
+                _ => self.parse_parts(&part.children, chunks, item, depth + 1),
             }
         }
     }
@@ -977,6 +991,17 @@ fn simple_regex_matches(pattern: &str, text: &str) -> bool {
     match_here(&pattern, &text)
 }
 
+fn split_regions(text: Option<&str>) -> Vec<String> {
+    text.map(|text| {
+        text.split([',', ' ', '\t'])
+            .map(str::trim)
+            .filter(|part| !part.is_empty())
+            .map(str::to_owned)
+            .collect()
+    })
+    .unwrap_or_default()
+}
+
 fn parse_field(node: &XmlNode) -> Option<PresetField> {
     let key = node.attr("key")?.to_owned();
     let label = node
@@ -1033,11 +1058,22 @@ fn parse_field(node: &XmlNode) -> Option<PresetField> {
         ),
         _ => (FieldKind::Text { default }, MatchMode::None),
     };
+    let value_regions = node
+        .children_named("list_entry")
+        .filter_map(|entry| {
+            let value = entry.attr("value")?;
+            let regions = split_regions(entry.attr("regions"));
+            (!regions.is_empty()).then(|| (value.to_owned(), regions))
+        })
+        .collect();
     Some(PresetField {
         key,
         label,
         kind,
         match_mode: MatchMode::parse(node.attr("match").unwrap_or(""), default_mode),
+        regions: split_regions(node.attr("regions")),
+        value_regions,
+        exclude_regions: node.attr("exclude_regions") == Some("true"),
     })
 }
 

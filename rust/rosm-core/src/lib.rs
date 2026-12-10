@@ -17,6 +17,7 @@ pub mod orthogonalize;
 pub mod pbf;
 pub mod plugin;
 pub mod preset;
+pub mod preset_xml;
 pub mod search;
 pub mod simplify;
 pub mod validation;

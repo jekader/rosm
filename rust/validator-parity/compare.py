@@ -16,14 +16,9 @@ import argparse
 import collections
 import sys
 
-# ROSM (rosm-core/rosm-gui) and JOSM historically use different display names
-# for the same test. Keep this list short and explain every entry in
-# VALIDATOR-PARITY.md.
-TEST_ALIASES = {
-    # ROSM names its MapCSS checker "Tag checker"; JOSM reserves that name for
-    # the preset-driven TagChecker and calls the MapCSS one "... (MapCSS based)".
-    "Tag checker": "Tag checker (MapCSS based)",
-}
+# ROSM uses JOSM's test names. Keep this map for any historical rename; every
+# entry must be explained in VALIDATOR-PARITY.md.
+TEST_ALIASES = {}
 
 SEVERITIES = {
     "error": "error",

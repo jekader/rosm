@@ -16,7 +16,7 @@ use crate::mapcss::{
     Base, Cond, KeyPattern, LinkKind, Match, Op, ResolvedFix, Rule, Selector, TagCond,
 };
 
-const TEST_NAME: &str = "Tag checker";
+const TEST_NAME: &str = "Tag checker (MapCSS based)";
 
 /// The tag-checker stylesheets, with the labels the Preferences list shows.
 /// The keys are the stable ids persisted in the config file.

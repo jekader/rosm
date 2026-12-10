@@ -31,6 +31,7 @@ mod settings;
 mod script;
 mod spatial;
 mod svg;
+mod tag_checker;
 mod tags;
 mod tools;
 mod ui;

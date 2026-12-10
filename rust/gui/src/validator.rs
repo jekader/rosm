@@ -45,6 +45,7 @@ pub const VALIDATOR_TESTS: &[&str] = &[
     "Sharp angles",
     "Similarly named ways",
     "Tag checker",
+    "Tag checker (MapCSS based)",
     "Turn restrictions",
     "Unclosed Ways",
     "Unconnected highways",
@@ -248,6 +249,7 @@ impl RosmApp {
     pub fn run_validator(&mut self) {
         let start = std::time::Instant::now();
         let mut errors = rosm_core::validation::validate(&self.editor.data);
+        errors.extend(crate::tag_checker::run(&self.editor.data));
         errors.extend(crate::mapcss::checker::run_with(
             &self.editor.data,
             &self.validator.disabled_checker_styles,

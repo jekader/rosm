@@ -7,107 +7,125 @@
 use egui::RichText;
 
 use crate::app::RosmApp;
+use crate::i18n::Language;
 use crate::osm::{DataSet, PrimitiveRef};
 use rosm_core::model::OsmMeta;
 
 /// Formats one primitive; `None` when it no longer exists.
-pub fn describe(data: &DataSet, primitive: PrimitiveRef) -> Option<String> {
+///
+/// Only the field labels are translated: ids, coordinates, users, changesets,
+/// timestamps and tag values stay exactly as the data carries them.
+pub fn describe(data: &DataSet, primitive: PrimitiveRef, tr: Language) -> Option<String> {
     let mut out = String::new();
     match primitive {
         PrimitiveRef::Node(id) => {
             let node = data.node(id)?;
-            out.push_str(&format!("Node {id}\n"));
-            push_meta(&mut out, &node.meta);
+            out.push_str(&format!("{} {id}\n", tr.t("Node")));
+            push_meta(&mut out, &node.meta, tr);
             if node.modified {
-                out.push_str("state: modified\n");
+                out.push_str(&format!("{}\n", tr.t("state: modified")));
             }
             if node.deleted {
-                out.push_str("state: deleted\n");
+                out.push_str(&format!("{}\n", tr.t("state: deleted")));
             }
             out.push_str(&format!(
-                "coordinates: {:.7}, {:.7}\n",
-                node.lat, node.lon
+                "{}: {:.7}, {:.7}\n",
+                tr.t("coordinates"),
+                node.lat,
+                node.lon
             ));
-            push_tags(&mut out, &node.tags);
+            push_tags(&mut out, &node.tags, tr);
         }
         PrimitiveRef::Way(id) => {
             let way = data.way(id)?;
-            out.push_str(&format!("Way {id}\n"));
-            push_meta(&mut out, &way.meta);
+            out.push_str(&format!("{} {id}\n", tr.t("Way")));
+            push_meta(&mut out, &way.meta, tr);
             if way.modified {
-                out.push_str("state: modified\n");
+                out.push_str(&format!("{}\n", tr.t("state: modified")));
             }
             if way.deleted {
-                out.push_str("state: deleted\n");
+                out.push_str(&format!("{}\n", tr.t("state: deleted")));
             }
-            out.push_str(&format!(
-                "nodes ({}): {}{}\n",
-                way.nodes.len(),
-                way.nodes
-                    .iter()
-                    .map(i64::to_string)
-                    .collect::<Vec<_>>()
-                    .join(" "),
-                if way.is_closed() { "  (closed)" } else { "" }
+            out.push_str(&tr.tf(
+                "{0} ({1}): {2}{3}\n",
+                &[
+                    &tr.t("nodes"),
+                    &way.nodes.len(),
+                    &way.nodes
+                        .iter()
+                        .map(i64::to_string)
+                        .collect::<Vec<_>>()
+                        .join(" "),
+                    &if way.is_closed() {
+                        tr.t("  (closed)")
+                    } else {
+                        ""
+                    },
+                ],
             ));
-            push_tags(&mut out, &way.tags);
+            push_tags(&mut out, &way.tags, tr);
         }
         PrimitiveRef::Relation(id) => {
             let relation = data.relation(id)?;
-            out.push_str(&format!("Relation {id}\n"));
-            push_meta(&mut out, &relation.meta);
+            out.push_str(&format!("{} {id}\n", tr.t("Relation")));
+            push_meta(&mut out, &relation.meta, tr);
             if relation.modified {
-                out.push_str("state: modified\n");
+                out.push_str(&format!("{}\n", tr.t("state: modified")));
             }
             if relation.deleted {
-                out.push_str("state: deleted\n");
+                out.push_str(&format!("{}\n", tr.t("state: deleted")));
             }
-            out.push_str(&format!("members ({}):\n", relation.members.len()));
+            out.push_str(&tr.tf(
+                "{0} ({1}):\n",
+                &[&tr.t("members"), &relation.members.len()],
+            ));
             for member in &relation.members {
                 out.push_str(&format!(
-                    "  {} {}  role={}\n",
+                    "  {} {}  {}={}\n",
                     member.kind,
                     member.id,
+                    tr.t("role"),
                     if member.role.is_empty() {
-                        "(empty)"
+                        tr.t("(empty)")
                     } else {
                         &member.role
                     }
                 ));
             }
-            push_tags(&mut out, &relation.tags);
+            push_tags(&mut out, &relation.tags, tr);
         }
     }
     Some(out)
 }
 
-fn push_meta(out: &mut String, meta: &OsmMeta) {
-    out.push_str(&format!("version: {}\n", meta.version));
+fn push_meta(out: &mut String, meta: &OsmMeta, tr: Language) {
+    out.push_str(&format!("{}: {}\n", tr.t("version"), meta.version));
     if !meta.visible {
-        out.push_str("visible: no\n");
+        out.push_str(&format!("{}\n", tr.t("visible: no")));
     }
     if let Some(user) = &meta.user {
         out.push_str(&format!(
-            "user: {user}{}\n",
+            "{}: {user}{}\n",
+            tr.t("user"),
             meta.uid
-                .map(|uid| format!(" (uid {uid})"))
+                .map(|uid| tr.tf(" (uid {0})", &[&uid]))
                 .unwrap_or_default()
         ));
     }
     if let Some(changeset) = meta.changeset {
-        out.push_str(&format!("changeset: {changeset}\n"));
+        out.push_str(&format!("{}: {changeset}\n", tr.t("changeset")));
     }
     if let Some(timestamp) = &meta.timestamp {
-        out.push_str(&format!("timestamp: {timestamp}\n"));
+        out.push_str(&format!("{}: {timestamp}\n", tr.t("timestamp")));
     }
 }
 
-fn push_tags(out: &mut String, tags: &rosm_core::model::Tags) {
+fn push_tags(out: &mut String, tags: &rosm_core::model::Tags, tr: Language) {
     let sorted = tags.sorted();
     if sorted.is_empty() {
-        out.push_str("tags: none\n");
+        out.push_str(&format!("{}\n", tr.t("tags: none")));
     } else {
-        out.push_str(&format!("tags ({}):\n", sorted.len()));
+        out.push_str(&tr.tf("{0} ({1}):\n", &[&tr.t("tags"), &sorted.len()]));
         for (key, value) in sorted {
             out.push_str(&format!("  {key}={value}\n"));
         }
@@ -115,10 +133,14 @@ fn push_tags(out: &mut String, tags: &rosm_core::model::Tags) {
 }
 
 /// All selected primitives, separated by a blank line.
-pub fn describe_selection(data: &DataSet, selection: &[PrimitiveRef]) -> String {
+pub fn describe_selection(
+    data: &DataSet,
+    selection: &[PrimitiveRef],
+    tr: Language,
+) -> String {
     let mut blocks = Vec::new();
     for primitive in selection {
-        if let Some(text) = describe(data, *primitive) {
+        if let Some(text) = describe(data, *primitive, tr) {
             blocks.push(text.trim_end().to_owned());
         }
     }
@@ -130,7 +152,7 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
     if !app.shell.inspect_dialog {
         return;
     }
-    let text = describe_selection(app.data(), app.shell.selection.items());
+    let text = describe_selection(app.data(), app.shell.selection.items(), tr);
     let mut close = false;
     let id = egui::Id::new("inspect_primitive");
     let area = egui::Modal::default_area(id).fade_in(false);
@@ -208,7 +230,7 @@ mod tests {
 
     #[test]
     fn a_node_report_has_metadata_coordinates_and_sorted_tags() {
-        let text = describe(&data(), PrimitiveRef::Node(1)).unwrap();
+        let text = describe(&data(), PrimitiveRef::Node(1), Language::english()).unwrap();
         assert!(text.starts_with("Node 1\n"));
         assert!(text.contains("version: 3\n"));
         assert!(text.contains("user: mapper (uid 7)\n"));
@@ -222,14 +244,14 @@ mod tests {
 
     #[test]
     fn a_way_report_lists_nodes_and_marks_closed_ways() {
-        let text = describe(&data(), PrimitiveRef::Way(10)).unwrap();
+        let text = describe(&data(), PrimitiveRef::Way(10), Language::english()).unwrap();
         assert!(text.contains("nodes (4): 1 2 3 1  (closed)"));
         assert!(text.contains("highway=residential"));
     }
 
     #[test]
     fn a_relation_report_lists_members_and_empty_roles() {
-        let text = describe(&data(), PrimitiveRef::Relation(20)).unwrap();
+        let text = describe(&data(), PrimitiveRef::Relation(20), Language::english()).unwrap();
         assert!(text.contains("members (2):"));
         assert!(text.contains("way 10  role=outer"));
         assert!(text.contains("node 1  role=(empty)"));
@@ -239,14 +261,15 @@ mod tests {
     #[test]
     fn missing_primitives_are_omitted_and_selection_blocks_are_separated() {
         let data = data();
-        assert_eq!(describe(&data, PrimitiveRef::Node(999)), None);
+        assert_eq!(describe(&data, PrimitiveRef::Node(999), Language::english()), None);
         let text = describe_selection(
             &data,
             &[PrimitiveRef::Node(2), PrimitiveRef::Node(999), PrimitiveRef::Way(10)],
+            Language::english(),
         );
         assert_eq!(text.matches("Node 2").count(), 1);
         assert!(!text.contains("999"));
         assert!(text.contains("\n\nWay 10\n"));
-        assert!(describe_selection(&data, &[]).is_empty());
+        assert!(describe_selection(&data, &[], Language::english()).is_empty());
     }
 }

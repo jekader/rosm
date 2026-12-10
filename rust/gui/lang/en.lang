@@ -2,8 +2,10 @@
 # Format: msgid<TAB>msgstr (escapes: \\, \t, \n).
 # English is the canonical msgid list; a miss falls back to the msgid.
 
+  (closed)	  (closed)
  (moved onto it)	 (moved onto it)
  (not downloaded yet)	 (not downloaded yet)
+ (uid {0})	 (uid {0})
 # Drawing and editing\n\n- **Add** is one mode: clicking empty space adds a node, clicking a way\n  inserts a node at the nearest point and branches the new way from it, and\n  clicking a node continues the way that ends there (or starts a new way).\n  Click the first node to close a way.\n- Enter or a double-click finishes a way; Esc ends it and keeps what is drawn.\n- Click a segment with the Insert tool to add a node there.\n- **P** splits a way at the selected nodes, **C** combines ways, **R** reverses\n  them, **M** merges nodes and **Q** squares up a shape.\n- Shift-click with the Delete tool removes only a segment.\n- Ctrl+Delete deletes the selected object and everything that refers to it.\n\nHover a toolbar button to see its name and shortcut. The complete list is in\nHelp -> Keyboard shortcuts.\n	# Drawing and editing\n\n- **Add** is one mode: clicking empty space adds a node, clicking a way\n  inserts a node at the nearest point and branches the new way from it, and\n  clicking a node continues the way that ends there (or starts a new way).\n  Click the first node to close a way.\n- Enter or a double-click finishes a way; Esc ends it and keeps what is drawn.\n- Click a segment with the Insert tool to add a node there.\n- **P** splits a way at the selected nodes, **C** combines ways, **R** reverses\n  them, **M** merges nodes and **Q** squares up a shape.\n- Shift-click with the Delete tool removes only a segment.\n- Ctrl+Delete deletes the selected object and everything that refers to it.\n\nHover a toolbar button to see its name and shortcut. The complete list is in\nHelp -> Keyboard shortcuts.\n
 # Getting started\n\n1. Open a file with Ctrl+O, or download an area with File -> Download from OSM…\n2. Pan by dragging the map, zoom with the wheel, and press **F** to fit the\n   data or **3** to frame the selection.\n3. In the Select/move mode click a way or node. Shift-click adds to the\n   selection, dragging an object moves it, dragging empty space selects\n   everything fully inside the box, right-drag pans and middle-click shows\n   the properties. S/A/W/T switch between the four editing modes.\n4. Edit tags in the Tags panel on the right. F3 searches the tagging presets.\n5. Press Ctrl+S to save, or File -> Upload changes… to send a changeset.\n\nA new object is not uploaded until it is selected and uploaded; new objects\nhave negative ids until then.\n	# Getting started\n\n1. Open a file with Ctrl+O, or download an area with File -> Download from OSM…\n2. Pan by dragging the map, zoom with the wheel, and press **F** to fit the\n   data or **3** to frame the selection.\n3. In the Select/move mode click a way or node. Shift-click adds to the\n   selection, dragging an object moves it, dragging empty space selects\n   everything fully inside the box, right-drag pans and middle-click shows\n   the properties. S/A/W/T switch between the four editing modes.\n4. Edit tags in the Tags panel on the right. F3 searches the tagging presets.\n5. Press Ctrl+S to save, or File -> Upload changes… to send a changeset.\n\nA new object is not uploaded until it is selected and uploaded; new objects\nhave negative ids until then.\n
 # Imagery, GPX and photos\n\nThe Layers panel lists the OSM data, imagery and GPX layers. Add imagery with\nFile -> Add imagery layer… (or the built-in service list in the same dialog)\nand import GPX tracks from File -> Import GPX….\n\nFile -> Photos/audio… imports geotagged JPEG photos and audio recordings. Photo\npositions come from EXIF; a file without a position can be placed on a GPX\ntrack by time with Correlate with GPX. Photo markers show a thumbnail and open\nthe photo on click. Audio playback is not part of this build: audio files show\ntheir position, duration and time, and can be opened externally.\n	# Imagery, GPX and photos\n\nThe Layers panel lists the OSM data, imagery and GPX layers. Add imagery with\nFile -> Add imagery layer… (or the built-in service list in the same dialog)\nand import GPX tracks from File -> Import GPX….\n\nFile -> Photos/audio… imports geotagged JPEG photos and audio recordings. Photo\npositions come from EXIF; a file without a position can be placed on a GPX\ntrack by time with Correlate with GPX. Photo markers show a thumbnail and open\nthe photo on click. Audio playback is not part of this build: audio files show\ntheir position, duration and time, and can be opened externally.\n
@@ -14,6 +16,7 @@
 # Search and filter\n\nCtrl+F opens the search dialog. Terms are combined with spaces (and) or `or`,\nand can be negated with `-` and grouped with parentheses.\n\n- `type:node`, `type:way`, `type:relation`\n- `highway=residential`, `name~Main`, `building` (any value), `-name`\n- `id:123`, `selected`, `modified`, `untagged`\n- `user:name`, `uid:42`, `role:outer`\n\nAlt+Shift+F edits filters. A filter can hide or disable (grey out) matching\nobjects; show-only filters keep the rest. Ctrl+Alt+E and Ctrl+Alt+H followed by\na row number toggle a filter and its hide mode.\n	# Search and filter\n\nCtrl+F opens the search dialog. Terms are combined with spaces (and) or `or`,\nand can be negated with `-` and grouped with parentheses.\n\n- `type:node`, `type:way`, `type:relation`\n- `highway=residential`, `name~Main`, `building` (any value), `-name`\n- `id:123`, `selected`, `modified`, `untagged`\n- `user:name`, `uid:42`, `role:outer`\n\nAlt+Shift+F edits filters. A filter can hide or disable (grey out) matching\nobjects; show-only filters keep the rest. Ctrl+Alt+E and Ctrl+Alt+H followed by\na row number toggle a filter and its hide mode.\n
 # Uploading and conflicts\n\nFile -> Upload changes… sends the pending creates, modifications and deletions\nas one osmChange request. Add a changeset comment and source, then choose a\nsingle request, chunked uploads or one request per object.\n\nA 409 opens the conflict dialog. Keep mine adopts the server version, keep\ntheirs takes the server copy, and every differing tag or the geometry can be\nchosen separately before the upload retries. Relation membership is resolved\nper member.\n\nUploading needs an OAuth token from Preferences -> Server or the\n`ROSM_OSM_TOKEN` environment variable.\n	# Uploading and conflicts\n\nFile -> Upload changes… sends the pending creates, modifications and deletions\nas one osmChange request. Add a changeset comment and source, then choose a\nsingle request, chunked uploads or one request per object.\n\nA 409 opens the conflict dialog. Keep mine adopts the server version, keep\ntheirs takes the server copy, and every differing tag or the geometry can be\nchosen separately before the upload retries. Relation membership is resolved\nper member.\n\nUploading needs an OAuth token from Preferences -> Server or the\n`ROSM_OSM_TOKEN` environment variable.\n
 # Validating\n\nEdit -> Validator… runs every check over the data and lists errors and warnings\nby severity and test. Click an entry to select the object; entries with a fix\noffer Fix, and Fix all repairs every repairable entry.\n\nPreferences -> Validator turns checks on or off, changes their severity and\nmanages the MapCSS tag checker. Edit -> Validator list management edits the\nignored errors and the same per-check switches.\n	# Validating\n\nEdit -> Validator… runs every check over the data and lists errors and warnings\nby severity and test. Click an entry to select the object; entries with a fix\noffer Fix, and Fix all repairs every repairable entry.\n\nPreferences -> Validator turns checks on or off, changes their severity and\nmanages the MapCSS tag checker. Edit -> Validator list management edits the\nignored errors and the same per-check switches.\n
+(empty)	(empty)
 (no data layers)	(no data layers)
 (previous version)	(previous version)
 + Data	+ Data
@@ -1212,6 +1215,7 @@ closed	closed
 closed only	closed only
 collection	collection
 command or key	command or key
+coordinates	coordinates
 default	default
 degrees	degrees
 disabled	disabled
@@ -1273,6 +1277,7 @@ primitives selected	primitives selected
 proxy.example.org	proxy.example.org
 requested by	requested by
 reverse order	reverse order
+role	role
 running	running
 search presets by name, group or tag	search presets by name, group or tag
 selected change(s)	selected change(s)
@@ -1280,10 +1285,15 @@ selected object(s); filtered objects are not listed.	selected object(s); filtere
 server	server
 shortcut(s)	shortcut(s)
 start	start
+state: deleted	state: deleted
+state: modified	state: modified
 stays open for the retry.	stays open for the retry.
 survey, Bing, ... (optional)	survey, Bing, ... (optional)
 tab, setting or keyword	tab, setting or keyword
+tags	tags
+tags: none	tags: none
 tiles per layer	tiles per layer
+timestamp	timestamp
 to	to
 too large	too large
 topic(s)	topic(s)
@@ -1299,8 +1309,12 @@ user(s) in this data set	user(s) in this data set
 v	v
 value	value
 value (empty removes)	value (empty removes)
+version	version
+visible: no	visible: no
 warning(s)	warning(s)
 way	way
+{0} ({1}):\n	{0} ({1}):\n
+{0} ({1}): {2}{3}\n	{0} ({1}): {2}{3}\n
 {0} is already used by {1}; press another combination	{0} is already used by {1}; press another combination
 {0} is back to {1}	{0} is back to {1}
 {0} is no longer in the data	{0} is no longer in the data

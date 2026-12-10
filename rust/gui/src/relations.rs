@@ -82,6 +82,13 @@ fn member_ref(member: &Member) -> PrimitiveRef {
     }
 }
 
+/// The move a drop performs: a dragged member row dropped on `target` moves
+/// there. `None` for a drop on itself or an out-of-range row, so a drag never
+/// pushes an empty undo step.
+pub fn drop_move(from: usize, target: usize, len: usize) -> Option<(usize, usize)> {
+    (from != target && from < len && target < len).then_some((from, target))
+}
+
 /// Parses a typed member reference: `n123`, `w123`, `r123`, the long forms
 /// `node 123` / `way:123` / `relation=123`, or a bare id for a node (JOSM's
 /// add-member dialog default). Returns the member kind and id.
@@ -426,6 +433,15 @@ mod tests {
         editor.member_filter = "-type:way".to_owned();
         assert!(!editor.member_visible(way));
         assert!(editor.member_visible(node));
+    }
+
+    #[test]
+    fn dropping_a_member_moves_it_unless_it_is_a_no_op() {
+        assert_eq!(drop_move(2, 0, 4), Some((2, 0)));
+        assert_eq!(drop_move(0, 3, 4), Some((0, 3)));
+        assert_eq!(drop_move(1, 1, 4), None, "a drop on itself is no move");
+        assert_eq!(drop_move(0, 4, 4), None, "past the end");
+        assert_eq!(drop_move(4, 0, 4), None, "past the end");
     }
 
     #[test]

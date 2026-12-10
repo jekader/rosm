@@ -404,10 +404,21 @@ fn editor_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                                 let linked = app.shell.selection.contains(reference);
                                 let present =
                                     crate::osm::is_live(&app.editor.data, reference);
-                                let mut ticked = app.shell.relation_editor.is_selected(index);
-                                if ui.checkbox(&mut ticked, tr.t("")).changed() {
-                                    app.shell.relation_editor.toggle(index);
-                                }
+                                ui.horizontal(|ui| {
+                                    ui.dnd_drag_source(
+                                        egui::Id::new(("relation_member_drag", id, index)),
+                                        index,
+                                        |ui| {
+                                            ui.label(RichText::new("⠿").weak())
+                                                .on_hover_text(tr.t("Drag to reorder"));
+                                        },
+                                    );
+                                    let mut ticked =
+                                        app.shell.relation_editor.is_selected(index);
+                                    if ui.checkbox(&mut ticked, tr.t("")).changed() {
+                                        app.shell.relation_editor.toggle(index);
+                                    }
+                                });
                                 let text = if present {
                                     member_label(member)
                                 } else {
@@ -424,6 +435,24 @@ fn editor_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                                 let label = ui
                                     .selectable_label(linked, rich)
                                     .on_hover_text(tr.t("Select this member in the map"));
+                                if label.dnd_hover_payload::<usize>().is_some() {
+                                    // Show where the dragged row would land.
+                                    ui.painter().hline(
+                                        label.rect.x_range(),
+                                        label.rect.top(),
+                                        egui::Stroke::new(
+                                            2.0,
+                                            ui.visuals().selection.stroke.color,
+                                        ),
+                                    );
+                                }
+                                if let Some(from) = label.dnd_release_payload::<usize>() {
+                                    move_member = crate::relations::drop_move(
+                                        *from,
+                                        index,
+                                        relation.members.len(),
+                                    );
+                                }
                                 if label.hovered() {
                                     hover_member = Some(reference);
                                 }

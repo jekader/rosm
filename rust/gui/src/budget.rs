@@ -892,6 +892,37 @@ mod tests {
     }
 
     #[test]
+    fn the_capped_stage_drops_whole_categories_rather_than_overflowing() {
+        // One enormous area: even a quarter of it cannot fit the area share,
+        // so the whole category goes instead of painting a sliver forever.
+        let scene = SceneCost {
+            areas: 10_000_000,
+            area_count: 1,
+            ..Default::default()
+        };
+        let plan = Plan::for_scene(&scene, 1_000);
+        assert_eq!(plan.detail, Detail::Capped);
+        assert!(!plan.draw_areas);
+        assert_eq!(plan.area_allowance, 0);
+        assert!(plan.allowance_total() <= 1_000);
+
+        // Every category too big for its share: nothing is left to draw.
+        let scene = SceneCost {
+            areas: 10_000_000,
+            area_count: 1,
+            ways: 10_000_000,
+            way_count: 1,
+            nodes: 10_000_000,
+            node_count: 1,
+            ..Default::default()
+        };
+        let plan = Plan::for_scene(&scene, 1_000);
+        assert_eq!(plan.detail, Detail::Nothing);
+        assert!(!plan.draw_areas && !plan.draw_ways && !plan.draw_nodes);
+        assert_eq!(plan.allowance_total(), 0);
+    }
+
+    #[test]
     fn charge_refuses_shapes_past_the_pool_and_the_frame() {
         let plan = Plan {
             detail: Detail::Capped,

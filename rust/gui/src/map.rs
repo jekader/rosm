@@ -29,6 +29,8 @@ pub const UNTAGGED_WAY_COLOR: Color32 = Color32::from_gray(170);
 pub const WAY_COLOR: Color32 = Color32::from_rgb(120, 190, 255);
 /// Node dots.
 pub const NODE_COLOR: Color32 = Color32::from_rgb(255, 190, 80);
+/// Radius of an unstyled node dot at full zoom.
+pub const NODE_DOT_RADIUS: f32 = 2.5;
 /// Highlight for selected primitives.
 pub const SELECTION_COLOR: Color32 = Color32::from_rgb(255, 150, 64);
 /// The way being drawn and its rubber-band line.
@@ -547,6 +549,28 @@ fn paint_dashed_segment(painter: &Painter, from: Pos2, to: Pos2, stroke: Stroke,
     }
 }
 
+/// Below this z-level node dots are hidden: at that scale a node cannot be
+/// touched individually anyway.
+pub const NODE_DOT_HIDDEN_ZOOM: f64 = 10.0;
+/// At and above this z-level node dots use the style's normal size.
+pub const NODE_DOT_FULL_ZOOM: f64 = 13.0;
+/// Half the width of a node dot at medium zoom: 1 px wide.
+pub const NODE_DOT_MEDIUM_RADIUS: f32 = 0.5;
+
+/// Radius of a node dot at `zoom_level` (a slippy-map z-level), or `None` when
+/// dots are hidden. The result is monotonic in the zoom: hidden, then a 1 px
+/// dot, then the style's normal radius.
+pub fn node_dot_radius(zoom_level: f64, normal: f32) -> Option<f32> {
+    if !zoom_level.is_finite() || zoom_level < NODE_DOT_HIDDEN_ZOOM {
+        return None;
+    }
+    if zoom_level < NODE_DOT_FULL_ZOOM {
+        Some(NODE_DOT_MEDIUM_RADIUS.min(normal))
+    } else {
+        Some(normal.max(NODE_DOT_MEDIUM_RADIUS))
+    }
+}
+
 /// Draws a label with an optional halo made of offset copies of the text.
 #[allow(clippy::too_many_arguments)]
 fn paint_label(
@@ -776,13 +800,17 @@ fn paint_styled_node(
         None => &style,
     };
     if !style.has_paint() {
-        painter.circle_filled(pos, 2.5, NODE_COLOR);
+        if let Some(radius) = node_dot_radius(zoom, NODE_DOT_RADIUS) {
+            painter.circle_filled(pos, radius, NODE_COLOR);
+        }
         return;
     }
     if let Some(icon) = &style.icon {
         paint_icon_marker(painter, pos, icon, style.icon_opacity * style.opacity);
-    } else if style.symbol_shape != SymbolShape::None && style.symbol_size > 0.0 {
-        let size = style.symbol_size.clamp(1.0, 20.0);
+    } else if style.symbol_shape != SymbolShape::None
+        && style.symbol_size > 0.0
+        && let Some(size) = node_dot_radius(zoom, style.symbol_size.clamp(1.0, 20.0))
+    {
         let fill = with_opacity(style.symbol_fill.unwrap_or(NODE_COLOR), style.opacity);
         match style.symbol_shape {
             SymbolShape::Square => {
@@ -2502,6 +2530,39 @@ mod tests {
         let level = view.zoom_level();
         view.zoom *= 2.0;
         assert!((view.zoom_level() - level - 1.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn node_dot_size_is_monotonic_with_zoom() {
+        let normal = 4.0;
+        let mut previous: Option<f32> = None;
+        for step in 0..=200 {
+            let zoom = step as f64 * 0.1;
+            let radius = node_dot_radius(zoom, normal);
+            match (previous, radius) {
+                (None, None) => {}
+                (None, Some(radius)) => {
+                    assert!(radius > 0.0);
+                    previous = Some(radius);
+                }
+                (Some(_), None) => panic!("dots hidden again at zoom {zoom}"),
+                (Some(last), Some(radius)) => {
+                    assert!(
+                        radius >= last,
+                        "radius shrank from {last} to {radius} at zoom {zoom}"
+                    );
+                    previous = Some(radius);
+                }
+            }
+        }
+        assert_eq!(node_dot_radius(NODE_DOT_HIDDEN_ZOOM - 0.01, normal), None);
+        assert_eq!(
+            node_dot_radius(NODE_DOT_HIDDEN_ZOOM, normal),
+            Some(NODE_DOT_MEDIUM_RADIUS)
+        );
+        assert_eq!(node_dot_radius(11.0, normal), Some(NODE_DOT_MEDIUM_RADIUS));
+        assert_eq!(node_dot_radius(NODE_DOT_FULL_ZOOM, normal), Some(normal));
+        assert_eq!(node_dot_radius(f64::NAN, normal), None);
     }
 
     #[test]

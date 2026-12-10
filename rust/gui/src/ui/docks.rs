@@ -58,29 +58,34 @@ pub fn show_right(app: &mut RosmApp, ui: &mut egui::Ui) {
         });
 }
 
-/// The collapsed right dock: a slim folder tab on the right edge. Clicking it
-/// reopens the dock; there is no separate toolbar toggle any more.
+/// The collapsed right dock: a small folder tab on the right edge, only as
+/// tall as its title text. Clicking it reopens the dock; there is no separate
+/// toolbar toggle any more.
+fn dock_tab_size(text: egui::Vec2) -> egui::Vec2 {
+    egui::vec2(text.x + 12.0, text.y + 8.0)
+}
+
 fn dock_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
     let tr = app.shell.language;
     let dark = ui.visuals().dark_mode;
-    egui::Panel::right("right_dock_tab")
-        .resizable(false)
-        .default_size(24.0)
-        .min_size(24.0)
-        .max_size(24.0)
-        .frame(
-            egui::Frame::new()
-                .fill(theme::dock_bg(dark))
-                .inner_margin(Margin::symmetric(2, 6)),
-        )
-        .show(ui, |ui| {
-            let (rect, response) = ui.allocate_exact_size(ui.available_size(), Sense::click());
-            ui.painter().text(
+    let font = egui::FontId::proportional(10.5);
+    let color = ui.visuals().strong_text_color();
+    let galley = ui
+        .painter()
+        .layout_no_wrap(tr.t("Dock").to_owned(), font.clone(), color);
+    let size = dock_tab_size(galley.size());
+    egui::Area::new(egui::Id::new("right_dock_tab"))
+        .anchor(egui::Align2::RIGHT_CENTER, egui::vec2(-4.0, 0.0))
+        .show(ui.ctx(), |ui| {
+            let (rect, response) = ui.allocate_exact_size(size, Sense::click());
+            let painter = ui.painter();
+            painter.rect_filled(rect, 4.0, theme::dock_bg(dark));
+            painter.text(
                 rect.center(),
                 egui::Align2::CENTER_CENTER,
-                "D\no\nc\nk",
-                egui::FontId::proportional(10.5),
-                ui.visuals().strong_text_color(),
+                tr.t("Dock"),
+                font,
+                color,
             );
             if response.on_hover_text(tr.t("Show the right dock")).clicked() {
                 app.shell.right_dock_open = true;
@@ -1066,4 +1071,18 @@ fn missing(ui: &mut egui::Ui, primitive: PrimitiveRef, tr: crate::i18n::Language
         ))
         .weak(),
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn collapsed_dock_tab_is_only_title_height() {
+        let size = dock_tab_size(egui::vec2(32.0, 14.0));
+        assert_eq!(size.x, 44.0);
+        assert_eq!(size.y, 22.0);
+        // A full-height side strip would be hundreds of points tall.
+        assert!(size.y <= 24.0);
+    }
 }

@@ -1863,7 +1863,7 @@ impl RosmApp {
         if self.services.upload.selection_only {
             upload_subset(&self.editor.data, self.shell.selection.items())
         } else {
-            self.editor.data.clone()
+            self.editor.data.deep_clone()
         }
     }
 
@@ -4353,7 +4353,7 @@ mod tests {
                <node id='2' lat='52.9' lon='8.41'/>
                <way id='10'><nd ref='1'/><nd ref='2'/></way>
              </osm>",
-        );
+        ).into();
         app.shell.selection.set(PrimitiveRef::Way(10));
         app.open_download_along_dialog();
         assert!(app.services.download_along.open);
@@ -4502,7 +4502,7 @@ mod tests {
                  <member type='relation' ref='21' role='sub'/>
                </relation>
              </osm>",
-        );
+        ).into();
         app.shell.relation_editor.open(
             20,
             app.editor.data.relation(20).expect("the relation"),
@@ -4530,7 +4530,7 @@ mod tests {
                  <member type='node' ref='99' role=''/>
                </relation>
              </osm>",
-        );
+        ).into();
         app.shell
             .relation_editor
             .open(20, app.editor.data.relation(20).expect("the relation"));
@@ -4649,7 +4649,7 @@ mod tests {
                <node id='2' version='1' lat='2' lon='2'/>
                <way id='10' version='1'><nd ref='1'/><nd ref='2'/></way>
              </osm>",
-        );
+        ).into();
         app.editor.data.nodes.get_mut(&1).unwrap().modified = true;
         app.editor.data.nodes.get_mut(&2).unwrap().modified = true;
         app.editor.data.ways.get_mut(&10).unwrap().modified = true;

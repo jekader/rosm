@@ -508,7 +508,7 @@ impl RosmApp {
                     true,
                     self.editor.revision(),
                     self.source.clone(),
-                    self.editor.data.clone(),
+                    self.editor.data.deep_clone(),
                 )
             } else {
                 if !layer.dirty {
@@ -521,7 +521,7 @@ impl RosmApp {
                     true,
                     editor.revision(),
                     layer.source.clone(),
-                    editor.data.clone(),
+                    editor.data.deep_clone(),
                 )
             };
             if !dirty || layer.autosaved_revision == Some(revision) {

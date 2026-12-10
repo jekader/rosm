@@ -37,6 +37,16 @@ example guest.
   `FEATURES.md`: map modes and tools, tag/preset/relation editing, validator,
   layers, styles, search/filter, download/upload/conflict flow, history,
   changesets, notes, remote control, sessions, GPX/photo mapping.
+
+**Validator parity (item 37).** On `liechtenstein-latest.osm.pbf` the GUI
+validator now matches JOSM's own classes in 24 of 33 test classes
+(test/severity/primitive ids): 73 errors, 1,697 warnings and 2,640 other
+findings against JOSM's 74/1,751/2,630. The remaining differences are
+explained in `VALIDATOR-PARITY.md`: the preset-driven core `TagChecker` is not
+ported to `rosm-core`, the MapCSS engine lacks the spatial selectors JOSM's
+validator stylesheets use, the relation preset catalog is minimal, and the
+multipolygon style checks need the full mappaint style engine. The reproducible
+comparison lives in `rust/validator-parity/`.
 - **Plugins** — one trait for built-in Rust modules and WASM guests; enable
   state in `[plugins]`; Preferences lists, reloads and shows each module's
   SHA-256. A guest outside the user plugin directory is disabled until its
@@ -65,11 +75,11 @@ each crate was built and tested from scratch with
 
 | Suite | Result |
 | --- | --- |
-| `rosm-core` — `cargo test` | **351 passed, 0 failed** (323 library + 7 `api_editor` + 20 `api_mock` + 1 `workflow_cases`; the PBF/workflow bins and doc-tests have no cases) |
-| `rosm-core` — `cargo test --features wasm` | **367 passed, 0 failed** (336 library + 7 `api_editor` + 20 `api_mock` + 3 `wasm_plugin` + 1 `workflow_cases`) |
+| `rosm-core` — `cargo test` | **366 passed, 0 failed** (338 library + 7 `api_editor` + 20 `api_mock` + 1 `workflow_cases`; the PBF/workflow bins and doc-tests have no cases) |
+| `rosm-core` — `cargo test --features wasm` | **382 passed, 0 failed** (351 library + 7 `api_editor` + 20 `api_mock` + 3 `wasm_plugin` + 1 `workflow_cases`) |
 | `rosm` — `cargo test` | **201 passed, 0 failed** (183 library + 1 recorded-cases harness that runs all 397 trycmd cases + 7 `edit_api` + 6 `local_offline` + 4 `runjosm`) |
 | Recorded CLI replay | **397/397 passed, fallback rate 0.0%** (`rust-anything app replay` against `rust/app/target/debug/rosm`) |
-| `rosm-gui` — `cargo test` | **521 passed, 0 failed, 1 ignored** (the ignored test is the live OpenStreetMap tile fetch, marked `network`) |
+| `rosm-gui` — `cargo test` | **537 passed, 0 failed, 1 ignored** (the ignored test is the live OpenStreetMap tile fetch, marked `network`; the +16 are the validator-parity regressions) |
 
 No failure or flake was observed in the clean run. These counts include the
 editing-actions stage: non-branching way sequences, shared child objects,

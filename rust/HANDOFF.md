@@ -21,6 +21,15 @@ Snapshot for a fresh session. Pointers only; read the files for detail.
 ## How `validate` is verified (important)
 Recorded cases live in `rust/app-cases/`; fixtures in `test/data/rust-port/`, inputs in `rust/inputs-all.jsonl`. Two normalizers make JVM internals ignorable (ADR-014): local negative OSM ids (`localid`) and durations (`dur`); JOSM's disk cache is kept out of the sandbox (`/tmp/opencode/josm-cache-$$`). Re-record with `app record` using `rust/app-cases/rust-anything.json`'s run/effects/fresh settings, then `app replay --build rust/app/target/debug/rosm`.
 
+Real-data parity: `rust/VALIDATOR-PARITY.md` and
+`rust/validator-parity/run.sh` diff the GUI validator (rosm-core + MapCSS
+checker) against JOSM's validator run headless on the Liechtenstein PBF, both
+reading the same file. The Java harness is
+`rust/validator-parity/java/ValidatorDump.java` — it loads
+`dist/josm-custom.jar`, `MapPaintStyles` and `TaggingPresets` (the presets
+matter for `RelationChecker`/`TagChecker`), and prints one TSV row per
+`TestError`. `rosm-gui --validate-dump <out> <file>` is the ROSM side.
+
 ## The critical operational fact
 Java unit steps **must run through the CLI**, not the MCP tools: the MCP server has no `CLASSPATH`, and `record`/`diff`/`gate` compile the Java source+test tree and fail without it.
 

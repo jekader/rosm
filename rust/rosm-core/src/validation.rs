@@ -1647,6 +1647,18 @@ fn unconnected_class(
             ) else {
                 continue;
             };
+            // `MyWaySegment.nearbyNodes` searches a lat/lon BBox grown by the
+            // metre threshold converted with the equatorial circumference, not
+            // by the local longitude scale. A node inside the metric radius but
+            // outside that degree box is never a candidate in JOSM.
+            let fudge = mindist * 360.0 / (WGS84_A * 2.0 * std::f64::consts::PI);
+            if node.lat < a.lat.min(b.lat) - fudge
+                || node.lat > a.lat.max(b.lat) + fudge
+                || node.lon < a.lon.min(b.lon) - fudge
+                || node.lon > a.lon.max(b.lon) + fudge
+            {
+                continue;
+            }
             // JOSM measures great-circle metres; the segment grid is in Web
             // Mercator units, so unproject the closest point before measuring.
             let distance = segment_ground_distance(
@@ -1687,7 +1699,9 @@ fn unconnected_class(
             {
                 continue;
             }
-            if best.is_none_or(|(old, _, _)| distance < old) {
+            // JOSM `addIfNewOrCloser` keeps the later segment on an exact tie.
+            // JOSM `addIfNewOrCloser` keeps the later segment on an exact tie.
+            if best.is_none_or(|(old, _, _)| distance <= old) {
                 best = Some((distance, way_index, index));
             }
         }
@@ -1856,6 +1870,7 @@ fn connected(
             project_web_mercator(b.lat, b.lon),
         ),
         start,
+        way,
         &mut visited,
         0.0,
         mindist,
@@ -1867,14 +1882,15 @@ fn connected(
 /// reach an endpoint of the segment that way. The final hop from the reached
 /// endpoint back to the closest point on the segment counts toward the detour.
 #[allow(clippy::too_many_arguments)]
-fn connected_rec(
-    data: &DataSet,
-    by_node: &HashMap<i64, Vec<&Way>>,
+fn connected_rec<'a>(
+    data: &'a DataSet,
+    by_node: &HashMap<i64, Vec<&'a Way>>,
     class: UnconnectedClass,
     target1: i64,
     target2: i64,
     segment: &((f64, f64), (f64, f64)),
     node: i64,
+    parent_way: &'a Way,
     visited: &mut Vec<i64>,
     length: f64,
     mindist: f64,
@@ -1906,25 +1922,51 @@ fn connected_rec(
     let Some(current) = data.node(node) else {
         return false;
     };
-    // Only ways that actually use this node and belong to the test's candidate
-    // set; the exhaustive scan is a 42k-way walk per recursion step.
     let Some(ways) = by_node.get(&node) else {
         return false;
     };
-    for way in ways {
-        if way.deleted || !class.candidate(&way.tags) {
-            continue;
+    // JOSM's `wantedParents`: candidate ways in referrer order, with the way
+    // we arrived through moved to the end. If the parent is not among them
+    // (the initial call passes the nearby segment's way) JOSM appends it.
+    let mut wanted: Vec<&Way> = ways
+        .iter()
+        .copied()
+        .filter(|way| !way.deleted && class.candidate(&way.tags))
+        .collect();
+
+    if wanted.len() > 1 {
+        let index = wanted.iter().position(|way| way.id == parent_way.id);
+        if index != Some(wanted.len() - 1) {
+            if let Some(index) = index {
+                let parent = wanted.remove(index);
+                wanted.push(parent);
+            } else {
+                // JOSM appends the way it arrived through even when that way
+                // does not contain this node (indexOf == -1).
+                wanted.push(parent_way);
+            }
         }
-        let Some(position) = way.nodes.iter().position(|id| *id == node) else {
-            continue;
-        };
-        for next_index in [
-            position.checked_sub(1),
-            (position + 1 < way.nodes.len()).then_some(position + 1),
-        ]
-        .into_iter()
-        .flatten()
-        {
+    }
+    for way in wanted {
+        let position = way.nodes.iter().position(|id| *id == node);
+        let mut next_indices = Vec::with_capacity(2);
+        match position {
+            Some(position) => {
+                if position > 0 {
+                    next_indices.push(position - 1);
+                }
+                if position + 1 < way.nodes.len() {
+                    next_indices.push(position + 1);
+                }
+            }
+            // `indexOf` is -1: JOSM still adds `getNode(0)`.
+            None => {
+                if !way.nodes.is_empty() {
+                    next_indices.push(0);
+                }
+            }
+        }
+        for next_index in next_indices {
             let next = way.nodes[next_index];
             if visited.contains(&next) {
                 continue;
@@ -1942,6 +1984,7 @@ fn connected_rec(
                 target2,
                 segment,
                 next,
+                way,
                 visited,
                 length + step,
                 mindist,
@@ -3820,6 +3863,29 @@ mod tests {
             validate(&data)
                 .iter()
                 .any(|error| error.test == "Unconnected highways")
+        );
+    }
+
+    #[test]
+    fn the_unconnected_way_search_uses_josms_degree_bbox() {
+        // The node is 9.9 m east of a north-south way, inside the 10 m radius,
+        // but 0.00013 deg of longitude is outside JOSM's BBox fudge (about
+        // 0.00009 deg). JOSM never searches it and reports nothing.
+        let data = parse(
+            "<osm><node id='1' lat='47.0' lon='9.5'/><node id='2' lat='47.001' lon='9.5'/>\
+             <node id='3' lat='47.0005' lon='9.50013'/>\
+             <node id='4' lat='47.0005' lon='9.502'/>\
+             <way id='10'><nd ref='1'/><nd ref='2'/>\
+               <tag k='highway' v='residential'/></way>\
+             <way id='11'><nd ref='3'/><nd ref='4'/>\
+               <tag k='highway' v='residential'/></way></osm>",
+        );
+        assert!(
+            validate(&data)
+                .iter()
+                .all(|error| error.test != "Unconnected highways"),
+            "{:?}",
+            validate(&data)
         );
     }
 

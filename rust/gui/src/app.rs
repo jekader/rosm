@@ -5712,6 +5712,69 @@ mod tests {
     }
 
     #[test]
+    fn a_config_without_map_background_keeps_the_default() {
+        let dir = std::env::temp_dir().join("rosm-background-default-test");
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let path = dir.join("config.toml");
+        std::fs::write(&path, "[display]\ngrid_visible = true\n").expect("initial config");
+
+        let mut app = app();
+        app.load_settings_from(&path).expect("settings load");
+        assert_eq!(app.map.background, crate::map::MAP_BACKGROUND);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_old_default_map_background_is_ignored() {
+        let dir = std::env::temp_dir().join("rosm-background-legacy-test");
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let path = dir.join("config.toml");
+        // The old default was persisted by an earlier Preferences session.
+        std::fs::write(&path, "[display]\nmap_background = \"#181c24\"\n")
+            .expect("initial config");
+
+        let mut app = app();
+        app.load_settings_from(&path).expect("settings load");
+        assert_eq!(app.map.background, crate::map::MAP_BACKGROUND);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_scripted_run_does_not_write_map_background() {
+        let dir = std::env::temp_dir().join("rosm-background-script-test");
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let path = dir.join("config.toml");
+        std::fs::write(&path, "[display]\ngrid_visible = false\n").expect("initial config");
+
+        let mut app = app();
+        app.settings_path = Some(path.clone());
+        app.persist_ui_settings = false;
+        app.map.background = egui::Color32::from_rgb(1, 2, 3);
+        app.remember_ui_settings();
+
+        let saved = std::fs::read_to_string(&path).expect("config still readable");
+        assert!(!saved.contains("map_background"), "{saved}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_chosen_map_background_is_persisted() {
+        let dir = std::env::temp_dir().join("rosm-background-persist-test");
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let path = dir.join("config.toml");
+        std::fs::write(&path, "").expect("initial config");
+
+        let mut app = app();
+        app.settings_path = Some(path.clone());
+        app.map.background = egui::Color32::from_rgb(255, 0, 0);
+        app.remember_ui_settings();
+
+        let saved = std::fs::read_to_string(&path).expect("config written");
+        assert!(saved.contains("map_background = \"#ff0000\""), "{saved}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn the_default_grid_is_axis_aligned() {
         let fresh = app();
         assert_eq!(fresh.shell.grid.rotation_deg, 0.0);

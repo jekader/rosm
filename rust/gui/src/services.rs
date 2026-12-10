@@ -2962,7 +2962,9 @@ impl RosmApp {
         self.layers.default_imagery = (!saved.imagery_default.is_empty())
             .then(|| saved.imagery_default.clone());
         self.layers.add_default_imagery();
-        if let Some(color) = crate::ui::preferences::parse_hex_color(&saved.map_background) {
+        if let Some(color) = crate::ui::preferences::parse_hex_color(&saved.map_background)
+            && !crate::settings::is_legacy_default_background(&saved.map_background)
+        {
             self.map.background = color;
         }
         if let Some(color) = crate::ui::preferences::parse_hex_color(&saved.selection_color) {
@@ -3101,7 +3103,13 @@ impl RosmApp {
         saved.imagery_default = self.layers.default_imagery.clone().unwrap_or_default();
         saved.imagery_cache_tiles = self.layers.imagery_cache_tiles;
         saved.disabled_imagery = self.layers.disabled_imagery.iter().cloned().collect();
-        saved.map_background = crate::ui::preferences::color_hex(self.map.background);
+        saved.map_background = if self.map.background == crate::map::MAP_BACKGROUND {
+            // The default must not be persisted, or a later default change is
+            // overridden by the stale saved value.
+            String::new()
+        } else {
+            crate::ui::preferences::color_hex(self.map.background)
+        };
         saved.selection_color = crate::ui::preferences::color_hex(self.map.selection_color);
         saved.grid_visible = self.shell.grid.visible;
         saved.grid_spacing = self.shell.grid.spacing_deg;

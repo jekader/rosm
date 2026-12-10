@@ -1255,6 +1255,13 @@ impl SavedSettings {
     }
 }
 
+/// The map background used before the black default. A stored value equal to
+/// it came from the old default being persisted, not from a user choice, so it
+/// is ignored when the settings are loaded.
+pub fn is_legacy_default_background(value: &str) -> bool {
+    value.trim().eq_ignore_ascii_case("#181c24")
+}
+
 /// `$XDG_CONFIG_HOME`, else `$HOME/.config`.
 pub fn config_dir() -> Option<PathBuf> {
     std::env::var("XDG_CONFIG_HOME")

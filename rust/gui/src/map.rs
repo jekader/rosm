@@ -948,15 +948,16 @@ fn paint_dashed_segment(
 
 /// Below this z-level node dots are hidden: at that scale a node cannot be
 /// touched individually anyway.
-pub const NODE_DOT_HIDDEN_ZOOM: f64 = 10.0;
-/// At and above this z-level node dots use the style's normal size.
-pub const NODE_DOT_FULL_ZOOM: f64 = 13.0;
-/// Half the width of a node dot at medium zoom: 1 px wide.
+pub const NODE_DOT_HIDDEN_ZOOM: f64 = 16.0;
+/// At and above this z-level node dots use the zoom-17 size; the size does not
+/// grow further when zooming in.
+pub const NODE_DOT_FULL_ZOOM: f64 = 17.0;
+/// Half the width of a node dot below the full zoom: 1 px wide.
 pub const NODE_DOT_MEDIUM_RADIUS: f32 = 0.5;
 
 /// Radius of a node dot at `zoom_level` (a slippy-map z-level), or `None` when
-/// dots are hidden. The result is monotonic in the zoom: hidden, then a 1 px
-/// dot, then the style's normal radius.
+/// dots are hidden. The result is monotonic in the zoom: hidden up to z15, then
+/// a 1 px dot up to z16.9, then the style's normal radius from z17 on.
 pub fn node_dot_radius(zoom_level: f64, normal: f32) -> Option<f32> {
     if !zoom_level.is_finite() || zoom_level < NODE_DOT_HIDDEN_ZOOM {
         return None;
@@ -1249,6 +1250,14 @@ fn paint_styled_node_with_style(
     labels: bool,
 ) {
     if !style.has_paint() {
+        if let Some(radius) = node_dot_radius(zoom, NODE_DOT_RADIUS) {
+            painter.circle_filled(pos, radius, NODE_COLOR);
+        }
+        return;
+    }
+    if zoom < NODE_DOT_FULL_ZOOM {
+        // Below z17 every node is just a dot, tagged or not: icons and
+        // symbols wait until the full zoom.
         if let Some(radius) = node_dot_radius(zoom, NODE_DOT_RADIUS) {
             painter.circle_filled(pos, radius, NODE_COLOR);
         }
@@ -3246,6 +3255,35 @@ mod tests {
     }
 
     #[test]
+    fn node_dot_size_follows_the_zoom_table() {
+        let normal = 4.0;
+        // (zoom, diameter in px, drawn?)
+        let table = [
+            (14.0, 0.0, false),
+            (15.0, 0.0, false),
+            (16.0, 1.0, true),
+            (16.9, 1.0, true),
+            (17.0, 8.0, true),
+            (18.0, 8.0, true),
+            (19.0, 8.0, true),
+        ];
+        for (zoom, diameter, drawn) in table {
+            let radius = node_dot_radius(zoom, normal);
+            assert_eq!(radius.is_some(), drawn, "drawn at zoom {zoom}");
+            let size = radius.map(|radius| radius * 2.0).unwrap_or(0.0);
+            assert!(
+                (size - diameter).abs() < 1e-4,
+                "zoom {zoom}: expected {diameter} px, got {size} px"
+            );
+        }
+        // Tagged nodes (a style size of 6) obey the same table.
+        assert_eq!(node_dot_radius(16.9, 6.0), Some(NODE_DOT_MEDIUM_RADIUS));
+        assert_eq!(node_dot_radius(17.0, 6.0), Some(6.0));
+        assert_eq!(node_dot_radius(19.0, 6.0), Some(6.0));
+        assert_eq!(node_dot_radius(f64::NAN, normal), None);
+    }
+
+    #[test]
     fn node_dot_size_is_monotonic_with_zoom() {
         let normal = 4.0;
         let mut previous: Option<f32> = None;
@@ -3268,14 +3306,6 @@ mod tests {
                 }
             }
         }
-        assert_eq!(node_dot_radius(NODE_DOT_HIDDEN_ZOOM - 0.01, normal), None);
-        assert_eq!(
-            node_dot_radius(NODE_DOT_HIDDEN_ZOOM, normal),
-            Some(NODE_DOT_MEDIUM_RADIUS)
-        );
-        assert_eq!(node_dot_radius(11.0, normal), Some(NODE_DOT_MEDIUM_RADIUS));
-        assert_eq!(node_dot_radius(NODE_DOT_FULL_ZOOM, normal), Some(normal));
-        assert_eq!(node_dot_radius(f64::NAN, normal), None);
     }
 
     #[test]

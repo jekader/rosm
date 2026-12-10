@@ -1,0 +1,9 @@
+[package]
+name = "josm-translations"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Map JOSM's .lang translations onto ROSM's English msgid catalogs"
+
+# A standalone helper: the GUI workspace does not build or test it.
+[workspace]

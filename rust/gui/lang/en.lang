@@ -1,15 +1,21 @@
 # ROSM language catalog: en
 # Format: msgid<TAB>msgstr (escapes: \\, \t, \n).
 # English is the canonical msgid list; a miss falls back to the msgid.
+A pure-Rust OpenStreetMap editor and validator.	A pure-Rust OpenStreetMap editor and validator.
+About ROSM	About ROSM
 Active style	Active style
 Add	Add
 Add a JOSM preset XML file to the catalog	Add a JOSM preset XML file to the catalog
 Add default layer now	Add default layer now
 Add the selected default provider as a background layer	Add the selected default provider as a background layer
 Add this module's SHA-256 to the config allow-list and rescan	Add this module's SHA-256 to the config allow-list and rescan
+Add to selection	Add to selection
 Added imagery layer	Added imagery layer
 Added the default imagery layer	Added the default imagery layer
 Advanced	Advanced
+Advanced info (web)	Advanced info (web)
+Advanced info…	Advanced info…
+Align grid rotation to selection	Align grid rotation to selection
 Always restore	Always restore
 Appearance	Appearance
 Apply	Apply
@@ -23,39 +29,77 @@ Autosave	Autosave
 Autosaved	Autosaved
 Background	Background
 Backup	Backup
+Browse…	Browse…
+Built with egui and wgpu.	Built with egui and wgpu.
+Cancel	Cancel
+Changeset manager…	Changeset manager…
 Changesets	Changesets
 Clear	Clear
+Clear recent	Clear recent
 Clear tile cache	Clear tile cache
 Click, then press the new key combination	Click, then press the new key combination
+Clipboard	Clipboard
 Close	Close
+Close changeset…	Close changeset…
+Close without saving the edits	Close without saving the edits
 Colour	Colour
+Command history	Command history
 Config file	Config file
 Configuration saved.	Configuration saved.
 Configuration text applied.	Configuration text applied.
+Copy coordinates	Copy coordinates
+Copy server URLs	Copy server URLs
 Coverage is the share of English strings the catalog carries; missing strings stay English. A change applies immediately.	Coverage is the share of English strings the catalog carries; missing strings stay English. A change applies immediately.
 Dark	Dark
+Data	Data
 Data browser	Data browser
 Default	Default
 Default imagery layer	Default imagery layer
 Default imagery provider cleared	Default imagery provider cleared
 Default imagery provider saved	Default imagery provider saved
+Delete	Delete
+Delete selection	Delete selection
 Disable all	Disable all
+Discard	Discard
 Display	Display
+Dock sections	Dock sections
+Download along way…	Download along way…
+Download from OSM…	Download from OSM…
+Download parent ways/relations…	Download parent ways/relations…
+Download primitive…	Download primitive…
+Download the area around the selected ways	Download the area around the selected ways
+Download the ways and relations that refer to the selection	Download the ways and relations that refer to the selection
+Edit	Edit
 Enable all	Enable all
+Engineering grid	Engineering grid
 Engineering grid (east/north, metres)	Engineering grid (east/north, metres)
 Every	Every
+Extend the selected ways along their unambiguous continuations	Extend the selected ways along their unambiguous continuations
+File	File
 Filter	Filter
+Filter…	Filter…
 Find	Find
 Follow the desktop locale when a shipped language matches	Follow the desktop locale when a shipped language matches
 Font size	Font size
+Fullscreen	Fullscreen
+Geometry	Geometry
+Go to place…	Go to place…
 Grid	Grid
 Grid spacing, origin, rotation and colour updated	Grid spacing, origin, rotation and colour updated
+Help	Help
+History (web)	History (web)
+History…	History…
 Identity recorded by the trust allow-list	Identity recorded by the trust allow-list
 Imagery	Imagery
 Imagery provider list reloaded	Imagery provider list reloaded
 Imagery tile caches cleared	Imagery tile caches cleared
 Interface scale	Interface scale
+Invert selection	Invert selection
+Jump to position…	Jump to position…
+Keyboard shortcuts	Keyboard shortcuts
 Language	Language
+Latitude and longitude of the first selected node:	Latitude and longitude of the first selected node:
+Latitude/longitude grid overlay	Latitude/longitude grid overlay
 Layers	Layers
 Light	Light
 Load a stylesheet…	Load a stylesheet…
@@ -67,49 +111,100 @@ Map colours updated	Map colours updated
 Map projection	Map projection
 Map style	Map style
 Map style id	Map style id
+Map style settings…	Map style settings…
+Map style…	Map style…
+Maximum error in meters (larger removes more nodes):	Maximum error in meters (larger removes more nodes):
+Merge	Merge
+Merge selection	Merge selection
+Minimap	Minimap
+Move	Move
+Move selection	Move selection
+Move selection to coordinates…	Move selection to coordinates…
+Navigate	Navigate
 Never restore	Never restore
+No commands yet	No commands yet
 No default layer	No default layer
 No default provider is configured, or it is already open	No default provider is configured, or it is already open
 No modified layer to autosave	No modified layer to autosave
 No preference tab matches	No preference tab matches
+Non-branching way sequences	Non-branching way sequences
 Notes	Notes
+Notes…	Notes…
 OSM API	OSM API
+Object history…	Object history…
+Open	Open
+Open OSM file	Open OSM file
+Open recent	Open recent
 Open the active style's setting::* toggles	Open the active style's setting::* toggles
+Open…	Open…
 Origin	Origin
+Overview map of the data and the current view	Overview map of the data and the current view
 Panels	Panels
+Path to an OSM XML or PBF file:	Path to an OSM XML or PBF file:
+Path to save the OSM XML file:	Path to save the OSM XML file:
 Periodically snapshot modified layers	Periodically snapshot modified layers
+Photos/audio…	Photos/audio…
 Plugins	Plugins
 Plugins outside the user plugin directory	Plugins outside the user plugin directory
 Preferences	Preferences
+Preferences…	Preferences…
 Presets	Presets
+Presets…	Presets…
 Press…	Press…
 Projection	Projection
 Providers	Providers
+Purge	Purge
+Quit	Quit
 Raw configuration	Raw configuration
+Re-download the locally modified saved objects	Re-download the locally modified saved objects
+Re-download the selected objects from the server	Re-download the selected objects from the server
 Rebind	Rebind
+Relations…	Relations…
 Reload from file	Reload from file
 Reload installed	Reload installed
 Reload plugins	Reload plugins
 Reload providers	Reload providers
 Remote control	Remote control
+Remote control…	Remote control…
+Replace the selection with the results	Replace the selection with the results
 Rescan the WASM directory and start or stop the plugins enabled here now	Rescan the WASM directory and start or stop the plugins enabled here now
 Reset	Reset
 Reset all	Reset all
 Reset colours	Reset colours
 Restore every default binding	Restore every default binding
+Right dock	Right dock
+Rotate the grid so its lines are parallel to a selected way or two nodes	Rotate the grid so its lines are parallel to a selected way or two nodes
 Rotation	Rotation
+Save	Save
+Save OSM file	Save OSM file
 Save configuration now	Save configuration now
+Save layers…	Save layers…
 Save now	Save now
+Save the OSM file, then close	Save the OSM file, then close
+Save them before closing?	Save them before closing?
+Search	Search
+Search menu items…	Search menu items…
+Search…	Search…
+Select	Select
+Select all	Select all
+Select shared child objects	Select shared child objects
+Select the nodes and members shared by the whole selection	Select the nodes and members shared by the whole selection
 Selection	Selection
+Selection list…	Selection list…
 Server	Server
 Session restore	Session restore
+Session…	Session…
 Shortcuts	Shortcuts
 Show nodes	Show nodes
+Show or hide the whole right dock	Show or hide the whole right dock
 Show the grid	Show the grid
 Show the right dock	Show the right dock
 Show ways	Show ways
+Simplify	Simplify
+Simplify way	Simplify way
 Skipped WASM plugins	Skipped WASM plugins
 Spacing	Spacing
+Style	Style
 Style setting overrides	Style setting overrides
 Style settings…	Style settings…
 Styles directory	Styles directory
@@ -117,15 +212,31 @@ System	System
 Tag checker rules	Tag checker rules
 Tagging presets	Tagging presets
 Tags	Tags
+The data set has unsaved changes.	The data set has unsaved changes.
 The tile cache needs a number of at least 16	The tile cache needs a number of at least 16
 Theme	Theme
 This build has no plugins registered.	This build has no plugins registered.
 This module is outside the user plugin directory	This module is outside the user plugin directory
 Tile cache per layer	Tile cache per layer
 Tile cache:	Tile cache:
+Toolbar…	Toolbar…
+Tools	Tools
 Trust this build	Trust this build
+Unsaved changes	Unsaved changes
+Unselect all	Unselect all
+Update data	Update data
+Update modified	Update modified
+Update selection	Update selection
+Upload changes…	Upload changes…
+Upload only the selected primitives and their members	Upload only the selected primitives and their members
+Upload selection…	Upload selection…
 Use a positive spacing, a valid origin, a finite rotation and a #rrggbb colour for the grid	Use a positive spacing, a valid origin, a finite rotation and a #rrggbb colour for the grid
+Users…	Users…
 Validator	Validator
+Validator list management…	Validator list management…
+Validator…	Validator…
+View	View
+Zoom	Zoom
 blocked: untrusted	blocked: untrusted
 command or key	command or key
 degrees	degrees

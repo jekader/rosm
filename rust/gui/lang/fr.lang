@@ -1,25 +1,53 @@
 # ROSM language catalog: fr
 # Format: msgid<TAB>msgstr (escapes: \\, \t, \n).
 # Generated from JOSM's .lang files by tools/josm-translations.
-# 20 of 135 English msgids matched (15%); the rest fall back to English.
+# 48 of 246 English msgids matched (20%); the rest fall back to English.
 # Hand edits are welcome; regenerating replaces this file.
 Add	Ajouter
+Add to selection	Ajouter à la sélection
 Advanced	Avancé
+Advanced info (web)	Infos avancées (web)
 Apply	Appliquer
+Cancel	Annuler
 Changesets	Groupes de modifications
 Clear	Effacer
 Close	Fermer
+Copy server URLs	Copier les URLs des serveurs
 Default	Par défaut
+Delete	Supprimer
+Discard	Abandonner
+Edit	Modifier
 Filter	Filtrer
+Geometry	Géométrie
 Grid	Grille
+Help	Aide
+History (web)	Historique (web)
 Imagery	Imagerie
 Language	Langue
 Layers	Calques
+Merge	Fusionner
+Merge selection	Fusionner la sélection
+Non-branching way sequences	Suite de chemins sans branches
 OSM API	API OSM
+Open	État
+Open OSM file	Ouvrir un fichier OSM
 Plugins	Greffons
 Preferences	Préférences
+Purge	Purger
 Reload from file	Mettre à jour depuis un fichier
 Reset	Rétablir
+Save	Enregistrer
+Save OSM file	Enregistrer le fichier OSM
+Search	Rechercher
+Select	Sélectionner
+Select shared child objects	Sélectionner les objets enfant partagés
 Selection	Sélection
+Simplify	Simplifier
+Simplify way	Simplifier le chemin
 Tag checker rules	Règles du vérificateur d’attributs
 Tags	Attributs
+Unsaved changes	Modifications non enregistrées
+Update data	Mettre à jour les données
+Update modified	Mettre à jour les modifications
+Update selection	Mettre à jour la sélection
+View	Affichage

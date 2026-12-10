@@ -1,25 +1,52 @@
 # ROSM language catalog: nl
 # Format: msgid<TAB>msgstr (escapes: \\, \t, \n).
 # Generated from JOSM's .lang files by tools/josm-translations.
-# 20 of 135 English msgids matched (15%); the rest fall back to English.
+# 47 of 246 English msgids matched (19%); the rest fall back to English.
 # Hand edits are welcome; regenerating replaces this file.
 Add	Toevoegen
+Add to selection	Aan selectie toevoegen
 Advanced	Geavanceerd
+Advanced info (web)	Uitgebreide info (web)
 Apply	Toepassen
+Cancel	Annuleren
 Changesets	Wijzigingensets
 Clear	Leegmaken
 Close	Sluiten
+Copy server URLs	Server URL’s kopiëren
 Default	Standaard
+Delete	Verwijderen
+Discard	Negeren
+Edit	Bewerken
 Filter	Filteren
+Geometry	Geometrie
 Grid	Raster
+History (web)	Geschiedenis (web)
 Imagery	Afbeeldingen
 Language	Taal
 Layers	Lagen
+Merge	Samenvoegen
+Merge selection	Selectie samenvoegen
+Non-branching way sequences	Reeksen niet-aftakkende weg
 Notes	Opmerkingen
+Open	Openen
+Open OSM file	Open OSM-bestand
 Plugins	Plug-ins
 Preferences	Voorkeuren
 Projection	Projectie
+Purge	Afvoeren
 Reload from file	Opnieuw laden uit bestand
 Reset	Herstellen
+Save	Opslaan
+Save OSM file	OSM-bestand opslaan
+Search	Zoeken
+Select	Selecteren
+Select shared child objects	Gedeelde kind-objecten selecteren
 Selection	Selectie
+Simplify	Vereenvoudigen
+Simplify way	Weg vereenvoudigen
 Tag checker rules	Regels voor tagcontrole
+Unsaved changes	Niet-opgeslagen wijzigingen
+Update data	Gegevens bijwerken
+Update modified	Wijzigingen bijwerken
+Update selection	Werk selectie bij
+View	Beeld

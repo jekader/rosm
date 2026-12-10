@@ -1,0 +1,8 @@
+# Hand-curated corrections for German msgids whose JOSM translation is
+# ambiguous in ROSM's context. Only msgids from lang/en.lang are used.
+# "Offen" is an adjective; the menu action is the verb.
+Open	Öffnen
+# JOSM's "Löschen" means delete; these controls clear a field or a cache.
+Clear	Leeren
+# JOSM's "Voreinstellung" means preset; this is the default choice.
+Default	Standard

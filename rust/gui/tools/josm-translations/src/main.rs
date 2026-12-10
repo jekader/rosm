@@ -17,7 +17,7 @@
 //! cargo run --manifest-path tools/josm-translations/Cargo.toml -- \
 //!     --josm ../../../josm/resources/data \
 //!     --langs de,fr,es,nl,it,pt_BR \
-//!     --out lang --report lang/COVERAGE.md
+//!     --out lang --report lang/COVERAGE.md --overrides tools/josm-translations/overrides
 //! ```
 //!
 //! `nodist/trans/*.lang` only carries plugin descriptions (127 strings), so
@@ -40,6 +40,7 @@ struct Options {
     out_dir: PathBuf,
     langs: Vec<String>,
     report: Option<PathBuf>,
+    overrides: Option<PathBuf>,
     dry_run: bool,
 }
 
@@ -105,6 +106,20 @@ fn run(args: impl Iterator<Item = String>) -> Result<(), String> {
                 matches.insert(msgid.to_owned(), translated.to_owned());
             }
         }
+        // A small curated catalog corrects msgids whose JOSM translation is
+        // ambiguous in ROSM's context (for example "Open" as a verb).
+        if let Some(dir) = &options.overrides {
+            let path = dir.join(format!("{code}.lang"));
+            if path.exists() {
+                let text = std::fs::read_to_string(&path)
+                    .map_err(|error| format!("cannot read {}: {error}", path.display()))?;
+                for (msgid, msgstr) in parse_catalog(&text) {
+                    if msgids.contains_key(&msgid) && !msgstr.trim().is_empty() {
+                        matches.insert(msgid, msgstr);
+                    }
+                }
+            }
+        }
         let coverage = matches.len() as f32 * 100.0 / total as f32;
         let out = options.out_dir.join(format!("{code}.lang"));
         if !options.dry_run {
@@ -145,6 +160,7 @@ fn parse_args(mut args: impl Iterator<Item = String>) -> Result<Options, String>
     let mut out_dir = PathBuf::from("lang");
     let mut langs = Vec::new();
     let mut report = None;
+    let mut overrides = None;
     let mut dry_run = false;
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -165,11 +181,16 @@ fn parse_args(mut args: impl Iterator<Item = String>) -> Result<Options, String>
                     .collect();
             }
             "--report" => report = Some(PathBuf::from(args.next().ok_or("--report needs a file")?)),
+            "--overrides" => {
+                overrides = Some(PathBuf::from(
+                    args.next().ok_or("--overrides needs a directory")?,
+                ))
+            }
             "--dry-run" => dry_run = true,
             "-h" | "--help" => {
                 println!(
                     "usage: josm-translations --josm DIR [--en FILE] [--out DIR] \
-                     [--langs de,fr,...] [--report FILE] [--dry-run]"
+                     [--langs de,fr,...] [--report FILE] [--overrides DIR] [--dry-run]"
                 );
                 std::process::exit(0);
             }
@@ -186,6 +207,7 @@ fn parse_args(mut args: impl Iterator<Item = String>) -> Result<Options, String>
         out_dir,
         langs,
         report,
+        overrides,
         dry_run,
     })
 }
@@ -422,6 +444,9 @@ mod tests {
         )
         .unwrap();
         let report = dir.join("COVERAGE.md");
+        let overrides = dir.join("overrides");
+        std::fs::create_dir_all(&overrides).unwrap();
+        std::fs::write(overrides.join("de.lang"), "Apply\tAnwenden (kuratiert)\n").unwrap();
         run(vec![
             "--josm".to_owned(),
             dir.display().to_string(),
@@ -433,22 +458,28 @@ mod tests {
             "de".to_owned(),
             "--report".to_owned(),
             report.display().to_string(),
+            "--overrides".to_owned(),
+            overrides.display().to_string(),
         ]
         .into_iter())
         .unwrap();
         let catalog = std::fs::read_to_string(out.join("de.lang")).unwrap();
         let parsed = parse_catalog(&catalog);
-        assert_eq!(parsed.len(), 1, "{catalog}");
+        assert_eq!(parsed.len(), 2, "{catalog}");
         assert_eq!(
             parsed.get("Preferences").map(String::as_str),
             Some("Einstellungen")
         );
+        assert_eq!(
+            parsed.get("Apply").map(String::as_str),
+            Some("Anwenden (kuratiert)")
+        );
         assert!(
-            catalog.contains("1 of 3 English msgids matched (33%)"),
+            catalog.contains("2 of 3 English msgids matched (67%)"),
             "{catalog}"
         );
         let report = std::fs::read_to_string(report).unwrap();
-        assert!(report.contains("| Deutsch | `de` | 1 | 33% |"), "{report}");
+        assert!(report.contains("| Deutsch | `de` | 2 | 67% |"), "{report}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -483,13 +483,21 @@ pub enum PresetCondition {
 impl PresetCondition {
     /// `None` is neutral, `Some(true)` a positive match, `Some(false)` a veto.
     fn evaluate(&self, tags: &Tags) -> Option<bool> {
-        let (key, values, mode) = match self {
-            Self::Key { key, value, mode } => {
-                let values: Vec<String> = value.iter().cloned().collect();
-                (key, values, *mode)
-            }
-            Self::Field { key, values, mode } => (key, values.clone(), *mode),
+        let (key, values, mode): (&str, &[String], MatchMode) = match self {
+            Self::Key { key, value, mode } => (
+                key,
+                value.as_ref().map(std::slice::from_ref).unwrap_or_default(),
+                *mode,
+            ),
+            Self::Field {
+                key,
+                values,
+                mode,
+            } => (key, values, *mode),
         };
+        if mode == MatchMode::None {
+            return None;
+        }
         let present = tags.get(key);
         match mode {
             MatchMode::None => None,

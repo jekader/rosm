@@ -1071,9 +1071,10 @@ fn download_window(app: &mut RosmApp, ui: &mut egui::Ui) {
         ui.add_space(2.0);
         ui.label(
             RichText::new(
-                "Drag to pan and use the wheel to zoom. Shift+drag draws a new box, \
-                 drag a corner to resize it and Alt+drag inside the box to move it. \
-                 A successful download frames the downloaded area.",
+                "Drag to pan (right-drag pans too) and use the wheel to zoom. \
+                 Shift+drag draws a new box, drag a corner to resize it and \
+                 Alt+drag inside the box to move it. A successful download \
+                 frames the downloaded area.",
             )
             .weak()
             .size(11.5),
@@ -1146,6 +1147,7 @@ fn slippy_map_tab(
         let modifiers = ui.input(|input| crate::services::DragModifiers {
             shift: input.modifiers.shift,
             alt: input.modifiers.alt,
+            secondary: input.pointer.secondary_down(),
         });
         let mode = bbox_drag_mode(&dialog.map, rect, dialog.selection, pos, 10.0, modifiers);
         let (lat, lon) = dialog.map.lat_lon_at(rect, pos);

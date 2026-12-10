@@ -107,18 +107,20 @@ pub fn bbox_screen_rect(map: &MapView, rect: egui::Rect, bounds: Bounds) -> egui
     egui::Rect::from_two_pos(a, b)
 }
 
-/// Keyboard modifiers that change what a drag on the download overview map
-/// does. Plain dragging pans the map; Shift draws a new box and Alt moves the
-/// existing one.
+/// Keyboard modifiers and pointer buttons that change what a drag on the
+/// download overview map does. Plain dragging pans the map (a right-button
+/// drag always pans); Shift draws a new box and Alt moves the existing one.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct DragModifiers {
     pub shift: bool,
     pub alt: bool,
+    /// The drag started with the secondary (right) mouse button.
+    pub secondary: bool,
 }
 
-/// What dragging from `pos` should do: Alt drags pan the map, a corner
-/// resizes the box, the inside moves it and anywhere outside starts a new
-/// selection (replacing the old box).
+/// What dragging from `pos` should do: a right-button drag or Alt pans the
+/// map, a corner resizes the box, the inside moves it and anywhere outside
+/// starts a new selection (replacing the old box).
 pub fn bbox_drag_mode(
     map: &MapView,
     rect: egui::Rect,
@@ -127,7 +129,7 @@ pub fn bbox_drag_mode(
     handle_radius: f32,
     modifiers: DragModifiers,
 ) -> BBoxDragMode {
-    if modifiers.alt {
+    if modifiers.secondary || modifiers.alt {
         return BBoxDragMode::Pan;
     }
     if modifiers.shift {
@@ -4000,7 +4002,7 @@ mod tests {
                 bounds,
                 box_rect.center(),
                 10.0,
-                DragModifiers { shift: false, alt: true }
+                DragModifiers { shift: false, alt: true, secondary: false }
             ),
             BBoxDragMode::Pan
         );
@@ -4011,7 +4013,7 @@ mod tests {
                 bounds,
                 rect.min + egui::vec2(2.0, 2.0),
                 10.0,
-                DragModifiers { shift: true, alt: false }
+                DragModifiers { shift: true, alt: false, secondary: false }
             ),
             BBoxDragMode::NewSelection
         );
@@ -4019,6 +4021,50 @@ mod tests {
         assert_eq!(drawn.min_lat, 51.0);
         assert_eq!(drawn.max_lon, 9.0);
         assert_eq!(drag_bounds(52.0, 8.0, 51.0, 9.0), drawn);
+    }
+
+    #[test]
+    fn right_drag_pans_the_download_map_anywhere() {
+        let map = MapView::default();
+        let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(600.0, 400.0));
+        let (lat, lon) = map.lat_lon_at(rect, rect.center());
+        let bounds = bbox(lat - 1.0, lon - 1.0, lat + 1.0, lon + 1.0);
+        let box_rect = bbox_screen_rect(&map, rect, bounds);
+        let right = DragModifiers {
+            shift: false,
+            alt: false,
+            secondary: true,
+        };
+        // Over the box, on a corner and outside it: a right drag always pans.
+        for pos in [
+            box_rect.center(),
+            box_rect.left_top(),
+            rect.min + egui::vec2(2.0, 2.0),
+        ] {
+            assert_eq!(
+                bbox_drag_mode(&map, rect, bounds, pos, 10.0, right),
+                BBoxDragMode::Pan,
+                "{pos:?}"
+            );
+        }
+        // The other modifiers do not take the pan away from the right button.
+        for modifiers in [
+            DragModifiers {
+                shift: true,
+                alt: false,
+                secondary: true,
+            },
+            DragModifiers {
+                shift: false,
+                alt: true,
+                secondary: true,
+            },
+        ] {
+            assert_eq!(
+                bbox_drag_mode(&map, rect, bounds, box_rect.center(), 10.0, modifiers),
+                BBoxDragMode::Pan
+            );
+        }
     }
 
     #[test]

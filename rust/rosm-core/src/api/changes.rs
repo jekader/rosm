@@ -134,7 +134,8 @@ impl DiffResult {
         }
 
         if !node_ids.is_empty() {
-            for way in data.ways.values_mut() {
+            for id in data.ways.keys().copied().collect::<Vec<_>>() {
+                let way = data.ways.get_mut(&id).expect("way key from the same map");
                 for node in &mut way.nodes {
                     if let Some(new_id) = node_ids.get(node) {
                         *node = *new_id;
@@ -143,7 +144,11 @@ impl DiffResult {
             }
         }
         if !way_ids.is_empty() || !relation_ids.is_empty() {
-            for relation in data.relations.values_mut() {
+            for id in data.relations.keys().copied().collect::<Vec<_>>() {
+                let relation = data
+                    .relations
+                    .get_mut(&id)
+                    .expect("relation key from the same map");
                 for member in &mut relation.members {
                     let new_id = match member.kind.as_str() {
                         "way" => way_ids.get(&member.id),

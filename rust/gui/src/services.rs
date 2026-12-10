@@ -564,7 +564,8 @@ fn remap_pending(parts: &mut [DataSet], entries: &[rosm_core::api::gui::DiffEntr
         for part in parts.iter_mut() {
             match entry.kind {
                 PrimitiveKind::Node => {
-                    for way in part.ways.values_mut() {
+                    for way_id in part.ways.keys().copied().collect::<Vec<_>>() {
+                        let way = part.ways.get_mut(&way_id).expect("way key");
                         for node in &mut way.nodes {
                             if *node == entry.old_id {
                                 *node = entry.new_id;
@@ -573,7 +574,8 @@ fn remap_pending(parts: &mut [DataSet], entries: &[rosm_core::api::gui::DiffEntr
                     }
                 }
                 PrimitiveKind::Way => {
-                    for relation in part.relations.values_mut() {
+                    for relation_id in part.relations.keys().copied().collect::<Vec<_>>() {
+                        let relation = part.relations.get_mut(&relation_id).expect("relation key");
                         for member in &mut relation.members {
                             if member.kind == "way" && member.id == entry.old_id {
                                 member.id = entry.new_id;
@@ -582,7 +584,8 @@ fn remap_pending(parts: &mut [DataSet], entries: &[rosm_core::api::gui::DiffEntr
                     }
                 }
                 PrimitiveKind::Relation => {
-                    for relation in part.relations.values_mut() {
+                    for relation_id in part.relations.keys().copied().collect::<Vec<_>>() {
+                        let relation = part.relations.get_mut(&relation_id).expect("relation key");
                         for member in &mut relation.members {
                             if member.kind == "relation" && member.id == entry.old_id {
                                 member.id = entry.new_id;
@@ -1631,13 +1634,13 @@ impl RosmApp {
             };
             match self.api.primitive(kind, id) {
                 Ok(data) => {
-                    for node in data.nodes.into_values() {
+                    for (_, node) in data.nodes.into_iter() {
                         combined.insert_node(node);
                     }
-                    for way in data.ways.into_values() {
+                    for (_, way) in data.ways.into_iter() {
                         combined.insert_way(way);
                     }
-                    for relation in data.relations.into_values() {
+                    for (_, relation) in data.relations.into_iter() {
                         combined.insert_relation(relation);
                     }
                 }

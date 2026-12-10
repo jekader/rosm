@@ -2285,7 +2285,8 @@ impl Editor {
             }
 
             let mut report = DeleteReport::default();
-            for way in data.ways.values_mut() {
+            for id in data.ways.keys().copied().collect::<Vec<_>>() {
+                let way = data.ways.get_mut(&id).expect("way key from the same map");
                 if way.deleted || to_delete.contains(&Primitive::Way(way.id)) {
                     continue;
                 }
@@ -2296,7 +2297,11 @@ impl Editor {
                     report.changed_ways.push(way.id);
                 }
             }
-            for relation in data.relations.values_mut() {
+            for id in data.relations.keys().copied().collect::<Vec<_>>() {
+                let relation = data
+                    .relations
+                    .get_mut(&id)
+                    .expect("relation key from the same map");
                 if relation.deleted || to_delete.contains(&Primitive::Relation(relation.id)) {
                     continue;
                 }
@@ -2552,7 +2557,8 @@ impl Editor {
             }
 
             let mut ways_to_delete = Vec::new();
-            for way in data.ways.values_mut() {
+            for id in data.ways.keys().copied().collect::<Vec<_>>() {
+                let way = data.ways.get_mut(&id).expect("way key from the same map");
                 let mut changed = false;
                 let mut collapsed: Vec<i64> = Vec::with_capacity(way.nodes.len());
                 for node in &way.nodes {
@@ -2846,7 +2852,11 @@ impl Editor {
                 target.nodes = first;
                 target.modified = true;
             }
-            for relation in data.relations.values_mut() {
+            for id in data.relations.keys().copied().collect::<Vec<_>>() {
+                let relation = data
+                    .relations
+                    .get_mut(&id)
+                    .expect("relation key from the same map");
                 if relation.deleted {
                     continue;
                 }
@@ -4155,14 +4165,19 @@ impl Editor {
             for (kind, old, new) in renames {
                 match kind {
                     PrimitiveKind::Node => {
-                        for way in data.ways.values_mut() {
+                        for id in data.ways.keys().copied().collect::<Vec<_>>() {
+                            let way = data.ways.get_mut(&id).expect("way key from the same map");
                             for node in &mut way.nodes {
                                 if *node == old {
                                     *node = new;
                                 }
                             }
                         }
-                        for relation in data.relations.values_mut() {
+                        for id in data.relations.keys().copied().collect::<Vec<_>>() {
+                            let relation = data
+                                .relations
+                                .get_mut(&id)
+                                .expect("relation key from the same map");
                             for member in &mut relation.members {
                                 if member.kind == "node" && member.id == old {
                                     member.id = new;
@@ -4171,7 +4186,11 @@ impl Editor {
                         }
                     }
                     PrimitiveKind::Way => {
-                        for relation in data.relations.values_mut() {
+                        for id in data.relations.keys().copied().collect::<Vec<_>>() {
+                            let relation = data
+                                .relations
+                                .get_mut(&id)
+                                .expect("relation key from the same map");
                             for member in &mut relation.members {
                                 if member.kind == "way" && member.id == old {
                                     member.id = new;
@@ -4180,7 +4199,11 @@ impl Editor {
                         }
                     }
                     PrimitiveKind::Relation => {
-                        for relation in data.relations.values_mut() {
+                        for id in data.relations.keys().copied().collect::<Vec<_>>() {
+                            let relation = data
+                                .relations
+                                .get_mut(&id)
+                                .expect("relation key from the same map");
                             for member in &mut relation.members {
                                 if member.kind == "relation" && member.id == old {
                                     member.id = new;
@@ -4190,18 +4213,18 @@ impl Editor {
                     }
                 }
             }
-            for node in data.nodes.values_mut() {
-                node.modified = false;
+            for id in data.nodes.keys().copied().collect::<Vec<_>>() {
+                data.nodes.get_mut(&id).expect("node key").modified = false;
             }
-            for way in data.ways.values_mut() {
-                way.modified = false;
+            for id in data.ways.keys().copied().collect::<Vec<_>>() {
+                data.ways.get_mut(&id).expect("way key").modified = false;
             }
-            for relation in data.relations.values_mut() {
-                relation.modified = false;
+            for id in data.relations.keys().copied().collect::<Vec<_>>() {
+                data.relations.get_mut(&id).expect("relation key").modified = false;
             }
-            data.nodes.retain(|_, node| !node.deleted);
-            data.ways.retain(|_, way| !way.deleted);
-            data.relations.retain(|_, relation| !relation.deleted);
+            data.retain_nodes(|node| !node.deleted);
+            data.retain_ways(|way| !way.deleted);
+            data.retain_relations(|relation| !relation.deleted);
             Ok(result.entries.len())
         })
     }
@@ -4254,7 +4277,11 @@ impl Editor {
                 Primitive::Node(id) => {
                     if !server.node(id).is_some_and(|node| !node.deleted) {
                         data.nodes.remove(&id);
-                        for way in data.ways.values_mut() {
+                        for way_id in data.ways.keys().copied().collect::<Vec<_>>() {
+                            let way = data
+                                .ways
+                                .get_mut(&way_id)
+                                .expect("way key from the same map");
                             way.nodes.retain(|node| *node != id);
                         }
                     }
@@ -4262,7 +4289,11 @@ impl Editor {
                 Primitive::Way(id) => {
                     if !server.way(id).is_some_and(|way| !way.deleted) {
                         data.ways.remove(&id);
-                        for relation in data.relations.values_mut() {
+                        for relation_id in data.relations.keys().copied().collect::<Vec<_>>() {
+                            let relation = data
+                                .relations
+                                .get_mut(&relation_id)
+                                .expect("relation key from the same map");
                             relation
                                 .members
                                 .retain(|member| member.id != id || member.kind != "way");
@@ -4275,7 +4306,11 @@ impl Editor {
                         .is_some_and(|relation| !relation.deleted)
                     {
                         data.relations.remove(&id);
-                        for relation in data.relations.values_mut() {
+                        for relation_id in data.relations.keys().copied().collect::<Vec<_>>() {
+                            let relation = data
+                                .relations
+                                .get_mut(&relation_id)
+                                .expect("relation key from the same map");
                             relation
                                 .members
                                 .retain(|member| member.id != id || member.kind != "relation");
@@ -4313,10 +4348,18 @@ impl Editor {
                     Some(node) => data.insert_node(node.clone()),
                     None => {
                         data.nodes.remove(&id);
-                        for way in data.ways.values_mut() {
+                        for way_id in data.ways.keys().copied().collect::<Vec<_>>() {
+                            let way = data
+                                .ways
+                                .get_mut(&way_id)
+                                .expect("way key from the same map");
                             way.nodes.retain(|node| *node != id);
                         }
-                        for relation in data.relations.values_mut() {
+                        for relation_id in data.relations.keys().copied().collect::<Vec<_>>() {
+                            let relation = data
+                                .relations
+                                .get_mut(&relation_id)
+                                .expect("relation key from the same map");
                             relation
                                 .members
                                 .retain(|member| !(member.kind == "node" && member.id == id));
@@ -4336,7 +4379,11 @@ impl Editor {
                     }
                     None => {
                         data.ways.remove(&id);
-                        for relation in data.relations.values_mut() {
+                        for relation_id in data.relations.keys().copied().collect::<Vec<_>>() {
+                            let relation = data
+                                .relations
+                                .get_mut(&relation_id)
+                                .expect("relation key from the same map");
                             relation
                                 .members
                                 .retain(|member| !(member.kind == "way" && member.id == id));
@@ -4374,7 +4421,11 @@ impl Editor {
                     }
                     None => {
                         data.relations.remove(&id);
-                        for relation in data.relations.values_mut() {
+                        for relation_id in data.relations.keys().copied().collect::<Vec<_>>() {
+                            let relation = data
+                                .relations
+                                .get_mut(&relation_id)
+                                .expect("relation key from the same map");
                             relation
                                 .members
                                 .retain(|member| !(member.kind == "relation" && member.id == id));

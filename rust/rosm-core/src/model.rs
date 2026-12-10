@@ -8,8 +8,9 @@
 //! ids. Edit commands resolve those ids against the data set. That keeps the model plain data
 //! (easy to snapshot for undo/redo and to serialise) at the cost of one lookup per reference.
 
-use std::collections::BTreeMap;
 use std::sync::Arc;
+
+use im::OrdMap;
 
 /// Tags with insertion order, like JOSM's `TagMap`. Readers keep file order; edit commands
 /// and the writers sort keys where JOSM sorts them (XML output, canonical dumps).
@@ -191,11 +192,16 @@ impl Relation {
 
 /// All primitives of one data set, keyed by id. Iteration order is by id; writers sort with
 /// JOSM's comparator explicitly.
+///
+/// The maps are persistent (`im::OrdMap`): cloning a `DataSet` is O(1), so
+/// the copy-on-write `DataStore` snapshot in the editor only pays for the
+/// path to the primitive a command actually touches. Every mutating command
+/// still sees the familiar `get`/`get_mut`/`insert`/`remove` interface.
 #[derive(Clone, Debug, Default)]
 pub struct DataSet {
-    pub nodes: BTreeMap<i64, Node>,
-    pub ways: BTreeMap<i64, Way>,
-    pub relations: BTreeMap<i64, Relation>,
+    pub nodes: OrdMap<i64, Node>,
+    pub ways: OrdMap<i64, Way>,
+    pub relations: OrdMap<i64, Relation>,
     /// The data source bounds (`<bounds>`); `None` when the file has none.
     pub bounds: Option<Bounds>,
     /// Document order of the primitives as read. JOSM's referrer lists and
@@ -285,9 +291,47 @@ impl DataSet {
 
     /// `DataSet.cleanupDeletedPrimitives`: drop deleted primitives (tombstones) for good.
     pub fn purge_deleted(&mut self) {
-        self.nodes.retain(|_, node| !node.deleted);
-        self.ways.retain(|_, way| !way.deleted);
-        self.relations.retain(|_, relation| !relation.deleted);
+        self.retain_nodes(|node| !node.deleted);
+        self.retain_ways(|way| !way.deleted);
+        self.retain_relations(|relation| !relation.deleted);
+    }
+
+    /// `OrdMap` has no `retain`; collect the keys to drop first, then remove
+    /// them. The persistent map copies only the removed paths.
+    pub fn retain_nodes(&mut self, mut keep: impl FnMut(&Node) -> bool) {
+        let drop: Vec<i64> = self
+            .nodes
+            .iter()
+            .filter(|(_, node)| !keep(node))
+            .map(|(id, _)| *id)
+            .collect();
+        for id in drop {
+            self.nodes.remove(&id);
+        }
+    }
+
+    pub fn retain_ways(&mut self, mut keep: impl FnMut(&Way) -> bool) {
+        let drop: Vec<i64> = self
+            .ways
+            .iter()
+            .filter(|(_, way)| !keep(way))
+            .map(|(id, _)| *id)
+            .collect();
+        for id in drop {
+            self.ways.remove(&id);
+        }
+    }
+
+    pub fn retain_relations(&mut self, mut keep: impl FnMut(&Relation) -> bool) {
+        let drop: Vec<i64> = self
+            .relations
+            .iter()
+            .filter(|(_, relation)| !keep(relation))
+            .map(|(id, _)| *id)
+            .collect();
+        for id in drop {
+            self.relations.remove(&id);
+        }
     }
 
     /// Ways that still reference a node, including deleted ways.

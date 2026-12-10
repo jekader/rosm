@@ -26,6 +26,10 @@ osm-utils-rs = { path = "../osm-utils-rs" }
 # dependency tree through `flate2`/`ureq`; the hand-rolled bit-at-a-time reader
 # was the slowest part of opening an extract.
 miniz_oxide = "0.9"
+# Persistent ordered map for the data set. Cloning one is O(1) (a root
+# refcount bump), so an undo snapshot only copies the path to the one
+# primitive a command changed instead of the whole country extract.
+im = "15.1"
 # Pure-Rust WASM interpreter for the plugin host. Only built with `--features wasm`.
 # `wat` is enabled so tests and the example guest need no wasm32 target.
 wasmi = { version = "2", optional = true, default-features = false, features = [

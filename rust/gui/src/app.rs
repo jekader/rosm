@@ -1037,6 +1037,61 @@ impl RosmApp {
         }
     }
 
+    /// Adds the member typed into the editor's by-id field, even when the
+    /// primitive is not downloaded (JOSM's add-member-by-id). One undo step.
+    pub fn add_relation_member_by_id(&mut self) {
+        let Some(id) = self.shell.relation_editor.target else {
+            self.shell.set_status("Open a relation first");
+            return;
+        };
+        let input = self.shell.relation_editor.add_id.clone();
+        let (kind, member_id) = match crate::relations::parse_member_reference(&input) {
+            Ok(parsed) => parsed,
+            Err(error) => {
+                self.shell.set_status(error);
+                return;
+            }
+        };
+        if kind == "relation" && member_id == id {
+            self.shell.set_status("A relation cannot contain itself");
+            return;
+        }
+        let role = self.shell.relation_editor.new_role.clone();
+        let member = rosm_core::model::Member {
+            kind: kind.clone(),
+            id: member_id,
+            role: role.clone(),
+        };
+        let primitive = match kind.as_str() {
+            "node" => PrimitiveRef::Node(member_id),
+            "way" => PrimitiveRef::Way(member_id),
+            _ => PrimitiveRef::Relation(member_id),
+        };
+        let present = crate::osm::is_live(&self.editor.data, primitive);
+        match self.editor.add_relation_member_refs(id, &[member], None) {
+            Ok(()) => {
+                self.dirty = true;
+                let total = self
+                    .editor
+                    .data
+                    .relation(id)
+                    .map(|relation| relation.members.len())
+                    .unwrap_or(1);
+                self.shell.relation_editor.after_add(total - 1, 1, &role);
+                if let Some(relation) = self.editor.data.relation(id) {
+                    self.shell.relation_editor.sync(relation);
+                }
+                self.shell.relation_editor.add_id.clear();
+                self.reload_tags();
+                self.shell.set_status(format!(
+                    "Added {kind} {member_id} to relation {id}{}",
+                    if present { "" } else { " (not downloaded yet)" }
+                ));
+            }
+            Err(error) => self.shell.set_status(error.to_string()),
+        }
+    }
+
     /// Removes member rows from the edited relation.
     pub fn remove_relation_members(&mut self, indices: &[usize]) {
         let Some(id) = self.shell.relation_editor.target else {
@@ -7366,6 +7421,52 @@ mod tests {
         app.open_relation_editor(30);
         assert_eq!(app.shell.relation_editor.target, Some(30));
         assert_eq!(app.shell.selection.single(), Some(PrimitiveRef::Relation(30)));
+    }
+
+    #[test]
+    fn quick_add_by_id_accepts_missing_members_and_is_undoable() {
+        let mut app = app();
+        app.shell
+            .selection
+            .set_many([PrimitiveRef::Node(1), PrimitiveRef::Node(2)]);
+        app.create_relation_from_selection();
+        let Some(PrimitiveRef::Relation(id)) = app.shell.selection.single() else {
+            panic!("the new relation is selected");
+        };
+        app.shell.relation_editor.new_role = "label".to_owned();
+        app.shell.relation_editor.add_id = "n999".to_owned();
+        app.add_relation_member_by_id();
+        let relation = app.data().relation(id).unwrap();
+        assert_eq!(relation.members.len(), 3);
+        assert_eq!(relation.members[2].kind, "node");
+        assert_eq!(relation.members[2].id, 999);
+        assert_eq!(relation.members[2].role, "label");
+        assert!(app.data().node(999).is_none(), "the member stays incomplete");
+        assert!(app.shell.relation_editor.add_id.is_empty());
+        assert!(app.shell.status.contains("not downloaded"));
+        app.undo();
+        assert_eq!(app.data().relation(id).unwrap().members.len(), 2);
+
+        // The long form adds an existing object too.
+        app.shell.relation_editor.add_id = "way 10".to_owned();
+        app.add_relation_member_by_id();
+        assert_eq!(
+            app.data().relation(id).unwrap().members.last().unwrap().kind,
+            "way"
+        );
+        app.undo();
+
+        // A relation cannot contain itself.
+        app.shell.relation_editor.add_id = format!("r{id}");
+        app.add_relation_member_by_id();
+        assert!(app.shell.status.contains("cannot contain itself"));
+        assert_eq!(app.data().relation(id).unwrap().members.len(), 2);
+
+        // Unparseable input reports instead of editing.
+        app.shell.relation_editor.add_id = "x12".to_owned();
+        app.add_relation_member_by_id();
+        assert!(app.shell.status.contains("not a member id"));
+        assert_eq!(app.data().relation(id).unwrap().members.len(), 2);
     }
 
     #[test]

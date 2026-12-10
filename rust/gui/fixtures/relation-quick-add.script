@@ -1,0 +1,4 @@
+# Scripted state for docs/relation-quick-add.png: a member added by id that
+# is not in the data set, marked as missing in the table.
+relation-edit relation:20
+relation-add-id n77

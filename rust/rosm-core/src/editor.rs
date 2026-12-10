@@ -621,15 +621,42 @@ impl Editor {
         members: &[Member],
         index: Option<usize>,
     ) -> Result<(), EditError> {
+        self.add_relation_members_with(relation, members, index, true)
+    }
+
+    /// Adds members to a relation even when their primitives are not in the
+    /// data set, as one undoable command. JOSM allows assembling a relation
+    /// from incomplete members; the editor marks them as missing.
+    pub fn add_relation_member_refs(
+        &mut self,
+        relation: i64,
+        members: &[Member],
+        index: Option<usize>,
+    ) -> Result<(), EditError> {
+        self.add_relation_members_with(relation, members, index, false)
+    }
+
+    fn add_relation_members_with(
+        &mut self,
+        relation: i64,
+        members: &[Member],
+        index: Option<usize>,
+        require_existing: bool,
+    ) -> Result<(), EditError> {
         self.apply("Add relation member", |data, _| {
             for member in members {
+                if !matches!(member.kind.as_str(), "node" | "way" | "relation") {
+                    return err(format!("unknown member type '{}'", member.kind));
+                }
+                if !require_existing {
+                    continue;
+                }
                 let exists = match member.kind.as_str() {
                     "node" => data.node(member.id).is_some_and(|node| !node.deleted),
                     "way" => data.way(member.id).is_some_and(|way| !way.deleted),
-                    "relation" => data
+                    _ => data
                         .relation(member.id)
                         .is_some_and(|relation| !relation.deleted),
-                    other => return err(format!("unknown member type '{other}'")),
                 };
                 if !exists {
                     return err(format!("{} {} does not exist", member.kind, member.id));
@@ -6013,6 +6040,37 @@ mod tests {
                     &[Member {
                         kind: "way".into(),
                         id: 999,
+                        role: String::new()
+                    }],
+                    None,
+                )
+                .is_err()
+        );
+
+        // The by-id variant accepts a member that is not downloaded, and is
+        // still one undoable command.
+        let missing = Member {
+            kind: "node".into(),
+            id: 999,
+            role: "label".into(),
+        };
+        let before = editor.data.relation(relation).unwrap().members.len();
+        editor
+            .add_relation_member_refs(relation, &[missing.clone()], None)
+            .unwrap();
+        let members = &editor.data.relation(relation).unwrap().members;
+        assert_eq!(members.len(), before + 1);
+        assert_eq!(members.last(), Some(&missing));
+        assert!(editor.data.node(999).is_none(), "the member stays incomplete");
+        assert!(editor.undo());
+        assert_eq!(editor.data.relation(relation).unwrap().members.len(), before);
+        assert!(
+            editor
+                .add_relation_member_refs(
+                    relation,
+                    &[Member {
+                        kind: "area".into(),
+                        id: 1,
                         role: String::new()
                     }],
                     None,

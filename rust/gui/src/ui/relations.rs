@@ -246,6 +246,7 @@ fn editor_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     let mut type_change: Option<(usize, String)> = None;
     let mut sort_members: Option<MemberOrder> = None;
     let mut add_members = false;
+    let mut add_by_id = false;
     let mut select_members = false;
     let mut download_members = false;
     let mut edit_tags = false;
@@ -401,15 +402,27 @@ fn editor_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                                 }
                                 let reference = member_primitive(member);
                                 let linked = app.shell.selection.contains(reference);
+                                let present =
+                                    crate::osm::is_live(&app.editor.data, reference);
                                 let mut ticked = app.shell.relation_editor.is_selected(index);
                                 if ui.checkbox(&mut ticked, tr.t("")).changed() {
                                     app.shell.relation_editor.toggle(index);
                                 }
-                                let label = ui
-                                    .selectable_label(
-                                        linked,
-                                        RichText::new(member_label(member)).monospace(),
+                                let text = if present {
+                                    member_label(member)
+                                } else {
+                                    format!(
+                                        "{} ({})",
+                                        member_label(member),
+                                        tr.t("missing")
                                     )
+                                };
+                                let mut rich = RichText::new(text).monospace();
+                                if !present {
+                                    rich = rich.weak().italics();
+                                }
+                                let label = ui
+                                    .selectable_label(linked, rich)
                                     .on_hover_text(tr.t("Select this member in the map"));
                                 if label.hovered() {
                                     hover_member = Some(reference);
@@ -522,6 +535,24 @@ fn editor_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                     add_members = true;
                 }
             });
+            ui.horizontal(|ui| {
+                ui.label(tr.t("Add by id"));
+                let field = ui.add(
+                    TextEdit::singleline(&mut app.shell.relation_editor.add_id)
+                        .desired_width(110.0)
+                        .hint_text(tr.t("n123, w123, r123")),
+                );
+                let submitted =
+                    field.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
+                if ui
+                    .button(tr.t("Add member"))
+                    .on_hover_text(tr.t("Add even when the object is not downloaded"))
+                    .clicked()
+                    || submitted
+                {
+                    add_by_id = true;
+                }
+            });
             if !preset_roles.is_empty() {
                 ui.horizontal_wrapped(|ui| {
                     ui.label(RichText::new(tr.t("Preset roles:")).weak());
@@ -590,6 +621,9 @@ fn editor_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     }
     if add_members {
         app.add_selection_to_relation();
+    }
+    if add_by_id {
+        app.add_relation_member_by_id();
     }
     if select_members {
         app.select_relation_members();

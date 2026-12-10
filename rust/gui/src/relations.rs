@@ -82,6 +82,35 @@ fn member_ref(member: &Member) -> PrimitiveRef {
     }
 }
 
+/// Parses a typed member reference: `n123`, `w123`, `r123`, the long forms
+/// `node 123` / `way:123` / `relation=123`, or a bare id for a node (JOSM's
+/// add-member dialog default). Returns the member kind and id.
+pub fn parse_member_reference(input: &str) -> Result<(String, i64), String> {
+    let text = input.trim().to_ascii_lowercase();
+    if text.is_empty() {
+        return Err("Type a member id like n123, w123 or r123".to_owned());
+    }
+    let (kind, rest) = if let Some(rest) = text.strip_prefix("node") {
+        ("node", rest)
+    } else if let Some(rest) = text.strip_prefix("way") {
+        ("way", rest)
+    } else if let Some(rest) = text.strip_prefix("relation") {
+        ("relation", rest)
+    } else {
+        match text.split_at(1) {
+            ("n", rest) => ("node", rest),
+            ("w", rest) => ("way", rest),
+            ("r", rest) => ("relation", rest),
+            _ => ("node", text.as_str()),
+        }
+    };
+    let number = rest.trim_start_matches([':', ' ', '=']).trim();
+    let id: i64 = number
+        .parse()
+        .map_err(|_| format!("{input:?} is not a member id (use n123, w123 or r123)"))?;
+    Ok((kind.to_owned(), id))
+}
+
 /// One token of the member filter; see [`RelationEditor::member_visible`].
 fn member_matches_token(member: &Member, token: &str) -> bool {
     if let Some(rest) = token.strip_prefix('-') {
@@ -130,6 +159,8 @@ pub struct RelationEditor {
     pub member_filter: String,
     /// The member row under the pointer, highlighted on the map.
     pub hover_member: Option<PrimitiveRef>,
+    /// Draft of the "add by id" field.
+    pub add_id: String,
 }
 
 impl RelationEditor {
@@ -139,6 +170,7 @@ impl RelationEditor {
         self.new_role.clear();
         self.member_filter.clear();
         self.hover_member = None;
+        self.add_id.clear();
         self.roles = relation
             .members
             .iter()
@@ -394,6 +426,39 @@ mod tests {
         editor.member_filter = "-type:way".to_owned();
         assert!(!editor.member_visible(way));
         assert!(editor.member_visible(node));
+    }
+
+    #[test]
+    fn member_references_parse_in_short_and_long_form() {
+        assert_eq!(
+            parse_member_reference("n123"),
+            Ok(("node".to_owned(), 123))
+        );
+        assert_eq!(
+            parse_member_reference("W45"),
+            Ok(("way".to_owned(), 45))
+        );
+        assert_eq!(
+            parse_member_reference("r-7"),
+            Ok(("relation".to_owned(), -7))
+        );
+        assert_eq!(
+            parse_member_reference("node 8"),
+            Ok(("node".to_owned(), 8))
+        );
+        assert_eq!(
+            parse_member_reference("way:9"),
+            Ok(("way".to_owned(), 9))
+        );
+        assert_eq!(
+            parse_member_reference("relation=10"),
+            Ok(("relation".to_owned(), 10))
+        );
+        // A bare number is a node, like JOSM's add-member dialog.
+        assert_eq!(parse_member_reference(" 11 "), Ok(("node".to_owned(), 11)));
+        assert!(parse_member_reference("").is_err());
+        assert!(parse_member_reference("x12").is_err());
+        assert!(parse_member_reference("n12x").is_err());
     }
 
     #[test]

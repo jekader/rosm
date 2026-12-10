@@ -1287,6 +1287,10 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
                 });
             }
         }
+        "relation-add-id" => {
+            app.shell.relation_editor.add_id = rest.trim().to_owned();
+            app.add_relation_member_by_id();
+        }
         "relation-filter" => {
             app.shell.relation_editor.member_filter = rest.trim().to_owned();
         }

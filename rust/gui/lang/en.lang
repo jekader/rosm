@@ -785,3 +785,8 @@ type:way role:outer n123	type:way role:outer n123
 Parent relations	Parent relations
 Open this parent relation	Open this parent relation
 No parent relation contains this one.	No parent relation contains this one.
+Add by id	Add by id
+Add member	Add member
+Add even when the object is not downloaded	Add even when the object is not downloaded
+n123, w123, r123	n123, w123, r123
+missing	missing

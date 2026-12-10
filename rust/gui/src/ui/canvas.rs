@@ -8,6 +8,29 @@ use crate::app::RosmApp;
 use crate::osm::PrimitiveRef;
 use crate::tools::{AccuracyDrag, ExtrudeDrag, MoveDrag, ParallelDrag, ZoomBox};
 
+/// What a drag on the map canvas does, decided from the pointer buttons.
+///
+/// The secondary (right) button always pans, whatever tool is active; only the
+/// primary button runs the tool's own drag (rubber band, move, draw, zoom box).
+/// Keeping this decision in one place is what stops a right-button drag from
+/// also starting a selection rectangle.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum DragIntent {
+    Pan,
+    Tool,
+    None,
+}
+
+fn drag_intent(primary: bool, secondary: bool) -> DragIntent {
+    if secondary {
+        DragIntent::Pan
+    } else if primary {
+        DragIntent::Tool
+    } else {
+        DragIntent::None
+    }
+}
+
 pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
     egui::CentralPanel::no_frame().show(ui, |ui| {
         let rect = ui.max_rect();
@@ -37,32 +60,38 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
 
         // Handle input before painting so a node added by this click is drawn
         // in the same frame instead of waiting for the next input event.
-        if response.drag_started() {
+        // Only the primary button runs the tool: a right-button drag always
+        // pans and must never start a rubber band or move a node.
+        if response.drag_started_by(egui::PointerButton::Primary) {
             let (shift, ctrl, alt) = ui.input(|input| {
                 (input.modifiers.shift, input.modifiers.ctrl, input.modifiers.alt)
             });
             start_drag(app, rect, &response, shift, ctrl, alt);
         }
         if app.shell.tool == Tool::Lasso {
-            if response.drag_started() {
+            if response.drag_started_by(egui::PointerButton::Primary) {
                 app.lasso.cancel();
                 if let Some(pos) = response.interact_pointer_pos() {
                     let (lat, lon) = app.map.lat_lon_at(rect, pos);
                     app.lasso_add(lat, lon);
                 }
             }
-            if response.dragged() {
+            if response.dragged_by(egui::PointerButton::Primary) {
                 if let Some(pos) = response.interact_pointer_pos() {
                     let (lat, lon) = app.map.lat_lon_at(rect, pos);
                     app.lasso_add(lat, lon);
                 }
             }
-            if response.drag_stopped() {
+            if response.drag_stopped_by(egui::PointerButton::Primary) {
                 let shift = ui.input(|input| input.modifiers.shift);
                 app.lasso_finish(shift);
             }
         }
-        if response.dragged_by(egui::PointerButton::Secondary) {
+        let drag = drag_intent(
+            response.dragged_by(egui::PointerButton::Primary),
+            response.dragged_by(egui::PointerButton::Secondary),
+        );
+        if drag == DragIntent::Pan {
             // JOSM pans with the right button; the primary button belongs to
             // the tool (rubber band, move, draw).
             app.remember_pan_zoom();
@@ -72,7 +101,7 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
         if response.drag_stopped_by(egui::PointerButton::Secondary) {
             app.finish_pan();
         }
-        if response.dragged() {
+        if drag == DragIntent::Tool {
             if let Some(select_box) = &mut app.select_box {
                 if let Some(pos) = response.interact_pointer_pos() {
                     select_box.update(pos);
@@ -123,7 +152,7 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
                 }
             }
         }
-        if response.drag_stopped() {
+        if response.drag_stopped_by(egui::PointerButton::Primary) {
             app.finish_select_box(rect);
             app.finish_pan();
             app.commit_drag(rect);
@@ -601,4 +630,21 @@ fn overlay(app: &mut RosmApp, ctx: &Context, rect: Rect) {
                     });
                 });
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn right_drag_pans_and_never_starts_a_rubber_band() {
+        // A right-button drag is a pan, whatever else is held.
+        assert_eq!(drag_intent(false, true), DragIntent::Pan);
+        // Even with the primary button also down, the pan wins and the tool
+        // never sees the drag.
+        assert_eq!(drag_intent(true, true), DragIntent::Pan);
+        // Only a primary drag runs the tool (select box, move, draw).
+        assert_eq!(drag_intent(true, false), DragIntent::Tool);
+        assert_eq!(drag_intent(false, false), DragIntent::None);
+    }
 }

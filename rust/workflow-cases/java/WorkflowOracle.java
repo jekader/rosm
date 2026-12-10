@@ -3,10 +3,19 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.*;
 
+import org.openstreetmap.josm.actions.AlignInCircleAction;
+import org.openstreetmap.josm.actions.AlignInLineAction;
 import org.openstreetmap.josm.actions.CombineWayAction;
+import org.openstreetmap.josm.actions.CreateCircleAction;
+import org.openstreetmap.josm.actions.CreateMultipolygonAction;
+import org.openstreetmap.josm.actions.DistributeAction;
 import org.openstreetmap.josm.actions.JoinAreasAction;
 import org.openstreetmap.josm.actions.ExpertToggleAction;
 import org.openstreetmap.josm.actions.MergeNodesAction;
+import org.openstreetmap.josm.actions.MirrorAction;
+import org.openstreetmap.josm.actions.OrthogonalizeAction;
+import org.openstreetmap.josm.actions.SimplifyWayAction;
+import org.openstreetmap.josm.actions.UnGlueAction;
 import org.openstreetmap.josm.actions.corrector.HeadlessReverseWay;
 import org.openstreetmap.josm.command.*;
 import org.openstreetmap.josm.data.UndoRedoHandler;
@@ -16,11 +25,17 @@ import org.openstreetmap.josm.data.preferences.JosmBaseDirectories;
 import org.openstreetmap.josm.data.projection.ProjectionRegistry;
 import org.openstreetmap.josm.data.projection.Projections;
 import org.openstreetmap.josm.data.preferences.JosmUrls;
+import org.openstreetmap.josm.gui.MainApplication;
+import org.openstreetmap.josm.gui.layer.OsmDataLayer;
 import org.openstreetmap.josm.gui.progress.NullProgressMonitor;
 import org.openstreetmap.josm.io.*;
 import org.openstreetmap.josm.spi.preferences.Config;
 import org.openstreetmap.josm.spi.preferences.MemoryPreferences;
 import org.openstreetmap.josm.tools.Pair;
+
+import java.awt.event.ActionEvent;
+import java.lang.reflect.Field;
+import javax.swing.JPanel;
 
 /**
  * Runs a small edit script through JOSM's own data model and command classes and prints a
@@ -46,6 +61,38 @@ public final class WorkflowOracle {
         Config.setUrlsProvider(JosmUrls.getInstance());
         ProjectionRegistry.setProjection(Projections.getProjectionByCode("EPSG:3857"));
         ExpertToggleAction.getInstance().setExpert(true);
+        // Actions register their shortcuts against the main content pane. The oracle has no
+        // GUI, so give the shortcut machinery a plain panel to register against.
+        Field contentPane = MainApplication.class.getDeclaredField("contentPanePrivate");
+        contentPane.setAccessible(true);
+        contentPane.set(null, new JPanel());
+        // Right/left-hand traffic data is normally loaded from the bundled boundaries at
+        // startup; an empty area means right-hand traffic everywhere.
+        java.lang.reflect.Method initialize = org.openstreetmap.josm.tools.RightAndLefthandTraffic.class
+                .getDeclaredMethod("initialize", org.openstreetmap.josm.tools.DefaultGeoProperty.class);
+        initialize.setAccessible(true);
+        initialize.invoke(null, new org.openstreetmap.josm.tools.DefaultGeoProperty(Collections.emptyList()));
+        // Deletion dialogs cannot be shown headless; answer them like a user accepting the
+        // defaults (same approach as the join-areas cases).
+        DeleteCommand.setDeletionCallback(new DeleteCommand.DeletionCallback() {
+            public boolean checkAndConfirmOutlyingDelete(Collection<? extends OsmPrimitive> primitives,
+                    Collection<? extends OsmPrimitive> ignore) {
+                return true;
+            }
+
+            public boolean confirmRelationDeletion(Collection<Relation> relations) {
+                return true;
+            }
+
+            public boolean confirmDeletionFromRelation(Collection<RelationToChildReference> references) {
+                return true;
+            }
+
+            public boolean confirmDeletionFromRelation(Collection<RelationToChildReference> references,
+                    Collection<Pair<Relation, Boolean>> parentsToDelete) {
+                return true;
+            }
+        });
 
         Path input = Path.of(args[0]);
         Path script = Path.of(args[1]);
@@ -77,6 +124,41 @@ public final class WorkflowOracle {
 
     private Way way(String symbol) {
         return (Way) ref(symbol);
+    }
+
+    private Relation relation(String symbol) {
+        return (Relation) ref(symbol);
+    }
+
+    private ActionEvent actionEvent() {
+        return new ActionEvent(new JPanel(), ActionEvent.ACTION_PERFORMED, "workflow");
+    }
+
+    /** Makes the fixture the active edit layer so JosmActions can reach it headlessly. */
+    private void ensureLayer() {
+        if (MainApplication.getLayerManager().getEditLayer() == null) {
+            OsmDataLayer layer = new OsmDataLayer(ds, "workflow", null);
+            MainApplication.getLayerManager().addLayer(layer);
+            MainApplication.getLayerManager().setActiveLayer(layer);
+        }
+    }
+
+    private List<OsmPrimitive> primitives(String[] t, int from) {
+        List<OsmPrimitive> selection = new ArrayList<>();
+        for (int i = from; i < t.length; i++) selection.add(ref(t[i]));
+        return selection;
+    }
+
+    private List<Node> nodes(String[] t, int from) {
+        List<Node> selection = new ArrayList<>();
+        for (int i = from; i < t.length; i++) selection.add(node(t[i]));
+        return selection;
+    }
+
+    private List<Way> ways(String[] t, int from) {
+        List<Way> selection = new ArrayList<>();
+        for (int i = from; i < t.length; i++) selection.add(way(t[i]));
+        return selection;
     }
 
     private void run(String[] t) throws Exception {
@@ -198,6 +280,226 @@ public final class WorkflowOracle {
                 w.writeContent(ds);
                 w.footer();
             }
+            break;
+        }
+        case "relation_add": {
+            Relation r = relation(t[1]);
+            List<RelationMember> members = new ArrayList<>(r.getMembers());
+            members.add(new RelationMember(t[3], ref(t[2])));
+            execute(new ChangeMembersCommand(r, members));
+            break;
+        }
+        case "relation_add_at": {
+            Relation r = relation(t[1]);
+            int index = Integer.parseInt(t[2]);
+            List<RelationMember> members = new ArrayList<>(r.getMembers());
+            members.add(index, new RelationMember(t[4], ref(t[3])));
+            execute(new ChangeMembersCommand(r, members));
+            break;
+        }
+        case "relation_remove": {
+            Relation r = relation(t[1]);
+            List<RelationMember> members = new ArrayList<>(r.getMembers());
+            List<Integer> indexes = new ArrayList<>();
+            for (int i = 2; i < t.length; i++) indexes.add(Integer.parseInt(t[i]));
+            indexes.sort(Collections.reverseOrder());
+            for (int index : indexes) members.remove(index);
+            execute(new ChangeMembersCommand(r, members));
+            break;
+        }
+        case "relation_move": {
+            Relation r = relation(t[1]);
+            List<RelationMember> members = new ArrayList<>(r.getMembers());
+            RelationMember member = members.remove(Integer.parseInt(t[2]));
+            members.add(Integer.parseInt(t[3]), member);
+            execute(new ChangeMembersCommand(r, members));
+            break;
+        }
+        case "relation_role": {
+            Relation r = relation(t[1]);
+            execute(new ChangeRelationMemberRoleCommand(r, Integer.parseInt(t[2]), t[3]));
+            break;
+        }
+        case "relation_type": {
+            Relation r = relation(t[1]);
+            int index = Integer.parseInt(t[2]);
+            RelationMember old = r.getMember(index);
+            OsmPrimitive target = ds.getPrimitiveById(old.getMember().getId(),
+                    OsmPrimitiveType.fromApiTypeName(t[3]));
+            if (target == null) throw new IllegalStateException("no " + t[3] + " " + old.getMember().getId());
+            List<RelationMember> members = new ArrayList<>(r.getMembers());
+            members.set(index, new RelationMember(old.getRole(), target));
+            execute(new ChangeMembersCommand(r, members));
+            break;
+        }
+        case "relation_sort": {
+            Relation r = relation(t[1]);
+            List<RelationMember> members = new ArrayList<>();
+            for (int i = 2; i < t.length; i++) members.add(r.getMember(Integer.parseInt(t[i])));
+            execute(new ChangeMembersCommand(r, members));
+            break;
+        }
+        case "purge": {
+            List<OsmPrimitive> selection = new ArrayList<>();
+            for (OsmPrimitive p : ds.allPrimitives()) {
+                if (p.isDeleted()) selection.add(p);
+            }
+            List<OsmPrimitive> additionally = new ArrayList<>();
+            PurgeCommand cmd = PurgeCommand.build(selection, additionally);
+            execute(cmd);
+            break;
+        }
+        case "detach": {
+            List<OsmPrimitive> selection = primitives(t, 1);
+            List<Command> cmds = new ArrayList<>();
+            for (Relation r : new ArrayList<>(ds.getRelations())) {
+                List<RelationMember> members = new ArrayList<>(r.getMembers());
+                boolean changed = members.removeIf(m -> selection.contains(m.getMember()));
+                if (changed) cmds.add(new ChangeMembersCommand(r, members));
+            }
+            execute(new SequenceCommand("Remove from relations", cmds));
+            break;
+        }
+        case "delete_refs": {
+            execute(DeleteCommand.deleteWithReferences(primitives(t, 1), true));
+            break;
+        }
+        case "delete_detaching": {
+            execute(DeleteCommand.delete(primitives(t, 1), true));
+            break;
+        }
+        case "create_multipolygon": {
+            Pair<SequenceCommand, Relation> result =
+                    CreateMultipolygonAction.createMultipolygonCommand(ways(t, 1), null);
+            if (result == null) throw new IllegalStateException("cannot create multipolygon");
+            execute(result.a);
+            break;
+        }
+        case "update_multipolygon": {
+            Relation r = relation(t[1]);
+            Pair<SequenceCommand, Relation> result =
+                    CreateMultipolygonAction.createMultipolygonCommand(ways(t, 2), r);
+            if (result == null) throw new IllegalStateException("cannot update multipolygon");
+            execute(result.a);
+            break;
+        }
+        case "align_line": {
+            List<Node> selection = nodes(t, 1);
+            ds.setSelected(selection);
+            Command cmd = new AlignInLineAction().buildCommand(ds);
+            if (cmd != null) execute(cmd);
+            break;
+        }
+        case "align_circle": {
+            List<Node> selection = nodes(t, 1);
+            for (Node n : selection) n.setReferrersDownloaded(true);
+            ds.setSelected(selection);
+            Command cmd = AlignInCircleAction.buildCommand(ds);
+            if (cmd != null) execute(cmd);
+            break;
+        }
+        case "create_circle": {
+            ds.setSelected(nodes(t, 1));
+            CreateCircleAction.runOn(ds);
+            break;
+        }
+        case "orthogonalize": {
+            execute(OrthogonalizeAction.orthogonalize(primitives(t, 1)));
+            break;
+        }
+        case "distribute_nodes": {
+            ensureLayer();
+            ds.setSelected(nodes(t, 1));
+            new DistributeAction().actionPerformed(actionEvent());
+            break;
+        }
+        case "distribute_way": {
+            ensureLayer();
+            List<OsmPrimitive> selection = new ArrayList<>();
+            selection.add(way(t[1]));
+            for (int i = 2; i < t.length; i++) selection.add(node(t[i]));
+            ds.setSelected(selection);
+            new DistributeAction().actionPerformed(actionEvent());
+            break;
+        }
+        case "join_node_way":
+        case "join_node_way_move": {
+            Node n = node(t[1]);
+            Way w = way(t[2]);
+            int index = Integer.parseInt(t[3]);
+            List<Command> cmds = new ArrayList<>();
+            if (t[0].equals("join_node_way_move")) {
+                cmds.add(new MoveCommand(n, new LatLon(Double.parseDouble(t[4]), Double.parseDouble(t[5]))));
+            }
+            List<Node> wayNodes = new ArrayList<>(w.getNodes());
+            wayNodes.add(index + 1, n);
+            cmds.add(new ChangeNodesCommand(ds, w, wayNodes));
+            execute(new SequenceCommand("Join node to way", cmds));
+            break;
+        }
+        case "unglue":
+        case "unglue_way": {
+            ensureLayer();
+            for (OsmPrimitive p : ds.allPrimitives()) p.setReferrersDownloaded(true);
+            if (t[0].equals("unglue")) {
+                ds.setSelected(node(t[1]));
+            } else {
+                ds.setSelected(node(t[1]), way(t[2]));
+            }
+            new UnGlueAction().actionPerformed(actionEvent());
+            break;
+        }
+        case "simplify": {
+            SequenceCommand cmd = SimplifyWayAction.createSimplifyCommand(
+                    way(t[1]), Double.parseDouble(t[2]));
+            if (cmd != null) execute(cmd);
+            break;
+        }
+        case "split_segment": {
+            Way w = way(t[1]);
+            int index = Integer.parseInt(t[2]);
+            Node inserted = new Node(new LatLon(Double.parseDouble(t[3]), Double.parseDouble(t[4])));
+            List<Node> wayNodes = new ArrayList<>(w.getNodes());
+            wayNodes.add(index + 1, inserted);
+            List<Command> insert = new ArrayList<>();
+            insert.add(new AddCommand(ds, inserted));
+            insert.add(new ChangeNodesCommand(ds, w, wayNodes));
+            execute(new SequenceCommand("Insert node", insert));
+            SplitWayCommand split = SplitWayCommand.split(w,
+                    Collections.singletonList(inserted), Collections.singleton(w));
+            if (split == null) throw new IllegalStateException("cannot split");
+            execute(split);
+            Way created = null;
+            for (Way nw : split.getNewWays()) {
+                if (nw != w) created = nw;
+            }
+            if (created == null) throw new IllegalStateException("no new way from split");
+            symbols.put(t[5], created);
+            break;
+        }
+        case "delete_segment": {
+            Way w = way(t[1]);
+            List<Long> before = new ArrayList<>();
+            for (Way existing : ds.getWays()) before.add(existing.getUniqueId());
+            execute(DeleteCommand.deleteWaySegment(new WaySegment(w, Integer.parseInt(t[2]))));
+            if (t.length > 3) {
+                for (Way existing : ds.getWays()) {
+                    if (!before.contains(existing.getUniqueId())) symbols.put(t[3], existing);
+                }
+            }
+            break;
+        }
+        case "close_way": {
+            Way w = way(t[1]);
+            List<Node> wayNodes = new ArrayList<>(w.getNodes());
+            wayNodes.add(wayNodes.get(0));
+            execute(new ChangeNodesCommand(ds, w, wayNodes));
+            break;
+        }
+        case "mirror": {
+            ensureLayer();
+            ds.setSelected(primitives(t, 1));
+            new MirrorAction().actionPerformed(actionEvent());
             break;
         }
         default:

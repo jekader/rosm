@@ -27,7 +27,7 @@ for case in "$here"/cases/*/; do
     name="$(basename "$case")"
     rm -f "$case/expected.dump" "$case/expected.osm" "$case/saved.osm"
     echo "recording $name"
-    (cd "$case" && timeout 120 java -Djava.awt.headless=true -cp "$classes:$classpath" \
+    (cd "$case" && timeout 120 java -Xmx2g -Djava.awt.headless=true -cp "$classes:$classpath" \
         WorkflowOracle input.osm script.txt > expected.dump)
     if [[ -f "$case/saved.osm" ]]; then
         mv "$case/saved.osm" "$case/expected.osm"

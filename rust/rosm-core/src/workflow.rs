@@ -17,7 +17,7 @@ use std::collections::HashMap;
 use std::path::Path;
 
 use crate::editor::{EditError, Editor, Primitive};
-use crate::model::Tags;
+use crate::model::{Member, Tags};
 use crate::xml;
 
 #[derive(Debug)]
@@ -89,6 +89,30 @@ impl Runner {
                 format!("'{symbol}' is not a way (id {})", other.id()),
             )),
         }
+    }
+
+    fn relation(&self, line: usize, symbol: &str) -> Result<i64, WorkflowError> {
+        match self.primitive(line, symbol)? {
+            Primitive::Relation(id) => Ok(id),
+            other => Err(line_error(
+                line,
+                format!("'{symbol}' is not a relation (id {})", other.id()),
+            )),
+        }
+    }
+
+    fn member(&self, line: usize, symbol: &str, role: &str) -> Result<Member, WorkflowError> {
+        let primitive = self.primitive(line, symbol)?;
+        let kind = match primitive {
+            Primitive::Node(_) => "node",
+            Primitive::Way(_) => "way",
+            Primitive::Relation(_) => "relation",
+        };
+        Ok(Member {
+            kind: kind.to_owned(),
+            id: primitive.id(),
+            role: role.to_owned(),
+        })
     }
 
     fn edit(&mut self, line: usize, result: Result<(), EditError>) -> Result<(), WorkflowError> {
@@ -219,6 +243,317 @@ impl Runner {
                 }
                 let result = self.editor.join_areas(&ways, &[]).map(|_| ());
                 self.edit(line, result)?;
+            }
+            "relation_add" | "relation_add_at" => {
+                let at = if command == "relation_add" {
+                    need(4).map_err(|_| {
+                        line_error(line, "usage: relation_add <relation> <member> <role>")
+                    })?;
+                    None
+                } else {
+                    need(5).map_err(|_| {
+                        line_error(
+                            line,
+                            "usage: relation_add_at <relation> <index> <member> <role>",
+                        )
+                    })?;
+                    Some(tokens[2].parse::<usize>().map_err(|_| {
+                        line_error(line, format!("invalid index '{}'", tokens[2]))
+                    })?)
+                };
+                let (relation_token, member_token, role_token) = if let Some(_) = at {
+                    (tokens[1], tokens[3], tokens[4])
+                } else {
+                    (tokens[1], tokens[2], tokens[3])
+                };
+                let relation = self.relation(line, relation_token)?;
+                let member = self.member(line, member_token, role_token)?;
+                let result = self.editor.add_relation_members(relation, &[member], at);
+                self.edit(line, result)?;
+            }
+            "relation_remove" => {
+                need(3).map_err(|_| line_error(line, "usage: relation_remove <relation> <index>..."))?;
+                let relation = self.relation(line, tokens[1])?;
+                let mut indexes = Vec::new();
+                for token in &tokens[2..] {
+                    indexes.push(token.parse::<usize>().map_err(|_| {
+                        line_error(line, format!("invalid index '{token}'"))
+                    })?);
+                }
+                let result = self.editor.remove_relation_members(relation, &indexes);
+                self.edit(line, result)?;
+            }
+            "relation_move" => {
+                need(4).map_err(|_| {
+                    line_error(line, "usage: relation_move <relation> <from> <to>")
+                })?;
+                let relation = self.relation(line, tokens[1])?;
+                let from = tokens[2]
+                    .parse::<usize>()
+                    .map_err(|_| line_error(line, format!("invalid index '{}'", tokens[2])))?;
+                let to = tokens[3]
+                    .parse::<usize>()
+                    .map_err(|_| line_error(line, format!("invalid index '{}'", tokens[3])))?;
+                let result = self.editor.move_relation_member(relation, from, to);
+                self.edit(line, result)?;
+            }
+            "relation_role" => {
+                need(4).map_err(|_| {
+                    line_error(line, "usage: relation_role <relation> <index> <role>")
+                })?;
+                let relation = self.relation(line, tokens[1])?;
+                let index = tokens[2]
+                    .parse::<usize>()
+                    .map_err(|_| line_error(line, format!("invalid index '{}'", tokens[2])))?;
+                let result = self.editor.set_relation_member_role(relation, index, tokens[3]);
+                self.edit(line, result)?;
+            }
+            "relation_type" => {
+                need(4).map_err(|_| {
+                    line_error(line, "usage: relation_type <relation> <index> <kind>")
+                })?;
+                let relation = self.relation(line, tokens[1])?;
+                let index = tokens[2]
+                    .parse::<usize>()
+                    .map_err(|_| line_error(line, format!("invalid index '{}'", tokens[2])))?;
+                let result = self
+                    .editor
+                    .set_relation_member_type(relation, index, tokens[3]);
+                self.edit(line, result)?;
+            }
+            "relation_sort" => {
+                need(3).map_err(|_| {
+                    line_error(line, "usage: relation_sort <relation> <index>...")
+                })?;
+                let relation = self.relation(line, tokens[1])?;
+                let mut order = Vec::new();
+                for token in &tokens[2..] {
+                    order.push(token.parse::<usize>().map_err(|_| {
+                        line_error(line, format!("invalid index '{token}'"))
+                    })?);
+                }
+                let result = self.editor.reorder_relation_members(relation, &order);
+                self.edit(line, result)?;
+            }
+            "purge" => {
+                let result = self.editor.purge();
+                self.edit(line, result.map(|_| ()))?;
+            }
+            "detach" => {
+                need(2).map_err(|_| line_error(line, "usage: detach <primitive>..."))?;
+                let mut selection = Vec::new();
+                for token in &tokens[1..] {
+                    selection.push(self.primitive(line, token)?);
+                }
+                let result = self.editor.detach_from_relations(&selection);
+                self.edit(line, result.map(|_| ()))?;
+            }
+            "delete_refs" => {
+                need(2).map_err(|_| line_error(line, "usage: delete_refs <primitive>..."))?;
+                let mut selection = Vec::new();
+                for token in &tokens[1..] {
+                    selection.push(self.primitive(line, token)?);
+                }
+                let result = self.editor.delete_with_references(&selection);
+                self.edit(line, result.map(|_| ()))?;
+            }
+            "delete_detaching" => {
+                need(2).map_err(|_| line_error(line, "usage: delete_detaching <primitive>..."))?;
+                let mut selection = Vec::new();
+                for token in &tokens[1..] {
+                    selection.push(self.primitive(line, token)?);
+                }
+                let result = self.editor.delete_detaching(&selection, true);
+                self.edit(line, result.map(|_| ()))?;
+            }
+            "create_multipolygon" => {
+                need(2).map_err(|_| {
+                    line_error(line, "usage: create_multipolygon <way>...")
+                })?;
+                let mut ways = Vec::new();
+                for token in &tokens[1..] {
+                    ways.push(self.way(line, token)?);
+                }
+                let result = self.editor.create_multipolygon(&ways);
+                self.edit(line, result.map(|_| ()))?;
+            }
+            "update_multipolygon" => {
+                need(2).map_err(|_| {
+                    line_error(line, "usage: update_multipolygon <relation> [way...]")
+                })?;
+                let relation = self.relation(line, tokens[1])?;
+                let mut ways = Vec::new();
+                for token in &tokens[2..] {
+                    ways.push(self.way(line, token)?);
+                }
+                let result = self.editor.update_multipolygon(relation, &ways);
+                self.edit(line, result.map(|_| ()))?;
+            }
+            "align_line" => {
+                need(4).map_err(|_| {
+                    line_error(line, "usage: align_line <node> <node> <node>...")
+                })?;
+                let mut nodes = Vec::new();
+                for token in &tokens[1..] {
+                    nodes.push(self.node(line, token)?);
+                }
+                let result = self.editor.align_in_line(&nodes);
+                self.edit(line, result.map(|_| ()))?;
+            }
+            "align_circle" => {
+                need(4).map_err(|_| {
+                    line_error(line, "usage: align_circle <node> <node> <node>...")
+                })?;
+                let mut nodes = Vec::new();
+                for token in &tokens[1..] {
+                    nodes.push(self.node(line, token)?);
+                }
+                let result = self.editor.align_in_circle(&nodes);
+                self.edit(line, result.map(|_| ()))?;
+            }
+            "create_circle" => {
+                need(3).map_err(|_| line_error(line, "usage: create_circle <node>..."))?;
+                let mut nodes = Vec::new();
+                for token in &tokens[1..] {
+                    nodes.push(self.node(line, token)?);
+                }
+                let result = self.editor.create_circle(&nodes, None);
+                self.edit(line, result.map(|_| ()))?;
+            }
+            "orthogonalize" => {
+                need(2).map_err(|_| line_error(line, "usage: orthogonalize <way>"))?;
+                let way = self.way(line, tokens[1])?;
+                let result = self.editor.orthogonalize_way(way);
+                self.edit(line, result.map(|_| ()))?;
+            }
+            "distribute_nodes" => {
+                need(4).map_err(|_| {
+                    line_error(line, "usage: distribute_nodes <node> <node> <node>...")
+                })?;
+                let mut nodes = Vec::new();
+                for token in &tokens[1..] {
+                    nodes.push(self.node(line, token)?);
+                }
+                let result = self.editor.distribute_nodes(&nodes);
+                self.edit(line, result.map(|_| ()))?;
+            }
+            "distribute_way" => {
+                need(2).map_err(|_| {
+                    line_error(line, "usage: distribute_way <way> [node...]")
+                })?;
+                let way = self.way(line, tokens[1])?;
+                let mut keep = Vec::new();
+                for token in &tokens[2..] {
+                    keep.push(self.node(line, token)?);
+                }
+                let result = self.editor.distribute_along_way(way, &keep);
+                self.edit(line, result.map(|_| ()))?;
+            }
+            "join_node_way" | "join_node_way_move" => {
+                let needed = if command == "join_node_way" { 4 } else { 6 };
+                need(needed).map_err(|_| {
+                    line_error(
+                        line,
+                        "usage: join_node_way[_move] <node> <way> <index> [lat lon]",
+                    )
+                })?;
+                let node = self.node(line, tokens[1])?;
+                let way = self.way(line, tokens[2])?;
+                let index = tokens[3]
+                    .parse::<usize>()
+                    .map_err(|_| line_error(line, format!("invalid index '{}'", tokens[3])))?;
+                let position = if command == "join_node_way_move" {
+                    Some((parse_f64(line, tokens[4])?, parse_f64(line, tokens[5])?))
+                } else {
+                    None
+                };
+                let result = self.editor.join_node_to_way(node, way, index, position);
+                self.edit(line, result)?;
+            }
+            "unglue" | "unglue_way" => {
+                let needed = if command == "unglue" { 2 } else { 3 };
+                need(needed)
+                    .map_err(|_| line_error(line, "usage: unglue[_way] <node> [way]"))?;
+                let node = self.node(line, tokens[1])?;
+                let way = if command == "unglue_way" {
+                    Some(self.way(line, tokens[2])?)
+                } else {
+                    None
+                };
+                let result = self.editor.unglue_node(node, way);
+                self.edit(line, result.map(|_| ()))?;
+            }
+            "simplify" => {
+                need(3).map_err(|_| line_error(line, "usage: simplify <way> <threshold>"))?;
+                let way = self.way(line, tokens[1])?;
+                let threshold = parse_f64(line, tokens[2])?;
+                let result = self.editor.simplify_way(way, threshold);
+                self.edit(line, result.map(|_| ()))?;
+            }
+            "split_segment" => {
+                need(6).map_err(|_| {
+                    line_error(
+                        line,
+                        "usage: split_segment <way> <index> <lat> <lon> <new-way-symbol>",
+                    )
+                })?;
+                let way = self.way(line, tokens[1])?;
+                let index = tokens[2]
+                    .parse::<usize>()
+                    .map_err(|_| line_error(line, format!("invalid index '{}'", tokens[2])))?;
+                let lat = parse_f64(line, tokens[3])?;
+                let lon = parse_f64(line, tokens[4])?;
+                let new_ways = self
+                    .editor
+                    .split_way_at_segment(way, index, lat, lon)
+                    .map_err(|error| line_error(line, error.to_string()))?;
+                let Some(first) = new_ways.first() else {
+                    return Err(line_error(line, "split produced no new way"));
+                };
+                self.symbols
+                    .insert(tokens[5].to_string(), Primitive::Way(*first));
+            }
+            "delete_segment" => {
+                need(3).map_err(|_| {
+                    line_error(line, "usage: delete_segment <way> <index> [new-way-symbol]")
+                })?;
+                let way = self.way(line, tokens[1])?;
+                let index = tokens[2]
+                    .parse::<usize>()
+                    .map_err(|_| line_error(line, format!("invalid index '{}'", tokens[2])))?;
+                let new_ways = self
+                    .editor
+                    .delete_way_segment(way, index)
+                    .map_err(|error| line_error(line, error.to_string()))?;
+                if let Some(symbol) = tokens.get(3)
+                    && let Some(first) = new_ways.first()
+                {
+                    self.symbols.insert(symbol.to_string(), Primitive::Way(*first));
+                }
+            }
+            "close_way" => {
+                need(2).map_err(|_| line_error(line, "usage: close_way <way>"))?;
+                let way = self.way(line, tokens[1])?;
+                let result = self.editor.close_way(way);
+                self.edit(line, result)?;
+            }
+            "mirror" => {
+                need(2).map_err(|_| line_error(line, "usage: mirror <primitive>..."))?;
+                let mut nodes = Vec::new();
+                for token in &tokens[1..] {
+                    match self.primitive(line, token)? {
+                        Primitive::Node(id) => nodes.push(id),
+                        Primitive::Way(id) => {
+                            let Some(way) = self.editor.data.way(id) else {
+                                return Err(line_error(line, format!("way {id} does not exist")));
+                            };
+                            nodes.extend(way.nodes.iter().copied());
+                        }
+                        Primitive::Relation(_) => {}
+                    }
+                }
+                let result = self.editor.mirror_nodes(&nodes);
+                self.edit(line, result.map(|_| ()))?;
             }
             "delete" => {
                 need(2).map_err(|_| line_error(line, "usage: delete <primitive>"))?;

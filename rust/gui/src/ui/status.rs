@@ -59,37 +59,6 @@ pub fn metres_per_pixel(zoom: f64, lat: f64) -> f64 {
     metres_per_degree / zoom
 }
 
-/// Draws a Google-Maps-style scale bar: a line with end ticks and the round
-/// distance plus its pixel length.
-fn scale_bar(ui: &mut egui::Ui, metres_per_pixel: f64) {
-    let (distance, pixels) = nice_scale(metres_per_pixel, SCALE_BAR_TARGET_PX);
-    if distance <= 0.0 {
-        return;
-    }
-    let width = pixels as f32;
-    let (rect, response) = ui.allocate_exact_size(
-        egui::vec2(width.max(20.0), 16.0),
-        egui::Sense::hover(),
-    );
-    let painter = ui.painter();
-    let color = ui.visuals().text_color();
-    let stroke = egui::Stroke::new(1.0, color);
-    let y = rect.bottom() - 3.0;
-    let left = rect.left();
-    let right = left + width;
-    painter.line_segment([egui::pos2(left, y), egui::pos2(right, y)], stroke);
-    painter.line_segment([egui::pos2(left, y - 4.0), egui::pos2(left, y)], stroke);
-    painter.line_segment([egui::pos2(right, y - 4.0), egui::pos2(right, y)], stroke);
-    painter.text(
-        egui::pos2(left, rect.top()),
-        egui::Align2::LEFT_TOP,
-        format!("{} · {:.0} px", format_distance(distance), pixels),
-        egui::FontId::proportional(10.0),
-        color,
-    );
-    response.on_hover_text("Scale bar: distance and its length on screen");
-}
-
 /// Node, way and relation counts of a selection.
 pub fn selection_counts(selection: &Selection) -> (usize, usize, usize) {
     let mut nodes = 0;
@@ -140,8 +109,6 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
                         ui.label(RichText::new("cursor –").weak());
                     }
                 }
-                ui.separator();
-                scale_bar(ui, metres_per_pixel(app.map.zoom, app.map.center_lat));
                 ui.separator();
                 ui.label(RichText::new(format!(
                     "{} · {}",

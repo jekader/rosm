@@ -591,10 +591,76 @@ fn paint_zoom_box(app: &RosmApp, painter: &egui::Painter) {
     );
 }
 
-/// Zoom in / out / fit buttons floating over the top-right of the canvas.
+/// Width of the zoom button stack (buttons plus frame margin).
+const ZOOM_CONTROLS_WIDTH: f32 = 36.0;
+/// Height of the zoom button stack: three buttons, spacing and frame margin.
+const ZOOM_CONTROLS_HEIGHT: f32 = 88.0;
+/// Gap between an overlay and the map edge.
+const OVERLAY_MARGIN: f32 = 10.0;
+/// Gap between the scale ruler and the zoom buttons.
+const OVERLAY_GAP: f32 = 8.0;
+/// Height of the scale ruler row.
+const SCALE_HEIGHT: f32 = 16.0;
+
+/// Where the bottom-right overlays start: the zoom controls' top-left and the
+/// scale ruler's top-left. The scale ruler sits left of the buttons, both on
+/// the bottom edge of the map.
+fn overlay_positions(rect: Rect, scale_width: f32) -> (egui::Pos2, egui::Pos2) {
+    let controls = rect.right_bottom()
+        + egui::vec2(
+            -(ZOOM_CONTROLS_WIDTH + OVERLAY_MARGIN),
+            -(ZOOM_CONTROLS_HEIGHT + OVERLAY_MARGIN),
+        );
+    let scale = egui::pos2(
+        controls.x - OVERLAY_GAP - scale_width.max(20.0),
+        rect.bottom() - OVERLAY_MARGIN - SCALE_HEIGHT,
+    );
+    (controls, scale)
+}
+
+/// The scale ruler over the map: a line with end ticks and the round distance
+/// only (no pixel length, no background).
+fn scale_overlay(ui: &mut egui::Ui, metres_per_pixel: f64) {
+    let (distance, pixels) =
+        crate::ui::status::nice_scale(metres_per_pixel, crate::ui::status::SCALE_BAR_TARGET_PX);
+    if distance <= 0.0 {
+        return;
+    }
+    let width = (pixels as f32).max(20.0);
+    let (rect, _) = ui.allocate_exact_size(
+        egui::vec2(width, SCALE_HEIGHT),
+        egui::Sense::hover(),
+    );
+    let painter = ui.painter();
+    let color = ui.visuals().text_color();
+    let stroke = egui::Stroke::new(1.0, color);
+    let y = rect.bottom() - 3.0;
+    let left = rect.left();
+    let right = left + width;
+    painter.line_segment([egui::pos2(left, y), egui::pos2(right, y)], stroke);
+    painter.line_segment([egui::pos2(left, y - 4.0), egui::pos2(left, y)], stroke);
+    painter.line_segment([egui::pos2(right, y - 4.0), egui::pos2(right, y)], stroke);
+    painter.text(
+        egui::pos2(left, rect.top()),
+        egui::Align2::LEFT_TOP,
+        crate::ui::status::format_distance(distance),
+        egui::FontId::proportional(10.0),
+        color,
+    );
+}
+
+/// Zoom in / out / fit buttons and the scale ruler floating over the
+/// bottom-right of the canvas.
 fn overlay(app: &mut RosmApp, ctx: &Context, rect: Rect) {
+    let metres =
+        crate::ui::status::metres_per_pixel(app.map.zoom, app.map.center_lat);
+    let (_, pixels) = crate::ui::status::nice_scale(
+        metres,
+        crate::ui::status::SCALE_BAR_TARGET_PX,
+    );
+    let (controls_pos, scale_pos) = overlay_positions(rect, pixels as f32);
     egui::Area::new(egui::Id::unique("canvas_controls"))
-        .fixed_pos(rect.right_top() + egui::vec2(-44.0, 10.0))
+        .fixed_pos(controls_pos)
         .order(egui::Order::Foreground)
         .fade_in(false)
         .show(ctx, |ui| {
@@ -630,11 +696,32 @@ fn overlay(app: &mut RosmApp, ctx: &Context, rect: Rect) {
                     });
                 });
         });
+    egui::Area::new(egui::Id::unique("canvas_scale"))
+        .fixed_pos(scale_pos)
+        .order(egui::Order::Foreground)
+        .fade_in(false)
+        .show(ctx, |ui| {
+            scale_overlay(ui, metres);
+        });
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_zoom_controls_and_scale_sit_at_the_bottom_right() {
+        let rect = Rect::from_min_size(egui::pos2(40.0, 60.0), egui::vec2(600.0, 400.0));
+        let (controls, scale) = overlay_positions(rect, 50.0);
+        assert!(
+            (controls.x + ZOOM_CONTROLS_WIDTH + OVERLAY_MARGIN - rect.right()).abs() < 0.01
+        );
+        assert!(
+            (controls.y + ZOOM_CONTROLS_HEIGHT + OVERLAY_MARGIN - rect.bottom()).abs() < 0.01
+        );
+        assert!(scale.x < controls.x, "the scale ruler is left of the buttons");
+        assert!((scale.y + SCALE_HEIGHT + OVERLAY_MARGIN - rect.bottom()).abs() < 0.01);
+    }
 
     #[test]
     fn right_drag_pans_and_never_starts_a_rubber_band() {

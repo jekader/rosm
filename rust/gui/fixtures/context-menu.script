@@ -1,0 +1,3 @@
+# Scripted state for docs/context-menu.png: the right-click menu over a way.
+select way:-103749
+context-menu way:-103749

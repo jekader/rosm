@@ -783,6 +783,89 @@ fn item(app: &RosmApp, ui: &mut egui::Ui, text: &str, command: Command) -> egui:
     ui.add(Button::new(text).shortcut_text(app.shell.shortcuts.label(command)))
 }
 
+/// Whether a command can run with the current selection and document. The
+/// menus and the map context menu share this so an action is greyed out in
+/// both places for the same reason.
+pub fn command_enabled(app: &RosmApp, command: Command) -> bool {
+    let items = app.shell.selection.items();
+    let nodes = items
+        .iter()
+        .filter(|primitive| matches!(primitive, PrimitiveRef::Node(_)))
+        .count();
+    let ways = items
+        .iter()
+        .filter(|primitive| matches!(primitive, PrimitiveRef::Way(_)))
+        .count();
+    let has_selection = !items.is_empty();
+    let has_saved = items.iter().any(|primitive| primitive.id() > 0);
+    match command {
+        Command::Undo => app.editor.can_undo(),
+        Command::Redo => app.editor.can_redo(),
+        Command::Copy
+        | Command::CopyUrl
+        | Command::CopyCoordinates
+        | Command::Duplicate
+        | Command::Delete
+        | Command::DeleteWithReferences
+        | Command::Inspect
+        | Command::InfoWeb
+        | Command::HistoryWeb
+        | Command::ObjectHistory => match command {
+            Command::CopyCoordinates => nodes > 0,
+            Command::CopyUrl | Command::InfoWeb | Command::HistoryWeb | Command::ObjectHistory => {
+                has_saved
+            }
+            _ => has_selection,
+        },
+        Command::Paste | Command::PasteAtSource => !app.clipboard.is_empty(),
+        Command::PasteTags => {
+            has_selection && !app.clipboard.common_tags().is_empty()
+        }
+        Command::ZoomToSelection => has_selection,
+        Command::ZoomToLayer | Command::Fit => app.data_bounds().is_some(),
+        Command::SplitWay
+        | Command::ReverseWay
+        | Command::CloseWay
+        | Command::SimplifyWay
+        | Command::CreateMultipolygon => ways > 0,
+        Command::CombineWays | Command::JoinAreas => ways >= 2,
+        Command::MergeNodes => nodes >= 2,
+        Command::MergeSelection => has_selection && app.data_layers.len() > 1,
+        Command::JoinNodeToWay | Command::MoveNodeOntoWay => nodes > 0 && ways > 0,
+        Command::UnglueNode | Command::UnjoinNodeFromWay => nodes > 0,
+        Command::FollowLine | Command::Orthogonalize | Command::DistributeNodes => {
+            has_selection
+        }
+        Command::AlignInLine
+        | Command::AlignInCircle
+        | Command::CreateCircle
+        | Command::Mirror => has_selection,
+        Command::UpdateMultipolygon => app.can_update_multipolygon(),
+        _ => true,
+    }
+}
+
+/// One command row in the same style as the menus: label, shortcut text and
+/// the shared enabled state. Returns whether the command ran.
+pub fn command_button(
+    app: &mut RosmApp,
+    ui: &mut egui::Ui,
+    label: &str,
+    command: Command,
+) -> bool {
+    let enabled = command_enabled(app, command);
+    let response = ui.add_enabled(
+        enabled,
+        Button::new(label).shortcut_text(app.shell.shortcuts.label(command)),
+    );
+    if response.clicked() {
+        app.run_command(command, ui.ctx());
+        true
+    } else {
+        false
+    }
+}
+
 /// The open/save/about/shortcut windows, drawn after the panels.
 pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
     let tr = app.shell.language;

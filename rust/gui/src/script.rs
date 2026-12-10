@@ -602,6 +602,23 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
             app.open_menu_search();
             app.shell.menu_search_query = rest.to_owned();
         }
+        "context-menu" => {
+            let text = rest.trim();
+            if text.is_empty() {
+                return Err("context-menu needs a primitive or `empty [LAT LON]`".to_owned());
+            }
+            let target = if let Some(coordinates) = text.strip_prefix("empty") {
+                let (lat, lon) = if coordinates.trim().is_empty() {
+                    (52.9008, 8.4056)
+                } else {
+                    parse_lat_lon(coordinates)?
+                };
+                crate::ui::context_menu::MapContextTarget::Empty { lat, lon }
+            } else {
+                crate::ui::context_menu::MapContextTarget::Primitive(parse_primitive(text)?)
+            };
+            app.shell.context_menu_request = Some(target);
+        }
         "preferences-advanced-demo" => {
             app.shell.preferences.tab = crate::ui::preferences::PreferencesTab::Advanced;
             app.shell.preferences.open = true;

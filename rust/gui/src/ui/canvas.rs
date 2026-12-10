@@ -3,7 +3,7 @@
 
 use egui::{Button, Context, CornerRadius, Frame, Margin, Rect};
 
-use super::{Tool, theme};
+use super::{Tool, context_menu, theme};
 use crate::app::RosmApp;
 use crate::osm::PrimitiveRef;
 use crate::tools::{AccuracyDrag, ExtrudeDrag, MoveDrag, ParallelDrag, ZoomBox};
@@ -123,6 +123,12 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
             app.cursor = None;
         }
 
+        if response.secondary_clicked()
+            && let Some(pos) = response.interact_pointer_pos().or(hover_pos)
+        {
+            context_menu::open_at(app, rect, pos);
+        }
+
         if response.double_clicked() {
             if app.shell.tool == Tool::DrawWay {
                 app.finish_way();
@@ -207,6 +213,7 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
 
         let ctx = ui.ctx().clone();
         overlay(app, &ctx, rect);
+        context_menu::show(app, ui, rect);
     });
 }
 

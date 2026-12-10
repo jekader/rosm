@@ -5,6 +5,7 @@
 //! giant `impl` block. Everything that is not a widget is pure and unit-tested.
 
 pub mod canvas;
+pub mod context_menu;
 pub mod docks;
 pub mod filters;
 pub mod help;
@@ -318,6 +319,10 @@ pub struct Shell {
     pub save_path_input: String,
     pub about_dialog: bool,
     pub shortcuts_dialog: bool,
+    /// Right-click menu on the map: where it opened and what it targets.
+    pub context_menu: Option<context_menu::MapContextMenu>,
+    /// A scripted request to open the context menu on the next canvas frame.
+    pub context_menu_request: Option<context_menu::MapContextTarget>,
     /// View → Jump to position.
     pub jump_dialog: bool,
     pub jump_lat: String,
@@ -425,6 +430,8 @@ impl Default for Shell {
             save_path_input: String::new(),
             about_dialog: false,
             shortcuts_dialog: false,
+            context_menu: None,
+            context_menu_request: None,
             jump_dialog: false,
             jump_lat: String::new(),
             jump_lon: String::new(),
@@ -675,7 +682,7 @@ mod tests {
         ] {
             assert!(!tool.label().is_empty());
             assert!(!tool.hint().is_empty());
-        }
+            }
     }
 
     #[test]

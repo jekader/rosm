@@ -183,9 +183,21 @@ fn validator_section(app: &mut RosmApp, ui: &mut egui::Ui) {
     );
 }
 
+/// Node, way and relation counts shown in a layer row's Info menu.
+fn info_counts(app: &RosmApp, index: usize) -> (usize, usize, usize) {
+    if index == app.data_layers.active {
+        return app.live_counts();
+    }
+    app.data_layers
+        .items
+        .get(index)
+        .and_then(|layer| layer.editor())
+        .map(|editor| crate::osm::live_counts(&editor.data))
+        .unwrap_or((0, 0, 0))
+}
+
 fn layer_list(app: &mut RosmApp, ui: &mut egui::Ui) {
     let tr = app.shell.language;
-    let (nodes, ways, relations) = app.live_counts();
     let active = app.data_layers.active;
     let count = app.data_layers.len();
     let mut switch = None;
@@ -208,6 +220,7 @@ fn layer_list(app: &mut RosmApp, ui: &mut egui::Ui) {
             .map(|source| source.display().to_string())
             .unwrap_or_else(|| tr.t("Unsaved OSM data").to_owned());
         let mut visible = layer.visible;
+        let counts = info_counts(app, index);
         ui.horizontal(|ui| {
             if ui
                 .checkbox(&mut visible, tr.t(""))
@@ -221,11 +234,16 @@ fn layer_list(app: &mut RosmApp, ui: &mut egui::Ui) {
             } else {
                 RichText::new(title)
             };
-            if ui
+            let response = ui
                 .selectable_label(is_active, label)
-                .on_hover_text(format!("{detail}\n{}", tr.t("Click to make this the active layer")))
-                .clicked()
-            {
+                .on_hover_text(format!("{detail}\n{}", tr.t("Click to make this the active layer")));
+            response.context_menu(|ui| {
+                ui.label(RichText::new(tr.t("Info")).strong());
+                ui.label(format!("{}: {}", tr.t("Nodes"), counts.0));
+                ui.label(format!("{}: {}", tr.t("Ways"), counts.1));
+                ui.label(format!("{}: {}", tr.t("Relations"), counts.2));
+            });
+            if response.clicked() {
                 switch = Some(index);
             }
             if !is_active
@@ -248,16 +266,11 @@ fn layer_list(app: &mut RosmApp, ui: &mut egui::Ui) {
             let mut changed = false;
             ui.indent("active_layer_children", |ui| {
                 changed |= ui
-                    .checkbox(&mut app.map.show_nodes, format!("{} ({nodes})", tr.t("Nodes")))
+                    .checkbox(&mut app.map.show_nodes, tr.t("Nodes"))
                     .changed();
                 changed |= ui
-                    .checkbox(&mut app.map.show_ways, format!("{} ({ways})", tr.t("Ways")))
+                    .checkbox(&mut app.map.show_ways, tr.t("Ways"))
                     .changed();
-                ui.label(
-                    RichText::new(format!("{} ({relations})", tr.t("Relations")))
-                        .weak()
-                        .size(12.0),
-                );
             });
             if changed {
                 app.remember_ui_settings();
@@ -1105,6 +1118,20 @@ mod tests {
         assert_eq!(size.y, 22.0);
         // A full-height side strip would be hundreds of points tall.
         assert!(size.y <= 24.0);
+    }
+
+    #[test]
+    fn layer_info_counts_come_from_each_layer() {
+        let mut app = RosmApp::new(rosm_core::xml::parse_str(
+            "<osm version='0.6'><node id='1' lat='0' lon='0'/><node id='2' lat='1' lon='1'/><way id='10'><nd ref='1'/><nd ref='2'/></way></osm>",
+        ));
+        assert_eq!(info_counts(&app, 0), (2, 1, 0));
+        app.add_data_layer();
+        assert_eq!(app.data_layers.active, 1);
+        // The now-inactive first layer is read from its own editor.
+        assert_eq!(info_counts(&app, 0), (2, 1, 0));
+        assert_eq!(info_counts(&app, 1), (0, 0, 0));
+        assert_eq!(info_counts(&app, 9), (0, 0, 0));
     }
 
     #[test]

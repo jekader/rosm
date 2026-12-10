@@ -1404,109 +1404,83 @@ impl Editor {
         })
     }
 
-    /// Squares up a way so every segment is parallel to a local orthogonal
-    /// frame (JOSM `OrthogonalizeAction`, simplified): the first node stays,
-    /// each following node keeps its distance along the nearest axis, and a
-    /// closed way is closed again by intersecting the last two axes.
+    /// JOSM `OrthogonalizeAction.orthogonalize(selection)`: squares up the
+    /// selected ways (all of their nodes) and honours up to two selected nodes
+    /// as a fixed direction, or moves a single selected node to its right-angle
+    /// position; more than two nodes without ways are treated as one ring.
     /// Returns the number of moved nodes as one undoable command.
-    pub fn orthogonalize_way(&mut self, way: i64) -> Result<usize, EditError> {
-        self.apply("Orthogonalize way", |data, _| {
-            let Some(target) = data.way(way) else {
-                return err(format!("way {way} does not exist"));
-            };
-            if target.deleted {
-                return err(format!("way {way} is deleted"));
+    pub fn orthogonalize(&mut self, ways: &[i64], nodes: &[i64]) -> Result<usize, EditError> {
+        self.apply("Orthogonalize", |data, _| {
+            let mut way_lists: Vec<Vec<i64>> = Vec::new();
+            for &way in ways {
+                let Some(target) = data.way(way) else {
+                    return err(format!("way {way} does not exist"));
+                };
+                if target.deleted {
+                    return err(format!("way {way} is deleted"));
+                }
+                if !target.nodes.is_empty() && !way_lists.contains(&target.nodes) {
+                    way_lists.push(target.nodes.clone());
+                }
             }
-            let nodes = target.nodes.clone();
-            let closed = target.is_closed();
-            let real: Vec<i64> = if closed {
-                nodes[..nodes.len() - 1].to_vec()
-            } else {
-                nodes.clone()
-            };
-            if real.len() < 3 {
-                return err("a way needs at least three nodes to orthogonalize");
-            }
-            let mut points: Vec<(f64, f64)> = Vec::new();
-            for node in &real {
-                let Some(target) = data.node(*node) else {
+            let mut node_ids: Vec<i64> = Vec::new();
+            for &node in nodes {
+                let Some(target) = data.node(node) else {
                     return err(format!("node {node} does not exist"));
                 };
-                points.push((target.lat, target.lon));
+                if target.deleted {
+                    return err(format!("node {node} is deleted"));
+                }
+                if !node_ids.contains(&node) {
+                    node_ids.push(node);
+                }
             }
-            let scale = (points
-                .iter()
-                .map(|(lat, _)| lat.to_radians().cos())
-                .sum::<f64>()
-                / points.len() as f64)
-                .max(1e-6);
-            let xy: Vec<(f64, f64)> = points
-                .iter()
-                .map(|(lat, lon)| (lon * scale, *lat))
-                .collect();
-            let (dx, dy) = if closed {
-                (xy[1].0 - xy[0].0, xy[1].1 - xy[0].1)
-            } else {
-                (xy[xy.len() - 1].0 - xy[0].0, xy[xy.len() - 1].1 - xy[0].1)
-            };
-            if dx.abs() < 1e-15 && dy.abs() < 1e-15 {
-                return err("the way has no direction");
-            }
-            let frame = dy.atan2(dx);
-            let quarter = std::f64::consts::FRAC_PI_2;
-            let snap = |angle: f64| frame + ((angle - frame) / quarter).round() * quarter;
 
-            let mut adjusted: Vec<(f64, f64)> = Vec::with_capacity(xy.len());
-            adjusted.push(xy[0]);
-            for index in 1..xy.len() {
-                let (vx, vy) = (
-                    xy[index].0 - adjusted[index - 1].0,
-                    xy[index].1 - adjusted[index - 1].1,
-                );
-                if vx.abs() < 1e-15 && vy.abs() < 1e-15 {
-                    adjusted.push(adjusted[index - 1]);
-                    continue;
+            // Local index space: every node the ways use plus the selected ones.
+            let mut ids: Vec<i64> = Vec::new();
+            for way in &way_lists {
+                for &node in way {
+                    if !ids.contains(&node) {
+                        ids.push(node);
+                    }
                 }
-                let angle = snap(vy.atan2(vx));
-                let (cos, sin) = (angle.cos(), angle.sin());
-                let length = vx * cos + vy * sin;
-                adjusted.push((
-                    adjusted[index - 1].0 + cos * length,
-                    adjusted[index - 1].1 + sin * length,
-                ));
             }
-            if closed {
-                // Close the way: intersect the last axis with the perpendicular
-                // through the first node.
-                let last = adjusted.len() - 1;
-                let (ax, ay) = adjusted[last - 1];
-                let (bx, by) = adjusted[last];
-                let (ux, uy) = (bx - ax, by - ay);
-                let (px, py) = adjusted[0];
-                // Perpendicular direction closest to the original closing side.
-                let (vx0, vy0) = (xy[0].0 - xy[last].0, xy[0].1 - xy[last].1);
-                let mut nx = -uy;
-                let mut ny = ux;
-                if nx * vx0 + ny * vy0 < 0.0 {
-                    nx = -nx;
-                    ny = -ny;
+            for &node in &node_ids {
+                if !ids.contains(&node) {
+                    ids.push(node);
                 }
-                // Solve a + t*u = p + s*n.
-                let det = ux * (-ny) - uy * (-nx);
-                if det.abs() < 1e-15 {
-                    return err("cannot close the orthogonal shape");
-                }
-                let (rx, ry) = (px - ax, py - ay);
-                let t = (rx * (-ny) - ry * (-nx)) / det;
-                adjusted[last] = (ax + ux * t, ay + uy * t);
             }
+            let mut points: Vec<(f64, f64)> = Vec::with_capacity(ids.len());
+            for &id in &ids {
+                let Some(target) = data.node(id) else {
+                    return err(format!("node {id} does not exist"));
+                };
+                points.push(east_north(target.lat, target.lon));
+            }
+            let index = |id: i64| ids.iter().position(|x| *x == id).expect("listed");
+            let way_indices: Vec<Vec<usize>> = way_lists
+                .iter()
+                .map(|way| way.iter().map(|id| index(*id)).collect())
+                .collect();
+            let node_indices: Vec<usize> = node_ids.iter().map(|id| index(*id)).collect();
+
+            let moves = crate::orthogonalize::orthogonalize(&points, &way_indices, &node_indices)
+                .map_err(|error| match error {
+                    crate::orthogonalize::OrthoError::Usage => EditError(
+                        "usage: select ways with at most two nodes, or more than two nodes without ways"
+                            .to_owned(),
+                    ),
+                    crate::orthogonalize::OrthoError::UnableToOrthogonalize(at) => {
+                        EditError(format!("Unable to orthogonalize node {}", ids[at]))
+                    }
+                    other => EditError(other.to_string()),
+                })?;
 
             let mut moved = 0;
-            for (index, node) in real.iter().enumerate() {
-                let (x, y) = adjusted[index];
-                let target = data.node_mut(*node).expect("nodes checked above");
-                let (lat, lon) = (y, x / scale);
-                if (target.lat - lat).abs() > 1e-12 || (target.lon - lon).abs() > 1e-12 {
+            for (at, dx, dy) in moves {
+                let (lat, lon) = lat_lon(points[at].0 + dx, points[at].1 + dy);
+                let target = data.node_mut(ids[at]).expect("nodes checked above");
+                if target.lat != lat || target.lon != lon {
                     target.lat = lat;
                     target.lon = lon;
                     target.modified = true;
@@ -1515,6 +1489,11 @@ impl Editor {
             }
             Ok(moved)
         })
+    }
+
+    /// Squares up one way with the JOSM geometry.
+    pub fn orthogonalize_way(&mut self, way: i64) -> Result<usize, EditError> {
+        self.orthogonalize(&[way], &[])
     }
 
     /// Closes an open way by repeating its first node at the end (JOSM's draw
@@ -6263,7 +6242,6 @@ mod tests {
         let after = editor.data.way(way).unwrap().nodes.clone();
         assert!(editor.data.way(way).unwrap().is_closed());
         assert_eq!(after.first(), after.last());
-        assert_eq!(after[0], original[0], "the first node stays");
         // Every pair of consecutive segments meets at a right angle.
         let scale = editor.data.node(ids[0]).unwrap().lat.to_radians().cos();
         let point = |id: i64| {

@@ -3801,34 +3801,25 @@ impl RosmApp {
         }
     }
 
-    /// Squares up every selected way (JOSM `OrthogonalizeAction`, Q).
+    /// Squares up the selection (JOSM `OrthogonalizeAction`, Q): the selected
+    /// ways, with up to two selected nodes fixing the direction, or a selection
+    /// of more than two nodes alone.
     pub fn orthogonalize_selected_ways(&mut self) {
-        let ways = self.selected_ways();
-        if ways.is_empty() {
-            self.shell.set_status("Select at least one way to orthogonalize");
+        if !self.selected_relations().is_empty() {
+            self.shell
+                .set_status("Selection must consist only of ways and nodes.");
             return;
         }
-        let mut moved = 0;
-        let mut error = None;
-        let mut done = 0;
-        for way in &ways {
-            match self.editor.orthogonalize_way(*way) {
-                Ok(count) => {
-                    moved += count;
-                    done += 1;
-                }
-                Err(err) => error = Some(err.to_string()),
+        let ways = self.selected_ways();
+        let nodes = self.selected_nodes();
+        match self.editor.orthogonalize(&ways, &nodes) {
+            Ok(moved) => {
+                self.dirty = true;
+                self.reload_tags();
+                self.shell
+                    .set_status(format!("Orthogonalized the selection, moved {moved} node(s)"));
             }
-        }
-        if done > 0 {
-            self.dirty = true;
-            self.reload_tags();
-        }
-        match error {
-            Some(error) => self.shell.set_status(error),
-            None => self.shell.set_status(format!(
-                "Orthogonalized {done} way(s), moved {moved} node(s)"
-            )),
+            Err(error) => self.shell.set_status(error.to_string()),
         }
     }
 
@@ -8112,14 +8103,18 @@ mod tests {
         ));
         app.select_primitive(PrimitiveRef::Way(10));
         app.orthogonalize_selected_ways();
-        assert!(app.shell.status.contains("Orthogonalized 1 way"), "{}", app.shell.status);
+        assert!(
+            app.shell.status.contains("Orthogonalized the selection"),
+            "{}",
+            app.shell.status
+        );
         assert_eq!(app.editor.undo_len(), 1);
         app.undo();
         assert_eq!(app.data().node(3).unwrap().lon, 0.0022);
 
         app.clear_selection();
         app.orthogonalize_selected_ways();
-        assert!(app.shell.status.contains("Select at least one way"));
+        assert!(app.shell.status.contains("usage"), "{}", app.shell.status);
     }
 
     #[test]

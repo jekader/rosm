@@ -421,9 +421,24 @@ impl Runner {
                 self.edit(line, result.map(|_| ()))?;
             }
             "orthogonalize" => {
-                need(2).map_err(|_| line_error(line, "usage: orthogonalize <way>"))?;
-                let way = self.way(line, tokens[1])?;
-                let result = self.editor.orthogonalize_way(way);
+                need(2).map_err(|_| {
+                    line_error(line, "usage: orthogonalize <way-or-node>...")
+                })?;
+                let mut ways = Vec::new();
+                let mut nodes = Vec::new();
+                for token in &tokens[1..] {
+                    match self.primitive(line, token)? {
+                        Primitive::Node(id) => nodes.push(id),
+                        Primitive::Way(id) => ways.push(id),
+                        Primitive::Relation(_) => {
+                            return Err(line_error(
+                                line,
+                                "Selection must consist only of ways and nodes.",
+                            ));
+                        }
+                    }
+                }
+                let result = self.editor.orthogonalize(&ways, &nodes);
                 self.edit(line, result.map(|_| ()))?;
             }
             "distribute_nodes" => {

@@ -1,0 +1,25 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<osm version='0.6' upload='never' generator='JOSM'>
+  <node id='100' version='1' lat='10.0000' lon='20.0000' />
+  <node id='101' version='1' lat='10.0002' lon='20.0020' />
+  <node id='102' version='1' lat='10.0018' lon='20.0022' />
+  <node id='103' version='1' lat='10.0021' lon='20.0001' />
+  <node id='110' version='1' lat='10.0100' lon='20.0100' />
+  <node id='111' version='1' lat='10.0102' lon='20.0120' />
+  <node id='112' version='1' lat='10.0118' lon='20.0122' />
+  <node id='113' version='1' lat='10.0121' lon='20.0101' />
+  <way id='200' version='1'>
+    <nd ref='100' />
+    <nd ref='101' />
+    <nd ref='102' />
+    <nd ref='103' />
+    <nd ref='100' />
+  </way>
+  <way id='201' version='1'>
+    <nd ref='110' />
+    <nd ref='111' />
+    <nd ref='112' />
+    <nd ref='113' />
+    <nd ref='110' />
+  </way>
+</osm>

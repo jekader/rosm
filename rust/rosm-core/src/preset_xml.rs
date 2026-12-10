@@ -14,6 +14,7 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
 use crate::model::Tags;
 
@@ -339,9 +340,11 @@ impl MatchMode {
 /// The form widget of one preset field.
 #[derive(Clone, Debug, PartialEq)]
 pub enum FieldKind {
-    /// A choice field; `editable` allows a free value.
+    /// A choice field; `editable` allows a free value. `display_values` is
+    /// the human-readable label of each entry of `values`, when JOSM has one.
     Combo {
         values: Vec<String>,
+        display_values: Vec<String>,
         editable: bool,
         default: Option<String>,
     },
@@ -357,9 +360,14 @@ pub enum FieldKind {
     /// Several values joined by `delimiter`.
     MultiSelect {
         values: Vec<String>,
+        display_values: Vec<String>,
         delimiter: String,
         default: Option<String>,
     },
+    /// A layout element: `<space/>` or `<separator/>`, no tag of its own.
+    Space,
+    /// A layout element: `<label text="..."/>`, no tag of its own.
+    Label { text: String },
 }
 
 /// One editable field of a preset.
@@ -391,7 +399,30 @@ impl PresetField {
             } => {
                 vec![value_on.clone(), value_off.clone()]
             }
-            FieldKind::Text { .. } => Vec::new(),
+            FieldKind::Text { .. } | FieldKind::Space | FieldKind::Label { .. } => Vec::new(),
+        }
+    }
+
+    /// The label shown for `value` in a combo or multiselect.
+    pub fn display_value(&self, value: &str) -> String {
+        match &self.kind {
+            FieldKind::Combo {
+                values,
+                display_values,
+                ..
+            }
+            | FieldKind::MultiSelect {
+                values,
+                display_values,
+                ..
+            } => values
+                .iter()
+                .position(|candidate| candidate == value)
+                .and_then(|index| display_values.get(index))
+                .filter(|label| !label.is_empty())
+                .cloned()
+                .unwrap_or_else(|| value.to_owned()),
+            _ => value.to_owned(),
         }
     }
 }
@@ -417,6 +448,19 @@ pub struct PresetItem {
     pub regions: Vec<String>,
     /// `exclude_regions="true"`: `regions` lists where the preset is invalid.
     pub exclude_regions: bool,
+    /// `<link wiki="..."/>` help links shown with the preset.
+    pub links: Vec<String>,
+    /// `<preset_link preset_name="..."/>` jumps to another preset.
+    pub preset_links: Vec<PresetLink>,
+    /// `match_expression="..."`: stored for callers that can evaluate it.
+    pub match_expression: Option<String>,
+}
+
+/// One `<preset_link>`: a jump to another preset, with its display text.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PresetLink {
+    pub preset_name: String,
+    pub text: String,
 }
 
 /// One expected relation member role of a preset (`<role>`).
@@ -590,6 +634,9 @@ impl PresetItem {
             tags.put(key.clone(), value.clone());
         }
         for field in &self.fields {
+            if field.key.is_empty() {
+                continue;
+            }
             let Some(value) = values.get(&field.key) else {
                 continue;
             };
@@ -612,6 +659,9 @@ impl PresetItem {
     pub fn initial_values(&self, tags: Option<&Tags>) -> HashMap<String, String> {
         let mut values = HashMap::new();
         for field in &self.fields {
+            if field.key.is_empty() {
+                continue;
+            }
             let existing = tags.and_then(|tags| tags.get(&field.key));
             let value = existing
                 .map(str::to_owned)
@@ -623,6 +673,7 @@ impl PresetItem {
                         default, value_on, ..
                     } => default.map(|on| if on { value_on.clone() } else { String::new() }),
                     FieldKind::MultiSelect { default, .. } => default.clone(),
+                    FieldKind::Space | FieldKind::Label { .. } => None,
                 })
                 .unwrap_or_default();
             values.insert(field.key.clone(), value);
@@ -637,6 +688,8 @@ pub struct PresetCatalog {
     pub items: Vec<PresetItem>,
     /// Non-fatal problems met while reading (unknown references, bad types).
     pub warnings: Vec<String>,
+    /// Element names the reader skipped, with how often they occurred.
+    pub skipped: Vec<(String, usize)>,
 }
 
 impl PresetCatalog {
@@ -663,6 +716,16 @@ impl PresetCatalog {
         let mut group_path = Vec::new();
         catalog.walk(&root, &chunks, &mut group_path, 0);
         catalog
+    }
+
+    /// Records one skipped element so robustness problems stay visible
+    /// without flooding the warnings with one line per occurrence.
+    fn skip(&mut self, element: &str) {
+        if let Some((_, count)) = self.skipped.iter_mut().find(|(name, _)| name == element) {
+            *count += 1;
+        } else {
+            self.skipped.push((element.to_owned(), 1));
+        }
     }
 
     /// Adds every XML file of a directory (or a single file).
@@ -719,11 +782,26 @@ impl PresetCatalog {
     /// exist. The embedded catalog always comes first, so the editor works
     /// without any preset file on disk.
     pub fn load_installed() -> Self {
-        let mut catalog = Self::parse(BUILTIN_PRESETS_XML);
+        let mut catalog = Self::embedded().clone();
         for path in installed_preset_paths() {
             catalog.add_path(&path);
         }
         catalog
+    }
+
+    /// The full JOSM catalogue vendored with the sources, parsed once and
+    /// shared. Falls back to [`BUILTIN_PRESETS_XML`] when the full document
+    /// yields no preset at all.
+    pub fn embedded() -> &'static Self {
+        static CATALOG: OnceLock<PresetCatalog> = OnceLock::new();
+        CATALOG.get_or_init(|| {
+            let catalog = Self::parse(FULL_PRESETS_XML);
+            if catalog.items.is_empty() {
+                Self::parse(BUILTIN_PRESETS_XML)
+            } else {
+                catalog
+            }
+        })
     }
 
     pub fn is_empty(&self) -> bool {
@@ -822,7 +900,7 @@ impl PresetCatalog {
                     }
                 }
                 "chunk" => {}
-                _ => self.walk(child, chunks, group_path, depth + 1),
+                other => self.skip(other),
             }
         }
     }
@@ -845,6 +923,7 @@ impl PresetCatalog {
             icon: node.attr("icon").map(str::to_owned),
             regions: split_regions(node.attr("regions")),
             exclude_regions: node.attr("exclude_regions") == Some("true"),
+            match_expression: node.attr("match_expression").map(str::to_owned),
             ..PresetItem::default()
         };
         if let Some(types) = node.attr("type") {
@@ -931,10 +1010,45 @@ impl PresetCatalog {
                             .push(format!("unknown preset chunk {reference:?}")),
                     }
                 }
-                // Wrappers such as `<optional>`, `<checkgroup>` and labels
-                // contain keyed items too; recurse so their keys and values
-                // reach the tag checker like JOSM's recursive preset walk.
-                _ => self.parse_parts(&part.children, chunks, item, depth + 1),
+                "space" | "separator" => item.fields.push(PresetField {
+                    key: String::new(),
+                    label: String::new(),
+                    kind: FieldKind::Space,
+                    match_mode: MatchMode::None,
+                    regions: Vec::new(),
+                    value_regions: Vec::new(),
+                    exclude_regions: false,
+                }),
+                "label" => item.fields.push(PresetField {
+                    key: String::new(),
+                    label: String::new(),
+                    kind: FieldKind::Label {
+                        text: part.attr("text").unwrap_or("").to_owned(),
+                    },
+                    match_mode: MatchMode::None,
+                    regions: Vec::new(),
+                    value_regions: Vec::new(),
+                    exclude_regions: false,
+                }),
+                "preset_link" => {
+                    if let Some(preset_name) = part.attr("preset_name") {
+                        item.preset_links.push(PresetLink {
+                            preset_name: preset_name.to_owned(),
+                            text: part.attr("text").unwrap_or(preset_name).to_owned(),
+                        });
+                    }
+                }
+                "link" => {
+                    if let Some(wiki) = part.attr("wiki") {
+                        item.links.push(wiki.to_owned());
+                    }
+                }
+                // These wrappers only group other form elements: recurse so
+                // their keys and values reach the tag checker like JOSM.
+                "optional" | "checkgroup" => {
+                    self.parse_parts(&part.children, chunks, item, depth + 1);
+                }
+                other => self.skip(other),
             }
         }
     }
@@ -1016,7 +1130,7 @@ fn parse_field(node: &XmlNode) -> Option<PresetField> {
         .attr("text")
         .map(str::to_owned)
         .unwrap_or_else(|| key.clone());
-    let values = node
+    let values: Vec<String> = node
         .attr("values")
         .map(|values| {
             values
@@ -1031,11 +1145,28 @@ fn parse_field(node: &XmlNode) -> Option<PresetField> {
                 .filter_map(|entry| entry.attr("value").map(str::to_owned))
                 .collect()
         });
+    // `display_values` is a comma list parallel to `values`; list entries
+    // carry their own `display_value` instead.
+    let display_values: Vec<String> = node
+        .attr("display_values")
+        .map(|text| text.split(',').map(|value| value.trim().to_owned()).collect())
+        .unwrap_or_else(|| {
+            node.children_named("list_entry")
+                .map(|entry| {
+                    entry
+                        .attr("display_value")
+                        .or_else(|| entry.attr("value"))
+                        .unwrap_or("")
+                        .to_owned()
+                })
+                .collect()
+        });
     let default = node.attr("default").map(str::to_owned);
     let (kind, default_mode) = match node.name.as_str() {
         "combo" => (
             FieldKind::Combo {
                 values,
+                display_values,
                 editable: node.attr("editable").is_some_and(|value| value == "true"),
                 default,
             },
@@ -1044,6 +1175,7 @@ fn parse_field(node: &XmlNode) -> Option<PresetField> {
         "multiselect" => (
             FieldKind::MultiSelect {
                 values,
+                display_values,
                 delimiter: node.attr("delimiter").unwrap_or(";").to_owned(),
                 default,
             },
@@ -1099,6 +1231,11 @@ pub fn installed_preset_paths() -> Vec<PathBuf> {
     paths.retain(|path| path.exists());
     paths
 }
+
+/// The full JOSM tagging-preset catalogue, vendored from
+/// `resources/data/defaultpresets.xml`. Regenerate it by replacing that file
+/// with the upstream JOSM `resources/data/defaultpresets.xml` and rebuilding.
+pub const FULL_PRESETS_XML: &str = include_str!("../../../resources/data/defaultpresets.xml");
 
 /// The embedded fallback catalog: the built-in presets (mirroring
 /// `preset::PRESETS`) plus a few form fields, a check and a chunk reference so
@@ -1518,6 +1655,104 @@ mod tests {
             "<presets><item name='X' type='node'><key key='a' value='b'/></item>",
         );
         assert_eq!(catalog.items.len(), 1);
+    }
+
+    #[test]
+    fn the_full_catalogue_parses() {
+        let catalog = PresetCatalog::parse(FULL_PRESETS_XML);
+        assert!(catalog.warnings.is_empty(), "{:?}", catalog.warnings);
+        assert!(catalog.items.len() >= 900, "{} items", catalog.items.len());
+        let residential = catalog
+            .items
+            .iter()
+            .find(|item| item.name == "Residential" && item.group.starts_with("Highways"))
+            .expect("Residential preset");
+        assert_eq!(residential.group, "Highways / Streets");
+        assert!(residential.types.contains(&PresetKind::Way));
+        assert_eq!(residential.fixed_tags, vec![("highway".to_owned(), "residential".to_owned())]);
+        assert!(residential.fields.len() > 5);
+        assert!(catalog.items.iter().any(|item| item.name == "Hospital"));
+        // The richer elements all occur somewhere in the real catalogue.
+        assert!(catalog.items.iter().any(|item| item
+            .fields
+            .iter()
+            .any(|field| matches!(field.kind, FieldKind::MultiSelect { .. }))));
+        assert!(catalog.items.iter().any(|item| item
+            .fields
+            .iter()
+            .any(|field| matches!(field.kind, FieldKind::Space))));
+        assert!(catalog.items.iter().any(|item| !item.preset_links.is_empty()));
+        assert!(catalog.items.iter().any(|item| !item.links.is_empty()));
+        // Top-level menu separators have no tagging meaning and are recorded.
+        assert!(catalog.skipped.iter().any(|(name, count)| name == "separator" && *count > 0));
+    }
+
+    #[test]
+    fn unknown_elements_are_skipped_without_panic() {
+        let catalog = PresetCatalog::parse(
+            r#"<presets>
+                 <group name="G">
+                   <item name="X" type="node">
+                     <key key="amenity" value="bench" />
+                     <mystery foo="1"><combo key="nested" /></mystery>
+                     <combo key="surface" values="a,b" />
+                   </item>
+                 </group>
+                 <frobnicator><item name="Hidden" type="node" /></frobnicator>
+               </presets>"#,
+        );
+        assert_eq!(catalog.items.len(), 1);
+        assert_eq!(catalog.items[0].name, "X");
+        assert_eq!(catalog.items[0].fields.len(), 1, "unknown element is not recursed");
+        assert!(
+            catalog
+                .skipped
+                .iter()
+                .any(|(name, count)| name == "mystery" && *count == 1)
+        );
+        assert!(catalog.skipped.iter().any(|(name, _)| name == "frobnicator"));
+    }
+
+    #[test]
+    fn combo_display_values_are_parallel_to_values() {
+        let catalog = PresetCatalog::parse(
+            r#"<presets><item name="X" type="node">
+                 <combo key="a" values="x,y" display_values="X ray, Yankee" />
+                 <multiselect key="b"><list_entry value="p" display_value="Papa" /></multiselect>
+               </item></presets>"#,
+        );
+        let item = &catalog.items[0];
+        assert_eq!(item.fields[0].display_value("x"), "X ray");
+        assert_eq!(item.fields[0].display_value("y"), "Yankee");
+        assert_eq!(item.fields[0].display_value("unknown"), "unknown");
+        assert_eq!(item.fields[1].display_value("p"), "Papa");
+    }
+
+    #[test]
+    fn layout_fields_do_not_become_tags() {
+        let catalog = PresetCatalog::parse(
+            r#"<presets><item name="X" type="node">
+                 <space />
+                 <label text="A label" />
+                 <key key="amenity" value="bench" />
+               </item></presets>"#,
+        );
+        let item = &catalog.items[0];
+        assert!(matches!(item.fields[0].kind, FieldKind::Space));
+        assert!(matches!(item.fields[1].kind, FieldKind::Label { .. }));
+        let values = item.initial_values(None);
+        assert!(!values.contains_key(""));
+        let mut target = tags(&[]);
+        item.apply(&mut target, &values);
+        assert_eq!(target.get("amenity"), Some("bench"));
+        assert_eq!(target.len(), 1);
+    }
+
+    #[test]
+    fn the_embedded_catalog_is_the_full_one() {
+        let catalog = PresetCatalog::embedded();
+        assert!(catalog.len() >= 900);
+        assert!(catalog.warnings.is_empty());
     }
 
     #[test]

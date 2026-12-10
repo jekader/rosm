@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use egui::{RichText, TextEdit};
+use egui::RichText;
 
 use crate::app::RosmApp;
 
@@ -18,15 +18,19 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
         .open(&mut open)
         .show(ui.ctx(), |ui| {
             ui.label(tr.t("Session file (open file, viewport and layers):"));
-            let response = ui.add(
-                TextEdit::singleline(&mut app.session.path_input)
-                    .desired_width(380.0)
-                    .hint_text(tr.t("/path/to/editor.rosmsession")),
-            );
-            let submitted =
-                response.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
+            let path = if app.session.path_input.is_empty() {
+                tr.t("/path/to/editor.rosmsession").to_owned()
+            } else {
+                app.session.path_input.clone()
+            };
             ui.horizontal(|ui| {
-                if ui.button(tr.t("Save")).clicked() || submitted {
+                ui.label(RichText::new(path).weak());
+                if ui.button(tr.t("Browse…")).clicked() {
+                    app.pick_session_file();
+                }
+            });
+            ui.horizontal(|ui| {
+                if ui.button(tr.t("Save")).clicked() {
                     save_session(app);
                 }
                 if ui.button(tr.t("Load")).clicked() {

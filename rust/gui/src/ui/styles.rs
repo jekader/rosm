@@ -7,7 +7,7 @@
 
 use std::path::PathBuf;
 
-use egui::{RichText, TextEdit};
+use egui::RichText;
 
 use crate::app::RosmApp;
 
@@ -104,17 +104,19 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
             ui.separator();
             ui.label(RichText::new(tr.t("Load a stylesheet")).strong());
             ui.horizontal(|ui| {
-                let response = ui.add(
-                    TextEdit::singleline(&mut app.shell.style_path_input)
-                        .desired_width(300.0)
-                        .hint_text(tr.t("/path/to/style.mapcss")),
-                );
-                let submitted = response.lost_focus()
-                    && ui.input(|input| input.key_pressed(egui::Key::Enter));
-                if ui.button(tr.t("Load")).clicked() || submitted {
+                let path = if app.shell.style_path_input.is_empty() {
+                    tr.t("/path/to/style.mapcss").to_owned()
+                } else {
+                    app.shell.style_path_input.clone()
+                };
+                ui.label(RichText::new(path).weak());
+                if ui.button(tr.t("Browse…")).clicked() {
+                    app.pick_style_file();
+                }
+                if ui.button(tr.t("Load")).clicked() {
                     let path = PathBuf::from(app.shell.style_path_input.trim());
                     if path.as_os_str().is_empty() {
-                        app.shell.style_error = Some("Enter a path to a .mapcss file".to_owned());
+                        app.shell.style_error = Some("Choose a .mapcss file".to_owned());
                     } else {
                         load_path = Some(path);
                     }

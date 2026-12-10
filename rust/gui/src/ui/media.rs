@@ -27,6 +27,7 @@ fn media_window(app: &mut RosmApp, ctx: &egui::Context) {
     let tr = app.shell.language;
     let mut open = true;
     let mut import = false;
+    let mut browse = false;
     let mut correlate = false;
     let mut remove = None;
     let mut select = None;
@@ -52,6 +53,9 @@ fn media_window(app: &mut RosmApp, ctx: &egui::Context) {
                 );
                 if ui.button(tr.t("Import")).clicked() {
                     import = true;
+                }
+                if ui.button(tr.t("Browse…")).clicked() {
+                    browse = true;
                 }
             });
             ui.horizontal(|ui| {
@@ -187,6 +191,9 @@ fn media_window(app: &mut RosmApp, ctx: &egui::Context) {
         });
     if import {
         app.import_media_path();
+    }
+    if browse {
+        app.pick_media_file();
     }
     if correlate {
         app.correlate_media();

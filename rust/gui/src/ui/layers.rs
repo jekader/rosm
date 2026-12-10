@@ -74,6 +74,7 @@ fn save_layers_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     }
     let mut open = true;
     let mut save = false;
+    let mut browse: Option<usize> = None;
     egui::Window::new(tr.t("Save layers"))
         .collapsible(false)
         .resizable(true)
@@ -93,7 +94,7 @@ fn save_layers_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 .num_columns(3)
                 .spacing([10.0, 6.0])
                 .show(ui, |ui| {
-                    for row in &mut app.shell.save_layers {
+                    for (index, row) in app.shell.save_layers.iter_mut().enumerate() {
                         ui.checkbox(&mut row.include, tr.t(""));
                         let mut name = row.name.clone();
                         if row.active {
@@ -103,11 +104,17 @@ fn save_layers_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                             name.push_str(" •");
                         }
                         ui.label(name);
-                        ui.add(
-                            TextEdit::singleline(&mut row.path)
-                                .desired_width(320.0)
-                                .hint_text(tr.t("/path/to/layer.osm")),
-                        );
+                        ui.horizontal(|ui| {
+                            let path = if row.path.is_empty() {
+                                tr.t("/path/to/layer.osm").to_owned()
+                            } else {
+                                row.path.clone()
+                            };
+                            ui.label(RichText::new(path).weak());
+                            if ui.button(tr.t("Browse…")).clicked() {
+                                browse = Some(index);
+                            }
+                        });
                         ui.end_row();
                     }
                 });
@@ -127,6 +134,9 @@ fn save_layers_window(app: &mut RosmApp, ui: &mut egui::Ui) {
         });
     if !open {
         app.shell.save_layers_dialog = false;
+    }
+    if let Some(index) = browse {
+        app.pick_save_layer_file(index);
     }
     if save {
         // Let the dialog show why a path was rejected instead of closing.
@@ -228,18 +238,19 @@ fn gpx_window(app: &mut RosmApp, ui: &mut egui::Ui) {
         .open(&mut open)
         .show(ui.ctx(), |ui| {
             ui.label(tr.t("Path to a GPX file:"));
-            let response = ui.add(
-                TextEdit::singleline(&mut app.layers.gpx_path)
-                    .desired_width(380.0)
-                    .hint_text(tr.t("/path/to/track.gpx")),
-            );
-            let submitted =
-                response.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
+            let path = if app.layers.gpx_path.is_empty() {
+                tr.t("/path/to/track.gpx").to_owned()
+            } else {
+                app.layers.gpx_path.clone()
+            };
             ui.horizontal(|ui| {
+                ui.label(RichText::new(path).weak());
                 if ui.button(tr.t("Browse…")).clicked() {
                     app.pick_gpx_file();
                 }
-                if ui.button(tr.t("Import")).clicked() || submitted {
+            });
+            ui.horizontal(|ui| {
+                if ui.button(tr.t("Import")).clicked() {
                     app.import_gpx_layer();
                 }
                 if ui.button(tr.t("Cancel")).clicked() {

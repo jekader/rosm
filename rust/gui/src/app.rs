@@ -44,6 +44,10 @@ pub enum FileDialogTarget {
     SaveOsm,
     ImportGpx,
     ImportPreset,
+    StyleFile,
+    SessionFile,
+    MediaFile,
+    SaveLayer(usize),
 }
 
 /// One viewport state on the AutoScale zoom undo/redo stacks.
@@ -427,6 +431,30 @@ impl RosmApp {
         self.file_dialog.pick_file();
     }
 
+    /// Opens the file selector for a MapCSS stylesheet.
+    pub fn pick_style_file(&mut self) {
+        self.prepare_file_dialog(FileDialogTarget::StyleFile);
+        self.file_dialog.pick_file();
+    }
+
+    /// Opens the file selector for a session file.
+    pub fn pick_session_file(&mut self) {
+        self.prepare_file_dialog(FileDialogTarget::SessionFile);
+        self.file_dialog.pick_file();
+    }
+
+    /// Opens the file selector for a photo/audio import.
+    pub fn pick_media_file(&mut self) {
+        self.prepare_file_dialog(FileDialogTarget::MediaFile);
+        self.file_dialog.pick_file();
+    }
+
+    /// Opens the save selector for one row of the Save layers dialog.
+    pub fn pick_save_layer_file(&mut self, index: usize) {
+        self.prepare_file_dialog(FileDialogTarget::SaveLayer(index));
+        self.file_dialog.save_file();
+    }
+
     fn prepare_file_dialog(&mut self, target: FileDialogTarget) {
         self.apply_file_dialog_labels();
         self.file_dialog_target = Some(target);
@@ -446,6 +474,10 @@ impl RosmApp {
                 .unwrap_or_else(|| "map.osm".to_owned()),
             FileDialogTarget::ImportGpx => "track.gpx".to_owned(),
             FileDialogTarget::ImportPreset => "presets.xml".to_owned(),
+            FileDialogTarget::StyleFile => "style.mapcss".to_owned(),
+            FileDialogTarget::SessionFile => "session.rosmsession".to_owned(),
+            FileDialogTarget::MediaFile => String::new(),
+            FileDialogTarget::SaveLayer(_) => "layer.osm".to_owned(),
             FileDialogTarget::OpenOsm => String::new(),
         };
         let config = self.file_dialog.config_mut();
@@ -535,6 +567,23 @@ impl RosmApp {
                     self.shell.preferences.error = Some(error);
                     self.shell.preferences.message = None;
                 }
+            }
+            Some(FileDialogTarget::StyleFile) => {
+                self.shell.style_path_input = path.display().to_string();
+                self.shell.style_error = None;
+            }
+            Some(FileDialogTarget::SessionFile) => {
+                self.session.path_input = path.display().to_string();
+                self.session.error = None;
+            }
+            Some(FileDialogTarget::MediaFile) => {
+                self.media.path_input = path.display().to_string();
+            }
+            Some(FileDialogTarget::SaveLayer(index)) => {
+                if let Some(row) = self.shell.save_layers.get_mut(index) {
+                    row.path = path.display().to_string();
+                }
+                self.shell.save_layers_error = None;
             }
             None => {}
         }
@@ -5950,6 +5999,24 @@ mod tests {
             app.file_dialog_target,
             Some(FileDialogTarget::SaveOsm),
             "the save dialog remains for the user"
+        );
+    }
+
+    #[test]
+    fn file_path_fields_all_open_the_file_selector() {
+        let mut app = app();
+        app.pick_style_file();
+        assert_eq!(app.file_dialog_target, Some(FileDialogTarget::StyleFile));
+        app.pick_session_file();
+        assert_eq!(app.file_dialog_target, Some(FileDialogTarget::SessionFile));
+        app.pick_media_file();
+        assert_eq!(app.file_dialog_target, Some(FileDialogTarget::MediaFile));
+        app.pick_gpx_file();
+        assert_eq!(app.file_dialog_target, Some(FileDialogTarget::ImportGpx));
+        app.pick_save_layer_file(2);
+        assert_eq!(
+            app.file_dialog_target,
+            Some(FileDialogTarget::SaveLayer(2))
         );
     }
 

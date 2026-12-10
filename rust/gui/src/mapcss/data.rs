@@ -7,6 +7,8 @@
 
 use rosm_core::model;
 
+use crate::mapcss::spatial;
+
 pub use rosm_core::model::Tags;
 pub use rosm_core::validation::{
     is_tagged, is_uninteresting_key, Primitive as Prim, Severity,
@@ -156,19 +158,39 @@ pub struct DataSet {
 /// - a global list for the few objects that cover most of the extract.
 ///
 /// Each object lives in exactly one tier, so the tiers never overlap.
+/// One indexed object: the primitive and its exact lon/lat bounds.
+#[derive(Clone, Debug)]
+struct SpatialObject {
+    prim: Prim,
+    bounds: (f64, f64, f64, f64),
+}
+
+#[derive(Clone, Debug, Default)]
+struct QueryState {
+    /// Query generation, so a query only clears the stamps it touches.
+    generation: u32,
+    /// One stamp per object; `stamps[index] == generation` means seen.
+    stamps: Vec<u32>,
+}
+
 #[derive(Clone, Debug, Default)]
 struct SpatialIndex {
+    /// Every object once, in insert order (nodes, ways, relations).
+    objects: Vec<SpatialObject>,
     nodes: Grid,
     ways: Grid,
     relations: Grid,
+    /// Query bookkeeping; shared through an `Arc` so the data set stays
+    /// `Clone`. Queries run on one thread, so contention is not a concern.
+    state: std::sync::Arc<std::sync::Mutex<QueryState>>,
 }
 
 #[derive(Clone, Debug, Default)]
 struct Grid {
-    fine: std::collections::HashMap<(i64, i64), Vec<i64>>,
-    coarse: std::collections::HashMap<(i64, i64), Vec<i64>>,
+    fine: std::collections::HashMap<(i64, i64), Vec<u32>>,
+    coarse: std::collections::HashMap<(i64, i64), Vec<u32>>,
     /// Very large objects, with their bounds for a cheap overlap test.
-    huge: Vec<(i64, (f64, f64, f64, f64))>,
+    huge: Vec<u32>,
 }
 
 const FINE_CELL: f64 = 0.001;
@@ -196,8 +218,8 @@ fn cell_span(bounds: (f64, f64, f64, f64), cell: f64) -> i64 {
 }
 
 fn insert_into_cells(
-    cells: &mut std::collections::HashMap<(i64, i64), Vec<i64>>,
-    id: i64,
+    cells: &mut std::collections::HashMap<(i64, i64), Vec<u32>>,
+    index: u32,
     bounds: (f64, f64, f64, f64),
     cell: f64,
 ) {
@@ -205,39 +227,32 @@ fn insert_into_cells(
     let (max_col, max_row) = cell_key(bounds.2, bounds.3, cell);
     for row in min_row..=max_row {
         for col in min_col..=max_col {
-            cells.entry((col, row)).or_default().push(id);
+            cells.entry((col, row)).or_default().push(index);
         }
     }
 }
 
 impl Grid {
-    fn insert(&mut self, id: i64, bounds: (f64, f64, f64, f64)) {
+    fn insert(&mut self, index: u32, bounds: (f64, f64, f64, f64)) -> bool {
         if cell_span(bounds, FINE_CELL) <= MAX_FINE_INSERT_CELLS {
-            insert_into_cells(&mut self.fine, id, bounds, FINE_CELL);
+            insert_into_cells(&mut self.fine, index, bounds, FINE_CELL);
         } else if cell_span(bounds, COARSE_CELL) <= MAX_COARSE_INSERT_CELLS {
-            insert_into_cells(&mut self.coarse, id, bounds, COARSE_CELL);
+            insert_into_cells(&mut self.coarse, index, bounds, COARSE_CELL);
         } else {
-            self.huge.push((id, bounds));
+            self.huge.push(index);
         }
+        true
     }
 
-    fn gather(
-        &self,
-        query: (f64, f64, f64, f64),
-        seen: &mut std::collections::HashSet<i64>,
-        found: &mut Vec<Prim>,
-        make: fn(i64) -> Prim,
-    ) {
+    /// Collects the object indices in the cells the query touches. An object
+    /// spans several cells, so the caller's per-query stamps de-duplicate it.
+    fn gather(&self, query: (f64, f64, f64, f64), found: &mut Vec<u32>) {
         let (min_col, min_row) = cell_key(query.0, query.1, FINE_CELL);
         let (max_col, max_row) = cell_key(query.2, query.3, FINE_CELL);
         for row in min_row..=max_row {
             for col in min_col..=max_col {
                 if let Some(list) = self.fine.get(&(col, row)) {
-                    for id in list {
-                        if seen.insert(*id) {
-                            found.push(make(*id));
-                        }
-                    }
+                    found.extend_from_slice(list);
                 }
             }
         }
@@ -246,19 +261,59 @@ impl Grid {
         for row in min_row..=max_row {
             for col in min_col..=max_col {
                 if let Some(list) = self.coarse.get(&(col, row)) {
-                    for id in list {
-                        if seen.insert(*id) {
-                            found.push(make(*id));
-                        }
-                    }
+                    found.extend_from_slice(list);
                 }
             }
         }
-        for (id, bounds) in &self.huge {
-            if bounds_overlap(*bounds, query) && seen.insert(*id) {
-                found.push(make(*id));
+        found.extend_from_slice(&self.huge);
+    }
+}
+
+impl SpatialIndex {
+    /// The object indices a query touches, each once in insertion order.
+    fn gather(
+        &self,
+        query: (f64, f64, f64, f64),
+        nodes: bool,
+        ways: bool,
+        relations: bool,
+    ) -> Vec<u32> {
+        let mut state = self
+            .state
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner());
+        state.generation = state.generation.wrapping_add(1);
+        if state.generation == 0 {
+            state.stamps.fill(0);
+            state.generation = 1;
+        }
+        if state.stamps.len() != self.objects.len() {
+            state.stamps.resize(self.objects.len(), 0);
+        }
+        let generation = state.generation;
+        let mut raw: Vec<u32> = Vec::new();
+        if nodes {
+            self.nodes.gather(query, &mut raw);
+        }
+        if ways {
+            self.ways.gather(query, &mut raw);
+        }
+        if relations {
+            self.relations.gather(query, &mut raw);
+        }
+        let mut found = Vec::with_capacity(raw.len());
+        for index in raw {
+            let slot = index as usize;
+            if state.stamps[slot] == generation {
+                continue;
+            }
+            state.stamps[slot] = generation;
+            let bounds = self.objects[slot].bounds;
+            if bounds_overlap(bounds, query) {
+                found.push(index);
             }
         }
+        found
     }
 }
 
@@ -278,70 +333,55 @@ impl DataSet {
             .spatial
             .get_or_init(|| self.build_spatial_index());
         let query = (min_lon, min_lat, max_lon, max_lat);
-        let mut found: Vec<Prim> = Vec::new();
-        if cell_span(query, FINE_CELL) > MAX_QUERY_FINE_CELLS {
+        let found: Vec<u32> = if cell_span(query, FINE_CELL) > MAX_QUERY_FINE_CELLS {
             // A very large query (a country-sized boundary, say): walking its
             // fine cell rectangle would visit more cells than the extract has
             // objects, so scan the objects once instead.
-            if nodes {
-                found.extend(self.nodes.iter().map(|node| Prim::Node(node.id)));
-            }
-            if ways {
-                found.extend(self.ways.iter().map(|way| Prim::Way(way.id)));
-            }
-            if relations {
-                found.extend(
-                    self.relations
-                        .iter()
-                        .map(|relation| Prim::Relation(relation.id)),
-                );
-            }
+            index
+                .objects
+                .iter()
+                .enumerate()
+                .filter(|(_, object)| {
+                    (match object.prim {
+                        Prim::Node(_) => nodes,
+                        Prim::Way(_) => ways,
+                        Prim::Relation(_) => relations,
+                    }) && bounds_overlap(object.bounds, query)
+                })
+                .map(|(slot, _)| slot as u32)
+                .collect()
         } else {
-            let mut seen_nodes = std::collections::HashSet::new();
-            let mut seen_ways = std::collections::HashSet::new();
-            let mut seen_relations = std::collections::HashSet::new();
-            if nodes {
-                index
-                    .nodes
-                    .gather(query, &mut seen_nodes, &mut found, Prim::Node);
-            }
-            if ways {
-                index
-                    .ways
-                    .gather(query, &mut seen_ways, &mut found, Prim::Way);
-            }
-            if relations {
-                index
-                    .relations
-                    .gather(query, &mut seen_relations, &mut found, Prim::Relation);
-            }
-        }
-        // Cell membership is only a coarse overlap test; filter by the exact
-        // bounding box before the selectors pay for tag conditions and
-        // geometry.
-        found.retain(|prim| {
-            self.primitive_bounds(*prim)
-                .is_some_and(|b| bounds_overlap(b, query))
-        });
+            index.gather(query, nodes, ways, relations)
+        };
+        let found: Vec<Prim> = found
+            .into_iter()
+            .map(|slot| index.objects[slot as usize].prim)
+            .collect();
         found
     }
 
     fn build_spatial_index(&self) -> SpatialIndex {
         let mut index = SpatialIndex::default();
+        let mut push = |prim: Prim, bounds: (f64, f64, f64, f64)| -> u32 {
+            let slot = index.objects.len() as u32;
+            index.objects.push(SpatialObject { prim, bounds });
+            slot
+        };
         for node in &self.nodes {
-            index
-                .nodes
-                .insert(node.id, (node.lon, node.lat, node.lon, node.lat));
+            let slot = push(Prim::Node(node.id), (node.lon, node.lat, node.lon, node.lat));
+            index.nodes.insert(slot, (node.lon, node.lat, node.lon, node.lat));
         }
         let bounds = self.bounds_map();
         for way in &self.ways {
             if let Some(bounds) = bounds.get(&(1, way.id)) {
-                index.ways.insert(way.id, *bounds);
+                let slot = push(Prim::Way(way.id), *bounds);
+                index.ways.insert(slot, *bounds);
             }
         }
         for relation in &self.relations {
             if let Some(bounds) = bounds.get(&(2, relation.id)) {
-                index.relations.insert(relation.id, *bounds);
+                let slot = push(Prim::Relation(relation.id), *bounds);
+                index.relations.insert(slot, *bounds);
             }
         }
         index

@@ -9,7 +9,6 @@ use crate::mapcss::data::{DataSet, Prim};
 
 type Point = (f64, f64);
 
-
 /// `Way.isArea()` / `IRelation.isMultipolygon()`: a closed way with at least
 /// four nodes, or a complete multipolygon/boundary relation.
 pub fn is_area(ds: &DataSet, prim: Prim) -> bool {
@@ -84,21 +83,21 @@ fn rings_split_uncached(ds: &DataSet, prim: Prim) -> (Vec<Vec<Point>>, Vec<Vec<P
 /// Whether `prim` is a member of `relation` (JOSM's `filterInsideMultipolygon`
 /// ignores the multipolygon's own members).
 pub fn is_member(ds: &DataSet, relation: Prim, prim: Prim) -> bool {
-    let Prim::Relation(id) = relation else {
-        return false;
-    };
-    let Some(relation) = ds.relation(id) else {
+    let Prim::Relation(relation_id) = relation else {
         return false;
     };
     let (kind, member) = match prim {
-        Prim::Node(id) => ("node", id),
-        Prim::Way(id) => ("way", id),
-        Prim::Relation(id) => ("relation", id),
+        Prim::Node(id) => (0u8, id),
+        Prim::Way(id) => (1, id),
+        Prim::Relation(id) => (2, id),
     };
-    relation
-        .members
-        .iter()
-        .any(|(member_kind, member_id, _)| member_kind == kind && *member_id == member)
+    // The member -> relations index is built for the MapCSS parent selectors;
+    // looking the primitive up there is O(parents) instead of scanning every
+    // member of a country-sized multipolygon (each building query sees dozens
+    // of those).
+    ds.member_relations()
+        .get(&(kind, member))
+        .is_some_and(|relations| relations.contains(&relation_id))
 }
 
 fn node_ring(ds: &DataSet, nodes: &[i64]) -> Vec<Point> {

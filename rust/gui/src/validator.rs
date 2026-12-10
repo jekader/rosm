@@ -248,13 +248,30 @@ impl RosmApp {
     /// Runs every validator check over the editor's data.
     pub fn run_validator(&mut self) {
         let start = std::time::Instant::now();
+        let timing = std::env::var_os("ROSM_VALIDATOR_TIMING").is_some();
+        let core_start = std::time::Instant::now();
         let mut errors = rosm_core::validation::validate(&self.editor.data);
+        let core_elapsed = core_start.elapsed();
+        let preset_start = std::time::Instant::now();
         errors.extend(crate::tag_checker::run(&self.editor.data));
+        let preset_elapsed = preset_start.elapsed();
+        let mapcss_start = std::time::Instant::now();
         errors.extend(crate::mapcss::checker::run_with(
             &self.editor.data,
             &self.validator.disabled_checker_styles,
         ));
+        let mapcss_elapsed = mapcss_start.elapsed();
+        let plugin_start = std::time::Instant::now();
         errors.extend(self.plugins.validate(&self.editor.data));
+        if timing {
+            eprintln!(
+                "validator core {:.1} ms, preset {:.1} ms, mapcss {:.1} ms, plugins {:.1} ms",
+                core_elapsed.as_secs_f64() * 1000.0,
+                preset_elapsed.as_secs_f64() * 1000.0,
+                mapcss_elapsed.as_secs_f64() * 1000.0,
+                plugin_start.elapsed().as_secs_f64() * 1000.0,
+            );
+        }
         errors.retain(|error| {
             self.validator.test_enabled(&error.test) && !self.validator.error_ignored(error)
         });

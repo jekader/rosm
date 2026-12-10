@@ -5,7 +5,8 @@
 //! projected EastNorth values JOSM works with (the app feeds EPSG:3857 metres); ways are
 //! lists of point indices, shared indices meaning shared nodes.
 //!
-//! Recorded against JOSM's own `OrthogonalizeAction.orthogonalize(selection)` in the tests.
+//! The unit tests mirror JOSM's own `OrthogonalizeActionTest`, and the workflow oracle
+//! records `OrthogonalizeAction.orthogonalize(selection)` for the integration cases.
 
 use std::collections::{BTreeSet, HashSet};
 
@@ -198,7 +199,9 @@ impl<'a> WayData<'a> {
         let n_seg = self.n_seg();
         let en: Vec<Point> = self.way_nodes.iter().map(|&i| points[i]).collect();
         let mut direction = initial;
-        self.seg_directions[0] = direction;
+        if n_seg > 0 {
+            self.seg_directions[0] = direction;
+        }
         for i in 0..n_seg.saturating_sub(1) {
             let h1 = polar(en[i], en[i + 1]);
             let h2 = polar(en[i + 1], en[i + 2]);
@@ -535,6 +538,160 @@ mod tests {
                 "node {i}: {actual:?} != {wanted:?}"
             );
         }
+    }
+
+    // ------------------------------------------------------------------
+    // Mirrors of JOSM's own OrthogonalizeActionTest (test/data/orthogonalize.osm).
+    // The Java test runs under @Projection (EPSG:3857) and compares
+    // LatLon.getRoundedToOsmPrecision(); this repeats that in Rust.
+    // ------------------------------------------------------------------
+
+    /// The nodes of `test/data/orthogonalize.osm`: (id, lat, lon).
+    const FIXTURE_NODES: &[(i64, f64, f64)] = &[
+        (-164, 8.53882631502, 55.72982273659),
+        (-166, 8.53692765033, 55.73148512506),
+        (-168, 8.53901816563, 55.7313279173),
+        (-170, 8.53673579867, 55.72997994436),
+        (-172, 8.53609408724, 55.73073587955),
+        (-174, 8.5381846071, 55.73057867179),
+        (-176, 8.534711427, 55.73000670312),
+        (-178, 8.53545899034, 55.7305284991),
+        (-180, 8.5395738703, 55.73034453257),
+        (-182, 8.53490327967, 55.73151188383),
+        (-184, 8.53748335805, 55.73050174033),
+        (-186, 8.53406971216, 55.73076263832),
+        (-188, 8.53273196095, 55.72987441027),
+        (-190, 8.53347952816, 55.73039620625),
+        (-192, 8.53292381462, 55.73137959098),
+        (-194, 8.53209024278, 55.73063034547),
+    ];
+
+    /// EPSG:3857, the projection of both the Java test and the workflow oracle.
+    fn project(lat: f64, lon: f64) -> Point {
+        const R: f64 = 6_378_137.0;
+        (
+            lon.to_radians() * R,
+            (std::f64::consts::FRAC_PI_4 + lat.to_radians() / 2.0)
+                .tan()
+                .ln()
+                * R,
+        )
+    }
+
+    fn unproject((east, north): Point) -> (f64, f64) {
+        const R: f64 = 6_378_137.0;
+        (
+            (2.0 * (north / R).exp().atan() - std::f64::consts::FRAC_PI_2).to_degrees(),
+            (east / R).to_degrees(),
+        )
+    }
+
+    /// `LatLon.roundToOsmPrecision`: seven decimals.
+    fn osm_round(value: f64) -> f64 {
+        (value * 1e7).round() / 1e7
+    }
+
+    /// Runs one selection over the fixture and returns (id, rounded lat, rounded lon).
+    fn run_fixture(ways: &[&[i64]], nodes: &[i64]) -> Vec<(i64, f64, f64)> {
+        let mut ids: Vec<i64> = Vec::new();
+        for way in ways {
+            for id in *way {
+                if !ids.contains(id) {
+                    ids.push(*id);
+                }
+            }
+        }
+        for id in nodes {
+            if !ids.contains(id) {
+                ids.push(*id);
+            }
+        }
+        let points: Vec<Point> = ids
+            .iter()
+            .map(|id| {
+                let (_, lat, lon) = *FIXTURE_NODES
+                    .iter()
+                    .find(|node| node.0 == *id)
+                    .expect("fixture node");
+                project(lat, lon)
+            })
+            .collect();
+        let index = |id: i64| ids.iter().position(|x| *x == id).expect("listed");
+        let way_lists: Vec<Vec<usize>> = ways
+            .iter()
+            .map(|way| way.iter().map(|id| index(*id)).collect())
+            .collect();
+        let node_list: Vec<usize> = nodes.iter().map(|id| index(*id)).collect();
+        let moves = orthogonalize(&points, &way_lists, &node_list).expect("orthogonalize");
+        let mut moved = points.clone();
+        for (at, dx, dy) in moves {
+            moved[at].0 += dx;
+            moved[at].1 += dy;
+        }
+        ids.iter()
+            .zip(moved)
+            .map(|(id, point)| {
+                let (lat, lon) = unproject(point);
+                (*id, osm_round(lat), osm_round(lon))
+            })
+            .collect()
+    }
+
+    fn assert_node(result: &[(i64, f64, f64)], id: i64, lat: f64, lon: f64) {
+        let (_, actual_lat, actual_lon) = *result.iter().find(|node| node.0 == id).expect("node");
+        assert_eq!((actual_lat, actual_lon), (lat, lon), "node {id}");
+    }
+
+    /// `OrthogonalizeActionTest.testClosedWay`.
+    #[test]
+    fn java_test_closed_way() {
+        let result = run_fixture(&[&[-164, -180, -168, -174, -164]], &[]);
+        assert_node(&result, -164, 8.5388082, 55.7297890);
+        assert_node(&result, -180, 8.5396182, 55.7303980);
+        assert_node(&result, -168, 8.5389933, 55.7312479);
+        assert_node(&result, -174, 8.5381833, 55.7306389);
+    }
+
+    /// `OrthogonalizeActionTest.testClosedWayWithReferenceNodes`: the search
+    /// selects the way and its two tagged nodes, which fix the direction.
+    #[test]
+    fn java_test_closed_way_with_reference_nodes() {
+        let result = run_fixture(&[&[-176, -178, -182, -186, -176]], &[-176, -186]);
+        assert_node(&result, -176, 8.5347114, 55.7300067);
+        assert_node(&result, -178, 8.5354772, 55.7306714);
+        assert_node(&result, -182, 8.5348355, 55.7314274);
+        assert_node(&result, -186, 8.5340697, 55.7307626);
+    }
+
+    /// `OrthogonalizeActionTest.testTwoWaysFormingClosedWay`: only that it succeeds.
+    #[test]
+    fn java_test_two_ways_forming_closed_way() {
+        run_fixture(&[&[-170, -184, -166], &[-166, -172, -170]], &[]);
+    }
+
+    /// `OrthogonalizeActionTest.testTwoRingsAtOnce`: one ring plus a pair of ways.
+    #[test]
+    fn java_test_two_rings_at_once() {
+        run_fixture(
+            &[
+                &[-164, -180, -168, -174, -164],
+                &[-170, -184, -166],
+                &[-166, -172, -170],
+            ],
+            &[],
+        );
+    }
+
+    /// `OrthogonalizeActionTest.testFourNodes`: four nodes and no way, in the
+    /// selection order the Java test sees (of the 24 orders, only this one
+    /// reproduces JOSM's expected coordinates).
+    #[test]
+    fn java_test_four_nodes() {
+        let result = run_fixture(&[], &[-188, -190, -192, -194]);
+        assert_node(&result, -188, 8.5327354, 55.7298695);
+        assert_node(&result, -190, 8.5335208, 55.7304333);
+        assert_node(&result, -192, 8.5329143, 55.7312973);
+        assert_node(&result, -194, 8.5320550, 55.7306805);
     }
 
     #[test]

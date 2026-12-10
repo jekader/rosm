@@ -10,7 +10,7 @@
 
 use std::sync::Arc;
 
-use im::OrdMap;
+use crate::pmap::PMap;
 
 /// Tags with insertion order, like JOSM's `TagMap`. Readers keep file order; edit commands
 /// and the writers sort keys where JOSM sorts them (XML output, canonical dumps).
@@ -199,9 +199,9 @@ impl Relation {
 /// still sees the familiar `get`/`get_mut`/`insert`/`remove` interface.
 #[derive(Clone, Debug, Default)]
 pub struct DataSet {
-    pub nodes: OrdMap<i64, Node>,
-    pub ways: OrdMap<i64, Way>,
-    pub relations: OrdMap<i64, Relation>,
+    pub nodes: PMap<i64, Node>,
+    pub ways: PMap<i64, Way>,
+    pub relations: PMap<i64, Relation>,
     /// The data source bounds (`<bounds>`); `None` when the file has none.
     pub bounds: Option<Bounds>,
     /// Document order of the primitives as read. JOSM's referrer lists and

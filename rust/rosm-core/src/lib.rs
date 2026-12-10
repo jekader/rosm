@@ -16,6 +16,7 @@ pub mod opening_hours;
 pub mod orthogonalize;
 pub mod pbf;
 pub mod plugin;
+pub mod pmap;
 pub mod preset;
 pub mod preset_xml;
 pub mod search;

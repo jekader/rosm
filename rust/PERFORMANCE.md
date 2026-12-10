@@ -435,3 +435,195 @@ two snapshots are still full data sets, now shared by reference count).
 4. **Render frame and peak RSS** are unchanged (about 350 ms at 960×600 and
    560 MiB); they were round-2 targets.
 
+
+## Round 4 (item 47)
+
+Started from `271deb1408` on the same machine and dataset. The before rows
+were measured first in this sitting with the round-1 command
+(`--bench-perf --repeat 1 --frames 3 --size 960x600`); the after rows use the
+same command, and a second run with `--repeat 2 --frames 10` confirms them.
+The item-45 report had left three costs: MapCSS geometry (about 20 s), the
+preset tag checker (about 15 s) and one full `DataSet` clone per edit (69–81 ms).
+
+| Phase | Before | After (`repeat 1`, 3 frames) | After (`repeat 2`, 10 frames) |
+| --- | ---: | ---: | ---: |
+| parse (PBF, median) | 767.0 ms | 677.0 ms | 697.9 ms |
+| app-init | 32.7 ms | 23.2 ms | 31.3 ms |
+| validator (full run) | **58,446 ms** | **29,232 ms** | **30,514 ms** |
+| render-country (z 9.52) | 346.3 ms/frame (ui 195.7, tess 45.0, gpu 105.6) | 331.3 ms (ui 193.7, tess 39.6, gpu 98.0) | 308.2 ms (ui 185.7, tess 42.2, gpu 80.2) |
+| render-close (z 13.52) | 362.9 ms/frame (ui 221.1, tess 45.9, gpu 95.9) | 344.1 ms (ui 202.4, tess 44.3, gpu 97.4) | 328.9 ms (ui 201.8, tess 43.8, gpu 83.3) |
+| peak RSS | 558.7 MiB | 559.7 MiB | 564.4 MiB |
+
+Parse, app-init, render and RSS are unchanged code; their movement is run
+noise. The validator still reports **74 errors and 4,372 warnings**, and
+`--validate-dump` writes the same **4,446 findings, byte-identical** to the
+baseline TSV after every commit.
+
+`ROSM_VALIDATOR_TIMING=1` (new, like the paint switch) splits one run:
+
+| Validator part | Before | After |
+| --- | ---: | ---: |
+| core checks (`rosm-core`) | 9,567 ms | 8,616 ms |
+| preset tag checker | 18,538 ms | **2,549 ms** |
+| MapCSS tag checker | 30,759 ms | **17,883 ms** |
+| plugins | <1 ms | <1 ms |
+
+### Geometry: what rules 16/17 actually paid for
+
+`ROSM_MAPCSS_TIMING=1 ROSM_MAPCSS_RULES=1` plus temporary counters on the
+spatial path showed two separate costs, neither of them the polygon test
+itself:
+
+| Counter (one run) | Before |
+| --- | ---: |
+| spatial bounds queries | 44,471 |
+| cell entries scanned | 11,321,224 |
+| candidates after the exact bbox filter | 4,657,297 |
+| `⧉` candidates / relations among them | 2,392,706 / **1,861,237** |
+| relation-member comparisons in `is_member` | **466,540,673** |
+| candidates passing `is_area` + `layer` | 405,375 |
+| real `areas_cross` calls | 20,370 |
+| ring splits (6 per cross call) | 121,708 |
+| real crossings | 28 |
+
+Two things dominated:
+
+1. **Candidate queries.** Each query allocated three `HashSet`s, inserted
+   11.3 million ids into them, then looked every surviving id up in the bounds
+   `HashMap` again. The subset rules' queries cost 3.2 s in total and the
+   crossing rules' 2.2 s.
+2. **Relation membership.** Every crossing rule asks whether a candidate
+   relation contains the way under test. The old code scanned the relation's
+   whole member list for every candidate, and the three-tier index legitimately
+   returns the country-spanning multipolygons for every building, so this was
+   466 million member comparisons for 18,114 rule-17 calls.
+
+Rule 17 (`area[building] ⧉ area[building]`, 18,114 calls) fell from 6,394 ms
+to 1,036 ms and rule 16 (`*[building] ∈ area[building]`, 17,911 calls) from
+3,196 ms to 676 ms; geometry as a whole went from 20,526 ms to 8,836 ms.
+
+### Preset tag checker
+
+`ROSM_VALIDATOR_TIMING` and a temporary breakdown of `tag_checker::run`:
+63,174 tagged primitives with 215,278 tags were compared against all 914
+`defaultpresets.xml` items, 57.7 million `matches_tags` calls per run.
+`check_regions` took 15.4–17.4 s of the 17–19 s, and most of that was not the
+region geometry: `PresetCondition::evaluate` built a fresh `Vec<String>` (and
+cloned every field value) for every condition of every preset on every
+primitive.
+
+| Change | Preset checker |
+| --- | ---: |
+| before | 18,538 ms |
+| index presets by a required key (`key!`/`key_value!`) | 8,623 ms |
+| evaluate conditions without cloning their value lists | **2,549 ms** |
+
+884 of the 914 presets have a condition that *requires* a key (a missing key
+vetoes the preset), so they are indexed by the first such key and only visited
+when the primitive has it. The other 30 are still scanned per primitive. The
+remaining 2.5 s is the per-tag hygiene checks (control characters, Unicode
+blocks, Levenshtein suggestions), the 30 generic presets and the territory
+point-in-polygon tests.
+
+### Edit clone: evaluation, no journal implemented
+
+The copy-on-write `DataStore` still pays one deep `DataSet` clone on the first
+mutation of each command. A one-off measurement of the extract in the same
+opt-level-1 build splits it as follows (median of seven clones):
+
+| Clone part | Time |
+| --- | ---: |
+| whole `DataSet` | **74.3 ms** |
+| `nodes` (357,487) | 53.4 ms |
+| `ways` (42,305) | 20.6 ms |
+| `relations` (1,051) | 6.7 ms |
+| order vectors | 0.4 ms |
+
+The node map dominates because every node's `OsmMeta` owns `Option<String>`
+timestamp and user fields, so cloning allocates two strings per node even
+though tags are already `Arc`-shared. The item-45 script now measures an edit
+at 64–70 ms (split, reverse, tag and join commands), against 72–81 ms in round
+3; undo and redo remain under 0.1 ms.
+
+A mutation journal or per-primitive diff was evaluated and deliberately not
+implemented. The editor commands mutate `data.nodes`, `data.ways` and
+`data.relations` directly (47 direct map accesses in `editor.rs` alone, plus
+the upload, plugin and validation-fix paths), and the maps are public
+`BTreeMap`s. A journal would therefore need every write to go through a
+recording accessor, or the maps wrapped in a type whose `DerefMut` still has
+to copy the whole map before handing out `&mut`. Per-primitive differential
+snapshots need the old value *before* each write, which is the same
+interception problem. A map-level copy-on-write wrapper would at best split
+the 74 ms by primitive kind and still copy the 53 ms node map. Sharing the
+metadata strings (or storing `Arc` values in the maps) would remove much of
+that cost without touching command code, but it is a model-wide change and
+was not attempted here. The exact whole-data snapshots are kept: they make
+composite commands and every undo/redo test correct, and the remaining cost
+is one clone per command, not per undo.
+
+### Core check profile (unchanged, recorded for the next round)
+
+The core checks are 8.6 s of the 29.5 s validator run. Per-check times from a
+temporary timing run:
+
+| Check | Time |
+| --- | ---: |
+| Crossing ways | 1,878 ms |
+| Unconnected ways | 1,445 ms |
+| Power lines | 1,176 ms |
+| Duplicated ways | 477 ms |
+| Multipolygon | 454 ms |
+| Highways | 444 ms |
+| Duplicated nodes | 367 ms |
+| Direction nodes | 343 ms |
+| Addresses | 305 ms |
+| Way connected to Area | 290 ms |
+| Similar named ways | 265 ms |
+| Overlapping ways | 254 ms |
+| everything else | below 220 ms each |
+
+### Fixes (one commit each)
+
+- `9635aabf06` — MapCSS spatial selectors: index every object once by slot,
+  de-duplicate a query with a generation-stamped array instead of three
+  `HashSet`s, read exact bounds from the indexed object (no second hash
+  lookup), and answer relation membership from the existing member → relations
+  index instead of scanning country-sized member lists.
+- `cbcd453259` — tag checker: index the 884 presets with a required tag key
+  and evaluate only the presets a primitive's tags can match.
+- `5002c97acf` — presets: evaluate `PresetCondition` against borrowed values
+  instead of cloning a `Vec<String>` per condition per match (shared
+  `rosm-core`; no behaviour change).
+
+The item-45 dogfood script now runs its two validator passes in 28.2 s each
+(previously 58.5 s and 56.6 s); the MapCSS commit accounts for about 12 s of
+that and the two preset commits for about 16 s.
+
+### Verification after round 4
+
+| Suite | Result |
+| --- | --- |
+| `rosm-core` `cargo test` | 391 passed (363 + 7 + 20 + 1) |
+| `rosm-core` `cargo test --features wasm` | 407 passed (376 + 7 + 20 + 3 + 1) |
+| `rosm-gui` `cargo test` | 606 passed, 1 ignored |
+| `rosm` `cargo test` | 201 passed (183 + 1 + 7 + 6 + 4) |
+| Recorded CLI replay | 397/397, fallback 0.0% |
+| `--validate-dump` parity | 4,446 findings identical |
+
+All checks were run from scratch with `CARGO_BUILD_JOBS=1`,
+`CARGO_PROFILE_DEV_DEBUG=0` and `TMPDIR=/home/jekader/code/tmp`.
+
+### What remains
+
+1. **MapCSS tag checker, 17.9 s.** Geometry is 8.8 s: rule 17 1.0 s, rule 34
+   (`way >[index=1] node`, every node) 0.94 s, rule 19 0.86 s, rule 24 0.84 s,
+   rule 16 0.68 s, rule 20 0.59 s. The rest is combinations 2.05 s, highways
+   1.63 s, unnecessary 1.45 s, deprecated 1.36 s and addresses 0.79 s.
+   Evaluating rule 34 from the parent way side and memoising spatial pair
+   predicates across rules are the next steps.
+2. **Core checks, 8.6 s.** Crossing ways, unconnected ways and power lines
+   still account for 4.5 s; they were not part of this round.
+3. **Edit clone, 64–70 ms.** The measured breakdown is above; a safe
+   mutation journal needs the command/map access rewrite described there.
+4. **Render frame and peak RSS** are unchanged (about 310–345 ms at 960×600
+   and 560 MiB); they were round-2 targets.

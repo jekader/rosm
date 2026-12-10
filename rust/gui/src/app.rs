@@ -25,7 +25,7 @@ use crate::tools::{
 };
 use crate::ui::shortcuts::{self, Command, KeyBinding};
 use crate::ui::{
-    Shell, ThemeMode, canvas, docks, drop_target, menu, preferences, presets,
+    Shell, ThemeMode, canvas, cheatsheet, docks, drop_target, menu, preferences, presets,
     relations, remote, services, status, theme, tool_strip, toolbar,
 };
 
@@ -5148,6 +5148,7 @@ impl RosmApp {
         crate::ui::history::windows(self, ui);
         crate::ui::media::windows(self, ui);
         remote::windows(self, ui);
+        cheatsheet::windows(self, ui);
         drop_target::show_hint(self, ui);
         self.poll_file_dialog(ui.ctx());
     }

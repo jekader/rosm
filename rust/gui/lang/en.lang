@@ -737,13 +737,19 @@ Action	Action
 Combine ways	Combine ways
 Download here	Download here
 Drop files to open	Drop files to open
+Every menu action with its live key binding; rebind keys in Preferences > Shortcuts.	Every menu action with its live key binding; rebind keys in Preferences > Shortcuts.
+Filter by action, key or menu	Filter by action, key or menu
 Join node to way	Join node to way
+Keys	Keys
+Menu path	Menu path
 Merge nodes	Merge nodes
 Move node onto way	Move node onto way
+No shortcut matches the filter	No shortcut matches the filter
 OSM XML/PBF opens a data layer · GPX and imagery XML add overlay layers	OSM XML/PBF opens a data layer · GPX and imagery XML add overlay layers
 Paste	Paste
 Paste at source	Paste at source
 Reverse ways	Reverse ways
+shortcut(s)	shortcut(s)
 Show tags	Show tags
 Split way	Split way
 Zoom to layer	Zoom to layer

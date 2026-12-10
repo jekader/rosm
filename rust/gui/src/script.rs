@@ -619,6 +619,10 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
             };
             app.shell.context_menu_request = Some(target);
         }
+        "cheatsheet" | "shortcuts-dialog" => {
+            app.shell.shortcuts_dialog = true;
+            app.shell.shortcut_filter = rest.to_owned();
+        }
         "drop-hint" => {
             app.shell.drop_hint_demo = if rest.is_empty() {
                 vec!["map.osm".to_owned(), "track.gpx".to_owned()]

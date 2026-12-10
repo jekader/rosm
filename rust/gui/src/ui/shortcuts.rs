@@ -599,6 +599,39 @@ impl Command {
         }
     }
 
+    /// The top-level menu family, used to group the keyboard cheat sheet.
+    pub fn category(self) -> &'static str {
+        match self {
+            Self::Open
+            | Self::Save
+            | Self::DownloadReferrers
+            | Self::UpdateSelection
+            | Self::UpdateModified
+            | Self::Quit => "File",
+            Self::ZoomToSelection
+            | Self::ZoomToLayer
+            | Self::ZoomToConflict
+            | Self::ZoomToDownload
+            | Self::ZoomToProblem
+            | Self::ZoomPrevious
+            | Self::ZoomNext
+            | Self::JumpToPosition
+            | Self::Fullscreen
+            | Self::Inspect
+            | Self::InfoWeb
+            | Self::HistoryWeb
+            | Self::Filter
+            | Self::FilterEnable
+            | Self::FilterHide
+            | Self::Fit
+            | Self::ZoomIn
+            | Self::ZoomOut
+            | Self::ToolbarPreferences => "View",
+            Self::MenuSearch | Self::Help => "Help",
+            _ => "Edit",
+        }
+    }
+
     /// Long name for the shortcut window and command palette.
     pub fn title(self) -> &'static str {
         match self {

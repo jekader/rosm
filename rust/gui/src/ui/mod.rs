@@ -5,6 +5,7 @@
 //! giant `impl` block. Everything that is not a widget is pure and unit-tested.
 
 pub mod canvas;
+pub mod cheatsheet;
 pub mod context_menu;
 pub mod docks;
 pub mod drop_target;
@@ -320,6 +321,8 @@ pub struct Shell {
     pub save_path_input: String,
     pub about_dialog: bool,
     pub shortcuts_dialog: bool,
+    /// Search text of Help → Keyboard shortcuts.
+    pub shortcut_filter: String,
     /// Right-click menu on the map: where it opened and what it targets.
     pub context_menu: Option<context_menu::MapContextMenu>,
     /// A scripted request to open the context menu on the next canvas frame.
@@ -433,6 +436,7 @@ impl Default for Shell {
             save_path_input: String::new(),
             about_dialog: false,
             shortcuts_dialog: false,
+            shortcut_filter: String::new(),
             context_menu: None,
             context_menu_request: None,
             drop_hint_demo: Vec::new(),

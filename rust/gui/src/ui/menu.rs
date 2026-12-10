@@ -1282,37 +1282,6 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
         }
     }
 
-    if app.shell.shortcuts_dialog {
-        let mut open = true;
-        egui::Window::new(tr.t("Keyboard shortcuts"))
-            .collapsible(false)
-            .resizable(false)
-            .open(&mut open)
-            .show(&ctx, |ui| {
-                egui::Grid::new("shortcut_grid")
-                    .num_columns(2)
-                    .spacing([24.0, 6.0])
-                    .striped(true)
-                    .show(ui, |ui| {
-                        for command in Command::ALL {
-                            ui.label(tr.t(command.title()));
-                            ui.monospace(app.shell.shortcuts.label(command));
-                            ui.end_row();
-                        }
-                    });
-                ui.add_space(4.0);
-                ui.label(
-                    RichText::new(
-                        "Pan: drag · Zoom: mouse wheel · Select: click · \
-                         Shift-click adds · Move: drag a selected node",
-                    )
-                    .weak(),
-                );
-            });
-        if !open {
-            app.shell.shortcuts_dialog = false;
-        }
-    }
 }
 
 fn open_path(app: &mut RosmApp) {

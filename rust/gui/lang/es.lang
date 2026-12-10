@@ -1,7 +1,7 @@
 # ROSM language catalog: es
 # Format: msgid<TAB>msgstr (escapes: \\, \t, \n).
 # Generated from JOSM's .lang files by tools/josm-translations.
-# 124 of 700 English msgids matched (18%); the rest fall back to English.
+# 129 of 732 English msgids matched (18%); the rest fall back to English.
 # Hand edits are welcome; regenerating replaces this file.
 Add	Añadir
 Add tag	Añadir etiqueta
@@ -10,6 +10,7 @@ Advanced	Avanzado
 Advanced info	Información avanzada
 Advanced info (web)	Información avanzada (web)
 All	Todo
+All Files	Todos los archivos
 Apply	Aplicar
 Areas around places	Áreas en torno a lugares
 Cancel	Cancelar
@@ -42,6 +43,7 @@ Geometry	Geometría
 Grid	Grilla
 Help	Ayuda
 History (web)	Historial (web)
+Home	Inicio
 Ignore	Ignorar
 Imagery	Imágenes
 Keep	Mantener
@@ -69,10 +71,13 @@ Notes	Notas
 Opacity	Opacidad
 Open	Abrir
 Open OSM file	Abrir archivo OSM
+Open file	Abrir archivo
 Other	Otro
+Overwrite	Sobrescribir
 Password	Contraseña
 Path	Camino o sendero
 Photo	Fotografia
+Places	Lugares
 Plugins	Complementos
 Position	Posición
 Preferences	Preferencias

@@ -14,6 +14,8 @@
 100	100
 13.3777	13.3777
 52.5163	52.5163
+A directory with the name already exists	A directory with the name already exists
+A file with the name already exists	A file with the name already exists
 A pure-Rust OpenStreetMap editor and validator.	A pure-Rust OpenStreetMap editor and validator.
 A token is required to download from OSM.	A token is required to download from OSM.
 About ROSM	About ROSM
@@ -43,11 +45,13 @@ Advanced info (web)	Advanced info (web)
 Advanced info…	Advanced info…
 Align grid rotation to selection	Align grid rotation to selection
 All	All
+All Files	All Files
 Allow once	Allow once
 Alt+Shift+T reopens this list; 3 also zooms to the selection.	Alt+Shift+T reopens this list; 3 also zooms to the selection.
 Always allowed features	Always allowed features
 Always for this feature	Always for this feature
 Always restore	Always restore
+Any	Any
 Appearance	Appearance
 Append the current selection with that role	Append the current selection with that role
 Apply	Apply
@@ -152,6 +156,8 @@ Delete selection	Delete selection
 Delete the objects and remove their members	Delete the objects and remove their members
 Delete the relation and detach it from its parents	Delete the relation and detach it from its parents
 Deny	Deny
+Desktop	Desktop
+Devices	Devices
 Disable all	Disable all
 Discard	Discard
 Discard all	Discard all
@@ -160,6 +166,7 @@ Display	Display
 Distance	Distance
 Dock	Dock
 Dock sections	Dock sections
+Documents	Documents
 Down	Down
 Download	Download
 Download along way	Download along way
@@ -177,6 +184,7 @@ Download the area around the selected ways	Download the area around the selected
 Download the ways and relations that refer to the selection	Download the ways and relations that refer to the selection
 Download to new layer	Download to new layer
 Download, list and comment on OSM notes	Download, list and comment on OSM notes
+Downloads	Downloads
 Drag to pan · wheel to zoom · F to fit	Drag to pan · wheel to zoom · F to fit
 Duplicate	Duplicate
 Duration	Duration
@@ -198,6 +206,7 @@ Fetch the OSM notes of the visible map	Fetch the OSM notes of the visible map
 Fetch the buffered area from the OSM API	Fetch the buffered area from the OSM API
 Fetch this note again, including new comments	Fetch this note again, including new comments
 File	File
+File name	File name
 File or folder:	File or folder:
 Fill the box from the visible map	Fill the box from the visible map
 Filter	Filter
@@ -222,6 +231,7 @@ Gamma	Gamma
 Geometry	Geometry
 Go to place	Go to place
 Go to place…	Go to place…
+Go to working directory	Go to working directory
 Grid	Grid
 Grid spacing, origin, rotation and colour updated	Grid spacing, origin, rotation and colour updated
 Help	Help
@@ -229,6 +239,7 @@ Hide closed	Hide closed
 Hide the dock (View → Panels → Right dock)	Hide the dock (View → Panels → Right dock)
 History (web)	History (web)
 History…	History…
+Home	Home
 Host	Host
 Identity recorded by the trust allow-list	Identity recorded by the trust allow-list
 Ignore	Ignore
@@ -307,6 +318,7 @@ Move selection	Move selection
 Move selection to coordinates…	Move selection to coordinates…
 Move up	Move up
 Multikey number for Ctrl+Alt+E / Ctrl+Alt+H	Multikey number for Ctrl+Alt+E / Ctrl+Alt+H
+Name of the folder cannot be empty	Name of the folder cannot be empty
 Navigate	Navigate
 Never restore	Never restore
 New member role	New member role
@@ -356,6 +368,7 @@ Open OSM file	Open OSM file
 Open an OSM file	Open an OSM file
 Open an OSM file (Ctrl+O)	Open an OSM file (Ctrl+O)
 Open authorization page	Open authorization page
+Open file	Open file
 Open photo	Open photo
 Open recent	Open recent
 Open the active style's setting::* toggles	Open the active style's setting::* toggles
@@ -369,6 +382,7 @@ Other	Other
 Overpass queries use this interpreter endpoint.	Overpass queries use this interpreter endpoint.
 Overpass server	Overpass server
 Overview map of the data and the current view	Overview map of the data and the current view
+Overwrite	Overwrite
 POST /changeset/{id}/close	POST /changeset/{id}/close
 Paint this style earlier (below)	Paint this style earlier (below)
 Paint this style later (on top)	Paint this style later (on top)
@@ -382,7 +396,11 @@ Periodically snapshot modified layers	Periodically snapshot modified layers
 Photo	Photo
 Photos and audio	Photos and audio
 Photos/audio…	Photos/audio…
+Pictures	Pictures
+Pin	Pin
+Pinned	Pinned
 Place search uses Nominatim; set ROSM_NOMINATIM_URL to use a mirror.	Place search uses Nominatim; set ROSM_NOMINATIM_URL to use a mirror.
+Places	Places
 Plugins	Plugins
 Plugins outside the user plugin directory	Plugins outside the user plugin directory
 Port	Port
@@ -428,6 +446,7 @@ Remember this feature in the config file	Remember this feature in the config fil
 Remote control	Remote control
 Remote control permission	Remote control permission
 Remote control…	Remote control…
+Removable Devices	Removable Devices
 Remove	Remove
 Remove from relations only	Remove from relations only
 Remove from the selection	Remove from the selection
@@ -437,6 +456,7 @@ Remove this layer (its unsaved edits are discarded)	Remove this layer (its unsav
 Remove this member	Remove this member
 Remove this tag	Remove this tag
 Removed	Removed
+Rename	Rename
 Reopen note	Reopen note
 Replace the selection with the results	Replace the selection with the results
 Rescan the WASM directory and start or stop the plugins enabled here now	Rescan the WASM directory and start or stop the plugins enabled here now
@@ -465,6 +485,7 @@ Run the data checks and list their findings	Run the data checks and list their f
 Run this request only	Run this request only
 Run validation	Run validation
 Save	Save
+Save File	Save File
 Save OSM file	Save OSM file
 Save configuration now	Save configuration now
 Save layers	Save layers
@@ -481,6 +502,8 @@ Search	Search
 Search menu items…	Search menu items…
 Search…	Search…
 Select	Select
+Select Folder	Select Folder
+Select Multiple	Select Multiple
 Select a node, way or relation to inspect it.	Select a node, way or relation to inspect it.
 Select all	Select all
 Select every downloaded member in the map	Select every downloaded member in the map
@@ -491,6 +514,9 @@ Select the relation itself so the Tags inspector edits it	Select the relation it
 Select this member in the map	Select this member in the map
 Select this relation	Select this relation
 Selected	Selected
+Selected directory	Selected directory
+Selected file	Selected file
+Selected items	Selected items
 Selection	Selection
 Selection list…	Selection list…
 Send every change in one osmChange diff.	Send every change in one osmChange diff.
@@ -505,12 +531,14 @@ Set tag	Set tag
 Set the key and value above on every selected primitive	Set the key and value above on every selected primitive
 Shortcuts	Shortcuts
 Show	Show
+Show hidden	Show hidden
 Show markers on the map	Show markers on the map
 Show nodes	Show nodes
 Show notes on the map	Show notes on the map
 Show on map	Show on map
 Show or hide the whole right dock	Show or hide the whole right dock
 Show or hide this layer on the map	Show or hide this layer on the map
+Show system files	Show system files
 Show the grid	Show the grid
 Show the right dock	Show the right dock
 Show ways	Show ways
@@ -545,6 +573,7 @@ Tags:	Tags:
 The Download button below fetches this box.	The Download button below fetches this box.
 The data set has unsaved changes.	The data set has unsaved changes.
 The endpoint listens on 127.0.0.1 only and asks before every request.	The endpoint listens on 127.0.0.1 only and asks before every request.
+The file name cannot be empty	The file name cannot be empty
 The ignore list is empty.	The ignore list is empty.
 The photo could not be decoded.	The photo could not be decoded.
 The port and this choice are saved in the config file	The port and this choice are saved in the config file
@@ -571,6 +600,7 @@ Trust this build	Trust this build
 URL:	URL:
 Undo	Undo
 Undo the last edit	Undo the last edit
+Unpin	Unpin
 Unsaved OSM data	Unsaved OSM data
 Unsaved changes	Unsaved changes
 Unselect all	Unselect all
@@ -600,6 +630,7 @@ Validator list management	Validator list management
 Validator list management…	Validator list management…
 Validator…	Validator…
 Value	Value
+Videos	Videos
 View	View
 Warning	Warning
 Way	Way
@@ -612,6 +643,7 @@ Zoom	Zoom
 Zoom to relation	Zoom to relation
 Zoom to selection	Zoom to selection
 ^	^
+already exists. Do you want to overwrite it?	already exists. Do you want to overwrite it?
 audio	audio
 blocked: untrusted	blocked: untrusted
 by	by

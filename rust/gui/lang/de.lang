@@ -1,7 +1,7 @@
 # ROSM language catalog: de
 # Format: msgid<TAB>msgstr (escapes: \\, \t, \n).
 # Generated from JOSM's .lang files by tools/josm-translations.
-# 123 of 700 English msgids matched (18%); the rest fall back to English.
+# 127 of 732 English msgids matched (17%); the rest fall back to English.
 # Hand edits are welcome; regenerating replaces this file.
 Add	Hinzufügen
 Add tag	Merkmal hinzufügen
@@ -10,6 +10,7 @@ Advanced	Erweitert
 Advanced info	Erweiterte Informationen
 Advanced info (web)	Erweiterte Informationen (Web)
 All	Alle
+All Files	Alle Dateien
 Apply	Übernehmen
 Areas around places	Gebiete um bestimmte Orte
 Cancel	Abbrechen
@@ -68,10 +69,13 @@ OSM API	OSM-API
 Opacity	Deckkraft
 Open	Öffnen
 Open OSM file	OSM-Datei öffnen
+Open file	Datei öffnen
 Other	Andere
+Overwrite	Überschreiben
 Password	Passwort
 Path	Pfad
 Photo	Foto
+Places	Orte
 Plugins	Erweiterungen
 Preferences	Einstellungen
 Previous	Vorheriges

@@ -428,6 +428,7 @@ impl RosmApp {
     }
 
     fn prepare_file_dialog(&mut self, target: FileDialogTarget) {
+        self.apply_file_dialog_labels();
         self.file_dialog_target = Some(target);
         let directory = self
             .source
@@ -452,6 +453,56 @@ impl RosmApp {
             config.initial_directory = directory;
         }
         config.default_file_name = default_file_name;
+    }
+
+    /// Localizes the third-party file selector's labels from the catalog.
+    ///
+    /// `egui-file-dialog` ships English labels only and expects the host to
+    /// replace them; icons are kept and only the words come from the catalog.
+    fn apply_file_dialog_labels(&mut self) {
+        let tr = self.shell.language;
+        let labels = self.file_dialog.labels_mut();
+        labels.title_select_directory = format!("📁 {}", tr.t("Select Folder"));
+        labels.title_select_file = format!("📂 {}", tr.t("Open file"));
+        labels.title_select_multiple = format!("🗐 {}", tr.t("Select Multiple"));
+        labels.title_save_file = format!("📥 {}", tr.t("Save File"));
+        labels.cancel = tr.t("Cancel").to_owned();
+        labels.overwrite = tr.t("Overwrite").to_owned();
+        labels.reload = format!("⟲  {}", tr.t("Reload"));
+        labels.working_directory = format!("↗  {}", tr.t("Go to working directory"));
+        labels.select_all = format!("🗐  {}", tr.t("Select all"));
+        labels.show_hidden = format!(" {}", tr.t("Show hidden"));
+        labels.show_system_files = format!(" {}", tr.t("Show system files"));
+        labels.heading_pinned = tr.t("Pinned").to_owned();
+        labels.heading_places = tr.t("Places").to_owned();
+        labels.heading_devices = tr.t("Devices").to_owned();
+        labels.heading_removable_devices = tr.t("Removable Devices").to_owned();
+        labels.home_dir = format!("🏠  {}", tr.t("Home"));
+        labels.desktop_dir = format!("🖵  {}", tr.t("Desktop"));
+        labels.documents_dir = format!("🗐  {}", tr.t("Documents"));
+        labels.downloads_dir = format!("📥  {}", tr.t("Downloads"));
+        labels.audio_dir = format!("🎵  {}", tr.t("Audio"));
+        labels.pictures_dir = format!("🖼  {}", tr.t("Pictures"));
+        labels.videos_dir = format!("🎞  {}", tr.t("Videos"));
+        labels.pin_folder = format!("📌 {}", tr.t("Pin"));
+        labels.unpin_folder = format!("✖ {}", tr.t("Unpin"));
+        labels.rename_pinned_folder = format!("✏ {}", tr.t("Rename"));
+        labels.selected_directory = format!("{}:", tr.t("Selected directory"));
+        labels.selected_file = format!("{}:", tr.t("Selected file"));
+        labels.selected_items = format!("{}:", tr.t("Selected items"));
+        labels.file_name = format!("{}:", tr.t("File name"));
+        labels.file_filter_all_files = tr.t("All Files").to_owned();
+        labels.save_extension_any = tr.t("Any").to_owned();
+        labels.open_button = format!("🗀  {}", tr.t("Open"));
+        labels.save_button = format!("📥  {}", tr.t("Save"));
+        labels.cancel_button = format!("🚫 {}", tr.t("Cancel"));
+        labels.overwrite_file_modal_text =
+            tr.t("already exists. Do you want to overwrite it?").to_owned();
+        labels.err_empty_folder_name = tr.t("Name of the folder cannot be empty").to_owned();
+        labels.err_empty_file_name = tr.t("The file name cannot be empty").to_owned();
+        labels.err_directory_exists =
+            tr.t("A directory with the name already exists").to_owned();
+        labels.err_file_exists = tr.t("A file with the name already exists").to_owned();
     }
 
     /// Draws the file selector and applies the picked path to its action.
@@ -4736,6 +4787,7 @@ impl RosmApp {
         };
         self.shell.preferences.language = setting.to_owned();
         self.shell.language = crate::i18n::Language::from_setting(setting);
+        self.apply_file_dialog_labels();
     }
 
     /// Opens the tabbed Preferences window (F12), JOSM's `PreferencesAction`.
@@ -5203,6 +5255,14 @@ mod tests {
         assert_eq!(app.shell.preferences.language, "de");
         assert_eq!(app.shell.language.code(), "de");
         assert_eq!(app.shell.language.t("Preferences"), "Einstellungen");
+        assert!(
+            app.file_dialog
+                .labels_mut()
+                .title_select_file
+                .contains("Datei öffnen"),
+            "{:?}",
+            app.file_dialog.labels_mut().title_select_file
+        );
         assert_eq!(
             app.shell.language.t("A string no catalog carries"),
             "A string no catalog carries"

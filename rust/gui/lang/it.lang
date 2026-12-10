@@ -1,7 +1,7 @@
 # ROSM language catalog: it
 # Format: msgid<TAB>msgstr (escapes: \\, \t, \n).
 # Generated from JOSM's .lang files by tools/josm-translations.
-# 124 of 700 English msgids matched (18%); the rest fall back to English.
+# 129 of 732 English msgids matched (18%); the rest fall back to English.
 # Hand edits are welcome; regenerating replaces this file.
 Add	Aggiungi
 Add tag	Aggiungi etichetta
@@ -10,6 +10,7 @@ Advanced	Avanzate
 Advanced info	Informazioni avanzate
 Advanced info (web)	Informazioni avanzate (web)
 All	Tutti
+All Files	Tutti i file
 Apply	Applica
 Areas around places	Aree attorno le località
 Cancel	Annulla
@@ -42,6 +43,7 @@ Fix	Correggi
 Geometry	Geometria
 Help	Aiuto
 History (web)	Cronologia (web)
+Home	Cartella principale
 Ignore	Ignora
 Imagery	Immagini aeree
 Keep	Mantieni
@@ -70,9 +72,12 @@ OSM API	API OSM
 Opacity	Opacità
 Open	Aperto
 Open OSM file	Apri file OSM
+Open file	Apri file
 Other	Altro
+Overwrite	Sovrascrivi
 Path	Sentiero
 Photo	Fotografia
+Places	Luoghi
 Plugins	Estensioni
 Position	Posizione
 Preferences	Preferenze

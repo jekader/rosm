@@ -3,7 +3,7 @@
 #
 # Requires the reference build (dist/josm-custom.jar in the repository root) and the ivy
 # dependency cache used by the JOSM build. Usage:
-#   rust/workflow-cases/record.sh
+#   rust/workflow-cases/record.sh [case...]
 # Set JOSM_JAR or JOSM_CLASSPATH to override the defaults.
 set -euo pipefail
 
@@ -23,7 +23,14 @@ mkdir -p "$classes"
 
 javac -cp "$classpath" -d "$classes" $(find "$here/java" -name '*.java' | sort)
 
-for case in "$here"/cases/*/; do
+if [[ $# -gt 0 ]]; then
+    cases=()
+    for name in "$@"; do cases+=("$here/cases/$name/"); done
+else
+    cases=("$here"/cases/*/)
+fi
+
+for case in "${cases[@]}"; do
     name="$(basename "$case")"
     rm -f "$case/expected.dump" "$case/expected.osm" "$case/saved.osm"
     echo "recording $name"
@@ -34,4 +41,4 @@ for case in "$here"/cases/*/; do
     fi
 done
 
-echo "recorded $(find "$here/cases" -mindepth 1 -maxdepth 1 -type d | wc -l) workflow cases"
+echo "recorded ${#cases[@]} workflow cases"

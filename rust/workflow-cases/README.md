@@ -32,10 +32,8 @@ headless entry point invoked through the same command classes they build
 2. Record the JOSM side (needs `dist/josm-custom.jar` and the ivy jars; cap the JVM at 2 GB):
 
    ```sh
-   rust/workflow-cases/record.sh                        # all cases
-   # or one case:
-   cd rust/workflow-cases/cases/<name> && java -Xmx2g -Djava.awt.headless=true \
-     -cp "java/classes:../../../../dist/josm-custom.jar:$IVY" WorkflowOracle input.osm script.txt > expected.dump
+   rust/workflow-cases/record.sh                 # all cases
+   rust/workflow-cases/record.sh <name> [...]    # selected cases
    ```
 
 3. Copy the case into the vendored tree the integration test reads:

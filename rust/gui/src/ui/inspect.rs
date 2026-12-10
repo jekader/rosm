@@ -126,6 +126,7 @@ pub fn describe_selection(data: &DataSet, selection: &[PrimitiveRef]) -> String 
 }
 
 pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let tr = app.shell.language;
     if !app.shell.inspect_dialog {
         return;
     }
@@ -135,10 +136,10 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
     let area = egui::Modal::default_area(id).fade_in(false);
     egui::Modal::new(id).area(area).show(ui.ctx(), |ui| {
         ui.set_min_width(520.0);
-        ui.heading("Advanced info");
+        ui.heading(tr.t("Advanced info"));
         if text.is_empty() {
             ui.label(
-                RichText::new("Select a node, way or relation to inspect it.")
+                RichText::new(tr.t("Select a node, way or relation to inspect it."))
                     .weak(),
             );
         } else {
@@ -156,17 +157,17 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
         ui.separator();
         ui.horizontal(|ui| {
             if ui
-                .add_enabled(!text.is_empty(), egui::Button::new("Copy"))
-                .on_hover_text("Copy the whole report to the clipboard")
+                .add_enabled(!text.is_empty(), egui::Button::new(tr.t("Copy")))
+                .on_hover_text(tr.t("Copy the whole report to the clipboard"))
                 .clicked()
             {
                 ui.ctx().copy_text(text.clone());
             }
-            if ui.button("Close").clicked() {
+            if ui.button(tr.t("Close")).clicked() {
                 close = true;
             }
             ui.label(
-                RichText::new("Ctrl+I reopens this window for the current selection.")
+                RichText::new(tr.t("Ctrl+I reopens this window for the current selection."))
                     .weak()
                     .size(11.5),
             );

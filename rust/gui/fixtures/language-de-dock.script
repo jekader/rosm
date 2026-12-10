@@ -1,0 +1,6 @@
+# Scripted state for docs/language-de-dock.png: the German dock and inspector.
+language de
+dock on
+select way:-103749
+tag highway residential
+tag name Market Street

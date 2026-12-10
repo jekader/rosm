@@ -5,6 +5,7 @@ use egui::{RichText, TextEdit};
 use crate::app::RosmApp;
 
 pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let tr = app.shell.language;
     imagery_window(app, ui);
     gpx_window(app, ui);
     gpx_merge_window(app, ui);
@@ -13,6 +14,7 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
 
 /// JOSM's `MergeGpxLayerDialog`: choose which GPX elements become OSM data.
 fn gpx_merge_window(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let tr = app.shell.language;
     if !app.layers.gpx_merge_dialog {
         return;
     }
@@ -24,15 +26,15 @@ fn gpx_merge_window(app: &mut RosmApp, ui: &mut egui::Ui) {
         .and_then(|index| app.layers.items.get(index))
         .map(|layer| layer.name().to_owned())
         .unwrap_or_else(|| "GPX".to_owned());
-    egui::Window::new("Merge GPX layer")
+    egui::Window::new(tr.t("Merge GPX layer"))
         .collapsible(false)
         .resizable(false)
         .open(&mut open)
         .show(ui.ctx(), |ui| {
-            ui.label(format!("Convert {source} into the active data layer."));
-            ui.checkbox(&mut app.layers.gpx_merge.tracks, "Track segments to ways");
-            ui.checkbox(&mut app.layers.gpx_merge.routes, "Routes to ways");
-            ui.checkbox(&mut app.layers.gpx_merge.waypoints, "Waypoints to nodes");
+            ui.label(format!("{} {source} {}", tr.t("Convert"), tr.t("into the active data layer.")));
+            ui.checkbox(&mut app.layers.gpx_merge.tracks, tr.t("Track segments to ways"));
+            ui.checkbox(&mut app.layers.gpx_merge.routes, tr.t("Routes to ways"));
+            ui.checkbox(&mut app.layers.gpx_merge.waypoints, tr.t("Waypoints to nodes"));
             ui.label(
                 RichText::new(
                     "Ways keep the track/route name and a gpx:type tag; waypoints keep \
@@ -46,10 +48,10 @@ fn gpx_merge_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 ui.label(RichText::new(error).color(ui.visuals().error_fg_color));
             }
             ui.horizontal(|ui| {
-                if ui.button("Convert").clicked() {
+                if ui.button(tr.t("Convert")).clicked() {
                     merge = true;
                 }
-                if ui.button("Cancel").clicked() {
+                if ui.button(tr.t("Cancel")).clicked() {
                     app.layers.gpx_merge_dialog = false;
                 }
             });
@@ -66,12 +68,13 @@ fn gpx_merge_window(app: &mut RosmApp, ui: &mut egui::Ui) {
 
 /// JOSM's `SaveLayersDialog`: one file per checked data layer.
 fn save_layers_window(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let tr = app.shell.language;
     if !app.shell.save_layers_dialog {
         return;
     }
     let mut open = true;
     let mut save = false;
-    egui::Window::new("Save layers")
+    egui::Window::new(tr.t("Save layers"))
         .collapsible(false)
         .resizable(true)
         .default_width(560.0)
@@ -91,7 +94,7 @@ fn save_layers_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 .spacing([10.0, 6.0])
                 .show(ui, |ui| {
                     for row in &mut app.shell.save_layers {
-                        ui.checkbox(&mut row.include, "");
+                        ui.checkbox(&mut row.include, tr.t(""));
                         let mut name = row.name.clone();
                         if row.active {
                             name.push_str(" (active)");
@@ -103,7 +106,7 @@ fn save_layers_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                         ui.add(
                             TextEdit::singleline(&mut row.path)
                                 .desired_width(320.0)
-                                .hint_text("/path/to/layer.osm"),
+                                .hint_text(tr.t("/path/to/layer.osm")),
                         );
                         ui.end_row();
                     }
@@ -114,10 +117,10 @@ fn save_layers_window(app: &mut RosmApp, ui: &mut egui::Ui) {
             }
             ui.separator();
             ui.horizontal(|ui| {
-                if ui.button("Save selected").clicked() {
+                if ui.button(tr.t("Save selected")).clicked() {
                     save = true;
                 }
-                if ui.button("Cancel").clicked() {
+                if ui.button(tr.t("Cancel")).clicked() {
                     app.shell.save_layers_dialog = false;
                 }
             });
@@ -134,6 +137,7 @@ fn save_layers_window(app: &mut RosmApp, ui: &mut egui::Ui) {
 }
 
 fn imagery_window(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let tr = app.shell.language;
     if !app.layers.imagery_dialog {
         return;
     }
@@ -144,12 +148,12 @@ fn imagery_window(app: &mut RosmApp, ui: &mut egui::Ui) {
         .into_iter()
         .cloned()
         .collect();
-    egui::Window::new("Add imagery layer")
+    egui::Window::new(tr.t("Add imagery layer"))
         .collapsible(false)
         .resizable(false)
         .open(&mut open)
         .show(ui.ctx(), |ui| {
-            ui.label("Service presets:");
+            ui.label(tr.t("Service presets:"));
             egui::ScrollArea::vertical()
                 .id_salt("imagery_presets")
                 .max_height(150.0)
@@ -174,16 +178,16 @@ fn imagery_window(app: &mut RosmApp, ui: &mut egui::Ui) {
             let response = ui.add(
                 TextEdit::singleline(&mut app.layers.imagery_url)
                     .desired_width(380.0)
-                    .hint_text("https://tile.openstreetmap.org/{z}/{x}/{y}.png"),
+                    .hint_text(tr.t("https://tile.openstreetmap.org/{z}/{x}/{y}.png")),
             );
             if response.changed() {
                 app.layers.imagery_name.clear();
             }
             ui.horizontal(|ui| {
-                if ui.button("Add").clicked() {
+                if ui.button(tr.t("Add")).clicked() {
                     app.add_imagery_layer();
                 }
-                if ui.button("Cancel").clicked() {
+                if ui.button(tr.t("Cancel")).clicked() {
                     app.layers.imagery_dialog = false;
                 }
             });
@@ -213,31 +217,32 @@ fn imagery_window(app: &mut RosmApp, ui: &mut egui::Ui) {
 }
 
 fn gpx_window(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let tr = app.shell.language;
     if !app.layers.gpx_dialog {
         return;
     }
     let mut open = true;
-    egui::Window::new("Import GPX")
+    egui::Window::new(tr.t("Import GPX"))
         .collapsible(false)
         .resizable(false)
         .open(&mut open)
         .show(ui.ctx(), |ui| {
-            ui.label("Path to a GPX file:");
+            ui.label(tr.t("Path to a GPX file:"));
             let response = ui.add(
                 TextEdit::singleline(&mut app.layers.gpx_path)
                     .desired_width(380.0)
-                    .hint_text("/path/to/track.gpx"),
+                    .hint_text(tr.t("/path/to/track.gpx")),
             );
             let submitted =
                 response.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
             ui.horizontal(|ui| {
-                if ui.button("Browse…").clicked() {
+                if ui.button(tr.t("Browse…")).clicked() {
                     app.pick_gpx_file();
                 }
-                if ui.button("Import").clicked() || submitted {
+                if ui.button(tr.t("Import")).clicked() || submitted {
                     app.import_gpx_layer();
                 }
-                if ui.button("Cancel").clicked() {
+                if ui.button(tr.t("Cancel")).clicked() {
                     app.layers.gpx_dialog = false;
                 }
             });
@@ -247,7 +252,7 @@ fn gpx_window(app: &mut RosmApp, ui: &mut egui::Ui) {
             }
             ui.add_space(4.0);
             ui.label(
-                RichText::new("Tracks, routes and waypoints are drawn over the OSM data.")
+                RichText::new(tr.t("Tracks, routes and waypoints are drawn over the OSM data."))
                     .weak()
                     .size(11.5),
             );

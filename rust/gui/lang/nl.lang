@@ -1,47 +1,76 @@
 # ROSM language catalog: nl
 # Format: msgid<TAB>msgstr (escapes: \\, \t, \n).
 # Generated from JOSM's .lang files by tools/josm-translations.
-# 47 of 246 English msgids matched (19%); the rest fall back to English.
+# 83 of 459 English msgids matched (18%); the rest fall back to English.
 # Hand edits are welcome; regenerating replaces this file.
 Add	Toevoegen
+Add tag	Tag toevoegen
 Add to selection	Aan selectie toevoegen
 Advanced	Geavanceerd
+Advanced info	Uitgebreide info
 Advanced info (web)	Uitgebreide info (web)
 Apply	Toepassen
+Audio	Geluid
 Cancel	Annuleren
+Changeset	Wijzigingenset
 Changesets	Wijzigingensets
 Clear	Leegmaken
 Close	Sluiten
+Convert	Converteren
+Copy	Kopiëren
 Copy server URLs	Server URL’s kopiëren
 Default	Standaard
 Delete	Verwijderen
 Discard	Negeren
+Dock	Droogdok
+Duplicate	Dupliceren
 Edit	Bewerken
 Filter	Filteren
+Fix	Herstellen
 Geometry	Geometrie
 Grid	Raster
 History (web)	Geschiedenis (web)
+Ignore	Negeren
 Imagery	Afbeeldingen
 Language	Taal
+Latitude	Breedtegraad
 Layers	Lagen
+Longitude	Lengtegraad
+Map	Kaart
 Merge	Samenvoegen
 Merge selection	Selectie samenvoegen
+Move down	Omlaag verplaatsen
+Move up	Omhoog verplaatsen
+Next	Volgende
+Node	Knoop
+Nodes	Knopen
 Non-branching way sequences	Reeksen niet-aftakkende weg
 Notes	Opmerkingen
+Opacity	Dekking
 Open	Openen
 Open OSM file	Open OSM-bestand
+Path	Pad
+Photo	Foto
 Plugins	Plug-ins
+Position	Positie
 Preferences	Voorkeuren
+Previous	Vorige
 Projection	Projectie
 Purge	Afvoeren
+Relation	Relatie
+Relations	Relaties
 Reload from file	Opnieuw laden uit bestand
+Remove	Verwijderen
 Reset	Herstellen
+Role	Rol
 Save	Opslaan
 Save OSM file	OSM-bestand opslaan
 Search	Zoeken
 Select	Selecteren
+Select members	Selecteer de leden
 Select shared child objects	Gedeelde kind-objecten selecteren
 Selection	Selectie
+Show	Weergeven
 Simplify	Vereenvoudigen
 Simplify way	Weg vereenvoudigen
 Tag checker rules	Regels voor tagcontrole
@@ -49,4 +78,11 @@ Unsaved changes	Niet-opgeslagen wijzigingen
 Update data	Gegevens bijwerken
 Update modified	Wijzigingen bijwerken
 Update selection	Werk selectie bij
+Value	Waarde
 View	Beeld
+Ways	Wegen
+Zoom to selection	Op selectie inzoomen
+disabled	gehandicapt
+layer	laag
+none	geen
+unknown	onbekend

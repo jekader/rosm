@@ -8,10 +8,12 @@ use crate::media::{format_time, MediaKind};
 
 /// Loads the photo thumbnails before the canvas paints them.
 pub fn prepare(app: &mut RosmApp, ctx: &egui::Context) {
+    let tr = app.shell.language;
     app.media.ensure_thumbnails(ctx);
 }
 
 pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let tr = app.shell.language;
     let ctx = ui.ctx().clone();
     if app.media.open {
         media_window(app, &ctx);
@@ -22,13 +24,14 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
 }
 
 fn media_window(app: &mut RosmApp, ctx: &egui::Context) {
+    let tr = app.shell.language;
     let mut open = true;
     let mut import = false;
     let mut correlate = false;
     let mut remove = None;
     let mut select = None;
     let mut open_viewer = None;
-    egui::Window::new("Photos and audio")
+    egui::Window::new(tr.t("Photos and audio"))
         .collapsible(false)
         .resizable(true)
         .default_rect(egui::Rect::from_min_size(
@@ -41,19 +44,19 @@ fn media_window(app: &mut RosmApp, ctx: &egui::Context) {
         .show(ctx, |ui| {
             let media = &mut app.media;
             ui.horizontal(|ui| {
-                ui.label("File or folder:");
+                ui.label(tr.t("File or folder:"));
                 ui.add(
                     egui::TextEdit::singleline(&mut media.path_input)
                         .desired_width(340.0)
-                        .hint_text("/path/to/photos or IMG_0001.jpg"),
+                        .hint_text(tr.t("/path/to/photos or IMG_0001.jpg")),
                 );
-                if ui.button("Import").clicked() {
+                if ui.button(tr.t("Import")).clicked() {
                     import = true;
                 }
             });
             ui.horizontal(|ui| {
-                ui.checkbox(&mut media.visible, "Show markers on the map");
-                if ui.button("Correlate with GPX").clicked() {
+                ui.checkbox(&mut media.visible, tr.t("Show markers on the map"));
+                if ui.button(tr.t("Correlate with GPX")).clicked() {
                     correlate = true;
                 }
             });
@@ -96,7 +99,7 @@ fn media_window(app: &mut RosmApp, ctx: &egui::Context) {
                             let time = entry
                                 .time
                                 .map(format_time)
-                                .unwrap_or_else(|| "no time".to_owned());
+                                .unwrap_or_else(|| tr.t("no time").to_owned());
                             let label = format!(
                                 "{} · {} · {time}",
                                 entry.kind.label(),
@@ -111,11 +114,11 @@ fn media_window(app: &mut RosmApp, ctx: &egui::Context) {
                                     open_viewer = Some(index);
                                 }
                             }
-                            if entry.kind == MediaKind::Photo && ui.small_button("Show").clicked()
+                            if entry.kind == MediaKind::Photo && ui.small_button(tr.t("Show")).clicked()
                             {
                                 open_viewer = Some(index);
                             }
-                            if ui.small_button("×").clicked() {
+                            if ui.small_button(tr.t("×")).clicked() {
                                 remove = Some(index);
                             }
                         });
@@ -126,33 +129,34 @@ fn media_window(app: &mut RosmApp, ctx: &egui::Context) {
             {
                 ui.separator();
                 let title = match entry.kind {
-                    MediaKind::Photo => "Photo",
-                    MediaKind::Audio => "Audio",
+                    MediaKind::Photo => tr.t("Photo"),
+                    MediaKind::Audio => tr.t("Audio"),
                 };
                 ui.label(RichText::new(format!("{title}: {}", entry.name())).strong());
-                ui.label(format!("Path: {}", entry.path.display()));
+                ui.label(format!("{}: {}", tr.t("Path"), entry.path.display()));
                 ui.label(format!(
-                    "Time: {}",
+                    "{}: {}",
+                    tr.t("Time"),
                     entry
                         .time
                         .map(format_time)
-                        .unwrap_or_else(|| "unknown".to_owned())
+                        .unwrap_or_else(|| tr.t("unknown").to_owned())
                 ));
                 let position = |value: Option<(f64, f64)>| match value {
                     Some((lat, lon)) => format!("{lat:.7}, {lon:.7}"),
                     None => "-".to_owned(),
                 };
-                ui.label(format!("Position: {}", position(entry.position)));
-                ui.label(format!("Track position: {}", position(entry.track_position)));
+                ui.label(format!("{}: {}", tr.t("Position"), position(entry.position)));
+                ui.label(format!("{}: {}", tr.t("Track position"), position(entry.track_position)));
                 if let Some(offset) = entry.offset {
-                    ui.label(format!("Offset to the nearest track point: {offset:.0} s"));
+                    ui.label(format!("{}: {offset:.0} s", tr.t("Offset to the nearest track point")));
                 }
                 if let Some(duration) = entry.duration {
-                    ui.label(format!("Duration: {duration:.1} s"));
+                    ui.label(format!("{}: {duration:.1} s", tr.t("Duration")));
                 }
                 match entry.kind {
                     MediaKind::Photo => {
-                        if ui.button("Open photo").clicked() {
+                        if ui.button(tr.t("Open photo")).clicked() {
                             open_viewer = Some(index);
                         }
                     }
@@ -202,6 +206,7 @@ fn media_window(app: &mut RosmApp, ctx: &egui::Context) {
 }
 
 fn viewer_window(app: &mut RosmApp, ctx: &egui::Context) {
+    let tr = app.shell.language;
     let Some(index) = app.media.viewer else {
         return;
     };
@@ -224,7 +229,7 @@ fn viewer_window(app: &mut RosmApp, ctx: &egui::Context) {
     let count = app.media.entries.len();
     let texture = app.media.viewer_image(ctx, index);
     let mut close = false;
-    egui::Window::new("Photo")
+    egui::Window::new(tr.t("Photo"))
         .collapsible(false)
         .resizable(true)
         .default_rect(egui::Rect::from_min_size(
@@ -242,18 +247,18 @@ fn viewer_window(app: &mut RosmApp, ctx: &egui::Context) {
             );
             ui.horizontal(|ui| {
                 if ui
-                    .add_enabled(index > 0, egui::Button::new("Previous"))
+                    .add_enabled(index > 0, egui::Button::new(tr.t("Previous")))
                     .clicked()
                 {
                     navigate = Some(index - 1);
                 }
                 if ui
-                    .add_enabled(index + 1 < count, egui::Button::new("Next"))
+                    .add_enabled(index + 1 < count, egui::Button::new(tr.t("Next")))
                     .clicked()
                 {
                     navigate = Some(index + 1);
                 }
-                if ui.button("Close").clicked() {
+                if ui.button(tr.t("Close")).clicked() {
                     close = true;
                 }
             });
@@ -276,7 +281,7 @@ fn viewer_window(app: &mut RosmApp, ctx: &egui::Context) {
                 });
             } else {
                 ui.label(
-                    RichText::new("The photo could not be decoded.")
+                    RichText::new(tr.t("The photo could not be decoded."))
                         .color(egui::Color32::from_rgb(240, 120, 120)),
                 );
             }

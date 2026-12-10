@@ -13,6 +13,7 @@ use crate::relations::{MemberNode, relation_tree};
 
 /// Draws both relation windows; call from the shell after the docks.
 pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let tr = app.shell.language;
     editor_window(app, ui);
     list_window(app, ui);
     delete_confirmation_window(app, ui);
@@ -21,13 +22,14 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
 /// JOSM's `DeleteFromRelationConfirmationDialog`: the selected objects are
 /// still relation members, so deleting them also removes those memberships.
 fn delete_confirmation_window(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let tr = app.shell.language;
     let Some(confirm) = app.shell.delete_confirm.clone() else {
         return;
     };
     let mut open = true;
     let mut delete = false;
     let mut detach = false;
-    egui::Window::new("Delete from relations")
+    egui::Window::new(tr.t("Delete from relations"))
         .collapsible(false)
         .resizable(false)
         .open(&mut open)
@@ -51,20 +53,20 @@ fn delete_confirmation_window(app: &mut RosmApp, ui: &mut egui::Ui) {
             );
             ui.horizontal(|ui| {
                 if ui
-                    .button("Delete anyway")
-                    .on_hover_text("Delete the objects and remove their members")
+                    .button(tr.t("Delete anyway"))
+                    .on_hover_text(tr.t("Delete the objects and remove their members"))
                     .clicked()
                 {
                     delete = true;
                 }
                 if ui
-                    .button("Remove from relations only")
-                    .on_hover_text("Keep the objects and drop their memberships")
+                    .button(tr.t("Remove from relations only"))
+                    .on_hover_text(tr.t("Keep the objects and drop their memberships"))
                     .clicked()
                 {
                     detach = true;
                 }
-                if ui.button("Cancel").clicked() {
+                if ui.button(tr.t("Cancel")).clicked() {
                     app.cancel_delete_relations();
                 }
             });
@@ -79,20 +81,21 @@ fn delete_confirmation_window(app: &mut RosmApp, ui: &mut egui::Ui) {
 }
 
 fn list_window(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let tr = app.shell.language;
     if !app.shell.relation_list {
         return;
     }
     let ctx = ui.ctx().clone();
     let mut open = true;
-    egui::Window::new("Relations")
+    egui::Window::new(tr.t("Relations"))
         .open(&mut open)
         .default_width(360.0)
         .resizable(true)
         .show(&ctx, |ui| {
             ui.horizontal(|ui| {
                 if ui
-                    .button("New relation from selection")
-                    .on_hover_text("Put the selected primitives in a new relation")
+                    .button(tr.t("New relation from selection"))
+                    .on_hover_text(tr.t("Put the selected primitives in a new relation"))
                     .clicked()
                 {
                     app.create_relation_from_selection();
@@ -100,15 +103,13 @@ fn list_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 ui.add(
                     TextEdit::singleline(&mut app.shell.relation_filter)
                         .desired_width(150.0)
-                        .hint_text("filter"),
+                        .hint_text(tr.t("filter")),
                 );
             });
             ui.horizontal(|ui| {
-                ui.checkbox(
-                    &mut app.shell.relation_only_selected,
-                    "Only relations with the selection",
+                ui.checkbox(&mut app.shell.relation_only_selected, tr.t("Only relations with the selection"),
                 )
-                .on_hover_text("List relations that contain any selected object as a member");
+                .on_hover_text(tr.t("List relations that contain any selected object as a member"));
             });
             let recent: Vec<i64> = app
                 .shell
@@ -124,11 +125,11 @@ fn list_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 .collect();
             if !recent.is_empty() {
                 ui.horizontal_wrapped(|ui| {
-                    ui.label(RichText::new("Recent:").weak());
+                    ui.label(RichText::new(tr.t("Recent:")).weak());
                     for id in recent {
                         if ui
                             .small_button(format!("Relation {id}"))
-                            .on_hover_text("Open this recently edited relation")
+                            .on_hover_text(tr.t("Open this recently edited relation"))
                             .clicked()
                         {
                             app.open_relation_editor(id);
@@ -155,7 +156,7 @@ fn list_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 .map(|relation| {
                     (
                         relation.id,
-                        relation_label(relation),
+                        relation_label(relation, tr),
                         app.shell.relation_editor.target == Some(relation.id),
                     )
                 })
@@ -166,7 +167,7 @@ fn list_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 })
                 .collect();
             if rows.is_empty() {
-                ui.label(RichText::new("No matching relations in the data.").weak());
+                ui.label(RichText::new(tr.t("No matching relations in the data.")).weak());
             }
             ScrollArea::vertical()
                 .max_height(320.0)
@@ -177,19 +178,19 @@ fn list_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                             if ui.selectable_label(editing, label).clicked() {
                                 app.open_relation_editor(id);
                             }
-                            if ui.small_button("Edit").clicked() {
+                            if ui.small_button(tr.t("Edit")).clicked() {
                                 app.open_relation_editor(id);
                             }
                             if ui
-                                .small_button("Duplicate")
-                                .on_hover_text("Copy this relation's tags and members")
+                                .small_button(tr.t("Duplicate"))
+                                .on_hover_text(tr.t("Copy this relation's tags and members"))
                                 .clicked()
                             {
                                 app.duplicate_relation(id);
                             }
                             if ui
-                                .small_button("Delete")
-                                .on_hover_text("Delete the relation and detach it from its parents")
+                                .small_button(tr.t("Delete"))
+                                .on_hover_text(tr.t("Delete the relation and detach it from its parents"))
                                 .clicked()
                             {
                                 app.delete_relation(id);
@@ -204,6 +205,7 @@ fn list_window(app: &mut RosmApp, ui: &mut egui::Ui) {
 }
 
 fn editor_window(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let tr = app.shell.language;
     let Some(id) = app.shell.relation_editor.target else {
         return;
     };
@@ -255,29 +257,29 @@ fn editor_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                     .weak(),
                 );
                 if ui
-                    .small_button("Select members")
-                    .on_hover_text("Select every downloaded member in the map")
+                    .small_button(tr.t("Select members"))
+                    .on_hover_text(tr.t("Select every downloaded member in the map"))
                     .clicked()
                 {
                     select_members = true;
                 }
                 if ui
-                    .small_button("Zoom to relation")
-                    .on_hover_text("Frame every downloaded member")
+                    .small_button(tr.t("Zoom to relation"))
+                    .on_hover_text(tr.t("Frame every downloaded member"))
                     .clicked()
                 {
                     zoom_relation = true;
                 }
                 if ui
-                    .small_button("Edit relation tags")
-                    .on_hover_text("Select the relation itself so the Tags inspector edits it")
+                    .small_button(tr.t("Edit relation tags"))
+                    .on_hover_text(tr.t("Select the relation itself so the Tags inspector edits it"))
                     .clicked()
                 {
                     edit_tags = true;
                 }
                 if ui
-                    .small_button("Download missing members")
-                    .on_hover_text("Fetch member objects that are not in the data set")
+                    .small_button(tr.t("Download missing members"))
+                    .on_hover_text(tr.t("Fetch member objects that are not in the data set"))
                     .clicked()
                 {
                     download_members = true;
@@ -285,18 +287,18 @@ fn editor_window(app: &mut RosmApp, ui: &mut egui::Ui) {
             });
             if !relation.tags.is_empty() {
                 ui.horizontal_wrapped(|ui| {
-                    ui.label(RichText::new("Tags:").weak());
+                    ui.label(RichText::new(tr.t("Tags:")).weak());
                     for (key, value) in relation.tags.iter().take(6) {
                         ui.monospace(format!("{key}={value}"));
                     }
                 });
             }
             ui.horizontal(|ui| {
-                ui.label(RichText::new("Filter members").weak());
+                ui.label(RichText::new(tr.t("Filter members")).weak());
                 ui.add(
                     TextEdit::singleline(&mut app.shell.relation_editor.member_filter)
                         .desired_width(150.0)
-                        .hint_text("kind, id or role"),
+                        .hint_text(tr.t("kind, id or role")),
                 );
                 let shown = relation
                     .members
@@ -317,10 +319,10 @@ fn editor_window(app: &mut RosmApp, ui: &mut egui::Ui) {
             .default_open(true)
             .show(ui, |ui| {
                 if tree.is_empty() {
-                    ui.label(RichText::new("The relation has no members.").weak());
+                    ui.label(RichText::new(tr.t("The relation has no members.")).weak());
                 }
                 for node in &tree {
-                    tree_rows(node, ui, &app.shell.selection.items().to_vec(), &mut linked_select);
+                    tree_rows(node, ui, tr, &app.shell.selection.items().to_vec(), &mut linked_select);
                 }
             });
             ui.separator();
@@ -333,10 +335,10 @@ fn editor_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                         .spacing([8.0, 4.0])
                         .striped(true)
                         .show(ui, |ui| {
-                            ui.label(RichText::new("#").strong());
-                            ui.label(RichText::new("Member").strong());
-                            ui.label(RichText::new("Role").strong());
-                            ui.label(RichText::new("Order").strong());
+                            ui.label(RichText::new(tr.t("#")).strong());
+                            ui.label(RichText::new(tr.t("Member")).strong());
+                            ui.label(RichText::new(tr.t("Role")).strong());
+                            ui.label(RichText::new(tr.t("Order")).strong());
                             ui.end_row();
                             for (index, member) in relation.members.iter().enumerate() {
                                 if !app.shell.relation_editor.member_visible(member) {
@@ -345,7 +347,7 @@ fn editor_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                                 let reference = member_primitive(member);
                                 let linked = app.shell.selection.contains(reference);
                                 let mut ticked = app.shell.relation_editor.is_selected(index);
-                                if ui.checkbox(&mut ticked, "").changed() {
+                                if ui.checkbox(&mut ticked, tr.t("")).changed() {
                                     app.shell.relation_editor.toggle(index);
                                 }
                                 if ui
@@ -353,7 +355,7 @@ fn editor_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                                         linked,
                                         RichText::new(member_label(member)).monospace(),
                                     )
-                                    .on_hover_text("Select this member in the map")
+                                    .on_hover_text(tr.t("Select this member in the map"))
                                     .clicked()
                                 {
                                     linked_select = Some(reference);
@@ -376,8 +378,8 @@ fn editor_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                                 }
                                 ui.horizontal(|ui| {
                                     if ui
-                                        .add_enabled(index > 0, Button::new("↑"))
-                                        .on_hover_text("Move up")
+                                        .add_enabled(index > 0, Button::new(tr.t("↑")))
+                                        .on_hover_text(tr.t("Move up"))
                                         .clicked()
                                     {
                                         move_member = Some((index, index - 1));
@@ -385,23 +387,23 @@ fn editor_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                                     if ui
                                         .add_enabled(
                                             index + 1 < relation.members.len(),
-                                            Button::new("↓"),
+                                            Button::new(tr.t("↓")),
                                         )
-                                        .on_hover_text("Move down")
+                                        .on_hover_text(tr.t("Move down"))
                                         .clicked()
                                     {
                                         move_member = Some((index, index + 1));
                                     }
                                     if ui
-                                        .small_button("×")
-                                        .on_hover_text("Remove this member")
+                                        .small_button(tr.t("×"))
+                                        .on_hover_text(tr.t("Remove this member"))
                                         .clicked()
                                     {
                                         remove = Some(index);
                                     }
                                     if ui
-                                        .small_button("Zoom")
-                                        .on_hover_text("Frame this member on the map")
+                                        .small_button(tr.t("Zoom"))
+                                        .on_hover_text(tr.t("Frame this member on the map"))
                                         .clicked()
                                     {
                                         zoom_member = Some(reference);
@@ -413,15 +415,15 @@ fn editor_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 });
             ui.separator();
             ui.horizontal(|ui| {
-                ui.label("New member role");
+                ui.label(tr.t("New member role"));
                 ui.add(
                     TextEdit::singleline(&mut app.shell.relation_editor.new_role)
                         .desired_width(110.0)
-                        .hint_text("outer"),
+                        .hint_text(tr.t("outer")),
                 );
                 if ui
-                    .button("Add selected primitives")
-                    .on_hover_text("Append the current selection with that role")
+                    .button(tr.t("Add selected primitives"))
+                    .on_hover_text(tr.t("Append the current selection with that role"))
                     .clicked()
                 {
                     add_members = true;
@@ -429,7 +431,7 @@ fn editor_window(app: &mut RosmApp, ui: &mut egui::Ui) {
             });
             if !preset_roles.is_empty() {
                 ui.horizontal_wrapped(|ui| {
-                    ui.label(RichText::new("Preset roles:").weak());
+                    ui.label(RichText::new(tr.t("Preset roles:")).weak());
                     for (key, label) in &preset_roles {
                         if ui
                             .small_button(label)
@@ -449,7 +451,7 @@ fn editor_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 {
                     remove = Some(usize::MAX);
                 }
-                if ui.button("Close").clicked() {
+                if ui.button(tr.t("Close")).clicked() {
                     app.shell.relation_editor.close();
                 }
             });
@@ -518,6 +520,7 @@ fn member_primitive(member: &Member) -> PrimitiveRef {
 fn tree_rows(
     node: &MemberNode,
     ui: &mut egui::Ui,
+    tr: crate::i18n::Language,
     selected: &[PrimitiveRef],
     linked_select: &mut Option<PrimitiveRef>,
 ) {
@@ -529,13 +532,13 @@ fn tree_rows(
             let label = if node.present {
                 RichText::new(node.label()).monospace()
             } else {
-                RichText::new(format!("{} (not downloaded)", node.label()))
+                RichText::new(format!("{} ({})", node.label(), tr.t("not downloaded")))
                     .monospace()
                     .weak()
             };
             if ui
                 .selectable_label(linked, label)
-                .on_hover_text("Select this member in the map")
+                .on_hover_text(tr.t("Select this member in the map"))
                 .clicked()
                 && node.present
             {
@@ -547,13 +550,13 @@ fn tree_rows(
             .id_salt(("relation_tree_node", node.kind.as_str(), node.id))
             .show(ui, |ui| {
                 if ui
-                    .selectable_label(linked, RichText::new("Select this relation").weak())
+                    .selectable_label(linked, RichText::new(tr.t("Select this relation")).weak())
                     .clicked()
                 {
                     *linked_select = Some(primitive);
                 }
                 for child in &node.children {
-                    tree_rows(child, ui, selected, linked_select);
+                    tree_rows(child, ui, tr, selected, linked_select);
                 }
             });
     }
@@ -563,15 +566,17 @@ fn member_label(member: &Member) -> String {
     format!("{} {}", member.kind, member.id)
 }
 
-fn relation_label(relation: &Relation) -> String {
+fn relation_label(relation: &Relation, tr: crate::i18n::Language) -> String {
     let tags = tag_summary(&relation.tags);
     if tags.is_empty() {
-        format!("Relation {} ({} members)", relation.id, relation.members.len())
+        format!("{} {} ({} {})", tr.t("Relation"), relation.id, relation.members.len(), tr.t("members"))
     } else {
         format!(
-            "Relation {} ({} members)  {tags}",
+            "{} {} ({} {})  {tags}",
+            tr.t("Relation"),
             relation.id,
-            relation.members.len()
+            relation.members.len(),
+            tr.t("members")
         )
     }
 }

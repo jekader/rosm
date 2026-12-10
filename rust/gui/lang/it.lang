@@ -1,48 +1,76 @@
 # ROSM language catalog: it
 # Format: msgid<TAB>msgstr (escapes: \\, \t, \n).
 # Generated from JOSM's .lang files by tools/josm-translations.
-# 49 of 246 English msgids matched (20%); the rest fall back to English.
+# 84 of 459 English msgids matched (18%); the rest fall back to English.
 # Hand edits are welcome; regenerating replaces this file.
 Add	Aggiungi
+Add tag	Aggiungi etichetta
 Add to selection	Aggiungi alla selezione
 Advanced	Avanzate
+Advanced info	Informazioni avanzate
 Advanced info (web)	Informazioni avanzate (web)
 Apply	Applica
 Cancel	Annulla
+Changeset	Gruppo di modifiche
 Changesets	Gruppi di modifiche
 Clear	Cancella
 Close	Chiudi
+Convert	Converti
+Copy	Copia
 Copy server URLs	Copia indirizzi dei server
 Default	Predefinito
 Delete	Cancella
 Discard	Annulla
+Dock	Darsena/bacino navale
+Duplicate	Duplica
 Edit	Modifica
 Filter	Filtro
+Fix	Correggi
 Geometry	Geometria
 Help	Aiuto
 History (web)	Cronologia (web)
+Ignore	Ignora
 Imagery	Immagini aeree
 Language	Lingua
+Latitude	Latitudine
 Layers	Livelli
+Longitude	Longitudine
+Map	Mappa
 Merge	Unisci
 Merge selection	Unisci selezione
+Move down	Sposta in basso
+Move up	Sposta in alto
+Next	Successivo
+Node	Nodo
+Nodes	Nodi
 Non-branching way sequences	Sequenze di percorsi non ramificati
 Notes	Annotazioni
 OSM API	API OSM
+Opacity	Opacità
 Open	Aperto
 Open OSM file	Apri file OSM
+Path	Sentiero
+Photo	Fotografia
 Plugins	Estensioni
+Position	Posizione
 Preferences	Preferenze
+Previous	Precedente
 Projection	Proiezione
 Purge	Epura
+Relation	Relazione
+Relations	Relazioni
 Reload from file	Ricarica da file
+Remove	Elimina
 Reset	Azzera
+Role	Ruolo
 Save	Salva
 Save OSM file	Salva file OSM
 Search	Cerca
 Select	Seleziona
+Select members	Seleziona membri
 Select shared child objects	Seleziona oggetti figlio condivisi
 Selection	Selezione
+Show	Visualizza
 Simplify	Semplifica
 Simplify way	Semplifica percorso
 Tag checker rules	Regole controllo etichette
@@ -51,4 +79,11 @@ Unsaved changes	Modifiche non salvate
 Update data	Aggiorna dati
 Update modified	Aggiorna oggetti modificati
 Update selection	Aggiorna selezione
+Value	Valore
 View	Visualizza
+Ways	Percorsi
+Zoom to selection	Ingrandisci visuale sulla selezione
+disabled	disabili
+layer	livello
+none	nessuno
+unknown	sconosciuto

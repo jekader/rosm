@@ -141,6 +141,7 @@ pub fn user_objects(data: &DataSet, row: &UserRow) -> Vec<PrimitiveRef> {
 }
 
 pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let tr = app.shell.language;
     if !app.shell.user_list {
         return;
     }
@@ -155,29 +156,29 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
     let area = egui::Modal::default_area(id).fade_in(false);
     egui::Modal::new(id).area(area).show(ui.ctx(), |ui| {
         ui.set_min_width(620.0);
-        ui.heading("Users");
+        ui.heading(tr.t("Users"));
         ui.horizontal(|ui| {
             ui.add(
                 egui::TextEdit::singleline(&mut app.shell.user_filter)
                     .desired_width(240.0)
-                    .hint_text("filter by name or uid"),
+                    .hint_text(tr.t("filter by name or uid")),
             );
             ui.label(
-                RichText::new(format!("{} of {} user(s)", visible.len(), rows.len()))
+                RichText::new(format!("{} {} {} {}", visible.len(), tr.t("of"), rows.len(), tr.t("user(s)")))
                     .weak(),
             );
         });
         ui.separator();
         if rows.is_empty() {
             ui.label(
-                RichText::new(
+                RichText::new(tr.t(
                     "No primitive in this data set has a user; downloaded OSM data \
                      carries the last editor.",
-                )
+                ))
                 .weak(),
             );
         } else if visible.is_empty() {
-            ui.label(RichText::new("No user matches the filter.").weak());
+            ui.label(RichText::new(tr.t("No user matches the filter.")).weak());
         } else {
             egui::ScrollArea::vertical()
                 .id_salt("user_rows")
@@ -190,7 +191,7 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
                         .striped(true)
                         .show(ui, |ui| {
                             for header in ["User", "Nodes", "Ways", "Relations", "Last edit", ""] {
-                                ui.label(RichText::new(header).strong());
+                                ui.label(RichText::new(tr.t(header)).strong());
                             }
                             ui.end_row();
                             for row in &visible {
@@ -200,11 +201,14 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
                                 ui.label(row.relations.to_string());
                                 ui.label(row.last_timestamp.as_deref().unwrap_or("-"));
                                 if ui
-                                    .small_button("Select")
+                                    .small_button(tr.t("Select"))
                                     .on_hover_text(format!(
-                                        "Select the {} object(s) {} last edited",
+                                        "{} {} {} {} {}",
+                                        tr.t("Select"),
                                         row.total(),
-                                        row.label()
+                                        tr.t("object(s)"),
+                                        row.label(),
+                                        tr.t("last edited")
                                     ))
                                     .clicked()
                                 {
@@ -217,7 +221,7 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
         }
         ui.separator();
         ui.horizontal(|ui| {
-            if ui.button("Close").clicked() {
+            if ui.button(tr.t("Close")).clicked() {
                 close = true;
             }
             ui.label(
@@ -232,13 +236,16 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
     if let Some(row) = select {
         let objects = user_objects(&app.editor.data, &row);
         if objects.is_empty() {
-            app.shell.set_status(format!("{} has no live objects", row.name));
+            app.shell.set_status(format!("{} {}", row.name, tr.t("has no live objects")));
         } else {
             app.shell.selection.set_many(objects.iter().copied());
             app.ensure_tags();
             app.shell.set_status(format!(
-                "Selected {} object(s) last edited by {}",
+                "{} {} {} {} {}",
+                tr.t("Selected"),
                 objects.len(),
+                tr.t("object(s)"),
+                tr.t("last edited by"),
                 row.name
             ));
         }
@@ -251,10 +258,11 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
 impl RosmApp {
     /// Opens the data-set user list.
     pub fn open_user_list(&mut self) {
+        let tr = self.shell.language;
         self.shell.user_list = true;
         self.shell.user_filter.clear();
         let count = collect_users(&self.editor.data).len();
-        self.shell.set_status(format!("User list: {count} user(s) in this data set"));
+        self.shell.set_status(format!("{}: {count} {}", tr.t("User list"), tr.t("user(s) in this data set")));
     }
 }
 

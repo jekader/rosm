@@ -92,12 +92,13 @@ impl Overview {
 
 /// Draws the minimap window when it is open.
 pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let tr = app.shell.language;
     if !app.shell.minimap_open {
         return;
     }
     let mut open = true;
     let mut move_to: Option<(f64, f64)> = None;
-    egui::Window::new("Minimap")
+    egui::Window::new(tr.t("Minimap"))
         .collapsible(false)
         .resizable(true)
         .default_size(Vec2::new(280.0, 230.0))

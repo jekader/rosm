@@ -25,37 +25,39 @@ pub fn parse_position(lat: &str, lon: &str) -> Result<(f64, f64), String> {
 }
 
 pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let tr = app.shell.language;
     jump_window(app, ui);
 }
 
 fn jump_window(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let tr = app.shell.language;
     if !app.shell.jump_dialog {
         return;
     }
     let mut open = true;
     let mut jump = false;
-    egui::Window::new("Jump to position")
+    egui::Window::new(tr.t("Jump to position"))
         .collapsible(false)
         .resizable(false)
         .open(&mut open)
         .show(ui.ctx(), |ui| {
-            ui.label("Centre the map on a latitude/longitude without moving the zoom.");
+            ui.label(tr.t("Centre the map on a latitude/longitude without moving the zoom."));
             egui::Grid::new("jump_position_grid")
                 .num_columns(2)
                 .spacing([10.0, 4.0])
                 .show(ui, |ui| {
-                    ui.label("Latitude");
+                    ui.label(tr.t("Latitude"));
                     let lat = ui.add(
                         egui::TextEdit::singleline(&mut app.shell.jump_lat)
                             .desired_width(180.0)
-                            .hint_text("52.5163"),
+                            .hint_text(tr.t("52.5163")),
                     );
                     ui.end_row();
-                    ui.label("Longitude");
+                    ui.label(tr.t("Longitude"));
                     let lon = ui.add(
                         egui::TextEdit::singleline(&mut app.shell.jump_lon)
                             .desired_width(180.0)
-                            .hint_text("13.3777"),
+                            .hint_text(tr.t("13.3777")),
                     );
                     ui.end_row();
                     let submitted = (lat.lost_focus() || lon.lost_focus())
@@ -69,15 +71,15 @@ fn jump_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 ui.label(RichText::new(error).color(ui.visuals().error_fg_color));
             }
             ui.horizontal(|ui| {
-                if ui.button("Jump").clicked() {
+                if ui.button(tr.t("Jump")).clicked() {
                     jump = true;
                 }
-                if ui.button("Cancel").clicked() {
+                if ui.button(tr.t("Cancel")).clicked() {
                     app.shell.jump_dialog = false;
                 }
             });
             ui.label(
-                RichText::new("Ctrl+J reopens this dialog; the current zoom is kept.")
+                RichText::new(tr.t("Ctrl+J reopens this dialog; the current zoom is kept."))
                     .weak()
                     .size(11.0),
             );

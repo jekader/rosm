@@ -10,6 +10,7 @@ use crate::app::RosmApp;
 use crate::osm::{self, PrimitiveRef};
 
 pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let tr = app.shell.language;
     if !app.shell.selection_list {
         return;
     }
@@ -27,14 +28,15 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
     let area = egui::Modal::default_area(id).fade_in(false);
     egui::Modal::new(id).area(area).show(ui.ctx(), |ui| {
         ui.set_min_width(460.0);
-        ui.heading("Selection");
+        ui.heading(tr.t("Selection"));
         if rows.is_empty() {
-            ui.label(RichText::new("Nothing is selected.").weak());
+            ui.label(RichText::new(tr.t("Nothing is selected.")).weak());
         } else {
             ui.label(
                 RichText::new(format!(
-                    "{} selected object(s); filtered objects are not listed.",
-                    rows.len()
+                    "{} {}",
+                    rows.len(),
+                    tr.t("selected object(s); filtered objects are not listed.")
                 ))
                 .weak()
                 .size(11.5),
@@ -49,15 +51,15 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
                             ui.monospace(label);
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                                 if ui
-                                    .button("×")
-                                    .on_hover_text("Remove from the selection")
+                                    .button(tr.t("×"))
+                                    .on_hover_text(tr.t("Remove from the selection"))
                                     .clicked()
                                 {
                                     remove = Some(*primitive);
                                 }
                                 if ui
-                                    .button("Zoom")
-                                    .on_hover_text("Frame this object")
+                                    .button(tr.t("Zoom"))
+                                    .on_hover_text(tr.t("Frame this object"))
                                     .clicked()
                                 {
                                     zoom = Some(vec![*primitive]);
@@ -70,23 +72,23 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
         }
         ui.horizontal(|ui| {
             if ui
-                .add_enabled(!rows.is_empty(), egui::Button::new("Zoom to selection"))
+                .add_enabled(!rows.is_empty(), egui::Button::new(tr.t("Zoom to selection")))
                 .clicked()
             {
                 zoom = Some(items.clone());
             }
             if ui
-                .add_enabled(!rows.is_empty(), egui::Button::new("Clear"))
+                .add_enabled(!rows.is_empty(), egui::Button::new(tr.t("Clear")))
                 .clicked()
             {
                 clear = true;
             }
-            if ui.button("Close").clicked() {
+            if ui.button(tr.t("Close")).clicked() {
                 close = true;
             }
         });
         ui.label(
-            RichText::new("Alt+Shift+T reopens this list; 3 also zooms to the selection.")
+            RichText::new(tr.t("Alt+Shift+T reopens this list; 3 also zooms to the selection."))
                 .weak()
                 .size(11.0),
         );
@@ -99,7 +101,7 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
         app.shell.selection.remove(primitive);
         app.ensure_tags();
         app.shell
-            .set_status(format!("Removed {} from the selection", primitive.label()));
+            .set_status(format!("{} {} {}", tr.t("Removed"), primitive.label(), tr.t("from the selection")));
     }
     if clear {
         app.clear_selection();

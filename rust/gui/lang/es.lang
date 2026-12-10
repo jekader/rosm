@@ -1,48 +1,76 @@
 # ROSM language catalog: es
 # Format: msgid<TAB>msgstr (escapes: \\, \t, \n).
 # Generated from JOSM's .lang files by tools/josm-translations.
-# 49 of 246 English msgids matched (20%); the rest fall back to English.
+# 84 of 459 English msgids matched (18%); the rest fall back to English.
 # Hand edits are welcome; regenerating replaces this file.
 Add	Añadir
+Add tag	Añadir etiqueta
 Add to selection	Añadir a selección
 Advanced	Avanzado
+Advanced info	Información avanzada
 Advanced info (web)	Información avanzada (web)
 Apply	Aplicar
 Cancel	Cancelar
+Changeset	Conjunto de cambios
 Changesets	Modificaciones
 Clear	Limpiar
 Close	Cerrar
+Convert	Convertir
+Copy	Copiar
 Copy server URLs	Copiar URLs del servidor
 Default	Predeterminado
 Delete	Eliminar
 Discard	Descartar
+Dock	Muelle
+Duplicate	Duplicar
 Edit	Editar
 Filter	Filtrar
+Fix	Corregir
 Geometry	Geometría
 Grid	Grilla
 Help	Ayuda
 History (web)	Historial (web)
+Ignore	Ignorar
 Imagery	Imágenes
 Language	Idioma
+Latitude	Latitud
 Layers	Capas
+Longitude	Longitud
+Map	Mapa
 Merge	Unir
 Merge selection	Unir la selección
+Move down	Mover hacia abajo
+Move up	Mover hacia arriba
+Next	Siguiente
+Node	Nodo
+Nodes	Nodos
 Non-branching way sequences	Secuencias de vías que no se bifurcan
 Notes	Notas
+Opacity	Opacidad
 Open	Abrir
 Open OSM file	Abrir archivo OSM
+Path	Camino o sendero
+Photo	Fotografia
 Plugins	Complementos
+Position	Posición
 Preferences	Preferencias
+Previous	Anterior
 Projection	Proyección
 Purge	Limpiar
+Relation	Relación
+Relations	Relaciones
 Reload from file	Recargar desde el archivo
+Remove	Eliminar
 Reset	Reiniciar
+Role	Función
 Save	Guardar
 Save OSM file	Guardar el archivo OSM
 Search	Buscar
 Select	Seleccionar
+Select members	Seleccionar miembros
 Select shared child objects	Seleccionar objetos hijos compartidos
 Selection	Selección
+Show	Mostrar
 Simplify	Simplificar
 Simplify way	Simplificar vía
 Tag checker rules	Reglas del Validador de etiquetas
@@ -51,4 +79,11 @@ Unsaved changes	Cambios no guardados
 Update data	Actualizar datos
 Update modified	Actualizar modificados
 Update selection	Actualizar selección
+Value	Valor
 View	Ver
+Ways	Vías
+Zoom to selection	Zoom a la selección
+disabled	discapacitado
+layer	capa
+none	ninguno
+unknown	desconocido

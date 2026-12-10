@@ -5,37 +5,41 @@ use egui::{Button, RichText, ScrollArea};
 use crate::app::RosmApp;
 
 pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let tr = app.shell.language;
     validator_window(app, ui);
     management_window(app, ui);
 }
 
 fn validator_window(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let tr = app.shell.language;
     if !app.validator.open {
         return;
     }
     let mut open = true;
-    egui::Window::new("Validator")
+    egui::Window::new(tr.t("Validator"))
         .collapsible(false)
         .resizable(true)
         .default_width(560.0)
         .open(&mut open)
         .show(ui.ctx(), |ui| {
             ui.horizontal(|ui| {
-                if ui.button("Run validation").clicked() {
+                if ui.button(tr.t("Run validation")).clicked() {
                     app.run_validator();
                 }
                 ui.label(
                     RichText::new(format!(
-                        "{} error(s), {} warning(s)",
+                        "{} {}, {} {}",
                         app.validator.error_count(),
-                        app.validator.warning_count()
+                        tr.t("error(s)"),
+                        app.validator.warning_count(),
+                        tr.t("warning(s)")
                     ))
                     .weak(),
                 );
             });
             ui.separator();
             if app.validator.errors.is_empty() {
-                ui.label(RichText::new("No problems found.").weak());
+                ui.label(RichText::new(tr.t("No problems found.")).weak());
                 return;
             }
             let mut clicked = None;
@@ -78,15 +82,15 @@ fn validator_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                             }
                             if let Some(fix) = error.fixes.first()
                                 && ui
-                                    .small_button("Fix")
+                                    .small_button(tr.t("Fix"))
                                     .on_hover_text(fix.label())
                                     .clicked()
                             {
                                 fixed = Some(index);
                             }
                             if ui
-                                .small_button("Ignore")
-                                .on_hover_text("Add this error to the ignore list")
+                                .small_button(tr.t("Ignore"))
+                                .on_hover_text(tr.t("Add this error to the ignore list"))
                                 .clicked()
                             {
                                 ignored = Some(index);
@@ -111,21 +115,21 @@ fn validator_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                             .errors
                             .iter()
                             .any(|error| !error.fixes.is_empty()),
-                        Button::new("Fix all"),
+                        Button::new(tr.t("Fix all")),
                     )
                     .clicked()
                 {
                     app.fix_all_validation_errors();
                 }
                 if ui
-                    .button("Manage ignored…")
-                    .on_hover_text("Edit the ignore list and the enabled validator rules")
+                    .button(tr.t("Manage ignored…"))
+                    .on_hover_text(tr.t("Edit the ignore list and the enabled validator rules"))
                     .clicked()
                 {
                     app.open_validator_management();
                 }
                 ui.label(
-                    RichText::new("Click an entry to select the primitive it is about.")
+                    RichText::new(tr.t("Click an entry to select the primitive it is about."))
                         .weak()
                         .size(11.5),
                 );
@@ -139,6 +143,7 @@ fn validator_window(app: &mut RosmApp, ui: &mut egui::Ui) {
 /// JOSM's `ValidatorListManagementDialog`: the ignore list plus the rule
 /// toggles that also live in Preferences → Validator.
 fn management_window(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let tr = app.shell.language;
     if !app.validator.management_open {
         return;
     }
@@ -151,13 +156,13 @@ fn management_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     let mut style_change: Option<(String, bool)> = None;
     let mut open = true;
 
-    egui::Window::new("Validator list management")
+    egui::Window::new(tr.t("Validator list management"))
         .collapsible(false)
         .resizable(true)
         .default_width(560.0)
         .open(&mut open)
         .show(ui.ctx(), |ui| {
-            ui.label(RichText::new("Ignored errors").strong());
+            ui.label(RichText::new(tr.t("Ignored errors")).strong());
             ui.label(
                 RichText::new(
                     "Ignored errors stay out of every validation run until they are \
@@ -167,7 +172,7 @@ fn management_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 .size(11.5),
             );
             if ignored.is_empty() {
-                ui.label(RichText::new("The ignore list is empty.").weak());
+                ui.label(RichText::new(tr.t("The ignore list is empty.")).weak());
             } else {
                 egui::ScrollArea::vertical()
                     .id_salt("validator_ignored")
@@ -180,7 +185,7 @@ fn management_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                                 ui.with_layout(
                                     egui::Layout::right_to_left(egui::Align::Center),
                                     |ui| {
-                                        if ui.small_button("Remove").clicked() {
+                                        if ui.small_button(tr.t("Remove")).clicked() {
                                             remove = Some(key.clone());
                                         }
                                     },
@@ -189,13 +194,13 @@ fn management_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                             ui.separator();
                         }
                     });
-                if ui.button("Clear the ignore list").clicked() {
+                if ui.button(tr.t("Clear the ignore list")).clicked() {
                     clear = true;
                 }
             }
 
             ui.separator();
-            ui.label(RichText::new("Rules").strong());
+            ui.label(RichText::new(tr.t("Rules")).strong());
             ui.label(
                 RichText::new(
                     "Switch checks off or override their severity; these are the same \
@@ -227,7 +232,7 @@ fn management_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                                     .selected_text(label)
                                     .show_ui(ui, |ui| {
                                         if ui
-                                            .selectable_label(current.is_none(), "Default")
+                                            .selectable_label(current.is_none(), tr.t("Default"))
                                             .clicked()
                                         {
                                             severity_change = Some((name.clone(), None));
@@ -255,7 +260,7 @@ fn management_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 });
 
             ui.separator();
-            ui.label(RichText::new("Tag checker rules").strong());
+            ui.label(RichText::new(tr.t("Tag checker rules")).strong());
             egui::Grid::new("validator_management_checkers")
                 .num_columns(2)
                 .spacing([16.0, 3.0])
@@ -266,13 +271,13 @@ fn management_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                         if ui.checkbox(&mut enabled, *label).changed() {
                             style_change = Some(((*id).to_owned(), enabled));
                         }
-                        ui.label("");
+                        ui.label(tr.t(""));
                         ui.end_row();
                     }
                 });
 
             ui.separator();
-            if ui.button("Close").clicked() {
+            if ui.button(tr.t("Close")).clicked() {
                 close = true;
             }
         });

@@ -1,48 +1,73 @@
 # ROSM language catalog: de
 # Format: msgid<TAB>msgstr (escapes: \\, \t, \n).
 # Generated from JOSM's .lang files by tools/josm-translations.
-# 49 of 246 English msgids matched (20%); the rest fall back to English.
+# 81 of 459 English msgids matched (18%); the rest fall back to English.
 # Hand edits are welcome; regenerating replaces this file.
 Add	Hinzufügen
+Add tag	Merkmal hinzufügen
 Add to selection	Zur Auswahl hinzufügen
 Advanced	Erweitert
+Advanced info	Erweiterte Informationen
 Advanced info (web)	Erweiterte Informationen (Web)
 Apply	Übernehmen
 Cancel	Abbrechen
+Changeset	Änderungssatz
 Changesets	Änderungssätze
 Clear	Leeren
 Close	Schließen
+Convert	Konvertieren
+Copy	Kopieren
 Copy server URLs	Server-Adressen kopieren
 Default	Standard
 Delete	Löschen
 Discard	Verwerfen
+Duplicate	Verdoppeln
 Edit	Bearbeiten
+Fix	Reparieren
 Geometry	Geometrie
 Grid	Gitter
 Help	Hilfe
 History (web)	Chronik (Web)
+Ignore	Ignorieren
 Imagery	Hintergrundbild
 Language	Sprache
+Latitude	Breitengrad
 Layers	Ebenen
+Longitude	Längengrad
+Map	Karte
 Merge	Vereinen
 Merge selection	Auswahl vereinigen
+Move down	Nach unten verschieben
+Move up	Nach oben verschieben
+Next	Nächstes
+Node	Punkt
+Nodes	Punkte
 Non-branching way sequences	Abzweiglose Strecke
 Notes	Hinweise
 OSM API	OSM-API
+Opacity	Deckkraft
 Open	Öffnen
 Open OSM file	OSM-Datei öffnen
+Path	Pfad
+Photo	Foto
 Plugins	Erweiterungen
 Preferences	Einstellungen
+Previous	Vorheriges
 Projection	Projektion
 Purge	Bereinigen
+Relations	Relationen
 Reload from file	Von Datei nachladen
+Remove	Entfernen
 Reset	Zurücksetzen
+Role	Rolle
 Save	Speichern
 Save OSM file	OSM-Datei speichern
 Search	Suche
 Select	Auswählen
+Select members	Elemente auswählen
 Select shared child objects	Gemeinsam genutzte Kind-Objekte auswählen
 Selection	Auswahl
+Show	Anzeigen
 Simplify	Vereinfachen
 Simplify way	Linie vereinfachen
 Tag checker rules	Merkmalsregeln
@@ -51,4 +76,11 @@ Unsaved changes	Ungespeicherte Änderungen
 Update data	Daten aktualisieren
 Update modified	Geändertes aktualisieren
 Update selection	Auswahl aktualisieren
+Value	Wert
 View	Ansicht
+Ways	Wege
+Zoom to selection	Auf Auswahl zoomen
+disabled	Behinderte
+layer	Ebene
+none	Kein
+unknown	unbekannt

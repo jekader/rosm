@@ -1,48 +1,76 @@
 # ROSM language catalog: pt_BR
 # Format: msgid<TAB>msgstr (escapes: \\, \t, \n).
 # Generated from JOSM's .lang files by tools/josm-translations.
-# 49 of 246 English msgids matched (20%); the rest fall back to English.
+# 84 of 459 English msgids matched (18%); the rest fall back to English.
 # Hand edits are welcome; regenerating replaces this file.
 Add	Adicionar
+Add tag	Adicionar etiqueta
 Add to selection	Adicionar à seleção
 Advanced	Avançado
+Advanced info	Informações avançadas
 Advanced info (web)	Informações avançadas (web)
 Apply	Aplicar
+Audio	Áudio
 Cancel	Cancelar
+Changeset	Conjunto de alterações
 Changesets	Conjuntos de alterações
 Clear	Limpar
 Close	Fechar
+Convert	Converter
+Copy	Copiar
 Copy server URLs	Copiar URLs do servidor
 Default	Padrão
 Delete	Excluir
 Discard	Descartar
+Dock	Doca
+Duplicate	Duplicar
 Edit	Editar
 Filter	Filtro
+Fix	Corrigir
+Gamma	Gama
 Geometry	Geometria
 Grid	Grade
 Help	Ajuda
 History (web)	Histórico (web)
+Ignore	Ignorar
 Imagery	Imagens
 Language	Idioma
 Layers	Camadas
+Map	Mapa
 Merge	Combinar
 Merge selection	Mesclar seleção
+Move down	Mover para baixo
+Move up	Mover para cima
+Next	Próximo
+Node	Nó
+Nodes	Nós
 Non-branching way sequences	Sequências de linhas não ramificadas
 Notes	Notas
 OSM API	API OSM
+Opacity	Opacidade
 Open	Abrir
 Open OSM file	Abrir arquivo OSM
+Path	Caminho
+Photo	Fotografia
+Position	Posição
 Preferences	Preferências
+Previous	Anterior
 Projection	Projeção
 Purge	Expurgar
+Relation	Relação
+Relations	Relações
 Reload from file	Atualizar a partir do arquivo
+Remove	Remover
 Reset	Reiniciar
+Role	Função
 Save	Salvar
 Save OSM file	Salvar arquivo OSM
 Search	Buscar
 Select	Selecionar
+Select members	Selecionar membros
 Select shared child objects	Selecionar objetos filhos
 Selection	Seleção
+Show	Mostrar
 Simplify	Simplificar
 Simplify way	Simplificar linha
 Tag checker rules	Regras de verificação
@@ -51,4 +79,11 @@ Unsaved changes	Alterações não salvas
 Update data	Atualizar dados
 Update modified	Atualizar objetos modificados
 Update selection	Atualizar seleção
+Value	Valor
 View	Visualizar
+Ways	Vias
+Zoom to selection	Zoom para seleção
+disabled	inválidos
+layer	camada
+none	nenhum
+unknown	desconhecido

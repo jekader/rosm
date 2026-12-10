@@ -10,6 +10,7 @@ use crate::app::RosmApp;
 use crate::filter::FilterMode;
 
 pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let tr = app.shell.language;
     if !app.filters.open {
         return;
     }
@@ -26,20 +27,20 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
     let area = egui::Modal::default_area(id).fade_in(false);
     egui::Modal::new(id).area(area).show(ui.ctx(), |ui| {
         ui.set_min_width(620.0);
-        ui.heading("Filter");
+        ui.heading(tr.t("Filter"));
         ui.label(
-            RichText::new(
+            RichText::new(tr.t(
                 "Hide matching objects, or disable them (shown in grey and not \
                  selectable). Inverse keeps the matches and filters the rest.",
-            )
+            ))
             .weak()
             .size(11.5),
         );
         ui.horizontal(|ui| {
             ui.label(
-                RichText::new(format!("{hidden} hidden · {disabled} disabled")).monospace(),
+                RichText::new(format!("{hidden} {} · {disabled} {}", tr.t("hidden"), tr.t("disabled"))).monospace(),
             );
-            if !app.filters.entries.is_empty() && ui.button("Clear all").clicked() {
+            if !app.filters.entries.is_empty() && ui.button(tr.t("Clear all")).clicked() {
                 app.filters.clear();
                 changed = true;
             }
@@ -52,7 +53,7 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
             .auto_shrink([false, true])
             .show(ui, |ui| {
                 if app.filters.entries.is_empty() {
-                    ui.label(RichText::new("No filters.").weak());
+                    ui.label(RichText::new(tr.t("No filters.")).weak());
                 }
                 let count = app.filters.entries.len();
                 for index in 0..count {
@@ -62,8 +63,8 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
                             .map(|key| key.to_string())
                             .unwrap_or_default();
                         ui.label(RichText::new(key).monospace().weak())
-                            .on_hover_text("Multikey number for Ctrl+Alt+E / Ctrl+Alt+H");
-                        if ui.checkbox(&mut entry.enabled, "").changed() {
+                            .on_hover_text(tr.t("Multikey number for Ctrl+Alt+E / Ctrl+Alt+H"));
+                        if ui.checkbox(&mut entry.enabled, tr.t("")).changed() {
                             changed = true;
                         }
                         egui::ComboBox::from_id_salt(("filter_mode", index))
@@ -79,7 +80,7 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
                                     }
                                 }
                             });
-                        if ui.checkbox(&mut entry.inverted, "inverse").changed() {
+                        if ui.checkbox(&mut entry.inverted, tr.t("inverse")).changed() {
                             changed = true;
                         }
                         let valid = rosm_core::search::SearchQuery::parse(&entry.expression).is_ok();
@@ -88,18 +89,18 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
                             TextEdit::singleline(&mut text)
                                 .desired_width(250.0)
                                 .text_color_opt((!valid).then_some(ui.visuals().error_fg_color))
-                                .hint_text("highway=track"),
+                                .hint_text(tr.t("highway=track")),
                         );
                         if response.changed() {
                             entry.expression = text;
                             changed = true;
                         }
                         if !valid {
-                            response.on_hover_text("This is not a valid search expression");
+                            response.on_hover_text(tr.t("This is not a valid search expression"));
                         }
                         if ui
-                            .add_enabled(index > 0, egui::Button::new("^").frame(false))
-                            .on_hover_text("Move up")
+                            .add_enabled(index > 0, egui::Button::new(tr.t("^")).frame(false))
+                            .on_hover_text(tr.t("Move up"))
                             .clicked()
                         {
                             move_up = Some(index);
@@ -107,16 +108,16 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
                         if ui
                             .add_enabled(
                                 index + 1 < count,
-                                egui::Button::new("v").frame(false),
+                                egui::Button::new(tr.t("v")).frame(false),
                             )
-                            .on_hover_text("Move down")
+                            .on_hover_text(tr.t("Move down"))
                             .clicked()
                         {
                             move_down = Some(index);
                         }
                         if ui
-                            .button("×")
-                            .on_hover_text("Remove this filter")
+                            .button(tr.t("×"))
+                            .on_hover_text(tr.t("Remove this filter"))
                             .clicked()
                         {
                             remove = Some(index);
@@ -126,7 +127,7 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
             });
 
         ui.separator();
-        ui.label(RichText::new("Add a filter").strong());
+        ui.label(RichText::new(tr.t("Add a filter")).strong());
         ui.horizontal(|ui| {
             egui::ComboBox::from_id_salt("filter_new_mode")
                 .width(84.0)
@@ -136,15 +137,15 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
                         ui.selectable_value(&mut app.filters.new_mode, mode, mode.label());
                     }
                 });
-            ui.checkbox(&mut app.filters.new_inverted, "inverse");
+            ui.checkbox(&mut app.filters.new_inverted, tr.t("inverse"));
             let response = ui.add(
                 TextEdit::singleline(&mut app.filters.new_expression)
                     .desired_width(300.0)
-                    .hint_text("landuse, building, highway=track, type:node …"),
+                    .hint_text(tr.t("landuse, building, highway=track, type:node …")),
             );
             let submitted =
                 response.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
-            if ui.button("Add").clicked() || submitted {
+            if ui.button(tr.t("Add")).clicked() || submitted {
                 match app.filters.add() {
                     Ok(()) => {
                         app.filters.error = None;
@@ -168,11 +169,11 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
         );
         ui.separator();
         ui.horizontal(|ui| {
-            if ui.button("Close").clicked() {
+            if ui.button(tr.t("Close")).clicked() {
                 close = true;
             }
             ui.label(
-                RichText::new("Filters are saved in the config file.")
+                RichText::new(tr.t("Filters are saved in the config file."))
                     .weak()
                     .size(11.5),
             );

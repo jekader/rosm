@@ -1,42 +1,73 @@
 # ROSM language catalog: en
 # Format: msgid<TAB>msgstr (escapes: \\, \t, \n).
 # English is the canonical msgid list; a miss falls back to the msgid.
++ Data	+ Data
++ GPX	+ GPX
++ Imagery	+ Imagery
+/path/to/layer.osm	/path/to/layer.osm
+/path/to/photos or IMG_0001.jpg	/path/to/photos or IMG_0001.jpg
+/path/to/track.gpx	/path/to/track.gpx
+13.3777	13.3777
+52.5163	52.5163
 A pure-Rust OpenStreetMap editor and validator.	A pure-Rust OpenStreetMap editor and validator.
 About ROSM	About ROSM
 Active style	Active style
 Add	Add
 Add a JOSM preset XML file to the catalog	Add a JOSM preset XML file to the catalog
+Add a filter	Add a filter
+Add a tile background	Add a tile background
+Add an empty OSM data layer	Add an empty OSM data layer
 Add default layer now	Add default layer now
+Add imagery layer	Add imagery layer
+Add selected primitives	Add selected primitives
+Add tag	Add tag
+Add the key and value above (Enter in the value does the same)	Add the key and value above (Enter in the value does the same)
 Add the selected default provider as a background layer	Add the selected default provider as a background layer
+Add this error to the ignore list	Add this error to the ignore list
 Add this module's SHA-256 to the config allow-list and rescan	Add this module's SHA-256 to the config allow-list and rescan
+Add to all	Add to all
 Add to selection	Add to selection
 Added imagery layer	Added imagery layer
 Added the default imagery layer	Added the default imagery layer
+Adjust	Adjust
 Advanced	Advanced
+Advanced info	Advanced info
 Advanced info (web)	Advanced info (web)
 Advanced info…	Advanced info…
 Align grid rotation to selection	Align grid rotation to selection
+Alt+Shift+T reopens this list; 3 also zooms to the selection.	Alt+Shift+T reopens this list; 3 also zooms to the selection.
 Always restore	Always restore
 Appearance	Appearance
+Append the current selection with that role	Append the current selection with that role
 Apply	Apply
 Apply colours	Apply colours
 Apply font size	Apply font size
 Apply grid	Apply grid
 Apply scale	Apply scale
 Apply text	Apply text
+Apply to the selection	Apply to the selection
 Ask	Ask
+Audio	Audio
 Autosave	Autosave
 Autosaved	Autosaved
 Background	Background
 Backup	Backup
+Brightness	Brightness
 Browse…	Browse…
 Built with egui and wgpu.	Built with egui and wgpu.
 Cancel	Cancel
+Centre the map on a latitude/longitude without moving the zoom.	Centre the map on a latitude/longitude without moving the zoom.
+Changeset	Changeset
 Changeset manager…	Changeset manager…
 Changesets	Changesets
 Clear	Clear
+Clear all	Clear all
 Clear recent	Clear recent
+Clear the ignore list	Clear the ignore list
+Clear the selection (Esc)	Clear the selection (Esc)
 Clear tile cache	Clear tile cache
+Click an entry to select the primitive it is about.	Click an entry to select the primitive it is about.
+Click to make this the active layer	Click to make this the active layer
 Click, then press the new key combination	Click, then press the new key combination
 Clipboard	Clipboard
 Close	Close
@@ -47,9 +78,19 @@ Command history	Command history
 Config file	Config file
 Configuration saved.	Configuration saved.
 Configuration text applied.	Configuration text applied.
+Contrast	Contrast
+Convert	Convert
+Convert this GPX layer into OSM data	Convert this GPX layer into OSM data
+Copy	Copy
 Copy coordinates	Copy coordinates
 Copy server URLs	Copy server URLs
+Copy the whole report to the clipboard	Copy the whole report to the clipboard
+Copy this relation's tags and members	Copy this relation's tags and members
+Correlate with GPX	Correlate with GPX
 Coverage is the share of English strings the catalog carries; missing strings stay English. A change applies immediately.	Coverage is the share of English strings the catalog carries; missing strings stay English. A change applies immediately.
+Create relation from selection	Create relation from selection
+Ctrl+I reopens this window for the current selection.	Ctrl+I reopens this window for the current selection.
+Ctrl+J reopens this dialog; the current zoom is kept.	Ctrl+J reopens this dialog; the current zoom is kept.
 Dark	Dark
 Data	Data
 Data browser	Data browser
@@ -58,54 +99,95 @@ Default imagery layer	Default imagery layer
 Default imagery provider cleared	Default imagery provider cleared
 Default imagery provider saved	Default imagery provider saved
 Delete	Delete
+Delete anyway	Delete anyway
+Delete from relations	Delete from relations
 Delete selection	Delete selection
+Delete the objects and remove their members	Delete the objects and remove their members
+Delete the relation and detach it from its parents	Delete the relation and detach it from its parents
 Disable all	Disable all
 Discard	Discard
 Display	Display
+Dock	Dock
 Dock sections	Dock sections
 Download along way…	Download along way…
 Download from OSM…	Download from OSM…
+Download missing members	Download missing members
 Download parent ways/relations…	Download parent ways/relations…
 Download primitive…	Download primitive…
 Download the area around the selected ways	Download the area around the selected ways
 Download the ways and relations that refer to the selection	Download the ways and relations that refer to the selection
+Download, list and comment on OSM notes	Download, list and comment on OSM notes
+Drag to pan · wheel to zoom · F to fit	Drag to pan · wheel to zoom · F to fit
+Duplicate	Duplicate
+Duration	Duration
 Edit	Edit
+Edit relation tags	Edit relation tags
+Edit relation…	Edit relation…
+Edit the ignore list and the enabled validator rules	Edit the ignore list and the enabled validator rules
 Enable all	Enable all
 Engineering grid	Engineering grid
 Engineering grid (east/north, metres)	Engineering grid (east/north, metres)
 Every	Every
 Extend the selected ways along their unambiguous continuations	Extend the selected ways along their unambiguous continuations
+Fetch member objects that are not in the data set	Fetch member objects that are not in the data set
 File	File
+File or folder:	File or folder:
 Filter	Filter
+Filter members	Filter members
+Filters are saved in the config file.	Filters are saved in the config file.
 Filter…	Filter…
 Find	Find
+Fit to data	Fit to data
+Fix	Fix
+Fix all	Fix all
 Follow the desktop locale when a shipped language matches	Follow the desktop locale when a shipped language matches
 Font size	Font size
+Forget the cached tiles and fetch them again	Forget the cached tiles and fetch them again
+Frame all loaded data (F)	Frame all loaded data (F)
+Frame every downloaded member	Frame every downloaded member
+Frame this member on the map	Frame this member on the map
+Frame this object	Frame this object
 Fullscreen	Fullscreen
+Gamma	Gamma
 Geometry	Geometry
 Go to place…	Go to place…
 Grid	Grid
 Grid spacing, origin, rotation and colour updated	Grid spacing, origin, rotation and colour updated
 Help	Help
+Hide the dock (View → Panels → Right dock)	Hide the dock (View → Panels → Right dock)
 History (web)	History (web)
 History…	History…
 Identity recorded by the trust allow-list	Identity recorded by the trust allow-list
+Ignore	Ignore
+Ignored errors	Ignored errors
 Imagery	Imagery
 Imagery provider list reloaded	Imagery provider list reloaded
 Imagery tile caches cleared	Imagery tile caches cleared
+Import	Import
+Import GPX	Import GPX
+Import a GPX track	Import a GPX track
 Interface scale	Interface scale
 Invert selection	Invert selection
+Jump	Jump
+Jump to position	Jump to position
 Jump to position…	Jump to position…
+Keep the objects and drop their memberships	Keep the objects and drop their memberships
 Keyboard shortcuts	Keyboard shortcuts
 Language	Language
+Latitude	Latitude
 Latitude and longitude of the first selected node:	Latitude and longitude of the first selected node:
 Latitude/longitude grid overlay	Latitude/longitude grid overlay
 Layers	Layers
 Light	Light
+List relations that contain any selected object as a member	List relations that contain any selected object as a member
 Load a stylesheet…	Load a stylesheet…
 Load preset file…	Load preset file…
 Load style settings…	Load style settings…
+Load, search or comment on changesets	Load, search or comment on changesets
+Longitude	Longitude
 Look and feel	Look and feel
+Manage ignored…	Manage ignored…
+Map	Map
 Map colours	Map colours
 Map colours updated	Map colours updated
 Map projection	Map projection
@@ -114,51 +196,91 @@ Map style id	Map style id
 Map style settings…	Map style settings…
 Map style…	Map style…
 Maximum error in meters (larger removes more nodes):	Maximum error in meters (larger removes more nodes):
+Member	Member
 Merge	Merge
+Merge GPX layer	Merge GPX layer
 Merge selection	Merge selection
+Merge this layer into the active one	Merge this layer into the active one
 Minimap	Minimap
 Move	Move
+Move down	Move down
 Move selection	Move selection
 Move selection to coordinates…	Move selection to coordinates…
+Move up	Move up
+Multikey number for Ctrl+Alt+E / Ctrl+Alt+H	Multikey number for Ctrl+Alt+E / Ctrl+Alt+H
 Navigate	Navigate
 Never restore	Never restore
+New member role	New member role
+New relation from selection	New relation from selection
+Next	Next
+No changeset loaded	No changeset loaded
 No commands yet	No commands yet
 No default layer	No default layer
 No default provider is configured, or it is already open	No default provider is configured, or it is already open
+No filters.	No filters.
+No matching relations in the data.	No matching relations in the data.
 No modified layer to autosave	No modified layer to autosave
 No preference tab matches	No preference tab matches
+No problems found.	No problems found.
+No tags on the selection.	No tags on the selection.
+No tags on this primitive.	No tags on this primitive.
+No user matches the filter.	No user matches the filter.
+Node	Node
+Nodes	Nodes
 Non-branching way sequences	Non-branching way sequences
 Notes	Notes
 Notes…	Notes…
+Nothing is selected.	Nothing is selected.
+Nothing selected	Nothing selected
 OSM API	OSM API
+OSM data	OSM data
 Object history…	Object history…
+Offset to the nearest track point	Offset to the nearest track point
+Only relations with the selection	Only relations with the selection
+Opacity	Opacity
 Open	Open
 Open OSM file	Open OSM file
+Open photo	Open photo
 Open recent	Open recent
 Open the active style's setting::* toggles	Open the active style's setting::* toggles
+Open the member table	Open the member table
+Open this recently edited relation	Open this recently edited relation
 Open…	Open…
+Order	Order
 Origin	Origin
 Overview map of the data and the current view	Overview map of the data and the current view
 Panels	Panels
+Path	Path
+Path to a GPX file:	Path to a GPX file:
 Path to an OSM XML or PBF file:	Path to an OSM XML or PBF file:
 Path to save the OSM XML file:	Path to save the OSM XML file:
 Periodically snapshot modified layers	Periodically snapshot modified layers
+Photo	Photo
+Photos and audio	Photos and audio
 Photos/audio…	Photos/audio…
 Plugins	Plugins
 Plugins outside the user plugin directory	Plugins outside the user plugin directory
+Position	Position
 Preferences	Preferences
 Preferences…	Preferences…
+Preset roles:	Preset roles:
 Presets	Presets
 Presets…	Presets…
 Press…	Press…
+Previous	Previous
 Projection	Projection
 Providers	Providers
 Purge	Purge
+Put every selected primitive in a new relation	Put every selected primitive in a new relation
+Put the selected primitives in a new relation	Put the selected primitives in a new relation
 Quit	Quit
 Raw configuration	Raw configuration
 Re-download the locally modified saved objects	Re-download the locally modified saved objects
 Re-download the selected objects from the server	Re-download the selected objects from the server
 Rebind	Rebind
+Recent:	Recent:
+Relation	Relation
+Relations	Relations
 Relations…	Relations…
 Reload from file	Reload from file
 Reload installed	Reload installed
@@ -166,62 +288,107 @@ Reload plugins	Reload plugins
 Reload providers	Reload providers
 Remote control	Remote control
 Remote control…	Remote control…
+Remove	Remove
+Remove from relations only	Remove from relations only
+Remove from the selection	Remove from the selection
+Remove this filter	Remove this filter
+Remove this layer	Remove this layer
+Remove this layer (its unsaved edits are discarded)	Remove this layer (its unsaved edits are discarded)
+Remove this member	Remove this member
+Removed	Removed
 Replace the selection with the results	Replace the selection with the results
 Rescan the WASM directory and start or stop the plugins enabled here now	Rescan the WASM directory and start or stop the plugins enabled here now
 Reset	Reset
 Reset all	Reset all
 Reset colours	Reset colours
 Restore every default binding	Restore every default binding
+Retry	Retry
 Right dock	Right dock
+Role	Role
 Rotate the grid so its lines are parallel to a selected way or two nodes	Rotate the grid so its lines are parallel to a selected way or two nodes
 Rotation	Rotation
+Routes to ways	Routes to ways
+Rules	Rules
+Run the data checks and list their findings	Run the data checks and list their findings
+Run validation	Run validation
 Save	Save
 Save OSM file	Save OSM file
 Save configuration now	Save configuration now
+Save layers	Save layers
 Save layers…	Save layers…
 Save now	Save now
+Save selected	Save selected
 Save the OSM file, then close	Save the OSM file, then close
 Save them before closing?	Save them before closing?
 Search	Search
 Search menu items…	Search menu items…
 Search…	Search…
 Select	Select
+Select a node, way or relation to inspect it.	Select a node, way or relation to inspect it.
 Select all	Select all
+Select every downloaded member in the map	Select every downloaded member in the map
+Select members	Select members
 Select shared child objects	Select shared child objects
 Select the nodes and members shared by the whole selection	Select the nodes and members shared by the whole selection
+Select the relation itself so the Tags inspector edits it	Select the relation itself so the Tags inspector edits it
+Select this member in the map	Select this member in the map
+Select this relation	Select this relation
+Selected	Selected
 Selection	Selection
 Selection list…	Selection list…
 Server	Server
+Service presets:	Service presets:
 Session restore	Session restore
 Session…	Session…
+Set the key and value above on every selected primitive	Set the key and value above on every selected primitive
 Shortcuts	Shortcuts
+Show	Show
+Show markers on the map	Show markers on the map
 Show nodes	Show nodes
+Show notes on the map	Show notes on the map
 Show or hide the whole right dock	Show or hide the whole right dock
+Show or hide this layer on the map	Show or hide this layer on the map
 Show the grid	Show the grid
 Show the right dock	Show the right dock
 Show ways	Show ways
 Simplify	Simplify
 Simplify way	Simplify way
 Skipped WASM plugins	Skipped WASM plugins
+Sort by tag	Sort by tag
+Sort by value	Sort by value
 Spacing	Spacing
 Style	Style
 Style setting overrides	Style setting overrides
 Style settings…	Style settings…
 Styles directory	Styles directory
+Suggest:	Suggest:
 System	System
+Tag	Tag
 Tag checker rules	Tag checker rules
 Tagging presets	Tagging presets
 Tags	Tags
+Tags (all selected)	Tags (all selected)
+Tags:	Tags:
 The data set has unsaved changes.	The data set has unsaved changes.
+The ignore list is empty.	The ignore list is empty.
+The photo could not be decoded.	The photo could not be decoded.
+The relation has no members.	The relation has no members.
 The tile cache needs a number of at least 16	The tile cache needs a number of at least 16
 Theme	Theme
 This build has no plugins registered.	This build has no plugins registered.
+This is not a valid search expression	This is not a valid search expression
 This module is outside the user plugin directory	This module is outside the user plugin directory
 Tile cache per layer	Tile cache per layer
 Tile cache:	Tile cache:
+Tile failed	Tile failed
+Time	Time
 Toolbar…	Toolbar…
 Tools	Tools
+Track position	Track position
+Track segments to ways	Track segments to ways
+Tracks, routes and waypoints are drawn over the OSM data.	Tracks, routes and waypoints are drawn over the OSM data.
 Trust this build	Trust this build
+Unsaved OSM data	Unsaved OSM data
 Unsaved changes	Unsaved changes
 Unselect all	Unselect all
 Update data	Update data
@@ -231,19 +398,65 @@ Upload changes…	Upload changes…
 Upload only the selected primitives and their members	Upload only the selected primitives and their members
 Upload selection…	Upload selection…
 Use a positive spacing, a valid origin, a finite rotation and a #rrggbb colour for the grid	Use a positive spacing, a valid origin, a finite rotation and a #rrggbb colour for the grid
+User list	User list
+Users	Users
 Users…	Users…
 Validator	Validator
+Validator list management	Validator list management
 Validator list management…	Validator list management…
 Validator…	Validator…
+Value	Value
 View	View
+Way	Way
+Way tool: click nodes · Enter finishes · Esc keeps what is drawn	Way tool: click nodes · Enter finishes · Esc keeps what is drawn
+Waypoints to nodes	Waypoints to nodes
+Ways	Ways
 Zoom	Zoom
+Zoom to relation	Zoom to relation
+Zoom to selection	Zoom to selection
+^	^
 blocked: untrusted	blocked: untrusted
+clear	clear
 command or key	command or key
 degrees	degrees
+disabled	disabled
+error(s)	error(s)
+filter	filter
+filter by name or uid	filter by name or uid
+from the selection	from the selection
+has no live objects	has no live objects
+hidden	hidden
+highway=track	highway=track
+https://tile.openstreetmap.org/{z}/{x}/{y}.png	https://tile.openstreetmap.org/{z}/{x}/{y}.png
+into the active data layer.	into the active data layer.
+inverse	inverse
+is no longer in the data set.	is no longer in the data set.
+kind, id or role	kind, id or role
+landuse, building, highway=track, type:node …	landuse, building, highway=track, type:node …
+last edited	last edited
+last edited by	last edited by
+layer	layer
+members	members
+no time	no time
+nodes	nodes
+none	none
 not configured	not configured
+not downloaded	not downloaded
+note(s) in the current view	note(s) in the current view
+object(s)	object(s)
+of	of
 off	off
+outer	outer
 pending: Reload plugins	pending: Reload plugins
 preset name or group	preset name or group
+primitives	primitives
+primitives selected	primitives selected
 running	running
+selected object(s); filtered objects are not listed.	selected object(s); filtered objects are not listed.
 tab, setting or keyword	tab, setting or keyword
 tiles per layer	tiles per layer
+unknown	unknown
+user(s)	user(s)
+user(s) in this data set	user(s) in this data set
+v	v
+warning(s)	warning(s)

@@ -1,0 +1,3 @@
+# ROSM language catalog: it
+# Format: msgid<TAB>msgstr (escapes: \\, \t, \n).
+# English is the canonical msgid list; a miss falls back to the msgid.

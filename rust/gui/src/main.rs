@@ -15,6 +15,7 @@ mod filter;
 mod grid;
 mod help;
 mod history;
+mod i18n;
 mod imagery;
 mod layers;
 mod links;

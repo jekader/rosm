@@ -542,10 +542,11 @@ pub fn run_with(
                         .map(|selector| format!("{selector:?}"))
                         .collect();
                     let text = selectors.join(" | ");
+                    let text: String = text.chars().take(160).collect();
                     eprintln!(
                         "  rule {rule:4} {:9.1} ms  {calls:8} calls  {}",
                         nanos as f64 / 1e6,
-                        &text[..text.len().min(160)],
+                        text,
                     );
                 }
             }

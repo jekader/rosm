@@ -1897,83 +1897,70 @@ impl RosmApp {
             self.shell.set_status("The relation is not in the data");
             return;
         };
-        let mut queue: Vec<PrimitiveRef> = relation
+        let missing: Vec<PrimitiveRef> = relation
             .members
             .iter()
             .map(member_primitive)
             .filter(|primitive| !crate::osm::is_live(&self.editor.data, *primitive))
             .collect();
-        if queue.is_empty() {
+        if missing.is_empty() {
             self.shell
                 .set_status("Every member of the relation is already downloaded");
             return;
         }
-        let mut seen = std::collections::HashSet::new();
-        let mut fetched = DataSet::default();
-        let mut added = 0;
-        let mut failed = Vec::new();
-        while let Some(primitive) = queue.pop() {
-            if !seen.insert(primitive) {
-                continue;
+        // One request: `/relation/{id}/full` returns the relation and every
+        // member it can resolve, nested relations included.
+        let fetched = match self.api.primitive(PrimitiveKind::Relation, id) {
+            Ok(fetched) => fetched,
+            Err(error) => {
+                self.shell
+                    .set_status(format!("Downloading relation {id} members failed: {error}"));
+                return;
             }
-            if crate::osm::is_live(&fetched, primitive) {
-                continue;
-            }
-            let kind = match primitive {
-                PrimitiveRef::Node(_) => PrimitiveKind::Node,
-                PrimitiveRef::Way(_) => PrimitiveKind::Way,
-                PrimitiveRef::Relation(_) => PrimitiveKind::Relation,
-            };
-            match self.api.primitive(kind, primitive.id()) {
-                Ok(data) => {
-                    for node in data.nodes.values() {
-                        fetched.insert_node(node.clone());
-                        added += 1;
-                    }
-                    for way in data.ways.values() {
-                        fetched.insert_way(way.clone());
-                        added += 1;
-                    }
-                    for relation in data.relations.values() {
-                        fetched.insert_relation(relation.clone());
-                        added += 1;
-                        for member in &relation.members {
-                            let member = member_primitive(member);
-                            if !crate::osm::is_live(&fetched, member) {
-                                queue.push(member);
-                            }
-                        }
-                    }
+        };
+        match self.editor.merge_download(&fetched) {
+            Ok(report) => {
+                self.invalidate_caches();
+                if let Some(relation) = self.editor.data.relation(id) {
+                    self.shell.relation_editor.sync(relation);
                 }
-                Err(error) => failed.push(format!("{}: {error}", primitive.label())),
-            }
-        }
-        if added > 0 {
-            match self.editor.merge_download(&fetched) {
-                Ok(report) => {
-                    self.invalidate_caches();
-                    if let Some(relation) = self.editor.data.relation(id) {
-                        self.shell.relation_editor.sync(relation);
-                    }
-                    self.reload_tags();
-                    let suffix = if failed.is_empty() {
-                        String::new()
-                    } else {
-                        format!("; {} failed: {}", failed.len(), failed.join(", "))
-                    };
-                    self.shell.set_status(format!(
-                        "Downloaded relation {id} members: {} added, {} updated{suffix}",
-                        report.added, report.updated
-                    ));
+                // Keep the edited relation in the selection so the editor and
+                // the map stay pointed at it.
+                if self.shell.selection.contains(PrimitiveRef::Relation(id)) {
+                    self.shell.selection.set(PrimitiveRef::Relation(id));
                 }
-                Err(error) => self.shell.set_status(error.to_string()),
+                self.reload_tags();
+                let still_missing: Vec<String> = self
+                    .editor
+                    .data
+                    .relation(id)
+                    .map(|relation| {
+                        relation
+                            .members
+                            .iter()
+                            .map(member_primitive)
+                            .filter(|primitive| {
+                                !crate::osm::is_live(&self.editor.data, *primitive)
+                            })
+                            .map(|primitive| primitive.label())
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                let suffix = if still_missing.is_empty() {
+                    String::new()
+                } else {
+                    format!(
+                        "; {} could not be fetched: {}",
+                        still_missing.len(),
+                        still_missing.join(", ")
+                    )
+                };
+                self.shell.set_status(format!(
+                    "Downloaded relation {id} members: {} added, {} updated{suffix}",
+                    report.added, report.updated
+                ));
             }
-        } else if failed.is_empty() {
-            self.shell
-                .set_status("The missing members no longer exist on the server");
-        } else {
-            self.shell
-                .set_status(format!("Downloading members failed: {}", failed.join(", ")));
+            Err(error) => self.shell.set_status(error.to_string()),
         }
     }
 
@@ -4559,15 +4546,21 @@ mod tests {
     }
 
     #[test]
-    fn downloading_missing_relation_members_follows_nested_relations() {
+    fn downloading_missing_relation_members_uses_one_full_request() {
         let (mut app, transport) = app_with(vec![
             HttpResponse::ok(
                 "<osm version='0.6'>
+                   <node id='98' lat='1' lon='1'/>
                    <relation id='21'><member type='node' ref='98' role=''/></relation>
+                   <node id='99' lat='2' lon='2'/>
                  </osm>",
             ),
-            HttpResponse::ok("<osm version='0.6'><node id='98' lat='1' lon='1'/></osm>"),
-            HttpResponse::ok("<osm version='0.6'><node id='99' lat='2' lon='2'/></osm>"),
+            // The second download leaves node 99 missing: it is reported.
+            HttpResponse::ok(
+                "<osm version='0.6'>
+                   <node id='98' lat='1' lon='1'/>
+                 </osm>",
+            ),
         ]);
         app.editor.data = rosm_core::xml::parse_str(
             "<osm version='0.6'>
@@ -4583,14 +4576,46 @@ mod tests {
             20,
             app.editor.data.relation(20).expect("the relation"),
         );
+        app.shell.selection.set(PrimitiveRef::Relation(20));
         app.download_relation_members();
         assert!(app.editor.data.relation(21).is_some());
         assert!(app.editor.data.node(98).is_some());
         assert!(app.editor.data.node(99).is_some());
-        let requests = transport.requests.borrow();
-        assert_eq!(requests.len(), 3);
-        assert!(requests[0].url.ends_with("/relation/21/full"), "{}", requests[0].url);
+        assert_eq!(
+            app.shell.selection.single(),
+            Some(PrimitiveRef::Relation(20)),
+            "the relation stays selected"
+        );
+        {
+            let requests = transport.requests.borrow();
+            assert_eq!(requests.len(), 1, "one request fetches all the members");
+            assert!(
+                requests[0].url.ends_with("/relation/20/full"),
+                "{}",
+                requests[0].url
+            );
+        }
         assert!(app.shell.status.contains("Downloaded relation 20 members"));
+
+        // A member the server cannot resolve is named in the status.
+        app.editor
+            .add_relation_member_refs(
+                20,
+                &[rosm_core::model::Member {
+                    kind: "node".to_owned(),
+                    id: 77,
+                    role: String::new(),
+                }],
+                None,
+            )
+            .unwrap();
+        app.download_relation_members();
+        assert!(
+            app.shell.status.contains("could not be fetched: Node 77"),
+            "{}",
+            app.shell.status
+        );
+        assert_eq!(transport.requests.borrow().len(), 2);
     }
 
     #[test]

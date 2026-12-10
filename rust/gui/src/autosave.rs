@@ -586,6 +586,10 @@ impl RosmApp {
     /// Writes the modified layers synchronously. Returns the number of layers
     /// written; zero when nothing changed or autosave is disabled.
     pub fn autosave_now(&mut self) -> Result<usize, String> {
+        if !self.persist_ui_settings {
+            // Scripted/headless runs must not write the user's autosave dir.
+            return Ok(0);
+        }
         if !self.backup.enabled {
             return Ok(0);
         }
@@ -620,6 +624,9 @@ impl RosmApp {
     /// Queues a snapshot on the background writer. Returns whether a write was
     /// started.
     pub fn dispatch_autosave(&mut self) -> bool {
+        if !self.persist_ui_settings {
+            return false;
+        }
         if !self.backup.enabled {
             return false;
         }
@@ -671,6 +678,9 @@ impl RosmApp {
     /// Called once per frame: starts a background snapshot when the interval
     /// has elapsed and there are modifications.
     pub fn autosave_tick(&mut self) {
+        if !self.persist_ui_settings {
+            return;
+        }
         if !self.backup.enabled {
             return;
         }
@@ -723,6 +733,9 @@ impl RosmApp {
     /// Deletes the autosave directory contents. A queued older snapshot is
     /// discarded through the generation counter.
     pub fn clear_autosave(&mut self) {
+        if !self.persist_ui_settings {
+            return;
+        }
         let Some(dir) = self.autosave_dir() else {
             return;
         };
@@ -748,6 +761,9 @@ impl RosmApp {
     /// Cleans up after a save: when every layer is clean the stale autosave
     /// files have no purpose any more.
     pub fn cleanup_autosave_if_clean(&mut self) {
+        if !self.persist_ui_settings {
+            return;
+        }
         if !self.has_unsaved_work() {
             self.clear_autosave();
         }
@@ -932,7 +948,11 @@ impl RosmApp {
             return;
         }
         if self.backup.restore_policy != RestorePolicy::Never
-            && let Some(path) = crate::session::default_session_path()
+            && let Some(path) = self
+                .recovery
+                .session_path
+                .clone()
+                .or_else(crate::session::default_session_path)
         {
             let text = Session::from_app(self).to_text();
             if let Some(parent) = path.parent() {
@@ -1162,6 +1182,37 @@ mod tests {
         assert!(!dir.join(MANIFEST_FILE).exists());
         assert!(!dir.join("layer-00.osm").exists());
         let _ = fs::remove_file(source);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_headless_run_leaves_the_autosave_dir_and_session_file_alone() {
+        let dir = scratch_dir("headless");
+        fs::create_dir_all(&dir).unwrap();
+        let session = dir.join("session.txt");
+        fs::write(dir.join("layer-00.osm"), "<osm version='0.6'/>").unwrap();
+        fs::write(dir.join(MANIFEST_FILE), "rosm-autosave 1\n").unwrap();
+        fs::write(&session, "rosm-session 1\n").unwrap();
+
+        let mut app = fixture_app();
+        app.backup.dir_override = Some(dir.clone());
+        app.recovery.session_path = Some(session.clone());
+        // The state a scripted/headless run installs.
+        app.persist_ui_settings = false;
+        app.draw_node_at(51.0, 10.0);
+        assert!(app.dirty);
+
+        app.autosave_tick();
+        app.cleanup_autosave_if_clean();
+        app.finish_session();
+
+        assert!(dir.join("layer-00.osm").is_file(), "autosave was written");
+        assert!(dir.join(MANIFEST_FILE).is_file(), "autosave was cleaned");
+        assert_eq!(
+            fs::read_to_string(&session).unwrap(),
+            "rosm-session 1\n",
+            "the session file was rewritten"
+        );
         let _ = fs::remove_dir_all(&dir);
     }
 

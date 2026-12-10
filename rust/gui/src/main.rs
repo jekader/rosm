@@ -301,6 +301,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             )
         })?;
     }
+    let scripted = script.is_some();
     if let Some(script_path) = script {
         let text = std::fs::read_to_string(&script_path)?;
         if script_times {
@@ -334,6 +335,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 )
             })?;
         }
+    }
+
+    if scripted && screenshot.is_none() && bench.is_none() {
+        // A scripted run is not an interactive session: it has done its work
+        // and must exit without opening a window or touching user state.
+        return Ok(());
     }
 
     if let Some(out) = screenshot {

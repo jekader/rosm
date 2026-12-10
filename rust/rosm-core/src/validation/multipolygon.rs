@@ -41,8 +41,9 @@ pub(super) fn run(data: &DataSet) -> Vec<ValidationError> {
             if super::has_incomplete_members(data, relation) {
                 // JOSM only runs the incomplete-member intersection pass here; the
                 // style and geometry checks would guess at missing members.
+                check_incomplete_intersections(data, relation, &mut found);
             } else {
-                check_style_consistency(relation, &mut found);
+                check_style_consistency(data, relation, &mut found);
                 check_geometry_and_roles(data, relation, &by_node, &mut found);
                 tmp.retain(|error| {
                     error.message != "Role for multipolygon way member should be inner or outer"
@@ -64,23 +65,101 @@ fn error(
     ValidationError::new(TEST_NAME, message, description, severity, primitives)
 }
 
-/// `checkStyleConsistency`: only the "no area style" branch is implemented; the fixtures'
-/// outer/inner ways are untagged, so the style-equality branches cannot fire.
-fn check_style_consistency(relation: &Relation, errors: &mut Vec<ValidationError>) {
+/// `checkStyleConsistency`: the default mappaint style's area style is
+/// approximated by the first area tag family (JOSM's `ElemStyles` returns an
+/// `AreaElement` per selector; comparing the family is the same answer for the
+/// styles the default style sheet defines). Only when the style is known can
+/// the inner/outer equality checks fire.
+fn check_style_consistency(
+    data: &DataSet,
+    relation: &Relation,
+    errors: &mut Vec<ValidationError>,
+) {
     if relation.tags.get("type") == Some("boundary") {
         return;
     }
-    if !tags_have_area_style(&relation.tags) {
+    let Some(style) = area_style_key(&relation.tags, true) else {
         errors.push(error(
             "No area style for multipolygon",
             None,
             Severity::Other,
             vec![Primitive::Relation(relation.id)],
         ));
+        return;
+    };
+    for member in &relation.members {
+        if member.kind != "way" {
+            continue;
+        }
+        let Some(way) = data.way(member.id) else {
+            continue;
+        };
+        let outer = member.role.is_empty() || member.role == OUTER;
+        let inner = member.role == INNER;
+        if !(outer || inner) {
+            continue;
+        }
+        if inner && way.is_closed() {
+            if area_style_key(&way.tags, false).as_deref() == Some(style.as_str()) {
+                errors.push(error(
+                    "With the currently used mappaint style the style for inner way equals the multipolygon style",
+                    None,
+                    Severity::Other,
+                    vec![Primitive::Relation(relation.id), Primitive::Way(way.id)],
+                ));
+            }
+            continue;
+        }
+        if !outer || !way_is_area(way) {
+            continue;
+        }
+        let Some(outer_style) = area_style_key(&way.tags, false) else {
+            continue;
+        };
+        if outer_style != style {
+            errors.push(error(
+                "With the currently used mappaint style the style for outer way mismatches the area style",
+                None,
+                Severity::Other,
+                vec![Primitive::Relation(relation.id), Primitive::Way(way.id)],
+            ));
+        } else {
+            errors.push(error(
+                "Area style on outer way",
+                None,
+                Severity::Warning,
+                vec![Primitive::Relation(relation.id), Primitive::Way(way.id)],
+            ));
+        }
     }
 }
 
-fn tags_have_area_style(tags: &Tags) -> bool {
+/// `Way.isArea()`: closed with at least three distinct nodes.
+fn way_is_area(way: &Way) -> bool {
+    if !way.is_closed() {
+        return false;
+    }
+    let mut first: Option<i64> = None;
+    let mut second: Option<i64> = None;
+    for node in &way.nodes[1..way.nodes.len().saturating_sub(1)] {
+        if *node == way.nodes[0] {
+            continue;
+        }
+        match first {
+            None => first = Some(*node),
+            Some(value) if value == *node => {}
+            Some(_) => {
+                second = Some(*node);
+                break;
+            }
+        }
+    }
+    second.is_some()
+}
+
+/// The area style family the default mappaint style selects, in the style's
+/// precedence order. `None` means the primitive has no area style.
+fn area_style_key(tags: &Tags, relation: bool) -> Option<String> {
     const AREA_KEYS: &[&str] = &[
         "building",
         "building:part",
@@ -102,17 +181,34 @@ fn tags_have_area_style(tags: &Tags) -> bool {
         "water",
         "waterway",
         "boundary",
-        // The default map paint style gives these an area style on a
-        // multipolygon; JOSM asks the style engine, this is the same answer for
-        // the keys the engine's area selectors cover.
         "piste:type",
         "highway",
-        "area",
     ];
     if tags.get("area") == Some("no") {
-        return false;
+        return None;
     }
-    AREA_KEYS.iter().any(|key| tags.contains_key(key))
+    for key in AREA_KEYS {
+        let Some(value) = tags.get(key) else {
+            continue;
+        };
+        // A multipolygon relation is an area by definition; a closed way
+        // only takes the area style when it is explicitly one (or a value the
+        // default style renders as an area).
+        if *key == "highway"
+            && !relation
+            && tags.get("area") != Some("yes")
+            && !["pedestrian", "services", "rest_area"].contains(&value)
+        {
+            continue;
+        }
+        if *key == "waterway"
+            && !["riverbank", "dam", "dock", "boatyard", "fuel"].contains(&value)
+        {
+            continue;
+        }
+        return Some(format!("{key}={value}"));
+    }
+    None
 }
 
 // ---------------------------------------------------------------------------------------
@@ -445,6 +541,91 @@ fn find_intersection_nodes(
 
 fn segments_similar(a: &Segment, b: &Segment) -> bool {
     (a.first == b.first && a.second == b.second) || (a.first == b.second && a.second == b.first)
+}
+
+/// JOSM's `findIntersectingWaysIncomplete`: the same crossing/shared-segment
+/// scan, but over the present member ways of a relation with missing members.
+/// It reports crossings and outer-ring shared segments only.
+fn check_incomplete_intersections(
+    ds: &DataSet,
+    relation: &Relation,
+    errors: &mut Vec<ValidationError>,
+) {
+    let outer: HashSet<i64> = relation
+        .members
+        .iter()
+        .filter(|member| member.kind == "way" && (member.role.is_empty() || member.role == OUTER))
+        .map(|member| member.id)
+        .collect();
+    let mut grid = crossing_ways::SegmentGrid::default();
+    let mut near = Vec::new();
+    let mut processed: Vec<Segment> = Vec::new();
+    let mut unlocated: Vec<Segment> = Vec::new();
+    let mut crossings: Vec<(i64, i64)> = Vec::new();
+    let mut shared: Vec<(i64, i64)> = Vec::new();
+    let mut add = |list: &mut Vec<(i64, i64)>, a: i64, b: i64| {
+        let pair = (a.min(b), a.max(b));
+        if !list.contains(&pair) {
+            list.push(pair);
+        }
+    };
+    for member in &relation.members {
+        if member.kind != "way" {
+            continue;
+        }
+        let Some(way) = ds.way(member.id) else {
+            continue;
+        };
+        for segment in crossing_ways::segments(way) {
+            let located = crossing_ways::projected(ds, &segment);
+            if let Some((a, b)) = located {
+                grid.candidates(a, b, &mut near);
+                for &index in &near {
+                    let other = grid.segment(index);
+                    if segment.way == other.segment().way {
+                        continue;
+                    }
+                    if crossing_ways::crosses(&segment, (a, b), other.segment(), other.points()) {
+                        add(&mut crossings, segment.way, other.segment().way);
+                    } else if segments_similar(&segment, other.segment()) {
+                        add(&mut shared, segment.way, other.segment().way);
+                    }
+                }
+                for other in &unlocated {
+                    if segment.way != other.way && segments_similar(&segment, other) {
+                        add(&mut shared, segment.way, other.way);
+                    }
+                }
+                grid.insert(segment, a, b);
+            } else {
+                for other in &processed {
+                    if segment.way != other.way && segments_similar(&segment, other) {
+                        add(&mut shared, segment.way, other.way);
+                    }
+                }
+                unlocated.push(segment);
+            }
+            processed.push(segment);
+        }
+    }
+    for (a, b) in crossings {
+        errors.push(ring_segment_error(
+            relation.id,
+            &[a, b],
+            "Intersection between multipolygon ways",
+            Severity::Error,
+        ));
+    }
+    for (a, b) in shared {
+        if outer.contains(&a) || outer.contains(&b) {
+            errors.push(ring_segment_error(
+                relation.id,
+                &[a, b],
+                "Multipolygon outer way shares segment with other ring",
+                Severity::Error,
+            ));
+        }
+    }
 }
 
 /// `findIntersectingWays` (the two-way, complete-data path): detects crossings and shared
@@ -1311,4 +1492,83 @@ mod tests {
             [Fix::RemoveRepeatedRelationMembers { relation: 200, .. }]
         ));
     }
+    #[test]
+    fn complete_style_checks_report_inner_equality_and_outer_mismatch() {
+        let mut ds = DataSet::default();
+        let outer = square(&mut ds, 1, 100, 0.0, 10.0);
+        let inner = square(&mut ds, 10, 101, 1.0, 2.0);
+        ds.way_mut(outer).unwrap().tags.put("natural", "grassland");
+        ds.way_mut(inner).unwrap().tags.put("landuse", "meadow");
+        let mut relation = Relation::new(200);
+        relation.members = vec![
+            Member {
+                kind: "way".to_string(),
+                id: outer,
+                role: "outer".to_string(),
+            },
+            Member {
+                kind: "way".to_string(),
+                id: inner,
+                role: "inner".to_string(),
+            },
+        ];
+        relation.tags.put("type", "multipolygon");
+        relation.tags.put("landuse", "meadow");
+        ds.insert_relation(relation.clone());
+        let mut errors = Vec::new();
+        check_style_consistency(&ds, &relation, &mut errors);
+        assert!(errors.iter().any(|error| error
+            .message
+            .contains("style for outer way mismatches the area style")));
+        assert!(errors.iter().any(|error| error
+            .message
+            .contains("style for inner way equals the multipolygon style")));
+
+        ds.way_mut(outer).unwrap().tags = Tags::new();
+        ds.way_mut(outer).unwrap().tags.put("landuse", "meadow");
+        let mut errors = Vec::new();
+        check_style_consistency(&ds, &relation, &mut errors);
+        assert!(errors
+            .iter()
+            .any(|error| error.message == "Area style on outer way"));
+    }
+
+    #[test]
+    fn incomplete_relations_still_report_intersections() {
+        let mut ds = DataSet::default();
+        let first = square(&mut ds, 1, 100, 0.0, 10.0);
+        let second = square(&mut ds, 10, 101, 5.0, 15.0);
+        let mut relation = Relation::new(200);
+        relation.members = vec![
+            Member {
+                kind: "way".to_string(),
+                id: first,
+                role: "outer".to_string(),
+            },
+            Member {
+                kind: "way".to_string(),
+                id: second,
+                role: "outer".to_string(),
+            },
+            // Not in the data set: the relation is incomplete, so JOSM only
+            // runs the intersection pass.
+            Member {
+                kind: "way".to_string(),
+                id: 999,
+                role: "outer".to_string(),
+            },
+        ];
+        relation.tags.put("type", "multipolygon");
+        relation.tags.put("landuse", "meadow");
+        ds.insert_relation(relation.clone());
+        assert!(crate::validation::has_incomplete_members(&ds, &relation));
+        let errors = run(&ds);
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.message == "Intersection between multipolygon ways"),
+            "{errors:?}"
+        );
+    }
+
 }

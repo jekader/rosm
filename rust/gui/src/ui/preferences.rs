@@ -32,11 +32,12 @@ pub enum PreferencesTab {
     Shortcuts,
     Validator,
     Plugins,
+    Backup,
     Advanced,
 }
 
 impl PreferencesTab {
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 12] = [
         Self::Display,
         Self::MapStyle,
         Self::Presets,
@@ -47,6 +48,7 @@ impl PreferencesTab {
         Self::Shortcuts,
         Self::Validator,
         Self::Plugins,
+        Self::Backup,
         Self::Advanced,
     ];
 
@@ -62,6 +64,7 @@ impl PreferencesTab {
             Self::Shortcuts => "Shortcuts",
             Self::Validator => "Validator",
             Self::Plugins => "Plugins",
+            Self::Backup => "Backup",
             Self::Advanced => "Advanced",
         }
     }
@@ -80,6 +83,9 @@ impl PreferencesTab {
             Self::Validator => "validation tests checks errors warnings enable disable ignore",
             Self::Plugins => {
                 "plugin plugins extension extensions module modules compiled wasm built-in builtin"
+            }
+            Self::Backup => {
+                "backup autosave autosaving crash recovery session restore interval directory"
             }
             Self::Advanced => "config configuration file paths raw environment advanced",
         }
@@ -113,6 +119,10 @@ impl PreferencesTab {
                     (
                         Self::Plugins,
                         "plugin" | "plugins" | "extension" | "extensions" | "modules" | "wasm",
+                    ) => true,
+                    (
+                        Self::Backup,
+                        "backup" | "autosave" | "recovery" | "session" | "restore",
                     ) => true,
                     (Self::Advanced, "config" | "configuration") => true,
                     _ => false,
@@ -257,6 +267,7 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
                         PreferencesTab::Shortcuts => shortcuts_tab(app, ui),
                         PreferencesTab::Validator => validator_tab(app, ui),
                         PreferencesTab::Plugins => plugins_tab(app, ui),
+                        PreferencesTab::Backup => backup_tab(app, ui),
                         PreferencesTab::Advanced => advanced_tab(app, ui),
                     });
             }
@@ -1315,6 +1326,116 @@ fn plugins_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
         .weak()
         .size(11.0),
     );
+}
+
+fn backup_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
+    ui.label(RichText::new("Autosave").strong());
+    let mut changed = ui
+        .checkbox(
+            &mut app.backup.enabled,
+            "Periodically snapshot modified layers",
+        )
+        .changed();
+    ui.horizontal(|ui| {
+        ui.label("Every");
+        let mut minutes = app.backup.interval_secs.div_ceil(60).max(1);
+        if ui
+            .add(
+                egui::DragValue::new(&mut minutes)
+                    .range(1..=120)
+                    .suffix(" min"),
+            )
+            .changed()
+        {
+            app.backup.interval_secs = minutes * 60;
+            changed = true;
+        }
+        if app.backup.last.is_some() {
+            ui.label(
+                RichText::new(
+                    app.backup
+                        .last_result
+                        .clone()
+                        .unwrap_or_else(|| "Autosave active".to_owned()),
+                )
+                .weak()
+                .size(11.0),
+            );
+        }
+    });
+    let directory = app
+        .autosave_dir()
+        .map(|path| path.display().to_string())
+        .unwrap_or_else(|| "(no home directory)".to_owned());
+    ui.label(
+        RichText::new(format!("Directory: {directory}"))
+            .weak()
+            .size(11.5),
+    );
+    ui.horizontal(|ui| {
+        if ui.button("Save now").clicked() {
+            match app.autosave_now() {
+                Ok(0) => {
+                    app.shell.preferences.message =
+                        Some("No modified layer to autosave".to_owned());
+                    app.shell.preferences.error = None;
+                }
+                Ok(count) => {
+                    app.shell.preferences.message =
+                        Some(format!("Autosaved {count} layer(s)"));
+                    app.shell.preferences.error = None;
+                }
+                Err(error) => {
+                    app.shell.preferences.error = Some(error);
+                    app.shell.preferences.message = None;
+                }
+            }
+        }
+    });
+
+    ui.separator();
+    ui.label(RichText::new("Session restore").strong());
+    let mut policy_changed = false;
+    ui.horizontal_wrapped(|ui| {
+        for policy in crate::autosave::RestorePolicy::ALL {
+            if ui
+                .selectable_value(&mut app.backup.restore_policy, policy, policy.label())
+                .changed()
+            {
+                policy_changed = true;
+            }
+        }
+    });
+    ui.label(
+        RichText::new(
+            "The open data layers, their sources and the viewport are remembered on \
+             exit. \"Always restore\" reopens them without asking, \"Ask\" shows the \
+             session prompt, \"Never restore\" keeps the last session ignored.",
+        )
+        .weak()
+        .size(11.5),
+    );
+    if let Some(path) = crate::session::default_session_path() {
+        ui.label(
+            RichText::new(format!("Session file: {}", path.display()))
+                .weak()
+                .size(11.0),
+        );
+    }
+
+    ui.separator();
+    ui.label(
+        RichText::new(
+            "Autosave keeps one OSM XML file per modified layer plus a manifest. On \
+             a crash the recovery dialog offers them back; after a normal save or \
+             discard they are deleted.",
+        )
+        .weak()
+        .size(11.5),
+    );
+    if changed || policy_changed {
+        app.remember_ui_settings();
+    }
 }
 
 fn advanced_tab(app: &mut RosmApp, ui: &mut egui::Ui) {

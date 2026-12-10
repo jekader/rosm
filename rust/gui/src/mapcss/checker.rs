@@ -443,12 +443,20 @@ pub fn run_with(
         .chain(ds.ways.iter().map(|way| Prim::Way(way.id)))
         .chain(ds.relations.iter().map(|relation| Prim::Relation(relation.id)))
         .collect();
+    // `ROSM_MAPCSS_TIMING` prints per-stylesheet wall times (and, with
+    // `ROSM_MAPCSS_RULES`, the slowest rules), like the paint timing switch.
+    let timing = std::env::var_os("ROSM_MAPCSS_TIMING").is_some();
+    let rule_timing = timing && std::env::var_os("ROSM_MAPCSS_RULES").is_some();
     // JOSM visits one stylesheet at a time (`MapCSSTagChecker.visit` loops the sources
     // outside the primitives), so classes set by one stylesheet never leak into another.
     for (id, rules) in all_rules() {
         if disabled.contains(id) {
             continue;
         }
+        let sheet_start = std::time::Instant::now();
+        let mut rule_nanos = vec![0u128; rules.len()];
+        let mut rule_calls = vec![0u64; rules.len()];
+        let mut errors_before = errors.len();
         let index = index_rules(rules);
         let mut chosen = Vec::new();
         let mut link_cache = crate::mapcss::LinkMatchCache::new();
@@ -491,8 +499,13 @@ pub fn run_with(
             chosen.sort_unstable();
             chosen.dedup();
             for &rule_index in &chosen {
+                let rule_start = rule_timing.then(std::time::Instant::now);
                 let matches =
                     rules[rule_index].evaluate_all_cached(&ds, *prim, &mut classes, &mut link_cache);
+                if let Some(rule_start) = rule_start {
+                    rule_nanos[rule_index] += rule_start.elapsed().as_nanos();
+                    rule_calls[rule_index] += 1;
+                }
                 for found in matches {
                     if found.severity == Severity::Other
                         && rules[rule_index].declaration.sets.is_empty()
@@ -503,6 +516,37 @@ pub fn run_with(
                         continue;
                     }
                     add_if_not_similar(to_error(&found), &mut errors);
+                }
+            }
+        }
+        if timing {
+            eprintln!(
+                "mapcss {id:<12} {:9.1} ms  {} rules, {} errors",
+                sheet_start.elapsed().as_secs_f64() * 1000.0,
+                rules.len(),
+                errors.len() - errors_before,
+            );
+            if rule_timing {
+                let mut slow: Vec<(u128, u64, usize)> = rule_nanos
+                    .iter()
+                    .zip(&rule_calls)
+                    .enumerate()
+                    .map(|(rule, (&nanos, &calls))| (nanos, calls, rule))
+                    .filter(|(nanos, _, _)| *nanos > 0)
+                    .collect();
+                slow.sort_unstable_by(|a, b| b.0.cmp(&a.0));
+                for (nanos, calls, rule) in slow.into_iter().take(8) {
+                    let selectors: Vec<String> = rules[rule]
+                        .selectors
+                        .iter()
+                        .map(|selector| format!("{selector:?}"))
+                        .collect();
+                    let text = selectors.join(" | ");
+                    eprintln!(
+                        "  rule {rule:4} {:9.1} ms  {calls:8} calls  {}",
+                        nanos as f64 / 1e6,
+                        &text[..text.len().min(160)],
+                    );
                 }
             }
         }

@@ -650,12 +650,12 @@ fn selector_kind_mask(selector: &Selector) -> u8 {
     }
 }
 
-/// `OsmUtils.getLayer`: the `layer` tag, defaulting to `0`.
-fn osm_layer(ds: &DataSet, prim: Prim) -> String {
-    let tags = crate::mapcss::expr::tags_of(ds, prim);
-    tags.and_then(|tags| tags.get("layer"))
+/// `OsmUtils.getLayer`: the `layer` tag, defaulting to `0`. Borrowed from the
+/// data set so the crossing loop does not allocate a string per candidate.
+fn osm_layer<'a>(ds: &'a DataSet, prim: Prim) -> &'a str {
+    crate::mapcss::expr::tags_of(ds, prim)
+        .and_then(|tags| tags.get("layer"))
         .unwrap_or("0")
-        .to_owned()
 }
 
 /// Cached left-hand match results for link selectors, keyed by selector
@@ -767,6 +767,13 @@ impl LinkSelector {
                     if candidate == osm || spatial::is_member(env.ds, osm, candidate) {
                         continue;
                     }
+                    // A contained primitive must lie inside the area's bounds.
+                    // Reject before evaluating the left selector's tags.
+                    if !spatial::bounds(env.ds, candidate)
+                        .is_some_and(|candidate_bounds| spatial::bounds_contain(bounds, candidate_bounds))
+                    {
+                        continue;
+                    }
                     let mut left_state = MatchState {
                         parent: Some(osm),
                         ..MatchState::default()
@@ -803,6 +810,13 @@ impl LinkSelector {
                     if candidate == osm
                         || !spatial::is_area(env.ds, candidate)
                         || spatial::is_member(env.ds, candidate, osm)
+                    {
+                        continue;
+                    }
+                    // The containing area's bounds must cover the primitive's
+                    // bounds; reject before evaluating the left selector.
+                    if !spatial::bounds(env.ds, candidate)
+                        .is_some_and(|candidate_bounds| spatial::bounds_contain(candidate_bounds, bounds))
                     {
                         continue;
                     }

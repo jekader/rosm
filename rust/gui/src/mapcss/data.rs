@@ -123,6 +123,14 @@ pub struct DataSet {
         std::sync::OnceLock<std::collections::HashMap<(u8, i64), Vec<i64>>>,
     /// Coarse lon/lat grid for MapCSS spatial selectors (`∈`, `⧉`, `⊆`, `⊇`).
     spatial: std::sync::OnceLock<SpatialIndex>,
+    /// Exact lon/lat bounds per primitive, built once with the spatial index.
+    /// The selectors ask for a candidate's bounds once per candidate per
+    /// primitive, which is quadratic on a country extract without this.
+    primitive_bounds:
+        std::sync::OnceLock<std::collections::HashMap<(u8, i64), (f64, f64, f64, f64)>>,
+    /// Whether a primitive is an area (closed way / complete multipolygon).
+    /// The spatial selectors test this for every candidate.
+    area_flags: std::sync::OnceLock<std::collections::HashMap<(u8, i64), bool>>,
     /// Cached joined rings per area primitive (outer, inner).
     ring_cache: std::sync::OnceLock<
         std::sync::Arc<
@@ -136,23 +144,122 @@ pub struct DataSet {
     >,
 }
 
-/// A coarse grid over all primitives, used by the MapCSS spatial selectors.
-/// Cells are 0.01 degrees; every primitive is inserted into the cells its
-/// bounding box touches.
+/// The spatial index used by the MapCSS selectors (`∈`, `⧉`, `⊆`, `⊇`).
+///
+/// A single 0.01° grid (about a kilometre) put every relation that spans the
+/// extract into every cell, so a building query scanned thousands of ids that
+/// were nowhere near it: the Liechtenstein validator spent most of its time
+/// rejecting those candidates. The index is now three-tiered:
+///
+/// - a 0.001° fine grid (about 100 m) for small objects such as buildings,
+/// - a 0.01° coarse grid for longer ways and multipolygons,
+/// - a global list for the few objects that cover most of the extract.
+///
+/// Each object lives in exactly one tier, so the tiers never overlap.
 #[derive(Clone, Debug, Default)]
 struct SpatialIndex {
-    nodes: std::collections::HashMap<(i64, i64), Vec<i64>>,
-    ways: std::collections::HashMap<(i64, i64), Vec<i64>>,
-    relations: std::collections::HashMap<(i64, i64), Vec<i64>>,
+    nodes: Grid,
+    ways: Grid,
+    relations: Grid,
 }
 
-const SPATIAL_CELL: f64 = 0.01;
+#[derive(Clone, Debug, Default)]
+struct Grid {
+    fine: std::collections::HashMap<(i64, i64), Vec<i64>>,
+    coarse: std::collections::HashMap<(i64, i64), Vec<i64>>,
+    /// Very large objects, with their bounds for a cheap overlap test.
+    huge: Vec<(i64, (f64, f64, f64, f64))>,
+}
 
-fn cell_key(lon: f64, lat: f64) -> (i64, i64) {
-    (
-        (lon / SPATIAL_CELL).floor() as i64,
-        (lat / SPATIAL_CELL).floor() as i64,
-    )
+const FINE_CELL: f64 = 0.001;
+const COARSE_CELL: f64 = 0.01;
+/// Objects touching at most this many fine cells go in the fine grid.
+const MAX_FINE_INSERT_CELLS: i64 = 64;
+/// Otherwise at most this many coarse cells; larger objects are global.
+const MAX_COARSE_INSERT_CELLS: i64 = 64;
+/// A query covering more fine cells than this falls back to a linear scan,
+/// which is cheaper than enumerating a country-sized cell rectangle.
+const MAX_QUERY_FINE_CELLS: i64 = 1024;
+
+fn cell_key(lon: f64, lat: f64, cell: f64) -> (i64, i64) {
+    ((lon / cell).floor() as i64, (lat / cell).floor() as i64)
+}
+
+fn bounds_overlap(a: (f64, f64, f64, f64), b: (f64, f64, f64, f64)) -> bool {
+    a.0 <= b.2 && a.2 >= b.0 && a.1 <= b.3 && a.3 >= b.1
+}
+
+fn cell_span(bounds: (f64, f64, f64, f64), cell: f64) -> i64 {
+    let (min_col, min_row) = cell_key(bounds.0, bounds.1, cell);
+    let (max_col, max_row) = cell_key(bounds.2, bounds.3, cell);
+    (max_col - min_col + 1).max(1) * (max_row - min_row + 1).max(1)
+}
+
+fn insert_into_cells(
+    cells: &mut std::collections::HashMap<(i64, i64), Vec<i64>>,
+    id: i64,
+    bounds: (f64, f64, f64, f64),
+    cell: f64,
+) {
+    let (min_col, min_row) = cell_key(bounds.0, bounds.1, cell);
+    let (max_col, max_row) = cell_key(bounds.2, bounds.3, cell);
+    for row in min_row..=max_row {
+        for col in min_col..=max_col {
+            cells.entry((col, row)).or_default().push(id);
+        }
+    }
+}
+
+impl Grid {
+    fn insert(&mut self, id: i64, bounds: (f64, f64, f64, f64)) {
+        if cell_span(bounds, FINE_CELL) <= MAX_FINE_INSERT_CELLS {
+            insert_into_cells(&mut self.fine, id, bounds, FINE_CELL);
+        } else if cell_span(bounds, COARSE_CELL) <= MAX_COARSE_INSERT_CELLS {
+            insert_into_cells(&mut self.coarse, id, bounds, COARSE_CELL);
+        } else {
+            self.huge.push((id, bounds));
+        }
+    }
+
+    fn gather(
+        &self,
+        query: (f64, f64, f64, f64),
+        seen: &mut std::collections::HashSet<i64>,
+        found: &mut Vec<Prim>,
+        make: fn(i64) -> Prim,
+    ) {
+        let (min_col, min_row) = cell_key(query.0, query.1, FINE_CELL);
+        let (max_col, max_row) = cell_key(query.2, query.3, FINE_CELL);
+        for row in min_row..=max_row {
+            for col in min_col..=max_col {
+                if let Some(list) = self.fine.get(&(col, row)) {
+                    for id in list {
+                        if seen.insert(*id) {
+                            found.push(make(*id));
+                        }
+                    }
+                }
+            }
+        }
+        let (min_col, min_row) = cell_key(query.0, query.1, COARSE_CELL);
+        let (max_col, max_row) = cell_key(query.2, query.3, COARSE_CELL);
+        for row in min_row..=max_row {
+            for col in min_col..=max_col {
+                if let Some(list) = self.coarse.get(&(col, row)) {
+                    for id in list {
+                        if seen.insert(*id) {
+                            found.push(make(*id));
+                        }
+                    }
+                }
+            }
+        }
+        for (id, bounds) in &self.huge {
+            if bounds_overlap(*bounds, query) && seen.insert(*id) {
+                found.push(make(*id));
+            }
+        }
+    }
 }
 
 impl DataSet {
@@ -170,38 +277,52 @@ impl DataSet {
         let index = self
             .spatial
             .get_or_init(|| self.build_spatial_index());
-        let (min_col, min_row) = cell_key(min_lon, min_lat);
-        let (max_col, max_row) = cell_key(max_lon, max_lat);
+        let query = (min_lon, min_lat, max_lon, max_lat);
         let mut found: Vec<Prim> = Vec::new();
-        let mut seen_nodes = std::collections::HashSet::new();
-        let mut seen_ways = std::collections::HashSet::new();
-        let mut seen_relations = std::collections::HashSet::new();
-        for row in min_row..=max_row {
-            for col in min_col..=max_col {
-                let key = (col, row);
-                if nodes && let Some(list) = index.nodes.get(&key) {
-                    for id in list {
-                        if seen_nodes.insert(*id) {
-                            found.push(Prim::Node(*id));
-                        }
-                    }
-                }
-                if ways && let Some(list) = index.ways.get(&key) {
-                    for id in list {
-                        if seen_ways.insert(*id) {
-                            found.push(Prim::Way(*id));
-                        }
-                    }
-                }
-                if relations && let Some(list) = index.relations.get(&key) {
-                    for id in list {
-                        if seen_relations.insert(*id) {
-                            found.push(Prim::Relation(*id));
-                        }
-                    }
-                }
+        if cell_span(query, FINE_CELL) > MAX_QUERY_FINE_CELLS {
+            // A very large query (a country-sized boundary, say): walking its
+            // fine cell rectangle would visit more cells than the extract has
+            // objects, so scan the objects once instead.
+            if nodes {
+                found.extend(self.nodes.iter().map(|node| Prim::Node(node.id)));
+            }
+            if ways {
+                found.extend(self.ways.iter().map(|way| Prim::Way(way.id)));
+            }
+            if relations {
+                found.extend(
+                    self.relations
+                        .iter()
+                        .map(|relation| Prim::Relation(relation.id)),
+                );
+            }
+        } else {
+            let mut seen_nodes = std::collections::HashSet::new();
+            let mut seen_ways = std::collections::HashSet::new();
+            let mut seen_relations = std::collections::HashSet::new();
+            if nodes {
+                index
+                    .nodes
+                    .gather(query, &mut seen_nodes, &mut found, Prim::Node);
+            }
+            if ways {
+                index
+                    .ways
+                    .gather(query, &mut seen_ways, &mut found, Prim::Way);
+            }
+            if relations {
+                index
+                    .relations
+                    .gather(query, &mut seen_relations, &mut found, Prim::Relation);
             }
         }
+        // Cell membership is only a coarse overlap test; filter by the exact
+        // bounding box before the selectors pay for tag conditions and
+        // geometry.
+        found.retain(|prim| {
+            self.primitive_bounds(*prim)
+                .is_some_and(|b| bounds_overlap(b, query))
+        });
         found
     }
 
@@ -210,31 +331,91 @@ impl DataSet {
         for node in &self.nodes {
             index
                 .nodes
-                .entry(cell_key(node.lon, node.lat))
-                .or_default()
-                .push(node.id);
+                .insert(node.id, (node.lon, node.lat, node.lon, node.lat));
         }
-        let mut insert = |map: &mut std::collections::HashMap<(i64, i64), Vec<i64>>,
-                          id: i64,
-                          bounds: Option<(f64, f64, f64, f64)>| {
-            let Some((min_lon, min_lat, max_lon, max_lat)) = bounds else {
-                return;
-            };
-            let (min_col, min_row) = cell_key(min_lon, min_lat);
-            let (max_col, max_row) = cell_key(max_lon, max_lat);
-            for row in min_row..=max_row {
-                for col in min_col..=max_col {
-                    map.entry((col, row)).or_default().push(id);
-                }
-            }
-        };
+        let bounds = self.bounds_map();
         for way in &self.ways {
-            insert(&mut index.ways, way.id, self.way_bounds(way));
+            if let Some(bounds) = bounds.get(&(1, way.id)) {
+                index.ways.insert(way.id, *bounds);
+            }
         }
         for relation in &self.relations {
-            insert(&mut index.relations, relation.id, self.relation_bounds(relation));
+            if let Some(bounds) = bounds.get(&(2, relation.id)) {
+                index.relations.insert(relation.id, *bounds);
+            }
         }
         index
+    }
+
+    fn bounds_map(&self) -> &std::collections::HashMap<(u8, i64), (f64, f64, f64, f64)> {
+        self.primitive_bounds.get_or_init(|| {
+            let mut map = std::collections::HashMap::with_capacity(
+                self.nodes.len() + self.ways.len() + self.relations.len(),
+            );
+            for node in &self.nodes {
+                map.insert((0, node.id), (node.lon, node.lat, node.lon, node.lat));
+            }
+            for way in &self.ways {
+                if let Some(bounds) = self.way_bounds(way) {
+                    map.insert((1, way.id), bounds);
+                }
+            }
+            for relation in &self.relations {
+                if let Some(bounds) = self.relation_bounds(relation) {
+                    map.insert((2, relation.id), bounds);
+                }
+            }
+            map
+        })
+    }
+
+    /// Exact lon/lat bounding box of a primitive (lon min, lat min, lon max,
+    /// lat max), from the cache built once for the spatial index.
+    pub fn primitive_bounds(&self, prim: Prim) -> Option<(f64, f64, f64, f64)> {
+        let key = match prim {
+            Prim::Node(id) => (0, id),
+            Prim::Way(id) => (1, id),
+            Prim::Relation(id) => (2, id),
+        };
+        self.bounds_map().get(&key).copied()
+    }
+
+    /// Whether a primitive is an area: a closed way with at least four nodes,
+    /// or a complete multipolygon/boundary relation (`Way.isArea()` /
+    /// `IRelation.isMultipolygon()`). Cached because the candidate loops ask
+    /// this once per candidate per primitive.
+    pub fn area_flag(&self, prim: Prim) -> bool {
+        let key = match prim {
+            Prim::Node(_) => return false,
+            Prim::Way(id) => (1, id),
+            Prim::Relation(id) => (2, id),
+        };
+        let flags = self.area_flags.get_or_init(|| {
+            let mut flags = std::collections::HashMap::new();
+            for way in &self.ways {
+                if way.is_closed() && way.nodes.len() >= 4 {
+                    flags.insert((1, way.id), true);
+                }
+            }
+            for relation in &self.relations {
+                let multipolygon = matches!(
+                    relation.tags.get("type"),
+                    Some("multipolygon") | Some("boundary")
+                );
+                if multipolygon
+                    && relation.members.iter().all(|(kind, member, _)| match kind.as_str() {
+                        "node" => self.node(*member).is_some(),
+                        "way" => self.way(*member).is_some(),
+                        "relation" => self.relation(*member).is_some(),
+                        _ => false,
+                    })
+                {
+                    flags.insert((2, relation.id), true);
+                }
+            }
+            flags
+        });
+        flags.get(&key).copied().unwrap_or(false)
     }
 
     fn way_bounds(&self, way: &Way) -> Option<(f64, f64, f64, f64)> {
@@ -401,6 +582,8 @@ impl DataSet {
             relation_index: std::sync::OnceLock::new(),
             member_relations: std::sync::OnceLock::new(),
             spatial: std::sync::OnceLock::new(),
+            primitive_bounds: std::sync::OnceLock::new(),
+            area_flags: std::sync::OnceLock::new(),
             ring_cache: std::sync::OnceLock::new(),
         }
     }

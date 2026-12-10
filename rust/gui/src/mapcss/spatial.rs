@@ -9,32 +9,11 @@ use crate::mapcss::data::{DataSet, Prim};
 
 type Point = (f64, f64);
 
+
 /// `Way.isArea()` / `IRelation.isMultipolygon()`: a closed way with at least
 /// four nodes, or a complete multipolygon/boundary relation.
 pub fn is_area(ds: &DataSet, prim: Prim) -> bool {
-    match prim {
-        Prim::Way(id) => ds
-            .way(id)
-            .is_some_and(|way| way.is_closed() && way.nodes.len() >= 4),
-        Prim::Relation(id) => ds.relation(id).is_some_and(|relation| {
-            matches!(
-                relation.tags.get("type"),
-                Some("multipolygon") | Some("boundary")
-            ) && !relation_incomplete(ds, id)
-        }),
-        Prim::Node(_) => false,
-    }
-}
-
-fn relation_incomplete(ds: &DataSet, id: i64) -> bool {
-    ds.relation(id).is_some_and(|relation| {
-        relation.members.iter().any(|(kind, member, _)| match kind.as_str() {
-            "node" => ds.node(*member).is_none(),
-            "way" => ds.way(*member).is_none(),
-            "relation" => ds.relation(*member).is_none(),
-            _ => true,
-        })
-    })
+    ds.area_flag(prim)
 }
 
 /// Every ring of an area (outer and inner), closed.
@@ -373,50 +352,14 @@ pub fn areas_cross(ds: &DataSet, a: Prim, b: Prim) -> bool {
 
 /// Bounding box of a primitive (lon min, lat min, lon max, lat max).
 pub fn bounds(ds: &DataSet, prim: Prim) -> Option<(f64, f64, f64, f64)> {
-    match prim {
-        Prim::Node(id) => ds
-            .node(id)
-            .map(|node| (node.lon, node.lat, node.lon, node.lat)),
-        Prim::Way(id) => {
-            let way = ds.way(id)?;
-            let mut min = (f64::INFINITY, f64::INFINITY);
-            let mut max = (f64::NEG_INFINITY, f64::NEG_INFINITY);
-            let mut any = false;
-            for node_id in &way.nodes {
-                if let Some(node) = ds.node(*node_id) {
-                    any = true;
-                    min.0 = min.0.min(node.lon);
-                    min.1 = min.1.min(node.lat);
-                    max.0 = max.0.max(node.lon);
-                    max.1 = max.1.max(node.lat);
-                }
-            }
-            any.then_some((min.0, min.1, max.0, max.1))
-        }
-        Prim::Relation(id) => {
-            let relation = ds.relation(id)?;
-            let mut min = (f64::INFINITY, f64::INFINITY);
-            let mut max = (f64::NEG_INFINITY, f64::NEG_INFINITY);
-            let mut any = false;
-            let mut visit = |prim: Prim| {
-                if let Some(bounds) = bounds(ds, prim) {
-                    any = true;
-                    min.0 = min.0.min(bounds.0);
-                    min.1 = min.1.min(bounds.1);
-                    max.0 = max.0.max(bounds.2);
-                    max.1 = max.1.max(bounds.3);
-                }
-            };
-            for (kind, member, _) in &relation.members {
-                let prim = match kind.as_str() {
-                    "node" => Prim::Node(*member),
-                    "way" => Prim::Way(*member),
-                    "relation" => Prim::Relation(*member),
-                    _ => continue,
-                };
-                visit(prim);
-            }
-            any.then_some((min.0, min.1, max.0, max.1))
-        }
-    }
+    ds.primitive_bounds(prim)
+}
+
+/// Whether `outer`'s bounding box contains `inner`'s. A cheap necessary
+/// condition for the containment selectors, checked before tag conditions.
+pub fn bounds_contain(outer: (f64, f64, f64, f64), inner: (f64, f64, f64, f64)) -> bool {
+    inner.0 >= outer.0 - 1e-12
+        && inner.1 >= outer.1 - 1e-12
+        && inner.2 <= outer.2 + 1e-12
+        && inner.3 <= outer.3 + 1e-12
 }

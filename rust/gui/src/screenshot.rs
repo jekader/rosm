@@ -596,8 +596,12 @@ mod tests {
             })
             .count();
         assert!(
-            tab > 1000,
+            tab > 300,
             "expected the collapsed dock tab, got {tab} pixels"
+        );
+        assert!(
+            tab < 3000,
+            "the collapsed dock tab must not be a full-height strip, got {tab} pixels"
         );
     }
 

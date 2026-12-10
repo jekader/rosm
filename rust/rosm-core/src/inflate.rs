@@ -32,6 +32,82 @@ pub fn zlib_decompress(input: &[u8]) -> Result<Vec<u8>, String> {
     miniz_oxide::inflate::decompress_to_vec_zlib(input).map_err(|error| error.to_string())
 }
 
+/// Decompresses one gzip member (RFC 1952): the 10-byte header and optional
+/// FEXTRA/FNAME/FCOMMENT/FHCRC fields, then a raw DEFLATE body. The CRC-32 and
+/// ISIZE trailer are verified. Trailing bytes after the member are ignored.
+pub fn gzip_decompress(input: &[u8]) -> Result<Vec<u8>, String> {
+    if input.len() < 18 {
+        return Err("gzip stream too short".to_string());
+    }
+    if input[0] != 0x1f || input[1] != 0x8b {
+        return Err("not a gzip stream".to_string());
+    }
+    if input[2] != 8 {
+        return Err(format!("unsupported gzip compression method {}", input[2]));
+    }
+    let flags = input[3];
+    let mut pos = 10usize;
+    if flags & 0x04 != 0 {
+        // FEXTRA: little-endian length, then that many bytes.
+        if pos + 2 > input.len() {
+            return Err("gzip FEXTRA field is truncated".to_string());
+        }
+        let extra = usize::from(u16::from_le_bytes([input[pos], input[pos + 1]]));
+        pos = pos.saturating_add(2 + extra);
+    }
+    if flags & 0x08 != 0 {
+        // FNAME: zero-terminated original file name.
+        pos = skip_zero_terminated(input, pos, "FNAME")?;
+    }
+    if flags & 0x10 != 0 {
+        // FCOMMENT: zero-terminated comment.
+        pos = skip_zero_terminated(input, pos, "FCOMMENT")?;
+    }
+    if flags & 0x02 != 0 {
+        // FHCRC: two header checksum bytes (not verified; the body CRC is).
+        pos = pos.saturating_add(2);
+    }
+    if pos + 8 > input.len() {
+        return Err("gzip header is truncated".to_string());
+    }
+    let body = &input[pos..input.len() - 8];
+    let out = raw_inflate(body)?;
+    let trailer = &input[input.len() - 8..];
+    let expected_crc = u32::from_le_bytes([trailer[0], trailer[1], trailer[2], trailer[3]]);
+    let expected_size = u32::from_le_bytes([trailer[4], trailer[5], trailer[6], trailer[7]]);
+    if crc32(&out) != expected_crc {
+        return Err("gzip CRC-32 mismatch".to_string());
+    }
+    if out.len() as u32 != expected_size {
+        return Err("gzip size mismatch".to_string());
+    }
+    Ok(out)
+}
+
+fn skip_zero_terminated(input: &[u8], mut pos: usize, field: &str) -> Result<usize, String> {
+    while pos < input.len() {
+        let byte = input[pos];
+        pos += 1;
+        if byte == 0 {
+            return Ok(pos);
+        }
+    }
+    Err(format!("gzip {field} field is truncated"))
+}
+
+/// CRC-32 (IEEE 802.3, the gzip/zlib checksum) over `data`.
+pub fn crc32(data: &[u8]) -> u32 {
+    let mut crc = !0u32;
+    for &byte in data {
+        crc ^= u32::from(byte);
+        for _ in 0..8 {
+            let mask = (crc & 1).wrapping_neg();
+            crc = (crc >> 1) ^ (0xedb8_8320 & mask);
+        }
+    }
+    !crc
+}
+
 /// Compresses with zlib stored blocks (BTYPE=0). Output is a valid zlib stream; it is larger
 /// than a real compressor's output but keeps the writer dependency-free.
 pub fn zlib_store(input: &[u8]) -> Vec<u8> {
@@ -119,6 +195,45 @@ mod tests {
             .collect();
         let expected = b"OpenStreetMap PBF dynamic huffman test ".repeat(40);
         assert_eq!(zlib_decompress(&compressed).unwrap(), expected);
+    }
+
+    #[test]
+    fn decodes_a_known_gzip_member() {
+        // gzip.compress(b"<osm version='0.6'/>\n", mtime=0)
+        const HEX: &str =
+            "1f8b08000000000002ffb3c92fce55284b2d2acecccfb35537d03353d7b7e30200c28fe66815000000";
+        let compressed: Vec<u8> = (0..HEX.len())
+            .step_by(2)
+            .map(|index| u8::from_str_radix(&HEX[index..index + 2], 16).unwrap())
+            .collect();
+        assert_eq!(
+            gzip_decompress(&compressed).unwrap(),
+            b"<osm version='0.6'/>\n"
+        );
+    }
+
+    #[test]
+    fn gzip_skips_a_file_name_and_rejects_a_bad_crc() {
+        // A member with FNAME (flag 0x08) and a stored raw DEFLATE body.
+        let mut compressed = Vec::new();
+        compressed.extend_from_slice(&[0x1f, 0x8b, 0x08, 0x08, 0, 0, 0, 0, 0, 0xff]);
+        compressed.extend_from_slice(b"map.osm\0");
+        let body = raw_store(b"name");
+        compressed.extend_from_slice(&body);
+        compressed.extend_from_slice(&crc32(b"name").to_le_bytes());
+        compressed.extend_from_slice(&4u32.to_le_bytes());
+        assert_eq!(gzip_decompress(&compressed).unwrap(), b"name");
+        let last = compressed.len() - 8;
+        compressed[last] ^= 0xff;
+        assert!(gzip_decompress(&compressed).is_err());
+    }
+
+    fn raw_store(data: &[u8]) -> Vec<u8> {
+        let mut out = vec![1]; // BFINAL=1, BTYPE=00 (stored)
+        out.extend_from_slice(&(data.len() as u16).to_le_bytes());
+        out.extend_from_slice(&(!(data.len() as u16)).to_le_bytes());
+        out.extend_from_slice(data);
+        out
     }
 
     #[test]

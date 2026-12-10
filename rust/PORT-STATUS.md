@@ -1,10 +1,10 @@
 # ROSM port status
 
-Snapshot: 2026-12-09, branch `rust-port`, editing-actions stage on top of
-`4fa6a28c9d` (plugin depth: trust allow-list, richer guest context, text
-overlays). ROSM is the pure-Rust rewrite of JOSM: a headless editor core,
-the `rosm` CLI and the `rosm-gui` desktop editor. The Java checkout stays as
-reference only (ADR-015).
+Snapshot: 2026-12-10, branch `rust-port`, item 41 checkpoint on `2046bab825`
+(remote-control server on top of durability), after validator-parity round 2
+and performance round 2. ROSM is the pure-Rust rewrite of JOSM: a headless
+editor core, the `rosm` CLI and the `rosm-gui` desktop editor. The Java
+checkout stays as reference only (ADR-015).
 
 ## Milestones (MAP.md)
 
@@ -12,19 +12,48 @@ reference only (ADR-015).
 | --- | --- | --- |
 | **M1 open-edit-save** | **done** | `rosm-core` data model, OSM XML/PBF read+write, snapshot undo/redo, add/move/delete/draw/split/combine/reverse/merge/tag commands with relation handling and JOSM reverse-tag correction; 22 workflow oracle cases, byte-identical XML save, JOSM reads the written PBF |
 | **M2 download-upload** | **done** | OSM API 0.6 client in `rosm-core::api` (capabilities, bbox and object downloads, changeset create/close, diff upload, typed 409 conflicts, OAuth2 refresh); GUI OAuth authorization, download/upload dialogs, conflict resolution and changeset manager |
-| **M3 map GUI** | **done** | `eframe`/`egui`/wgpu shell: map viewport, data/imagery/GPX layers, selection and editing tools, tag inspector, docks, shortcuts, headless `--screenshot`/`--bench-frames`; the feature inventory lives in `rust/gui/FEATURES.md` |
+| **M3 map GUI** | **done** | `eframe`/`egui`/wgpu shell: map viewport, data/imagery/GPX layers, selection and editing tools, tag inspector, docks, shortcuts, headless `--screenshot`/`--bench-frames`; feature inventory in `rust/gui/FEATURES.md` |
 | **M4 depth** | **done** | Relations editor/list, presets (JOSM XML engine), imagery, search/filters, MapCSS map paint (incl. SVG icons), the full validator suite, history browser, notes, changeset manager, remote control, sessions, photo/GPX mapping |
 | **M5 extensions** | **done** | `Plugin` trait + registry, two built-in plugins, Preferences → Plugins with reload, and a `wasmi` WASM guest host behind the opt-in `wasm` feature (ADR-031) |
 
-All five MAP milestones are complete, including the WASM plugin host that M5
-originally deferred. The plugin-depth pass adds the trust allow-list, the
-summary/selection/viewport hook context, a text overlay kind and a second
-example guest.
+All five MAP milestones are complete, including the WASM plugin host M5
+originally deferred.
+
+## Stages since the last status
+
+- **Performance round 1 (item 35).** The validator no longer times out: a full
+  Liechtenstein run is 98.9 s instead of stopping after 25 min (crossing ways,
+  highways, power lines, unconnected ways and the MapCSS checker were
+  quadratic). Country render is 1.4x and close render up to 2.9x faster.
+- **Performance round 2 (item 36).** PBF parse 0.91 s → 0.60–0.65 s
+  (`miniz_oxide` inflate), shared tag storage instead of per-primitive clone,
+  scanline polygon fill, indexed validator/MapCSS lookups. Numbers and the
+  remaining costs are in `PERFORMANCE.md`.
+- **Validator parity round 1 + 2 (item 37).** Preset-driven `TagChecker`,
+  MapCSS spatial selectors and regex-aware scanning, multipolygon/intersection
+  passes, unconnected-way connection walk and document order. On
+  `liechtenstein-latest.osm.pbf`: **74 errors / 1,742 warnings / 2,630 other**
+  vs JOSM **74 / 1,751 / 2,630**; 27 of the 29 producing test classes match
+  exactly. `rust/validator-parity/` reproduces it; differences are in
+  `VALIDATOR-PARITY.md`.
+- **Editing-actions audit.** Non-branching way sequences, shared child
+  objects, Update multipolygon, select-by-internal-point double-click, Update
+  selection/modified, Download parent ways/relations, and relation-list
+  duplicate/delete/recent. Audited in `rust/gui/FEATURES.md`.
+- **Durability.** Automatic backups, crash detection/recovery and session
+  restore (layers, viewport, active layer), plus Preferences → Backup. Docs in
+  `rust/gui/DESIGN.md`, images under `rust/gui/docs/`.
+- **Remote control.** Loopback-only HTTP listener with the documented commands,
+  per-feature Allow once / Always / Deny, persistent `[remote]` decisions and
+  plain or gzip OSM XML/PBF imports.
+- **Plugins.** Trust allow-list (`[plugin_trust]`, path → SHA-256), richer hook
+  context (data summary, selection with tags, viewport bbox), text overlays and
+  a second example guest.
 
 ## What is fully ported
 
-- **`rosm-core`** — OSM model and id generator; OSM XML and PBF I/O (zlib
-  inflate/deflate, dense nodes, full metadata); exact undo/redo; every edit
+- **`rosm-core`** — OSM model and id generator; OSM XML and PBF I/O (zlib and
+  gzip inflate, dense nodes, full metadata); exact undo/redo; every edit
   command the GUI uses; geometry actions (orthogonalize, align, distribute,
   join areas, update multipolygon); search expressions; preset XML engine;
   validator; OSM API 0.6; plugin trait, registry and WASM host.
@@ -36,17 +65,8 @@ example guest.
 - **`rosm-gui`** — the complete desktop editor shell and the feature set in
   `FEATURES.md`: map modes and tools, tag/preset/relation editing, validator,
   layers, styles, search/filter, download/upload/conflict flow, history,
-  changesets, notes, remote control, sessions, GPX/photo mapping.
-
-**Validator parity (item 37).** On `liechtenstein-latest.osm.pbf` the GUI
-validator now matches JOSM's own classes in 24 of 33 test classes
-(test/severity/primitive ids): 73 errors, 1,697 warnings and 2,640 other
-findings against JOSM's 74/1,751/2,630. The remaining differences are
-explained in `VALIDATOR-PARITY.md`: the preset-driven core `TagChecker` is not
-ported to `rosm-core`, the MapCSS engine lacks the spatial selectors JOSM's
-validator stylesheets use, the relation preset catalog is minimal, and the
-multipolygon style checks need the full mappaint style engine. The reproducible
-comparison lives in `rust/validator-parity/`.
+  changesets, notes, remote control, sessions, autosave/recovery, GPX/photo
+  mapping.
 - **Plugins** — one trait for built-in Rust modules and WASM guests; enable
   state in `[plugins]`; Preferences lists, reloads and shows each module's
   SHA-256. A guest outside the user plugin directory is disabled until its
@@ -60,40 +80,38 @@ comparison lives in `rust/validator-parity/`.
 | Area | Status and reason |
 | --- | --- |
 | **Audio playback** | Deferred: this build has no audio backend. Photos and audio files import, draw markers and carry time/duration; the media window says playback is deferred and asks for a system player. JOSM's `PlayHeadDragMode` and audio preferences are not ported. |
-| **Plugin publisher signatures** | Deferred: the module SHA-256 allow-list and the sandbox limits are in place, but there is no publisher identity, signature file or key distribution/trust-root model. Trust is content-addressed and local: a module outside the user plugin directory needs an explicit `[plugin_trust]` entry, and changed bytes drop it. JOSM's Java jar loader/plugin API is out of scope (ADR-017). |
+| **Plugin publisher signatures** | Deferred: the SHA-256 allow-list and sandbox limits are in place, but there is no publisher identity, signature file or key distribution/trust-root model. Trust is content-addressed and local: a module outside the user plugin directory needs an explicit `[plugin_trust]` entry, and changed bytes drop it. JOSM's Java jar loader/plugin API is out of scope (ADR-017). |
 | **Language translations** | Deferred: `i18n-rs` provides `marktr`/`marktrc`/`escape`, but only the English shell strings ship. The Preferences language selector is stored, yet no translated catalogs were imported and CLI output deliberately stays byte-identical to JOSM's English wording. |
-| **WASM guest API breadth** | Deferred: guests can only add validator findings and map overlays. The hook context now includes data-summary counts, the selected primitives with tags and the viewport bbox, and overlays include a text/label kind, but there is no document editing, filesystem, network/WASI, settings or menu API, and `env.log` is the only host import; a capability model is future work (ADR-031). |
+| **WASM guest API breadth** | Deferred: guests can only add validator findings and map overlays. The hook context has data-summary counts, selected primitives with tags and the viewport bbox, and overlays include text, but there is no document editing, filesystem, network/WASI, settings or menu API, and `env.log` is the only host import; a capability model is future work (ADR-031). |
+| **Validator parity tail** | 27 of 29 producing classes match exactly. The remaining `Tag checker (MapCSS based)` differs by 10 warnings and `Unconnected highways` by one; the cause and reproducer are in `VALIDATOR-PARITY.md`. No core `TagChecker` port back into `rosm-core` is planned, since the GUI preset path is the product path. |
 | **Bridge backlog / obligations** | The M1–M5 product milestones are done, but `rust-anything obligations --check` still reports roughly 1.6k uncovered Java exports. Those need application state, Swing types, checked exceptions or platform hooks, so they remain reference-track backlog rather than editor features. |
 | **Swing parity, web help, online reachability** | Intentional: the GUI is a new egui design (ADR-016), the help browser is offline, and the internet-tag online reachability check is omitted because it is a live service. |
 
-## Verification (clean run)
+## Verification (clean run, item 41)
 
-Before this run the three target directories under `~/code` were removed, then
-each crate was built and tested from scratch with
+The three target directories under `~/code` were removed before this run.
+Everything was built and tested from scratch with
 `CARGO_BUILD_JOBS=1 CARGO_PROFILE_DEV_DEBUG=0` and
 `TMPDIR=/home/jekader/code/tmp`.
 
 | Suite | Result |
 | --- | --- |
-| `rosm-core` — `cargo test` | **366 passed, 0 failed** (338 library + 7 `api_editor` + 20 `api_mock` + 1 `workflow_cases`; the PBF/workflow bins and doc-tests have no cases) |
-| `rosm-core` — `cargo test --features wasm` | **382 passed, 0 failed** (351 library + 7 `api_editor` + 20 `api_mock` + 3 `wasm_plugin` + 1 `workflow_cases`) |
-| `rosm` — `cargo test` | **201 passed, 0 failed** (183 library + 1 recorded-cases harness that runs all 397 trycmd cases + 7 `edit_api` + 6 `local_offline` + 4 `runjosm`) |
+| `rosm-core` — `cargo test` | **391 passed, 0 failed** (363 library + 7 `api_editor` + 20 `api_mock` + 1 `workflow_cases`; other bins and doc-tests have no cases) |
+| `rosm-core` — `cargo test --features wasm` | **407 passed, 0 failed** (376 library + 7 + 20 + 3 `wasm_plugin` + 1) |
+| `rosm` — `cargo test` | **201 passed, 0 failed** (183 library + 1 recorded-cases harness running all 397 trycmd cases + 7 `edit_api` + 6 `local_offline` + 4 `runjosm`) |
 | Recorded CLI replay | **397/397 passed, fallback rate 0.0%** (`rust-anything app replay` against `rust/app/target/debug/rosm`) |
-| `rosm-gui` — `cargo test` | **537 passed, 0 failed, 1 ignored** (the ignored test is the live OpenStreetMap tile fetch, marked `network`; the +16 are the validator-parity regressions) |
+| `rosm-gui` — `cargo test` | **566 passed, 0 failed, 1 ignored** (the ignored test is the live OpenStreetMap tile fetch, marked `network`) |
 
-No failure or flake was observed in the clean run. These counts include the
-editing-actions stage: non-branching way sequences, shared child objects,
-Update multipolygon, select-by-internal-point double-click, Update
-selection/modified and Download parent ways/relations, plus relation-list
-duplicate/delete/recent, audited in `rust/gui/FEATURES.md`.
+No failure or flake was observed in the clean run. The two new `rosm-core`
+gzip tests and the GUI remote-import test are included in the counts above.
 
 ## Binaries
 
 Debug-profile binaries are copied to `/home/jekader/rosm-demo/`:
 
-- `rosm` — the CLI (`rosm --help`, `--version`, `project`, `validate`, `edit`)
-- `rosm-gui` — the desktop editor (`rosm-gui --help`, `--screenshot`,
-  `--bench-frames`)
+- `rosm` — the CLI (`--help`, `--version`, `project`, `validate`, `edit`)
+- `rosm-gui` — the desktop editor (`--help`, `--screenshot`, `--bench-frames`,
+  `--bench-perf`, `--validate-dump`)
 
 ## How to run
 
@@ -114,8 +132,9 @@ cd rust/gui
 cargo run -- file.osm
 cargo run -- --screenshot out.png file.osm   # headless render (needs a GPU adapter)
 cargo run -- --bench-frames 60 file.osm
+cargo run -- --bench-perf --repeat 3 --frames 10 --size 960x600 file.osm.pbf
 
-# Tests
+# Tests (environment rules above)
 cd rust/rosm-core && cargo test && cargo test --features wasm
 cd rust/app       && cargo test
 cd rust/gui       && cargo test

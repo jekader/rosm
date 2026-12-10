@@ -1679,19 +1679,8 @@ impl RosmApp {
     pub(crate) fn remote_import_url(&mut self, url: &str) -> Result<usize, String> {
         let bytes = rosm_core::api::http_get_bytes_limited(url, MAX_IMPORT_BYTES)
             .map_err(|error| format!("could not fetch {url}: {error}"))?;
-        if bytes.starts_with(&[0x1f, 0x8b]) {
-            return Err("gzip-compressed files are not supported; use an uncompressed .osm or .pbf URL"
-                .to_owned());
-        }
-        let looks_like_xml = bytes
-            .iter()
-            .find(|byte| !byte.is_ascii_whitespace())
-            .is_some_and(|byte| *byte == b'<');
-        let data = if looks_like_xml {
-            rosm_core::xml::parse_bytes(&bytes)
-        } else {
-            rosm_core::pbf::read_bytes(&bytes)?
-        };
+        let data = decode_import_bytes(&bytes)
+            .map_err(|error| format!("could not read {url}: {error}"))?;
         let count = data.nodes.len() + data.ways.len() + data.relations.len();
         if count == 0 {
             return Err("the URL contained no OSM primitives".to_owned());
@@ -3668,6 +3657,27 @@ fn merged_tags(
         }
     }
     tags
+}
+
+/// Decodes a fetched remote-control import body: an optional gzip wrapper,
+/// then OSM XML (leading `<`) or PBF. Used by `/import`.
+fn decode_import_bytes(bytes: &[u8]) -> Result<DataSet, String> {
+    let decoded;
+    let bytes = if bytes.starts_with(&[0x1f, 0x8b]) {
+        decoded = rosm_core::inflate::gzip_decompress(bytes)?;
+        &decoded[..]
+    } else {
+        bytes
+    };
+    let looks_like_xml = bytes
+        .iter()
+        .find(|byte| !byte.is_ascii_whitespace())
+        .is_some_and(|byte| *byte == b'<');
+    if looks_like_xml {
+        Ok(rosm_core::xml::parse_bytes(bytes))
+    } else {
+        rosm_core::pbf::read_bytes(bytes)
+    }
 }
 
 /// Opens `url` in the system browser. Best effort: a headless session has no
@@ -5951,5 +5961,19 @@ mod tests {
                 .contains("note text")
         );
         assert!(transport.requests.borrow().is_empty());
+    }
+
+    #[test]
+    fn remote_import_decodes_gzip_osm_xml() {
+        // gzip.compress(b"<osm version='0.6'><node id='1' lat='52.9' lon='8.4'/></osm>", mtime=0)
+        const HEX: &str = "1f8b08000000000002ffb3c92fce55284b2d2acecccfb35537d03353b7b3c9cb4f4955c84cb155375457c8492cb1553735d2b30432412a2cf44cd4f5ed6cf481daec00d9f8a3d23c000000";
+        let bytes: Vec<u8> = (0..HEX.len())
+            .step_by(2)
+            .map(|index| u8::from_str_radix(&HEX[index..index + 2], 16).unwrap())
+            .collect();
+        let data = decode_import_bytes(&bytes).unwrap();
+        assert_eq!(data.nodes.len(), 1);
+        assert_eq!(data.nodes[&1].lat, 52.9);
+        assert!(decode_import_bytes(&bytes[..20]).is_err());
     }
 }

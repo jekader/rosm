@@ -20,6 +20,7 @@
 //! are bounded, every coordinate and id is validated, downloads are capped at
 //! the OSM API's 0.25-square-degree limit, and `/import` accepts only
 //! `http(s)` URLs (never `file:` or a local path) with a response-size cap.
+//! Imports may be plain or gzip-compressed OSM XML/PBF.
 
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::fmt;

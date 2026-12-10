@@ -465,6 +465,9 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
             app.shell.preset_query = rest.to_owned();
             app.open_presets();
         }
+        "preset-xml" => {
+            app.load_preset_file(std::path::Path::new(rest.trim()))?;
+        }
         "preset-apply" => {
             let preset = rosm_core::preset::search(rest)
                 .first()

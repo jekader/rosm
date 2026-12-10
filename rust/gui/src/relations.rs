@@ -89,6 +89,53 @@ pub fn drop_move(from: usize, target: usize, len: usize) -> Option<(usize, usize
     (from != target && from < len && target < len).then_some((from, target))
 }
 
+/// Numbers the roles of a batch of added route members: the first member with
+/// a role keeps it, later members with the same role get `role_2`, `role_3`,
+/// ... continuing after the numbers the relation already uses. Empty roles
+/// (plain route ways) are left alone.
+pub fn number_route_roles(existing: &[Member], added: &mut [Member]) {
+    use std::collections::HashMap;
+    // Highest number taken per role family: "stop" takes 1, "stop_2" takes 2.
+    let mut used: HashMap<String, usize> = HashMap::new();
+    let mut note = |role: &str| {
+        if role.is_empty() {
+            return;
+        }
+        let (base, number) = split_role_number(role);
+        let entry = used.entry(base.to_owned()).or_insert(0);
+        *entry = (*entry).max(number);
+    };
+    for member in existing {
+        note(&member.role);
+    }
+    for member in added {
+        if member.role.is_empty() {
+            continue;
+        }
+        let (base, own) = split_role_number(&member.role);
+        let base = base.to_owned();
+        let entry = used.entry(base.clone()).or_insert(0);
+        if own > *entry {
+            *entry = own;
+        } else {
+            *entry += 1;
+            member.role = format!("{base}_{}", *entry);
+        }
+    }
+}
+
+/// Splits `stop_2` into `("stop", 2)`; a role without a numeric suffix is
+/// `(role, 1)`.
+fn split_role_number(role: &str) -> (&str, usize) {
+    if let Some((base, suffix)) = role.rsplit_once('_')
+        && let Ok(number) = suffix.parse::<usize>()
+        && number > 0
+    {
+        return (base, number);
+    }
+    (role, 1)
+}
+
 /// Parses a typed member reference: `n123`, `w123`, `r123`, the long forms
 /// `node 123` / `way:123` / `relation=123`, or a bare id for a node (JOSM's
 /// add-member dialog default). Returns the member kind and id.
@@ -277,9 +324,15 @@ impl RelationEditor {
 
     /// Inserts drafts for members added at `index`.
     pub fn after_add(&mut self, index: usize, count: usize, role: &str) {
-        for offset in 0..count {
+        let roles = vec![role.to_owned(); count];
+        self.after_add_many(index, &roles);
+    }
+
+    /// Inserts one draft per added member, in member order.
+    pub fn after_add_many(&mut self, index: usize, roles: &[String]) {
+        for (offset, role) in roles.iter().enumerate() {
             let at = (index + offset).min(self.roles.len());
-            self.roles.insert(at, role.to_owned());
+            self.roles.insert(at, role.clone());
         }
     }
 }
@@ -433,6 +486,35 @@ mod tests {
         editor.member_filter = "-type:way".to_owned();
         assert!(!editor.member_visible(way));
         assert!(editor.member_visible(node));
+    }
+
+    #[test]
+    fn route_roles_are_numbered_after_the_existing_ones() {
+        let member = |kind: &str, id: i64, role: &str| Member {
+            kind: kind.into(),
+            id,
+            role: role.into(),
+        };
+        let existing = vec![member("node", 1, "stop"), member("node", 2, "stop_2")];
+        let mut added = vec![
+            member("node", 3, "stop"),
+            member("node", 4, "stop"),
+            member("way", 5, ""),
+            member("node", 6, "platform"),
+            member("node", 7, "platform"),
+        ];
+        number_route_roles(&existing, &mut added);
+        let roles: Vec<&str> = added.iter().map(|member| member.role.as_str()).collect();
+        assert_eq!(roles, ["stop_3", "stop_4", "", "platform", "platform_2"]);
+        // A batch with no existing members keeps the first plain role.
+        let mut added = vec![member("node", 8, "stop"), member("node", 9, "stop")];
+        number_route_roles(&[], &mut added);
+        assert_eq!(added[0].role, "stop");
+        assert_eq!(added[1].role, "stop_2");
+        // An explicitly numbered role keeps its number.
+        let mut added = vec![member("node", 10, "stop_7")];
+        number_route_roles(&existing, &mut added);
+        assert_eq!(added[0].role, "stop_7");
     }
 
     #[test]

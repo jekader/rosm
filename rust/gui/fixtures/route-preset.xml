@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<presets xmlns="http://josm.openstreetmap.de/tagging-preset-1.0">
+  <item name="Bus Route" type="relation">
+    <key key="type" value="route" />
+    <key key="route" value="bus" />
+    <roles>
+      <role key="stop" text="Stop" type="node" member_expression="public_transport=stop_position" />
+      <role key="platform" text="Platform" type="node,way,closedway" member_expression="public_transport=platform" />
+      <role key="" text="Street" type="way,closedway" member_expression="highway" />
+    </roles>
+  </item>
+</presets>

@@ -998,22 +998,60 @@ impl RosmApp {
         }
     }
 
-    /// Adds the selected primitives to the edited relation with the draft role.
+    /// Adds the selected primitives to the edited relation, as one undo step.
+    ///
+    /// The role field wins for every member; when it is empty the matching
+    /// relation preset suggests a role per primitive (JOSM's
+    /// `suggestRoleForOsmPrimitive`). Route relations number repeated
+    /// suggested roles so two added stops do not carry the same role.
     pub fn add_selection_to_relation(&mut self) {
         let Some(id) = self.shell.relation_editor.target else {
             self.shell.set_status("Open a relation first");
             return;
         };
-        let role = self.shell.relation_editor.new_role.clone();
-        let mut members = self.selection_members(&role);
-        // A relation must not contain itself.
-        members.retain(|member| !(member.kind == "relation" && member.id == id));
+        let typed_role = self.shell.relation_editor.new_role.clone();
+        let relation_tags = self
+            .editor
+            .data
+            .relation(id)
+            .map(|relation| relation.tags.clone())
+            .unwrap_or_default();
+        let mut members = Vec::new();
+        for primitive in self.shell.selection.items().to_vec() {
+            // A relation must not contain itself.
+            if primitive == PrimitiveRef::Relation(id) {
+                continue;
+            }
+            let mut role = typed_role.clone();
+            if role.is_empty()
+                && let Some(suggested) = self.suggest_member_role(&relation_tags, primitive)
+            {
+                role = suggested;
+            }
+            members.push(rosm_core::model::Member {
+                kind: primitive.kind().to_owned(),
+                id: primitive.id(),
+                role,
+            });
+        }
         if members.is_empty() {
             self.shell
                 .set_status("Select primitives (other than the relation) to add");
             return;
         }
+        // Number repeated roles of suggested route members; a role the user
+        // typed is used verbatim for every member.
+        if typed_role.is_empty() && is_route_relation(&relation_tags) {
+            let existing = self
+                .editor
+                .data
+                .relation(id)
+                .map(|relation| relation.members.clone())
+                .unwrap_or_default();
+            crate::relations::number_route_roles(&existing, &mut members);
+        }
         let count = members.len();
+        let roles: Vec<String> = members.iter().map(|member| member.role.clone()).collect();
         match self.editor.add_relation_members(id, &members, None) {
             Ok(()) => {
                 self.dirty = true;
@@ -1025,7 +1063,7 @@ impl RosmApp {
                     .unwrap_or(count);
                 self.shell
                     .relation_editor
-                    .after_add(total - count, count, &role);
+                    .after_add_many(total - count, &roles);
                 if let Some(relation) = self.editor.data.relation(id) {
                     self.shell.relation_editor.sync(relation);
                 }
@@ -1035,6 +1073,36 @@ impl RosmApp {
             }
             Err(error) => self.shell.set_status(error.to_string()),
         }
+    }
+
+    /// The role the matching relation presets suggest for one primitive: the
+    /// first role whose member expression matches it and whose types accept
+    /// it (JOSM `TaggingPreset#suggestRoleForOsmPrimitive`).
+    fn suggest_member_role(
+        &self,
+        relation_tags: &rosm_core::model::Tags,
+        primitive: PrimitiveRef,
+    ) -> Option<String> {
+        for role in self.presets.relation_roles(relation_tags) {
+            if !role.types.is_empty()
+                && !role
+                    .types
+                    .iter()
+                    .any(|kind| preset_kind_accepts(*kind, primitive, &self.editor.data))
+            {
+                continue;
+            }
+            let Some(expression) = &role.member_expression else {
+                continue;
+            };
+            let Ok(query) = rosm_core::search::SearchQuery::parse(expression) else {
+                continue;
+            };
+            if query.matches(&self.editor.data, primitive.into(), &[]) {
+                return Some(role.key.clone());
+            }
+        }
+        None
     }
 
     /// Adds the member typed into the editor's by-id field, even when the
@@ -5501,6 +5569,37 @@ pub fn write_osm_file(path: &Path, data: &DataSet) -> io::Result<()> {
     }
 }
 
+/// Whether a relation's tags make it a route (or route master/superroute),
+/// where added member roles are numbered.
+fn is_route_relation(tags: &rosm_core::model::Tags) -> bool {
+    matches!(
+        tags.get("type"),
+        Some("route" | "route_master" | "superroute")
+    )
+}
+
+/// Whether a preset member type accepts one primitive. Closed-way and
+/// multipolygon roles also accept a closed way.
+fn preset_kind_accepts(
+    kind: rosm_core::preset::PresetKind,
+    primitive: PrimitiveRef,
+    data: &DataSet,
+) -> bool {
+    use rosm_core::preset::PresetKind;
+    let closed_way = match primitive {
+        PrimitiveRef::Way(id) => data.way(id).is_some_and(|way| {
+            way.nodes.len() >= 3 && way.nodes.first() == way.nodes.last()
+        }),
+        _ => false,
+    };
+    match kind {
+        PresetKind::Node => matches!(primitive, PrimitiveRef::Node(_)),
+        PresetKind::Way => matches!(primitive, PrimitiveRef::Way(_)),
+        PresetKind::ClosedWay | PresetKind::Multipolygon => closed_way,
+        PresetKind::Relation => matches!(primitive, PrimitiveRef::Relation(_)),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -7467,6 +7566,55 @@ mod tests {
         app.add_relation_member_by_id();
         assert!(app.shell.status.contains("not a member id"));
         assert_eq!(app.data().relation(id).unwrap().members.len(), 2);
+    }
+
+    #[test]
+    fn adding_a_selection_to_a_route_suggests_and_numbers_roles() {
+        const ROUTE_PRESET_XML: &str = r#"<presets xmlns="http://josm.openstreetmap.de/tagging-preset-1.0">
+              <item name="Bus Route" type="relation">
+                <key key="type" value="route" />
+                <key key="route" value="bus" />
+                <roles>
+                  <role key="stop" text="Stop" type="node" member_expression="public_transport=stop_position" />
+                  <role key="platform" text="Platform" type="node,way,closedway" member_expression="public_transport=platform" />
+                </roles>
+              </item>
+            </presets>"#;
+        let mut app = RosmApp::new(rosm_core::xml::parse_str(
+            "<osm version='0.6'>
+               <node id='1' lat='1' lon='1'><tag k='public_transport' v='stop_position'/></node>
+               <node id='2' lat='2' lon='2'><tag k='public_transport' v='stop_position'/></node>
+               <node id='3' lat='3' lon='3'><tag k='public_transport' v='platform'/></node>
+               <relation id='20'>
+                 <member type='node' ref='1' role='stop'/>
+                 <tag k='type' v='route'/><tag k='route' v='bus'/>
+               </relation>
+             </osm>",
+        ));
+        app.presets = rosm_core::preset::PresetCatalog::parse(ROUTE_PRESET_XML);
+        app.open_relation_editor(20);
+        app.shell
+            .selection
+            .set_many([PrimitiveRef::Node(2), PrimitiveRef::Node(3)]);
+        app.add_selection_to_relation();
+        let relation = app.data().relation(20).unwrap();
+        assert_eq!(relation.members.len(), 3);
+        assert_eq!(relation.members[1].role, "stop_2", "the stop role is numbered");
+        assert_eq!(relation.members[2].role, "platform");
+        assert_eq!(app.shell.relation_editor.roles, ["stop", "stop_2", "platform"]);
+        // Several selected objects are one undo step.
+        app.undo();
+        assert_eq!(app.data().relation(20).unwrap().members.len(), 1);
+
+        // A typed role wins over the suggestion, for every member.
+        app.shell.relation_editor.new_role = "via".to_owned();
+        app.shell
+            .selection
+            .set_many([PrimitiveRef::Node(2), PrimitiveRef::Node(3)]);
+        app.add_selection_to_relation();
+        let relation = app.data().relation(20).unwrap();
+        assert_eq!(relation.members[1].role, "via");
+        assert_eq!(relation.members[2].role, "via");
     }
 
     #[test]

@@ -1,0 +1,8 @@
+# Scripted state for docs/relation-add-selection.png: two selected objects
+# are added to the route, taking the preset's roles and numbering the second
+# stop after the one already in the relation.
+preset-xml fixtures/route-preset.xml
+relation-edit relation:20
+select node:2
+select-add node:3
+relation-add

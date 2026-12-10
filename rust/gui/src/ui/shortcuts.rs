@@ -1149,7 +1149,10 @@ mod tests {
         });
         let mut output = ctx.run_ui(input, |ui| handle(&mut app, ui.ctx()));
         output.textures_delta.clear();
-        assert!(!app.shell.open_dialog, "Ctrl+O no longer opens the dialog");
+        assert_eq!(
+            app.file_dialog_target, None,
+            "Ctrl+O no longer opens the file dialog"
+        );
 
         let mut input = egui::RawInput::default();
         input.events.push(egui::Event::Key {
@@ -1165,7 +1168,11 @@ mod tests {
         });
         let mut output = ctx.run_ui(input, |ui| handle(&mut app, ui.ctx()));
         output.textures_delta.clear();
-        assert!(app.shell.open_dialog, "the new binding runs Open");
+        assert_eq!(
+            app.file_dialog_target,
+            Some(crate::app::FileDialogTarget::OpenOsm),
+            "the new binding runs Open"
+        );
     }
 
     #[test]
@@ -1240,7 +1247,7 @@ mod tests {
     }
 
     #[test]
-    fn ctrl_o_opens_the_open_dialog_through_egui() {
+    fn ctrl_o_opens_the_file_dialog_through_egui() {
         let ctx = egui::Context::default();
         let mut app = crate::app::RosmApp::new(crate::osm::DataSet::default());
         let mut input = egui::RawInput::default();
@@ -1253,8 +1260,11 @@ mod tests {
         });
         let mut output = ctx.run_ui(input, |ui| handle(&mut app, ui.ctx()));
         output.textures_delta.clear();
-        assert!(app.shell.open_dialog);
-        assert_eq!(app.shell.status, "Enter a path to an OSM file");
+        assert_eq!(
+            app.file_dialog_target,
+            Some(crate::app::FileDialogTarget::OpenOsm)
+        );
+        assert_eq!(app.shell.status, "Choose an OSM file to open");
     }
 
     #[test]

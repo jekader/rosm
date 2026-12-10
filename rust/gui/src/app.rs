@@ -543,7 +543,7 @@ impl RosmApp {
     /// Writes the document to its source file through the core XML writer.
     pub fn save(&mut self) -> Result<(), String> {
         let Some(path) = self.source.clone() else {
-            self.shell.save_dialog = true;
+            self.pick_save_file();
             self.shell.set_status("Choose where to save the OSM file");
             return Ok(());
         };
@@ -4594,7 +4594,7 @@ impl RosmApp {
         self.shell.confirm_close = false;
         if self.source.is_none() {
             self.shell.quit_after_save = true;
-            self.shell.save_dialog = true;
+            self.pick_save_file();
             self.shell.set_status("Choose where to save the OSM file");
             return QuitDecision::Ask;
         }
@@ -4943,13 +4943,8 @@ impl RosmApp {
     pub fn run_command(&mut self, command: Command, ctx: &egui::Context) {
         match command {
             Command::Open => {
-                self.shell.open_dialog = true;
-                if self.shell.path_input.is_empty() {
-                    if let Some(source) = &self.source {
-                        self.shell.path_input = source.display().to_string();
-                    }
-                }
-                self.shell.set_status("Enter a path to an OSM file");
+                self.pick_open_file();
+                self.shell.set_status("Choose an OSM file to open");
             }
             Command::Save => {
                 let _ = self.save();
@@ -5849,13 +5844,21 @@ mod tests {
         app.move_node_to(1, 52.95, 8.45);
         app.request_quit();
         assert_eq!(app.confirm_quit_save(), QuitDecision::Ask);
-        assert!(app.shell.save_dialog, "a path is needed before saving");
+        assert_eq!(
+            app.file_dialog_target,
+            Some(FileDialogTarget::SaveOsm),
+            "the system save dialog is opened"
+        );
         assert!(app.shell.quit_after_save);
         assert!(app.dirty, "the dialog did not save anything yet");
 
         app.shell.cancel_close();
         assert!(!app.shell.quit_after_save);
-        assert!(app.shell.save_dialog, "the save dialog remains for the user");
+        assert_eq!(
+            app.file_dialog_target,
+            Some(FileDialogTarget::SaveOsm),
+            "the save dialog remains for the user"
+        );
     }
 
     #[test]

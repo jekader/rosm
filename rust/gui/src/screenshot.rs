@@ -416,6 +416,32 @@ mod tests {
     }
 
     #[test]
+    fn a_building_with_a_courtyard_is_filled_not_banded() {
+        let fixture =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/building-hole.osm");
+        let mut app = RosmApp::open(&fixture).expect("fixture parses");
+        app.shell.right_dock_open = false;
+        app.set_view(52.5030, 13.4008, 17.0);
+        let image = render_and_check(&mut app, "building-hole.png");
+        let rect = app.last_map_rect.expect("the map was laid out");
+        let point = app.map.screen_pos(rect, 52.5030, 13.4008);
+        let pixel = image.get_pixel(point.x as u32, point.y as u32).0;
+        // Building fill is #cb9999. Without the full-fill fix this point (74 px
+        // inside the outer ring) stayed at the black background because the
+        // 25 px MapCSS fill band only covers the edge.
+        assert!(
+            (i32::from(pixel[0]) - 0xcb).abs() <= 20
+                && (i32::from(pixel[1]) - 0x99).abs() <= 20
+                && (i32::from(pixel[2]) - 0x99).abs() <= 20,
+            "expected the building fill at {point:?}, got {pixel:?}"
+        );
+        // The courtyard remains a hole.
+        let hole = app.map.screen_pos(rect, 52.5030, 13.4030);
+        let pixel = image.get_pixel(hole.x as u32, hole.y as u32).0;
+        assert_eq!(pixel, [0, 0, 0, 255], "the inner ring stays unfilled");
+    }
+
+    #[test]
     fn renders_every_map_style() {
         let mut app = RosmApp::open(&style_fixture()).expect("style fixture parses");
         app.map.style.select("builtin:JOSM default").unwrap();

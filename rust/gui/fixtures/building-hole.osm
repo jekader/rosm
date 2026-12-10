@@ -1,0 +1,23 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<osm version='0.6' generator='ROSM regression fixture'>
+  <node id='1' lat='52.5000' lon='13.4000'/>
+  <node id='2' lat='52.5000' lon='13.4060'/>
+  <node id='3' lat='52.5060' lon='13.4060'/>
+  <node id='4' lat='52.5060' lon='13.4000'/>
+  <node id='5' lat='52.5017' lon='13.4017'/>
+  <node id='6' lat='52.5017' lon='13.4043'/>
+  <node id='7' lat='52.5043' lon='13.4043'/>
+  <node id='8' lat='52.5043' lon='13.4017'/>
+  <way id='10'>
+    <nd ref='1'/><nd ref='2'/><nd ref='3'/><nd ref='4'/><nd ref='1'/>
+  </way>
+  <way id='11'>
+    <nd ref='5'/><nd ref='6'/><nd ref='7'/><nd ref='8'/><nd ref='5'/>
+  </way>
+  <relation id='20'>
+    <member type='way' ref='10' role='outer'/>
+    <member type='way' ref='11' role='inner'/>
+    <tag k='type' v='multipolygon'/>
+    <tag k='building' v='yes'/>
+  </relation>
+</osm>

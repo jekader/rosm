@@ -359,6 +359,13 @@ fn paint_oneway_arrows(painter: &Painter, points: &[Pos2], reverse: bool) {
     }
 }
 
+/// Buildings are small and there is often no imagery underneath, so a
+/// partial (edge-band) fill would leave their middle black and look like a
+/// hole. Always fill them completely.
+fn is_building(tags: &Tags) -> bool {
+    tags.get("building").is_some() || tags.get("building:part").is_some()
+}
+
 /// Whether no MapCSS rule matched a way, so it would otherwise be invisible.
 fn is_unstyled(style: &crate::mappaint::Style) -> bool {
     style.line_color.is_none() && style.fill_color.is_none() && style.props.is_empty()
@@ -418,6 +425,10 @@ fn should_use_partial_fill(
     ratio < threshold
 }
 
+fn use_partial_fill(rings: &[(&[Pos2], bool)], style: &crate::mappaint::Style, building: bool) -> bool {
+    !building && should_use_partial_fill(rings, style.fill_extent, style.fill_extent_threshold)
+}
+
 /// Draws an area fill, either the whole even-odd area or, when the MapCSS
 /// `fill-extent` band is small enough, only a band along the edges.
 fn paint_area_fill(
@@ -425,8 +436,9 @@ fn paint_area_fill(
     rings: &[(&[Pos2], bool)],
     style: &crate::mappaint::Style,
     color: Color32,
+    building: bool,
 ) {
-    if should_use_partial_fill(rings, style.fill_extent, style.fill_extent_threshold) {
+    if use_partial_fill(rings, style, building) {
         let mut mesh = egui::Mesh::default();
         for (ring, outer) in rings {
             crate::area::fill_band_mesh(&mut mesh, ring, style.fill_extent, *outer, color);
@@ -1628,7 +1640,13 @@ impl MapView {
                     .zip(rings.iter())
                     .map(|(points, (outer, _))| (points.as_slice(), *outer))
                     .collect();
-                paint_area_fill(painter, &views, &style, colour);
+                paint_area_fill(
+                    painter,
+                    &views,
+                    &style,
+                    colour,
+                    is_building(&relation.tags),
+                );
             }
             for ring in &screen_rings {
                 let mut closed = ring.clone();
@@ -1792,7 +1810,13 @@ impl MapView {
                     && let Some(fill) = style.fill_color
                 {
                     let colour = with_opacity(fill, style.fill_opacity * style.opacity);
-                    paint_area_fill(painter, &[(&points[..], true)], &style, colour);
+                    paint_area_fill(
+                        painter,
+                        &[(&points[..], true)],
+                        &style,
+                        colour,
+                        is_building(&original.tags),
+                    );
                 }
                 let label = style.label(&original.tags);
                 painted.push(PaintedWay {
@@ -2978,5 +3002,45 @@ mod tests {
         let reversed = oneway_arrows(&line, 50.0, true);
         assert!((reversed[0].1.x + 1.0).abs() < 1e-4);
         assert!(oneway_arrows(&[Pos2::ZERO], 50.0, false).is_empty());
+    }
+
+    #[test]
+    fn building_areas_always_use_a_full_fill() {
+        let outer = vec![
+            Pos2::new(0.0, 0.0),
+            Pos2::new(500.0, 0.0),
+            Pos2::new(500.0, 500.0),
+            Pos2::new(0.0, 500.0),
+        ];
+        let inner = vec![
+            Pos2::new(150.0, 150.0),
+            Pos2::new(350.0, 150.0),
+            Pos2::new(350.0, 350.0),
+            Pos2::new(150.0, 350.0),
+        ];
+        let rings = [(&outer[..], true), (&inner[..], false)];
+        let mut style = crate::mappaint::Style {
+            fill_extent: 25.0,
+            fill_extent_threshold: 0.5,
+            ..Default::default()
+        };
+        assert!(
+            use_partial_fill(&rings, &style, false),
+            "a 150 px ring keeps a partial band"
+        );
+        assert!(
+            !use_partial_fill(&rings, &style, true),
+            "building rings are filled completely"
+        );
+        style.fill_extent = 0.0;
+        assert!(!use_partial_fill(&rings, &style, false));
+
+        let mut tags = Tags::new();
+        assert!(!is_building(&tags));
+        tags.put("building", "yes");
+        assert!(is_building(&tags));
+        let mut part = Tags::new();
+        part.put("building:part", "roof");
+        assert!(is_building(&part));
     }
 }

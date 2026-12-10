@@ -169,6 +169,14 @@ impl MultiTagEditor {
             value,
         })
     }
+
+    /// Adds the new row and clears the draft so the next tag starts empty.
+    pub fn take_new(&mut self) -> Option<MultiTagEdit> {
+        let edit = self.add_new()?;
+        self.new_key.clear();
+        self.new_value.clear();
+        Some(edit)
+    }
 }
 
 /// Draft rows for the currently selected primitive.
@@ -424,6 +432,15 @@ impl TagEditor {
             ops,
         })
     }
+
+    /// Adds the new row and clears the draft so Enter leaves an empty row for
+    /// the next tag.
+    pub fn take_new(&mut self) -> Option<TagEdit> {
+        let edit = self.add_new()?;
+        self.new_key.clear();
+        self.new_value.clear();
+        Some(edit)
+    }
 }
 
 #[cfg(test)]
@@ -561,6 +578,18 @@ mod tests {
                 value: "residential".to_owned()
             }]
         );
+    }
+
+    #[test]
+    fn taking_a_new_tag_clears_the_draft_row_for_the_next_one() {
+        let mut editor = TagEditor::default();
+        editor.reload(Some(PrimitiveRef::Way(3)), Some(&Tags::new()));
+        editor.new_key = "highway".to_owned();
+        editor.new_value = "residential".to_owned();
+        assert!(editor.take_new().is_some());
+        assert!(editor.new_key.is_empty());
+        assert!(editor.new_value.is_empty());
+        assert_eq!(editor.take_new(), None, "an empty row adds nothing");
     }
 
     #[test]

@@ -807,8 +807,10 @@ fn tag_editor(app: &mut RosmApp, ui: &mut egui::Ui) {
         ui.painter().hline(row_rect.x_range(), row_rect.max.y, stroke);
         ui.painter()
             .vline(row_rect.min.x + key_width, row_rect.y_range(), stroke);
-        let enter =
+        let enter_in_value =
             value_response.has_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
+        let enter_in_key =
+            key_response.has_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
         if key_response.has_focus() {
             focus = Some((
                 new_index,
@@ -825,15 +827,20 @@ fn tag_editor(app: &mut RosmApp, ui: &mut egui::Ui) {
                 editor.new_value.clone(),
             ));
         }
+        if enter_in_key && !editor.new_key.trim().is_empty() {
+            ui.memory_mut(|memory| memory.request_focus(egui::Id::new("tag-new-value")));
+        }
         ui.add_space(3.0);
         if ui
             .button(tr.t("Add tag"))
             .on_hover_text(tr.t("Add the key and value above (Enter in the value does the same)"))
             .clicked()
-            || enter
+            || enter_in_value
         {
-            if let Some(added) = editor.add_new() {
+            if let Some(added) = editor.take_new() {
                 edit = Some(added);
+                // Leave a fresh row ready for the next tag.
+                ui.memory_mut(|memory| memory.request_focus(egui::Id::new("tag-new-key")));
             }
         }
         if editor.rows.is_empty() {
@@ -1006,7 +1013,7 @@ fn multi_tag_editor(app: &mut RosmApp, ui: &mut egui::Ui) {
             Pos2::new(row_rect.min.x + key_width + 1.0, row_rect.min.y),
             Pos2::new(row_rect.max.x - 1.0, row_rect.max.y),
         );
-        tag_text_cell(
+        let key_response = tag_text_cell(
             ui,
             key_rect,
             &mut editor.new_key,
@@ -1025,17 +1032,23 @@ fn multi_tag_editor(app: &mut RosmApp, ui: &mut egui::Ui) {
         ui.painter().hline(row_rect.x_range(), row_rect.max.y, stroke);
         ui.painter()
             .vline(row_rect.min.x + key_width, row_rect.y_range(), stroke);
-        let enter =
+        let enter_in_value =
             new_value.has_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
+        let enter_in_key =
+            key_response.has_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
+        if enter_in_key && !editor.new_key.trim().is_empty() {
+            ui.memory_mut(|memory| memory.request_focus(egui::Id::new("multi-tag-new-value")));
+        }
         ui.add_space(3.0);
         if ui
             .button(tr.t("Add to all"))
             .on_hover_text(tr.t("Set the key and value above on every selected primitive"))
             .clicked()
-            || enter
+            || enter_in_value
         {
-            if let Some(added) = editor.add_new() {
+            if let Some(added) = editor.take_new() {
                 edit = Some(added);
+                ui.memory_mut(|memory| memory.request_focus(egui::Id::new("multi-tag-new-key")));
             }
         }
         if editor.rows.is_empty() {

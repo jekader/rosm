@@ -6,6 +6,7 @@
 + Data	+ Data
 + GPX	+ GPX
 + Imagery	+ Imagery
+>>	>>
 /path/to/editor.rosmsession	/path/to/editor.rosmsession
 /path/to/layer.osm	/path/to/layer.osm
 /path/to/photos or IMG_0001.jpg	/path/to/photos or IMG_0001.jpg
@@ -250,6 +251,7 @@ Imagery tile caches cleared	Imagery tile caches cleared
 Import	Import
 Import GPX	Import GPX
 Import a GPX track	Import a GPX track
+Info	Info
 Individual objects	Individual objects
 Interface scale	Interface scale
 Invert selection	Invert selection
@@ -308,6 +310,7 @@ Method	Method
 Min lat	Min lat
 Min lon	Min lon
 Mine	Mine
+Minimize the dock (View → Panels → Right dock)	Minimize the dock (View → Panels → Right dock)
 Minimap	Minimap
 Mirror	Mirror
 Mirror the selection east-west	Mirror the selection east-west

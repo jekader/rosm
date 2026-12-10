@@ -298,6 +298,11 @@ impl StyleSheet {
                 match link.kind {
                     LinkKind::Child => self.link_needs.parents[slot] = true,
                     LinkKind::Parent => self.link_needs.children[slot] = true,
+                    // Spatial selectors are validator-only; paint styles do
+                    // not need a link index for them.
+                    LinkKind::SubsetOrEqual
+                    | LinkKind::SupersetOrEqual
+                    | LinkKind::Crossing => {}
                 }
             }
         }
@@ -535,6 +540,9 @@ fn selector_matches(
             let candidates = match link.kind {
                 LinkKind::Child => links.parents,
                 LinkKind::Parent => links.children,
+                LinkKind::SubsetOrEqual
+                | LinkKind::SupersetOrEqual
+                | LinkKind::Crossing => return false,
             };
             return candidates.iter().any(|neighbor| {
                 neighbor_matches(&link.left, neighbor, zoom, settings, &link.link)
@@ -584,6 +592,9 @@ fn neighbor_matches(
             let candidates = match link.kind {
                 LinkKind::Child => &neighbor.parents,
                 LinkKind::Parent => &neighbor.children,
+                LinkKind::SubsetOrEqual
+                | LinkKind::SupersetOrEqual
+                | LinkKind::Crossing => return false,
             };
             candidates.iter().any(|candidate| {
                 neighbor_matches(&link.left, candidate, zoom, settings, &link.link)

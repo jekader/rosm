@@ -54,6 +54,9 @@ impl DataBuilder {
     }
 
     fn finish(self) -> DataSet {
+        let node_order = self.nodes.iter().map(|node| node.id).collect();
+        let way_order = self.ways.iter().map(|way| way.id).collect();
+        let relation_order = self.relations.iter().map(|relation| relation.id).collect();
         DataSet {
             nodes: self.nodes.into_iter().map(|node| (node.id, node)).collect(),
             ways: self.ways.into_iter().map(|way| (way.id, way)).collect(),
@@ -63,6 +66,9 @@ impl DataBuilder {
                 .map(|relation| (relation.id, relation))
                 .collect(),
             bounds: self.bounds,
+            node_order,
+            way_order,
+            relation_order,
         }
     }
 }

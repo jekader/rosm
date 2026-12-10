@@ -342,6 +342,15 @@ fn index_rules(rules: &'static [Rule]) -> RuleIndex {
         masks: Vec::with_capacity(rules.len()),
     };
     for (rule_index, rule) in rules.iter().enumerate() {
+        // `MapCSSTagChecker.createMapCSSTagCheckerIndex`: with
+        // `validator.other=false`, Other rules without a `set` are not even
+        // indexed (this also skips the expensive spatial Other rules).
+        if matches!(rule.declaration.error, Some((Severity::Other, _)))
+            && rule.declaration.sets.is_empty()
+        {
+            index.masks.push(0);
+            continue;
+        }
         let mut mask = 0;
         for selector in &rule.selectors {
             mask |= selector_kind_mask(selector);
@@ -485,9 +494,12 @@ pub fn run_with(
                 let matches =
                     rules[rule_index].evaluate_all_cached(&ds, *prim, &mut classes, &mut link_cache);
                 for found in matches {
-                    if found.severity == Severity::Other {
-                        // `ValidationTask.finish` drops info-level errors when the
-                        // `validator.other` preference is off (the GUI default).
+                    if found.severity == Severity::Other
+                        && rules[rule_index].declaration.sets.is_empty()
+                    {
+                        // `validator.other` is off by default. JOSM still runs
+                        // Other rules that set a MapCSS class, because later
+                        // rules depend on them, and reports their errors.
                         continue;
                     }
                     add_if_not_similar(to_error(&found), &mut errors);

@@ -198,6 +198,11 @@ pub struct DataSet {
     pub relations: BTreeMap<i64, Relation>,
     /// The data source bounds (`<bounds>`); `None` when the file has none.
     pub bounds: Option<Bounds>,
+    /// Document order of the primitives as read. JOSM's referrer lists and
+    /// `Storage` iteration follow this order; an empty list means "id order".
+    pub node_order: Vec<i64>,
+    pub way_order: Vec<i64>,
+    pub relation_order: Vec<i64>,
 }
 
 /// A `<bounds>` rectangle (`org.openstreetmap.josm.data.Bounds`).

@@ -20,6 +20,7 @@
 pub mod checker;
 pub mod data;
 pub mod expr;
+mod spatial;
 
 use std::collections::HashSet;
 
@@ -496,6 +497,12 @@ pub struct GeneralSelector {
 pub enum LinkKind {
     Child,
     Parent,
+    /// `∈` / `⊆`: elements inside the primitive under test.
+    SubsetOrEqual,
+    /// `⊇`: areas that contain the primitive under test.
+    SupersetOrEqual,
+    /// `⧉`: areas that cross the primitive under test.
+    Crossing,
 }
 
 #[derive(Clone, Debug)]
@@ -512,11 +519,13 @@ pub enum Selector {
     Link(LinkSelector),
 }
 
-/// The primitive a matching selector found next to the one under test.
-#[derive(Clone, Copy, Debug, Default)]
+/// The primitive(s) a matching selector found next to the one under test.
+#[derive(Clone, Debug, Default)]
 pub struct MatchState {
     pub parent: Option<Prim>,
     pub child: Option<Prim>,
+    /// All children of a spatial selector (`∈`, `⊇`, `⧉`).
+    pub children: Vec<Prim>,
     pub index: Option<usize>,
     pub count: Option<usize>,
 }
@@ -624,6 +633,31 @@ fn child_at(ds: &DataSet, prim: Prim, index: usize) -> Option<Prim> {
     }
 }
 
+const KIND_NODE: u8 = 1;
+const KIND_WAY: u8 = 2;
+const KIND_RELATION: u8 = 4;
+
+fn selector_kind_mask(selector: &Selector) -> u8 {
+    match selector {
+        Selector::General(general) => match general.base {
+            Base::Any => KIND_NODE | KIND_WAY | KIND_RELATION,
+            Base::Node => KIND_NODE,
+            Base::Way => KIND_WAY,
+            Base::Area => KIND_WAY | KIND_RELATION,
+            Base::Relation => KIND_RELATION,
+        },
+        Selector::Link(link) => selector_kind_mask(&link.right),
+    }
+}
+
+/// `OsmUtils.getLayer`: the `layer` tag, defaulting to `0`.
+fn osm_layer(ds: &DataSet, prim: Prim) -> String {
+    let tags = crate::mapcss::expr::tags_of(ds, prim);
+    tags.and_then(|tags| tags.get("layer"))
+        .unwrap_or("0")
+        .to_owned()
+}
+
 /// Cached left-hand match results for link selectors, keyed by selector
 /// identity, zoom and the parent/child primitive. Only selectors whose result
 /// cannot depend on the primitive's classes are cached.
@@ -711,6 +745,145 @@ impl LinkSelector {
                     }
                 }
                 false
+            }
+            LinkKind::SubsetOrEqual => {
+                if !spatial::is_area(env.ds, osm) {
+                    return false;
+                }
+                let Some(bounds) = spatial::bounds(env.ds, osm) else {
+                    return false;
+                };
+                let mask = selector_kind_mask(&self.left);
+                let candidates = env.ds.primitives_in_bounds(
+                    bounds.0,
+                    bounds.1,
+                    bounds.2,
+                    bounds.3,
+                    mask & KIND_NODE != 0,
+                    mask & KIND_WAY != 0,
+                    mask & KIND_RELATION != 0,
+                );
+                for candidate in candidates {
+                    if candidate == osm || spatial::is_member(env.ds, osm, candidate) {
+                        continue;
+                    }
+                    let mut left_state = MatchState {
+                        parent: Some(osm),
+                        ..MatchState::default()
+                    };
+                    if !self.left.matches(env, candidate, &mut left_state, cache) {
+                        continue;
+                    }
+                    if spatial::primitive_inside(env.ds, candidate, osm) {
+                        state.children.push(candidate);
+                    }
+                }
+                !state.children.is_empty()
+            }
+            LinkKind::SupersetOrEqual => {
+                let allowed = spatial::is_area(env.ds, osm)
+                    || matches!(osm, Prim::Node(_));
+                if !allowed {
+                    return false;
+                }
+                let Some(bounds) = spatial::bounds(env.ds, osm) else {
+                    return false;
+                };
+                let mask = selector_kind_mask(&self.left);
+                let candidates = env.ds.primitives_in_bounds(
+                    bounds.0,
+                    bounds.1,
+                    bounds.2,
+                    bounds.3,
+                    false,
+                    mask & KIND_WAY != 0,
+                    mask & KIND_RELATION != 0,
+                );
+                for candidate in candidates {
+                    if candidate == osm
+                        || !spatial::is_area(env.ds, candidate)
+                        || spatial::is_member(env.ds, candidate, osm)
+                    {
+                        continue;
+                    }
+                    let mut left_state = MatchState {
+                        parent: Some(osm),
+                        ..MatchState::default()
+                    };
+                    if !self.left.matches(env, candidate, &mut left_state, cache) {
+                        continue;
+                    }
+                    if spatial::primitive_inside(env.ds, osm, candidate) {
+                        state.children.push(candidate);
+                    }
+                }
+                !state.children.is_empty()
+            }
+            LinkKind::Crossing => {
+                if !spatial::is_area(env.ds, osm) {
+                    return false;
+                }
+                let Some(bounds) = spatial::bounds(env.ds, osm) else {
+                    return false;
+                };
+                let mask = selector_kind_mask(&self.left);
+                let candidates = env.ds.primitives_in_bounds(
+                    bounds.0,
+                    bounds.1,
+                    bounds.2,
+                    bounds.3,
+                    false,
+                    mask & KIND_WAY != 0,
+                    mask & KIND_RELATION != 0,
+                );
+                let layer = osm_layer(env.ds, osm);
+                let relation_members: Vec<Prim> = match osm {
+                    Prim::Relation(id) => env
+                        .ds
+                        .relation(id)
+                        .map(|relation| {
+                            relation
+                                .members
+                                .iter()
+                                .filter_map(|(kind, member, _)| match kind.as_str() {
+                                    "node" => Some(Prim::Node(*member)),
+                                    "way" => Some(Prim::Way(*member)),
+                                    "relation" => Some(Prim::Relation(*member)),
+                                    _ => None,
+                                })
+                                .collect()
+                        })
+                        .unwrap_or_default(),
+                    _ => Vec::new(),
+                };
+                for candidate in candidates {
+                    if candidate == osm || relation_members.contains(&candidate) {
+                        continue;
+                    }
+                    // JOSM skips a relation that has the way as a member: a way
+                    // never crosses its own parent relation's area.
+                    if matches!(osm, Prim::Way(_))
+                        && spatial::is_member(env.ds, candidate, osm)
+                    {
+                        continue;
+                    }
+                    if !spatial::is_area(env.ds, candidate)
+                        || osm_layer(env.ds, candidate) != layer
+                    {
+                        continue;
+                    }
+                    let mut left_state = MatchState {
+                        parent: Some(osm),
+                        ..MatchState::default()
+                    };
+                    if !self.left.matches(env, candidate, &mut left_state, cache) {
+                        continue;
+                    }
+                    if spatial::areas_cross(env.ds, osm, candidate) {
+                        state.children.push(candidate);
+                    }
+                }
+                !state.children.is_empty()
             }
         }
     }
@@ -952,6 +1125,22 @@ impl Rule {
                 .iter()
                 .filter_map(|fix| resolve_fix(selector, fix, &env, osm))
                 .collect();
+            if !state.children.is_empty() {
+                // Spatial selectors report one error per found child, like
+                // `Environment.children`.
+                for child in &state.children {
+                    matches.push(Match {
+                        message: message.clone(),
+                        description: description.clone(),
+                        severity: *severity,
+                        fixable: self.declaration.fixable,
+                        fixes: fixes.clone(),
+                        primitives: vec![osm, *child],
+                        highlighted: Vec::new(),
+                    });
+                }
+                continue;
+            }
             let mut primitives = vec![osm];
             let mut highlighted = Vec::new();
             if let Some(child) = state.child {
@@ -1058,8 +1247,7 @@ pub fn parse_stylesheet(text: &str) -> Vec<Rule> {
     let text = strip_comments(text);
     let mut rules = Vec::new();
     let mut position = 0;
-    while let Some(open) = text[position..].find('{') {
-        let open = position + open;
+    while let Some(open) = find_open_brace(&text, position) {
         let selector_text = text[position..open].trim();
         let Some(close) = matching_brace(&text, open) else {
             break;
@@ -1088,7 +1276,9 @@ pub(crate) fn strip_comments(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut chars = text.chars().peekable();
     let mut quote: Option<char> = None;
+    let mut in_regex = false;
     let mut escaped = false;
+    let mut previous = '\0';
     while let Some(c) = chars.next() {
         if let Some(q) = quote {
             out.push(c);
@@ -1098,6 +1288,15 @@ pub(crate) fn strip_comments(text: &str) -> String {
                 escaped = true;
             } else if c == q {
                 quote = None;
+            }
+        } else if in_regex {
+            out.push(c);
+            if escaped {
+                escaped = false;
+            } else if c == '\\' {
+                escaped = true;
+            } else if c == '/' {
+                in_regex = false;
             }
         } else if c == '"' || c == '\'' {
             quote = Some(c);
@@ -1110,29 +1309,100 @@ pub(crate) fn strip_comments(text: &str) -> String {
                     break;
                 }
             }
+            previous = ' ';
+        } else if c == '/' && matches!(previous, '[' | '=' | '~' | '!' | '^' | '$' | '*') {
+            // A regex literal: `'` inside it is not a string quote.
+            in_regex = true;
+            out.push(c);
         } else {
             // Push whole chars, never UTF-8 bytes cast to char: validator
             // stylesheets contain non-ASCII tag values such as "Straße".
             out.push(c);
         }
+        if !c.is_whitespace() {
+            previous = c;
+        }
     }
     out
+}
+
+/// Finds the next rule-opening `{`, skipping quoted strings and regexes
+/// (validator selectors contain regex quantifiers such as `{2,3}`).
+fn find_open_brace(text: &str, from: usize) -> Option<usize> {
+    let bytes = text.as_bytes();
+    let mut index = from;
+    let mut quote: Option<u8> = None;
+    let mut in_regex = false;
+    let mut escaped = false;
+    while index < bytes.len() {
+        let c = bytes[index];
+        if let Some(q) = quote {
+            if escaped {
+                escaped = false;
+            } else if c == b'\\' {
+                escaped = true;
+            } else if c == q {
+                quote = None;
+            }
+        } else if in_regex {
+            if escaped {
+                escaped = false;
+            } else if c == b'\\' {
+                escaped = true;
+            } else if c == b'/' {
+                in_regex = false;
+            }
+        } else {
+            match c {
+                b'"' | b'\'' => quote = Some(c),
+                b'/' if regex_can_start(bytes, index) => in_regex = true,
+                b'{' => return Some(index),
+                _ => {}
+            }
+        }
+        index += 1;
+    }
+    None
 }
 
 pub(crate) fn matching_brace(text: &str, open: usize) -> Option<usize> {
     let bytes = text.as_bytes();
     let mut depth = 0;
     let mut index = open;
+    let mut quote: Option<u8> = None;
+    let mut in_regex = false;
+    let mut escaped = false;
     while index < bytes.len() {
-        match bytes[index] {
-            b'{' => depth += 1,
-            b'}' => {
-                depth -= 1;
-                if depth == 0 {
-                    return Some(index);
-                }
+        let c = bytes[index];
+        if let Some(q) = quote {
+            if escaped {
+                escaped = false;
+            } else if c == b'\\' {
+                escaped = true;
+            } else if c == q {
+                quote = None;
             }
-            _ => {}
+        } else if in_regex {
+            if escaped {
+                escaped = false;
+            } else if c == b'\\' {
+                escaped = true;
+            } else if c == b'/' {
+                in_regex = false;
+            }
+        } else {
+            match c {
+                b'"' | b'\'' => quote = Some(c),
+                b'/' if regex_can_start(bytes, index) => in_regex = true,
+                b'{' => depth += 1,
+                b'}' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        return Some(index);
+                    }
+                }
+                _ => {}
+            }
         }
         index += 1;
     }
@@ -1213,6 +1483,9 @@ pub(crate) fn parse_selector(text: &str) -> Option<Selector> {
                 kind: match op {
                     '>' => LinkKind::Child,
                     '<' => LinkKind::Parent,
+                    '∈' | '⊆' => LinkKind::SubsetOrEqual,
+                    '⊇' => LinkKind::SupersetOrEqual,
+                    '⧉' => LinkKind::Crossing,
                     _ => return None,
                 },
             }))
@@ -1254,6 +1527,12 @@ fn split_chain(text: &str) -> Option<Chain<'_>> {
                 in_regex = false;
             }
         } else {
+            let ch = text[index..].chars().next().unwrap();
+            if depth == 0 && matches!(ch, '∈' | '⊆' | '⊇' | '⧉') {
+                link = Some((index, ch));
+                index += ch.len_utf8();
+                continue;
+            }
             match c {
                 b'"' | b'\'' => quote = Some(c),
                 b'[' => depth += 1,
@@ -1267,10 +1546,11 @@ fn split_chain(text: &str) -> Option<Chain<'_>> {
         index += 1;
     }
     if let Some((index, op)) = link {
+        let op_len = op.len_utf8();
         return Some(Chain::Link {
             left: text[..index].trim(),
             op,
-            right: &text[index + 1..],
+            right: &text[index + op_len..],
         });
     }
     if text.is_empty() {
@@ -2389,5 +2669,116 @@ mod tests {
                 "{name} parsed no rules"
             );
         }
+    }
+}
+
+
+#[cfg(test)]
+mod spatial_selector_tests {
+    use super::*;
+    use crate::mapcss::data::{DataSet, Node, Prim, Tags, Way};
+
+    fn square(ds: &mut DataSet, base: i64, way: i64, min: f64, max: f64, tags: &[(&str, &str)]) {
+        for (i, (lon, lat)) in [
+            (min, min),
+            (max, min),
+            (max, max),
+            (min, max),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            ds.nodes.push(Node {
+                id: base + i as i64,
+                lon,
+                lat,
+                tags: Tags::new(),
+            });
+        }
+        let mut way_tags = Tags::new();
+        for (key, value) in tags {
+            way_tags.put(*key, *value);
+        }
+        ds.ways.push(Way {
+            id: way,
+            nodes: vec![base, base + 1, base + 2, base + 3, base],
+            tags: way_tags,
+        });
+    }
+
+    fn matches(selector: &Selector, ds: &DataSet, prim: Prim) -> MatchState {
+        let classes = HashSet::new();
+        let env = Env {
+            ds,
+            classes: &classes,
+            zoom: None,
+        };
+        let mut state = MatchState::default();
+        let mut cache = LinkMatchCache::new();
+        assert!(selector.matches(&env, prim, &mut state, &mut cache));
+        state
+    }
+
+    #[test]
+    fn spatial_operators_parse() {
+        assert!(matches!(
+            parse_selector("node ∈ area[building]").map(|s| match s {
+                Selector::Link(link) => link.kind,
+                _ => panic!(),
+            }),
+            Some(LinkKind::SubsetOrEqual)
+        ));
+        assert!(matches!(
+            parse_selector("area[power] ⊇ *[transformer]").map(|s| match s {
+                Selector::Link(link) => link.kind,
+                _ => panic!(),
+            }),
+            Some(LinkKind::SupersetOrEqual)
+        ));
+        assert!(matches!(
+            parse_selector("area[building] ⧉ area[building]").map(|s| match s {
+                Selector::Link(link) => link.kind,
+                _ => panic!(),
+            }),
+            Some(LinkKind::Crossing)
+        ));
+    }
+
+    #[test]
+    fn inside_finds_contained_primitives() {
+        let mut ds = DataSet::default();
+        square(&mut ds, 1, 10, 0.0, 10.0, &[("building", "yes")]);
+        ds.nodes.push(Node {
+            id: 100,
+            lon: 5.0,
+            lat: 5.0,
+            tags: Tags::new(),
+        });
+        square(&mut ds, 20, 11, 1.0, 2.0, &[("building", "yes")]);
+        let selector = parse_selector("*[building] ∈ area[building]").unwrap();
+        let state = matches(&selector, &ds, Prim::Way(10));
+        // The outer way is its own area; the inner building way is the child.
+        assert_eq!(state.children, vec![Prim::Way(11)]);
+    }
+
+    #[test]
+    fn superset_finds_enclosing_areas_and_crossing_finds_overlaps() {
+        let mut ds = DataSet::default();
+        square(&mut ds, 1, 10, 0.0, 10.0, &[("power", "substation")]);
+        square(&mut ds, 20, 11, 1.0, 2.0, &[("building", "yes")]);
+        square(&mut ds, 40, 12, 1.5, 2.5, &[("building", "yes")]);
+        ds.nodes.push(Node {
+            id: 200,
+            lon: 1.5,
+            lat: 1.5,
+            tags: Tags::new(),
+        });
+        let superset = parse_selector("area[power=substation] ⊇ *[building]").unwrap();
+        let state = matches(&superset, &ds, Prim::Way(11));
+        assert_eq!(state.children, vec![Prim::Way(10)]);
+
+        let crossing = parse_selector("area[building] ⧉ area[building]").unwrap();
+        let state = matches(&crossing, &ds, Prim::Way(11));
+        assert!(state.children.contains(&Prim::Way(12)), "{state:?}");
     }
 }

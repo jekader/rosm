@@ -349,6 +349,13 @@ pub fn parse_bytes_ordered(bytes: &[u8]) -> (DataSet, Vec<PrimitiveRef>) {
             _ => {}
         }
     }
+    for reference in &order {
+        match reference {
+            PrimitiveRef::Node(id) => data.node_order.push(*id),
+            PrimitiveRef::Way(id) => data.way_order.push(*id),
+            PrimitiveRef::Relation(id) => data.relation_order.push(*id),
+        }
+    }
     (data, order)
 }
 

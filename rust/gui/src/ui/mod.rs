@@ -267,14 +267,19 @@ impl Default for GridSettings {
 }
 
 impl GridSettings {
-    /// Clamps the spacing to a usable range (about 1 m to 10°).
+    /// Clamps the spacing to a usable range (about 1 m to 10°). A non-finite
+    /// value (a torn config line read as NaN) is ignored.
     pub fn set_spacing(&mut self, spacing_deg: f64) {
-        self.spacing_deg = spacing_deg.clamp(1e-5, 10.0);
+        if spacing_deg.is_finite() {
+            self.spacing_deg = spacing_deg.clamp(1e-5, 10.0);
+        }
     }
 
     /// Clamps the engineering spacing to 1 m .. 1000 km.
     pub fn set_spacing_m(&mut self, spacing_m: f64) {
-        self.spacing_m = spacing_m.clamp(1.0, 1_000_000.0);
+        if spacing_m.is_finite() {
+            self.spacing_m = spacing_m.clamp(1.0, 1_000_000.0);
+        }
     }
 
     /// Stores the rotation normalised into [0, 90) like JOSM's grid action.
@@ -294,6 +299,17 @@ impl GridSettings {
     pub fn first_line(&self, min: f64, origin: f64) -> f64 {
         let step = self.spacing_deg.clamp(1e-5, 10.0);
         origin + ((min - origin) / step).floor() * step
+    }
+
+    /// Whether the spacing/origin values can be drawn at all. A torn config or
+    /// a bad restore may hold zero, NaN or infinity; the paint loops must then
+    /// draw nothing instead of iterating on a degenerate step.
+    pub fn is_renderable(&self) -> bool {
+        self.spacing_deg.is_finite()
+            && self.spacing_deg > 0.0
+            && self.origin_lat.is_finite()
+            && self.origin_lon.is_finite()
+            && (!self.engineering || (self.spacing_m.is_finite() && self.spacing_m > 0.0))
     }
 }
 

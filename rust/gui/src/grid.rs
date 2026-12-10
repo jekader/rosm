@@ -61,6 +61,13 @@ pub fn projected_lines(
     let mut lines = Vec::new();
     if !(spacing_x.is_finite() && spacing_x > 0.0)
         || !(spacing_y.is_finite() && spacing_y > 0.0)
+        || !rotation.is_finite()
+        || !origin.0.is_finite()
+        || !origin.1.is_finite()
+        || !area.min_x.is_finite()
+        || !area.min_y.is_finite()
+        || !area.max_x.is_finite()
+        || !area.max_y.is_finite()
     {
         return lines;
     }
@@ -189,6 +196,29 @@ mod tests {
     fn a_tiny_spacing_is_capped_instead_of_hanging() {
         let lines = projected_lines(area(), 1e-9, 1e-9, 0.0, (0.0, 0.0));
         assert!(lines.is_empty());
+    }
+
+    #[test]
+    fn a_non_finite_spacing_makes_no_lines() {
+        use crate::ui::GridSettings;
+        let mut settings = GridSettings::default();
+        settings.set_spacing(f64::NAN);
+        assert_eq!(settings.spacing_deg, 0.01, "NaN must not replace the spacing");
+        settings.set_spacing_m(f64::INFINITY);
+        assert_eq!(settings.spacing_m, 100.0);
+        settings.spacing_deg = f64::NAN;
+        assert!(!settings.is_renderable());
+        settings.spacing_deg = 0.0;
+        assert!(!settings.is_renderable());
+        settings.spacing_deg = 0.01;
+        settings.engineering = true;
+        settings.spacing_m = f64::NAN;
+        assert!(!settings.is_renderable());
+
+        assert!(projected_lines(area(), f64::NAN, 2.0, 0.0, (0.0, 0.0)).is_empty());
+        assert!(projected_lines(area(), 0.0, 2.0, 0.0, (0.0, 0.0)).is_empty());
+        assert!(projected_lines(area(), 2.0, 2.0, f64::NAN, (0.0, 0.0)).is_empty());
+        assert!(projected_lines(area(), 2.0, 2.0, 0.0, (f64::NAN, 0.0)).is_empty());
     }
 
     #[test]

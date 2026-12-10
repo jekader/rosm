@@ -1666,6 +1666,11 @@ impl RosmApp {
         if !grid.visible || rect.width() < 1.0 || rect.height() < 1.0 {
             return;
         }
+        // A torn config or a bad restore must never feed a degenerate step into
+        // the line loops below.
+        if !grid.is_renderable() {
+            return;
+        }
         let stroke = egui::Stroke::new(1.0, grid.color);
         if grid.engineering {
             let (min_lat, min_lon) =
@@ -5771,6 +5776,30 @@ mod tests {
 
         let saved = std::fs::read_to_string(&path).expect("config written");
         assert!(saved.contains("map_background = \"#ff0000\""), "{saved}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_torn_config_falls_back_to_safe_values() {
+        let dir = std::env::temp_dir().join("rosm-torn-config-test");
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let path = dir.join("config.toml");
+        // A truncated write: zero spacing, non-finite origin, an unterminated
+        // string and a non-boolean.
+        std::fs::write(
+            &path,
+            "[display]\ngrid_spacing = 0\ngrid_origin_lat = NaN\ngrid_origin_lon = inf\nmap_background = \"#12\ngrid_visible = maybe\n",
+        )
+        .expect("initial config");
+
+        let mut app = app();
+        app.load_settings_from(&path).expect("a torn config still loads");
+        assert!(app.shell.grid.spacing_deg.is_finite());
+        assert!(app.shell.grid.spacing_deg >= 1e-5);
+        assert_eq!(app.shell.grid.origin_lat, 0.0);
+        assert_eq!(app.shell.grid.origin_lon, 0.0);
+        assert_eq!(app.map.background, crate::map::MAP_BACKGROUND);
+        assert!(app.shell.grid.is_renderable());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

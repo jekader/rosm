@@ -2972,8 +2972,23 @@ impl RosmApp {
         }
         self.shell.grid.visible = saved.grid_visible;
         self.shell.grid.set_spacing(saved.grid_spacing);
-        self.shell.grid.origin_lat = saved.grid_origin_lat;
-        self.shell.grid.origin_lon = saved.grid_origin_lon;
+        let origin_ok = |lat: f64, lon: f64| {
+            lat.is_finite()
+                && lon.is_finite()
+                && (-90.0..=90.0).contains(&lat)
+                && (-180.0..=180.0).contains(&lon)
+        };
+        if origin_ok(saved.grid_origin_lat, saved.grid_origin_lon) {
+            self.shell.grid.origin_lat = saved.grid_origin_lat;
+            self.shell.grid.origin_lon = saved.grid_origin_lon;
+        } else {
+            eprintln!(
+                "warning: ignoring an invalid grid origin ({}, {})",
+                saved.grid_origin_lat, saved.grid_origin_lon
+            );
+            self.shell.grid.origin_lat = 0.0;
+            self.shell.grid.origin_lon = 0.0;
+        }
         self.shell.grid.engineering = saved.grid_engineering;
         self.shell.grid.set_spacing_m(saved.grid_spacing_m);
         self.shell.grid.set_rotation(saved.grid_rotation);

@@ -1221,19 +1221,59 @@ impl SavedSettings {
     /// same private-file permissions as [`Self::save`]. The caller validates
     /// it with [`Self::parse`] first.
     pub fn save_text(path: &Path, text: &str) -> Result<(), String> {
-        if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent).map_err(|error| {
-                format!("Could not create {}: {error}", parent.display())
-            })?;
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::PermissionsExt;
-                let _ = std::fs::set_permissions(
-                    parent,
-                    std::fs::Permissions::from_mode(0o700),
-                );
-            }
+        write_private_atomic(path, text)
+    }
+}
+
+/// Runs `f` while holding an exclusive lock on the lock file next to `path`,
+/// so two ROSM instances sharing a config or session file cannot interleave
+/// their writes. When the lock cannot be created (a read-only directory) `f`
+/// still runs: the atomic rename below is what prevents a torn file.
+fn with_file_lock<T>(path: &Path, f: impl FnOnce() -> T) -> T {
+    let parent = path.parent().unwrap_or_else(|| Path::new("."));
+    let name = path
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "rosm".to_owned());
+    let lock_path = parent.join(format!(".{name}.lock"));
+    match std::fs::OpenOptions::new()
+        .create(true)
+        .write(true)
+        .truncate(false)
+        .open(&lock_path)
+    {
+        Ok(file) => {
+            let _ = file.lock();
+            let result = f();
+            let _ = file.unlock();
+            result
         }
+        Err(_) => f(),
+    }
+}
+
+/// Writes `text` to `path` through a temporary file in the same directory and
+/// an atomic rename, under a per-file lock. A reader never sees a half-written
+/// config or session, and the file keeps the owner-only permissions.
+pub fn write_private_atomic(path: &Path, text: &str) -> Result<(), String> {
+    with_file_lock(path, || write_private_atomic_locked(path, text))
+}
+
+fn write_private_atomic_locked(path: &Path, text: &str) -> Result<(), String> {
+    let parent = path.parent().unwrap_or_else(|| Path::new("."));
+    std::fs::create_dir_all(parent)
+        .map_err(|error| format!("Could not create {}: {error}", parent.display()))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(parent, std::fs::Permissions::from_mode(0o700));
+    }
+    let name = path
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "rosm".to_owned());
+    let temporary = parent.join(format!(".{name}.tmp-{}", std::process::id()));
+    let result = (|| -> Result<(), String> {
         let mut options = std::fs::OpenOptions::new();
         options.write(true).create(true).truncate(true);
         #[cfg(unix)]
@@ -1242,17 +1282,24 @@ impl SavedSettings {
             options.mode(0o600);
         }
         let mut file = options
-            .open(path)
-            .map_err(|error| format!("Could not write {}: {error}", path.display()))?;
+            .open(&temporary)
+            .map_err(|error| format!("Could not write {}: {error}", temporary.display()))?;
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            // An existing file keeps its mode with open(); enforce 0600.
             let _ = file.set_permissions(std::fs::Permissions::from_mode(0o600));
         }
         file.write_all(text.as_bytes())
-            .map_err(|error| format!("Could not write {}: {error}", path.display()))
+            .map_err(|error| format!("Could not write {}: {error}", temporary.display()))?;
+        file.sync_all()
+            .map_err(|error| format!("Could not write {}: {error}", temporary.display()))?;
+        std::fs::rename(&temporary, path)
+            .map_err(|error| format!("Could not replace {}: {error}", path.display()))
+    })();
+    if result.is_err() {
+        let _ = std::fs::remove_file(&temporary);
     }
+    result
 }
 
 /// The map background used before the black default. A stored value equal to

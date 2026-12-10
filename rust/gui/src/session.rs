@@ -219,8 +219,7 @@ impl RosmApp {
     /// Writes the session to `path`.
     pub fn save_session(&mut self, path: &Path) -> Result<(), String> {
         let text = Session::from_app(self).to_text();
-        std::fs::write(path, text)
-            .map_err(|error| format!("Could not save {}: {error}", path.display()))?;
+        crate::settings::write_private_atomic(path, &text)?;
         self.shell
             .set_status(format!("Saved session {}", path.display()));
         Ok(())
@@ -262,11 +261,19 @@ impl RosmApp {
                 }
             }
         }
-        self.map.center_lat = session.center_lat;
-        self.map.center_lon = session.center_lon;
-        self.map.zoom = session
-            .zoom
-            .clamp(crate::map::MapView::MIN_ZOOM, crate::map::MapView::MAX_ZOOM);
+        if session.center_lat.is_finite()
+            && session.center_lon.is_finite()
+            && (-90.0..=90.0).contains(&session.center_lat)
+            && (-180.0..=180.0).contains(&session.center_lon)
+        {
+            self.map.center_lat = session.center_lat;
+            self.map.center_lon = session.center_lon;
+        }
+        if session.zoom.is_finite() {
+            self.map.zoom = session
+                .zoom
+                .clamp(crate::map::MapView::MIN_ZOOM, crate::map::MapView::MAX_ZOOM);
+        }
         self.map.show_nodes = session.show_nodes;
         self.map.show_ways = session.show_ways;
         self.shell.theme = session.theme;
@@ -431,6 +438,51 @@ mod tests {
         let error = app.load_session(&path).unwrap_err();
         assert!(error.contains("Could not read"));
         assert_eq!(app.map.zoom, 700.0);
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn sessions_are_written_atomically_under_a_lock() {
+        let path = std::env::temp_dir().join(format!(
+            "rosm-gui-session-atomic-{}.rosmsession",
+            std::process::id()
+        ));
+        let mut app = fixture();
+        app.map.zoom = 500.0;
+        app.save_session(&path).unwrap();
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert_eq!(Session::parse(&text).unwrap().zoom, 500.0);
+
+        // Four writers race on one file; the lock plus the rename means a
+        // reader only ever sees one complete session.
+        let handles: Vec<_> = (0..4)
+            .map(|writer| {
+                let path = path.clone();
+                std::thread::spawn(move || {
+                    for round in 0..10 {
+                        let text = format!("rosm-session 1\nzoom {}\n", writer * 100 + round);
+                        crate::settings::write_private_atomic(&path, &text).unwrap();
+                    }
+                })
+            })
+            .collect();
+        for handle in handles {
+            handle.join().unwrap();
+        }
+        let text = std::fs::read_to_string(&path).unwrap();
+        Session::parse(&text).expect("the session file is never torn");
+
+        // No temporary file is left behind (the lock file is intentional).
+        let name = path.file_name().unwrap().to_string_lossy().into_owned();
+        let leftovers: Vec<String> = std::fs::read_dir(path.parent().unwrap())
+            .unwrap()
+            .filter_map(|entry| {
+                let entry = entry.unwrap();
+                let file = entry.file_name().to_string_lossy().into_owned();
+                file.starts_with(&format!(".{name}.tmp-")).then_some(file)
+            })
+            .collect();
+        assert!(leftovers.is_empty(), "{leftovers:?}");
         let _ = std::fs::remove_file(path);
     }
 }

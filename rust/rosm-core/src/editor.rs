@@ -1094,30 +1094,41 @@ impl Editor {
                 }
                 points.push((*node, target.lat, target.lon));
             }
-            let (mut a, mut b, mut best) = (points[0], points[1], -1.0);
-            for i in 0..points.len() {
-                for j in i + 1..points.len() {
-                    let distance =
-                        (points[i].1 - points[j].1).powi(2) + (points[i].2 - points[j].2).powi(2);
+            // JOSM projects in EastNorth (EPSG:3857), not in lat/lon degrees.
+            let projected: Vec<(i64, f64, f64)> = points
+                .iter()
+                .map(|(id, lat, lon)| {
+                    let (east, north) = east_north(*lat, *lon);
+                    (*id, east, north)
+                })
+                .collect();
+            let (mut a, mut b, mut best) = (projected[0], projected[1], -1.0);
+            for i in 0..projected.len() {
+                for j in i + 1..projected.len() {
+                    let distance = (projected[i].1 - projected[j].1).powi(2)
+                        + (projected[i].2 - projected[j].2).powi(2);
                     if distance > best {
                         best = distance;
-                        a = points[i];
-                        b = points[j];
+                        a = projected[i];
+                        b = projected[j];
                     }
                 }
             }
             if best <= 0.0 {
                 return err("the selected nodes are all at the same position");
             }
-            let (ay, ax) = (a.1, a.2);
-            let (by, bx) = (b.1, b.2);
-            let (dy, dx) = (by - ay, bx - ax);
-            let len_sq = dy * dy + dx * dx;
+            let (ax, ay) = (a.1, a.2);
+            let (bx, by) = (b.1, b.2);
+            let (dx, dy) = (bx - ax, by - ay);
+            let len_sq = dx * dx + dy * dy;
             let mut moved = 0;
-            for (id, lat, lon) in &points {
-                let t = ((lat - ay) * dy + (lon - ax) * dx) / len_sq;
-                let (new_lat, new_lon) = (ay + t * dy, ax + t * dx);
-                if (new_lat - lat).abs() > 1e-12 || (new_lon - lon).abs() > 1e-12 {
+            for (id, east, north) in &projected {
+                let t = ((east - ax) * dx + (north - ay) * dy) / len_sq;
+                let (new_east, new_north) = (ax + t * dx, ay + t * dy);
+                let (new_lat, new_lon) = lat_lon(new_east, new_north);
+                if (new_lat - points.iter().find(|(p, _, _)| p == id).unwrap().1).abs() > 1e-12
+                    || (new_lon - points.iter().find(|(p, _, _)| p == id).unwrap().2).abs() > 1e-12
+                {
                     let target = data.node_mut(*id).expect("nodes checked above");
                     target.lat = new_lat;
                     target.lon = new_lon;
@@ -1129,9 +1140,9 @@ impl Editor {
         })
     }
 
-    /// Arranges the given nodes evenly on a circle around their centroid,
-    /// keeping the mean radius (JOSM `AlignInCircleAction`, nodes-only case).
-    /// Angles are distributed uniformly starting at the first node's angle.
+    /// Arranges the given nodes on a circle (JOSM `AlignInCircleAction`,
+    /// nodes-only case): the center is the least-squares circle center of the
+    /// nodes, every node keeps its angle and takes the mean radius.
     pub fn align_in_circle(&mut self, nodes: &[i64]) -> Result<usize, EditError> {
         let mut unique: Vec<i64> = Vec::new();
         for node in nodes {
@@ -3270,6 +3281,108 @@ fn planar(lat: f64, lon: f64) -> (f64, f64) {
 
 fn from_planar(x: f64, y: f64) -> (f64, f64) {
     (y, x / y.to_radians().cos().max(1e-6))
+}
+
+/// EPSG:3857 (spherical Mercator) east/north in meters, the oracle's projection.
+fn east_north(lat: f64, lon: f64) -> (f64, f64) {
+    (
+        lon.to_radians() * EARTH_RADIUS_M,
+        (std::f64::consts::FRAC_PI_4 + lat.to_radians() / 2.0)
+            .tan()
+            .ln()
+            * EARTH_RADIUS_M,
+    )
+}
+
+fn lat_lon(x: f64, y: f64) -> (f64, f64) {
+    let lat = (2.0 * (y / EARTH_RADIUS_M).exp().atan() - std::f64::consts::FRAC_PI_2).to_degrees();
+    let lon = (x / EARTH_RADIUS_M).to_degrees();
+    (lat, lon)
+}
+
+/// JOSM `CreateCircleAction.distributeNodes`: apportions the extra nodes to the
+/// arcs by angular width, largest remainder first.
+fn distribute_circle_nodes(widths: &[f64], nodes_count: usize) -> Vec<usize> {
+    let mut count = vec![0; widths.len()];
+    let mut remainder = vec![0.0; widths.len()];
+    let mut assigned = 0;
+    for i in 0..widths.len() {
+        let part = widths[i] / 2.0 / std::f64::consts::PI * nodes_count as f64;
+        count[i] = part.floor() as usize;
+        remainder[i] = part - count[i] as f64;
+        assigned += count[i];
+    }
+    while assigned < nodes_count {
+        let mut max = 0;
+        for i in 1..widths.len() {
+            if remainder[i] > remainder[max] {
+                max = i;
+            }
+        }
+        count[max] += 1;
+        remainder[max] = 0.0;
+        assigned += 1;
+    }
+    count
+}
+
+/// JOSM `Geometry.isClockwise(List<INode>)` on a closed ring of lat/lon pairs.
+fn is_clockwise(ring: &[(f64, f64)]) -> bool {
+    let count = ring.len();
+    if count < 3 || ring[0] != ring[count - 1] {
+        return false;
+    }
+    let mut area2 = 0.0;
+    for index in 1..=count {
+        let previous = ring[index - 1];
+        let current = ring[index % count];
+        area2 += previous.1 * current.0;
+        area2 -= current.1 * previous.0;
+    }
+    area2 < 0.0
+}
+
+/// JOSM `Geometry.getCenter`: least-squares intersection of the edge bisectors
+/// of the points (EastNorth), or `None` when there is no solution.
+fn circle_center(points: &[(i64, f64, f64)]) -> Option<(f64, f64)> {
+    let nc = points.len();
+    if nc < 3 {
+        return None;
+    }
+    let mut a = vec![0.0; nc];
+    let mut b = vec![0.0; nc];
+    let mut c = vec![0.0; nc];
+    for i in 0..nc {
+        let (e1, n1) = (points[i].1, points[i].2);
+        let (e2, n2) = (points[(i + 1) % nc].1, points[(i + 1) % nc].2);
+        a[i] = e1 - e2;
+        b[i] = n1 - n2;
+        let d = (a[i] * a[i] + b[i] * b[i]).sqrt();
+        if d == 0.0 {
+            return None;
+        }
+        a[i] /= d;
+        b[i] /= d;
+        let (xc, yc) = ((e1 + e2) / 2.0, (n1 + n2) / 2.0);
+        c[i] = -(a[i] * xc + b[i] * yc);
+    }
+    let (mut a11, mut a12, mut a22) = (0.0, 0.0, 0.0);
+    let (mut b1, mut b2) = (0.0, 0.0);
+    for i in 0..nc {
+        a11 += a[i] * a[i];
+        a12 += a[i] * b[i];
+        a22 += b[i] * b[i];
+        b1 -= a[i] * c[i];
+        b2 -= b[i] * c[i];
+    }
+    let det = a11 * a22 - a12 * a12;
+    if det.abs() < 1e-5 {
+        return None;
+    }
+    let inv11 = a22 / det;
+    let inv12 = -a12 / det;
+    let inv22 = a11 / det;
+    Some((inv11 * b1 + inv12 * b2, inv12 * b1 + inv22 * b2))
 }
 
 const EARTH_RADIUS_M: f64 = 6_378_137.0;

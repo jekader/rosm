@@ -310,6 +310,11 @@ impl FilterState {
 /// way visible. A primitive hidden by an inverted filter alone is "passive" and
 /// becomes visible again when any parent way or multipolygon is visible.
 pub fn compute_marks(data: &DataSet, entries: &[FilterEntry]) -> FilterMarks {
+    // No enabled filter marks anything. Avoid the inheritance passes below:
+    // they walk every way and node, which is noticeable on a country extract.
+    if !entries.iter().any(|entry| entry.enabled) {
+        return FilterMarks::default();
+    }
     let mut hidden = MarksByExplicit::default();
     let mut disabled = MarksByExplicit::default();
     let mut keep_visible = HashSet::new();
@@ -352,8 +357,25 @@ pub fn compute_marks(data: &DataSet, entries: &[FilterEntry]) -> FilterMarks {
         hidden: hidden.all(),
         disabled: disabled.all(),
     };
-    inherit_relation_members(data, &mut marks.hidden, &mut hidden.explicit);
-    inherit_relation_members(data, &mut marks.disabled, &mut disabled.explicit);
+    // Nothing matched: no inheritance to do either.
+    if marks.hidden.is_empty() && marks.disabled.is_empty() {
+        return FilterMarks::default();
+    }
+    // Build the multipolygon parent index once instead of scanning every
+    // relation for every way (quadratic on large extracts).
+    let multipolygon_parents = multipolygon_parent_ways(data);
+    inherit_relation_members(
+        &multipolygon_parents,
+        data,
+        &mut marks.hidden,
+        &mut hidden.explicit,
+    );
+    inherit_relation_members(
+        &multipolygon_parents,
+        data,
+        &mut marks.disabled,
+        &mut disabled.explicit,
+    );
     inherit_way_nodes(data, &mut marks.hidden, &hidden.explicit);
     inherit_way_nodes(data, &mut marks.disabled, &disabled.explicit);
 
@@ -366,6 +388,26 @@ pub fn compute_marks(data: &DataSet, entries: &[FilterEntry]) -> FilterMarks {
         marks.disabled.remove(primitive);
     }
     marks
+}
+
+/// Ways that are a member of at least one multipolygon/boundary relation,
+/// mapped to their parent relation ids. Built once per filter run so the
+/// inheritance pass is linear in members instead of ways × relations.
+fn multipolygon_parent_ways(data: &DataSet) -> std::collections::HashMap<i64, Vec<i64>> {
+    let mut parents: std::collections::HashMap<i64, Vec<i64>> =
+        std::collections::HashMap::new();
+    for relation in data
+        .relations
+        .values()
+        .filter(|relation| !relation.deleted && is_multipolygon(&relation.tags))
+    {
+        for member in &relation.members {
+            if member.kind == "way" {
+                parents.entry(member.id).or_default().push(relation.id);
+            }
+        }
+    }
+    parents
 }
 
 /// The primitives matched by non-inverted filters and by inverted ones.
@@ -391,32 +433,22 @@ fn is_multipolygon(tags: &rosm_core::model::Tags) -> bool {
 /// and keeps a passively filtered member way visible while one of its
 /// multipolygon parents is visible.
 fn inherit_relation_members(
+    multipolygon_parents: &std::collections::HashMap<i64, Vec<i64>>,
     data: &DataSet,
     marks: &mut HashSet<PrimitiveRef>,
     explicit: &mut HashSet<PrimitiveRef>,
 ) {
-    for way in data.ways.values().filter(|way| !way.deleted) {
-        let reference = PrimitiveRef::Way(way.id);
-        let parents: Vec<&rosm_core::model::Relation> = data
-            .relations
-            .values()
-            .filter(|relation| !relation.deleted && is_multipolygon(&relation.tags))
-            .filter(|relation| {
-                relation
-                    .members
-                    .iter()
-                    .any(|member| member.kind == "way" && member.id == way.id)
-            })
-            .collect();
-        if parents.is_empty() {
+    for (way_id, parent_ids) in multipolygon_parents {
+        let Some(way) = data.ways.get(way_id).filter(|way| !way.deleted) else {
             continue;
-        }
-        let all_hidden = parents
+        };
+        let reference = PrimitiveRef::Way(*way_id);
+        let all_hidden = parent_ids
             .iter()
-            .all(|relation| marks.contains(&PrimitiveRef::Relation(relation.id)));
-        let any_explicit = parents
+            .all(|id| marks.contains(&PrimitiveRef::Relation(*id)));
+        let any_explicit = parent_ids
             .iter()
-            .any(|relation| explicit.contains(&PrimitiveRef::Relation(relation.id)));
+            .any(|id| explicit.contains(&PrimitiveRef::Relation(*id)));
         if marks.contains(&reference) {
             if !explicit.contains(&reference) && !all_hidden {
                 marks.remove(&reference);
@@ -590,6 +622,40 @@ mod tests {
         assert_eq!(restored.entries, state.entries);
         assert_eq!(FilterEntry::decode("0|hide|0|"), None);
         assert_eq!(FilterEntry::decode("broken"), None);
+    }
+
+    #[test]
+    fn no_enabled_filter_returns_empty_marks_without_inheritance() {
+        let data = data();
+        let marks = compute_marks(&data, &[]);
+        assert!(marks.hidden.is_empty());
+        assert!(marks.disabled.is_empty());
+        let disabled = FilterEntry {
+            enabled: false,
+            ..FilterEntry::new("building", FilterMode::Hide)
+        };
+        assert!(compute_marks(&data, &[disabled]).hidden.is_empty());
+    }
+
+    #[test]
+    fn multipolygon_parents_are_indexed_once_per_way() {
+        let data = rosm_core::xml::parse_str(
+            "<osm version='0.6'>
+               <node id='1' lat='1' lon='1'/>
+               <node id='2' lat='2' lon='2'/>
+               <way id='10'><nd ref='1'/><nd ref='2'/></way>
+               <relation id='20'>
+                 <member type='way' ref='10' role='outer'/>
+                 <tag k='type' v='multipolygon'/>
+               </relation>
+               <relation id='21'>
+                 <member type='way' ref='10' role='inner'/>
+                 <tag k='type' v='boundary'/>
+               </relation>
+             </osm>",
+        );
+        let parents = multipolygon_parent_ways(&data);
+        assert_eq!(parents.get(&10), Some(&vec![20, 21]));
     }
 
     #[test]

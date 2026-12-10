@@ -32,6 +32,9 @@ pub struct OsmDataLayer {
     editor: Option<Editor>,
     /// The projected-geometry cache for painting this layer.
     pub render: MapView,
+    /// The editor revision of the last autosave snapshot; a matching revision
+    /// means the unchanged layer can be skipped by the next tick.
+    pub(crate) autosaved_revision: Option<u64>,
 }
 
 impl OsmDataLayer {
@@ -43,6 +46,7 @@ impl OsmDataLayer {
             dirty: false,
             editor,
             render: MapView::default(),
+            autosaved_revision: None,
         }
     }
 
@@ -105,6 +109,15 @@ impl Default for DataLayers {
 impl DataLayers {
     pub fn len(&self) -> usize {
         self.items.len()
+    }
+
+    /// Drops every data layer and leaves one empty placeholder for the active
+    /// layer. Used when a stored session replaces the current documents.
+    pub fn reset(&mut self) {
+        self.items.clear();
+        self.items.push(OsmDataLayer::new("OSM data".to_owned(), None, None));
+        self.active = 0;
+        self.next_number = 1;
     }
 
     /// The active layer's entry.
@@ -199,6 +212,7 @@ impl RosmApp {
         }
         self.shell.save_layers_dialog = false;
         self.shell.save_layers_error = None;
+        self.cleanup_autosave_if_clean();
         self.shell.set_status(format!(
             "Saved {} data layer(s)",
             jobs.len()

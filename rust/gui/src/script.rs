@@ -611,6 +611,54 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
             app.session.dialog = true;
             app.session.error = None;
         }
+        "recovery-demo" => {
+            use crate::autosave::AutosaveEntry;
+            let now = crate::autosave::unix_now();
+            app.recovery.dir = Some(std::path::PathBuf::from(
+                "/home/mapper/.local/share/rosm/autosave",
+            ));
+            app.recovery.entries = vec![
+                AutosaveEntry {
+                    file: "layer-00.osm".to_owned(),
+                    timestamp: now.saturating_sub(8 * 60),
+                    layer_name: "Hauptstraße survey".to_owned(),
+                    source: Some("/home/mapper/data/berlin.osm".to_owned()),
+                    active: true,
+                },
+                AutosaveEntry {
+                    file: "layer-01.osm".to_owned(),
+                    timestamp: now.saturating_sub(42 * 60),
+                    layer_name: "OSM data 2".to_owned(),
+                    source: None,
+                    active: false,
+                },
+            ];
+            app.recovery.checked = vec![true; app.recovery.entries.len()];
+            app.recovery.dialog = true;
+            app.recovery.error = None;
+            app.recovery.message = Some(
+                "ROSM did not close normally. These layers still have unsaved changes."
+                    .to_owned(),
+            );
+        }
+        "session-restore-demo" => {
+            app.recovery.session = Some(crate::session::Session {
+                file: Some("/home/mapper/data/berlin.osm".to_owned()),
+                center_lat: 52.52,
+                center_lon: 13.405,
+                zoom: 1200.0,
+                data_layers: vec![
+                    "/home/mapper/data/berlin.osm".to_owned(),
+                    "/home/mapper/data/notes-survey.osm".to_owned(),
+                ],
+                active_layer: 0,
+                ..crate::session::Session::default()
+            });
+            app.recovery.session_path = Some(std::path::PathBuf::from(
+                "/home/mapper/.config/rosm/session.rosmsession",
+            ));
+            app.recovery.session_prompt = true;
+        }
         "session-path" => app.session.path_input = rest.trim().to_owned(),
         "session-save" => {
             app.save_session(std::path::Path::new(rest.trim()))?;

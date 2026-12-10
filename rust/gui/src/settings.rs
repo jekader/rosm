@@ -53,6 +53,12 @@ use crate::services::SettingsDialog;
 /// The OAuth fields, UI state and map style that are kept across sessions.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SavedSettings {
+    /// Whether an autosave snapshot is written for modified layers.
+    pub autosave_enabled: bool,
+    /// Seconds between autosave snapshots.
+    pub autosave_interval_secs: u64,
+    /// `always`, `ask` or `never` for restoring the previous session.
+    pub session_restore: String,
     pub authorize_url: String,
     pub token_url: String,
     pub client_id: String,
@@ -163,6 +169,9 @@ pub struct SavedSettings {
 impl Default for SavedSettings {
     fn default() -> Self {
         Self {
+            autosave_enabled: true,
+            autosave_interval_secs: 300,
+            session_restore: "ask".to_owned(),
             authorize_url: String::new(),
             token_url: String::new(),
             client_id: String::new(),
@@ -253,6 +262,7 @@ enum Section {
     Display,
     Remote,
     PluginTrust,
+    Backup,
     Unknown,
 }
 
@@ -667,6 +677,16 @@ impl SavedSettings {
                 ));
             }
         }
+        out.push_str("\n[backup]\n");
+        out.push_str(&format!("enabled = {}\n", self.autosave_enabled));
+        out.push_str(&format!(
+            "interval = {}\n",
+            self.autosave_interval_secs.max(10)
+        ));
+        out.push_str(&format!(
+            "restore = \"{}\"\n",
+            toml_escape(&self.session_restore)
+        ));
         out
     }
 
@@ -726,6 +746,8 @@ impl SavedSettings {
                     Section::Remote
                 } else if header == "plugin_trust" {
                     Section::PluginTrust
+                } else if header == "backup" {
+                    Section::Backup
                 } else {
                     Section::Unknown
                 };
@@ -927,6 +949,29 @@ impl SavedSettings {
                         settings.plugin_trust.insert(key, hash.to_ascii_lowercase());
                     }
                 }
+                Section::Backup => match key.as_str() {
+                    "enabled" => {
+                        if let Some(value) = toml_bool(value) {
+                            settings.autosave_enabled = value;
+                        }
+                    }
+                    "interval" => {
+                        if let Ok(value) = value.trim().parse::<u64>()
+                            && value >= 10
+                        {
+                            settings.autosave_interval_secs = value;
+                        }
+                    }
+                    "restore" => {
+                        if let Some(value) = toml_string(value) {
+                            settings.session_restore =
+                                crate::autosave::RestorePolicy::from_key(&value)
+                                    .key()
+                                    .to_owned();
+                        }
+                    }
+                    _ => {}
+                },
                 Section::Remote => match key.as_str() {
                     "enabled" => {
                         if let Some(value) = toml_bool(value) {
@@ -1189,7 +1234,7 @@ impl SavedSettings {
 }
 
 /// `$XDG_CONFIG_HOME`, else `$HOME/.config`.
-fn config_dir() -> Option<PathBuf> {
+pub fn config_dir() -> Option<PathBuf> {
     std::env::var("XDG_CONFIG_HOME")
         .ok()
         .filter(|value| !value.trim().is_empty())
@@ -1523,6 +1568,9 @@ mod tests {
     #[test]
     fn settings_text_round_trips() {
         let settings = SavedSettings {
+            autosave_enabled: false,
+            autosave_interval_secs: 900,
+            session_restore: "always".to_owned(),
             authorize_url: "https://example.test/authorize".to_owned(),
             token_url: "https://example.test/token".to_owned(),
             client_id: "my id".to_owned(),
@@ -1646,6 +1694,9 @@ mod tests {
         assert!(text.contains("font_size = 16"), "{text}");
         assert!(text.contains("[remote]"), "{text}");
         assert!(text.contains("port = 8112"), "{text}");
+        assert!(text.contains("[backup]"), "{text}");
+        assert!(text.contains("interval = 900"), "{text}");
+        assert!(text.contains("restore = \"always\""), "{text}");
         assert_eq!(SavedSettings::parse(&text).unwrap(), settings);
     }
 

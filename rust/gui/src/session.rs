@@ -36,6 +36,11 @@ pub struct Session {
     pub gpx: Vec<String>,
     /// Imagery tile URL templates, in layer order.
     pub imagery: Vec<String>,
+    /// OSM data layer source files, in layer order. Empty in sessions written
+    /// before automatic session restore existed.
+    pub data_layers: Vec<String>,
+    /// Index of the active data layer.
+    pub active_layer: usize,
 }
 
 impl Default for Session {
@@ -50,6 +55,8 @@ impl Default for Session {
             show_ways: true,
             gpx: Vec::new(),
             imagery: Vec::new(),
+            data_layers: Vec::new(),
+            active_layer: 0,
         }
     }
 }
@@ -67,8 +74,27 @@ impl Session {
             show_ways: app.map.show_ways,
             gpx: Vec::new(),
             imagery: Vec::new(),
+            data_layers: Vec::new(),
+            active_layer: 0,
         };
-        for layer in &app.layers.items {
+        for (index, layer) in app.data_layers.items.iter().enumerate() {
+            // The active layer's source lives in `app.source`, the inactive
+            // ones keep theirs in the layer slot.
+            let source = if index == app.data_layers.active {
+                app.source.clone()
+            } else {
+                layer.source.clone()
+            };
+            if let Some(path) = source {
+                if index == app.data_layers.active {
+                    session.active_layer = session.data_layers.len();
+                }
+                session.data_layers.push(path.display().to_string());
+            }
+        }
+        if session.data_layers.is_empty() {
+            session.active_layer = 0;
+        }        for layer in &app.layers.items {
             match layer {
                 Layer::Gpx(gpx) => {
                     if let Some(path) = &gpx.path {
@@ -97,7 +123,31 @@ impl Session {
         for imagery in &self.imagery {
             out.push_str(&format!("imagery {imagery}\n"));
         }
+        for layer in &self.data_layers {
+            out.push_str(&format!("layer {layer}\n"));
+        }
+        if self.active_layer != 0 {
+            out.push_str(&format!("active {}\n", self.active_layer));
+        }
         out
+    }
+
+    /// Whether there is anything worth restoring.
+    pub fn has_content(&self) -> bool {
+        self.file.is_some()
+            || !self.data_layers.is_empty()
+            || !self.gpx.is_empty()
+            || !self.imagery.is_empty()
+    }
+
+    /// The data layer names shown in the restore prompt; falls back to the
+    /// legacy single `file` entry for sessions written before layers existed.
+    pub fn layers_for_display(&self) -> Vec<String> {
+        if self.data_layers.is_empty() {
+            self.file.iter().cloned().collect()
+        } else {
+            self.data_layers.clone()
+        }
     }
 
     /// Parses a session file; unknown keys are ignored so old files keep
@@ -145,6 +195,8 @@ impl Session {
                 "ways" => session.show_ways = rest != "false",
                 "gpx" if !rest.is_empty() => session.gpx.push(rest.to_owned()),
                 "imagery" if !rest.is_empty() => session.imagery.push(rest.to_owned()),
+                "layer" if !rest.is_empty() => session.data_layers.push(rest.to_owned()),
+                "active" => session.active_layer = rest.parse().unwrap_or(0),
                 _ => {}
             }
         }
@@ -174,16 +226,41 @@ impl RosmApp {
         Ok(())
     }
 
-    /// Reads a session, reopens its OSM file and restores the view and the
-    /// layers. GPX/imagery entries that cannot be restored are reported but do
-    /// not abort the load.
+    /// Reads a session, reopens its OSM data layers and restores the view and
+    /// the overlays. GPX/imagery entries that cannot be restored are reported
+    /// but do not abort the load.
     pub fn load_session(&mut self, path: &Path) -> Result<(), String> {
         let text = std::fs::read_to_string(path)
             .map_err(|error| format!("Could not read {}: {error}", path.display()))?;
         let session = Session::parse(&text)?;
-        if let Some(file) = &session.file {
-            self.open_path(Path::new(file))
-                .map_err(|error| format!("Could not open {file}: {error}"))?;
+        let mut problems = Vec::new();
+        if session.data_layers.is_empty() {
+            // Sessions written before automatic restore carry only `file`.
+            if let Some(file) = &session.file {
+                self.open_path(Path::new(file))
+                    .map_err(|error| format!("Could not open {file}: {error}"))?;
+            }
+        } else {
+            self.data_layers.reset();
+            self.editor = rosm_core::Editor::from_data(crate::osm::DataSet::default());
+            self.source = None;
+            self.dirty = false;
+            self.shell.selection.clear();
+            let mut opened = 0;
+            for file in &session.data_layers {
+                match self.open_data_layer(Path::new(file)) {
+                    Ok(_) => opened += 1,
+                    Err(error) => problems.push(format!("Could not open {file}: {error}")),
+                }
+            }
+            if opened > 0 {
+                // Drop the empty placeholder left by `reset`.
+                self.remove_data_layer(0);
+                let active = session.active_layer.min(self.data_layers.len() - 1);
+                if active != self.data_layers.active {
+                    self.switch_data_layer(active);
+                }
+            }
         }
         self.map.center_lat = session.center_lat;
         self.map.center_lon = session.center_lon;
@@ -194,7 +271,6 @@ impl RosmApp {
         self.map.show_ways = session.show_ways;
         self.shell.theme = session.theme;
         self.layers.items.clear();
-        let mut problems = Vec::new();
         for gpx in &session.gpx {
             if let Err(error) = self.layers.import_gpx(Path::new(gpx)) {
                 problems.push(error);
@@ -211,6 +287,21 @@ impl RosmApp {
             Err(problems.join("; "))
         }
     }
+}
+
+/// `$ROSM_SESSION_FILE`, else `$XDG_CONFIG_HOME/rosm/session.rosmsession`,
+/// else `$HOME/.config/rosm/session.rosmsession`.
+pub fn default_session_path() -> Option<std::path::PathBuf> {
+    if let Ok(path) = std::env::var("ROSM_SESSION_FILE")
+        && !path.trim().is_empty()
+    {
+        return Some(std::path::PathBuf::from(path));
+    }
+    Some(
+        crate::settings::config_dir()?
+            .join("rosm")
+            .join("session.rosmsession"),
+    )
 }
 
 #[cfg(test)]
@@ -244,6 +335,8 @@ mod tests {
             show_ways: true,
             gpx: vec!["/data/track.gpx".to_owned()],
             imagery: vec!["https://tiles.test/{z}/{x}/{y}.png".to_owned()],
+            data_layers: vec!["/data/one.osm".to_owned(), "/data/two.osm".to_owned()],
+            active_layer: 1,
         };
         let parsed = Session::parse(&session.to_text()).unwrap();
         assert_eq!(parsed, session);
@@ -263,6 +356,39 @@ mod tests {
         assert!(error.contains("rosm-session"));
         let error = Session::parse("rosm-session 9\n").unwrap_err();
         assert!(error.contains("version"));
+    }
+
+    #[test]
+    fn a_session_restores_every_data_layer_and_the_active_one() {
+        let base = std::env::temp_dir();
+        let first = base.join(format!("rosm-gui-session-layer-{}-a.osm", std::process::id()));
+        let second = base.join(format!("rosm-gui-session-layer-{}-b.osm", std::process::id()));
+        std::fs::write(
+            &first,
+            "<osm version='0.6'><node id='7' lat='1' lon='2'/></osm>",
+        )
+        .unwrap();
+        std::fs::write(
+            &second,
+            "<osm version='0.6'><node id='8' lat='3' lon='4'/></osm>",
+        )
+        .unwrap();
+        let mut app = fixture();
+        app.open_data_layer(&first).unwrap();
+        app.open_data_layer(&second).unwrap();
+        let path = base.join(format!("rosm-gui-session-layers-{}.rosmsession", std::process::id()));
+        app.save_session(&path).unwrap();
+
+        let mut loaded = fixture();
+        loaded.load_session(&path).unwrap();
+        assert_eq!(loaded.data_layer_count(), 2);
+        assert_eq!(loaded.data_layers.active, 1);
+        assert_eq!(loaded.active_layer_name(), second.file_name().unwrap().to_str().unwrap());
+        assert!(loaded.data().node(8).is_some());
+        assert_eq!(loaded.data_layers.items[0].source.as_deref(), Some(first.as_path()));
+        let _ = std::fs::remove_file(first);
+        let _ = std::fs::remove_file(second);
+        let _ = std::fs::remove_file(path);
     }
 
     #[test]

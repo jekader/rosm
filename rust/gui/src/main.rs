@@ -8,6 +8,7 @@
 
 mod app;
 mod area;
+mod autosave;
 mod bench;
 mod data_layers;
 mod filter;
@@ -46,7 +47,7 @@ const USAGE: &str = "\
 ROSM - a pure-Rust OpenStreetMap editor
 
 USAGE:
-    rosm-gui <file.osm>
+    rosm-gui [<file.osm>]
     rosm-gui --screenshot <out.png> [--size WxH] [--style NAME|FILE] [--select KIND:ID] [--script FILE] <file.osm>
     rosm-gui --bench-frames N [--size WxH] [--style NAME|FILE] <file.osm>
     rosm-gui --bench-perf [--frames N] [--repeat N] [--size WxH] <file.osm>
@@ -189,15 +190,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
 
-    let file = file.ok_or_else(|| {
-        io::Error::new(
-            io::ErrorKind::InvalidInput,
-            format!("missing OSM file\n\n{USAGE}"),
-        )
-    })?;
+    let file = file;
     if bench_perf {
+        let Some(file) = file.as_ref() else {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!("--bench-perf needs an OSM file\n\n{USAGE}"),
+            )
+            .into());
+        };
         bench::run(
-            &file,
+            file,
             bench::PerfOptions {
                 repeats: perf_repeats,
                 frames: perf_frames,
@@ -208,11 +211,24 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         return Ok(());
     }
     if let Some(out) = validate_dump {
-        bench::validate_dump(&file, &out)?;
+        let Some(file) = file.as_ref() else {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!("--validate-dump needs an OSM file\n\n{USAGE}"),
+            )
+            .into());
+        };
+        bench::validate_dump(file, &out)?;
         return Ok(());
     }
     let parse_start = std::time::Instant::now();
-    let mut app = app::RosmApp::open(&file)?;
+    let mut app = match file.as_ref() {
+        Some(file) => app::RosmApp::open(file)?,
+        // A session restore (or simply an empty editor) is the JOSM-like
+        // start when no file is named on the command line.
+        None => app::RosmApp::new(osm::DataSet::default()),
+    };
+    app.started_with_file = file.is_some();
     // Scripted and headless runs exist to produce docs or benchmarks. Their
     // demo state (for example the rotated engineering grid) must not be
     // written back as the user's own preference.
@@ -231,10 +247,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let parse_time = parse_start.elapsed();
     if let Some(primitive) = selection {
         if !app.select_primitive(primitive) {
+            let named = file
+                .as_ref()
+                .map(|file| file.display().to_string())
+                .unwrap_or_else(|| "the empty document".to_owned());
             eprintln!(
                 "warning: {} is not in {}",
                 primitive.label(),
-                file.display()
+                named
             );
         }
     }
@@ -305,6 +325,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         );
         return Ok(());
     }
+
+    // Interactive start: offer crash leftovers and, when no file was named,
+    // the stored session. Headless runs returned above, so they never read or
+    // write the user's real autosave/session directories.
+    app.startup_check();
 
     let options = eframe::NativeOptions {
         renderer: eframe::Renderer::Wgpu,

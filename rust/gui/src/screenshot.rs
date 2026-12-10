@@ -498,8 +498,29 @@ mod tests {
     }
 
     #[test]
-    fn renders_the_help_browser() {
+    fn renders_the_recovery_dialog() {
         let mut app = RosmApp::open(&fixture()).expect("fixture parses");
+        crate::script::run_script(
+            &mut app,
+            include_str!("../fixtures/recovery.script"),
+        )
+        .expect("recovery script runs");
+        assert!(app.recovery.dialog);
+        assert_eq!(app.recovery.entries.len(), 2);
+        render_and_check(&mut app, "recovery.png");
+    }
+
+    #[test]
+    fn renders_the_session_restore_dialog() {
+        let mut app = RosmApp::open(&fixture()).expect("fixture parses");
+        crate::script::run_script(&mut app, "session-restore-demo\n")
+            .expect("session restore script runs");
+        assert!(app.recovery.session_prompt);
+        render_and_check(&mut app, "session-restore.png");
+    }
+
+    #[test]
+    fn renders_the_help_browser() {        let mut app = RosmApp::open(&fixture()).expect("fixture parses");
         app.shell.help.open = true;
         app.open_help_topic("getting-started");
         app.shell.help.query = "photo".to_owned();

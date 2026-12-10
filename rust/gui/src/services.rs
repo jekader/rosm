@@ -2782,6 +2782,10 @@ impl RosmApp {
     pub fn load_settings_from(&mut self, path: &std::path::Path) -> Result<(), String> {
         let saved = SavedSettings::load(path)?;
         saved.apply_to_dialog(&mut self.services.settings);
+        self.backup.enabled = saved.autosave_enabled;
+        self.backup.interval_secs = saved.autosave_interval_secs.max(10);
+        self.backup.restore_policy =
+            crate::autosave::RestorePolicy::from_key(&saved.session_restore);
         if !saved.access_token.is_empty() {
             let mut config = self.api.config().clone();
             config.token = Some(saved.access_token.clone());
@@ -3026,6 +3030,9 @@ impl RosmApp {
         saved.data_browser_open = self.shell.data_browser_open;
         saved.show_nodes = self.map.show_nodes;
         saved.show_ways = self.map.show_ways;
+        saved.autosave_enabled = self.backup.enabled;
+        saved.autosave_interval_secs = self.backup.interval_secs.max(10);
+        saved.session_restore = self.backup.restore_policy.key().to_owned();
         saved.save(path)?;
         self.settings_path = Some(path.to_path_buf());
         Ok(())

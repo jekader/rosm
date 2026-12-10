@@ -95,6 +95,13 @@ pub struct RosmApp {
     pub services: Services,
     /// The save/load session dialog.
     pub session: SessionState,
+    /// Autosave interval/policy and the background writer.
+    pub backup: crate::autosave::AutosaveState,
+    /// The startup crash-recovery and session-restore dialogs.
+    pub recovery: crate::autosave::RecoveryState,
+    /// True when the desktop shell opened a file from the command line; the
+    /// stored session is then not offered on top of it.
+    pub started_with_file: bool,
     /// Where the OAuth settings are persisted, when the app was started from
     /// the desktop shell (`None` in tests keeps them off the real disk).
     pub settings_path: Option<PathBuf>,
@@ -184,6 +191,9 @@ impl RosmApp {
             api: OsmApi::from_env(),
             services: Services::default(),
             session: SessionState::default(),
+            backup: crate::autosave::AutosaveState::default(),
+            recovery: crate::autosave::RecoveryState::default(),
+            started_with_file: false,
             settings_path: None,
             persist_ui_settings: true,
             file_dialog: FileDialog::new(),
@@ -499,6 +509,7 @@ impl RosmApp {
         self.set_source(path);
         self.dirty = false;
         self.shell.save_dialog = false;
+        self.cleanup_autosave_if_clean();
         self.shell.set_status(format!("Saved {}", path.display()));
         Ok(())
     }
@@ -4472,6 +4483,9 @@ impl RosmApp {
     /// The close dialog's Discard button.
     pub fn confirm_quit_discard(&mut self) -> QuitDecision {
         self.dirty = false;
+        // The user explicitly threw the edits away: the autosave snapshot must
+        // not bring them back on the next start.
+        self.clear_autosave();
         match self.shell.discard_close() {
             crate::ui::CloseRequest::Close => QuitDecision::CloseNow,
             crate::ui::CloseRequest::Ask => QuitDecision::Ask,
@@ -4982,6 +4996,8 @@ impl RosmApp {
         }
         shortcuts::handle(self, ui.ctx());
         self.handle_close_request(ui.ctx());
+        self.autosave_tick();
+        self.poll_autosave();
         self.poll_remote_control();
         self.poll_oauth_redirect();
         menu::show(self, ui);
@@ -5005,6 +5021,7 @@ impl RosmApp {
         services::windows(self, ui);
         crate::ui::layers::windows(self, ui);
         crate::ui::session::windows(self, ui);
+        crate::ui::recovery::windows(self, ui);
         crate::ui::validator::windows(self, ui);
         relations::windows(self, ui);
         presets::windows(self, ui);
@@ -5018,6 +5035,10 @@ impl RosmApp {
 impl eframe::App for RosmApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.show(ui);
+    }
+
+    fn on_exit(&mut self) {
+        self.finish_session();
     }
 }
 

@@ -19,6 +19,7 @@ pub mod navigation;
 pub mod palette;
 pub mod preferences;
 pub mod presets;
+pub mod recovery;
 pub mod relations;
 pub mod remote;
 pub mod selection;

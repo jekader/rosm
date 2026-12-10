@@ -19,8 +19,10 @@ use egui::{Pos2, Rect, Vec2};
 use rosm_core::{DataSet, Editor, Primitive};
 
 use crate::app::{RosmApp, read_osm_file};
+use crate::budget::{FRAME_VERTEX_BUDGET, Layer, MAX_BUFFER_BYTES, VERTEX_BYTES};
 use crate::map::data_bounds;
 use crate::screenshot::bench_frames;
+use crate::tools::Selection;
 
 /// Runs the GUI validator path once and writes every finding as one TSV line
 /// (`test \t severity \t primitives \t message \t description`), sorted
@@ -353,6 +355,151 @@ pub fn run_edits(path: &Path, options: EditOptions) -> Result<(), Box<dyn Error>
             count,
             seconds * 1e9 / count.max(1) as f64,
         );
+    }
+    Ok(())
+}
+
+/// A synthetic dense dataset for the vertex bench and the budget regression
+/// tests: `nodes` nodes on a square grid and `ways` ways chaining ten
+/// neighbouring nodes with a mix of major, minor, area and thin-line tags.
+pub fn synthetic_dataset(nodes: usize, ways: usize) -> DataSet {
+    let mut data = DataSet::default();
+    let side = (nodes as f64).sqrt().ceil().max(1.0) as usize;
+    for index in 0..nodes {
+        let (row, col) = (index / side, index % side);
+        let mut node = crate::osm::Node::new(
+            index as i64 + 1,
+            47.0 + row as f64 * 0.02,
+            9.0 + col as f64 * 0.02,
+        );
+        if index % 1000 == 0 {
+            node.tags.put("place", "city");
+            node.tags.put("name", format!("City {}", index / 1000));
+        }
+        data.insert_node(node);
+    }
+    for index in 0..ways {
+        let mut way = crate::osm::Way::new(index as i64 + 1);
+        let start = (index * 7) % nodes.max(1);
+        for offset in 0..50 {
+            way.nodes.push(((start + offset) % nodes.max(1)) as i64 + 1);
+        }
+        match index % 4 {
+            0 => {
+                way.tags.put("highway", "primary");
+            }
+            1 => {
+                way.tags.put("highway", "residential");
+            }
+            2 => {
+                way.tags.put("building", "yes");
+            }
+            _ => {
+                way.tags.put("highway", "footway");
+            }
+        }
+        data.insert_way(way);
+    }
+    data
+}
+
+/// What the `--bench-vertices` diagnostic paints.
+#[derive(Clone, Debug)]
+pub struct VertexOptions {
+    pub size: (u32, u32),
+    /// Slippy-map zoom levels (the status-bar z).
+    pub zooms: Vec<f64>,
+}
+
+impl Default for VertexOptions {
+    fn default() -> Self {
+        Self {
+            size: (1280, 800),
+            zooms: vec![4.0, 6.0, 8.0, 10.0, 12.0, 14.0, 16.0, 19.0],
+        }
+    }
+}
+
+/// Reports the shapes and vertices one frame would emit per layer type at a
+/// set of zoom levels, for an OSM file or a synthetic dataset. The budget is
+/// unlimited here, so the numbers are the full cost the paint path would pay
+/// without degradation.
+pub fn run_vertices(
+    path: Option<&Path>,
+    synthetic: Option<(usize, usize)>,
+    options: &VertexOptions,
+) -> Result<(), Box<dyn Error>> {
+    let (data, title) = match (path, synthetic) {
+        (Some(path), _) => (
+            read_osm_file(path)?,
+            format!("{} ({:.2} MiB)", path.display(), mebibytes(std::fs::metadata(path)?.len())),
+        ),
+        (None, Some((nodes, ways))) => (
+            synthetic_dataset(nodes, ways),
+            format!("synthetic {nodes} nodes x {ways} ways"),
+        ),
+        (None, None) => {
+            return Err("--bench-vertices needs an OSM file or --synthetic NxM".into());
+        }
+    };
+    let (nodes, ways, relations) = (data.nodes.len(), data.ways.len(), data.relations.len());
+    let mut app = RosmApp::new(data);
+    let Some((min_lat, min_lon, max_lat, max_lon)) = data_bounds(app.data()) else {
+        return Err("the document has no bounds".into());
+    };
+    let (center_lat, center_lon) = ((min_lat + max_lat) / 2.0, (min_lon + max_lon) / 2.0);
+    let rect = Rect::from_min_size(
+        Pos2::ZERO,
+        Vec2::new(options.size.0 as f32, options.size.1 as f32),
+    );
+    let painter = egui::Painter::new(
+        egui::Context::default(),
+        egui::LayerId::background(),
+        rect,
+    );
+    // Measure the undegraded frame.
+    app.map.set_vertex_budget(usize::MAX);
+    println!(
+        "rosm-gui vertex bench: {title} ({nodes} nodes, {ways} ways, {relations} relations), \
+         {}x{}, budget unlimited (8 M vertices = {} MiB by default)",
+        options.size.0,
+        options.size.1,
+        FRAME_VERTEX_BUDGET * VERTEX_BYTES / (1024 * 1024),
+    );
+    for &zoom_level in &options.zooms {
+        app.set_view(center_lat, center_lon, zoom_level);
+        app.map.paint(
+            &painter,
+            rect,
+            app.data(),
+            &Selection::default(),
+            None,
+            None,
+        );
+        let stats = app.map.last_stats();
+        let total = stats.vertices.total();
+        let bytes = total.vertices * VERTEX_BYTES;
+        println!(
+            "zoom {:5.1}  detail {:<10} shapes {:>8}  vertices {:>10}  {:>8.2} MiB  {:5.1}% of 256 MiB  dropped {}",
+            zoom_level,
+            stats.detail.label(),
+            total.shapes,
+            total.vertices,
+            mebibytes(bytes as u64),
+            bytes as f64 * 100.0 / MAX_BUFFER_BYTES as f64,
+            stats.dropped.shapes,
+        );
+        for layer in Layer::ALL {
+            let cost = stats.vertices.get(layer);
+            if cost.shapes > 0 {
+                println!(
+                    "    {:<11} shapes {:>8}  vertices {:>10}",
+                    layer.label(),
+                    cost.shapes,
+                    cost.vertices
+                );
+            }
+        }
     }
     Ok(())
 }

@@ -10,6 +10,9 @@ use std::rc::Rc;
 
 use egui::{pos2, Align2, Color32, FontId, Painter, Pos2, Rect, Stroke, Vec2};
 
+use crate::budget::{
+    self, Charge, Detail, Dropped, FrameBudget, Layer, Plan, SceneCost, VertexStats, FRAME_VERTEX_BUDGET,
+};
 use crate::mappaint::{Geometry, LinkNeighbor, Links, MapStyle, PrimKind, RepeatAlign, SymbolShape};
 use crate::osm::{DataSet, PrimitiveRef};
 use rosm_core::model::Tags;
@@ -218,6 +221,21 @@ pub struct PaintStats {
     pub relation_areas: usize,
     /// Rings (outer plus inner) handed to the relation fill.
     pub relation_rings: usize,
+    /// The per-layer shape and vertex counts of this frame.
+    pub vertices: VertexStats,
+    /// The vertex allowance this frame painted under.
+    pub vertex_budget: usize,
+    /// Shapes and vertices the budget refused.
+    pub dropped: Dropped,
+    /// The degradation stage this frame painted at.
+    pub detail: Detail,
+}
+
+impl PaintStats {
+    /// Estimated vertices handed to egui in this frame.
+    pub fn estimated_vertices(&self) -> usize {
+        self.vertices.vertices()
+    }
 }
 
 /// One way's staged paint data between the fill pass and the z-index line pass.
@@ -297,6 +315,138 @@ fn with_opacity(color: Color32, opacity: f32) -> Color32 {
     Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), alpha)
 }
 
+/// Conservative vertex cost of one shape, using the calibrated model in
+/// [`crate::budget`].
+fn shape_cost(shape: &egui::Shape) -> usize {
+    match shape {
+        egui::Shape::Noop => 0,
+        egui::Shape::Vec(shapes) => shapes.iter().map(shape_cost).sum(),
+        egui::Shape::Ellipse(_) => budget::circle_cost(32.0),
+        egui::Shape::Circle(circle) => budget::circle_cost(circle.radius),
+        egui::Shape::LineSegment { .. } => budget::line_cost(2),
+        egui::Shape::Path(path) => {
+            budget::line_cost(path.points.len()) + usize::from(path.fill != Color32::TRANSPARENT) * 8
+        }
+        egui::Shape::Band(_) => 64,
+        egui::Shape::Rect(_) => 8,
+        egui::Shape::Text(text) => budget::text_cost(&text.galley.job.text),
+        egui::Shape::Mesh(mesh) => budget::mesh_cost(mesh.vertices.len()),
+        egui::Shape::QuadraticBezier(_) | egui::Shape::CubicBezier(_) => 64,
+        _ => 16,
+    }
+}
+
+/// A painter that charges every shape against the frame's vertex budget
+/// before handing it to egui. The current [`Layer`] routes the charge to the
+/// right pool and to the `--bench-vertices` breakdown.
+struct BudgetedPainter<'p, 'a> {
+    painter: &'p Painter,
+    charge: &'p mut Charge<'a>,
+    layer: Layer,
+}
+
+impl<'p, 'a> BudgetedPainter<'p, 'a> {
+    fn new(painter: &'p Painter, charge: &'p mut Charge<'a>, layer: Layer) -> Self {
+        Self {
+            painter,
+            charge,
+            layer,
+        }
+    }
+
+    fn set_layer(&mut self, layer: Layer) {
+        self.layer = layer;
+    }
+
+    /// Charges `vertices` against the current layer, drawing only if it fits.
+    fn charge(&mut self, vertices: usize) -> bool {
+        self.charge.charge(self.layer, vertices)
+    }
+
+    fn add(&mut self, shape: egui::Shape) -> bool {
+        let cost = shape_cost(&shape);
+        if cost == 0 || self.charge(cost) {
+            self.painter.add(shape);
+            true
+        } else {
+            false
+        }
+    }
+
+    fn text(
+        &mut self,
+        pos: Pos2,
+        anchor: Align2,
+        text: impl ToString,
+        font: FontId,
+        color: Color32,
+    ) -> bool {
+        let text = text.to_string();
+        if !self.charge(budget::text_cost(&text)) {
+            return false;
+        }
+        self.painter.text(pos, anchor, text, font, color);
+        true
+    }
+
+    fn circle_filled(&mut self, center: Pos2, radius: f32, color: Color32) -> bool {
+        if !self.charge(budget::circle_cost(radius)) {
+            return false;
+        }
+        self.painter.circle_filled(center, radius, color);
+        true
+    }
+
+    fn circle_stroke(&mut self, center: Pos2, radius: f32, stroke: Stroke) -> bool {
+        if !self.charge(budget::circle_cost(radius)) {
+            return false;
+        }
+        self.painter.circle_stroke(center, radius, stroke);
+        true
+    }
+
+    fn line_segment(&mut self, points: [Pos2; 2], stroke: Stroke) -> bool {
+        if !self.charge(budget::line_cost(2)) {
+            return false;
+        }
+        self.painter.line_segment(points, stroke);
+        true
+    }
+
+    fn rect_filled(
+        &mut self,
+        rect: Rect,
+        rounding: impl Into<egui::epaint::CornerRadius>,
+        color: Color32,
+    ) -> bool {
+        if !self.charge(8) {
+            return false;
+        }
+        self.painter.rect_filled(rect, rounding, color);
+        true
+    }
+
+    fn image(
+        &mut self,
+        texture_id: egui::TextureId,
+        rect: Rect,
+        uv: Rect,
+        tint: Color32,
+    ) -> bool {
+        if !self.charge(4) {
+            return false;
+        }
+        self.painter.image(texture_id, rect, uv, tint);
+        true
+    }
+
+    /// The raw painter, for helpers that emit outside this wrapper; the caller
+    /// charges their cost first.
+    fn raw(&self) -> &Painter {
+        self.painter
+    }
+}
+
 /// Whether a way is one-way and in which direction: `1` with its node order,
 /// `-1` against it, `0` not one-way. Like JOSM, motorways and roundabouts are
 /// one-way unless explicitly tagged `oneway=no`.
@@ -345,7 +495,7 @@ fn oneway_arrows(points: &[Pos2], spacing: f32, reverse: bool) -> Vec<(Pos2, Vec
 }
 
 /// Draws JOSM's one-way direction arrows on a way.
-fn paint_oneway_arrows(painter: &Painter, points: &[Pos2], reverse: bool) {
+fn paint_oneway_arrows(painter: &mut BudgetedPainter<'_, '_>, points: &[Pos2], reverse: bool) {
     // Keep arrows apart on a long way and off the very short stubs.
     let spacing = 64.0;
     for (position, direction) in oneway_arrows(points, spacing, reverse) {
@@ -374,7 +524,11 @@ fn is_unstyled(style: &crate::mappaint::Style) -> bool {
 }
 
 /// Draws a MapCSS line: casing first, then the main stroke, honouring dashes.
-fn paint_styled_line(painter: &Painter, points: &[Pos2], style: &crate::mappaint::Style) {
+fn paint_styled_line(
+    painter: &mut BudgetedPainter<'_, '_>,
+    points: &[Pos2],
+    style: &crate::mappaint::Style,
+) {
     if style.casing_width > 0.0
         && let Some(color) = style.casing_color
     {
@@ -394,7 +548,12 @@ fn paint_styled_line(painter: &Painter, points: &[Pos2], style: &crate::mappaint
     paint_dashed_or_line(painter, points, stroke, style.line_dashes.as_deref());
 }
 
-fn paint_dashed_or_line(painter: &Painter, points: &[Pos2], stroke: Stroke, dashes: Option<&[f32]>) {
+fn paint_dashed_or_line(
+    painter: &mut BudgetedPainter<'_, '_>,
+    points: &[Pos2],
+    stroke: Stroke,
+    dashes: Option<&[f32]>,
+) {
     match dashes {
         Some(pattern) if pattern.len() >= 2 && pattern.iter().any(|part| *part > 0.0) => {
             for pair in points.windows(2) {
@@ -434,7 +593,7 @@ fn use_partial_fill(rings: &[(&[Pos2], bool)], style: &crate::mappaint::Style, b
 /// Draws an area fill, either the whole even-odd area or, when the MapCSS
 /// `fill-extent` band is small enough, only a band along the edges.
 fn paint_area_fill(
-    painter: &Painter,
+    painter: &mut BudgetedPainter<'_, '_>,
     rings: &[(&[Pos2], bool)],
     style: &crate::mappaint::Style,
     color: Color32,
@@ -459,7 +618,10 @@ fn paint_area_fill(
             max_y = max_y.max(point.y);
         }
         let step = ((max_y - min_y) / 200.0).clamp(crate::area::SCAN_STEP, 4.0);
-        crate::area::paint_ring_step(painter, ring, color, step);
+        let mesh = crate::area::ring_mesh_step(ring, color, step);
+        if !mesh.is_empty() {
+            painter.add(egui::Shape::mesh(mesh));
+        }
         return;
     }
     let all: Vec<&[Pos2]> = rings.iter().map(|(ring, _)| *ring).collect();
@@ -473,7 +635,10 @@ fn paint_area_fill(
     // Keep at most ~200 scanlines per filled area. Buildings keep the fine
     // step; a boundary covering the window coarsens instead of paying 0.5 px.
     let step = ((max_y - min_y) / 200.0).clamp(crate::area::SCAN_STEP, 4.0);
-    crate::area::paint_filled_rings_step_slices(painter, &all, color, step);
+    let mesh = crate::area::filled_rings_mesh_step_slices(&all, color, step);
+    if !mesh.is_empty() {
+        painter.add(egui::Shape::mesh(mesh));
+    }
 }
 
 /// Tile centres and directions along a polyline for `repeat-image`.
@@ -501,7 +666,11 @@ fn repeat_positions(points: &[Pos2], spacing: f32, phase: f32) -> Vec<(Pos2, Vec
 }
 
 /// Draws a MapCSS `repeat-image` along a way line.
-fn paint_repeat_image(painter: &Painter, points: &[Pos2], style: &crate::mappaint::Style) {
+fn paint_repeat_image(
+    painter: &mut BudgetedPainter<'_, '_>,
+    points: &[Pos2],
+    style: &crate::mappaint::Style,
+) {
     let Some(name) = &style.repeat_image else {
         return;
     };
@@ -515,10 +684,14 @@ fn paint_repeat_image(painter: &Painter, points: &[Pos2], style: &crate::mappain
         RepeatAlign::Bottom => height * 0.5,
         RepeatAlign::Center => 0.0,
     };
+    let cost = budget::icon_cost(&shape);
     for (pos, direction) in repeat_positions(points, width, style.repeat_image_offset) {
+        if !painter.charge(cost) {
+            return;
+        }
         let normal = Vec2::new(-direction.y, direction.x);
         crate::svg::paint_sized(
-            painter,
+            painter.raw(),
             &shape,
             pos + normal * shift,
             width,
@@ -528,7 +701,14 @@ fn paint_repeat_image(painter: &Painter, points: &[Pos2], style: &crate::mappain
     }
 }
 
-fn paint_dashed_segment(painter: &Painter, from: Pos2, to: Pos2, stroke: Stroke, pattern: &[f32]) {    let length = from.distance(to);
+fn paint_dashed_segment(
+    painter: &mut BudgetedPainter<'_, '_>,
+    from: Pos2,
+    to: Pos2,
+    stroke: Stroke,
+    pattern: &[f32],
+) {
+    let length = from.distance(to);
     if length <= f32::EPSILON {
         return;
     }
@@ -613,7 +793,7 @@ pub fn paint_hatch(painter: &Painter, band: Rect, spacing: f32, stroke: Stroke) 
 /// Draws a label with an optional halo made of offset copies of the text.
 #[allow(clippy::too_many_arguments)]
 fn paint_label(
-    painter: &Painter,
+    painter: &mut BudgetedPainter<'_, '_>,
     anchor: Pos2,
     text: &str,
     size: f32,
@@ -819,7 +999,7 @@ fn nested_neighbor<'a>(
 
 /// Draws a node's MapCSS symbol, icon and label.
 fn paint_styled_node(
-    painter: &Painter,
+    painter: &mut BudgetedPainter<'_, '_>,
     id: i64,
     pos: Pos2,
     tags: Option<&rosm_core::model::Tags>,
@@ -892,9 +1072,17 @@ fn paint_styled_node(
 
 /// Draws a MapCSS `icon-image`, rasterising the bundled SVG when it can be
 /// parsed and falling back to a category marker otherwise.
-fn paint_icon_marker(painter: &Painter, pos: Pos2, icon: &str, opacity: f32) {
+fn paint_icon_marker(
+    painter: &mut BudgetedPainter<'_, '_>,
+    pos: Pos2,
+    icon: &str,
+    opacity: f32,
+) {
     if let Some(shape) = crate::svg::load(icon) {
-        crate::svg::paint(painter, &shape, pos, 16.0, opacity);
+        let cost = budget::icon_cost(&shape);
+        if painter.charge(cost) {
+            crate::svg::paint(painter.raw(), &shape, pos, 16.0, opacity);
+        }
         return;
     }
     let color = icon_color(icon);
@@ -948,6 +1136,9 @@ pub struct MapView {
     /// Projected geometry and spatial index, rebuilt when the document changes.
     cache: RefCell<MapCache>,
     stats: Cell<PaintStats>,
+    /// Vertex allowance for one painted frame; the paint path degrades
+    /// instead of handing egui more than this.
+    vertex_budget: Cell<usize>,
 }
 
 impl Default for MapView {
@@ -966,6 +1157,7 @@ impl Default for MapView {
             disabled: HashSet::new(),
             cache: RefCell::new(MapCache::default()),
             stats: Cell::new(PaintStats::default()),
+            vertex_budget: Cell::new(FRAME_VERTEX_BUDGET),
         }
     }
 }
@@ -973,6 +1165,17 @@ impl Default for MapView {
 impl MapView {
     pub const MIN_ZOOM: f64 = 1e-3;
     pub const MAX_ZOOM: f64 = 1e9;
+
+    /// The vertex allowance one painted frame may use.
+    pub fn vertex_budget(&self) -> usize {
+        self.vertex_budget.get()
+    }
+
+    /// Replaces the frame's vertex allowance (tests and diagnostics; the
+    /// default is [`FRAME_VERTEX_BUDGET`]).
+    pub fn set_vertex_budget(&self, limit: usize) {
+        self.vertex_budget.set(limit);
+    }
 
     /// Drops the cached projected geometry after the document changed.
     pub fn invalidate(&self) {
@@ -1574,7 +1777,7 @@ impl MapView {
     #[allow(clippy::too_many_arguments)]
     fn paint_relation_areas(
         &self,
-        painter: &Painter,
+        painter: &mut BudgetedPainter<'_, '_>,
         rect: Rect,
         center: (f64, f64),
         data: &DataSet,
@@ -1707,6 +1910,7 @@ impl MapView {
                     .zip(rings.iter())
                     .map(|(points, (outer, _))| (points.as_slice(), *outer))
                     .collect();
+                painter.set_layer(Layer::AreaFill);
                 paint_area_fill(
                     painter,
                     &views,
@@ -1722,10 +1926,12 @@ impl MapView {
                 }) {
                     closed.push(closed[0]);
                 }
+                painter.set_layer(Layer::AreaLine);
                 paint_styled_line(painter, &closed, &style);
             }
             if let Some(label) = style.label(&relation.tags) {
                 let colour = style.text_color.unwrap_or(Color32::WHITE);
+                painter.set_layer(Layer::AreaLabel);
                 paint_label(
                     painter,
                     bounds.center(),
@@ -1752,6 +1958,23 @@ impl MapView {
         preview: Option<&MovePreview>,
         hovered: Option<i64>,
     ) {
+        let mut budget = FrameBudget::new(self.vertex_budget.get());
+        self.paint_data_with_budget(painter, rect, data, selection, preview, hovered, &mut budget);
+    }
+
+    /// [`MapView::paint_data`] against a frame budget shared by every data
+    /// layer painted in the same egui frame.
+    #[allow(clippy::too_many_arguments)]
+    pub fn paint_data_with_budget(
+        &self,
+        painter: &Painter,
+        rect: Rect,
+        data: &DataSet,
+        selection: &Selection,
+        preview: Option<&MovePreview>,
+        hovered: Option<i64>,
+        budget: &mut FrameBudget,
+    ) {
         let timing = std::env::var_os("ROSM_PAINT_TIMING").is_some();
         let started = std::time::Instant::now();
         let mut stats = PaintStats::default();
@@ -1772,6 +1995,11 @@ impl MapView {
 
         let zoom = self.zoom_level();
         let revision = cache.revision();
+        // The first pass only measures: every shape is charged against an
+        // unlimited plan, so the frame's real cost can be recorded.
+        let plan = Plan::unlimited();
+        let mut charge = Charge::new(&plan, budget);
+        let mut paint = BudgetedPainter::new(painter, &mut charge, Layer::WayFill);
         let mut relations_done = started.elapsed();
         if self.show_ways {
             stats.ways = cache.way_count();
@@ -1791,7 +2019,7 @@ impl MapView {
                 }
             }
             self.paint_relation_areas(
-                painter,
+                &mut paint,
                 rect,
                 center,
                 data,
@@ -1877,8 +2105,9 @@ impl MapView {
                     && let Some(fill) = style.fill_color
                 {
                     let colour = with_opacity(fill, style.fill_opacity * style.opacity);
+                    paint.set_layer(Layer::WayFill);
                     paint_area_fill(
-                        painter,
+                        &mut paint,
                         &[(&points[..], true)],
                         &style,
                         colour,
@@ -1905,21 +2134,22 @@ impl MapView {
             for way in &painted {
                 stats.ways_drawn += 1;
                 stats.way_points += way.points.len();
+                paint.set_layer(Layer::WayLine);
                 if is_unstyled(&way.style) {
                     // No MapCSS rule matched this way (an untagged line): keep
                     // it visible against the black background.
                     paint_dashed_or_line(
-                        painter,
+                        &mut paint,
                         &way.points,
                         Stroke::new(1.0, UNTAGGED_WAY_COLOR),
                         None,
                     );
                 } else {
-                    paint_styled_line(painter, &way.points, &way.style);
+                    paint_styled_line(&mut paint, &way.points, &way.style);
                 }
-                paint_repeat_image(painter, &way.points, &way.style);
+                paint_repeat_image(&mut paint, &way.points, &way.style);
                 if way.oneway != 0 {
-                    paint_oneway_arrows(painter, &way.points, way.oneway < 0);
+                    paint_oneway_arrows(&mut paint, &way.points, way.oneway < 0);
                 }
             }
             // Labels sit above the lines they name.
@@ -1931,8 +2161,9 @@ impl MapView {
                         .get(way.points.len() / 2)
                         .copied()
                         .unwrap_or_default();
+                    paint.set_layer(Layer::WayLabel);
                     paint_label(
-                        painter,
+                        &mut paint,
                         anchor,
                         label,
                         way.style.font_size,
@@ -1957,11 +2188,12 @@ impl MapView {
                 if points.len() >= 2 {
                     stats.ways_drawn += 1;
                     stats.way_points += points.len();
-                    painter.add(egui::Shape::line(points.clone(), selected_stroke));
+                    paint.set_layer(Layer::WayLine);
+                    paint.add(egui::Shape::line(points.clone(), selected_stroke));
                     if let Some(original) = data.way(id) {
                         let direction = oneway_direction(&original.tags);
                         if direction != 0 {
-                            paint_oneway_arrows(painter, &points, direction < 0);
+                            paint_oneway_arrows(&mut paint, &points, direction < 0);
                         }
                     }
                 }
@@ -2038,8 +2270,9 @@ impl MapView {
                                 },
                             );
                         }
+                        paint.set_layer(Layer::NodeSymbol);
                         paint_styled_node(
-                            painter,
+                            &mut paint,
                             *id,
                             *pos,
                             Some(tags),
@@ -2067,8 +2300,9 @@ impl MapView {
                 if let Some(preview) = preview {
                     pos += preview.offset(id);
                 }
-                painter.circle_filled(pos, 4.0, NODE_COLOR);
-                painter.circle_stroke(pos, 7.0, Stroke::new(2.0, self.selection_color));
+                paint.set_layer(Layer::NodeSymbol);
+                paint.circle_filled(pos, 4.0, NODE_COLOR);
+                paint.circle_stroke(pos, 7.0, Stroke::new(2.0, self.selection_color));
                 stats.nodes_drawn += 1;
             }
             // The hovered node is highlighted only when the LOD hid the regular
@@ -2083,13 +2317,18 @@ impl MapView {
                 if let Some(preview) = preview {
                     pos += preview.offset(id);
                 }
-                painter.circle_filled(pos, 3.0, NODE_COLOR);
-                painter.circle_stroke(pos, 6.0, Stroke::new(1.5, SNAP_COLOR));
+                paint.set_layer(Layer::NodeSymbol);
+                paint.circle_filled(pos, 3.0, NODE_COLOR);
+                paint.circle_stroke(pos, 6.0, Stroke::new(1.5, SNAP_COLOR));
                 stats.nodes_drawn += 1;
             }
         } else {
             stats.nodes = cache.node_count();
         }
+        stats.vertices = paint.charge.stats();
+        stats.dropped = paint.charge.dropped();
+        stats.vertex_budget = paint.charge.limit();
+        stats.detail = plan.detail;
         if timing {
             let total = started.elapsed();
             eprintln!(

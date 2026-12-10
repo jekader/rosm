@@ -1,0 +1,926 @@
+//! Per-frame vertex budget for the map paint path.
+//!
+//! egui aggregates every shape of a frame into one vertex buffer, so a frame
+//! that draws a whole large download at once can exceed wgpu's 256 MiB buffer
+//! limit (the owner crash: ~273 MB of `egui_vertex_buffer`). This module keeps
+//! the map paint path bounded by design:
+//!
+//! - [`VERTEX_BYTES`] is the real stride of [`egui::epaint::Vertex`], so the
+//!   vertex budget is derived from the buffer limit instead of guessed.
+//! - The `*_cost` functions are conservative over-estimates of what the
+//!   tessellator emits for the shapes the map paints (unit-tested against a
+//!   real egui tessellation); the map charges them before handing a shape to
+//!   egui.
+//! - [`Plan`] degrades a frame in a fixed priority order (labels first, then
+//!   geometry simplification, then minor primitives, then caps, then whole
+//!   categories) until the estimated cost fits.
+//! - [`FrameBudget`] is the hard stop: nothing is drawn past it even when the
+//!   estimate was wrong.
+
+/// Bytes per egui vertex: `pos` (8) + `uv` (8) + `color` (4).
+pub const VERTEX_BYTES: usize = std::mem::size_of::<egui::epaint::Vertex>();
+
+/// The wgpu buffer limit that produced the owner crash (256 MiB).
+pub const MAX_BUFFER_BYTES: usize = 256 * 1024 * 1024;
+
+/// Vertices the 256 MiB vertex buffer can hold at [`VERTEX_BYTES`] each.
+pub const MAX_BUFFER_VERTICES: usize = MAX_BUFFER_BYTES / VERTEX_BYTES;
+
+/// The map's share of one frame: 8 M vertices = 160 MB, leaving ~96 MiB of
+/// the 256 MiB buffer for the rest of the egui frame (docks, text, menus) and
+/// for the index buffer.
+pub const FRAME_VERTEX_BUDGET: usize = 8_000_000;
+
+// ---------------------------------------------------------------------------
+// Cost model
+// ---------------------------------------------------------------------------
+
+/// Conservative vertex count of an open polyline with `points` points.
+///
+/// epaint expands each point into two stroke sides with feathering, so a
+/// closed loop costs about 4 vertices per point; open lines add caps.
+pub fn line_cost(points: usize) -> usize {
+    if points < 2 {
+        0
+    } else {
+        4 * points + 8
+    }
+}
+
+/// Number of segments epaint uses for a circle of `radius`.
+pub fn circle_segments(radius: f32) -> usize {
+    if radius <= 2.0 {
+        8
+    } else if radius <= 5.0 {
+        16
+    } else if radius < 18.0 {
+        32
+    } else if radius < 50.0 {
+        64
+    } else {
+        128
+    }
+}
+
+/// Conservative vertex count of a circle (fill plus an optional stroke).
+pub fn circle_cost(radius: f32) -> usize {
+    6 * circle_segments(radius) + 8
+}
+
+/// Conservative vertex count of one text run: a quad per non-whitespace
+/// glyph.
+pub fn text_cost(text: &str) -> usize {
+    4 * text.chars().filter(|c| !c.is_whitespace()).count()
+}
+
+/// Conservative vertex count of a convex polygon (fill plus stroke).
+pub fn polygon_cost(points: usize) -> usize {
+    if points < 3 {
+        0
+    } else {
+        4 * points + 8
+    }
+}
+
+/// Vertex count of an already-built mesh.
+pub fn mesh_cost(vertices: usize) -> usize {
+    vertices
+}
+
+/// Conservative vertex count of one parsed SVG icon.
+pub fn icon_cost(shape: &crate::svg::IconShape) -> usize {
+    let strokes: usize = shape
+        .strokes
+        .iter()
+        .map(|stroke| line_cost(stroke.points.len()))
+        .sum();
+    let texts: usize = shape.texts.iter().map(|text| text_cost(&text.text)).sum();
+    shape.mesh.vertices.len() + strokes + texts
+}
+
+// ---------------------------------------------------------------------------
+// Per-layer accounting
+// ---------------------------------------------------------------------------
+
+/// Which kind of map layer a shape belongs to, for the `--bench-vertices`
+/// report and the per-pool budget.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Layer {
+    AreaFill,
+    AreaLine,
+    AreaLabel,
+    WayFill,
+    WayLine,
+    WayLabel,
+    NodeSymbol,
+    NodeLabel,
+}
+
+impl Layer {
+    pub const ALL: [Self; 8] = [
+        Self::AreaFill,
+        Self::AreaLine,
+        Self::AreaLabel,
+        Self::WayFill,
+        Self::WayLine,
+        Self::WayLabel,
+        Self::NodeSymbol,
+        Self::NodeLabel,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::AreaFill => "areas",
+            Self::AreaLine => "area-lines",
+            Self::AreaLabel => "area-labels",
+            Self::WayFill => "way-fills",
+            Self::WayLine => "way-lines",
+            Self::WayLabel => "way-labels",
+            Self::NodeSymbol => "nodes",
+            Self::NodeLabel => "node-labels",
+        }
+    }
+
+    /// The budget pool this layer draws from.
+    pub fn pool(self) -> Pool {
+        match self {
+            Self::AreaFill | Self::AreaLine => Pool::Areas,
+            Self::WayFill | Self::WayLine => Pool::Ways,
+            Self::NodeSymbol => Pool::Nodes,
+            Self::AreaLabel | Self::WayLabel | Self::NodeLabel => Pool::Labels,
+        }
+    }
+}
+
+/// The four independent allowances of one frame.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Pool {
+    Areas,
+    Ways,
+    Nodes,
+    Labels,
+}
+
+impl Pool {
+    const COUNT: usize = 4;
+}
+
+/// Shapes and vertices emitted for one layer.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct LayerCost {
+    pub shapes: usize,
+    pub vertices: usize,
+}
+
+impl LayerCost {
+    pub fn add(&mut self, shapes: usize, vertices: usize) {
+        self.shapes += shapes;
+        self.vertices += vertices;
+    }
+}
+
+/// The per-layer vertex breakdown of one painted frame.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct VertexStats {
+    layers: [LayerCost; Layer::ALL.len()],
+}
+
+impl VertexStats {
+    pub fn get(&self, layer: Layer) -> LayerCost {
+        self.layers[layer as usize]
+    }
+
+    pub fn record(&mut self, layer: Layer, shapes: usize, vertices: usize) {
+        self.layers[layer as usize].add(shapes, vertices);
+    }
+
+    pub fn total(&self) -> LayerCost {
+        self.layers.iter().fold(LayerCost::default(), |mut total, cost| {
+            total.add(cost.shapes, cost.vertices);
+            total
+        })
+    }
+
+    pub fn vertices(&self) -> usize {
+        self.layers.iter().map(|cost| cost.vertices).sum()
+    }
+
+    pub fn shapes(&self) -> usize {
+        self.layers.iter().map(|cost| cost.shapes).sum()
+    }
+}
+
+/// What the budget refused to draw.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Dropped {
+    pub shapes: usize,
+    pub vertices: usize,
+}
+
+impl Dropped {
+    pub fn add(&mut self, shapes: usize, vertices: usize) {
+        self.shapes += shapes;
+        self.vertices += vertices;
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.shapes == 0
+    }
+}
+
+/// One frame's hard vertex allowance, shared by every data layer painted in
+/// the frame.
+#[derive(Clone, Copy, Debug)]
+pub struct FrameBudget {
+    pub limit: usize,
+    pub used: usize,
+}
+
+impl FrameBudget {
+    pub fn new(limit: usize) -> Self {
+        Self { limit, used: 0 }
+    }
+
+    pub fn remaining(&self) -> usize {
+        self.limit.saturating_sub(self.used)
+    }
+}
+
+impl Default for FrameBudget {
+    fn default() -> Self {
+        Self::new(FRAME_VERTEX_BUDGET)
+    }
+}
+
+/// Per-pool bookkeeping inside one painted layer.
+struct PoolUse {
+    limit: usize,
+    used: usize,
+    dropped: Dropped,
+}
+
+/// Charges one layer's shapes against the plan's pools and the shared frame
+/// budget. A charge that does not fit is refused (and counted) so the caller
+/// can skip the whole shape instead of overflowing the vertex buffer.
+pub struct Charge<'a> {
+    shared: &'a mut FrameBudget,
+    pools: [PoolUse; Pool::COUNT],
+    stats: VertexStats,
+}
+
+impl<'a> Charge<'a> {
+    pub fn new(plan: &Plan, shared: &'a mut FrameBudget) -> Self {
+        let pool = |limit: usize| PoolUse {
+            limit,
+            used: 0,
+            dropped: Dropped::default(),
+        };
+        Self {
+            shared,
+            pools: [
+                pool(plan.area_allowance),
+                pool(plan.way_allowance),
+                pool(plan.node_allowance),
+                pool(plan.label_allowance),
+            ],
+            stats: VertexStats::default(),
+        }
+    }
+
+    /// Charges `vertices` for a shape of `layer`; returns whether it fits.
+    pub fn charge(&mut self, layer: Layer, vertices: usize) -> bool {
+        let pool = &mut self.pools[layer.pool() as usize];
+        if pool.used + vertices > pool.limit || self.shared.remaining() < vertices {
+            pool.dropped.add(1, vertices);
+            return false;
+        }
+        pool.used += vertices;
+        self.shared.used += vertices;
+        self.stats.record(layer, 1, vertices);
+        true
+    }
+
+    /// Charges a shape with a known vertex count and records it.
+    pub fn record(&mut self, layer: Layer, vertices: usize) -> bool {
+        self.charge(layer, vertices)
+    }
+
+    pub fn stats(&self) -> VertexStats {
+        self.stats
+    }
+
+    /// The shared frame limit this charge draws from.
+    pub fn limit(&self) -> usize {
+        self.shared.limit
+    }
+
+    pub fn dropped(&self) -> Dropped {
+        self.pools.iter().fold(Dropped::default(), |mut total, pool| {
+            total.add(pool.dropped.shapes, pool.dropped.vertices);
+            total
+        })
+    }
+
+    pub fn pool_dropped(&self, pool: Pool) -> Dropped {
+        self.pools[pool as usize].dropped
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Level of detail
+// ---------------------------------------------------------------------------
+
+/// What a frame's scene would cost at full detail, plus counts and the share
+/// that belongs to minor primitives.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SceneCost {
+    pub areas: usize,
+    pub area_count: usize,
+    pub minor_areas: usize,
+    pub area_labels: usize,
+    pub ways: usize,
+    pub way_count: usize,
+    pub minor_ways: usize,
+    pub way_labels: usize,
+    pub nodes: usize,
+    pub node_count: usize,
+    pub node_labels: usize,
+}
+
+impl SceneCost {
+    pub fn total(&self) -> usize {
+        self.areas + self.area_labels + self.ways + self.way_labels + self.nodes + self.node_labels
+    }
+
+    /// The estimated cost when the frame is degraded to `detail`.
+    pub fn estimate(&self, detail: Detail) -> usize {
+        let mut total = 0;
+        if detail.draws_areas() {
+            let mut areas = self.areas;
+            if !detail.draws_minor() {
+                areas = areas.saturating_sub(self.minor_areas);
+            }
+            total += areas;
+            if detail.draws_labels() {
+                total += self.area_labels;
+            }
+        }
+        if detail.draws_ways() {
+            let mut ways = self.ways;
+            if !detail.draws_minor() {
+                ways = ways.saturating_sub(self.minor_ways);
+            }
+            ways = ways * detail.way_fraction() / 100;
+            total += ways;
+            if detail.draws_labels() {
+                total += self.way_labels;
+            }
+        }
+        if detail.draws_nodes() {
+            total += self.nodes;
+            if detail.draws_labels() {
+                total += self.node_labels;
+            }
+        }
+        total
+    }
+}
+
+/// The degradation stage of a frame, in fixed priority order: each stage
+/// applies everything the earlier ones did.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Detail {
+    /// Everything at full detail.
+    #[default]
+    Full,
+    /// Node and way labels dropped (geometry untouched).
+    NoLabels,
+    /// Way geometry simplified with a 2 px tolerance.
+    Half,
+    /// Way geometry simplified with a 4 px tolerance.
+    Quarter,
+    /// Minor ways and areas dropped.
+    Major,
+    /// Primitive counts capped by the per-pool allowances.
+    Capped,
+    /// Whole areas category dropped.
+    AreasOff,
+    /// Whole nodes category dropped (ways only).
+    NodesOff,
+    /// Nothing drawn.
+    Nothing,
+}
+
+impl Detail {
+    pub const LADDER: [Self; 6] = [Self::Full, Self::NoLabels, Self::Half, Self::Quarter, Self::Major, Self::Capped];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Full => "full",
+            Self::NoLabels => "no-labels",
+            Self::Half => "half",
+            Self::Quarter => "quarter",
+            Self::Major => "major",
+            Self::Capped => "capped",
+            Self::AreasOff => "areas-off",
+            Self::NodesOff => "nodes-off",
+            Self::Nothing => "nothing",
+        }
+    }
+
+    pub fn draws_labels(self) -> bool {
+        self == Self::Full
+    }
+
+    pub fn draws_minor(self) -> bool {
+        self < Self::Major
+    }
+
+    pub fn draws_areas(self) -> bool {
+        self < Self::AreasOff
+    }
+
+    pub fn draws_nodes(self) -> bool {
+        self < Self::NodesOff
+    }
+
+    pub fn draws_ways(self) -> bool {
+        self != Self::Nothing
+    }
+
+    /// How much of the way geometry survives, in percent of its points.
+    pub fn way_fraction(self) -> usize {
+        match self {
+            Self::Half | Self::Capped | Self::AreasOff | Self::NodesOff => 50,
+            Self::Quarter | Self::Major => 25,
+            Self::Full | Self::NoLabels => 100,
+            Self::Nothing => 0,
+        }
+    }
+
+    /// Douglas-Peucker tolerance in screen points; zero keeps every point.
+    pub fn simplify_tolerance(self) -> f32 {
+        match self {
+            Self::Half => 2.0,
+            Self::Quarter | Self::Major | Self::Capped | Self::AreasOff | Self::NodesOff => 4.0,
+            Self::Full | Self::NoLabels | Self::Nothing => 0.0,
+        }
+    }
+}
+
+/// Per-pool shares of the budget at the [`Detail::Capped`] stage.
+const CAPPED_SHARES: [(Pool, usize); 3] = [(Pool::Areas, 28), (Pool::Ways, 60), (Pool::Nodes, 12)];
+
+/// The concrete decisions taken for one painted layer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Plan {
+    pub detail: Detail,
+    pub area_allowance: usize,
+    pub way_allowance: usize,
+    pub node_allowance: usize,
+    pub label_allowance: usize,
+    pub area_cap: usize,
+    pub way_cap: usize,
+    pub node_cap: usize,
+    pub draw_areas: bool,
+    pub draw_ways: bool,
+    pub draw_nodes: bool,
+}
+
+impl Plan {
+    /// A plan with no caps: used by the measurement pass (`--bench-vertices`)
+    /// and by the cost estimate before a real plan is chosen.
+    pub fn unlimited() -> Self {
+        Self {
+            detail: Detail::Full,
+            area_allowance: usize::MAX / 8,
+            way_allowance: usize::MAX / 8,
+            node_allowance: usize::MAX / 8,
+            label_allowance: usize::MAX / 8,
+            area_cap: usize::MAX,
+            way_cap: usize::MAX,
+            node_cap: usize::MAX,
+            draw_areas: true,
+            draw_ways: true,
+            draw_nodes: true,
+        }
+    }
+
+    /// Chooses the mildest [`Detail`] whose estimate fits `budget`.
+    pub fn for_scene(scene: &SceneCost, budget: usize) -> Self {
+        for detail in Detail::LADDER {
+            if detail == Detail::Capped {
+                break;
+            }
+            if scene.estimate(detail) <= budget {
+                return Self::at(detail, scene, budget);
+            }
+        }
+        Self::capped(scene, budget)
+    }
+
+    fn at(detail: Detail, scene: &SceneCost, budget: usize) -> Self {
+        let labels = detail.draws_labels();
+        let mut area = 0;
+        let mut way = 0;
+        let mut node = 0;
+        let mut label = 0;
+        if detail.draws_areas() {
+            area = if detail.draws_minor() {
+                scene.areas
+            } else {
+                scene.areas.saturating_sub(scene.minor_areas)
+            };
+            if labels {
+                label += scene.area_labels;
+            }
+        }
+        if detail.draws_ways() {
+            let mut ways = scene.ways;
+            if !detail.draws_minor() {
+                ways = ways.saturating_sub(scene.minor_ways);
+            }
+            way = ways * detail.way_fraction() / 100;
+            if labels {
+                label += scene.way_labels;
+            }
+        }
+        if detail.draws_nodes() {
+            node = scene.nodes;
+            if labels {
+                label += scene.node_labels;
+            }
+        }
+        let plan = Self {
+            detail,
+            area_allowance: area,
+            way_allowance: way,
+            node_allowance: node,
+            label_allowance: label,
+            area_cap: scene.area_count,
+            way_cap: scene.way_count,
+            node_cap: scene.node_count,
+            draw_areas: detail.draws_areas(),
+            draw_ways: detail.draws_ways(),
+            draw_nodes: detail.draws_nodes(),
+        };
+        debug_assert!(
+            plan.allowance_total() <= budget,
+            "a fitting plan over-allocates the budget"
+        );
+        plan
+    }
+
+    /// The last resort: split the budget by pool share and cap every category.
+    /// A category whose share cannot hold even its average primitive is
+    /// dropped whole rather than drawn partially forever.
+    fn capped(scene: &SceneCost, budget: usize) -> Self {
+        let mut plan = Self {
+            detail: Detail::Capped,
+            area_allowance: 0,
+            way_allowance: 0,
+            node_allowance: 0,
+            label_allowance: 0,
+            area_cap: 0,
+            way_cap: 0,
+            node_cap: 0,
+            draw_areas: true,
+            draw_ways: true,
+            draw_nodes: true,
+        };
+        for (pool, share) in CAPPED_SHARES {
+            let allowance = budget * share / 100;
+            match pool {
+                Pool::Areas => plan.area_allowance = allowance,
+                Pool::Ways => plan.way_allowance = allowance,
+                Pool::Nodes => plan.node_allowance = allowance,
+                Pool::Labels => {}
+            }
+        }
+        // Caps are how many average primitives fit in each allowance.
+        let average = |cost: usize, count: usize| if count == 0 { 0 } else { cost / count };
+        plan.area_cap = plan.area_allowance / average(scene.areas, scene.area_count).max(1);
+        plan.way_cap = plan.way_allowance / average(scene.ways, scene.way_count).max(1);
+        plan.node_cap = plan.node_allowance / average(scene.nodes, scene.node_count).max(1);
+        // Drop a whole category when its share cannot hold even one average
+        // primitive: a partial sliver of a category is not worth the budget.
+        if scene.area_count > 0 && plan.area_cap == 0 {
+            plan.draw_areas = false;
+            plan.area_allowance = 0;
+        }
+        if scene.node_count > 0 && plan.node_cap == 0 {
+            plan.draw_nodes = false;
+            plan.node_allowance = 0;
+        }
+        if scene.way_count > 0 && plan.way_cap == 0 {
+            plan.draw_ways = false;
+            plan.way_allowance = 0;
+        }
+        if !plan.draw_ways && !plan.draw_areas && !plan.draw_nodes {
+            plan.detail = Detail::Nothing;
+        }
+        plan
+    }
+
+    pub fn allowance(&self, pool: Pool) -> usize {
+        match pool {
+            Pool::Areas => self.area_allowance,
+            Pool::Ways => self.way_allowance,
+            Pool::Nodes => self.node_allowance,
+            Pool::Labels => self.label_allowance,
+        }
+    }
+
+    pub fn cap(&self, pool: Pool) -> usize {
+        match pool {
+            Pool::Areas => self.area_cap,
+            Pool::Ways => self.way_cap,
+            Pool::Nodes => self.node_cap,
+            Pool::Labels => usize::MAX,
+        }
+    }
+
+    pub fn allowance_total(&self) -> usize {
+        self.area_allowance + self.way_allowance + self.node_allowance + self.label_allowance
+    }
+}
+
+/// Douglas-Peucker simplification of a screen-space polyline: keeps the
+/// endpoints and every point further than `tolerance` from the simplified
+/// chord. `tolerance <= 0` returns the input unchanged.
+pub fn simplify_points(points: &[egui::Pos2], tolerance: f32) -> Vec<egui::Pos2> {
+    if tolerance <= 0.0 || points.len() <= 2 {
+        return points.to_vec();
+    }
+    let mut keep = vec![false; points.len()];
+    keep[0] = true;
+    keep[points.len() - 1] = true;
+    let mut stack = vec![(0usize, points.len() - 1)];
+    while let Some((first, last)) = stack.pop() {
+        if last <= first + 1 {
+            continue;
+        }
+        let (a, b) = (points[first], points[last]);
+        let mut farthest = 0.0f32;
+        let mut index = first;
+        for (offset, point) in points[first + 1..last].iter().enumerate() {
+            let distance = distance_to_segment(*point, a, b);
+            if distance > farthest {
+                farthest = distance;
+                index = first + 1 + offset;
+            }
+        }
+        if farthest > tolerance {
+            keep[index] = true;
+            stack.push((first, index));
+            stack.push((index, last));
+        }
+    }
+    points
+        .iter()
+        .zip(keep)
+        .filter_map(|(point, keep)| keep.then_some(*point))
+        .collect()
+}
+
+fn distance_to_segment(point: egui::Pos2, a: egui::Pos2, b: egui::Pos2) -> f32 {
+    let ab = b - a;
+    let length_sq = ab.length_sq();
+    if length_sq <= f32::EPSILON {
+        return point.distance(a);
+    }
+    let t = ((point - a).dot(ab) / length_sq).clamp(0.0, 1.0);
+    point.distance(a + ab * t)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn scene() -> SceneCost {
+        SceneCost {
+            areas: 1_000,
+            area_count: 10,
+            minor_areas: 200,
+            area_labels: 100,
+            ways: 4_000,
+            way_count: 100,
+            minor_ways: 1_000,
+            way_labels: 1_000,
+            nodes: 1_000,
+            node_count: 100,
+            node_labels: 500,
+        }
+    }
+
+    #[test]
+    fn vertex_stride_is_twenty_bytes() {
+        assert_eq!(VERTEX_BYTES, 20);
+        assert_eq!(MAX_BUFFER_VERTICES, 13_421_772);
+        assert!(FRAME_VERTEX_BUDGET < MAX_BUFFER_VERTICES);
+        assert!(FRAME_VERTEX_BUDGET * VERTEX_BYTES <= MAX_BUFFER_BYTES * 3 / 5);
+    }
+
+    /// Tessellates whatever `draw` paints through a real egui context and
+    /// returns the vertex count of the produced meshes.
+    fn tessellated_vertices(draw: impl FnOnce(&egui::Painter)) -> usize {
+        let ctx = egui::Context::default();
+        let mut draw = Some(draw);
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            if let Some(draw) = draw.take() {
+                draw(&ui.painter().clone());
+            }
+        });
+        // The headless context has no renderer to upload the font atlas to.
+        output.textures_delta.clear();
+        ctx.tessellate(output.shapes, 1.0)
+            .iter()
+            .map(|primitive| match &primitive.primitive {
+                egui::epaint::Primitive::Mesh(mesh) => mesh.vertices.len(),
+                egui::epaint::Primitive::Callback(_) | egui::epaint::Primitive::Clear(_) => 0,
+            })
+            .sum()
+    }
+
+    #[test]
+    fn line_estimate_covers_the_tessellator() {
+        for points in [2usize, 3, 8, 50] {
+            let line: Vec<egui::Pos2> = (0..points)
+                .map(|i| egui::pos2(i as f32 * 3.0, (i as f32 * 7.0).sin() * 4.0))
+                .collect();
+            let actual = tessellated_vertices(|painter| {
+                painter.add(egui::Shape::line(
+                    line,
+                    egui::Stroke::new(2.0, egui::Color32::RED),
+                ));
+            });
+            assert!(
+                line_cost(points) >= actual,
+                "line of {points} points: estimate {} < actual {actual}",
+                line_cost(points)
+            );
+        }
+    }
+
+    #[test]
+    fn circle_estimate_covers_the_tessellator() {
+        for radius in [1.0f32, 2.5, 4.0, 7.5, 20.0] {
+            let actual = tessellated_vertices(|painter| {
+                painter.circle_filled(egui::pos2(20.0, 20.0), radius, egui::Color32::RED);
+            });
+            assert!(
+                circle_cost(radius) >= actual,
+                "circle r {radius}: estimate {} < actual {actual}",
+                circle_cost(radius)
+            );
+        }
+    }
+
+    #[test]
+    fn text_estimate_covers_the_tessellator() {
+        for text in ["A", "Hallo Welt", "Liechtenstein"] {
+            let actual = tessellated_vertices(|painter| {
+                painter.text(
+                    egui::pos2(10.0, 20.0),
+                    egui::Align2::LEFT_TOP,
+                    text,
+                    egui::FontId::proportional(12.0),
+                    egui::Color32::WHITE,
+                );
+            });
+            assert!(
+                text_cost(text) >= actual,
+                "text {text:?}: estimate {} < actual {actual}",
+                text_cost(text)
+            );
+        }
+    }
+
+    #[test]
+    fn polygon_estimate_covers_the_tessellator() {
+        for points in [3usize, 5, 12] {
+            let polygon: Vec<egui::Pos2> = (0..points)
+                .map(|i| {
+                    let angle = i as f32 / points as f32 * std::f32::consts::TAU;
+                    egui::pos2(20.0 + angle.cos() * 10.0, 20.0 + angle.sin() * 10.0)
+                })
+                .collect();
+            let actual = tessellated_vertices(|painter| {
+                painter.add(egui::Shape::convex_polygon(
+                    polygon,
+                    egui::Color32::RED,
+                    egui::Stroke::new(1.0, egui::Color32::BLACK),
+                ));
+            });
+            assert!(
+                polygon_cost(points) >= actual,
+                "polygon of {points}: estimate {} < actual {actual}",
+                polygon_cost(points)
+            );
+        }
+    }
+
+    #[test]
+    fn the_ladder_degrades_in_the_documented_order() {
+        let scene = scene();
+        assert_eq!(scene.total(), 7_600);
+        // Just over the full cost: only the labels have to go.
+        assert_eq!(Plan::for_scene(&scene, 7_500).detail, Detail::NoLabels);
+        // NoLabels costs 6_000: below that, geometry is simplified first.
+        assert_eq!(Plan::for_scene(&scene, 5_900).detail, Detail::Half);
+        assert_eq!(Plan::for_scene(&scene, 3_900).detail, Detail::Quarter);
+        assert_eq!(Plan::for_scene(&scene, 2_900).detail, Detail::Major);
+        // Nothing left but the caps, then whole categories.
+        assert_eq!(Plan::for_scene(&scene, 2_000).detail, Detail::Capped);
+        assert_eq!(Plan::for_scene(&scene, 0).detail, Detail::Nothing);
+    }
+
+    #[test]
+    fn degradation_is_monotonic_in_the_budget() {
+        let scene = scene();
+        let mut last = Detail::Full;
+        for budget in (0..=8_000).rev().step_by(250) {
+            let plan = Plan::for_scene(&scene, budget);
+            assert!(
+                plan.detail >= last,
+                "budget {budget}: {} went backwards from {}",
+                plan.detail.label(),
+                last.label()
+            );
+            last = plan.detail;
+            assert!(
+                plan.allowance_total() <= budget.max(scene.total()),
+                "budget {budget}: allowances {} exceed the budget",
+                plan.allowance_total()
+            );
+        }
+    }
+
+    #[test]
+    fn labels_go_before_geometry_and_minor_before_caps() {
+        let scene = scene();
+        let plan = Plan::for_scene(&scene, 7_500);
+        assert!(!plan.detail.draws_labels());
+        assert!(plan.detail.draws_ways());
+        assert!(plan.detail.draws_minor(), "geometry is untouched before minor");
+        let plan = Plan::for_scene(&scene, 3_900);
+        assert!(!plan.detail.draws_labels());
+        assert_eq!(plan.detail.simplify_tolerance(), 4.0);
+        assert!(plan.detail.draws_minor());
+        let plan = Plan::for_scene(&scene, 2_900);
+        assert!(!plan.detail.draws_minor());
+        let plan = Plan::for_scene(&scene, 2_000);
+        assert_eq!(plan.detail, Detail::Capped);
+        assert!(plan.allowance_total() <= 2_000);
+    }
+
+    #[test]
+    fn charge_refuses_shapes_past_the_pool_and_the_frame() {
+        let plan = Plan {
+            detail: Detail::Capped,
+            area_allowance: 100,
+            way_allowance: 200,
+            node_allowance: 50,
+            label_allowance: 0,
+            area_cap: 1,
+            way_cap: 2,
+            node_cap: 1,
+            draw_areas: true,
+            draw_ways: true,
+            draw_nodes: true,
+        };
+        let mut frame = FrameBudget::new(400);
+        let mut charge = Charge::new(&plan, &mut frame);
+        assert!(charge.charge(Layer::WayLine, 120));
+        assert!(charge.charge(Layer::WayLine, 80));
+        assert!(!charge.charge(Layer::WayLine, 1), "way pool is full");
+        assert!(charge.charge(Layer::AreaFill, 100));
+        assert!(!charge.charge(Layer::AreaFill, 1), "area pool is full");
+        assert!(!charge.charge(Layer::NodeLabel, 10), "no label allowance");
+        assert!(charge.charge(Layer::NodeSymbol, 50));
+        assert_eq!(charge.stats().vertices(), 350);
+        assert_eq!(charge.dropped().shapes, 3);
+        // The frame is the final cut even when a pool would allow more.
+        assert!(!charge.charge(Layer::AreaLine, 51));
+        drop(charge);
+        assert_eq!(frame.used, 350);
+        assert_eq!(frame.remaining(), 50);
+    }
+
+    #[test]
+    fn simplify_keeps_the_shape_within_the_tolerance() {
+        let points = vec![
+            egui::pos2(0.0, 0.0),
+            egui::pos2(1.0, 0.2),
+            egui::pos2(2.0, 0.1),
+            egui::pos2(3.0, 3.0),
+            egui::pos2(4.0, 0.0),
+        ];
+        assert_eq!(simplify_points(&points, 0.0), points);
+        let simplified = simplify_points(&points, 1.0);
+        assert_eq!(simplified.len(), 4, "{simplified:?}");
+        assert_eq!(simplified[0], points[0]);
+        assert_eq!(*simplified.last().unwrap(), *points.last().unwrap());
+        assert!(simplify_points(&points, 10.0).len() == 2);
+    }
+}

@@ -319,11 +319,22 @@ pub fn paint_filled_rings_step_slices(
     color: Color32,
     step: f32,
 ) {
-    let mut mesh = Mesh::default();
-    fill_mesh_step_slices(&mut mesh, rings, color, step, true);
+    let mesh = filled_rings_mesh_step_slices(rings, color, step);
     if !mesh.is_empty() {
         painter.add(Shape::mesh(mesh));
     }
+}
+
+/// The mesh [`paint_filled_rings_step_slices`] would draw, so the caller can
+/// measure it against a vertex budget before handing it to egui.
+pub fn filled_rings_mesh_step_slices(
+    rings: &[&[Pos2]],
+    color: Color32,
+    step: f32,
+) -> Mesh {
+    let mut mesh = Mesh::default();
+    fill_mesh_step_slices(&mut mesh, rings, color, step, true);
+    mesh
 }
 
 /// Draws the even-odd fill of `rings`.
@@ -346,7 +357,7 @@ struct RingFill {
 }
 
 impl RingFill {
-    fn paint(&mut self, painter: &Painter, ring: &[Pos2], color: Color32, step: f32) {
+    fn mesh(&mut self, ring: &[Pos2], color: Color32, step: f32) -> Mesh {
         let step = step.max(0.01);
         let mut min_y = f32::INFINITY;
         let mut max_y = f32::NEG_INFINITY;
@@ -354,11 +365,11 @@ impl RingFill {
             min_y = min_y.min(point.y);
             max_y = max_y.max(point.y);
         }
+        let mut mesh = Mesh::default();
         if !min_y.is_finite() || !max_y.is_finite() || max_y <= min_y {
-            return;
+            return mesh;
         }
         self.scan.reset(std::iter::once(ring));
-        let mut mesh = Mesh::default();
         let mut y = min_y + step * 0.5;
         while y < max_y {
             self.scan.crossings_into(y, &mut self.crossings);
@@ -379,9 +390,7 @@ impl RingFill {
             }
             y += step;
         }
-        if !mesh.is_empty() {
-            painter.add(Shape::mesh(mesh));
-        }
+        mesh
     }
 }
 
@@ -391,7 +400,16 @@ thread_local! {
 
 /// [`paint_filled_rings_step`] for a single ring, with reusable scratch state.
 pub fn paint_ring_step(painter: &Painter, ring: &[Pos2], color: Color32, step: f32) {
-    RING_FILL.with(|fill| fill.borrow_mut().paint(painter, ring, color, step));
+    let mesh = ring_mesh_step(ring, color, step);
+    if !mesh.is_empty() {
+        painter.add(Shape::mesh(mesh));
+    }
+}
+
+/// The mesh [`paint_ring_step`] would draw, so the caller can measure it
+/// against a vertex budget before handing it to egui.
+pub fn ring_mesh_step(ring: &[Pos2], color: Color32, step: f32) -> Mesh {
+    RING_FILL.with(|fill| fill.borrow_mut().mesh(ring, color, step))
 }
 
 /// Total area enclosed by the rings under the even-odd rule, approximated

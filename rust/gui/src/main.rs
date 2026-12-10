@@ -10,6 +10,7 @@ mod app;
 mod area;
 mod autosave;
 mod bench;
+mod budget;
 mod data_layers;
 mod filter;
 mod grid;
@@ -53,6 +54,7 @@ USAGE:
     rosm-gui --bench-frames N [--size WxH] [--style NAME|FILE] <file.osm>
     rosm-gui --bench-perf [--frames N] [--repeat N] [--size WxH] <file.osm>
     rosm-gui --bench-edit [--repeat N] <file.osm>
+    rosm-gui --bench-vertices [--zooms Z,Z,...] [--size WxH] [--synthetic NxM] [<file.osm>]
     rosm-gui --validate-dump <out.tsv> <file.osm>
 
 OPTIONS:
@@ -60,6 +62,9 @@ OPTIONS:
     --bench-frames <N>      Render N frames headlessly and print the average phase times.
     --bench-perf            Time parse, app build, validator and two map views.
     --bench-edit            Time the edit snapshot clone, real commands and undo.
+    --bench-vertices        Report shapes and vertices per layer at each zoom level.
+    --zooms <Z,Z,...>       Zoom levels for --bench-vertices (default 4,6,8,10,12,14,16,19).
+    --synthetic <NxM>       Generate N nodes and M ways instead of reading a file.
     --validate-dump <out>   Run the validator once and write every finding as TSV.
     --frames <N>            Frames per view for --bench-perf (default 10).
     --repeat <N>            Repeats for the parse/build/validator phases (default 3).
@@ -83,6 +88,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut selection: Option<PrimitiveRef> = None;
     let mut bench_perf = false;
     let mut bench_edit = false;
+    let mut bench_vertices = false;
+    let mut vertex_zooms: Option<Vec<f64>> = None;
+    let mut synthetic: Option<(usize, usize)> = None;
     let mut perf_frames = 10usize;
     let mut perf_repeats = 3usize;
     let mut perf_validate = true;
@@ -109,6 +117,46 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             "--bench-perf" => bench_perf = true,
             "--bench-edit" => bench_edit = true,
+            "--bench-vertices" => bench_vertices = true,
+            "--zooms" => {
+                let value = args.next().ok_or_else(|| {
+                    io::Error::new(io::ErrorKind::InvalidInput, "--zooms needs a comma-separated list")
+                })?;
+                let zooms: Vec<f64> = value
+                    .split(',')
+                    .filter(|part| !part.trim().is_empty())
+                    .map(|part| part.trim().parse::<f64>())
+                    .collect::<Result<_, _>>()
+                    .map_err(|_| {
+                        io::Error::new(io::ErrorKind::InvalidInput, "bad zoom level in --zooms")
+                    })?;
+                if zooms.is_empty() {
+                    return Err(io::Error::new(
+                        io::ErrorKind::InvalidInput,
+                        "--zooms needs at least one level",
+                    )
+                    .into());
+                }
+                vertex_zooms = Some(zooms);
+            }
+            "--synthetic" => {
+                let value = args.next().ok_or_else(|| {
+                    io::Error::new(io::ErrorKind::InvalidInput, "--synthetic needs NxM")
+                })?;
+                let (nodes, ways) = value
+                    .split_once(['x', ','])
+                    .ok_or_else(|| {
+                        io::Error::new(io::ErrorKind::InvalidInput, "--synthetic needs NxM")
+                    })?;
+                synthetic = Some((
+                    nodes.trim().parse().map_err(|_| {
+                        io::Error::new(io::ErrorKind::InvalidInput, "bad node count")
+                    })?,
+                    ways.trim().parse().map_err(|_| {
+                        io::Error::new(io::ErrorKind::InvalidInput, "bad way count")
+                    })?,
+                ));
+            }
             "--skip-validator" => perf_validate = false,
             "--validate-dump" => {
                 validate_dump = Some(PathBuf::from(args.next().ok_or_else(|| {
@@ -232,6 +280,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 repeats: perf_repeats,
             },
         )?;
+        return Ok(());
+    }
+    if bench_vertices {
+        let mut options = bench::VertexOptions::default();
+        options.size = size;
+        if let Some(zooms) = vertex_zooms {
+            options.zooms = zooms;
+        }
+        bench::run_vertices(file.as_deref(), synthetic, &options)?;
         return Ok(());
     }
     if let Some(out) = validate_dump {

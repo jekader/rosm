@@ -337,7 +337,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // directory may run.
     app.load_wasm_plugins();
     app.restore_plugin_choices();
-    app.load_installed_presets();
     let parse_time = parse_start.elapsed();
     if let Some(primitive) = selection {
         if !app.select_primitive(primitive) {

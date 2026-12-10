@@ -667,6 +667,7 @@ fn map_style_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
 }
 
 fn presets_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
+    app.ensure_presets();
     let tr = app.shell.language;
     ui.label(RichText::new(tr.t("Tagging presets")).strong());
     ui.label(

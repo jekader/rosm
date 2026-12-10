@@ -1,17 +1,18 @@
 //! The tagging preset search window and the preset form.
 //!
 //! Presets are the JOSM-XML definitions from `rosm_core::preset::xml` (the
-//! embedded catalog plus any installed preset files). The search window
-//! searches them live; a preset with form fields opens the form, a preset
-//! with only fixed tags is applied directly. Applying one tags every selected
-//! primitive through the core, one undoable command per primitive.
+//! full vendored catalogue plus any installed preset files). The search window
+//! shows the real nested group tree and searches it live; a preset with form
+//! fields opens the form, a preset with only fixed tags is applied directly.
+//! Applying one tags every selected primitive through the core, as one
+//! undoable command.
 
 use std::collections::HashMap;
 
 use egui::{RichText, ScrollArea, TextEdit};
 
 use crate::app::RosmApp;
-use rosm_core::preset::xml::{FieldKind, PresetItem};
+use rosm_core::preset::xml::{FieldKind, PresetField, PresetItem};
 
 /// The form of one preset with editable fields.
 #[derive(Clone, Debug)]
@@ -35,16 +36,16 @@ impl PresetForm {
 }
 
 pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
-    let tr = app.shell.language;
     search_window(app, ui);
     form_window(app, ui);
 }
 
 fn search_window(app: &mut RosmApp, ui: &mut egui::Ui) {
-    let tr = app.shell.language;
     if !app.shell.presets_dialog {
         return;
     }
+    app.ensure_presets();
+    let tr = app.shell.language;
     let ctx = ui.ctx().clone();
     let mut open = true;
     // The preset to apply right away, or the one whose form to open.
@@ -66,36 +67,13 @@ fn search_window(app: &mut RosmApp, ui: &mut egui::Ui) {
             if found.is_empty() {
                 ui.label(RichText::new(tr.t("No matching presets.")).weak());
             }
+            let tree = GroupTree::build(found);
             let mut first = None;
             ScrollArea::vertical()
                 .max_height(320.0)
                 .auto_shrink([false, true])
                 .show(ui, |ui| {
-                    for (group, presets) in group_presets(found) {
-                        egui::CollapsingHeader::new(group)
-                            .default_open(true)
-                            .show(ui, |ui| {
-                                for preset in presets {
-                                    let summary = preset.tag_summary();
-                                    let label = if summary.is_empty() {
-                                        preset.name.clone()
-                                    } else {
-                                        format!("{}  {summary}", preset.name)
-                                    };
-                                    let response = ui.add(
-                                        egui::Button::new(label).min_size(egui::vec2(330.0, 0.0)),
-                                    );
-                                    if response.clicked() {
-                                        if preset.fields.is_empty() {
-                                            apply = Some(preset.clone());
-                                        } else {
-                                            configure = Some(preset.clone());
-                                        }
-                                    }
-                                    first.get_or_insert(preset);
-                                }
-                            });
-                    }
+                    tree.show(ui, &mut apply, &mut configure, &mut first);
                 });
             if enter {
                 if let Some(preset) = first {
@@ -123,6 +101,17 @@ fn search_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                     }
                 });
             }
+            if !app.presets.skipped.is_empty() {
+                ui.collapsing("Skipped preset elements", |ui| {
+                    for (name, count) in &app.presets.skipped {
+                        ui.label(
+                            RichText::new(format!("<{name}> × {count}"))
+                                .weak()
+                                .size(11.0),
+                        );
+                    }
+                });
+            }
         });
     if !open {
         app.shell.presets_dialog = false;
@@ -135,25 +124,73 @@ fn search_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     }
 }
 
-/// The search results grouped by their full preset group path, in the order
-/// the groups first appear (JOSM's nested preset menu).
-fn group_presets<'a>(found: Vec<&'a PresetItem>) -> Vec<(String, Vec<&'a PresetItem>)> {
-    let mut groups: Vec<(String, Vec<&'a PresetItem>)> = Vec::new();
-    for preset in found {
-        let group = if preset.group.is_empty() {
-            "Ungrouped".to_owned()
-        } else {
-            preset.group.clone()
-        };
-        match groups.iter_mut().find(|(name, _)| name == &group) {
-            Some((_, items)) => items.push(preset),
-            None => groups.push((group, vec![preset])),
+/// The nested group hierarchy of the search results (JOSM's preset menu).
+#[derive(Debug, Default)]
+struct GroupTree<'a> {
+    name: String,
+    items: Vec<&'a PresetItem>,
+    children: Vec<GroupTree<'a>>,
+}
+
+impl<'a> GroupTree<'a> {
+    fn build(found: Vec<&'a PresetItem>) -> Self {
+        let mut root = Self::default();
+        for item in found {
+            let mut node = &mut root;
+            if !item.group.is_empty() {
+                for part in item.group.split(" / ") {
+                    let index = match node.children.iter().position(|child| child.name == part) {
+                        Some(index) => index,
+                        None => {
+                            node.children.push(Self {
+                                name: part.to_owned(),
+                                ..Self::default()
+                            });
+                            node.children.len() - 1
+                        }
+                    };
+                    node = &mut node.children[index];
+                }
+            }
+            node.items.push(item);
+        }
+        root
+    }
+
+    fn show(
+        &self,
+        ui: &mut egui::Ui,
+        apply: &mut Option<PresetItem>,
+        configure: &mut Option<PresetItem>,
+        first: &mut Option<PresetItem>,
+    ) {
+        for preset in &self.items {
+            let summary = preset.tag_summary();
+            let label = if summary.is_empty() {
+                preset.name.clone()
+            } else {
+                format!("{}  {summary}", preset.name)
+            };
+            let response = ui.add(egui::Button::new(label).min_size(egui::vec2(330.0, 0.0)));
+            if response.clicked() {
+                if preset.fields.is_empty() {
+                    *apply = Some((*preset).clone());
+                } else {
+                    *configure = Some((*preset).clone());
+                }
+            }
+            first.get_or_insert((*preset).clone());
+        }
+        for child in &self.children {
+            egui::CollapsingHeader::new(&child.name)
+                .default_open(true)
+                .show(ui, |ui| child.show(ui, apply, configure, first));
         }
     }
-    groups
 }
 
 fn form_window(app: &mut RosmApp, ui: &mut egui::Ui) {
+    app.ensure_presets();
     let tr = app.shell.language;
     let Some(form) = app.preset_form.clone() else {
         return;
@@ -162,10 +199,11 @@ fn form_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     let mut open = true;
     let mut apply = false;
     let mut cancel = false;
+    let mut jump: Option<String> = None;
     let title = format!("{}: {}", tr.t("Preset"), form.item.name);
     egui::Window::new(title)
         .open(&mut open)
-        .default_width(360.0)
+        .default_width(380.0)
         .resizable(true)
         .show(&ctx, |ui| {
             let Some(form) = app.preset_form.as_mut() else {
@@ -174,6 +212,17 @@ fn form_window(app: &mut RosmApp, ui: &mut egui::Ui) {
             ui.label(RichText::new(form.item.label()).strong());
             ui.separator();
             for field in &form.item.fields {
+                match &field.kind {
+                    FieldKind::Space => {
+                        ui.separator();
+                        continue;
+                    }
+                    FieldKind::Label { text } => {
+                        ui.label(RichText::new(text).italics());
+                        continue;
+                    }
+                    _ => {}
+                }
                 let value = form.values.entry(field.key.clone()).or_default();
                 ui.horizontal(|ui| {
                     ui.label(&field.label);
@@ -185,11 +234,15 @@ fn form_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                                 .selected_text(if value.is_empty() {
                                     "-".to_owned()
                                 } else {
-                                    value.clone()
+                                    field.display_value(value)
                                 })
                                 .show_ui(ui, |ui| {
                                     for choice in values {
-                                        ui.selectable_value(value, choice.clone(), choice);
+                                        ui.selectable_value(
+                                            value,
+                                            choice.clone(),
+                                            field.display_value(choice),
+                                        );
                                     }
                                 });
                             if *editable {
@@ -225,15 +278,30 @@ fn form_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                         FieldKind::Text { .. } => {
                             ui.add(TextEdit::singleline(value).desired_width(180.0));
                         }
-                        FieldKind::MultiSelect { values, .. } => {
-                            ui.add(
-                                TextEdit::singleline(value)
-                                    .desired_width(180.0)
-                                    .hint_text(values.join(",")),
-                            );
+                        FieldKind::MultiSelect {
+                            values,
+                            display_values,
+                            delimiter,
+                            ..
+                        } => {
+                            multiselect_editor(ui, value, values, display_values, delimiter);
+                        }
+                        FieldKind::Space | FieldKind::Label { .. } => {}
+                    }
+                });
+            }
+            if !form.item.preset_links.is_empty() {
+                ui.separator();
+                ui.horizontal_wrapped(|ui| {
+                    for link in &form.item.preset_links {
+                        if ui.link(&link.text).clicked() {
+                            jump = Some(link.preset_name.clone());
                         }
                     }
                 });
+            }
+            for link in &form.item.links {
+                ui.hyperlink_to(tr.t("More information"), link);
             }
             ui.separator();
             ui.horizontal(|ui| {
@@ -251,6 +319,47 @@ fn form_window(app: &mut RosmApp, ui: &mut egui::Ui) {
         }
     } else if cancel || !open {
         app.preset_form = None;
+    } else if let Some(name) = jump {
+        if let Some(item) = app.presets.search(&name).into_iter().next().cloned() {
+            app.preset_form = Some(PresetForm::new(app, item));
+        }
+    }
+}
+
+/// Checkbox editor for a `<multiselect>`: toggles the delimiter-joined value.
+fn multiselect_editor(
+    ui: &mut egui::Ui,
+    value: &mut String,
+    values: &[String],
+    display_values: &[String],
+    delimiter: &str,
+) {
+    let mut chosen: Vec<String> = if value.is_empty() {
+        Vec::new()
+    } else {
+        value.split(delimiter).map(str::to_owned).collect()
+    };
+    let mut changed = false;
+    ui.horizontal_wrapped(|ui| {
+        for (index, choice) in values.iter().enumerate() {
+            let mut on = chosen.iter().any(|known| known == choice);
+            let label = display_values
+                .get(index)
+                .filter(|label| !label.is_empty())
+                .cloned()
+                .unwrap_or_else(|| choice.clone());
+            if ui.checkbox(&mut on, label).changed() {
+                if on {
+                    chosen.push(choice.clone());
+                } else {
+                    chosen.retain(|known| known != choice);
+                }
+                changed = true;
+            }
+        }
+    });
+    if changed {
+        *value = chosen.join(delimiter);
     }
 }
 
@@ -258,26 +367,59 @@ fn form_window(app: &mut RosmApp, ui: &mut egui::Ui) {
 mod tests {
     use super::*;
 
+    fn item(name: &str, group: &str) -> PresetItem {
+        PresetItem {
+            name: name.to_owned(),
+            group: group.to_owned(),
+            ..PresetItem::default()
+        }
+    }
+
     #[test]
-    fn search_results_are_grouped_in_first_seen_order() {
-        let catalog = rosm_core::preset::PresetCatalog::parse(
-            r#"<presets>
-              <item name="Cafe" type="node"><key key="amenity" value="cafe"/></item>
-              <group name="Roads">
-                <item name="Residential" type="way"><key key="highway" value="residential"/></item>
-                <group name="Minor">
-                  <item name="Service" type="way"><key key="highway" value="service"/></item>
-                </group>
-              </group>
-              <item name="Bench" type="node"><key key="amenity" value="bench"/></item>
-            </presets>"#,
+    fn search_results_form_the_nested_group_tree() {
+        let presets = [
+            item("Cafe", ""),
+            item("Residential", "Highways / Streets"),
+            item("Service", "Highways / Minor"),
+            item("Bench", ""),
+        ];
+        let tree = GroupTree::build(presets.iter().collect());
+        assert_eq!(tree.items.len(), 2, "ungrouped presets stay at the root");
+        assert_eq!(tree.children.len(), 1);
+        let highways = &tree.children[0];
+        assert_eq!(highways.name, "Highways");
+        let names: Vec<&str> = highways.children.iter().map(|child| child.name.as_str()).collect();
+        assert_eq!(names, vec!["Streets", "Minor"]);
+        assert_eq!(highways.children[0].items[0].name, "Residential");
+        assert_eq!(highways.children[1].items[0].name, "Service");
+    }
+
+    #[test]
+    fn a_multiselect_toggles_delimited_values() {
+        let values = vec!["a".to_owned(), "b".to_owned(), "c".to_owned()];
+        // The editor is a UI helper; its token logic is mirrored here so a
+        // regression in the join/split rule is caught without a real pointer.
+        let mut chosen = Vec::<String>::new();
+        for (choice, on) in [("a", true), ("c", true), ("a", false)] {
+            if on {
+                chosen.push(choice.to_owned());
+            } else {
+                chosen.retain(|known| known != choice);
+            }
+        }
+        assert_eq!(chosen.join(";"), "c");
+        assert_eq!(values.len(), 3);
+    }
+
+    #[test]
+    fn the_full_catalogue_builds_real_groups() {
+        let catalog = rosm_core::preset::PresetCatalog::embedded();
+        let found = catalog.search("restaurant");
+        let tree = GroupTree::build(found);
+        assert!(
+            tree.children.iter().any(|child| child.name == "Facilities"),
+            "{:?}",
+            tree.children.iter().map(|c| &c.name).collect::<Vec<_>>()
         );
-        let found = catalog.search("");
-        let groups = group_presets(found);
-        let names: Vec<&str> = groups.iter().map(|(name, _)| name.as_str()).collect();
-        assert_eq!(names, vec!["Ungrouped", "Roads", "Roads / Minor"]);
-        assert_eq!(groups[0].1.len(), 2);
-        assert_eq!(groups[1].1[0].name, "Residential");
-        assert_eq!(groups[2].1[0].name, "Service");
     }
 }

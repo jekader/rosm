@@ -142,8 +142,11 @@ pub struct RosmApp {
     pub media: Media,
     /// Imagery and GPX layers shown over the OSM data.
     pub layers: Layers,
-    /// The full JOSM-XML preset catalog (built-in plus installed files).
+    /// The JOSM-XML preset catalog (the full vendored catalogue once loaded,
+    /// the builtin document before that, plus installed files).
     pub presets: rosm_core::preset::PresetCatalog,
+    /// Whether `presets` holds the full vendored catalogue.
+    pub presets_full: bool,
     /// The form of the preset being configured, if one has fields.
     pub preset_form: Option<crate::ui::presets::PresetForm>,
     /// The OSM data layers and which one the tools edit.
@@ -226,6 +229,7 @@ impl RosmApp {
             presets: rosm_core::preset::PresetCatalog::parse(
                 rosm_core::preset::xml::BUILTIN_PRESETS_XML,
             ),
+            presets_full: false,
             preset_form: None,
             data_layers: DataLayers::default(),
             remote_control: crate::remote_control::RemoteControl::default(),
@@ -1314,6 +1318,7 @@ impl RosmApp {
 
     /// Opens the preset search window (F3), JOSM's `TaggingPresetSearchAction`.
     pub fn open_presets(&mut self) {
+        self.ensure_presets();
         self.shell.presets_dialog = true;
         self.shell
             .set_status("Search a preset and click it to tag the selection");
@@ -1358,18 +1363,26 @@ impl RosmApp {
         }
     }
 
-    /// Loads preset XML files from the installed locations (see
-    /// `rosm_core::preset::xml::installed_preset_paths`).
-    pub fn load_installed_presets(&mut self) {
-        for path in rosm_core::preset::xml::installed_preset_paths() {
-            self.presets.add_path(&path);
+    /// Loads the full vendored catalogue plus the installed preset XML files
+    /// (see `rosm_core::preset::xml::installed_preset_paths`) on first use.
+    pub fn ensure_presets(&mut self) {
+        if self.presets_full {
+            return;
         }
+        self.presets = rosm_core::preset::PresetCatalog::load_installed();
+        self.presets_full = true;
     }
 
-    /// Rebuilds the catalog from the built-in XML and the installed files,
-    /// dropping presets from files that were removed.
+    /// Loads preset XML files from the installed locations.
+    pub fn load_installed_presets(&mut self) {
+        self.ensure_presets();
+    }
+
+    /// Rebuilds the catalog from the embedded catalogue and the installed
+    /// files, dropping presets from files that were removed.
     pub fn reload_installed_presets(&mut self) {
         self.presets = rosm_core::preset::PresetCatalog::load_installed();
+        self.presets_full = true;
     }
 
     /// Adds one preset XML file (or directory) to the catalog.
@@ -1424,37 +1437,14 @@ impl RosmApp {
         for key in &removals {
             tags.remove(key);
         }
-        let mut applied = 0;
-        let mut error = None;
-        for primitive in items {
-            match self.editor.set_tags(primitive, &tags) {
-                Ok(()) => applied += 1,
-                Err(err) => error = Some(err.to_string()),
-            }
-            for key in &removals {
-                let present = match primitive {
-                    rosm_core::Primitive::Node(id) => self
-                        .editor
-                        .data
-                        .node(id)
-                        .is_some_and(|node| node.tags.contains_key(key)),
-                    rosm_core::Primitive::Way(id) => self
-                        .editor
-                        .data
-                        .way(id)
-                        .is_some_and(|way| way.tags.contains_key(key)),
-                    rosm_core::Primitive::Relation(id) => self
-                        .editor
-                        .data
-                        .relation(id)
-                        .is_some_and(|relation| relation.tags.contains_key(key)),
-                };
-                if present && let Err(err) = self.editor.set_tag(primitive, key, None) {
-                    error = Some(err.to_string());
-                }
-            }
-        }
-        if applied > 0 {
+        let applied = items.len();
+        let removal_keys: Vec<String> = removals.iter().map(|key| (*key).to_owned()).collect();
+        let error = self
+            .editor
+            .change_tags_many(&items, &tags, &removal_keys)
+            .err()
+            .map(|err| err.to_string());
+        if applied > 0 && error.is_none() {
             self.dirty = true;
             self.reload_tags();
             for field in &item.fields {
@@ -7808,7 +7798,7 @@ mod tests {
     }
 
     #[test]
-    fn a_check_off_value_removes_the_tag_in_a_second_command() {
+    fn check_values_set_and_remove_tags_in_one_command() {
         let mut app = app();
         app.select_primitive(PrimitiveRef::Way(10));
         let item = app
@@ -7826,6 +7816,33 @@ mod tests {
         app.apply_preset_item(&item, &values);
         assert_eq!(app.data().way(10).unwrap().tags.get("oneway"), Some("yes"));
         assert_eq!(app.editor.undo_len(), before + 1);
+        // Unchecking removes the key in the same single undoable command.
+        values.insert("oneway".to_owned(), "no".to_owned());
+        let before = app.editor.undo_len();
+        app.apply_preset_item(&item, &values);
+        assert_eq!(app.data().way(10).unwrap().tags.get("oneway"), None);
+        assert_eq!(app.editor.undo_len(), before + 1);
+    }
+
+    #[test]
+    fn a_preset_applies_to_the_whole_selection_in_one_undo_step() {
+        let mut app = way_app();
+        app.shell.selection.set_many([PrimitiveRef::Node(1), PrimitiveRef::Node(2)]);
+        let item = app
+            .presets
+            .search("Residential")
+            .into_iter()
+            .find(|item| item.group == "Highway")
+            .cloned()
+            .unwrap();
+        let before = app.editor.undo_len();
+        app.apply_preset_item(&item, &std::collections::HashMap::new());
+        assert_eq!(app.editor.undo_len(), before + 1);
+        assert_eq!(app.data().node(1).unwrap().tags.get("highway"), Some("residential"));
+        assert_eq!(app.data().node(2).unwrap().tags.get("highway"), Some("residential"));
+        app.undo();
+        assert_eq!(app.data().node(1).unwrap().tags.get("highway"), None);
+        assert_eq!(app.data().node(2).unwrap().tags.get("highway"), None);
     }
 
     #[test]

@@ -469,12 +469,15 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
             app.load_preset_file(std::path::Path::new(rest.trim()))?;
         }
         "preset-apply" => {
-            let preset = rosm_core::preset::search(rest)
-                .first()
-                .copied()
-                .copied()
+            app.ensure_presets();
+            let item = app
+                .presets
+                .search(rest)
+                .into_iter()
+                .next()
+                .cloned()
                 .ok_or_else(|| format!("no preset matches {rest:?}"))?;
-            app.apply_preset(preset);
+            app.apply_preset_item(&item, &std::collections::HashMap::new());
         }
         "gpx" => {
             app.layers.import_gpx(std::path::Path::new(rest.trim()))?;

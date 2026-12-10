@@ -4,9 +4,8 @@
 //! segments, reference-numbering discontinuities and wrong line types. Water areas are
 //! collected so a line crossing them is not reported for the hanging span.
 //!
-//! `InDataSourceArea` is always true here: the headless CLI loads files without a
-//! `<bounds>` element (the original's data source bounds then do not restrict the check;
-//! with explicit bounds it would). Our `DataSet` model does not track bounds yet.
+//! `InDataSourceArea` follows the data source bounds when the file has them (PBF
+//! header bbox or `<bounds>`): nodes outside the extract are not judged.
 
 use std::collections::{HashMap, HashSet};
 
@@ -202,6 +201,15 @@ impl<'a> PowerLines<'a> {
         let missing_tags = self.missing_tags.clone();
         for (node, ways) in missing_tags {
             if self.is_in_power_station(node) {
+                continue;
+            }
+            // `Test.IN_DOWNLOADED_AREA`: a node outside the extract box has no
+            // usable context, so the missing-tag finding is suppressed.
+            if self.ds.bounds.is_some_and(|bounds| {
+                self.ds
+                    .node(node)
+                    .is_some_and(|n| !bounds.contains(n.lon, n.lat))
+            }) {
                 continue;
             }
             let mut primitives = vec![Primitive::Node(node)];

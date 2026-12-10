@@ -199,6 +199,50 @@ way polylines, no node circles at country zoom, node LOD on). Parsing the XML
 got faster too (2.2 s to 1.8 s) by borrowing attribute names and values from the
 input instead of allocating a `String` per attribute.
 
+### Per-frame vertex budget
+
+egui aggregates every shape of a frame into one vertex buffer, so a frame that
+draws a whole large download at once can exceed wgpu's 256 MiB buffer limit
+(the owner crash: a 273 MB `egui_vertex_buffer`). `src/budget.rs` makes the
+bound a design property rather than luck:
+
+- **Budget from the real stride.** `egui::epaint::Vertex` is 20 bytes
+  (position, uv, colour), so the 256 MiB buffer holds 13.4 M vertices. The map
+  is allowed `FRAME_VERTEX_BUDGET` = 8 M vertices (160 MB), leaving ~96 MiB for
+  the rest of the frame (docks, text, menus) and the index buffer.
+- **Conservative cost model.** Each shape the map emits is charged an
+  over-estimate: 4 vertices per polyline point plus caps, 6 per circle segment
+  (8/16/32/64/128 segments by radius), 4 per non-space glyph, and the exact
+  vertex count of every mesh (area fills are built as a mesh first). The
+  estimates are unit-tested against a real egui tessellation.
+- **Fixed degradation order.** After gathering the frame, a `Plan` picks the
+  mildest stage whose estimate fits:
+
+  | Stage | What it drops |
+  | --- | --- |
+  | `full` | nothing |
+  | `no-labels` | node, way and area labels |
+  | `half` | labels + Douglas-Peucker way simplification at 2 px |
+  | `quarter` | labels + simplification at 4 px |
+  | `major` | the above + minor ways/areas |
+  | `capped` | the above + per-pool caps (28% areas, 60% ways, 12% nodes) |
+  | `areas-off` / `nodes-off` | whole categories |
+  | `nothing` | everything |
+
+  A way is minor when it is a thin, unfilled, short line; an area when it is
+  small and unfilled. At the capped stage a category whose share cannot hold
+  one average primitive is dropped whole.
+- **Hard stop.** `Charge` checks every shape against its pool and the shared
+  frame budget before it reaches egui, so an optimistic estimate can only drop
+  shapes, never overflow the buffer. Selection and hover overlays charge the
+  frame budget directly and survive an empty scene.
+- **Shared across layers.** All visible data layers of a frame draw from one
+  `FrameBudget`; later layers get what earlier ones left.
+- **Observable.** `PaintStats` carries the per-layer shape/vertex breakdown,
+  the scene estimate, the plan, the dropped counts and the chosen stage;
+  `--bench-vertices [--zooms ...] [--vertex-budget N] [--synthetic NxM]` prints
+  them per zoom level.
+
 ## Map paint styles (MapCSS)
 
 The canvas colours now come from a MapCSS style rather than fixed constants.

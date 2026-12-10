@@ -922,3 +922,90 @@ All checks were run from scratch with `CARGO_BUILD_JOBS=1`,
 3. **Leaf fragmentation.** `PMap` never merges half-empty leaves on removal;
    a session that deletes hundreds of thousands of primitives would grow the
    leaf index. The current edit workloads do not.
+
+## Map paint vertex budget (owner crash, item 52)
+
+The owner's download panicked in `Device::create_buffer` with a 273,369,880-byte
+`egui_vertex_buffer`, over wgpu's 256 MiB (268,435,456) buffer limit. egui
+aggregates every shape of a frame into one vertex buffer, so the fix bounds the
+map's per-frame vertex count by design. Same machine and build as above.
+
+`egui::epaint::Vertex` is **20 bytes** (pos 8 + uv 8 + colour 4), so 256 MiB is
+13,421,772 vertices. The map budget is **8,000,000 vertices (160,000,000 bytes,
+152.6 MiB)**, leaving ~96 MiB for the rest of the frame. `src/budget.rs` holds
+the cost model, the degradation ladder and the hard charge; the unit tests
+check every shape estimate against a real egui tessellation.
+
+Harness (no GPU, no validator):
+
+```sh
+cd rust/gui
+TMPDIR=/home/jekader/code/tmp ./target/debug/rosm-gui --bench-vertices \
+  --zooms 4,6,8,10,12,14,16,19 [--vertex-budget N] [--synthetic NxM] <file>
+```
+
+It prints, per zoom level, the chosen detail stage, total shapes/vertices in
+MiB and as a percentage of the 256 MiB buffer, the dropped shapes, the scene
+estimate and the plan, then the per-layer breakdown (areas, area lines/labels,
+way fills/lines/labels, node symbols/labels).
+
+### Liechtenstein (357,487 nodes, 42,305 ways, 1,051 relations), 1280x800
+
+Full cost, default 8 M budget: every zoom level fits, no degradation.
+
+| z | shapes | vertices | MiB | % of 256 MiB |
+| ---: | ---: | ---: | ---: | ---: |
+| 4 | 6,083 | 97,520 | 1.86 | 0.7 |
+| 6 | 14,579 | 235,556 | 4.49 | 1.8 |
+| 8 | 17,686 | 315,072 | 6.01 | 2.3 |
+| 10 | 28,379 | 650,996 | 12.42 | 4.9 |
+| 12 | 49,820 | 1,435,828 | 27.39 | 10.7 |
+| 14 | 40,083 | 1,244,876 | 23.74 | 9.3 |
+| 16 | 32,505 | 629,128 | 12.00 | 4.7 |
+| 19 | 90,337 | 1,589,772 | 30.32 | 11.8 |
+
+At z19 way labels are 585 shapes / 35,280 vertices; at z4 area outlines are
+6,064 shapes / 97,024 vertices (a country boundary is many dashed ring
+segments).
+
+### Synthetic large dataset (200,000 nodes, 20,000 ways, 50-point ways)
+
+Default 8 M budget: full detail at every zoom.
+
+| z | shapes | vertices | MiB | % of 256 MiB |
+| ---: | ---: | ---: | ---: | ---: |
+| 4 | 20,000 | 1,044,992 | 19.93 | 7.8 |
+| 6 | 20,000 | 2,240,000 | 42.72 | 16.7 |
+| 8 | 9,159 | 1,905,072 | 36.34 | 14.2 |
+| 12 | 799 | 166,192 | 3.17 | 1.2 |
+| 19 | 331 | 68,848 | 1.31 | 0.5 |
+
+### Before and after at the crash scale
+
+800,000 nodes and 240,000 ways at z6 is a download that would have produced the
+owner's oversized frame:
+
+| | detail | vertices | MiB | % of 256 MiB | dropped |
+| --- | --- | ---: | ---: | ---: | ---: |
+| before (no budget) | full | 14,265,776 | **272.10** | **106.3** | 0 |
+| after (8 M budget) | half | 2,089,968 | **39.86** | **15.6** | 0 |
+
+The plan at 8 M chose `half` (way geometry simplified at 2 px) with a plan of
+7,132,888 vertices; the painted frame came in at 2.09 M, well inside it.
+
+### Degradation stages on Liechtenstein with a forced 400,000 budget
+
+| z | stage | painted vertices | dropped shapes |
+| ---: | --- | ---: | ---: |
+| 4 | full | 97,520 | 0 |
+| 8 | capped | 122,148 | 4,232 |
+| 10 | capped | 160,736 | 7,757 |
+| 12 | capped | 250,808 | 7,729 |
+| 16 | capped | 306,744 | 0 |
+| 19 | capped | 240,924 | 4,613 |
+
+The stage is chosen per frame from the gathered scene, not from the zoom level
+directly, so a sparse view at low zoom stays at full detail while a dense one
+degrades. At z8/z10/z12 the area pool (28% of the forced budget) is what runs
+out first; at z19 the area and node shares cannot hold one average primitive
+and those categories are dropped whole.

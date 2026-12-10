@@ -21,7 +21,10 @@ use crate::spatial::{
 use crate::tools::{DrawState, MovePreview, Selection};
 
 /// The map background.
-pub const MAP_BACKGROUND: Color32 = Color32::from_rgb(24, 28, 36);
+pub const MAP_BACKGROUND: Color32 = Color32::BLACK;
+/// Untagged ways that no MapCSS rule matches: draw them explicitly so they do
+/// not disappear against the black background.
+pub const UNTAGGED_WAY_COLOR: Color32 = Color32::from_gray(170);
 /// Way polylines.
 pub const WAY_COLOR: Color32 = Color32::from_rgb(120, 190, 255);
 /// Node dots.
@@ -288,6 +291,11 @@ fn assemble_rings(mut segments: Vec<(bool, Vec<CachedPoint>)>) -> Vec<RelationRi
 fn with_opacity(color: Color32, opacity: f32) -> Color32 {
     let alpha = (f32::from(color.a()) * opacity.clamp(0.0, 1.0)) as u8;
     Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), alpha)
+}
+
+/// Whether no MapCSS rule matched a way, so it would otherwise be invisible.
+fn is_unstyled(style: &crate::mappaint::Style) -> bool {
+    style.line_color.is_none() && style.fill_color.is_none() && style.props.is_empty()
 }
 
 /// Draws a MapCSS line: casing first, then the main stroke, honouring dashes.
@@ -1739,7 +1747,18 @@ impl MapView {
             for way in &painted {
                 stats.ways_drawn += 1;
                 stats.way_points += way.points.len();
-                paint_styled_line(painter, &way.points, &way.style);
+                if is_unstyled(&way.style) {
+                    // No MapCSS rule matched this way (an untagged line): keep
+                    // it visible against the black background.
+                    paint_dashed_or_line(
+                        painter,
+                        &way.points,
+                        Stroke::new(1.0, UNTAGGED_WAY_COLOR),
+                        None,
+                    );
+                } else {
+                    paint_styled_line(painter, &way.points, &way.style);
+                }
                 paint_repeat_image(painter, &way.points, &way.style);
             }
             // Labels sit above the lines they name.
@@ -2845,5 +2864,17 @@ mod tests {
         );
         let way = view.way_points(r, data.way(10).unwrap(), &data, Some(&preview));
         assert_eq!(way[0], before + Vec2::new(12.0, -5.0));
+    }
+
+    #[test]
+    fn untagged_ways_get_a_visible_fallback_line() {
+        assert_eq!(MAP_BACKGROUND, Color32::BLACK);
+        let mut style = crate::mappaint::Style::default();
+        assert!(is_unstyled(&style));
+        style.line_color = Some(Color32::RED);
+        assert!(!is_unstyled(&style));
+        let mut area = crate::mappaint::Style::default();
+        area.fill_color = Some(Color32::RED);
+        assert!(!is_unstyled(&area));
     }
 }

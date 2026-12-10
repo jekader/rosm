@@ -527,9 +527,12 @@ session-restore and Backup-tab screenshots are headless renders.
   (their circumcircle) or one selected way: the nodes stay and new nodes fill
   the arcs evenly (the way's node list is replaced when a way is selected).
   The number of nodes grows with the radius, like JOSM.
-- **Orthogonalize**: `Q` squares up every selected way: the first node stays,
-  each following node keeps its distance along the nearest axis of the way's
-  frame, and a closed way is closed again by intersecting its last axes.
+- **Orthogonalize**: `Q` squares up the selection with JOSM's algorithm: a
+  best-fit heading is computed across the selected ways, every horizontal or
+  vertical node chain is averaged in the rotated frame, and the result is
+  rotated back. Up to two selected nodes fix the direction (or one node is
+  moved to its right-angle position); more than two nodes without ways are
+  squared as one ring.
 - **Transform**: `Shift+M` mirrors the selection east-west. With the Select
   tool, Shift-drag rotates the selection around its centre and Alt-drag scales
   it; the preview follows the pointer and releasing commits one command.

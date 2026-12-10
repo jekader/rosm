@@ -52,12 +52,12 @@ the editing core is complete, **P4** long term.
 | Tag autocompletion / recent tags | `gui/dialogs/properties/RecentTagCollection.java`, `TagEditHelper.java` | ported | P3 | Key/value completion from the data set and the recent tags while editing; recent-tag chips apply a remembered tag. |
 | Multi-selection tag editing | `gui/dialogs/properties/PropertiesDialog.java` | ported | P3 | Union of keys across the selection, intersection shown as a common value; each edit is one core command. |
 | Extrude segment | `actions/mapmode/ExtrudeAction.java` | ported | P3 | Extrude tool: hovering highlights the extrudable segment; dragging inserts two offset nodes, turning a line into a rectangle (a single segment becomes a closed area). Holding Shift locks the offset to 90° to the segment. |
-| Improve way accuracy | `actions/mapmode/ImproveWayAccuracyAction.java` | ported | P3 | Accuracy tool: drag a way node to place it exactly, snapping to nearby nodes and segments; clicking a segment inserts a node there. |
+| Improve way accuracy | `actions/mapmode/ImproveWayAccuracyAction.java` | ported | P3 | Accuracy tool: drag a way node to place it exactly, snapping to nearby nodes and segments; clicking a segment inserts a node there. While W is active a palette offers the improve-geometry actions (align in circle/line, distribute, orthogonalize, mirror, create circle) through the same command registry as the menus, so their enablement matches. |
 | Parallel way | `actions/mapmode/ParallelWayAction.java` | ported | P3 | Parallel tool: drag a way sideways to create an offset copy with cloned nodes and the same tags. |
 | Follow line | `actions/FollowLineAction.java` | ported | P3 | Shift+F while drawing: the selected open way is appended to the draft from the shared endpoint, so a line can share another line's nodes. |
 | Align in line / circle | `actions/AlignInLineAction.java`, `AlignInCircleAction.java` | ported | P3 | Nodes-only case: `L` puts the selected nodes on the line through the two most distant ones, `Shift+L` spreads them evenly on a circle around their centroid. |
 | Create circle | `actions/CreateCircleAction.java` | ported | P3 | Shift+O: two nodes give a diameter circle, three a circumcircle; the nodes stay and new nodes fill the arcs (replaces the way's nodes when one way is selected). |
-| Orthogonalize shape | `actions/OrthogonalizeAction.java` | ported | P3 | `Q`: squares the selected ways on a local orthogonal frame, keeping the first node and closing closed ways; one undoable command per way. |
+| Orthogonalize shape | `actions/OrthogonalizeAction.java` | ported | P3 | `Q`: JOSM's algorithm — a best-fit heading is computed across the selected ways, each horizontal/vertical node chain is averaged in the rotated frame, then it rotates back; closed ways and shared nodes are handled, up to two selected nodes fix the direction (or one node is moved to its right-angle position), and more than two nodes without ways are squared as one ring. One undoable command. |
 | Simplify way | `actions/SimplifyWayAction.java` | ported | P3 | Shift+Y opens the maximum-error dialog; Douglas-Peucker keeps tagged, shared and repeated nodes and deletes the nodes it drops. |
 | Mirror / rotate / scale | `actions/MirrorAction.java`, `RotateCommand.java`, `ScaleCommand.java` | ported | P3 | Shift+M mirrors the selection east-west; with the Select tool Shift-drag rotates and Alt-drag scales the selection around its centre, each as one undoable command. |
 | Distribute nodes | `actions/DistributeAction.java` | ported | P3 | Shift+B: three or more nodes are spread evenly between the two furthest ones; one way with at most two of its nodes distributes its nodes along the way. |
@@ -213,7 +213,7 @@ narrow, **low** is marginal or covered by another path.
 | `AlignInLineAction` | ported | high | Edit → Geometry → Align nodes in line (`L`), core `align_in_line`. |
 | `AlignInCircleAction` | ported | high | Edit → Geometry → Align nodes in circle (`Shift+L`), core `align_in_circle`. |
 | `DistributeAction` | ported | high | Edit → Geometry → Distribute nodes (`Shift+B`), core `distribute_nodes` / `distribute_along_way`. |
-| `OrthogonalizeAction` | ported | high | Edit → Geometry → Orthogonalize shape (`Q`), core `orthogonalize_way`. |
+| `OrthogonalizeAction` | ported | high | Edit → Geometry → Orthogonalize shape (`Q`), core `orthogonalize` (also in the W-mode palette). |
 | `CreateCircleAction` | ported | high | Edit → Geometry → Create circle (`Shift+O`); two nodes, three nodes or one way, core `create_circle`. |
 | `JoinAreasAction` | ported | high | Edit → Geometry → Join areas (`Shift+J`), core `join_areas`. |
 | `JoinNodeWayAction` | ported | high | Edit → Geometry → Join node to way (`J`) and Move node onto way (`N`), core `join_node_to_way`. |
@@ -299,7 +299,7 @@ the GUI has no second model:
 - `align_in_line` / `align_in_circle` - the nodes-only cases of
   `AlignInLineAction` / `AlignInCircleAction`.
 - `create_circle` - `CreateCircleAction` (two nodes, three nodes or one way).
-- `orthogonalize_way` - `OrthogonalizeAction`'s square-up.
+- `orthogonalize` - `OrthogonalizeAction`'s square-up (ways plus optional heading nodes).
 - `create_multipolygon` - `CreateMultipolygonAction`'s relation, role guessing
   and tag move.
 - `update_multipolygon` - `CreateMultipolygonAction`'s update mode: recompute

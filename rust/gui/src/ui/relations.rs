@@ -39,9 +39,15 @@ fn delete_confirmation_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 confirm.pending.len()
             ));
             ui.separator();
-            for (id, name) in &confirm.relations {
-                ui.monospace(format!("Relation {id}: {name}"));
-            }
+            // A long relation list must not push the buttons off the screen.
+            ScrollArea::vertical()
+                .max_height(240.0)
+                .auto_shrink([false, true])
+                .show(ui, |ui| {
+                    for (id, name) in &confirm.relations {
+                        ui.monospace(format!("Relation {id}: {name}"));
+                    }
+                });
             ui.separator();
             ui.label(
                 RichText::new(

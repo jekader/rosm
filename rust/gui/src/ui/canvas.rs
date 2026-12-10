@@ -47,6 +47,16 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
         app.sync_filters();
 
         let response = ui.allocate_rect(rect, egui::Sense::click_and_drag());
+        // Ctrl+drag moves the imagery under the data instead of panning or
+        // running the active tool. The gesture is remembered until release, so
+        // letting go of Ctrl mid-drag cannot hand the drag to the tool.
+        let ctrl = ui.input(|input| input.modifiers.ctrl);
+        if response.drag_started_by(egui::PointerButton::Primary) {
+            app.layers.imagery_drag = ctrl && app.layers.has_visible_imagery();
+        }
+        let imagery_dragging = app.layers.imagery_drag
+            && (response.dragged_by(egui::PointerButton::Primary)
+                || response.drag_started_by(egui::PointerButton::Primary));
         let painter = ui.painter().with_clip_rect(rect);
         // The canvas background is filled once, then imagery is drawn over it
         // and the OSM data layers over the imagery. The data layers must not
@@ -69,18 +79,21 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
         // Select/move is a two-phase gesture: the target is captured on press
         // with the hover picking, and only a pointer beyond the threshold
         // commits to moving it or to a rubber-band box on empty space.
-        let select_dragging = if app.shell.tool == Tool::Select {
+        let select_dragging = if app.shell.tool == Tool::Select && !imagery_dragging {
             handle_select_pointer(app, rect, ui, &response)
         } else {
             false
         };
-        if response.drag_started_by(egui::PointerButton::Primary) && app.shell.tool != Tool::Select {
+        if response.drag_started_by(egui::PointerButton::Primary)
+            && app.shell.tool != Tool::Select
+            && !imagery_dragging
+        {
             let (shift, ctrl, alt) = ui.input(|input| {
                 (input.modifiers.shift, input.modifiers.ctrl, input.modifiers.alt)
             });
             start_drag(app, rect, &response, shift, ctrl, alt);
         }
-        if app.shell.tool == Tool::Lasso {
+        if !imagery_dragging && app.shell.tool == Tool::Lasso {
             if response.drag_started_by(egui::PointerButton::Primary) {
                 app.lasso.cancel();
                 if let Some(pos) = response.interact_pointer_pos() {
@@ -113,7 +126,15 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
         if response.drag_stopped_by(egui::PointerButton::Secondary) {
             app.finish_pan();
         }
-        if drag == DragIntent::Tool {
+        if drag == DragIntent::Pan {
+            // Handled above; a Ctrl+drag or the tool never also pans.
+        } else if imagery_dragging {
+            if response.dragged_by(egui::PointerButton::Primary) {
+                app.layers
+                    .drag_imagery_offset(&app.map, response.drag_delta());
+            }
+            ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+        } else if drag == DragIntent::Tool {
             if let Some(select_box) = &mut app.select_box {
                 if let Some(pos) = response.interact_pointer_pos() {
                     select_box.update(pos);
@@ -167,22 +188,28 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
         // A 3 px gesture is below egui's own click threshold, so the release
         // can arrive without a drag_stopped event: commit the gesture started
         // by the press handler here as well.
-        if app.shell.tool == Tool::Select
+        if !imagery_dragging
+            && app.shell.tool == Tool::Select
             && ui.input(|input| input.pointer.button_released(egui::PointerButton::Primary))
         {
             app.finish_select_box(rect);
             app.commit_drag(rect);
         }
         if response.drag_stopped_by(egui::PointerButton::Primary) {
-            app.finish_select_box(rect);
-            app.finish_pan();
-            app.commit_drag(rect);
-            let angle_lock = ui.input(|input| input.modifiers.shift);
-            app.commit_extrude(rect, angle_lock);
-            app.commit_accuracy(rect);
-            app.commit_parallel(rect);
-            app.commit_transform();
-            app.commit_zoom(rect);
+            if app.layers.imagery_drag {
+                // The Ctrl+drag only moved the imagery; nothing else to commit.
+                app.layers.imagery_drag = false;
+            } else {
+                app.finish_select_box(rect);
+                app.finish_pan();
+                app.commit_drag(rect);
+                let angle_lock = ui.input(|input| input.modifiers.shift);
+                app.commit_extrude(rect, angle_lock);
+                app.commit_accuracy(rect);
+                app.commit_parallel(rect);
+                app.commit_transform();
+                app.commit_zoom(rect);
+            }
         }
 
         if let Some(pos) = hover_pos {

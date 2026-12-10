@@ -493,6 +493,25 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
             app.layers
                 .add_imagery_with(rest.trim(), std::rc::Rc::new(NoTileFetcher));
         }
+        "imagery-offset" => {
+            // imagery-offset EAST NORTH (metres) on the topmost imagery layer.
+            let mut parts = rest.split_whitespace();
+            let east: f64 = parts
+                .next()
+                .ok_or_else(|| "imagery-offset needs EAST NORTH".to_owned())?
+                .parse()
+                .map_err(|_| "imagery east offset is not a number".to_owned())?;
+            let north: f64 = parts
+                .next()
+                .ok_or_else(|| "imagery-offset needs EAST NORTH".to_owned())?
+                .parse()
+                .map_err(|_| "imagery north offset is not a number".to_owned())?;
+            let imagery = app
+                .layers
+                .topmost_imagery_mut()
+                .ok_or_else(|| "imagery-offset needs an imagery layer".to_owned())?;
+            imagery.set_offset(east, north);
+        }
         "save-layers" => app.open_save_layers_dialog(),
         "open-dialog" => {
             app.shell.open_dialog = true;

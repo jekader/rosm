@@ -143,8 +143,8 @@ impl Tool {
         Self::Delete,
     ];
 
-    pub fn label(self) -> &'static str {
-        match self {
+    pub fn label(self, tr: crate::i18n::Language) -> &'static str {
+        tr.t(match self {
             Self::Select => "Select/move",
             Self::Add => "Add",
             Self::Improve => "Improve geometry",
@@ -156,7 +156,7 @@ impl Tool {
             Self::Lasso => "Lasso",
             Self::AddNote => "Note",
             Self::Delete => "Delete",
-        }
+        })
     }
 
     /// The inlined JOSM icon for the tool-strip button.
@@ -178,8 +178,8 @@ impl Tool {
     }
 
     /// One short line for the status bar.
-    pub fn short_hint(self) -> &'static str {
-        match self {
+    pub fn short_hint(self, tr: crate::i18n::Language) -> &'static str {
+        tr.t(match self {
             Self::Select => "Click or drag to select · drag an object to move · right-drag pans",
             Self::Add => "Click to add a node · click a way or node to continue a way",
             Self::Improve => "Drag a node to place it precisely",
@@ -191,11 +191,11 @@ impl Tool {
             Self::Lasso => "Drag around primitives to select",
             Self::AddNote => "Click to add an OSM note",
             Self::Delete => "Click to delete · Shift deletes a segment",
-        }
+        })
     }
 
-    pub fn hint(self) -> &'static str {
-        match self {
+    pub fn hint(self, tr: crate::i18n::Language) -> &'static str {
+        tr.t(match self {
             Self::Select => {
                 "Hover highlights, drag moves the object, drag empty space selects inside a box, right-drag pans, middle-click shows properties; Shift adds, Ctrl removes, Shift-drag rotates and Alt-drag scales a selection"
             }
@@ -211,7 +211,7 @@ impl Tool {
             Self::Delete => {
                 "Click a primitive to delete it; Shift-click a segment, Ctrl-click deletes referrers"
             }
-        }
+        })
     }
 }
 
@@ -713,9 +713,9 @@ mod tests {
     #[test]
     fn every_tool_has_a_label_and_hint() {
         for tool in Tool::ALL {
-            assert!(!tool.label().is_empty());
-            assert!(!tool.hint().is_empty());
-            assert!(!tool.short_hint().is_empty());
+            assert!(!tool.label(crate::i18n::Language::english()).is_empty());
+            assert!(!tool.hint(crate::i18n::Language::english()).is_empty());
+            assert!(!tool.short_hint(crate::i18n::Language::english()).is_empty());
         }
     }
 

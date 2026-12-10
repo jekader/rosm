@@ -20,6 +20,7 @@
 100	100
 13.3777	13.3777
 52.5163	52.5163
+; {0} no longer on the server	; {0} no longer on the server
 >>	>>
 A closed way cannot be followed	A closed way cannot be followed
 A directory with the name already exists	A directory with the name already exists
@@ -53,6 +54,7 @@ Add this error to the ignore list	Add this error to the ignore list
 Add this module's SHA-256 to the config allow-list and rescan	Add this module's SHA-256 to the config allow-list and rescan
 Add to all	Add to all
 Add to selection	Add to selection
+Added	Added
 Added imagery layer	Added imagery layer
 Added imagery layer {0}	Added imagery layer {0}
 Added node {0}	Added node {0}
@@ -71,6 +73,7 @@ Advanced info (web)	Advanced info (web)
 Advanced info for the current selection	Advanced info for the current selection
 Advanced info…	Advanced info…
 Align grid rotation to selection	Align grid rotation to selection
+Aligned	Aligned
 All	All
 All Files	All Files
 Allow once	Allow once
@@ -120,6 +123,7 @@ Changeset manager: load a changeset by id	Changeset manager: load a changeset by
 Changeset manager…	Changeset manager…
 Changeset tags:	Changeset tags:
 Changesets	Changesets
+Checked	Checked
 Choose a GPX layer to convert	Choose a GPX layer to convert
 Choose an OSM file to open	Choose an OSM file to open
 Choose where to save the OSM file	Choose where to save the OSM file
@@ -140,6 +144,8 @@ Click a way or node to split	Click a way or node to split
 Click a way segment to insert a node	Click a way segment to insert a node
 Click an entry to select the primitive it is about.	Click an entry to select the primitive it is about.
 Click another node to continue the way	Click another node to continue the way
+Click empty space to add a node; click a way to insert a node and branch off it; click a node to continue the way that ends there; Enter finishes, Esc keeps what is drawn	Click empty space to add a node; click a way to insert a node and branch off it; click a node to continue the way that ends there; Enter finishes, Esc keeps what is drawn
+Click or drag to select · drag an object to move · right-drag pans	Click or drag to select · drag an object to move · right-drag pans
 Click to add a node	Click to add a node
 Click to add an OSM note	Click to add an OSM note
 Click to add way nodes · Enter finishes	Click to add way nodes · Enter finishes
@@ -199,6 +205,7 @@ Correlated {0} photo/audio marker(s) with the GPX track	Correlated {0} photo/aud
 Could not open {0}: {1}	Could not open {0}: {1}
 Coverage is the share of English strings the catalog carries; missing strings stay English. A change applies immediately.	Coverage is the share of English strings the catalog carries; missing strings stay English. A change applies immediately.
 Create a changeset and send the changes	Create a changeset and send the changes
+Create a new OSM data layer for the download instead of merging into the active one	Create a new OSM data layer for the download instead of merging into the active one
 Create note	Create note
 Create relation from selection	Create relation from selection
 Created	Created
@@ -339,6 +346,7 @@ Filters are saved in the config file.	Filters are saved in the config file.
 Filter…	Filter…
 Find	Find
 Find open changesets	Find open changesets
+Fit map to data (F)	Fit map to data (F)
 Fit to data	Fit to data
 Fix	Fix
 Fix all	Fix all
@@ -368,6 +376,7 @@ Grid rotation aligned to the selection	Grid rotation aligned to the selection
 Grid spacing, origin, rotation and colour updated	Grid spacing, origin, rotation and colour updated
 Help	Help
 Hide closed	Hide closed
+Hide matching objects, or disable them (shown in grey and not selectable). Inverse keeps the matches and filters the rest.	Hide matching objects, or disable them (shown in grey and not selectable). Inverse keeps the matches and filters the rest.
 Hide the dock (View → Panels → Right dock)	Hide the dock (View → Panels → Right dock)
 History (web)	History (web)
 History of {0}: {1} version(s)	History of {0}: {1} version(s)
@@ -375,6 +384,7 @@ History: {0} command(s) applied	History: {0} command(s) applied
 History…	History…
 Home	Home
 Host	Host
+Hover highlights, drag moves the object, drag empty space selects inside a box, right-drag pans, middle-click shows properties; Shift adds, Ctrl removes, Shift-drag rotates and Alt-drag scales a selection	Hover highlights, drag moves the object, drag empty space selects inside a box, right-drag pans, middle-click shows properties; Shift adds, Ctrl removes, Shift-drag rotates and Alt-drag scales a selection
 Identity recorded by the trust allow-list	Identity recorded by the trust allow-list
 Ignore	Ignore
 Ignored errors	Ignored errors
@@ -388,6 +398,7 @@ Import a GPX track	Import a GPX track
 Imported {0}	Imported {0}
 Imported {0} as a GPX layer	Imported {0} as a GPX layer
 Imported {0} photo/audio file(s)	Imported {0} photo/audio file(s)
+Improve geometry	Improve geometry
 Individual objects	Individual objects
 Info	Info
 Inserted node {0} into way {1}	Inserted node {0} into way {1}
@@ -517,6 +528,7 @@ No notes match the filter.	No notes match the filter.
 No parent relation contains this one.	No parent relation contains this one.
 No preference tab matches	No preference tab matches
 No previous zoom to go back to	No previous zoom to go back to
+No primitive in this data set has a user; downloaded OSM data carries the last editor.	No primitive in this data set has a user; downloaded OSM data carries the last editor.
 No problems found.	No problems found.
 No proxy for	No proxy for
 No saved {0} to update	No saved {0} to update
@@ -666,6 +678,7 @@ Reload installed	Reload installed
 Reload plugins	Reload plugins
 Reload providers	Reload providers
 Reloaded note {0}	Reloaded note {0}
+Reloaded plugins: {0} registered, {1} running	Reloaded plugins: {0} registered, {1} running
 Remember this feature in the config file	Remember this feature in the config file
 Remote control	Remote control
 Remote control permission	Remote control permission
@@ -799,6 +812,7 @@ Select the ways of one multipolygon relation to update it	Select the ways of one
 Select this member in the map	Select this member in the map
 Select this relation	Select this relation
 Select three nodes, or one way with at most two of its nodes	Select three nodes, or one way with at most two of its nodes
+Select/move	Select/move
 Selected	Selected
 Selected all {0} primitive(s)	Selected all {0} primitive(s)
 Selected directory	Selected directory
@@ -817,12 +831,14 @@ Selection list…	Selection list…
 Selection must consist only of ways and nodes.	Selection must consist only of ways and nodes.
 Send every change in one osmChange diff.	Send every change in one osmChange diff.
 Send one request per primitive.	Send one request per primitive.
+Send only the selected primitives and the members they reference	Send only the selected primitives and the members they reference
 Server	Server
 Service presets:	Service presets:
 Session	Session
 Session file (open file, viewport and layers):	Session file (open file, viewport and layers):
 Session restore	Session restore
 Session…	Session…
+Set	Set
 Set tag	Set tag
 Set the key and value above on every selected primitive	Set the key and value above on every selected primitive
 Shortcut rebinding cancelled	Shortcut rebinding cancelled
@@ -905,6 +921,7 @@ The server no longer has {0}	The server no longer has {0}
 The server returned no parent ways or relations	The server returned no parent ways or relations
 The tile cache needs a number of at least 16	The tile cache needs a number of at least 16
 The validator problem has no primitive to zoom to	The validator problem has no primitive to zoom to
+The view is {0} square degrees; the OSM API allows at most {1}. Zoom in or use the download dialog.	The view is {0} square degrees; the OSM API allows at most {1}. Zoom in or use the download dialog.
 The way would be left with fewer than two nodes; delete it instead	The way would be left with fewer than two nodes; delete it instead
 Theme	Theme
 There are no modified saved objects to update	There are no modified saved objects to update
@@ -997,7 +1014,9 @@ Ways	Ways
 What did you change?	What did you change?
 YYYY-MM-DD	YYYY-MM-DD
 Zoom	Zoom
+Zoom in	Zoom in
 Zoom level is not a finite number	Zoom level is not a finite number
+Zoom out	Zoom out
 Zoom to layer	Zoom to layer
 Zoom to relation	Zoom to relation
 Zoom to selection	Zoom to selection
@@ -1007,6 +1026,8 @@ Zoomed to the next view	Zoomed to the next view
 Zoomed to the previous view	Zoomed to the previous view
 Zoomed to {0} selected object(s)	Zoomed to {0} selected object(s)
 ^	^
+a circle	a circle
+a line	a line
 already exists. Do you want to overwrite it?	already exists. Do you want to overwrite it?
 audio	audio
 blocked: untrusted	blocked: untrusted
@@ -1025,6 +1046,7 @@ command or key	command or key
 default	default
 degrees	degrees
 disabled	disabled
+end	end
 error(s)	error(s)
 filter	filter
 filter by name or uid	filter by name or uid
@@ -1065,6 +1087,7 @@ note(s) in the current view	note(s) in the current view
 object(s)	object(s)
 of	of
 off	off
+on	on
 open	open
 open only	open only
 outer	outer
@@ -1086,6 +1109,7 @@ selected change(s)	selected change(s)
 selected object(s); filtered objects are not listed.	selected object(s); filtered objects are not listed.
 server	server
 shortcut(s)	shortcut(s)
+start	start
 stays open for the retry.	stays open for the retry.
 survey, Bing, ... (optional)	survey, Bing, ... (optional)
 tab, setting or keyword	tab, setting or keyword

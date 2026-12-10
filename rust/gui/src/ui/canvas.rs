@@ -751,6 +751,7 @@ fn scale_overlay(ui: &mut egui::Ui, metres_per_pixel: f64) {
 /// Zoom in / out / fit buttons and the scale ruler floating over the
 /// bottom-right of the canvas.
 fn overlay(app: &mut RosmApp, ctx: &Context, rect: Rect) {
+    let tr = app.shell.language;
     let metres =
         crate::ui::status::metres_per_pixel(app.map.zoom, app.map.center_lat);
     let (_, pixels) = crate::ui::status::nice_scale(
@@ -773,21 +774,21 @@ fn overlay(app: &mut RosmApp, ctx: &Context, rect: Rect) {
                         let size = egui::vec2(28.0, 24.0);
                         if ui
                             .add_sized(size, Button::new("+"))
-                            .on_hover_text("Zoom in")
+                            .on_hover_text(tr.t("Zoom in"))
                             .clicked()
                         {
                             app.zoom_in();
                         }
                         if ui
                             .add_sized(size, Button::new("-"))
-                            .on_hover_text("Zoom out")
+                            .on_hover_text(tr.t("Zoom out"))
                             .clicked()
                         {
                             app.zoom_out();
                         }
                         if ui
                             .add_sized(size, Button::new("F"))
-                            .on_hover_text("Fit map to data (F)")
+                            .on_hover_text(tr.t("Fit map to data (F)"))
                             .clicked()
                         {
                             app.request_fit();
@@ -826,6 +827,7 @@ fn improve_controls(app: &mut RosmApp, ctx: &Context, rect: Rect) {
     if app.shell.tool != Tool::Improve {
         return;
     }
+    let tr = app.shell.language;
     egui::Area::new(egui::Id::unique("canvas_improve_controls"))
         .fixed_pos(rect.left_top() + egui::vec2(OVERLAY_MARGIN, OVERLAY_MARGIN))
         .order(egui::Order::Foreground)
@@ -837,10 +839,10 @@ fn improve_controls(app: &mut RosmApp, ctx: &Context, rect: Rect) {
                 .inner_margin(Margin::same(5))
                 .show(ui, |ui| {
                     ui.set_min_width(170.0);
-                    ui.label(egui::RichText::new("Improve geometry").strong());
+                    ui.label(egui::RichText::new(tr.t("Improve geometry")).strong());
                     ui.spacing_mut().item_spacing.y = 3.0;
                     for command in improve_actions() {
-                        menu::command_button(app, ui, command.title(), command);
+                        menu::command_button(app, ui, tr.t(command.title()), command);
                     }
                 });
         });

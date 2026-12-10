@@ -4693,7 +4693,7 @@ impl RosmApp {
     /// Selects a map tool from the strip, the toolbar or a script.
     pub fn activate_tool(&mut self, tool: crate::ui::Tool) {
         self.shell.tool = tool;
-        self.shell.set_status(self.shell.tf("{0} tool active", &[&tool.label()]));
+        self.shell.set_status(self.shell.tf("{0} tool active", &[&tool.label(self.shell.language)]));
     }
 
     /// Whether a quit can proceed now or has to ask about unsaved edits.

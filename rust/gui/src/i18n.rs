@@ -497,11 +497,11 @@ mod tests {
         // Every way a literal reaches the catalog: a `tr` handle, the shell,
         // or the language field directly.
         const PATTERNS: &[&str] = &[
-            "tr.t(\"",
-            "tr.tf(\"",
-            "shell.t(\"",
-            "shell.tf(\"",
-            "language.t(\"",
+            "tr.t(",
+            "tr.tf(",
+            "shell.t(",
+            "shell.tf(",
+            "language.t(",
         ];
         fn collect(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
             let Ok(entries) = std::fs::read_dir(dir) else {
@@ -545,6 +545,64 @@ mod tests {
             }
             out
         }
+        /// The first argument of the call whose `(` is at `open`, up to the
+        /// matching `)` or the next top-level comma.
+        fn first_argument(source: &str, open: usize) -> &str {
+            let mut depth = 0usize;
+            let mut in_string = false;
+            let mut escaped = false;
+            for (offset, ch) in source[open..].char_indices() {
+                if in_string {
+                    if escaped {
+                        escaped = false;
+                    } else if ch == '\\' {
+                        escaped = true;
+                    } else if ch == '"' {
+                        in_string = false;
+                    }
+                    continue;
+                }
+                match ch {
+                    '"' => in_string = true,
+                    '(' => depth += 1,
+                    ')' => {
+                        depth -= 1;
+                        if depth == 0 {
+                            return &source[open + 1..open + offset];
+                        }
+                    }
+                    ',' if depth == 1 => return &source[open + 1..open + offset],
+                    _ => {}
+                }
+            }
+            &source[open + 1..]
+        }
+        /// Every Rust string literal in `text`, unescaped.
+        fn string_literals(text: &str) -> Vec<String> {
+            let mut out = Vec::new();
+            let mut chars = text.chars();
+            while let Some(ch) = chars.next() {
+                if ch != '"' {
+                    continue;
+                }
+                let mut literal = String::new();
+                while let Some(ch) = chars.next() {
+                    if ch == '"' {
+                        break;
+                    }
+                    if ch == '\\' {
+                        literal.push(ch);
+                        if let Some(next) = chars.next() {
+                            literal.push(next);
+                        }
+                    } else {
+                        literal.push(ch);
+                    }
+                }
+                out.push(unescape_source(&literal));
+            }
+            out
+        }
         let mut files = Vec::new();
         collect(
             &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
@@ -554,38 +612,29 @@ mod tests {
         println!("English catalog inventory: {} msgids", english.len());
         for path in files {
             let source = std::fs::read_to_string(&path).unwrap();
-            let mut rest = source.as_str();
-            loop {
-                let next = PATTERNS
-                    .iter()
-                    .filter_map(|pattern| rest.find(pattern).map(|start| (start, pattern.len())))
-                    .min_by_key(|(start, _)| *start);
-                let Some((start, len)) = next else {
-                    break;
-                };
-                rest = &rest[start + len..];
-                let mut end = 0;
-                let mut escaped = false;
-                for (index, ch) in rest.char_indices() {
-                    if escaped {
-                        escaped = false;
-                    } else if ch == '\\' {
-                        escaped = true;
-                    } else if ch == '"' {
-                        end = index;
-                        break;
+            for pattern in PATTERNS {
+                let mut from = 0;
+                while let Some(offset) = source[from..].find(pattern) {
+                    // The pattern ends with `(`, the call's opening paren.
+                    let open = from + offset + pattern.len() - 1;
+                    // Skip the scanner's own pattern table and similar text
+                    // inside a string literal.
+                    if matches!(source[..from + offset].chars().next_back(), Some('"') | Some('\\')) {
+                        from = open + 1;
+                        continue;
                     }
+                    for msgid in string_literals(first_argument(&source, open)) {
+                        if !SKIPPED.contains(&msgid.as_str()) {
+                            assert!(
+                                english.get(&msgid).is_some(),
+                                "{}: {:?} is missing from lang/en.lang",
+                                path.display(),
+                                msgid
+                            );
+                        }
+                    }
+                    from = open + 1;
                 }
-                let msgid = unescape_source(&rest[..end]);
-                if !SKIPPED.contains(&msgid.as_str()) {
-                    assert!(
-                        english.get(&msgid).is_some(),
-                        "{}: {:?} is missing from lang/en.lang",
-                        path.display(),
-                        msgid
-                    );
-                }
-                rest = &rest[end..];
             }
         }
     }

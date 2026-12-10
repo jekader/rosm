@@ -112,8 +112,8 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
                 ui.separator();
                 ui.label(RichText::new(format!(
                     "{} · {}",
-                    app.shell.tool.label(),
-                    tr.t(app.shell.tool.short_hint())
+                    app.shell.tool.label(tr),
+                    app.shell.tool.short_hint(tr)
                 )));
                 ui.separator();
                 if app.dirty {

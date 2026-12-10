@@ -12,6 +12,7 @@ use super::theme;
 use crate::app::RosmApp;
 
 pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let tr = app.shell.language;
     egui::Panel::left("tool_strip")
         .frame(
             egui::Frame::new()
@@ -32,7 +33,7 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
                     selected,
                     true,
                     egui::vec2(34.0, 30.0),
-                    &format!("{} — {}", tool.label(), tool.hint()),
+                    &format!("{} — {}", tool.label(tr), tool.hint(tr)),
                 ) {
                     app.activate_tool(tool);
                 }
@@ -42,7 +43,7 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
             ui.add_space(4.0);
             if ui
                 .add(egui::Button::new(RichText::new("F").size(12.0)).frame(false))
-                .on_hover_text("Fit map to data (F)")
+                .on_hover_text(tr.t("Fit map to data (F)"))
                 .clicked()
             {
                 app.request_fit();

@@ -140,15 +140,20 @@ Clear the search to list every topic again.	Clear the search to list every topic
 Clear the selection (Esc)	Clear the selection (Esc)
 Clear tile cache	Clear tile cache
 Cleared the recent tags	Cleared the recent tags
+Click a primitive to delete it; Shift-click a segment, Ctrl-click deletes referrers	Click a primitive to delete it; Shift-click a segment, Ctrl-click deletes referrers
 Click a segment to insert a node	Click a segment to insert a node
 Click a way or a node to split it	Click a way or a node to split it
+Click a way or a node to split the way there	Click a way or a node to split the way there
 Click a way or node to split	Click a way or node to split
 Click a way segment to insert a node	Click a way segment to insert a node
+Click a way segment to insert a node into it	Click a way segment to insert a node into it
 Click an entry to select the primitive it is about.	Click an entry to select the primitive it is about.
 Click another node to continue the way	Click another node to continue the way
 Click empty space to add a node; click a way to insert a node and branch off it; click a node to continue the way that ends there; Enter finishes, Esc keeps what is drawn	Click empty space to add a node; click a way to insert a node and branch off it; click a node to continue the way that ends there; Enter finishes, Esc keeps what is drawn
 Click or drag to select · drag an object to move · right-drag pans	Click or drag to select · drag an object to move · right-drag pans
+Click the map to place a new OSM note there	Click the map to place a new OSM note there
 Click to add a node	Click to add a node
+Click to add a node · click a way or node to continue a way	Click to add a node · click a way or node to continue a way
 Click to add an OSM note	Click to add an OSM note
 Click to add way nodes · Enter finishes	Click to add way nodes · Enter finishes
 Click to delete · Shift deletes a segment	Click to delete · Shift deletes a segment
@@ -286,17 +291,21 @@ Downloading referrers of {0} failed: {1}	Downloading referrers of {0} failed: {1
 Downloading relation {0} members failed: {1}	Downloading relation {0} members failed: {1}
 Downloads	Downloads
 Drag a box to zoom	Drag a box to zoom
+Drag a box to zoom into it (View also has Zoom in and Zoom out)	Drag a box to zoom into it (View also has Zoom in and Zoom out)
 Drag a node to move the selection	Drag a node to move the selection
 Drag a node to place it precisely	Drag a node to place it precisely
 Drag a segment to extrude	Drag a segment to extrude
 Drag a selected object to move it	Drag a selected object to move it
 Drag a way node to place it precisely	Drag a way node to place it precisely
+Drag a way node to place it precisely (snaps to nodes and segments)	Drag a way node to place it precisely (snaps to nodes and segments)
 Drag a way segment to extrude it	Drag a way segment to extrude it
+Drag a way segment to extrude it into a rectangle	Drag a way segment to extrude it into a rectangle
 Drag a way segment to extrude it; hold Shift for 90°	Drag a way segment to extrude it; hold Shift for 90°
 Drag a way sideways to copy it	Drag a way sideways to copy it
 Drag a way sideways to create a parallel copy	Drag a way sideways to create a parallel copy
 Drag around primitives to select	Drag around primitives to select
 Drag around primitives to select them	Drag around primitives to select them
+Drag around primitives to select them (Shift adds)	Drag around primitives to select them (Shift adds)
 Drag around the selection to rotate or scale it	Drag around the selection to rotate or scale it
 Drag to pan · wheel to zoom · F to fit	Drag to pan · wheel to zoom · F to fit
 Drag to reorder	Drag to reorder
@@ -330,6 +339,7 @@ Extended way {0} with {1} node(s)	Extended way {0} with {1} node(s)
 Extending way {0} - click nodes, Enter finishes, Esc ends and keeps the way	Extending way {0} - click nodes, Enter finishes, Esc ends and keeps the way
 Extending way {0} from its {1}	Extending way {0} from its {1}
 Extending way {0} from its {1} - click nodes, Enter finishes, Esc ends and keeps the way	Extending way {0} from its {1} - click nodes, Enter finishes, Esc ends and keeps the way
+Extrude	Extrude
 Extruded segment {0} of way {1} (new nodes {2}, {3})	Extruded segment {0} of way {1} (new nodes {2}, {3})
 Feature	Feature
 Fetch member objects that are not in the data set	Fetch member objects that are not in the data set
@@ -405,6 +415,7 @@ Imported {0} photo/audio file(s)	Imported {0} photo/audio file(s)
 Improve geometry	Improve geometry
 Individual objects	Individual objects
 Info	Info
+Insert	Insert
 Inserted node {0} into way {1}	Inserted node {0} into way {1}
 Inserted node {0} into way {1} - Enter finishes, Esc ends and keeps the way	Inserted node {0} into way {1} - Enter finishes, Esc ends and keeps the way
 Interface scale	Interface scale
@@ -429,6 +440,7 @@ Key	Key
 Keyboard shortcuts	Keyboard shortcuts
 Keys	Keys
 Language	Language
+Lasso	Lasso
 Lasso cancelled	Lasso cancelled
 Lasso selected {0} primitive(s)	Lasso selected {0} primitive(s)
 Later	Later
@@ -614,6 +626,7 @@ Paint this style earlier (below)	Paint this style earlier (below)
 Paint this style later (on top)	Paint this style later (on top)
 Panels	Panels
 Panned the map	Panned the map
+Parallel	Parallel
 Parent relations	Parent relations
 Password	Password
 Paste	Paste

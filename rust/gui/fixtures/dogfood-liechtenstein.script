@@ -1,0 +1,111 @@
+# End-to-end dogfooding session on the Liechtenstein extract (item 45).
+#
+# Run from rust/gui after copying the demo extract under ~/code:
+#   mkdir -p ../../../data
+#   cp /home/jekader/rosm-demo/liechtenstein-latest.osm.pbf ../../../data/
+#   TMPDIR=/home/jekader/code/tmp cargo run -- --script-times \
+#       --screenshot target/dogfood-liechtenstein.png \
+#       --script fixtures/dogfood-liechtenstein.script
+#
+# The script opens the PBF itself (no file argument), so the whole session is
+# replayed from the same starting point: open, inspect, validate, edit, filter,
+# use the service dialogs offline, add overlays, save-as, reopen, compare and
+# close. Paths are relative to rust/gui.
+
+# --- Open the real extract and move around --------------------------------
+layer-open ../../../data/liechtenstein-latest.osm.pbf
+expect-counts 357487 42305 1051
+view 47.1449 9.5214 14
+pan 160 -60
+zoom 15
+
+# --- Select by id, by expression and by area, then inspect tags -----------
+select way:6065793
+inspect
+close-dialog
+select node:49872407
+inspect
+close-dialog
+select-search name=Hintergass
+lasso 47.1445 9.5210 47.1445 9.5217 47.1452 9.5217 47.1452 9.5210
+lasso-end
+inspect
+close-dialog
+
+# --- Validator: run, jump to a finding, fix it by editing a tag, re-run -----
+# A fresh node with name=... and a wrong name:en=... gives a deterministic
+# "Missing name:* translation" finding that a tag change clears.
+add-node 47.1455 9.5210
+tag name Dogfood bench
+tag name:en Wrong translation
+validate
+validator-find Dogfood bench
+inspect
+close-dialog
+tag name:en Dogfood bench
+validate
+validator-lacks Dogfood bench
+
+# --- Draw, tag, join, split, reverse, and undo/redo each step --------------
+# New objects get negative ids (-1 is the first way, like JOSM).
+draw-begin
+draw-at 47.1460 9.5220
+draw-at 47.1461 9.5222
+draw-at 47.1462 9.5224
+draw-end
+tag highway residential
+tag name Dogfood Lane
+join-node node:12252445919 way:-1 1
+undo
+redo
+select-way-node way:-1 1
+split
+undo
+redo
+select way:-1
+reverse
+undo
+redo
+inspect
+close-dialog
+
+# --- Filter dialog: add a filter, then clear it ---------------------------
+filter
+filter-add highway=service hide
+filter-clear
+close-dialog
+
+# --- Service dialogs without a network call -------------------------------
+download-dialog
+close-dialog
+
+# --- Overlays, docks, shortcut sheet and help -----------------------------
+gpx fixtures/track.gpx
+notes-demo
+notes-layer off
+dock off
+dock on
+dock-section tags off
+dock-section tags on
+cheatsheet split
+close-dialog
+help
+help-search save
+close-dialog
+
+# --- Save as OSM XML, reopen it, and compare the live object counts -------
+# Layer 0 is the blank layer the app starts with, layer 1 is the PBF and
+# layer 2 is the reopened XML file.
+save-as target/dogfood-liechtenstein.osm
+expect-counts 357491 42307 1051
+layer-open target/dogfood-liechtenstein.osm
+compare-counts 1
+
+# --- Close every layer and dialog cleanly ---------------------------------
+close-dialog
+gpx-remove 0
+layer-remove 2
+layer-remove 1
+layer-remove 0
+expect-counts 0 0 0
+close-dialog

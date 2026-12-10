@@ -756,9 +756,11 @@ cargo run -- --screenshot docs/status-bar.png --script fixtures/status-bar.scrip
 ```
 
 `--style NAME|FILE` selects a built-in style name or a `.mapcss` file for the
-screenshot or benchmark. The style fixture includes a multipolygon with an
-inner ring (the hole in the water fill) and a `barrier=city_wall` whose
-`repeat-image` pattern is tiled along the line.
+screenshot or benchmark. `--script-times` prints one line per executed script
+command (see [Dogfooding the integrated app](#dogfooding-the-integrated-app)).
+The style fixture includes a multipolygon with an inner ring (the hole in the
+water fill) and a `barrier=city_wall` whose `repeat-image` pattern is tiled
+along the line.
 
 ![The JOSM default map style](docs/map-style-JOSM-default.png)
 
@@ -827,7 +829,7 @@ cargo build
 cargo test
 ```
 
-`cargo test` runs 578 tests (plus one ignored): the map viewport and hit-testing (node, way and
+`cargo test` runs 606 tests (plus one ignored): the map viewport and hit-testing (node, way and
 segment), the spatial index (grid queries, way de-duplication, cache
 invalidation by revision), viewport culling, the node level of detail (bounded
 at country zoom, selected/hovered nodes kept), the frame benchmark, geometry
@@ -841,6 +843,81 @@ contain map colours, and the autosave manifest round-trip, stale-file
 detection, recovery selection, layer skipping, cleanup and restore policy.
 The render tests need a wgpu adapter; a software Vulkan driver (Mesa
 lavapipe) is enough, no display is required.
+
+## Dogfooding the integrated app
+
+`fixtures/dogfood-liechtenstein.script` is the end-to-end session from item 45.
+It drives the same `RosmApp` methods as the shell against the real
+Liechtenstein extract, so one headless run exercises opening, inspecting,
+validating, editing, filtering, the service dialogs, overlays, the docks,
+saving, reopening and closing without a display or network access.
+
+Copy the demo extract under `~/code` (never `moldova-latest.osm.pbf`), then run
+from `rust/gui`:
+
+```sh
+mkdir -p ../../../data
+cp /home/jekader/rosm-demo/liechtenstein-latest.osm.pbf ../../../data/
+TMPDIR=/home/jekader/code/tmp cargo run -- \
+    --script-times --screenshot target/dogfood-liechtenstein.png \
+    --script fixtures/dogfood-liechtenstein.script
+```
+
+Use `--release` for a much faster run; the timings below are from the
+opt-level-1 debug build. The paths in the fixture are relative to `rust/gui`.
+The app starts with a blank layer 0, the PBF becomes layer 1 and the reopened
+XML file becomes layer 2; the script removes them again at the end.
+`--script-times` prints one
+`script line N: <ms> <command>` line per executed command, so a failing step
+still leaves the timings of the steps before it.
+
+The scenario covers, in order:
+
+- open the PBF, assert 357,487 nodes / 42,305 ways / 1,051 relations, pan and
+  zoom, select by id, by search expression and by lasso, and open the
+  advanced-info (tag) window for each selection;
+- run the validator, find a deterministic `Missing name:* translation`,
+  select and inspect it, fix it with a tag edit, validate again and assert the
+  finding is gone;
+- draw a three-node way, tag it, join an existing PBF node to it, split it,
+  reverse it, and undo/redo every step;
+- open the filter dialog, add a `highway=service` hide filter, clear it and
+  close the dialog;
+- open the Download from OSM dialog and close it without a network request;
+- import the GPX fixture, show the offline note layer, toggle the dock and its
+  Tags section, open the searchable shortcut sheet and the help browser;
+- save as OSM XML, reopen that file as another data layer, compare its live
+  counts with the edited layer, then remove the overlay, both data layers and
+  every open dialog.
+
+On the 357k-node extract with an opt-level-1 debug build the whole session
+took 434 s in 75 commands, dominated by the two validator runs:
+
+| Step | Time |
+| --- | ---: |
+| open the PBF | 0.6 s |
+| select by expression / lasso | 90 ms / 245 ms |
+| one tag edit or node move (whole-data undo snapshot) | 105–140 ms |
+| validator, per run | 212–214 s |
+| filter open / clear (after the fix) | < 1 ms |
+| filter add (one matching filter) | 0.96 s |
+| save as XML / reopen it | 1.0 s / 0.8 s |
+| draw, join, split, reverse, undo/redo (each) | 77–281 ms |
+
+Known gaps found by the scenario:
+
+- The validator is the remaining dogfooding cost. Profiling one run gives
+  core checks 8 s, the tag checker 15 s and the MapCSS tag checker 186 s: the
+  twelve validator stylesheets still evaluate every primitive. A release build
+  is much faster, but reducing that work is a separate MapCSS-index task.
+- Every core edit snapshots the whole `DataSet` before and after for exact
+  undo (`Editor::apply`). On a country extract a tag edit therefore costs
+  ~0.1 s and the undo stack retains those snapshots. A delta/command undo in
+  `rosm-core` is the real fix; the scenario deliberately makes only a handful
+  of edits so the run stays bounded.
+- The note layer is the offline `notes-demo` state (the real Notes download
+  needs the OSM API) and the download dialog is opened and closed without
+  pressing Download, because this fixture must never touch the network.
 
 ## Layout
 

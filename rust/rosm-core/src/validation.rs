@@ -3790,4 +3790,148 @@ mod tests {
                 .any(|error| error.test == "Sharp angles")
         );
     }
+
+    #[test]
+    fn duplicate_nodes_on_a_highway_are_errors() {
+        let data = parse(
+            "<osm><node id='1' lat='1' lon='1'/><node id='2' lat='1' lon='1'/>\
+             <node id='3' lat='2' lon='2'/>\
+             <way id='10'><nd ref='1'/><nd ref='3'/>\
+               <tag k='highway' v='service'/></way></osm>",
+        );
+        let error = validate(&data)
+            .into_iter()
+            .find(|error| error.test == "Duplicated nodes")
+            .expect("duplicate node error");
+        assert_eq!(error.severity, Severity::Error);
+        assert_eq!(error.message, "Highway duplicated nodes");
+        assert_eq!(
+            error.primitives,
+            vec![Primitive::Node(1), Primitive::Node(2)]
+        );
+        assert!(matches!(error.fixes.as_slice(), [Fix::MergeNodes(_)]));
+    }
+
+    #[test]
+    fn duplicate_nodes_with_different_tags_are_a_warning_without_a_fix() {
+        let data = parse(
+            "<osm><node id='1' lat='1' lon='1'><tag k='amenity' v='bench'/></node>\
+             <node id='2' lat='1' lon='1'><tag k='amenity' v='waste_basket'/></node></osm>",
+        );
+        let error = validate(&data)
+            .into_iter()
+            .find(|error| error.test == "Duplicated nodes")
+            .expect("duplicate node error");
+        assert_eq!(error.severity, Severity::Warning);
+        assert_eq!(error.message, "Nodes at same position");
+        assert!(error.fixes.is_empty());
+    }
+
+    #[test]
+    fn duplicate_nodes_belonging_to_different_parent_types_are_mixed() {
+        let data = parse(
+            "<osm><node id='1' lat='1' lon='1'/><node id='2' lat='1' lon='1'/>\
+             <node id='3' lat='2' lon='2'/><node id='4' lat='3' lon='3'/>\
+             <way id='10'><nd ref='1'/><nd ref='3'/>\
+               <tag k='highway' v='service'/></way>\
+             <way id='11'><nd ref='2'/><nd ref='4'/><nd ref='3'/>\
+               <tag k='building' v='yes'/></way></osm>",
+        );
+        let error = validate(&data)
+            .into_iter()
+            .find(|error| error.test == "Duplicated nodes")
+            .expect("duplicate node error");
+        assert_eq!(error.severity, Severity::Warning);
+        assert_eq!(error.message, "Mixed type duplicated nodes");
+    }
+
+    #[test]
+    fn an_unclosed_boundary_way_inside_a_boundary_relation_is_ignored() {
+        let data = parse(
+            "<osm><node id='1' lat='1' lon='1'/><node id='2' lat='1' lon='2'/>\
+             <way id='10'><nd ref='1'/><nd ref='2'/>\
+               <tag k='boundary' v='administrative'/></way>\
+             <relation id='20'><tag k='type' v='boundary'/>\
+               <member type='way' ref='10' role='outer'/></relation></osm>",
+        );
+        assert!(
+            !validate(&data)
+                .iter()
+                .any(|error| error.test == "Unclosed Ways")
+        );
+    }
+
+    #[test]
+    fn a_named_road_without_a_name_is_reported() {
+        let data = parse(
+            "<osm><node id='1' lat='1' lon='1'/><node id='2' lat='1' lon='2'/>\
+             <way id='10'><nd ref='1'/><nd ref='2'/>\
+               <tag k='highway' v='residential'/></way></osm>",
+        );
+        assert!(validate(&data).iter().any(|error| {
+            error.test == "Untagged, empty and one node ways" && error.message == "Unnamed ways"
+        }));
+    }
+
+    #[test]
+    fn a_named_junction_is_reported_as_other() {
+        let data = parse(
+            "<osm><node id='1' lat='1' lon='1'/><node id='2' lat='1' lon='2'/>\
+             <way id='10'><nd ref='1'/><nd ref='2'/>\
+               <tag k='highway' v='primary'/><tag k='junction' v='roundabout'/></way></osm>",
+        );
+        let error = validate(&data)
+            .into_iter()
+            .find(|error| error.test == "Untagged, empty and one node ways")
+            .expect("untagged way error");
+        assert_eq!(error.message, "Unnamed junction");
+        assert_eq!(error.severity, Severity::Other);
+    }
+
+    #[test]
+    fn a_way_ending_on_a_multipolygon_member_area_is_reported() {
+        let data = parse(
+            "<osm><node id='1' lat='1' lon='1'/><node id='2' lat='1' lon='2'/>\
+             <node id='3' lat='1.0001' lon='1.0001'/><node id='4' lat='1.0001' lon='1.9999'/>\
+             <way id='10'><nd ref='1'/><nd ref='2'/>\
+               <tag k='highway' v='path'/></way>\
+             <way id='11'><nd ref='1'/><nd ref='3'/><nd ref='4'/><nd ref='1'/></way>\
+             <relation id='20'><tag k='type' v='multipolygon'/>\
+               <tag k='landuse' v='forest'/>\
+               <member type='way' ref='11' role='outer'/></relation></osm>",
+        );
+        assert!(validate(&data).iter().any(|error| {
+            error.test == "Way connected to Area"
+                && error.primitives.contains(&Primitive::Way(11))
+        }));
+    }
+
+    #[test]
+    fn a_highway_overlapping_a_linear_natural_way_is_a_warning() {
+        let data = parse(
+            "<osm><node id='1' lat='1' lon='1'/><node id='2' lat='1' lon='2'/>\
+             <way id='10'><nd ref='1'/><nd ref='2'/>\
+               <tag k='highway' v='path'/></way>\
+             <way id='11'><nd ref='2'/><nd ref='1'/>\
+               <tag k='natural' v='cliff'/></way></osm>",
+        );
+        assert!(validate(&data).iter().any(|error| {
+            error.test == "Overlapping ways"
+                && error.message == "Highway shares segment with linear way"
+        }));
+    }
+
+    #[test]
+    fn an_incomplete_multipolygon_is_not_reported_as_unclosed() {
+        let data = parse(
+            "<osm><node id='1' lat='1' lon='1'/><node id='2' lat='1' lon='2'/>\
+             <way id='10'><nd ref='1'/><nd ref='2'/></way>\
+             <relation id='20'><tag k='type' v='multipolygon'/>\
+               <member type='way' ref='10' role='outer'/>\
+               <member type='way' ref='99' role='outer'/></relation></osm>",
+        );
+        assert!(!validate(&data).iter().any(|error| {
+            error.test == "Multipolygon" && error.message == "Multipolygon is not closed"
+        }));
+    }
 }

@@ -310,3 +310,128 @@ software-GPU caches, not the document copy.
 | `rosm` `cargo test` | 201 passed |
 | Recorded CLI replay | 397/397, fallback 0.0% |
 
+## Round 3 (item 46)
+
+Started from `8e84e19435` on the same machine and dataset. The item-45
+dogfood session on Liechtenstein reported a 212–214 s validator run (core
+checks 8 s, preset tag checker 15 s, MapCSS tag checker 186 s) and a
+105–140 ms cost for every edit because undo snapshotted the whole `DataSet`.
+The bench harness at this commit measured the same regression:
+
+| Phase | Before |
+| --- | --- |
+| parse (PBF, median) | 0.64–0.75 s |
+| app-init | 17–24 ms |
+| validator (full run) | **229.5 s** (74 errors, 4,372 warnings) |
+| render-country (z 9.52) | 321–414 ms/frame |
+| render-close (z 13.52) | 357–373 ms/frame |
+| peak RSS | 561 MiB |
+
+The validator was slower than round 2's 41.1 s because the MapCSS spatial
+selectors (`∈`, `⧉`, `⊆`, `⊇`) were implemented after that measurement
+(`d5ee7e220c`). `ROSM_MAPCSS_TIMING=1 ROSM_MAPCSS_RULES=1` on `--validate-dump`
+showed where it went:
+
+| Stylesheet | Before | After |
+| --- | ---: | ---: |
+| geometry | **165,644 ms** | **20,137 ms** |
+| highway | 6,400 ms | 1,825 ms |
+| combinations | 5,164 ms | 2,238 ms |
+| territories | 4,575 ms | 309 ms |
+| deprecated | 4,239 ms | 1,585 ms |
+| unnecessary | 3,383 ms | 1,561 ms |
+| multiple | 2,424 ms | 467 ms |
+| numeric | 1,381 ms | 451 ms |
+| addresses | 779 ms | 848 ms |
+| wikipedia | 356 ms | 211 ms |
+| relation | 249 ms | 217 ms |
+| religion | 207 ms | 178 ms |
+
+Inside geometry, rule 16 (`*[building] ∈ area[building]`, building inside
+building) took 86.7 s for 17,911 calls and rule 17 (`area[building] ⧉ …`,
+overlapping buildings) 57.1 s for 18,114 calls. The spatial index was a single
+0.01° (about 1 km) grid: every country-spanning relation was inserted into
+every cell, so a building query scanned thousands of unrelated ids. 44,471
+queries scanned 127.5 million candidate entries and called the (uncached)
+bounds and area-flag helpers 13.6 and 20.3 million times, for only 20,370
+real `areas_cross` tests.
+
+### Fixes (one commit each)
+
+- `7fbc8f26a8` — MapCSS spatial candidates: a three-tier index (0.001° fine
+  grid for small objects, 0.01° coarse grid for longer ways and multipolygons,
+  a global list for extract-sized objects, each object in exactly one tier),
+  memoised primitive bounds and area flags, exact bounding-box filtering, and
+  bounds containment before tag conditions. Huge queries scan the requested
+  kinds once instead of enumerating a country-sized cell rectangle.
+- `4786ddefff` — MapCSS conditions: compile the key/value regexes when the
+  stylesheet is parsed instead of hashing the pattern, locking the global
+  cache and cloning the compiled regex for every primitive.
+- `eebd877111` — editor undo: a copy-on-write `DataStore` over
+  `Arc<DataSet>`; history keeps shared snapshots, the one deep clone happens
+  on the first mutable access, and undo/redo swap `Arc`s.
+
+### After
+
+`--bench-perf --repeat 2 --frames 1 --size 960x600` after all three fixes:
+
+| Phase | Before | After |
+| --- | --- | --- |
+| parse (PBF, median) | 0.64–0.75 s | 0.76 s (unchanged code; run noise) |
+| app-init | 17–24 ms | 24.6 ms |
+| validator (full run) | **229.5 s** | **60.7 s** |
+| render-country (z 9.52) | 321–414 ms/frame | 344 ms/frame |
+| render-close (z 13.52) | 357–373 ms/frame | 354 ms/frame |
+| peak RSS | 561 MiB | 560 MiB |
+
+The two MapCSS commits alone took the validator from 229.5 s to 83.2 s and
+then to 60.7 s. `--validate-dump` writes the same 4,446 findings
+(byte-identical TSV) before and after every commit, and the bench still reports
+74 errors and 4,372 warnings.
+
+The item-45 dogfood script now runs in **122 s** instead of 434 s: its two
+validator runs take 58.5 s and 56.6 s (previously 212–214 s), a tag edit
+takes 72–81 ms (previously 105–140 ms) and every undo/redo reports under
+0.1 ms.
+
+### Undo cost
+
+One tag edit measured 138 ms before the change. Instrumenting `Editor::apply`
+split it into 69 ms for the before clone, under 0.1 ms for the mutation itself
+and 69 ms for the after clone. Undo cloned the before data set again (about
+110 ms including UI cache work) and redo first cloned the whole history entry
+(its before *and* after data sets) and then the data set again (about 320 ms).
+
+With the copy-on-write store an edit costs one 69–81 ms clone on first
+mutation, undo and redo cost under 0.1 ms, and the history no longer needs a
+deep copy for the `after` side. The remaining clone is the `DataSet`'s own
+`BTreeMap`s; removing it needs a mutation journal or per-primitive diff, which
+is deliberately left as a separate change. Memory is unchanged per entry (the
+two snapshots are still full data sets, now shared by reference count).
+
+### Verification after round 3
+
+| Suite | Result |
+| --- | --- |
+| `rosm-core` `cargo test` | 391 passed (363 + 7 + 20 + 1) |
+| `rosm-core` `cargo test --features wasm` | 407 passed (376 + 7 + 20 + 3 + 1) |
+| `rosm-gui` `cargo test` | 606 passed, 1 ignored |
+| `rosm` `cargo test` | 201 passed (183 + 1 + 7 + 6 + 4) |
+| Recorded CLI replay | 397/397, fallback 0.0% |
+| `--validate-dump` parity | 4,446 findings identical |
+
+### What remains
+
+1. **MapCSS tag checker, about 26–30 s.** Geometry is now 20 s: rule 17
+   6.4 s, rule 16 3.3 s, rule 24 2.0 s; rule 34 (`way >[index=1] node`) still
+   runs for all 357k nodes at 1.1 s. Candidate lists are rebuilt per rule and
+   pair predicates are not memoised across stylesheets; caching those and
+   evaluating some spatial rules from the parent side are the next steps.
+2. **Preset tag checker, about 15 s, and the core checks, about 8 s.** These
+   were not part of this round. The full GUI validator is 60.7 s.
+3. **Undo's remaining 69–81 ms clone.** A mutation journal (record the
+   primitives a command touched) or per-primitive differential snapshots
+   would remove it; the copy-on-write layer is the safe half of that change.
+4. **Render frame and peak RSS** are unchanged (about 350 ms at 960×600 and
+   560 MiB); they were round-2 targets.
+

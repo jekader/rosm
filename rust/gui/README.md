@@ -891,30 +891,34 @@ The scenario covers, in order:
   every open dialog.
 
 On the 357k-node extract with an opt-level-1 debug build the whole session
-took 434 s in 75 commands, dominated by the two validator runs:
+took 434 s in 75 commands before performance round 3, dominated by the two
+validator runs. After the round-3 fixes (see
+[PERFORMANCE.md](../PERFORMANCE.md#round-3-item-46)) it takes 122 s:
 
-| Step | Time |
-| --- | ---: |
-| open the PBF | 0.6 s |
-| select by expression / lasso | 90 ms / 245 ms |
-| one tag edit or node move (whole-data undo snapshot) | 105–140 ms |
-| validator, per run | 212–214 s |
-| filter open / clear (after the fix) | < 1 ms |
-| filter add (one matching filter) | 0.96 s |
-| save as XML / reopen it | 1.0 s / 0.8 s |
-| draw, join, split, reverse, undo/redo (each) | 77–281 ms |
+| Step | Before | After |
+| --- | ---: | ---: |
+| open the PBF | 0.6 s | 0.7 s |
+| select by expression / lasso | 90 ms / 245 ms | unchanged |
+| one tag edit or node move | 105–140 ms | 72–81 ms |
+| validator, per run | 212–214 s | 57–58 s |
+| filter open / clear | < 1 ms | unchanged |
+| filter add (one matching filter) | 0.96 s | unchanged |
+| save as XML / reopen it | 1.0 s / 0.8 s | unchanged |
+| draw, join, split, reverse | 77–281 ms | edit cost only |
+| undo / redo | 77–281 ms | < 1 ms |
 
 Known gaps found by the scenario:
 
-- The validator is the remaining dogfooding cost. Profiling one run gives
-  core checks 8 s, the tag checker 15 s and the MapCSS tag checker 186 s: the
-  twelve validator stylesheets still evaluate every primitive. A release build
-  is much faster, but reducing that work is a separate MapCSS-index task.
-- Every core edit snapshots the whole `DataSet` before and after for exact
-  undo (`Editor::apply`). On a country extract a tag edit therefore costs
-  ~0.1 s and the undo stack retains those snapshots. A delta/command undo in
-  `rosm-core` is the real fix; the scenario deliberately makes only a handful
-  of edits so the run stays bounded.
+- The validator is still the remaining dogfooding cost. After round 3 a run
+  takes 57–58 s: the MapCSS tag checker about 26–30 s (mostly the building
+  spatial rules), the preset tag checker about 15 s and the core checks about
+  8 s. Memory is unchanged per entry (two full data sets, now shared by
+  reference count).
+- Every core edit still pays one full `DataSet` clone (69–81 ms) on the first
+  mutation of the copy-on-write store; undo and redo are now free. A mutation
+  journal or per-primitive diff in `rosm-core` would remove the remaining
+  clone; the scenario deliberately makes only a handful of edits so the run
+  stays bounded.
 - The note layer is the offline `notes-demo` state (the real Notes download
   needs the OSM API) and the download dialog is opened and closed without
   pressing Download, because this fixture must never touch the network.

@@ -619,6 +619,13 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
             };
             app.shell.context_menu_request = Some(target);
         }
+        "drop-hint" => {
+            app.shell.drop_hint_demo = if rest.is_empty() {
+                vec!["map.osm".to_owned(), "track.gpx".to_owned()]
+            } else {
+                rest.split_whitespace().map(str::to_owned).collect()
+            };
+        }
         "preferences-advanced-demo" => {
             app.shell.preferences.tab = crate::ui::preferences::PreferencesTab::Advanced;
             app.shell.preferences.open = true;

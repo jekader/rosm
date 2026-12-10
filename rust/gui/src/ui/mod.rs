@@ -7,6 +7,7 @@
 pub mod canvas;
 pub mod context_menu;
 pub mod docks;
+pub mod drop_target;
 pub mod filters;
 pub mod help;
 pub mod history;
@@ -323,6 +324,8 @@ pub struct Shell {
     pub context_menu: Option<context_menu::MapContextMenu>,
     /// A scripted request to open the context menu on the next canvas frame.
     pub context_menu_request: Option<context_menu::MapContextTarget>,
+    /// File names shown in the drag-and-drop hint by a screenshot script.
+    pub drop_hint_demo: Vec<String>,
     /// View → Jump to position.
     pub jump_dialog: bool,
     pub jump_lat: String,
@@ -432,6 +435,7 @@ impl Default for Shell {
             shortcuts_dialog: false,
             context_menu: None,
             context_menu_request: None,
+            drop_hint_demo: Vec::new(),
             jump_dialog: false,
             jump_lat: String::new(),
             jump_lon: String::new(),

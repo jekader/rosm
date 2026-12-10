@@ -736,9 +736,11 @@ way	way
 Action	Action
 Combine ways	Combine ways
 Download here	Download here
+Drop files to open	Drop files to open
 Join node to way	Join node to way
 Merge nodes	Merge nodes
 Move node onto way	Move node onto way
+OSM XML/PBF opens a data layer · GPX and imagery XML add overlay layers	OSM XML/PBF opens a data layer · GPX and imagery XML add overlay layers
 Paste	Paste
 Paste at source	Paste at source
 Reverse ways	Reverse ways

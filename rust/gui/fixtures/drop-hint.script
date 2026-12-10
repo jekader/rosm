@@ -1,0 +1,3 @@
+# Scripted state for docs/drop-hint.png: the overlay shown while files hover
+# over the window.
+drop-hint map.osm track.gpx imagery.xml

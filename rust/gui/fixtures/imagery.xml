@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<maps>
+  <map id="demo-imagery" name="Demo imagery" type="tms"
+       url="https://example.invalid/demo/{z}/{x}/{y}.png"
+       attribution="Demo tiles for the drop test"/>
+</maps>

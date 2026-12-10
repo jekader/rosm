@@ -402,6 +402,16 @@ mod tests {
     }
 
     #[test]
+    fn a_hash_prefixed_msgid_is_data_when_it_has_a_tab() {
+        // Help pages start with a Markdown heading, so their msgid starts
+        // with `#`; only a line without the msgid/msgstr tab is a comment.
+        let catalog = Catalog::parse("# a comment\n# Heading\t# Heading\n");
+        assert_eq!(catalog.len(), 1);
+        assert_eq!(catalog.get("# Heading"), Some("# Heading"));
+        assert_eq!(catalog.get("# a comment"), None);
+    }
+
+    #[test]
     fn malformed_lines_are_skipped() {
         let catalog = Catalog::parse("no tab here\n\n\torphan\nKey\tValue\n");
         assert_eq!(catalog.len(), 1);

@@ -104,7 +104,8 @@ pub struct DataSet {
     pub nodes: Vec<Node>,
     pub ways: Vec<Way>,
     pub relations: Vec<Relation>,
-    /// The data source bounds; the GUI does not track a download area yet.
+    /// The data source bounds (PBF header bbox or `<bounds>`); `None` when the
+    /// file has none.
     pub bounds: Option<Bounds>,
     /// Ways that reference each node, in way order. Built lazily because the
     /// stylesheets ask a node for its parent ways once per rule, and scanning
@@ -201,7 +202,12 @@ impl DataSet {
                     tags: relation.tags.clone(),
                 })
                 .collect(),
-            bounds: None,
+            bounds: data.bounds.map(|bounds| Bounds {
+                min_lat: bounds.min_lat,
+                min_lon: bounds.min_lon,
+                max_lat: bounds.max_lat,
+                max_lon: bounds.max_lon,
+            }),
             node_ways: std::sync::OnceLock::new(),
             node_index: std::sync::OnceLock::new(),
             way_index: std::sync::OnceLock::new(),

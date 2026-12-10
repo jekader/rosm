@@ -366,41 +366,35 @@ fn completely_downloaded(ds: &DataSet, prim: Prim) -> bool {
     }
 }
 
-/// `ConditionFactory.inDownloadedArea`: `InDataSourceArea(false)`, i.e. a node is in the
-/// area when one of its points is; a way when one node is; a relation when one member is.
+/// `ConditionFactory.inDownloadedArea`: `InDataSourceArea(false)`. A node is in
+/// the area when it lies inside the bounds, a way when every node does
+/// (`Way.isOutsideDownloadArea`), and a relation always (JOSM returns false
+/// from `Relation.isOutsideDownloadArea`).
 fn in_downloaded_area(ds: &DataSet, prim: Prim) -> bool {
     let Some(bounds) = ds.bounds else {
         return false;
     };
-    fn in_area(ds: &DataSet, bounds: crate::mapcss::data::Bounds, prim: Prim, seen: &mut HashSet<i64>) -> bool {
+    fn in_area(ds: &DataSet, bounds: crate::mapcss::data::Bounds, prim: Prim) -> bool {
         match prim {
             Prim::Node(id) => ds
                 .node(id)
                 .is_some_and(|node| bounds.contains(node.lon, node.lat)),
             Prim::Way(id) => ds.way(id).is_some_and(|way| {
-                way.nodes
-                    .iter()
-                    .any(|node| in_area(ds, bounds, Prim::Node(*node), seen))
+                // `Way.isOutsideDownloadArea`: any node outside makes the whole
+                // way outside, so every node must be inside.
+                !way.nodes.is_empty()
+                    && way
+                        .nodes
+                        .iter()
+                        .all(|node| in_area(ds, bounds, Prim::Node(*node)))
             }),
-            Prim::Relation(id) => {
-                if !seen.insert(id) {
-                    return false;
-                }
-                ds.relation(id).is_some_and(|relation| {
-                    relation.members.iter().any(|(kind, member, _)| {
-                        let prim = match kind.as_str() {
-                            "node" => Prim::Node(*member),
-                            "way" => Prim::Way(*member),
-                            "relation" => Prim::Relation(*member),
-                            _ => return false,
-                        };
-                        in_area(ds, bounds, prim, seen)
-                    })
-                })
+            Prim::Relation(_) => {
+                // `Relation.isOutsideDownloadArea` is always false.
+                true
             }
         }
     }
-    in_area(ds, bounds, prim, &mut HashSet::new())
+    in_area(ds, bounds, prim)
 }
 
 /// `OsmPrimitive.hasSameInterestingTags`: every interesting key of either object has the
@@ -576,8 +570,20 @@ impl GeneralSelector {
     }
 }
 
-fn base_matches(base: Base, ds: &DataSet, osm: Prim) -> bool {
-    match (base, osm) {
+/// `Selector.ChildOrParentSelector.right` carrying a `ClassCondition`: JOSM
+/// cannot name the parent that triggered the match, so it reports the child
+/// primitive alone (see #23397).
+fn right_has_class_condition(selector: &Selector) -> bool {
+    match selector {
+        Selector::General(general) => general
+            .conditions
+            .iter()
+            .any(|condition| matches!(condition, Cond::Class { .. })),
+        Selector::Link(link) => right_has_class_condition(&link.right),
+    }
+}
+
+fn base_matches(base: Base, ds: &DataSet, osm: Prim) -> bool {    match (base, osm) {
         (Base::Any, _) => true,
         (Base::Node, Prim::Node(_)) => true,
         (Base::Way, Prim::Way(_)) => true,
@@ -951,7 +957,12 @@ impl Rule {
             if let Some(child) = state.child {
                 primitives.push(child);
             } else if let Some(parent) = state.parent {
-                primitives.push(parent);
+                // see #23397: when the right-hand selector has a class
+                // condition, the parent that triggered the match is not known
+                // exactly, so JOSM reports the primitive alone.
+                if !right_has_class_condition(selector) {
+                    primitives.push(parent);
+                }
                 highlighted.push(osm);
             }
             matches.push(Match {
@@ -1075,30 +1086,34 @@ pub fn parse_stylesheet(text: &str) -> Vec<Rule> {
 
 pub(crate) fn strip_comments(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
-    let bytes = text.as_bytes();
-    let mut index = 0;
-    let mut quote: Option<u8> = None;
-    while index < bytes.len() {
-        let byte = bytes[index];
+    let mut chars = text.chars().peekable();
+    let mut quote: Option<char> = None;
+    let mut escaped = false;
+    while let Some(c) = chars.next() {
         if let Some(q) = quote {
-            out.push(byte as char);
-            if byte == q && bytes.get(index.wrapping_sub(1)) != Some(&b'\\') {
+            out.push(c);
+            if escaped {
+                escaped = false;
+            } else if c == '\\' {
+                escaped = true;
+            } else if c == q {
                 quote = None;
             }
-            index += 1;
-        } else if byte == b'"' || byte == b'\'' {
-            quote = Some(byte);
-            out.push(byte as char);
-            index += 1;
-        } else if byte == b'/' && bytes.get(index + 1) == Some(&b'*') {
-            index += 2;
-            while index + 1 < bytes.len() && !(bytes[index] == b'*' && bytes[index + 1] == b'/') {
-                index += 1;
+        } else if c == '"' || c == '\'' {
+            quote = Some(c);
+            out.push(c);
+        } else if c == '/' && chars.peek() == Some(&'*') {
+            chars.next();
+            while let Some(inner) = chars.next() {
+                if inner == '*' && chars.peek() == Some(&'/') {
+                    chars.next();
+                    break;
+                }
             }
-            index += 2;
         } else {
-            out.push(byte as char);
-            index += 1;
+            // Push whole chars, never UTF-8 bytes cast to char: validator
+            // stylesheets contain non-ASCII tag values such as "Straße".
+            out.push(c);
         }
     }
     out
@@ -2058,6 +2073,38 @@ mod tests {
     }
 
     #[test]
+    fn a_class_condition_on_the_child_keeps_the_parent_out_of_the_primitives() {
+        let rules = parse_stylesheet(
+            r#"way[highway] > node!.not_set { throwWarning: "child class"; }"#,
+        );
+        let mut ds = dataset();
+        let mut classes = HashSet::new();
+        let matches = rules[0].evaluate_all(&ds, Prim::Node(1), &mut classes);
+        assert_eq!(matches.len(), 1);
+        assert_eq!(matches[0].primitives, vec![Prim::Node(1)]);
+        // Without the class condition the parent way is included, like JOSM.
+        let rules = parse_stylesheet(r#"way[highway] > node[barrier] { throwWarning: "x"; }"#);
+        let matches = rules[0].evaluate_all(&ds, Prim::Node(3), &mut classes);
+        assert_eq!(matches.len(), 1);
+        assert_eq!(matches[0].primitives, vec![Prim::Node(3), Prim::Way(10)]);
+    }
+
+    #[test]
+    fn non_ascii_regex_values_survive_comment_stripping() {        // `strip_comments` used to cast UTF-8 bytes to chars, turning "Straße"
+        // into "StraÃ\u{9f}e" and silently disabling every rule that mentions it.
+        let rules = parse_stylesheet(
+            r#"/* comment with Straße */
+               *[name =~ /.*Straße.*/] { throwError: "street name contains ß"; }"#,
+        );
+        let mut ds = dataset();
+        ds.ways[0].tags.put("name", "Test Straße");
+        let mut classes = HashSet::new();
+        let matches = rules[0].evaluate_all(&ds, Prim::Way(10), &mut classes);
+        assert_eq!(matches.len(), 1);
+        assert_eq!(matches[0].message, "street name contains ß");
+    }
+
+    #[test]
     fn in_downloaded_area_uses_bounds() {
         let node_rule = parse_one(r#"node:in-downloaded-area { throwWarning: "inside"; }"#);
         let way_rule = parse_one(r#"way:in-downloaded-area { throwWarning: "inside"; }"#);
@@ -2069,12 +2116,17 @@ mod tests {
             min_lat: -1.0,
             min_lon: -1.0,
             max_lat: 1.0,
-            max_lon: 1.5,
+            max_lon: 2.5,
         });
         assert_eq!(matches(&node_rule, &ds, Prim::Node(1)).len(), 1);
-        assert!(matches(&node_rule, &ds, Prim::Node(3)).is_empty());
-        // A way is in the area when one of its nodes is.
+        assert!(matches(&node_rule, &ds, Prim::Node(4)).is_empty());
+        // A way is in the area only when every node is; way 11 has nodes outside.
         assert_eq!(matches(&way_rule, &ds, Prim::Way(10)).len(), 1);
+        assert!(matches(&way_rule, &ds, Prim::Way(11)).is_empty());
+        // Relations are never "outside the download area".
+        let relation_rule =
+            parse_one(r#"relation:in-downloaded-area { throwWarning: "inside"; }"#);
+        assert_eq!(matches(&relation_rule, &ds, Prim::Relation(20)).len(), 1);
     }
 
     #[test]

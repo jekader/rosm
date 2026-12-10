@@ -66,7 +66,8 @@ possible:
   tagging catalog; Projection switches Mercator/WGS84; Server stores OAuth2 or
   basic credentials together with the proxy and Overpass endpoint; Advanced
   edits the raw config text through the same validating reader/writer; Remote
-  control persists its port and auto-start choice; Plugins lists built-in and
+  control persists its port, auto-start choice and permanently allowed
+  features; Plugins lists built-in and
   WASM modules, reports skipped modules and persists the enable checkboxes for
   the next start; Backup sets autosave and session restore.
 - Help → Search menu items is a data-driven palette over `Command::ALL` plus
@@ -135,6 +136,29 @@ against a mock HTTP server as well as canned transports.
   upload then retries in the same changeset.
 - A missing token is a message inside the dialog; the client returns
   `ApiError::MissingToken` instead of panicking.
+
+## Remote control
+
+The endpoint lives in `src/remote_control.rs` and stays separate from the UI:
+the listener thread parses and validates a request, then hands one of three
+things to the app through a channel - a command for the map, a permission
+question for the modal, or an HTTP error. The request/query parser, the
+bounding-box validator and the `PermissionStore` are plain data and are unit
+tested without a socket; one integration test binds an ephemeral port and calls
+`/version` plus a denied `/load_and_zoom`.
+
+Permissions are per feature (`load`, `import`, `imagery`, `selection`,
+`viewport`, `create-objects`, `protocol`). "Always" is written to `[remote]
+allow` and read back at startup; "Allow once" and "Deny" apply to the one
+request only. A request waiting for the dialog holds its connection open for at
+most two minutes and gets HTTP 403 otherwise.
+
+Security rules are deliberate: loopback-only bind, off by default, bounded
+request/query sizes, validated coordinates and object ids, at most 500 objects,
+a 0.25-square-degree cap on remote downloads, `http(s)`-only imports with a
+64 MiB response cap, and no command that opens a local file or exports data.
+Unknown commands answer 400 with the supported list before any permission
+dialog is shown.
 
 ## Rendering and large data sets
 

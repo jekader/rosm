@@ -375,13 +375,13 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
   `repeat-image` patterns are rasterised from the bundled files, large areas
   can use JOSM's partial (edge-band) fill, and child/parent selectors such as
   `way > node` change the paint from the neighbouring primitive.
-- **Remote control**: View → Remote control… enables JOSM's remote-control HTTP
-  endpoint on 127.0.0.1 (default port 8111); the port and an auto-start choice
-  persist in the config file, so the endpoint can come up with the app. It
-  accepts `load_and_zoom` /
-  `zoom` bounding boxes, `add_node`, `imagery`, `load_object`, `select`,
-  `features` and `version`, and applies each queued command to the map,
-  selection or editor.
+- **Remote control**: View → Remote control… (or Preferences → Remote
+  control) enables JOSM's remote-control HTTP endpoint on 127.0.0.1 (default
+  port 8111); the port, an auto-start choice and the "always allowed" features
+  persist in the config file. Every request asks first (Allow once / Always
+  for this feature / Deny), and the endpoint understands `load_and_zoom`,
+  `zoom`, `import`, `load_object`, `add_node`, `imagery`, `select`, `features`
+  and `version`. See [Remote control](#remote-control) for the examples.
 - **Sessions**: File → Session… saves the open file, map centre/zoom, theme,
   layer visibility, GPX layers and imagery URLs to a small text file, and loads
   them back (reopening the OSM file). Unsaved edits and the undo history are
@@ -413,6 +413,58 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
   `~/.config/rosm/settings` file is migrated once) and loaded at startup, so an
   authorization survives a restart. Tokens are never logged. Without a token
   the upload dialog says so instead of panicking.
+
+## Remote control
+
+View → Remote control… (or Preferences → Remote control) starts a small HTTP
+endpoint on `127.0.0.1` only, port 8111 by default, so an external tool can
+drive the editor the way it drives JOSM. The port and the auto-start choice are
+saved; the endpoint can also come up with the app.
+
+Every request must be allowed by the user first. A modal names the requesting
+feature, the sender (the `Referer` host, or `localhost`) and the exact action,
+with three choices:
+
+- **Allow once** runs just that request.
+- **Always for this feature** runs it and records the feature, e.g.
+  `allow = "load,import"`, in the `[remote]` table of
+  `~/.config/rosm/config.toml`; the Preferences tab lists every feature and can
+  revoke it.
+- **Deny** answers HTTP 403 and queues nothing.
+
+`/version` and `/features` are requests too (the "Report the protocol version
+and features" feature), so a website cannot fingerprint the editor without
+permission. The commands are:
+
+| Request | What it does |
+| --- | --- |
+| `/version` | JSON protocol version (1.13), application and ROSM version. |
+| `/features` | JSON list of the commands, parameters and optional parameters. |
+| `/load_and_zoom?left=&right=&top=&bottom=[&select=node1,way2]` | Downloads the bounding box from the OSM API, merges it as one undoable download, selects the objects and frames the result. `bbox=minlon,minlat,maxlon,maxlat` is accepted as an alternative. |
+| `/zoom?left=&right=&top=&bottom=[&select=…]` | Changes the viewport without downloading. |
+| `/import?url=https://…/map.osm` | Fetches an OSM XML or PBF file from an `http(s)` URL and opens it as a new data layer. |
+| `/load_object?objects=node1,way2[&relation_members=true]` | Downloads objects by id, merges them as one undoable download, selects them and frames them. |
+| `/add_node?lat=&lon=` | Creates a node and selects it. |
+| `/imagery?url=https://…/{z}/{x}/{y}.png` | Adds a `{z}/{x}/{y}` (or WMS `{bbox}`) imagery layer. |
+| `/select?objects=node1,way2` | Changes the selection. |
+
+Examples (run them in a browser or with `curl` after enabling the endpoint and
+choosing Allow):
+
+- <http://127.0.0.1:8111/version>
+- <http://127.0.0.1:8111/load_and_zoom?left=8.19&right=8.20&top=48.605&bottom=48.590&select=node413602999>
+- <http://127.0.0.1:8111/import?url=https%3A%2F%2Fexample.org%2Fmap.osm>
+- <http://127.0.0.1:8111/load_object?objects=way106159509&relation_members=true>
+
+Security limits: the listener binds the loopback interface only and is off by
+default. Request lines and headers are bounded (16 KiB), query strings are
+bounded (8 KiB), every latitude/longitude and object id is validated, at most
+500 objects are accepted per request, and remote downloads are capped at the
+OSM API's 0.25-square-degree limit. `/import` accepts only `http`/`https` URLs
+(never a local path or `file:` URL) and caps the response at 64 MiB; there is
+no arbitrary-file or export command. Unknown commands and malformed query
+strings get an explanatory HTTP 400 without touching the editor, and a denied
+request gets HTTP 403.
 
 ## Keyboard shortcuts
 

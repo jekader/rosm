@@ -1525,23 +1525,43 @@ fn unconnected_class(
         })
         .collect();
 
-    let mut endnodes: Vec<i64> = Vec::new();
+    // `UnconnectedWays.addNode`: a node is only tested when it is the end of
+    // exactly one wanted way. End nodes that are also interior nodes of another
+    // way, or the end of several ways, are collected in `othernodes` and
+    // skipped. (JOSM interleaves the two sets in storage order; the LI extract
+    // has no order-sensitive survivor.)
+    let mut middlenodes: HashSet<i64> = HashSet::new();
+    let mut end_count: HashMap<i64, usize> = HashMap::new();
     for way in &wanted {
+        for node in way.nodes.get(1..way.nodes.len().saturating_sub(1)).unwrap_or(&[]) {
+            middlenodes.insert(*node);
+        }
         for id in [way.nodes.first(), way.nodes.last()].into_iter().flatten() {
-            if !endnodes.contains(id) {
-                endnodes.push(*id);
-            }
+            *end_count.entry(*id).or_default() += 1;
         }
     }
+    let mut endnodes: Vec<i64> = end_count
+        .into_iter()
+        .filter(|(id, count)| *count == 1 && !middlenodes.contains(id))
+        .map(|(id, _)| id)
+        .collect();
+    endnodes.sort_unstable();
     endnodes.retain(|id| {
-        data.node(*id)
-            .is_some_and(|node| !class.ignore_end_node(data, node, by_node))
+        data.node(*id).is_some_and(|node| {
+            !class.ignore_end_node(data, node, by_node)
+                && data
+                    .bounds
+                    .is_none_or(|bounds| bounds.contains(node.lon, node.lat))
+        })
     });
 
     // Project every candidate segment once and bucket it; `entries` keeps the
     // (way, segment) order, so candidate ids sort back into the same order the
-    // exhaustive scan used.
-    let mut buckets = SegmentBuckets::new(mindist * 2.0);
+    // exhaustive scan used. The margin is in Web Mercator units: at the
+    // latitudes of an extract, ground metres are stretched by 1/cos(lat), so use
+    // a conservative factor instead of the exact per-node scale.
+    let grid_margin = mindist * 1.6;
+    let mut buckets = SegmentBuckets::new(grid_margin * 2.0);
     let mut entries: Vec<(usize, usize)> = Vec::new();
     for (way_index, way) in wanted.iter().enumerate() {
         for index in 0..way.nodes.len().saturating_sub(1) {
@@ -1553,10 +1573,12 @@ fn unconnected_class(
             };
             let a = project_web_mercator(a.lat, a.lon);
             let b = project_web_mercator(b.lat, b.lon);
-            buckets.insert(a, b, mindist, entries.len() as u32);
+            buckets.insert(a, b, grid_margin, entries.len() as u32);
             entries.push((way_index, index));
         }
     }
+
+    let obstacles = class.is_highway().then(|| ObstacleGrid::build(data));
 
     let mut found: Vec<(i64, i64)> = Vec::new();
     let mut candidates = Vec::new();
@@ -1566,6 +1588,8 @@ fn unconnected_class(
         };
         let point = project_web_mercator(node.lat, node.lon);
         buckets.query(point, &mut candidates);
+        // `addIfNewOrCloser`: keep the closest segment for this end node.
+        let mut best: Option<(f64, usize, usize)> = None;
         for &seg in &candidates {
             let (way_index, index) = entries[seg as usize];
             let way = wanted[way_index];
@@ -1584,8 +1608,10 @@ fn unconnected_class(
             ) else {
                 continue;
             };
-            let distance = point_segment_distance(
-                point,
+            // JOSM measures great-circle metres; the segment grid is in Web
+            // Mercator units, so unproject the closest point before measuring.
+            let distance = segment_ground_distance(
+                node,
                 project_web_mercator(a.lat, a.lon),
                 project_web_mercator(b.lat, b.lon),
             );
@@ -1612,11 +1638,22 @@ fn unconnected_class(
                     continue;
                 }
             }
-            if connected(data, by_node, way, index, *node_id, mindist) {
+            if connected(data, by_node, class, way, index, *node_id, mindist) {
                 continue;
             }
-            found.push((*node_id, way.id));
-            break;
+            if class.is_highway()
+                && obstacles.as_ref().is_some_and(|grid| {
+                    grid.obstacle_between(data, *node_id, way, index, by_node)
+                })
+            {
+                continue;
+            }
+            if best.is_none_or(|(old, _, _)| distance < old) {
+                best = Some((distance, way_index, index));
+            }
+        }
+        if let Some((_, way_index, _)) = best {
+            found.push((*node_id, wanted[way_index].id));
         }
     }
     found
@@ -1734,26 +1771,29 @@ fn get_layer(tags: &Tags) -> Option<&str> {
     tags.get("layer").filter(|layer| *layer != "0")
 }
 
-fn point_segment_distance(point: (f64, f64), a: (f64, f64), b: (f64, f64)) -> f64 {
-    let (px, py) = point;
-    let (ax, ay) = a;
-    let (bx, by) = b;
-    let dx = bx - ax;
-    let dy = by - ay;
-    let length_sq = dx * dx + dy * dy;
-    let t = if length_sq == 0.0 {
-        0.0
-    } else {
-        (((px - ax) * dx + (py - ay) * dy) / length_sq).clamp(0.0, 1.0)
-    };
-    let cx = ax + t * dx;
-    let cy = ay + t * dy;
-    ((px - cx).powi(2) + (py - cy).powi(2)).sqrt()
+
+/// Inverse of [`project_web_mercator`].
+fn unproject_web_mercator(x: f64, y: f64) -> (f64, f64) {
+    const RADIUS: f64 = 6_378_137.0;
+    let lon = (x / RADIUS).to_degrees();
+    let lat = (2.0 * (y / RADIUS).exp().atan() - std::f64::consts::FRAC_PI_2).to_degrees();
+    (lat, lon)
+}
+
+/// `MyWaySegment.getDist`: great-circle distance from the node to the closest
+/// point of the projected segment (`greatCircleDistance` on the lat/lon the
+/// projection returns).
+fn segment_ground_distance(node: &crate::model::Node, a: (f64, f64), b: (f64, f64)) -> f64 {
+    let point = project_web_mercator(node.lat, node.lon);
+    let closest = closest_point_on_segment(point, a, b);
+    let (lat, lon) = unproject_web_mercator(closest.0, closest.1);
+    great_circle_distance(node.lat, node.lon, lat, lon)
 }
 
 fn connected(
     data: &DataSet,
     by_node: &HashMap<i64, Vec<&Way>>,
+    class: UnconnectedClass,
     way: &Way,
     index: usize,
     start: i64,
@@ -1762,46 +1802,78 @@ fn connected(
     let (Some(first), Some(second)) = (way.nodes.get(index), way.nodes.get(index + 1)) else {
         return false;
     };
+    let (Some(a), Some(b)) = (data.node(*first), data.node(*second)) else {
+        return false;
+    };
     let mut visited = vec![start];
-    connected_rec(data, by_node, *first, *second, start, &mut visited, 0.0, mindist)
+    connected_rec(
+        data,
+        by_node,
+        class,
+        *first,
+        *second,
+        &(
+            project_web_mercator(a.lat, a.lon),
+            project_web_mercator(b.lat, b.lon),
+        ),
+        start,
+        &mut visited,
+        0.0,
+        mindist,
+    )
 }
 
+/// `MyWaySegment.isConnectedTo`: walk along ways of the same test class for at
+/// most a detour of `4 * mindist` metres and report whether the end node can
+/// reach an endpoint of the segment that way. The final hop from the reached
+/// endpoint back to the closest point on the segment counts toward the detour.
 #[allow(clippy::too_many_arguments)]
 fn connected_rec(
     data: &DataSet,
     by_node: &HashMap<i64, Vec<&Way>>,
+    class: UnconnectedClass,
     target1: i64,
     target2: i64,
+    segment: &((f64, f64), (f64, f64)),
     node: i64,
     visited: &mut Vec<i64>,
     length: f64,
     mindist: f64,
 ) -> bool {
-    if length > DETOUR_FACTOR * mindist {
+    let max_len = DETOUR_FACTOR * mindist;
+    if length > max_len {
         return false;
     }
     if node == target1 || node == target2 {
-        return true;
+        let Some(start) = visited.first().and_then(|id| data.node(*id)) else {
+            return false;
+        };
+        let start_point = project_web_mercator(start.lat, start.lon);
+        let closest = closest_point_on_segment(start_point, segment.0, segment.1);
+        let (closest_lat, closest_lon) = unproject_web_mercator(closest.0, closest.1);
+        let direct = great_circle_distance(start.lat, start.lon, closest_lat, closest_lon);
+        let Some(reached) = data.node(node) else {
+            return false;
+        };
+        let back = great_circle_distance(reached.lat, reached.lon, closest_lat, closest_lon);
+        if length + back > max_len {
+            return false;
+        }
+        if direct <= 0.1 {
+            return false;
+        }
+        return direct > 0.5 || (visited.len() == 2 && direct * 1.5 > length + back);
     }
-    if data.node(node).is_none() {
+    let Some(current) = data.node(node) else {
         return false;
-    }
-    // Only ways that actually use this node; the exhaustive scan is a
-    // 42k-way walk per recursion step on a country extract.
+    };
+    // Only ways that actually use this node and belong to the test's candidate
+    // set; the exhaustive scan is a 42k-way walk per recursion step.
     let Some(ways) = by_node.get(&node) else {
         return false;
     };
     for way in ways {
-        if way.deleted {
-            continue;
-        }
-        if !way.tags.contains_key("highway")
-            && !way.tags.contains_key("railway")
-            && !way.tags.contains_key("waterway")
-            && !way.tags.contains_key("landuse")
-            && !way.tags.contains_key("natural")
-            && !way.tags.contains_key("power")
-        {
+        if way.deleted || !class.candidate(&way.tags) {
             continue;
         }
         let Some(position) = way.nodes.iter().position(|id| *id == node) else {
@@ -1818,20 +1890,18 @@ fn connected_rec(
             if visited.contains(&next) {
                 continue;
             }
-            let (Some(a), Some(b)) = (data.node(node), data.node(next)) else {
+            let Some(next_node) = data.node(next) else {
                 continue;
             };
-            let step = {
-                let (ax, ay) = project_web_mercator(a.lat, a.lon);
-                let (bx, by) = project_web_mercator(b.lat, b.lon);
-                ((ax - bx).powi(2) + (ay - by).powi(2)).sqrt()
-            };
+            let step = great_circle_distance(current.lat, current.lon, next_node.lat, next_node.lon);
             visited.push(next);
             if connected_rec(
                 data,
                 by_node,
+                class,
                 target1,
                 target2,
+                segment,
                 next,
                 visited,
                 length + step,
@@ -1842,6 +1912,141 @@ fn connected_rec(
         }
     }
     false
+}
+
+/// Spatial index of ways that can hide an unconnected end node from the way it
+/// is close to: barriers, waterways, buildings and embankments/dykes.
+struct ObstacleGrid {
+    cell: f64,
+    cells: HashMap<(i64, i64), Vec<u32>>,
+    segments: Vec<(i64, (f64, f64), (f64, f64))>,
+}
+
+impl ObstacleGrid {
+    fn build(data: &DataSet) -> Self {
+        let mut grid = Self {
+            cell: 100.0,
+            cells: HashMap::new(),
+            segments: Vec::new(),
+        };
+        for way in live_ways(data) {
+            if real_nodes(way) < 2 || !is_obstacle(&way.tags) {
+                continue;
+            }
+            for pair in way.nodes.windows(2) {
+                let (Some(a), Some(b)) = (data.node(pair[0]), data.node(pair[1])) else {
+                    continue;
+                };
+                let a = project_web_mercator(a.lat, a.lon);
+                let b = project_web_mercator(b.lat, b.lon);
+                let index = grid.segments.len() as u32;
+                let min = grid.cell_of(a.0.min(b.0), a.1.min(b.1));
+                let max = grid.cell_of(a.0.max(b.0), a.1.max(b.1));
+                for row in min.1..=max.1 {
+                    for col in min.0..=max.0 {
+                        grid.cells.entry((col, row)).or_default().push(index);
+                    }
+                }
+                grid.segments.push((way.id, a, b));
+            }
+        }
+        grid
+    }
+    fn cell_of(&self, x: f64, y: f64) -> (i64, i64) {
+        ((x / self.cell).floor() as i64, (y / self.cell).floor() as i64)
+    }
+
+    fn obstacle_between(
+        &self,
+        data: &DataSet,
+        node_id: i64,
+        way: &Way,
+        index: usize,
+        by_node: &HashMap<i64, Vec<&Way>>,
+    ) -> bool {
+        let Some(node) = data.node(node_id) else {
+            return false;
+        };
+        let (Some(a), Some(b)) = (data.node(way.nodes[index]), data.node(way.nodes[index + 1]))
+        else {
+            return false;
+        };
+        let p = project_web_mercator(node.lat, node.lon);
+        let a = project_web_mercator(a.lat, a.lon);
+        let b = project_web_mercator(b.lat, b.lon);
+        let closest = closest_point_on_segment(p, a, b);
+        let min = self.cell_of(p.0.min(closest.0), p.1.min(closest.1));
+        let max = self.cell_of(p.0.max(closest.0), p.1.max(closest.1));
+        let mut candidates: Vec<u32> = Vec::new();
+        for row in min.1..=max.1 {
+            for col in min.0..=max.0 {
+                if let Some(list) = self.cells.get(&(col, row)) {
+                    candidates.extend_from_slice(list);
+                }
+            }
+        }
+        candidates.sort_unstable();
+        candidates.dedup();
+        let parents = by_node.get(&node_id);
+        for candidate in candidates {
+            let (way_id, sa, sb) = self.segments[candidate as usize];
+            if way_id == way.id {
+                continue;
+            }
+            if parents.is_some_and(|ways| ways.iter().any(|parent| parent.id == way_id)) {
+                continue;
+            }
+            if segments_intersect(p, closest, sa, sb) {
+                return true;
+            }
+        }
+        false
+    }
+}
+
+fn closest_point_on_segment(p: (f64, f64), a: (f64, f64), b: (f64, f64)) -> (f64, f64) {
+    let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+    let length_sq = dx * dx + dy * dy;
+    let t = if length_sq == 0.0 {
+        0.0
+    } else {
+        (((p.0 - a.0) * dx + (p.1 - a.1) * dy) / length_sq).clamp(0.0, 1.0)
+    };
+    (a.0 + t * dx, a.1 + t * dy)
+}
+
+/// `Geometry.getSegmentSegmentIntersection` for two segments, endpoint-touching
+/// included.
+fn segments_intersect(p1: (f64, f64), p2: (f64, f64), p3: (f64, f64), p4: (f64, f64)) -> bool {
+    fn cross(o: (f64, f64), a: (f64, f64), b: (f64, f64)) -> f64 {
+        (a.0 - o.0) * (b.1 - o.1) - (a.1 - o.1) * (b.0 - o.0)
+    }
+    fn on_segment(p: (f64, f64), a: (f64, f64), b: (f64, f64)) -> bool {
+        p.0 >= a.0.min(b.0)
+            && p.0 <= a.0.max(b.0)
+            && p.1 >= a.1.min(b.1)
+            && p.1 <= a.1.max(b.1)
+    }
+    let d1 = cross(p3, p4, p1);
+    let d2 = cross(p3, p4, p2);
+    let d3 = cross(p1, p2, p3);
+    let d4 = cross(p1, p2, p4);
+    if ((d1 > 0.0 && d2 < 0.0) || (d1 < 0.0 && d2 > 0.0))
+        && ((d3 > 0.0 && d4 < 0.0) || (d3 < 0.0 && d4 > 0.0))
+    {
+        return true;
+    }
+    (d1 == 0.0 && on_segment(p1, p3, p4))
+        || (d2 == 0.0 && on_segment(p2, p3, p4))
+        || (d3 == 0.0 && on_segment(p3, p1, p2))
+        || (d4 == 0.0 && on_segment(p4, p1, p2))
+}
+
+fn is_obstacle(tags: &Tags) -> bool {
+    tags.contains_key("barrier")
+        || tags.contains_key("waterway")
+        || is_building(tags)
+        || matches!(tags.get("man_made"), Some("embankment") | Some("dyke"))
 }
 
 // ----------------------------------------------------------------------

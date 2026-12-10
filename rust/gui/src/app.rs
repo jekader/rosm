@@ -1302,6 +1302,14 @@ impl RosmApp {
 
     /// Remembers one downloaded area for the AutoScale "download" mode.
     pub(crate) fn remember_download_source(&mut self, bounds: Bounds) {
+        if let Some(layer) = self.data_layers.items.get_mut(self.data_layers.active) {
+            layer.extent = Some(rosm_core::model::Bounds {
+                min_lat: bounds.min_lat,
+                min_lon: bounds.min_lon,
+                max_lat: bounds.max_lat,
+                max_lon: bounds.max_lon,
+            });
+        }
         self.download_sources.push(bounds);
         if self.download_sources.len() > 32 {
             self.download_sources.remove(0);

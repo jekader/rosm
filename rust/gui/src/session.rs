@@ -39,6 +39,8 @@ pub struct Session {
     /// OSM data layer source files, in layer order. Empty in sessions written
     /// before automatic session restore existed.
     pub data_layers: Vec<String>,
+    /// Downloaded extent of each data layer, parallel to `data_layers`.
+    pub data_layer_extents: Vec<Option<(f64, f64, f64, f64)>>,
     /// Index of the active data layer.
     pub active_layer: usize,
 }
@@ -56,6 +58,7 @@ impl Default for Session {
             gpx: Vec::new(),
             imagery: Vec::new(),
             data_layers: Vec::new(),
+            data_layer_extents: Vec::new(),
             active_layer: 0,
         }
     }
@@ -75,6 +78,7 @@ impl Session {
             gpx: Vec::new(),
             imagery: Vec::new(),
             data_layers: Vec::new(),
+            data_layer_extents: Vec::new(),
             active_layer: 0,
         };
         for (index, layer) in app.data_layers.items.iter().enumerate() {
@@ -90,6 +94,11 @@ impl Session {
                     session.active_layer = session.data_layers.len();
                 }
                 session.data_layers.push(path.display().to_string());
+                session.data_layer_extents.push(
+                    layer
+                        .extent
+                        .map(|b| (b.min_lat, b.min_lon, b.max_lat, b.max_lon)),
+                );
             }
         }
         if session.data_layers.is_empty() {
@@ -125,6 +134,14 @@ impl Session {
         }
         for layer in &self.data_layers {
             out.push_str(&format!("layer {layer}\n"));
+        }
+        for extent in &self.data_layer_extents {
+            match extent {
+                Some((min_lat, min_lon, max_lat, max_lon)) => {
+                    out.push_str(&format!("extent {min_lat} {min_lon} {max_lat} {max_lon}\n"))
+                }
+                None => out.push_str("extent none\n"),
+            }
         }
         if self.active_layer != 0 {
             out.push_str(&format!("active {}\n", self.active_layer));
@@ -196,6 +213,33 @@ impl Session {
                 "gpx" if !rest.is_empty() => session.gpx.push(rest.to_owned()),
                 "imagery" if !rest.is_empty() => session.imagery.push(rest.to_owned()),
                 "layer" if !rest.is_empty() => session.data_layers.push(rest.to_owned()),
+                "extent" => {
+                    if rest == "none" {
+                        session.data_layer_extents.push(None);
+                    } else {
+                        let mut parts = rest.split_whitespace().filter_map(|part| part.parse().ok());
+                        match (
+                            parts.next(),
+                            parts.next(),
+                            parts.next(),
+                            parts.next(),
+                        ) {
+                            (Some(min_lat), Some(min_lon), Some(max_lat), Some(max_lon)) => {
+                                if [min_lat, min_lon, max_lat, max_lon]
+                                    .iter()
+                                    .all(|value| f64::is_finite(*value))
+                                {
+                                    session.data_layer_extents.push(Some((
+                                        min_lat, min_lon, max_lat, max_lon,
+                                    )));
+                                } else {
+                                    session.data_layer_extents.push(None);
+                                }
+                            }
+                            _ => session.data_layer_extents.push(None),
+                        }
+                    }
+                }
                 "active" => session.active_layer = rest.parse().unwrap_or(0),
                 _ => {}
             }
@@ -258,6 +302,21 @@ impl RosmApp {
                 let active = session.active_layer.min(self.data_layers.len() - 1);
                 if active != self.data_layers.active {
                     self.switch_data_layer(active);
+                }
+            }
+            // The stored extents only line up when every layer opened.
+            if opened == session.data_layers.len() {
+                for (index, extent) in session.data_layer_extents.iter().enumerate() {
+                    if let Some((min_lat, min_lon, max_lat, max_lon)) = *extent
+                        && let Some(layer) = self.data_layers.items.get_mut(index)
+                    {
+                        layer.extent = Some(rosm_core::model::Bounds {
+                            min_lat,
+                            min_lon,
+                            max_lat,
+                            max_lon,
+                        });
+                    }
                 }
             }
         }
@@ -343,6 +402,7 @@ mod tests {
             gpx: vec!["/data/track.gpx".to_owned()],
             imagery: vec!["https://tiles.test/{z}/{x}/{y}.png".to_owned()],
             data_layers: vec!["/data/one.osm".to_owned(), "/data/two.osm".to_owned()],
+            data_layer_extents: vec![None, Some((51.0, 7.0, 52.0, 8.0))],
             active_layer: 1,
         };
         let parsed = Session::parse(&session.to_text()).unwrap();
@@ -383,6 +443,13 @@ mod tests {
         let mut app = fixture();
         app.open_data_layer(&first).unwrap();
         app.open_data_layer(&second).unwrap();
+        let active = app.data_layers.active;
+        app.data_layers.items[active].extent = Some(rosm_core::model::Bounds {
+            min_lat: 3.0,
+            min_lon: 4.0,
+            max_lat: 3.5,
+            max_lon: 4.5,
+        });
         let path = base.join(format!("rosm-gui-session-layers-{}.rosmsession", std::process::id()));
         app.save_session(&path).unwrap();
 
@@ -393,6 +460,15 @@ mod tests {
         assert_eq!(loaded.active_layer_name(), second.file_name().unwrap().to_str().unwrap());
         assert!(loaded.data().node(8).is_some());
         assert_eq!(loaded.data_layers.items[0].source.as_deref(), Some(first.as_path()));
+        assert_eq!(
+            loaded.data_layers.items[1].extent,
+            Some(rosm_core::model::Bounds {
+                min_lat: 3.0,
+                min_lon: 4.0,
+                max_lat: 3.5,
+                max_lon: 4.5,
+            })
+        );
         let _ = std::fs::remove_file(first);
         let _ = std::fs::remove_file(second);
         let _ = std::fs::remove_file(path);

@@ -165,6 +165,7 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
             } = app;
             layers.paint_background(ui.ctx(), &painter, rect, map);
         }
+        app.paint_downloaded_extents(&painter, rect);
         app.paint_data_layers(&painter, rect, preview.as_ref(), hovered);
         app.paint_grid(&painter, rect);
         app.paint_plugin_overlays(&painter, rect);

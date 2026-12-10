@@ -27,6 +27,9 @@ pub struct OsmDataLayer {
     pub source: Option<PathBuf>,
     pub visible: bool,
     pub dirty: bool,
+    /// The downloaded extent (file bounds or download bbox), hatched outside
+    /// on the canvas. `None` when the layer's extent is unknown.
+    pub extent: Option<rosm_core::model::Bounds>,
     /// The layer's editor; `None` for the active layer, whose editor is
     /// [`RosmApp::editor`].
     editor: Option<Editor>,
@@ -44,6 +47,7 @@ impl OsmDataLayer {
             source,
             visible: true,
             dirty: false,
+            extent: None,
             editor,
             render: MapView::default(),
             autosaved_revision: None,
@@ -338,6 +342,7 @@ impl RosmApp {
     /// layers are untouched when the file cannot be read.
     pub fn open_data_layer(&mut self, path: &Path) -> io::Result<usize> {
         let data = read_osm_file(path)?;
+        let extent = data.bounds;
         self.stash_active_layer();
         let name = OsmDataLayer::name_from_source(path);
         self.data_layers.items.push(OsmDataLayer::new(
@@ -346,6 +351,7 @@ impl RosmApp {
             Some(Editor::from_data(data)),
         ));
         let index = self.data_layers.items.len() - 1;
+        self.data_layers.items[index].extent = extent;
         self.load_active_layer(index, true);
         self.shell
             .set_status(format!("Opened {}", path.display()));
@@ -520,6 +526,36 @@ impl RosmApp {
                 preview,
                 hovered,
             );
+        }
+    }
+
+    /// Shades the canvas outside every visible layer's downloaded extent,
+    /// JOSM-style, so the user sees what was actually downloaded. Layers with
+    /// no known extent (a plain file without bounds) are not hatched, and the
+    /// hatch is painted under the data.
+    pub fn paint_downloaded_extents(&self, painter: &egui::Painter, rect: egui::Rect) {
+        let hatch = egui::Stroke::new(
+            1.0,
+            egui::Color32::from_rgba_unmultiplied(190, 190, 190, 40),
+        );
+        let outline = egui::Stroke::new(
+            1.0,
+            egui::Color32::from_rgba_unmultiplied(190, 190, 190, 90),
+        );
+        for layer in &self.data_layers.items {
+            if !layer.visible {
+                continue;
+            }
+            let Some(extent) = layer.extent else {
+                continue;
+            };
+            let first = self.map.screen_pos(rect, extent.min_lat, extent.min_lon);
+            let second = self.map.screen_pos(rect, extent.max_lat, extent.max_lon);
+            let area = egui::Rect::from_two_pos(first, second);
+            for band in crate::map::outside_bands(rect, area) {
+                crate::map::paint_hatch(painter, band, 8.0, hatch);
+            }
+            painter.rect_stroke(area, 0.0, outline, egui::StrokeKind::Inside);
         }
     }
 }
@@ -758,5 +794,31 @@ mod tests {
         assert_eq!(app.data_layer_count(), 1);
         assert_eq!(app.data_layers.active, 0);
         assert!(app.data().node(1).is_some());
+    }
+
+    #[test]
+    fn only_a_layer_with_an_extent_is_hatched() {
+        let mut app = fixture_app();
+        let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(800.0, 600.0));
+        let paint = |app: &mut RosmApp| {
+            let ctx = egui::Context::default();
+            let mut output = ctx.run_pass(Default::default(), |ctx| {
+                let painter = ctx.layer_painter(egui::LayerId::background());
+                app.paint_downloaded_extents(&painter, rect);
+            });
+            output.textures_delta.clear();
+            output.shapes.len()
+        };
+        // No extent (a plain file without a source): nothing is shaded.
+        assert_eq!(app.data_layers.items[0].extent, None);
+        let without = paint(&mut app);
+        assert_eq!(without, 0);
+        app.data_layers.items[0].extent = Some(rosm_core::model::Bounds {
+            min_lat: 52.8,
+            min_lon: 8.3,
+            max_lat: 53.0,
+            max_lon: 8.5,
+        });
+        assert!(paint(&mut app) > 0, "the outside bands are hatched");
     }
 }

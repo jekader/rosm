@@ -405,6 +405,67 @@ fn extra_layers(app: &mut RosmApp, ui: &mut egui::Ui) {
                         imagery.reset_adjustment();
                     }
                 });
+            egui::CollapsingHeader::new(RichText::new(tr.t("Imagery offset")).weak().size(12.0))
+                .id_salt(("imagery-offset", index))
+                .default_open(true)
+                .show(ui, |ui| {
+                    ui.label(format!(
+                        "{}: E {:+.1} m, N {:+.1} m",
+                        tr.t("Offset"),
+                        imagery.offset.east,
+                        imagery.offset.north
+                    ));
+                    // Shift makes every nudge ten times larger.
+                    let step = if ui.input(|input| input.modifiers.shift) {
+                        10.0
+                    } else {
+                        1.0
+                    };
+                    ui.horizontal(|ui| {
+                        if ui
+                            .small_button("←")
+                            .on_hover_text(format!("{} ({step} m)", tr.t("Move imagery west")))
+                            .clicked()
+                        {
+                            imagery.nudge_offset(-step, 0.0);
+                        }
+                        if ui
+                            .small_button("↑")
+                            .on_hover_text(format!("{} ({step} m)", tr.t("Move imagery north")))
+                            .clicked()
+                        {
+                            imagery.nudge_offset(0.0, step);
+                        }
+                        if ui
+                            .small_button("↓")
+                            .on_hover_text(format!("{} ({step} m)", tr.t("Move imagery south")))
+                            .clicked()
+                        {
+                            imagery.nudge_offset(0.0, -step);
+                        }
+                        if ui
+                            .small_button("→")
+                            .on_hover_text(format!("{} ({step} m)", tr.t("Move imagery east")))
+                            .clicked()
+                        {
+                            imagery.nudge_offset(step, 0.0);
+                        }
+                        if ui
+                            .small_button(tr.t("Reset"))
+                            .on_hover_text(tr.t("Set the imagery offset back to zero"))
+                            .clicked()
+                        {
+                            imagery.reset_offset();
+                        }
+                    });
+                    ui.label(
+                        RichText::new(tr.t(
+                            "Ctrl+drag the map to move this imagery only; Shift nudges 10 m",
+                        ))
+                        .weak()
+                        .size(11.0),
+                    );
+                });
         }
     }
     if let Some(index) = convert {

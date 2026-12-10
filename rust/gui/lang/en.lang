@@ -466,9 +466,17 @@ Ignored errors	Ignored errors
 Ignored errors stay out of every validation run until they are removed here.	Ignored errors stay out of every validation run until they are removed here.
 Ignored: {0}	Ignored: {0}
 Imagery	Imagery
+Imagery offset	Imagery offset
 Imagery provider list reloaded	Imagery provider list reloaded
 Imagery tile caches cleared	Imagery tile caches cleared
 Imagery, GPX and photos	Imagery, GPX and photos
+Ctrl+drag the map to move this imagery only; Shift nudges 10 m	Ctrl+drag the map to move this imagery only; Shift nudges 10 m
+Move imagery east	Move imagery east
+Move imagery north	Move imagery north
+Move imagery south	Move imagery south
+Move imagery west	Move imagery west
+Offset	Offset
+Set the imagery offset back to zero	Set the imagery offset back to zero
 Import	Import
 Import GPX	Import GPX
 Import a GPX track	Import a GPX track

@@ -474,6 +474,18 @@ impl LinkCond {
                 let (Some(index), Some(count)) = (state.index, state.count) else {
                     return false;
                 };
+                // Equality with a numeric index is the common case; compare
+                // numbers instead of allocating a string per check.
+                if *op == Op::Eq
+                    && let Ok(want) = expected.parse::<i64>()
+                {
+                    let got = if want < 0 {
+                        index as i64 - count as i64
+                    } else {
+                        index as i64 + 1
+                    };
+                    return got == want;
+                }
                 if let Some(rest) = expected.strip_prefix('-') {
                     let relative = index as i64 - count as i64;
                     op.eval(Some(&relative.to_string()), &format!("-{rest}"))
@@ -956,9 +968,25 @@ impl LinkSelector {
             state.count = Some(count);
             return true;
         }
-        if let Some(indices) = self.exact_indices(count) {
-            // `[index=1]`/`[index=-1]` only ever allow the first/last child.
-            for index in indices {
+        let exact = self.link.iter().all(|condition| {
+            matches!(
+                condition,
+                LinkCond::Index { op: Op::Eq, expected }
+                    if expected == "1" || expected == "-1"
+            )
+        });
+        if exact {
+            // `[index=1]`/`[index=-1]` only ever allow the first/last child;
+            // check those directly instead of allocating an index list.
+            for condition in &self.link {
+                let LinkCond::Index { expected, .. } = condition else {
+                    continue;
+                };
+                let index = if expected == "1" {
+                    0
+                } else {
+                    count.saturating_sub(1)
+                };
                 if index >= count || child_at(env.ds, parent, index) != Some(osm) {
                     continue;
                 }
@@ -1004,32 +1032,17 @@ impl LinkSelector {
             .all(|condition| condition.applies(env, osm, &link_state))
     }
 
-    /// The only positions `[index=1]`/`[index=-1]` can accept, or `None` when
-    /// the conditions need the generic walk over the parent's children.
-    fn exact_indices(&self, count: usize) -> Option<Vec<usize>> {
-        let mut indices = Vec::with_capacity(self.link.len());
-        for condition in &self.link {
-            let LinkCond::Index { op, expected } = condition else {
-                return None;
-            };
-            if *op != Op::Eq {
-                return None;
-            }
-            let index = match expected.as_str() {
-                "1" => 0,
-                "-1" => count.saturating_sub(1),
-                _ => return None,
-            };
-            indices.push(index);
-        }
-        Some(indices)
-    }
-
     /// Matches the left selector once per parent/child. The same way is the
     /// parent of all its nodes, so without this every member re-evaluated the
     /// parent's tag conditions (including regexes).
     fn match_left(&self, env: &Env, prim: Prim, cache: &mut LinkMatchCache) -> bool {
         let mut left_state = MatchState::default();
+        if let Selector::General(general) = &*self.left
+            && general.conditions.is_empty()
+        {
+            // Nothing to cache: the selector is a bare type test.
+            return general.matches(env, prim, &mut left_state);
+        }
         if selector_depends_on_classes(&self.left) {
             return self.left.matches(env, prim, &mut left_state, cache);
         }

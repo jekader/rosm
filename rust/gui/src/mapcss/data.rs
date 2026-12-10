@@ -177,6 +177,11 @@ struct QueryState {
 struct SpatialIndex {
     /// Every object once, in insert order (nodes, ways, relations).
     objects: Vec<SpatialObject>,
+    /// Slots of each kind, in the same order as `objects`; a large query can
+    /// scan just the kinds it asked for instead of all objects.
+    node_slots: Vec<u32>,
+    way_slots: Vec<u32>,
+    relation_slots: Vec<u32>,
     nodes: Grid,
     ways: Grid,
     relations: Grid,
@@ -333,54 +338,75 @@ impl DataSet {
             .spatial
             .get_or_init(|| self.build_spatial_index());
         let query = (min_lon, min_lat, max_lon, max_lat);
-        let found: Vec<u32> = if cell_span(query, FINE_CELL) > MAX_QUERY_FINE_CELLS {
+        if cell_span(query, FINE_CELL) > MAX_QUERY_FINE_CELLS {
             // A very large query (a country-sized boundary, say): walking its
             // fine cell rectangle would visit more cells than the extract has
-            // objects, so scan the objects once instead.
-            index
-                .objects
-                .iter()
-                .enumerate()
-                .filter(|(_, object)| {
-                    (match object.prim {
-                        Prim::Node(_) => nodes,
-                        Prim::Way(_) => ways,
-                        Prim::Relation(_) => relations,
-                    }) && bounds_overlap(object.bounds, query)
-                })
-                .map(|(slot, _)| slot as u32)
-                .collect()
-        } else {
-            index.gather(query, nodes, ways, relations)
-        };
-        let found: Vec<Prim> = found
+            // objects, so scan the requested kinds once instead.
+            fn scan(
+                index: &SpatialIndex,
+                slots: &[u32],
+                query: (f64, f64, f64, f64),
+                found: &mut Vec<Prim>,
+            ) {
+                for &slot in slots {
+                    let object = &index.objects[slot as usize];
+                    if bounds_overlap(object.bounds, query) {
+                        found.push(object.prim);
+                    }
+                }
+            }
+            let mut found = Vec::new();
+            // Same order as the object list: nodes, ways, relations.
+            if nodes {
+                scan(index, &index.node_slots, query, &mut found);
+            }
+            if ways {
+                scan(index, &index.way_slots, query, &mut found);
+            }
+            if relations {
+                scan(index, &index.relation_slots, query, &mut found);
+            }
+            return found;
+        }
+        index
+            .gather(query, nodes, ways, relations)
             .into_iter()
             .map(|slot| index.objects[slot as usize].prim)
-            .collect();
-        found
+            .collect()
     }
 
     fn build_spatial_index(&self) -> SpatialIndex {
         let mut index = SpatialIndex::default();
-        let mut push = |prim: Prim, bounds: (f64, f64, f64, f64)| -> u32 {
-            let slot = index.objects.len() as u32;
-            index.objects.push(SpatialObject { prim, bounds });
-            slot
-        };
         for node in &self.nodes {
-            let slot = push(Prim::Node(node.id), (node.lon, node.lat, node.lon, node.lat));
-            index.nodes.insert(slot, (node.lon, node.lat, node.lon, node.lat));
+            let slot = index.objects.len() as u32;
+            let bounds = (node.lon, node.lat, node.lon, node.lat);
+            index.objects.push(SpatialObject {
+                prim: Prim::Node(node.id),
+                bounds,
+            });
+            index.node_slots.push(slot);
+            index.nodes.insert(slot, bounds);
         }
         let bounds = self.bounds_map();
         for way in &self.ways {
             if let Some(bounds) = bounds.get(&(1, way.id)) {
-                let slot = push(Prim::Way(way.id), *bounds);
+                let slot = index.objects.len() as u32;
+                index.objects.push(SpatialObject {
+                    prim: Prim::Way(way.id),
+                    bounds: *bounds,
+                });
+                index.way_slots.push(slot);
                 index.ways.insert(slot, *bounds);
             }
         }
         for relation in &self.relations {
             if let Some(bounds) = bounds.get(&(2, relation.id)) {
-                let slot = push(Prim::Relation(relation.id), *bounds);
+                let slot = index.objects.len() as u32;
+                index.objects.push(SpatialObject {
+                    prim: Prim::Relation(relation.id),
+                    bounds: *bounds,
+                });
+                index.relation_slots.push(slot);
                 index.relations.insert(slot, *bounds);
             }
         }

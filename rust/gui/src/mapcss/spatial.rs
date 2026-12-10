@@ -5,6 +5,8 @@
 //! lon/lat (topology is unaffected by the small map projection) and the
 //! even-odd rule is used like Java's `Area` with `WIND_EVEN_ODD`.
 
+use std::sync::Arc;
+
 use crate::mapcss::data::{DataSet, Prim};
 
 type Point = (f64, f64);
@@ -17,25 +19,28 @@ pub fn is_area(ds: &DataSet, prim: Prim) -> bool {
 
 /// Every ring of an area (outer and inner), closed.
 pub fn rings(ds: &DataSet, prim: Prim) -> Vec<Vec<Point>> {
-    let (outer, inner) = rings_split(ds, prim);
-    outer.into_iter().chain(inner).collect()
+    let (outer, inner) = &*rings_split(ds, prim);
+    outer.iter().chain(inner).cloned().collect()
 }
 
 /// Outer and inner rings of an area separately (JOSM's `Multipolygon` splits
-/// them; inner rings are holes for containment tests).
-fn rings_split(ds: &DataSet, prim: Prim) -> (Vec<Vec<Point>>, Vec<Vec<Point>>) {
+/// them; inner rings are holes for containment tests). Shared with the ring
+/// cache, so a cache hit is an `Arc` bump instead of a deep copy.
+fn rings_split(ds: &DataSet, prim: Prim) -> Arc<(Vec<Vec<Point>>, Vec<Vec<Point>>)> {
     let key = match prim {
-        Prim::Node(_) => return (Vec::new(), Vec::new()),
+        Prim::Node(_) => {
+            return Arc::new((Vec::new(), Vec::new()));
+        }
         Prim::Way(id) => (0u8, id),
         Prim::Relation(id) => (1u8, id),
     };
     let cache = ds.ring_cache();
     if let Some(cached) = cache.lock().ok().and_then(|cache| cache.get(&key).cloned()) {
-        return ((*cached).0.clone(), (*cached).1.clone());
+        return cached;
     }
-    let computed = rings_split_uncached(ds, prim);
+    let computed = Arc::new(rings_split_uncached(ds, prim));
     if let Ok(mut cache) = cache.lock() {
-        cache.insert(key, std::sync::Arc::new(computed.clone()));
+        cache.insert(key, computed.clone());
     }
     computed
 }
@@ -198,33 +203,34 @@ fn point_inside_or_boundary(rings: &[Vec<Point>], lon: f64, lat: f64) -> bool {
 }
 
 pub fn point_in_area(ds: &DataSet, area: Prim, lon: f64, lat: f64) -> bool {
-    let (outer, holes) = rings_split(ds, area);
-    point_inside_or_boundary(&outer, lon, lat) && !point_inside_or_boundary(&holes, lon, lat)
+    let rings = rings_split(ds, area);
+    point_inside_or_boundary(&rings.0, lon, lat) && !point_inside_or_boundary(&rings.1, lon, lat)
 }
 
 /// `Geometry.filterInsideAnyPolygon`: every coordinate of `primitive` lies in
 /// the area and the boundaries do not properly cross it.
 pub fn primitive_inside(ds: &DataSet, primitive: Prim, area: Prim) -> bool {
-    let (area_outer, area_holes) = rings_split(ds, area);
+    let area_rings = rings_split(ds, area);
+    let (area_outer, area_holes) = (&area_rings.0, &area_rings.1);
     if area_outer.is_empty() {
         return false;
     }
     match primitive {
         Prim::Node(id) => ds.node(id).is_some_and(|node| {
-            let (area_outer, area_holes) = rings_split(ds, area);
-            point_inside_or_boundary(&area_outer, node.lon, node.lat)
-                && !point_inside_or_boundary(&area_holes, node.lon, node.lat)
+            point_inside_or_boundary(area_outer, node.lon, node.lat)
+                && !point_inside_or_boundary(area_holes, node.lon, node.lat)
         }),
         Prim::Way(_) | Prim::Relation(_) => {
-            let (candidate, _) = rings_split(ds, primitive);
+            let candidate_rings = rings_split(ds, primitive);
+            let candidate = &candidate_rings.0;
             if candidate.is_empty() || area_outer.is_empty() {
                 return false;
             }
             let all_inside = candidate.iter().flatten().all(|(lon, lat)| {
-                point_inside_or_boundary(&area_outer, *lon, *lat)
-                    && !point_inside_or_boundary(&area_holes, *lon, *lat)
+                point_inside_or_boundary(area_outer, *lon, *lat)
+                    && !point_inside_or_boundary(area_holes, *lon, *lat)
             });
-            all_inside && !rings_cross(&candidate, &area_outer)
+            all_inside && !rings_cross(candidate, area_outer)
         }
     }
 }
@@ -280,16 +286,18 @@ pub fn area_contains(ds: &DataSet, outer: Prim, inner: Prim) -> bool {
     {
         return false;
     }
-    let (outer_rings, outer_holes) = rings_split(ds, outer);
-    let (inner_rings, _) = rings_split(ds, inner);
+    let outer_rings = rings_split(ds, outer);
+    let inner_rings = rings_split(ds, inner);
+    let (outer_rings, outer_holes) = (&outer_rings.0, &outer_rings.1);
+    let inner_rings = &inner_rings.0;
     if outer_rings.is_empty() || inner_rings.is_empty() {
         return false;
     }
     let all_inside = inner_rings.iter().flatten().all(|(lon, lat)| {
-        point_inside_or_boundary(&outer_rings, *lon, *lat)
-            && !point_inside_or_boundary(&outer_holes, *lon, *lat)
+        point_inside_or_boundary(outer_rings, *lon, *lat)
+            && !point_inside_or_boundary(outer_holes, *lon, *lat)
     });
-    all_inside && !rings_cross(&inner_rings, &outer_rings)
+    all_inside && !rings_cross(inner_rings, outer_rings)
 }
 
 /// Java `Geometry.polygonIntersection`: CROSSING when the areas overlap but
@@ -299,16 +307,18 @@ pub fn area_contains(ds: &DataSet, outer: Prim, inner: Prim) -> bool {
 /// multipolygon `Area` from `getCombinedPolygons`, which treats a `building:part`
 /// inside the outer boundary as inside even when it overlaps an inner ring.
 fn area_contains_outer(ds: &DataSet, outer: Prim, inner: Prim) -> bool {
-    let (outer_rings, _) = rings_split(ds, outer);
-    let (inner_rings, _) = rings_split(ds, inner);
+    let outer_rings = rings_split(ds, outer);
+    let inner_rings = rings_split(ds, inner);
+    let outer_rings = &outer_rings.0;
+    let inner_rings = &inner_rings.0;
     if outer_rings.is_empty() || inner_rings.is_empty() {
         return false;
     }
     let all_inside = inner_rings
         .iter()
         .flatten()
-        .all(|(lon, lat)| point_inside_or_boundary(&outer_rings, *lon, *lat));
-    all_inside && !rings_cross(&inner_rings, &outer_rings)
+        .all(|(lon, lat)| point_inside_or_boundary(outer_rings, *lon, *lat));
+    all_inside && !rings_cross(inner_rings, outer_rings)
 }
 
 pub fn areas_cross(ds: &DataSet, a: Prim, b: Prim) -> bool {
@@ -323,12 +333,14 @@ pub fn areas_cross(ds: &DataSet, a: Prim, b: Prim) -> bool {
     if area_contains_outer(ds, a, b) || area_contains_outer(ds, b, a) {
         return false;
     }
-    let (a_rings, a_holes) = rings_split(ds, a);
-    let (b_rings, b_holes) = rings_split(ds, b);
+    let a_rings = rings_split(ds, a);
+    let b_rings = rings_split(ds, b);
+    let (a_rings, a_holes) = (&a_rings.0, &a_rings.1);
+    let (b_rings, b_holes) = (&b_rings.0, &b_rings.1);
     if a_rings.is_empty() || b_rings.is_empty() {
         return false;
     }
-    if rings_cross(&a_rings, &b_rings) {
+    if rings_cross(a_rings, b_rings) {
         return true;
     }
     let strictly_inside = |outer: &[Vec<Point>], holes: &[Vec<Point>], lon: f64, lat: f64| {
@@ -342,11 +354,11 @@ pub fn areas_cross(ds: &DataSet, a: Prim, b: Prim) -> bool {
     a_rings
         .iter()
         .flatten()
-        .any(|(lon, lat)| strictly_inside(&b_rings, &b_holes, *lon, *lat))
+        .any(|(lon, lat)| strictly_inside(b_rings, b_holes, *lon, *lat))
         || b_rings
             .iter()
             .flatten()
-            .any(|(lon, lat)| strictly_inside(&a_rings, &a_holes, *lon, *lat))
+            .any(|(lon, lat)| strictly_inside(a_rings, a_holes, *lon, *lat))
 }
 
 /// Bounding box of a primitive (lon min, lat min, lon max, lat max).

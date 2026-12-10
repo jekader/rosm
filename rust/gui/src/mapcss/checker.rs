@@ -403,9 +403,9 @@ fn index_rules(rules: &'static [Rule]) -> RuleIndex {
     index
 }
 
-/// Calls `visit` with the tags of every primitive that references `prim` (a
-/// node's ways and relations, a way's or relation's parent relations).
-fn for_each_parent_tags(ds: &DataSet, prim: Prim, mut visit: impl FnMut(&Tags)) {
+/// Calls `visit` with each primitive that references `prim` (a node's ways
+/// and relations, a way's or relation's parent relations) and its tags.
+fn for_each_parent_tags(ds: &DataSet, prim: Prim, mut visit: impl FnMut(Prim, &Tags)) {
     let (kind, id) = match prim {
         Prim::Node(id) => (0u8, id),
         Prim::Way(id) => (1, id),
@@ -416,14 +416,14 @@ fn for_each_parent_tags(ds: &DataSet, prim: Prim, mut visit: impl FnMut(&Tags)) 
     {
         for way in ways {
             if let Some(way) = ds.way(*way) {
-                visit(&way.tags);
+                visit(Prim::Way(way.id), &way.tags);
             }
         }
     }
     if let Some(relations) = ds.member_relations().get(&(kind, id)) {
         for relation in relations {
             if let Some(relation) = ds.relation(*relation) {
-                visit(&relation.tags);
+                visit(Prim::Relation(relation.id), &relation.tags);
             }
         }
     }
@@ -458,6 +458,17 @@ pub fn run_with(
         let mut rule_calls = vec![0u64; rules.len()];
         let mut errors_before = errors.len();
         let index = index_rules(rules);
+        // Parent-keyed rules: each parent's matching keys are turned into a bit
+        // mask once, not once per child. A way with eight nodes would
+        // otherwise scan and hash its tags eight times.
+        let parent_keys: Vec<&'static str> = index.link_by_parent_key.keys().copied().collect();
+        let parent_key_bits: std::collections::HashMap<&'static str, usize> = parent_keys
+            .iter()
+            .enumerate()
+            .map(|(bit, key)| (*key, bit))
+            .collect();
+        let mut parent_masks: std::collections::HashMap<(u8, i64), u64> =
+            std::collections::HashMap::new();
         let mut chosen = Vec::new();
         let mut link_cache = crate::mapcss::LinkMatchCache::new();
         for prim in &primitives {
@@ -487,10 +498,29 @@ pub fn run_with(
                 }
             }
             if index.link_parent_kinds[kind] {
-                for_each_parent_tags(&ds, *prim, |tags| {
-                    for (key, _) in tags.iter() {
-                        if let Some(lists) = index.link_by_parent_key.get(key) {
-                            chosen.extend_from_slice(&lists[kind]);
+                for_each_parent_tags(&ds, *prim, |parent, tags| {
+                    let (parent_kind, parent_id) = match parent {
+                        Prim::Node(id) => (0u8, id),
+                        Prim::Way(id) => (1, id),
+                        Prim::Relation(id) => (2, id),
+                    };
+                    let key = (parent_kind, parent_id);
+                    let mask = match parent_masks.get(&key) {
+                        Some(&mask) => mask,
+                        None => {
+                            let mut mask = 0u64;
+                            for (key, _) in tags.iter() {
+                                if let Some(bit) = parent_key_bits.get(key) {
+                                    mask |= 1 << bit;
+                                }
+                            }
+                            parent_masks.insert(key, mask);
+                            mask
+                        }
+                    };
+                    for (bit, key) in parent_keys.iter().enumerate() {
+                        if mask & (1 << bit) != 0 {
+                            chosen.extend_from_slice(&index.link_by_parent_key[key][kind]);
                         }
                     }
                 });

@@ -115,6 +115,15 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
 - **Validator preferences**: Preferences → Validator enables or disables each
   check, overrides any check's error/warning/other severity, and switches the
   twelve MapCSS tag-checker stylesheets on or off; every choice persists.
+- **Autosave, crash recovery and session restore**: modified data layers are
+  snapshotted every five minutes (configurable) to
+  `~/.local/share/rosm/autosave` on a background thread — one OSM XML file per
+  layer plus a small manifest. After a crash the next start offers the
+  leftovers back (layer name, age, source; Recover selected / Discard all /
+  Later), and a normal save or discard deletes them. On exit the open data
+  layers, their sources and the viewport are remembered; Preferences → Backup
+  chooses whether the next start restores them always, asks (the default) or
+  never.
 - **Preferences**: F12 or Edit → Preferences opens a tabbed modal with Display
   (theme, nodes/ways, dock sections, map background/selection colours, grid, interface
   scale and font size), Map style (catalog, style settings), Presets (the
@@ -124,7 +133,8 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
   Remote control (port and endpoint), Shortcuts
   (rebindable keys with conflict checks and per-command reset), Validator,
   Plugins (built-in and WASM modules with their enable checkboxes and a
-  Reload plugins button) and Advanced
+  Reload plugins button), Backup (autosave on/off, interval, directory and
+  session restore policy) and Advanced
   (effective configuration paths plus a raw config-text editor that validates,
   writes and reloads the file). The tab search filters by label or keyword,
   and every change applies immediately and is persisted; a plugin enable
@@ -603,6 +613,9 @@ cargo run -- --screenshot docs/notes.png --script fixtures/notes.script fixtures
 cargo run -- --screenshot docs/add-note.png --script fixtures/add-note.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/layers.png --script fixtures/layers.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/session.png --script fixtures/session.script fixtures/crossingWays.osm
+cargo run -- --screenshot docs/recovery.png --script fixtures/recovery.script fixtures/crossingWays.osm
+cargo run -- --screenshot docs/session-restore.png --script fixtures/session-restore.script fixtures/crossingWays.osm
+cargo run -- --screenshot docs/backup-preferences.png --script fixtures/backup-preferences.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/validator.png --script fixtures/validate.script fixtures/validation.osm
 cargo run -- --screenshot docs/map-style-JOSM-default.png --size 900x600 --style "JOSM default" --script fixtures/styles.script fixtures/styles.osm
 cargo run -- --screenshot docs/map-style-Minimal.png --size 900x600 --style Minimal --script fixtures/styles.script fixtures/styles.osm
@@ -645,7 +658,8 @@ detail (see [DESIGN.md](DESIGN.md#rendering-and-large-data-sets)).
 `docs/download.png`, `docs/upload.png`, `docs/conflicts.png`,
 `docs/changeset-manager.png`, `docs/notes.png`, `docs/layers.png`,
 `docs/multi-layer.png`, `docs/open-pbf.png`, `docs/notes-editing.png`,
-`docs/session.png`, `docs/validator.png`, `docs/advanced-info.png`,
+`docs/session.png`, `docs/recovery.png`, `docs/session-restore.png`,
+`docs/backup-preferences.png`, `docs/validator.png`, `docs/advanced-info.png`,
 `docs/filter.png`, `docs/preferences.png`, `docs/plugins.png`,
 `docs/plugin-preferences.png`, `docs/wasm-plugin-preferences.png`,
 `docs/plugin-selection-overlay.png`,
@@ -669,7 +683,9 @@ distributed evenly; a mirrored way; the download dialog; the upload dialog;
 the conflict window; the changeset manager; the notes layer; a GPX track with
 an imagery layer in the layer list; two OSM data layers in the layer list; the
 open dialog on a PBF path; the notes window with its compose fields; the
-session dialog; and the validator with its problem list.
+session dialog; the crash-recovery dialog with its leftover autosave layers;
+the startup session-restore prompt; the Backup preferences tab; and the
+validator with its problem list.
 
 ## Tests
 
@@ -678,7 +694,7 @@ cargo build
 cargo test
 ```
 
-`cargo test` runs 498 tests: the map viewport and hit-testing (node, way and
+`cargo test` runs 558 tests (plus one ignored): the map viewport and hit-testing (node, way and
 segment), the spatial index (grid queries, way de-duplication, cache
 invalidation by revision), viewport culling, the node level of detail (bounded
 at country zoom, selected/hovered nodes kept), the frame benchmark, geometry
@@ -688,7 +704,9 @@ tag-editor logic, the scripted-edit language, shell/theme/shortcut tests, the
 download/upload dialog state and the API-backed operations against a mock
 transport, plus headless render tests for the plain map, the scripted editing
 state, the way operations and the lasso that check the PNGs are non-blank and
-contain map colours. The render tests need a wgpu adapter; a software Vulkan driver (Mesa
+contain map colours, and the autosave manifest round-trip, stale-file
+detection, recovery selection, layer skipping, cleanup and restore policy.
+The render tests need a wgpu adapter; a software Vulkan driver (Mesa
 lavapipe) is enough, no display is required.
 
 ## Layout
@@ -720,6 +738,9 @@ lavapipe) is enough, no display is required.
 - `src/links.rs` – osm.org browse/history/location URLs and the browser launch.
 - `src/grid.rs` – projected engineering-grid lines, thinning and rotation.
 - `src/session.rs` – the session file format and the save/load operations.
+- `src/autosave.rs` – the autosave manifest, background writer, crash-recovery
+  decisions and the session restore policy.
+- `src/ui/recovery.rs` – the startup recovery and session-restore windows.
 - `src/history.rs` – the object history browser state, version comparison and
   the undoable revert command.
 - `src/script.rs` – the small scripted-edit language used by screenshots/tests.

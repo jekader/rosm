@@ -62,13 +62,13 @@ possible:
   JOSM's `AutoScaleAction`. Download areas are remembered newest-first; the
   zoom history is a bounded viewport stack fed by the fit and zoom actions.
 - Preferences has Display, Map style, Presets, Projection, Server, Remote
-  control, Shortcuts, Validator, Plugins and Advanced tabs. Presets manages the
+  control, Shortcuts, Validator, Plugins, Backup and Advanced tabs. Presets manages the
   tagging catalog; Projection switches Mercator/WGS84; Server stores OAuth2 or
   basic credentials together with the proxy and Overpass endpoint; Advanced
   edits the raw config text through the same validating reader/writer; Remote
   control persists its port and auto-start choice; Plugins lists built-in and
   WASM modules, reports skipped modules and persists the enable checkboxes for
-  the next start.
+  the next start; Backup sets autosave and session restore.
 - Help → Search menu items is a data-driven palette over `Command::ALL` plus
   the shell windows, so a new command appears in the search automatically.
 - The P3 windows keep their data separate from their widgets: the user list is
@@ -279,6 +279,47 @@ blue ways, amber nodes, orange selection, green draw draft) in both themes,
 like most mapping tools that keep a neutral map under a light chrome. The light
 theme is a full alternative for the surrounding shell, not a separate map
 style.
+
+## Durability: autosave, crash recovery and sessions
+
+An editor left running must not lose work. Three layers cover that, all in
+`src/autosave.rs`:
+
+- **Autosave**: when a data layer is dirty, a snapshot of every modified layer
+  is queued every five minutes (Preferences → Backup, 1–120 minutes) and on a
+  graceful exit. The UI thread only clones the changed layers and hands them to
+  a `rosm-autosave` worker thread; serialization and disk I/O happen there. A
+  layer whose editor revision was already snapshotted is skipped, so an open
+  editor does not rewrite the same file every interval. The files land in
+  `$XDG_DATA_HOME/rosm/autosave` (`~/.local/share/rosm/autosave`, override
+  with `ROSM_AUTOSAVE_DIR`) as `layer-NN.osm` plus `manifest.txt`:
+  `file`, `time`, `name`, `source`, `active`. Writes are atomic (temp file then
+  rename) and a snapshot's manifest removes layer files of layers that no
+  longer exist.
+- **Crash recovery**: at startup `rosm-gui` reads the manifest and offers the
+  entries whose file still exists and whose source was not written after the
+  snapshot (`is_superseded`). The dialog lists the layer name, age and source
+  with a checkbox per row; Recover selected loads them as normal dirty data
+  layers, Discard all deletes them, Later leaves them for the next start. A
+  successful save, an explicit discard in the close dialog, or discarding the
+  recovery rows deletes the manifest and files. Cleanup bumps a generation
+  counter, so an older queued background write cannot resurrect deleted files.
+- **Session restore**: on exit the open data layer sources, active layer,
+  viewport, theme, GPX/imagery layers are written to
+  `~/.config/rosm/session.rosmsession` (the existing `rosm-session 1` format,
+  now with `layer`/`active` lines; `ROSM_SESSION_FILE` overrides the path).
+  The next start without a file argument applies the policy: Always restores,
+  Ask shows the session prompt (Restore / Not now), Never ignores the file. A
+  start with a file argument skips the prompt, because that file is already
+  open; crash recovery still applies. The manual File → Session… dialog keeps
+  using the same format for one-off saves.
+
+Preferences → Backup has the on/off switch, interval, autosave directory,
+session file, a Save now button and the restore-policy radio buttons; every
+change persists in the `[backup]` config table. Tests for the manifest
+round-trip, stale/superseded detection, recovery selection, the restore policy,
+layer skipping and cleanup live next to the module; the recovery,
+session-restore and Backup-tab screenshots are headless renders.
 
 ## Interaction conventions
 
@@ -793,6 +834,8 @@ src/settings.rs    persisted OAuth/UI settings and the local redirect listener
 src/layers.rs      imagery/GPX layers, provider/default/cache state, tile math
 src/data_layers.rs multiple OSM data layers: per-layer editors, switching
 src/session.rs     session file format and save/load
+src/autosave.rs    autosave manifest, background writer, recovery and restore policy
+src/ui/recovery.rs startup crash-recovery and session-restore windows
 src/history.rs     object history browser state, version diff and revert command
 src/media.rs       photo/audio EXIF/WAV readers, GPX correlation, thumbnails and viewer
 src/help.rs        bundled help topics and the Markdown subset parser

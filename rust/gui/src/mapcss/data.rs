@@ -609,7 +609,7 @@ impl DataSet {
                     tags: relation.tags.clone(),
                 })
                 .collect(),
-            way_order: data.way_order.clone(),
+            way_order: data.way_order.iter().copied().collect(),
             bounds: data.bounds.map(|bounds| Bounds {
                 min_lat: bounds.min_lat,
                 min_lon: bounds.min_lon,

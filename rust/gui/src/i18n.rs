@@ -112,6 +112,7 @@ impl Catalog {
     }
 
     /// The translation for `msgid`, or the English msgid on a miss.
+    #[cfg(test)]
     pub fn translate<'a>(&'a self, msgid: &'a str) -> &'a str {
         self.get(msgid).unwrap_or(msgid)
     }
@@ -120,11 +121,13 @@ impl Catalog {
         self.entries.len()
     }
 
+    #[cfg(test)]
     pub fn is_empty(&self) -> bool {
         self.entries.is_empty()
     }
 
-    /// The msgids in a stable order, for tools and tests.
+    /// The msgids in a stable order, for tests.
+    #[cfg(test)]
     pub fn msgids(&self) -> Vec<&str> {
         let mut ids: Vec<_> = self.entries.keys().map(String::as_str).collect();
         ids.sort_unstable();
@@ -241,6 +244,7 @@ impl Language {
     }
 
     /// Whether this is the English fallback catalog.
+    #[cfg(test)]
     pub fn is_english(self) -> bool {
         self.index == 0
     }

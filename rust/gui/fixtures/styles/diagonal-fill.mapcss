@@ -1,0 +1,8 @@
+/* Fill only, no outline: lets the diagonal-edge screenshot test measure the
+   fill boundary itself instead of the stroke drawn over it. */
+way[building] {
+    fill-color: #00ff00;
+    fill-opacity: 1;
+    color: none;
+    width: 0;
+}

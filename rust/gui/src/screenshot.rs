@@ -442,6 +442,57 @@ mod tests {
     }
 
     #[test]
+    fn a_diagonal_area_edge_fills_smoothly() {
+        // A filled triangle with a shallow diagonal edge: the scanline fill
+        // must follow the edge inside every band instead of drawing a stair of
+        // axis-aligned rectangles.
+        let fixture =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/diagonal-fill.osm");
+        let mut app = RosmApp::open(&fixture).expect("fixture parses");
+        app.shell.right_dock_open = false;
+        app.set_view(52.50002, 13.401, 18.0);
+        let style = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("fixtures/styles/diagonal-fill.mapcss");
+        app.map.style.load_file(&style).expect("style loads");
+        let image = render_and_check(&mut app, "diagonal-fill.png");
+        let rect = app.last_map_rect.expect("the map was laid out");
+        let bottom = app.map.screen_pos(rect, 52.50000, 13.4020);
+        let top = app.map.screen_pos(rect, 52.50005, 13.4000);
+        let fill = |pixel: &image::Rgba<u8>| {
+            let [r, g, b, _] = pixel.0;
+            r < 80 && g > 180 && b < 80
+        };
+        let (y0, y1) = (top.y.min(bottom.y), top.y.max(bottom.y));
+        let mut checked = 0;
+        let mut errors: Vec<f32> = Vec::new();
+        let mut y = y0.ceil() as i32 + 2;
+        while (y as f32) < y1 - 2.0 {
+            let t = (y as f32 - bottom.y) / (top.y - bottom.y);
+            let expected = bottom.x + (top.x - bottom.x) * t;
+            let rightmost = (rect.left() as u32..rect.right() as u32)
+                .filter(|x| fill(image.get_pixel(*x, y as u32)))
+                .max();
+            if let Some(right) = rightmost {
+                errors.push(right as f32 - expected);
+                checked += 1;
+            }
+            y += 1;
+        }
+        assert!(checked > 8, "sampled only {checked} rows of the edge");
+        // Rasterised pixel rows sit a constant fraction of a band off the true
+        // line; a staircase would make that offset jump from band to band.
+        let mean = errors.iter().sum::<f32>() / errors.len() as f32;
+        let worst = errors
+            .iter()
+            .map(|error| (error - mean).abs())
+            .fold(0.0, f32::max);
+        assert!(
+            worst < 2.0,
+            "the diagonal edge steps by {worst:.1} px around the line (errors {errors:?})"
+        );
+    }
+
+    #[test]
     fn renders_every_map_style() {
         let mut app = RosmApp::open(&style_fixture()).expect("style fixture parses");
         app.map.style.select("builtin:JOSM default").unwrap();

@@ -180,6 +180,46 @@ pub fn fill_mesh(mesh: &mut Mesh, rings: &[Vec<Pos2>], color: Color32) {
     fill_mesh_step(mesh, rings, color, SCAN_STEP, true);
 }
 
+/// The part of a mid-scanline span that is still covered at the band's top or
+/// bottom edge. The span that overlaps the most wins, so a hole next to the
+/// fill cannot steal the boundary. A span that widens above keeps the mid-span
+/// x (a vertical edge), which is exactly the polygon boundary clipped to the
+/// band.
+fn match_span(spans: &[(f32, f32)], left: f32, right: f32) -> Option<(f32, f32)> {
+    spans
+        .iter()
+        .filter_map(|&(span_left, span_right)| {
+            let (span_left, span_right) = (span_left.max(left), span_right.min(right));
+            (span_right - span_left > 0.01).then_some((span_left, span_right))
+        })
+        .max_by(|a, b| (a.1 - a.0).total_cmp(&(b.1 - b.0)))
+}
+
+/// Appends one trapezoid band: the top edge runs from `top.0` to `top.1` at
+/// `top_y`, the bottom edge from `bottom.0` to `bottom.1` at `bottom_y`.
+/// Four vertices per band, like the old axis-aligned quad, so the vertex
+/// budget does not grow while a diagonal edge follows the polygon exactly
+/// instead of stepping at whole spans.
+fn push_band(
+    mesh: &mut Mesh,
+    top: (f32, f32),
+    bottom: (f32, f32),
+    top_y: f32,
+    bottom_y: f32,
+    color: Color32,
+) {
+    if top.1 - top.0 <= 0.01 && bottom.1 - bottom.0 <= 0.01 {
+        return;
+    }
+    let index = mesh.vertices.len() as u32;
+    mesh.colored_vertex(Pos2::new(top.0, top_y), color);
+    mesh.colored_vertex(Pos2::new(top.1, top_y), color);
+    mesh.colored_vertex(Pos2::new(bottom.1, bottom_y), color);
+    mesh.colored_vertex(Pos2::new(bottom.0, bottom_y), color);
+    mesh.add_triangle(index, index + 1, index + 2);
+    mesh.add_triangle(index, index + 2, index + 3);
+}
+
 /// [`fill_mesh`] with an explicit scanline step and fill rule. SVG icons pass
 /// a finer step because they are rasterised in a 32 unit box.
 pub fn fill_mesh_step(
@@ -218,24 +258,27 @@ pub fn fill_mesh_step_slices(
     scan.reset(rings.iter().copied());
     let mut crossings = Vec::new();
     let mut spans = Vec::new();
+    let mut bottom_crossings = Vec::new();
+    // The top edge of one band is the bottom edge of the previous one, so a
+    // band only evaluates its mid and bottom scanlines.
+    let mut top_spans = Vec::new();
+    scan.crossings_into(min_y, &mut crossings);
+    spans_from_crossings_into(&mut crossings, even_odd, &mut top_spans);
+    let mut bottom_spans = Vec::new();
     let mut y = min_y + step * 0.5;
     while y < max_y {
+        let top = y - step * 0.5;
+        let bottom = (y + step * 0.5).min(max_y);
         scan.crossings_into(y, &mut crossings);
         spans_from_crossings_into(&mut crossings, even_odd, &mut spans);
+        scan.crossings_into(bottom, &mut bottom_crossings);
+        spans_from_crossings_into(&mut bottom_crossings, even_odd, &mut bottom_spans);
         for &(left, right) in &spans {
-            if right - left <= 0.01 {
-                continue;
-            }
-            let top = y - step * 0.5;
-            let bottom = y + step * 0.5;
-            let index = mesh.vertices.len() as u32;
-            mesh.colored_vertex(Pos2::new(left, top), color);
-            mesh.colored_vertex(Pos2::new(right, top), color);
-            mesh.colored_vertex(Pos2::new(right, bottom), color);
-            mesh.colored_vertex(Pos2::new(left, bottom), color);
-            mesh.add_triangle(index, index + 1, index + 2);
-            mesh.add_triangle(index, index + 2, index + 3);
+            let top_edge = match_span(&top_spans, left, right).unwrap_or((left, right));
+            let bottom_edge = match_span(&bottom_spans, left, right).unwrap_or((left, right));
+            push_band(mesh, top_edge, bottom_edge, top, bottom, color);
         }
+        std::mem::swap(&mut top_spans, &mut bottom_spans);
         y += step;
     }
 }
@@ -354,6 +397,9 @@ struct RingFill {
     scan: EdgeScan,
     crossings: Vec<(f32, i32)>,
     spans: Vec<(f32, f32)>,
+    bottom_crossings: Vec<(f32, i32)>,
+    top_spans: Vec<(f32, f32)>,
+    bottom_spans: Vec<(f32, f32)>,
 }
 
 impl RingFill {
@@ -370,24 +416,24 @@ impl RingFill {
             return mesh;
         }
         self.scan.reset(std::iter::once(ring));
+        self.scan.crossings_into(min_y, &mut self.crossings);
+        spans_from_crossings_into(&mut self.crossings, true, &mut self.top_spans);
         let mut y = min_y + step * 0.5;
         while y < max_y {
+            let top = y - step * 0.5;
+            let bottom = (y + step * 0.5).min(max_y);
             self.scan.crossings_into(y, &mut self.crossings);
             spans_from_crossings_into(&mut self.crossings, true, &mut self.spans);
+            self.scan
+                .crossings_into(bottom, &mut self.bottom_crossings);
+            spans_from_crossings_into(&mut self.bottom_crossings, true, &mut self.bottom_spans);
             for &(left, right) in &self.spans {
-                if right - left <= 0.01 {
-                    continue;
-                }
-                let top = y - step * 0.5;
-                let bottom = y + step * 0.5;
-                let index = mesh.vertices.len() as u32;
-                mesh.colored_vertex(Pos2::new(left, top), color);
-                mesh.colored_vertex(Pos2::new(right, top), color);
-                mesh.colored_vertex(Pos2::new(right, bottom), color);
-                mesh.colored_vertex(Pos2::new(left, bottom), color);
-                mesh.add_triangle(index, index + 1, index + 2);
-                mesh.add_triangle(index, index + 2, index + 3);
+                let top_edge = match_span(&self.top_spans, left, right).unwrap_or((left, right));
+                let bottom_edge =
+                    match_span(&self.bottom_spans, left, right).unwrap_or((left, right));
+                push_band(&mut mesh, top_edge, bottom_edge, top, bottom, color);
             }
+            std::mem::swap(&mut self.top_spans, &mut self.bottom_spans);
             y += step;
         }
         mesh
@@ -592,6 +638,37 @@ mod tests {
         assert!(mesh.indices.len() % 3 == 0);
         // The scanlines at y=0.25 .. 9.75 give 20 rows of two triangles.
         assert!(mesh.indices.len() >= 2 * 2 * 19);
+    }
+
+    #[test]
+    fn diagonal_edges_are_trapezoids_not_stairs() {
+        // A shallow diagonal from (0, 0) to (40, 4): over one 0.5 band the
+        // boundary moves 5 px horizontally. An axis-aligned band would have a
+        // vertical edge and show a 5 px stair step.
+        let ring = vec![
+            Pos2::new(0.0, 0.0),
+            Pos2::new(40.0, 4.0),
+            Pos2::new(40.0, 30.0),
+            Pos2::new(0.0, 30.0),
+        ];
+        let mut mesh = Mesh::default();
+        fill_mesh_step(&mut mesh, &[ring], Color32::RED, 0.5, true);
+        assert_eq!(mesh.vertices.len() % 4, 0, "four vertices per band");
+        let mut largest_shift: f32 = 0.0;
+        for quad in mesh.vertices.chunks_exact(4) {
+            // Vertex order: top-left, top-right, bottom-right, bottom-left.
+            assert!((quad[0].pos.y - quad[1].pos.y).abs() < 1e-4);
+            assert!((quad[2].pos.y - quad[3].pos.y).abs() < 1e-4);
+            assert!(quad[2].pos.y > quad[0].pos.y);
+            largest_shift = largest_shift.max((quad[1].pos.x - quad[2].pos.x).abs());
+        }
+        assert!(
+            largest_shift > 2.0,
+            "the diagonal edge should move across a band, got {largest_shift}"
+        );
+        // The last band's bottom edge is the polygon's bottom, not a stair.
+        let bottom = mesh.vertices.last().unwrap();
+        assert!((bottom.pos.y - 30.0).abs() < 1.0);
     }
 
     #[test]

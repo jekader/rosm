@@ -480,6 +480,10 @@ Retry	Retry
 Reverse	Reverse
 Reverse the selected ways	Reverse the selected ways
 Reverse the selected ways (R)	Reverse the selected ways (R)
+by id	by id
+by role then id	by role then id
+by type, id and role	by type, id and role
+reverse order	reverse order
 Revert to this version	Revert to this version
 Right dock	Right dock
 Role	Role

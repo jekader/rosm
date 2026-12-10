@@ -212,19 +212,68 @@ fn member_kind_rank(kind: &str) -> u8 {
     }
 }
 
-/// Member indices sorted by type, id and role. The order is a permutation
-/// that the relation editor applies as one undoable command.
+/// How the relation editor orders the member table. Every variant becomes a
+/// permutation that is applied as one undoable core command.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MemberOrder {
+    /// Member type, then id, then role (the original sort).
+    TypeIdRole,
+    /// Role, then member type and id.
+    RoleId,
+    /// Id, then member type and role.
+    Id,
+    /// The current order reversed.
+    Reverse,
+}
+
+impl MemberOrder {
+    /// The menu label of one ordering.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::TypeIdRole => "by type, id and role",
+            Self::RoleId => "by role then id",
+            Self::Id => "by id",
+            Self::Reverse => "reverse order",
+        }
+    }
+}
+
+/// Member indices in the requested order. The result is a permutation the
+/// relation editor applies as one undoable command.
+pub fn member_order(members: &[Member], order: MemberOrder) -> Vec<usize> {
+    let mut indices: Vec<usize> = (0..members.len()).collect();
+    match order {
+        MemberOrder::Reverse => indices.reverse(),
+        MemberOrder::TypeIdRole => indices.sort_by(|&left, &right| {
+            let a = &members[left];
+            let b = &members[right];
+            member_kind_rank(&a.kind)
+                .cmp(&member_kind_rank(&b.kind))
+                .then(a.id.cmp(&b.id))
+                .then(a.role.cmp(&b.role))
+        }),
+        MemberOrder::RoleId => indices.sort_by(|&left, &right| {
+            let a = &members[left];
+            let b = &members[right];
+            a.role
+                .cmp(&b.role)
+                .then(member_kind_rank(&a.kind).cmp(&member_kind_rank(&b.kind)))
+                .then(a.id.cmp(&b.id))
+        }),
+        MemberOrder::Id => indices.sort_by(|&left, &right| {
+            let a = &members[left];
+            let b = &members[right];
+            a.id.cmp(&b.id)
+                .then(member_kind_rank(&a.kind).cmp(&member_kind_rank(&b.kind)))
+                .then(a.role.cmp(&b.role))
+        }),
+    }
+    indices
+}
+
+/// Member indices sorted by type, id and role.
 pub fn sorted_member_order(members: &[Member]) -> Vec<usize> {
-    let mut order: Vec<usize> = (0..members.len()).collect();
-    order.sort_by(|&left, &right| {
-        let a = &members[left];
-        let b = &members[right];
-        member_kind_rank(&a.kind)
-            .cmp(&member_kind_rank(&b.kind))
-            .then(a.id.cmp(&b.id))
-            .then(a.role.cmp(&b.role))
-    });
-    order
+    member_order(members, MemberOrder::TypeIdRole)
 }
 
 #[cfg(test)]
@@ -292,6 +341,44 @@ mod tests {
         ];
         assert_eq!(sorted_member_order(&members), vec![2, 3, 4, 1, 0]);
         assert!(sorted_member_order(&[]).is_empty());
+    }
+
+    #[test]
+    fn the_ordering_variants_are_permutations() {
+        let members = vec![
+            Member {
+                kind: "way".into(),
+                id: 30,
+                role: "outer".into(),
+            },
+            Member {
+                kind: "node".into(),
+                id: 5,
+                role: "label".into(),
+            },
+            Member {
+                kind: "way".into(),
+                id: 10,
+                role: "inner".into(),
+            },
+            Member {
+                kind: "relation".into(),
+                id: 1,
+                role: "outer".into(),
+            },
+        ];
+        // Role first, then type and id: inner, label, the way, the relation.
+        assert_eq!(
+            member_order(&members, MemberOrder::RoleId),
+            vec![2, 1, 0, 3]
+        );
+        // Id first, whatever the type: 1, 5, 10, 30.
+        assert_eq!(member_order(&members, MemberOrder::Id), vec![3, 1, 2, 0]);
+        // Reverse is exactly the opposite of the current order.
+        assert_eq!(member_order(&members, MemberOrder::Reverse), vec![3, 2, 1, 0]);
+        assert_eq!(member_order(&members, MemberOrder::TypeIdRole), vec![1, 2, 0, 3]);
+        assert!(member_order(&[], MemberOrder::Reverse).is_empty());
+        assert_eq!(MemberOrder::Id.label(), "by id");
     }
 
     #[test]

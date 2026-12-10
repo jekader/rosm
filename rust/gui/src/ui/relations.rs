@@ -9,7 +9,7 @@ use egui::{Button, RichText, ScrollArea, TextEdit};
 
 use crate::app::RosmApp;
 use crate::osm::{Member, PrimitiveRef, Relation, Tags};
-use crate::relations::{MemberNode, relation_tree};
+use crate::relations::{MemberNode, MemberOrder, relation_tree};
 
 /// Draws both relation windows; call from the shell after the docks.
 pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
@@ -242,7 +242,7 @@ fn editor_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     let mut move_member: Option<(usize, usize)> = None;
     let mut role_edit: Option<(usize, String)> = None;
     let mut type_change: Option<(usize, String)> = None;
-    let mut sort_members = false;
+    let mut sort_members: Option<MemberOrder> = None;
     let mut add_members = false;
     let mut select_members = false;
     let mut download_members = false;
@@ -292,14 +292,19 @@ fn editor_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 {
                     download_members = true;
                 }
-                if ui
-                    .small_button(tr.t("Sort members"))
-                    .on_hover_text(tr.t("Order the members by type, id and role"))
-                    .clicked()
-                {
-                    sort_members = true;
-                }
-            });
+                ui.menu_button(tr.t("Sort members"), |ui| {
+                    for ordering in [
+                        MemberOrder::TypeIdRole,
+                        MemberOrder::RoleId,
+                        MemberOrder::Id,
+                        MemberOrder::Reverse,
+                    ] {
+                        if ui.button(tr.t(ordering.label())).clicked() {
+                            sort_members = Some(ordering);
+                            ui.close();
+                        }
+                    }
+                });            });
             if !relation.tags.is_empty() {
                 ui.horizontal_wrapped(|ui| {
                     ui.label(RichText::new(tr.t("Tags:")).weak());
@@ -532,8 +537,8 @@ fn editor_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     if let Some((index, kind)) = type_change {
         app.set_relation_member_type(index, &kind);
     }
-    if sort_members {
-        app.sort_relation_members();
+    if let Some(ordering) = sort_members {
+        app.order_relation_members(ordering);
     }
     if add_members {
         app.add_selection_to_relation();

@@ -1250,6 +1250,17 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
             app.set_relation_member_type(index, kind);
         }
         "relation-sort" => app.sort_relation_members(),
+        "relation-order" => {
+            // relation-order type-id-role|role-id|id|reverse
+            let ordering = match rest.trim() {
+                "type-id-role" | "sort" => crate::relations::MemberOrder::TypeIdRole,
+                "role-id" => crate::relations::MemberOrder::RoleId,
+                "id" => crate::relations::MemberOrder::Id,
+                "reverse" => crate::relations::MemberOrder::Reverse,
+                other => return Err(format!("unknown relation ordering {other:?}")),
+            };
+            app.order_relation_members(ordering);
+        }
         "relation-remove" => {
             let indices: Result<Vec<usize>, String> = rest
                 .split_whitespace()

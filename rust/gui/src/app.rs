@@ -1120,6 +1120,12 @@ impl RosmApp {
     /// Sorts the edited relation's members by type, id and role as one undo
     /// step (JOSM's sort members).
     pub fn sort_relation_members(&mut self) {
+        self.order_relation_members(crate::relations::MemberOrder::TypeIdRole);
+    }
+
+    /// Reorders the edited relation's members with one of the editor's
+    /// orderings, as one undo step.
+    pub fn order_relation_members(&mut self, ordering: crate::relations::MemberOrder) {
         let Some(id) = self.shell.relation_editor.target else {
             self.shell.set_status("Open a relation first");
             return;
@@ -1129,9 +1135,9 @@ impl RosmApp {
                 .set_status(format!("Relation {id} is not in the data"));
             return;
         };
-        let order = crate::relations::sorted_member_order(&relation.members);
+        let order = crate::relations::member_order(&relation.members, ordering);
         if order.iter().copied().eq(0..order.len()) {
-            self.shell.set_status("The members are already sorted");
+            self.shell.set_status("The members are already in that order");
             return;
         }
         match self.editor.reorder_relation_members(id, &order) {
@@ -1140,8 +1146,11 @@ impl RosmApp {
                 if let Some(relation) = self.editor.data.relation(id) {
                     self.shell.relation_editor.reset(relation);
                 }
-                self.shell
-                    .set_status(format!("Sorted {} members of relation {id}", order.len()));
+                self.shell.set_status(format!(
+                    "Reordered {} members of relation {id} ({})",
+                    order.len(),
+                    ordering.label()
+                ));
             }
             Err(error) => self.shell.set_status(error.to_string()),
         }
@@ -7277,6 +7286,65 @@ mod tests {
         assert_eq!(app.data().relation(id).unwrap().members[2].kind, "way");
         app.move_relation_member(2, 0);
         assert_eq!(app.data().relation(id).unwrap().members[0].kind, "way");
+    }
+
+    #[test]
+    fn relation_ordering_variants_are_one_undo_step_each() {
+        use crate::relations::MemberOrder;
+        let mut app = app();
+        app.shell
+            .selection
+            .set_many([PrimitiveRef::Node(1), PrimitiveRef::Node(2)]);
+        app.create_relation_from_selection();
+        let Some(PrimitiveRef::Relation(id)) = app.shell.selection.single() else {
+            panic!("the new relation is selected");
+        };
+        app.shell.selection.set(PrimitiveRef::Way(10));
+        app.shell.relation_editor.new_role = "outer".to_owned();
+        app.add_selection_to_relation();
+        let roles = |app: &RosmApp| -> Vec<String> {
+            app.data()
+                .relation(id)
+                .unwrap()
+                .members
+                .iter()
+                .map(|member| member.role.clone())
+                .collect()
+        };
+        let before = roles(&app);
+        assert_eq!(before, ["", "", "outer"]);
+
+        // Put the way in front so both orderings have something to change.
+        app.move_relation_member(2, 0);
+        assert_eq!(roles(&app), ["outer", "", ""]);
+
+        app.order_relation_members(MemberOrder::RoleId);
+        assert_eq!(roles(&app), ["", "", "outer"]);
+        app.undo();
+        assert_eq!(roles(&app), ["outer", "", ""]);
+
+        app.order_relation_members(MemberOrder::Id);
+        assert_eq!(roles(&app), ["", "", "outer"]);
+        app.undo();
+        assert_eq!(roles(&app), ["outer", "", ""]);
+
+        app.order_relation_members(MemberOrder::Reverse);
+        assert_eq!(roles(&app), ["", "", "outer"]);
+        app.undo();
+        assert_eq!(roles(&app), ["outer", "", ""]);
+        assert_eq!(
+            app.shell.relation_editor.roles,
+            ["outer", "", ""],
+            "the role drafts follow the undo"
+        );
+
+        // An ordering that changes nothing is not an undo step.
+        app.order_relation_members(MemberOrder::RoleId);
+        let len = app.editor.undo_len();
+        app.order_relation_members(MemberOrder::RoleId);
+        assert_eq!(app.editor.undo_len(), len);
+        app.undo();
+        assert_eq!(roles(&app), ["outer", "", ""]);
     }
 
     #[test]

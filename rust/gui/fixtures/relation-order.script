@@ -1,0 +1,4 @@
+# Scripted state for docs/relation-order.png: the member table ordered by
+# role then id, from the relation editor's Sort menu.
+relation-edit relation:20
+relation-order role-id

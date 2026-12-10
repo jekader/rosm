@@ -1149,6 +1149,10 @@ fn slippy_map_tab(
         });
         let mode = bbox_drag_mode(&dialog.map, rect, dialog.selection, pos, 10.0, modifiers);
         let (lat, lon) = dialog.map.lat_lon_at(rect, pos);
+        if mode == BBoxDragMode::NewSelection {
+            // Clicking outside the box deletes it before the new drag starts.
+            dialog.set_bounds(crate::services::drag_bounds(lat, lon, lat, lon));
+        }
         dialog.drag = Some(crate::services::BBoxDrag {
             mode,
             start: dialog.selection,
@@ -1188,7 +1192,7 @@ fn slippy_map_tab(
         dialog.drag = None;
     }
 
-    // The selected bounding box and its corner handles.
+    // The selected bounding box. Its edges stay resizable; no corner handles.
     let box_rect = bbox_screen_rect(&dialog.map, rect, dialog.selection);
     painter.rect_filled(
         box_rect,
@@ -1201,24 +1205,12 @@ fn slippy_map_tab(
         egui::Stroke::new(2.0, egui::Color32::from_rgb(255, 170, 60)),
         egui::StrokeKind::Inside,
     );
-    for point in [
-        box_rect.left_top(),
-        box_rect.right_top(),
-        box_rect.left_bottom(),
-        box_rect.right_bottom(),
-    ] {
-        painter.rect_filled(
-            egui::Rect::from_center_size(point, egui::vec2(10.0, 10.0)),
-            1.0,
-            egui::Color32::from_rgb(255, 190, 80),
-        );
-    }
 
     ui.add_space(2.0);
     ui.label(
         RichText::new(
-            "Preselected from the current view; drag empty map to draw a new box, \
-             the box to move it, a corner to resize it, Alt-drag to pan.",
+            "Preselected from the current view; drag outside the box to draw a new one, \
+             drag the box to move it, its edge to resize it, Alt-drag to pan.",
         )
         .weak()
         .size(11.5),

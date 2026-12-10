@@ -116,9 +116,9 @@ pub struct DragModifiers {
     pub alt: bool,
 }
 
-/// What dragging from `pos` should do: Shift always draws a new box, Alt
-/// inside the box moves it, a corner handle resizes it and everything else
-/// pans the map.
+/// What dragging from `pos` should do: Alt drags pan the map, a corner
+/// resizes the box, the inside moves it and anywhere outside starts a new
+/// selection (replacing the old box).
 pub fn bbox_drag_mode(
     map: &MapView,
     rect: egui::Rect,
@@ -127,25 +127,28 @@ pub fn bbox_drag_mode(
     handle_radius: f32,
     modifiers: DragModifiers,
 ) -> BBoxDragMode {
+    if modifiers.alt {
+        return BBoxDragMode::Pan;
+    }
     if modifiers.shift {
         return BBoxDragMode::NewSelection;
     }
     let box_rect = bbox_screen_rect(map, rect, bounds);
-    if modifiers.alt && box_rect.contains(pos) {
-        return BBoxDragMode::Move;
-    }
     let corners = [
         (BBoxCorner::SouthWest, box_rect.left_bottom()),
         (BBoxCorner::SouthEast, box_rect.right_bottom()),
         (BBoxCorner::NorthWest, box_rect.left_top()),
         (BBoxCorner::NorthEast, box_rect.right_top()),
     ];
-    for (corner, point) in corners {
-        if point.distance(pos) <= handle_radius {
-            return BBoxDragMode::Resize(corner);
+    if box_rect.contains(pos) {
+        for (corner, point) in corners {
+            if point.distance(pos) <= handle_radius {
+                return BBoxDragMode::Resize(corner);
+            }
         }
+        return BBoxDragMode::Move;
     }
-    BBoxDragMode::Pan
+    BBoxDragMode::NewSelection
 }
 
 /// The box spanned by a new-selection drag from one coordinate to another.
@@ -3956,16 +3959,17 @@ mod tests {
             bbox_drag_mode(&map, rect, bounds, box_rect.left_top(), 10.0, plain),
             BBoxDragMode::Resize(BBoxCorner::NorthWest)
         );
-        // A plain drag pans everywhere, including over the box.
+        // A plain drag inside the box moves it; anywhere outside starts a new
+        // selection and removes the old box.
         assert_eq!(
             bbox_drag_mode(&map, rect, bounds, box_rect.center(), 10.0, plain),
-            BBoxDragMode::Pan
+            BBoxDragMode::Move
         );
         assert_eq!(
             bbox_drag_mode(&map, rect, bounds, rect.min + egui::vec2(2.0, 2.0), 10.0, plain),
-            BBoxDragMode::Pan
+            BBoxDragMode::NewSelection
         );
-        // Alt moves the existing box; Shift draws a new one anywhere.
+        // Alt always pans; Shift draws a new box anywhere.
         assert_eq!(
             bbox_drag_mode(
                 &map,
@@ -3975,7 +3979,7 @@ mod tests {
                 10.0,
                 DragModifiers { shift: false, alt: true }
             ),
-            BBoxDragMode::Move
+            BBoxDragMode::Pan
         );
         assert_eq!(
             bbox_drag_mode(

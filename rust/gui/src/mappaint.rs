@@ -951,8 +951,7 @@ impl Style {
         if top.line_width > 0.0 {
             self.line_width = top.line_width;
             self.line_dashes = top.line_dashes.clone();
-        }
-        if top.casing_color.is_some() || top.casing_width > 0.0 {
+        }        if top.casing_color.is_some() || top.casing_width > 0.0 {
             if top.casing_color.is_some() {
                 self.casing_color = top.casing_color;
             }
@@ -1004,6 +1003,27 @@ impl Style {
         }
         self.props.extend(top.props.clone());
         self.classes.extend(top.classes.iter().cloned());
+    }
+
+    /// The accent mark that shows an object is selected. It only carries line
+    /// properties: merging it with [`Style::overlay`] must never hide the
+    /// object's fill, icon or label.
+    pub fn selection_mark(accent: Color32, width: f32) -> Style {
+        Style {
+            line_color: Some(accent),
+            line_width: width,
+            ..Style::default()
+        }
+    }
+
+    /// This style with the selection accent merged over it. The outline is
+    /// thicker than the object's own line and keeps every other property,
+    /// including a filled area's fill colour.
+    pub fn selected(&self, accent: Color32) -> Style {
+        let width = (self.line_width + 2.0).max(3.0);
+        let mut style = self.clone();
+        style.overlay(&Style::selection_mark(accent, width));
+        style
     }
 }
 
@@ -2480,6 +2500,35 @@ mod tests {
         assert_eq!(base.line_width, 5.0);
         assert_eq!(base.fill_color, Some(Color32::GREEN));
         assert_eq!(base.symbol_size, 4.0);
+    }
+
+    #[test]
+    fn a_selected_area_keeps_its_fill_colour() {
+        let mut base = Style::default();
+        base.fill_color = Some(Color32::from_rgb(0x6b, 0x5b, 0x4b));
+        base.fill_opacity = 0.75;
+        base.line_color = Some(Color32::from_rgb(0xc9, 0xb7, 0x9c));
+        base.line_width = 1.0;
+        base.text_color = Some(Color32::WHITE);
+
+        let selected = base.selected(Color32::from_rgb(255, 150, 64));
+
+        // Selection only adds an accent outline: the fill and everything else
+        // the MapCSS style set survive the merge.
+        assert_eq!(selected.fill_color, base.fill_color);
+        assert_eq!(selected.fill_opacity, base.fill_opacity);
+        assert_eq!(selected.text_color, base.text_color);
+        assert_eq!(selected.line_color, Some(Color32::from_rgb(255, 150, 64)));
+        assert!(selected.line_width > base.line_width, "the mark is thicker");
+
+        // Even a style that only fills (no line of its own) keeps its fill.
+        let fill_only = Style {
+            fill_color: Some(Color32::BLUE),
+            ..Style::default()
+        };
+        let selected = fill_only.selected(Color32::RED);
+        assert_eq!(selected.fill_color, Some(Color32::BLUE));
+        assert_eq!(selected.line_width, 3.0);
     }
 
     #[test]

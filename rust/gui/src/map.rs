@@ -882,6 +882,42 @@ fn paint_repeat_image(
     }
 }
 
+/// Paints one way: its area fill, its MapCSS line, a repeat-image pattern and
+/// the direction arrows. Shared by the staged scene and the selected overlay.
+fn paint_way(
+    paint: &mut BudgetedPainter<'_, '_>,
+    way: &PaintedWay,
+    points: &[Pos2],
+    stats: &mut PaintStats,
+) {
+    stats.ways_drawn += 1;
+    stats.way_points += points.len();
+    paint.set_layer(Layer::WayFill);
+    if way.closed
+        && let Some(fill) = way.style.fill_color
+    {
+        let colour = with_opacity(fill, way.style.fill_opacity * way.style.opacity);
+        paint_area_fill(paint, &[(points, true)], &way.style, colour, way.building);
+    }
+    paint.set_layer(Layer::WayLine);
+    if is_unstyled(&way.style) {
+        // No MapCSS rule matched this way (an untagged line): keep it visible
+        // against the black background.
+        paint_dashed_or_line(
+            paint,
+            points,
+            Stroke::new(1.0, UNTAGGED_WAY_COLOR),
+            None,
+        );
+    } else {
+        paint_styled_line(paint, points, &way.style);
+    }
+    paint_repeat_image(paint, points, &way.style);
+    if way.oneway != 0 {
+        paint_oneway_arrows(paint, points, way.oneway < 0);
+    }
+}
+
 fn paint_dashed_segment(
     painter: &mut BudgetedPainter<'_, '_>,
     from: Pos2,
@@ -2199,6 +2235,10 @@ impl MapView {
 
         // ---- gather: ways ----
         let mut painted = Vec::new();
+        // Selected ways are painted after the scene, at full detail and with
+        // the selection accent merged into their style, so a filled area keeps
+        // its fill instead of being reduced to an outline.
+        let mut selected_ways = Vec::new();
         if self.show_ways {
             let mut visible = Vec::new();
             cache.query_ways(&world, &mut visible);
@@ -2215,9 +2255,7 @@ impl MapView {
                     continue;
                 }
                 let disabled = self.disabled.contains(&PrimitiveRef::Way(way.id));
-                if selection.contains(PrimitiveRef::Way(way.id)) {
-                    continue;
-                }
+                let selected = selection.contains(PrimitiveRef::Way(way.id));
                 let screen_w = ((way.bounds.max_x - way.bounds.min_x) * self.zoom) as f32;
                 let screen_h = ((way.bounds.max_y - way.bounds.min_y) * self.zoom) as f32;
                 if screen_w.max(screen_h) < WAY_MIN_SCREEN_SIZE {
@@ -2273,7 +2311,12 @@ impl MapView {
                 let fill = closed && !multipolygon_members.contains(&way.id);
                 let cost = way_cost(&points, &style, oneway, fill);
                 let minor = way_is_minor(&style, &points);
-                painted.push(PaintedWay {
+                let style = if selected {
+                    Rc::new(style.selected(self.selection_color))
+                } else {
+                    style
+                };
+                let entry = PaintedWay {
                     id: way.id,
                     points,
                     style,
@@ -2283,11 +2326,22 @@ impl MapView {
                     building: is_building(&original.tags),
                     cost,
                     minor,
-                });
+                };
+                if selected {
+                    selected_ways.push(entry);
+                } else {
+                    painted.push(entry);
+                }
             }
             // Line z-index is the MapCSS `z-index`/`major-z-index` cascade;
             // a stable id tie-break keeps overlapping ways deterministic.
             painted.sort_by(|a, b| {
+                a.style
+                    .z_index
+                    .total_cmp(&b.style.z_index)
+                    .then(a.id.cmp(&b.id))
+            });
+            selected_ways.sort_by(|a, b| {
                 a.style
                     .z_index
                     .total_cmp(&b.style.z_index)
@@ -2498,32 +2552,7 @@ impl MapView {
             kept.push((way, points));
         }
         for (way, points) in &kept {
-            stats.ways_drawn += 1;
-            stats.way_points += points.len();
-            paint.set_layer(Layer::WayFill);
-            if way.closed
-                && let Some(fill) = way.style.fill_color
-            {
-                let colour = with_opacity(fill, way.style.fill_opacity * way.style.opacity);
-                paint_area_fill(&mut paint, &[(&points[..], true)], &way.style, colour, way.building);
-            }
-            paint.set_layer(Layer::WayLine);
-            if is_unstyled(&way.style) {
-                // No MapCSS rule matched this way (an untagged line): keep
-                // it visible against the black background.
-                paint_dashed_or_line(
-                    &mut paint,
-                    points,
-                    Stroke::new(1.0, UNTAGGED_WAY_COLOR),
-                    None,
-                );
-            } else {
-                paint_styled_line(&mut paint, points, &way.style);
-            }
-            paint_repeat_image(&mut paint, points, &way.style);
-            if way.oneway != 0 {
-                paint_oneway_arrows(&mut paint, points, way.oneway < 0);
-            }
+            paint_way(&mut paint, way, points, &mut stats);
         }
         // Labels sit above the lines they name, and only at full detail.
         if plan.detail.draws_labels() {
@@ -2549,29 +2578,13 @@ impl MapView {
                 }
             }
         }
-        // Selected ways go on top of their neighbours, at full detail.
-        let selected_stroke = Stroke::new(3.0, self.selection_color);
+        // Selected ways go on top of their neighbours, at full detail. Their
+        // style already carries the selection accent (merged over the MapCSS
+        // style), so a filled area is painted with its fill and the accent
+        // outline instead of losing the fill.
         paint.set_overlay(true);
-        for primitive in selection.items() {
-            let PrimitiveRef::Way(id) = *primitive else {
-                continue;
-            };
-            let Some(way) = cache.way_by_id(id) else {
-                continue;
-            };
-            let points = self.screen_way(rect, center, way, preview, false);
-            if points.len() >= 2 {
-                stats.ways_drawn += 1;
-                stats.way_points += points.len();
-                paint.set_layer(Layer::WayLine);
-                paint.add(egui::Shape::line(points.clone(), selected_stroke));
-                if let Some(original) = data.way(id) {
-                    let direction = oneway_direction(&original.tags);
-                    if direction != 0 {
-                        paint_oneway_arrows(&mut paint, &points, direction < 0);
-                    }
-                }
-            }
+        for way in &selected_ways {
+            paint_way(&mut paint, way, &way.points, &mut stats);
         }
         paint.set_overlay(false);
 

@@ -370,7 +370,22 @@ pub fn referrer_nodes(data: &DataSet) -> HashSet<i64> {
 /// repeats a node appears once, matching a `nodes.contains(&node)` filter.
 pub(crate) fn ways_by_node(data: &DataSet) -> HashMap<i64, Vec<&Way>> {
     let mut by_node: HashMap<i64, Vec<&Way>> = HashMap::new();
-    for way in data.ways.values() {
+    // JOSM's `Node.getParentWays()` follows the order the ways were read.
+    let ordered: Vec<&Way> = if data.way_order.is_empty() {
+        data.ways.values().collect()
+    } else {
+        let mut ways: Vec<&Way> = data
+            .way_order
+            .iter()
+            .filter_map(|id| data.ways.get(id))
+            .collect();
+        if ways.len() != data.ways.len() {
+            let seen: std::collections::HashSet<i64> = ways.iter().map(|way| way.id).collect();
+            ways.extend(data.ways.values().filter(|way| !seen.contains(&way.id)));
+        }
+        ways
+    };
+    for way in ordered {
         for node in &way.nodes {
             let list = by_node.entry(*node).or_default();
             if list.last().map(|existing| existing.id) != Some(way.id) {

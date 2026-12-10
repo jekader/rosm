@@ -21,6 +21,59 @@ use crate::app::{RosmApp, read_osm_file};
 use crate::map::data_bounds;
 use crate::screenshot::bench_frames;
 
+/// Runs the GUI validator path once and writes every finding as one TSV line
+/// (`test \t severity \t primitives \t message \t description`), sorted
+/// canonically. This is the ROSM side of `rust/validator-parity/run.sh`.
+pub fn validate_dump(path: &Path, out: &Path) -> Result<(), Box<dyn Error>> {
+    let data = read_osm_file(path)?;
+    let mut app = RosmApp::new(data);
+    app.run_validator();
+    let mut rows: Vec<String> = app
+        .validator
+        .errors
+        .iter()
+        .map(|error| {
+            let mut primitives: Vec<String> = error
+                .primitives
+                .iter()
+                .map(|primitive| match primitive {
+                    rosm_core::validation::Primitive::Node(id) => format!("n{id}"),
+                    rosm_core::validation::Primitive::Way(id) => format!("w{id}"),
+                    rosm_core::validation::Primitive::Relation(id) => format!("r{id}"),
+                })
+                .collect();
+            primitives.sort();
+            let clean = |value: &str| {
+                value
+                    .replace('\t', " ")
+                    .replace('\n', " ")
+                    .replace('\r', " ")
+            };
+            format!(
+                "{}\t{}\t{}\t{}\t{}",
+                error.test,
+                error.severity.label(),
+                primitives.join(","),
+                clean(&error.message),
+                clean(error.description.as_deref().unwrap_or(""))
+            )
+        })
+        .collect();
+    rows.sort();
+    // The machine-readable dump is the output; do not pollute it with logs.
+    let mut text = rows.join("\n");
+    if !text.is_empty() {
+        text.push('\n');
+    }
+    std::fs::write(out, text)?;
+    eprintln!(
+        "wrote {} findings to {}",
+        app.validator.errors.len(),
+        out.display()
+    );
+    Ok(())
+}
+
 /// How many times to repeat the non-render phases and how many frames each
 /// render pass draws.
 #[derive(Clone, Copy, Debug)]

@@ -49,11 +49,13 @@ USAGE:
     rosm-gui --screenshot <out.png> [--size WxH] [--style NAME|FILE] [--select KIND:ID] [--script FILE] <file.osm>
     rosm-gui --bench-frames N [--size WxH] [--style NAME|FILE] <file.osm>
     rosm-gui --bench-perf [--frames N] [--repeat N] [--size WxH] <file.osm>
+    rosm-gui --validate-dump <out.tsv> <file.osm>
 
 OPTIONS:
     --screenshot <out.png>  Render one frame headlessly and save it as a PNG.
     --bench-frames <N>      Render N frames headlessly and print the average phase times.
     --bench-perf            Time parse, app build, validator and two map views.
+    --validate-dump <out>   Run the validator once and write every finding as TSV.
     --frames <N>            Frames per view for --bench-perf (default 10).
     --repeat <N>            Repeats for the parse/build/validator phases (default 3).
     --skip-validator        Leave the validator phase out of --bench-perf.
@@ -76,6 +78,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut perf_frames = 10usize;
     let mut perf_repeats = 3usize;
     let mut perf_validate = true;
+    let mut validate_dump: Option<PathBuf> = None;
 
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
@@ -98,6 +101,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             "--bench-perf" => bench_perf = true,
             "--skip-validator" => perf_validate = false,
+            "--validate-dump" => {
+                validate_dump = Some(PathBuf::from(args.next().ok_or_else(|| {
+                    io::Error::new(
+                        io::ErrorKind::InvalidInput,
+                        "--validate-dump needs an output path",
+                    )
+                })?));
+            }
             "--frames" => {
                 let value = args.next().ok_or_else(|| {
                     io::Error::new(io::ErrorKind::InvalidInput, "--frames needs a count")
@@ -193,6 +204,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 validate: perf_validate,
             },
         )?;
+        return Ok(());
+    }
+    if let Some(out) = validate_dump {
+        bench::validate_dump(&file, &out)?;
         return Ok(());
     }
     let parse_start = std::time::Instant::now();

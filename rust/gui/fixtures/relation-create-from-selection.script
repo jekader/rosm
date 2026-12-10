@@ -1,0 +1,6 @@
+# Scripted state for docs/relation-create-from-selection.png: a new route
+# relation from two selected objects, with preset-suggested roles.
+preset-xml fixtures/route-preset.xml
+select node:2
+select-add node:3
+relation-new

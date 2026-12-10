@@ -860,18 +860,6 @@ impl RosmApp {
             .set_status("Relations - edit one or create a relation from the selection");
     }
 
-    fn selection_members(&self, role: &str) -> Vec<rosm_core::model::Member> {
-        self.shell
-            .selection
-            .items()
-            .iter()
-            .map(|primitive| rosm_core::model::Member {
-                kind: primitive.kind().to_owned(),
-                id: primitive.id(),
-                role: role.to_owned(),
-            })
-            .collect()
-    }
 
     /// Opens the relation editor on one relation (JOSM `GenericRelationEditor`).
     pub fn open_relation_editor(&mut self, id: i64) {
@@ -966,17 +954,22 @@ impl RosmApp {
     }
 
     /// Creates a relation from the selected primitives and opens it.
+    ///
+    /// The type is suggested from the selection like JOSM's relation preset
+    /// picker: closed ways make a multipoint polygon, nodes and ways a route,
+    /// anything else a collection. Member roles come from the matching
+    /// relation preset, with multipolygon rings starting as outer.
     pub fn create_relation_from_selection(&mut self) {
-        let members = self.selection_members("");
-        if members.is_empty() {
+        let selection = self.shell.selection.items().to_vec();
+        if selection.is_empty() {
             self.shell
                 .set_status("Select the primitives to put in the relation first");
             return;
         }
-        match self
-            .editor
-            .add_relation(&members, &rosm_core::model::Tags::new())
-        {
+        let members = self.suggest_relation_members(&selection);
+        let mut tags = rosm_core::model::Tags::new();
+        tags.put("type", suggested_relation_type(&self.editor.data, &selection));
+        match self.editor.add_relation(&members, &tags) {
             Ok(id) => {
                 self.dirty = true;
                 let relation = self
@@ -990,12 +983,45 @@ impl RosmApp {
                 self.remember_recent_relation(id);
                 self.reload_tags();
                 self.shell.set_status(format!(
-                    "Created relation {id} with {} member(s)",
+                    "Created relation {id} ({}) with {} member(s)",
+                    relation.tags.get("type").unwrap_or("collection"),
                     members.len()
                 ));
             }
             Err(error) => self.shell.set_status(error.to_string()),
         }
+    }
+
+    /// The members of a new relation from `selection`, with the roles the
+    /// relation preset for its suggested type expects.
+    fn suggest_relation_members(
+        &self,
+        selection: &[PrimitiveRef],
+    ) -> Vec<rosm_core::model::Member> {
+        let kind = suggested_relation_type(&self.editor.data, selection);
+        let mut tags = rosm_core::model::Tags::new();
+        tags.put("type", kind);
+        let mut members = Vec::new();
+        for primitive in selection {
+            let role = if kind == "multipolygon" {
+                if is_closed_way(&self.editor.data, *primitive) {
+                    "outer".to_owned()
+                } else {
+                    String::new()
+                }
+            } else if kind == "route" {
+                self.suggest_member_role(&tags, *primitive)
+                    .unwrap_or_default()
+            } else {
+                String::new()
+            };
+            members.push(rosm_core::model::Member {
+                kind: primitive.kind().to_owned(),
+                id: primitive.id(),
+                role,
+            });
+        }
+        members
     }
 
     /// Adds the selected primitives to the edited relation, as one undo step.
@@ -5578,6 +5604,38 @@ fn is_route_relation(tags: &rosm_core::model::Tags) -> bool {
     )
 }
 
+/// Whether one primitive is a closed way (at least a triangle).
+fn is_closed_way(data: &DataSet, primitive: PrimitiveRef) -> bool {
+    match primitive {
+        PrimitiveRef::Way(id) => data.way(id).is_some_and(|way| {
+            way.nodes.len() >= 3 && way.nodes.first() == way.nodes.last()
+        }),
+        _ => false,
+    }
+}
+
+/// The `type` a new relation from `selection` starts with: a multipolygon
+/// when closed ways are selected, a route for nodes and open ways, and a
+/// collection for relations or node-only selections.
+fn suggested_relation_type(data: &DataSet, selection: &[PrimitiveRef]) -> &'static str {
+    if selection
+        .iter()
+        .any(|primitive| matches!(primitive, PrimitiveRef::Relation(_)))
+        || selection
+            .iter()
+            .all(|primitive| matches!(primitive, PrimitiveRef::Node(_)))
+    {
+        return "collection";
+    }
+    if selection
+        .iter()
+        .any(|primitive| is_closed_way(data, *primitive))
+    {
+        return "multipolygon";
+    }
+    "route"
+}
+
 /// Whether a preset member type accepts one primitive. Closed-way and
 /// multipolygon roles also accept a closed way.
 fn preset_kind_accepts(
@@ -5586,16 +5644,12 @@ fn preset_kind_accepts(
     data: &DataSet,
 ) -> bool {
     use rosm_core::preset::PresetKind;
-    let closed_way = match primitive {
-        PrimitiveRef::Way(id) => data.way(id).is_some_and(|way| {
-            way.nodes.len() >= 3 && way.nodes.first() == way.nodes.last()
-        }),
-        _ => false,
-    };
     match kind {
         PresetKind::Node => matches!(primitive, PrimitiveRef::Node(_)),
         PresetKind::Way => matches!(primitive, PrimitiveRef::Way(_)),
-        PresetKind::ClosedWay | PresetKind::Multipolygon => closed_way,
+        PresetKind::ClosedWay | PresetKind::Multipolygon => {
+            is_closed_way(data, primitive)
+        }
         PresetKind::Relation => matches!(primitive, PrimitiveRef::Relation(_)),
     }
 }
@@ -7615,6 +7669,49 @@ mod tests {
         let relation = app.data().relation(20).unwrap();
         assert_eq!(relation.members[1].role, "via");
         assert_eq!(relation.members[2].role, "via");
+    }
+
+    #[test]
+    fn a_relation_from_the_selection_gets_a_suggested_type_and_roles() {
+        let mut app = RosmApp::new(rosm_core::xml::parse_str(
+            "<osm version='0.6'>
+               <node id='1' lat='1' lon='1'/>
+               <node id='2' lat='2' lon='2'/>
+               <node id='3' lat='3' lon='3'/>
+               <way id='10'><nd ref='1'/><nd ref='2'/><nd ref='3'/><nd ref='1'/></way>
+               <way id='11'><nd ref='1'/><nd ref='2'/></way>
+             </osm>",
+        ));
+        let new_relation = |app: &RosmApp| -> rosm_core::model::Relation {
+            let Some(PrimitiveRef::Relation(id)) = app.shell.selection.single() else {
+                panic!("the new relation is selected");
+            };
+            app.data().relation(id).unwrap().clone()
+        };
+
+        // A closed way suggests a multipolygon with an outer ring.
+        app.shell.selection.set(PrimitiveRef::Way(10));
+        app.create_relation_from_selection();
+        let relation = new_relation(&app);
+        assert_eq!(relation.tags.get("type"), Some("multipolygon"));
+        assert_eq!(relation.members[0].role, "outer");
+        app.undo();
+
+        // Nodes and open ways suggest a route.
+        app.shell
+            .selection
+            .set_many([PrimitiveRef::Node(3), PrimitiveRef::Way(11)]);
+        app.create_relation_from_selection();
+        let relation = new_relation(&app);
+        assert_eq!(relation.tags.get("type"), Some("route"));
+        assert_eq!(relation.members.len(), 2);
+        app.undo();
+
+        // A single node is a collection.
+        app.shell.selection.set(PrimitiveRef::Node(1));
+        app.create_relation_from_selection();
+        assert_eq!(new_relation(&app).tags.get("type"), Some("collection"));
+        assert_eq!(new_relation(&app).members.len(), 1);
     }
 
     #[test]

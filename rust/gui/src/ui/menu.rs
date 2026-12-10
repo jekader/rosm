@@ -302,6 +302,14 @@ fn edit_selection_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
         app.open_relation_list();
         ui.close();
     }
+    if ui
+        .button(tr.t("New relation from selection"))
+        .on_hover_text(tr.t("Put the selected primitives in a new relation"))
+        .clicked()
+    {
+        app.create_relation_from_selection();
+        ui.close();
+    }
     if ui.button(tr.t("Users…")).clicked() {
         app.open_user_list();
         ui.close();

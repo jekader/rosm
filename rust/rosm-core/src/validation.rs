@@ -216,8 +216,41 @@ impl ValidationError {
     }
 }
 
-/// Runs every check, in JOSM's tree order (by test name).
+/// Options matching JOSM's validator preferences.
+#[derive(Clone, Copy, Debug)]
+pub struct ValidationOptions {
+    /// `validator.other`: report the Other-severity findings of the checks
+    /// that gate them (opening-hours prettifying, sharp angles, overlapping
+    /// ways, unconnected ways). JOSM's default is off.
+    pub include_other: bool,
+}
+
+impl Default for ValidationOptions {
+    fn default() -> Self {
+        Self {
+            include_other: false,
+        }
+    }
+}
+
+/// Checks whose Other-severity findings JOSM only reports when
+/// `validator.other` is on (`includeOtherSeverityChecks` call sites).
+const OTHER_GATED_TESTS: &[&str] = &[
+    "Opening hours syntax",
+    "Overlapping ways",
+    "Sharp angles",
+    "Unconnected highways",
+    "Unconnected power ways",
+    "Unconnected waterways",
+];
+
+/// Runs every check with JOSM's default preferences.
 pub fn validate(data: &DataSet) -> Vec<ValidationError> {
+    validate_with(data, ValidationOptions::default())
+}
+
+/// Runs every check, in JOSM's tree order (by test name).
+pub fn validate_with(data: &DataSet, options: ValidationOptions) -> Vec<ValidationError> {
     let mut errors = Vec::new();
     errors.extend(barriers_entrances(data));
     errors.extend(addresses::run(data));
@@ -253,6 +286,12 @@ pub fn validate(data: &DataSet) -> Vec<ValidationError> {
     errors.extend(untagged_ways(data));
     errors.extend(way_connected_to_area(data));
     errors.extend(wrongly_ordered_ways::run(data));
+    if !options.include_other {
+        errors.retain(|error| {
+            error.severity != Severity::Other
+                || !OTHER_GATED_TESTS.iter().any(|test| *test == error.test)
+        });
+    }
     errors.sort_by(|a, b| {
         a.test
             .cmp(b.test)
@@ -3245,7 +3284,15 @@ mod tests {
         let data = parse(
             "<osm><node id='1' lat='1' lon='1'><tag k='opening_hours' v='Mo-Fr 8:00-18:00'/></node></osm>",
         );
-        let errors = validate(&data);
+        // JOSM's `validator.other=false` default hides the prettified-value
+        // Other finding; the check itself still runs when Other is enabled.
+        assert!(validate(&data).iter().all(|error| error.test != "Opening hours syntax"));
+        let errors = validate_with(
+            &data,
+            ValidationOptions {
+                include_other: true,
+            },
+        );
         let error = errors
             .iter()
             .find(|error| error.test == "Opening hours syntax")

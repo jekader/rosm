@@ -132,6 +132,12 @@ impl Projection {
     }
 }
 
+/// Metres per degree along the equator (and per degree in the Web-Mercator
+/// projected plane, whose x/y are both scaled by the same Earth radius).
+pub const METRES_PER_DEGREE: f64 = 111_319.490_793_078_6;
+/// Metres per degree of latitude, used by the geographic WGS84 projection.
+pub const MERIDIAN_METRES_PER_DEGREE: f64 = 110_574.0;
+
 /// Web-Mercator-style projection: longitude in degrees, latitude in Mercator
 /// degrees. The map only needs a locally consistent projection, and this one
 /// keeps shapes sane away from the equator while the inverse stays exact.
@@ -1506,6 +1512,56 @@ impl MapView {
     /// Screen position of a point already in the viewport's projected plane.
     pub fn screen_pos_projected(&self, rect: Rect, x: f64, y: f64) -> Pos2 {
         self.screen_from_world(rect, self.center_projection(), x, y)
+    }
+
+    /// Converts an imagery offset in metres (east/north) into a screen delta
+    /// for this viewport. The offset is stored in metres so it survives a
+    /// projection or zoom change, and converted where the tiles are placed.
+    pub fn imagery_offset_screen(&self, east: f64, north: f64) -> Vec2 {
+        let (dx, dy) = self.metres_to_projection(east, north);
+        Vec2::new((dx * self.zoom) as f32, (-dy * self.zoom) as f32)
+    }
+
+    /// The inverse of [`Self::imagery_offset_screen`]: a screen drag in metres
+    /// east/north, used when the user drags the imagery into place.
+    pub fn imagery_offset_metres(&self, delta: Vec2) -> (f64, f64) {
+        let dx = f64::from(delta.x) / self.zoom;
+        let dy = -f64::from(delta.y) / self.zoom;
+        self.projection_to_metres(dx, dy)
+    }
+
+    /// Converts east/north metres to the viewport's projected units.
+    fn metres_to_projection(&self, east: f64, north: f64) -> (f64, f64) {
+        match self.projection {
+            Projection::Mercator => (
+                east / METRES_PER_DEGREE,
+                north / METRES_PER_DEGREE,
+            ),
+            Projection::Wgs84 => {
+                let cos_lat = self.center_lat.to_radians().cos().abs().max(1e-6);
+                (
+                    east / (METRES_PER_DEGREE * cos_lat),
+                    north / MERIDIAN_METRES_PER_DEGREE,
+                )
+            }
+        }
+    }
+
+    /// Converts projected units back to east/north metres.
+    fn projection_to_metres(&self, dx: f64, dy: f64) -> (f64, f64) {
+        match self.projection {
+            Projection::Mercator => (
+                dx * METRES_PER_DEGREE,
+                dy * METRES_PER_DEGREE,
+            ),
+            Projection::Wgs84 => {
+                let cos_lat = self.center_lat.to_radians().cos().abs().max(1e-6);
+                (
+                    dx * METRES_PER_DEGREE * cos_lat,
+                    dy * MERIDIAN_METRES_PER_DEGREE,
+                )
+            }
+        }
     }
 
     fn center_projection(&self) -> (f64, f64) {
@@ -3085,6 +3141,24 @@ mod tests {
         assert!((lat - 52.901).abs() < 1e-9);
         assert!((lon - 8.406).abs() < 1e-9);
         assert_eq!((view.center_lat, view.center_lon), (52.9, 8.4));
+    }
+
+    #[test]
+    fn imagery_offset_screen_and_metres_are_inverse() {
+        for projection in Projection::ALL {
+            let mut view = MapView::default();
+            view.projection = projection;
+            view.center_lat = 52.9;
+            view.center_lon = 8.4;
+            view.zoom = 512.0;
+            let delta = egui::vec2(37.5, -21.0);
+            let (east, north) = view.imagery_offset_metres(delta);
+            let back = view.imagery_offset_screen(east, north);
+            assert!((back.x - delta.x).abs() < 1e-3, "{projection:?}: {back:?}");
+            assert!((back.y - delta.y).abs() < 1e-3, "{projection:?}: {back:?}");
+            // Dragging right moves the imagery east, dragging up moves it north.
+            assert!(east > 0.0 && north > 0.0);
+        }
     }
 
     #[test]

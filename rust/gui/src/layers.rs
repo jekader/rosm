@@ -84,6 +84,41 @@ impl ImageryAdjustment {
     }
 }
 
+/// An imagery layer's alignment offset: metres east and north on the ground.
+///
+/// The offset is kept in metres rather than screen pixels so it means the same
+/// thing at every zoom and survives a projection change; the viewport converts
+/// it to its projected plane when the tiles are placed.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct ImageryOffset {
+    /// Metres to the east (negative is west).
+    pub east: f64,
+    /// Metres to the north (negative is south).
+    pub north: f64,
+}
+
+impl ImageryOffset {
+    pub fn is_zero(self) -> bool {
+        self.east == 0.0 && self.north == 0.0
+    }
+
+    /// The `east north` form written to the session file.
+    pub fn to_setting(self) -> String {
+        format!("{} {}", self.east, self.north)
+    }
+
+    /// Reads the `east north` form; non-finite values are rejected.
+    pub fn from_setting(text: &str) -> Option<Self> {
+        let mut parts = text.split_whitespace();
+        let east: f64 = parts.next()?.parse().ok()?;
+        let north: f64 = parts.next()?.parse().ok()?;
+        if !east.is_finite() || !north.is_finite() {
+            return None;
+        }
+        Some(Self { east, north })
+    }
+}
+
 /// One fetched tile: its original pixels so a slider change can re-render the
 /// texture without another HTTP request.
 struct ImageryTile {
@@ -106,6 +141,9 @@ pub struct ImageryLayer {
     pub opacity: f32,
     /// Brightness/contrast/gamma applied to every tile.
     pub adjustment: ImageryAdjustment,
+    /// Alignment offset applied to every tile's placement (never to the tile
+    /// cache key, so a pure offset change reuses the fetched textures).
+    pub offset: ImageryOffset,
     /// The last fetch or decode problem, shown in the Layers dock so a tile
     /// failure is not silently blank.
     pub last_error: Option<String>,
@@ -138,6 +176,7 @@ impl ImageryLayer {
             visible: true,
             opacity: 1.0,
             adjustment: ImageryAdjustment::default(),
+            offset: ImageryOffset::default(),
             last_error: None,
             max_tiles: 1024,
             tile_order: std::collections::VecDeque::new(),
@@ -198,6 +237,34 @@ impl ImageryLayer {
     pub fn reset_adjustment(&mut self) {
         self.opacity = 1.0;
         self.adjustment = ImageryAdjustment::default();
+    }
+
+    /// Sets the alignment offset in metres; non-finite values are ignored.
+    pub fn set_offset(&mut self, east: f64, north: f64) {
+        if east.is_finite() && north.is_finite() {
+            self.offset = ImageryOffset { east, north };
+        }
+    }
+
+    /// Moves the offset by a metre delta (the dock's nudge buttons).
+    pub fn nudge_offset(&mut self, east: f64, north: f64) {
+        self.set_offset(self.offset.east + east, self.offset.north + north);
+    }
+
+    /// Puts the imagery back exactly where the tile coordinates place it.
+    pub fn reset_offset(&mut self) {
+        self.offset = ImageryOffset::default();
+    }
+
+    /// The screen rectangle of one tile with the layer offset applied. The
+    /// offset shifts the placement only, so the cached texture for `(z,x,y)`
+    /// stays valid when it changes.
+    pub fn tile_screen_rect(&self, rect: Rect, map: &MapView, z: u32, x: u32, y: u32) -> Rect {
+        let (min_lat, min_lon, max_lat, max_lon) = tile_bounds(x, y, z);
+        let corner_a = map.screen_pos(rect, max_lat, min_lon);
+        let corner_b = map.screen_pos(rect, min_lat, max_lon);
+        Rect::from_two_pos(corner_a, corner_b)
+            .translate(map.imagery_offset_screen(self.offset.east, self.offset.north))
     }
 
     /// Draws the visible tiles, fetching at most `max_fetches` new ones.
@@ -280,6 +347,12 @@ impl ImageryLayer {
                     self.tiles.insert(key, tile);
                     self.tile_order.push_back(key);
                 }
+                // The rect depends only on the tile coordinates and the layer
+                // offset, so compute it before borrowing the cached texture.
+                let tile_rect = self.tile_screen_rect(rect, map, z, x, y);
+                if !tile_rect.intersects(rect) {
+                    continue;
+                }
                 let Some(Some(tile)) = self.tiles.get_mut(&key) else {
                     continue;
                 };
@@ -287,13 +360,6 @@ impl ImageryLayer {
                     tile.texture
                         .set(color_image(&tile.rgba, tile.size, adjustment), TextureOptions::LINEAR);
                     tile.adjustment = adjustment;
-                }
-                let (min_lat, min_lon, max_lat, max_lon) = tile_bounds(x, y, z);
-                let corner_a = map.screen_pos(rect, max_lat, min_lon);
-                let corner_b = map.screen_pos(rect, min_lat, max_lon);
-                let tile_rect = Rect::from_two_pos(corner_a, corner_b);
-                if !tile_rect.intersects(rect) {
-                    continue;
                 }
                 let tint = Color32::from_white_alpha((opacity * 255.0) as u8);
                 painter.image(
@@ -549,6 +615,8 @@ pub struct Layers {
     pub default_imagery: Option<String>,
     /// Tile cache entries kept per imagery layer.
     pub imagery_cache_tiles: usize,
+    /// True while a Ctrl+drag moves the imagery instead of the map or a tool.
+    pub imagery_drag: bool,
     pub error: Option<String>,
 }
 
@@ -569,6 +637,7 @@ impl Default for Layers {
             disabled_imagery: std::collections::BTreeSet::new(),
             default_imagery: None,
             imagery_cache_tiles: 1024,
+            imagery_drag: false,
             error: None,
         }
     }
@@ -658,6 +727,32 @@ impl Layers {
                 _ => 0,
             })
             .sum()
+    }
+
+    /// Whether a Ctrl+drag has an imagery layer to move.
+    pub fn has_visible_imagery(&self) -> bool {
+        self.items
+            .iter()
+            .any(|layer| matches!(layer, Layer::Imagery(imagery) if imagery.visible))
+    }
+
+    /// The topmost visible imagery layer, the one a Ctrl+drag moves.
+    pub fn topmost_imagery_mut(&mut self) -> Option<&mut ImageryLayer> {
+        self.items.iter_mut().rev().find_map(|layer| match layer {
+            Layer::Imagery(imagery) if imagery.visible => Some(imagery),
+            _ => None,
+        })
+    }
+
+    /// Moves the topmost visible imagery layer by a screen drag. The map and the
+    /// OSM data are untouched: only the layer's metre offset changes.
+    pub fn drag_imagery_offset(&mut self, map: &MapView, delta: egui::Vec2) -> bool {
+        let (east, north) = map.imagery_offset_metres(delta);
+        let Some(imagery) = self.topmost_imagery_mut() else {
+            return false;
+        };
+        imagery.nudge_offset(east, north);
+        true
     }
 
     /// Adds an imagery layer using the real HTTP fetcher.
@@ -1251,6 +1346,112 @@ mod tests {
         layer.reset_adjustment();
         assert_eq!(layer.adjustment, ImageryAdjustment::default());
         assert_eq!(layer.opacity, 1.0);
+    }
+
+    #[test]
+    fn the_offset_is_a_layer_setting_that_nudges_and_resets() {
+        let mut layer =
+            ImageryLayer::new("test", "https://tiles.test/{z}/{x}/{y}.png", fake());
+        assert_eq!(layer.offset, ImageryOffset::default());
+        layer.set_offset(1.5, -2.5);
+        assert_eq!(layer.offset, ImageryOffset { east: 1.5, north: -2.5 });
+        layer.nudge_offset(8.5, 12.5);
+        assert_eq!(layer.offset, ImageryOffset { east: 10.0, north: 10.0 });
+        assert_eq!(layer.offset.to_setting(), "10 10");
+        assert_eq!(
+            ImageryOffset::from_setting("10 10"),
+            Some(ImageryOffset { east: 10.0, north: 10.0 })
+        );
+        assert_eq!(ImageryOffset::from_setting("not numbers"), None);
+        layer.reset_offset();
+        assert_eq!(layer.offset, ImageryOffset::default());
+        assert!(layer.offset.is_zero());
+    }
+
+    #[test]
+    fn a_tile_screen_rect_moves_by_exactly_the_offset() {
+        let mut map = MapView::default();
+        map.center_lat = 52.9;
+        map.center_lon = 8.4;
+        map.zoom = 256.0;
+        let rect = Rect::from_min_size(Pos2::ZERO, egui::vec2(640.0, 480.0));
+        let mut layer =
+            ImageryLayer::new("test", "https://tiles.test/{z}/{x}/{y}.png", fake());
+        let base = layer.tile_screen_rect(rect, &map, 1, 1, 1);
+        layer.set_offset(100.0, -50.0);
+        let moved = layer.tile_screen_rect(rect, &map, 1, 1, 1);
+
+        let expected_x = (100.0 / crate::map::METRES_PER_DEGREE * map.zoom) as f32;
+        let expected_y = (50.0 / crate::map::METRES_PER_DEGREE * map.zoom) as f32;
+        // f32 screen coordinates lose a little precision far from the origin.
+        assert!((moved.min.x - base.min.x - expected_x).abs() < 1e-2);
+        assert!((moved.min.y - base.min.y - expected_y).abs() < 1e-2);
+        assert!((moved.width() - base.width()).abs() < 1e-2);
+        assert!((moved.height() - base.height()).abs() < 1e-2);
+    }
+
+    #[test]
+    fn changing_the_offset_reuses_the_cached_tiles() {
+        let ctx = egui::Context::default();
+        let fetcher = fake();
+        let mut layer =
+            ImageryLayer::new("test", "https://tiles.test/{z}/{x}/{y}.png", fetcher.clone());
+        let map = MapView::default();
+        let rect = Rect::from_min_size(Pos2::ZERO, egui::vec2(640.0, 480.0));
+        let mut output = ctx.run_ui(Default::default(), |ui| {
+            layer.paint(ui.ctx(), ui.painter(), rect, &map, 8);
+        });
+        output.textures_delta.clear();
+        let calls = fetcher.calls.borrow().len();
+        let cached = layer.cached_tiles();
+        assert!(cached > 0);
+
+        layer.set_offset(75.0, -40.0);
+        let mut output = ctx.run_ui(Default::default(), |ui| {
+            layer.paint(ui.ctx(), ui.painter(), rect, &map, 8);
+        });
+        output.textures_delta.clear();
+        assert_eq!(fetcher.calls.borrow().len(), calls, "no tile is refetched");
+        assert_eq!(layer.cached_tiles(), cached, "the cache keys are unchanged");
+    }
+
+    #[test]
+    fn dragging_the_imagery_moves_neither_the_map_nor_the_data() {
+        let mut app = RosmApp::new(rosm_core::xml::parse_str(
+            "<osm version='0.6'><node id='1' lat='52.9' lon='8.4'/></osm>",
+        ));
+        app.map.center_lat = 52.9;
+        app.map.center_lon = 8.4;
+        app.map.zoom = 500.0;
+        app.layers.add_imagery_with(
+            "https://tiles.test/{z}/{x}/{y}.png",
+            Rc::new(FakeFetcher {
+                calls: RefCell::new(Vec::new()),
+                bytes: png(),
+            }),
+        );
+        let rect = Rect::from_min_size(Pos2::ZERO, egui::vec2(640.0, 480.0));
+        let (node_lat, node_lon) = {
+            let node = app.data().node(1).unwrap();
+            (node.lat, node.lon)
+        };
+        let before = app.map.screen_pos(rect, node_lat, node_lon);
+        let center = (app.map.center_lat, app.map.center_lon, app.map.zoom);
+
+        assert!(app.layers.drag_imagery_offset(&app.map, egui::vec2(12.0, -8.0)));
+
+        assert_eq!(
+            (app.map.center_lat, app.map.center_lon, app.map.zoom),
+            center,
+            "the map did not move"
+        );
+        let after = app.map.screen_pos(rect, node_lat, node_lon);
+        assert_eq!(after, before, "the OSM data did not move");
+        let offset = app.layers.topmost_imagery_mut().unwrap().offset;
+        assert!(!offset.is_zero());
+
+        app.layers.topmost_imagery_mut().unwrap().reset_offset();
+        assert!(app.layers.topmost_imagery_mut().unwrap().offset.is_zero());
     }
 
     #[test]

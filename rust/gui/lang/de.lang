@@ -1,3 +1,8 @@
 # ROSM language catalog: de
 # Format: msgid<TAB>msgstr (escapes: \\, \t, \n).
-# English is the canonical msgid list; a miss falls back to the msgid.
+# Generated from JOSM's .lang files by tools/josm-translations; hand edits welcome.
+Apply	Übernehmen
+Close	Schließen
+Language	Sprache
+Preferences	Einstellungen
+Reset	Zurücksetzen

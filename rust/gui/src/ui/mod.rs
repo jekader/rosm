@@ -285,6 +285,9 @@ pub struct DeleteRelationConfirm {
 
 pub struct Shell {
     pub theme: ThemeMode,
+    /// The resolved UI language; the stored preference is in
+    /// `preferences.language` and may mean "system".
+    pub language: crate::i18n::Language,
     pub tool: Tool,
     pub selection: Selection,
     /// The whole right dock.
@@ -399,6 +402,7 @@ impl Default for Shell {
     fn default() -> Self {
         Self {
             theme: ThemeMode::System,
+            language: crate::i18n::Language::english(),
             tool: Tool::Select,
             selection: Selection::default(),
             right_dock_open: true,

@@ -4723,6 +4723,21 @@ impl RosmApp {
             .set_status("Search menu items: type to filter, Enter runs the highlighted one");
     }
 
+    /// Applies a language setting (`system`, `en`, `de`, ...) immediately.
+    ///
+    /// The stored value is kept verbatim so "system" keeps following the
+    /// desktop locale; [`crate::i18n::Language::from_setting`] resolves the
+    /// catalog used for the next frame.
+    pub fn set_language(&mut self, setting: &str) {
+        let setting = if setting.trim().is_empty() {
+            crate::i18n::SYSTEM_SETTING
+        } else {
+            setting.trim()
+        };
+        self.shell.preferences.language = setting.to_owned();
+        self.shell.language = crate::i18n::Language::from_setting(setting);
+    }
+
     /// Opens the tabbed Preferences window (F12), JOSM's `PreferencesAction`.
     pub fn open_preferences(&mut self) {
         self.shell.preferences.open = true;
@@ -5178,6 +5193,28 @@ mod tests {
               <way id='10'><nd ref='1'/><nd ref='2'/></way>
             </osm>"#,
         ))
+    }
+
+    #[test]
+    fn the_language_choice_switches_in_place_and_resolves_system() {
+        let mut app = app();
+        assert_eq!(app.shell.language.code(), "en");
+        app.set_language("de");
+        assert_eq!(app.shell.preferences.language, "de");
+        assert_eq!(app.shell.language.code(), "de");
+        assert_eq!(app.shell.language.t("Preferences"), "Einstellungen");
+        assert_eq!(
+            app.shell.language.t("A string no catalog carries"),
+            "A string no catalog carries"
+        );
+        app.set_language("nonsense");
+        assert_eq!(app.shell.language.code(), "en");
+        app.set_language("");
+        assert_eq!(app.shell.preferences.language, crate::i18n::SYSTEM_SETTING);
+        assert_eq!(
+            app.shell.language.code(),
+            crate::i18n::Language::from_setting(crate::i18n::SYSTEM_SETTING).code()
+        );
     }
 
     #[test]

@@ -1,3 +1,138 @@
 # ROSM language catalog: en
 # Format: msgid<TAB>msgstr (escapes: \\, \t, \n).
 # English is the canonical msgid list; a miss falls back to the msgid.
+Active style	Active style
+Add	Add
+Add a JOSM preset XML file to the catalog	Add a JOSM preset XML file to the catalog
+Add default layer now	Add default layer now
+Add the selected default provider as a background layer	Add the selected default provider as a background layer
+Add this module's SHA-256 to the config allow-list and rescan	Add this module's SHA-256 to the config allow-list and rescan
+Added imagery layer	Added imagery layer
+Added the default imagery layer	Added the default imagery layer
+Advanced	Advanced
+Always restore	Always restore
+Appearance	Appearance
+Apply	Apply
+Apply colours	Apply colours
+Apply font size	Apply font size
+Apply grid	Apply grid
+Apply scale	Apply scale
+Apply text	Apply text
+Ask	Ask
+Autosave	Autosave
+Autosaved	Autosaved
+Background	Background
+Backup	Backup
+Changesets	Changesets
+Clear	Clear
+Clear tile cache	Clear tile cache
+Click, then press the new key combination	Click, then press the new key combination
+Close	Close
+Colour	Colour
+Config file	Config file
+Configuration saved.	Configuration saved.
+Configuration text applied.	Configuration text applied.
+Coverage is the share of English strings the catalog carries; missing strings stay English. A change applies immediately.	Coverage is the share of English strings the catalog carries; missing strings stay English. A change applies immediately.
+Dark	Dark
+Data browser	Data browser
+Default	Default
+Default imagery layer	Default imagery layer
+Default imagery provider cleared	Default imagery provider cleared
+Default imagery provider saved	Default imagery provider saved
+Disable all	Disable all
+Display	Display
+Enable all	Enable all
+Engineering grid (east/north, metres)	Engineering grid (east/north, metres)
+Every	Every
+Filter	Filter
+Find	Find
+Follow the desktop locale when a shipped language matches	Follow the desktop locale when a shipped language matches
+Font size	Font size
+Grid	Grid
+Grid spacing, origin, rotation and colour updated	Grid spacing, origin, rotation and colour updated
+Identity recorded by the trust allow-list	Identity recorded by the trust allow-list
+Imagery	Imagery
+Imagery provider list reloaded	Imagery provider list reloaded
+Imagery tile caches cleared	Imagery tile caches cleared
+Interface scale	Interface scale
+Language	Language
+Layers	Layers
+Light	Light
+Load a stylesheet…	Load a stylesheet…
+Load preset file…	Load preset file…
+Load style settings…	Load style settings…
+Look and feel	Look and feel
+Map colours	Map colours
+Map colours updated	Map colours updated
+Map projection	Map projection
+Map style	Map style
+Map style id	Map style id
+Never restore	Never restore
+No default layer	No default layer
+No default provider is configured, or it is already open	No default provider is configured, or it is already open
+No modified layer to autosave	No modified layer to autosave
+No preference tab matches	No preference tab matches
+Notes	Notes
+OSM API	OSM API
+Open the active style's setting::* toggles	Open the active style's setting::* toggles
+Origin	Origin
+Panels	Panels
+Periodically snapshot modified layers	Periodically snapshot modified layers
+Plugins	Plugins
+Plugins outside the user plugin directory	Plugins outside the user plugin directory
+Preferences	Preferences
+Presets	Presets
+Press…	Press…
+Projection	Projection
+Providers	Providers
+Raw configuration	Raw configuration
+Rebind	Rebind
+Reload from file	Reload from file
+Reload installed	Reload installed
+Reload plugins	Reload plugins
+Reload providers	Reload providers
+Remote control	Remote control
+Rescan the WASM directory and start or stop the plugins enabled here now	Rescan the WASM directory and start or stop the plugins enabled here now
+Reset	Reset
+Reset all	Reset all
+Reset colours	Reset colours
+Restore every default binding	Restore every default binding
+Rotation	Rotation
+Save configuration now	Save configuration now
+Save now	Save now
+Selection	Selection
+Server	Server
+Session restore	Session restore
+Shortcuts	Shortcuts
+Show nodes	Show nodes
+Show the grid	Show the grid
+Show the right dock	Show the right dock
+Show ways	Show ways
+Skipped WASM plugins	Skipped WASM plugins
+Spacing	Spacing
+Style setting overrides	Style setting overrides
+Style settings…	Style settings…
+Styles directory	Styles directory
+System	System
+Tag checker rules	Tag checker rules
+Tagging presets	Tagging presets
+Tags	Tags
+The tile cache needs a number of at least 16	The tile cache needs a number of at least 16
+Theme	Theme
+This build has no plugins registered.	This build has no plugins registered.
+This module is outside the user plugin directory	This module is outside the user plugin directory
+Tile cache per layer	Tile cache per layer
+Tile cache:	Tile cache:
+Trust this build	Trust this build
+Use a positive spacing, a valid origin, a finite rotation and a #rrggbb colour for the grid	Use a positive spacing, a valid origin, a finite rotation and a #rrggbb colour for the grid
+Validator	Validator
+blocked: untrusted	blocked: untrusted
+command or key	command or key
+degrees	degrees
+not configured	not configured
+off	off
+pending: Reload plugins	pending: Reload plugins
+preset name or group	preset name or group
+running	running
+tab, setting or keyword	tab, setting or keyword
+tiles per layer	tiles per layer

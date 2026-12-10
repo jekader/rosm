@@ -16,6 +16,7 @@ use super::ThemeMode;
 use super::shortcuts::Command;
 use super::styles::select_style;
 use super::{DockSection, services};
+use crate::i18n::{self, Language};
 use crate::app::RosmApp;
 
 /// One page of the Preferences dialog.
@@ -188,7 +189,7 @@ impl Default for PreferencesState {
             grid_rotation: String::new(),
             ui_scale: "1.0".to_owned(),
             font_size: "14.5".to_owned(),
-            language: "en".to_owned(),
+            language: crate::i18n::SYSTEM_SETTING.to_owned(),
             config_text: String::new(),
             config_loaded: false,
             message: None,
@@ -209,20 +210,21 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
     if !app.shell.preferences.open {
         return;
     }
+    let tr = app.shell.language;
     let mut close = false;
     let id = egui::Id::new("preferences_dialog");
     let area = egui::Modal::default_area(id).fade_in(false);
     egui::Modal::new(id).area(area).show(ui.ctx(), |ui| {
         ui.set_min_width(560.0);
-        ui.heading("Preferences");
+        ui.heading(tr.t("Preferences"));
         ui.horizontal(|ui| {
-            ui.label(RichText::new("Find").weak());
+            ui.label(RichText::new(tr.t("Find")).weak());
             ui.add(
                 TextEdit::singleline(&mut app.shell.preferences.search)
                     .desired_width(260.0)
-                    .hint_text("tab, setting or keyword"),
+                    .hint_text(tr.t("tab, setting or keyword")),
             );
-            if !app.shell.preferences.search.is_empty() && ui.button("Clear").clicked() {
+            if !app.shell.preferences.search.is_empty() && ui.button(tr.t("Clear")).clicked() {
                 app.shell.preferences.search.clear();
             }
         });
@@ -232,13 +234,13 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
         let visible = visible_tabs(&query);
         if visible.is_empty() {
             ui.label(
-                RichText::new(format!("No preference tab matches {query:?}."))
+                RichText::new(format!("{} {query:?}.", tr.t("No preference tab matches")))
                     .color(ui.visuals().error_fg_color),
             );
         } else {
             ui.horizontal_wrapped(|ui| {
                 for tab in visible {
-                    ui.selectable_value(&mut app.shell.preferences.tab, tab, tab.label());
+                    ui.selectable_value(&mut app.shell.preferences.tab, tab, tr.t(tab.label()));
                 }
             });
             ui.separator();
@@ -283,7 +285,7 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
         }
         ui.separator();
         ui.horizontal(|ui| {
-            if ui.button("Close").clicked() {
+            if ui.button(tr.t("Close")).clicked() {
                 close = true;
             }
             ui.label(
@@ -325,13 +327,14 @@ pub(crate) fn parse_hex_color(text: &str) -> Option<egui::Color32> {
 }
 
 fn display_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
-    ui.label(RichText::new("Appearance").strong());
+    let tr = app.shell.language;
+    ui.label(RichText::new(tr.t("Appearance")).strong());
     let mut dirty = false;
     ui.horizontal(|ui| {
-        ui.label("Theme");
+        ui.label(tr.t("Theme"));
         for theme in [ThemeMode::System, ThemeMode::Dark, ThemeMode::Light] {
             if ui
-                .selectable_value(&mut app.shell.theme, theme, theme.label())
+                .selectable_value(&mut app.shell.theme, theme, tr.t(theme.label()))
                 .changed()
             {
                 dirty = true;
@@ -339,13 +342,13 @@ fn display_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
         }
     });
     if ui
-        .checkbox(&mut app.map.show_nodes, "Show nodes")
+        .checkbox(&mut app.map.show_nodes, tr.t("Show nodes"))
         .changed()
     {
         dirty = true;
     }
     if ui
-        .checkbox(&mut app.map.show_ways, "Show ways")
+        .checkbox(&mut app.map.show_ways, tr.t("Show ways"))
         .changed()
     {
         dirty = true;
@@ -355,10 +358,10 @@ fn display_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
     }
 
     ui.separator();
-    ui.label(RichText::new("Panels").strong());
+    ui.label(RichText::new(tr.t("Panels")).strong());
     let mut dock_dirty = false;
     if ui
-        .checkbox(&mut app.shell.right_dock_open, "Show the right dock")
+        .checkbox(&mut app.shell.right_dock_open, tr.t("Show the right dock"))
         .changed()
     {
         dock_dirty = true;
@@ -367,7 +370,7 @@ fn display_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
         ui.spacing_mut().item_spacing.y = 2.0;
         for section in DockSection::ALL {
             let mut open = section.is_open(&app.shell);
-            if ui.checkbox(&mut open, section.label()).changed() {
+            if ui.checkbox(&mut open, tr.t(section.label())).changed() {
                 section.set_open(&mut app.shell, open);
                 dock_dirty = true;
             }
@@ -378,15 +381,15 @@ fn display_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
     }
 
     ui.separator();
-    ui.label(RichText::new("Map colours").strong());
+    ui.label(RichText::new(tr.t("Map colours")).strong());
     ui.horizontal(|ui| {
-        ui.label("Background");
+        ui.label(tr.t("Background"));
         ui.add(
             TextEdit::singleline(&mut app.shell.preferences.background_hex)
                 .desired_width(90.0)
                 .hint_text("#181c24"),
         );
-        ui.label("Selection");
+        ui.label(tr.t("Selection"));
         ui.add(
             TextEdit::singleline(&mut app.shell.preferences.selection_hex)
                 .desired_width(90.0)
@@ -394,7 +397,7 @@ fn display_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
         );
     });
     ui.horizontal(|ui| {
-        if ui.button("Apply colours").clicked() {
+        if ui.button(tr.t("Apply colours")).clicked() {
             let background = parse_hex_color(&app.shell.preferences.background_hex);
             let selection = parse_hex_color(&app.shell.preferences.selection_hex);
             match (background, selection) {
@@ -403,7 +406,7 @@ fn display_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
                     app.map.selection_color = selection;
                     app.remember_ui_settings();
                     app.shell.preferences.error = None;
-                    app.shell.preferences.message = Some("Map colours updated".to_owned());
+                    app.shell.preferences.message = Some(tr.t("Map colours updated").to_owned());
                 }
                 _ => {
                     app.shell.preferences.error =
@@ -411,7 +414,7 @@ fn display_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
                 }
             }
         }
-        if ui.button("Reset colours").clicked() {
+        if ui.button(tr.t("Reset colours")).clicked() {
             app.map.background = crate::map::MAP_BACKGROUND;
             app.map.selection_color = crate::map::SELECTION_COLOR;
             app.shell.preferences.background_hex =
@@ -423,24 +426,24 @@ fn display_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
     });
 
     ui.separator();
-    ui.label(RichText::new("Grid").strong());
+    ui.label(RichText::new(tr.t("Grid")).strong());
     ui.horizontal(|ui| {
         if ui
-            .checkbox(&mut app.shell.grid.visible, "Show the grid")
+            .checkbox(&mut app.shell.grid.visible, tr.t("Show the grid"))
             .changed()
         {
             app.remember_ui_settings();
         }
-        ui.label("Spacing");
+        ui.label(tr.t("Spacing"));
         ui.add(
             TextEdit::singleline(&mut app.shell.preferences.grid_spacing)
                 .desired_width(70.0)
                 .hint_text("0.01"),
         );
-        ui.label("degrees");
+        ui.label(tr.t("degrees"));
     });
     ui.horizontal(|ui| {
-        ui.label("Origin");
+        ui.label(tr.t("Origin"));
         ui.add(
             TextEdit::singleline(&mut app.shell.preferences.grid_origin_lat)
                 .desired_width(80.0)
@@ -451,7 +454,7 @@ fn display_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
                 .desired_width(80.0)
                 .hint_text("lon"),
         );
-        ui.label("Colour");
+        ui.label(tr.t("Colour"));
         ui.add(
             TextEdit::singleline(&mut app.shell.preferences.grid_color_hex)
                 .desired_width(80.0)
@@ -461,23 +464,23 @@ fn display_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
     ui.horizontal(|ui| {
         ui.checkbox(
             &mut app.shell.preferences.grid_engineering,
-            "Engineering grid (east/north, metres)",
+            tr.t("Engineering grid (east/north, metres)"),
         );
-        ui.label("Spacing");
+        ui.label(tr.t("Spacing"));
         ui.add(
             TextEdit::singleline(&mut app.shell.preferences.grid_spacing_m)
                 .desired_width(70.0)
                 .hint_text("100"),
         );
         ui.label("m");
-        ui.label("Rotation");
+        ui.label(tr.t("Rotation"));
         ui.add(
             TextEdit::singleline(&mut app.shell.preferences.grid_rotation)
                 .desired_width(60.0)
                 .hint_text("0"),
         );
         ui.label("°");
-        if ui.button("Apply grid").clicked() {
+        if ui.button(tr.t("Apply grid")).clicked() {
             let spacing = app.shell.preferences.grid_spacing.trim().parse::<f64>();
             let origin_lat = app.shell.preferences.grid_origin_lat.trim().parse::<f64>();
             let origin_lon = app.shell.preferences.grid_origin_lon.trim().parse::<f64>();
@@ -517,12 +520,11 @@ fn display_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
                         format!("{}", app.shell.grid.rotation_deg);
                     app.shell.preferences.error = None;
                     app.shell.preferences.message =
-                        Some("Grid spacing, origin, rotation and colour updated".to_owned());
+                        Some(tr.t("Grid spacing, origin, rotation and colour updated").to_owned());
                 }
                 _ => {
                     app.shell.preferences.error = Some(
-                        "Use a positive spacing, a valid origin, a finite rotation and a \
-                         #rrggbb colour for the grid"
+                        tr.t("Use a positive spacing, a valid origin, a finite rotation and a #rrggbb colour for the grid")
                             .to_owned(),
                     );
                 }
@@ -531,15 +533,15 @@ fn display_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
     });
 
     ui.separator();
-    ui.label(RichText::new("Look and feel").strong());
+    ui.label(RichText::new(tr.t("Look and feel")).strong());
     ui.horizontal(|ui| {
-        ui.label("Interface scale");
+        ui.label(tr.t("Interface scale"));
         ui.add(
             TextEdit::singleline(&mut app.shell.preferences.ui_scale)
                 .desired_width(60.0)
                 .hint_text("1.0"),
         );
-        if ui.button("Apply scale").clicked() {
+        if ui.button(tr.t("Apply scale")).clicked() {
             match app.shell.preferences.ui_scale.trim().parse::<f32>() {
                 Ok(value) if (0.7..=2.0).contains(&value) => {
                     app.shell.ui_scale = value;
@@ -547,7 +549,7 @@ fn display_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
                     app.remember_ui_settings();
                     app.shell.preferences.error = None;
                     app.shell.preferences.message =
-                        Some(format!("Interface scale: {value}"));
+                        Some(format!("{}: {value}", tr.t("Interface scale")));
                 }
                 _ => {
                     app.shell.preferences.error =
@@ -557,21 +559,21 @@ fn display_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
         }
     });
     ui.horizontal(|ui| {
-        ui.label("Font size");
+        ui.label(tr.t("Font size"));
         ui.add(
             TextEdit::singleline(&mut app.shell.preferences.font_size)
                 .desired_width(60.0)
                 .hint_text("14.5"),
         );
         ui.label("pt");
-        if ui.button("Apply font size").clicked() {
+        if ui.button(tr.t("Apply font size")).clicked() {
             match app.shell.preferences.font_size.trim().parse::<f32>() {
                 Ok(value) if (9.0..=24.0).contains(&value) => {
                     app.shell.font_size = value;
                     app.remember_ui_settings();
                     app.shell.preferences.error = None;
                     app.shell.preferences.message =
-                        Some(format!("Font size: {value} pt"));
+                        Some(format!("{}: {value} pt", tr.t("Font size")));
                 }
                 _ => {
                     app.shell.preferences.error =
@@ -580,39 +582,49 @@ fn display_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
             }
         }
     });
-    ui.horizontal(|ui| {
-        ui.label("Language");
-        egui::ComboBox::from_id_salt("preferences_language")
-            .width(140.0)
-            .selected_text(match app.shell.preferences.language.as_str() {
-                "de" => "Deutsch",
-                _ => "English",
-            })
-            .show_ui(ui, |ui| {
-                ui.selectable_value(
-                    &mut app.shell.preferences.language,
-                    "en".to_owned(),
-                    "English",
-                );
-                ui.selectable_value(
-                    &mut app.shell.preferences.language,
-                    "de".to_owned(),
-                    "Deutsch",
-                );
-            });
+    ui.separator();
+    ui.label(RichText::new(tr.t("Language")).strong());
+    let setting = app.shell.preferences.language.clone();
+    let mut chosen: Option<String> = None;
+    ui.horizontal_wrapped(|ui| {
+        let system = i18n::Language::from_setting(i18n::SYSTEM_SETTING);
+        let system_label = format!("{} ({})", tr.t("System"), system.name());
+        let system_selected = setting.trim().is_empty()
+            || setting == i18n::SYSTEM_SETTING
+            || Language::from_code(&setting).is_none();
+        if ui
+            .selectable_label(system_selected, system_label)
+            .on_hover_text(tr.t("Follow the desktop locale when a shipped language matches"))
+            .clicked()
+        {
+            chosen = Some(i18n::SYSTEM_SETTING.to_owned());
+        }
+        for language in Language::all() {
+            if ui
+                .selectable_label(setting == language.code(), language.label())
+                .clicked()
+            {
+                chosen = Some(language.code().to_owned());
+            }
+        }
     });
+    if let Some(setting) = chosen {
+        app.set_language(&setting);
+        app.remember_ui_settings();
+    }
     ui.label(
-        RichText::new(
-            "The shell strings ship in English; the language choice is stored \
-             so a translation deck can be added without changing the config.",
-        )
+        RichText::new(tr.t(
+            "Coverage is the share of English strings the catalog carries; missing \
+             strings stay English. A change applies immediately.",
+        ))
         .weak()
         .size(11.0),
     );
 }
 
 fn map_style_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
-    ui.label(RichText::new("Active style").strong());
+    let tr = app.shell.language;
+    ui.label(RichText::new(tr.t("Active style")).strong());
     ui.label(format!("{} ({})", app.map.style.name, app.map.style.source_id));
     ui.separator();
     let entries = app.map.style.entries.clone();
@@ -632,12 +644,12 @@ fn map_style_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
     }
     ui.separator();
     ui.horizontal(|ui| {
-        if ui.button("Load a stylesheet…").clicked() {
+        if ui.button(tr.t("Load a stylesheet…")).clicked() {
             app.shell.style_dialog = true;
             app.shell.style_error = None;
         }
         if !app.map.style.settings().is_empty()
-            && ui.button("Style settings…").clicked()
+            && ui.button(tr.t("Style settings…")).clicked()
         {
             app.shell.style_settings_dialog = true;
             app.shell.style_settings_error = None;
@@ -654,7 +666,8 @@ fn map_style_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
 }
 
 fn presets_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
-    ui.label(RichText::new("Tagging presets").strong());
+    let tr = app.shell.language;
+    ui.label(RichText::new(tr.t("Tagging presets")).strong());
     ui.label(
         RichText::new(format!(
             "{} preset(s) from the built-in catalog and the installed XML files.",
@@ -664,13 +677,13 @@ fn presets_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
         .size(11.5),
     );
     ui.horizontal(|ui| {
-        ui.label(RichText::new("Filter").weak());
+        ui.label(RichText::new(tr.t("Filter")).weak());
         ui.add(
             TextEdit::singleline(&mut app.shell.preferences.preset_filter)
                 .desired_width(220.0)
-                .hint_text("preset name or group"),
+                .hint_text(tr.t("preset name or group")),
         );
-        if ui.button("Reload installed").clicked() {
+        if ui.button(tr.t("Reload installed")).clicked() {
             app.reload_installed_presets();
             app.shell.preferences.message = Some(format!(
                 "Reloaded {} preset(s)",
@@ -679,8 +692,8 @@ fn presets_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
             app.shell.preferences.error = None;
         }
         if ui
-            .button("Load preset file…")
-            .on_hover_text("Add a JOSM preset XML file to the catalog")
+            .button(tr.t("Load preset file…"))
+            .on_hover_text(tr.t("Add a JOSM preset XML file to the catalog"))
             .clicked()
         {
             app.pick_preset_file();
@@ -732,25 +745,26 @@ fn presets_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
 }
 
 fn imagery_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let tr = app.shell.language;
     ui.horizontal(|ui| {
-        if ui.button("Reload providers").clicked() {
+        if ui.button(tr.t("Reload providers")).clicked() {
             app.layers.load_installed_imagery();
             app.shell.preferences.message =
-                Some("Imagery provider list reloaded".to_owned());
+                Some(tr.t("Imagery provider list reloaded").to_owned());
         }
         if ui
-            .button("Add default layer now")
-            .on_hover_text("Add the selected default provider as a background layer")
+            .button(tr.t("Add default layer now"))
+            .on_hover_text(tr.t("Add the selected default provider as a background layer"))
             .clicked()
         {
             match app.layers.add_default_imagery() {
                 Some(_) => {
                     app.shell.preferences.message =
-                        Some("Added the default imagery layer".to_owned());
+                        Some(tr.t("Added the default imagery layer").to_owned());
                 }
                 None => {
                     app.shell.preferences.message =
-                        Some("No default provider is configured, or it is already open".to_owned());
+                        Some(tr.t("No default provider is configured, or it is already open").to_owned());
                 }
             }
         }
@@ -773,7 +787,7 @@ fn imagery_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
     );
 
     ui.separator();
-    ui.label(RichText::new("Default imagery layer").strong());
+    ui.label(RichText::new(tr.t("Default imagery layer")).strong());
     let default = app.layers.default_imagery.clone();
     let presets: Vec<(String, String)> = app
         .layers
@@ -788,7 +802,7 @@ fn imagery_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
         .auto_shrink([false, true])
         .show(ui, |ui| {
             if ui
-                .selectable_label(default.is_none(), "No default layer")
+                .selectable_label(default.is_none(), tr.t("No default layer"))
                 .clicked()
             {
                 chosen_default = Some(None);
@@ -809,14 +823,14 @@ fn imagery_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
             app.shell.preferences.error = Some(error);
         } else {
             app.shell.preferences.message = Some(match value {
-                Some(_) => "Default imagery provider saved".to_owned(),
-                None => "Default imagery provider cleared".to_owned(),
+                Some(_) => tr.t("Default imagery provider saved").to_owned(),
+                None => tr.t("Default imagery provider cleared").to_owned(),
             });
         }
     }
 
     ui.separator();
-    ui.label(RichText::new("Providers").strong());
+    ui.label(RichText::new(tr.t("Providers")).strong());
     let mut enabled_change = None;
     let mut add_now = None;
     egui::ScrollArea::vertical()
@@ -839,7 +853,7 @@ fn imagery_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
                         {
                             enabled_change = Some((preset.name.clone(), enabled));
                         }
-                        if ui.small_button("Add").clicked() {
+                        if ui.small_button(tr.t("Add")).clicked() {
                             add_now = Some((preset.name.clone(), preset.url.clone()));
                         }
                         ui.label(RichText::new(&preset.url).weak().size(10.5));
@@ -855,18 +869,18 @@ fn imagery_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
     }
     if let Some((name, url)) = add_now {
         app.layers.add_imagery_named(&name, &url);
-        app.shell.preferences.message = Some(format!("Added imagery layer {name}"));
+        app.shell.preferences.message = Some(format!("{} {name}", tr.t("Added imagery layer")));
     }
 
     ui.separator();
     ui.horizontal(|ui| {
-        ui.label("Tile cache per layer");
+        ui.label(tr.t("Tile cache per layer"));
         ui.add(
             TextEdit::singleline(&mut app.shell.preferences.imagery_cache)
                 .desired_width(70.0)
                 .hint_text("1024"),
         );
-        if ui.button("Apply").clicked() {
+        if ui.button(tr.t("Apply")).clicked() {
             match app.shell.preferences.imagery_cache.trim().parse::<usize>() {
                 Ok(value) if value >= 16 => {
                     app.layers.set_imagery_cache_tiles(value);
@@ -876,20 +890,22 @@ fn imagery_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
                         app.shell.preferences.error = Some(error);
                     } else {
                         app.shell.preferences.message = Some(format!(
-                            "Tile cache: {} tiles per layer",
-                            app.layers.imagery_cache_tiles
+                            "{} {} {}",
+                            tr.t("Tile cache:"),
+                            app.layers.imagery_cache_tiles,
+                            tr.t("tiles per layer")
                         ));
                     }
                 }
                 _ => {
                     app.shell.preferences.error =
-                        Some("The tile cache needs a number of at least 16".to_owned());
+                        Some(tr.t("The tile cache needs a number of at least 16").to_owned());
                 }
             }
         }
-        if ui.button("Clear tile cache").clicked() {
+        if ui.button(tr.t("Clear tile cache")).clicked() {
             app.layers.clear_imagery_caches();
-            app.shell.preferences.message = Some("Imagery tile caches cleared".to_owned());
+            app.shell.preferences.message = Some(tr.t("Imagery tile caches cleared").to_owned());
         }
     });
     ui.label(
@@ -902,7 +918,8 @@ fn imagery_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
     );
 }
 
-fn projection_tab(app: &mut RosmApp, ui: &mut egui::Ui) {    ui.label(RichText::new("Map projection").strong());
+fn projection_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let tr = app.shell.language;    ui.label(RichText::new(tr.t("Map projection")).strong());
     ui.label(
         RichText::new(
             "Changing the projection re-renders the same geographic data; the \
@@ -954,16 +971,17 @@ fn projection_tab(app: &mut RosmApp, ui: &mut egui::Ui) {    ui.label(RichText::
 }
 
 fn shortcuts_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let tr = app.shell.language;
     ui.horizontal(|ui| {
-        ui.label(RichText::new("Filter").weak());
+        ui.label(RichText::new(tr.t("Filter")).weak());
         ui.add(
             TextEdit::singleline(&mut app.shell.preferences.shortcut_filter)
                 .desired_width(220.0)
-                .hint_text("command or key"),
+                .hint_text(tr.t("command or key")),
         );
         if ui
-            .button("Reset all")
-            .on_hover_text("Restore every default binding")
+            .button(tr.t("Reset all"))
+            .on_hover_text(tr.t("Restore every default binding"))
             .clicked()
         {
             app.reset_all_shortcuts();
@@ -995,8 +1013,8 @@ fn shortcuts_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
                         ui.monospace(&keys);
                         let recording = app.shell.preferences.rebinding == Some(command);
                         if ui
-                            .small_button(if recording { "Press…" } else { "Rebind" })
-                            .on_hover_text("Click, then press the new key combination")
+                            .small_button(if recording { tr.t("Press…") } else { tr.t("Rebind") })
+                            .on_hover_text(tr.t("Click, then press the new key combination"))
                             .clicked()
                         {
                             rebind = Some(command);
@@ -1004,7 +1022,7 @@ fn shortcuts_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
                         if ui
                             .add_enabled(
                                 !app.shell.shortcuts.is_default(command),
-                                egui::Button::new("Reset").small(),
+                                egui::Button::new(tr.t("Reset")).small(),
                             )
                             .clicked()
                         {
@@ -1032,12 +1050,13 @@ fn shortcuts_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
 }
 
 fn validator_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let tr = app.shell.language;
     ui.horizontal(|ui| {
-        if ui.button("Enable all").clicked() {
+        if ui.button(tr.t("Enable all")).clicked() {
             app.validator.disabled_tests.clear();
             app.persist_validator_preferences();
         }
-        if ui.button("Disable all").clicked() {
+        if ui.button(tr.t("Disable all")).clicked() {
             app.validator.disabled_tests = app.validator.test_names().into_iter().collect();
             app.persist_validator_preferences();
         }
@@ -1078,7 +1097,7 @@ fn validator_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
                             .selected_text(label)
                             .show_ui(ui, |ui| {
                                 if ui
-                                    .selectable_label(current.is_none(), "Default")
+                                    .selectable_label(current.is_none(), tr.t("Default"))
                                     .clicked()
                                 {
                                     severity_changed = Some((name.clone(), None));
@@ -1111,12 +1130,12 @@ fn validator_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
 
     ui.separator();
     ui.horizontal(|ui| {
-        ui.label(RichText::new("Tag checker rules").strong());
-        if ui.small_button("Enable all").clicked() {
+        ui.label(RichText::new(tr.t("Tag checker rules")).strong());
+        if ui.small_button(tr.t("Enable all")).clicked() {
             app.validator.disabled_checker_styles.clear();
             app.persist_validator_preferences();
         }
-        if ui.small_button("Disable all").clicked() {
+        if ui.small_button(tr.t("Disable all")).clicked() {
             app.validator.disabled_checker_styles = crate::mapcss::checker::STYLESHEETS
                 .iter()
                 .map(|(id, _)| (*id).to_owned())
@@ -1154,7 +1173,8 @@ fn validator_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
 }
 
 fn plugins_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
-    ui.label(RichText::new("Plugins").strong());
+    let tr = app.shell.language;
+    ui.label(RichText::new(tr.t("Plugins")).strong());
     ui.label(
         RichText::new(
             "Built-in Rust modules and WASM plugins loaded from the plugin directory. \
@@ -1172,10 +1192,8 @@ fn plugins_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
         );
     }
     if ui
-        .button("Reload plugins")
-        .on_hover_text(
-            "Rescan the WASM directory and start or stop the plugins enabled here now",
-        )
+        .button(tr.t("Reload plugins"))
+        .on_hover_text(tr.t("Rescan the WASM directory and start or stop the plugins enabled here now"))
         .clicked()
     {
         app.reload_plugins();
@@ -1201,7 +1219,7 @@ fn plugins_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
         })
         .collect();
     if entries.is_empty() {
-        ui.label(RichText::new("This build has no plugins registered.").weak());
+        ui.label(RichText::new(tr.t("This build has no plugins registered.")).weak());
         return;
     }
     // A blocked module needs attention, so it goes above the ready ones.
@@ -1220,11 +1238,11 @@ fn plugins_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
                 }
             });
             if !is_trusted {
-                ui.label(RichText::new("blocked: untrusted").weak().size(10.5));
+                ui.label(RichText::new(tr.t("blocked: untrusted")).weak().size(10.5));
             } else if enabled != active {
-                ui.label(RichText::new("pending: Reload plugins").weak().size(10.5));
+                ui.label(RichText::new(tr.t("pending: Reload plugins")).weak().size(10.5));
             } else if active {
-                ui.label(RichText::new("running").weak().size(10.5));
+                ui.label(RichText::new(tr.t("running")).weak().size(10.5));
             }
         });
         ui.horizontal(|ui| {
@@ -1235,15 +1253,13 @@ fn plugins_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
                         .weak()
                         .size(10.0),
                 )
-                .on_hover_text("Identity recorded by the trust allow-list");
+                .on_hover_text(tr.t("Identity recorded by the trust allow-list"));
             }
             if !is_trusted
                 && let (Some(hash), Some(source)) = (&hash, &source)
                 && ui
-                    .button("Trust this build")
-                    .on_hover_text(
-                        "Add this module's SHA-256 to the config allow-list and rescan",
-                    )
+                    .button(tr.t("Trust this build"))
+                    .on_hover_text(tr.t("Add this module's SHA-256 to the config allow-list and rescan"))
                     .clicked()
             {
                 trust_request = Some((source.clone(), hash.clone()));
@@ -1289,7 +1305,7 @@ fn plugins_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
         ui.separator();
         ui.colored_label(
             egui::Color32::from_rgb(230, 160, 40),
-            RichText::new("Plugins outside the user plugin directory").strong(),
+            RichText::new(tr.t("Plugins outside the user plugin directory")).strong(),
         );
         let trusted = user_dir
             .as_ref()
@@ -1305,13 +1321,13 @@ fn plugins_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
         );
         for line in &untrusted {
             ui.colored_label(egui::Color32::from_rgb(230, 160, 40), line)
-                .on_hover_text("This module is outside the user plugin directory");
+                .on_hover_text(tr.t("This module is outside the user plugin directory"));
         }
     }
 
     if !app.plugin_errors.is_empty() {
         ui.separator();
-        ui.label(RichText::new("Skipped WASM plugins").strong());
+        ui.label(RichText::new(tr.t("Skipped WASM plugins")).strong());
         for error in &app.plugin_errors {
             ui.label(RichText::new(error).weak().size(10.5));
         }
@@ -1329,15 +1345,16 @@ fn plugins_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
 }
 
 fn backup_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
-    ui.label(RichText::new("Autosave").strong());
+    let tr = app.shell.language;
+    ui.label(RichText::new(tr.t("Autosave")).strong());
     let mut changed = ui
         .checkbox(
             &mut app.backup.enabled,
-            "Periodically snapshot modified layers",
+            tr.t("Periodically snapshot modified layers"),
         )
         .changed();
     ui.horizontal(|ui| {
-        ui.label("Every");
+        ui.label(tr.t("Every"));
         let mut minutes = app.backup.interval_secs.div_ceil(60).max(1);
         if ui
             .add(
@@ -1373,16 +1390,16 @@ fn backup_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
             .size(11.5),
     );
     ui.horizontal(|ui| {
-        if ui.button("Save now").clicked() {
+        if ui.button(tr.t("Save now")).clicked() {
             match app.autosave_now() {
                 Ok(0) => {
                     app.shell.preferences.message =
-                        Some("No modified layer to autosave".to_owned());
+                        Some(tr.t("No modified layer to autosave").to_owned());
                     app.shell.preferences.error = None;
                 }
                 Ok(count) => {
                     app.shell.preferences.message =
-                        Some(format!("Autosaved {count} layer(s)"));
+                        Some(format!("{} {count}", tr.t("Autosaved")));
                     app.shell.preferences.error = None;
                 }
                 Err(error) => {
@@ -1394,12 +1411,12 @@ fn backup_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
     });
 
     ui.separator();
-    ui.label(RichText::new("Session restore").strong());
+    ui.label(RichText::new(tr.t("Session restore")).strong());
     let mut policy_changed = false;
     ui.horizontal_wrapped(|ui| {
         for policy in crate::autosave::RestorePolicy::ALL {
             if ui
-                .selectable_value(&mut app.backup.restore_policy, policy, policy.label())
+                .selectable_value(&mut app.backup.restore_policy, policy, tr.t(policy.label()))
                 .changed()
             {
                 policy_changed = true;
@@ -1439,6 +1456,7 @@ fn backup_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
 }
 
 fn advanced_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let tr = app.shell.language;
     let path = app
         .settings_path
         .clone()
@@ -1452,19 +1470,19 @@ fn advanced_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
         .sum();
     ui.separator();
     ui.horizontal(|ui| {
-        if ui.button("Save configuration now").clicked() {
+        if ui.button(tr.t("Save configuration now")).clicked() {
             match app.persist_settings() {
                 Ok(()) => {
                     app.shell.preferences.error = None;
                     app.shell.preferences.message =
-                        Some("Configuration saved.".to_owned());
+                        Some(tr.t("Configuration saved.").to_owned());
                 }
                 Err(error) => app.shell.preferences.error = Some(error),
             }
         }
         if ui
-            .button("Load style settings…")
-            .on_hover_text("Open the active style's setting::* toggles")
+            .button(tr.t("Load style settings…"))
+            .on_hover_text(tr.t("Open the active style's setting::* toggles"))
             .clicked()
         {
             app.shell.style_settings_dialog = true;
@@ -1472,7 +1490,7 @@ fn advanced_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
         }
     });
     ui.separator();
-    ui.label(RichText::new("Raw configuration").strong());
+    ui.label(RichText::new(tr.t("Raw configuration")).strong());
     if !app.shell.preferences.config_loaded {
         app.shell.preferences.config_text = path
             .as_ref()
@@ -1496,13 +1514,13 @@ fn advanced_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
             .desired_rows(8),
     );
     ui.horizontal(|ui| {
-        if ui.button("Apply text").clicked() {
+        if ui.button(tr.t("Apply text")).clicked() {
             let text = app.shell.preferences.config_text.clone();
             match app.apply_config_text(&text) {
                 Ok(()) => {
                     app.shell.preferences.error = None;
                     app.shell.preferences.message =
-                        Some("Configuration text applied.".to_owned());
+                        Some(tr.t("Configuration text applied.").to_owned());
                 }
                 Err(error) => {
                     app.shell.preferences.error = Some(error);
@@ -1510,7 +1528,7 @@ fn advanced_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
                 }
             }
         }
-        if ui.button("Reload from file").clicked() {
+        if ui.button(tr.t("Reload from file")).clicked() {
             app.shell.preferences.config_loaded = false;
             app.shell.preferences.error = None;
         }
@@ -1521,29 +1539,29 @@ fn advanced_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
         .spacing([18.0, 5.0])
         .striped(true)
         .show(ui, |ui| {
-            ui.label("Config file");
+            ui.label(tr.t("Config file"));
             ui.monospace(
                 path.as_ref()
                     .map(|path| path.display().to_string())
-                    .unwrap_or_else(|| "not configured".to_owned()),
+                    .unwrap_or_else(|| tr.t("not configured").to_owned()),
             );
             ui.end_row();
-            ui.label("OSM API");
+            ui.label(tr.t("OSM API"));
             ui.monospace(app.api.config().base_url.clone());
             ui.end_row();
-            ui.label("Map style id");
+            ui.label(tr.t("Map style id"));
             ui.monospace(app.map.style.source_id.clone());
             ui.end_row();
-            ui.label("Style setting overrides");
+            ui.label(tr.t("Style setting overrides"));
             ui.monospace(overrides.to_string());
             ui.end_row();
-            ui.label("Remote control");
+            ui.label(tr.t("Remote control"));
             ui.monospace(match app.remote_control.bound_port() {
                 Some(port) => format!("http://127.0.0.1:{port}/"),
-                None => "off".to_owned(),
+                None => tr.t("off").to_owned(),
             });
             ui.end_row();
-            ui.label("Styles directory");
+            ui.label(tr.t("Styles directory"));
             ui.monospace(
                 std::env::var("ROSM_STYLES_DIR")
                     .unwrap_or_else(|_| "~/.config/rosm/styles".to_owned()),

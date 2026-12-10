@@ -2975,6 +2975,7 @@ impl RosmApp {
         self.shell.ui_scale = saved.ui_scale.clamp(0.7, 2.0);
         self.shell.font_size = saved.font_size.clamp(9.0, 24.0);
         self.shell.preferences.language = saved.language.clone();
+        self.shell.language = crate::i18n::Language::from_setting(&saved.language);
         self.shell.preferences.ui_scale = format!("{}", self.shell.ui_scale);
         self.remote_control.port = saved.remote_control_port;
         self.remote_control.port_input = saved.remote_control_port.to_string();
@@ -3010,6 +3011,7 @@ impl RosmApp {
             self.map.style.add_file_entry(path);
         }
         let Some(path) = SavedSettings::default_path() else {
+            self.shell.language = crate::i18n::Language::from_setting(&self.shell.preferences.language);
             return Ok(());
         };
         if path.exists() {
@@ -3027,6 +3029,7 @@ impl RosmApp {
             return Ok(());
         }
         self.settings_path = Some(path);
+        self.shell.language = crate::i18n::Language::from_setting(&self.shell.preferences.language);
         Ok(())
     }
 

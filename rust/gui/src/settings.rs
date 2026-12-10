@@ -140,7 +140,7 @@ pub struct SavedSettings {
     pub ui_scale: f32,
     /// Base body font size in points.
     pub font_size: f32,
-    /// Interface language code (English is the bundled deck).
+    /// Interface language setting: `system`, or a shipped catalog code.
     pub language: String,
     /// Upload strategy key (`single`, `chunked`, `individual`).
     pub upload_strategy: String,
@@ -221,7 +221,7 @@ impl Default for SavedSettings {
             grid_rotation: 0.0,
             ui_scale: 1.0,
             font_size: 14.5,
-            language: "en".to_owned(),
+            language: crate::i18n::SYSTEM_SETTING.to_owned(),
             upload_strategy: "single".to_owned(),
             upload_chunk_size: 1000,
             remote_control_enabled: false,
@@ -592,7 +592,7 @@ impl SavedSettings {
             || self.grid_rotation != 0.0
             || self.ui_scale != 1.0
             || self.font_size != 14.5
-            || self.language != "en"
+            || self.language != crate::i18n::SYSTEM_SETTING
         {
             out.push_str("\n[display]\n");
             if !self.map_background.is_empty() {

@@ -1223,7 +1223,8 @@ impl Editor {
             if unique.len() < 2 || unique.len() > 3 {
                 return err("select exactly two or three nodes (or one way with them)");
             }
-            let mut points: Vec<(i64, f64, f64)> = Vec::new();
+            // id, lat, lon, east, north
+            let mut points: Vec<(i64, f64, f64, f64, f64)> = Vec::new();
             for node in &unique {
                 let Some(target) = data.node(*node) else {
                     return err(format!("node {node} does not exist"));
@@ -1231,101 +1232,71 @@ impl Editor {
                 if target.deleted {
                     return err(format!("node {node} is deleted"));
                 }
-                points.push((*node, target.lat, target.lon));
+                let (east, north) = east_north(target.lat, target.lon);
+                points.push((*node, target.lat, target.lon, east, north));
             }
-            let scale = points
-                .iter()
-                .map(|(_, lat, _)| lat.to_radians().cos())
-                .sum::<f64>()
-                / points.len() as f64;
-            let scale = scale.max(1e-6);
-            // Local planar frame: y = lat, x = lon * scale.
-            let (center_y, center_x) = if points.len() == 2 {
+            let (center_east, center_north) = if points.len() == 2 {
                 (
-                    (points[0].1 + points[1].1) / 2.0,
-                    (points[0].2 + points[1].2) / 2.0 * scale,
+                    (points[0].3 + points[1].3) / 2.0,
+                    (points[0].4 + points[1].4) / 2.0,
                 )
             } else {
-                let (ax, ay) = (points[0].2 * scale, points[0].1);
-                let (bx, by) = (points[1].2 * scale, points[1].1);
-                let (cx, cy) = (points[2].2 * scale, points[2].1);
-                let d = 2.0 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by));
-                if d.abs() < 1e-15 {
-                    return err("the three nodes are on one line");
+                let projected: Vec<(i64, f64, f64)> = points
+                    .iter()
+                    .map(|(id, _, _, east, north)| (*id, *east, *north))
+                    .collect();
+                match circle_center(&projected) {
+                    Some(center) => center,
+                    None => return err("the three nodes are on one line"),
                 }
-                let a2 = ax * ax + ay * ay;
-                let b2 = bx * bx + by * by;
-                let c2 = cx * cx + cy * cy;
-                (
-                    (a2 * (cx - bx) + b2 * (ax - cx) + c2 * (bx - ax)) / d,
-                    (a2 * (by - cy) + b2 * (cy - ay) + c2 * (ay - by)) / d,
-                )
             };
-            let center_lat = center_y;
-            let center_lon = center_x / scale;
-            let radius = ((points[0].1 - center_lat).powi(2)
-                + ((points[0].2 - center_lon) * scale).powi(2))
+            let radius = ((points[0].3 - center_east).powi(2)
+                + (points[0].4 - center_north).powi(2))
             .sqrt();
-            if radius <= 1e-12 {
+            if radius <= 0.0 {
                 return err("the nodes are all at the same position");
             }
-            let radius_m = radius * 111_320.0;
-            let mut count = (6.0 * radius_m.sqrt()).ceil() as usize;
-            if !count.is_multiple_of(2) {
-                count += 1;
+            let (center_lat, center_lon) = lat_lon(center_east, center_north);
+            let radius_in_meters = haversine_m((points[0].1, points[0].2), (center_lat, center_lon));
+            let mut number_of_nodes = (6.0 * radius_in_meters.sqrt()).ceil() as usize;
+            if !number_of_nodes.is_multiple_of(2) {
+                number_of_nodes += 1;
             }
-            count = count.clamp(6, 1000);
+            number_of_nodes = number_of_nodes.max(6);
 
-            // Original nodes ordered by angle around the center.
-            let mut polar: Vec<(f64, i64)> = points
+            // JOSM sorts the nodes by their standard math angle around the center.
+            let mut angles: Vec<(f64, i64)> = points
                 .iter()
-                .map(|(id, lat, lon)| {
-                    let (y, x) = (lat - center_lat, (lon - center_lon) * scale);
-                    (x.atan2(y), *id)
+                .map(|(id, _, _, east, north)| {
+                    ((north - center_north).atan2(east - center_east), *id)
                 })
                 .collect();
-            polar.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+            angles.sort_by(|a, b| a.0.total_cmp(&b.0));
 
-            // Distribute the extra nodes over the arcs (largest remainder).
-            let extra = count.saturating_sub(polar.len());
-            let mut widths = Vec::new();
-            let mut counts = vec![0usize; polar.len()];
-            let mut remainders = Vec::new();
-            for index in 0..polar.len() {
-                let mut width = polar[(index + 1) % polar.len()].0 - polar[index].0;
+            let mut widths = Vec::with_capacity(angles.len());
+            for index in 0..angles.len() {
+                let mut width = angles[(index + 1) % angles.len()].0 - angles[index].0;
                 if width < 0.0 {
                     width += std::f64::consts::TAU;
                 }
                 widths.push(width);
-                let part = width / std::f64::consts::TAU * extra as f64;
-                counts[index] = part.floor() as usize;
-                remainders.push(part - part.floor());
             }
-            let mut assigned: usize = counts.iter().sum();
-            while assigned < extra {
-                let mut best = 0;
-                for index in 1..remainders.len() {
-                    if remainders[index] > remainders[best] {
-                        best = index;
-                    }
-                }
-                counts[best] += 1;
-                remainders[best] = -1.0;
-                assigned += 1;
-            }
+            let extra = number_of_nodes.saturating_sub(angles.len());
+            let counts = distribute_circle_nodes(&widths, extra);
 
             let mut way_nodes: Vec<i64> = Vec::new();
-            for (index, (angle, id)) in polar.iter().enumerate() {
+            for (index, (angle, id)) in angles.iter().enumerate() {
                 way_nodes.push(*id);
-                let width = widths[index];
+                let delta = widths[index];
                 for step in 0..counts[index] {
-                    let alpha = angle + width * (step + 1) as f64 / (counts[index] + 1) as f64;
-                    let id = ids.new_node();
-                    let mut node = Node::new(
-                        id,
-                        center_lat + radius * alpha.cos(),
-                        center_lon + radius * alpha.sin() / scale,
+                    let alpha = angle + (step + 1) as f64 * delta / (counts[index] + 1) as f64;
+                    let (x, y) = (
+                        center_east + radius * alpha.cos(),
+                        center_north + radius * alpha.sin(),
                     );
+                    let (lat, lon) = lat_lon(x, y);
+                    let id = ids.new_node();
+                    let mut node = Node::new(id, lat, lon);
                     node.modified = true;
                     data.insert_node(node);
                     way_nodes.push(id);
@@ -1333,6 +1304,33 @@ impl Editor {
             }
             let first = way_nodes[0];
             way_nodes.push(first);
+
+            // JOSM orders the ring by traffic hand (right-hand traffic here) or by the
+            // replaced way's direction.
+            let ring: Vec<(f64, f64)> = way_nodes
+                .iter()
+                .filter_map(|id| data.node(*id).map(|node| (node.lat, node.lon)))
+                .collect();
+            let reverse = match replace_way {
+                Some(way) => match data.way(way) {
+                    Some(way) if !way.deleted && way.nodes.len() >= 3 => {
+                        let mut way_nodes = way.nodes.clone();
+                        if !way.is_closed() {
+                            way_nodes.push(way_nodes[0]);
+                        }
+                        let way_ring: Vec<(f64, f64)> = way_nodes
+                            .iter()
+                            .filter_map(|id| data.node(*id).map(|node| (node.lat, node.lon)))
+                            .collect();
+                        is_clockwise(&way_ring) != is_clockwise(&ring)
+                    }
+                    _ => is_clockwise(&ring),
+                },
+                None => is_clockwise(&ring),
+            };
+            if reverse {
+                way_nodes.reverse();
+            }
 
             match replace_way {
                 Some(way) => {

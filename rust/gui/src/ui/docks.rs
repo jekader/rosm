@@ -204,22 +204,27 @@ fn layer_list(app: &mut RosmApp, ui: &mut egui::Ui) {
     let mut remove = None;
     let mut visibility = None;
     let mut merge = None;
+    let mut visibility_changed = false;
     for index in 0..count {
-        let layer = &app.data_layers.items[index];
+        let (name, dirty, detail, mut visible) = {
+            let layer = &app.data_layers.items[index];
+            (
+                layer.name.clone(),
+                if index == active { app.dirty } else { layer.dirty },
+                layer
+                    .source
+                    .as_ref()
+                    .map(|source| source.display().to_string())
+                    .unwrap_or_else(|| tr.t("Unsaved OSM data").to_owned()),
+                layer.visible,
+            )
+        };
         let is_active = index == active;
-        let name = layer.name.clone();
-        let dirty = if is_active { app.dirty } else { layer.dirty };
         let title = if dirty {
             format!("{name} •")
         } else {
             name
         };
-        let detail = layer
-            .source
-            .as_ref()
-            .map(|source| source.display().to_string())
-            .unwrap_or_else(|| tr.t("Unsaved OSM data").to_owned());
-        let mut visible = layer.visible;
         let counts = info_counts(app, index);
         ui.horizontal(|ui| {
             if ui
@@ -242,6 +247,15 @@ fn layer_list(app: &mut RosmApp, ui: &mut egui::Ui) {
                 ui.label(format!("{}: {}", tr.t("Nodes"), counts.0));
                 ui.label(format!("{}: {}", tr.t("Ways"), counts.1));
                 ui.label(format!("{}: {}", tr.t("Relations"), counts.2));
+                ui.separator();
+                // The Nodes/Ways rows used to sit under the layer; they are
+                // visibility toggles, so they live in the Info menu too.
+                visibility_changed |= ui
+                    .checkbox(&mut app.map.show_nodes, tr.t("Nodes"))
+                    .changed();
+                visibility_changed |= ui
+                    .checkbox(&mut app.map.show_ways, tr.t("Ways"))
+                    .changed();
             });
             if response.clicked() {
                 switch = Some(index);
@@ -262,20 +276,9 @@ fn layer_list(app: &mut RosmApp, ui: &mut egui::Ui) {
                 remove = Some(index);
             }
         });
-        if is_active {
-            let mut changed = false;
-            ui.indent("active_layer_children", |ui| {
-                changed |= ui
-                    .checkbox(&mut app.map.show_nodes, tr.t("Nodes"))
-                    .changed();
-                changed |= ui
-                    .checkbox(&mut app.map.show_ways, tr.t("Ways"))
-                    .changed();
-            });
-            if changed {
-                app.remember_ui_settings();
-            }
-        }
+    }
+    if visibility_changed {
+        app.remember_ui_settings();
     }
     if let Some((index, visible)) = visibility {
         app.set_data_layer_visible(index, visible);
@@ -1132,6 +1135,52 @@ mod tests {
         assert_eq!(info_counts(&app, 0), (2, 1, 0));
         assert_eq!(info_counts(&app, 1), (0, 0, 0));
         assert_eq!(info_counts(&app, 9), (0, 0, 0));
+    }
+
+    fn collect_text(shape: &egui::Shape, out: &mut Vec<String>) {
+        match shape {
+            egui::Shape::Text(text) => out.push(text.galley.text().to_owned()),
+            egui::Shape::Vec(shapes) => {
+                for shape in shapes {
+                    collect_text(shape, out);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    #[test]
+    fn a_layer_row_lists_no_node_or_way_rows() {
+        let mut app = RosmApp::new(rosm_core::xml::parse_str(
+            "<osm version='0.6'><node id='1' lat='0' lon='0'/><node id='2' lat='1' lon='1'/><way id='10'><nd ref='1'/><nd ref='2'/></way></osm>",
+        ));
+        let ctx = egui::Context::default();
+        let mut input = egui::RawInput::default();
+        input.screen_rect = Some(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::vec2(320.0, 600.0),
+        ));
+        let mut output = ctx.run_ui(input, |ui| {
+            egui::ScrollArea::vertical().show(ui, |ui| layer_list(&mut app, ui));
+        });
+        output.textures_delta.clear();
+        let mut texts = Vec::new();
+        for clipped in &output.shapes {
+            collect_text(&clipped.shape, &mut texts);
+        }
+        // The Nodes/Ways rows (and their counts) belong to the Info menu now.
+        assert!(
+            !texts.iter().any(|text| text == "Nodes" || text == "Ways"),
+            "layer row still lists primitive rows: {texts:?}"
+        );
+        assert!(
+            !texts.iter().any(|text| text.contains("(2)") || text.contains("(1)")),
+            "layer row still lists counts: {texts:?}"
+        );
+        assert!(
+            !texts.is_empty(),
+            "the layer list rendered nothing: {texts:?}"
+        );
     }
 
     #[test]

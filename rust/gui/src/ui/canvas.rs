@@ -3,7 +3,8 @@
 
 use egui::{Button, Context, CornerRadius, Frame, Margin, Rect};
 
-use super::{Tool, context_menu, theme};
+use super::shortcuts::Command;
+use super::{Tool, context_menu, menu, theme};
 use crate::app::RosmApp;
 use crate::osm::PrimitiveRef;
 use crate::tools::{
@@ -801,6 +802,48 @@ fn overlay(app: &mut RosmApp, ctx: &Context, rect: Rect) {
         .show(ctx, |ui| {
             scale_overlay(ui, metres);
         });
+    improve_controls(app, ctx, rect);
+}
+
+/// The improve-geometry actions offered while the Improve tool is active, in
+/// JOSM's Tools menu order.
+fn improve_actions() -> [Command; 6] {
+    [
+        Command::AlignInCircle,
+        Command::AlignInLine,
+        Command::DistributeNodes,
+        Command::Orthogonalize,
+        Command::Mirror,
+        Command::CreateCircle,
+    ]
+}
+
+/// While the Improve geometry tool (W) is active, a small palette of the
+/// improve-way actions next to the existing drag-move and segment-insert
+/// behaviour. Every entry goes through [`menu::command_button`], so its label,
+/// shortcut and enabled state are exactly the ones the menus use.
+fn improve_controls(app: &mut RosmApp, ctx: &Context, rect: Rect) {
+    if app.shell.tool != Tool::Improve {
+        return;
+    }
+    egui::Area::new(egui::Id::unique("canvas_improve_controls"))
+        .fixed_pos(rect.left_top() + egui::vec2(OVERLAY_MARGIN, OVERLAY_MARGIN))
+        .order(egui::Order::Foreground)
+        .fade_in(false)
+        .show(ctx, |ui| {
+            Frame::new()
+                .fill(theme::section_bg(true))
+                .corner_radius(CornerRadius::same(8))
+                .inner_margin(Margin::same(5))
+                .show(ui, |ui| {
+                    ui.set_min_width(170.0);
+                    ui.label(egui::RichText::new("Improve geometry").strong());
+                    ui.spacing_mut().item_spacing.y = 3.0;
+                    for command in improve_actions() {
+                        menu::command_button(app, ui, command.title(), command);
+                    }
+                });
+        });
 }
 
 #[cfg(test)]
@@ -819,6 +862,35 @@ mod tests {
         );
         assert!(scale.x < controls.x, "the scale ruler is left of the buttons");
         assert!((scale.y + SCALE_HEIGHT + OVERLAY_MARGIN - rect.bottom()).abs() < 0.01);
+    }
+
+    #[test]
+    fn the_improve_panel_offers_the_geometry_commands_with_menu_enablement() {
+        let actions = improve_actions();
+        assert!(actions.contains(&Command::AlignInLine));
+        assert!(actions.contains(&Command::AlignInCircle));
+        assert!(actions.contains(&Command::Orthogonalize));
+
+        let mut app = RosmApp::new(rosm_core::xml::parse_str(
+            r#"<osm version='0.6'>
+              <node id='1' lat='10.0000' lon='20.0000'/>
+              <node id='2' lat='10.0010' lon='20.0020'/>
+              <way id='10'><nd ref='1'/><nd ref='2'/></way>
+            </osm>"#,
+        ));
+        for command in actions {
+            assert!(
+                !menu::command_enabled(&app, command),
+                "{command:?} with no selection"
+            );
+        }
+        app.select_primitive(PrimitiveRef::Way(10));
+        for command in actions {
+            assert!(
+                menu::command_enabled(&app, command),
+                "{command:?} with a way selected"
+            );
+        }
     }
 
     #[test]

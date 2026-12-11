@@ -23,6 +23,10 @@ egui-file-dialog = { version = "0.17", default-features = false }
 
 # Keep the first slice cheap to build: no debug info for dependencies and a
 # smaller self footprint means the wgpu/naga stack links in modest memory.
+[dev-dependencies]
+# Golden render comparisons decode and write PNG frames.
+image = { version = "0.25", default-features = false, features = ["png"] }
+
 [profile.dev]
 debug = 0
 

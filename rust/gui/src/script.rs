@@ -1091,6 +1091,16 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
             }
             app.set_language(setting);
         }
+        "theme" => {
+            // Pin the shell theme for a screenshot: dark, light or system.
+            let mode = match rest.trim() {
+                "dark" => crate::ui::ThemeMode::Dark,
+                "light" => crate::ui::ThemeMode::Light,
+                "system" => crate::ui::ThemeMode::System,
+                other => return Err(format!("unknown theme {other:?} (dark, light or system)")),
+            };
+            app.shell.theme = mode;
+        }
         "preferences" => app.open_preferences(),
         "plugin-enable" | "plugin-disable" => {
             let id = rest.trim();

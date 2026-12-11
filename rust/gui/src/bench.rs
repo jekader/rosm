@@ -200,8 +200,10 @@ fn subset(data: &DataSet, divisor: usize) -> DataSet {
 }
 
 /// Measures the edit snapshot cost: a whole `DataSet` clone, the three maps
-/// separately, real single commands through [`Editor`] and undo, and how the
-/// clone scales with the number of primitives.
+/// separately, real single commands through [`Editor`] and undo, how the clone
+/// scales with the number of primitives, and the delete/compaction path (time
+/// per delete, lookup time and leaf memory before and after a mass deletion,
+/// with the automatic compaction on and off).
 pub fn run_edits(path: &Path, options: EditOptions) -> Result<(), Box<dyn Error>> {
     let data = read_osm_file(path)?;
     let repeats = options.repeats.max(1);
@@ -356,7 +358,130 @@ pub fn run_edits(path: &Path, options: EditOptions) -> Result<(), Box<dyn Error>
             seconds * 1e9 / count.max(1) as f64,
         );
     }
+
+    // Delete-heavy bench: the leaves a mass deletion empties, and what
+    // compaction gives back. Each run starts from a freshly packed map so its
+    // leaves are not shared with the document.
+    println!("phase delete-bench: 90% of each map removed one primitive at a time");
+    let mut way_ids = Vec::new();
+    let mut keep_ways = Vec::new();
+    for (index, id) in data.ways.keys().copied().enumerate() {
+        if index % 10 == 0 {
+            keep_ways.push(id);
+        } else {
+            way_ids.push(id);
+        }
+    }
+    let way_entries: Vec<_> = data.ways.iter().map(|(id, way)| (*id, way.clone())).collect();
+    delete_bench("ways", &way_entries, &way_ids, &keep_ways);
+
+    let mut node_ids = Vec::new();
+    let mut keep_nodes = Vec::new();
+    for (index, id) in data.nodes.keys().copied().enumerate() {
+        if index % 10 == 0 {
+            keep_nodes.push(id);
+        } else {
+            node_ids.push(id);
+        }
+    }
+    let node_entries: Vec<_> = data.nodes.iter().map(|(id, node)| (*id, node.clone())).collect();
+    delete_bench("nodes", &node_entries, &node_ids, &keep_nodes);
     Ok(())
+}
+
+/// Lookup cost over a fixed number of probes: `hits` are keys still in the
+/// map, `misses` keys already removed. Returns nanoseconds per lookup.
+fn probe_lookups<V: Clone>(
+    map: &rosm_core::pmap::PMap<i64, V>,
+    hits: &[i64],
+    misses: &[i64],
+    probes: usize,
+) -> (f64, f64) {
+    let mut sink = 0usize;
+    let start = Instant::now();
+    for index in 0..probes {
+        if map.get(&hits[index % hits.len()]).is_some() {
+            sink += 1;
+        }
+    }
+    let hit = start.elapsed().as_secs_f64() * 1e9 / probes as f64;
+    let start = Instant::now();
+    for index in 0..probes {
+        if map.get(&misses[index % misses.len()]).is_none() {
+            sink += 1;
+        }
+    }
+    let miss = start.elapsed().as_secs_f64() * 1e9 / probes as f64;
+    std::hint::black_box(sink);
+    (hit, miss)
+}
+
+/// One mass deletion on a fresh map, with compaction on and off, printing the
+/// delete cost, the lookup cost and the leaf memory at each step.
+fn delete_bench<V: Clone>(
+    label: &str,
+    entries: &[(i64, V)],
+    delete: &[i64],
+    keep: &[i64],
+) {
+    const PROBES: usize = 100_000;
+    let entry_bytes = std::mem::size_of::<(i64, V)>();
+    let leaf_mib = |capacity: usize| capacity as f64 * entry_bytes as f64 / (1024.0 * 1024.0);
+    let build = || -> rosm_core::pmap::PMap<i64, V> { entries.iter().cloned().collect() };
+
+    println!(
+        "phase delete-{label:<10} {} of {} removed, {PROBES} lookups per probe, {} bytes/entry",
+        delete.len(),
+        entries.len(),
+        entry_bytes,
+    );
+
+    for (mode, auto) in [("auto", true), ("off", false)] {
+        let mut map = build();
+        map.set_auto_compact(auto);
+        let before = map.stats();
+        let (hit_before, miss_before) = probe_lookups(&map, keep, delete, PROBES);
+        let start = Instant::now();
+        for id in delete {
+            map.remove(id);
+        }
+        let elapsed = start.elapsed().as_secs_f64();
+        let (hit_after, miss_after) = probe_lookups(&map, keep, delete, PROBES);
+        let after = map.stats();
+        println!(
+            "phase delete-{label}-{mode:<6} {:9.1} ms  {:7.3} us/del  leaves {:>4} -> {:<4}  \
+             capacity {:>7} -> {:<7}  map {:6.2} -> {:6.2} MiB",
+            elapsed * 1000.0,
+            elapsed * 1e6 / delete.len().max(1) as f64,
+            before.leaves,
+            after.leaves,
+            before.capacity,
+            after.capacity,
+            leaf_mib(before.capacity),
+            leaf_mib(after.capacity),
+        );
+        println!(
+            "phase delete-{label}-{mode:<6} lookup hit {:6.1} -> {:<6.1} ns  miss {:6.1} -> {:.1} ns",
+            hit_before, hit_after, miss_before, miss_after,
+        );
+        if !auto {
+            let start = Instant::now();
+            map.compact();
+            let elapsed = start.elapsed().as_secs_f64();
+            let compacted = map.stats();
+            println!(
+                "phase delete-{label}-compact {:9.1} ms  leaves {:>4} -> {:<4}  capacity {:>7} -> {:<7}  \
+                 map {:6.2} -> {:6.2} MiB",
+                elapsed * 1000.0,
+                after.leaves,
+                compacted.leaves,
+                after.capacity,
+                compacted.capacity,
+                leaf_mib(after.capacity),
+                leaf_mib(compacted.capacity),
+            );
+        }
+    }
 }
 
 /// A synthetic dense dataset for the vertex bench and the budget regression

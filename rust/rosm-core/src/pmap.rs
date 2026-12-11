@@ -10,6 +10,13 @@
 //! This is the map behind [`crate::model::DataSet`]'s node, way and relation
 //! tables. It exposes the subset of the ordered-map interface the model and
 //! its readers/writers use.
+//!
+//! Removal leaves gaps in the leaves, and a mass deletion (a purge, a script
+//! deleting thousands of ways) would otherwise keep the original leaf count
+//! forever. [`PMap::compact`] rebuilds the leaf index from the sorted entries;
+//! it is triggered automatically once the average leaf is half empty and at
+//! least half the current entries have been removed since the last rebuild, so
+//! the O(n) pass is amortised over n/2 deletions and never runs per edit.
 
 use std::fmt;
 use std::sync::Arc;
@@ -23,14 +30,35 @@ const LEAF: usize = 256;
 /// A leaf is split when it grows past this, and is never merged while it holds
 /// at least this many entries.
 const SPLIT: usize = LEAF + 1;
+/// A compaction rebuilds the index when the leaves are at most this full
+/// (average occupancy of 1 in 2)...
+const COMPACT_FILL_DIVISOR: usize = 2;
+/// ...and at least this many entries were removed since the last rebuild, so
+/// the O(n) pass is never paid per edit (and not at all for small deletions).
+const COMPACT_MIN_REMOVED: usize = 64;
 
 type Leaf<K, V> = Vec<(K, V)>;
+
+/// Leaf and entry counts of a [`PMap`], for memory and fragmentation
+/// diagnostics.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct PMapStats {
+    pub len: usize,
+    pub leaves: usize,
+    /// Sum of the leaves' vector capacities: what the leaf storage can hold
+    /// without reallocating.
+    pub capacity: usize,
+}
 
 /// Persistent ordered map from `K` to `V`.
 pub struct PMap<K, V> {
     /// Leaf index: the largest key of each leaf maps to the leaf.
     leaves: OrdMap<K, Arc<Leaf<K, V>>>,
     len: usize,
+    /// Entries removed since the last compaction; drives the threshold.
+    removed: usize,
+    /// Automatic compaction on removal (on by default).
+    auto_compact: bool,
 }
 
 impl<K, V> Clone for PMap<K, V> {
@@ -38,6 +66,8 @@ impl<K, V> Clone for PMap<K, V> {
         Self {
             leaves: self.leaves.clone(),
             len: self.len,
+            removed: self.removed,
+            auto_compact: self.auto_compact,
         }
     }
 }
@@ -47,6 +77,8 @@ impl<K, V> Default for PMap<K, V> {
         Self {
             leaves: OrdMap::new(),
             len: 0,
+            removed: 0,
+            auto_compact: true,
         }
     }
 }
@@ -93,6 +125,26 @@ impl<K: Ord, V> PMap<K, V> {
 
     pub fn values(&self) -> Values<'_, K, V> {
         Values(self.iter())
+    }
+
+    /// Leaf/entry counts, for the fragmentation and memory diagnostics.
+    pub fn stats(&self) -> PMapStats {
+        PMapStats {
+            len: self.len,
+            leaves: self.leaves.len(),
+            capacity: self.leaves.values().map(|leaf| leaf.capacity()).sum(),
+        }
+    }
+
+    /// Whether a removal may trigger a compaction. See [`Self::compact`].
+    pub fn auto_compact(&self) -> bool {
+        self.auto_compact
+    }
+
+    /// Turns the automatic compaction on removal on or off. Off is for
+    /// measurement (the delete bench compares both) and tests.
+    pub fn set_auto_compact(&mut self, enabled: bool) {
+        self.auto_compact = enabled;
     }
 }
 
@@ -186,16 +238,70 @@ impl<K: Ord + Clone, V: Clone> PMap<K, V> {
         };
         let (_, value) = leaf.remove(index);
         self.len -= 1;
+        self.removed += 1;
         if let Some((new_max, _)) = leaf.last() {
             let new_max = new_max.clone();
             self.leaves.insert(new_max, Arc::new(leaf));
         }
+        self.maybe_compact();
         Some(value)
     }
 
     pub fn clear(&mut self) {
         self.leaves.clear();
         self.len = 0;
+        self.removed = 0;
+    }
+
+    /// Rebuilds the leaf index from the sorted entries, packing them into full
+    /// leaves (the last one exactly sized). This drops the leaves a mass
+    /// deletion left half empty and releases their capacity.
+    ///
+    /// Removal calls this automatically when the leaves are half empty and at
+    /// least half of the current entries were removed since the last rebuild;
+    /// [`Self::set_auto_compact`] turns that off for measurement.
+    pub fn compact(&mut self) {
+        if self.leaves.is_empty() {
+            return;
+        }
+        let mut entries: Vec<(K, V)> = Vec::with_capacity(self.len);
+        // The leaves are in key order and each is sorted, so taking the
+        // entries in leaf order keeps them sorted. A leaf that is still shared
+        // with a snapshot has to be cloned; a unique one is moved.
+        for (_, shared) in std::mem::take(&mut self.leaves) {
+            match Arc::try_unwrap(shared) {
+                Ok(leaf) => entries.extend(leaf),
+                Err(shared) => entries.extend(shared.iter().map(|(k, v)| (k.clone(), v.clone()))),
+            }
+        }
+        let mut leaves = OrdMap::new();
+        let mut rest = entries.into_iter();
+        loop {
+            let mut leaf: Leaf<K, V> = rest.by_ref().take(LEAF).collect();
+            if leaf.is_empty() {
+                break;
+            }
+            let max = leaf.last().expect("not empty").0.clone();
+            // Full leaves already have exactly LEAF slots; the tail is
+            // shrunk so a nearly empty last leaf does not keep a full block.
+            leaf.shrink_to_fit();
+            leaves.insert(max, Arc::new(leaf));
+        }
+        self.leaves = leaves;
+        self.removed = 0;
+    }
+
+    /// Compacts once the O(n) rebuild has been earned by enough removals and
+    /// the leaves are half empty. The check itself is O(1).
+    fn maybe_compact(&mut self) {
+        if !self.auto_compact || self.leaves.len() <= 1 {
+            return;
+        }
+        let capacity = self.leaves.len() * LEAF;
+        let half_empty = self.len * COMPACT_FILL_DIVISOR <= capacity;
+        if half_empty && self.removed >= (self.len / 2).max(COMPACT_MIN_REMOVED) {
+            self.compact();
+        }
     }
 }
 
@@ -223,10 +329,16 @@ impl<K: Ord + Clone, V: Clone> FromIterator<(K, V)> for PMap<K, V> {
             }
         }
         if !leaf.is_empty() {
+            leaf.shrink_to_fit();
             let max = leaf.last().expect("not empty").0.clone();
             leaves.insert(max, Arc::new(leaf));
         }
-        Self { leaves, len }
+        Self {
+            leaves,
+            len,
+            removed: 0,
+            auto_compact: true,
+        }
     }
 }
 
@@ -402,5 +514,56 @@ mod tests {
         let map = sample();
         let owned: Vec<i64> = map.clone().into_iter().map(|(k, _)| k).collect();
         assert_eq!(owned, (0..1000).collect::<Vec<_>>());
+    }
+
+    /// Deletes every entry whose key is not in `keep`.
+    fn keep_only(map: &mut PMap<i64, String>, keep: &[i64]) {
+        let drop: Vec<i64> = map.keys().copied().filter(|key| !keep.contains(key)).collect();
+        for key in drop {
+            assert!(map.remove(&key).is_some());
+        }
+    }
+
+    #[test]
+    fn removal_compacts_half_empty_leaves() {
+        let mut map = sample();
+        assert_eq!(map.stats().leaves, 4);
+        // One entry per leaf survives, so no leaf is dropped by `remove`.
+        keep_only(&mut map, &[0, 300, 600, 900]);
+        let stats = map.stats();
+        assert_eq!(stats.len, 4);
+        assert_eq!(stats.leaves, 1, "the empty leaves were rebuilt: {stats:?}");
+        assert!(stats.capacity <= LEAF, "{stats:?}");
+        assert_eq!(map.keys().copied().collect::<Vec<_>>(), vec![0, 300, 600, 900]);
+    }
+
+    #[test]
+    fn compaction_is_optional_and_can_be_run_explicitly() {
+        let mut map = sample();
+        map.set_auto_compact(false);
+        keep_only(&mut map, &[0, 300, 600, 900]);
+        let fragmented = map.stats();
+        assert_eq!(fragmented.leaves, 4, "no automatic rebuild");
+        assert_eq!(fragmented.len, 4);
+        map.compact();
+        let compacted = map.stats();
+        assert_eq!(compacted.len, 4);
+        assert_eq!(compacted.leaves, 1);
+        assert!(compacted.capacity < fragmented.capacity, "{compacted:?}");
+        assert_eq!(map.keys().copied().collect::<Vec<_>>(), vec![0, 300, 600, 900]);
+    }
+
+    #[test]
+    fn compaction_keeps_shared_snapshots() {
+        let mut map = sample();
+        let snapshot = map.clone();
+        keep_only(&mut map, &[0, 300, 600, 900]);
+        // The rebuild clones the leaves the snapshot still shares.
+        assert_eq!(snapshot.len(), 1000);
+        for key in 0..1000 {
+            assert!(snapshot.get(&key).is_some(), "snapshot lost {key}");
+        }
+        assert_eq!(map.len(), 4);
+        assert_eq!(map.keys().copied().collect::<Vec<_>>(), vec![0, 300, 600, 900]);
     }
 }

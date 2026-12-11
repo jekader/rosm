@@ -61,7 +61,7 @@ OPTIONS:
     --screenshot <out.png>  Render one frame headlessly and save it as a PNG.
     --bench-frames <N>      Render N frames headlessly and print the average phase times.
     --bench-perf            Time parse, app build, validator and two map views.
-    --bench-edit            Time the edit snapshot clone, real commands and undo.
+    --bench-edit            Time the edit snapshot clone, real commands, undo and mass deletion.
     --bench-vertices        Report shapes and vertices per layer at each zoom level.
     --zooms <Z,Z,...>       Zoom levels for --bench-vertices (default 4,6,8,10,12,14,16,19).
     --vertex-budget <N>     Vertex allowance for --bench-vertices (default unlimited).

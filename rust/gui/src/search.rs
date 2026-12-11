@@ -35,6 +35,8 @@
 //! | `nodes:>2`, `ways:1-3`, `members:2`, `tags:0` | member and tag counts |
 //! | `user:name`, `uid:7` | last editor |
 //! | `role:outer` | relation member role |
+//! | `preset:"Name"`, `preset:Name` | the named preset applies (unique exact or partial name) |
+//! | `mapcss:"selector"`, `[selector]` | the MapCSS selector matches |
 //! | `selected`, `modified`, `new`, `deleted`, `incomplete`, `untagged`, `closed`, `all` | state |
 //! | `inview`, `indownloadedarea`, `allindownloadedarea` | area selectors |
 //!
@@ -62,12 +64,16 @@
 //! Parse errors carry the character position of the offending token, so the
 //! dialog can show a caret under the input instead of failing silently.
 
+use std::cell::OnceCell;
 use std::cmp::Ordering;
 use std::fmt;
 
 use fancy_regex::Regex;
 
+use crate::mapcss;
+use crate::mapcss::data::{DataSet as MapCssDataSet, Prim as MapCssPrim};
 use crate::osm::{self, DataSet, PrimitiveRef, Tags};
+use rosm_core::preset::{PresetCatalog, PresetItem, PresetKind};
 
 // ---------------------------------------------------------------------------------------
 // Errors
@@ -334,6 +340,7 @@ impl Tokenizer {
         }
         text
     }
+
 }
 
 // ---------------------------------------------------------------------------------------
@@ -440,6 +447,12 @@ enum Term {
     User(Option<String>),
     Uid(i64),
     Role(String),
+    /// A resolved preset: its tag template, type restriction and the
+    /// `match_expression` compiled into this grammar (when the preset has one).
+    Preset {
+        item: &'static PresetItem,
+        match_expression: Option<Box<Expr>>,
+    },
     Selected,
     Modified,
     New,
@@ -475,21 +488,9 @@ impl SearchQuery {
     /// Parses a search expression. An empty expression matches everything,
     /// like JOSM.
     pub fn parse(text: &str) -> Result<Self, ParseError> {
-        let tokens = Tokenizer::new(text).tokenize()?;
-        let mut parser = Parser { tokens, pos: 0 };
-        let expr = if parser.peek().kind == TokenKind::Eof {
-            Expr::Always
-        } else {
-            parser.parse_expression()?
-        };
-        if parser.peek().kind != TokenKind::Eof {
-            let token = parser.peek();
-            return Err(ParseError::new(
-                format!("unexpected {}", token_description(token)),
-                token.start,
-            ));
-        }
-        Ok(Self { expr })
+        Ok(Self {
+            expr: parse_expression_text(text)?,
+        })
     }
 
     /// Whether one primitive matches. Deleted primitives never match.
@@ -499,21 +500,33 @@ impl SearchQuery {
         primitive: PrimitiveRef,
         context: &SearchContext<'_>,
     ) -> bool {
-        if !osm::is_live(data, primitive) {
-            return false;
-        }
-        evaluate(&self.expr, data, primitive, context)
+        let mut mapcss = MapCssState::default();
+        self.matches_with(data, primitive, context, &mut mapcss)
+    }
+
+    /// [`Self::matches`] reusing the MapCSS state of a whole selection pass.
+    fn matches_with(
+        &self,
+        data: &DataSet,
+        primitive: PrimitiveRef,
+        context: &SearchContext<'_>,
+        mapcss: &mut MapCssState,
+    ) -> bool {
+        osm::is_live(data, primitive) && evaluate(&self.expr, data, primitive, context, mapcss)
     }
 
     /// Every matching live primitive, nodes then ways then relations, each by
     /// id.
     pub fn select(&self, data: &DataSet, context: &SearchContext<'_>) -> Vec<PrimitiveRef> {
+        // One MapCSS view and link cache for the whole pass: converting the
+        // data set per primitive would be quadratic on a real extract.
+        let mut mapcss = MapCssState::default();
         let mut found = Vec::new();
         let mut nodes: Vec<i64> = data.nodes.keys().copied().collect();
         nodes.sort_unstable();
         for id in nodes {
             let primitive = PrimitiveRef::Node(id);
-            if self.matches(data, primitive, context) {
+            if self.matches_with(data, primitive, context, &mut mapcss) {
                 found.push(primitive);
             }
         }
@@ -521,7 +534,7 @@ impl SearchQuery {
         ways.sort_unstable();
         for id in ways {
             let primitive = PrimitiveRef::Way(id);
-            if self.matches(data, primitive, context) {
+            if self.matches_with(data, primitive, context, &mut mapcss) {
                 found.push(primitive);
             }
         }
@@ -529,7 +542,7 @@ impl SearchQuery {
         relations.sort_unstable();
         for id in relations {
             let primitive = PrimitiveRef::Relation(id);
-            if self.matches(data, primitive, context) {
+            if self.matches_with(data, primitive, context, &mut mapcss) {
                 found.push(primitive);
             }
         }
@@ -656,7 +669,9 @@ impl Parser {
     }
 
     fn parse_term(&mut self, token: Token) -> Result<Expr, ParseError> {
-        let key = token.text;
+        let Token {
+            text: key, start, ..
+        } = token;
         match self.peek().kind {
             TokenKind::Equals => {
                 self.next();
@@ -706,17 +721,17 @@ impl Parser {
             }
             TokenKind::Colon => {
                 self.next();
-                self.parse_colon(key)
+                self.parse_colon(key, start)
             }
             TokenKind::Question => {
                 self.next();
                 Ok(Expr::Term(Term::BooleanTag { key }))
             }
-            _ => self.parse_bare(key),
+            _ => self.parse_bare(key, start),
         }
     }
 
-    fn parse_bare(&mut self, key: String) -> Result<Expr, ParseError> {
+    fn parse_bare(&mut self, key: String, position: usize) -> Result<Expr, ParseError> {
         let lower = key.to_ascii_lowercase();
         let term = match lower.as_str() {
             "all" => Expr::Always,
@@ -731,7 +746,7 @@ impl Parser {
             "indownloadedarea" => Expr::Term(Term::InDownloadedArea { all: false }),
             "allindownloadedarea" => Expr::Term(Term::InDownloadedArea { all: true }),
             "id" | "version" | "changeset" | "nodes" | "ways" | "relation" | "relations"
-            | "members" | "tags" | "type" | "user" | "uid" | "role" | "hasrole" => {
+            | "members" | "tags" | "type" | "user" | "uid" | "role" | "hasrole" | "preset" => {
                 return Err(ParseError::new(
                     format!("':' expected after '{key}'"),
                     self.peek().start,
@@ -742,7 +757,7 @@ impl Parser {
         Ok(term)
     }
 
-    fn parse_colon(&mut self, key: String) -> Result<Expr, ParseError> {
+    fn parse_colon(&mut self, key: String, key_position: usize) -> Result<Expr, ParseError> {
         match key.to_ascii_lowercase().as_str() {
             "type" => self.parse_type(),
             "id" => self.parse_range(RangeKind::Id),
@@ -753,6 +768,7 @@ impl Parser {
             "relation" | "relations" => self.parse_range(RangeKind::Relations),
             "members" => self.parse_range(RangeKind::Members),
             "tags" => self.parse_range(RangeKind::Tags),
+            "preset" => self.parse_preset(key_position),
             "user" => {
                 let value = self.read_value();
                 let user = match value.as_str() {
@@ -874,6 +890,29 @@ impl Parser {
         Ok(Expr::Term(Term::Range { kind, min, max }))
     }
 
+    fn parse_preset(&mut self, key_position: usize) -> Result<Expr, ParseError> {
+        let (name, position) = self
+            .read_required_value("a preset name after 'preset:'")
+            .map_err(|(message, start)| ParseError::new(message, start.max(key_position)))?;
+        let item = resolve_preset(&name).map_err(|message| ParseError::new(message, position))?;
+        let match_expression = match &item.match_expression {
+            Some(text) => Some(Box::new(parse_expression_text(text).map_err(|error| {
+                ParseError::new(
+                    format!(
+                        "the match expression of preset '{}' is invalid: {}",
+                        item.name, error.message
+                    ),
+                    position,
+                )
+            })?)),
+            None => None,
+        };
+        Ok(Expr::Term(Term::Preset {
+            item,
+            match_expression,
+        }))
+    }
+
     fn read_value(&mut self) -> String {
         if self.peek().kind == TokenKind::Word {
             self.next().text
@@ -894,6 +933,68 @@ impl Parser {
             ))
         }
     }
+}
+
+/// Parses one complete expression, as [`SearchQuery::parse`] does but without
+/// wrapping it. Also used for a preset's `match_expression`.
+fn parse_expression_text(text: &str) -> Result<Expr, ParseError> {
+    let tokens = Tokenizer::new(text).tokenize()?;
+    let mut parser = Parser { tokens, pos: 0 };
+    let expr = if parser.peek().kind == TokenKind::Eof {
+        Expr::Always
+    } else {
+        parser.parse_expression()?
+    };
+    if parser.peek().kind != TokenKind::Eof {
+        let token = parser.peek();
+        return Err(ParseError::new(
+            format!("unexpected {}", token_description(token)),
+            token.start,
+        ));
+    }
+    Ok(expr)
+}
+
+/// Resolves a preset name against the embedded JOSM catalogue: an exact
+/// case-insensitive name first, else a unique case-insensitive substring.
+fn resolve_preset(name: &str) -> Result<&'static PresetItem, String> {
+    let query = name.trim();
+    if query.is_empty() {
+        return Err("the name of the preset is required".to_owned());
+    }
+    let catalog = PresetCatalog::embedded();
+    let exact: Vec<&'static PresetItem> = catalog
+        .items
+        .iter()
+        .filter(|item| item.name.eq_ignore_ascii_case(query))
+        .collect();
+    match exact.len() {
+        0 => {}
+        1 => return Ok(exact[0]),
+        _ => return Err(ambiguous_preset(query, &exact)),
+    }
+    let lower = query.to_lowercase();
+    let partial: Vec<&'static PresetItem> = catalog
+        .items
+        .iter()
+        .filter(|item| item.name.to_lowercase().contains(&lower))
+        .collect();
+    match partial.len() {
+        0 => Err(format!("unknown preset '{query}'")),
+        1 => Ok(partial[0]),
+        _ => Err(ambiguous_preset(query, &partial)),
+    }
+}
+
+fn ambiguous_preset(query: &str, candidates: &[&PresetItem]) -> String {
+    let mut names: Vec<String> = candidates.iter().take(8).map(|item| item.label()).collect();
+    if candidates.len() > names.len() {
+        names.push(format!("and {} more", candidates.len() - names.len()));
+    }
+    format!(
+        "the preset name '{query}' is ambiguous: {}",
+        names.join(", ")
+    )
 }
 
 fn parse_range_text(text: &str) -> Option<(i64, i64)> {
@@ -933,25 +1034,96 @@ fn compile_regex(pattern: &str, position: usize) -> Result<Regex, ParseError> {
 // Evaluator
 // ---------------------------------------------------------------------------------------
 
+/// Per-search MapCSS state. The data-set view and the link-match cache are
+/// built once per [`SearchQuery::select`] pass; a single [`SearchQuery::matches`]
+/// call builds them for that one primitive.
+#[derive(Default)]
+struct MapCssState {
+    data: OnceCell<MapCssDataSet>,
+    link_cache: mapcss::LinkMatchCache,
+}
+
+impl MapCssState {
+    fn matches(
+        &mut self,
+        data: &DataSet,
+        selector: &mapcss::Selector,
+        primitive: PrimitiveRef,
+    ) -> bool {
+        let dataset = self.data.get_or_init(|| MapCssDataSet::from_core(data));
+        // A search selector has no style cascade, so no classes are set yet;
+        // class conditions still evaluate (`.x` is false, `!.x` is true).
+        let classes = std::collections::HashSet::new();
+        let env = mapcss::Env {
+            ds: dataset,
+            classes: &classes,
+            // No zoom in a search: `|z…` ranges do not restrict the match.
+            zoom: None,
+        };
+        let mut state = mapcss::MatchState::default();
+        selector.matches(
+            &env,
+            mapcss_primitive(primitive),
+            &mut state,
+            &mut self.link_cache,
+        )
+    }
+}
+
+fn mapcss_primitive(primitive: PrimitiveRef) -> MapCssPrim {
+    match primitive {
+        PrimitiveRef::Node(id) => MapCssPrim::Node(id),
+        PrimitiveRef::Way(id) => MapCssPrim::Way(id),
+        PrimitiveRef::Relation(id) => MapCssPrim::Relation(id),
+    }
+}
+
+/// The preset type JOSM tests a primitive as (`TaggingPresetType.forPrimitive`):
+/// a closed way is a closed way (not a way), and only a `type=multipolygon`
+/// relation is a multipolygon.
+fn preset_kind(data: &DataSet, primitive: PrimitiveRef, tags: &Tags) -> PresetKind {
+    match primitive {
+        PrimitiveRef::Node(_) => PresetKind::Node,
+        PrimitiveRef::Way(id) => {
+            if data
+                .way(id)
+                .is_some_and(|way| way.nodes.len() >= 3 && way.nodes.first() == way.nodes.last())
+            {
+                PresetKind::ClosedWay
+            } else {
+                PresetKind::Way
+            }
+        }
+        PrimitiveRef::Relation(_) => match tags.get("type") {
+            Some("multipolygon") => PresetKind::Multipolygon,
+            _ => PresetKind::Relation,
+        },
+    }
+}
+
 fn evaluate(
     expr: &Expr,
     data: &DataSet,
     primitive: PrimitiveRef,
     context: &SearchContext<'_>,
+    mapcss: &mut MapCssState,
 ) -> bool {
     match expr {
         Expr::Always => true,
-        Expr::Not(inner) => !evaluate(inner, data, primitive, context),
+        Expr::Not(inner) => !evaluate(inner, data, primitive, context, mapcss),
         Expr::Binary(BinOp::And, left, right) => {
-            evaluate(left, data, primitive, context) && evaluate(right, data, primitive, context)
+            evaluate(left, data, primitive, context, mapcss)
+                && evaluate(right, data, primitive, context, mapcss)
         }
         Expr::Binary(BinOp::Or, left, right) => {
-            evaluate(left, data, primitive, context) || evaluate(right, data, primitive, context)
+            evaluate(left, data, primitive, context, mapcss)
+                || evaluate(right, data, primitive, context, mapcss)
         }
         Expr::Binary(BinOp::Xor, left, right) => {
-            evaluate(left, data, primitive, context) != evaluate(right, data, primitive, context)
+            evaluate(left, data, primitive, context, mapcss)
+                != evaluate(right, data, primitive, context, mapcss)
         }
-        Expr::Term(term) => evaluate_term(term, data, primitive, context),
+        Expr::Term(term) => evaluate_term(term, data, primitive, context, mapcss),
     }
 }
 
@@ -960,6 +1132,7 @@ fn evaluate_term(
     data: &DataSet,
     primitive: PrimitiveRef,
     context: &SearchContext<'_>,
+    mapcss: &mut MapCssState,
 ) -> bool {
     let Some(tags) = osm::tags_of(data, primitive) else {
         return false;
@@ -1011,6 +1184,20 @@ fn evaluate_term(
             primitive_meta(data, primitive).is_some_and(|meta| meta.uid == Some(*uid))
         }
         Term::Role(role) => has_role(data, primitive, role),
+        Term::Preset {
+            item,
+            match_expression,
+        } => {
+            if !item.matches_kind(preset_kind(data, primitive, tags)) {
+                return false;
+            }
+            if let Some(expression) = match_expression
+                && !evaluate(expression, data, primitive, context, mapcss)
+            {
+                return false;
+            }
+            item.matches_tags(tags)
+        }
         Term::Selected => context.selected.contains(&primitive),
         Term::Modified => is_modified(data, primitive),
         Term::New => primitive.id() <= 0,
@@ -1349,6 +1536,22 @@ mod tests {
             .select(&data, &context)
     }
 
+    /// Every live primitive in the order `select` produces: nodes, ways,
+    /// relations, each by id.
+    fn all_primitives(data: &DataSet) -> Vec<PrimitiveRef> {
+        let mut found = Vec::new();
+        let mut nodes: Vec<i64> = data.nodes.keys().copied().collect();
+        nodes.sort_unstable();
+        found.extend(nodes.into_iter().map(PrimitiveRef::Node));
+        let mut ways: Vec<i64> = data.ways.keys().copied().collect();
+        ways.sort_unstable();
+        found.extend(ways.into_iter().map(PrimitiveRef::Way));
+        let mut relations: Vec<i64> = data.relations.keys().copied().collect();
+        relations.sort_unstable();
+        found.extend(relations.into_iter().map(PrimitiveRef::Relation));
+        found
+    }
+
     fn expect(expression: &str, wanted: &[&str]) {
         let expected: Vec<PrimitiveRef> = wanted.iter().map(|text| primitive(text)).collect();
         let actual = run(expression);
@@ -1419,6 +1622,9 @@ mod tests {
             ("user:alice", &["n1", "w10"]),
             ("uid:8", &["n2"]),
             ("user:anonymous", &["n3", "n4", "w11", "w12", "r20", "r21"]),
+            // presets
+            ("preset:\"Bench\"", &["n2"]),
+            ("preset:Bakery", &["n4"]),
             // state
             ("untagged", &["n3", "w10"]),
             (
@@ -1442,6 +1648,70 @@ mod tests {
     }
 
     #[test]
+    fn preset_names_resolve_exactly_partially_and_fail_clearly() {
+        // Case-insensitive exact name.
+        assert_eq!(resolve_preset("bench").unwrap().name, "Bench");
+        // An exact name wins even when shorter names are contained in others
+        // ("tree" is inside "Living Street").
+        assert_eq!(resolve_preset("Tree").unwrap().name, "Tree");
+        // Unique partial name.
+        assert_eq!(resolve_preset("bake").unwrap().name, "Bakery");
+
+        let ambiguous = resolve_preset("Parking").unwrap_err();
+        assert!(ambiguous.contains("ambiguous"), "{ambiguous}");
+        assert!(ambiguous.contains("Parking"), "{ambiguous}");
+
+        let unknown = resolve_preset("no such preset").unwrap_err();
+        assert!(unknown.contains("unknown preset"), "{unknown}");
+        assert!(resolve_preset("  ").unwrap_err().contains("required"));
+    }
+
+    #[test]
+    fn preset_term_equals_the_preset_engine_applied_to_the_data() {
+        let data = data();
+        let context = context();
+        for name in ["Bench", "Bakery", "Multipolygon"] {
+            let item = resolve_preset(name).unwrap();
+            let query = SearchQuery::parse(&format!("preset:\"{name}\"")).unwrap();
+            let actual = query.select(&data, &context);
+            let expected: Vec<PrimitiveRef> = all_primitives(&data)
+                .into_iter()
+                .filter(|primitive| {
+                    let Some(tags) = osm::tags_of(&data, *primitive) else {
+                        return false;
+                    };
+                    item.matches(tags, preset_kind(&data, *primitive, tags))
+                })
+                .collect();
+            assert_eq!(actual, expected, "preset {name}");
+        }
+    }
+
+    #[test]
+    fn preset_match_expression_restricts_the_match() {
+        let mut data = data();
+        let relation = data.relations.get_mut(&20).unwrap();
+        relation.tags.put("power", "plant");
+        let context = context();
+        let query = SearchQuery::parse("preset:\"Power Plant\"").unwrap();
+        assert!(
+            query
+                .select(&data, &context)
+                .contains(&PrimitiveRef::Relation(20))
+        );
+        data.relations
+            .get_mut(&20)
+            .unwrap()
+            .tags
+            .put("plant:source", "solar");
+        assert!(
+            !query
+                .select(&data, &context)
+                .contains(&PrimitiveRef::Relation(20))
+        );
+    }
+
+    #[test]
     fn selection_and_modified_use_the_context_and_the_data() {
         let mut data = data();
         data.ways.get_mut(&11).unwrap().modified = true;
@@ -1455,6 +1725,8 @@ mod tests {
             query.select(&data, &context),
             vec![PrimitiveRef::Node(2), PrimitiveRef::Way(11)]
         );
+        assert!(query.matches(&data, PrimitiveRef::Node(2), &context));
+        assert!(!query.matches(&data, PrimitiveRef::Node(1), &context));
         let query = SearchQuery::parse("modified").unwrap();
         assert_eq!(query.select(&data, &context), vec![PrimitiveRef::Way(11)]);
         let query = SearchQuery::parse("type:node selected").unwrap();
@@ -1479,6 +1751,9 @@ mod tests {
             ")",
             "(name",
             "name=A )",
+            "preset:",
+            "preset:NoSuchPreset",
+            "preset:Parking",
         ];
         for expression in cases {
             let error = match SearchQuery::parse(expression) {

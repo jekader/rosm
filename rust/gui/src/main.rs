@@ -33,6 +33,7 @@ mod services;
 mod session;
 mod settings;
 mod script;
+mod search;
 mod spatial;
 mod svg;
 mod tag_checker;

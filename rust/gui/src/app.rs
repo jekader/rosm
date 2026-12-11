@@ -801,25 +801,23 @@ impl RosmApp {
             self.shell.search_error = None;
             return;
         }
-        let selected: Vec<rosm_core::Primitive> = self
-            .shell
-            .selection
-            .items()
-            .iter()
-            .map(|primitive| (*primitive).into())
-            .collect();
-        match rosm_core::SearchQuery::parse(&self.shell.search_query) {
+        let selected = self.shell.selection.items().to_vec();
+        let view = self
+            .last_map_rect
+            .map(|rect| self.map.viewport_bounds(rect));
+        let context = crate::search::SearchContext {
+            selected: &selected,
+            view,
+            downloaded: self.editor.data.bounds,
+        };
+        match crate::search::SearchQuery::parse(&self.shell.search_query) {
             Ok(query) => {
-                self.shell.search_results = query
-                    .select(&self.editor.data, &selected)
-                    .into_iter()
-                    .map(PrimitiveRef::from)
-                    .collect();
+                self.shell.search_results = query.select(&self.editor.data, &context);
                 self.shell.search_error = None;
             }
             Err(error) => {
                 self.shell.search_results.clear();
-                self.shell.search_error = Some(error);
+                self.shell.search_error = Some(error.to_string());
             }
         }
     }

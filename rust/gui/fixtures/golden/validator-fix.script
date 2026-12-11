@@ -1,0 +1,5 @@
+# The validator dock with findings: one class was fixed already, the rest keep
+# their Fix and "Fix all of this class" actions.
+dock-section validator on
+validate
+validator-fix Unclosed

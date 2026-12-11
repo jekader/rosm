@@ -1,0 +1,4 @@
+# The preset search showing its nested group tree with a preset form on top:
+# a parking preset has combo, text and check fields.
+select way:-103749
+preset-form parking

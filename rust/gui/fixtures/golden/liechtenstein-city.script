@@ -1,0 +1,4 @@
+# City view: Vaduz centre at a mid zoom, where most ways keep their geometry
+# and the JOSM default style paints casings, fills and node dots.
+dock off
+view 47.1405 9.5220 17

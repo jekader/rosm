@@ -68,11 +68,101 @@ struct Case {
 fn cases() -> Vec<Case> {
     let strict = Tolerance::strict();
     vec![
-        // One map view in the pinned dark theme (the shell chrome, dock and map).
+        // The small Liechtenstein extract (a bbox cut of the 68 MB l.osm demo
+        // file) at country, city and close zooms, so way decimation, area
+        // fills, hatching and node LOD all appear.
+        Case {
+            name: "liechtenstein-country",
+            fixture: "fixtures/liechtenstein.osm",
+            script: "liechtenstein-country",
+            size: (800, 600),
+            // Exercises the style parameter: a low-zoom map in the Minimal style.
+            style: Some("Minimal"),
+            tolerance: strict,
+        },
+        Case {
+            name: "liechtenstein-city",
+            fixture: "fixtures/liechtenstein.osm",
+            script: "liechtenstein-city",
+            size: (800, 600),
+            style: None,
+            tolerance: strict,
+        },
+        Case {
+            name: "liechtenstein-close",
+            fixture: "fixtures/liechtenstein.osm",
+            script: "liechtenstein-close",
+            size: (800, 600),
+            style: None,
+            tolerance: strict,
+        },
+        // A downloaded extent on the active layer: the map hatches outside it.
+        Case {
+            name: "extent-hatched",
+            fixture: "fixtures/crossingWays.osm",
+            script: "extent-hatched",
+            size: (800, 600),
+            style: None,
+            tolerance: strict,
+        },
+        // The validator dock after one fix, with Fix and "Fix all" actions left.
+        Case {
+            name: "validator-fix",
+            fixture: "fixtures/validate-fix.osm",
+            script: "validator-fix",
+            size: (800, 600),
+            style: None,
+            tolerance: strict,
+        },
+        // The relation editor with a multipolygon selected and its members.
+        Case {
+            name: "relation-multipolygon",
+            fixture: "fixtures/crossingWays.osm",
+            script: "relation-multipolygon",
+            size: (800, 600),
+            style: None,
+            tolerance: strict,
+        },
+        // The preset search's nested group tree with a preset form on top.
+        Case {
+            name: "preset-form",
+            fixture: "fixtures/crossingWays.osm",
+            script: "preset-form",
+            size: (800, 600),
+            style: None,
+            tolerance: strict,
+        },
+        // The merge window for a way and a node the server disagrees about.
+        Case {
+            name: "conflict-window",
+            fixture: "fixtures/crossingWays.osm",
+            script: "conflict-window",
+            size: (800, 600),
+            style: None,
+            tolerance: strict,
+        },
+        // A GPX layer coloured by speed, its legend, layer info and profile.
+        Case {
+            name: "gpx-speed-profile",
+            fixture: "fixtures/crossingWays.osm",
+            script: "gpx-speed-profile",
+            size: (800, 600),
+            style: None,
+            tolerance: strict,
+        },
+        // One map view in both pinned themes.
         Case {
             name: "theme-dark",
             fixture: "fixtures/crossingWays.osm",
             script: "theme-dark",
+            size: (800, 600),
+            style: None,
+            tolerance: strict,
+        },
+        Case {
+            name: "theme-light",
+            fixture: "fixtures/crossingWays.osm",
+            script: "theme-light",
             size: (800, 600),
             style: None,
             tolerance: strict,

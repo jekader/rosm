@@ -1,0 +1,5 @@
+# Country view of the small Liechtenstein extract (fixtures/liechtenstein.osm,
+# a bbox cut of the 68 MB l.osm demo extract): the whole data set at a low
+# zoom, where way meshes are decimated and labels compete for space.
+dock off
+view 47.140 9.5225 15

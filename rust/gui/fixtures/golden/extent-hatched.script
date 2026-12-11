@@ -1,0 +1,4 @@
+# One downloaded extent on the active layer: the map hatches everything
+# outside it, so the visible area shows both the extent and the hatch.
+view 52.9008 8.4056 17
+layer-extent 52.9000 8.4040 52.9012 8.4068

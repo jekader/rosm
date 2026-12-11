@@ -1,0 +1,5 @@
+# The merge window for a way and a node the server disagrees about: changed
+# tags, a server-only tag, a tag removed on the server and an added node.
+select way:-103749
+conflict-add way:-103749 4 highway=server surface=asphalt -testsel +nd:-128340
+conflict-add node:-128338 7 name=server-copy amenity=bench @52.9010,8.4060

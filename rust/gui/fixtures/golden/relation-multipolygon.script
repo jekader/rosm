@@ -1,0 +1,5 @@
+# A multipolygon relation selected in the relation editor: outer and inner
+# members with their roles, the member table and the relation tree.
+select way:-103756
+multipolygon
+relation-edit-selected

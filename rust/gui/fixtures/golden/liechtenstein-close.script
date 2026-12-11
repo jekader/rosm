@@ -1,0 +1,4 @@
+# Close view: a few blocks at a high zoom, exercising the full-detail way
+# stroke, area fills and the node-dot level of detail.
+dock off
+view 47.1400 9.5215 19

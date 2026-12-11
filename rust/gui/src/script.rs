@@ -466,6 +466,20 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
             app.shell.preset_query = rest.to_owned();
             app.open_presets();
         }
+        "preset-form" => {
+            // Open the preset search with QUERY and the form of its first
+            // match, for screenshots of a preset's nested form fields.
+            app.shell.preset_query = rest.to_owned();
+            app.open_presets();
+            let item = app
+                .presets
+                .search(rest)
+                .into_iter()
+                .next()
+                .cloned()
+                .ok_or_else(|| format!("no preset matches {rest:?}"))?;
+            app.preset_form = Some(crate::ui::presets::PresetForm::new(app, item));
+        }
         "preset-xml" => {
             app.load_preset_file(std::path::Path::new(rest.trim()))?;
         }

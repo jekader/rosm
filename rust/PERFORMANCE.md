@@ -1258,3 +1258,62 @@ The two new tests count cache builds and hits across a pan inside and past the
 margin and a zoom change, and compare the tessellated vertices of a cached pan
 with a freshly painted view at the same position (worst vertex moved < 0.05 px,
 no colour changes).
+
+## Round 8 (item 73): way meshes
+
+Item 71 left egui tessellation as the second cost after the software GPU.
+Ways were recorded as line shapes, so every replay re-ran egui's path stroker
+(normals, miter joins, feathering) over every visible way. `src/waymesh.rs`
+now expands a way stroke into the exact mesh egui would tessellate - miter
+joins cut at sharp corners, both stroke sides, caps and the one-point
+anti-aliasing feather - and the pan recording stores that mesh. A replay
+translates the vertices in one pass and appends consecutive meshes into one
+shape, so the tessellator's per-shape bookkeeping is paid once per run instead
+of once per way. Thin strokes (below one pixel) and dashed styles stay line
+shapes: a thin stroke already tessellates to the same three vertices per point
+the mesh would hold, and dashes are many separate segments.
+
+The mesh is pixel-identical to the old path. A unit test compares it vertex by
+vertex with `epaint::Tessellator` for five polylines at four widths, and a
+screenshot test renders a fixed view through the mesh path and through the old
+line path and compares the FNV hash of the framebuffer (identical). The budget
+estimate of a way stroke is the larger of the old line estimate and the exact
+mesh count, so the plan is never optimistic; at `full` detail a pool may
+borrow from the shared frame budget when an estimate is a few vertices short
+(the frame stays the hard stop), because the exact mesh charge exposed an
+optimistic scanline-fill estimate that the old line over-estimate absorbed.
+
+Measurements on Liechtenstein, same sitting, `before` = the HEAD binary and
+`after` = this change, 1280x800, debug build. `--bench-frames 10` is the median
+of five alternating runs; `--bench-pan --frames 16` the median of three:
+
+| Harness | Before | After | Change |
+| --- | --- | --- | --- |
+| bench-frames avg | 195.7 ms (ui 65.9, tess 45.1, gpu 86.3) | 197.8 ms (ui 70.3, tess 41.0, gpu 86.5) | frame +1%, tess -9% |
+| pan-country avg | 203.2 ms (ui 66.6, tess 48.0, gpu 89.1) | 203.6 ms (ui 70.0, tess 45.6, gpu 85.8) | frame 0%, tess -5% |
+| pan-close avg | 238.8 ms (ui 78.2, tess 57.6, gpu 103.1) | 223.4 ms (ui 75.3, tess 44.8, gpu 102.4) | frame -6.4%, tess -22% |
+
+Tessellation share of the frame: 23.0% -> 20.7% (bench-frames), 23.6% ->
+22.4% (pan-country), 24.1% -> 20.1% (pan-close).
+
+What the numbers say: the mesh path clearly removes tessellation work, most of
+all at the dense close view where thick strokes dominate. The frame gain is
+much smaller than the tessellation gain because a replay still has to copy and
+translate every vertex into egui's output mesh, and at country zoom three
+cache rebuilds per 16 frames rebuild the meshes. The software GPU and the
+unavoidable vertex copy are what remain.
+
+The item-45 dogfood script (`--script-times`) ran 48.6 s before and 47.9 s
+after. It is validator-dominated (two ~22 s validator runs), so the map
+change is inside the run-to-run noise; it is reported for completeness.
+
+Verification for this round:
+
+| Suite | Result |
+| --- | --- |
+| `rosm-gui` `cargo test` | **767 passed, 0 failed, 1 ignored** (757 + 10 new) |
+| `rosm-core` `cargo test` | 414 passed |
+| `rosm-core` `cargo test --features wasm` | 437 passed |
+| `rosm` `cargo test` | 201 passed |
+| Recorded CLI replay | 397/397, fallback 0.0% |
+| `--validate-dump` on Liechtenstein | 4,451 findings, md5 `40d42cacdb1ee7897806ab6d221b15a8` unchanged |

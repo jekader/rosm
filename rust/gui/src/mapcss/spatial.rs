@@ -323,9 +323,10 @@ fn all_rings(ds: &DataSet, prim: Prim) -> Vec<Vec<Point>> {
 }
 
 fn on_boundary(rings: &[Vec<Point>], lon: f64, lat: f64) -> bool {
-    rings
-        .iter()
-        .any(|ring| ring.windows(2).any(|pair| point_on_segment((lon, lat), pair[0], pair[1])))
+    rings.iter().any(|ring| {
+        ring.windows(2)
+            .any(|pair| point_on_segment((lon, lat), pair[0], pair[1]))
+    })
 }
 
 /// Strictly inside a ring collection: even-odd fill, not on the boundary.

@@ -44,6 +44,11 @@ pub fn note_url(id: i64) -> Option<String> {
     (id > 0).then(|| format!("{}/note/{id}", base_browse_url()))
 }
 
+/// The osm.org page of one changeset.
+pub fn changeset_url(id: i64) -> Option<String> {
+    (id > 0).then(|| format!("{}/changeset/{id}", base_browse_url()))
+}
+
 /// The osm.org map view at `lat`/`lon` and an integer zoom level.
 pub fn location_url(lat: f64, lon: f64, zoom: f64) -> String {
     let zoom = zoom.round().clamp(0.0, 19.0) as i32;
@@ -111,6 +116,17 @@ mod tests {
         assert_eq!(browse_url(PrimitiveRef::Node(-1)), None);
         assert_eq!(history_url(PrimitiveRef::Way(0)), None);
         assert_eq!(note_url(0), None);
+        assert_eq!(changeset_url(0), None);
+    }
+
+    #[test]
+    fn changeset_urls_open_the_osm_changeset_page() {
+        assert!(
+            changeset_url(1234567)
+                .unwrap()
+                .ends_with("/changeset/1234567")
+        );
+        assert_eq!(changeset_url(-3), None);
     }
 
     #[test]

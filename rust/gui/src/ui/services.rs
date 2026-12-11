@@ -443,7 +443,9 @@ fn changeset_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     let mut open = true;
     let mut remove_tag: Option<String> = None;
     let mut save_tag = false;
-    let mut close_changeset = false;
+    let mut ask_close = false;
+    let mut open_browser = false;
+    let mut download_layer = false;
     let mut merge_contents = false;
     egui::Window::new(tr.t("Changeset manager"))
         .collapsible(false)
@@ -648,8 +650,15 @@ fn changeset_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                     if ui.button(tr.t("Set tag")).clicked() {
                         save_tag = true;
                     }
+                    if ui
+                        .button(tr.t("Open in browser"))
+                        .on_hover_text(tr.t("Open this changeset on osm.org"))
+                        .clicked()
+                    {
+                        open_browser = true;
+                    }
                     if info.open && ui.button(tr.t("Close changeset")).clicked() {
-                        close_changeset = true;
+                        ask_close = true;
                     }
                 });
                 if !info.comments.is_empty() {
@@ -678,6 +687,13 @@ fn changeset_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                         .clicked()
                     {
                         merge_contents = true;
+                    }
+                    if ui
+                        .small_button(tr.t("Download into a layer"))
+                        .on_hover_text(tr.t("Add the changeset's objects as a new data layer"))
+                        .clicked()
+                    {
+                        download_layer = true;
                     }
                 });
                 egui::CollapsingHeader::new(format!(
@@ -815,11 +831,69 @@ fn changeset_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     if save_tag {
         app.save_changeset_tag();
     }
-    if close_changeset {
-        app.close_loaded_changeset();
+    if ask_close {
+        app.request_close_changeset();
+    }
+    if open_browser {
+        app.open_changeset_in_browser();
+    }
+    if download_layer {
+        app.download_changeset_into_layer();
     }
     if merge_contents {
         app.merge_changeset_contents();
+    }
+    close_changeset_confirmation(app, ui);
+}
+
+/// The "really close this changeset?" confirmation, showing its size.
+fn close_changeset_confirmation(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let tr = app.shell.language;
+    if !app.services.changesets.confirm_close {
+        return;
+    }
+    let info = app.services.changesets.info.clone();
+    let size = info
+        .as_ref()
+        .and_then(|info| info.changes_count)
+        .or_else(|| {
+            app.services.changesets.contents.as_ref().map(|contents| {
+                (contents.nodes.len() + contents.ways.len() + contents.relations.len()) as u64
+            })
+        });
+    let mut confirm = false;
+    let mut cancel = false;
+    egui::Window::new(tr.t("Close changeset?"))
+        .collapsible(false)
+        .resizable(false)
+        .fade_in(false)
+        .show(ui.ctx(), |ui| {
+            let id = info.as_ref().map(|info| info.id).unwrap_or_default();
+            let message = match size {
+                Some(size) => tr.tf(
+                    "Close changeset {0} with {1} changed primitive(s)? This cannot be undone.",
+                    &[&id, &size],
+                ),
+                None => tr.tf(
+                    "Close changeset {0}? This cannot be undone.",
+                    &[&id],
+                ),
+            };
+            ui.label(message);
+            ui.add_space(4.0);
+            ui.horizontal(|ui| {
+                if ui.button(tr.t("Close changeset")).clicked() {
+                    confirm = true;
+                }
+                if ui.button(tr.t("Cancel")).clicked() {
+                    cancel = true;
+                }
+            });
+        });
+    if confirm {
+        app.confirm_close_changeset();
+    } else if cancel {
+        app.services.changesets.confirm_close = false;
     }
 }
 

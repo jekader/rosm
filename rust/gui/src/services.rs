@@ -2717,8 +2717,7 @@ impl RosmApp {
 
     /// Merges the loaded changeset's contents into the edited data as one
     /// undoable step, so its primitives can be selected and inspected.
-    pub fn merge_changeset_contents(&mut self) {
-        let Some(contents) = self.services.changesets.contents.clone() else {
+    pub fn merge_changeset_contents(&mut self) {        let Some(contents) = self.services.changesets.contents.clone() else {
             self.services.changesets.error =
                 Some("Load a changeset before merging its contents".to_owned());
             return;
@@ -2731,6 +2730,95 @@ impl RosmApp {
             }
             Err(error) => self.services.changesets.error = Some(error.to_string()),
         }
+    }
+
+    /// Opens the loaded changeset's osm.org page in the system browser.
+    pub fn open_changeset_in_browser(&mut self) {
+        let id = match self.services.changesets.id() {
+            Ok(id) => id,
+            Err(error) => {
+                self.services.changesets.error = Some(error);
+                return;
+            }
+        };
+        match crate::links::changeset_url(id) {
+            Some(url) => match crate::links::open_url(&url) {
+                Ok(()) => self.shell.set_status(self.shell.tf(
+                    "Opened changeset {0} in the browser",
+                    &[&id],
+                )),
+                Err(error) => self.services.changesets.error = Some(error),
+            },
+            None => {
+                self.services.changesets.error =
+                    Some("The changeset id must be positive".to_owned())
+            }
+        }
+    }
+
+    /// Adds the changeset's objects as a new data layer, downloading them
+    /// first when the manager has not loaded the contents yet.
+    pub fn download_changeset_into_layer(&mut self) {
+        let id = match self.services.changesets.id() {
+            Ok(id) => id,
+            Err(error) => {
+                self.services.changesets.error = Some(error);
+                return;
+            }
+        };
+        let contents = match self.services.changesets.contents.clone() {
+            Some(contents) => contents,
+            None => match self.api.changeset_download(id) {
+                Ok(contents) => {
+                    self.services.changesets.contents = Some(contents.clone());
+                    contents
+                }
+                Err(error) => {
+                    self.services.changesets.error = Some(error.to_string());
+                    return;
+                }
+            },
+        };
+        let count = contents.nodes.len() + contents.ways.len() + contents.relations.len();
+        if count == 0 {
+            self.services.changesets.error =
+                Some("The changeset contains no primitives".to_owned());
+            return;
+        }
+        let bounds = Self::downloaded_bounds(&contents);
+        self.add_data_layer_from_data(format!("Changeset {id}"), contents);
+        if let Some(bounds) = bounds {
+            self.frame_bounds(bounds);
+        }
+        self.services.changesets.error = None;
+        self.shell.set_status(self.shell.tf(
+            "Downloaded changeset {0} into a new layer ({1} primitive(s))",
+            &[&id, &count],
+        ));
+    }
+
+    /// Asks for confirmation before closing the loaded changeset; the prompt
+    /// shows how many primitives it holds.
+    pub fn request_close_changeset(&mut self) {
+        match &self.services.changesets.info {
+            Some(info) if info.open => self.services.changesets.confirm_close = true,
+            Some(_) => {
+                self.services.changesets.error =
+                    Some("This changeset is already closed".to_owned())
+            }
+            None => {
+                self.services.changesets.error = Some("Load a changeset first".to_owned())
+            }
+        }
+    }
+
+    /// Closes the loaded changeset after the confirmation.
+    pub fn confirm_close_changeset(&mut self) {
+        if !self.services.changesets.confirm_close {
+            return;
+        }
+        self.services.changesets.confirm_close = false;
+        self.close_loaded_changeset();
     }
 
     /// Opens JOSM's Close changeset dialog, prefilled with the last uploaded
@@ -6319,6 +6407,70 @@ mod tests {
         assert!(app.editor.can_undo());
         app.undo();
         assert!(app.data().node(42).is_none());
+    }
+
+    #[test]
+    fn changeset_contents_can_be_downloaded_into_a_new_layer() {
+        let (mut app, transport) = app_with(vec![HttpResponse::ok(
+            "<osm><node id='7' lat='52.5' lon='13.4'/></osm>",
+        )]);
+        app.services.changesets.id_input = "9".to_owned();
+        let layers = app.data_layer_count();
+        app.download_changeset_into_layer();
+        assert_eq!(app.services.changesets.error, None);
+        assert_eq!(app.data_layer_count(), layers + 1);
+        assert_eq!(app.active_layer_name(), "Changeset 9");
+        assert!(app.data().node(7).is_some());
+        assert!(transport.requests.borrow()[0].url.ends_with("/changeset/9/download"));
+
+        // Loaded contents are reused without another request.
+        let mut contents = DataSet::default();
+        contents.insert_node(crate::osm::Node::new(8, 52.6, 13.5));
+        app.services.changesets.contents = Some(contents);
+        let requests = transport.requests.borrow().len();
+        app.download_changeset_into_layer();
+        assert_eq!(transport.requests.borrow().len(), requests);
+        assert!(app.data().node(8).is_some());
+    }
+
+    #[test]
+    fn closing_a_changeset_asks_first_and_shows_its_size() {
+        let (mut app, transport) = app_with(vec![
+            HttpResponse::ok(""),
+            HttpResponse::ok("<osm><changeset id='9' open='false'/></osm>"),
+        ]);
+        app.services.changesets.id_input = "9".to_owned();
+        app.services.changesets.info = Some(rosm_core::api::Changeset {
+            id: 9,
+            open: true,
+            changes_count: Some(12),
+            ..Default::default()
+        });
+        app.request_close_changeset();
+        assert!(app.services.changesets.confirm_close);
+        assert!(
+            transport.requests.borrow().is_empty(),
+            "nothing is sent before the confirmation"
+        );
+        app.confirm_close_changeset();
+        assert!(!app.services.changesets.confirm_close);
+        let requests = transport.requests.borrow();
+        assert_eq!(requests[0].method, "PUT");
+        assert!(requests[0].url.ends_with("/changeset/9/close"));
+
+        // A closed changeset cannot be closed again.
+        app.services.changesets.confirm_close = false;
+        app.services.changesets.info.as_mut().unwrap().open = false;
+        app.request_close_changeset();
+        assert!(!app.services.changesets.confirm_close);
+        assert!(
+            app.services
+                .changesets
+                .error
+                .as_deref()
+                .unwrap()
+                .contains("already closed")
+        );
     }
 
     #[test]

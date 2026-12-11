@@ -14,8 +14,12 @@
 //! `ROSM_GOLDEN_PIXEL_THRESHOLD`). On a mismatch the actual frame and an
 //! amplified diff image are written under `target/golden/`.
 //!
-//! The slower `golden_renders_are_deterministic` check (every case rendered
-//! twice and compared byte for byte) is `#[ignore]`d; run it with
+//! Regenerate the goldens after a deliberate visual change with
+//! `ROSM_GOLDEN_UPDATE=1 cargo test --test golden`, then review the image diff.
+//!
+//! The normal suite runs `golden_renders_match`. The slower
+//! `golden_renders_are_deterministic` check (every case rendered twice and
+//! compared byte for byte) is `#[ignore]`d; run it with
 //! `cargo test --test golden -- --ignored`.
 
 use std::path::Path;
@@ -201,6 +205,7 @@ fn golden_renders_match() {
     let actual_dir = work_dir.join("actual");
     let diff_dir = work_dir.join("diff");
     std::fs::create_dir_all(&actual_dir).expect("create the actual output directory");
+    let update = std::env::var_os("ROSM_GOLDEN_UPDATE").is_some_and(|value| value != "0");
 
     let mut failures = Vec::new();
     for case in cases() {
@@ -214,11 +219,17 @@ fn golden_renders_match() {
             continue;
         }
         let golden_path = golden_dir.join(format!("{}.png", case.name));
+        if update {
+            if let Err(error) = copy_into_place(&actual_path, &golden_path) {
+                failures.push(format!("{}: could not update the golden: {error}", case.name));
+            }
+            continue;
+        }
         let golden = match image::open(&golden_path) {
             Ok(golden) => golden.to_rgba8(),
             Err(error) => {
                 failures.push(format!(
-                    "{}: no readable golden at {} ({error})",
+                    "{}: no readable golden at {} ({error}); run with ROSM_GOLDEN_UPDATE=1 to create it",
                     case.name,
                     golden_path.display()
                 ));

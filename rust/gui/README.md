@@ -965,6 +965,37 @@ detection, recovery selection, layer skipping, cleanup and restore policy.
 The render tests need a wgpu adapter; a software Vulkan driver (Mesa
 lavapipe) is enough, no display is required.
 
+### Golden render tests
+
+`tests/golden.rs` renders the committed frames under `tests/golden/` through
+the real `--screenshot` path and compares each one with its golden PNG using
+two budgets: the mean absolute difference per channel and the fraction of
+differing pixels. Both budgets and the per-pixel threshold can be tuned from
+the environment when a driver genuinely differs:
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `ROSM_GOLDEN_MAX_MEAN` | 1.0 | mean absolute difference per channel, 0..255 |
+| `ROSM_GOLDEN_MAX_FRACTION` | 0.005 | largest allowed fraction of differing pixels |
+| `ROSM_GOLDEN_PIXEL_THRESHOLD` | 12 | a pixel differs above this channel delta |
+
+The cases pin the fixture, the scripted view, the size, the map style and the
+theme, use no network and no time-dependent text, and render with a throwaway
+`HOME`/config so user settings cannot leak into the image. The Liechtenstein
+cases use `fixtures/liechtenstein.osm`, a bbox cut of the 68 MB `l.osm` demo
+extract, so the suite is self-contained.
+
+After a deliberate visual change, regenerate the goldens and review the image
+diff before committing:
+
+```sh
+ROSM_GOLDEN_UPDATE=1 cargo test --test golden
+```
+
+A failure leaves the actual frame in `target/golden/actual/` and writes an
+amplified diff (golden dimmed to grey, differing pixels red) to
+`target/golden/diff/`.
+
 ## Dogfooding the integrated app
 
 `fixtures/dogfood-liechtenstein.script` is the end-to-end session from item 45.

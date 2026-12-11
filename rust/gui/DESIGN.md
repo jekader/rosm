@@ -93,6 +93,7 @@ type:way highway
 highway=residential or (building and -name)
 type:node nodes:>2
 name~"^Main" inview
+preset:"Bench" or [amenity=bench]
 ```
 
 - **Tag terms**: `key=value` (exact, with `*` wildcards), `key!=value`,
@@ -106,6 +107,19 @@ name~"^Main" inview
   `modified`, `new`, `untagged`, `closed`, `incomplete` and `all`; and the area
   selectors `inview` (the current map rectangle), `indownloadedarea` and
   `allindownloadedarea`.
+- **Presets**: `preset:"Name"` (or `preset:Name` when it has no spaces) resolves
+  the name case-insensitively against the embedded JOSM catalogue - an exact
+  name first, else a unique partial name - and matches primitives with the
+  preset's tag template, type restriction and `match_expression`. An unknown or
+  ambiguous name is a parse error that lists the candidates.
+- **MapCSS**: `mapcss:"selector"` takes a full MapCSS selector and a trailing
+  `[selector]` clause is shorthand for the same; a bare condition list
+  (`[amenity=bench]`, `[.class]`, `[:closed]`) is applied to any primitive.
+  The mappaint selector engine evaluates it, so base selectors, attribute
+  conditions, classes, pseudo-classes and combinations behave as in a style;
+  zoom ranges are ignored in a search (`zoom` is `None`, like the validator).
+  A malformed selector is a parse error, never a term that silently matches
+  nothing.
 - **Booleans**: `and`, `or`, `xor`, `|`, `^`, `&`, `-`, `!`, `not` and
   parentheses. Like JOSM's `SearchCompiler`, the binary operators share one
   precedence level and associate to the right, so `a or b c` is

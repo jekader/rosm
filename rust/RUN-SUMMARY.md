@@ -70,5 +70,3 @@ persistent-map switch before `PMap` recovered them.
   (`gui/SQUARES.md`).
 - **MapCSS residual** - the last 10 validator warnings and ~10.8 s of the
   validator run are in the MapCSS tag checker; the core checks take 7.9-8.3 s.
-- **Unported search terms** - `preset:` and MapCSS selector search are not in
-  the search grammar yet.

@@ -223,11 +223,13 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
   `node`/`way`/`relation`/`closed`, `key=value`, `key!=value`, `key~regex`,
   `key!~regex`, `key`, `key=*`, `key=`, `key:contains`, numeric `id:`/`nodes:`/
   `ways:`/`members:`/`tags:` ranges and comparisons, `selected`, `modified`,
-  `untagged`, `user:`, `uid:`, `role:`, `inview`, with `and`/`or`/`xor`/`-`/`!`/
-  `not` and parentheses). The results list shows type, id and name with a count
-  per type; replace, add or remove the selection, zoom to the matches, copy the
-  ids or export the list. A parse error is underlined in the input at its
-  position, and the last ten expressions stay in the history chips.
+  `untagged`, `user:`, `uid:`, `role:`, `inview`, `preset:Name` for a catalogue
+  preset and MapCSS selectors as `mapcss:"selector"` or `[selector]`, with
+  `and`/`or`/`xor`/`-`/`!`/`not` and parentheses). The results list shows type,
+  id and name with a count per type; replace, add or remove the selection, zoom
+  to the matches, copy the ids or export the list. A parse error is underlined
+  in the input at its position, and the last ten expressions stay in the history
+  chips.
 - **Lasso**: pick the Lasso tool and drag a polygon; nodes inside and ways
   fully inside are selected (Shift adds).
 - **Move node**: drag a selected node. The ways follow the pointer as a preview

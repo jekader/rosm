@@ -1131,8 +1131,8 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
                         "Terms: type:node,way,relation, type:closed, key=value, key!=value, \
                          key~regex, key!~regex, key, key=*, key=, key:contains, id:N, nodes:N, \
                          ways:N, members:N, tags:N, selected, modified, untagged, user:name, \
-                         uid:N, role:outer, inview. Combine with spaces (and), and, or, xor, \
-                         - / ! / not and parentheses.",
+                         uid:N, role:outer, inview, preset:Name, mapcss:selector, [selector]. \
+                         Combine with spaces (and), and, or, xor, - / ! / not and parentheses.",
                     )
                     .weak()
                     .size(11.5),

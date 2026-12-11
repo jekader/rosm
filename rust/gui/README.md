@@ -602,20 +602,35 @@ hash you chose to trust.
 
 A guest exports `memory`, `alloc(len) -> ptr`, `plugin_id() -> i64`,
 `plugin_name() -> i64`, optional `plugin_description() -> i64`,
-`validate(ptr, len) -> i64` and `map_overlays(ptr, len) -> i64`. It may import
-only `env.log(level, ptr, len)`. The input is a JSON summary of the data set
-plus `summary` counts, the current `selection` with tags and the map
-`viewport`; the result is a JSON array of findings or overlays (marker, line,
-arrow or text label). The `i64` return packs an output buffer as
-`(ptr << 32) | len`. `rust/rosm-core/tests/plugins/example.wat` returns one
-warning and one marker, and `selection-info.wat` demonstrates the selection and
-viewport fields with a text overlay.
+`validate(ptr, len) -> i64`, `map_overlays(ptr, len) -> i64`, and optionally
+`commands() -> i64` and `run_command(id_ptr, id_len, ctx_ptr, ctx_len) -> i64`.
+It may import only `env.log(level, ptr, len)`,
+`env.get_setting(key_ptr, key_len) -> i64` and
+`env.set_setting(key_ptr, key_len, val_ptr, val_len) -> i32`. The input is a
+JSON summary of the data set plus `summary` counts, `selection_summary` ids,
+the current `selection` with tags, the map `viewport`, and the active layer's
+`name`/`extent`; the result is a JSON array of findings or overlays (marker,
+line, arrow or text label). The `i64` return packs an output buffer as
+`(ptr << 32) | len`.
+
+`commands` lists entries in the **Plugins** menu; running one calls the guest
+and may request only four host actions: zoom to a bbox, select ids, show a
+message, or write a status-bar note. Anything else is rejected. Settings are
+kept per plugin in `[plugins.settings.<plugin-id>]` in the config file, and
+`env.log` lines appear in **Plugins → Show log**.
+
+`rust/rosm-core/tests/plugins/example.wat` returns one warning and one marker,
+`selection-info.wat` demonstrates the selection and viewport fields with a
+text overlay, and `settings-commands.wat` demonstrates a setting, a command and
+a log line.
 
 The host limits a module to 512 KiB, linear memory to 4 MiB, JSON in and out
-to 1 MiB each, and a hook call to 50 million fuel units. A text overlay is
-capped at 160 characters, and every coordinate must be a finite WGS84 value.
-There is no WASI, no filesystem and no network import. A trap, exhausted fuel
-or malformed JSON is logged and treated as an empty result, never a panic.
+to 1 MiB each, and a hook call to 50 million fuel units. A plugin may keep 64
+settings of up to 128-byte keys and 4 KiB values (64 KiB total), 32 commands,
+and a 512-line log ring. A text overlay is capped at 160 characters, and every
+coordinate must be a finite WGS84 value. There is no WASI, no filesystem and no
+network import. A trap, exhausted fuel or malformed JSON is logged and treated
+as an empty result, never a panic.
 
 To build a real guest with Rust, compile for the WebAssembly target and
 implement the exports above (for example with `wasm-bindgen`-free

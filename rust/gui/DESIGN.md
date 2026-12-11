@@ -870,7 +870,27 @@ memory size before reading.
 | export | `plugin_description` | `() -> i64` | Optional packed one-sentence description. |
 | export | `validate` | `(i32, i32) -> i64` | Input `(ptr, len)`; packed JSON array of findings. |
 | export | `map_overlays` | `(i32, i32) -> i64` | Input `(ptr, len)`; packed JSON array of overlays. |
+| export | `commands` | `() -> i64` | Optional packed JSON array of `{id, title, shortcut?}` command entries. |
+| export | `run_command` | `(i32, i32, i32, i32) -> i64` | `(id_ptr, id_len, context_ptr, context_len)`; packed JSON host-action request. |
 | import | `env.log` | `(i32, i32, i32)` | `(level, ptr, len)`; level 0 debug, 1 info, 2 error, 3 warn. |
+| import | `env.get_setting` | `(i32, i32) -> i64` | `(key_ptr, key_len)`; packed pointer/length of the value in the host-reserved scratch buffer, `0` when unset. |
+| import | `env.set_setting` | `(i32, i32, i32, i32) -> i32` | `(key_ptr, key_len, value_ptr, value_len)`; `0` stored, `1` rejected by a cap. |
+
+`commands` and `run_command` are optional, like `plugin_description`. The host
+validates their signatures when they are present and ignores them otherwise.
+
+Settings live in the ROSM config under a table per plugin, capped at 64
+entries, 128-byte keys, 4 KiB values and 64 KiB total per plugin:
+
+```toml
+[plugins.settings.settings-commands]
+"greeting" = "Hello from WAT"
+```
+
+Only the guest can read or write them, through the two imports above; no
+script command or menu exposes the raw table. `get_setting` copies the value
+into a buffer the host reserves with the guest's own `alloc` before each hook
+or command call, so the guest reads it from its own linear memory.
 
 The host writes the hook JSON as:
 
@@ -880,7 +900,9 @@ The host writes the hook JSON as:
   "viewport_active": 1,
   "bounds": { "min_lat": 0.0, "min_lon": 0.0, "max_lat": 0.0, "max_lon": 0.0 },
   "viewport": { "min_lat": 52.4, "min_lon": 13.3, "max_lat": 52.6, "max_lon": 13.5 },
+  "active_layer": { "name": "survey.osm", "extent": { "min_lat": 52.0, "min_lon": 13.0, "max_lat": 53.0, "max_lon": 14.0 } },
   "summary": { "nodes": 1, "ways": 1, "relations": 0 },
+  "selection_summary": { "nodes": [7], "ways": [], "relations": [] },
   "selection": [{ "type": "node", "id": 7, "tags": { "amenity": "bench" },
                   "lat": 52.5, "lon": 13.4 }],
   "nodes": [{ "id": 1, "lat": 52.5, "lon": 13.4, "tags": { "name": "A" }, "deleted": false }],
@@ -890,10 +912,13 @@ The host writes the hook JSON as:
 ```
 
 `bounds` is `null` when the file has none, and `viewport` is `null` when the
-GUI has not drawn the map yet. `summary` counts every primitive by type.
-`selection` lists the selected primitives in click order with their tags;
-a node also repeats `lat`/`lon`. For a tiny guest that does not want a JSON
-parser, the object starts with a fixed-width prologue:
+GUI has not drawn the map yet. `summary` counts every primitive by type;
+`selection_summary` repeats the selected ids split by type so a guest that only
+needs ids does not walk the tagged array. `active_layer` is `null` in headless
+contexts, otherwise it carries the active layer's name and its known extent
+(`extent` is `null` when unknown). `selection` lists the selected primitives in
+click order with their tags; a node also repeats `lat`/`lon`. For a tiny guest
+that does not want a JSON parser, the object starts with a fixed-width prologue:
 `selection_active` is byte 20 and `viewport_active` is byte 40, each `0` or
 `1`. The full `selection`/`viewport` fields below remain authoritative.
 `validate` returns an array of:
@@ -925,6 +950,38 @@ draws the label above the point, with a dark plate, only while the point is on
 screen. The default colour is the plugin red `[232, 72, 64, 220]`. The host
 caps overlays at 512 per call and findings at 1000.
 
+### Commands and host actions
+
+A guest that exports `commands` appears in the **Plugins** menu with one entry
+per command. Invoking one calls `run_command(id, context)`; the context is the
+same JSON as a hook input. The result names at most 32 host actions:
+
+```json
+{"actions":[
+  {"action":"zoom","bbox":{"min_lat":52.4,"min_lon":13.3,"max_lat":52.6,"max_lon":13.5}},
+  {"action":"select","ids":[{"type":"node","id":7},{"type":"way","id":2}]},
+  {"action":"message","text":"Shown in a small dialog"},
+  {"action":"status","text":"Shown in the status bar"}]}
+```
+
+These four are the whole allow-list: frame the map on a box, replace the
+selection, show a message dialog, or write a status-bar note. An unknown
+`action`, a malformed entry or an invalid bbox rejects the whole result, so a
+guest cannot smuggle in an effect the host did not name. There is no file,
+network, shell, editor or clipboard action; a guest cannot change the document
+through a command either.
+
+`env.log` lines go to stderr and to a per-plugin ring buffer of 512 lines,
+shown by **Plugins → Show log** with the plugin id and a UTC timestamp. The
+ring drops the oldest line first, and one message is capped at 4096 bytes.
+
+**Deliberately not exposed.** A guest gets no WASI, filesystem, network,
+socket, process, clock or random import; no editor mutation, clipboard, undo or
+upload call; no way to register a global shortcut (a command's `shortcut` is
+only a label in the menu); and no access to another plugin's settings or log.
+`env.log` is write-only, and the settings imports only see the calling
+plugin's own table.
+
 ### Limits
 
 | Limit | Value |
@@ -937,9 +994,11 @@ caps overlays at 512 per call and findings at 1000.
 | Findings per call | 1,000 |
 | Overlays per call | 512 |
 | Metadata string | 1,024 bytes |
-| One `env.log` message | 4,096 bytes, 100 lines per call |
+| One `env.log` message | 4,096 bytes, 100 lines per call, 512 kept per plugin |
+| One setting | 128-byte key, 4 KiB value, 64 entries / 64 KiB per plugin |
+| Commands | 32 per plugin, 64-byte id, 160-byte title, 32 host actions per run |
 | One text overlay | 160 characters; coordinates must be finite WGS84 values |
-| Imports | only `env.log`; no WASI, filesystem or network |
+| Imports | only `env.log`, `env.get_setting` and `env.set_setting`; no WASI, filesystem or network |
 
 A data set that would serialise over the input limit is skipped before the
 JSON is built, so a country extract does not allocate a huge temporary buffer.
@@ -947,9 +1006,10 @@ JSON is built, so a country extract does not allocate a huge temporary buffer.
 ### Building and testing a guest
 
 The host compiles WAT in-process, so the committed examples
-`rosm-core/tests/plugins/example.wat` (one warning and one marker) and
+`rosm-core/tests/plugins/example.wat` (one warning and one marker),
 `rosm-core/tests/plugins/selection-info.wat` (a text label driven by the
-selection/viewport prologue) need no extra target and are exercised by
+selection/viewport prologue) and `rosm-core/tests/plugins/settings-commands.wat`
+(a setting, a command and a log line) need no extra target and are exercised by
 `cargo test --features wasm --test wasm_plugin`. Run the full core suite with
 `cargo test --features wasm`.
 

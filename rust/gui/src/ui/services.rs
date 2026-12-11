@@ -5,7 +5,7 @@ use egui::{Button, RichText, TextEdit};
 use crate::app::RosmApp;
 use crate::services::{
     BBoxDragMode, ConflictChoice, DownloadSize, DownloadTab, TagDiff, UploadStrategy,
-    bbox_drag_mode, bbox_screen_rect, move_bounds, resize_bounds,
+    bbox_drag_mode, bbox_screen_rect, move_bounds, resize_bounds, tag_summary,
 };
 use rosm_core::api::gui::PrimitiveKind;
 
@@ -680,47 +680,114 @@ fn changeset_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                         merge_contents = true;
                     }
                 });
-                egui::CollapsingHeader::new(format!("{} ({total} {})", tr.t("Uploaded contents"), tr.t("primitives")))
-                    .default_open(true)
-                    .show(ui, |ui| {
-                        let mut clicked = None;
-                        egui::ScrollArea::vertical()
-                            .max_height(240.0)
-                            .auto_shrink([false, true])
-                            .show(ui, |ui| {
-                                for node in contents.nodes.values() {
-                                    let label = format!(
-                                        "node {}  {:.7}, {:.7}",
-                                        node.id, node.lat, node.lon
-                                    );
-                                    if ui.selectable_label(false, label).clicked() {
-                                        clicked = Some(crate::osm::PrimitiveRef::Node(node.id));
-                                    }
+                egui::CollapsingHeader::new(format!(
+                    "{} ({total} {})",
+                    tr.t("Uploaded contents"),
+                    tr.t("primitives")
+                ))
+                .default_open(true)
+                .show(ui, |ui| {
+                    let mut clicked = None;
+                    egui::ScrollArea::vertical()
+                        .id_salt("changeset_contents")
+                        .max_height(260.0)
+                        .auto_shrink([false, true])
+                        .show(ui, |ui| {
+                            let mut group = |ui: &mut egui::Ui,
+                                             title: &str,
+                                             entries: Vec<(crate::osm::PrimitiveRef, String)>| {
+                                if entries.is_empty() {
+                                    return;
                                 }
-                                for way in contents.ways.values() {
-                                    let label =
-                                        format!("{} {}  {} {}", tr.t("way"), way.id, way.nodes.len(), tr.t("nodes"));
-                                    if ui.selectable_label(false, label).clicked() {
-                                        clicked = Some(crate::osm::PrimitiveRef::Way(way.id));
+                                egui::CollapsingHeader::new(format!(
+                                    "{title} ({})",
+                                    entries.len()
+                                ))
+                                .default_open(true)
+                                .show(ui, |ui| {
+                                    for (primitive, label) in entries {
+                                        let live = crate::osm::is_live(
+                                            &app.editor.data,
+                                            primitive,
+                                        );
+                                        let response = ui.add_enabled(
+                                            live,
+                                            egui::Button::selectable(false, label),
+                                        );
+                                        let response = if live {
+                                            response.on_hover_text(tr.t(
+                                                "Select and zoom to this object",
+                                            ))
+                                        } else {
+                                            response.on_disabled_hover_text(tr.t(
+                                                "Not in the edited data: merge the changeset or download it into a layer first",
+                                            ))
+                                        };
+                                        if response.clicked() {
+                                            clicked = Some(primitive);
+                                        }
                                     }
-                                }
-                                for relation in contents.relations.values() {
-                                    let label = format!(
-                                        "relation {}  {} members",
-                                        relation.id,
-                                        relation.members.len()
-                                    );
-                                    if ui.selectable_label(false, label).clicked() {
-                                        clicked = Some(crate::osm::PrimitiveRef::Relation(
+                                });
+                            };
+                            let nodes = contents
+                                .nodes
+                                .values()
+                                .map(|node| {
+                                    (
+                                        crate::osm::PrimitiveRef::Node(node.id),
+                                        format!(
+                                            "node {}  {:.7}, {:.7}  {}",
+                                            node.id,
+                                            node.lat,
+                                            node.lon,
+                                            tag_summary(&node.tags, 4)
+                                        ),
+                                    )
+                                })
+                                .collect();
+                            group(ui, tr.t("Nodes"), nodes);
+                            let ways = contents
+                                .ways
+                                .values()
+                                .map(|way| {
+                                    (
+                                        crate::osm::PrimitiveRef::Way(way.id),
+                                        format!(
+                                            "{} {}  {} {}  {}",
+                                            tr.t("way"),
+                                            way.id,
+                                            way.nodes.len(),
+                                            tr.t("nodes"),
+                                            tag_summary(&way.tags, 4)
+                                        ),
+                                    )
+                                })
+                                .collect();
+                            group(ui, tr.t("Ways"), ways);
+                            let relations = contents
+                                .relations
+                                .values()
+                                .map(|relation| {
+                                    (
+                                        crate::osm::PrimitiveRef::Relation(relation.id),
+                                        format!(
+                                            "relation {}  {} {}  {}",
                                             relation.id,
-                                        ));
-                                    }
-                                }
-                            });
-                        if let Some(primitive) = clicked {
-                            app.select_primitive(primitive);
+                                            relation.members.len(),
+                                            tr.t("members"),
+                                            tag_summary(&relation.tags, 4)
+                                        ),
+                                    )
+                                })
+                                .collect();
+                            group(ui, tr.t("Relations"), relations);
+                        });
+                    if let Some(primitive) = clicked {
+                        if app.select_primitive(primitive) {
+                            app.fit_primitives(&[primitive]);
                         }
-                    });
+                    }
+                });
             }
             ui.separator();
             ui.horizontal(|ui| {

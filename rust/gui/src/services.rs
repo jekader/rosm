@@ -875,6 +875,22 @@ impl ChangesetManager {
     }
 }
 
+/// A short `key=value` summary of a tag list, for the changeset contents list.
+pub fn tag_summary(tags: &rosm_core::model::Tags, max: usize) -> String {
+    let total = tags.len();
+    let mut summary = tags
+        .sorted()
+        .into_iter()
+        .take(max)
+        .map(|(key, value)| format!("{key}={value}"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    if total > max {
+        summary.push_str(&format!(", +{}", total - max));
+    }
+    summary
+}
+
 /// One search result as the manager lists it: id, state, user, created and
 /// closed times, size, bounds and the comment.
 pub fn changeset_label(changeset: &Changeset) -> String {
@@ -6126,6 +6142,20 @@ mod tests {
             requests[1].url,
             "https://example.test/api/0.6/changesets?user=mapper"
         );
+    }
+
+    #[test]
+    fn changeset_contents_tag_summaries_are_short() {
+        let mut tags = rosm_core::model::Tags::new();
+        tags.put("highway", "residential");
+        tags.put("name", "Main Street");
+        tags.put("surface", "asphalt");
+        assert_eq!(
+            tag_summary(&tags, 2),
+            "highway=residential, name=Main Street, +1"
+        );
+        assert_eq!(tag_summary(&tags, 5), "highway=residential, name=Main Street, surface=asphalt");
+        assert_eq!(tag_summary(&rosm_core::model::Tags::new(), 4), "");
     }
 
     #[test]

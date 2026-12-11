@@ -545,7 +545,7 @@ pub fn run_with(
                         // rules depend on them, and reports their errors.
                         continue;
                     }
-                    add_if_not_similar(to_error(&found), &mut errors);
+                    add_if_not_similar(to_error(&found, &ds), &mut errors);
                 }
             }
         }
@@ -605,8 +605,8 @@ fn same_set<T: PartialEq>(a: &[T], b: &[T]) -> bool {
     a.len() == b.len() && a.iter().all(|item| b.contains(item))
 }
 
-fn to_error(found: &Match) -> ValidationError {
-    let fixes = match found.primitives.first().copied() {
+fn to_error(found: &Match, ds: &DataSet) -> ValidationError {
+    let mut fixes: Vec<Fix> = match found.primitives.first().copied() {
         Some(primitive) => found
             .fixes
             .iter()
@@ -630,6 +630,13 @@ fn to_error(found: &Match) -> ValidationError {
             .collect(),
         None => Vec::new(),
     };
+    if matches!(
+        found.message.as_str(),
+        "Building inside building" | "Overlapping buildings"
+    ) && let Some(fix) = contained_building_fix(found, ds)
+    {
+        fixes.push(fix);
+    }
     ValidationError {
         test: TEST_NAME,
         message: found.message.clone(),
@@ -638,6 +645,46 @@ fn to_error(found: &Match) -> ValidationError {
         primitives: found.primitives.clone(),
         fixes,
     }
+}
+
+/// The safe repair for "Overlapping buildings": when one closed building
+/// outline lies fully inside the other and the contained way carries no tag of
+/// its own (every key/value is already on the outer way) and no relation uses
+/// it, the contained outline is a duplicate and can be deleted. Anything else
+/// (a `building:part` with its own height, an inner courtyard mapped as a
+/// building, a member of a multipolygon) stays report-only.
+fn contained_building_fix(found: &Match, ds: &DataSet) -> Option<Fix> {
+    let [a, b] = found.primitives.as_slice() else {
+        return None;
+    };
+    let (outer, inner) = match (
+        crate::mapcss::spatial::area_contains(ds, *a, *b),
+        crate::mapcss::spatial::area_contains(ds, *b, *a),
+    ) {
+        (true, false) => (*a, *b),
+        (false, true) => (*b, *a),
+        _ => return None,
+    };
+    let Prim::Way(inner_id) = inner else {
+        return None;
+    };
+    let inner_tags = crate::mapcss::expr::tags_of(ds, inner)?;
+    let outer_tags = crate::mapcss::expr::tags_of(ds, outer)?;
+    if !inner_tags
+        .iter()
+        .all(|(key, value)| outer_tags.get(key) == Some(value))
+    {
+        return None;
+    }
+    // A way used by a relation may be a multipolygon ring; deleting it would
+    // break the relation.
+    if ds.member_relations()
+        .get(&(1u8, inner_id))
+        .is_some_and(|relations| !relations.is_empty())
+    {
+        return None;
+    }
+    Some(Fix::Delete(Prim::Way(inner_id)))
 }
 
 fn all_rules() -> Vec<(&'static str, &'static [Rule])> {
@@ -754,6 +801,58 @@ mod tests {
             }),
             "{errors:?}"
         );
+    }
+
+    fn nested_buildings(inner_tags: &str) -> rosm_core::model::DataSet {
+        rosm_core::xml::parse_str(&format!(
+            r#"<osm version="0.6">
+                 <node id="1" lat="0" lon="0"/><node id="2" lat="0" lon="0.002"/>
+                 <node id="3" lat="0.002" lon="0.002"/><node id="4" lat="0.002" lon="0"/>
+                 <way id="10"><nd ref="1"/><nd ref="2"/><nd ref="3"/><nd ref="4"/><nd ref="1"/>
+                   <tag k="building" v="yes"/></way>
+                 <node id="5" lat="0.0005" lon="0.0005"/><node id="6" lat="0.0005" lon="0.0015"/>
+                 <node id="7" lat="0.0015" lon="0.0015"/><node id="8" lat="0.0015" lon="0.0005"/>
+                 <way id="11"><nd ref="5"/><nd ref="6"/><nd ref="7"/><nd ref="8"/><nd ref="5"/>
+                   {inner_tags}</way>
+               </osm>"#
+        ))
+    }
+
+    fn contained_building_fixes(data: &rosm_core::model::DataSet) -> Vec<Fix> {
+        run(data)
+            .into_iter()
+            .find(|error| error.message == "Building inside building")
+            .map(|error| error.fixes)
+            .unwrap_or_else(|| panic!("no building inside building finding: {:?}", run(data)))
+    }
+
+    #[test]
+    fn a_building_fully_inside_another_offers_deleting_the_contained_outline() {
+        let data = nested_buildings(r#"<tag k="building" v="yes"/>"#);
+        assert_eq!(
+            contained_building_fixes(&data),
+            vec![Fix::Delete(Prim::Way(11))]
+        );
+    }
+
+    #[test]
+    fn a_contained_building_with_its_own_tags_stays_report_only() {
+        let data = nested_buildings(r#"<tag k="building" v="garage"/><tag k="height" v="10"/>"#);
+        assert!(contained_building_fixes(&data).is_empty());
+    }
+
+    #[test]
+    fn a_contained_building_used_by_a_relation_stays_report_only() {
+        let mut data = nested_buildings(r#"<tag k="building" v="yes"/>"#);
+        let mut relation = rosm_core::model::Relation::new(20);
+        relation.tags.put("type", "multipolygon");
+        relation.members = vec![rosm_core::model::Member {
+            kind: "way".to_owned(),
+            id: 11,
+            role: "outer".to_owned(),
+        }];
+        data.insert_relation(relation);
+        assert!(contained_building_fixes(&data).is_empty());
     }
 
     fn leaked_rules(text: &str) -> &'static [Rule] {

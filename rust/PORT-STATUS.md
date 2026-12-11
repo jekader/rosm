@@ -1,7 +1,7 @@
 # ROSM port status
 
-Snapshot: 2026-12-10, branch `rust-port`, item 68 end-of-run verification on
-`e03ebc44bf`, 131 commits after the item-41 checkpoint `2046bab825`. ROSM is
+Snapshot: 2026-12-10, branch `rust-port`, item 69 verification on
+`ad2601b30a` (the item-41 checkpoint is `2046bab825`). ROSM is
 the pure-Rust rewrite of JOSM: a headless editor core, the `rosm` CLI and the
 `rosm-gui` desktop editor. The Java checkout stays as reference only
 (ADR-015).
@@ -23,8 +23,8 @@ originally deferred.
 
 - **Validator parity rounds.** Preset-driven `TagChecker`, MapCSS spatial
   selectors, multipolygon/intersection passes, unconnected-way walk and
-  document order. On the Liechtenstein extract the dump is stable at
-  **4,446 findings** (74 errors / 1,742 warnings / 2,630 other) against JOSM's
+  document order. On the Liechtenstein extract the dump is now
+  **4,451 findings** (74 errors / 1,747 warnings / 2,630 other) against JOSM's
   4,455; 27 of the 29 producing classes match exactly. Repro and residual
   analysis in `rust/validator-parity/` and `VALIDATOR-PARITY.md`.
 - **Performance rounds 1-6.** Validator **229.5 s → 21.5-21.9 s**, a tag edit
@@ -107,7 +107,7 @@ originally deferred.
 | Area | Status and reason |
 | --- | --- |
 | **Nested-squares map artifact** | **Open, awaiting an owner reproducer.** A live window showed nested grey rectangles and a red "0". The exact-zoom `StyleCache` key bug was found and fixed, but the artifact was not reproduced headlessly; the remaining candidates are screen-sized icon markers and a clamped MapCSS label. Details in `rust/gui/SQUARES.md`. |
-| **MapCSS residual** | **Open.** The validator matches JOSM except 10 MapCSS warnings and one unconnected highway. The MapCSS tag checker is ~10.8 s of the 21.5 s run (core checks 7.9-8.3 s, preset checker 2.3-2.7 s): link rules still evaluate from the child side and huge-area queries re-scan candidates. `PERFORMANCE.md` and `VALIDATOR-PARITY.md`. |
+| **MapCSS residual** | **Open.** The validator matches JOSM except 5 MapCSS warnings and one unconnected highway. The MapCSS tag checker is ~10.8 s of the 21.5 s run (core checks 7.9-8.3 s, preset checker 2.3-2.7 s): link rules still evaluate from the child side and huge-area queries re-scan candidates. `PERFORMANCE.md` and `VALIDATOR-PARITY.md`. |
 | **Unported search terms** | **Open.** `preset:` and MapCSS selector search are not in the grammar yet; every term documented in `FEATURES.md` works. |
 | **Audio playback** | Deferred: this build has no audio backend. Photos and audio files import, draw markers and carry time/duration; the media window says playback is deferred and asks for a system player. JOSM's `PlayHeadDragMode` and audio preferences are not ported. |
 | **Plugin publisher signatures** | Deferred: the SHA-256 allow-list and sandbox limits are in place, but there is no publisher identity, signature file or key distribution/trust-root model. Trust is content-addressed and local. JOSM's Java jar loader/plugin API is out of scope (ADR-017). |
@@ -116,24 +116,25 @@ originally deferred.
 | **Bridge backlog / obligations** | The M1-M5 product milestones are done, but `rust-anything obligations --check` still reports roughly 1.6k uncovered Java exports. They need application state, Swing types, checked exceptions or platform hooks, so they remain reference-track backlog rather than editor features. |
 | **Swing parity, web help, online reachability** | Intentional: the GUI is a new egui design (ADR-016), the help browser is offline, and the internet-tag online reachability check is omitted because it is a live service. |
 
-## Verification (clean run, item 68)
+## Verification (item 69)
 
-The three target directories under `~/code` were removed before this run.
-Everything was built and tested from scratch with
-`CARGO_BUILD_JOBS=1 CARGO_PROFILE_DEV_DEBUG=0` and
-`TMPDIR=/home/jekader/code/tmp`.
+Built and tested with `CARGO_BUILD_JOBS=1 CARGO_PROFILE_DEV_DEBUG=0` and
+`TMPDIR=/home/jekader/code/tmp`; the parity run used one JVM at a time with
+`-Xmx2g`.
 
 | Suite | Result |
 | --- | --- |
 | `rosm-core` - `cargo test` | **414 passed, 0 failed** (386 library + 7 `api_editor` + 20 `api_mock` + 1 `workflow_cases`; other bins and doc-tests have no cases) |
 | `rosm-core` - `cargo test --features wasm` | **437 passed, 0 failed** (405 library + 7 + 20 + 4 `wasm_plugin` + 1) |
 | `rosm` - `cargo test` | **201 passed, 0 failed** (183 library + 1 recorded-cases harness running all 397 trycmd cases + 7 `edit_api` + 6 `local_offline` + 4 `runjosm`) |
-| Recorded CLI replay | **397/397 passed, fallback rate 0.0%** (`rust-anything app replay` against `rust/app/target/debug/rosm`) |
-| `rosm-gui` - `cargo test` | **738 passed, 0 failed, 1 ignored** (the ignored test is the live OpenStreetMap tile fetch, marked `network`) |
-| `--validate-dump` on Liechtenstein | **4,446 findings, byte-identical to the stored baseline** (md5 `949798f8084634037dafbad0990eef66`), validator 22 s |
+| Recorded CLI replay | **397/397 passed, fallback rate 0.0%** (the recorded-cases harness in `rust/app`) |
+| `rosm-gui` - `cargo test` | **742 passed, 0 failed, 1 ignored** (the ignored test is the live OpenStreetMap tile fetch, marked `network`; the four new tests are the Java HashMap referrer order and the hole-aware crossing) |
+| `--validate-dump` on Liechtenstein | **4,451 findings** (74/1,747/2,630), re-baselined from the 4,446 dump (md5 `949798f8084634037dafbad0990eef66`) to md5 `40d42cacdb1ee7897806ab6d221b15a8`; against JOSM's 4,455 five MapCSS rows and one unconnected-highway row remain, itemized in `VALIDATOR-PARITY.md` |
 | Workflow oracle | **60/60 cases match JOSM** (the `workflow_cases` test in both core runs) |
 
-No failure or flake was observed in the clean run, so no rerun was needed.
+The JOSM dump itself is not byte-stable between runs: only the
+`Unconnected highways` parent-way choice changes (HashMap/identity order), and
+the MapCSS rows are stable. No test failure was observed.
 
 ## Binaries
 

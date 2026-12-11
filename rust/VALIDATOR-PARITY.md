@@ -44,13 +44,15 @@ bbox 9.471078–9.636217 E, 47.047740–47.271280 N. One JVM at a time, `-Xmx2g`
 ## Result
 
 Starting point: ROSM reported **54 errors / 4,641 warnings** (4,695 findings).
-After round 2: **74 errors / 1,742 warnings / 2,630 other**
+Round 2 reached **74 errors / 1,742 warnings / 2,630 other**
 (4,446 findings) against JOSM's **74 / 1,751 / 2,630** (4,455 findings).
-27 of the 29 test classes that produce findings match exactly (class,
-severity and primitive set); the two remaining classes are explained below.
-`Opening hours syntax` now matches JOSM's default (`validator.other=false`)
-and produces no rows on either side, so it is intentionally absent from the
-table.
+Item 69 fixed the MapCSS referrer order and five area-intersection rows, so
+the dump is now **74 errors / 1,747 warnings / 2,630 other**
+(4,451 findings). 27 of the 29 test classes that produce findings match
+exactly (class, severity and primitive set); the two remaining classes are
+explained below. `Opening hours syntax` now matches JOSM's default
+(`validator.other=false`) and produces no rows on either side, so it is
+intentionally absent from the table.
 
 | Test | JOSM error/warning/other | ROSM error/warning/other | diff |
 | --- | ---: | ---: | ---: |
@@ -74,7 +76,7 @@ table.
 | Sharp angles | 0/9/0 | 0/9/0 | +0 |
 | Similarly named ways | 0/17/0 | 0/17/0 | +0 |
 | Tag checker | 0/21/1 | 0/21/1 | +0 |
-| Tag checker (MapCSS based) | 8/592/10 | 8/582/10 | -10 |
+| Tag checker (MapCSS based) | 8/592/10 | 8/587/10 | -5 |
 | Turn restrictions | 2/1/1 | 2/1/1 | +0 |
 | Unclosed Ways | 0/1/0 | 0/1/0 | +0 |
 | Unconnected highways | 0/329/0 | 0/330/0 | +1 |
@@ -108,7 +110,8 @@ change is the harness itself. On this branch the fixes are:
 | `1efbaeffa0` | Preset-driven `TagChecker` in the GUI |
 | `367c8b02a3` | Multipolygon style and incomplete-intersection passes |
 | `17771bfd91` | Unconnected-way BBox threshold, tie and connection order |
-| this commit | MapCSS spatial selectors and the round-2 report |
+| `525b6dc029` | MapCSS spatial selectors and the round-2 report |
+| `ad2601b30a` | Java HashMap referrer order and hole-aware MapCSS area crossing |
 
 1. **PBF header bbox was dropped.** `pbf::read_header` skipped
    `HeaderBlock.bbox`, so `DataSet.bounds` was always `None` for a PBF. JOSM
@@ -206,33 +209,64 @@ change is the harness itself. On this branch the fixes are:
     child. Also made the stylesheet scanner regex-aware: regex quantifiers
     such as `{3}` were being mistaken for rule-opening braces, which silently
     dropped every later rule (the six `incline` findings).
+17. **Referrer order and hole-aware area crossing.** JOSM appends referrers
+    while iterating `AbstractReader`'s `HashMap<Long, ...>` of parsed ways and
+    relations, so parent choice follows Java HashMap order, not document
+    order; `mapcss/data.rs` now reproduces that order (bucket of
+    `HashMap.hash(Long.hashCode(id))`, insertion order within a bucket), which
+    fixed all 19 parent pairs. The MapCSS crossing test now compares whole
+    areas: containment and crossings include inner rings, and vertex overlap
+    is tested against the filled area instead of only the outer ring. That
+    recovered five area rows (three `Overlapping Identical Landuses`, one
+    `Overlapping buildings` and one more building overlap). Five rows remain,
+    itemized in the next section.
 
 ## Differences that are explained, not fixed
 
 | Difference | Count | Reason |
 | --- | ---: | --- |
-| MapCSS parent choice | -19 / +19 | 12 `marker node connected to an underground object`, 6 `information=guidepost node connected to a highway` (Other) and 1 `way with foot=use_sidepath ...` finding choose a different parent way. Both sides report the same nodes; JOSM's `Node.getParentWays()` follows its `Storage`/referrer hash order, which is not the document order ROSM can reproduce. |
-| MapCSS area geometry | -10 | 5 `Overlapping buildings`, 3 `Overlapping Identical Landuses`, 1 `Overlapping Identical Natural Areas` and 1 `Building inside building` are absent. JOSM decides these with `java.awt.geom.Area` (`polygonIntersection`/`FIRST_INSIDE_SECOND`), including winding and hole behaviour that differs from ROSM's lon/lat even-odd ring tests on multipolygons with many inner rings. The crossing/subset/contains selectors themselves are implemented; this is a geometry-kernel difference. |
-| Unconnected highways | +1 (net) | One node is an exact-distance tie resolved by JOSM's `Storage` iteration order (`n11778647242` picks `w298583449` in JOSM, `w298583501` in ROSM), and one ROSM-only node (`n13008516370`) is connected in JOSM only because its connection walk visits parent ways in that same hash order. Node selection, the 10 m BBox quirk, obstacles and the detour limit now agree. |
+| MapCSS area geometry | -5 | Five area rows remain, itemized below. JOSM decides them with `java.awt.geom.Area`: `Area.equals` is `XOR(curves).isEmpty()`, which fails for geometrically equal areas after the intersection re-segments a shared boundary, and the multipolygon `Area` is assembled per outer with that outer's own inner rings while ROSM subtracts every inner ring globally. The crossing/subset/contains selectors themselves are implemented. |
+| Unconnected highways | +1 (net) | JOSM's own choice is not stable between JVM runs: two runs picked different nearby ways for the same end node (`n12973492378` → `w437424930` in one run, `w1411822245` in the next; `n11778647242` likewise), because the test follows HashMap/identity order. The net count stayed +1 in every run. Node selection, the 10 m BBox quirk, obstacles and the detour limit agree. |
+
+### The five remaining MapCSS rows
+
+All five are `Tag checker (MapCSS based)` warnings that JOSM reports and ROSM
+does not; ROSM has no extra MapCSS row. The metre figures are EastNorth
+(EPSG:3857) measurements from a JVM probe that loads the same PBF and calls
+JOSM's own `Geometry.getAreaEastNorth`/`polygonIntersectionResult`.
+
+| Row | Rule | Why JOSM reports it and ROSM does not |
+| --- | --- | --- |
+| `r16170630,r16170631` | Overlapping Identical Natural Areas | Two grassland multipolygons (outer ways 1195535487/1195535488, 8 and 23 inner rings). JOSM's `Area` intersection is a 65.1 × 435.9 m sliver: 4 vertices of r16170631 lie strictly inside r16170630's `Area` and 3 the other way. ROSM's ring tests find no strictly inside vertex and no proper ring crossing. The ring counts agree, but JOSM assigns each inner ring to one outer (`getCombinedPolygons`) and joins ways in a different order than ROSM's global inner subtraction, so near-coincident inner boundaries fall on different sides of the fill test. |
+| `r7774045,w514867724` | Building inside building | The way (5 nodes) shares two vertices with the relation's inner ring and is ~0.1 m away at the others, so its bounds slightly exceed the inner ring's bounds. JOSM's `isPolygonInsideMultiPolygon` accepts it as inside the outer ring and only excludes it from an inner when `inner.bounds.contains(way.bounds)` (fails here) plus two `Area` intersections. JOSM reports the way although only 3.188 m² of its 927.872 m² intersects the filled relation `Area`. ROSM subtracts every hole with an exact vertex test, so it reports nothing. |
+| `w1057687804,w284115708` | Overlapping buildings | `building:part` 1057687804 is geometrically inside building 284115708. The `Area` intersection is the part (407.999 m² vs the part's 407.998 m²), but it has 9 segments against the part's 7, so `Area.equals` (XOR of the curve sets) is false and JOSM returns CROSSING. ROSM's containment says inside. |
+| `w1057972963,w1057972965` | Overlapping buildings | Same: part 1057972965 inside building 1057972963. Both the intersection and the part measure 296.188 m², but 12 vs 11 path segments make `Area.equals` false. |
+| `w297699594,w434334532` | Overlapping buildings | Same: part 434334532 inside building 297699594. Both measure 612.062 m², but 10 vs 8 path segments make `Area.equals` false. |
 
 Resolved in round 2, no longer differences: `Opening hours syntax` (matches
 JOSM's `validator.other=false` default), `Tag checker` (0/21/1 exactly),
 `Relation checker` (0/67/25 exactly), `Multipolygon` (1/3/44 exactly) and
-`Unconnected power ways` (0/12/0 exactly).
+`Unconnected power ways` (0/12/0 exactly). Resolved in item 69: all 19
+MapCSS parent-choice pairs (12 `marker node connected to an underground
+object`, 6 `information=guidepost node connected to a highway`, 1
+`way with foot=use_sidepath ...`) and five of the ten area rows.
 
 ## Verification
 
-- `rosm-core`: 361 tests green (default features). Round-2 tests cover the
-  relation-preset extension and unknown type, `validator.other`, the
-  multipolygon style/incomplete geometry, the unconnected-way BBox quirk, and
-  the pre-existing bbox/duplicate/relation fixes.
-- `rosm-gui`: 545 tests green + 1 ignored. Round-2 tests cover the TagChecker
-  (spaces/control characters, preset suggestions, region-specific values,
-  multipolygon outer tags), the deprecated-suggestion filter, the Java
-  UTF-16 unusual-Unicode semantics, the spatial selectors and the
-  regex-aware stylesheet scanner.
+- `rosm-core`: 414 tests green (default features; 386 library, 7
+  `api_editor`, 20 `api_mock`, 1 `workflow_cases`), 437 with
+  `--features wasm`.
+- `rosm-gui`: 742 tests green + 1 ignored (the network tile fetch). The four
+  item-69 tests cover the Java HashMap referrer order and the hole-aware
+  crossing (shared outer with different inners, a primitive inside a hole, a
+  primitive straddling a hole boundary).
 - `rust/app`: 201 tests green, including the 397/397 recorded-case replay,
   0.0% fallback.
-- The comparison numbers above are from the final run of `run.sh`. A run now
-  evaluates the spatial selectors, so the ROSM side takes about 3.5 minutes
-  instead of a few seconds.
+- The comparison numbers above are from the final run of `run.sh` on the
+  Liechtenstein extract (one JVM at a time, `-Xmx2g`, about 3.5 minutes on the
+  ROSM side). The JOSM dump itself varies between runs only in the
+  `Unconnected highways` parent-way choice; the MapCSS rows are stable.
+- The ROSM dump is re-baselined from 4,446 findings (md5
+  `949798f8084634037dafbad0990eef66`) to 4,451 findings (md5
+  `40d42cacdb1ee7897806ab6d221b15a8`): the 19 parent pairs now match and five
+  area rows were added, with the five remaining rows itemized above.

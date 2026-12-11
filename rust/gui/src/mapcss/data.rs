@@ -110,7 +110,8 @@ pub struct DataSet {
     /// The data source bounds (PBF header bbox or `<bounds>`); `None` when the
     /// file has none.
     pub bounds: Option<Bounds>,
-    /// Document order of the ways as read (JOSM's referrer order).
+    /// Document order of the ways as read (the insertion order of JOSM's
+    /// `AbstractReader.ways` map; the referrer order is its HashMap order).
     pub way_order: Vec<i64>,
     /// Ways that reference each node, in way order. Built lazily because the
     /// stylesheets ask a node for its parent ways once per rule, and scanning
@@ -536,11 +537,18 @@ impl DataSet {
 }
 
 impl DataSet {
-    /// Relations that reference a primitive of `kind` with `id`, in id order.
+    /// Relations that reference a primitive of `kind` with `id`, in JOSM's
+    /// referrer order: `AbstractReader.processRelationsAfterParsing` iterates
+    /// the relations HashMap, so a member's referrers follow Java HashMap
+    /// iteration order of the relation ids, not document order.
     pub fn member_relations(&self) -> &IdMap<(u8, i64), Vec<i64>> {
         self.member_relations.get_or_init(|| {
             let mut by_member: IdMap<(u8, i64), Vec<i64>> = IdMap::default();
-            for relation in &self.relations {
+            for relation_id in java_hashmap_order(self.relations.iter().map(|relation| relation.id))
+            {
+                let Some(relation) = self.relation(relation_id) else {
+                    continue;
+                };
                 for (kind, member, _) in &relation.members {
                     let kind = match kind.as_str() {
                         "node" => 0,
@@ -559,27 +567,58 @@ impl DataSet {
     }
 }
 
+/// Iteration order of a Java `HashMap<Long, ...>` holding `keys` inserted in
+/// the given order (Java 8+): bucket index in the final table, and insertion
+/// order within a bucket. `AbstractReader` keeps parsed ways and relations in
+/// such maps and appends referrers while iterating them, so this is the order
+/// behind JOSM's parent choice. Bins never reach the treeify threshold on a
+/// country extract, so the linked-list model is exact.
+fn java_hashmap_order(keys: impl IntoIterator<Item = i64>) -> Vec<i64> {
+    let keys: Vec<i64> = keys.into_iter().collect();
+    let mut capacity = 16usize;
+    while keys.len() > capacity - capacity / 4 {
+        capacity *= 2;
+    }
+    let mut slots: Vec<(usize, usize)> = keys
+        .iter()
+        .enumerate()
+        .map(|(index, key)| (java_hashmap_bucket(*key, capacity), index))
+        .collect();
+    slots.sort_unstable();
+    slots.into_iter().map(|(_, index)| keys[index]).collect()
+}
+
+/// `HashMap.hash(Long.hashCode(key)) & (capacity - 1)`.
+fn java_hashmap_bucket(key: i64, capacity: usize) -> usize {
+    let hash = (key as u64 ^ ((key as u64) >> 32)) as u32;
+    ((hash ^ (hash >> 16)) as usize) & (capacity - 1)
+}
+
 impl DataSet {
-    /// Ways that reference each node id, in the order the ways appear here.
+    /// Ways that reference each node id, in JOSM's referrer order: the ways
+    /// HashMap iteration order of `AbstractReader.processWaysAfterParsing`.
     pub fn node_ways(&self) -> &IdMap<i64, Vec<i64>> {
         self.node_ways.get_or_init(|| {
             let mut by_node: IdMap<i64, Vec<i64>> = IdMap::default();
-            let order: Vec<i64> = if self.way_order.is_empty() {
+            let insertion: Vec<i64> = if self.way_order.is_empty() {
                 self.ways.iter().map(|way| way.id).collect()
             } else {
                 self.way_order.clone()
             };
-            let order_set: std::collections::HashSet<i64> = order.iter().copied().collect();
-            let ways: Vec<&Way> = order
+            let insertion_set: std::collections::HashSet<i64> = insertion.iter().copied().collect();
+            let ways: Vec<&Way> = insertion
                 .iter()
                 .filter_map(|id| self.way_index_by_id(*id))
                 .chain(
                     // Ways added after parsing (edits) are not in the order
                     // list; append them in id order.
-                    self.ways.iter().filter(|way| !order_set.contains(&way.id)),
+                    self.ways.iter().filter(|way| !insertion_set.contains(&way.id)),
                 )
                 .collect();
-            for way in ways {
+            for way_id in java_hashmap_order(ways.iter().map(|way| way.id)) {
+                let Some(way) = self.way_index_by_id(way_id) else {
+                    continue;
+                };
                 for node in &way.nodes {
                     let list = by_node.entry(*node).or_default();
                     // A way that repeats a node keeps one entry, matching a
@@ -779,5 +818,34 @@ pub fn great_circle_distance(lat1: f64, lon1: f64, lat2: f64, lon2: f64) -> f64 
         std::f64::consts::PI * WGS84_A
     } else {
         d
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `AbstractReader` keeps ways in a `HashMap<Long, ...>`; JOSM's parent
+    /// choice follows its iteration order, which is the bucket order of
+    /// `HashMap.hash(Long.hashCode(id))`, not the order ways were read.
+    #[test]
+    fn node_ways_follows_java_hashmap_order() {
+        let mut ds = DataSet::default();
+        ds.nodes.push(Node {
+            id: 100,
+            lon: 0.0,
+            lat: 0.0,
+            tags: Tags::new(),
+        });
+        for id in [2i64, 16] {
+            ds.ways.push(Way {
+                id,
+                nodes: vec![100],
+                tags: Tags::new(),
+            });
+        }
+        // At capacity 16, 2 hashes to bucket 2 and 16 to bucket 0.
+        ds.way_order = vec![2, 16];
+        assert_eq!(ds.node_ways().get(&100), Some(&vec![16, 2]));
     }
 }

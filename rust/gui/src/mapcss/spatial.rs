@@ -315,38 +315,66 @@ pub fn area_contains(ds: &DataSet, outer: Prim, inner: Prim) -> bool {
     all_inside && !rings_cross(inner_rings, outer_rings)
 }
 
-/// Java `Geometry.polygonIntersection`: CROSSING when the areas overlap but
-/// neither contains the other. Multipolygons with disjoint parts can overlap
-/// without crossing boundaries, so containment is tested first.
-/// Containment using outer rings only: JOSM's crossing test builds the
-/// multipolygon `Area` from `getCombinedPolygons`, which treats a `building:part`
-/// inside the outer boundary as inside even when it overlaps an inner ring.
-fn area_contains_outer(ds: &DataSet, outer: Prim, inner: Prim) -> bool {
+/// Every ring of an area, outer and inner, for the even-odd fill rule Java's
+/// `Area` uses.
+fn all_rings(ds: &DataSet, prim: Prim) -> Vec<Vec<Point>> {
+    let (outer, inner) = &*rings_split(ds, prim);
+    outer.iter().chain(inner).cloned().collect()
+}
+
+fn on_boundary(rings: &[Vec<Point>], lon: f64, lat: f64) -> bool {
+    rings
+        .iter()
+        .any(|ring| ring.windows(2).any(|pair| point_on_segment((lon, lat), pair[0], pair[1])))
+}
+
+/// Strictly inside a ring collection: even-odd fill, not on the boundary.
+fn strictly_inside(rings: &[Vec<Point>], lon: f64, lat: f64) -> bool {
+    point_in_rings(rings, lon, lat) && !on_boundary(rings, lon, lat)
+}
+
+/// Whether every point of `inner` is a point of `outer`: Java's `Area`
+/// containment (boundaries included). Ring vertices, boundary crossings and
+/// enclosed boundary components of `outer` are all checked, so holes are not
+/// ignored like in a plain outer-ring test.
+fn area_contains_area(ds: &DataSet, outer: Prim, inner: Prim) -> bool {
     // Necessary condition first: the inner primitive's box must fit in the
     // outer one. For nested areas this rejects the wrong direction before any
     // ring walk (the same guard `area_contains` uses).
     if let (Some(a), Some(b)) = (bounds(ds, outer), bounds(ds, inner))
-        && (b.0 < a.0 - 1e-12
-            || b.1 < a.1 - 1e-12
-            || b.2 > a.2 + 1e-12
-            || b.3 > a.3 + 1e-12)
+        && !bounds_contain(a, b)
     {
         return false;
     }
-    let outer_rings = rings_split(ds, outer);
-    let inner_rings = rings_split(ds, inner);
-    let outer_rings = &outer_rings.0;
-    let inner_rings = &inner_rings.0;
+    let outer_rings = all_rings(ds, outer);
+    let inner_rings = all_rings(ds, inner);
     if outer_rings.is_empty() || inner_rings.is_empty() {
         return false;
     }
-    let all_inside = inner_rings
+    // Every boundary point of `inner` must be in (or on) `outer`.
+    if !inner_rings
         .iter()
         .flatten()
-        .all(|(lon, lat)| point_inside_or_boundary(outer_rings, *lon, *lat));
-    all_inside && !rings_cross(inner_rings, outer_rings)
+        .all(|(lon, lat)| point_inside_or_boundary(&outer_rings, *lon, *lat))
+    {
+        return false;
+    }
+    // A properly crossing boundary means part of `inner` is outside.
+    if rings_cross(&inner_rings, &outer_rings) {
+        return false;
+    }
+    // A boundary component of `outer` enclosed by `inner` means `inner`
+    // covers points outside `outer` (a hole of `outer` inside `inner`, or
+    // another part of `outer`).
+    !outer_rings
+        .iter()
+        .flatten()
+        .any(|(lon, lat)| strictly_inside(&inner_rings, *lon, *lat))
 }
 
+/// Java `Geometry.polygonIntersection`: CROSSING when the areas overlap but
+/// neither contains the other. Multipolygons with disjoint parts can overlap
+/// without crossing boundaries, so containment is tested first.
 pub fn areas_cross(ds: &DataSet, a: Prim, b: Prim) -> bool {
     if let (Some(a_bounds), Some(b_bounds)) = (bounds(ds, a), bounds(ds, b))
         && !(a_bounds.0 < b_bounds.2
@@ -356,36 +384,27 @@ pub fn areas_cross(ds: &DataSet, a: Prim, b: Prim) -> bool {
     {
         return false;
     }
-    if area_contains_outer(ds, a, b) || area_contains_outer(ds, b, a) {
+    if area_contains_area(ds, a, b) || area_contains_area(ds, b, a) {
         return false;
     }
-    let a_rings = rings_split(ds, a);
-    let b_rings = rings_split(ds, b);
-    let (a_rings, a_holes) = (&a_rings.0, &a_rings.1);
-    let (b_rings, b_holes) = (&b_rings.0, &b_rings.1);
+    let a_rings = all_rings(ds, a);
+    let b_rings = all_rings(ds, b);
     if a_rings.is_empty() || b_rings.is_empty() {
         return false;
     }
-    if rings_cross(a_rings, b_rings) {
+    if rings_cross(&a_rings, &b_rings) {
         return true;
     }
-    let strictly_inside = |outer: &[Vec<Point>], holes: &[Vec<Point>], lon: f64, lat: f64| {
-        // `point_inside_or_boundary(outer)` is implied by `point_in_rings`, so
-        // only the strictly-inside and not-on-boundary tests remain.
-        point_in_rings(outer, lon, lat)
-            && !point_in_rings(holes, lon, lat)
-            && !outer
-                .iter()
-                .any(|ring| ring.windows(2).any(|pair| point_on_segment((lon, lat), pair[0], pair[1])))
-    };
+    // Neither contains the other and no boundary crosses: a vertex strictly
+    // inside the other area means the interiors overlap.
     a_rings
         .iter()
         .flatten()
-        .any(|(lon, lat)| strictly_inside(b_rings, b_holes, *lon, *lat))
+        .any(|(lon, lat)| strictly_inside(&b_rings, *lon, *lat))
         || b_rings
             .iter()
             .flatten()
-            .any(|(lon, lat)| strictly_inside(a_rings, a_holes, *lon, *lat))
+            .any(|(lon, lat)| strictly_inside(&a_rings, *lon, *lat))
 }
 
 /// Bounding box of a primitive (lon min, lat min, lon max, lat max).
@@ -400,4 +419,77 @@ pub fn bounds_contain(outer: (f64, f64, f64, f64), inner: (f64, f64, f64, f64)) 
         && inner.1 >= outer.1 - 1e-12
         && inner.2 <= outer.2 + 1e-12
         && inner.3 <= outer.3 + 1e-12
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::mapcss::data::{Node, Relation, Tags, Way};
+
+    fn square(ds: &mut DataSet, base: i64, way: i64, min: f64, max: f64) {
+        for (i, (lon, lat)) in [(min, min), (max, min), (max, max), (min, max)]
+            .into_iter()
+            .enumerate()
+        {
+            ds.nodes.push(Node {
+                id: base + i as i64,
+                lon,
+                lat,
+                tags: Tags::new(),
+            });
+        }
+        ds.ways.push(Way {
+            id: way,
+            nodes: vec![base, base + 1, base + 2, base + 3, base],
+            tags: Tags::new(),
+        });
+    }
+
+    fn relation(ds: &mut DataSet, id: i64, members: &[(i64, &str)]) {
+        ds.relations.push(Relation {
+            id,
+            members: members
+                .iter()
+                .map(|(way, role)| ("way".to_string(), *way, role.to_string()))
+                .collect(),
+            tags: Tags::new(),
+        });
+    }
+
+    /// Two multipolygons share their outer ring but have disjoint inner
+    /// rings. Every vertex of each lies inside the other's outer ring, so an
+    /// outer-only containment test says "inside" and misses the overlap that
+    /// Java's `Area` intersection finds.
+    #[test]
+    fn crossing_is_not_hidden_by_outer_ring_containment() {
+        let mut ds = DataSet::default();
+        square(&mut ds, 1, 10, 0.0, 10.0);
+        square(&mut ds, 20, 11, 2.0, 4.0);
+        square(&mut ds, 40, 12, 6.0, 8.0);
+        relation(&mut ds, 100, &[(10, "outer"), (11, "inner")]);
+        relation(&mut ds, 101, &[(10, "outer"), (12, "inner")]);
+        assert!(areas_cross(&ds, Prim::Relation(100), Prim::Relation(101)));
+    }
+
+    /// A polygon wholly inside a hole does not overlap the area.
+    #[test]
+    fn a_primitive_in_a_hole_does_not_cross() {
+        let mut ds = DataSet::default();
+        square(&mut ds, 1, 10, 0.0, 10.0);
+        square(&mut ds, 20, 11, 3.0, 7.0);
+        square(&mut ds, 40, 12, 4.0, 5.0);
+        relation(&mut ds, 100, &[(10, "outer"), (11, "inner")]);
+        assert!(!areas_cross(&ds, Prim::Relation(100), Prim::Way(12)));
+    }
+
+    /// A polygon straddling a hole boundary overlaps the filled ring.
+    #[test]
+    fn crossing_through_a_hole_boundary_counts() {
+        let mut ds = DataSet::default();
+        square(&mut ds, 1, 10, 0.0, 10.0);
+        square(&mut ds, 20, 11, 3.0, 7.0);
+        square(&mut ds, 40, 12, 6.0, 9.0);
+        relation(&mut ds, 100, &[(10, "outer"), (11, "inner")]);
+        assert!(areas_cross(&ds, Prim::Relation(100), Prim::Way(12)));
+    }
 }

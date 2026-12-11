@@ -3474,6 +3474,17 @@ impl RosmApp {
         self.shell.data_browser_section_open = saved.data_browser_open;
         self.map.show_nodes = saved.show_nodes;
         self.map.show_ways = saved.show_ways;
+        self.tag_suggestions.enabled = saved.tag_autocomplete;
+        self.tag_suggestions.recent = saved
+            .recent_tags
+            .iter()
+            .filter_map(|tag| {
+                let (key, value) = tag.split_once('=')?;
+                (!key.trim().is_empty() && !value.is_empty())
+                    .then(|| (key.to_owned(), value.to_owned()))
+            })
+            .take(crate::tags::TagSuggestions::MAX_RECENT)
+            .collect();
         self.settings_path = Some(path.to_path_buf());
         Ok(())
     }
@@ -3623,6 +3634,13 @@ impl RosmApp {
         saved.data_browser_open = self.shell.data_browser_open;
         saved.show_nodes = self.map.show_nodes;
         saved.show_ways = self.map.show_ways;
+        saved.tag_autocomplete = self.tag_suggestions.enabled;
+        saved.recent_tags = self
+            .tag_suggestions
+            .recent
+            .iter()
+            .map(|(key, value)| format!("{key}={value}"))
+            .collect();
         saved.autosave_enabled = self.backup.enabled;
         saved.autosave_interval_secs = self.backup.interval_secs.max(10);
         saved.session_restore = self.backup.restore_policy.key().to_owned();
@@ -5961,6 +5979,36 @@ mod tests {
         assert_eq!(app.services.settings.refresh_token, "saved-refresh");
         assert_eq!(app.settings_path.as_deref(), Some(path.as_path()));
         let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn tag_autocomplete_settings_round_trip_through_the_config() {
+        let (mut app, _) = app_with(Vec::new());
+        app.tag_suggestions.enabled = false;
+        app.tag_suggestions.record("highway", "residential");
+        app.tag_suggestions.record("surface", "gravel");
+        let path = std::env::temp_dir().join(format!(
+            "rosm-gui-tag-settings-{}-{}.toml",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        app.settings_path = Some(path.clone());
+        app.remember_ui_settings();
+
+        let (mut loaded, _) = app_with(Vec::new());
+        loaded.load_settings_from(&path).unwrap();
+        assert!(!loaded.tag_suggestions.enabled);
+        assert_eq!(
+            loaded.tag_suggestions.recent,
+            vec![
+                ("surface".to_owned(), "gravel".to_owned()),
+                ("highway".to_owned(), "residential".to_owned()),
+            ]
+        );
+        let _ = std::fs::remove_file(&path);
     }
 
     #[test]

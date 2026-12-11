@@ -173,6 +173,10 @@ pub struct SavedSettings {
     pub data_browser_open: bool,
     pub show_nodes: bool,
     pub show_ways: bool,
+    /// Tag key/value autocompletion in the inspector.
+    pub tag_autocomplete: bool,
+    /// Recently used tags as `key=value`, newest first (bounded).
+    pub recent_tags: Vec<String>,
 }
 
 impl Default for SavedSettings {
@@ -246,6 +250,8 @@ impl Default for SavedSettings {
             data_browser_open: false,
             show_nodes: true,
             show_ways: true,
+            tag_autocomplete: true,
+            recent_tags: Vec::new(),
         }
     }
 }
@@ -277,6 +283,7 @@ enum Section {
     Remote,
     PluginTrust,
     Backup,
+    Tagging,
     Unknown,
 }
 
@@ -652,6 +659,18 @@ impl SavedSettings {
             out.push_str(&format!("font_size = {}\n", self.font_size));
             out.push_str(&format!("language = \"{}\"\n", toml_escape(&self.language)));
         }
+        if !self.tag_autocomplete || !self.recent_tags.is_empty() {
+            out.push_str("\n[tagging]\n");
+            if !self.tag_autocomplete {
+                out.push_str("autocomplete = false\n");
+            }
+            for (index, tag) in self.recent_tags.iter().enumerate() {
+                out.push_str(&format!(
+                    "\"recent_{index}\" = \"{}\"\n",
+                    toml_escape(tag)
+                ));
+            }
+        }
         if !self.disabled_validator_tests.is_empty() {
             out.push_str("\n[validator]\n");
             for (index, test) in self.disabled_validator_tests.iter().enumerate() {
@@ -796,6 +815,8 @@ impl SavedSettings {
                     Section::PluginTrust
                 } else if header == "backup" {
                     Section::Backup
+                } else if header == "tagging" {
+                    Section::Tagging
                 } else {
                     Section::Unknown
                 };
@@ -1042,6 +1063,21 @@ impl SavedSettings {
                         }
                     }
                     _ => {}
+                },
+                Section::Tagging => match key.as_str() {
+                    "autocomplete" => {
+                        if let Some(value) = toml_bool(value) {
+                            settings.tag_autocomplete = value;
+                        }
+                    }
+                    _ => {
+                        if key.starts_with("recent_")
+                            && let Some(value) = toml_string(value)
+                            && settings.recent_tags.len() < crate::tags::TagSuggestions::MAX_RECENT
+                        {
+                            settings.recent_tags.push(value);
+                        }
+                    }
                 },
                 Section::Remote => match key.as_str() {
                     "enabled" => {
@@ -1759,6 +1795,11 @@ mod tests {
             data_browser_open: true,
             show_nodes: false,
             show_ways: true,
+            tag_autocomplete: false,
+            recent_tags: vec![
+                "highway=residential".to_owned(),
+                "name=Main street".to_owned(),
+            ],
             filters: vec![
                 "1|hide|0|building".to_owned(),
                 "0|disable|1|highway".to_owned(),
@@ -1860,6 +1901,9 @@ mod tests {
         assert!(text.contains("[backup]"), "{text}");
         assert!(text.contains("interval = 900"), "{text}");
         assert!(text.contains("restore = \"always\""), "{text}");
+        assert!(text.contains("[tagging]"), "{text}");
+        assert!(text.contains("autocomplete = false"), "{text}");
+        assert!(text.contains("\"recent_0\" = \"highway=residential\""), "{text}");
         assert_eq!(SavedSettings::parse(&text).unwrap(), settings);
     }
 

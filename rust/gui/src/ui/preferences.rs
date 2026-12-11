@@ -572,6 +572,24 @@ fn display_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
     });
 
     ui.separator();
+    ui.label(RichText::new(tr.t("Tag editing")).strong());
+    if ui
+        .checkbox(
+            &mut app.tag_suggestions.enabled,
+            tr.t("Autocomplete tag keys and values"),
+        )
+        .on_hover_text(tr.t(
+            "Suggest keys and values from the data, the presets and the recently used tags",
+        ))
+        .changed()
+    {
+        if !app.tag_suggestions.enabled {
+            app.tag_suggestions.popup = None;
+        }
+        app.remember_ui_settings();
+    }
+
+    ui.separator();
     ui.label(RichText::new(tr.t("Look and feel")).strong());
     ui.horizontal(|ui| {
         ui.label(tr.t("Interface scale"));

@@ -39,6 +39,7 @@ mod search;
 mod spatial;
 mod svg;
 mod tag_checker;
+mod tag_index;
 mod tags;
 mod tools;
 mod ui;

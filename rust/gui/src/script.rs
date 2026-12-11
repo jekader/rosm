@@ -446,6 +446,7 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
         "search" => {
             app.shell.search_query = rest.to_owned();
             app.open_search();
+            app.remember_search();
         }
         "search-select" => app.select_search_results(rest.trim() == "add"),
         "relation-edit" => {
@@ -1658,6 +1659,7 @@ mod tests {
         assert!(app.shell.search_dialog);
         assert_eq!(app.shell.search_results.len(), 1);
         assert_eq!(app.shell.selection.single(), Some(PrimitiveRef::Way(10)));
+        assert_eq!(app.shell.search_history, vec!["type:way"]);
     }
 
     #[test]

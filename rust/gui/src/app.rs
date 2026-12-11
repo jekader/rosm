@@ -806,6 +806,7 @@ impl RosmApp {
         if self.shell.search_query.trim().is_empty() {
             self.shell.search_results.clear();
             self.shell.search_error = None;
+            self.shell.search_error_position = None;
             return;
         }
         let selected = self.shell.selection.items().to_vec();
@@ -821,10 +822,12 @@ impl RosmApp {
             Ok(query) => {
                 self.shell.search_results = query.select(&self.editor.data, &context);
                 self.shell.search_error = None;
+                self.shell.search_error_position = None;
             }
             Err(error) => {
                 self.shell.search_results.clear();
                 self.shell.search_error = Some(error.to_string());
+                self.shell.search_error_position = Some(error.position);
             }
         }
     }
@@ -935,6 +938,32 @@ impl RosmApp {
             &[&count, &path.display()],
         ));
         Ok(())
+    }
+
+    /// Remembers the current expression in the small search history, newest
+    /// first, without duplicates. Called when the user runs the search (Enter
+    /// or an action button), not on every keystroke.
+    pub fn remember_search(&mut self) {
+        let query = self.shell.search_query.trim().to_owned();
+        if query.is_empty() || self.shell.search_error.is_some() {
+            return;
+        }
+        self.shell.search_history.retain(|entry| entry != &query);
+        self.shell.search_history.insert(0, query);
+        self.shell.search_history.truncate(10);
+    }
+
+    /// Puts one remembered expression back into the input and re-runs it.
+    pub fn apply_search_history(&mut self, index: usize) {
+        let Some(query) = self.shell.search_history.get(index).cloned() else {
+            return;
+        };
+        self.shell.search_query = query;
+        self.refresh_search();
+    }
+
+    pub fn clear_search_history(&mut self) {
+        self.shell.search_history.clear();
     }
 
     // ------------------------------------------------------------------
@@ -7451,6 +7480,45 @@ mod tests {
         app.shell.search_results.clear();
         assert_eq!(app.search_ids_text(), None);
         assert!(app.export_search_results(&path).is_err());
+    }
+
+    #[test]
+    fn search_errors_report_a_position_and_history_keeps_recent_expressions() {
+        let mut app = app();
+        app.shell.search_query = "type:node )".to_owned();
+        app.open_search();
+        assert!(app.shell.search_error.is_some());
+        assert!(app.shell.search_error_position.is_some());
+
+        app.shell.search_query = "type:node".to_owned();
+        app.refresh_search();
+        assert!(app.shell.search_error.is_none());
+        assert!(app.shell.search_error_position.is_none());
+
+        for expression in ["type:node", "type:way", "type:node"] {
+            app.shell.search_query = expression.to_owned();
+            app.refresh_search();
+            app.remember_search();
+        }
+        assert_eq!(app.shell.search_history, vec!["type:node", "type:way"]);
+        app.apply_search_history(1);
+        assert_eq!(app.shell.search_query, "type:way");
+
+        app.shell.search_query = "(".to_owned();
+        app.refresh_search();
+        app.remember_search();
+        assert_eq!(app.shell.search_history.len(), 2, "invalid searches are not remembered");
+
+        for index in 0..12 {
+            app.shell.search_query = format!("id:{index}");
+            app.refresh_search();
+            app.remember_search();
+        }
+        assert_eq!(app.shell.search_history.len(), 10);
+        assert_eq!(app.shell.search_history[0], "id:11");
+
+        app.clear_search_history();
+        assert!(app.shell.search_history.is_empty());
     }
 
     #[test]

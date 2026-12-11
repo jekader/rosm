@@ -375,6 +375,10 @@ pub struct Shell {
     pub search_query: String,
     pub search_results: Vec<PrimitiveRef>,
     pub search_error: Option<String>,
+    /// Character position of the parse error, for the caret in the input.
+    pub search_error_position: Option<usize>,
+    /// The last executed expressions, newest first.
+    pub search_history: Vec<String>,
     /// Relation editor and the relation list window.
     pub relation_editor: RelationEditor,
     pub relation_list: bool,
@@ -486,6 +490,8 @@ impl Default for Shell {
             search_query: String::new(),
             search_results: Vec::new(),
             search_error: None,
+            search_error_position: None,
+            search_history: Vec::new(),
             relation_editor: RelationEditor::default(),
             relation_list: false,
             relation_filter: String::new(),

@@ -1010,14 +1010,23 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
             .default_width(460.0)
             .open(&mut open)
             .show(&ctx, |ui| {
+                let error_position = app.shell.search_error_position;
+                let mut layouter =
+                    |ui: &egui::Ui, text: &dyn egui::TextBuffer, wrap_width: f32| {
+                        search_input_layout(ui, text.as_str(), wrap_width, error_position)
+                    };
                 let response = ui.add(
                     egui::TextEdit::singleline(&mut app.shell.search_query)
                         .desired_width(f32::INFINITY)
                         .hint_text(tr.t("highway=residential type:way"))
-                        .font(egui::TextStyle::Monospace),
+                        .font(egui::TextStyle::Monospace)
+                        .layouter(&mut layouter),
                 );
                 if response.changed() {
                     app.refresh_search();
+                }
+                if response.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter)) {
+                    app.remember_search();
                 }
                 if let Some(error) = &app.shell.search_error {
                     ui.label(RichText::new(error).color(ui.visuals().error_fg_color));
@@ -1033,7 +1042,26 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
                         .weak(),
                     );
                 }
+                if !app.shell.search_history.is_empty() {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(RichText::new(tr.t("Recent:")).weak().size(11.5));
+                        for (index, entry) in app.shell.search_history.clone().into_iter().enumerate()
+                        {
+                            if ui
+                                .small_button(short_search(&entry))
+                                .on_hover_text(&entry)
+                                .clicked()
+                            {
+                                app.apply_search_history(index);
+                            }
+                        }
+                        if ui.small_button(tr.t("Clear recent")).clicked() {
+                            app.clear_search_history();
+                        }
+                    });
+                }
                 let found = !app.shell.search_results.is_empty();
+                let mut ran_action = false;
                 ui.horizontal_wrapped(|ui| {
                     if ui
                         .add_enabled(found, Button::new(tr.t("Select")))
@@ -1041,12 +1069,14 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
                         .clicked()
                     {
                         app.select_search_results(false);
+                        ran_action = true;
                     }
                     if ui
                         .add_enabled(found, Button::new(tr.t("Add to selection")))
                         .clicked()
                     {
                         app.select_search_results(true);
+                        ran_action = true;
                     }
                     if ui
                         .add_enabled(found, Button::new(tr.t("Remove from the selection")))
@@ -1079,6 +1109,9 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
                         app.shell.search_dialog = false;
                     }
                 });
+                if ran_action {
+                    app.remember_search();
+                }
                 ui.separator();
                 egui::ScrollArea::vertical()
                     .max_height(220.0)
@@ -1272,5 +1305,60 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
         }
     }
 
+}
+
+/// A short label for a history chip; the full expression is the tooltip.
+fn short_search(entry: &str) -> String {
+    const MAX: usize = 28;
+    let mut text: String = entry.chars().take(MAX).collect();
+    if entry.chars().count() > MAX {
+        text.push('…');
+    }
+    text
+}
+
+/// Lays out the search input, painting the character at the parse error in
+/// the error colour so the position is visible inside the field.
+fn search_input_layout(
+    ui: &egui::Ui,
+    text: &str,
+    wrap_width: f32,
+    error_position: Option<usize>,
+) -> std::sync::Arc<egui::Galley> {
+    use egui::text::{LayoutJob, TextFormat};
+    let font = egui::TextStyle::Monospace.resolve(ui.style());
+    let color = ui.visuals().text_color();
+    let error_color = ui.visuals().error_fg_color;
+    let normal = || TextFormat {
+        font_id: font.clone(),
+        color,
+        ..Default::default()
+    };
+    let mut job = LayoutJob::default();
+    let byte = error_position
+        .and_then(|position| text.char_indices().nth(position).map(|(index, _)| index))
+        .unwrap_or(text.len());
+    if byte > 0 {
+        job.append(&text[..byte], 0.0, normal());
+    }
+    if byte < text.len() {
+        let length = text[byte..].chars().next().map_or(0, char::len_utf8);
+        let end = byte + length;
+        job.append(
+            &text[byte..end],
+            0.0,
+            TextFormat {
+                font_id: font.clone(),
+                color: error_color,
+                background: error_color.gamma_multiply(0.25),
+                ..Default::default()
+            },
+        );
+        if end < text.len() {
+            job.append(&text[end..], 0.0, normal());
+        }
+    }
+    job.wrap.max_width = wrap_width;
+    ui.ctx().fonts_mut(|fonts| fonts.layout_job(job))
 }
 

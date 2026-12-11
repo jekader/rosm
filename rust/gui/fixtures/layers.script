@@ -1,3 +1,5 @@
-# A GPX track over the data plus an imagery layer in the layer list.
+# A GPX track over the data plus an imagery layer in the layer list, with the
+# layer context menu open on the data layer.
 gpx fixtures/track.gpx
 imagery https://tile.openstreetmap.org/{z}/{x}/{y}.png
+layer-menu data:0

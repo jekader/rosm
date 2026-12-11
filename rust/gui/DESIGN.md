@@ -676,9 +676,15 @@ session-restore and Backup-tab screenshots are headless renders.
   and counted, never fatal. To regenerate the catalogue, replace
   `resources/data/defaultpresets.xml` with JOSM's upstream file and rebuild.
 - **Layers**: the Layers dock holds every OSM data layer plus imagery and GPX
-  view layers. Each OSM data layer has its own `Editor` (data set and undo
-  stack): the active one lives in `RosmApp::editor` and the others keep theirs
-  in `data_layers.rs`, swapped in on switch, so all the tools work unchanged.
+  view layers (and the notes overlay when notes are loaded), one row each: a
+  visibility checkbox, a type icon, the name and the active highlight. The row
+  has no child lines; a right-click menu carries everything else (rename,
+  duplicate, save to file, show/hide, zoom to the layer's bounds, Info and
+  delete), with entries disabled per layer type. `layer_dock.rs` builds the row
+  model and the menu's enablement, so the dock and its tests share one source
+  of truth. Each OSM data layer has its own `Editor` (data set and undo stack):
+  the active one lives in `RosmApp::editor` and the others keep theirs in
+  `data_layers.rs`, swapped in on switch, so all the tools work unchanged.
   Every visible layer is painted (inactive ones from their own cached
   geometry, the active one last with the selection) and the shared viewport is
   like JOSM's. An imagery layer's source is an `ImagerySource` (slippy tiles,
@@ -690,9 +696,10 @@ session-restore and Backup-tab screenshots are headless renders.
   alignment offset in metres east/north; the viewport converts it to its
   projected plane at paint time and shifts every tile rectangle, so the
   `(z,x,y)` texture cache stays valid and a pure offset change never
-  refetches. Ctrl+drag adjusts the topmost visible layer, the dock's arrow
-  buttons nudge it and the offset is part of the session's `imagery-offset`
-  lines. GPX files are parsed by `rosm_core::gpx` and drawn over the data.
+  refetches. Ctrl+drag adjusts the topmost visible layer, the Info window's
+  arrow buttons nudge it and the offset is part of the session's
+  `imagery-offset` lines. GPX files are parsed by `rosm_core::gpx` and drawn
+  over the data.
 - **Photos/audio**: File → Photos/audio… imports geotagged JPEGs (EXIF GPS and
   time), WAV and other audio; markers are drawn over the map and picked before
   OSM primitives, and "Correlate with GPX" interpolates each timed entry along
@@ -1132,6 +1139,7 @@ src/services.rs    OSM API operations, settings and download/upload dialog state
 src/merge.rs       the three-way merge model of upload conflicts (mine/theirs/merged)
 src/settings.rs    persisted OAuth/UI settings and the local redirect listener
 src/layers.rs      imagery/GPX layers, provider/default/cache state, tile math
+src/layer_dock.rs  Layers dock row model, per-type menu enablement and actions
 src/data_layers.rs multiple OSM data layers: per-layer editors, switching
 src/session.rs     session file format and save/load
 src/autosave.rs    autosave manifest, background writer, recovery and restore policy

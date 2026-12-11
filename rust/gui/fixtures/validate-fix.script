@@ -1,0 +1,4 @@
+# Run the validator, apply one fix so the summary is visible, and leave the
+# remaining Fix / Fix all of this class actions in the dock for the screenshot.
+validate
+validator-fix Unclosed

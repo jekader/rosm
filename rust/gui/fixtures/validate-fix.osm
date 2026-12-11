@@ -1,0 +1,66 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<osm version='0.6' upload='never' generator='ROSM'>
+  <!-- duplicated nodes on a highway -->
+  <node id='1' lat='52.9000' lon='8.4050'><tag k='amenity' v='bench'/></node>
+  <node id='2' lat='52.9000' lon='8.4050'><tag k='amenity' v='bench'/></node>
+  <node id='3' lat='52.9010' lon='8.4060'/>
+  <way id='10'>
+    <nd ref='1' />
+    <nd ref='3' />
+    <tag k='highway' v='service' />
+  </way>
+
+  <!-- two ways with the same nodes and tags -->
+  <node id='4' lat='52.9100' lon='8.4100'/>
+  <node id='5' lat='52.9110' lon='8.4110'/>
+  <way id='20'>
+    <nd ref='4' />
+    <nd ref='5' />
+    <tag k='highway' v='path' />
+  </way>
+  <way id='21'>
+    <nd ref='4' />
+    <nd ref='5' />
+    <tag k='highway' v='path' />
+  </way>
+
+  <!-- an unclosed building -->
+  <node id='6' lat='52.9200' lon='8.4200'/>
+  <node id='7' lat='52.9200' lon='8.4210'/>
+  <node id='8' lat='52.9210' lon='8.4210'/>
+  <way id='30'>
+    <nd ref='6' />
+    <nd ref='7' />
+    <nd ref='8' />
+    <tag k='building' v='yes' />
+  </way>
+
+  <!-- a building inside a building -->
+  <node id='9' lat='52.9300' lon='8.4300'/>
+  <node id='10' lat='52.9300' lon='8.4320'/>
+  <node id='11' lat='52.9320' lon='8.4320'/>
+  <node id='12' lat='52.9320' lon='8.4300'/>
+  <way id='40'>
+    <nd ref='9' />
+    <nd ref='10' />
+    <nd ref='11' />
+    <nd ref='12' />
+    <nd ref='9' />
+    <tag k='building' v='yes' />
+  </way>
+  <node id='13' lat='52.9305' lon='8.4305'/>
+  <node id='14' lat='52.9305' lon='8.4315'/>
+  <node id='15' lat='52.9315' lon='8.4315'/>
+  <node id='16' lat='52.9315' lon='8.4305'/>
+  <way id='41'>
+    <nd ref='13' />
+    <nd ref='14' />
+    <nd ref='15' />
+    <nd ref='16' />
+    <nd ref='13' />
+    <tag k='building' v='yes' />
+  </way>
+
+  <!-- an empty way -->
+  <way id='50' />
+</osm>

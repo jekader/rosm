@@ -410,8 +410,25 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
   checked against the preset catalog (unknown/empty roles, missing or surplus
   members, accepted member types and simple member expressions). Clicking an
   entry selects the primitive it is about.
-  Repairable errors show a Fix button (and there is Fix all): each fix is one
-  undoable command. The checks are a ported subset of JOSM's validator, plus
+  Repairable errors show a Fix button, the first fixable row of each class also
+  offers Fix all of this class, and there is a global Fix all; each fix is one
+  undoable command and the window summarizes what was fixed or skipped.
+  Fixers exist for merging duplicated nodes (tags unioned, relation member
+  order kept), deleting duplicate ways (identical tags, or identical nodes
+  whose tags are a subset), closing unclosed area ways, deleting empty and
+  one-node ways, deleting unconnected untagged nodes whose only keys are
+  blank/source/watch/created_by, deleting a contained duplicate building
+  outline, removing repeated way nodes and relation members, reversing a
+  coastline, and the MapCSS fixAdd/fixRemove/fixChangeKey/fixDeleteObject
+  instructions. Report-only, with the reason: nodes at the same position with
+  different tags, ways at the same position with conflicting tags, untagged
+  ways that still have geometry, untagged nodes carrying
+  note/comment/description/fixme, unconnected way end nodes, overlapping
+  linear ways, and building outlines that cross each other (only a building
+  fully inside another gets the contained-outline fix). A fix whose primitive
+  is already gone, or that would touch a primitive another fix in the batch
+  changed, is skipped with a message.
+  The checks are a ported subset of JOSM's validator, plus
   the MapCSS tag checker over the JOSM validator stylesheets. The same parser
   powers the mappaint engine (View → Map style…): the JOSM default style and
   loaded `.mapcss` files paint fills, lines, casings, dashes, node symbols,
@@ -825,6 +842,7 @@ cargo run -- --screenshot docs/recovery.png --script fixtures/recovery.script fi
 cargo run -- --screenshot docs/session-restore.png --script fixtures/session-restore.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/backup-preferences.png --script fixtures/backup-preferences.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/validator.png --script fixtures/validate.script fixtures/validation.osm
+cargo run -- --screenshot docs/validator-fix.png --script fixtures/validate-fix.script fixtures/validate-fix.osm
 cargo run -- --screenshot docs/map-style-JOSM-default.png --size 900x600 --style "JOSM default" --script fixtures/styles.script fixtures/styles.osm
 cargo run -- --screenshot docs/map-style-Minimal.png --size 900x600 --style Minimal --script fixtures/styles.script fixtures/styles.osm
 cargo run -- --screenshot docs/map-style-contrast.png --size 900x600 --style fixtures/styles/contrast.mapcss --script fixtures/styles.script fixtures/styles.osm
@@ -874,7 +892,7 @@ detail (see [DESIGN.md](DESIGN.md#rendering-and-large-data-sets)).
 `docs/note-detail.png`, `docs/layers.png`,
 `docs/multi-layer.png`, `docs/open-pbf.png`, `docs/notes-editing.png`,
 `docs/session.png`, `docs/recovery.png`, `docs/session-restore.png`,
-`docs/backup-preferences.png`, `docs/validator.png`, `docs/advanced-info.png`,
+`docs/backup-preferences.png`, `docs/validator.png`, `docs/validator-fix.png`, `docs/advanced-info.png`,
 `docs/filter.png`, `docs/preferences.png`, `docs/plugins.png`,
 `docs/plugin-preferences.png`, `docs/wasm-plugin-preferences.png`,
 `docs/plugin-selection-overlay.png`,

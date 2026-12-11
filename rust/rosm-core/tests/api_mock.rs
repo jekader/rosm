@@ -11,7 +11,11 @@ use support::{MockResponse, MockServer};
 
 use std::net::TcpListener;
 
-use rosm_core::api::{ApiConfig, ApiError, ChangesetTags, DiffResult, OsmApi, PrimitiveKind};
+use rosm_core::api::gui::{ApiConfig as GuiApiConfig, OsmApi as GuiOsmApi};
+use rosm_core::api::{
+    ApiConfig, ApiError, Bounds, ChangesetQuery, ChangesetTags, DiffResult, OsmApi, PrimitiveKind,
+    UreqTransport, build_osm_change_in,
+};
 use rosm_core::model::{DataSet, Node, Tags, Way};
 
 fn anonymous(server: &MockServer) -> OsmApi {
@@ -327,11 +331,155 @@ fn real_dev_api_read_only_when_a_token_is_set() {
     assert!(data.nodes.len() < 1000, "unexpectedly large download");
 }
 
+/// The GUI API client against the same mock server; its base URL includes
+/// the API version because it builds paths like `changesets?...` itself.
+fn gui_api(server: &MockServer, token: Option<&str>) -> GuiOsmApi {
+    GuiOsmApi::new(
+        GuiApiConfig::new(format!("{}/0.6", server.url()), token.map(str::to_owned)),
+        Box::new(UreqTransport),
+    )
+}
+
+#[test]
+fn gui_changeset_queries_carry_user_bbox_state_and_time() {
+    let server = MockServer::start(vec![
+        MockResponse::xml("<osm/>"),
+        MockResponse::xml("<osm/>"),
+        MockResponse::xml("<osm/>"),
+    ]);
+    let api = gui_api(&server, Some("test-token"));
+    let bounds = Bounds::new((52.0, 8.0), (52.5, 8.5));
+    api.search_changesets_query(&ChangesetQuery {
+        user: "Ann Lee".to_owned(),
+        uid: Some(7),
+        bounds: Some(bounds),
+        open_only: true,
+        date_from: "2024-01-01".to_owned(),
+        date_to: "2024-02-01".to_owned(),
+        ..ChangesetQuery::default()
+    })
+    .unwrap();
+    // "Mine": the authenticated user name as the only filter.
+    api.search_changesets_query(&ChangesetQuery {
+        user: "mapper".to_owned(),
+        ..ChangesetQuery::default()
+    })
+    .unwrap();
+    // The current view: bbox only.
+    api.search_changesets_query(&ChangesetQuery {
+        bounds: Some(bounds),
+        ..ChangesetQuery::default()
+    })
+    .unwrap();
+
+    let requests = server.requests();
+    assert_eq!(
+        requests[0].path,
+        "/api/0.6/changesets?user=Ann%20Lee&uid=7&bbox=8,52,8.5,52.5&open=true&time=2024-01-01%2C2024-02-01"
+    );
+    assert_eq!(
+        requests[0].header("authorization"),
+        Some("Bearer test-token")
+    );
+    assert_eq!(requests[1].path, "/api/0.6/changesets?user=mapper");
+    assert_eq!(
+        requests[2].path,
+        "/api/0.6/changesets?bbox=8,52,8.5,52.5"
+    );
+}
+
+#[test]
+fn gui_reads_a_changeset_with_tags_and_discussion() {
+    let body = "<osm><changeset id='9' open='false' user='ann' created_at='2026-01-01' \
+                closed_at='2026-01-02' changes_count='3' comments_count='1' \
+                min_lat='52.1' min_lon='8.1' max_lat='52.3' max_lon='8.4'>\
+                  <tag k='comment' v='Fixed &amp; verified'/>\
+                  <discussion><comment date='2026-01-03' uid='7' user='bob'>\
+                    <text>Looks good</text></comment></discussion>\
+                </changeset></osm>";
+    let server = MockServer::start(vec![MockResponse::xml(body)]);
+    let changeset = gui_api(&server, None).changeset(9).unwrap();
+    assert_eq!(changeset.id, 9);
+    assert!(!changeset.open);
+    assert_eq!(changeset.tag("comment"), Some("Fixed & verified"));
+    assert_eq!(changeset.closed_at.as_deref(), Some("2026-01-02"));
+    assert_eq!(changeset.changes_count, Some(3));
+    assert_eq!(changeset.comments.len(), 1);
+    assert_eq!(changeset.comments[0].user.as_deref(), Some("bob"));
+    assert_eq!(changeset.comments[0].text, "Looks good");
+    let bounds = changeset.bounds.expect("bounds");
+    assert_eq!((bounds.min_lat, bounds.max_lon), (52.1, 8.4));
+    assert_eq!(
+        server.requests()[0].path,
+        "/api/0.6/changeset/9?include_discussion=true"
+    );
+}
+
+#[test]
+fn gui_comments_on_and_closes_a_changeset() {
+    let server = MockServer::start(vec![
+        MockResponse::ok(""),
+        MockResponse::ok(""),
+    ]);
+    let api = gui_api(&server, Some("test-token"));
+    api.comment_changeset(9, "Looks & good").unwrap();
+    api.close_changeset(9).unwrap();
+
+    let requests = server.requests();
+    assert_eq!(requests[0].method, "POST");
+    assert_eq!(requests[0].path, "/api/0.6/changeset/9/comment");
+    assert_eq!(
+        requests[0].header("authorization"),
+        Some("Bearer test-token")
+    );
+    assert_eq!(
+        requests[0].header("content-type"),
+        Some("application/x-www-form-urlencoded")
+    );
+    assert_eq!(requests[0].body, "text=Looks%20%26%20good");
+    assert_eq!(requests[1].method, "PUT");
+    assert_eq!(requests[1].path, "/api/0.6/changeset/9/close");
+    assert_eq!(
+        requests[1].header("authorization"),
+        Some("Bearer test-token")
+    );
+}
+
+#[test]
+fn gui_uploads_into_an_existing_changeset_with_its_id_in_the_diff() {
+    let diff = "<diffResult version='0.6'>\
+                  <node old_id='5' new_id='5' new_version='4'/>\
+                </diffResult>";
+    let server = MockServer::start(vec![MockResponse::xml(diff)]);
+    let mut data = DataSet::default();
+    let mut node = Node::new(5, 52.5, 8.5);
+    node.meta.version = 3;
+    node.modified = true;
+    data.insert_node(node);
+    let change = build_osm_change_in(&data, Some(77));
+    let result = gui_api(&server, Some("test-token"))
+        .upload_diff(77, &change)
+        .unwrap();
+    assert_eq!(result.entries.len(), 1);
+    assert_eq!(result.entries[0].new_version, 4);
+
+    let requests = server.requests();
+    assert_eq!(requests.len(), 1, "the existing changeset is not closed");
+    assert_eq!(requests[0].method, "POST");
+    assert_eq!(requests[0].path, "/api/0.6/changeset/77/upload");
+    assert!(
+        requests[0]
+            .body
+            .contains("<node id='5' version='3' changeset='77'"),
+        "{}",
+        requests[0].body
+    );
+}
+
 /// Real dev-API changeset create/upload/close cycle. Opt in with
 /// `ROSM_OSM_WRITE_TEST=1` (plus a token) so a normal test run never writes.
 #[test]
-fn real_dev_api_disposable_changeset_cycle() {
-    let write_enabled = std::env::var("ROSM_OSM_WRITE_TEST")
+fn real_dev_api_disposable_changeset_cycle() {    let write_enabled = std::env::var("ROSM_OSM_WRITE_TEST")
         .map(|value| value == "1")
         .unwrap_or(false);
     if !real_token_is_configured() || !write_enabled {

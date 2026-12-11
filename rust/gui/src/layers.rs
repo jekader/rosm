@@ -433,6 +433,17 @@ pub struct GpxLayer {
     pub path: Option<PathBuf>,
     pub gpx: rosm_core::gpx::Gpx,
     pub visible: bool,
+    /// How the lines are coloured (single colour or a gradient).
+    pub color_mode: crate::gpx::GpxColorMode,
+    /// The track shown in the profile and edited by the panel buttons.
+    pub selected_track: usize,
+    /// Whether the elevation profile window is open.
+    pub profile_open: bool,
+    /// The elevation profile of [`Self::selected_track`].
+    pub profile: crate::gpx::ElevationProfile,
+    /// The layer's own undo history (GPX edits never touch the OSM data undo).
+    pub undo: Vec<rosm_core::gpx::Gpx>,
+    pub redo: Vec<rosm_core::gpx::Gpx>,
 }
 
 impl GpxLayer {
@@ -444,12 +455,27 @@ impl GpxLayer {
             .and_then(|name| name.to_str())
             .unwrap_or("GPX")
             .to_owned();
-        Ok(Self {
-            name,
-            path: Some(path.to_path_buf()),
+        let mut layer = Self::from_gpx(name, gpx);
+        layer.path = Some(path.to_path_buf());
+        Ok(layer)
+    }
+
+    /// A layer from already parsed GPX, without a file path.
+    pub fn from_gpx(name: impl Into<String>, gpx: rosm_core::gpx::Gpx) -> Self {
+        let mut layer = Self {
+            name: name.into(),
+            path: None,
             gpx,
             visible: true,
-        })
+            color_mode: crate::gpx::GpxColorMode::default(),
+            selected_track: 0,
+            profile_open: false,
+            profile: crate::gpx::ElevationProfile::default(),
+            undo: Vec::new(),
+            redo: Vec::new(),
+        };
+        layer.refresh_profile();
+        layer
     }
 }
 
@@ -956,7 +982,7 @@ impl Layers {
             if let Layer::Gpx(gpx) = layer
                 && gpx.visible
             {
-                map.paint_gpx(painter, rect, &gpx.gpx);
+                map.paint_gpx(painter, rect, gpx);
             }
         }
     }
@@ -1973,15 +1999,15 @@ mod tests {
             tracks: vec![GpxTrack {
                 name: Some("Morning ride".to_owned()),
                 segments: vec![vec![
-                    GpxPoint { lat: 1.0, lon: 2.0, time: None },
-                    GpxPoint { lat: 1.1, lon: 2.1, time: None },
+                    GpxPoint { lat: 1.0, lon: 2.0, elevation: None, time: None },
+                    GpxPoint { lat: 1.1, lon: 2.1, elevation: None, time: None },
                 ]],
             }],
             routes: vec![GpxRoute {
                 name: None,
                 points: vec![
-                    GpxPoint { lat: 3.0, lon: 4.0, time: None },
-                    GpxPoint { lat: 3.1, lon: 4.1, time: None },
+                    GpxPoint { lat: 3.0, lon: 4.0, elevation: None, time: None },
+                    GpxPoint { lat: 3.1, lon: 4.1, elevation: None, time: None },
                 ],
             }],
             waypoints: vec![GpxWaypoint {

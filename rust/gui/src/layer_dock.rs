@@ -579,12 +579,7 @@ mod tests {
         app.layers
             .add_imagery_with("https://tiles.test/{z}/{x}/{y}.png", Rc::new(EmptyFetcher))
             .unwrap();
-        app.layers.items.push(Layer::Gpx(GpxLayer {
-            name: "Track".to_owned(),
-            path: None,
-            gpx: rosm_core::gpx::Gpx::default(),
-            visible: true,
-        }));
+        app.layers.items.push(Layer::Gpx(GpxLayer::from_gpx("Track", rosm_core::gpx::Gpx::default())));
         app.services.notes.notes.push(rosm_core::api::Note {
             id: 1,
             lat: 52.9,

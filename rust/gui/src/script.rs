@@ -483,6 +483,140 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
         "gpx" => {
             app.layers.import_gpx(std::path::Path::new(rest.trim()))?;
         }
+        "gpx-color" => {
+            // gpx-color LAYER single|speed|elevation|time
+            let mut parts = rest.split_whitespace();
+            let index = parse_index(parts.next(), "gpx-color needs LAYER MODE")?;
+            let mode = parts
+                .next()
+                .and_then(crate::gpx::GpxColorMode::from_id)
+                .ok_or_else(|| "gpx-color MODE is single, speed, elevation or time".to_owned())?;
+            gpx_layer(app, index)?.color_mode = mode;
+        }
+        "gpx-select-track" => {
+            let mut parts = rest.split_whitespace();
+            let index = parse_index(parts.next(), "gpx-select-track needs LAYER TRACK")?;
+            let track = parse_index(parts.next(), "gpx-select-track needs LAYER TRACK")?;
+            gpx_layer(app, index)?.select_track(track);
+        }
+        "gpx-profile" => {
+            // gpx-profile LAYER on|off
+            let mut parts = rest.split_whitespace();
+            let index = parse_index(parts.next(), "gpx-profile needs LAYER on|off")?;
+            let open = !matches!(parts.next(), Some("off" | "false" | "0") | None);
+            let layer = gpx_layer(app, index)?;
+            layer.profile_open = open;
+            layer.refresh_profile();
+        }
+        "gpx-profile-hover" => {
+            // gpx-profile-hover LAYER DISTANCE_METRES
+            let mut parts = rest.split_whitespace();
+            let index = parse_index(parts.next(), "gpx-profile-hover needs LAYER DISTANCE")?;
+            let distance: f64 = parts
+                .next()
+                .and_then(|value| value.parse().ok())
+                .ok_or_else(|| "gpx-profile-hover DISTANCE is not a number".to_owned())?;
+            let layer = gpx_layer(app, index)?;
+            if layer.profile.hover(distance).is_none() {
+                return Err("the selected track has no profile points".to_owned());
+            }
+        }
+        "gpx-profile-zoom" => {
+            // gpx-profile-zoom LAYER FACTOR [CENTER_METRES]
+            let mut parts = rest.split_whitespace();
+            let index = parse_index(parts.next(), "gpx-profile-zoom needs LAYER FACTOR")?;
+            let factor: f64 = parts
+                .next()
+                .and_then(|value| value.parse().ok())
+                .ok_or_else(|| "gpx-profile-zoom FACTOR is not a number".to_owned())?;
+            let layer = gpx_layer(app, index)?;
+            let center = parts
+                .next()
+                .and_then(|value| value.parse::<f64>().ok())
+                .unwrap_or(layer.profile.center);
+            layer.profile.zoom_at(center, factor);
+        }
+        "gpx-split" => {
+            // gpx-split LAYER TRACK SEGMENT POINT
+            let mut parts = rest.split_whitespace();
+            let index = parse_index(parts.next(), "gpx-split needs LAYER TRACK SEGMENT POINT")?;
+            let track = parse_index(parts.next(), "gpx-split needs LAYER TRACK SEGMENT POINT")?;
+            let segment = parse_index(parts.next(), "gpx-split needs LAYER TRACK SEGMENT POINT")?;
+            let point = parse_index(parts.next(), "gpx-split needs LAYER TRACK SEGMENT POINT")?;
+            if !gpx_layer(app, index)?.split_track(track, segment, point) {
+                return Err("gpx-split: the point is out of range".to_owned());
+            }
+        }
+        "gpx-merge-tracks" => {
+            // gpx-merge-tracks LAYER FIRST SECOND
+            let mut parts = rest.split_whitespace();
+            let index = parse_index(parts.next(), "gpx-merge-tracks needs LAYER FIRST SECOND")?;
+            let first = parse_index(parts.next(), "gpx-merge-tracks needs LAYER FIRST SECOND")?;
+            let second = parse_index(parts.next(), "gpx-merge-tracks needs LAYER FIRST SECOND")?;
+            if !gpx_layer(app, index)?.merge_tracks(first, second) {
+                return Err("gpx-merge-tracks: no such tracks".to_owned());
+            }
+        }
+        "gpx-reverse" => {
+            // gpx-reverse LAYER TRACK
+            let mut parts = rest.split_whitespace();
+            let index = parse_index(parts.next(), "gpx-reverse needs LAYER TRACK")?;
+            let track = parse_index(parts.next(), "gpx-reverse needs LAYER TRACK")?;
+            if !gpx_layer(app, index)?.reverse_track(track) {
+                return Err("gpx-reverse: no such track".to_owned());
+            }
+        }
+        "gpx-delete-track" => {
+            // gpx-delete-track LAYER TRACK
+            let mut parts = rest.split_whitespace();
+            let index = parse_index(parts.next(), "gpx-delete-track needs LAYER TRACK")?;
+            let track = parse_index(parts.next(), "gpx-delete-track needs LAYER TRACK")?;
+            if !gpx_layer(app, index)?.delete_track(track) {
+                return Err("gpx-delete-track: no such track".to_owned());
+            }
+        }
+        "gpx-delete-points" => {
+            // gpx-delete-points LAYER TRACK SEGMENT START END
+            let mut parts = rest.split_whitespace();
+            let index =
+                parse_index(parts.next(), "gpx-delete-points needs LAYER TRACK SEGMENT START END")?;
+            let track =
+                parse_index(parts.next(), "gpx-delete-points needs LAYER TRACK SEGMENT START END")?;
+            let segment =
+                parse_index(parts.next(), "gpx-delete-points needs LAYER TRACK SEGMENT START END")?;
+            let start =
+                parse_index(parts.next(), "gpx-delete-points needs LAYER TRACK SEGMENT START END")?;
+            let end =
+                parse_index(parts.next(), "gpx-delete-points needs LAYER TRACK SEGMENT START END")?;
+            if gpx_layer(app, index)?.delete_points(track, segment, start..end) == 0 {
+                return Err("gpx-delete-points: the range is empty".to_owned());
+            }
+        }
+        "gpx-thin" => {
+            // gpx-thin LAYER TRACK METRES
+            let mut parts = rest.split_whitespace();
+            let index = parse_index(parts.next(), "gpx-thin needs LAYER TRACK METRES")?;
+            let track = parse_index(parts.next(), "gpx-thin needs LAYER TRACK METRES")?;
+            let metres: f64 = parts
+                .next()
+                .and_then(|value| value.parse().ok())
+                .ok_or_else(|| "gpx-thin METRES is not a number".to_owned())?;
+            if gpx_layer(app, index)?.thin_track(track, metres) == 0 {
+                return Err("gpx-thin removed nothing".to_owned());
+            }
+        }
+        "gpx-undo" => {
+            let index = parse_index(rest.split_whitespace().next(), "gpx-undo needs LAYER")?;
+            if !gpx_layer(app, index)?.undo_edit() {
+                return Err("gpx-undo: nothing to undo".to_owned());
+            }
+        }
+        "gpx-redo" => {
+            let index = parse_index(rest.split_whitespace().next(), "gpx-redo needs LAYER")?;
+            if !gpx_layer(app, index)?.redo_edit() {
+                return Err("gpx-redo: nothing to redo".to_owned());
+            }
+        }
         "gpx-merge" => {
             let index = rest
                 .trim()
@@ -1613,6 +1747,20 @@ fn parse_node(text: &str) -> Result<i64, String> {
     }
 }
 
+/// A non-negative index argument.
+fn parse_index(text: Option<&str>, what: &str) -> Result<usize, String> {
+    text.and_then(|value| value.parse().ok())
+        .ok_or_else(|| what.to_owned())
+}
+
+/// The GPX layer at `index`, or an error naming the problem.
+fn gpx_layer(app: &mut RosmApp, index: usize) -> Result<&mut crate::layers::GpxLayer, String> {
+    match app.layers.items.get_mut(index) {
+        Some(crate::layers::Layer::Gpx(layer)) => Ok(layer),
+        _ => Err(format!("no GPX layer at index {index}")),
+    }
+}
+
 fn parse_lat_lon(text: &str) -> Result<(f64, f64), String> {
     let mut parts = text.split_whitespace();
     let lat = parse_f64(parts.next(), "latitude")?;
@@ -1925,6 +2073,54 @@ mod tests {
         assert_eq!(app.services.notes.mode, crate::services::NoteFilter::Open);
         assert!(!app.services.notes.detail_open);
         assert!(run_script(&mut app, "dock-section bogus\n").is_err());
+    }
+
+    #[test]
+    fn gpx_depth_commands_edit_and_undo() {
+        let mut app = app();
+        run_script(
+            &mut app,
+            "gpx fixtures/gpx-depth.gpx\n\
+             gpx-color 0 speed\n\
+             gpx-select-track 0 0\n\
+             gpx-profile 0 on\n\
+             gpx-profile-hover 0 100\n\
+             gpx-profile-zoom 0 2 100\n",
+        )
+        .unwrap();
+        fn layer(app: &RosmApp) -> &crate::layers::GpxLayer {
+            match app.layers.items.first() {
+                Some(crate::layers::Layer::Gpx(layer)) => layer,
+                _ => panic!("expected a GPX layer"),
+            }
+        }
+        assert_eq!(layer(&app).color_mode, crate::gpx::GpxColorMode::Speed);
+        assert_eq!(layer(&app).selected_track, 0);
+        assert!(layer(&app).profile_open);
+        assert!(layer(&app).profile.hovered.is_some());
+        assert!(layer(&app).profile.zoom > 1.0);
+
+        run_script(&mut app, "gpx-split 0 0 0 5\n").unwrap();
+        assert_eq!(layer(&app).gpx.tracks.len(), 3);
+        run_script(&mut app, "gpx-merge-tracks 0 0 1\n").unwrap();
+        assert_eq!(layer(&app).gpx.tracks.len(), 2);
+        run_script(&mut app, "gpx-reverse 0 0\n").unwrap();
+        run_script(&mut app, "gpx-thin 0 0 100\n").unwrap();
+        run_script(&mut app, "gpx-delete-points 0 0 0 0 2\n").unwrap();
+        run_script(&mut app, "gpx-delete-track 0 0\n").unwrap();
+        assert_eq!(layer(&app).gpx.tracks.len(), 1);
+
+        // Six edits, six undo steps back to the imported state.
+        for _ in 0..6 {
+            run_script(&mut app, "gpx-undo 0\n").unwrap();
+        }
+        assert_eq!(layer(&app).gpx.tracks.len(), 2);
+        run_script(&mut app, "gpx-redo 0\n").unwrap();
+        assert_eq!(layer(&app).gpx.tracks.len(), 3);
+
+        assert!(run_script(&mut app, "gpx-color 0 bogus\n").is_err());
+        assert!(run_script(&mut app, "gpx-reverse 9 0\n").is_err());
+        assert!(run_script(&mut app, "gpx-merge-tracks 0 0 0\n").is_err());
     }
 
     #[test]

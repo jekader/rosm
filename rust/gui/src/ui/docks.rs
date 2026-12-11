@@ -519,6 +519,7 @@ fn layer_info_window(app: &mut RosmApp, ui: &mut egui::Ui) {
         .collapsible(false)
         .resizable(true)
         .default_width(360.0)
+        .fade_in(false)
         .open(&mut open)
         .show(ui.ctx(), |ui| match layer {
             LayerRef::Data(index) => data_layer_info(app, ui, index),
@@ -644,13 +645,11 @@ fn extra_layer_info(app: &mut RosmApp, ui: &mut egui::Ui, index: usize) {
                 ui.label(RichText::new(error).color(ui.visuals().error_fg_color));
             }
         }
-        Layer::Gpx(gpx) => {
-            let segments: usize = gpx.gpx.tracks.iter().map(|track| track.segments.len()).sum();
-            ui.label(format!("{}: {}", tr.t("Tracks"), gpx.gpx.tracks.len()));
-            ui.label(format!("{}: {}", tr.t("Track segments"), segments));
-            ui.label(format!("{}: {}", tr.t("Routes"), gpx.gpx.routes.len()));
-            ui.label(format!("{}: {}", tr.t("Waypoints"), gpx.gpx.waypoints.len()));
-        }
+        Layer::Gpx(_) => {}
+    }
+    if matches!(app.layers.items.get(index), Some(Layer::Gpx(_))) {
+        ui.separator();
+        crate::ui::gpx::layer_info(app, ui, index);
     }
     if let Some(Layer::Imagery(imagery)) = app.layers.items.get_mut(index) {
         ui.separator();
@@ -1671,12 +1670,10 @@ mod tests {
                 std::rc::Rc::new(NoTiles),
             )
             .unwrap();
-        app.layers.items.push(Layer::Gpx(crate::layers::GpxLayer {
-            name: "Track".to_owned(),
-            path: None,
-            gpx: rosm_core::gpx::Gpx::default(),
-            visible: true,
-        }));
+        app.layers.items.push(Layer::Gpx(crate::layers::GpxLayer::from_gpx(
+            "Track",
+            rosm_core::gpx::Gpx::default(),
+        )));
         app.services.notes.notes.push(rosm_core::api::Note {
             id: 1,
             lat: 52.9,

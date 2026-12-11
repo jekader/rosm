@@ -10,6 +10,7 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
     gpx_window(app, ui);
     gpx_merge_window(app, ui);
     save_layers_window(app, ui);
+    crate::ui::gpx::windows(app, ui);
 }
 
 /// JOSM's `MergeGpxLayerDialog`: choose which GPX elements become OSM data.

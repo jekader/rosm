@@ -18,6 +18,7 @@ mod help;
 mod history;
 mod i18n;
 mod imagery;
+mod gpx;
 mod layer_dock;
 mod layers;
 mod links;

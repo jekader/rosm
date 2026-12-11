@@ -10,6 +10,7 @@ pub mod context_menu;
 pub mod docks;
 pub mod drop_target;
 pub mod filters;
+pub mod gpx;
 pub mod help;
 pub mod history;
 pub mod icons;

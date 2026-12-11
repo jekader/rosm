@@ -3658,32 +3658,42 @@ impl MapView {
         }
     }
 
-    /// Draws a GPX layer: every track segment and route as a polyline, and
-    /// waypoints as dots with their name.
-    pub fn paint_gpx(&self, painter: &Painter, rect: Rect, gpx: &rosm_core::gpx::Gpx) {
-        let stroke = Stroke::new(2.0, GPX_COLOR);
-        for track in &gpx.tracks {
+    /// Draws a GPX layer: tracks coloured by the layer's mode as one mesh per
+    /// segment, routes as polylines, waypoints as dots and the profile's
+    /// hovered point as a marker.
+    pub fn paint_gpx(&self, painter: &Painter, rect: Rect, layer: &crate::layers::GpxLayer) {
+        let range = crate::gpx::value_range(&layer.gpx, layer.color_mode);
+        let mode = layer.color_mode;
+        let mut budget = crate::gpx::GPX_MESH_VERTEX_BUDGET;
+        for track in &layer.gpx.tracks {
             for segment in &track.segments {
-                let points: Vec<Pos2> = segment
-                    .iter()
-                    .map(|point| self.screen_pos(rect, point.lat, point.lon))
-                    .collect();
-                if points.len() >= 2 {
-                    painter.add(egui::Shape::line(points, stroke));
-                }
+                budget = self.paint_gpx_line(
+                    painter,
+                    rect,
+                    segment,
+                    |index| {
+                        let previous = index.checked_sub(1).map(|i| &segment[i]);
+                        crate::gpx::color_for(
+                            mode,
+                            crate::gpx::point_value(mode, previous, &segment[index]),
+                            range,
+                        )
+                    },
+                    budget,
+                );
             }
         }
-        for route in &gpx.routes {
-            let points: Vec<Pos2> = route
-                .points
-                .iter()
-                .map(|point| self.screen_pos(rect, point.lat, point.lon))
-                .collect();
-            if points.len() >= 2 {
-                painter.add(egui::Shape::line(points, stroke));
-            }
+        for route in &layer.gpx.routes {
+            budget = self.paint_gpx_line(
+                painter,
+                rect,
+                &route.points,
+                |_| GPX_COLOR,
+                budget,
+            );
         }
-        for waypoint in &gpx.waypoints {
+        let _ = budget;
+        for waypoint in &layer.gpx.waypoints {
             let pos = self.screen_pos(rect, waypoint.lat, waypoint.lon);
             if !rect.contains(pos) {
                 continue;
@@ -3699,6 +3709,59 @@ impl MapView {
                 );
             }
         }
+        if let Some(hovered) = layer.profile.hovered_point() {
+            let pos = self.screen_pos(rect, hovered.lat, hovered.lon);
+            if rect.contains(pos) {
+                painter.circle_stroke(pos, 8.0, Stroke::new(2.0, Color32::WHITE));
+                painter.circle_filled(pos, 3.0, Color32::WHITE);
+                painter.text(
+                    pos + Vec2::new(11.0, -9.0),
+                    Align2::LEFT_BOTTOM,
+                    format!("{:.0} m", hovered.elevation),
+                    FontId::proportional(12.0),
+                    Color32::WHITE,
+                );
+            }
+        }
+    }
+
+    /// Appends one GPX segment as a thick mesh, decimating it to stay within
+    /// `budget` vertices. Returns the remaining budget.
+    fn paint_gpx_line(
+        &self,
+        painter: &Painter,
+        rect: Rect,
+        segment: &[rosm_core::gpx::GpxPoint],
+        color_at: impl Fn(usize) -> Color32,
+        budget: usize,
+    ) -> usize {
+        if segment.len() < 2 || budget < 8 {
+            return budget;
+        }
+        let max_points = (budget / 4).max(2);
+        let stride = segment.len().div_ceil(max_points);
+        let mut indices: Vec<usize> = (0..segment.len()).step_by(stride).collect();
+        if indices.last() != Some(&(segment.len() - 1)) {
+            indices.push(segment.len() - 1);
+        }
+        let points: Vec<Pos2> = indices
+            .iter()
+            .map(|index| self.screen_pos(rect, segment[*index].lat, segment[*index].lon))
+            .collect();
+        let colors: Vec<Color32> = indices.iter().map(|index| color_at(*index)).collect();
+        let mut mesh = egui::Mesh::default();
+        crate::waymesh::append_thick_polyline_colored(
+            &mut mesh,
+            &points,
+            &colors,
+            crate::gpx::GPX_LINE_WIDTH,
+        );
+        if mesh.vertices.len() > budget {
+            return budget;
+        }
+        let used = mesh.vertices.len();
+        painter.add(egui::Shape::mesh(mesh));
+        budget - used
     }
 
     /// Draws photo and audio markers: a filled dot for each entry with a

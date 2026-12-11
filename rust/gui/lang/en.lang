@@ -129,6 +129,7 @@ Autosave failed: {0}	Autosave failed: {0}
 Autosave keeps one OSM XML file per modified layer plus a manifest. On a crash the recovery dialog offers them back; after a normal save or discard they are deleted.	Autosave keeps one OSM XML file per modified layer plus a manifest. On a crash the recovery dialog offers them back; after a normal save or discard they are deleted.
 Autosaved	Autosaved
 Available styles	Available styles
+Avg	Avg
 Background	Background
 Backup	Backup
 Bare ids are nodes; add a type for ways and relations.	Bare ids are nodes; add a type for ways and relations.
@@ -138,6 +139,9 @@ Brightness	Brightness
 Browse…	Browse…
 Built with egui and wgpu.	Built with egui and wgpu.
 Built-in Rust modules and WASM plugins loaded from the plugin directory. A change here is saved immediately; Reload plugins applies it without restarting ROSM.	Built-in Rust modules and WASM plugins loaded from the plugin directory. A change here is saved immediately; Reload plugins applies it without restarting ROSM.
+By elevation	By elevation
+By speed	By speed
+By time gap	By time gap
 Cancel	Cancel
 Cancel drawing / clear selection	Cancel drawing / clear selection
 Centre the map on a latitude/longitude without moving the zoom.	Centre the map on a latitude/longitude without moving the zoom.
@@ -280,11 +284,13 @@ Delete	Delete
 Delete anyway	Delete anyway
 Delete cancelled	Delete cancelled
 Delete from relations	Delete from relations
+Delete points	Delete points
 Delete removes all of them. Click a single primitive (or shift-click to narrow the selection) to edit its tags one by one.	Delete removes all of them. Click a single primitive (or shift-click to narrow the selection) to edit its tags one by one.
 Delete selection	Delete selection
 Delete selection and its referrers	Delete selection and its referrers
 Delete the objects and remove their members	Delete the objects and remove their members
 Delete the relation and detach it from its parents	Delete the relation and detach it from its parents
+Delete track	Delete track
 Deleted relation {0} ({1} primitive(s) removed)	Deleted relation {0} ({1} primitive(s) removed)
 Deleted {0} primitive(s) starting at {1}	Deleted {0} primitive(s) starting at {1}
 Deleting removes the objects and their membership from these relations; the relations themselves stay.	Deleting removes the objects and their membership from these relations; the relations themselves stay.
@@ -375,6 +381,7 @@ Edit the config file as text. Apply validates the file, writes it and reloads ev
 Edit the ignore list and the enabled validator rules	Edit the ignore list and the enabled validator rules
 Editing relation {0}	Editing relation {0}
 Editing tags of relation {0}	Editing tags of relation {0}
+Elevation profile	Elevation profile
 Enable	Enable
 Enable all	Enable all
 Enable the remote-control HTTP endpoint	Enable the remote-control HTTP endpoint
@@ -461,6 +468,7 @@ History…	History…
 Home	Home
 Host	Host
 Hover highlights, drag moves the object, drag empty space selects inside a box, right-drag pans, middle-click shows properties; Shift adds, Ctrl removes, Shift-drag rotates and Alt-drag scales a selection	Hover highlights, drag moves the object, drag empty space selects inside a box, right-drag pans, middle-click shows properties; Shift adds, Ctrl removes, Shift-drag rotates and Alt-drag scales a selection
+Hover the profile for distance, elevation and speed	Hover the profile for distance, elevation and speed
 Identity recorded by the trust allow-list	Identity recorded by the trust allow-list
 Ignore	Ignore
 Ignored errors	Ignored errors
@@ -472,11 +480,17 @@ Imagery provider list reloaded	Imagery provider list reloaded
 Imagery tile caches cleared	Imagery tile caches cleared
 Imagery, GPX and photos	Imagery, GPX and photos
 Ctrl+drag the map to move this imagery only; Shift nudges 10 m	Ctrl+drag the map to move this imagery only; Shift nudges 10 m
+Max	Max
+Merge into previous	Merge into previous
 Move imagery east	Move imagery east
 Move imagery north	Move imagery north
 Move imagery south	Move imagery south
 Move imagery west	Move imagery west
+Moving	Moving
+No tracks left	No tracks left
 Offset	Offset
+Redo GPX edit	Redo GPX edit
+Reset zoom	Reset zoom
 Set the imagery offset back to zero	Set the imagery offset back to zero
 Import	Import
 Import GPX	Import GPX
@@ -749,6 +763,7 @@ Plugins	Plugins
 Plugins outside the user plugin directory	Plugins outside the user plugin directory
 No plugin commands	No plugin commands
 Open the per-plugin log panel	Open the per-plugin log panel
+Show elevation profile	Show elevation profile
 Show log	Show log
 Port	Port
 Position	Position
@@ -1004,6 +1019,7 @@ Simplified {0} way(s), removed {1} node(s)	Simplified {0} way(s), removed {1} no
 Simplify	Simplify
 Simplify the selected ways	Simplify the selected ways
 Simplify way	Simplify way
+Single colour	Single colour
 Single request	Single request
 Skipped WASM plugins	Skipped WASM plugins
 Slippy map	Slippy map
@@ -1014,6 +1030,7 @@ Sort members	Sort members
 Source	Source
 Spacing	Spacing
 Split	Split
+Split at	Split at
 Split mode	Split mode
 Split the selected way	Split the selected way
 Split the selected way at the selected nodes (P)	Split the selected way at the selected nodes (P)
@@ -1093,11 +1110,14 @@ There is no downloaded area to zoom to	There is no downloaded area to zoom to
 There is no filter with that number	There is no filter with that number
 There is no layer to zoom to	There is no layer to zoom to
 There is no loaded data to update	There is no loaded data to update
+Thin	Thin
+Thin track	Thin track
 This build has no plugins registered.	This build has no plugins registered.
 This changeset is already closed.	This changeset is already closed.
 This is not a valid search expression	This is not a valid search expression
 This module is outside the user plugin directory	This module is outside the user plugin directory
 This style does not declare any settings.	This style does not declare any settings.
+This track has no points	This track has no points
 Tick the buttons the toolbar shows and move them up or down. The left-to-right order here is the toolbar order.	Tick the buttons the toolbar shows and move them up or down. The left-to-right order here is the toolbar order.
 Tick the member rows to remove	Tick the member rows to remove
 Tile URL template ({z}, {x} and {y}) or a WMS GetMap template ({bbox}, {width}, {height}, optional {proj}):	Tile URL template ({z}, {x} and {y}) or a WMS GetMap template ({bbox}, {width}, {height}, optional {proj}):
@@ -1114,6 +1134,8 @@ Token URL	Token URL
 Toolbar	Toolbar
 Toolbar…	Toolbar…
 Tools	Tools
+Total line length	Total line length
+Track	Track
 Track position	Track position
 Track segments to ways	Track segments to ways
 Tracks, routes and waypoints are drawn over the OSM data.	Tracks, routes and waypoints are drawn over the OSM data.
@@ -1123,6 +1145,7 @@ Type a filter number to apply the action	Type a filter number to apply the actio
 URL:	URL:
 Undid {0}	Undid {0}
 Undo	Undo
+Undo GPX edit	Undo GPX edit
 Undo the last edit	Undo the last edit
 Unglue node from the ways sharing it	Unglue node from the ways sharing it
 Unglued node {0} into {1} node(s)	Unglued node {0} into {1} node(s)
@@ -1189,6 +1212,7 @@ Waypoints to nodes	Waypoints to nodes
 Ways	Ways
 Ways keep the track/route name and a gpx:type tag; waypoints keep their name. The GPX layer is removed after a successful conversion.	Ways keep the track/route name and a gpx:type tag; waypoints keep their name. The GPX layer is removed after a successful conversion.
 What did you change?	What did you change?
+Wheel over the profile to zoom; the marker follows the hovered point on the map	Wheel over the profile to zoom; the marker follows the hovered point on the map
 YYYY-MM-DD	YYYY-MM-DD
 Zoom	Zoom
 Zoom in	Zoom in

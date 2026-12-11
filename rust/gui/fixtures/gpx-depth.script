@@ -1,0 +1,11 @@
+# A GPX layer with two tracks: the layer info lists each track with its
+# statistics, the line is coloured by speed with its legend, and the elevation
+# profile of the selected track is open with a hovered point.
+view 47.1036 9.5054 16
+gpx fixtures/gpx-depth.gpx
+gpx-color 0 speed
+gpx-select-track 0 0
+gpx-profile 0 on
+gpx-profile-zoom 0 2 300
+gpx-profile-hover 0 300
+layer-info extra:0

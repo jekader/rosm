@@ -1,7 +1,9 @@
 //! GPX import: tracks, routes and waypoints from a GPX file.
 //!
-//! GPX is XML, so this reuses the flat scanner from [`crate::xml`]; only the
-//! geometry and names are kept (elevation, time and the rest are ignored).
+//! GPX is XML, so this reuses the flat scanner from [`crate::xml`]. Points keep
+//! their coordinates, elevation and time; tracks derive their statistics
+//! (length, duration, moving time, speed, elevation gain/loss) and can be
+//! edited (split, merged, reversed, thinned) without touching the OSM data.
 
 use std::io;
 use std::path::Path;
@@ -13,6 +15,8 @@ use crate::xml;
 pub struct GpxPoint {
     pub lat: f64,
     pub lon: f64,
+    /// Metres above sea level, from the point's `<ele>` element.
+    pub elevation: Option<f64>,
     /// Seconds since the Unix epoch, from the point's `<time>` element.
     pub time: Option<i64>,
 }
@@ -22,6 +26,203 @@ pub struct GpxPoint {
 pub struct GpxTrack {
     pub name: Option<String>,
     pub segments: Vec<Vec<GpxPoint>>,
+}
+
+/// Speed below which a timed pair counts as standing still, in m/s (1.8 km/h).
+pub const MOVING_SPEED: f64 = 0.5;
+
+/// Derived statistics of one track, as the track list shows them.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct GpxTrackStats {
+    /// Points over all segments.
+    pub points: usize,
+    /// Ground length in metres.
+    pub length: f64,
+    /// Time from the first to the last timestamp, summed over segments.
+    pub duration: Option<i64>,
+    /// Time spent moving (pairs faster than [`MOVING_SPEED`]), in seconds.
+    pub moving_time: i64,
+    /// Fastest timed pair, in m/s.
+    pub max_speed: Option<f64>,
+    /// Length over duration, in m/s.
+    pub avg_speed: Option<f64>,
+    /// Sum of the positive elevation changes, in metres.
+    pub elevation_gain: f64,
+    /// Sum of the negative elevation changes, in metres.
+    pub elevation_loss: f64,
+    pub min_elevation: Option<f64>,
+    pub max_elevation: Option<f64>,
+}
+
+/// Ground distance between two points in metres (haversine on a sphere).
+pub fn distance(a: &GpxPoint, b: &GpxPoint) -> f64 {
+    const EARTH_RADIUS: f64 = 6_378_137.0;
+    let (lat1, lat2) = (a.lat.to_radians(), b.lat.to_radians());
+    let dlat = lat2 - lat1;
+    let dlon = (b.lon - a.lon).to_radians();
+    let h = (dlat * 0.5).sin().powi(2) + lat1.cos() * lat2.cos() * (dlon * 0.5).sin().powi(2);
+    2.0 * EARTH_RADIUS * h.sqrt().asin()
+}
+
+impl GpxTrack {
+    pub fn point_count(&self) -> usize {
+        self.segments.iter().map(Vec::len).sum()
+    }
+
+    /// Length, time, speed and elevation statistics over every segment.
+    pub fn stats(&self) -> GpxTrackStats {
+        let mut stats = GpxTrackStats {
+            points: self.point_count(),
+            ..GpxTrackStats::default()
+        };
+        let mut duration = None;
+        for segment in &self.segments {
+            for point in segment {
+                if let Some(elevation) = point.elevation {
+                    stats.min_elevation = Some(
+                        stats
+                            .min_elevation
+                            .map_or(elevation, |min| min.min(elevation)),
+                    );
+                    stats.max_elevation = Some(
+                        stats
+                            .max_elevation
+                            .map_or(elevation, |max| max.max(elevation)),
+                    );
+                }
+            }
+            for pair in segment.windows(2) {
+                let (a, b) = (&pair[0], &pair[1]);
+                let length = distance(a, b);
+                stats.length += length;
+                if let (Some(from), Some(to)) = (a.time, b.time)
+                    && to > from
+                {
+                    let seconds = (to - from) as f64;
+                    duration = Some(duration.unwrap_or(0) + (to - from));
+                    let speed = length / seconds;
+                    stats.max_speed = Some(stats.max_speed.map_or(speed, |max| max.max(speed)));
+                    if speed >= MOVING_SPEED {
+                        stats.moving_time += to - from;
+                    }
+                }
+                if let (Some(from), Some(to)) = (a.elevation, b.elevation) {
+                    if to > from {
+                        stats.elevation_gain += to - from;
+                    } else {
+                        stats.elevation_loss += from - to;
+                    }
+                }
+            }
+        }
+        stats.duration = duration;
+        stats.avg_speed = duration.filter(|seconds| *seconds > 0).map(|seconds| {
+            stats.length / seconds as f64
+        });
+        stats
+    }
+
+    /// Reverses every segment and its points.
+    pub fn reverse(&mut self) {
+        self.segments.reverse();
+        for segment in &mut self.segments {
+            segment.reverse();
+        }
+    }
+
+    /// Appends another track's segments to this one.
+    pub fn merge(&mut self, other: GpxTrack) {
+        self.segments.extend(other.segments);
+        if self.name.is_none() {
+            self.name = other.name;
+        }
+    }
+
+    /// Splits the track at one point: this track keeps the points up to and
+    /// including it, the returned track starts at it (so both parts share the
+    /// split point) and takes the later segments. Nothing is split when the
+    /// point is out of range or the second part would be empty.
+    pub fn split_at(&mut self, segment: usize, point: usize) -> Option<GpxTrack> {
+        let points = self.segments.get(segment)?;
+        if point >= points.len() || point + 1 >= points.len() && segment + 1 >= self.segments.len()
+        {
+            return None;
+        }
+        let tail_points = points[point..].to_vec();
+        let tail_segments: Vec<Vec<GpxPoint>> = self.segments.split_off(segment + 1);
+        let head = self.segments.get_mut(segment)?;
+        head.truncate(point + 1);
+        let mut tail = GpxTrack {
+            name: self.name.as_ref().map(|name| format!("{name} (2)")),
+            segments: Vec::new(),
+        };
+        tail.segments.push(tail_points);
+        tail.segments.extend(tail_segments);
+        Some(tail)
+    }
+
+    /// Removes one segment.
+    pub fn remove_segment(&mut self, segment: usize) -> bool {
+        if segment < self.segments.len() {
+            self.segments.remove(segment);
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Removes `range` from one segment and drops it when it becomes empty.
+    /// Returns how many points were removed.
+    pub fn delete_points(
+        &mut self,
+        segment: usize,
+        range: std::ops::Range<usize>,
+    ) -> usize {
+        let Some(points) = self.segments.get_mut(segment) else {
+            return 0;
+        };
+        let start = range.start.min(points.len());
+        let end = range.end.min(points.len());
+        if start >= end {
+            return 0;
+        }
+        points.drain(start..end);
+        let removed = end - start;
+        if points.is_empty() {
+            self.segments.remove(segment);
+        }
+        removed
+    }
+
+    /// Removes points closer than `min_distance` metres to the previous kept
+    /// point; the first and last point of each segment are always kept.
+    /// Returns how many points were removed.
+    pub fn thin(&mut self, min_distance: f64) -> usize {
+        if !(min_distance > 0.0) {
+            return 0;
+        }
+        let mut removed = 0;
+        for segment in &mut self.segments {
+            if segment.len() < 3 {
+                continue;
+            }
+            let mut kept: Vec<GpxPoint> = Vec::with_capacity(segment.len());
+            kept.push(segment[0]);
+            for point in &segment[1..segment.len() - 1] {
+                if distance(kept.last().unwrap(), point) >= min_distance {
+                    kept.push(*point);
+                } else {
+                    removed += 1;
+                }
+            }
+            let last = segment[segment.len() - 1];
+            if distance(kept.last().unwrap(), &last) > 0.0 {
+                kept.push(last);
+            }
+            *segment = kept;
+        }
+        removed
+    }
 }
 
 /// A named route: one sequence of points.
@@ -141,6 +342,32 @@ pub fn parse(text: &str) -> Gpx {
                     current_waypoint = Some(gpx.waypoints.len() - 1);
                 }
             }
+            "ele" if !element.self_closing => {
+                let elevation: Option<f64> = xml::unescape(scanner.text())
+                    .trim()
+                    .parse()
+                    .ok()
+                    .filter(|value: &f64| value.is_finite());
+                match parent {
+                    Some("trkpt") => {
+                        if let Some(track) = current_track
+                            && let Some(trk) = gpx.tracks.get_mut(track)
+                            && let Some(point) = trk.segments.last_mut().and_then(|s| s.last_mut())
+                        {
+                            point.elevation = elevation;
+                        }
+                    }
+                    Some("rtept") => {
+                        if let Some(route) = current_route
+                            && let Some(rte) = gpx.routes.get_mut(route)
+                            && let Some(point) = rte.points.last_mut()
+                        {
+                            point.elevation = elevation;
+                        }
+                    }
+                    _ => {}
+                }
+            }
             "time" if !element.self_closing => {
                 let time = parse_time(xml::unescape(scanner.text()).trim());
                 match parent {
@@ -206,6 +433,7 @@ fn point(element: &xml::Element<'_>) -> Option<GpxPoint> {
     Some(GpxPoint {
         lat: element.attr("lat")?.parse().ok()?,
         lon: element.attr("lon")?.parse().ok()?,
+        elevation: None,
         time: None,
     })
 }
@@ -299,6 +527,8 @@ mod tests {
         assert_eq!(gpx.tracks[0].segments.len(), 2);
         assert_eq!(gpx.tracks[0].segments[0].len(), 2);
         assert_eq!(gpx.tracks[0].segments[1][0].lat, 52.4);
+        assert_eq!(gpx.tracks[0].segments[0][0].elevation, Some(10.0));
+        assert_eq!(gpx.tracks[0].segments[0][1].elevation, None);
         assert_eq!(gpx.routes[0].name.as_deref(), Some("Route"));
         assert_eq!(gpx.point_count(), 5);
         assert!(!gpx.is_empty());
@@ -350,5 +580,156 @@ mod tests {
         let gpx = parse("<gpx></gpx>");
         assert!(gpx.tracks.is_empty());
         assert!(gpx.is_empty());
+    }
+
+    fn point(lat: f64, lon: f64, elevation: Option<f64>, time: Option<i64>) -> GpxPoint {
+        GpxPoint {
+            lat,
+            lon,
+            elevation,
+            time,
+        }
+    }
+
+    #[test]
+    fn a_fixture_with_two_tracks_keeps_both() {
+        let gpx = parse(
+            r#"<?xml version="1.0" encoding="UTF-8"?>
+            <gpx version="1.1" creator="test">
+              <trk><name>Morning</name>
+                <trkseg>
+                  <trkpt lat="47.1000" lon="9.5000"><ele>420</ele><time>2026-12-07T08:00:00Z</time></trkpt>
+                  <trkpt lat="47.1010" lon="9.5010"><ele>425</ele><time>2026-12-07T08:01:00Z</time></trkpt>
+                  <trkpt lat="47.1020" lon="9.5020"><ele>423</ele><time>2026-12-07T08:02:00Z</time></trkpt>
+                </trkseg>
+                <trkseg>
+                  <trkpt lat="47.1030" lon="9.5030"><ele>430</ele><time>2026-12-07T08:03:00Z</time></trkpt>
+                  <trkpt lat="47.1040" lon="9.5040"><ele>435</ele><time>2026-12-07T08:04:00Z</time></trkpt>
+                </trkseg>
+              </trk>
+              <trk><name>Evening</name>
+                <trkseg>
+                  <trkpt lat="47.1100" lon="9.5100"><ele>410</ele><time>2026-12-07T18:00:00Z</time></trkpt>
+                  <trkpt lat="47.1120" lon="9.5120"><ele>405</ele><time>2026-12-07T18:05:00Z</time></trkpt>
+                </trkseg>
+              </trk>
+            </gpx>"#,
+        );
+        assert_eq!(gpx.tracks.len(), 2);
+        assert_eq!(gpx.tracks[0].name.as_deref(), Some("Morning"));
+        assert_eq!(gpx.tracks[1].name.as_deref(), Some("Evening"));
+        assert_eq!(gpx.tracks[0].point_count(), 5);
+        assert_eq!(gpx.tracks[1].point_count(), 2);
+        assert_eq!(gpx.tracks[0].segments[0][1].elevation, Some(425.0));
+        assert_eq!(gpx.tracks[1].segments[0][1].time, Some(parse_time("2026-12-07T18:05:00Z").unwrap()));
+    }
+
+    #[test]
+    fn track_statistics_measure_length_time_speed_and_elevation() {
+        // 0.001 degrees of longitude on the equator is about 111.2 m.
+        let track = GpxTrack {
+            name: None,
+            segments: vec![vec![
+                point(0.0, 0.0, Some(10.0), Some(0)),
+                point(0.0, 0.001, Some(20.0), Some(10)),
+                point(0.0, 0.002, Some(15.0), Some(20)),
+            ]],
+        };
+        let stats = track.stats();
+        assert_eq!(stats.points, 3);
+        let step = stats.length / 2.0;
+        assert!((step - 111.19).abs() < 0.5, "step {step}");
+        assert_eq!(stats.duration, Some(20));
+        assert_eq!(stats.moving_time, 20);
+        assert!((stats.max_speed.unwrap() - step / 10.0).abs() < 0.01);
+        assert!((stats.avg_speed.unwrap() - stats.length / 20.0).abs() < 1e-9);
+        assert!((stats.elevation_gain - 10.0).abs() < 1e-9);
+        assert!((stats.elevation_loss - 5.0).abs() < 1e-9);
+        assert_eq!(stats.min_elevation, Some(10.0));
+        assert_eq!(stats.max_elevation, Some(20.0));
+    }
+
+    #[test]
+    fn standing_still_is_not_moving_time() {
+        let track = GpxTrack {
+            name: None,
+            segments: vec![vec![
+                point(0.0, 0.0, None, Some(0)),
+                point(0.0, 0.000001, None, Some(100)),
+                point(0.0, 0.001, None, Some(110)),
+            ]],
+        };
+        let stats = track.stats();
+        // The first pair is 0.11 m in 100 s: below the moving threshold.
+        assert_eq!(stats.moving_time, 10);
+        assert_eq!(stats.duration, Some(110));
+    }
+
+    #[test]
+    fn a_track_splits_at_a_point_into_two_tracks() {
+        let mut track = GpxTrack {
+            name: Some("run".to_owned()),
+            segments: vec![
+                vec![point(0.0, 0.0, None, None), point(0.0, 0.001, None, None), point(0.0, 0.002, None, None)],
+                vec![point(0.0, 0.003, None, None)],
+            ],
+        };
+        let tail = track.split_at(0, 1).expect("split");
+        assert_eq!(track.segments.len(), 1);
+        assert_eq!(track.segments[0].len(), 2);
+        assert_eq!(tail.name.as_deref(), Some("run (2)"));
+        assert_eq!(tail.segments.len(), 2);
+        assert_eq!(tail.segments[0].len(), 2);
+        assert_eq!(tail.segments[0][0].lon, 0.001);
+        assert_eq!(tail.segments[1].len(), 1);
+        // Splitting at the last point of the last segment is a no-op.
+        assert!(track.split_at(0, 1).is_none());
+    }
+
+    #[test]
+    fn tracks_merge_reverse_and_delete_points() {
+        let mut first = GpxTrack {
+            name: Some("a".to_owned()),
+            segments: vec![vec![point(0.0, 0.0, None, None), point(0.0, 0.001, None, None)]],
+        };
+        let second = GpxTrack {
+            name: Some("b".to_owned()),
+            segments: vec![vec![point(0.0, 0.002, None, None)]],
+        };
+        first.merge(second);
+        assert_eq!(first.segments.len(), 2);
+        assert_eq!(first.point_count(), 3);
+        assert_eq!(first.name.as_deref(), Some("a"));
+
+        first.reverse();
+        assert_eq!(first.segments[0][0].lon, 0.002);
+        assert_eq!(first.segments[1][0].lon, 0.001);
+        assert_eq!(first.segments[1][1].lon, 0.0);
+
+        assert_eq!(first.delete_points(1, 0..1), 1);
+        assert_eq!(first.segments[1].len(), 1);
+        assert_eq!(first.delete_points(1, 0..1), 1);
+        assert_eq!(first.segments.len(), 1, "an emptied segment is dropped");
+        assert_eq!(first.delete_points(9, 0..1), 0);
+    }
+
+    #[test]
+    fn thinning_keeps_the_end_points() {
+        // About 111 m between neighbouring points.
+        let mut track = GpxTrack {
+            name: None,
+            segments: vec![vec![
+                point(0.0, 0.0, None, None),
+                point(0.0, 0.001, None, None),
+                point(0.0, 0.002, None, None),
+                point(0.0, 0.003, None, None),
+            ]],
+        };
+        assert_eq!(track.thin(150.0), 1);
+        assert_eq!(track.point_count(), 3);
+        assert_eq!(track.segments[0][0].lon, 0.0);
+        assert_eq!(track.segments[0][1].lon, 0.002);
+        assert_eq!(track.segments[0][2].lon, 0.003);
+        assert_eq!(track.thin(0.0), 0);
     }
 }

@@ -1387,3 +1387,39 @@ Removed {0} search result(s) from the selection	Removed {0} search result(s) fro
 Copied {0} id(s)	Copied {0} id(s)
 Exported {0} search result(s) to {1}	Exported {0} search result(s) to {1}
 Could not write {0}: {1}	Could not write {0}: {1}
+Bounds	Bounds
+Cached tiles	Cached tiles
+Convert to OSM data	Convert to OSM data
+Data layer	Data layer
+Delete layer	Delete layer
+Duplicated layer as {0}	Duplicated layer as {0}
+Extent	Extent
+GPX layer	GPX layer
+Imagery layer	Imagery layer
+Layer info	Layer info
+Layer name	Layer name
+Make active	Make active
+Merge into the active layer	Merge into the active layer
+Name	Name
+Notes layer	Notes layer
+OK	OK
+Open notes…	Open notes…
+Rename layer	Rename layer
+Rename…	Rename…
+Reset adjustment	Reset adjustment
+Retry tiles	Retry tiles
+Right-click for the layer menu	Right-click for the layer menu
+Routes	Routes
+Save to file…	Save to file…
+Show or hide	Show or hide
+The layer has no data to zoom to	The layer has no data to zoom to
+This is the active layer	This is the active layer
+Track segments	Track segments
+Tracks	Tracks
+Type	Type
+Visible	Visible
+Waypoints	Waypoints
+Zoom to layer data	Zoom to layer data
+Zoomed to {0}	Zoomed to {0}
+note(s)	note(s)
+{0} has unsaved changes. Delete it anyway?	{0} has unsaved changes. Delete it anyway?

@@ -47,6 +47,16 @@ fn source(name: &str) -> Option<&'static str> {
         "mapmode/delete" => include_str!("../../../../resources/images/mapmode/delete.svg"),
         "mapmode/zoom" => include_str!("../../../../resources/images/mapmode/zoom.svg"),
         "mapmode/addnote" => include_str!("../../../../resources/images/mapmode/addnote.svg"),
+        "layer/osmdata_small" => {
+            include_str!("../../../../resources/images/layer/osmdata_small.svg")
+        }
+        "layer/gpx_small" => include_str!("../../../../resources/images/layer/gpx_small.svg"),
+        "dialogs/notes/note_open" => {
+            include_str!("../../../../resources/images/dialogs/notes/note_open.svg")
+        }
+        "preferences/imagery" => {
+            include_str!("../../../../resources/images/preferences/imagery.svg")
+        }
         _ => return None,
     })
 }

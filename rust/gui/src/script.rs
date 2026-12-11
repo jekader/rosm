@@ -550,6 +550,27 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
                 .map_err(|_| "layer index is not a number".to_owned())?;
             app.remove_data_layer(index);
         }
+        "layer-menu" => {
+            // layer-menu data:0 | extra:1 | notes
+            let layer = crate::layer_dock::LayerRef::parse(rest)
+                .ok_or_else(|| "layer-menu needs data:N, extra:N or notes".to_owned())?;
+            app.layer_dock.menu = Some(crate::layer_dock::LayerMenu { layer, pos: None });
+        }
+        "layer-info" => {
+            let layer = crate::layer_dock::LayerRef::parse(rest)
+                .ok_or_else(|| "layer-info needs data:N, extra:N or notes".to_owned())?;
+            app.layer_dock.info = Some(layer);
+        }
+        "layer-rename" => {
+            // layer-rename data:0 New name…
+            let (layer, name) = rest
+                .trim()
+                .split_once(char::is_whitespace)
+                .ok_or_else(|| "layer-rename needs a layer and a name".to_owned())?;
+            let layer = crate::layer_dock::LayerRef::parse(layer)
+                .ok_or_else(|| "layer-rename needs data:N, extra:N or notes".to_owned())?;
+            crate::layer_dock::set_layer_name(app, layer, name.trim().to_owned());
+        }
         "counts" => {
             let (nodes, ways, relations) = layer_counts(app.data());
             println!("counts: {nodes} nodes, {ways} ways, {relations} relations");

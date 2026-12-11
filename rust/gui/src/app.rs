@@ -48,6 +48,7 @@ pub enum FileDialogTarget {
     SessionFile,
     MediaFile,
     SaveLayer(usize),
+    SaveDataLayer(usize),
     ExportSearch,
 }
 
@@ -154,6 +155,8 @@ pub struct RosmApp {
     pub preset_form: Option<crate::ui::presets::PresetForm>,
     /// The OSM data layers and which one the tools edit.
     pub data_layers: DataLayers,
+    /// The Layers dock's menu, info window and dialogs.
+    pub layer_dock: crate::layer_dock::LayerDockState,
     /// The JOSM-style remote-control HTTP endpoint.
     pub remote_control: crate::remote_control::RemoteControl,
     /// A bounding box from remote control or a download, framed on the next
@@ -236,6 +239,7 @@ impl RosmApp {
             presets_full: false,
             preset_form: None,
             data_layers: DataLayers::default(),
+            layer_dock: crate::layer_dock::LayerDockState::default(),
             remote_control: crate::remote_control::RemoteControl::default(),
             pending_view_bounds: None,
             zoom_undo: Vec::new(),
@@ -478,14 +482,32 @@ impl RosmApp {
         self.file_dialog.save_file();
     }
 
+    /// Opens the save selector for one layer's "Save to file" menu entry.
+    pub fn pick_save_data_layer_file(&mut self, index: usize) {
+        self.prepare_file_dialog(FileDialogTarget::SaveDataLayer(index));
+        self.file_dialog.save_file();
+    }
+
     fn prepare_file_dialog(&mut self, target: FileDialogTarget) {
         self.apply_file_dialog_labels();
         self.file_dialog_target = Some(target);
-        let directory = self
-            .source
-            .as_ref()
-            .and_then(|path| path.parent())
-            .map(Path::to_path_buf)
+        let layer_dir = match target {
+            FileDialogTarget::SaveDataLayer(index) => self
+                .data_layers
+                .items
+                .get(index)
+                .and_then(|layer| layer.source.as_ref())
+                .and_then(|path| path.parent())
+                .map(Path::to_path_buf),
+            _ => None,
+        };
+        let directory = layer_dir
+            .or_else(|| {
+                self.source
+                    .as_ref()
+                    .and_then(|path| path.parent())
+                    .map(Path::to_path_buf)
+            })
             .or_else(|| std::env::var_os("HOME").map(PathBuf::from))
             .filter(|path| path.is_dir());
         let default_file_name = match target {
@@ -501,6 +523,19 @@ impl RosmApp {
             FileDialogTarget::SessionFile => "session.rosmsession".to_owned(),
             FileDialogTarget::MediaFile => String::new(),
             FileDialogTarget::SaveLayer(_) => "layer.osm".to_owned(),
+            FileDialogTarget::SaveDataLayer(index) => self
+                .data_layers
+                .items
+                .get(index)
+                .map(|layer| {
+                    layer
+                        .source
+                        .as_ref()
+                        .and_then(|path| path.file_name())
+                        .map(|name| name.to_string_lossy().into_owned())
+                        .unwrap_or_else(|| format!("{}.osm", save_file_stem(&layer.name)))
+                })
+                .unwrap_or_else(|| "layer.osm".to_owned()),
             FileDialogTarget::ExportSearch => "search-results.tsv".to_owned(),
             FileDialogTarget::OpenOsm => String::new(),
         };
@@ -606,6 +641,11 @@ impl RosmApp {
                     row.path = path.display().to_string();
                 }
                 self.shell.save_layers_error = None;
+            }
+            Some(FileDialogTarget::SaveDataLayer(index)) => {
+                if let Err(error) = self.save_data_layer_to(index, &path) {
+                    self.shell.set_status(error);
+                }
             }
             Some(FileDialogTarget::ExportSearch) => {
                 if let Err(error) = self.export_search_results(&path) {
@@ -5493,9 +5533,28 @@ impl eframe::App for RosmApp {
     }
 }
 
+/// A safe file-name stem for a layer name: letters, digits, `-` and `_` kept,
+/// everything else replaced by `_`.
+fn save_file_stem(name: &str) -> String {
+    let stem: String = name
+        .chars()
+        .map(|ch| {
+            if ch.is_alphanumeric() || ch == '-' || ch == '_' {
+                ch
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    if stem.is_empty() {
+        "layer".to_owned()
+    } else {
+        stem
+    }
+}
+
 /// True when `path` names an OSM PBF file (case-insensitive extension).
-pub fn is_pbf_path(path: &Path) -> bool {
-    path.extension()
+pub fn is_pbf_path(path: &Path) -> bool {    path.extension()
         .and_then(|extension| extension.to_str())
         .is_some_and(|extension| extension.eq_ignore_ascii_case("pbf"))
 }

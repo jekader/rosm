@@ -468,6 +468,73 @@ impl RosmApp {
         Ok(())
     }
 
+    /// Duplicates data layer `index` as "<name> (copy)" and makes the copy
+    /// active. The copy has its own editor (data and undo history), so editing
+    /// it never changes the original.
+    pub fn duplicate_data_layer(&mut self, index: usize) -> Result<usize, String> {
+        if index >= self.data_layers.len() {
+            return Err("No such data layer".to_owned());
+        }
+        // Park the active editor so every layer slot has one to clone.
+        self.stash_active_layer();
+        let (editor, extent, visible) = {
+            let layer = &self.data_layers.items[index];
+            let editor = layer
+                .editor()
+                .cloned()
+                .ok_or_else(|| "The layer has no editor".to_owned())?;
+            (editor, layer.extent, layer.visible)
+        };
+        let name = format!("{} (copy)", self.data_layers.items[index].name);
+        let mut copy = OsmDataLayer::new(name.clone(), None, Some(editor));
+        // The copy is a new unsaved document, not a second handle on the file.
+        copy.dirty = true;
+        copy.extent = extent;
+        copy.visible = visible;
+        let copy_index = index + 1;
+        self.data_layers.items.insert(copy_index, copy);
+        self.load_active_layer(copy_index, false);
+        self.shell.set_status(self.shell.tf("Duplicated layer as {0}", &[&name]));
+        Ok(copy_index)
+    }
+
+    /// Writes one data layer to `path`, choosing XML or PBF from the
+    /// extension, and remembers the file as its source. The layer name is left
+    /// alone so a rename survives the save.
+    pub fn save_data_layer_to(&mut self, index: usize, path: &Path) -> Result<(), String> {
+        if index >= self.data_layers.len() {
+            return Err("No such data layer".to_owned());
+        }
+        {
+            let data = if index == self.data_layers.active {
+                &self.editor.data
+            } else {
+                self.data_layers
+                    .items
+                    .get(index)
+                    .and_then(|layer| layer.editor())
+                    .map(|editor| &editor.data)
+                    .ok_or_else(|| "The layer has no editor".to_owned())?
+            };
+            crate::app::write_osm_file(path, data)
+                .map_err(|error| format!("Could not save {}: {error}", path.display()))?;
+        }
+        if index == self.data_layers.active {
+            self.source = Some(path.to_path_buf());
+            self.sync_path_inputs();
+            self.dirty = false;
+        }
+        if let Some(layer) = self.data_layers.items.get_mut(index) {
+            layer.source = Some(path.to_path_buf());
+            layer.dirty = false;
+            layer.autosaved_revision = None;
+        }
+        self.cleanup_autosave_if_clean();
+        self.shell
+            .set_status(self.shell.tf("Saved {0}", &[&path.display()]));
+        Ok(())
+    }
+
     /// Paints every visible OSM data layer. The inactive layers use their own
     /// cached geometry and no selection; the active layer is drawn last with
     /// the selection, the drag preview and the hovered node.

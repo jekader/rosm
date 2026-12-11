@@ -34,14 +34,20 @@ pub struct Session {
     pub show_ways: bool,
     /// GPX layer files, in layer order.
     pub gpx: Vec<String>,
+    /// GPX layer names, parallel to `gpx`.
+    pub gpx_names: Vec<String>,
     /// Imagery tile URL templates, in layer order.
     pub imagery: Vec<String>,
+    /// Imagery layer names, parallel to `imagery`.
+    pub imagery_names: Vec<String>,
     /// Alignment offsets (east/north metres) of the imagery layers, in the
     /// same order as `imagery`. Shorter than `imagery` in older sessions.
     pub imagery_offsets: Vec<(f64, f64)>,
     /// OSM data layer source files, in layer order. Empty in sessions written
     /// before automatic session restore existed.
     pub data_layers: Vec<String>,
+    /// OSM data layer names, parallel to `data_layers`.
+    pub data_layer_names: Vec<String>,
     /// Downloaded extent of each data layer, parallel to `data_layers`.
     pub data_layer_extents: Vec<Option<(f64, f64, f64, f64)>>,
     /// Index of the active data layer.
@@ -59,9 +65,12 @@ impl Default for Session {
             show_nodes: true,
             show_ways: true,
             gpx: Vec::new(),
+            gpx_names: Vec::new(),
             imagery: Vec::new(),
+            imagery_names: Vec::new(),
             imagery_offsets: Vec::new(),
             data_layers: Vec::new(),
+            data_layer_names: Vec::new(),
             data_layer_extents: Vec::new(),
             active_layer: 0,
         }
@@ -80,9 +89,12 @@ impl Session {
             show_nodes: app.map.show_nodes,
             show_ways: app.map.show_ways,
             gpx: Vec::new(),
+            gpx_names: Vec::new(),
             imagery: Vec::new(),
+            imagery_names: Vec::new(),
             imagery_offsets: Vec::new(),
             data_layers: Vec::new(),
+            data_layer_names: Vec::new(),
             data_layer_extents: Vec::new(),
             active_layer: 0,
         };
@@ -99,6 +111,7 @@ impl Session {
                     session.active_layer = session.data_layers.len();
                 }
                 session.data_layers.push(path.display().to_string());
+                session.data_layer_names.push(layer.name.clone());
                 session.data_layer_extents.push(
                     layer
                         .extent
@@ -113,10 +126,12 @@ impl Session {
                 Layer::Gpx(gpx) => {
                     if let Some(path) = &gpx.path {
                         session.gpx.push(path.display().to_string());
+                        session.gpx_names.push(gpx.name.clone());
                     }
                 }
                 Layer::Imagery(imagery) => {
                     session.imagery.push(imagery.url_template());
+                    session.imagery_names.push(imagery.name.clone());
                     session
                         .imagery_offsets
                         .push((imagery.offset.east, imagery.offset.north));
@@ -136,24 +151,32 @@ impl Session {
         out.push_str(&format!("theme {}\n", self.theme.key()));
         out.push_str(&format!("nodes {}\n", self.show_nodes));
         out.push_str(&format!("ways {}\n", self.show_ways));
-        for gpx in &self.gpx {
+        for (index, gpx) in self.gpx.iter().enumerate() {
             out.push_str(&format!("gpx {gpx}\n"));
+            if let Some(name) = self.gpx_names.get(index) {
+                out.push_str(&format!("gpx-name {name}\n"));
+            }
         }
         for (index, imagery) in self.imagery.iter().enumerate() {
             out.push_str(&format!("imagery {imagery}\n"));
             if let Some((east, north)) = self.imagery_offsets.get(index) {
                 out.push_str(&format!("imagery-offset {east} {north}\n"));
             }
+            if let Some(name) = self.imagery_names.get(index) {
+                out.push_str(&format!("imagery-name {name}\n"));
+            }
         }
-        for layer in &self.data_layers {
+        for (index, layer) in self.data_layers.iter().enumerate() {
             out.push_str(&format!("layer {layer}\n"));
-        }
-        for extent in &self.data_layer_extents {
-            match extent {
-                Some((min_lat, min_lon, max_lat, max_lon)) => {
+            if let Some(name) = self.data_layer_names.get(index) {
+                out.push_str(&format!("layer-name {name}\n"));
+            }
+            match self.data_layer_extents.get(index) {
+                Some(Some((min_lat, min_lon, max_lat, max_lon))) => {
                     out.push_str(&format!("extent {min_lat} {min_lon} {max_lat} {max_lon}\n"))
                 }
-                None => out.push_str("extent none\n"),
+                Some(None) => out.push_str("extent none\n"),
+                None => {}
             }
         }
         if self.active_layer != 0 {
@@ -224,7 +247,9 @@ impl Session {
                 "nodes" => session.show_nodes = rest != "false",
                 "ways" => session.show_ways = rest != "false",
                 "gpx" if !rest.is_empty() => session.gpx.push(rest.to_owned()),
+                "gpx-name" => session.gpx_names.push(rest.to_owned()),
                 "imagery" if !rest.is_empty() => session.imagery.push(rest.to_owned()),
+                "imagery-name" => session.imagery_names.push(rest.to_owned()),
                 "imagery-offset" => match rest.split_once(char::is_whitespace) {
                     Some((east, north)) => match (east.parse::<f64>(), north.trim().parse::<f64>()) {
                         (Ok(east), Ok(north)) if east.is_finite() && north.is_finite() => {
@@ -235,6 +260,7 @@ impl Session {
                     None => session.imagery_offsets.push((0.0, 0.0)),
                 },
                 "layer" if !rest.is_empty() => session.data_layers.push(rest.to_owned()),
+                "layer-name" => session.data_layer_names.push(rest.to_owned()),
                 "extent" => {
                     if rest == "none" {
                         session.data_layer_extents.push(None);
@@ -339,6 +365,12 @@ impl RosmApp {
                         });
                     }
                 }
+                // Renamed layers keep their name across a save/restore.
+                for (index, name) in session.data_layer_names.iter().enumerate() {
+                    if let Some(layer) = self.data_layers.items.get_mut(index) {
+                        layer.name = name.clone();
+                    }
+                }
             }
         }
         if session.center_lat.is_finite()
@@ -363,6 +395,11 @@ impl RosmApp {
                 problems.push(error);
             }
         }
+        for (index, name) in session.gpx_names.iter().enumerate() {
+            if let Some(Layer::Gpx(layer)) = self.layers.items.get_mut(index) {
+                layer.name = name.clone();
+            }
+        }
         for (index, imagery) in session.imagery.iter().enumerate() {
             match self.layers.add_imagery(imagery) {
                 Ok(layer_index) => {
@@ -371,6 +408,12 @@ impl RosmApp {
                             self.layers.items.get_mut(layer_index)
                     {
                         layer.set_offset(*east, *north);
+                    }
+                    if let Some(name) = session.imagery_names.get(index)
+                        && let Some(Layer::Imagery(layer)) =
+                            self.layers.items.get_mut(layer_index)
+                    {
+                        layer.name = name.clone();
                     }
                 }
                 Err(error) => problems.push(error),
@@ -430,9 +473,12 @@ mod tests {
             show_nodes: false,
             show_ways: true,
             gpx: vec!["/data/track.gpx".to_owned()],
+            gpx_names: vec!["Track".to_owned()],
             imagery: vec!["https://tiles.test/{z}/{x}/{y}.png".to_owned()],
+            imagery_names: vec!["Tiles".to_owned()],
             imagery_offsets: vec![(12.5, -3.25)],
             data_layers: vec!["/data/one.osm".to_owned(), "/data/two.osm".to_owned()],
+            data_layer_names: vec!["One".to_owned(), "Two".to_owned()],
             data_layer_extents: vec![None, Some((51.0, 7.0, 52.0, 8.0))],
             active_layer: 1,
         };

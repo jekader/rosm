@@ -3,8 +3,10 @@
 use egui::{CollapsingHeader, Margin, Pos2, Rect, RichText, ScrollArea, Sense, TextEdit};
 
 use super::DockSection;
+use super::icons;
 use super::theme;
 use crate::app::RosmApp;
+use crate::layer_dock::{self, LayerKind, LayerRef, LayerRow};
 use crate::layers::Layer;
 use crate::osm::{Node, PrimitiveRef, Relation, Tags, Way};
 use crate::tags::{TagEdit, TagField, TagSuggestions};
@@ -183,118 +185,114 @@ fn validator_section(app: &mut RosmApp, ui: &mut egui::Ui) {
     );
 }
 
-/// Node, way and relation counts shown in a layer row's Info menu.
-fn info_counts(app: &RosmApp, index: usize) -> (usize, usize, usize) {
-    if index == app.data_layers.active {
-        return app.live_counts();
-    }
-    app.data_layers
-        .items
-        .get(index)
-        .and_then(|layer| layer.editor())
-        .map(|editor| crate::osm::live_counts(&editor.data))
-        .unwrap_or((0, 0, 0))
-}
-
 fn layer_list(app: &mut RosmApp, ui: &mut egui::Ui) {
-    let tr = app.shell.language;
-    let active = app.data_layers.active;
-    let count = app.data_layers.len();
-    let mut switch = None;
-    let mut remove = None;
-    let mut visibility = None;
-    let mut merge = None;
-    let mut visibility_changed = false;
-    for index in 0..count {
-        let (name, dirty, detail, mut visible) = {
-            let layer = &app.data_layers.items[index];
-            (
-                layer.name.clone(),
-                if index == active { app.dirty } else { layer.dirty },
-                layer
-                    .source
-                    .as_ref()
-                    .map(|source| source.display().to_string())
-                    .unwrap_or_else(|| tr.t("Unsaved OSM data").to_owned()),
-                layer.visible,
-            )
-        };
-        let is_active = index == active;
-        let title = if dirty {
-            format!("{name} •")
-        } else {
-            name
-        };
-        let counts = info_counts(app, index);
-        ui.horizontal(|ui| {
-            if ui
-                .checkbox(&mut visible, tr.t(""))
-                .on_hover_text(tr.t("Show or hide this layer on the map"))
-                .changed()
-            {
-                visibility = Some((index, visible));
-            }
-            let label = if is_active {
-                RichText::new(title).strong()
-            } else {
-                RichText::new(title)
-            };
-            let response = ui
-                .selectable_label(is_active, label)
-                .on_hover_text(format!("{detail}\n{}", tr.t("Click to make this the active layer")));
-            response.context_menu(|ui| {
-                ui.label(RichText::new(tr.t("Info")).strong());
-                ui.label(format!("{}: {}", tr.t("Nodes"), counts.0));
-                ui.label(format!("{}: {}", tr.t("Ways"), counts.1));
-                ui.label(format!("{}: {}", tr.t("Relations"), counts.2));
-                ui.separator();
-                // The Nodes/Ways rows used to sit under the layer; they are
-                // visibility toggles, so they live in the Info menu too.
-                visibility_changed |= ui
-                    .checkbox(&mut app.map.show_nodes, tr.t("Nodes"))
-                    .changed();
-                visibility_changed |= ui
-                    .checkbox(&mut app.map.show_ways, tr.t("Ways"))
-                    .changed();
-            });
-            if response.clicked() {
-                switch = Some(index);
-            }
-            if !is_active
-                && ui
-                    .small_button(tr.t("⤵"))
-                    .on_hover_text(tr.t("Merge this layer into the active one"))
-                    .clicked()
-            {
-                merge = Some(index);
-            }
-            if ui
-                .small_button(tr.t("×"))
-                .on_hover_text(tr.t("Remove this layer (its unsaved edits are discarded)"))
-                .clicked()
-            {
-                remove = Some(index);
-            }
-        });
-    }
-    if visibility_changed {
-        app.remember_ui_settings();
-    }
-    if let Some((index, visible)) = visibility {
-        app.set_data_layer_visible(index, visible);
-    }
-    if let Some(index) = switch {
-        app.switch_data_layer(index);
-    }
-    if let Some(index) = remove {
-        app.remove_data_layer(index);
-    }
-    if let Some(index) = merge {
-        if let Err(error) = app.merge_data_layer(index) {
-            app.shell.set_status(error);
+    let rows = layer_dock::rows(app);
+    let mut toggle = None;
+    let mut activate = None;
+    let mut open_menu = None;
+    let mut row_rects: Vec<(LayerRef, Rect)> = Vec::new();
+    for row in &rows {
+        let response = layer_row(app, ui, row, &mut toggle, &mut open_menu);
+        row_rects.push((row.layer, response.rect));
+        if response.clicked() {
+            activate = Some(row.layer);
         }
     }
-    extra_layers(app, ui);
+    if let Some((layer, visible)) = toggle {
+        layer_dock::set_visibility(app, layer, visible);
+    }
+    if let Some(layer) = activate {
+        layer_dock::activate(app, layer);
+    }
+    if let Some((layer, pos)) = open_menu {
+        app.layer_dock.menu = Some(layer_dock::LayerMenu { layer, pos });
+    }
+    // A scripted menu opens before the dock has row rectangles; place it now.
+    if let Some(menu) = app.layer_dock.menu.as_mut()
+        && menu.pos.is_none()
+    {
+        menu.pos = row_rects
+            .iter()
+            .find(|(layer, _)| *layer == menu.layer)
+            .map(|(_, rect)| rect.left_bottom());
+    }
+    add_layer_buttons(app, ui);
+    layer_menu(app, ui);
+    layer_info_window(app, ui);
+    rename_layer_window(app, ui);
+    confirm_delete_window(app, ui);
+}
+
+/// One dock row: the visibility checkbox, the type icon, the name and the
+/// active-layer highlight. Its response carries the click and right-click.
+fn layer_row(
+    app: &RosmApp,
+    ui: &mut egui::Ui,
+    row: &LayerRow,
+    toggle: &mut Option<(LayerRef, bool)>,
+    open_menu: &mut Option<(LayerRef, Option<egui::Pos2>)>,
+) -> egui::Response {
+    let tr = app.shell.language;
+    let mut response = None;
+    ui.horizontal(|ui| {
+        let mut visible = row.visible;
+        let checkbox = ui
+            .checkbox(&mut visible, "")
+            .on_hover_text(tr.t("Show or hide this layer on the map"));
+        if checkbox.changed() {
+            *toggle = Some((row.layer, visible));
+        }
+        if checkbox.secondary_clicked() {
+            *open_menu = Some((row.layer, Some(checkbox.rect.left_bottom())));
+        }
+        let (icon_rect, _) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), Sense::hover());
+        match icons::load(row.kind.icon()) {
+            Some(shape) => crate::svg::paint(ui.painter(), &shape, icon_rect.center(), 14.0, 1.0),
+            None => {
+                ui.painter().text(
+                    icon_rect.center(),
+                    egui::Align2::CENTER_CENTER,
+                    "?",
+                    egui::FontId::proportional(11.0),
+                    ui.visuals().text_color(),
+                );
+            }
+        }
+        let title = if row.dirty {
+            format!("{} •", row.name)
+        } else {
+            row.name.clone()
+        };
+        let text = if row.active {
+            RichText::new(title).strong()
+        } else {
+            RichText::new(title)
+        };
+        let hint = if row.kind == LayerKind::Data {
+            format!(
+                "{}\n{}",
+                row.detail,
+                tr.t("Click to make this the active layer")
+            )
+        } else {
+            format!("{}\n{}", row.detail, tr.t("Right-click for the layer menu"))
+        };
+        let label = ui
+            .add_sized(
+                [ui.available_width(), 20.0],
+                egui::Button::new(text).selected(row.active).frame(false),
+            )
+            .on_hover_text(hint);
+        if label.secondary_clicked() {
+            *open_menu = Some((row.layer, Some(label.rect.left_bottom())));
+        }
+        response = Some(label);
+    });
+    response.unwrap_or_else(|| ui.allocate_response(egui::Vec2::ZERO, Sense::hover()))
+}
+
+fn add_layer_buttons(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let tr = app.shell.language;
     ui.horizontal(|ui| {
         if ui
             .small_button(tr.t("+ Data"))
@@ -329,153 +327,414 @@ fn layer_list(app: &mut RosmApp, ui: &mut egui::Ui) {
     }
 }
 
-/// The imagery/GPX layers under the OSM data layers, with their toggles and
-/// remove buttons.
-fn extra_layers(app: &mut RosmApp, ui: &mut egui::Ui) {
+/// The right-click menu of one layer row, drawn as a floating area so a
+/// scripted screenshot can open it without a pointer click.
+fn layer_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let Some(menu) = app.layer_dock.menu else {
+        return;
+    };
+    let Some(pos) = menu.pos else {
+        return;
+    };
+    let screen = ui.ctx().content_rect();
+    let pos = egui::pos2(
+        pos.x.min(screen.max.x - 200.0).max(screen.min.x),
+        pos.y.min(screen.max.y - 220.0).max(screen.min.y),
+    );
     let tr = app.shell.language;
-    let mut remove = None;
-    let mut convert = None;
-    for (index, layer) in app.layers.items.iter_mut().enumerate() {
-        ui.horizontal(|ui| {
-            let mut visible = layer.visible();
-            if ui
-                .checkbox(&mut visible, layer.name())
-                .on_hover_text(format!("{} {}: {}", tr.t(layer.kind_label()), tr.t("layer"), layer.detail()))
-                .changed()
-            {
-                layer.set_visible(visible);
-            }
-            if matches!(layer, Layer::Imagery(_)) {
-                ui.label(RichText::new(layer.kind_label()).weak().size(10.5));
-            }
-            if matches!(layer, Layer::Gpx(_))
-                && ui
-                    .small_button(tr.t("→"))
-                    .on_hover_text(tr.t("Convert this GPX layer into OSM data"))
-                    .clicked()
-            {
-                convert = Some(index);
-            }
-            if ui
-                .small_button(tr.t("×"))
-                .on_hover_text(tr.t("Remove this layer"))
-                .clicked()
-            {
-                remove = Some(index);
-            }
-        });
-        if let Layer::Imagery(imagery) = layer {
-            if let Some(error) = imagery.last_error.clone() {
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(
-                        RichText::new(format!("{}: {error}", tr.t("Tile failed")))
-                            .color(ui.visuals().error_fg_color)
-                            .size(11.0),
-                    );
+    let Some(row) = layer_dock::rows(app)
+        .into_iter()
+        .find(|row| row.layer == menu.layer)
+    else {
+        app.layer_dock.menu = None;
+        return;
+    };
+    let entries = layer_dock::menu_entries(&row);
+    let mut chosen = None;
+    let area = egui::Area::new(egui::Id::new("layer_dock_menu"))
+        .order(egui::Order::Foreground)
+        .fixed_pos(pos)
+        .show(ui.ctx(), |ui| {
+            egui::Frame::menu(ui.style()).show(ui, |ui| {
+                ui.set_min_width(190.0);
+                for (action, enabled) in entries {
+                    if action.starts_group() {
+                        ui.separator();
+                    }
                     if ui
-                        .small_button(tr.t("Retry"))
-                        .on_hover_text(tr.t("Forget the cached tiles and fetch them again"))
+                        .add_enabled(enabled, egui::Button::new(action.label(tr)).frame(false))
                         .clicked()
                     {
-                        imagery.retry_tiles();
+                        chosen = Some(action);
                     }
-                });
-            }
-            egui::CollapsingHeader::new(RichText::new(tr.t("Adjust")).weak().size(12.0))
-                .id_salt(("imagery-adjust", index))
-                .show(ui, |ui| {
-                    ui.add(
-                        egui::Slider::new(&mut imagery.opacity, 0.0..=1.0)
-                            .text(tr.t("Opacity"))
-                            .fixed_decimals(2),
-                    );
-                    ui.add(
-                        egui::Slider::new(&mut imagery.adjustment.brightness, -1.0..=1.0)
-                            .text(tr.t("Brightness"))
-                            .fixed_decimals(2),
-                    );
-                    ui.add(
-                        egui::Slider::new(&mut imagery.adjustment.contrast, 0.0..=2.0)
-                            .text(tr.t("Contrast"))
-                            .fixed_decimals(2),
-                    );
-                    ui.add(
-                        egui::Slider::new(&mut imagery.adjustment.gamma, 0.1..=3.0)
-                            .text(tr.t("Gamma"))
-                            .fixed_decimals(2),
-                    );
-                    if ui.small_button(tr.t("Reset")).clicked() {
-                        imagery.reset_adjustment();
-                    }
-                });
-            egui::CollapsingHeader::new(RichText::new(tr.t("Imagery offset")).weak().size(12.0))
-                .id_salt(("imagery-offset", index))
-                .default_open(true)
-                .show(ui, |ui| {
-                    ui.label(format!(
-                        "{}: E {:+.1} m, N {:+.1} m",
-                        tr.t("Offset"),
-                        imagery.offset.east,
-                        imagery.offset.north
-                    ));
-                    // Shift makes every nudge ten times larger.
-                    let step = if ui.input(|input| input.modifiers.shift) {
-                        10.0
-                    } else {
-                        1.0
-                    };
-                    ui.horizontal(|ui| {
-                        if ui
-                            .small_button("←")
-                            .on_hover_text(format!("{} ({step} m)", tr.t("Move imagery west")))
-                            .clicked()
-                        {
-                            imagery.nudge_offset(-step, 0.0);
-                        }
-                        if ui
-                            .small_button("↑")
-                            .on_hover_text(format!("{} ({step} m)", tr.t("Move imagery north")))
-                            .clicked()
-                        {
-                            imagery.nudge_offset(0.0, step);
-                        }
-                        if ui
-                            .small_button("↓")
-                            .on_hover_text(format!("{} ({step} m)", tr.t("Move imagery south")))
-                            .clicked()
-                        {
-                            imagery.nudge_offset(0.0, -step);
-                        }
-                        if ui
-                            .small_button("→")
-                            .on_hover_text(format!("{} ({step} m)", tr.t("Move imagery east")))
-                            .clicked()
-                        {
-                            imagery.nudge_offset(step, 0.0);
-                        }
-                        if ui
-                            .small_button(tr.t("Reset"))
-                            .on_hover_text(tr.t("Set the imagery offset back to zero"))
-                            .clicked()
-                        {
-                            imagery.reset_offset();
-                        }
-                    });
-                    ui.label(
-                        RichText::new(tr.t(
-                            "Ctrl+drag the map to move this imagery only; Shift nudges 10 m",
-                        ))
-                        .weak()
-                        .size(11.0),
-                    );
-                });
+                }
+            });
+        });
+    if let Some(action) = chosen {
+        layer_dock::perform(app, menu.layer, action);
+    } else if ui.input(|input| input.key_pressed(egui::Key::Escape)) {
+        app.layer_dock.menu = None;
+    } else if ui.input(|input| input.pointer.primary_pressed()) {
+        let pointer = ui.input(|input| input.pointer.interact_pos());
+        if pointer.is_none_or(|pos| !area.response.rect.contains(pos)) {
+            app.layer_dock.menu = None;
         }
     }
-    if let Some(index) = convert {
-        app.open_gpx_merge_dialog(index);
+}
+
+/// The Info window: per-type counts, the file source, bounds and extent, plus
+/// the per-type controls that used to sit under the row.
+fn layer_info_window(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let Some(layer) = app.layer_dock.info else {
+        return;
+    };
+    let tr = app.shell.language;
+    let Some(row) = layer_dock::rows(app)
+        .into_iter()
+        .find(|row| row.layer == layer)
+    else {
+        app.layer_dock.info = None;
+        return;
+    };
+    let mut open = true;
+    egui::Window::new(format!("{}: {}", tr.t("Layer info"), row.name))
+        .collapsible(false)
+        .resizable(true)
+        .default_width(360.0)
+        .open(&mut open)
+        .show(ui.ctx(), |ui| match layer {
+            LayerRef::Data(index) => data_layer_info(app, ui, index),
+            LayerRef::Extra(index) => extra_layer_info(app, ui, index),
+            LayerRef::Notes => notes_layer_info(app, ui),
+        });
+    if !open {
+        app.layer_dock.info = None;
     }
-    if let Some(index) = remove {
-        app.layers.remove(index);
+}
+
+fn bounds_label(app: &RosmApp, ui: &mut egui::Ui, layer: LayerRef) {
+    let tr = app.shell.language;
+    match layer_dock::layer_bounds(app, layer) {
+        Some(bounds) => ui.label(format!(
+            "{}: {:.7}, {:.7} – {:.7}, {:.7}",
+            tr.t("Bounds"),
+            bounds.min_lat,
+            bounds.min_lon,
+            bounds.max_lat,
+            bounds.max_lon
+        )),
+        None => ui.label(format!("{}: {}", tr.t("Bounds"), tr.t("none"))),
+    };
+}
+
+fn data_layer_info(app: &mut RosmApp, ui: &mut egui::Ui, index: usize) {
+    let tr = app.shell.language;
+    if index >= app.data_layers.len() {
+        return;
+    }
+    let active = index == app.data_layers.active;
+    let (name, visible, extent, source) = {
+        let layer = &app.data_layers.items[index];
+        (
+            layer.name.clone(),
+            layer.visible,
+            layer.extent,
+            if active {
+                app.source.clone()
+            } else {
+                layer.source.clone()
+            },
+        )
+    };
+    let (nodes, ways, relations) = layer_dock::info_counts(app, index);
+    ui.label(format!("{}: {name}", tr.t("Name")));
+    ui.label(format!(
+        "{}: {}",
+        tr.t("Source"),
+        source
+            .map(|path| path.display().to_string())
+            .unwrap_or_else(|| tr.t("Unsaved OSM data").to_owned())
+    ));
+    ui.label(format!("{}: {nodes}", tr.t("Nodes")));
+    ui.label(format!("{}: {ways}", tr.t("Ways")));
+    ui.label(format!("{}: {relations}", tr.t("Relations")));
+    ui.label(format!("{}: {visible}", tr.t("Visible")));
+    if active {
+        ui.label(tr.t("This is the active layer"));
+    }
+    bounds_label(app, ui, LayerRef::Data(index));
+    match extent {
+        Some(extent) => ui.label(format!(
+            "{}: {:.7}, {:.7} – {:.7}, {:.7}",
+            tr.t("Extent"),
+            extent.min_lat,
+            extent.min_lon,
+            extent.max_lat,
+            extent.max_lon
+        )),
+        None => ui.label(format!("{}: {}", tr.t("Extent"), tr.t("none"))),
+    };
+    let has_bounds = layer_dock::layer_bounds(app, LayerRef::Data(index)).is_some();
+    ui.separator();
+    ui.horizontal(|ui| {
+        if ui
+            .add_enabled(!active, egui::Button::new(tr.t("Make active")))
+            .clicked()
+        {
+            layer_dock::activate(app, LayerRef::Data(index));
+        }
+        if ui
+            .add_enabled(!active, egui::Button::new(tr.t("Merge into the active layer")))
+            .clicked()
+        {
+            if let Err(error) = app.merge_data_layer(index) {
+                app.shell.set_status(error);
+            }
+            app.layer_dock.info = None;
+        }
+        if ui
+            .add_enabled(has_bounds, egui::Button::new(tr.t("Zoom to layer data")))
+            .clicked()
+        {
+            layer_dock::zoom_to_data(app, LayerRef::Data(index));
+        }
+    });
+}
+
+fn extra_layer_info(app: &mut RosmApp, ui: &mut egui::Ui, index: usize) {
+    let tr = app.shell.language;
+    let Some(layer) = app.layers.items.get(index) else {
+        return;
+    };
+    let kind = match layer {
+        Layer::Imagery(_) => LayerKind::Imagery,
+        Layer::Gpx(_) => LayerKind::Gpx,
+    };
+    let (name, detail, visible) = (layer.name().to_owned(), layer.detail(), layer.visible());
+    ui.label(format!("{}: {name}", tr.t("Name")));
+    ui.label(format!("{}: {}", tr.t("Type"), kind.label(tr)));
+    ui.label(format!("{}: {detail}", tr.t("Source")));
+    ui.label(format!("{}: {visible}", tr.t("Visible")));
+    bounds_label(app, ui, LayerRef::Extra(index));
+    ui.label(format!("{}: {}", tr.t("Extent"), tr.t("none")));
+    match layer {
+        Layer::Imagery(imagery) => {
+            ui.label(format!("{}: {}", tr.t("Cached tiles"), imagery.cached_tiles()));
+            if let Some(error) = &imagery.last_error {
+                ui.label(RichText::new(error).color(ui.visuals().error_fg_color));
+            }
+        }
+        Layer::Gpx(gpx) => {
+            let segments: usize = gpx.gpx.tracks.iter().map(|track| track.segments.len()).sum();
+            ui.label(format!("{}: {}", tr.t("Tracks"), gpx.gpx.tracks.len()));
+            ui.label(format!("{}: {}", tr.t("Track segments"), segments));
+            ui.label(format!("{}: {}", tr.t("Routes"), gpx.gpx.routes.len()));
+            ui.label(format!("{}: {}", tr.t("Waypoints"), gpx.gpx.waypoints.len()));
+        }
+    }
+    if let Some(Layer::Imagery(imagery)) = app.layers.items.get_mut(index) {
+        ui.separator();
+        ui.add(
+            egui::Slider::new(&mut imagery.opacity, 0.0..=1.0)
+                .text(tr.t("Opacity"))
+                .fixed_decimals(2),
+        );
+        ui.add(
+            egui::Slider::new(&mut imagery.adjustment.brightness, -1.0..=1.0)
+                .text(tr.t("Brightness"))
+                .fixed_decimals(2),
+        );
+        ui.add(
+            egui::Slider::new(&mut imagery.adjustment.contrast, 0.0..=2.0)
+                .text(tr.t("Contrast"))
+                .fixed_decimals(2),
+        );
+        ui.add(
+            egui::Slider::new(&mut imagery.adjustment.gamma, 0.1..=3.0)
+                .text(tr.t("Gamma"))
+                .fixed_decimals(2),
+        );
+        if ui.button(tr.t("Reset adjustment")).clicked() {
+            imagery.reset_adjustment();
+        }
+        ui.label(format!(
+            "{}: E {:+.1} m, N {:+.1} m",
+            tr.t("Offset"),
+            imagery.offset.east,
+            imagery.offset.north
+        ));
+        // Shift makes every nudge ten times larger.
+        let step = if ui.input(|input| input.modifiers.shift) {
+            10.0
+        } else {
+            1.0
+        };
+        ui.horizontal(|ui| {
+            if ui
+                .small_button("←")
+                .on_hover_text(format!("{} ({step} m)", tr.t("Move imagery west")))
+                .clicked()
+            {
+                imagery.nudge_offset(-step, 0.0);
+            }
+            if ui
+                .small_button("↑")
+                .on_hover_text(format!("{} ({step} m)", tr.t("Move imagery north")))
+                .clicked()
+            {
+                imagery.nudge_offset(0.0, step);
+            }
+            if ui
+                .small_button("↓")
+                .on_hover_text(format!("{} ({step} m)", tr.t("Move imagery south")))
+                .clicked()
+            {
+                imagery.nudge_offset(0.0, -step);
+            }
+            if ui
+                .small_button("→")
+                .on_hover_text(format!("{} ({step} m)", tr.t("Move imagery east")))
+                .clicked()
+            {
+                imagery.nudge_offset(step, 0.0);
+            }
+            if ui
+                .small_button(tr.t("Reset"))
+                .on_hover_text(tr.t("Set the imagery offset back to zero"))
+                .clicked()
+            {
+                imagery.reset_offset();
+            }
+        });
+        ui.label(
+            RichText::new(tr.t(
+                "Ctrl+drag the map to move this imagery only; Shift nudges 10 m",
+            ))
+            .weak()
+            .size(11.0),
+        );
+        if ui.button(tr.t("Retry tiles")).clicked() {
+            imagery.retry_tiles();
+        }
+    }
+    let has_bounds = layer_dock::layer_bounds(app, LayerRef::Extra(index)).is_some();
+    let is_gpx = matches!(app.layers.items.get(index), Some(Layer::Gpx(_)));
+    ui.separator();
+    ui.horizontal(|ui| {
+        if ui
+            .add_enabled(has_bounds, egui::Button::new(tr.t("Zoom to layer data")))
+            .clicked()
+        {
+            layer_dock::zoom_to_data(app, LayerRef::Extra(index));
+        }
+        if ui
+            .add_enabled(is_gpx, egui::Button::new(tr.t("Convert to OSM data")))
+            .clicked()
+        {
+            app.open_gpx_merge_dialog(index);
+        }
+        if ui.button(tr.t("Delete layer")).clicked() {
+            layer_dock::request_delete(app, LayerRef::Extra(index));
+            app.layer_dock.info = None;
+        }
+    });
+}
+
+fn notes_layer_info(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let tr = app.shell.language;
+    let count = app.services.notes.notes.len();
+    let visible_count = app.services.notes.visible_notes().len();
+    ui.label(format!("{}: {count}", tr.t("Notes")));
+    ui.label(format!("{}: {visible_count}", tr.t("Visible")));
+    let mut visible = app.services.notes.visible;
+    if ui
+        .checkbox(&mut visible, tr.t("Show notes on the map"))
+        .changed()
+    {
+        app.services.notes.visible = visible;
+    }
+    bounds_label(app, ui, LayerRef::Notes);
+    ui.label(format!("{}: {}", tr.t("Extent"), tr.t("none")));
+    ui.separator();
+    ui.horizontal(|ui| {
+        if ui.button(tr.t("Open notes…")).clicked() {
+            app.open_notes_dialog();
+        }
+    });
+}
+
+fn rename_layer_window(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let Some(mut state) = app.layer_dock.rename.clone() else {
+        return;
+    };
+    let tr = app.shell.language;
+    let mut open = true;
+    let mut apply = false;
+    let mut cancel = false;
+    egui::Window::new(tr.t("Rename layer"))
+        .collapsible(false)
+        .resizable(false)
+        .open(&mut open)
+        .show(ui.ctx(), |ui| {
+            let response = ui.add(
+                TextEdit::singleline(&mut state.text)
+                    .desired_width(240.0)
+                    .hint_text(tr.t("Layer name")),
+            );
+            if response.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter)) {
+                apply = true;
+            }
+            ui.horizontal(|ui| {
+                if ui.button(tr.t("OK")).clicked() {
+                    apply = true;
+                }
+                if ui.button(tr.t("Cancel")).clicked() {
+                    cancel = true;
+                }
+            });
+        });
+    if apply {
+        layer_dock::set_layer_name(app, state.layer, state.text);
+        app.layer_dock.rename = None;
+    } else if cancel || !open {
+        app.layer_dock.rename = None;
+    } else {
+        app.layer_dock.rename = Some(state);
+    }
+}
+
+fn confirm_delete_window(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let Some(confirm) = app.layer_dock.confirm_delete else {
+        return;
+    };
+    let tr = app.shell.language;
+    let name = layer_dock::layer_name(app, confirm.layer).unwrap_or_default();
+    let mut open = true;
+    let mut delete = false;
+    let mut cancel = false;
+    egui::Window::new(tr.t("Delete layer"))
+        .collapsible(false)
+        .resizable(false)
+        .open(&mut open)
+        .show(ui.ctx(), |ui| {
+            ui.label(tr.tf(
+                "{0} has unsaved changes. Delete it anyway?",
+                &[&name],
+            ));
+            ui.horizontal(|ui| {
+                if ui.button(tr.t("Delete")).clicked() {
+                    delete = true;
+                }
+                if ui.button(tr.t("Cancel")).clicked() {
+                    cancel = true;
+                }
+            });
+        });
+    if delete {
+        layer_dock::delete(app, confirm.layer);
+        app.layer_dock.confirm_delete = None;
+    } else if cancel || !open {
+        app.layer_dock.confirm_delete = None;
     }
 }
 
@@ -1198,13 +1457,13 @@ mod tests {
         let mut app = RosmApp::new(rosm_core::xml::parse_str(
             "<osm version='0.6'><node id='1' lat='0' lon='0'/><node id='2' lat='1' lon='1'/><way id='10'><nd ref='1'/><nd ref='2'/></way></osm>",
         ));
-        assert_eq!(info_counts(&app, 0), (2, 1, 0));
+        assert_eq!(layer_dock::info_counts(&app, 0), (2, 1, 0));
         app.add_data_layer();
         assert_eq!(app.data_layers.active, 1);
         // The now-inactive first layer is read from its own editor.
-        assert_eq!(info_counts(&app, 0), (2, 1, 0));
-        assert_eq!(info_counts(&app, 1), (0, 0, 0));
-        assert_eq!(info_counts(&app, 9), (0, 0, 0));
+        assert_eq!(layer_dock::info_counts(&app, 0), (2, 1, 0));
+        assert_eq!(layer_dock::info_counts(&app, 1), (0, 0, 0));
+        assert_eq!(layer_dock::info_counts(&app, 9), (0, 0, 0));
     }
 
     fn collect_text(shape: &egui::Shape, out: &mut Vec<String>) {
@@ -1258,5 +1517,78 @@ mod tests {
         let text = dock_tab_text(crate::i18n::Language::english());
         assert!(text.ends_with("<<"), "{text}");
         assert!(text.starts_with("Dock"), "{text}");
+    }
+
+    struct NoTiles;
+
+    impl crate::layers::TileFetcher for NoTiles {
+        fn fetch(&self, _url: &str) -> Result<Vec<u8>, String> {
+            Err("no tiles in tests".to_owned())
+        }
+    }
+
+    fn run_dock_frame(app: &mut RosmApp) {
+        let ctx = egui::Context::default();
+        let mut input = egui::RawInput::default();
+        input.screen_rect = Some(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::vec2(420.0, 700.0),
+        ));
+        let mut output = ctx.run_ui(input, |ui| {
+            egui::ScrollArea::vertical().show(ui, |ui| layer_list(app, ui));
+        });
+        output.textures_delta.clear();
+    }
+
+    #[test]
+    fn the_info_window_renders_for_every_layer_kind() {
+        let mut app = RosmApp::new(rosm_core::xml::parse_str(
+            "<osm version='0.6'><node id='1' lat='52.9' lon='8.4'/></osm>",
+        ));
+        app.layers
+            .add_imagery_with(
+                "https://tiles.test/{z}/{x}/{y}.png",
+                std::rc::Rc::new(NoTiles),
+            )
+            .unwrap();
+        app.layers.items.push(Layer::Gpx(crate::layers::GpxLayer {
+            name: "Track".to_owned(),
+            path: None,
+            gpx: rosm_core::gpx::Gpx::default(),
+            visible: true,
+        }));
+        app.services.notes.notes.push(rosm_core::api::Note {
+            id: 1,
+            lat: 52.9,
+            lon: 8.4,
+            status: "open".to_owned(),
+            comments: Vec::new(),
+        });
+        for layer in [
+            LayerRef::Data(0),
+            LayerRef::Extra(0),
+            LayerRef::Extra(1),
+            LayerRef::Notes,
+        ] {
+            app.layer_dock.info = Some(layer);
+            run_dock_frame(&mut app);
+        }
+    }
+
+    #[test]
+    fn the_rename_and_delete_windows_render() {
+        let mut app = RosmApp::new(rosm_core::xml::parse_str(
+            "<osm version='0.6'><node id='1' lat='52.9' lon='8.4'/></osm>",
+        ));
+        app.layer_dock.rename = Some(crate::layer_dock::RenameState {
+            layer: LayerRef::Data(0),
+            text: "Renamed".to_owned(),
+        });
+        run_dock_frame(&mut app);
+        app.layer_dock.rename = None;
+        app.layer_dock.confirm_delete = Some(crate::layer_dock::ConfirmDelete {
+            layer: LayerRef::Data(0),
+        });
+        run_dock_frame(&mut app);
     }
 }

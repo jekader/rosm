@@ -409,13 +409,7 @@ fn handle_select_pointer(
             .input(|input| input.pointer.press_origin())
             .or(pointer);
         if let Some(start) = start {
-            let candidate = if let Some(node) = app.map.hit_test_node(rect, start, app.data()) {
-                Some(SelectCandidate::Node(node))
-            } else {
-                app.map
-                    .hit_test_segment(rect, start, app.data())
-                    .map(|(way, segment)| SelectCandidate::Way(way, segment))
-            };
+            let candidate = SelectCandidate::pick(&app.map, rect, start, app.data());
             app.select_press = Some(SelectPress {
                 start,
                 candidate,
@@ -481,14 +475,14 @@ fn begin_select_move(
             }
             app.drag = Some(MoveDrag::new(id, press.start));
         }
-        SelectCandidate::Way(id, segment) => {
+        SelectCandidate::Way(id, _segment) => {
             let primitive = PrimitiveRef::Way(id);
             if !app.shell.selection.contains(primitive) {
                 app.shell.selection.click(Some(primitive), press.shift);
                 app.ensure_tags();
             }
-            if let Some(anchor) = app.way_drag_anchor(id, segment) {
-                app.drag = Some(MoveDrag::new(anchor, press.start));
+            if let Some(way) = app.data().way(id) {
+                app.drag = Some(MoveDrag::with_nodes(way.nodes.clone(), press.start));
             }
         }
     }
@@ -716,34 +710,37 @@ fn paint_select_hover(
     let Some(pos) = hover else {
         return;
     };
-    if let Some(id) = app.map.hit_test_node(rect, pos, app.data())
-        && let Some(node) = app.data().node(id)
-    {
-        let point = app.map.screen_pos(rect, node.lat, node.lon);
-        painter.circle_stroke(
-            point,
-            7.0,
-            egui::Stroke::new(2.0, crate::map::SELECTION_COLOR),
-        );
-    }
-    if let Some((way, _)) = app.map.hit_test_segment(rect, pos, app.data())
-        && let Some(way) = app.data().way(way)
-    {
-        let points: Vec<egui::Pos2> = way
-            .nodes
-            .iter()
-            .filter_map(|id| app.data().node(*id))
-            .map(|node| app.map.screen_pos(rect, node.lat, node.lon))
-            .collect();
-        if points.len() >= 2 {
-            painter.add(egui::Shape::line(
-                points,
-                egui::Stroke::new(
-                    5.0,
-                    egui::Color32::from_rgba_unmultiplied(255, 210, 90, 80),
-                ),
-            ));
+    match SelectCandidate::pick(&app.map, rect, pos, app.data()) {
+        Some(SelectCandidate::Node(id)) => {
+            if let Some(node) = app.data().node(id) {
+                let point = app.map.screen_pos(rect, node.lat, node.lon);
+                painter.circle_stroke(
+                    point,
+                    7.0,
+                    egui::Stroke::new(2.0, crate::map::SELECTION_COLOR),
+                );
+            }
         }
+        Some(SelectCandidate::Way(way, _)) => {
+            if let Some(way) = app.data().way(way) {
+                let points: Vec<egui::Pos2> = way
+                    .nodes
+                    .iter()
+                    .filter_map(|id| app.data().node(*id))
+                    .map(|node| app.map.screen_pos(rect, node.lat, node.lon))
+                    .collect();
+                if points.len() >= 2 {
+                    painter.add(egui::Shape::line(
+                        points,
+                        egui::Stroke::new(
+                            5.0,
+                            egui::Color32::from_rgba_unmultiplied(255, 210, 90, 80),
+                        ),
+                    ));
+                }
+            }
+        }
+        None => {}
     }
 }
 
@@ -969,6 +966,130 @@ mod tests {
                 "{command:?} with a way selected"
             );
         }
+    }
+
+    fn select_app() -> RosmApp {
+        RosmApp::new(rosm_core::xml::parse_str(
+            "<osm version='0.6'>\
+               <node id='1' lat='10.0000' lon='20.0000'/>\
+               <node id='2' lat='10.0010' lon='20.0010'/>\
+               <way id='10'><nd ref='1'/><nd ref='2'/></way>\
+             </osm>",
+        ))
+    }
+
+    fn select_rect() -> Rect {
+        Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(800.0, 600.0))
+    }
+
+    #[test]
+    fn pressing_a_way_drags_every_node_of_it() {
+        let mut app = select_app();
+        let rect = select_rect();
+        app.map.fit_bounds(rect, 9.999, 19.999, 10.002, 20.002);
+        let mid = app.map.screen_pos(rect, 10.0005, 20.0005);
+        let candidate = SelectCandidate::pick(&app.map, rect, mid, app.data())
+            .expect("the segment is picked");
+        assert!(matches!(candidate, SelectCandidate::Way(10, _)));
+        let before: Vec<(f64, f64)> = app
+            .data()
+            .way(10)
+            .unwrap()
+            .nodes
+            .iter()
+            .map(|id| {
+                let node = app.data().node(*id).unwrap();
+                (node.lat, node.lon)
+            })
+            .collect();
+        let undo = app.editor.undo_len();
+        let press = SelectPress {
+            start: mid,
+            candidate: Some(candidate),
+            shift: false,
+            ctrl: false,
+            alt: false,
+        };
+        begin_select_move(&mut app, rect, candidate, press);
+        {
+            let drag = app.drag.as_mut().expect("a drag started");
+            assert_eq!(drag.nodes, vec![1, 2], "the whole way is the drag target");
+            drag.update(mid + egui::vec2(24.0, 0.0));
+            let preview = drag.preview(&app.shell.selection);
+            assert!(preview.offset(1).length() > 0.0);
+            assert!(preview.offset(2).length() > 0.0);
+        }
+        app.commit_drag(rect);
+        assert_eq!(app.editor.undo_len(), undo + 1, "one undoable move");
+        let after: Vec<(f64, f64)> = app
+            .data()
+            .way(10)
+            .unwrap()
+            .nodes
+            .iter()
+            .map(|id| {
+                let node = app.data().node(*id).unwrap();
+                (node.lat, node.lon)
+            })
+            .collect();
+        let delta = (after[0].0 - before[0].0, after[0].1 - before[0].1);
+        assert!(delta.0.abs() > 1e-12 || delta.1.abs() > 1e-12, "the way moved");
+        for (moved, original) in after.iter().zip(&before) {
+            assert!((moved.0 - original.0 - delta.0).abs() < 1e-12);
+            assert!((moved.1 - original.1 - delta.1).abs() < 1e-12);
+        }
+        assert!(app.editor.undo());
+        let restored: Vec<(f64, f64)> = app
+            .data()
+            .way(10)
+            .unwrap()
+            .nodes
+            .iter()
+            .map(|id| {
+                let node = app.data().node(*id).unwrap();
+                (node.lat, node.lon)
+            })
+            .collect();
+        assert_eq!(restored, before);
+    }
+
+    #[test]
+    fn pressing_a_node_drags_only_that_node() {
+        let mut app = select_app();
+        let rect = select_rect();
+        app.map.fit_bounds(rect, 9.999, 19.999, 10.002, 20.002);
+        let node_pos = app.map.screen_pos(rect, 10.0, 20.0);
+        let candidate = SelectCandidate::pick(&app.map, rect, node_pos, app.data())
+            .expect("the node is picked");
+        assert_eq!(candidate, SelectCandidate::Node(1));
+        let press = SelectPress {
+            start: node_pos,
+            candidate: Some(candidate),
+            shift: false,
+            ctrl: false,
+            alt: false,
+        };
+        begin_select_move(&mut app, rect, candidate, press);
+        let other = (app.data().node(2).unwrap().lat, app.data().node(2).unwrap().lon);
+        {
+            let drag = app.drag.as_mut().expect("a drag started");
+            assert_eq!(drag.nodes, vec![1]);
+            drag.update(node_pos + egui::vec2(20.0, 10.0));
+            let preview = drag.preview(&app.shell.selection);
+            assert!(preview.offset(1).length() > 0.0);
+            assert_eq!(preview.offset(2), egui::Vec2::ZERO);
+        }
+        app.commit_drag(rect);
+        assert!(
+            app.data().node(1).unwrap().lat != 10.0
+                || app.data().node(1).unwrap().lon != 20.0,
+            "the grabbed node moved"
+        );
+        assert_eq!(
+            (app.data().node(2).unwrap().lat, app.data().node(2).unwrap().lon),
+            other,
+            "the other node of the way stays"
+        );
     }
 
     #[test]

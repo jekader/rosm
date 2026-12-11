@@ -571,6 +571,27 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
                 .ok_or_else(|| "layer-rename needs data:N, extra:N or notes".to_owned())?;
             crate::layer_dock::set_layer_name(app, layer, name.trim().to_owned());
         }
+        "layer-extent" => {
+            // layer-extent MINLAT MINLON MAXLAT MAXLON (the active data layer)
+            let values: Vec<f64> = rest
+                .split_whitespace()
+                .filter_map(|value| value.parse().ok())
+                .collect();
+            if values.len() != 4 {
+                return Err("layer-extent needs MINLAT MINLON MAXLAT MAXLON".to_owned());
+            }
+            let layer = app
+                .data_layers
+                .items
+                .get_mut(app.data_layers.active)
+                .ok_or_else(|| "there is no active data layer".to_owned())?;
+            layer.extent.add(rosm_core::model::Bounds {
+                min_lat: values[0],
+                min_lon: values[1],
+                max_lat: values[2],
+                max_lon: values[3],
+            });
+        }
         "counts" => {
             let (nodes, ways, relations) = layer_counts(app.data());
             println!("counts: {nodes} nodes, {ways} ways, {relations} relations");
@@ -1062,6 +1083,20 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
         }
         "session-load" => {
             app.load_session(std::path::Path::new(rest.trim()))?;
+        }
+        "download-last-area" => {
+            // download-last-area MINLAT MINLON MAXLAT MAXLON
+            let values: Vec<f64> = rest
+                .split_whitespace()
+                .filter_map(|value| value.parse().ok())
+                .collect();
+            if values.len() != 4 {
+                return Err("download-last-area needs MINLAT MINLON MAXLAT MAXLON".to_owned());
+            }
+            app.services.download.last_bounds = Some(rosm_core::api::Bounds::new(
+                (values[0], values[1]),
+                (values[2], values[3]),
+            ));
         }
         "download-dialog" => app.open_download_dialog(),
         "download-along-dialog" => app.open_download_along_dialog(),

@@ -92,6 +92,9 @@ pub struct SavedSettings {
     pub filters: Vec<String>,
     /// Recently opened OSM files, newest first.
     pub recent_files: Vec<String>,
+    /// The last downloaded area as `min_lat min_lon max_lat max_lon`; empty
+    /// when nothing was downloaded yet. The download dialog reopens on it.
+    pub last_download_area: String,
     /// Validator test names switched off in Preferences → Validator.
     pub disabled_validator_tests: Vec<String>,
     /// Validator severity overrides as `Test=Error|Warning|Other`.
@@ -201,6 +204,7 @@ impl Default for SavedSettings {
             style_settings: BTreeMap::new(),
             filters: Vec::new(),
             recent_files: Vec::new(),
+            last_download_area: String::new(),
             disabled_validator_tests: Vec::new(),
             validator_severity: Vec::new(),
             disabled_checker_styles: Vec::new(),
@@ -261,6 +265,7 @@ enum Section {
     MapStyles,
     Filters,
     Recent,
+    Download,
     Validator,
     Plugins,
     PluginSettings,
@@ -519,6 +524,13 @@ impl SavedSettings {
                 ));
             }
         }
+        if !self.last_download_area.is_empty() {
+            out.push_str("\n[download]\n");
+            out.push_str(&format!(
+                "last_area = \"{}\"\n",
+                toml_escape(&self.last_download_area)
+            ));
+        }
         if self.remote_control_enabled
             || self.remote_control_port != 8111
             || !self.remote_control_allow.is_empty()
@@ -759,6 +771,8 @@ impl SavedSettings {
                     Section::Filters
                 } else if header == "recent" {
                     Section::Recent
+                } else if header == "download" {
+                    Section::Download
                 } else if header == "validator" {
                     Section::Validator
                 } else if header == "plugins" {
@@ -949,6 +963,13 @@ impl SavedSettings {
                 Section::Recent => {
                     if let Some(value) = toml_string(value) {
                         settings.recent_files.push(value);
+                    }
+                }
+                Section::Download => {
+                    if key == "last_area"
+                        && let Some(value) = toml_string(value)
+                    {
+                        settings.last_download_area = value;
                     }
                 }
                 Section::Validator => {
@@ -1746,6 +1767,7 @@ mod tests {
                 "/data/town.osm".to_owned(),
                 "/data/village.osm".to_owned(),
             ],
+            last_download_area: "51.0 7.0 52.0 8.0".to_owned(),
             disabled_validator_tests: vec!["Long segments".to_owned()],
             validator_severity: vec!["Crossing ways=warning".to_owned()],
             disabled_checker_styles: vec!["religion".to_owned()],

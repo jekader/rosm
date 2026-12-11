@@ -275,7 +275,7 @@ pub fn layer_has_data(app: &RosmApp, layer: LayerRef) -> bool {
                     None => return false,
                 }
             };
-            !data.nodes.is_empty() || entry.extent.is_some()
+            !data.nodes.is_empty() || !entry.extent.is_empty()
         }
         LayerRef::Extra(index) => match app.layers.items.get(index) {
             Some(Layer::Imagery(_)) | None => false,
@@ -308,12 +308,12 @@ fn data_layer_bounds(app: &RosmApp, index: usize) -> Option<Bounds> {
         &layer.editor()?.data
     };
     // The downloaded extent still frames a layer whose data was deleted.
-    data_bounds(data).or_else(|| layer.extent.map(|extent| bounds(
-        extent.min_lat,
-        extent.min_lon,
-        extent.max_lat,
-        extent.max_lon,
-    )))
+    data_bounds(data).or_else(|| {
+        layer
+            .extent
+            .overall()
+            .map(|extent| bounds(extent.min_lat, extent.min_lon, extent.max_lat, extent.max_lon))
+    })
 }
 
 fn extra_layer_bounds(app: &RosmApp, index: usize) -> Option<Bounds> {

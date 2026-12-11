@@ -1631,7 +1631,9 @@ impl RosmApp {
     /// Remembers one downloaded area for the AutoScale "download" mode.
     pub(crate) fn remember_download_source(&mut self, bounds: Bounds) {
         if let Some(layer) = self.data_layers.items.get_mut(self.data_layers.active) {
-            layer.extent = Some(rosm_core::model::Bounds {
+            // A second download extends the extent: the hatch stays outside
+            // the union of all downloaded areas.
+            layer.extent.add(rosm_core::model::Bounds {
                 min_lat: bounds.min_lat,
                 min_lon: bounds.min_lon,
                 max_lat: bounds.max_lat,
@@ -1643,6 +1645,14 @@ impl RosmApp {
             self.download_sources.remove(0);
         }
         self.download_source = usize::MAX;
+    }
+
+    /// Records a successful download: the layer extent, the AutoScale history
+    /// and the last area the download dialog reopens on (persisted).
+    pub(crate) fn record_downloaded_area(&mut self, bounds: Bounds) {
+        self.remember_download_source(bounds);
+        self.services.download.last_bounds = Some(bounds);
+        self.remember_ui_settings();
     }
 
     /// JOSM AutoScale "download": step back through the downloaded areas,
@@ -1908,7 +1918,7 @@ impl RosmApp {
             active_layer: self.data_layers.active_layer().map(|layer| {
                 rosm_core::plugin::ActiveLayer {
                     name: layer.name.clone(),
-                    extent: layer.extent,
+                    extent: layer.extent.overall(),
                 }
             }),
         }
@@ -3127,12 +3137,16 @@ impl RosmApp {
             return;
         }
         let (lat, lon) = self.map.lat_lon_at(rect, drag.current);
-        let Some(dragged) = self.editor.data.node(drag.node) else {
+        let Some(anchor) = drag.anchor() else {
+            return;
+        };
+        let Some(dragged) = self.editor.data.node(anchor) else {
             return;
         };
         let (dlat, dlon) = (lat - dragged.lat, lon - dragged.lon);
-        // Move every selected node and every node of a selected way.
-        let mut ids: Vec<i64> = Vec::new();
+        // The drag target moves first, then every selected node and every
+        // node of a selected way.
+        let mut ids: Vec<i64> = drag.nodes.clone();
         for primitive in self.shell.selection.items() {
             match primitive {
                 PrimitiveRef::Node(id) => ids.push(*id),
@@ -3153,15 +3167,9 @@ impl RosmApp {
             }
         }
         if moves.is_empty() {
-            moves.push((drag.node, lat, lon));
+            moves.push((anchor, lat, lon));
         }
         self.move_nodes_to(&moves);
-    }
-
-    /// A node of the way segment a way drag starts on, used as the dragged
-    /// anchor so the whole selected way moves with the pointer.
-    pub fn way_drag_anchor(&self, way: i64, segment: usize) -> Option<i64> {
-        self.editor.data.way(way)?.nodes.get(segment).copied()
     }
 
     /// Ends a rubber-band drag: selects every node and way fully inside the

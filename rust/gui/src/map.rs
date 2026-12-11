@@ -1353,6 +1353,60 @@ pub fn outside_bands(rect: Rect, extent: Rect) -> [Rect; 4] {
     [top, bottom, left, right]
 }
 
+/// The parts of `rect` outside the union of `areas`, as disjoint rectangles.
+///
+/// The canvas is split into vertical strips at every area edge; inside one
+/// strip the covered y intervals are merged and the gaps become bands. Two
+/// disjoint or overlapping download areas therefore leave exactly their union
+/// unhatched, including the gap between disjoint ones.
+pub fn outside_union_bands(rect: Rect, areas: &[Rect]) -> Vec<Rect> {
+    let areas: Vec<Rect> = areas
+        .iter()
+        .map(|area| rect.intersect(*area))
+        .filter(|area| area.width() > 0.0 && area.height() > 0.0)
+        .collect();
+    if areas.is_empty() {
+        return vec![rect];
+    }
+    let mut xs = vec![rect.min.x, rect.max.x];
+    for area in &areas {
+        xs.push(area.min.x);
+        xs.push(area.max.x);
+    }
+    xs.sort_by(f32::total_cmp);
+    xs.dedup();
+    let mut bands = Vec::new();
+    for pair in xs.windows(2) {
+        let (left, right) = (pair[0], pair[1]);
+        if !(right > left) {
+            continue;
+        }
+        let mut intervals: Vec<(f32, f32)> = areas
+            .iter()
+            .filter(|area| area.min.x <= left && area.max.x >= right)
+            .map(|area| {
+                (
+                    area.min.y.max(rect.min.y),
+                    area.max.y.min(rect.max.y),
+                )
+            })
+            .filter(|(top, bottom)| bottom > top)
+            .collect();
+        intervals.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut y = rect.min.y;
+        for (top, bottom) in intervals {
+            if top > y {
+                bands.push(Rect::from_min_max(pos2(left, y), pos2(right, top)));
+            }
+            y = y.max(bottom);
+        }
+        if y < rect.max.y {
+            bands.push(Rect::from_min_max(pos2(left, y), pos2(right, rect.max.y)));
+        }
+    }
+    bands
+}
+
 /// Draws 45-degree hatch lines inside `band` (clipped to it).
 pub fn paint_hatch(painter: &Painter, band: Rect, spacing: f32, stroke: Stroke) {
     if !(band.width() > 0.0 && band.height() > 0.0) {
@@ -4347,6 +4401,32 @@ mod tests {
         // No intersection at all: the whole canvas is outside.
         let far = Rect::from_min_size(pos2(200.0, 200.0), Vec2::new(10.0, 10.0));
         assert_eq!(outside_bands(rect, far)[0], rect);
+    }
+
+    #[test]
+    fn outside_union_bands_leave_every_area_unhatched() {
+        let rect = Rect::from_min_size(pos2(0.0, 0.0), Vec2::new(100.0, 80.0));
+        let a = Rect::from_min_size(pos2(10.0, 10.0), Vec2::new(30.0, 20.0));
+        let b = Rect::from_min_size(pos2(50.0, 30.0), Vec2::new(20.0, 20.0));
+        let covered = |bands: &[Rect], point: Pos2| bands.iter().any(|band| band.contains(point));
+        let bands = outside_union_bands(rect, &[a, b]);
+        assert!(!covered(&bands, a.center()));
+        assert!(!covered(&bands, b.center()));
+        // The gap between two disjoint areas is outside the union.
+        assert!(covered(&bands, pos2(40.0, 40.0)));
+        let area: f32 = bands.iter().map(|band| band.width() * band.height()).sum();
+        assert!(
+            (area - (100.0 * 80.0 - 30.0 * 20.0 - 20.0 * 20.0)).abs() < 1e-3,
+            "{area} {bands:?}"
+        );
+        // Overlapping areas count their intersection once.
+        let c = Rect::from_min_size(pos2(20.0, 20.0), Vec2::new(20.0, 20.0));
+        let bands = outside_union_bands(rect, &[a, c]);
+        let area: f32 = bands.iter().map(|band| band.width() * band.height()).sum();
+        let union = 30.0 * 20.0 + 20.0 * 20.0 - 20.0 * 10.0;
+        assert!((area - (100.0 * 80.0 - union)).abs() < 1e-3, "{area}");
+        // An area covering the canvas leaves nothing to hatch.
+        assert!(outside_union_bands(rect, &[rect]).is_empty());
     }
 
     #[test]

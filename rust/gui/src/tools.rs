@@ -428,22 +428,34 @@ impl DrawState {
     }
 }
 
-/// A node being dragged on the map. Screen-space only; the app converts the
-/// final position back to a coordinate and issues one move command.
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// The primitives being dragged on the map. Screen-space only; the app
+/// converts the final position back to a coordinate and issues one move
+/// command. A node press carries one node; a way press carries every node of
+/// the way, so the preview moves the whole outline, not just its anchor.
+#[derive(Clone, Debug, PartialEq)]
 pub struct MoveDrag {
-    pub node: i64,
+    pub nodes: Vec<i64>,
     pub start: Pos2,
     pub current: Pos2,
 }
 
 impl MoveDrag {
     pub fn new(node: i64, start: Pos2) -> Self {
+        Self::with_nodes(vec![node], start)
+    }
+
+    pub fn with_nodes(nodes: Vec<i64>, start: Pos2) -> Self {
         Self {
-            node,
+            nodes,
             start,
             current: start,
         }
+    }
+
+    /// The anchor node: the first dragged node, used to turn the pointer
+    /// movement into a geographic delta.
+    pub fn anchor(&self) -> Option<i64> {
+        self.nodes.first().copied()
     }
 
     pub fn update(&mut self, pos: Pos2) {
@@ -455,17 +467,18 @@ impl MoveDrag {
         self.current - self.start
     }
 
-    /// The visual offset applied to the dragged node (and its ways) while the
-    /// pointer is down, before the single undoable move is committed. Every
-    /// selected node moves with the dragged one.
+    /// The visual offset applied to the dragged primitives (and the rest of
+    /// the selection) while the pointer is down, before the single undoable
+    /// move is committed.
     pub fn preview(&self, selection: &Selection) -> MovePreview {
         let delta = self.delta();
-        let mut offsets = vec![(self.node, delta)];
+        let mut offsets: Vec<(i64, Vec2)> =
+            self.nodes.iter().map(|node| (*node, delta)).collect();
         for primitive in selection.items() {
-            if let PrimitiveRef::Node(id) = primitive {
-                if *id != self.node {
-                    offsets.push((*id, delta));
-                }
+            if let PrimitiveRef::Node(id) = primitive
+                && !self.nodes.contains(id)
+            {
+                offsets.push((*id, delta));
             }
         }
         MovePreview { offsets }
@@ -498,6 +511,23 @@ pub enum SelectCandidate {
     Node(i64),
     /// A way and the lower index of the segment under the pointer.
     Way(i64, usize),
+}
+
+impl SelectCandidate {
+    /// The one picking both the hover highlight and a select press use: a
+    /// node first, then the closest way segment.
+    pub fn pick(
+        map: &crate::map::MapView,
+        rect: Rect,
+        pos: Pos2,
+        data: &DataSet,
+    ) -> Option<Self> {
+        if let Some(node) = map.hit_test_node(rect, pos, data) {
+            return Some(Self::Node(node));
+        }
+        map.hit_test_segment(rect, pos, data)
+            .map(|(way, segment)| Self::Way(way, segment))
+    }
 }
 
 /// A press that has not moved past the drag threshold yet. The candidate is

@@ -255,6 +255,9 @@ pub struct DownloadDialog {
     /// A primitive (`node 123`, `way 123`, `relation 123` or `n123`) or a bare
     /// node id, for the coordinates tab.
     pub object_id: String,
+    /// The last successfully downloaded area. The dialog opens centred on it
+    /// and it is persisted in the configuration.
+    pub last_bounds: Option<Bounds>,
 }
 
 impl Default for DownloadDialog {
@@ -279,8 +282,33 @@ impl Default for DownloadDialog {
             place_selected: None,
             place_radius_km: "1.0".to_owned(),
             object_id: String::new(),
+            last_bounds: None,
         }
     }
+}
+
+/// Parses the persisted `min_lat min_lon max_lat max_lon` last-download area.
+fn parse_download_area(text: &str) -> Option<Bounds> {
+    let mut parts = text
+        .split_whitespace()
+        .filter_map(|part| part.parse::<f64>().ok());
+    let (min_lat, min_lon, max_lat, max_lon) =
+        (parts.next()?, parts.next()?, parts.next()?, parts.next()?);
+    if [min_lat, min_lon, max_lat, max_lon]
+        .iter()
+        .all(|value| value.is_finite())
+    {
+        Some(Bounds::new((min_lat, min_lon), (max_lat, max_lon)))
+    } else {
+        None
+    }
+}
+
+fn download_area_text(bounds: Bounds) -> String {
+    format!(
+        "{} {} {} {}",
+        bounds.min_lat, bounds.min_lon, bounds.max_lat, bounds.max_lon
+    )
 }
 
 impl DownloadDialog {
@@ -1338,8 +1366,15 @@ impl RosmApp {
     /// Opens the download modal prefilled with the current view (or the
     /// loaded data). It never downloads by itself.
     pub fn open_download_dialog(&mut self) {
-        if let Some(bounds) = self.view_bounds().or_else(|| self.data_bounds()) {
-            self.services.download.set_bounds(bounds.padded(0.01));
+        // Reopen on the last downloaded area; a fresh install falls back to
+        // the current view (or the data bounds when the view is unknown).
+        let bounds = self.services.download.last_bounds.or_else(|| {
+            self.view_bounds()
+                .or_else(|| self.data_bounds())
+                .map(|bounds| bounds.padded(0.01))
+        });
+        if let Some(bounds) = bounds {
+            self.services.download.set_bounds(bounds);
         }
         self.services.download.error = None;
         self.services.download.confirm_large = false;
@@ -1517,13 +1552,13 @@ impl RosmApp {
         self.services.download_along.open = false;
         self.services.download_along.error = None;
         self.services.download.open = false;
-        self.remember_download_source(bounds);
         match self.api.download(bounds) {
             Ok(data) => {
                 let count = data.nodes.len() + data.ways.len() + data.relations.len();
                 match self.editor.merge_download(&data) {
                     Ok(report) => {
                         self.invalidate_caches();
+                        self.record_downloaded_area(bounds);
                         self.shell.set_status(self.shell.tf("Downloaded {0} primitive(s) along the selection: \
                              {1} added, {2} updated", &[&count, &report.added, &report.updated]));
                         self.frame_bounds(bounds);
@@ -1639,6 +1674,9 @@ impl RosmApp {
         match self.editor.merge_download(&downloaded) {
             Ok(report) => {
                 self.invalidate_caches();
+                if let Some(bounds) = Self::downloaded_bounds(&downloaded) {
+                    self.record_downloaded_area(bounds);
+                }
                 let missing_note = if missing.is_empty() {
                     String::new()
                 } else {
@@ -1699,6 +1737,9 @@ impl RosmApp {
         match self.editor.merge_download(&downloaded) {
             Ok(report) => {
                 self.invalidate_caches();
+                if let Some(bounds) = Self::downloaded_bounds(&downloaded) {
+                    self.record_downloaded_area(bounds);
+                }
                 self.shell.set_status(self.shell.tf("Downloaded {0} parent object(s): {1} added, {2} updated, {3} with local edits kept", &[&count, &report.added, &report.updated, &report.kept_local.len()]));
             }
             Err(error) => self.shell.set_status(self.shell.tf("Download failed: {0}", &[&error])),
@@ -1724,10 +1765,11 @@ impl RosmApp {
             }
             Ok(data) => {
                 let bounds = Self::downloaded_bounds(&data);
-                if self.apply_downloaded(data, new_layer, true)
-                    && let Some(bounds) = bounds
-                {
-                    self.frame_bounds(bounds);
+                if self.apply_downloaded(data, new_layer, true) {
+                    if let Some(bounds) = bounds {
+                        self.record_downloaded_area(bounds);
+                        self.frame_bounds(bounds);
+                    }
                 }
             }
             Err(error) => self.download_failed(error, true),
@@ -1738,9 +1780,14 @@ impl RosmApp {
     /// result is merged into the active layer as one undoable download; the
     /// caller does the selection and framing.
     pub(crate) fn remote_download(&mut self, bounds: Bounds) -> bool {
-        self.remember_download_source(bounds);
         match self.api.download(bounds) {
-            Ok(data) => self.apply_downloaded(data, false, false),
+            Ok(data) => {
+                let applied = self.apply_downloaded(data, false, false);
+                if applied {
+                    self.record_downloaded_area(bounds);
+                }
+                applied
+            }
             Err(error) => {
                 self.download_failed(error, false);
                 false
@@ -1789,8 +1836,12 @@ impl RosmApp {
             }
             return false;
         }
+        let bounds = Self::downloaded_bounds(&combined);
         let applied = self.apply_downloaded(combined, false, false);
         if applied {
+            if let Some(bounds) = bounds {
+                self.record_downloaded_area(bounds);
+            }
             if failed.is_empty() {
                 self.shell.set_status(self.shell.tf("Remote control: downloaded {0} object(s)", &[&objects.len()]));
             } else {
@@ -1812,13 +1863,16 @@ impl RosmApp {
         if count == 0 {
             return Err("the URL contained no OSM primitives".to_owned());
         }
+        let extent = data.bounds;
         let name = url
             .split(['/', '?', '#'])
             .next_back()
             .filter(|name| !name.is_empty())
             .unwrap_or("remote import")
             .to_owned();
-        self.add_data_layer_from_data(name, data);
+        let index = self.add_data_layer_from_data(name, data);
+        self.data_layers.items[index].extent =
+            crate::data_layers::DownloadExtent::from_bounds(extent);
         Ok(count)
     }
 
@@ -1832,11 +1886,15 @@ impl RosmApp {
         new_layer: bool,
         frame_view: bool,
     ) {
-        self.remember_download_source(bounds);
         match self.api.download(bounds) {
             Ok(data) => {
-                if self.apply_downloaded(data, new_layer, from_dialog) && frame_view {
-                    self.frame_bounds(bounds);
+                if self.apply_downloaded(data, new_layer, from_dialog) {
+                    // After a new layer was created the active layer is the
+                    // new one, so this records the extent where it belongs.
+                    self.record_downloaded_area(bounds);
+                    if frame_view {
+                        self.frame_bounds(bounds);
+                    }
                 }
             }
             Err(error) => self.download_failed(error, from_dialog),
@@ -2075,6 +2133,9 @@ impl RosmApp {
         match self.editor.merge_download(&fetched) {
             Ok(report) => {
                 self.invalidate_caches();
+                if let Some(bounds) = Self::downloaded_bounds(&fetched) {
+                    self.record_downloaded_area(bounds);
+                }
                 if let Some(relation) = self.editor.data.relation(id) {
                     self.shell.relation_editor.sync(relation);
                 }
@@ -2832,6 +2893,9 @@ impl RosmApp {
         match self.editor.merge_download(&contents) {
             Ok(report) => {
                 self.invalidate_caches();
+                if let Some(bounds) = Self::downloaded_bounds(&contents) {
+                    self.record_downloaded_area(bounds);
+                }
                 self.services.changesets.error = None;
                 self.shell.set_status(self.shell.tf("Merged changeset contents: {0} added, {1} updated, {2} kept", &[&report.added, &report.updated, &report.kept_local.len()]));
             }
@@ -2895,6 +2959,7 @@ impl RosmApp {
         let bounds = Self::downloaded_bounds(&contents);
         self.add_data_layer_from_data(format!("Changeset {id}"), contents);
         if let Some(bounds) = bounds {
+            self.record_downloaded_area(bounds);
             self.frame_bounds(bounds);
         }
         self.services.changesets.error = None;
@@ -3302,6 +3367,7 @@ impl RosmApp {
             .map(std::path::PathBuf::from)
             .take(crate::ui::Shell::RECENT_LIMIT)
             .collect();
+        self.services.download.last_bounds = parse_download_area(&saved.last_download_area);
         self.validator.disabled_tests = saved
             .disabled_validator_tests
             .iter()
@@ -3471,6 +3537,12 @@ impl RosmApp {
             .iter()
             .map(|path| path.display().to_string())
             .collect();
+        saved.last_download_area = self
+            .services
+            .download
+            .last_bounds
+            .map(download_area_text)
+            .unwrap_or_default();
         saved.disabled_validator_tests = self
             .validator
             .disabled_tests
@@ -4581,6 +4653,82 @@ mod tests {
     }
 
     #[test]
+    fn a_second_download_extends_the_layer_extent_instead_of_replacing_it() {
+        let (mut app, _) = app_with(vec![
+            HttpResponse::ok(
+                "<osm version='0.6'><node id='2' lat='10.05' lon='20.05'/></osm>",
+            ),
+            HttpResponse::ok(
+                "<osm version='0.6'><node id='3' lat='30.05' lon='40.05'/></osm>",
+            ),
+        ]);
+        app.set_view(52.9, 8.4, 12.0);
+        app.last_map_rect = Some(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::vec2(800.0, 600.0),
+        ));
+        app.open_download_dialog();
+        app.services
+            .download
+            .set_bounds(bbox(10.0, 20.0, 10.1, 20.1));
+        app.download_from_osm();
+        app.services
+            .download
+            .set_bounds(bbox(30.0, 40.0, 30.1, 40.1));
+        app.download_from_osm();
+        let extent = &app.data_layers.items[app.data_layers.active].extent;
+        assert_eq!(extent.areas().len(), 2, "both downloads are kept");
+        assert!(extent.contains(10.05, 20.05));
+        assert!(extent.contains(30.05, 40.05));
+        assert!(
+            !extent.contains(20.0, 30.0),
+            "the gap between the two areas was never downloaded"
+        );
+        let last = app.services.download.last_bounds.expect("last area");
+        assert!((last.min_lat - 30.0).abs() < 1e-9 && (last.max_lat - 30.1).abs() < 1e-9);
+    }
+
+    #[test]
+    fn the_download_dialog_reopens_on_the_last_area_and_falls_back_to_the_view() {
+        let (mut app, _) = app_with(Vec::new());
+        app.set_view(52.9, 8.4, 12.0);
+        app.services.download.last_bounds = Some(bbox(10.0, 20.0, 10.2, 20.2));
+        app.open_download_dialog();
+        let bounds = app.services.download.bounds().unwrap();
+        assert!((bounds.min_lat - 10.0).abs() < 1e-6);
+        assert!((bounds.max_lon - 20.2).abs() < 1e-6);
+        // A fresh install (no remembered area) falls back to the current view.
+        app.services.download.last_bounds = None;
+        app.open_download_dialog();
+        let bounds = app.services.download.bounds().unwrap();
+        assert!(bounds.min_lat < 52.9 && bounds.max_lat > 52.9);
+        assert!(bounds.min_lon < 8.4 && bounds.max_lon > 8.4);
+    }
+
+    #[test]
+    fn the_last_download_area_survives_a_settings_round_trip() {
+        let (mut app, _) = app_with(Vec::new());
+        app.services.download.last_bounds = Some(bbox(10.0, 20.0, 10.2, 20.2));
+        let path = std::env::temp_dir().join(format!(
+            "rosm-gui-last-download-{}-{}.toml",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        app.save_settings_to(&path).unwrap();
+        let (mut loaded, _) = app_with(Vec::new());
+        loaded.load_settings_from(&path).unwrap();
+        let bounds = loaded.services.download.last_bounds.expect("restored area");
+        assert!((bounds.min_lat - 10.0).abs() < 1e-9);
+        assert!((bounds.min_lon - 20.0).abs() < 1e-9);
+        assert!((bounds.max_lat - 10.2).abs() < 1e-9);
+        assert!((bounds.max_lon - 20.2).abs() < 1e-9);
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
     fn download_in_view_needs_a_known_view() {
         let (mut app, transport) = app_with(vec![]);
         app.download_in_view();
@@ -4604,6 +4752,7 @@ mod tests {
         ));
         let view = (app.map.center_lat, app.map.center_lon, app.map.zoom);
         app.open_download_dialog();
+        let requested = app.services.download.bounds().unwrap();
         app.services.download.new_layer = true;
         app.download_from_osm();
 
@@ -4613,6 +4762,15 @@ mod tests {
             app.data().node(1).is_none(),
             "the new layer holds only the download"
         );
+        let extent = &app.data_layers.items[app.data_layers.active].extent;
+        assert!(
+            !extent.is_empty(),
+            "the new layer records the downloaded extent for the hatch"
+        );
+        assert!(extent.contains(
+            (requested.min_lat + requested.max_lat) / 2.0,
+            (requested.min_lon + requested.max_lon) / 2.0
+        ));
         assert!((app.map.center_lat - view.0).abs() < 1e-3);
         assert!((app.map.center_lon - view.1).abs() < 1e-3);
         assert!(

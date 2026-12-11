@@ -48,8 +48,9 @@ pub struct Session {
     pub data_layers: Vec<String>,
     /// OSM data layer names, parallel to `data_layers`.
     pub data_layer_names: Vec<String>,
-    /// Downloaded extent of each data layer, parallel to `data_layers`.
-    pub data_layer_extents: Vec<Option<(f64, f64, f64, f64)>>,
+    /// Downloaded areas of each data layer, parallel to `data_layers`: one
+    /// `(min_lat, min_lon, max_lat, max_lon)` tuple per downloaded rectangle.
+    pub data_layer_extents: Vec<Vec<(f64, f64, f64, f64)>>,
     /// Index of the active data layer.
     pub active_layer: usize,
 }
@@ -112,11 +113,7 @@ impl Session {
                 }
                 session.data_layers.push(path.display().to_string());
                 session.data_layer_names.push(layer.name.clone());
-                session.data_layer_extents.push(
-                    layer
-                        .extent
-                        .map(|b| (b.min_lat, b.min_lon, b.max_lat, b.max_lon)),
-                );
+                session.data_layer_extents.push(layer.extent.to_pairs());
             }
         }
         if session.data_layers.is_empty() {
@@ -172,10 +169,14 @@ impl Session {
                 out.push_str(&format!("layer-name {name}\n"));
             }
             match self.data_layer_extents.get(index) {
-                Some(Some((min_lat, min_lon, max_lat, max_lon))) => {
-                    out.push_str(&format!("extent {min_lat} {min_lon} {max_lat} {max_lon}\n"))
+                Some(areas) if !areas.is_empty() => {
+                    for (min_lat, min_lon, max_lat, max_lon) in areas {
+                        out.push_str(&format!(
+                            "extent {min_lat} {min_lon} {max_lat} {max_lon}\n"
+                        ));
+                    }
                 }
-                Some(None) => out.push_str("extent none\n"),
+                Some(_) => out.push_str("extent none\n"),
                 None => {}
             }
         }
@@ -259,33 +260,29 @@ impl Session {
                     },
                     None => session.imagery_offsets.push((0.0, 0.0)),
                 },
-                "layer" if !rest.is_empty() => session.data_layers.push(rest.to_owned()),
+                "layer" if !rest.is_empty() => {
+                    session.data_layers.push(rest.to_owned());
+                    // One extent list per layer; `extent` lines that follow
+                    // append to it.
+                    session.data_layer_extents.push(Vec::new());
+                }
                 "layer-name" => session.data_layer_names.push(rest.to_owned()),
                 "extent" => {
+                    let Some(areas) = session.data_layer_extents.last_mut() else {
+                        continue;
+                    };
                     if rest == "none" {
-                        session.data_layer_extents.push(None);
-                    } else {
-                        let mut parts = rest.split_whitespace().filter_map(|part| part.parse().ok());
-                        match (
-                            parts.next(),
-                            parts.next(),
-                            parts.next(),
-                            parts.next(),
-                        ) {
-                            (Some(min_lat), Some(min_lon), Some(max_lat), Some(max_lon)) => {
-                                if [min_lat, min_lon, max_lat, max_lon]
-                                    .iter()
-                                    .all(|value| f64::is_finite(*value))
-                                {
-                                    session.data_layer_extents.push(Some((
-                                        min_lat, min_lon, max_lat, max_lon,
-                                    )));
-                                } else {
-                                    session.data_layer_extents.push(None);
-                                }
-                            }
-                            _ => session.data_layer_extents.push(None),
-                        }
+                        areas.clear();
+                        continue;
+                    }
+                    let mut parts = rest.split_whitespace().filter_map(|part| part.parse().ok());
+                    if let (Some(min_lat), Some(min_lon), Some(max_lat), Some(max_lon)) =
+                        (parts.next(), parts.next(), parts.next(), parts.next())
+                        && [min_lat, min_lon, max_lat, max_lon]
+                            .iter()
+                            .all(|value| f64::is_finite(*value))
+                    {
+                        areas.push((min_lat, min_lon, max_lat, max_lon));
                     }
                 }
                 "active" => session.active_layer = rest.parse().unwrap_or(0),
@@ -353,16 +350,9 @@ impl RosmApp {
             }
             // The stored extents only line up when every layer opened.
             if opened == session.data_layers.len() {
-                for (index, extent) in session.data_layer_extents.iter().enumerate() {
-                    if let Some((min_lat, min_lon, max_lat, max_lon)) = *extent
-                        && let Some(layer) = self.data_layers.items.get_mut(index)
-                    {
-                        layer.extent = Some(rosm_core::model::Bounds {
-                            min_lat,
-                            min_lon,
-                            max_lat,
-                            max_lon,
-                        });
+                for (index, areas) in session.data_layer_extents.iter().enumerate() {
+                    if let Some(layer) = self.data_layers.items.get_mut(index) {
+                        layer.extent = crate::data_layers::DownloadExtent::from_pairs(areas);
                     }
                 }
                 // Renamed layers keep their name across a save/restore.
@@ -479,7 +469,13 @@ mod tests {
             imagery_offsets: vec![(12.5, -3.25)],
             data_layers: vec!["/data/one.osm".to_owned(), "/data/two.osm".to_owned()],
             data_layer_names: vec!["One".to_owned(), "Two".to_owned()],
-            data_layer_extents: vec![None, Some((51.0, 7.0, 52.0, 8.0))],
+            data_layer_extents: vec![
+                Vec::new(),
+                vec![
+                    (51.0, 7.0, 52.0, 8.0),
+                    (51.5, 8.5, 52.5, 9.5),
+                ],
+            ],
             active_layer: 1,
         };
         let parsed = Session::parse(&session.to_text()).unwrap();
@@ -521,11 +517,17 @@ mod tests {
         app.open_data_layer(&first).unwrap();
         app.open_data_layer(&second).unwrap();
         let active = app.data_layers.active;
-        app.data_layers.items[active].extent = Some(rosm_core::model::Bounds {
+        app.data_layers.items[active].extent.add(rosm_core::model::Bounds {
             min_lat: 3.0,
             min_lon: 4.0,
             max_lat: 3.5,
             max_lon: 4.5,
+        });
+        app.data_layers.items[active].extent.add(rosm_core::model::Bounds {
+            min_lat: 3.2,
+            min_lon: 4.2,
+            max_lat: 3.7,
+            max_lon: 4.7,
         });
         let path = base.join(format!("rosm-gui-session-layers-{}.rosmsession", std::process::id()));
         app.save_session(&path).unwrap();
@@ -538,13 +540,8 @@ mod tests {
         assert!(loaded.data().node(8).is_some());
         assert_eq!(loaded.data_layers.items[0].source.as_deref(), Some(first.as_path()));
         assert_eq!(
-            loaded.data_layers.items[1].extent,
-            Some(rosm_core::model::Bounds {
-                min_lat: 3.0,
-                min_lon: 4.0,
-                max_lat: 3.5,
-                max_lon: 4.5,
-            })
+            loaded.data_layers.items[1].extent.to_pairs(),
+            vec![(3.0, 4.0, 3.5, 4.5), (3.2, 4.2, 3.7, 4.7)]
         );
         let _ = std::fs::remove_file(first);
         let _ = std::fs::remove_file(second);

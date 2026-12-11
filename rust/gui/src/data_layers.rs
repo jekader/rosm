@@ -21,15 +21,115 @@ use crate::app::{RosmApp, read_osm_file};
 use crate::map::MapView;
 use crate::tools::Selection;
 
+/// Every downloaded area of one layer, as a union of rectangles.
+///
+/// A layer downloaded twice keeps both areas: the hatch is painted outside
+/// the union, so the first area stays unhatched when a second, disjoint or
+/// overlapping box is downloaded. Rectangles fully contained in another are
+/// dropped, and an area that contains an older one replaces it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct DownloadExtent {
+    areas: Vec<rosm_core::model::Bounds>,
+}
+
+impl DownloadExtent {
+    pub fn from_bounds(bounds: Option<rosm_core::model::Bounds>) -> Self {
+        let mut extent = Self::default();
+        if let Some(bounds) = bounds {
+            extent.add(bounds);
+        }
+        extent
+    }
+
+    pub fn from_pairs(pairs: &[(f64, f64, f64, f64)]) -> Self {
+        let mut extent = Self::default();
+        for (min_lat, min_lon, max_lat, max_lon) in pairs {
+            extent.add(rosm_core::model::Bounds {
+                min_lat: *min_lat,
+                min_lon: *min_lon,
+                max_lat: *max_lat,
+                max_lon: *max_lon,
+            });
+        }
+        extent
+    }
+
+    pub fn to_pairs(&self) -> Vec<(f64, f64, f64, f64)> {
+        self.areas
+            .iter()
+            .map(|bounds| (bounds.min_lat, bounds.min_lon, bounds.max_lat, bounds.max_lon))
+            .collect()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.areas.is_empty()
+    }
+
+    pub fn areas(&self) -> &[rosm_core::model::Bounds] {
+        &self.areas
+    }
+
+    /// Adds a downloaded area, keeping the union minimal.
+    pub fn add(&mut self, bounds: rosm_core::model::Bounds) {
+        if !(bounds.min_lat.is_finite()
+            && bounds.min_lon.is_finite()
+            && bounds.max_lat.is_finite()
+            && bounds.max_lon.is_finite())
+            || bounds.min_lat > bounds.max_lat
+            || bounds.min_lon > bounds.max_lon
+        {
+            return;
+        }
+        if self.areas.iter().any(|area| bounds_contains(area, &bounds)) {
+            return;
+        }
+        self.areas.retain(|area| !bounds_contains(&bounds, area));
+        self.areas.push(bounds);
+    }
+
+    /// The bounding box of every area, for framing and the layer info.
+    pub fn overall(&self) -> Option<rosm_core::model::Bounds> {
+        let first = self.areas.first()?;
+        let mut bounds = *first;
+        for area in &self.areas[1..] {
+            bounds.min_lat = bounds.min_lat.min(area.min_lat);
+            bounds.min_lon = bounds.min_lon.min(area.min_lon);
+            bounds.max_lat = bounds.max_lat.max(area.max_lat);
+            bounds.max_lon = bounds.max_lon.max(area.max_lon);
+        }
+        Some(bounds)
+    }
+
+    /// Whether a point lies in one of the downloaded rectangles.
+    pub fn contains(&self, lat: f64, lon: f64) -> bool {
+        self.areas.iter().any(|area| {
+            lat >= area.min_lat
+                && lat <= area.max_lat
+                && lon >= area.min_lon
+                && lon <= area.max_lon
+        })
+    }
+}
+
+fn bounds_contains(
+    outer: &rosm_core::model::Bounds,
+    inner: &rosm_core::model::Bounds,
+) -> bool {
+    outer.min_lat <= inner.min_lat
+        && outer.min_lon <= inner.min_lon
+        && outer.max_lat >= inner.max_lat
+        && outer.max_lon >= inner.max_lon
+}
+
 /// One OSM data layer.
 pub struct OsmDataLayer {
     pub name: String,
     pub source: Option<PathBuf>,
     pub visible: bool,
     pub dirty: bool,
-    /// The downloaded extent (file bounds or download bbox), hatched outside
-    /// on the canvas. `None` when the layer's extent is unknown.
-    pub extent: Option<rosm_core::model::Bounds>,
+    /// The downloaded areas (file bounds or download boxes), hatched outside
+    /// on the canvas. Empty when the layer's extent is unknown.
+    pub extent: DownloadExtent,
     /// The layer's editor; `None` for the active layer, whose editor is
     /// [`RosmApp::editor`].
     editor: Option<Editor>,
@@ -47,7 +147,7 @@ impl OsmDataLayer {
             source,
             visible: true,
             dirty: false,
-            extent: None,
+            extent: DownloadExtent::default(),
             editor,
             render: MapView::default(),
             autosaved_revision: None,
@@ -346,7 +446,7 @@ impl RosmApp {
             Some(Editor::from_data(data)),
         ));
         let index = self.data_layers.items.len() - 1;
-        self.data_layers.items[index].extent = extent;
+        self.data_layers.items[index].extent = DownloadExtent::from_bounds(extent);
         self.load_active_layer(index, true);
         self.shell.set_status(self.shell.tf("Opened {0}", &[&path.display()]));
         Ok(index)
@@ -483,7 +583,7 @@ impl RosmApp {
                 .editor()
                 .cloned()
                 .ok_or_else(|| "The layer has no editor".to_owned())?;
-            (editor, layer.extent, layer.visible)
+            (editor, layer.extent.clone(), layer.visible)
         };
         let name = format!("{} (copy)", self.data_layers.items[index].name);
         let mut copy = OsmDataLayer::new(name.clone(), None, Some(editor));
@@ -606,19 +706,25 @@ impl RosmApp {
             egui::Color32::from_rgba_unmultiplied(190, 190, 190, 90),
         );
         for layer in &self.data_layers.items {
-            if !layer.visible {
+            if !layer.visible || layer.extent.is_empty() {
                 continue;
             }
-            let Some(extent) = layer.extent else {
-                continue;
-            };
-            let first = self.map.screen_pos(rect, extent.min_lat, extent.min_lon);
-            let second = self.map.screen_pos(rect, extent.max_lat, extent.max_lon);
-            let area = egui::Rect::from_two_pos(first, second);
-            for band in crate::map::outside_bands(rect, area) {
+            let areas: Vec<egui::Rect> = layer
+                .extent
+                .areas()
+                .iter()
+                .map(|extent| {
+                    let first = self.map.screen_pos(rect, extent.min_lat, extent.min_lon);
+                    let second = self.map.screen_pos(rect, extent.max_lat, extent.max_lon);
+                    egui::Rect::from_two_pos(first, second)
+                })
+                .collect();
+            for band in crate::map::outside_union_bands(rect, &areas) {
                 crate::map::paint_hatch(painter, band, 8.0, hatch);
             }
-            painter.rect_stroke(area, 0.0, outline, egui::StrokeKind::Inside);
+            for area in areas {
+                painter.rect_stroke(area, 0.0, outline, egui::StrokeKind::Inside);
+            }
         }
     }
 }
@@ -873,15 +979,62 @@ mod tests {
             output.shapes.len()
         };
         // No extent (a plain file without a source): nothing is shaded.
-        assert_eq!(app.data_layers.items[0].extent, None);
+        assert!(app.data_layers.items[0].extent.is_empty());
         let without = paint(&mut app);
         assert_eq!(without, 0);
-        app.data_layers.items[0].extent = Some(rosm_core::model::Bounds {
-            min_lat: 52.8,
-            min_lon: 8.3,
-            max_lat: 53.0,
-            max_lon: 8.5,
-        });
+        app.data_layers.items[0]
+            .extent
+            .add(rosm_core::model::Bounds {
+                min_lat: 52.8,
+                min_lon: 8.3,
+                max_lat: 53.0,
+                max_lon: 8.5,
+            });
         assert!(paint(&mut app) > 0, "the outside bands are hatched");
+    }
+
+    #[test]
+    fn a_download_extent_is_the_union_of_its_areas() {
+        let area = |min_lat, min_lon, max_lat, max_lon| rosm_core::model::Bounds {
+            min_lat,
+            min_lon,
+            max_lat,
+            max_lon,
+        };
+        // One rectangle.
+        let mut extent = DownloadExtent::default();
+        extent.add(area(0.0, 0.0, 1.0, 1.0));
+        assert_eq!(extent.areas().len(), 1);
+        assert_eq!(extent.overall(), Some(area(0.0, 0.0, 1.0, 1.0)));
+        assert!(extent.contains(0.5, 0.5));
+        assert!(!extent.contains(1.5, 1.5));
+
+        // Two disjoint rectangles: both stay, the gap is not downloaded.
+        extent.add(area(2.0, 2.0, 3.0, 3.0));
+        assert_eq!(extent.areas().len(), 2);
+        assert_eq!(extent.overall(), Some(area(0.0, 0.0, 3.0, 3.0)));
+        assert!(extent.contains(2.5, 2.5));
+        assert!(!extent.contains(1.5, 1.5));
+
+        // Two overlapping rectangles: both stay, the overlap is downloaded.
+        extent.add(area(0.5, 0.5, 1.5, 1.5));
+        assert_eq!(extent.areas().len(), 3);
+        assert!(extent.contains(1.2, 1.2));
+
+        // A rectangle containing another replaces the smaller one.
+        let mut extent = DownloadExtent::default();
+        extent.add(area(0.0, 0.0, 1.0, 1.0));
+        extent.add(area(-1.0, -1.0, 2.0, 2.0));
+        assert_eq!(extent.areas(), &[area(-1.0, -1.0, 2.0, 2.0)]);
+        // Adding the smaller one back is ignored.
+        extent.add(area(0.0, 0.0, 1.0, 1.0));
+        assert_eq!(extent.areas().len(), 1);
+
+        // A download covering the whole old extent leaves only the new one.
+        let mut extent = DownloadExtent::default();
+        extent.add(area(0.0, 0.0, 1.0, 1.0));
+        extent.add(area(2.0, 2.0, 3.0, 3.0));
+        extent.add(area(-1.0, -1.0, 4.0, 4.0));
+        assert_eq!(extent.areas(), &[area(-1.0, -1.0, 4.0, 4.0)]);
     }
 }

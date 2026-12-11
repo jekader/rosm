@@ -551,12 +551,13 @@ fn data_layer_info(app: &mut RosmApp, ui: &mut egui::Ui, index: usize) {
         return;
     }
     let active = index == app.data_layers.active;
-    let (name, visible, extent, source) = {
+    let (name, visible, extent, extent_areas, source) = {
         let layer = &app.data_layers.items[index];
         (
             layer.name.clone(),
             layer.visible,
-            layer.extent,
+            layer.extent.overall(),
+            layer.extent.areas().len(),
             if active {
                 app.source.clone()
             } else {
@@ -583,8 +584,9 @@ fn data_layer_info(app: &mut RosmApp, ui: &mut egui::Ui, index: usize) {
     bounds_label(app, ui, LayerRef::Data(index));
     match extent {
         Some(extent) => ui.label(format!(
-            "{}: {:.7}, {:.7} – {:.7}, {:.7}",
+            "{} ({}): {:.7}, {:.7} – {:.7}, {:.7}",
             tr.t("Extent"),
+            extent_areas,
             extent.min_lat,
             extent.min_lon,
             extent.max_lat,

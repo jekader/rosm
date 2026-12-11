@@ -1,3 +1,6 @@
-# Scripted state for docs/search.png: JOSM search syntax over the fixture.
+# Scripted state for docs/search.png: the JOSM search grammar over the
+# named style fixture. Each search is remembered in the history.
+search type:node name
 search type:way highway
+search (type:node name) or type:way (highway or building or natural)
 search-select

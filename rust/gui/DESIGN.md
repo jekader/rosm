@@ -81,6 +81,52 @@ possible:
   toolbar from `ToolbarPrefs`, and the GPX converter is a pure
   `Gpx -> DataSet` function merged through `Editor::merge_layer`.
 
+## Search
+
+Ctrl+F opens the JOSM-style search window. The language lives in
+`src/search.rs` as pure code - a tokenizer, a recursive-descent parser and an
+evaluator over the `rosm_core` data set - so the dialog, the scripts and the
+tests all use one grammar with no widget dependency.
+
+```
+type:way highway
+highway=residential or (building and -name)
+type:node nodes:>2
+name~"^Main" inview
+```
+
+- **Tag terms**: `key=value` (exact, with `*` wildcards), `key!=value`,
+  `key~regex` / `key!~regex` (search, case-insensitive, DOTALL), `key`,
+  `key=*` (any non-empty value), `key=` (empty or missing), `key:contains`,
+  `key?` (truthy) and `key<value` / `key>value` / `key<=value` / `key>=value`.
+- **Selectors**: `type:node,way,relation` (also `|` lists) and `type:closed`;
+  `id:`, `version:` and `changeset:` ranges; `nodes:`, `ways:`, `relation:`,
+  `members:` and `tags:` counts, each as `N`, `1-5`, `3-`, `-3`, `>N`, `>=N`,
+  `<N` or `<=N`; `user:`, `uid:` and `role:`; the state words `selected`,
+  `modified`, `new`, `untagged`, `closed`, `incomplete` and `all`; and the area
+  selectors `inview` (the current map rectangle), `indownloadedarea` and
+  `allindownloadedarea`.
+- **Booleans**: `and`, `or`, `xor`, `|`, `^`, `&`, `-`, `!`, `not` and
+  parentheses. Like JOSM's `SearchCompiler`, the binary operators share one
+  precedence level and associate to the right, so `a or b c` is
+  `a or (b and c)`; implicit whitespace is `and`. Parentheses make the intent
+  explicit.
+- **Results**: the panel lists every match as type, id and name, with a count
+  per type. The actions replace, add or remove the selection, zoom the map to
+  the matches, copy the ids (`node/1` lines) and export a tab-separated
+  `type id name` table through the file selector.
+- **Live feedback**: the expression is evaluated on every keystroke. A parse
+  error is painted on the offending character in the input and printed
+  inline with its character position; an empty expression clears the results.
+  Each executed expression (Enter, an action button or the `search` script
+  command) enters a de-duplicated ten-entry history shown as chips under the
+  input.
+
+The module's test table has more than fifty expressions and their expected
+matches over a fixture with named nodes, open and closed ways and relations,
+plus separate tests for selection context, modified flags, roles, ranges and
+error positions.
+
 ## Core integration
 
 The OSM model, the OSM XML reader/writer and the undoable edit commands live in
@@ -1063,6 +1109,7 @@ src/grid.rs        projected engineering-grid lines, thinning and rotation
 src/validator.rs   validator panel state, severity overrides, tag-checker switches
 src/mapcss/        MapCSS parser/evaluator and the tag-checker rules
 src/script.rs      scripted edit language for screenshots and tests
+src/search.rs      JOSM search grammar: tokenizer, parser and data-set evaluator
 src/screenshot.rs  headless egui-wgpu one-frame renderer to PNG
 src/ui/mod.rs      Shell state: theme mode, tool, selection, docks, grid, status
 src/ui/theme.rs    palette and tuned dark/light egui styles

@@ -219,10 +219,15 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
 - **Place search**: View → Go to place… queries Nominatim for a place,
   address or postcode (set `ROSM_NOMINATIM_URL` for a mirror), lists the
   results with their place type and centres the map on the clicked one.
-- **Search**: `Ctrl+F` opens the JOSM-syntax search dialog (`type:`, `key=value`,
-  `key~text`, `key`, `-key`, `id:`, `selected`, `modified`, `untagged`, `user:`,
-  `uid:`, `role:`, with `and`/`or`/`-`/parentheses). Select or add the results, or
-  click one result.
+- **Search**: `Ctrl+F` opens the JOSM-syntax search dialog (`type:` with
+  `node`/`way`/`relation`/`closed`, `key=value`, `key!=value`, `key~regex`,
+  `key!~regex`, `key`, `key=*`, `key=`, `key:contains`, numeric `id:`/`nodes:`/
+  `ways:`/`members:`/`tags:` ranges and comparisons, `selected`, `modified`,
+  `untagged`, `user:`, `uid:`, `role:`, `inview`, with `and`/`or`/`xor`/`-`/`!`/
+  `not` and parentheses). The results list shows type, id and name with a count
+  per type; replace, add or remove the selection, zoom to the matches, copy the
+  ids or export the list. A parse error is underlined in the input at its
+  position, and the last ten expressions stay in the history chips.
 - **Lasso**: pick the Lasso tool and drag a polygon; nodes inside and ways
   fully inside are selected (Shift adds).
 - **Move node**: drag a selected node. The ways follow the pointer as a preview
@@ -729,7 +734,7 @@ cargo run -- --screenshot docs/selection-list.png --script fixtures/selection-li
 cargo run -- --screenshot docs/editing.png --script fixtures/editing.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/ways.png --script fixtures/ways.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/lasso.png --script fixtures/lasso.script fixtures/crossingWays.osm
-cargo run -- --screenshot docs/search.png --script fixtures/search.script fixtures/crossingWays.osm
+cargo run -- --screenshot docs/search.png --script fixtures/search.script fixtures/styles.osm
 cargo run -- --screenshot docs/advanced-info.png --script fixtures/inspect.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/filter.png --script fixtures/filter.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/relations.png --script fixtures/relation.script fixtures/crossingWays.osm

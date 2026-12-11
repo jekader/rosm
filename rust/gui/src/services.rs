@@ -2880,6 +2880,9 @@ impl RosmApp {
             // the saved enable choices decide what starts.
             self.load_wasm_plugins_from(&dir);
         }
+        // The per-plugin setting tables belong to the guests just loaded;
+        // only the guest itself can read them back.
+        self.plugins.restore_plugin_settings(&saved.plugin_settings);
         self.plugins.apply_saved(&saved.plugins);
         self.shell.shortcuts.restore(&saved.shortcut_overrides);
         self.shell
@@ -3035,6 +3038,7 @@ impl RosmApp {
             .collect();
         saved.ignored_validator_errors = self.validator.ignored.iter().cloned().collect();
         saved.plugins = self.plugins.preferences();
+        saved.plugin_settings = self.plugins.plugin_settings();
         saved.plugin_trust = self
             .plugin_trust
             .pairs()

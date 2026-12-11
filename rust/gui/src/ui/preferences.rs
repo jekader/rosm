@@ -1235,6 +1235,13 @@ fn plugins_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
     {
         app.reload_plugins();
     }
+    if ui
+        .button(tr.t("Show log"))
+        .on_hover_text(tr.t("Open the per-plugin log panel"))
+        .clicked()
+    {
+        app.shell.plugin_log_open = true;
+    }
     ui.separator();
 
     let user_dir = rosm_core::plugin::wasm::user_plugins_dir();

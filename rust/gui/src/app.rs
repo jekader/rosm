@@ -136,6 +136,8 @@ pub struct RosmApp {
     /// Cached plugin overlays: (editor revision, registry revision, context
     /// signature, overlays).
     plugin_overlays: std::cell::RefCell<(u64, u64, String, Vec<rosm_core::plugin::MapOverlay>)>,
+    /// Log lines collected from the plugins' ring buffers, newest last.
+    pub plugin_log: std::cell::RefCell<Vec<rosm_core::plugin::PluginLogLine>>,
     /// The object history browser and reverter.
     pub history: HistoryBrowser,
     /// Photos and audio markers correlated with the GPX track.
@@ -223,6 +225,7 @@ impl RosmApp {
                 String::new(),
                 Vec::new(),
             )),
+            plugin_log: std::cell::RefCell::new(Vec::new()),
             history: HistoryBrowser::default(),
             media: Media::default(),
             layers: Layers::default(),
@@ -297,6 +300,7 @@ impl RosmApp {
             return;
         };
         if let Ok(saved) = crate::settings::SavedSettings::load(&path) {
+            self.plugins.restore_plugin_settings(&saved.plugin_settings);
             self.plugins.apply_saved(&saved.plugins);
         }
     }
@@ -316,12 +320,14 @@ impl RosmApp {
     /// into the directory takes its saved choice from the config file.
     pub fn reload_plugins(&mut self) {
         let mut preferences = self.plugins.preferences();
+        let mut plugin_settings = None;
         if let Some(path) = &self.settings_path
             && let Ok(saved) = crate::settings::SavedSettings::load(path)
         {
             for (id, enabled) in saved.plugins {
                 preferences.insert(id, enabled);
             }
+            plugin_settings = Some(saved.plugin_settings);
         }
         match self
             .plugin_dir
@@ -333,6 +339,9 @@ impl RosmApp {
                 self.plugins = rosm_core::plugin::Registry::with_builtins();
                 *self.plugin_overlays.borrow_mut() = (u64::MAX, u64::MAX, String::new(), Vec::new());
             }
+        }
+        if let Some(settings) = plugin_settings {
+            self.plugins.restore_plugin_settings(&settings);
         }
         self.plugins.apply_saved(&preferences);
         let active = self.plugins.enabled().count();
@@ -1726,29 +1735,97 @@ impl RosmApp {
         }
     }
 
+    /// The current plugin hook context: data, selection, viewport and the
+    /// active layer's name and extent.
+    fn plugin_context(&self) -> rosm_core::plugin::PluginContext<'_> {
+        rosm_core::plugin::PluginContext {
+            data: &self.editor.data,
+            selection: self.plugin_selection(),
+            viewport: self
+                .last_map_rect
+                .map(|rect| self.map.viewport_bounds(rect)),
+            active_layer: self.data_layers.active_layer().map(|layer| {
+                rosm_core::plugin::ActiveLayer {
+                    name: layer.name.clone(),
+                    extent: layer.extent,
+                }
+            }),
+        }
+    }
+
     /// The active plugins' map overlays, rebuilt only when the document, the
     /// active plugin set, the selection or the viewport changed.
     fn plugin_overlays(&self) -> std::cell::Ref<'_, Vec<rosm_core::plugin::MapOverlay>> {
-        let viewport = self
-            .last_map_rect
-            .map(|rect| self.map.viewport_bounds(rect));
-        let selection = self.plugin_selection();
-        let signature = plugin_context_signature(&selection, viewport);
+        let context = self.plugin_context();
+        let signature = plugin_context_signature(&context);
         let key = (self.editor.revision(), self.plugins.revision());
         let fresh = {
             let cache = self.plugin_overlays.borrow();
             cache.0 == key.0 && cache.1 == key.1 && cache.2 == signature
         };
         if !fresh {
-            let context = rosm_core::plugin::PluginContext {
-                data: &self.editor.data,
-                selection,
-                viewport,
-            };
             let overlays = self.plugins.map_overlays_with(&context);
             *self.plugin_overlays.borrow_mut() = (key.0, key.1, signature, overlays);
         }
         std::cell::Ref::map(self.plugin_overlays.borrow(), |cache| &cache.3)
+    }
+
+    /// Moves log lines from the plugins' ring buffers into the panel buffer.
+    pub fn collect_plugin_log(&self) {
+        let lines = self.plugins.take_log();
+        if lines.is_empty() {
+            return;
+        }
+        let mut log = self.plugin_log.borrow_mut();
+        log.extend(lines);
+        let excess = log
+            .len()
+            .saturating_sub(rosm_core::plugin::wasm::MAX_LOG_LINES_KEPT);
+        if excess > 0 {
+            log.drain(..excess);
+        }
+    }
+
+    /// Runs a command a plugin offered and applies the allow-listed actions.
+    pub fn run_plugin_command(&mut self, plugin_id: &str, command: &str) {
+        let actions = {
+            let context = self.plugin_context();
+            self.plugins.run_command(plugin_id, command, &context)
+        };
+        self.collect_plugin_log();
+        self.apply_plugin_actions(actions);
+        // A guest may have written a setting; persist it now.
+        self.remember_ui_settings();
+    }
+
+    fn apply_plugin_actions(&mut self, actions: Vec<rosm_core::plugin::PluginAction>) {
+        use rosm_core::plugin::PluginAction;
+        if actions.is_empty() {
+            return;
+        }
+        for action in actions {
+            match action {
+                PluginAction::ZoomToBounds(bounds) => self.frame_bounds(Bounds {
+                    min_lat: bounds.min_lat,
+                    min_lon: bounds.min_lon,
+                    max_lat: bounds.max_lat,
+                    max_lon: bounds.max_lon,
+                }),
+                PluginAction::Select(primitives) => {
+                    let selection: Vec<PrimitiveRef> = primitives
+                        .into_iter()
+                        .map(|primitive| match primitive {
+                            rosm_core::Primitive::Node(id) => PrimitiveRef::Node(id),
+                            rosm_core::Primitive::Way(id) => PrimitiveRef::Way(id),
+                            rosm_core::Primitive::Relation(id) => PrimitiveRef::Relation(id),
+                        })
+                        .collect();
+                    self.shell.selection.set_many(selection);
+                }
+                PluginAction::Message(text) => self.shell.plugin_message = Some(text),
+                PluginAction::Status(text) => self.shell.set_status(text),
+            }
+        }
     }
 
     /// The current selection with tags, as the plugin hook context sees it.
@@ -5246,6 +5323,7 @@ impl RosmApp {
         self.poll_autosave();
         self.poll_remote_control();
         self.poll_oauth_redirect();
+        self.collect_plugin_log();
         menu::show(self, ui);
         toolbar::show(self, ui);
         toolbar::preferences_window(self, ui);
@@ -5255,6 +5333,7 @@ impl RosmApp {
         crate::ui::media::prepare(self, ui.ctx());
         canvas::show(self, ui);
         menu::windows(self, ui);
+        crate::ui::plugin_log::windows(self, ui);
         preferences::windows(self, ui);
         crate::ui::help::windows(self, ui);
         crate::ui::inspect::windows(self, ui);
@@ -5317,11 +5396,9 @@ fn plugin_color([red, green, blue, alpha]: [u8; 4]) -> egui::Color32 {
 /// The parts of the hook context that affect a guest's answer, so the overlay
 /// cache rebuilds when the selection or the viewport moves. Coordinates are
 /// rounded to six decimals (about 0.1 m) to avoid a rebuild per sub-pixel pan.
-fn plugin_context_signature(
-    selection: &[rosm_core::plugin::SelectedPrimitive],
-    viewport: Option<rosm_core::model::Bounds>,
-) -> String {
-    let ids: Vec<String> = selection
+fn plugin_context_signature(context: &rosm_core::plugin::PluginContext<'_>) -> String {
+    let ids: Vec<String> = context
+        .selection
         .iter()
         .map(|selected| {
             let kind = match selected.primitive {
@@ -5332,7 +5409,7 @@ fn plugin_context_signature(
             format!("{kind}:{}", selected.primitive.id())
         })
         .collect();
-    let viewport = viewport.map_or_else(
+    let viewport = context.viewport.map_or_else(
         || "none".to_owned(),
         |bounds| {
             format!(
@@ -5341,7 +5418,22 @@ fn plugin_context_signature(
             )
         },
     );
-    format!("{}|{viewport}", ids.join(","))
+    let layer = context.active_layer.as_ref().map_or_else(
+        || "none".to_owned(),
+        |layer| {
+            let extent = layer.extent.map_or_else(
+                || "none".to_owned(),
+                |bounds| {
+                    format!(
+                        "{:.6},{:.6},{:.6},{:.6}",
+                        bounds.min_lat, bounds.min_lon, bounds.max_lat, bounds.max_lon
+                    )
+                },
+            );
+            format!("{}:{extent}", layer.name)
+        },
+    );
+    format!("{}|{viewport}|{layer}", ids.join(","))
 }
 
 fn format_decimal_degrees(value: f64) -> String {
@@ -5612,6 +5704,40 @@ mod tests {
         app.plugins.set_preference("fixme-checker", false);
         app.plugins.apply_preferences();
         assert!(app.plugin_overlays().is_empty());
+    }
+
+    #[test]
+    fn plugin_commands_apply_host_actions_and_keep_their_settings() {
+        let guest = include_str!("../../rosm-core/tests/plugins/settings-commands.wat");
+        let mut app = app();
+        let plugin =
+            rosm_core::plugin::wasm::WasmPlugin::from_bytes(guest.as_bytes(), Default::default())
+                .expect("loads");
+        app.plugins = rosm_core::plugin::Registry::with_builtins_and(vec![Box::new(plugin)]);
+        assert!(app.plugins.set_preference("settings-commands", true));
+        app.plugins.apply_preferences();
+
+        let commands = app.plugins.commands();
+        assert_eq!(commands.len(), 1);
+        assert_eq!(commands[0].1.id, "greet");
+
+        app.run_plugin_command("settings-commands", "greet");
+        assert_eq!(app.shell.status, "Greeted from WAT");
+        assert_eq!(
+            app.shell.plugin_message.as_deref(),
+            Some("Hello from the WAT guest")
+        );
+        assert!(!app.plugin_log.borrow().is_empty());
+        let settings = app.plugins.plugin_settings();
+        assert_eq!(
+            settings["settings-commands"]["last-command"], "greet",
+            "the guest wrote a setting"
+        );
+
+        // An unknown command is a no-op, not an error in the UI.
+        app.shell.status.clear();
+        app.run_plugin_command("settings-commands", "missing");
+        assert!(app.shell.status.is_empty());
     }
 
     #[test]

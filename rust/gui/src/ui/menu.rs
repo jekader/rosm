@@ -9,7 +9,7 @@ use super::theme;
 use crate::app::RosmApp;
 use crate::osm::PrimitiveRef;
 
-/// Draws File / Edit / View / Help.
+/// Draws File / Edit / View / Plugins / Help.
 pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
     let tr = app.shell.language;
     egui::Panel::top("menu_bar")
@@ -23,9 +23,47 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
                 file_menu(app, ui);
                 edit_menu(app, ui);
                 view_menu(app, ui);
+                plugins_menu(app, ui);
                 help_menu(app, ui);
             });
         });
+}
+
+/// The Plugins menu: commands every running guest exported, plus the log
+/// panel and a rescan. Commands only reach the host actions allow-listed by
+/// `PluginAction`; a guest has no file or network access.
+fn plugins_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let tr = app.shell.language;
+    ui.menu_button(tr.t("Plugins"), |ui| {
+        let commands = app.plugins.commands();
+        if commands.is_empty() {
+            ui.add_enabled(false, Button::new(tr.t("No plugin commands")));
+        } else {
+            for (plugin_id, command) in commands {
+                let label = match &command.shortcut {
+                    Some(shortcut) => format!("{}  ({shortcut})", command.title),
+                    None => command.title.clone(),
+                };
+                if ui
+                    .button(label)
+                    .on_hover_text(format!("{plugin_id}: {}", command.id))
+                    .clicked()
+                {
+                    app.run_plugin_command(&plugin_id, &command.id);
+                    ui.close();
+                }
+            }
+        }
+        ui.separator();
+        if ui.button(tr.t("Show log")).clicked() {
+            app.shell.plugin_log_open = !app.shell.plugin_log_open;
+            ui.close();
+        }
+        if ui.button(tr.t("Reload plugins")).clicked() {
+            app.reload_plugins();
+            ui.close();
+        }
+    });
 }
 
 fn file_menu(app: &mut RosmApp, ui: &mut egui::Ui) {

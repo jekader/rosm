@@ -746,6 +746,9 @@ Placed node {0} on {1}	Placed node {0} on {1}
 Places	Places
 Plugins	Plugins
 Plugins outside the user plugin directory	Plugins outside the user plugin directory
+No plugin commands	No plugin commands
+Open the per-plugin log panel	Open the per-plugin log panel
+Show log	Show log
 Port	Port
 Position	Position
 Preferences	Preferences

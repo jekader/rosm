@@ -102,6 +102,10 @@ pub struct SavedSettings {
     pub ignored_validator_errors: Vec<String>,
     /// Compiled-in plugin id → enabled choice from Preferences → Plugins.
     pub plugins: BTreeMap<String, bool>,
+    /// Per-plugin settings written by a WASM guest, keyed by plugin id and
+    /// then setting name (`[plugins.settings.<plugin-id>]`). Only the guest
+    /// itself can read or write them through `env.get_setting`/`set_setting`.
+    pub plugin_settings: BTreeMap<String, BTreeMap<String, String>>,
     /// Trusted WASM modules as module path → SHA-256 hex digest. A module
     /// outside the user plugin directory only runs when it is listed here.
     pub plugin_trust: BTreeMap<String, String>,
@@ -202,6 +206,7 @@ impl Default for SavedSettings {
             disabled_checker_styles: Vec::new(),
             ignored_validator_errors: Vec::new(),
             plugins: BTreeMap::new(),
+            plugin_settings: BTreeMap::new(),
             plugin_trust: BTreeMap::new(),
             shortcut_overrides: Vec::new(),
             toolbar_order: Vec::new(),
@@ -258,6 +263,7 @@ enum Section {
     Recent,
     Validator,
     Plugins,
+    PluginSettings,
     Upload,
     Shortcuts,
     Toolbar,
@@ -679,6 +685,19 @@ impl SavedSettings {
                 ));
             }
         }
+        for (plugin, settings) in &self.plugin_settings {
+            out.push_str(&format!(
+                "\n[plugins.settings.{}]\n",
+                toml_table_key(plugin)
+            ));
+            for (key, value) in settings {
+                out.push_str(&format!(
+                    "\"{}\" = \"{}\"\n",
+                    toml_escape(key),
+                    toml_escape(value)
+                ));
+            }
+        }
         if !self.plugin_trust.is_empty() {
             out.push_str("\n[plugin_trust]\n");
             for (path, hash) in &self.plugin_trust {
@@ -744,6 +763,9 @@ impl SavedSettings {
                     Section::Validator
                 } else if header == "plugins" {
                     Section::Plugins
+                } else if let Some(rest) = header.strip_prefix("plugins.settings.") {
+                    style = toml_key(rest).unwrap_or_default();
+                    Section::PluginSettings
                 } else if header == "upload" {
                     Section::Upload
                 } else if header == "shortcuts" {
@@ -951,6 +973,22 @@ impl SavedSettings {
                 Section::Plugins => {
                     if let Some(enabled) = toml_bool(value) {
                         settings.plugins.insert(key, enabled);
+                    }
+                }
+                Section::PluginSettings => {
+                    if style.is_empty() {
+                        continue;
+                    }
+                    if let Some(value) = toml_string(value)
+                        && !key.is_empty()
+                        && key.len() <= 128
+                        && value.len() <= 4096
+                    {
+                        settings
+                            .plugin_settings
+                            .entry(style.clone())
+                            .or_default()
+                            .insert(key, value);
                     }
                 }
                 Section::PluginTrust => {
@@ -1392,6 +1430,19 @@ fn toml_key(key: &str) -> Option<String> {
     }
 }
 
+/// A table-header key: bare when it is a simple name, quoted otherwise.
+fn toml_table_key(key: &str) -> String {
+    if !key.is_empty()
+        && key
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_'))
+    {
+        key.to_owned()
+    } else {
+        format!("\"{}\"", toml_escape(key))
+    }
+}
+
 /// A basic quoted TOML string, or `None` for another value type.
 fn toml_string(value: &str) -> Option<String> {
     let value = strip_toml_comment(value).trim();
@@ -1703,6 +1754,13 @@ mod tests {
                 ("fixme-checker".to_owned(), true),
                 ("oneway-arrows".to_owned(), false),
             ]),
+            plugin_settings: BTreeMap::from([(
+                "settings-commands".to_owned(),
+                BTreeMap::from([
+                    ("greeting".to_owned(), "Hello from WAT".to_owned()),
+                    ("last-command".to_owned(), "greet".to_owned()),
+                ]),
+            )]),
             plugin_trust: BTreeMap::from([(
                 "/plugins/guest.wasm".to_owned(),
                 "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad".to_owned(),
@@ -1752,6 +1810,11 @@ mod tests {
         assert!(text.contains("[plugins]"), "{text}");
         assert!(text.contains("\"fixme-checker\" = true"), "{text}");
         assert!(text.contains("\"oneway-arrows\" = false"), "{text}");
+        assert!(
+            text.contains("[plugins.settings.settings-commands]"),
+            "{text}"
+        );
+        assert!(text.contains("\"greeting\" = \"Hello from WAT\""), "{text}");
         assert!(text.contains("[upload]"), "{text}");
         assert!(text.contains("chunk_size = 250"), "{text}");
         assert!(text.contains("[shortcuts]"), "{text}");
@@ -1776,6 +1839,25 @@ mod tests {
         assert!(text.contains("interval = 900"), "{text}");
         assert!(text.contains("restore = \"always\""), "{text}");
         assert_eq!(SavedSettings::parse(&text).unwrap(), settings);
+    }
+
+    #[test]
+    fn plugin_settings_use_a_quoted_table_key_when_needed() {
+        let mut settings = SavedSettings::default();
+        settings.plugin_settings.insert(
+            "com.example.guest".to_owned(),
+            BTreeMap::from([("greeting".to_owned(), "hi".to_owned())]),
+        );
+        let text = settings.to_text();
+        assert!(
+            text.contains("[plugins.settings.\"com.example.guest\"]"),
+            "{text}"
+        );
+        let parsed = SavedSettings::parse(&text).unwrap();
+        assert_eq!(
+            parsed.plugin_settings["com.example.guest"]["greeting"],
+            "hi"
+        );
     }
 
     #[test]

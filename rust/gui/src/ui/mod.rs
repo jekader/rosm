@@ -20,6 +20,7 @@ pub mod menu;
 pub mod minimap;
 pub mod navigation;
 pub mod palette;
+pub mod plugin_log;
 pub mod preferences;
 pub mod presets;
 pub mod recovery;
@@ -431,6 +432,10 @@ pub struct Shell {
     pub delete_confirm: Option<DeleteRelationConfirm>,
     /// The optional lat/lon grid overlay.
     pub grid: GridSettings,
+    /// The plugin log panel (Plugins → Show log).
+    pub plugin_log_open: bool,
+    /// A message a plugin command asked the host to show.
+    pub plugin_message: Option<String>,
     /// Interface pixel scale (look and feel).
     pub ui_scale: f32,
     /// Base body font size in points (Preferences → Display).
@@ -514,6 +519,8 @@ impl Default for Shell {
             delete_confirm: None,
             fullscreen: false,
             grid: GridSettings::default(),
+            plugin_log_open: false,
+            plugin_message: None,
             ui_scale: 1.0,
             font_size: 14.5,
         }

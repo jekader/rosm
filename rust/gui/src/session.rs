@@ -535,6 +535,58 @@ mod tests {
     }
 
     #[test]
+    fn every_imagery_kind_round_trips_through_a_session() {
+        use crate::imagery::{ImagerySource, WmsSource};
+        let mut app = fixture();
+        app.layers
+            .add_imagery_with(
+                "https://tiles.test/{z}/{x}/{y}.png",
+                std::rc::Rc::new(EmptyFetcher),
+            )
+            .unwrap();
+        app.layers
+            .add_imagery_with(
+                "https://template.test/?BBOX={bbox}&WIDTH={width}&HEIGHT={height}",
+                std::rc::Rc::new(EmptyFetcher),
+            )
+            .unwrap();
+        let mut wms = WmsSource::new("https://wms.test/geoserver/wms");
+        wms.layers = "ortho:photo".to_owned();
+        wms.styles = "bright".to_owned();
+        wms.format = "image/jpeg".to_owned();
+        wms.version = "1.3.0".to_owned();
+        wms.crs = "EPSG:4326".to_owned();
+        wms.transparent = false;
+        app.layers.add_imagery_source(
+            "wms",
+            ImagerySource::Wms(wms.clone()),
+            std::rc::Rc::new(EmptyFetcher),
+        );
+        let path = std::env::temp_dir().join(format!(
+            "rosm-gui-session-imagery-kinds-{}.rosmsession",
+            std::process::id()
+        ));
+        app.save_session(&path).unwrap();
+
+        let mut loaded = fixture();
+        loaded.load_session(&path).unwrap();
+        let sources: Vec<ImagerySource> = loaded
+            .layers
+            .items
+            .iter()
+            .filter_map(|layer| match layer {
+                Layer::Imagery(imagery) => Some(imagery.source.clone()),
+                Layer::Gpx(_) => None,
+            })
+            .collect();
+        assert_eq!(sources.len(), 3);
+        assert!(matches!(sources[0], ImagerySource::Slippy { .. }));
+        assert!(matches!(sources[1], ImagerySource::Template { .. }));
+        assert_eq!(sources[2], ImagerySource::Wms(wms));
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
     fn imagery_offsets_round_trip_through_the_session() {
         let mut app = fixture();
         app.layers

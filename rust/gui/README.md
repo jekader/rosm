@@ -996,6 +996,11 @@ A failure leaves the actual frame in `target/golden/actual/` and writes an
 amplified diff (golden dimmed to grey, differing pixels red) to
 `target/golden/diff/`.
 
+The suite is a normal integration test target, so the `cargo test` sweep runs
+it with everything else. Run it alone with `cargo test --test golden`, or run
+the slow determinism check (every case rendered twice, byte-identical output
+required) with `cargo test --test golden -- --ignored`.
+
 ## Dogfooding the integrated app
 
 `fixtures/dogfood-liechtenstein.script` is the end-to-end session from item 45.

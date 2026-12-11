@@ -205,6 +205,11 @@ fn boundary_tags(data: &DataSet, way_id: i64) -> Vec<String> {
 fn run_self_crossing(data: &DataSet) -> Vec<ValidationError> {
     let mut errors = Vec::new();
     for way in data.ways.values() {
+        // Fewer than four nodes is at most two segments, which only meet at a
+        // shared node (the equality checks below skip those).
+        if way.nodes.len() < 4 {
+            continue;
+        }
         // Project every node once; the pairwise loop below would otherwise
         // repeat the node lookup and projection for both segments.
         let points: Vec<Option<(f64, f64)>> = way
@@ -215,6 +220,11 @@ fn run_self_crossing(data: &DataSet) -> Vec<ValidationError> {
         let mut found = false;
         for second in 1..way.nodes.len().saturating_sub(1) {
             let (b, b_next) = (points[second], points[second + 1]);
+            let (Some(b), Some(b_next)) = (b, b_next) else {
+                continue;
+            };
+            let (min_x, max_x) = (b.0.min(b_next.0), b.0.max(b_next.0));
+            let (min_y, max_y) = (b.1.min(b_next.1), b.1.max(b_next.1));
             for first in 0..second {
                 if way.nodes[first] == way.nodes[second]
                     || way.nodes[first + 1] == way.nodes[second + 1]
@@ -224,7 +234,11 @@ fn run_self_crossing(data: &DataSet) -> Vec<ValidationError> {
                     continue;
                 }
                 let (a, a_next) = (points[first], points[first + 1]);
-                if let (Some(a), Some(a_next), Some(b), Some(b_next)) = (a, a_next, b, b_next)
+                if let (Some(a), Some(a_next)) = (a, a_next)
+                    && a.0.min(a_next.0) <= max_x
+                    && a.0.max(a_next.0) >= min_x
+                    && a.1.min(a_next.1) <= max_y
+                    && a.1.max(a_next.1) >= min_y
                     && lines_intersect(a, a_next, b, b_next)
                 {
                     found = true;

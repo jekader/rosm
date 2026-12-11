@@ -5,6 +5,7 @@
 //! over `rosm_core::model::DataSet` (which stores primitives in maps) so the
 //! ported parser needs no changes beyond its imports.
 
+use rosm_core::hash::IdMap;
 use rosm_core::model;
 
 use crate::mapcss::spatial;
@@ -114,33 +115,30 @@ pub struct DataSet {
     /// Ways that reference each node, in way order. Built lazily because the
     /// stylesheets ask a node for its parent ways once per rule, and scanning
     /// every way there is quadratic on a country extract.
-    node_ways: std::sync::OnceLock<std::collections::HashMap<i64, Vec<i64>>>,
+    node_ways: std::sync::OnceLock<IdMap<i64, Vec<i64>>>,
     /// Id -> index lookups. The accessors used to scan the vectors linearly,
     /// which every tag condition paid for once per rule per primitive.
-    node_index: std::sync::OnceLock<std::collections::HashMap<i64, usize>>,
-    way_index: std::sync::OnceLock<std::collections::HashMap<i64, usize>>,
-    relation_index: std::sync::OnceLock<std::collections::HashMap<i64, usize>>,
+    node_index: std::sync::OnceLock<IdMap<i64, usize>>,
+    way_index: std::sync::OnceLock<IdMap<i64, usize>>,
+    relation_index: std::sync::OnceLock<IdMap<i64, usize>>,
     /// Relations that reference each member, keyed by (kind 0=node,1=way,2=relation, id).
     member_relations:
-        std::sync::OnceLock<std::collections::HashMap<(u8, i64), Vec<i64>>>,
+        std::sync::OnceLock<IdMap<(u8, i64), Vec<i64>>>,
     /// Coarse lon/lat grid for MapCSS spatial selectors (`∈`, `⧉`, `⊆`, `⊇`).
     spatial: std::sync::OnceLock<SpatialIndex>,
     /// Exact lon/lat bounds per primitive, built once with the spatial index.
     /// The selectors ask for a candidate's bounds once per candidate per
     /// primitive, which is quadratic on a country extract without this.
     primitive_bounds:
-        std::sync::OnceLock<std::collections::HashMap<(u8, i64), (f64, f64, f64, f64)>>,
+        std::sync::OnceLock<IdMap<(u8, i64), (f64, f64, f64, f64)>>,
     /// Whether a primitive is an area (closed way / complete multipolygon).
     /// The spatial selectors test this for every candidate.
-    area_flags: std::sync::OnceLock<std::collections::HashMap<(u8, i64), bool>>,
+    area_flags: std::sync::OnceLock<IdMap<(u8, i64), bool>>,
     /// Cached joined rings per area primitive (outer, inner).
     ring_cache: std::sync::OnceLock<
         std::sync::Arc<
             std::sync::Mutex<
-                std::collections::HashMap<
-                    (u8, i64),
-                    std::sync::Arc<(Vec<Vec<(f64, f64)>>, Vec<Vec<(f64, f64)>>)>,
-                >,
+                IdMap<(u8, i64), std::sync::Arc<(Vec<Vec<(f64, f64)>>, Vec<Vec<(f64, f64)>>)>>,
             >,
         >,
     >,
@@ -192,8 +190,8 @@ struct SpatialIndex {
 
 #[derive(Clone, Debug, Default)]
 struct Grid {
-    fine: std::collections::HashMap<(i64, i64), Vec<u32>>,
-    coarse: std::collections::HashMap<(i64, i64), Vec<u32>>,
+    fine: IdMap<(i64, i64), Vec<u32>>,
+    coarse: IdMap<(i64, i64), Vec<u32>>,
     /// Very large objects, with their bounds for a cheap overlap test.
     huge: Vec<u32>,
 }
@@ -223,7 +221,7 @@ fn cell_span(bounds: (f64, f64, f64, f64), cell: f64) -> i64 {
 }
 
 fn insert_into_cells(
-    cells: &mut std::collections::HashMap<(i64, i64), Vec<u32>>,
+    cells: &mut IdMap<(i64, i64), Vec<u32>>,
     index: u32,
     bounds: (f64, f64, f64, f64),
     cell: f64,
@@ -413,11 +411,9 @@ impl DataSet {
         index
     }
 
-    fn bounds_map(&self) -> &std::collections::HashMap<(u8, i64), (f64, f64, f64, f64)> {
+    fn bounds_map(&self) -> &IdMap<(u8, i64), (f64, f64, f64, f64)> {
         self.primitive_bounds.get_or_init(|| {
-            let mut map = std::collections::HashMap::with_capacity(
-                self.nodes.len() + self.ways.len() + self.relations.len(),
-            );
+            let mut map: IdMap<(u8, i64), (f64, f64, f64, f64)> = IdMap::default();
             for node in &self.nodes {
                 map.insert((0, node.id), (node.lon, node.lat, node.lon, node.lat));
             }
@@ -457,7 +453,7 @@ impl DataSet {
             Prim::Relation(id) => (2, id),
         };
         let flags = self.area_flags.get_or_init(|| {
-            let mut flags = std::collections::HashMap::new();
+            let mut flags: IdMap<(u8, i64), bool> = IdMap::default();
             for way in &self.ways {
                 if way.is_closed() && way.nodes.len() >= 4 {
                     flags.insert((1, way.id), true);
@@ -541,10 +537,9 @@ impl DataSet {
 
 impl DataSet {
     /// Relations that reference a primitive of `kind` with `id`, in id order.
-    pub fn member_relations(&self) -> &std::collections::HashMap<(u8, i64), Vec<i64>> {
+    pub fn member_relations(&self) -> &IdMap<(u8, i64), Vec<i64>> {
         self.member_relations.get_or_init(|| {
-            let mut by_member: std::collections::HashMap<(u8, i64), Vec<i64>> =
-                std::collections::HashMap::new();
+            let mut by_member: IdMap<(u8, i64), Vec<i64>> = IdMap::default();
             for relation in &self.relations {
                 for (kind, member, _) in &relation.members {
                     let kind = match kind.as_str() {
@@ -566,10 +561,9 @@ impl DataSet {
 
 impl DataSet {
     /// Ways that reference each node id, in the order the ways appear here.
-    pub fn node_ways(&self) -> &std::collections::HashMap<i64, Vec<i64>> {
+    pub fn node_ways(&self) -> &IdMap<i64, Vec<i64>> {
         self.node_ways.get_or_init(|| {
-            let mut by_node: std::collections::HashMap<i64, Vec<i64>> =
-                std::collections::HashMap::new();
+            let mut by_node: IdMap<i64, Vec<i64>> = IdMap::default();
             let order: Vec<i64> = if self.way_order.is_empty() {
                 self.ways.iter().map(|way| way.id).collect()
             } else {
@@ -658,15 +652,12 @@ impl DataSet {
         &self,
     ) -> std::sync::Arc<
         std::sync::Mutex<
-            std::collections::HashMap<
-                (u8, i64),
-                std::sync::Arc<(Vec<Vec<(f64, f64)>>, Vec<Vec<(f64, f64)>>)>,
-            >,
+            IdMap<(u8, i64), std::sync::Arc<(Vec<Vec<(f64, f64)>>, Vec<Vec<(f64, f64)>>)>>,
         >,
     > {
         self.ring_cache
             .get_or_init(|| {
-                std::sync::Arc::new(std::sync::Mutex::new(std::collections::HashMap::new()))
+                std::sync::Arc::new(std::sync::Mutex::new(IdMap::default()))
             })
             .clone()
     }
@@ -700,8 +691,8 @@ impl DataSet {
     }
 }
 
-fn index_by_id(ids: impl Iterator<Item = i64>) -> std::collections::HashMap<i64, usize> {
-    let mut map = std::collections::HashMap::new();
+fn index_by_id(ids: impl Iterator<Item = i64>) -> IdMap<i64, usize> {
+    let mut map: IdMap<i64, usize> = IdMap::default();
     for (index, id) in ids.enumerate() {
         // The first occurrence wins, matching the old linear `find`.
         map.entry(id).or_insert(index);

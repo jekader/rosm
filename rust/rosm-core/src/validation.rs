@@ -251,41 +251,59 @@ pub fn validate(data: &DataSet) -> Vec<ValidationError> {
 
 /// Runs every check, in JOSM's tree order (by test name).
 pub fn validate_with(data: &DataSet, options: ValidationOptions) -> Vec<ValidationError> {
+    // `ROSM_VALIDATOR_TIMING` prints one line per check (the GUI's part split
+    // uses the same switch), like the paint timing switch.
+    let timing = std::env::var_os("ROSM_VALIDATOR_TIMING").is_some();
     let mut errors = Vec::new();
-    errors.extend(barriers_entrances(data));
-    errors.extend(addresses::run(data));
-    errors.extend(coastlines::run(data));
-    errors.extend(conditional_keys::run(data));
-    errors.extend(connectivity_relations::run(data));
-    errors.extend(crossing_ways::run(data));
-    errors.extend(cycle_detector::run(data));
-    errors.extend(direction_nodes(data));
-    errors.extend(duplicate_nodes(data));
-    errors.extend(duplicate_relations(data));
-    errors.extend(duplicate_ways(data));
-    errors.extend(duplicated_way_nodes(data));
-    errors.extend(highways::run(data));
-    errors.extend(internet_tags::run(data));
-    errors.extend(lanes(data));
-    errors.extend(long_segments(data));
-    errors.extend(multipolygon::run(data));
-    errors.extend(name_mismatch(data));
-    errors.extend(opening_hours_syntax(data));
-    errors.extend(overlapping_ways(data));
-    errors.extend(power_lines::run(data));
-    errors.extend(public_transport_routes(data));
-    errors.extend(relation_checker::run(data));
-    errors.extend(right_angle_building::run(data));
-    errors.extend(self_intersecting_ways(data));
-    errors.extend(sharp_angles(data));
-    errors.extend(similar_named_ways::run(data));
-    errors.extend(turnrestrictions::run(data));
-    errors.extend(unclosed_ways(data));
-    errors.extend(unconnected_ways(data));
-    errors.extend(untagged_nodes(data));
-    errors.extend(untagged_ways(data));
-    errors.extend(way_connected_to_area(data));
-    errors.extend(wrongly_ordered_ways::run(data));
+    macro_rules! check {
+        ($name:expr, $check:expr) => {{
+            let start = std::time::Instant::now();
+            let before = errors.len();
+            errors.extend($check);
+            if timing {
+                eprintln!(
+                    "check {:<24} {:9.1} ms  {} errors",
+                    $name,
+                    start.elapsed().as_secs_f64() * 1000.0,
+                    errors.len() - before,
+                );
+            }
+        }};
+    }
+    check!("Barriers and entrances", barriers_entrances(data));
+    check!("Addresses", addresses::run(data));
+    check!("Coastlines", coastlines::run(data));
+    check!("Conditional keys", conditional_keys::run(data));
+    check!("Connectivity relations", connectivity_relations::run(data));
+    check!("Crossing ways", crossing_ways::run(data));
+    check!("Cycle detector", cycle_detector::run(data));
+    check!("Direction nodes", direction_nodes(data));
+    check!("Duplicated nodes", duplicate_nodes(data));
+    check!("Duplicated relations", duplicate_relations(data));
+    check!("Duplicated ways", duplicate_ways(data));
+    check!("Duplicated way nodes", duplicated_way_nodes(data));
+    check!("Highways", highways::run(data));
+    check!("Internet tags", internet_tags::run(data));
+    check!("Lanes", lanes(data));
+    check!("Long segments", long_segments(data));
+    check!("Multipolygon", multipolygon::run(data));
+    check!("Name mismatch", name_mismatch(data));
+    check!("Opening hours", opening_hours_syntax(data));
+    check!("Overlapping ways", overlapping_ways(data));
+    check!("Power lines", power_lines::run(data));
+    check!("Public transport routes", public_transport_routes(data));
+    check!("Relation checker", relation_checker::run(data));
+    check!("Right angle buildings", right_angle_building::run(data));
+    check!("Self intersecting ways", self_intersecting_ways(data));
+    check!("Sharp angles", sharp_angles(data));
+    check!("Similar named ways", similar_named_ways::run(data));
+    check!("Turn restrictions", turnrestrictions::run(data));
+    check!("Unclosed ways", unclosed_ways(data));
+    check!("Unconnected ways", unconnected_ways(data));
+    check!("Untagged nodes", untagged_nodes(data));
+    check!("Untagged ways", untagged_ways(data));
+    check!("Way connected to area", way_connected_to_area(data));
+    check!("Wrongly ordered ways", wrongly_ordered_ways::run(data));
     if !options.include_other {
         errors.retain(|error| {
             error.severity != Severity::Other
@@ -1616,7 +1634,10 @@ fn unconnected_class(
     // a conservative factor instead of the exact per-node scale.
     let grid_margin = mindist * 1.6;
     let mut buckets = SegmentBuckets::new(grid_margin * 2.0);
-    let mut entries: Vec<(usize, usize)> = Vec::new();
+    // (way index, segment index, first lat/lon, second lat/lon): the candidate
+    // scan needs both endpoints of every nearby segment, and re-looking them up
+    // in the node map for every end node was repeated work.
+    let mut entries: Vec<(usize, usize, (f64, f64), (f64, f64))> = Vec::new();
     for (way_index, way) in wanted.iter().enumerate() {
         for index in 0..way.nodes.len().saturating_sub(1) {
             let (Some(a), Some(b)) = (
@@ -1625,10 +1646,14 @@ fn unconnected_class(
             ) else {
                 continue;
             };
-            let a = project_web_mercator(a.lat, a.lon);
-            let b = project_web_mercator(b.lat, b.lon);
-            buckets.insert(a, b, grid_margin, entries.len() as u32);
-            entries.push((way_index, index));
+            let (a_ll, b_ll) = ((a.lat, a.lon), (b.lat, b.lon));
+            buckets.insert(
+                project_web_mercator(a_ll.0, a_ll.1),
+                project_web_mercator(b_ll.0, b_ll.1),
+                grid_margin,
+                entries.len() as u32,
+            );
+            entries.push((way_index, index, a_ll, b_ll));
         }
     }
 
@@ -1636,6 +1661,7 @@ fn unconnected_class(
 
     let mut found: Vec<(i64, i64)> = Vec::new();
     let mut candidates = Vec::new();
+    let mut visited = Vec::new();
     for node_id in &endnodes {
         let Some(node) = data.node(*node_id) else {
             continue;
@@ -1645,7 +1671,7 @@ fn unconnected_class(
         // `addIfNewOrCloser`: keep the closest segment for this end node.
         let mut best: Option<(f64, usize, usize)> = None;
         for &seg in &candidates {
-            let (way_index, index) = entries[seg as usize];
+            let (way_index, index, a_ll, b_ll) = entries[seg as usize];
             let way = wanted[way_index];
             if class.is_highway() && way.tags.get("highway") == Some("platform") {
                 continue;
@@ -1656,21 +1682,15 @@ fn unconnected_class(
             if !class.is_highway() && has_area_tags(&way.tags) {
                 continue;
             }
-            let (Some(a), Some(b)) = (
-                data.node(way.nodes[index]),
-                data.node(way.nodes[index + 1]),
-            ) else {
-                continue;
-            };
             // `MyWaySegment.nearbyNodes` searches a lat/lon BBox grown by the
             // metre threshold converted with the equatorial circumference, not
             // by the local longitude scale. A node inside the metric radius but
             // outside that degree box is never a candidate in JOSM.
             let fudge = mindist * 360.0 / (WGS84_A * 2.0 * std::f64::consts::PI);
-            if node.lat < a.lat.min(b.lat) - fudge
-                || node.lat > a.lat.max(b.lat) + fudge
-                || node.lon < a.lon.min(b.lon) - fudge
-                || node.lon > a.lon.max(b.lon) + fudge
+            if node.lat < a_ll.0.min(b_ll.0) - fudge
+                || node.lat > a_ll.0.max(b_ll.0) + fudge
+                || node.lon < a_ll.1.min(b_ll.1) - fudge
+                || node.lon > a_ll.1.max(b_ll.1) + fudge
             {
                 continue;
             }
@@ -1678,8 +1698,8 @@ fn unconnected_class(
             // Mercator units, so unproject the closest point before measuring.
             let distance = segment_ground_distance(
                 node,
-                project_web_mercator(a.lat, a.lon),
-                project_web_mercator(b.lat, b.lon),
+                project_web_mercator(a_ll.0, a_ll.1),
+                project_web_mercator(b_ll.0, b_ll.1),
             );
             if distance >= mindist {
                 continue;
@@ -1704,7 +1724,7 @@ fn unconnected_class(
                     continue;
                 }
             }
-            if connected(data, by_node, class, way, index, *node_id, mindist) {
+            if connected(data, by_node, class, way, index, *node_id, mindist, &mut visited) {
                 continue;
             }
             if class.is_highway()
@@ -1866,6 +1886,7 @@ fn connected(
     index: usize,
     start: i64,
     mindist: f64,
+    visited: &mut Vec<i64>,
 ) -> bool {
     let (Some(first), Some(second)) = (way.nodes.get(index), way.nodes.get(index + 1)) else {
         return false;
@@ -1873,7 +1894,8 @@ fn connected(
     let (Some(a), Some(b)) = (data.node(*first), data.node(*second)) else {
         return false;
     };
-    let mut visited = vec![start];
+    visited.clear();
+    visited.push(start);
     connected_rec(
         data,
         by_node,
@@ -1886,7 +1908,7 @@ fn connected(
         ),
         start,
         way,
-        &mut visited,
+        visited,
         0.0,
         mindist,
     )

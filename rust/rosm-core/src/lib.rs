@@ -9,6 +9,7 @@ pub mod distribute;
 pub mod dump;
 pub mod editor;
 pub mod gpx;
+pub mod hash;
 pub mod inflate;
 pub mod join_areas;
 pub mod model;

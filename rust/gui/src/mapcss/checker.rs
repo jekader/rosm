@@ -467,8 +467,8 @@ pub fn run_with(
             .enumerate()
             .map(|(bit, key)| (*key, bit))
             .collect();
-        let mut parent_masks: std::collections::HashMap<(u8, i64), u64> =
-            std::collections::HashMap::new();
+        let mut parent_masks: rosm_core::hash::IdMap<(u8, i64), u64> =
+            rosm_core::hash::IdMap::default();
         let mut chosen = Vec::new();
         let mut link_cache = crate::mapcss::LinkMatchCache::new();
         for prim in &primitives {

@@ -195,11 +195,26 @@ fn point_on_segment(p: Point, a: Point, b: Point) -> bool {
 }
 
 fn point_inside_or_boundary(rings: &[Vec<Point>], lon: f64, lat: f64) -> bool {
-    if point_in_rings(rings, lon, lat) {
-        return true;
+    // One pass per ring: the crossing count and the boundary test share the
+    // segment loop instead of scanning the ring twice when the point is
+    // outside.
+    for ring in rings {
+        let mut inside = false;
+        for pair in ring.windows(2) {
+            let (x1, y1) = pair[0];
+            let (x2, y2) = pair[1];
+            if (y1 > lat) != (y2 > lat) && lon < (x2 - x1) * (lat - y1) / (y2 - y1) + x1 {
+                inside = !inside;
+            }
+            if point_on_segment((lon, lat), pair[0], pair[1]) {
+                return true;
+            }
+        }
+        if inside {
+            return true;
+        }
     }
-    let point = (lon, lat);
-    rings.iter().any(|ring| ring.windows(2).any(|pair| point_on_segment(point, pair[0], pair[1])))
+    false
 }
 
 pub fn point_in_area(ds: &DataSet, area: Prim, lon: f64, lat: f64) -> bool {
@@ -307,6 +322,17 @@ pub fn area_contains(ds: &DataSet, outer: Prim, inner: Prim) -> bool {
 /// multipolygon `Area` from `getCombinedPolygons`, which treats a `building:part`
 /// inside the outer boundary as inside even when it overlaps an inner ring.
 fn area_contains_outer(ds: &DataSet, outer: Prim, inner: Prim) -> bool {
+    // Necessary condition first: the inner primitive's box must fit in the
+    // outer one. For nested areas this rejects the wrong direction before any
+    // ring walk (the same guard `area_contains` uses).
+    if let (Some(a), Some(b)) = (bounds(ds, outer), bounds(ds, inner))
+        && (b.0 < a.0 - 1e-12
+            || b.1 < a.1 - 1e-12
+            || b.2 > a.2 + 1e-12
+            || b.3 > a.3 + 1e-12)
+    {
+        return false;
+    }
     let outer_rings = rings_split(ds, outer);
     let inner_rings = rings_split(ds, inner);
     let outer_rings = &outer_rings.0;
@@ -344,9 +370,10 @@ pub fn areas_cross(ds: &DataSet, a: Prim, b: Prim) -> bool {
         return true;
     }
     let strictly_inside = |outer: &[Vec<Point>], holes: &[Vec<Point>], lon: f64, lat: f64| {
+        // `point_inside_or_boundary(outer)` is implied by `point_in_rings`, so
+        // only the strictly-inside and not-on-boundary tests remain.
         point_in_rings(outer, lon, lat)
             && !point_in_rings(holes, lon, lat)
-            && !point_inside_or_boundary(outer, lon, lat) == false // boundary handled below
             && !outer
                 .iter()
                 .any(|ring| ring.windows(2).any(|pair| point_on_segment((lon, lat), pair[0], pair[1])))

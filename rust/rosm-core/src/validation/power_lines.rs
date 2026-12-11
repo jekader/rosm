@@ -61,8 +61,10 @@ struct SegmentRef {
 
 #[derive(Clone, Copy)]
 struct WaterSegment {
-    first: i64,
-    second: i64,
+    /// Projected endpoints, computed once when the water area is visited: the
+    /// crossing scan compares every power-line segment with every water one.
+    a: (f64, f64),
+    b: (f64, f64),
 }
 
 struct PowerLines<'a> {
@@ -115,15 +117,19 @@ impl<'a> PowerLines<'a> {
     }
 
     fn visit_node(&mut self, id: i64) {
-        let referrers = self.referrer_ways(id).to_vec();
-        if referrers.len() < 2 || !referrers.iter().any(|way| is_power_line_or_cable(way)) {
-            return;
-        }
-        let unrelated: Vec<Primitive> = referrers
-            .iter()
-            .filter(|way| !is_power_line_or_cable(way) && !self.is_related_to_power(way.id))
-            .map(|way| Primitive::Way(way.id))
-            .collect();
+        // Only nodes shared by a power line and an unrelated way matter; the
+        // referrer slice is borrowed, never copied.
+        let unrelated: Vec<Primitive> = {
+            let referrers = self.referrer_ways(id);
+            if referrers.len() < 2 || !referrers.iter().any(|way| is_power_line_or_cable(way)) {
+                return;
+            }
+            referrers
+                .iter()
+                .filter(|way| !is_power_line_or_cable(way) && !self.is_related_to_power(way.id))
+                .map(|way| Primitive::Way(way.id))
+                .collect()
+        };
         if unrelated.is_empty() {
             return;
         }
@@ -183,12 +189,13 @@ impl<'a> PowerLines<'a> {
 
     fn add_water_way_segments(&mut self, way: &Way) {
         for pair in way.nodes.windows(2) {
-            if self.coords(pair[0]).is_some() && self.coords(pair[1]).is_some() {
-                self.water_segments.push(WaterSegment {
-                    first: pair[0],
-                    second: pair[1],
-                });
-            }
+            let (Some(first), Some(second)) = (self.coords(pair[0]), self.coords(pair[1])) else {
+                continue;
+            };
+            self.water_segments.push(WaterSegment {
+                a: project_web_mercator(first.0, first.1),
+                b: project_web_mercator(second.0, second.1),
+            });
         }
     }
 
@@ -468,15 +475,17 @@ impl<'a> PowerLines<'a> {
             };
             let a1 = project_web_mercator(first.0, first.1);
             let a2 = project_web_mercator(second.0, second.1);
+            let (min_x, max_x) = (a1.0.min(a2.0), a1.0.max(a2.0));
+            let (min_y, max_y) = (a1.1.min(a2.1), a1.1.max(a2.1));
             for segment in &self.water_segments {
-                let (Some(third), Some(fourth)) =
-                    (self.coords(segment.first), self.coords(segment.second))
-                else {
+                if max_x < segment.a.0.min(segment.b.0)
+                    || min_x > segment.a.0.max(segment.b.0)
+                    || max_y < segment.a.1.min(segment.b.1)
+                    || min_y > segment.a.1.max(segment.b.1)
+                {
                     continue;
-                };
-                let b1 = project_web_mercator(third.0, third.1);
-                let b2 = project_web_mercator(fourth.0, fourth.1);
-                if let Some(point) = segment_intersection(a1, a2, b1, b2) {
+                }
+                if let Some(point) = segment_intersection(a1, a2, segment.a, segment.b) {
                     crossing_ways.insert(way.id);
                     if !positions.contains(&point) {
                         positions.push(point);

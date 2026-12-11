@@ -900,34 +900,18 @@ impl LinkSelector {
                     mask & KIND_RELATION != 0,
                 );
                 let layer = osm_layer(env.ds, osm);
-                let relation_members: Vec<Prim> = match osm {
-                    Prim::Relation(id) => env
-                        .ds
-                        .relation(id)
-                        .map(|relation| {
-                            relation
-                                .members
-                                .iter()
-                                .filter_map(|(kind, member, _)| match kind.as_str() {
-                                    "node" => Some(Prim::Node(*member)),
-                                    "way" => Some(Prim::Way(*member)),
-                                    "relation" => Some(Prim::Relation(*member)),
-                                    _ => None,
-                                })
-                                .collect()
-                        })
-                        .unwrap_or_default(),
-                    _ => Vec::new(),
-                };
                 for candidate in candidates {
-                    if candidate == osm || relation_members.contains(&candidate) {
+                    if candidate == osm {
                         continue;
                     }
-                    // JOSM skips a relation that has the way as a member: a way
-                    // never crosses its own parent relation's area.
-                    if matches!(osm, Prim::Way(_))
-                        && spatial::is_member(env.ds, candidate, osm)
-                    {
+                    // The tag conditions are the most selective filter, so
+                    // they run before the per-candidate area/layer/member
+                    // lookups (the resulting set is the same either way).
+                    let mut left_state = MatchState {
+                        parent: Some(osm),
+                        ..MatchState::default()
+                    };
+                    if !self.left.matches(env, candidate, &mut left_state, cache) {
                         continue;
                     }
                     if !spatial::is_area(env.ds, candidate)
@@ -935,11 +919,17 @@ impl LinkSelector {
                     {
                         continue;
                     }
-                    let mut left_state = MatchState {
-                        parent: Some(osm),
-                        ..MatchState::default()
-                    };
-                    if !self.left.matches(env, candidate, &mut left_state, cache) {
+                    // A relation is skipped for its own members (JOSM builds
+                    // the member list; the member -> relations index answers
+                    // the same question without walking it).
+                    if spatial::is_member(env.ds, osm, candidate) {
+                        continue;
+                    }
+                    // JOSM skips a relation that has the way as a member: a way
+                    // never crosses its own parent relation's area.
+                    if matches!(osm, Prim::Way(_))
+                        && spatial::is_member(env.ds, candidate, osm)
+                    {
                         continue;
                     }
                     if spatial::areas_cross(env.ds, osm, candidate) {

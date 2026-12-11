@@ -1,0 +1,5 @@
+# The notes dock list with filters, search, ages and the per-note actions.
+notes-demo
+note-window off
+dock-section notes on
+note-filter all

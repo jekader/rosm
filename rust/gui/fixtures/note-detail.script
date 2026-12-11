@@ -1,0 +1,5 @@
+# The note detail window with every comment, the status and the actions.
+notes-demo
+note-window off
+dock-section notes on
+note-detail 102

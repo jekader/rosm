@@ -1085,6 +1085,11 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
             app.services.notes.open = true;
             app.services.notes.visible = true;
             app.services.notes.selected = Some(101);
+            app.services.notes.me = Some("mapper".to_owned());
+            app.services.notes.bounds = Some(rosm_core::api::Bounds::new(
+                (52.9000, 8.4048),
+                (52.9016, 8.4064),
+            ));
             app.services.notes.notes = vec![
                 Note {
                     id: 101,
@@ -1131,6 +1136,28 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
                 .map_err(|_| "note id is not a number".to_owned())?;
             app.select_note(id);
         }
+        "note-detail" => {
+            // note-detail [ID]: open the detail window, optionally on a note.
+            let text = rest.trim();
+            if text.is_empty() {
+                app.services.notes.detail_open = true;
+            } else {
+                let id: i64 = text
+                    .parse()
+                    .map_err(|_| "note id is not a number".to_owned())?;
+                app.open_note_detail(id);
+            }
+        }
+        "note-detail-close" => app.services.notes.detail_open = false,
+        "note-window" => {
+            app.services.notes.open = !matches!(rest.trim(), "off" | "false" | "0");
+        }
+        "note-filter" => {
+            let filter = crate::services::NoteFilter::from_key(rest)
+                .ok_or_else(|| format!("unknown note filter {rest:?}"))?;
+            app.set_note_filter(filter);
+        }
+        "note-me" => app.services.notes.me = Some(rest.trim().to_owned()),
         "close-changeset" => app.open_close_changeset_dialog(),
         "close-changeset-demo" => {
             app.open_close_changeset_dialog();
@@ -1810,7 +1837,8 @@ mod tests {
             &mut app,
             "help\ndock-section tags off\ndock off\n\
              gpx fixtures/track.gpx\ngpx-remove 0\n\
-             notes-demo\nnotes-layer off\nclose-dialog\n",
+             notes-demo\nnote-filter open\nnote-detail 102\nnote-detail-close\n\
+             notes-layer off\nclose-dialog\n",
         )
         .unwrap();
         assert!(!app.shell.help.open);
@@ -1818,6 +1846,8 @@ mod tests {
         assert!(!app.shell.right_dock_open);
         assert!(app.layers.items.is_empty());
         assert!(!app.services.notes.visible);
+        assert_eq!(app.services.notes.mode, crate::services::NoteFilter::Open);
+        assert!(!app.services.notes.detail_open);
         assert!(run_script(&mut app, "dock-section bogus\n").is_err());
     }
 

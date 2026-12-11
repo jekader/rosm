@@ -389,6 +389,26 @@ fn with_opacity(color: Color32, opacity: f32) -> Color32 {
     Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), alpha)
 }
 
+/// The screen bounds of a polyline, for the pan cache's viewport test.
+fn points_bounds(points: &[Pos2]) -> Rect {
+    points
+        .iter()
+        .fold(Rect::NOTHING, |bounds, point| {
+            bounds.union(Rect::from_center_size(*point, Vec2::ZERO))
+        })
+}
+
+/// Margin the pan shape cache pre-renders around the viewport, as a fraction
+/// of the viewport width and height on each side.
+const SHAPE_CACHE_MARGIN: f32 = 0.25;
+
+/// `ROSM_NO_PAN_CACHE=1` disables the pan shape cache, for a before/after
+/// benchmark and for tests that want the uncached path.
+fn pan_cache_enabled() -> bool {
+    static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ENABLED.get_or_init(|| std::env::var_os("ROSM_NO_PAN_CACHE").is_none())
+}
+
 /// Conservative vertex cost of one shape, using the calibrated model in
 /// [`crate::budget`].
 fn shape_cost(shape: &egui::Shape) -> usize {
@@ -410,24 +430,162 @@ fn shape_cost(shape: &egui::Shape) -> usize {
     }
 }
 
+/// One egui draw instruction the map emitted, kept so a pan can replay it
+/// without projecting or styling the data again.
+#[derive(Clone, Debug)]
+enum PaintOp {
+    Shape(egui::Shape),
+    Text {
+        pos: Pos2,
+        anchor: Align2,
+        text: String,
+        font: FontId,
+        color: Color32,
+    },
+    Svg {
+        shape: std::rc::Rc<crate::svg::IconShape>,
+        center: Pos2,
+        width: f32,
+        height: f32,
+        opacity: f32,
+    },
+}
+
+/// A recorded op with its budget charge and the group (primitive) it belongs to.
+#[derive(Clone, Debug)]
+struct RecordedOp {
+    group: usize,
+    layer: Layer,
+    overlay: bool,
+    cost: usize,
+    op: PaintOp,
+}
+
+/// How a recorded group is tested against the viewport on replay.
+#[derive(Clone, Copy, Debug)]
+enum GroupGeometry {
+    /// Areas and ways: the screen bounds must intersect the viewport.
+    Bounds(Rect),
+    /// Nodes: the point must be inside the viewport.
+    Point(Pos2),
+    /// Selection and hover overlays: always drawn.
+    Always,
+}
+
+/// What kind of primitive a recorded group came from, for the paint statistics.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum GroupKind {
+    Area,
+    Way,
+    SelectedWay,
+    Node,
+    HighlightedNode,
+}
+
+/// One primitive's worth of recorded paint.
+#[derive(Clone, Copy, Debug)]
+struct GroupMeta {
+    geometry: GroupGeometry,
+    /// Estimated scene cost at full detail (zero for overlays).
+    cost: usize,
+    minor: bool,
+    label_cost: usize,
+    /// Screen points of a way (for the paint statistics).
+    points: usize,
+    /// Rings of a relation area (for the paint statistics).
+    rings: usize,
+    kind: GroupKind,
+}
+
+impl GroupMeta {
+    fn visible(&self, rect: Rect, delta: Vec2) -> bool {
+        match self.geometry {
+            GroupGeometry::Bounds(bounds) => bounds.translate(delta).intersects(rect),
+            GroupGeometry::Point(pos) => rect.contains(pos + delta),
+            GroupGeometry::Always => true,
+        }
+    }
+}
+
+/// The shapes of one recorded paint pass, grouped by primitive.
+#[derive(Default)]
+struct Recorder {
+    groups: Vec<GroupMeta>,
+    ops: Vec<RecordedOp>,
+}
+
+/// A viewport's recorded shapes plus the pan margin around it. While the view
+/// stays inside `margin` the shapes are replayed translated by the pan delta;
+/// leaving it (or any other view change) rebuilds.
+#[derive(Clone, Debug)]
+struct ShapeCache {
+    key: Option<u64>,
+    viewport: Rect,
+    /// Projected centre the shapes were recorded at.
+    center: (f64, f64),
+    groups: Vec<GroupMeta>,
+    ops: Vec<RecordedOp>,
+    cost: usize,
+    stats: PaintStats,
+    builds: u64,
+    hits: u64,
+}
+
+impl Default for ShapeCache {
+    fn default() -> Self {
+        Self {
+            key: None,
+            viewport: Rect::NOTHING,
+            center: (0.0, 0.0),
+            groups: Vec::new(),
+            ops: Vec::new(),
+            cost: 0,
+            stats: PaintStats::default(),
+            builds: 0,
+            hits: 0,
+        }
+    }
+}
+
+impl ShapeCache {
+    fn invalidate(&mut self) {
+        self.key = None;
+        self.center = (0.0, 0.0);
+        self.groups.clear();
+        self.ops.clear();
+        self.cost = 0;
+    }
+}
+
+/// Where the budgeted paint path sends its shapes.
+enum PaintTarget<'p> {
+    /// Draw into the live egui painter.
+    Live(&'p Painter),
+    /// Record shapes for the pan cache instead of drawing them.
+    Record(&'p mut Recorder),
+}
+
 /// A painter that charges every shape against the frame's vertex budget
 /// before handing it to egui. The current [`Layer`] routes the charge to the
 /// right pool and to the `--bench-vertices` breakdown.
 struct BudgetedPainter<'p, 'a> {
-    painter: &'p Painter,
+    target: PaintTarget<'p>,
     charge: &'p mut Charge<'a>,
     layer: Layer,
     /// Selection and hover overlays bypass the category pools.
     overlay: bool,
+    /// The recorded group the next shape belongs to.
+    group: usize,
 }
 
 impl<'p, 'a> BudgetedPainter<'p, 'a> {
-    fn new(painter: &'p Painter, charge: &'p mut Charge<'a>, layer: Layer) -> Self {
+    fn new(target: PaintTarget<'p>, charge: &'p mut Charge<'a>, layer: Layer) -> Self {
         Self {
-            painter,
+            target,
             charge,
             layer,
             overlay: false,
+            group: usize::MAX,
         }
     }
 
@@ -439,6 +597,30 @@ impl<'p, 'a> BudgetedPainter<'p, 'a> {
         self.overlay = overlay;
     }
 
+    /// Starts a recorded group; returns its index (unused in live mode).
+    fn begin_group(&mut self, meta: GroupMeta) -> usize {
+        match &mut self.target {
+            PaintTarget::Live(_) => usize::MAX,
+            PaintTarget::Record(recorder) => {
+                recorder.groups.push(meta);
+                self.group = recorder.groups.len() - 1;
+                self.group
+            }
+        }
+    }
+
+    /// Whether this painter records shapes instead of drawing them.
+    fn recording(&self) -> bool {
+        matches!(self.target, PaintTarget::Record(_))
+    }
+
+    /// Continues a previous group (a way's label is painted after every line).
+    fn set_group(&mut self, group: usize) {
+        if matches!(self.target, PaintTarget::Record(_)) {
+            self.group = group;
+        }
+    }
+
     /// Charges `vertices` against the current layer, drawing only if it fits.
     fn charge(&mut self, vertices: usize) -> bool {
         if self.overlay {
@@ -448,10 +630,27 @@ impl<'p, 'a> BudgetedPainter<'p, 'a> {
         }
     }
 
+    fn record(&mut self, cost: usize, op: PaintOp) {
+        if let PaintTarget::Record(recorder) = &mut self.target {
+            recorder.ops.push(RecordedOp {
+                group: self.group,
+                layer: self.layer,
+                overlay: self.overlay,
+                cost,
+                op,
+            });
+        }
+    }
+
     fn add(&mut self, shape: egui::Shape) -> bool {
         let cost = shape_cost(&shape);
         if cost == 0 || self.charge(cost) {
-            self.painter.add(shape);
+            match &mut self.target {
+                PaintTarget::Live(painter) => {
+                    painter.add(shape);
+                }
+                PaintTarget::Record(_) => self.record(cost, PaintOp::Shape(shape)),
+            }
             true
         } else {
             false
@@ -467,35 +666,38 @@ impl<'p, 'a> BudgetedPainter<'p, 'a> {
         color: Color32,
     ) -> bool {
         let text = text.to_string();
-        if !self.charge(budget::text_cost(&text)) {
+        let cost = budget::text_cost(&text);
+        if !self.charge(cost) {
             return false;
         }
-        self.painter.text(pos, anchor, text, font, color);
+        match &mut self.target {
+            PaintTarget::Live(painter) => {
+                painter.text(pos, anchor, text, font, color);
+            }
+            PaintTarget::Record(_) => self.record(
+                cost,
+                PaintOp::Text {
+                    pos,
+                    anchor,
+                    text,
+                    font,
+                    color,
+                },
+            ),
+        }
         true
     }
 
     fn circle_filled(&mut self, center: Pos2, radius: f32, color: Color32) -> bool {
-        if !self.charge(budget::circle_cost(radius)) {
-            return false;
-        }
-        self.painter.circle_filled(center, radius, color);
-        true
+        self.add(egui::Shape::circle_filled(center, radius, color))
     }
 
     fn circle_stroke(&mut self, center: Pos2, radius: f32, stroke: Stroke) -> bool {
-        if !self.charge(budget::circle_cost(radius)) {
-            return false;
-        }
-        self.painter.circle_stroke(center, radius, stroke);
-        true
+        self.add(egui::Shape::circle_stroke(center, radius, stroke))
     }
 
     fn line_segment(&mut self, points: [Pos2; 2], stroke: Stroke) -> bool {
-        if !self.charge(budget::line_cost(2)) {
-            return false;
-        }
-        self.painter.line_segment(points, stroke);
-        true
+        self.add(egui::Shape::line_segment(points, stroke))
     }
 
     fn rect_filled(
@@ -504,11 +706,7 @@ impl<'p, 'a> BudgetedPainter<'p, 'a> {
         rounding: impl Into<egui::epaint::CornerRadius>,
         color: Color32,
     ) -> bool {
-        if !self.charge(8) {
-            return false;
-        }
-        self.painter.rect_filled(rect, rounding, color);
-        true
+        self.add(egui::Shape::rect_filled(rect, rounding, color))
     }
 
     fn image(
@@ -518,17 +716,39 @@ impl<'p, 'a> BudgetedPainter<'p, 'a> {
         uv: Rect,
         tint: Color32,
     ) -> bool {
-        if !self.charge(4) {
-            return false;
-        }
-        self.painter.image(texture_id, rect, uv, tint);
-        true
+        self.add(egui::Shape::image(texture_id, rect, uv, tint))
     }
 
-    /// The raw painter, for helpers that emit outside this wrapper; the caller
-    /// charges their cost first.
-    fn raw(&self) -> &Painter {
-        self.painter
+    /// Draws (or records) one cached SVG icon. The caller does not charge it:
+    /// the icon cost is charged here as one unit.
+    fn svg(
+        &mut self,
+        shape: std::rc::Rc<crate::svg::IconShape>,
+        center: Pos2,
+        width: f32,
+        height: f32,
+        opacity: f32,
+    ) -> bool {
+        let cost = budget::icon_cost(&shape);
+        if !self.charge(cost) {
+            return false;
+        }
+        match &mut self.target {
+            PaintTarget::Live(painter) => {
+                crate::svg::paint_sized(painter, &shape, center, width, height, opacity);
+            }
+            PaintTarget::Record(_) => self.record(
+                cost,
+                PaintOp::Svg {
+                    shape,
+                    center,
+                    width,
+                    height,
+                    opacity,
+                },
+            ),
+        }
+        true
     }
 }
 
@@ -907,20 +1127,17 @@ fn paint_repeat_image(
         RepeatAlign::Bottom => height * 0.5,
         RepeatAlign::Center => 0.0,
     };
-    let cost = budget::icon_cost(&shape);
     for (pos, direction) in repeat_positions(points, width, style.repeat_image_offset) {
-        if !painter.charge(cost) {
-            return;
-        }
         let normal = Vec2::new(-direction.y, direction.x);
-        crate::svg::paint_sized(
-            painter.raw(),
-            &shape,
+        if !painter.svg(
+            shape.clone(),
             pos + normal * shift,
             width,
             height,
             style.opacity,
-        );
+        ) {
+            return;
+        }
     }
 }
 
@@ -1360,10 +1577,7 @@ fn paint_icon_marker(
     opacity: f32,
 ) {
     if let Some(shape) = crate::svg::load(icon) {
-        let cost = budget::icon_cost(&shape);
-        if painter.charge(cost) {
-            crate::svg::paint(painter.raw(), &shape, pos, 16.0, opacity);
-        }
+        painter.svg(shape, pos, 16.0, 16.0, opacity);
         return;
     }
     let color = icon_color(icon);
@@ -1417,6 +1631,9 @@ pub struct MapView {
     /// Projected geometry and spatial index, rebuilt when the document changes.
     cache: RefCell<MapCache>,
     stats: Cell<PaintStats>,
+    /// Recorded shapes of the last full-detail paint, replayed while panning
+    /// inside its pre-rendered margin.
+    shape_cache: RefCell<ShapeCache>,
     /// Vertex allowance for one painted frame; the paint path degrades
     /// instead of handing egui more than this.
     vertex_budget: Cell<usize>,
@@ -1441,6 +1658,7 @@ impl Default for MapView {
             disabled: HashSet::new(),
             cache: RefCell::new(MapCache::default()),
             stats: Cell::new(PaintStats::default()),
+            shape_cache: RefCell::new(ShapeCache::default()),
             vertex_budget: Cell::new(FRAME_VERTEX_BUDGET),
             hover_highlight: Cell::new(None),
         }
@@ -1465,6 +1683,17 @@ impl MapView {
     /// Drops the cached projected geometry after the document changed.
     pub fn invalidate(&self) {
         self.cache.borrow_mut().reset(0);
+        self.shape_cache.borrow_mut().invalidate();
+    }
+
+    /// How many times the pan shape cache has been rebuilt (diagnostics).
+    pub fn shape_cache_builds(&self) -> u64 {
+        self.shape_cache.borrow().builds
+    }
+
+    /// How many times a frame replayed the pan shape cache (diagnostics).
+    pub fn shape_cache_hits(&self) -> u64 {
+        self.shape_cache.borrow().hits
     }
 
     /// Sets the primitive highlighted like a selected one for the next paint
@@ -2301,15 +2530,17 @@ impl MapView {
 
     /// [`MapView::paint_data`] against a frame budget shared by every data
     /// layer painted in the same egui frame.
-    #[allow(clippy::too_many_arguments)]
-    /// [`MapView::paint_data`] against a frame budget shared by every data
-    /// layer painted in the same egui frame.
     ///
     /// The layer is gathered first (areas, ways, nodes), then a [`Plan`] picks
     /// the mildest degradation that fits the remaining budget, and only then
     /// is anything painted. Every shape is charged before it reaches egui, so
     /// the painted frame can never exceed the budget even when the estimate
     /// was optimistic.
+    ///
+    /// A full-detail pass is recorded together with a pan margin around the
+    /// viewport; while panning stays inside that margin the recorded shapes
+    /// are replayed translated instead of projecting and styling the data
+    /// again.
     #[allow(clippy::too_many_arguments)]
     pub fn paint_data_with_budget(
         &self,
@@ -2321,6 +2552,298 @@ impl MapView {
         hovered: Option<i64>,
         budget: &mut FrameBudget,
     ) {
+        // A dragged primitive changes shape every frame; keep the live path.
+        if preview.is_none() && pan_cache_enabled() {
+            let key = self.shape_cache_key(rect, data, selection, hovered, budget);
+            if self.replay_shape_cache(painter, key, rect, selection, hovered, budget) {
+                return;
+            }
+            let center_projection = self.center_projection();
+            let margin = Rect::from_center_size(
+                rect.center(),
+                rect.size() * (1.0 + 2.0 * SHAPE_CACHE_MARGIN),
+            );
+            let mut recorder = Recorder::default();
+            let mut scratch = FrameBudget::new(budget.remaining());
+            let cacheable = self.paint_scene(
+                PaintTarget::Record(&mut recorder),
+                margin,
+                data,
+                selection,
+                preview,
+                hovered,
+                &mut scratch,
+            );
+            if cacheable && scratch.used <= budget.remaining() {
+                let stats = self.stats.get();
+                {
+                    let mut cache = self.shape_cache.borrow_mut();
+                    cache.key = Some(key);
+                    cache.viewport = rect;
+                    cache.center = center_projection;
+                    cache.groups = recorder.groups;
+                    cache.ops = recorder.ops;
+                    cache.cost = scratch.used;
+                    cache.stats = stats;
+                    cache.builds += 1;
+                }
+                if self.replay_shape_cache(painter, key, rect, selection, hovered, budget) {
+                    return;
+                }
+            } else {
+                self.shape_cache.borrow_mut().invalidate();
+            }
+        }
+        self.paint_scene(
+            PaintTarget::Live(painter),
+            rect,
+            data,
+            selection,
+            preview,
+            hovered,
+            budget,
+        );
+    }
+
+    /// The primitive-independent state a recorded pan scene is valid for.
+    fn shape_cache_key(
+        &self,
+        rect: Rect,
+        data: &DataSet,
+        selection: &Selection,
+        hovered: Option<i64>,
+        budget: &FrameBudget,
+    ) -> u64 {
+        use std::hash::{Hash, Hasher};
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        rect.width().to_bits().hash(&mut hasher);
+        rect.height().to_bits().hash(&mut hasher);
+        self.zoom.to_bits().hash(&mut hasher);
+        self.projection.id().hash(&mut hasher);
+        (data as *const DataSet as usize).hash(&mut hasher);
+        self.cache.borrow().revision().hash(&mut hasher);
+        self.style.fingerprint().hash(&mut hasher);
+        self.show_nodes.hash(&mut hasher);
+        self.show_ways.hash(&mut hasher);
+        for primitive in selection.items() {
+            primitive.hash(&mut hasher);
+        }
+        let mut hidden: Vec<PrimitiveRef> = self.hidden.iter().copied().collect();
+        hidden.sort_unstable();
+        hidden.hash(&mut hasher);
+        let mut disabled: Vec<PrimitiveRef> = self.disabled.iter().copied().collect();
+        disabled.sort_unstable();
+        disabled.hash(&mut hasher);
+        // `hovered` is transient and only paints a two-circle highlight, so
+        // it is excluded from the recording and drawn live on replay.
+        self.hover_highlight.get().hash(&mut hasher);
+        budget.remaining().hash(&mut hasher);
+        hasher.finish()
+    }
+
+    /// Draws the recorded shapes of `key` translated by the pan delta when the
+    /// viewport is still inside the cached margin. Returns false (without
+    /// touching the budget) when a rebuild is needed.
+    fn replay_shape_cache(
+        &self,
+        painter: &Painter,
+        key: u64,
+        rect: Rect,
+        selection: &Selection,
+        hovered: Option<i64>,
+        budget: &mut FrameBudget,
+    ) -> bool {
+        // The recorded scene may have been built with the node level of detail
+        // on (it had more nodes, in the margin). That is only replayable when
+        // this viewport is over the cap too; otherwise today's path would draw
+        // node dots the recording does not contain.
+        let actual_node_lod = {
+            let world = self.world_bounds_at(rect, self.center_projection());
+            let data_cache = self.cache.borrow();
+            data_cache.count_nodes_in(&world) > NODE_DRAW_CAP * 2
+        };
+        let mut cache = self.shape_cache.borrow_mut();
+        let center = self.center_projection();
+        // The viewport can also move on screen (a dock resized) while the
+        // map centre changes: both are one screen-space translation.
+        let delta = Vec2::new(
+            ((cache.center.0 - center.0) * self.zoom) as f32,
+            (-(cache.center.1 - center.1) * self.zoom) as f32,
+        ) + (rect.center() - cache.viewport.center());
+        let margin = cache.viewport.size() * SHAPE_CACHE_MARGIN;
+        if cache.key != Some(key)
+            || delta.x.abs() > margin.x
+            || delta.y.abs() > margin.y
+            || budget.remaining() < cache.cost
+            || (cache.stats.node_lod && !actual_node_lod)
+        {
+            return false;
+        }
+        let mut visible = Vec::with_capacity(cache.groups.len());
+        let mut scene = SceneCost::default();
+        for group in &cache.groups {
+            let shown = group.visible(rect, delta);
+            visible.push(shown);
+            if !shown {
+                continue;
+            }
+            match group.kind {
+                GroupKind::Area => {
+                    scene.areas += group.cost;
+                    scene.area_count += 1;
+                    if group.minor {
+                        scene.minor_areas += group.cost;
+                    }
+                    scene.area_labels += group.label_cost;
+                }
+                GroupKind::Way => {
+                    scene.ways += group.cost;
+                    scene.way_count += 1;
+                    if group.minor {
+                        scene.minor_ways += group.cost;
+                    }
+                    scene.way_labels += group.label_cost;
+                }
+                GroupKind::Node => {
+                    scene.nodes += group.cost;
+                    scene.node_count += 1;
+                    scene.node_labels += group.label_cost;
+                }
+                GroupKind::SelectedWay | GroupKind::HighlightedNode => {}
+            }
+        }
+        let plan = Plan::for_scene(&scene, budget.remaining());
+        if plan.detail != Detail::Full {
+            return false;
+        }
+        let mut charge = Charge::new(&plan, budget);
+        for recorded in &cache.ops {
+            if !visible[recorded.group] {
+                continue;
+            }
+            let fits = if recorded.overlay {
+                charge.charge_overlay(recorded.layer, recorded.cost)
+            } else {
+                charge.charge(recorded.layer, recorded.cost)
+            };
+            if !fits {
+                continue;
+            }
+            match &recorded.op {
+                PaintOp::Shape(shape) => {
+                    let mut shape = shape.clone();
+                    shape.translate(delta);
+                    painter.add(shape);
+                }
+                PaintOp::Text {
+                    pos,
+                    anchor,
+                    text,
+                    font,
+                    color,
+                } => {
+                    painter.text(*pos + delta, *anchor, text.clone(), font.clone(), *color);
+                }
+                PaintOp::Svg {
+                    shape,
+                    center,
+                    width,
+                    height,
+                    opacity,
+                } => crate::svg::paint_sized(
+                    painter,
+                    shape,
+                    *center + delta,
+                    *width,
+                    *height,
+                    *opacity,
+                ),
+            }
+        }
+        // The hovered node's highlight follows the pointer, so it is drawn
+        // here instead of being part of the recording.
+        let mut hovered_drawn = 0;
+        if cache.stats.node_lod
+            && let Some(id) = hovered
+            && !selection.contains(PrimitiveRef::Node(id))
+            && !self.filtered_out(PrimitiveRef::Node(id))
+        {
+            let data_cache = self.cache.borrow();
+            if let Some(node) = data_cache.node_by_id(id) {
+                let pos =
+                    self.screen_from_world(rect, self.center_projection(), node.x, node.y);
+                if charge.charge(Layer::NodeSymbol, budget::circle_cost(3.0)) {
+                    painter.circle_filled(pos, 3.0, NODE_COLOR);
+                }
+                if charge.charge(Layer::NodeSymbol, budget::circle_cost(6.0)) {
+                    painter.circle_stroke(pos, 6.0, Stroke::new(1.5, SNAP_COLOR));
+                }
+                hovered_drawn = 1;
+            }
+        }
+        let mut stats = cache.stats;
+        let (mut ways_drawn, mut way_points) = (0, 0);
+        let (mut nodes_visible, mut nodes_drawn) = (0, 0);
+        let (mut relation_areas, mut relation_rings) = (0, 0);
+        for (index, group) in cache.groups.iter().enumerate() {
+            if !visible[index] {
+                continue;
+            }
+            match group.kind {
+                GroupKind::Area => {
+                    relation_areas += 1;
+                    relation_rings += group.rings;
+                }
+                GroupKind::Way | GroupKind::SelectedWay => {
+                    ways_drawn += 1;
+                    way_points += group.points;
+                }
+                GroupKind::Node => {
+                    nodes_visible += 1;
+                    nodes_drawn += 1;
+                }
+                GroupKind::HighlightedNode => nodes_drawn += 1,
+            }
+        }
+        stats.ways_visible = ways_drawn;
+        stats.ways_drawn = ways_drawn;
+        stats.way_points = way_points;
+        if stats.node_lod {
+            // The recording has no regular node dots (LOD hid them); the
+            // approximate visible count of the build stays, and only the
+            // overlay nodes were recorded.
+            stats.nodes_drawn = nodes_drawn + hovered_drawn;
+        } else {
+            stats.nodes_visible = nodes_visible;
+            stats.nodes_drawn = nodes_drawn;
+        }
+        stats.relation_areas = relation_areas;
+        stats.relation_rings = relation_rings;
+        stats.vertices = charge.stats();
+        stats.dropped = charge.dropped();
+        stats.vertex_budget = charge.limit();
+        stats.detail = plan.detail;
+        stats.scene_vertices = scene.total();
+        stats.plan_vertices = plan.allowance_total();
+        self.stats.set(stats);
+        cache.hits += 1;
+        true
+    }
+
+    /// The actual gather/plan/paint pass, shared by the live path and the pan
+    /// cache recording. Returns whether the frame was full detail with
+    /// nothing dropped (the only kind of frame the cache can replay).
+    #[allow(clippy::too_many_arguments)]
+    fn paint_scene(
+        &self,
+        target: PaintTarget<'_>,
+        rect: Rect,
+        data: &DataSet,
+        selection: &Selection,
+        preview: Option<&MovePreview>,
+        hovered: Option<i64>,
+        budget: &mut FrameBudget,
+    ) -> bool {
         let timing = std::env::var_os("ROSM_PAINT_TIMING").is_some();
         let started = std::time::Instant::now();
         let mut stats = PaintStats::default();
@@ -2626,7 +3149,7 @@ impl MapView {
         }
         let plan = Plan::for_scene(&scene, budget.remaining());
         let mut charge = Charge::new(&plan, budget);
-        let mut paint = BudgetedPainter::new(painter, &mut charge, Layer::WayFill);
+        let mut paint = BudgetedPainter::new(target, &mut charge, Layer::WayFill);
         stats.scene_vertices = scene.total();
         stats.plan_vertices = plan.allowance_total();
 
@@ -2640,6 +3163,19 @@ impl MapView {
                 continue;
             }
             drawn_areas += 1;
+            paint.begin_group(GroupMeta {
+                geometry: GroupGeometry::Bounds(area.bounds),
+                cost: area.cost,
+                minor: area.minor,
+                label_cost: area
+                    .label
+                    .as_ref()
+                    .map(|label| label_cost(&area.style, label))
+                    .unwrap_or(0),
+                points: 0,
+                rings: area.rings.len(),
+                kind: GroupKind::Area,
+            });
             paint.set_layer(Layer::AreaFill);
             if let Some(fill) = area.style.fill_color {
                 let colour = with_opacity(fill, area.style.fill_opacity * area.style.opacity);
@@ -2682,7 +3218,7 @@ impl MapView {
 
         // ---- paint: ways ----
         let tolerance = plan.detail.simplify_tolerance();
-        let mut kept: Vec<(&PaintedWay, Vec<Pos2>)> = Vec::new();
+        let mut kept: Vec<(&PaintedWay, Vec<Pos2>, usize)> = Vec::new();
         for way in &painted {
             if !plan.draw_ways || kept.len() >= plan.way_cap {
                 break;
@@ -2698,14 +3234,29 @@ impl MapView {
             if points.len() < 2 {
                 continue;
             }
-            kept.push((way, points));
+            let group = paint.begin_group(GroupMeta {
+                geometry: GroupGeometry::Bounds(points_bounds(&points)),
+                cost: way.cost,
+                minor: way.minor,
+                label_cost: way
+                    .label
+                    .as_ref()
+                    .map(|label| label_cost(&way.style, label))
+                    .unwrap_or(0),
+                points: points.len(),
+                rings: 0,
+                kind: GroupKind::Way,
+            });
+            kept.push((way, points, group));
         }
-        for (way, points) in &kept {
+        for (way, points, group) in &kept {
+            paint.set_group(*group);
             paint_way(&mut paint, way, points, &mut stats);
         }
         // Labels sit above the lines they name, and only at full detail.
         if plan.detail.draws_labels() {
-            for (way, points) in &kept {
+            for (way, points, group) in &kept {
+                paint.set_group(*group);
                 if let Some(label) = &way.label {
                     let colour = way.style.text_color.unwrap_or(Color32::WHITE);
                     let anchor = points
@@ -2733,6 +3284,15 @@ impl MapView {
         // outline instead of losing the fill.
         paint.set_overlay(true);
         for way in &selected_ways {
+            paint.begin_group(GroupMeta {
+                geometry: GroupGeometry::Bounds(points_bounds(&way.points)),
+                cost: 0,
+                minor: way.minor,
+                label_cost: 0,
+                points: way.points.len(),
+                rings: 0,
+                kind: GroupKind::SelectedWay,
+            });
             paint_way(&mut paint, way, &way.points, &mut stats);
         }
         paint.set_overlay(false);
@@ -2752,6 +3312,19 @@ impl MapView {
                     .map(|node| &node.tags)
                     .unwrap_or(&empty_tags);
                 paint.set_layer(Layer::NodeSymbol);
+                paint.begin_group(GroupMeta {
+                    geometry: GroupGeometry::Point(node.pos),
+                    cost: node.cost,
+                    minor: false,
+                    label_cost: node
+                        .label
+                        .as_ref()
+                        .map(|label| label_cost(&node.style, label))
+                        .unwrap_or(0),
+                    points: 0,
+                    rings: 0,
+                    kind: GroupKind::Node,
+                });
                 paint_styled_node_with_style(
                     &mut paint,
                     node.pos,
@@ -2791,13 +3364,24 @@ impl MapView {
                     pos += preview.offset(id);
                 }
                 paint.set_layer(Layer::NodeSymbol);
+                paint.begin_group(GroupMeta {
+                    geometry: GroupGeometry::Always,
+                    cost: 0,
+                    minor: false,
+                    label_cost: 0,
+                    points: 0,
+                    rings: 0,
+                    kind: GroupKind::HighlightedNode,
+                });
                 paint.circle_filled(pos, 4.0, NODE_COLOR);
                 paint.circle_stroke(pos, 7.0, Stroke::new(2.0, self.selection_color));
                 stats.nodes_drawn += 1;
             }
             // The hovered node is highlighted only when the LOD hid the regular
-            // dots; otherwise it is already drawn.
-            if node_lod
+            // dots; otherwise it is already drawn. It follows the pointer, so
+            // the recording leaves it out and the replay draws it live.
+            if !paint.recording()
+                && node_lod
                 && let Some(id) = hovered
                 && !selection.contains(PrimitiveRef::Node(id))
                 && !self.filtered_out(PrimitiveRef::Node(id))
@@ -2808,6 +3392,15 @@ impl MapView {
                     pos += preview.offset(id);
                 }
                 paint.set_layer(Layer::NodeSymbol);
+                paint.begin_group(GroupMeta {
+                    geometry: GroupGeometry::Always,
+                    cost: 0,
+                    minor: false,
+                    label_cost: 0,
+                    points: 0,
+                    rings: 0,
+                    kind: GroupKind::HighlightedNode,
+                });
                 paint.circle_filled(pos, 3.0, NODE_COLOR);
                 paint.circle_stroke(pos, 6.0, Stroke::new(1.5, SNAP_COLOR));
                 stats.nodes_drawn += 1;
@@ -2818,6 +3411,7 @@ impl MapView {
         stats.dropped = paint.charge.dropped();
         stats.vertex_budget = paint.charge.limit();
         stats.detail = plan.detail;
+        let cacheable = plan.detail == Detail::Full && paint.charge.dropped().is_empty();
         if timing {
             let total = started.elapsed();
             eprintln!(
@@ -2832,6 +3426,7 @@ impl MapView {
             );
         }
         self.stats.set(stats);
+        cacheable
     }
 
     /// What the last [`MapView::paint`] drew.
@@ -3368,6 +3963,123 @@ mod tests {
         view.paint(&painter(), r, &data, &Selection::default(), None, None);
         assert_eq!(view.last_stats().detail, Detail::Full);
         assert!(view.last_stats().dropped.is_empty());
+    }
+
+    /// Tessellated vertices inside `rect`, sorted canonically: the actual
+    /// raster input of a paint, independent of shape order.
+    fn painted_vertices(
+        view: &MapView,
+        data: &DataSet,
+        selection: &Selection,
+        rect: Rect,
+    ) -> Vec<(Pos2, egui::Color32)> {
+        let context = egui::Context::default();
+        context.begin_pass(egui::RawInput {
+            screen_rect: Some(rect),
+            ..Default::default()
+        });
+        let painter = context.layer_painter(egui::LayerId::background());
+        view.paint(&painter, rect, data, selection, None, None);
+        let mut output = context.end_pass();
+        output.textures_delta.clear();
+        let mut vertices = Vec::new();
+        for primitive in context.tessellate(output.shapes, 1.0) {
+            if let egui::epaint::Primitive::Mesh(mesh) = primitive.primitive {
+                for vertex in mesh.vertices {
+                    if rect.expand(0.5).contains(vertex.pos) {
+                        vertices.push((vertex.pos, vertex.color));
+                    }
+                }
+            }
+        }
+        let key = |vertex: &(Pos2, egui::Color32)| {
+            (
+                (vertex.0.x * 100.0).round() as i32,
+                (vertex.0.y * 100.0).round() as i32,
+                vertex.1.to_array(),
+            )
+        };
+        vertices.sort_by_key(key);
+        vertices
+    }
+
+    #[test]
+    fn a_cached_pan_tessellates_like_a_fresh_view() {
+        let data = crate::bench::synthetic_dataset(40, 8);
+        let (min_lat, min_lon, max_lat, max_lon) = data_bounds(&data).unwrap();
+        let mut view = MapView::default();
+        view.fit_bounds(rect(), min_lat, min_lon, max_lat, max_lon);
+        let selection = Selection::default();
+        painted_vertices(&view, &data, &selection, rect());
+        view.pan(Vec2::new(100.0, 50.0));
+        let cached = painted_vertices(&view, &data, &selection, rect());
+        let mut fresh = MapView::default();
+        fresh.center_lat = view.center_lat;
+        fresh.center_lon = view.center_lon;
+        fresh.zoom = view.zoom;
+        let reference = painted_vertices(&fresh, &data, &selection, rect());
+        assert_vertices_match(&cached, &reference);
+
+        // The two egui passes can lay the canvas out a few pixels apart; the
+        // replay translates for that too.
+        let shifted = rect().translate(Vec2::new(0.0, 6.0));
+        let cached = painted_vertices(&view, &data, &selection, shifted);
+        let reference = painted_vertices(&fresh, &data, &selection, shifted);
+        assert_vertices_match(&cached, &reference);
+    }
+
+    fn assert_vertices_match(
+        cached: &[(Pos2, egui::Color32)],
+        reference: &[(Pos2, egui::Color32)],
+    ) {
+        assert_eq!(cached.len(), reference.len());
+        let mut worst = 0.0f32;
+        let mut colour_mismatches = 0;
+        for (a, b) in cached.iter().zip(reference) {
+            worst = worst.max((a.0 - b.0).length());
+            if a.1 != b.1 {
+                colour_mismatches += 1;
+            }
+        }
+        assert!(worst < 0.05, "worst vertex moved {worst} px");
+        assert_eq!(colour_mismatches, 0, "vertex colours changed");
+    }
+
+    #[test]
+    fn the_pan_shape_cache_reuses_the_view_and_rebuilds_when_it_leaves() {
+        let data = crate::bench::synthetic_dataset(800, 80);
+        let (min_lat, min_lon, max_lat, max_lon) = data_bounds(&data).unwrap();
+        let mut view = MapView::default();
+        view.fit_bounds(rect(), min_lat, min_lon, max_lat, max_lon);
+        let painter = painter();
+        let selection = Selection::default();
+        view.paint(&painter, rect(), &data, &selection, None, None);
+        let builds = view.shape_cache_builds();
+        let hits = view.shape_cache_hits();
+        assert!(builds >= 1, "the first paint records the scene");
+
+        // A pan inside the 25% margin replays the recorded shapes.
+        view.pan(Vec2::new(rect().width() * 0.1, rect().height() * 0.05));
+        view.paint(&painter, rect(), &data, &selection, None, None);
+        assert_eq!(
+            view.shape_cache_builds(),
+            builds,
+            "a pan inside the margin must not rebuild"
+        );
+        assert_eq!(view.shape_cache_hits(), hits + 1);
+
+        // Leaving the margin rebuilds exactly once (and the rebuilt scene is
+        // replayed for this frame).
+        view.pan(Vec2::new(rect().width(), 0.0));
+        view.paint(&painter, rect(), &data, &selection, None, None);
+        assert_eq!(view.shape_cache_builds(), builds + 1);
+        assert_eq!(view.shape_cache_hits(), hits + 2);
+
+        // A zoom change invalidates the recording.
+        view.zoom *= 2.0;
+        view.paint(&painter, rect(), &data, &selection, None, None);
+        assert_eq!(view.shape_cache_builds(), builds + 2);
+        assert_eq!(view.shape_cache_hits(), hits + 3);
     }
 
     #[test]

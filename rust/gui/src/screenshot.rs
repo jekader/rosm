@@ -315,10 +315,23 @@ pub fn bench_frames(
     height: u32,
     frames: usize,
 ) -> Result<BenchReport, Box<dyn std::error::Error>> {
+    bench_frames_with(app, width, height, frames, |_| {})
+}
+
+/// [`bench_frames`] with a hook that runs before every measured frame, for
+/// benchmarks that change the view (panning) between frames.
+pub fn bench_frames_with(
+    app: &mut RosmApp,
+    width: u32,
+    height: u32,
+    frames: usize,
+    mut before_frame: impl FnMut(&mut RosmApp),
+) -> Result<BenchReport, Box<dyn std::error::Error>> {
     let mut renderer = HeadlessRenderer::new(width, height)?;
     renderer.render(app)?;
     let mut report = BenchReport::default();
     for _ in 0..frames.max(1) {
+        before_frame(app);
         let (timing, shapes) = renderer.render(app)?;
         report.frames.push(timing);
         report.shapes = shapes;

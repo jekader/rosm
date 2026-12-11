@@ -1508,6 +1508,26 @@ impl Default for MapStyle {
 }
 
 impl MapStyle {
+    /// A cheap fingerprint of everything that changes painted styles: the
+    /// active style sources and the effective settings. Used by the map's pan
+    /// shape cache to drop its shapes when the style changes.
+    pub fn fingerprint(&self) -> u64 {
+        use std::hash::{Hash, Hasher};
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        self.name.hash(&mut hasher);
+        self.source_id.hash(&mut hasher);
+        for layer in &self.layers {
+            layer.entry.id().hash(&mut hasher);
+        }
+        let mut settings: Vec<(&String, &bool)> = self.setting_values.iter().collect();
+        settings.sort();
+        for (name, value) in settings {
+            name.hash(&mut hasher);
+            value.hash(&mut hasher);
+        }
+        hasher.finish()
+    }
+
     /// Selects a style by its stable id (`builtin:…` or `file:…`) and makes it
     /// the only enabled style. A file style that no longer exists is reloaded
     /// and reported as an error.

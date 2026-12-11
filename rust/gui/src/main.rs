@@ -55,6 +55,7 @@ USAGE:
     rosm-gui --screenshot <out.png> [--size WxH] [--style NAME|FILE] [--select KIND:ID] [--script FILE] [--script-times] <file.osm>
     rosm-gui --bench-frames N [--size WxH] [--style NAME|FILE] <file.osm>
     rosm-gui --bench-perf [--frames N] [--repeat N] [--size WxH] <file.osm>
+    rosm-gui --bench-pan [--frames N] [--size WxH] <file.osm>
     rosm-gui --bench-edit [--repeat N] <file.osm>
     rosm-gui --bench-vertices [--zooms Z,Z,...] [--size WxH] [--synthetic NxM] [<file.osm>]
     rosm-gui --validate-dump <out.tsv> <file.osm>
@@ -63,6 +64,7 @@ OPTIONS:
     --screenshot <out.png>  Render one frame headlessly and save it as a PNG.
     --bench-frames <N>      Render N frames headlessly and print the average phase times.
     --bench-perf            Time parse, app build, validator and two map views.
+    --bench-pan             Pan the map by 100 px steps at two zoom levels and time the frames.
     --bench-edit            Time the edit snapshot clone, real commands, undo and mass deletion.
     --bench-vertices        Report shapes and vertices per layer at each zoom level.
     --zooms <Z,Z,...>       Zoom levels for --bench-vertices (default 4,6,8,10,12,14,16,19).
@@ -91,6 +93,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut selection: Option<PrimitiveRef> = None;
     let mut bench_perf = false;
     let mut bench_edit = false;
+    let mut bench_pan = false;
     let mut bench_vertices = false;
     let mut vertex_zooms: Option<Vec<f64>> = None;
     let mut vertex_budget: Option<usize> = None;
@@ -121,6 +124,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             "--bench-perf" => bench_perf = true,
             "--bench-edit" => bench_edit = true,
+            "--bench-pan" => bench_pan = true,
             "--bench-vertices" => bench_vertices = true,
             "--zooms" => {
                 let value = args.next().ok_or_else(|| {
@@ -276,6 +280,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 validate: perf_validate,
             },
         )?;
+        return Ok(());
+    }
+    if bench_pan {
+        let Some(file) = file.as_ref() else {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!("--bench-pan needs an OSM file\n\n{USAGE}"),
+            )
+            .into());
+        };
+        bench::run_pan(file, size, perf_frames)?;
         return Ok(());
     }
     if bench_edit {

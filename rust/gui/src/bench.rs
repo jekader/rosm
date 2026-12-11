@@ -21,7 +21,7 @@ use rosm_core::{DataSet, Editor, Primitive};
 use crate::app::{RosmApp, read_osm_file};
 use crate::budget::{FRAME_VERTEX_BUDGET, Layer, MAX_BUFFER_BYTES, VERTEX_BYTES};
 use crate::map::data_bounds;
-use crate::screenshot::bench_frames;
+use crate::screenshot::{bench_frames, bench_frames_with};
 use crate::tools::Selection;
 
 /// Runs the GUI validator path once and writes every finding as one TSV line
@@ -769,5 +769,74 @@ pub fn run(path: &Path, options: PerfOptions) -> Result<(), Box<dyn Error>> {
         millis(total_start.elapsed()),
         rss_label()
     );
+    Ok(())
+}
+
+/// Pans the map by 100 px steps at two zoom levels and reports the average
+/// frame time, so a pan optimised for cached shapes can be compared with the
+/// uncached path on the same data.
+pub fn run_pan(
+    path: &Path,
+    size: (u32, u32),
+    frames: usize,
+) -> Result<(), Box<dyn Error>> {
+    let data = read_osm_file(path)?;
+    let mut app = RosmApp::new(data);
+    let Some((min_lat, min_lon, max_lat, max_lon)) = data_bounds(app.data()) else {
+        return Err("the document has no bounds".into());
+    };
+    let (center_lat, center_lon) = ((min_lat + max_lat) / 2.0, (min_lon + max_lon) / 2.0);
+    let rect = Rect::from_min_size(
+        Pos2::ZERO,
+        Vec2::new(size.0 as f32, size.1 as f32),
+    );
+    app.map
+        .fit_bounds(rect, min_lat, min_lon, max_lat, max_lon);
+    let country_zoom = app.map.zoom_level();
+    println!(
+        "rosm-gui pan bench: {} at {}x{}, {} frames per zoom",
+        path.display(),
+        size.0,
+        size.1,
+        frames
+    );
+    for (name, zoom) in [("country", country_zoom), ("close", country_zoom + 4.0)] {
+        app.set_view(center_lat, center_lon, zoom);
+        let builds_before = app.map.shape_cache_builds();
+        let hits_before = app.map.shape_cache_hits();
+        // Pan 100 px per frame, reversing every two steps so the view stays
+        // inside the pre-rendered margin.
+        let mut travelled = 0.0f32;
+        let mut direction = 1.0f32;
+        let report = bench_frames_with(&mut app, size.0, size.1, frames, |app| {
+            app.map.pan(Vec2::new(100.0 * direction, 0.0));
+            travelled += 100.0;
+            if travelled >= 200.0 {
+                travelled = 0.0;
+                direction = -direction;
+            }
+        })?;
+        let average = report.average();
+        let stats = report.stats;
+        println!(
+            "pan-{name}: z {:.2}, {} frames, avg {:.1} ms ({:.1} fps): ui {:.1} ms, \
+             tessellate {:.1} ms, gpu {:.1} ms; cache builds {}, hits {}; ways {} drawn / \
+             {} points, nodes {} drawn, detail {}",
+            app.map.zoom_level(),
+            report.frames.len(),
+            millis(average.total()),
+            1.0 / average.total().as_secs_f64().max(1e-9),
+            millis(average.ui),
+            millis(average.tessellate),
+            millis(average.gpu),
+            app.map.shape_cache_builds() - builds_before,
+            app.map.shape_cache_hits() - hits_before,
+            stats.ways_drawn,
+            stats.way_points,
+            stats.nodes_drawn,
+            stats.detail.label(),
+        );
+    }
+    println!("peak rss {}", rss_label());
     Ok(())
 }

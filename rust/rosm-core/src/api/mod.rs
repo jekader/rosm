@@ -79,10 +79,10 @@ pub use config::{
 pub use error::ApiError;
 pub use gui::{
     Bounds, Changeset, ChangesetComment, ChangesetQuery, DiffError, GeocodeResult, HttpRequest,
-    HttpResponse, HttpResponseBytes, Note, NoteComment, OAuthToken, Transport, UploadConflict,
-    UploadResult, UreqTransport, build_osm_change, http_get_bytes, http_get_bytes_limited,
-    oauth_authorize_url, parse_changeset, parse_changesets, parse_diff_result, parse_nominatim,
-    parse_notes,
+    HttpResponse, HttpResponseBytes, Note, NoteComment, NotesDownload, NotesQuery, OAuthToken,
+    Transport, UploadConflict, UploadResult, UreqTransport, build_osm_change, http_get_bytes,
+    http_get_bytes_limited, oauth_authorize_url, parse_changeset, parse_changesets,
+    parse_diff_result, parse_nominatim, parse_notes, parse_notes_json,
 };
 pub use session::{
     Bbox, ConflictItem, ConflictKind, ConflictSummary, UploadOutcome, download, upload,

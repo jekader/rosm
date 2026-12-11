@@ -461,6 +461,17 @@ impl fmt::Display for ApiError {
 }
 
 impl ApiError {
+    /// A message for a failed notes download: an area refusal becomes the
+    /// notes guidance instead of a raw HTTP body.
+    pub fn notes_message(&self) -> String {
+        match self {
+            Self::Status {
+                code: 400 | 413, ..
+            } => NOTES_AREA_HINT.to_owned(),
+            other => other.to_string(),
+        }
+    }
+
     /// A message for a failed map download. An area refusal or an over-limit
     /// body becomes the OSM max-bbox guidance the UI can show, not a raw
     /// transport string.
@@ -828,6 +839,96 @@ impl Note {
             .map(|comment| comment.text.as_str())
             .unwrap_or("")
     }
+
+    /// Who opened the note (the first comment's author).
+    pub fn author(&self) -> Option<&str> {
+        self.comments
+            .first()
+            .and_then(|comment| comment.user.as_deref())
+    }
+
+    /// When the note was opened (the first comment's timestamp).
+    pub fn opened_at(&self) -> Option<&str> {
+        self.comments
+            .first()
+            .and_then(|comment| comment.timestamp.as_deref())
+    }
+
+    /// The timestamp of the newest comment.
+    pub fn last_comment_at(&self) -> Option<&str> {
+        self.comments
+            .last()
+            .and_then(|comment| comment.timestamp.as_deref())
+    }
+
+    /// Whether `user` wrote any comment (the author counts too).
+    pub fn commented_by(&self, user: &str) -> bool {
+        self.comments
+            .iter()
+            .any(|comment| comment.user.as_deref() == Some(user))
+    }
+
+    /// Whether `user` opened the note.
+    pub fn opened_by(&self, user: &str) -> bool {
+        self.author() == Some(user)
+    }
+}
+
+/// The notes API's hard result cap (`result_limit` on the OSM website):
+/// asking for more is silently capped by the server, so the client caps too.
+pub const NOTES_MAX_LIMIT: usize = 10_000;
+
+/// What the notes download shows when the server refuses the area. The notes
+/// endpoint has its own (smaller) area limit than the map download.
+pub const NOTES_AREA_HINT: &str =
+    "The OSM notes API refused this area as too large. Shrink the box or zoom in, then download again.";
+
+/// How a notes download asks the server: how many notes, and how many days of
+/// closed notes to include.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NotesQuery {
+    /// Requested number of notes, capped at [`NOTES_MAX_LIMIT`].
+    pub limit: usize,
+    /// Days of closed notes (`closed=`): `-1` all, `0` only open notes.
+    pub closed_days: i64,
+}
+
+impl Default for NotesQuery {
+    fn default() -> Self {
+        // JOSM's defaults: 1000 notes and a week of closed ones.
+        Self {
+            limit: 1000,
+            closed_days: 7,
+        }
+    }
+}
+
+impl NotesQuery {
+    pub fn new(limit: usize, closed_days: i64) -> Self {
+        Self {
+            limit: limit.clamp(1, NOTES_MAX_LIMIT),
+            closed_days: closed_days.max(-1),
+        }
+    }
+
+    fn params(&self) -> String {
+        format!(
+            "limit={}&closed={}",
+            self.limit.clamp(1, NOTES_MAX_LIMIT),
+            self.closed_days.max(-1)
+        )
+    }
+}
+
+/// The result of a notes download.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct NotesDownload {
+    pub notes: Vec<Note>,
+    /// The area may hold more notes: a request returned the whole limit and
+    /// paging could not split the area any further.
+    pub truncated: bool,
+    /// How many HTTP requests the download took (paging splits a full box).
+    pub requests: usize,
 }
 
 /// What a successful upload produced.
@@ -1355,18 +1456,107 @@ impl OsmApi {
     // Notes
     // ------------------------------------------------------------------
 
-    /// Downloads notes in `bounds` (`GET /notes?bbox=`).
+    /// Downloads notes in `bounds` with the default limit
+    /// (`GET /notes?bbox=`).
     pub fn notes(&self, bounds: Bounds) -> Result<Vec<Note>, ApiError> {
-        let bounds = bounds.clamped();
-        if bounds.is_empty() {
-            return Err(ApiError::Parse("the notes area is empty".to_owned()));
+        Ok(self.notes_with(bounds, NotesQuery::default())?.notes)
+    }
+
+    /// Downloads notes in `bounds` with an explicit limit and closed-note
+    /// window. `truncated` is set when the server returned the whole limit,
+    /// so the caller knows the area may hold more notes.
+    pub fn notes_with(
+        &self,
+        bounds: Bounds,
+        query: NotesQuery,
+    ) -> Result<NotesDownload, ApiError> {
+        let bounds = checked_notes_bounds(bounds)?;
+        let notes = self.fetch_notes(bounds, query)?;
+        let truncated = notes.len() >= query.limit.clamp(1, NOTES_MAX_LIMIT);
+        Ok(NotesDownload {
+            notes,
+            truncated,
+            requests: 1,
+        })
+    }
+
+    /// Downloads notes like [`OsmApi::notes_with`], but when an area returns
+    /// the whole limit it is split into quadrants and each is downloaded
+    /// recursively (up to `depth` splits). That is the notes API's only
+    /// paging mechanism: it has no offset, so a too-full box is divided.
+    pub fn notes_paged(
+        &self,
+        bounds: Bounds,
+        query: NotesQuery,
+        depth: u32,
+    ) -> Result<NotesDownload, ApiError> {
+        let bounds = checked_notes_bounds(bounds)?;
+        let mut download = NotesDownload::default();
+        let mut seen = std::collections::HashSet::new();
+        self.fetch_notes_paged(bounds, query, depth, &mut download, &mut seen)?;
+        Ok(download)
+    }
+
+    /// One request of [`OsmApi::notes_paged`], splitting the box when it came
+    /// back full.
+    fn fetch_notes_paged(
+        &self,
+        bounds: Bounds,
+        query: NotesQuery,
+        depth: u32,
+        download: &mut NotesDownload,
+        seen: &mut std::collections::HashSet<i64>,
+    ) -> Result<(), ApiError> {
+        let notes = self.fetch_notes(bounds, query)?;
+        download.requests += 1;
+        let truncated = notes.len() >= query.limit.clamp(1, NOTES_MAX_LIMIT);
+        let middle_lat = (bounds.min_lat + bounds.max_lat) / 2.0;
+        let middle_lon = (bounds.min_lon + bounds.max_lon) / 2.0;
+        let splittable = bounds.max_lat - bounds.min_lat > 1e-7
+            && bounds.max_lon - bounds.min_lon > 1e-7;
+        if truncated && depth > 0 && splittable {
+            for (min_lat, max_lat, min_lon, max_lon) in [
+                (bounds.min_lat, middle_lat, bounds.min_lon, middle_lon),
+                (bounds.min_lat, middle_lat, middle_lon, bounds.max_lon),
+                (middle_lat, bounds.max_lat, bounds.min_lon, middle_lon),
+                (middle_lat, bounds.max_lat, middle_lon, bounds.max_lon),
+            ] {
+                let quadrant = Bounds {
+                    min_lat,
+                    min_lon,
+                    max_lat,
+                    max_lon,
+                };
+                self.fetch_notes_paged(quadrant, query, depth - 1, download, seen)?;
+            }
+        } else {
+            download.truncated |= truncated;
+            for note in notes {
+                if seen.insert(note.id) {
+                    download.notes.push(note);
+                }
+            }
         }
-        let request = HttpRequest::get(
-            self.config
-                .url(&format!("notes?bbox={}", bounds.bbox_param())),
-        );
-        let response = Self::check(self.send(request)?, &[200])?;
-        Ok(parse_notes(&response.body))
+        Ok(())
+    }
+
+    /// One notes request: builds the bbox/limit/closed query, reads the body
+    /// (gzip or plain, JSON or XML) and parses it.
+    fn fetch_notes(&self, bounds: Bounds, query: NotesQuery) -> Result<Vec<Note>, ApiError> {
+        let url = self.config.url(&format!(
+            "notes?bbox={}&{}&format=json",
+            bounds.bbox_param(),
+            query.params()
+        ));
+        let response = self.transport.send_bytes(&HttpRequest::get(url))?;
+        let body = decode_notes_body(response.body)?;
+        if response.status != 200 {
+            return Err(ApiError::Status {
+                code: response.status,
+                body: String::from_utf8_lossy(&body).trim().to_owned(),
+            });
+        }
+        parse_notes_body(&body)
     }
 
     /// Reads one note by id (`GET /notes/{id}`), e.g. to refresh a selected
@@ -2024,6 +2214,331 @@ pub fn parse_notes(body: &str) -> Vec<Note> {
         }
     }
     notes
+}
+
+/// Clamps a notes box and refuses an empty one.
+fn checked_notes_bounds(bounds: Bounds) -> Result<Bounds, ApiError> {
+    let bounds = bounds.clamped();
+    if bounds.is_empty() {
+        return Err(ApiError::Parse("the notes area is empty".to_owned()));
+    }
+    Ok(bounds)
+}
+
+/// Decodes a notes response body: transparently ungzips a gzip member (the
+/// notes endpoint may compress its answer) and leaves anything else alone.
+fn decode_notes_body(body: Vec<u8>) -> Result<Vec<u8>, ApiError> {
+    if body.starts_with(&[0x1f, 0x8b]) {
+        crate::inflate::gzip_decompress(&body)
+            .map_err(|error| ApiError::Parse(format!("the notes response could not be unzipped: {error}")))
+    } else {
+        Ok(body)
+    }
+}
+
+/// Parses a notes response body: XML (the API's default) or JSON
+/// (`format=json`), whichever the server answered with.
+fn parse_notes_body(body: &[u8]) -> Result<Vec<Note>, ApiError> {
+    let text = String::from_utf8_lossy(body);
+    let trimmed = text.trim_start();
+    if trimmed.starts_with('<') {
+        return Ok(parse_notes(&text));
+    }
+    if trimmed.starts_with('[') || trimmed.starts_with('{') {
+        return Ok(parse_notes_json(&text));
+    }
+    Err(ApiError::Parse(
+        "the notes response is neither XML nor JSON".to_owned(),
+    ))
+}
+
+/// Parses the notes JSON array returned by `GET /notes?format=json`. Entries
+/// without an id or position are skipped. Comment timestamps are named
+/// `timestamp` (XML) or `date` (JSON); both are accepted.
+pub fn parse_notes_json(body: &str) -> Vec<Note> {
+    let Some(Json::Array(items)) = Json::parse(body) else {
+        return Vec::new();
+    };
+    items.iter().filter_map(note_from_json).collect()
+}
+
+fn note_from_json(value: &Json) -> Option<Note> {
+    let id = value.get("id")?.as_i64()?;
+    let lat = value.get("lat")?.as_f64()?;
+    let lon = value.get("lon")?.as_f64()?;
+    let status = value
+        .get("status")
+        .and_then(Json::as_str)
+        .unwrap_or("open")
+        .to_owned();
+    let comments = value
+        .get("comments")
+        .and_then(Json::as_array)
+        .map(|items| {
+            items
+                .iter()
+                .map(|comment| NoteComment {
+                    action: comment
+                        .get("action")
+                        .and_then(Json::as_str)
+                        .unwrap_or("")
+                        .to_owned(),
+                    text: comment
+                        .get("text")
+                        .and_then(Json::as_str)
+                        .unwrap_or("")
+                        .to_owned(),
+                    user: comment
+                        .get("user")
+                        .and_then(Json::as_str)
+                        .map(str::to_owned),
+                    timestamp: comment
+                        .get("timestamp")
+                        .or_else(|| comment.get("date"))
+                        .and_then(Json::as_str)
+                        .map(str::to_owned),
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    Some(Note {
+        id,
+        lat,
+        lon,
+        status,
+        comments,
+    })
+}
+
+/// A minimal JSON value, enough for the notes endpoint's answer without
+/// pulling a JSON dependency into the default build.
+#[derive(Clone, Debug, PartialEq)]
+enum Json {
+    Null,
+    Bool(bool),
+    Number(f64),
+    String(String),
+    Array(Vec<Json>),
+    Object(Vec<(String, Json)>),
+}
+
+impl Json {
+    fn parse(text: &str) -> Option<Self> {
+        let mut parser = JsonParser {
+            bytes: text.as_bytes(),
+            pos: 0,
+        };
+        let value = parser.value()?;
+        parser.whitespace();
+        (parser.pos == parser.bytes.len()).then_some(value)
+    }
+
+    fn get(&self, key: &str) -> Option<&Json> {
+        match self {
+            Self::Object(fields) => fields
+                .iter()
+                .find(|(field, _)| field == key)
+                .map(|(_, value)| value),
+            _ => None,
+        }
+    }
+
+    fn as_str(&self) -> Option<&str> {
+        match self {
+            Self::String(text) => Some(text),
+            _ => None,
+        }
+    }
+
+    fn as_f64(&self) -> Option<f64> {
+        match self {
+            Self::Number(number) => Some(*number),
+            _ => None,
+        }
+    }
+
+    fn as_i64(&self) -> Option<i64> {
+        self.as_f64().map(|number| number as i64)
+    }
+
+    fn as_array(&self) -> Option<&[Json]> {
+        match self {
+            Self::Array(items) => Some(items),
+            _ => None,
+        }
+    }
+}
+
+/// The cursor of [`Json::parse`].
+struct JsonParser<'a> {
+    bytes: &'a [u8],
+    pos: usize,
+}
+
+impl JsonParser<'_> {
+    fn whitespace(&mut self) {
+        while matches!(
+            self.bytes.get(self.pos),
+            Some(b' ' | b'\t' | b'\n' | b'\r')
+        ) {
+            self.pos += 1;
+        }
+    }
+
+    fn literal(&mut self, text: &str) -> Option<()> {
+        let end = self.pos + text.len();
+        (self.bytes.get(self.pos..end)? == text.as_bytes()).then(|| self.pos = end)
+    }
+
+    fn value(&mut self) -> Option<Json> {
+        self.whitespace();
+        match *self.bytes.get(self.pos)? {
+            b'n' => {
+                self.literal("null")?;
+                Some(Json::Null)
+            }
+            b't' => {
+                self.literal("true")?;
+                Some(Json::Bool(true))
+            }
+            b'f' => {
+                self.literal("false")?;
+                Some(Json::Bool(false))
+            }
+            b'"' => self.string().map(Json::String),
+            b'[' => {
+                self.pos += 1;
+                let mut items = Vec::new();
+                self.whitespace();
+                if self.bytes.get(self.pos) == Some(&b']') {
+                    self.pos += 1;
+                    return Some(Json::Array(items));
+                }
+                loop {
+                    items.push(self.value()?);
+                    self.whitespace();
+                    match self.bytes.get(self.pos) {
+                        Some(b',') => self.pos += 1,
+                        Some(b']') => {
+                            self.pos += 1;
+                            return Some(Json::Array(items));
+                        }
+                        _ => return None,
+                    }
+                }
+            }
+            b'{' => {
+                self.pos += 1;
+                let mut fields = Vec::new();
+                self.whitespace();
+                if self.bytes.get(self.pos) == Some(&b'}') {
+                    self.pos += 1;
+                    return Some(Json::Object(fields));
+                }
+                loop {
+                    self.whitespace();
+                    let key = self.string()?;
+                    self.whitespace();
+                    if self.bytes.get(self.pos) != Some(&b':') {
+                        return None;
+                    }
+                    self.pos += 1;
+                    let value = self.value()?;
+                    fields.push((key, value));
+                    self.whitespace();
+                    match self.bytes.get(self.pos) {
+                        Some(b',') => self.pos += 1,
+                        Some(b'}') => {
+                            self.pos += 1;
+                            return Some(Json::Object(fields));
+                        }
+                        _ => return None,
+                    }
+                }
+            }
+            _ => self.number(),
+        }
+    }
+
+    fn string(&mut self) -> Option<String> {
+        if self.bytes.get(self.pos) != Some(&b'"') {
+            return None;
+        }
+        self.pos += 1;
+        let mut out = String::new();
+        loop {
+            match *self.bytes.get(self.pos)? {
+                b'"' => {
+                    self.pos += 1;
+                    return Some(out);
+                }
+                b'\\' => {
+                    self.pos += 1;
+                    let escape = *self.bytes.get(self.pos)?;
+                    self.pos += 1;
+                    match escape {
+                        b'"' => out.push('"'),
+                        b'\\' => out.push('\\'),
+                        b'/' => out.push('/'),
+                        b'b' => out.push('\u{8}'),
+                        b'f' => out.push('\u{c}'),
+                        b'n' => out.push('\n'),
+                        b'r' => out.push('\r'),
+                        b't' => out.push('\t'),
+                        b'u' => {
+                            let mut code = self.hex4()?;
+                            if (0xd800..0xdc00).contains(&code)
+                                && self.bytes.get(self.pos..self.pos + 2) == Some(b"\\u")
+                            {
+                                self.pos += 2;
+                                let low = self.hex4()?;
+                                code = 0x10000
+                                    + ((code - 0xd800) << 10)
+                                    + (low.wrapping_sub(0xdc00) & 0x3ff);
+                            }
+                            out.push(char::from_u32(code).unwrap_or('\u{fffd}'));
+                        }
+                        _ => return None,
+                    }
+                }
+                byte => {
+                    // Copy one UTF-8 character (the input is a &str).
+                    let start = self.pos;
+                    let width = if byte < 0x80 {
+                        1
+                    } else if byte >> 5 == 0b110 {
+                        2
+                    } else if byte >> 4 == 0b1110 {
+                        3
+                    } else {
+                        4
+                    };
+                    out.push_str(std::str::from_utf8(self.bytes.get(start..start + width)?).ok()?);
+                    self.pos += width;
+                }
+            }
+        }
+    }
+
+    fn hex4(&mut self) -> Option<u32> {
+        let digits = self.bytes.get(self.pos..self.pos + 4)?;
+        let text = std::str::from_utf8(digits).ok()?;
+        let code = u32::from_str_radix(text, 16).ok()?;
+        self.pos += 4;
+        Some(code)
+    }
+
+    fn number(&mut self) -> Option<Json> {
+        let start = self.pos;
+        while matches!(
+            self.bytes.get(self.pos),
+            Some(b'0'..=b'9' | b'-' | b'+' | b'.' | b'e' | b'E')
+        ) {
+            self.pos += 1;
+        }
+        let text = std::str::from_utf8(self.bytes.get(start..self.pos)?).ok()?;
+        text.parse().ok().map(Json::Number)
+    }
 }
 
 #[cfg(test)]
@@ -2901,6 +3416,187 @@ mod tests {
         assert_eq!(notes[0].first_text(), "First & second");
         assert_eq!(notes[0].last_text(), "Reply");
         assert_eq!(notes[0].comments[0].action, "opened");
+        assert_eq!(notes[0].author(), Some("a"));
+        assert_eq!(notes[0].opened_at(), Some("2026-01-01"));
+        assert!(notes[0].commented_by("b"));
+        assert!(notes[0].opened_by("a"));
+        assert!(!notes[0].opened_by("b"));
+    }
+
+    #[test]
+    fn notes_request_the_bbox_with_the_capped_limit() {
+        let (api, transport) = api_with(None, vec![HttpResponse::ok("<osm/>")]);
+        let download = api
+            .notes_with(
+                Bounds::new((52.8, 8.3), (52.9, 8.4)),
+                NotesQuery::new(20_000, -1),
+            )
+            .unwrap();
+        assert!(download.notes.is_empty());
+        assert_eq!(download.requests, 1);
+        assert_eq!(
+            requests(&transport)[0].url,
+            "https://example.test/api/0.6/notes?bbox=8.3,52.8,8.4,52.9&limit=10000&closed=-1&format=json"
+        );
+        assert_eq!(NotesQuery::new(0, -5), NotesQuery { limit: 1, closed_days: -1 });
+    }
+
+    #[test]
+    fn a_full_notes_area_is_paged_by_splitting_the_bbox() {
+        // The parent box is full (two of two), so it is split into quadrants;
+        // the quadrants return one note each and the duplicates are dropped.
+        let note = |id: i64| {
+            format!(
+                "<osm><note id='{id}' lat='52.85' lon='8.35' status='open'>\
+                   <comment action='opened'><text>n{id}</text></comment></note></osm>"
+            )
+        };
+        // The mock answers one response per request: the parent (full), then
+        // the four quadrants.
+        let (api, transport) = api_with(
+            None,
+            vec![
+                HttpResponse::ok(format!("<osm>{}{}</osm>", note(1), note(2))),
+                HttpResponse::ok(note(1)),
+                HttpResponse::ok("<osm/>"),
+                HttpResponse::ok(note(2)),
+                HttpResponse::ok("<osm/>"),
+            ],
+        );
+        let download = api
+            .notes_paged(
+                Bounds::new((52.8, 8.3), (52.9, 8.4)),
+                NotesQuery::new(2, 7),
+                1,
+            )
+            .unwrap();
+        assert_eq!(download.requests, 5);
+        assert!(!download.truncated);
+        let ids: Vec<i64> = download.notes.iter().map(|note| note.id).collect();
+        assert_eq!(ids, vec![1, 2]);
+        let requests = requests(&transport);
+        assert_eq!(requests.len(), 5);
+        assert!(requests[0].url.contains("bbox=8.3,52.8,8.4,52.9&limit=2"));
+        // The four quadrants of the parent box, in min/max order.
+        let bbox = |url: &str| -> Vec<f64> {
+            let start = url.find("bbox=").unwrap() + "bbox=".len();
+            let end = url[start..].find('&').unwrap() + start;
+            url[start..end]
+                .split(',')
+                .map(|value| value.parse().unwrap())
+                .collect()
+        };
+        let expected = [
+            [8.3, 52.8, 8.35, 52.85],
+            [8.35, 52.8, 8.4, 52.85],
+            [8.3, 52.85, 8.35, 52.9],
+            [8.35, 52.85, 8.4, 52.9],
+        ];
+        for (request, quadrant) in requests[1..].iter().zip(expected) {
+            let actual = bbox(&request.url);
+            for (actual, expected) in actual.iter().zip(quadrant) {
+                assert!((actual - expected).abs() < 1e-9, "{}", request.url);
+            }
+        }
+    }
+
+    #[test]
+    fn a_full_notes_area_stays_truncated_at_depth_zero() {
+        let note = |id: i64| {
+            format!(
+                "<osm><note id='{id}' lat='52.85' lon='8.35' status='open'>\
+                   <comment action='opened'><text>n{id}</text></comment></note></osm>"
+            )
+        };
+        let (api, _) = api_with(
+            None,
+            vec![HttpResponse::ok(format!("<osm>{}{}</osm>", note(1), note(2)))],
+        );
+        let download = api
+            .notes_paged(
+                Bounds::new((52.8, 8.3), (52.9, 8.4)),
+                NotesQuery::new(2, 7),
+                0,
+            )
+            .unwrap();
+        assert!(download.truncated);
+        assert_eq!(download.requests, 1);
+        assert_eq!(download.notes.len(), 2);
+    }
+
+    #[test]
+    fn notes_json_with_several_comments_parses() {
+        let (api, _) = api_with(
+            None,
+            vec![HttpResponse::ok(
+                r#"[{"id":11,"lat":52.5,"lon":8.2,"status":"open","comments":[
+                     {"action":"opened","text":"Broken \"sign\" & bench","user":"alice","date":"2026-01-01T10:00:00Z"},
+                     {"action":"commented","text":"Checked: still there","user":"bob","timestamp":"2026-01-02T11:30:00Z"},
+                     {"action":"closed","text":"Fixed","user":"alice","timestamp":"2026-01-03T12:00:00Z"}
+                   ]},
+                   {"id":12,"lat":52.6,"lon":8.3,"status":"closed","comments":[]}]"#,
+            )],
+        );
+        let notes = api.notes(Bounds::new((52.4, 8.1), (52.7, 8.4))).unwrap();
+        assert_eq!(notes.len(), 2);
+        assert_eq!(notes[0].comments.len(), 3);
+        assert_eq!(notes[0].first_text(), "Broken \"sign\" & bench");
+        assert_eq!(notes[0].comments[1].text, "Checked: still there");
+        assert_eq!(notes[0].comments[1].user.as_deref(), Some("bob"));
+        assert_eq!(
+            notes[0].comments[1].timestamp.as_deref(),
+            Some("2026-01-02T11:30:00Z")
+        );
+        assert_eq!(notes[0].opened_at(), Some("2026-01-01T10:00:00Z"));
+        assert!(!notes[1].is_open());
+    }
+
+    #[test]
+    fn notes_json_handles_escapes_and_unicode() {
+        let notes = parse_notes_json(
+            r#"[{"id":1,"lat":1,"lon":2,"status":"open","comments":[
+                 {"action":"opened","text":"line\nnext \u00e9 \ud83d\ude00","user":"u"}]}]"#,
+        );
+        assert_eq!(notes.len(), 1);
+        assert_eq!(notes[0].first_text(), "line\nnext é 😀");
+    }
+
+    #[test]
+    fn a_gzip_notes_body_is_unzipped() {
+        // gzip.compress of a one-note JSON array, mtime=0.
+        const HEX: &str = "1f8b08000000000002ff1d8c310a85301044af225358e947035ae42a62b1982d829a04b3c247f1ee6e84291e6f86996e78073b34d84860fb5fa118604da12c246786454c1cd06089fbce41d44c3768115f965fc94e6be1bf7ee0f229b1abea2aae2acfcc874a527424ac683a33b65dafc1333ff30b2816c66683000000";
+        let compressed: Vec<u8> = (0..HEX.len())
+            .step_by(2)
+            .map(|index| u8::from_str_radix(&HEX[index..index + 2], 16).unwrap())
+            .collect();
+        let body = decode_notes_body(compressed).unwrap();
+        let notes = parse_notes_body(&body).unwrap();
+        assert_eq!(notes.len(), 1);
+        assert_eq!(notes[0].id, 5);
+        assert_eq!(notes[0].first_text(), "zipped & ok");
+        assert_eq!(notes[0].opened_at(), Some("2026-01-01"));
+    }
+
+    #[test]
+    fn a_too_large_notes_area_has_a_clear_message() {
+        let (api, _) = api_with(
+            None,
+            vec![HttpResponse::status(400, "The bbox is too large")],
+        );
+        let error = api
+            .notes(Bounds::new((52.8, 8.3), (52.9, 8.4)))
+            .unwrap_err();
+        assert_eq!(error.notes_message(), NOTES_AREA_HINT);
+        assert!(error.to_string().contains("The bbox is too large"));
+    }
+
+    #[test]
+    fn an_unreadable_notes_body_is_a_parse_error() {
+        let (api, _) = api_with(None, vec![HttpResponse::ok("not notes")]);
+        let error = api
+            .notes(Bounds::new((52.8, 8.3), (52.9, 8.4)))
+            .unwrap_err();
+        assert!(matches!(error, ApiError::Parse(_)));
     }
 
     #[test]

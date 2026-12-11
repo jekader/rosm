@@ -313,7 +313,15 @@ impl ImageryLayer {
                     }
                     fetches += 1;
                     let url = self.tile_url(z, x, y);
-                    let tile = match fetcher.fetch(&url) {
+                    // A template (or an old setting) may name a local file or
+                    // another scheme; only http(s) is ever fetched.
+                    let tile = if !crate::imagery::is_http_url(&url) {
+                        self.last_error = Some(format!(
+                            "{url}: only http(s) imagery URLs are fetched"
+                        ));
+                        None
+                    } else {
+                        match fetcher.fetch(&url) {
                         Ok(bytes) => match decode_tile(&bytes) {
                             Some((rgba, size)) => {
                                 self.last_error = None;
@@ -338,6 +346,7 @@ impl ImageryLayer {
                         Err(error) => {
                             self.last_error = Some(format!("{url}: {error}"));
                             None
+                        }
                         }
                     };
                     if self.tiles.len() >= self.max_tiles.max(1) {
@@ -1158,6 +1167,41 @@ mod tests {
             fake(),
         );
         assert_eq!(layer.tile_url(3, 4, 5), "https://tiles.test/3/4/5.png");
+    }
+
+    #[test]
+    fn a_generic_template_fills_corner_size_and_projection_placeholders() {
+        let layer = ImageryLayer::new(
+            "template",
+            "https://tiles.test/get?minx={minx}&miny={miny}&maxx={maxx}&maxy={maxy}\
+             &w={width}&h={height}&proj={proj}&srs={srs}",
+            fake(),
+        );
+        let url = layer.tile_url(1, 1, 1);
+        assert!(url.contains("minx=0.000000"), "{url}");
+        assert!(url.contains("miny=-20037508.342789"), "{url}");
+        assert!(url.contains("maxx=20037508.342789"), "{url}");
+        assert!(url.contains("maxy=0.000000"), "{url}");
+        assert!(url.contains("w=256&h=256"), "{url}");
+        assert!(url.contains("proj=EPSG:3857"), "{url}");
+        assert!(url.contains("srs=EPSG:3857"), "{url}");
+    }
+
+    #[test]
+    fn a_non_http_source_is_never_fetched() {
+        let ctx = egui::Context::default();
+        let fetcher = fake();
+        let mut layer =
+            ImageryLayer::new("file", "file:///tmp/{z}/{x}/{y}.png", fetcher.clone());
+        let map = MapView::default();
+        let rect = Rect::from_min_size(Pos2::ZERO, egui::vec2(640.0, 480.0));
+        let mut output = ctx.run_ui(Default::default(), |ui| {
+            layer.paint(ui.ctx(), ui.painter(), rect, &map, 4);
+        });
+        output.textures_delta.clear();
+        assert!(fetcher.calls.borrow().is_empty(), "nothing was fetched");
+        let error = layer.last_error.as_deref().expect("the scheme is reported");
+        assert!(error.contains("http(s)"), "{error}");
     }
 
     #[test]

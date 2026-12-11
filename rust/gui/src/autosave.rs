@@ -990,7 +990,13 @@ fn autosave_worker(
         }
         latest = job.generation;
         let count = job.layers.len();
-        let result = write_snapshot(&job.dir, &job.manifest, &job.layers).map(|()| count);
+        // A discard queues an empty job: clearing must not recreate an empty
+        // manifest after the files were already deleted.
+        let result = if job.manifest.is_empty() && job.layers.is_empty() {
+            clear_directory(&job.dir).map(|()| 0)
+        } else {
+            write_snapshot(&job.dir, &job.manifest, &job.layers).map(|()| count)
+        };
         let _ = results.send((job.generation, result));
     }
 }

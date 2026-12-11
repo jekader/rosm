@@ -335,13 +335,17 @@ fn gpx_bounds(gpx: &rosm_core::gpx::Gpx) -> Option<Bounds> {
 }
 
 fn notes_bounds(app: &RosmApp) -> Option<Bounds> {
-    bounds_of(
-        app.services
-            .notes
-            .visible_notes()
-            .into_iter()
-            .map(|note| (note.lat, note.lon)),
-    )
+    // The layer keeps the box it was downloaded for; without a download the
+    // visible notes still give it an extent.
+    app.services.notes.bounds.or_else(|| {
+        bounds_of(
+            app.services
+                .notes
+                .visible_notes()
+                .into_iter()
+                .map(|note| (note.lat, note.lon)),
+        )
+    })
 }
 
 fn bounds_of(points: impl Iterator<Item = (f64, f64)>) -> Option<Bounds> {

@@ -152,19 +152,137 @@ fn notes_section(app: &mut RosmApp, ui: &mut egui::Ui) {
     {
         app.services.notes.visible = visible;
     }
-    if ui
-        .button(tr.t("Notes…"))
-        .on_hover_text(tr.t("Download, list and comment on OSM notes"))
-        .clicked()
-    {
-        app.open_notes_dialog();
+    ui.horizontal(|ui| {
+        if ui
+            .button(tr.t("Download notes in view"))
+            .on_hover_text(tr.t("Fetch the OSM notes of the visible map"))
+            .clicked()
+        {
+            app.download_notes();
+        }
+        if ui
+            .button(tr.t("Notes…"))
+            .on_hover_text(tr.t("The notes window: download and create notes"))
+            .clicked()
+        {
+            app.open_notes_dialog();
+        }
+        if ui
+            .button(tr.t("Box…"))
+            .on_hover_text(tr.t("Drag a box on the map and download its notes"))
+            .clicked()
+        {
+            app.start_notes_box();
+        }
+    });
+    if app.services.notes.notes.is_empty() {
+        ui.label(RichText::new(tr.t("No notes loaded yet.")).weak().size(12.0));
+        return;
     }
-    let count = app.services.notes.visible_notes().len();
-    ui.label(
-        RichText::new(format!("{count} {}", tr.t("note(s) in the current view")))
-            .weak()
-            .size(12.0),
+    ui.horizontal_wrapped(|ui| {
+        for filter in crate::services::NoteFilter::ALL {
+            if ui
+                .selectable_label(app.services.notes.mode == filter, tr.t(filter.label()))
+                .clicked()
+            {
+                app.set_note_filter(filter);
+            }
+        }
+    });
+    ui.add(
+        TextEdit::singleline(&mut app.services.notes.filter)
+            .desired_width(f32::INFINITY)
+            .hint_text(tr.t("search comment text or author")),
     );
+    notes_list(app, ui, 220.0);
+}
+
+/// The note rows shared by the dock and the notes window: status colour, id,
+/// first comment, age, and the Zoom/Details actions. Rows match the dock's
+/// filters.
+pub(crate) fn notes_list(app: &mut RosmApp, ui: &mut egui::Ui, max_height: f32) {
+    let tr = app.shell.language;
+    let now = crate::services::now_secs();
+    let rows: Vec<(i64, bool, String, String, usize)> = app
+        .services
+        .notes
+        .visible_notes()
+        .into_iter()
+        .map(|note| {
+            (
+                note.id,
+                note.is_open(),
+                super::services::truncate(note.first_text(), 48),
+                app.services.notes.age_label(note, now),
+                note.comments.len(),
+            )
+        })
+        .collect();
+    let total = app.services.notes.notes.len();
+    ui.label(
+        RichText::new(format!("{} of {total}", rows.len()))
+            .weak()
+            .size(11.5),
+    );
+    if rows.is_empty() {
+        ui.label(RichText::new(tr.t("No notes match the filter.")).weak());
+        return;
+    }
+    let mut zoom = None;
+    let mut details = None;
+    ScrollArea::vertical()
+        .id_salt("notes_list")
+        .max_height(max_height)
+        .auto_shrink([false, true])
+        .show(ui, |ui| {
+            for (id, open, text, age, comments) in rows {
+                ui.horizontal(|ui| {
+                    let color = if open {
+                        crate::map::NOTE_OPEN_COLOR
+                    } else {
+                        crate::map::NOTE_CLOSED_COLOR
+                    };
+                    ui.label(RichText::new("●").color(color));
+                    let selected = app.services.notes.selected == Some(id);
+                    if ui
+                        .selectable_label(selected, format!("#{id} {text}"))
+                        .on_hover_text(tr.t("Open the note detail"))
+                        .clicked()
+                    {
+                        details = Some(id);
+                    }
+                    let state = tr.t(if open { "open" } else { "closed" });
+                    ui.label(
+                        RichText::new(format!("{state} · {age} · {comments}"))
+                            .weak()
+                            .size(11.0),
+                    );
+                });
+                ui.horizontal(|ui| {
+                    if ui
+                        .small_button(tr.t("Zoom"))
+                        .on_hover_text(tr.t("Centre the map on the note"))
+                        .clicked()
+                    {
+                        zoom = Some(id);
+                    }
+                    if ui
+                        .small_button(tr.t("Details"))
+                        .on_hover_text(tr.t("Comments, resolve and reopen"))
+                        .clicked()
+                    {
+                        details = Some(id);
+                    }
+                });
+                ui.separator();
+            }
+        });
+    if let Some(id) = zoom {
+        app.select_note(id);
+    }
+    if let Some(id) = details {
+        app.open_note_detail(id);
+    }
 }
 
 fn validator_section(app: &mut RosmApp, ui: &mut egui::Ui) {

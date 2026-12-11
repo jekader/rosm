@@ -48,6 +48,7 @@ pub enum FileDialogTarget {
     SessionFile,
     MediaFile,
     SaveLayer(usize),
+    ExportSearch,
 }
 
 /// One viewport state on the AutoScale zoom undo/redo stacks.
@@ -500,6 +501,7 @@ impl RosmApp {
             FileDialogTarget::SessionFile => "session.rosmsession".to_owned(),
             FileDialogTarget::MediaFile => String::new(),
             FileDialogTarget::SaveLayer(_) => "layer.osm".to_owned(),
+            FileDialogTarget::ExportSearch => "search-results.tsv".to_owned(),
             FileDialogTarget::OpenOsm => String::new(),
         };
         let config = self.file_dialog.config_mut();
@@ -604,6 +606,11 @@ impl RosmApp {
                     row.path = path.display().to_string();
                 }
                 self.shell.save_layers_error = None;
+            }
+            Some(FileDialogTarget::ExportSearch) => {
+                if let Err(error) = self.export_search_results(&path) {
+                    self.shell.set_status(error);
+                }
             }
             None => {}
         }
@@ -844,6 +851,90 @@ impl RosmApp {
             "{0} {1} search result(s)",
             &[&action, &count],
         ));
+    }
+
+    /// Takes the search results out of the selection (JOSM's SearchDialog
+    /// "Remove from selection").
+    pub fn remove_search_results(&mut self) {
+        let results = self.shell.search_results.clone();
+        if results.is_empty() {
+            self.shell.set_status(self.shell.t("The search found nothing"));
+            return;
+        }
+        let count = results.len();
+        for primitive in results {
+            self.shell.selection.remove(primitive);
+        }
+        self.ensure_tags();
+        self.shell.set_status(self.shell.tf(
+            "Removed {0} search result(s) from the selection",
+            &[&count],
+        ));
+    }
+
+    /// Frames the search results on the map.
+    pub fn zoom_to_search_results(&mut self) {
+        let results = self.shell.search_results.clone();
+        self.fit_primitives(&results);
+    }
+
+    /// The result ids as `node/1` lines, for the clipboard.
+    pub fn search_ids_text(&self) -> Option<String> {
+        if self.shell.search_results.is_empty() {
+            return None;
+        }
+        Some(
+            self.shell
+                .search_results
+                .iter()
+                .map(|primitive| format!("{}/{}", primitive.kind(), primitive.id()))
+                .collect::<Vec<_>>()
+                .join("\n"),
+        )
+    }
+
+    /// Copies the result ids to the system clipboard.
+    pub fn copy_search_ids(&mut self, ctx: &egui::Context) {
+        match self.search_ids_text() {
+            Some(text) => {
+                let count = self.shell.search_results.len();
+                ctx.copy_text(text);
+                self.shell
+                    .set_status(self.shell.tf("Copied {0} id(s)", &[&count]));
+            }
+            None => self.shell.set_status(self.shell.t("The search found nothing")),
+        }
+    }
+
+    /// Opens the save selector for the search result list.
+    pub fn pick_search_export_file(&mut self) {
+        self.prepare_file_dialog(FileDialogTarget::ExportSearch);
+        self.file_dialog.save_file();
+    }
+
+    /// Writes the search results as a tab-separated `type id name` table.
+    pub fn export_search_results(&mut self, path: &Path) -> Result<(), String> {
+        if self.shell.search_results.is_empty() {
+            return Err(self.shell.t("The search found nothing").to_owned());
+        }
+        let mut text = String::from("type\tid\tname\n");
+        for primitive in &self.shell.search_results {
+            let name = osm::tags_of(&self.editor.data, *primitive)
+                .and_then(|tags| tags.get("name"))
+                .unwrap_or("")
+                .replace(['\t', '\n', '\r'], " ");
+            text.push_str(&format!("{}\t{}\t{name}\n", primitive.kind(), primitive.id()));
+        }
+        std::fs::write(path, text).map_err(|error| {
+            self.shell
+                .tf("Could not write {0}: {1}", &[&path.display(), &error])
+        })?;
+        let count = self.shell.search_results.len();
+        self.shell.set_status(self.shell.tf(
+            "Exported {0} search result(s) to {1}",
+            &[&count, &path.display()],
+        ));
+        Ok(())
     }
 
     // ------------------------------------------------------------------
@@ -6257,6 +6348,11 @@ mod tests {
             app.file_dialog_target,
             Some(FileDialogTarget::SaveLayer(2))
         );
+        app.pick_search_export_file();
+        assert_eq!(
+            app.file_dialog_target,
+            Some(FileDialogTarget::ExportSearch)
+        );
     }
 
     #[test]
@@ -7311,6 +7407,50 @@ mod tests {
         app.refresh_search();
         assert!(app.shell.search_error.is_some());
         assert!(app.shell.search_results.is_empty());
+    }
+
+    #[test]
+    fn search_results_can_be_removed_zoomed_copied_and_exported() {
+        let mut app = app();
+        app.shell.search_query = "type:node".to_owned();
+        app.open_search();
+        assert_eq!(
+            app.shell.search_results,
+            vec![PrimitiveRef::Node(1), PrimitiveRef::Node(2)]
+        );
+        assert_eq!(
+            crate::search::result_counts(&app.shell.search_results),
+            (2, 0, 0)
+        );
+        assert_eq!(app.search_ids_text(), Some("node/1\nnode/2".to_owned()));
+
+        app.shell
+            .selection
+            .set_many([PrimitiveRef::Node(1), PrimitiveRef::Way(10)]);
+        app.remove_search_results();
+        assert_eq!(
+            app.shell.selection.items().to_vec(),
+            vec![PrimitiveRef::Way(10)]
+        );
+
+        app.zoom_to_search_results();
+        assert!(app.shell.status.contains("map is not visible yet"));
+
+        let path = std::env::temp_dir().join(format!(
+            "rosm-search-export-{}-{}.tsv",
+            std::process::id(),
+            app.shell.search_results.len()
+        ));
+        app.export_search_results(&path).unwrap();
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(text.starts_with("type\tid\tname\n"));
+        assert!(text.contains("node\t1\tA\n"), "{text}");
+        assert!(text.contains("node\t2\t\n"), "{text}");
+        let _ = std::fs::remove_file(&path);
+
+        app.shell.search_results.clear();
+        assert_eq!(app.search_ids_text(), None);
+        assert!(app.export_search_results(&path).is_err());
     }
 
     #[test]

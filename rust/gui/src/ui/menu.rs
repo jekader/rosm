@@ -1007,12 +1007,12 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
         egui::Window::new(tr.t("Search"))
             .collapsible(false)
             .resizable(true)
-            .default_width(430.0)
+            .default_width(460.0)
             .open(&mut open)
             .show(&ctx, |ui| {
                 let response = ui.add(
                     egui::TextEdit::singleline(&mut app.shell.search_query)
-                        .desired_width(410.0)
+                        .desired_width(f32::INFINITY)
                         .hint_text(tr.t("highway=residential type:way"))
                         .font(egui::TextStyle::Monospace),
                 );
@@ -1022,16 +1022,19 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
                 if let Some(error) = &app.shell.search_error {
                     ui.label(RichText::new(error).color(ui.visuals().error_fg_color));
                 } else if !app.shell.search_query.trim().is_empty() {
+                    let (nodes, ways, relations) =
+                        crate::search::result_counts(&app.shell.search_results);
+                    let total = app.shell.search_results.len();
                     ui.label(
-                        RichText::new(format!(
-                            "{} result(s)",
-                            app.shell.search_results.len()
+                        RichText::new(tr.tf(
+                            "{0} result(s): {1} node(s), {2} way(s), {3} relation(s)",
+                            &[&total, &nodes, &ways, &relations],
                         ))
                         .weak(),
                     );
                 }
-                ui.horizontal(|ui| {
-                    let found = !app.shell.search_results.is_empty();
+                let found = !app.shell.search_results.is_empty();
+                ui.horizontal_wrapped(|ui| {
                     if ui
                         .add_enabled(found, Button::new(tr.t("Select")))
                         .on_hover_text(tr.t("Replace the selection with the results"))
@@ -1045,6 +1048,33 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
                     {
                         app.select_search_results(true);
                     }
+                    if ui
+                        .add_enabled(found, Button::new(tr.t("Remove from the selection")))
+                        .clicked()
+                    {
+                        app.remove_search_results();
+                    }
+                    if ui
+                        .add_enabled(found, Button::new(tr.t("Zoom to matches")))
+                        .on_hover_text(tr.t("Zoom the map to the search results"))
+                        .clicked()
+                    {
+                        app.zoom_to_search_results();
+                    }
+                    if ui
+                        .add_enabled(found, Button::new(tr.t("Copy ids")))
+                        .on_hover_text(tr.t("Copy the result ids to the clipboard"))
+                        .clicked()
+                    {
+                        app.copy_search_ids(ui.ctx());
+                    }
+                    if ui
+                        .add_enabled(found, Button::new(tr.t("Export…")))
+                        .on_hover_text(tr.t("Export the result list to a file"))
+                        .clicked()
+                    {
+                        app.pick_search_export_file();
+                    }
                     if ui.button(tr.t("Close")).clicked() {
                         app.shell.search_dialog = false;
                     }
@@ -1056,10 +1086,8 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
                     .show(ui, |ui| {
                         for primitive in app.shell.search_results.clone() {
                             let selected = app.shell.selection.contains(primitive);
-                            if ui
-                                .selectable_label(selected, primitive.label())
-                                .clicked()
-                            {
+                            let label = crate::search::result_row(&app.editor.data, primitive);
+                            if ui.selectable_label(selected, label).clicked() {
                                 app.select_primitive(primitive);
                             }
                         }
@@ -1067,9 +1095,11 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
                 ui.add_space(4.0);
                 ui.label(
                     RichText::new(
-                        "Terms: type:node|way|relation, key=value, key~text, key, -key, \
-                         id:N, selected, modified, untagged, user:name, uid:N, role:outer. \
-                         Combine with spaces (and), or, - and parentheses.",
+                        "Terms: type:node,way,relation, type:closed, key=value, key!=value, \
+                         key~regex, key!~regex, key, key=*, key=, key:contains, id:N, nodes:N, \
+                         ways:N, members:N, tags:N, selected, modified, untagged, user:name, \
+                         uid:N, role:outer, inview. Combine with spaces (and), and, or, xor, \
+                         - / ! / not and parentheses.",
                     )
                     .weak()
                     .size(11.5),

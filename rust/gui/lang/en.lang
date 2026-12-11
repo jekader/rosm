@@ -1376,3 +1376,14 @@ Retry upload	Retry upload
 Resolve every conflict first	Resolve every conflict first
 Merge the two versions with JOSM's rules	Merge the two versions with JOSM's rules
 Upload conflict: merge or choose a version for each primitive	Upload conflict: merge or choose a version for each primitive
+{0} result(s): {1} node(s), {2} way(s), {3} relation(s)	{0} result(s): {1} node(s), {2} way(s), {3} relation(s)
+Zoom to matches	Zoom to matches
+Zoom the map to the search results	Zoom the map to the search results
+Copy ids	Copy ids
+Copy the result ids to the clipboard	Copy the result ids to the clipboard
+Export…	Export…
+Export the result list to a file	Export the result list to a file
+Removed {0} search result(s) from the selection	Removed {0} search result(s) from the selection
+Copied {0} id(s)	Copied {0} id(s)
+Exported {0} search result(s) to {1}	Exported {0} search result(s) to {1}
+Could not write {0}: {1}	Could not write {0}: {1}

@@ -1345,3 +1345,18 @@ way	way
 {0}: no earlier filter action	{0}: no earlier filter action
 {0}: {1}	{0}: {1}
 {0}: {1} of {2} selected primitives have this key	{0}: {1} of {2} selected primitives have this key
+Base URL	Base URL
+CRS	CRS
+Format	Format
+Imagery file warnings	Imagery file warnings
+Layers	Layers
+Remote control: {0}	Remote control: {0}
+Slippy tile URL template ({z}, {x} and {y}, optional {s}):	Slippy tile URL template ({z}, {x} and {y}, optional {s}):
+Slippy tiles	Slippy tiles
+Styles	Styles
+Template	Template
+Template URL with {bbox} or {minx}/{miny}/{maxx}/{maxy} (also {width}, {height}, {proj} and {srs}):	Template URL with {bbox} or {minx}/{miny}/{maxx}/{maxy} (also {width}, {height}, {proj} and {srs}):
+Transparent	Transparent
+Version	Version
+WMS	WMS
+empty for the default	empty for the default

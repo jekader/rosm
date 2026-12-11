@@ -605,6 +605,25 @@ impl Layer {
     }
 }
 
+/// The three source kinds the Add imagery dialog offers.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ImageryKind {
+    #[default]
+    Slippy,
+    Wms,
+    Template,
+}
+
+impl ImageryKind {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Slippy => "Slippy tiles",
+            Self::Wms => "WMS",
+            Self::Template => "Template",
+        }
+    }
+}
+
 /// The extra layers plus the add-layer dialogs.
 pub struct Layers {
     pub items: Vec<Layer>,
@@ -615,7 +634,17 @@ pub struct Layers {
     pub gpx_merge_index: Option<usize>,
     pub gpx_merge: GpxMergeOptions,
     pub imagery_dialog: bool,
+    /// Which source kind the dialog is editing.
+    pub imagery_kind: ImageryKind,
+    /// The slippy/template URL, or the WMS base URL.
     pub imagery_url: String,
+    /// The WMS `LAYERS`, `STYLES`, `FORMAT`, `VERSION`, `CRS` and transparency.
+    pub imagery_wms_layers: String,
+    pub imagery_wms_styles: String,
+    pub imagery_wms_format: String,
+    pub imagery_wms_version: String,
+    pub imagery_wms_crs: String,
+    pub imagery_wms_transparent: bool,
     /// The preset name for the URL, when it came from the service list.
     pub imagery_name: String,
     /// The built-in and installed imagery services.
@@ -643,7 +672,14 @@ impl Default for Layers {
             gpx_merge_index: None,
             gpx_merge: GpxMergeOptions::default(),
             imagery_dialog: false,
+            imagery_kind: ImageryKind::default(),
             imagery_url: String::new(),
+            imagery_wms_layers: String::new(),
+            imagery_wms_styles: String::new(),
+            imagery_wms_format: crate::imagery::WMS_DEFAULT_FORMAT.to_owned(),
+            imagery_wms_version: crate::imagery::WMS_DEFAULT_VERSION.to_owned(),
+            imagery_wms_crs: crate::imagery::WMS_DEFAULT_CRS.to_owned(),
+            imagery_wms_transparent: true,
             imagery_name: String::new(),
             imagery_presets: crate::imagery::builtin_presets(),
             imagery_warnings: Vec::new(),
@@ -682,6 +718,85 @@ impl Layers {
             .iter()
             .filter(|preset| !self.disabled_imagery.contains(&preset.name))
             .collect()
+    }
+
+    /// Fills the dialog fields from a service preset, choosing the kind its
+    /// URL parses into.
+    pub fn apply_imagery_preset(&mut self, preset: &crate::imagery::ImageryPreset) {
+        self.imagery_name = preset.name.clone();
+        match preset.source() {
+            Ok(ImagerySource::Wms(wms)) => {
+                self.imagery_kind = ImageryKind::Wms;
+                self.imagery_url = wms.base_url;
+                self.imagery_wms_layers = wms.layers;
+                self.imagery_wms_styles = wms.styles;
+                self.imagery_wms_format = wms.format;
+                self.imagery_wms_version = wms.version;
+                self.imagery_wms_crs = wms.crs;
+                self.imagery_wms_transparent = wms.transparent;
+            }
+            Ok(ImagerySource::Template { template }) => {
+                self.imagery_kind = ImageryKind::Template;
+                self.imagery_url = template;
+            }
+            Ok(ImagerySource::Slippy { template }) => {
+                self.imagery_kind = ImageryKind::Slippy;
+                self.imagery_url = template;
+            }
+            Err(_) => {
+                self.imagery_kind = ImageryKind::Slippy;
+                self.imagery_url = preset.url.clone();
+            }
+        }
+    }
+
+    /// The WMS source described by the dialog fields.
+    pub fn imagery_wms(&self) -> crate::imagery::WmsSource {
+        crate::imagery::WmsSource {
+            base_url: self.imagery_url.trim().to_owned(),
+            layers: self.imagery_wms_layers.trim().to_owned(),
+            styles: self.imagery_wms_styles.trim().to_owned(),
+            format: self.imagery_wms_format.trim().to_owned(),
+            version: self.imagery_wms_version.trim().to_owned(),
+            crs: self.imagery_wms_crs.trim().to_owned(),
+            transparent: self.imagery_wms_transparent,
+        }
+    }
+
+    /// Validates the dialog for its selected kind and returns the source to
+    /// add. The dialog shows the error inline while it is typed.
+    pub fn imagery_source_preview(&self) -> Result<ImagerySource, String> {
+        let url = self.imagery_url.trim();
+        match self.imagery_kind {
+            ImageryKind::Slippy => {
+                if url.is_empty() {
+                    return Err("Enter a tile URL template".to_owned());
+                }
+                match ImagerySource::from_url(url)? {
+                    source @ ImagerySource::Slippy { .. } => Ok(source),
+                    _ => Err("A slippy URL needs {z}, {x} and {y}".to_owned()),
+                }
+            }
+            ImageryKind::Wms => {
+                let wms = self.imagery_wms();
+                wms.validate()?;
+                Ok(ImagerySource::Wms(wms))
+            }
+            ImageryKind::Template => {
+                if url.is_empty() {
+                    return Err("Enter a template URL".to_owned());
+                }
+                match ImagerySource::from_url(url)? {
+                    source @ ImagerySource::Template { .. } => Ok(source),
+                    ImagerySource::Wms(_) => {
+                        Err("This is a WMS URL; choose the WMS kind".to_owned())
+                    }
+                    ImagerySource::Slippy { .. } => {
+                        Err("This is a slippy URL; choose the Slippy kind".to_owned())
+                    }
+                }
+            }
+        }
     }
 
     pub fn set_imagery_enabled(&mut self, name: &str, enabled: bool) {
@@ -850,8 +965,7 @@ impl Layers {
 impl RosmApp {
     /// Adds the imagery source typed in the dialog.
     pub fn add_imagery_layer(&mut self) {
-        let url = self.layers.imagery_url.trim().to_owned();
-        let source = match ImagerySource::from_url(&url) {
+        let source = match self.layers.imagery_source_preview() {
             Ok(source) => source,
             Err(error) => {
                 self.layers.error = Some(error);
@@ -860,7 +974,7 @@ impl RosmApp {
         };
         let preset_name = self.layers.imagery_name.trim().to_owned();
         let name = if preset_name.is_empty() {
-            imagery_name(&url)
+            imagery_name(self.layers.imagery_url.trim())
         } else {
             preset_name
         };
@@ -1724,12 +1838,89 @@ mod tests {
     fn the_imagery_dialog_accepts_wms_templates_and_lists_presets() {
         let mut app = RosmApp::new(crate::osm::DataSet::default());
         assert!(app.layers.imagery_presets.len() >= 5);
+        app.layers.imagery_kind = ImageryKind::Template;
         app.layers.imagery_url =
             "https://wms.test/get?BBOX={bbox}&WIDTH={width}&HEIGHT={height}".to_owned();
         app.add_imagery_layer();
         assert_eq!(app.layers.error, None);
         assert_eq!(app.layers.items.len(), 1);
         assert_eq!(app.layers.items[0].name(), "wms.test");
+        assert!(matches!(
+            &app.layers.items[0],
+            Layer::Imagery(ImageryLayer {
+                source: ImagerySource::Template { .. },
+                ..
+            })
+        ));
+    }
+
+    #[test]
+    fn the_imagery_dialog_builds_a_wms_source_from_its_fields() {
+        let mut app = RosmApp::new(crate::osm::DataSet::default());
+        app.layers.imagery_kind = ImageryKind::Wms;
+        app.layers.imagery_url = "https://wms.test/wms".to_owned();
+        app.layers.imagery_wms_layers = "ortho:photo".to_owned();
+        app.layers.imagery_wms_styles = "bright".to_owned();
+        app.layers.imagery_wms_format = "image/jpeg".to_owned();
+        app.layers.imagery_wms_version = "1.3.0".to_owned();
+        app.layers.imagery_wms_crs = "EPSG:4326".to_owned();
+        app.layers.imagery_wms_transparent = false;
+        assert!(app.layers.imagery_source_preview().is_ok());
+        app.add_imagery_layer();
+        assert_eq!(app.layers.error, None);
+        let Some(Layer::Imagery(layer)) = app.layers.items.first() else {
+            panic!("a WMS imagery layer was added");
+        };
+        assert_eq!(layer.kind_label(), "WMS");
+        let ImagerySource::Wms(wms) = &layer.source else {
+            panic!("the source is WMS");
+        };
+        assert_eq!(wms.layers, "ortho:photo");
+        assert_eq!(wms.styles, "bright");
+        assert_eq!(wms.format, "image/jpeg");
+        assert_eq!(wms.version, "1.3.0");
+        assert_eq!(wms.crs, "EPSG:4326");
+        assert!(!wms.transparent);
+        // The offset and opacity controls are source-independent layer state.
+        let layer = app.layers.topmost_imagery_mut().unwrap();
+        layer.opacity = 0.5;
+        layer.set_offset(4.0, -2.0);
+        assert_eq!(layer.opacity, 0.5);
+        assert_eq!(layer.offset, ImageryOffset { east: 4.0, north: -2.0 });
+    }
+
+    #[test]
+    fn the_imagery_dialog_rejects_a_kind_mismatch_and_bad_wms_fields() {
+        let mut app = RosmApp::new(crate::osm::DataSet::default());
+        app.layers.imagery_kind = ImageryKind::Template;
+        app.layers.imagery_url = "https://tiles.test/{z}/{x}/{y}.png".to_owned();
+        assert!(app.layers.imagery_source_preview().unwrap_err().contains("Slippy"));
+
+        app.layers.imagery_kind = ImageryKind::Wms;
+        app.layers.imagery_url = "https://wms.test/wms".to_owned();
+        app.layers.imagery_wms_layers.clear();
+        assert!(app.layers.imagery_source_preview().is_err());
+        app.layers.imagery_wms_layers = "ortho".to_owned();
+        app.layers.imagery_wms_crs = "EPSG:9999".to_owned();
+        assert!(app.layers.imagery_source_preview().is_err());
+    }
+
+    #[test]
+    fn a_preset_fills_the_dialog_for_its_kind() {
+        let mut layers = Layers::default();
+        let mut preset = layers.imagery_presets[0].clone();
+        preset.url = "https://wms.test/wms?SERVICE=WMS&LAYERS=ortho&STYLES=default".to_owned();
+        layers.apply_imagery_preset(&preset);
+        assert_eq!(layers.imagery_kind, ImageryKind::Wms);
+        assert_eq!(layers.imagery_url, "https://wms.test/wms");
+        assert_eq!(layers.imagery_wms_layers, "ortho");
+        assert_eq!(layers.imagery_wms_styles, "default");
+        assert_eq!(layers.imagery_name, preset.name);
+
+        preset.url = "https://tiles.test/{z}/{x}/{y}.png".to_owned();
+        layers.apply_imagery_preset(&preset);
+        assert_eq!(layers.imagery_kind, ImageryKind::Slippy);
+        assert_eq!(layers.imagery_url, "https://tiles.test/{z}/{x}/{y}.png");
     }
 
     #[test]

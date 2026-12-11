@@ -152,6 +152,8 @@ fn imagery_window(app: &mut RosmApp, ui: &mut egui::Ui) {
         return;
     }
     let mut open = true;
+    let mut add = false;
+    let mut apply: Option<usize> = None;
     let presets: Vec<crate::imagery::ImageryPreset> = app
         .layers
         .visible_imagery_presets()
@@ -166,43 +168,145 @@ fn imagery_window(app: &mut RosmApp, ui: &mut egui::Ui) {
             ui.label(tr.t("Service presets:"));
             egui::ScrollArea::vertical()
                 .id_salt("imagery_presets")
-                .max_height(150.0)
+                .max_height(130.0)
                 .auto_shrink([false, true])
                 .show(ui, |ui| {
-                    for preset in &presets {
+                    for (index, preset) in presets.iter().enumerate() {
                         let response = ui.add(
                             egui::Button::new(preset.label())
-                                .min_size(egui::vec2(360.0, 0.0)),
+                                .min_size(egui::vec2(380.0, 0.0)),
                         );
                         if response.clicked() {
-                            app.layers.imagery_url = preset.url.clone();
-                            app.layers.imagery_name = preset.name.clone();
+                            apply = Some(index);
                         }
                     }
                 });
             ui.separator();
-            ui.label(tr.t(
-                "Tile URL template ({z}, {x} and {y}) or a WMS GetMap template \
-                 ({bbox}, {width}, {height}, optional {proj}):",
-            ));
-            let response = ui.add(
-                TextEdit::singleline(&mut app.layers.imagery_url)
-                    .desired_width(380.0)
-                    .hint_text(tr.t("https://tile.openstreetmap.org/{z}/{x}/{y}.png")),
-            );
-            if response.changed() {
-                app.layers.imagery_name.clear();
-            }
             ui.horizontal(|ui| {
-                if ui.button(tr.t("Add")).clicked() {
-                    app.add_imagery_layer();
+                for kind in [
+                    crate::layers::ImageryKind::Slippy,
+                    crate::layers::ImageryKind::Wms,
+                    crate::layers::ImageryKind::Template,
+                ] {
+                    ui.selectable_value(
+                        &mut app.layers.imagery_kind,
+                        kind,
+                        tr.t(kind.label()),
+                    );
+                }
+            });
+            ui.add_space(4.0);
+            match app.layers.imagery_kind {
+                crate::layers::ImageryKind::Slippy => {
+                    ui.label(tr.t("Slippy tile URL template ({z}, {x} and {y}, optional {s}):"));
+                    let response = ui.add(
+                        TextEdit::singleline(&mut app.layers.imagery_url)
+                            .desired_width(380.0)
+                            .hint_text(tr.t("https://tile.openstreetmap.org/{z}/{x}/{y}.png")),
+                    );
+                    if response.changed() {
+                        app.layers.imagery_name.clear();
+                    }
+                }
+                crate::layers::ImageryKind::Template => {
+                    ui.label(tr.t(
+                        "Template URL with {bbox} or {minx}/{miny}/{maxx}/{maxy} \
+                         (also {width}, {height}, {proj} and {srs}):",
+                    ));
+                    let response = ui.add(
+                        TextEdit::singleline(&mut app.layers.imagery_url)
+                            .desired_width(380.0)
+                            .hint_text(
+                                "https://server.test/wms?BBOX={bbox}&WIDTH={width}&HEIGHT={height}",
+                            ),
+                    );
+                    if response.changed() {
+                        app.layers.imagery_name.clear();
+                    }
+                }
+                crate::layers::ImageryKind::Wms => {
+                    egui::Grid::new("imagery_wms_fields")
+                        .num_columns(2)
+                        .spacing([8.0, 4.0])
+                        .show(ui, |ui| {
+                            ui.label(tr.t("Base URL"));
+                            if ui
+                                .add(
+                                    TextEdit::singleline(&mut app.layers.imagery_url)
+                                        .desired_width(320.0)
+                                        .hint_text("https://server.test/geoserver/wms"),
+                                )
+                                .changed()
+                            {
+                                app.layers.imagery_name.clear();
+                            }
+                            ui.end_row();
+
+                            ui.label(tr.t("Layers"));
+                            ui.add(
+                                TextEdit::singleline(&mut app.layers.imagery_wms_layers)
+                                    .desired_width(320.0)
+                                    .hint_text("ortho:photo"),
+                            );
+                            ui.end_row();
+
+                            ui.label(tr.t("Styles"));
+                            ui.add(
+                                TextEdit::singleline(&mut app.layers.imagery_wms_styles)
+                                    .desired_width(320.0)
+                                    .hint_text(tr.t("empty for the default")),
+                            );
+                            ui.end_row();
+
+                            ui.label(tr.t("Format"));
+                            ui.add(
+                                TextEdit::singleline(&mut app.layers.imagery_wms_format)
+                                    .desired_width(320.0)
+                                    .hint_text("image/png"),
+                            );
+                            ui.end_row();
+
+                            ui.label(tr.t("Version"));
+                            ui.add(
+                                TextEdit::singleline(&mut app.layers.imagery_wms_version)
+                                    .desired_width(320.0)
+                                    .hint_text("1.1.1 or 1.3.0"),
+                            );
+                            ui.end_row();
+
+                            ui.label(tr.t("CRS"));
+                            ui.add(
+                                TextEdit::singleline(&mut app.layers.imagery_wms_crs)
+                                    .desired_width(320.0)
+                                    .hint_text("EPSG:3857 or EPSG:4326"),
+                            );
+                            ui.end_row();
+
+                            ui.label(tr.t("Transparent"));
+                            ui.checkbox(&mut app.layers.imagery_wms_transparent, "");
+                            ui.end_row();
+                        });
+                }
+            }
+            let preview = app.layers.imagery_source_preview();
+            if let Err(error) = &preview {
+                ui.add_space(2.0);
+                ui.label(RichText::new(error).color(ui.visuals().error_fg_color));
+            }
+            ui.add_space(4.0);
+            ui.horizontal(|ui| {
+                if ui
+                    .add_enabled(preview.is_ok(), egui::Button::new(tr.t("Add")))
+                    .clicked()
+                {
+                    add = true;
                 }
                 if ui.button(tr.t("Cancel")).clicked() {
                     app.layers.imagery_dialog = false;
                 }
             });
             if !app.layers.imagery_warnings.is_empty() {
-                ui.collapsing("Imagery file warnings", |ui| {
+                ui.collapsing(tr.t("Imagery file warnings"), |ui| {
                     for warning in &app.layers.imagery_warnings {
                         ui.label(RichText::new(warning).weak().size(11.0));
                     }
@@ -223,6 +327,15 @@ fn imagery_window(app: &mut RosmApp, ui: &mut egui::Ui) {
         });
     if !open {
         app.layers.imagery_dialog = false;
+    }
+    if let Some(index) = apply
+        && let Some(preset) = presets.get(index)
+    {
+        app.layers.apply_imagery_preset(preset);
+        app.layers.error = None;
+    }
+    if add {
+        app.add_imagery_layer();
     }
 }
 

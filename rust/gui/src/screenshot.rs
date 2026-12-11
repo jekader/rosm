@@ -577,6 +577,20 @@ mod tests {
     }
 
     #[test]
+    fn renders_the_imagery_source_dialog() {
+        let mut app = RosmApp::open(&fixture()).expect("fixture parses");
+        app.layers.imagery_dialog = true;
+        app.layers.imagery_kind = crate::layers::ImageryKind::Wms;
+        app.layers.imagery_url = "https://wms.test/geoserver/wms".to_owned();
+        app.layers.imagery_wms_layers = "ortho:photo".to_owned();
+        app.layers.imagery_wms_styles = "bright".to_owned();
+        app.layers.imagery_wms_format = "image/png".to_owned();
+        app.layers.imagery_wms_version = "1.3.0".to_owned();
+        app.layers.imagery_wms_crs = "EPSG:4326".to_owned();
+        render_and_check(&mut app, "imagery-source-dialog.png");
+    }
+
+    #[test]
     fn renders_the_download_dialog_over_osm_tiles() {
         let server = crate::layers::test_support::MockTileServer::start(
             crate::layers::test_support::solid_png(256, [240, 0, 240, 255]),

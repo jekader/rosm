@@ -345,6 +345,9 @@ fn extra_layers(app: &mut RosmApp, ui: &mut egui::Ui) {
             {
                 layer.set_visible(visible);
             }
+            if matches!(layer, Layer::Imagery(_)) {
+                ui.label(RichText::new(layer.kind_label()).weak().size(10.5));
+            }
             if matches!(layer, Layer::Gpx(_))
                 && ui
                     .small_button(tr.t("→"))

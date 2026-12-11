@@ -4,8 +4,8 @@ use egui::{Button, RichText, TextEdit};
 
 use crate::app::RosmApp;
 use crate::services::{
-    BBoxDragMode, ConflictChoice, DownloadSize, DownloadTab, UploadStrategy, bbox_drag_mode,
-    bbox_screen_rect, move_bounds, resize_bounds,
+    BBoxDragMode, ConflictChoice, DownloadSize, DownloadTab, TagDiff, UploadStrategy,
+    bbox_drag_mode, bbox_screen_rect, move_bounds, resize_bounds,
 };
 use rosm_core::api::gui::PrimitiveKind;
 
@@ -683,233 +683,77 @@ fn conflict_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     egui::Window::new(tr.t("Resolve upload conflicts"))
         .collapsible(false)
         .resizable(true)
-        .default_width(560.0)
+        .default_width(780.0)
         .open(&mut open)
         .show(ui.ctx(), |ui| {
-            ui.label(tr.t(
-                "The server has newer versions of these primitives. Choose what to keep \
-                 for each one; the resolution goes through the undo stack.",
-            ));
+            let total = app.services.conflicts.items.len();
+            let unresolved = app.services.conflicts.unresolved();
+            ui.horizontal(|ui| {
+                ui.label(
+                    RichText::new(format!(
+                        "{total} {}, {unresolved} {}",
+                        tr.t("conflict(s)"),
+                        tr.t("unresolved")
+                    ))
+                    .strong(),
+                );
+                let mut only_unresolved = app.services.conflicts.show_unresolved_only;
+                if ui
+                    .checkbox(&mut only_unresolved, tr.t("Only unresolved"))
+                    .changed()
+                {
+                    app.services.conflicts.show_unresolved_only = only_unresolved;
+                }
+                ui.separator();
+                if ui.button(format!("◀ {}", tr.t("Previous"))).clicked() {
+                    app.previous_conflict();
+                }
+                if ui.button(format!("{} ▶", tr.t("Next"))).clicked() {
+                    app.next_conflict();
+                }
+                ui.separator();
+                ui.label(RichText::new(format!("{}:", tr.t("Set all"))).weak());
+                for option in [
+                    ConflictChoice::KeepMine,
+                    ConflictChoice::KeepTheirs,
+                    ConflictChoice::UseMerged,
+                ] {
+                    if ui.small_button(tr.t(option.label())).clicked() {
+                        app.choose_all_conflicts(option);
+                    }
+                }
+            });
             if let Some(changeset) = app.services.conflicts.changeset {
-                ui.label(RichText::new(format!("{} {changeset} {}", tr.t("Changeset"), tr.t("stays open for the retry."))).weak());
+                ui.label(
+                    RichText::new(format!(
+                        "{} {changeset} {}",
+                        tr.t("Changeset"),
+                        tr.t("stays open for the retry.")
+                    ))
+                    .weak(),
+                );
             }
             ui.separator();
-            egui::ScrollArea::vertical()
-                .max_height(320.0)
-                .auto_shrink([false, true])
-                .show(ui, |ui| {
-                    for index in 0..app.services.conflicts.items.len() {
-                        let (primitive, my_version, server_version, server_summary, choice, has_server) = {
-                            let item = &app.services.conflicts.items[index];
-                            (
-                                item.primitive,
-                                item.my_version,
-                                item.server_version,
-                                item.server_summary(),
-                                item.choice,
-                                item.server.is_some(),
-                            )
-                        };
-                        let rows = app.conflict_tag_rows(index);
-                        let tag_choices: Vec<ConflictChoice> = rows
-                            .iter()
-                            .map(|(key, _, _)| {
-                                app.services.conflicts.items[index].tag_choice(key)
-                            })
-                            .collect();
-                        let geometry = app.conflict_geometry(index);
-                        let geometry_choice = app.services.conflicts.items[index].geometry_choice();
-                        let members = app.conflict_members(index);
-                        let member_choices: Vec<ConflictChoice> = members
-                            .iter()
-                            .map(|(member, _, _)| {
-                                app.services.conflicts.items[index].member_choice(*member)
-                            })
-                            .collect();
-                        let mut new_choice = None;
-                        let mut new_tag = None;
-                        let mut new_geometry = None;
-                        let mut new_member = None;
-                        egui::Frame::group(ui.style()).show(ui, |ui| {
-                            ui.horizontal(|ui| {
-                                ui.label(RichText::new(primitive.label()).strong());
-                                ui.label(
-                                    RichText::new(format!(
-                                        "{} v{my_version} / {} v{server_version}",
-                                        tr.t("mine"),
-                                        tr.t("server")
-                                    ))
-                                    .weak(),
-                                );
-                            });
-                            ui.label(RichText::new(format!("{}: {server_summary}", tr.t("Server"))).weak());
-                            ui.horizontal(|ui| {
-                                ui.label(RichText::new(tr.t("Default:")).weak());
-                                for option in
-                                    [ConflictChoice::KeepMine, ConflictChoice::KeepTheirs]
-                                {
-                                    if ui.radio(choice == Some(option), tr.t(option.label())).clicked() {
-                                        new_choice = Some(option);
-                                    }
-                                }
-                            });
-                            if !has_server {
-                                ui.label(
-                                    RichText::new(
-tr.t(
-                                        "The server deleted it; keep mine or keep theirs.",
-                ),
-                                    )
-                                    .weak(),
-                                );
-                                return;
-                            }
-                            if !rows.is_empty() {
-                                egui::Grid::new(("conflict_fields", index))
-                                    .num_columns(4)
-                                    .spacing([8.0, 3.0])
-                                    .striped(true)
-                                    .show(ui, |ui| {
-                                        ui.label(RichText::new(tr.t("Tag")).strong());
-                                        ui.label(RichText::new(tr.t("Mine")).strong());
-                                        ui.label(RichText::new(tr.t("Server")).strong());
-                                        ui.label(RichText::new(tr.t("Keep")).strong());
-                                        ui.end_row();
-                                        for (row_index, (key, mine, theirs)) in
-                                            rows.iter().enumerate()
-                                        {
-                                            ui.label(key);
-                                            ui.label(mine.as_deref().unwrap_or("-"));
-                                            ui.label(theirs.as_deref().unwrap_or("-"));
-                                            if mine == theirs {
-                                                ui.label(tr.t(""));
-                                            } else {
-                                                ui.horizontal(|ui| {
-                                                    for option in [
-                                                        ConflictChoice::KeepMine,
-                                                        ConflictChoice::KeepTheirs,
-                                                    ] {
-                                                        if ui
-                                                            .radio(
-                                                                tag_choices[row_index] == option,
-                                                                "",
-                                                            )
-                                                            .on_hover_text(option.label())
-                                                            .clicked()
-                                                        {
-                                                            new_tag =
-                                                                Some((key.clone(), option));
-                                                        }
-                                                    }
-                                                });
-                                            }
-                                            ui.end_row();
-                                        }
-                                    });
-                            }
-                            if let Some((mine, theirs)) = &geometry {
-                                ui.horizontal(|ui| {
-                                    let label = match primitive {
-                                        crate::osm::PrimitiveRef::Node(_) => "Position",
-                                        crate::osm::PrimitiveRef::Way(_) => "Nodes",
-                                        crate::osm::PrimitiveRef::Relation(_) => "Members",
-                                    };
-                                    ui.label(RichText::new(format!("{label}:")).weak());
-                                    ui.label(mine);
-                                    ui.label(RichText::new(tr.t("→")).weak());
-                                    ui.label(theirs);
-                                    for option in
-                                        [ConflictChoice::KeepMine, ConflictChoice::KeepTheirs]
-                                    {
-                                        if ui
-                                            .radio(geometry_choice == option, "")
-                                            .on_hover_text(option.label())
-                                            .clicked()
-                                        {
-                                            new_geometry = Some(option);
-                                        }
-                                    }
-                                });
-                            }
-                            if members
-                                .iter()
-                                .any(|(_, mine, theirs)| mine != theirs)
-                            {
-                                egui::Grid::new(("conflict_members", index))
-                                    .num_columns(4)
-                                    .spacing([8.0, 3.0])
-                                    .striped(true)
-                                    .show(ui, |ui| {
-                                        ui.label(RichText::new(tr.t("Member")).strong());
-                                        ui.label(RichText::new(tr.t("Mine")).strong());
-                                        ui.label(RichText::new(tr.t("Server")).strong());
-                                        ui.label(RichText::new(tr.t("Keep")).strong());
-                                        ui.end_row();
-                                        for (row, (member, mine, theirs)) in
-                                            members.iter().enumerate()
-                                        {
-                                            ui.label(format!("#{member}"));
-                                            ui.label(mine.as_deref().unwrap_or("-"));
-                                            ui.label(theirs.as_deref().unwrap_or("-"));
-                                            if mine == theirs {
-                                                ui.label(tr.t(""));
-                                            } else {
-                                                ui.horizontal(|ui| {
-                                                    for option in [
-                                                        ConflictChoice::KeepMine,
-                                                        ConflictChoice::KeepTheirs,
-                                                    ] {
-                                                        if ui
-                                                            .radio(
-                                                                member_choices[row] == option,
-                                                                "",
-                                                            )
-                                                            .on_hover_text(option.label())
-                                                            .clicked()
-                                                        {
-                                                            new_member =
-                                                                Some((*member, option));
-                                                        }
-                                                    }
-                                                });
-                                            }
-                                            ui.end_row();
-                                        }
-                                    });
-                            }
-                        });
-                        if let Some(choice) = new_choice {
-                            app.set_conflict_choice(index, choice);
-                        }
-                        if let Some((key, choice)) = new_tag {
-                            app.set_conflict_tag_choice(index, &key, choice);
-                        }
-                        if let Some(choice) = new_geometry {
-                            app.set_conflict_geometry_choice(index, choice);
-                        }
-                        if let Some((member, choice)) = new_member {
-                            app.set_conflict_member_choice(index, member, choice);
-                        }
-                    }
-                });
+            let visible = app.services.conflicts.visible_indices();
+            if visible.is_empty() {
+                ui.label(RichText::new(tr.t("No conflict matches the filter.")).weak());
+            } else {
+                if !visible.contains(&app.services.conflicts.current) {
+                    app.services.conflicts.current = visible[0];
+                }
+                let index = app.services.conflicts.current;
+                conflict_item_panel(app, ui, index, tr);
+            }
             ui.separator();
             ui.horizontal(|ui| {
-                if ui.button(tr.t("Keep mine for all")).clicked() {
-                    app.choose_all_conflicts(ConflictChoice::KeepMine);
-                }
-                if ui.button(tr.t("Keep theirs for all")).clicked() {
-                    app.choose_all_conflicts(ConflictChoice::KeepTheirs);
-                }
-                if ui
-                    .add_enabled(
-                        app.conflicts_chosen(),
-                        Button::new(tr.t("Apply and retry upload")),
-                    )
-                    .clicked()
-                {
+                let all_resolved = app.services.conflicts.all_resolved();
+                let retry = ui
+                    .add_enabled(all_resolved, Button::new(tr.t("Retry upload")))
+                    .on_disabled_hover_text(tr.t("Resolve every conflict first"));
+                if retry.clicked() {
                     app.resolve_conflicts();
                 }
-                if ui.button(tr.t("Cancel")).clicked() {
+                if ui.button(tr.t("Close")).clicked() {
                     app.services.conflicts.open = false;
                 }
             });
@@ -922,6 +766,271 @@ tr.t(
         app.services.conflicts.open = false;
     }
 }
+
+/// The merge panes of one conflict: my version, the server's and the merged
+/// result, with tag-level highlighting and per-field decisions.
+fn conflict_item_panel(
+    app: &mut RosmApp,
+    ui: &mut egui::Ui,
+    index: usize,
+    tr: crate::i18n::Language,
+) {
+    const MINE_COLOR: egui::Color32 = egui::Color32::from_rgb(90, 170, 90);
+    const THEIRS_COLOR: egui::Color32 = egui::Color32::from_rgb(80, 140, 220);
+    const CHANGED_COLOR: egui::Color32 = egui::Color32::from_rgb(220, 140, 40);
+
+    let item = app.services.conflicts.items[index].clone();
+    let rows = app.conflict_tag_table(index);
+    let tag_choices: Vec<ConflictChoice> = rows
+        .iter()
+        .map(|row| app.services.conflicts.items[index].tag_choice(&row.key))
+        .collect();
+    let merged_values: Vec<Option<String>> = rows
+        .iter()
+        .map(|row| app.conflict_merged_tag(index, &row.key))
+        .collect();
+    let geometry = app.conflict_geometry(index);
+    let geometry_choice = app.services.conflicts.items[index].geometry_choice();
+    let membership = app.conflict_membership(index);
+    let members = app.conflict_members(index);
+    let member_choices: Vec<ConflictChoice> = members
+        .iter()
+        .map(|(member, _, _)| app.services.conflicts.items[index].member_choice(*member))
+        .collect();
+    let shown_default = item.choice.unwrap_or(ConflictChoice::UseMerged);
+
+    let mut new_choice = None;
+    let mut new_tag = None;
+    let mut new_geometry = None;
+    let mut new_member = None;
+    let mut apply = None;
+
+    egui::Frame::group(ui.style()).show(ui, |ui| {
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(item.primitive.label()).strong());
+            ui.label(RichText::new(item.kind.label()).weak());
+            if item.resolved {
+                ui.label(RichText::new(format!("✔ {}", tr.t("resolved"))).color(MINE_COLOR));
+            }
+            ui.label(
+                RichText::new(format!(
+                    "{} v{} / {} v{}",
+                    tr.t("mine"),
+                    item.my_version,
+                    tr.t("server"),
+                    item.server_version
+                ))
+                .weak(),
+            );
+        });
+        ui.label(
+            RichText::new(format!("{}: {}", tr.t("Server"), item.server_summary())).weak(),
+        );
+        if item.mine.is_none() {
+            ui.label(RichText::new(format!("{}: {}", tr.t("Mine"), item.mine_summary())).weak());
+        }
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(format!("{}:", tr.t("Default"))).weak());
+            for option in [
+                ConflictChoice::KeepMine,
+                ConflictChoice::KeepTheirs,
+                ConflictChoice::UseMerged,
+            ] {
+                if ui
+                    .radio(shown_default == option, tr.t(option.label()))
+                    .on_hover_text(match option {
+                        ConflictChoice::UseMerged => {
+                            tr.t("Merge the two versions with JOSM's rules")
+                        }
+                        _ => tr.t(option.label()),
+                    })
+                    .clicked()
+                {
+                    new_choice = Some(option);
+                }
+            }
+        });
+        if !rows.is_empty() {
+            egui::Grid::new(("conflict_tags", index))
+                .num_columns(5)
+                .spacing([10.0, 3.0])
+                .striped(true)
+                .show(ui, |ui| {
+                    ui.label(RichText::new(tr.t("Tag")).strong());
+                    ui.label(RichText::new(tr.t("Mine")).strong());
+                    ui.label(RichText::new(tr.t("Server")).strong());
+                    ui.label(RichText::new(tr.t("Merged")).strong());
+                    ui.label(RichText::new(tr.t("Keep")).strong());
+                    ui.end_row();
+                    for (row_index, row) in rows.iter().enumerate() {
+                        let color = match row.diff {
+                            TagDiff::Same => None,
+                            TagDiff::MineOnly => Some(MINE_COLOR),
+                            TagDiff::TheirOnly => Some(THEIRS_COLOR),
+                            TagDiff::Changed => Some(CHANGED_COLOR),
+                        };
+                        let cell = |value: Option<&str>| match color {
+                            Some(color) => RichText::new(value.unwrap_or("-")).color(color),
+                            None => RichText::new(value.unwrap_or("-")),
+                        };
+                        ui.label(&row.key).on_hover_text(row.diff.label());
+                        ui.label(cell(row.mine.as_deref()));
+                        ui.label(cell(row.theirs.as_deref()));
+                        ui.label(cell(merged_values.get(row_index).and_then(|value| value.as_deref())));
+                        if !row.needs_decision() {
+                            ui.label("");
+                        } else {
+                            ui.horizontal(|ui| {
+                                for option in
+                                    [ConflictChoice::KeepMine, ConflictChoice::KeepTheirs]
+                                {
+                                    if ui
+                                        .radio(tag_choices[row_index] == option, "")
+                                        .on_hover_text(option.label())
+                                        .clicked()
+                                    {
+                                        new_tag = Some((row.key.clone(), option));
+                                    }
+                                }
+                            });
+                        }
+                        ui.end_row();
+                    }
+                });
+        }
+        if let Some((mine, theirs)) = &geometry {
+            ui.horizontal(|ui| {
+                let label = match item.primitive {
+                    crate::osm::PrimitiveRef::Node(_) => "Position",
+                    crate::osm::PrimitiveRef::Way(_) => "Nodes",
+                    crate::osm::PrimitiveRef::Relation(_) => "Members",
+                };
+                ui.label(RichText::new(format!("{label}:")).weak());
+                ui.label(mine);
+                ui.label(RichText::new("→").weak());
+                ui.label(theirs);
+                for option in [ConflictChoice::KeepMine, ConflictChoice::KeepTheirs] {
+                    if ui
+                        .radio(geometry_choice == option, "")
+                        .on_hover_text(option.label())
+                        .clicked()
+                    {
+                        new_geometry = Some(option);
+                    }
+                }
+            });
+        }
+        if let Some(membership) = &membership {
+            ui.label(
+                RichText::new(format!(
+                    "{}: {}",
+                    tr.t("Merged membership"),
+                    membership.summary()
+                ))
+                .weak(),
+            );
+        }
+        if members.iter().any(|(_, mine, theirs)| mine != theirs) {
+            egui::Grid::new(("conflict_members", index))
+                .num_columns(4)
+                .spacing([8.0, 3.0])
+                .striped(true)
+                .show(ui, |ui| {
+                    ui.label(RichText::new(tr.t("Member")).strong());
+                    ui.label(RichText::new(tr.t("Mine")).strong());
+                    ui.label(RichText::new(tr.t("Server")).strong());
+                    ui.label(RichText::new(tr.t("Keep")).strong());
+                    ui.end_row();
+                    for (row, (member, mine, theirs)) in members.iter().enumerate() {
+                        ui.label(format!("#{member}"));
+                        ui.label(mine.as_deref().unwrap_or("-"));
+                        ui.label(theirs.as_deref().unwrap_or("-"));
+                        if mine == theirs {
+                            ui.label("");
+                        } else {
+                            ui.horizontal(|ui| {
+                                for option in
+                                    [ConflictChoice::KeepMine, ConflictChoice::KeepTheirs]
+                                {
+                                    if ui
+                                        .radio(member_choices[row] == option, "")
+                                        .on_hover_text(option.label())
+                                        .clicked()
+                                    {
+                                        new_member = Some((*member, option));
+                                    }
+                                }
+                            });
+                        }
+                        ui.end_row();
+                    }
+                });
+        }
+        ui.separator();
+        ui.horizontal(|ui| {
+            for option in [
+                ConflictChoice::KeepMine,
+                ConflictChoice::KeepTheirs,
+                ConflictChoice::UseMerged,
+            ] {
+                if ui
+                    .add_enabled(!item.resolved, Button::new(tr.t(option.label())))
+                    .clicked()
+                {
+                    apply = Some((option, false));
+                }
+            }
+        });
+        if !item.resolved && item.choice.is_some() {
+            ui.horizontal(|ui| {
+                ui.label(
+                    RichText::new(format!(
+                        "{} ({}):",
+                        tr.t("Apply to all identical cases"),
+                        item.kind.case()
+                    ))
+                    .weak(),
+                );
+                for option in [
+                    ConflictChoice::KeepMine,
+                    ConflictChoice::KeepTheirs,
+                    ConflictChoice::UseMerged,
+                ] {
+                    if ui.small_button(tr.t(option.label())).clicked() {
+                        apply = Some((option, true));
+                    }
+                }
+            });
+        }
+    });
+
+    if let Some(choice) = new_choice {
+        app.set_conflict_choice(index, choice);
+    }
+    if let Some((key, choice)) = new_tag {
+        app.set_conflict_tag_choice(index, &key, choice);
+    }
+    if let Some(choice) = new_geometry {
+        app.set_conflict_geometry_choice(index, choice);
+    }
+    if let Some((member, choice)) = new_member {
+        app.set_conflict_member_choice(index, member, choice);
+    }
+    if let Some((choice, all)) = apply {
+        if all {
+            app.apply_to_all_identical(index, choice);
+        } else {
+            match app.apply_conflict_choice(index, choice) {
+                Ok(()) => app.next_conflict(),
+                Err(error) => {
+                    app.services.conflicts.error =
+                        Some(format!("{}: {error}", item.primitive.label()));
+                }
+            }
+        }
+    }
+}
+
 
 /// Buttons the download modal's tabs ask for, applied after the modal closure
 /// so it never borrows the app twice.

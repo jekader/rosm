@@ -173,10 +173,15 @@ File -> Upload changes… sends the pending creates, modifications and deletions
 as one osmChange request. Add a changeset comment and source, then choose a
 single request, chunked uploads or one request per object.
 
-A 409 opens the conflict dialog. Keep mine adopts the server version, keep
-theirs takes the server copy, and every differing tag or the geometry can be
-chosen separately before the upload retries. Relation membership is resolved
-per member.
+A 409 keeps the changeset open and opens the merge window. Every conflicting
+primitive keeps three versions: mine, the server's and the merged result. The
+merged default follows JOSM's rules: a tag I changed keeps my value, a tag only
+the server has is taken over, way nodes and relation members are merged, and a
+primitive the server deleted is a delete-vs-modify conflict. Decide per
+primitive with Keep mine, Keep theirs or Use merged (or per tag and for the
+geometry), apply the same decision to identical cases, then retry the upload
+in the same changeset. A second 409 reopens the window with the fresh state.
+Every decision is one undoable command.
 
 Uploading needs an OAuth token from Preferences -> Server or the
 `ROSM_OSM_TOKEN` environment variable.

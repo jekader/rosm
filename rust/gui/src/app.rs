@@ -2421,6 +2421,12 @@ impl RosmApp {
     pub fn undo(&mut self) {
         let label = self.editor.undo_label().map(str::to_owned);
         if self.editor.undo() {
+            if matches!(
+                label.as_deref(),
+                Some("Keep my version" | "Keep server version" | "Resolve conflict")
+            ) {
+                self.conflict_undo_hook();
+            }
             self.after_history_change();
             self.dirty = true;
             self.shell.set_status(match label {

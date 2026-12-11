@@ -24,6 +24,7 @@ mod map;
 mod mapcss;
 mod mappaint;
 mod media;
+mod merge;
 mod osm;
 mod relations;
 mod remote_control;

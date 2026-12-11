@@ -710,209 +710,51 @@ pub fn upload_subset(data: &DataSet, selected: &[PrimitiveRef]) -> DataSet {
     subset
 }
 
-/// What the user chose for one conflicting primitive.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ConflictChoice {
-    KeepMine,
-    KeepTheirs,
-}
+pub use crate::merge::{
+    ConflictChoice, ConflictItem, ConflictTagRow, MembershipSummary, TagDiff, member_label,
+};
 
-impl ConflictChoice {
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::KeepMine => "Keep mine",
-            Self::KeepTheirs => "Keep theirs",
-        }
-    }
-}
-
-/// One primitive the server disagreed about.
-#[derive(Clone, Debug)]
-pub struct ConflictItem {
-    pub primitive: PrimitiveRef,
-    /// The server's version of the primitive, when it still exists there.
-    pub server: Option<DataSet>,
-    /// The version the server has (or had, when it is deleted).
-    pub server_version: u32,
-    /// The local version that was uploaded.
-    pub my_version: u32,
-    /// The default for every field: mine or theirs.
-    pub choice: Option<ConflictChoice>,
-    /// Per-tag overrides: the tag key maps to `true` when the server's value
-    /// wins. Keys absent here follow [`ConflictItem::choice`].
-    pub tag_theirs: std::collections::BTreeMap<String, bool>,
-    /// Geometry override (position, node list or member list): `true` takes
-    /// the server's. `None` follows [`ConflictItem::choice`].
-    pub geometry_theirs: Option<bool>,
-    /// Per-member overrides for relations, keyed by member index: `true` takes
-    /// the server's member (and role). Indices absent here follow
-    /// [`ConflictItem::geometry_choice`].
-    pub member_theirs: std::collections::BTreeMap<usize, bool>,
-}
-
-impl ConflictItem {
-    pub fn new(
-        primitive: PrimitiveRef,
-        server: Option<DataSet>,
-        server_version: u32,
-        my_version: u32,
-    ) -> Self {
-        Self {
-            primitive,
-            server,
-            server_version,
-            my_version,
-            choice: None,
-            tag_theirs: std::collections::BTreeMap::new(),
-            geometry_theirs: None,
-            member_theirs: std::collections::BTreeMap::new(),
-        }
-    }
-
-    /// A short description of the server's side.
-    pub fn server_summary(&self) -> String {
-        match &self.server {
-            Some(server) => match primitive_data(server, self.primitive) {
-                Some(summary) => summary,
-                None => "not in the server response".to_owned(),
-            },
-            None => "deleted on the server".to_owned(),
-        }
-    }
-
-    /// The effective choice for one tag: the override, else the default.
-    pub fn tag_choice(&self, key: &str) -> ConflictChoice {
-        match self.tag_theirs.get(key) {
-            Some(true) => ConflictChoice::KeepTheirs,
-            Some(false) => ConflictChoice::KeepMine,
-            None => self.choice.unwrap_or(ConflictChoice::KeepMine),
-        }
-    }
-
-    /// The effective choice for the geometry (position, nodes or members).
-    pub fn geometry_choice(&self) -> ConflictChoice {
-        match self.geometry_theirs {
-            Some(true) => ConflictChoice::KeepTheirs,
-            Some(false) => ConflictChoice::KeepMine,
-            None => self.choice.unwrap_or(ConflictChoice::KeepMine),
-        }
-    }
-
-    /// Sets a per-tag override; one that matches the default is dropped so the
-    /// coarse choice keeps governing it.
-    pub fn set_tag_choice(&mut self, key: &str, choice: ConflictChoice) {
-        if self.choice == Some(choice) {
-            self.tag_theirs.remove(key);
-        } else {
-            self.tag_theirs
-                .insert(key.to_owned(), choice == ConflictChoice::KeepTheirs);
-        }
-    }
-
-    pub fn set_geometry_choice(&mut self, choice: ConflictChoice) {
-        self.geometry_theirs = if self.choice == Some(choice) {
-            None
-        } else {
-            Some(choice == ConflictChoice::KeepTheirs)
-        };
-    }
-
-    /// The effective choice for one relation member (index in the merged list).
-    pub fn member_choice(&self, index: usize) -> ConflictChoice {
-        match self.member_theirs.get(&index) {
-            Some(true) => ConflictChoice::KeepTheirs,
-            Some(false) => ConflictChoice::KeepMine,
-            None => self.geometry_choice(),
-        }
-    }
-
-    /// Sets one member override; one that matches the geometry default is dropped.
-    pub fn set_member_choice(&mut self, index: usize, choice: ConflictChoice) {
-        if self.geometry_choice() == choice {
-            self.member_theirs.remove(&index);
-        } else {
-            self.member_theirs
-                .insert(index, choice == ConflictChoice::KeepTheirs);
-        }
-    }
-
-    /// Sets the default and clears every per-field override.
-    pub fn set_default_choice(&mut self, choice: ConflictChoice) {
-        self.choice = Some(choice);
-        self.tag_theirs.clear();
-        self.geometry_theirs = None;
-        self.member_theirs.clear();
-    }
-
-    /// True when every field follows `choice` (no override disagrees).
-    pub fn follows(&self, choice: ConflictChoice) -> bool {
-        let theirs = choice == ConflictChoice::KeepTheirs;
-        self.tag_theirs.values().all(|value| *value == theirs)
-            && self.geometry_theirs.is_none_or(|value| value == theirs)
-            && self.member_theirs.values().all(|value| *value == theirs)
-    }
-}
-
-/// The version and a tag/coordinate summary of one primitive in a data set.
-fn primitive_data(data: &DataSet, primitive: PrimitiveRef) -> Option<String> {
-    let (version, tags) = match primitive {
-        PrimitiveRef::Node(id) => {
-            let node = data.node(id)?;
-            (
-                node.meta.version,
-                format!(
-                    "{:.7}, {:.7}  {}",
-                    node.lat,
-                    node.lon,
-                    tag_summary(&node.tags)
-                ),
-            )
-        }
-        PrimitiveRef::Way(id) => {
-            let way = data.way(id)?;
-            (
-                way.meta.version,
-                format!("{} nodes  {}", way.nodes.len(), tag_summary(&way.tags)),
-            )
-        }
-        PrimitiveRef::Relation(id) => {
-            let relation = data.relation(id)?;
-            (
-                relation.meta.version,
-                format!(
-                    "{} members  {}",
-                    relation.members.len(),
-                    tag_summary(&relation.tags)
-                ),
-            )
-        }
-    };
-    Some(format!("version {version}: {tags}"))
-}
-
-fn tag_summary(tags: &rosm_core::model::Tags) -> String {
-    let text = tags
-        .sorted()
-        .iter()
-        .take(4)
-        .map(|(key, value)| format!("{key}={value}"))
-        .collect::<Vec<_>>()
-        .join(", ");
-    if tags.len() > 4 {
-        format!("{text}, ...")
-    } else {
-        text
-    }
-}
-
-/// The conflict resolution window.
+/// The conflict resolution window: the merge items, the one shown in the
+/// panes, the unresolved-only filter and the changeset kept open for the retry.
 #[derive(Default)]
 pub struct ConflictDialog {
     pub open: bool,
     /// The changeset kept open for the retry.
     pub changeset: Option<i64>,
     pub items: Vec<ConflictItem>,
+    /// Index of the conflict shown in the merge panes.
+    pub current: usize,
+    /// Show only conflicts that are not resolved yet.
+    pub show_unresolved_only: bool,
+    /// Items whose decision was applied through the undo stack, oldest first.
+    pub resolved_order: Vec<usize>,
     pub error: Option<String>,
+}
+
+impl ConflictDialog {
+    /// How many conflicts still need a decision.
+    pub fn unresolved(&self) -> usize {
+        self.items.iter().filter(|item| !item.resolved).count()
+    }
+
+    /// Whether every conflict was resolved (applied or chosen).
+    pub fn all_resolved(&self) -> bool {
+        !self.items.is_empty()
+            && self
+                .items
+                .iter()
+                .all(|item| item.resolved || item.choice.is_some())
+    }
+
+    /// The indices the window lists, honouring the unresolved-only filter.
+    pub fn visible_indices(&self) -> Vec<usize> {
+        self.items
+            .iter()
+            .enumerate()
+            .filter(|(_, item)| !self.show_unresolved_only || !item.resolved)
+            .map(|(index, _)| index)
+            .collect()
+    }
 }
 
 /// JOSM's dedicated CloseChangesetDialog: load a changeset by id or find the
@@ -1957,8 +1799,24 @@ impl RosmApp {
         Ok(tags)
     }
 
-    /// Uploads the pending changes with the chosen strategy.
+    /// Uploads the pending changes with the chosen strategy. Blocked while
+    /// upload conflicts are still unresolved: the merge window has to settle
+    /// them first, otherwise the server would reject the same diff again.
     pub fn upload_changes(&mut self) {
+        let unresolved = self.services.conflicts.unresolved();
+        if unresolved > 0 {
+            self.services.conflicts.open = true;
+            self.services.upload.error = Some(format!(
+                "Resolve the {unresolved} remaining upload conflict(s) first"
+            ));
+            return;
+        }
+        self.upload_changes_unchecked();
+    }
+
+    /// The upload itself, without the conflict gate (the conflict retry uses
+    /// it once every item is resolved).
+    fn upload_changes_unchecked(&mut self) {
         if !self.api.has_token() {
             self.services.upload.error = Some(
                 "No OSM token configured: set ROSM_OSM_TOKEN or ROSM_OSM_TOKEN_FILE"
@@ -3157,7 +3015,8 @@ impl RosmApp {
     // ------------------------------------------------------------------
 
     /// Fills the conflict window from a 409: every conflicting primitive is
-    /// fetched from the server so both versions can be shown.
+    /// fetched from the server so the three versions (mine, server, merged)
+    /// can be shown.
     pub fn open_conflict_dialog(&mut self, conflict: UploadConflict) {
         self.services.upload.open = false;
         let mut items = Vec::new();
@@ -3169,6 +3028,7 @@ impl RosmApp {
                 .iter()
                 .find(|error| error.primitive() == Some((kind, id)))
                 .and_then(|error| error.server_version);
+            let mut server_unknown = false;
             let (server, server_version) = match self.api.primitive(kind, id) {
                 Ok(data) => {
                     let version = primitive_version(&data, primitive)
@@ -3179,15 +3039,18 @@ impl RosmApp {
                 }
                 Err(error) => {
                     fetch_error = Some(error.to_string());
+                    server_unknown = true;
                     (None, error_version.unwrap_or(0))
                 }
             };
-            items.push(ConflictItem::new(
+            let mut item = ConflictItem::new(
                 primitive,
                 server,
                 server_version,
                 self.local_version(primitive),
-            ));
+            );
+            item.server_unknown = server_unknown;
+            items.push(item.with_local(&self.editor.data));
         }
         if items.is_empty() {
             self.services.upload.error = Some(
@@ -3200,8 +3063,11 @@ impl RosmApp {
             changeset: conflict.changeset,
             items,
             error: fetch_error,
+            ..ConflictDialog::default()
         };
-        self.shell.set_status(self.shell.t("Upload conflict: choose keep mine or keep theirs for each primitive"));
+        self.shell.set_status(self.shell.t(
+            "Upload conflict: merge or choose a version for each primitive",
+        ));
     }
 
     fn local_version(&self, primitive: PrimitiveRef) -> u32 {
@@ -3252,72 +3118,53 @@ impl RosmApp {
         &self,
         index: usize,
     ) -> Vec<(String, Option<String>, Option<String>)> {
-        let Some(item) = self.services.conflicts.items.get(index) else {
-            return Vec::new();
-        };
-        let Some(server) = item.server.as_ref() else {
-            return Vec::new();
-        };
-        let (mine, theirs) = match item.primitive {
-            PrimitiveRef::Node(id) => (
-                self.editor.data.node(id).map(|node| &node.tags),
-                server.node(id).map(|node| &node.tags),
-            ),
-            PrimitiveRef::Way(id) => (
-                self.editor.data.way(id).map(|way| &way.tags),
-                server.way(id).map(|way| &way.tags),
-            ),
-            PrimitiveRef::Relation(id) => (
-                self.editor.data.relation(id).map(|relation| &relation.tags),
-                server.relation(id).map(|relation| &relation.tags),
-            ),
-        };
-        let empty = rosm_core::model::Tags::new();
-        let mine = mine.unwrap_or(&empty);
-        let theirs = theirs.unwrap_or(&empty);
-        let mut keys: Vec<&str> = mine.iter().map(|(key, _)| key).collect();
-        for (key, _) in theirs.iter() {
-            if !keys.contains(&key) {
-                keys.push(key);
-            }
-        }
-        keys.into_iter()
-            .map(|key| {
-                (
-                    key.to_owned(),
-                    mine.get(key).map(str::to_owned),
-                    theirs.get(key).map(str::to_owned),
-                )
-            })
+        self.conflict_tag_table(index)
+            .into_iter()
+            .map(|row| (row.key, row.mine, row.theirs))
             .collect()
     }
 
+    /// The tag rows with their diff classification, for the merge window's
+    /// highlighting.
+    pub fn conflict_tag_table(&self, index: usize) -> Vec<ConflictTagRow> {
+        self.services
+            .conflicts
+            .items
+            .get(index)
+            .map(ConflictItem::tag_rows)
+            .unwrap_or_default()
+    }
+
+    /// The merged value of one tag under the current choices.
+    pub fn conflict_merged_tag(&self, index: usize, key: &str) -> Option<String> {
+        self.services
+            .conflicts
+            .items
+            .get(index)
+            .and_then(|item| item.merged_tag(key))
+    }
+
     /// The geometry summary of one conflict: what mine and the server have
-    /// (position, node count or member count). Empty when the server deleted it.
+    /// (position, node count or member count).
     pub fn conflict_geometry(&self, index: usize) -> Option<(String, String)> {
         let item = self.services.conflicts.items.get(index)?;
         let server = item.server.as_ref()?;
+        let mine = item.mine.as_ref();
         let (mine, theirs) = match item.primitive {
             PrimitiveRef::Node(id) => (
-                self.editor
-                    .data
-                    .node(id)
+                mine.and_then(|data| data.node(id))
                     .map(|node| format!("{:.7}, {:.7}", node.lat, node.lon)),
                 server
                     .node(id)
                     .map(|node| format!("{:.7}, {:.7}", node.lat, node.lon)),
             ),
             PrimitiveRef::Way(id) => (
-                self.editor
-                    .data
-                    .way(id)
+                mine.and_then(|data| data.way(id))
                     .map(|way| format!("{} nodes", way.nodes.len())),
                 server.way(id).map(|way| format!("{} nodes", way.nodes.len())),
             ),
             PrimitiveRef::Relation(id) => (
-                self.editor
-                    .data
-                    .relation(id)
+                mine.and_then(|data| data.relation(id))
                     .map(|relation| format!("{} members", relation.members.len())),
                 server
                     .relation(id)
@@ -3325,6 +3172,16 @@ impl RosmApp {
             ),
         };
         Some((mine.unwrap_or_default(), theirs.unwrap_or_default()))
+    }
+
+    /// The membership of a way or relation conflict: my list, the server's and
+    /// the merged one.
+    pub fn conflict_membership(&self, index: usize) -> Option<MembershipSummary> {
+        self.services
+            .conflicts
+            .items
+            .get(index)
+            .and_then(ConflictItem::membership)
     }
 
     /// The member rows of one relation conflict: index, my member, the
@@ -3342,7 +3199,7 @@ impl RosmApp {
         let Some(server) = item.server.as_ref() else {
             return Vec::new();
         };
-        let mine = self.editor.data.relation(id).map(|relation| &relation.members);
+        let mine = item.mine.as_ref().and_then(|data| data.relation(id)).map(|relation| &relation.members);
         let theirs = server.relation(id).map(|relation| &relation.members);
         let count = mine.map_or(0, Vec::len).max(theirs.map_or(0, Vec::len));
         (0..count)
@@ -3371,126 +3228,143 @@ impl RosmApp {
         }
     }
 
-    /// Builds the merged version of one conflict: the union of the tags with
-    /// per-key choices, and the chosen position/node list/member list, at the
-    /// server version. Referenced primitives missing locally are copied from
-    /// the server response.
-    fn merged_conflict_data(&self, item: &ConflictItem) -> Result<DataSet, String> {
-        let server = item
-            .server
-            .as_ref()
-            .ok_or_else(|| "the server deleted it: keep mine or keep theirs".to_owned())?;
-        let mut resolved = DataSet::default();
-        match item.primitive {
-            PrimitiveRef::Node(id) => {
-                let local = self
-                    .editor
-                    .data
-                    .node(id)
-                    .ok_or_else(|| format!("node {id} is not local"))?;
-                let theirs = server
-                    .node(id)
-                    .ok_or_else(|| format!("node {id} is not in the server response"))?;
-                let mut node = local.clone();
-                node.tags = merged_tags(&local.tags, &theirs.tags, |key| item.tag_choice(key));
-                if item.geometry_choice() == ConflictChoice::KeepTheirs {
-                    node.lat = theirs.lat;
-                    node.lon = theirs.lon;
-                }
-                node.meta.version = theirs.meta.version;
-                node.modified = true;
-                node.deleted = false;
-                resolved.insert_node(node);
-            }
-            PrimitiveRef::Way(id) => {
-                let local = self
-                    .editor
-                    .data
-                    .way(id)
-                    .ok_or_else(|| format!("way {id} is not local"))?;
-                let theirs = server
-                    .way(id)
-                    .ok_or_else(|| format!("way {id} is not in the server response"))?;
-                let mut way = local.clone();
-                way.tags = merged_tags(&local.tags, &theirs.tags, |key| item.tag_choice(key));
-                if item.geometry_choice() == ConflictChoice::KeepTheirs {
-                    way.nodes = theirs.nodes.clone();
-                }
-                way.meta.version = theirs.meta.version;
-                way.modified = true;
-                way.deleted = false;
-                for node in &way.nodes {
-                    if self.editor.data.node(*node).is_none()
-                        && let Some(node) = server.node(*node)
-                    {
-                        resolved.insert_node(node.clone());
-                    }
-                }
-                resolved.insert_way(way);
-            }
-            PrimitiveRef::Relation(id) => {
-                let local = self
-                    .editor
-                    .data
-                    .relation(id)
-                    .ok_or_else(|| format!("relation {id} is not local"))?;
-                let theirs = server
-                    .relation(id)
-                    .ok_or_else(|| format!("relation {id} is not in the server response"))?;
-                let mut relation = local.clone();
-                relation.tags =
-                    merged_tags(&local.tags, &theirs.tags, |key| item.tag_choice(key));
-                // Resolve the member list per position: each member (and its role)
-                // follows its own choice, defaulting to the geometry choice.
-                let count = local.members.len().max(theirs.members.len());
-                let mut members = Vec::new();
-                for index in 0..count {
-                    let member = match item.member_choice(index) {
-                        ConflictChoice::KeepMine => local.members.get(index),
-                        ConflictChoice::KeepTheirs => theirs.members.get(index),
-                    };
-                    if let Some(member) = member {
-                        members.push(member.clone());
-                    }
-                }
-                relation.members = members;
-                relation.meta.version = theirs.meta.version;
-                relation.modified = true;
-                relation.deleted = false;
-                for member in &relation.members {
-                    match member.kind.as_str() {
-                        "node" if self.editor.data.node(member.id).is_none() => {
-                            if let Some(node) = server.node(member.id) {
-                                resolved.insert_node(node.clone());
-                            }
-                        }
-                        "way" if self.editor.data.way(member.id).is_none() => {
-                            if let Some(way) = server.way(member.id) {
-                                resolved.insert_way(way.clone());
-                            }
-                        }
-                        "relation" if self.editor.data.relation(member.id).is_none() => {
-                            if let Some(relation) = server.relation(member.id) {
-                                resolved.insert_relation(relation.clone());
-                            }
-                        }
-                        _ => {}
-                    }
-                }
-                resolved.insert_relation(relation);
-            }
+    /// Shows the next conflict, honouring the unresolved-only filter.
+    pub fn next_conflict(&mut self) {
+        let visible = self.services.conflicts.visible_indices();
+        if visible.is_empty() {
+            return;
         }
-        Ok(resolved)
+        let position = visible
+            .iter()
+            .position(|index| *index == self.services.conflicts.current)
+            .map_or(0, |position| (position + 1) % visible.len());
+        self.services.conflicts.current = visible[position];
     }
 
-    pub fn conflicts_chosen(&self) -> bool {
-        !self.services.conflicts.items.is_empty()
-            && self
-                .services
-                .conflicts
-                .items
-                .iter()
-                .all(|item| item.choice.is_some())
+    /// Shows the previous conflict, honouring the unresolved-only filter.
+    pub fn previous_conflict(&mut self) {
+        let visible = self.services.conflicts.visible_indices();
+        if visible.is_empty() {
+            return;
+        }
+        let position = visible
+            .iter()
+            .position(|index| *index == self.services.conflicts.current)
+            .map_or(0, |position| (position + visible.len() - 1) % visible.len());
+        self.services.conflicts.current = visible[position];
+    }
+
+    /// Applies one decision through the normal edit commands (one undo step)
+    /// and marks the conflict resolved.
+    pub fn apply_conflict_choice(
+        &mut self,
+        index: usize,
+        choice: ConflictChoice,
+    ) -> Result<(), String> {
+        self.apply_conflict_item(index, choice)?;
+        Ok(())
+    }
+
+    /// Applies one decision to every unresolved conflict with the same case
+    /// (same conflict kind, primitive type and differing tag keys).
+    pub fn apply_to_all_identical(&mut self, index: usize, choice: ConflictChoice) {
+        let Some(signature) = self
+            .services
+            .conflicts
+            .items
+            .get(index)
+            .map(ConflictItem::case_signature)
+        else {
+            return;
+        };
+        let matching: Vec<usize> = self
+            .services
+            .conflicts
+            .items
+            .iter()
+            .enumerate()
+            .filter(|(_, item)| !item.resolved && item.case_signature() == signature)
+            .map(|(index, _)| index)
+            .collect();
+        for index in matching {
+            if let Err(error) = self.apply_conflict_item(index, choice) {
+                self.services.conflicts.error = Some(format!(
+                    "{}: {error}",
+                    self.services.conflicts.items[index].primitive.label()
+                ));
+                return;
+            }
+        }
+        self.services.conflicts.error = None;
+    }
+
+    fn apply_conflict_item(
+        &mut self,
+        index: usize,
+        choice: ConflictChoice,
+    ) -> Result<(), String> {
+        let Some(mut item) = self.services.conflicts.items.get(index).cloned() else {
+            return Err(format!("conflict {index} does not exist"));
+        };
+        if item.resolved {
+            return Ok(());
+        }
+        // The coarse action governs every field without an override; overrides
+        // stay in force so "merged with these per-field choices" applies too.
+        item.choice = Some(choice);
+        let result = if item.follows(choice) {
+            match choice {
+                ConflictChoice::KeepMine => {
+                    if item.server_version == 0 {
+                        Err("the server version is unknown".to_owned())
+                    } else {
+                        self.editor
+                            .adopt_server_version(item.primitive.into(), item.server_version)
+                            .map_err(|error| error.to_string())
+                    }
+                }
+                ConflictChoice::KeepTheirs => self
+                    .editor
+                    .replace_with_server(
+                        item.primitive.into(),
+                        item.server.as_ref().unwrap_or(&DataSet::default()),
+                    )
+                    .map_err(|error| error.to_string()),
+                ConflictChoice::UseMerged => {
+                    let resolved = item.merged_data()?.unwrap_or_default();
+                    self.editor
+                        .resolve_primitive(item.primitive.into(), &resolved)
+                        .map_err(|error| error.to_string())
+                }
+            }
+        } else {
+            let resolved = item.merged_data()?.unwrap_or_default();
+            self.editor
+                .resolve_primitive(item.primitive.into(), &resolved)
+                .map_err(|error| error.to_string())
+        };
+        result?;
+        if let Some(slot) = self.services.conflicts.items.get_mut(index) {
+            slot.choice = Some(choice);
+            slot.resolved = true;
+        }
+        self.services.conflicts.resolved_order.push(index);
+        self.invalidate_caches();
+        self.reload_tags();
+        Ok(())
+    }
+
+    /// Undo hook: an undone conflict resolution puts its conflict back into
+    /// the unresolved state. Called by the app after an undo whose command was
+    /// a resolution.
+    pub fn conflict_undo_hook(&mut self) {
+        let Some(index) = self.services.conflicts.resolved_order.pop() else {
+            return;
+        };
+        if let Some(item) = self.services.conflicts.items.get_mut(index) {
+            item.resolved = false;
+        }
+        self.services.conflicts.error = None;
     }
 
     /// Applies every chosen resolution through the undo stack and retries the
@@ -3498,56 +3372,39 @@ impl RosmApp {
     /// resolved as one merged command; an unmodified keep mine/theirs keeps
     /// the simpler adopt/replace commands.
     pub fn resolve_conflicts(&mut self) {
-        let items = self.services.conflicts.items.clone();
-        if let Some(item) = items.iter().find(|item| item.choice.is_none()) {
-            self.services.conflicts.error = Some(format!(
-                "Choose keep mine or keep theirs for {}",
-                item.primitive.label()
-            ));
-            return;
-        }
-        for item in &items {
-            let choice = item.choice.expect("checked above");
-            let result = if item.follows(choice) {
-                match choice {
-                    ConflictChoice::KeepMine => {
-                        if item.server_version == 0 {
-                            Err("the server version is unknown".to_owned())
-                        } else {
-                            self.editor
-                                .adopt_server_version(item.primitive.into(), item.server_version)
-                                .map_err(|error| error.to_string())
-                        }
-                    }
-                    ConflictChoice::KeepTheirs => self
-                        .editor
-                        .replace_with_server(
-                            item.primitive.into(),
-                            item.server.as_ref().unwrap_or(&DataSet::default()),
-                        )
-                        .map_err(|error| error.to_string()),
-                }
-            } else {
-                self.merged_conflict_data(item).and_then(|resolved| {
-                    self.editor
-                        .resolve_primitive(item.primitive.into(), &resolved)
-                        .map_err(|error| error.to_string())
-                })
+        let count = self.services.conflicts.items.len();
+        for index in 0..count {
+            let item = self.services.conflicts.items[index].clone();
+            if item.resolved {
+                continue;
+            }
+            let Some(choice) = item.choice else {
+                self.services.conflicts.error = Some(format!(
+                    "Choose keep mine, keep theirs or use merged for {}",
+                    item.primitive.label()
+                ));
+                return;
             };
-            if let Err(error) = result {
+            if let Err(error) = self.apply_conflict_item(index, choice) {
                 self.services.conflicts.error =
                     Some(format!("{}: {error}", item.primitive.label()));
                 return;
             }
         }
-        self.invalidate_caches();
+        self.retry_conflict_upload();
+    }
+
+    /// Sends the resolved data again; a second 409 reopens the merge window
+    /// with the fresh server state.
+    fn retry_conflict_upload(&mut self) {
         let changeset = self.services.conflicts.changeset;
-        self.services.conflicts.open = false;
         if self.pending_upload_count() == 0 {
             if let Some(changeset) = changeset {
                 let _ = self.api.close_changeset(changeset);
             }
-            self.shell.set_status(self.shell.t("Conflicts resolved: nothing left to upload"));
+            self.services.conflicts = ConflictDialog::default();
+            self.shell
+                .set_status(self.shell.t("Conflicts resolved: nothing left to upload"));
             return;
         }
         match changeset {
@@ -3557,15 +3414,17 @@ impl RosmApp {
                     Ok(diff) => {
                         let _ = self.api.close_changeset(changeset);
                         self.finish_upload(changeset, &diff);
+                        self.services.conflicts = ConflictDialog::default();
                     }
                     Err(ApiError::Conflict(conflict)) => self.open_conflict_dialog(conflict),
                     Err(error) => self.services.conflicts.error = Some(error.to_string()),
                 }
             }
-            None => self.upload_changes(),
+            None => self.upload_changes_unchecked(),
         }
     }
 }
+
 
 fn member_primitive(member: &rosm_core::model::Member) -> PrimitiveRef {
     match member.kind.as_str() {
@@ -3588,37 +3447,6 @@ fn primitive_version(data: &DataSet, primitive: PrimitiveRef) -> Option<u32> {
         PrimitiveRef::Way(id) => data.way(id).map(|way| way.meta.version),
         PrimitiveRef::Relation(id) => data.relation(id).map(|relation| relation.meta.version),
     }
-}
-
-/// One relation member as a short table cell, e.g. `way 10 outer`.
-fn member_label(member: &rosm_core::model::Member) -> String {
-    if member.role.is_empty() {
-        format!("{} {}", member.kind, member.id)
-    } else {
-        format!("{} {} {}", member.kind, member.id, member.role)
-    }
-}
-
-/// The union of two tag sets: keys only on one side stay, equal values stay,
-/// and a conflicting key follows `choice`.
-fn merged_tags(
-    mine: &rosm_core::model::Tags,
-    theirs: &rosm_core::model::Tags,
-    choice: impl Fn(&str) -> ConflictChoice,
-) -> rosm_core::model::Tags {
-    let mut tags = mine.clone();
-    for (key, value) in theirs.iter() {
-        match tags.get(key) {
-            Some(current) if current == value => {}
-            Some(_) => {
-                if choice(key) == ConflictChoice::KeepTheirs {
-                    tags.put(key, value);
-                }
-            }
-            None => tags.put(key, value),
-        }
-    }
-    tags
 }
 
 /// Decodes a fetched remote-control import body: an optional gzip wrapper,
@@ -4959,6 +4787,272 @@ mod tests {
             "index 0 stays mine, index 1 takes the server member, index 2 is dropped"
         );
         assert_eq!(relation.meta.version, 4);
+    }
+
+    #[test]
+    fn a_tag_conflict_defaults_to_the_merged_version_and_resolves_with_it() {
+        let (mut app, transport) = conflict_app(vec![
+            HttpResponse::ok("42"),
+            conflict_409(),
+            HttpResponse::ok(
+                "<osm><node id='1' version='3' lat='9' lon='9'>\
+                   <tag k='name' v='theirs'/><tag k='amenity' v='cafe'/></node></osm>",
+            ),
+            HttpResponse::ok(
+                "<diffResult><node old_id='1' new_id='1' new_version='4'/></diffResult>",
+            ),
+            HttpResponse::ok(""),
+        ]);
+        app.upload_changes();
+        let item = &app.services.conflicts.items[0];
+        assert_eq!(item.kind, crate::merge::ConflictKind::ModifyModify);
+        // JOSM's defaults: my changed tag wins, the server-only tag is taken.
+        let default = item.merged.as_ref().unwrap().node(1).unwrap();
+        assert_eq!(default.tags.get("name"), Some("mine"));
+        assert_eq!(default.tags.get("amenity"), Some("cafe"));
+        assert_eq!(default.meta.version, 3);
+
+        app.apply_conflict_choice(0, ConflictChoice::UseMerged)
+            .unwrap();
+        assert!(app.services.conflicts.items[0].resolved);
+        app.resolve_conflicts();
+        let node = app.data().node(1).unwrap();
+        assert_eq!(node.tags.get("name"), Some("mine"));
+        assert_eq!(node.tags.get("amenity"), Some("cafe"));
+        assert_eq!(node.meta.version, 4);
+        assert!(!app.services.conflicts.open);
+        assert_eq!(transport.requests.borrow().len(), 5);
+    }
+
+    #[test]
+    fn a_server_deletion_conflicts_as_delete_vs_modify() {
+        let (mut app, transport) = conflict_app(vec![
+            HttpResponse::ok("42"),
+            conflict_409(),
+            HttpResponse::status(404, "gone"),
+            HttpResponse::ok(
+                "<diffResult><node old_id='1' new_id='1' new_version='4'/></diffResult>",
+            ),
+            HttpResponse::ok(""),
+        ]);
+        app.upload_changes();
+        let item = &app.services.conflicts.items[0];
+        assert_eq!(item.kind, crate::merge::ConflictKind::ServerDeleted);
+        assert!(item.server.is_none());
+        assert!(item.server_summary().contains("deleted"));
+
+        // The merged default keeps my modification, at the server version.
+        app.apply_conflict_choice(0, ConflictChoice::UseMerged)
+            .unwrap();
+        let node = app.data().node(1).unwrap();
+        assert!(!node.deleted);
+        assert_eq!(node.meta.version, 3);
+        assert_eq!(node.lat, 1.5);
+        app.resolve_conflicts();
+        assert_eq!(app.data().node(1).unwrap().meta.version, 4);
+        assert_eq!(transport.requests.borrow().len(), 5);
+    }
+
+    #[test]
+    fn a_delete_vs_modify_conflict_accepts_the_server_deletion() {
+        let (mut app, transport) = conflict_app(vec![
+            HttpResponse::ok("42"),
+            conflict_409(),
+            HttpResponse::status(404, "gone"),
+            HttpResponse::ok(""),
+        ]);
+        app.upload_changes();
+        app.apply_conflict_choice(0, ConflictChoice::KeepTheirs)
+            .unwrap();
+        assert!(app.data().node(1).is_none());
+        app.resolve_conflicts();
+        assert!(!app.services.conflicts.open);
+        assert!(
+            transport.requests.borrow()[3]
+                .url
+                .ends_with("/changeset/42/close"),
+            "nothing left to upload: the changeset is closed"
+        );
+    }
+
+    #[test]
+    fn a_membership_conflict_merges_the_server_node_into_the_way() {
+        let mut app = RosmApp::new(rosm_core::xml::parse_str(
+            "<osm version='0.6'>\
+               <node id='1' lat='1' lon='2'/><node id='2' lat='1' lon='3'/>\
+               <way id='10' version='1'><nd ref='1'/><nd ref='2'/>\
+                 <tag k='highway' v='path'/></way></osm>",
+        ));
+        app.editor
+            .set_tag(rosm_core::editor::Primitive::Way(10), "name", Some("mine"))
+            .unwrap();
+        let transport = Rc::new(MockTransport {
+            requests: RefCell::new(Vec::new()),
+            responses: RefCell::new(vec![
+                HttpResponse::ok("42"),
+                HttpResponse::status(
+                    409,
+                    "<diffResult><way old_id='10' new_id='10' new_version='2'>\
+                       <error>Version mismatch: Provided 1, server had: 2 of Way 10</error>\
+                     </way></diffResult>",
+                ),
+                HttpResponse::ok(
+                    "<osm><way id='10' version='2'>\
+                       <nd ref='1'/><nd ref='2'/><nd ref='3'/>\
+                       <tag k='highway' v='path'/></way>\
+                     <node id='3' lat='5' lon='6'/></osm>",
+                ),
+                HttpResponse::ok(
+                    "<diffResult><way old_id='10' new_id='10' new_version='3'/></diffResult>",
+                ),
+                HttpResponse::ok(""),
+            ]),
+        });
+        app.api = OsmApi::offline(
+            ApiConfig::new("https://example.test/api/0.6", Some("token".to_owned())),
+            Box::new(Shared(transport.clone())),
+        );
+        app.services.upload.comment = "Edit".to_owned();
+        app.upload_changes();
+        assert!(app.services.conflicts.open);
+        let membership = app.conflict_membership(0).unwrap();
+        assert_eq!(membership.mine, ["node 1", "node 2"]);
+        assert_eq!(membership.theirs, ["node 1", "node 2", "node 3"]);
+        assert_eq!(membership.merged, ["node 1", "node 2", "node 3"]);
+        assert_eq!(membership.added(), ["node 3"]);
+
+        app.apply_conflict_choice(0, ConflictChoice::UseMerged)
+            .unwrap();
+        assert_eq!(app.data().way(10).unwrap().nodes, [1, 2, 3]);
+        assert!(app.data().node(3).is_some(), "the server node is brought in");
+        app.resolve_conflicts();
+        assert!(!app.services.conflicts.open);
+        assert_eq!(app.data().way(10).unwrap().meta.version, 3);
+    }
+
+    #[test]
+    fn unresolved_conflicts_block_the_next_upload() {
+        let (mut app, transport) = conflict_app(vec![
+            HttpResponse::ok("42"),
+            conflict_409(),
+            HttpResponse::ok("<osm><node id='1' version='3' lat='9' lon='9'/></osm>"),
+        ]);
+        app.upload_changes();
+        let before = transport.requests.borrow().len();
+        app.upload_changes();
+        assert!(
+            app.services
+                .upload
+                .error
+                .as_deref()
+                .unwrap()
+                .contains("Resolve"),
+            "{:?}",
+            app.services.upload.error
+        );
+        assert_eq!(
+            transport.requests.borrow().len(),
+            before,
+            "no request is sent while conflicts remain"
+        );
+    }
+
+    #[test]
+    fn a_second_conflict_round_reopens_the_merge_window() {
+        let (mut app, _) = conflict_app(vec![
+            HttpResponse::ok("42"),
+            conflict_409(),
+            HttpResponse::ok(
+                "<osm><node id='1' version='3' lat='9' lon='9'>\
+                   <tag k='name' v='theirs'/></node></osm>",
+            ),
+            HttpResponse::status(
+                409,
+                "<diffResult><node old_id='1' new_id='1' new_version='4'>\
+                   <error>Version mismatch: Provided 3, server had: 4 of Node 1</error>\
+                 </node></diffResult>",
+            ),
+            HttpResponse::ok(
+                "<osm><node id='1' version='4' lat='10' lon='10'>\
+                   <tag k='name' v='newer'/></node></osm>",
+            ),
+        ]);
+        app.upload_changes();
+        app.apply_conflict_choice(0, ConflictChoice::KeepMine)
+            .unwrap();
+        app.resolve_conflicts();
+        assert!(
+            app.services.conflicts.open,
+            "the second 409 reopens the merge window"
+        );
+        let item = &app.services.conflicts.items[0];
+        assert_eq!(item.server_version, 4);
+        assert_eq!(item.my_version, 3);
+        assert!(!item.resolved);
+        assert!(item.server_summary().contains("newer"));
+    }
+
+    #[test]
+    fn undo_of_a_resolution_restores_the_conflict_state() {
+        let (mut app, _) = conflict_app(vec![
+            HttpResponse::ok("42"),
+            conflict_409(),
+            HttpResponse::ok(
+                "<osm><node id='1' version='3' lat='9' lon='9'>\
+                   <tag k='name' v='theirs'/></node></osm>",
+            ),
+        ]);
+        app.upload_changes();
+        let before = app.data().node(1).unwrap().meta.version;
+        app.apply_conflict_choice(0, ConflictChoice::KeepMine)
+            .unwrap();
+        assert!(app.services.conflicts.items[0].resolved);
+        assert_eq!(app.data().node(1).unwrap().meta.version, 3);
+        app.undo();
+        assert!(!app.services.conflicts.items[0].resolved);
+        assert!(app.services.conflicts.resolved_order.is_empty());
+        assert_eq!(app.data().node(1).unwrap().meta.version, before);
+    }
+
+    #[test]
+    fn applying_a_decision_to_all_identical_cases_resolves_them_together() {
+        let mut app = RosmApp::new(rosm_core::xml::parse_str(
+            "<osm version='0.6'>\
+               <node id='1' version='1' lat='1' lon='2'><tag k='name' v='base'/></node>\
+               <node id='2' version='1' lat='3' lon='4'><tag k='name' v='base'/></node>\
+             </osm>",
+        ));
+        for id in [1, 2] {
+            app.editor
+                .set_tag(rosm_core::editor::Primitive::Node(id), "name", Some("mine"))
+                .unwrap();
+        }
+        let mut items = Vec::new();
+        for id in [1, 2] {
+            let mut server = DataSet::default();
+            let mut node = app.data().node(id).unwrap().clone();
+            node.meta.version = 3;
+            node.tags.put("name", "theirs");
+            server.insert_node(node);
+            items.push(
+                ConflictItem::new(PrimitiveRef::Node(id), Some(server), 3, 1)
+                    .with_local(app.data()),
+            );
+        }
+        app.services.conflicts.open = true;
+        app.services.conflicts.items = items;
+        assert_eq!(app.services.conflicts.unresolved(), 2);
+
+        app.apply_to_all_identical(0, ConflictChoice::KeepMine);
+        assert!(
+            app.services.conflicts.items.iter().all(|item| item.resolved),
+            "both identical cases take the decision"
+        );
+        assert_eq!(app.data().node(1).unwrap().meta.version, 3);
+        assert_eq!(app.data().node(2).unwrap().meta.version, 3);
+
+        app.services.conflicts.show_unresolved_only = true;
+        assert!(app.services.conflicts.visible_indices().is_empty());
     }
 
     #[test]

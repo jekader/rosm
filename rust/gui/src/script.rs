@@ -1225,9 +1225,12 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
                 .map_err(|_| "server version is not a number".to_owned())?;
             let mut tags = Vec::new();
             for pair in parts {
-                let (key, value) = pair
-                    .split_once('=')
-                    .ok_or_else(|| format!("expected KEY=VALUE, got {pair:?}"))?;
+                let (key, value) = match pair.split_once('=') {
+                    Some((key, value)) => (key, value),
+                    // Flag tokens: `-key`, `+nd:ID`, `+member:kind:id:role`,
+                    // `@lat,lon`.
+                    None => (pair, ""),
+                };
                 tags.push((key.to_owned(), value.to_owned()));
             }
             add_demo_conflict(app, primitive, version, &tags);
@@ -1336,12 +1339,14 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
 }
 
 /// Fills a conflict item for the screenshot/test state: the server copy is
-/// the local primitive with a newer version and optional extra tags.
+/// the local primitive with a newer version and optional extra tags. Tokens:
+/// `KEY=VALUE` sets a tag, `-KEY` removes one, `+nd:ID` appends a way node,
+/// `+member:kind:id:role` appends a relation member and `@lat,lon` moves a node.
 fn add_demo_conflict(
     app: &mut RosmApp,
     primitive: PrimitiveRef,
     version: u32,
-    tags: &[(String, String)],
+    tokens: &[(String, String)],
 ) {
     let mut server = crate::osm::DataSet::default();
     let my_version = match primitive {
@@ -1349,8 +1354,21 @@ fn add_demo_conflict(
             let my_version = node.meta.version;
             let mut node = node.clone();
             node.meta.version = version;
-            for (key, value) in tags {
-                node.tags.put(key.clone(), value.clone());
+            for (token, value) in tokens {
+                match token.as_str() {
+                    _ if token.starts_with('-') => {
+                        node.tags.remove(&token[1..]);
+                    }
+                    _ if token.starts_with('@') => {
+                        if let Some((lat, lon)) = token[1..].split_once(',')
+                            && let (Ok(lat), Ok(lon)) = (lat.parse(), lon.parse())
+                        {
+                            node.lat = lat;
+                            node.lon = lon;
+                        }
+                    }
+                    _ => node.tags.put(token.clone(), value.clone()),
+                }
             }
             server.insert_node(node);
             my_version
@@ -1359,8 +1377,16 @@ fn add_demo_conflict(
             let my_version = way.meta.version;
             let mut way = way.clone();
             way.meta.version = version;
-            for (key, value) in tags {
-                way.tags.put(key.clone(), value.clone());
+            for (token, value) in tokens {
+                if let Some(node) = token.strip_prefix("+nd:") {
+                    if let Ok(node) = node.parse() {
+                        way.nodes.push(node);
+                    }
+                } else if let Some(key) = token.strip_prefix('-') {
+                    way.tags.remove(key);
+                } else {
+                    way.tags.put(token.clone(), value.clone());
+                }
             }
             server.insert_way(way);
             my_version
@@ -1369,8 +1395,18 @@ fn add_demo_conflict(
             let my_version = relation.meta.version;
             let mut relation = relation.clone();
             relation.meta.version = version;
-            for (key, value) in tags {
-                relation.tags.put(key.clone(), value.clone());
+            for (token, value) in tokens {
+                if let Some(member) = token.strip_prefix("+member:") {
+                    let mut parts = member.splitn(3, ':');
+                    let kind = parts.next().unwrap_or("node").to_owned();
+                    let id = parts.next().unwrap_or_default().parse().unwrap_or(0);
+                    let role = parts.next().unwrap_or_default().to_owned();
+                    relation.members.push(crate::osm::Member { kind, id, role });
+                } else if let Some(key) = token.strip_prefix('-') {
+                    relation.tags.remove(key);
+                } else {
+                    relation.tags.put(token.clone(), value.clone());
+                }
             }
             server.insert_relation(relation);
             my_version
@@ -1379,13 +1415,10 @@ fn add_demo_conflict(
     let Some(my_version) = my_version else {
         return;
     };
+    let item = crate::services::ConflictItem::new(primitive, Some(server), version, my_version)
+        .with_local(app.data());
     app.services.conflicts.open = true;
-    app.services.conflicts.items.push(crate::services::ConflictItem::new(
-        primitive,
-        Some(server),
-        version,
-        my_version,
-    ));
+    app.services.conflicts.items.push(item);
 }
 
 /// Scripted imagery never touches the network: a screenshot stays offline

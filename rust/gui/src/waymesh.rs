@@ -24,6 +24,7 @@ const FEATHERING: f32 = 1.0;
 struct PathPoint {
     pos: Pos2,
     normal: Vec2,
+    color: Color32,
 }
 
 /// Whether the line path is forced for a before/after comparison. Only a test
@@ -89,9 +90,37 @@ pub fn append_thick_polyline(
         return 0;
     }
     let mut path = Vec::with_capacity(points.len() + 2);
-    path_normals(points, &mut path);
+    path_normals(points, |_| color, &mut path);
     let before = mesh.vertices.len();
-    stroke_open(mesh, &path, width, color);
+    stroke_open(mesh, &path, width);
+    mesh.vertices.len() - before
+}
+
+/// Appends a stroke whose colour changes along the line: one colour per path
+/// point, interpolated across each segment by the tessellator. This is the GPX
+/// speed/elevation gradient; it is still one mesh, so the cost stays the same
+/// as a single-colour stroke.
+pub fn append_thick_polyline_colored(
+    mesh: &mut Mesh,
+    points: &[Pos2],
+    colors: &[Color32],
+    width: f32,
+) -> usize {
+    if points.len() < 2
+        || colors.len() != points.len()
+        || !width.is_finite()
+        || width <= 0.0
+        || colors.iter().all(|color| color.a() == 0)
+        || points
+            .iter()
+            .any(|point| !point.x.is_finite() || !point.y.is_finite())
+    {
+        return 0;
+    }
+    let mut path = Vec::with_capacity(points.len() + 2);
+    path_normals(points, |index| colors[index], &mut path);
+    let before = mesh.vertices.len();
+    stroke_open(mesh, &path, width);
     mesh.vertices.len() - before
 }
 
@@ -142,7 +171,7 @@ pub fn stroke_cost(points: &[Pos2], width: f32, color: Color32) -> usize {
         return 0;
     }
     let mut path = Vec::with_capacity(points.len() + 2);
-    path_normals(points, &mut path);
+    path_normals(points, |_| color, &mut path);
     if !is_thick(width) {
         3 * path.len()
     } else {
@@ -155,7 +184,7 @@ pub fn stroke_cost(points: &[Pos2], width: f32, color: Color32) -> usize {
 /// previous normal; when both sides vanish the normal stays zero instead of
 /// dividing by zero (epaint's algorithm produces NaN for three identical
 /// points, which a way with duplicate consecutive nodes can have).
-fn path_normals(points: &[Pos2], path: &mut Vec<PathPoint>) {
+fn path_normals(points: &[Pos2], color_at: impl Fn(usize) -> Color32, path: &mut Vec<PathPoint>) {
     let n = points.len();
     if n < 2 {
         return;
@@ -165,10 +194,12 @@ fn path_normals(points: &[Pos2], path: &mut Vec<PathPoint>) {
         path.push(PathPoint {
             pos: points[0],
             normal,
+            color: color_at(0),
         });
         path.push(PathPoint {
             pos: points[1],
             normal,
+            color: color_at(1),
         });
         return;
     }
@@ -176,6 +207,7 @@ fn path_normals(points: &[Pos2], path: &mut Vec<PathPoint>) {
     path.push(PathPoint {
         pos: points[0],
         normal: n0,
+        color: color_at(0),
     });
     for i in 1..n - 1 {
         let mut n1 = (points[i + 1] - points[i]).normalized().rot90();
@@ -197,18 +229,21 @@ fn path_normals(points: &[Pos2], path: &mut Vec<PathPoint>) {
                 path.push(PathPoint {
                     pos: points[i],
                     normal: n0c / l0,
+                    color: color_at(i),
                 });
             }
             if l1 > f32::EPSILON {
                 path.push(PathPoint {
                     pos: points[i],
                     normal: n1c / l1,
+                    color: color_at(i),
                 });
             }
         } else {
             path.push(PathPoint {
                 pos: points[i],
                 normal: normal / length_sq,
+                color: color_at(i),
             });
         }
         n0 = n1;
@@ -216,11 +251,12 @@ fn path_normals(points: &[Pos2], path: &mut Vec<PathPoint>) {
     path.push(PathPoint {
         pos: points[n - 1],
         normal: (points[n - 1] - points[n - 2]).normalized().rot90(),
+        color: color_at(n - 1),
     });
 }
 
 /// Expands the path into an anti-aliased stroke, both sides, with caps.
-fn stroke_open(mesh: &mut Mesh, path: &[PathPoint], width: f32, color: Color32) {
+fn stroke_open(mesh: &mut Mesh, path: &[PathPoint], width: f32) {
     let n = path.len();
     if n < 2 {
         return;
@@ -229,11 +265,11 @@ fn stroke_open(mesh: &mut Mesh, path: &[PathPoint], width: f32, color: Color32) 
         // Thinner than a pixel: epaint widens the stroke to the feather width
         // and fades the middle instead, to avoid severe aliasing.
         let opacity = width / FEATHERING;
-        let middle = color.gamma_multiply(opacity);
         let base = mesh.vertices.len() as u32;
         let mut i0 = n - 1;
         for (i1, point) in path.iter().enumerate() {
             let (p, normal) = (point.pos, point.normal);
+            let middle = point.color.gamma_multiply(opacity);
             mesh.colored_vertex(p + normal * FEATHERING, Color32::TRANSPARENT);
             mesh.colored_vertex(p, middle);
             mesh.colored_vertex(p - normal * FEATHERING, Color32::TRANSPARENT);
@@ -253,7 +289,7 @@ fn stroke_open(mesh: &mut Mesh, path: &[PathPoint], width: f32, color: Color32) 
     let base = mesh.vertices.len() as u32;
     // Start cap: the outer corners are extruded backwards by one feather.
     {
-        let PathPoint { pos, normal } = path[0];
+        let PathPoint { pos, normal, color } = path[0];
         let back = normal.rot90() * FEATHERING;
         mesh.colored_vertex(pos + normal * outer + back, Color32::TRANSPARENT);
         mesh.colored_vertex(pos + normal * inner, color);
@@ -263,7 +299,7 @@ fn stroke_open(mesh: &mut Mesh, path: &[PathPoint], width: f32, color: Color32) 
         mesh.add_triangle(base, base + 2, base + 3);
     }
     for i in 1..n - 1 {
-        let PathPoint { pos, normal } = path[i];
+        let PathPoint { pos, normal, color } = path[i];
         mesh.colored_vertex(pos + normal * outer, Color32::TRANSPARENT);
         mesh.colored_vertex(pos + normal * inner, color);
         mesh.colored_vertex(pos - normal * inner, color);
@@ -277,7 +313,7 @@ fn stroke_open(mesh: &mut Mesh, path: &[PathPoint], width: f32, color: Color32) 
         mesh.add_triangle(a + 3, b + 2, b + 3);
     }
     {
-        let PathPoint { pos, normal } = path[n - 1];
+        let PathPoint { pos, normal, color } = path[n - 1];
         let back = -normal.rot90() * FEATHERING;
         mesh.colored_vertex(pos + normal * outer + back, Color32::TRANSPARENT);
         mesh.colored_vertex(pos + normal * inner, color);
@@ -475,6 +511,31 @@ mod tests {
                 assert_same_mesh(&actual, &expected);
             }
         }
+    }
+
+    #[test]
+    fn a_coloured_line_carries_the_colour_of_each_point() {
+        let points = [pos2(0.0, 0.0), pos2(50.0, 0.0), pos2(100.0, 0.0)];
+        let colors = [Color32::RED, Color32::GREEN, Color32::BLUE];
+        let mut mesh = Mesh::default();
+        let added = append_thick_polyline_colored(&mut mesh, &points, &colors, 4.0);
+        assert_eq!(added, 12);
+        assert_finite(&mesh);
+        for (x, color) in [(0.0, Color32::RED), (50.0, Color32::GREEN), (100.0, Color32::BLUE)] {
+            assert!(
+                mesh.vertices
+                    .iter()
+                    .any(|vertex| vertex.pos.x == x && vertex.color == color),
+                "no opaque {color:?} vertex at x = {x}"
+            );
+        }
+        // The colour slice must cover every point.
+        assert_eq!(append_thick_polyline_colored(&mut mesh, &points, &colors[..2], 4.0), 0);
+        // All transparent draws nothing.
+        assert_eq!(
+            append_thick_polyline_colored(&mut mesh, &points, &[Color32::TRANSPARENT; 3], 4.0),
+            0
+        );
     }
 
     #[test]

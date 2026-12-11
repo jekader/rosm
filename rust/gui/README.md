@@ -376,15 +376,21 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
   file has none. Markers are drawn on the map and can be clicked; "Correlate
   with GPX" interpolates each timed entry along the first visible GPX track and
   places files without a position on it. No thumbnails or playback.
-- **Notes**: File → Notes… downloads the OSM notes in view and lists them;
-  open notes are amber markers on the map, closed ones grey. Clicking a note
-  centres the map on it and shows its comments. The Note tool places a new
-  note at the clicked position, while the window can also create one at the
-  map centre; with an OSM token you can comment on, close or reopen the
-  selected note and the window shows what the API answered (a missing token is a message,
-  not a panic). "Hide closed" and the text filter narrow both the list and the
-  map markers, and "Reload" refetches the selected note with comments other
-  users added since the download.
+- **Notes**: File → Notes… (and the Notes dock) downloads the OSM notes of
+  the view, or of a box dragged on the map, from the notes API. Gzip and JSON
+  answers are handled, the requested limit is capped at the API's 10,000, and
+  an area the server refuses reports why instead of a raw HTTP error. The
+  notes layer keeps the downloaded box as its own bounds (Zoom to layer data
+  works), open notes are amber circles on the map and closed ones grey
+  squares; clicking a marker selects it. The dock lists the notes with
+  All/Open/Closed/Mine/Commented by me filters, a search over comment text and
+  authors, each note's age, and Zoom/Details actions (the author filters use
+  the user name from Preferences). The detail window shows the id, status and
+  every comment with its author and date, and with an OSM token you can
+  comment, resolve or reopen the note there; Reload refetches it with comments
+  other users added since the download. The Note tool places a new note at
+  the clicked position, while the Notes window also creates one at the map
+  centre.
 - **Validator**: Edit → Validator… runs the checks on the current data and
   lists errors and warnings (duplicated nodes/ways/relations, duplicated way
   nodes, self-intersecting ways, long segments, direction nodes, missing
@@ -800,6 +806,8 @@ cargo run -- --screenshot docs/conflicts.png --script fixtures/conflict.script f
 cargo run -- --screenshot docs/changeset-manager.png --script fixtures/changeset.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/changeset-query.png --script fixtures/changeset-query.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/notes.png --script fixtures/notes.script fixtures/crossingWays.osm
+cargo run -- --screenshot docs/notes-dock.png --script fixtures/notes-dock.script fixtures/crossingWays.osm
+cargo run -- --screenshot docs/note-detail.png --script fixtures/note-detail.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/add-note.png --script fixtures/add-note.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/layers.png --script fixtures/layers.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/session.png --script fixtures/session.script fixtures/crossingWays.osm
@@ -852,7 +860,8 @@ detail (see [DESIGN.md](DESIGN.md#rendering-and-large-data-sets)).
 `docs/multipolygon.png`, `docs/join-areas.png`, `docs/history.png`,
 `docs/simplify.png`, `docs/distribute.png`, `docs/mirror.png`,
 `docs/download.png`, `docs/upload.png`, `docs/conflicts.png`,
-`docs/changeset-manager.png`, `docs/notes.png`, `docs/layers.png`,
+`docs/changeset-manager.png`, `docs/notes.png`, `docs/notes-dock.png`,
+`docs/note-detail.png`, `docs/layers.png`,
 `docs/multi-layer.png`, `docs/open-pbf.png`, `docs/notes-editing.png`,
 `docs/session.png`, `docs/recovery.png`, `docs/session-restore.png`,
 `docs/backup-preferences.png`, `docs/validator.png`, `docs/advanced-info.png`,
@@ -876,7 +885,8 @@ on a circle; a way turned into a circle; a slanted area squared up; a
 multipolygon relation created from a closed way; two adjacent buildings joined
 into one outline; the command history window; the simplify dialog; three nodes
 distributed evenly; a mirrored way; the download dialog; the upload dialog;
-the conflict window; the changeset manager; the notes layer; a GPX track with
+the conflict window; the changeset manager; the notes layer; the notes dock
+with its filters; the note detail window; a GPX track with
 an imagery layer in the layer list; two OSM data layers in the layer list; the
 open dialog on a PBF path; the notes window with its compose fields; the
 session dialog; the crash-recovery dialog with its leftover autosave layers;

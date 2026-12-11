@@ -918,10 +918,15 @@ All checks were run from scratch with `CARGO_BUILD_JOBS=1`,
    containment/crossing work for the same primitive pairs across rules and
    selectors. Memoising those pair predicates, or evaluating the
    `way >[index=...] node` rules from the parent way side, is the next step.
+   *Round 6: 10.8 s; geometry 5.3 s after the integer-key hasher and the
+   spatial trims.*
 2. **Core checks, 8.6 s**, unchanged.
+   *Round 6: 7.9-8.3 s; power lines 1.8 s -> 0.35 s.*
 3. **Leaf fragmentation.** `PMap` never merges half-empty leaves on removal;
    a session that deletes hundreds of thousands of primitives would grow the
    leaf index. The current edit workloads do not.
+   *Round 6: `PMap::compact`, triggered automatically once the leaves are half
+   empty and half the entries were removed since the last rebuild.*
 
 ## Map paint vertex budget (owner crash, item 52)
 
@@ -1009,3 +1014,182 @@ directly, so a sparse view at low zoom stays at full detail while a dense one
 degrades. At z8/z10/z12 the area pool (28% of the forced budget) is what runs
 out first; at z19 the area and node shares cannot hold one average primitive
 and those categories are dropped whole.
+
+## Round 6 (item 65)
+
+Started from `83261ba4ac` on the same machine and dataset. This round takes
+the two follow-ups round 5 left: the `PMap` leaves a mass deletion leaves half
+empty, and the validator residual (MapCSS 17.5 s, core checks 8.6 s in round
+5; both re-measured here). The render path and peak RSS were not touched.
+
+### 1. PMap compaction
+
+Removal drops entries but keeps the leaf vectors, so a session that deletes
+thousands of primitives kept the leaf count and capacity of the original data
+set. `PMap::compact` now rebuilds the leaf index from the sorted entries: it
+walks the leaves in key order (moving entries out of a leaf no snapshot
+shares, cloning only shared ones), packs them into full `LEAF`-sized vectors
+and shrinks the tail. Removal triggers it when the leaves are at most half
+full *and* at least half of the current entries were removed since the last
+rebuild, so the O(n) pass is amortised over n/2 deletions and never runs per
+edit; the check itself is O(1). `PMap::stats` reports leaf/entry/capacity
+counts, `set_auto_compact` turns the trigger off for measurement, and
+`compact` can be called explicitly.
+
+`rosm-gui --bench-edit` ends with a delete bench: it removes 90% of the ways
+(and then of the nodes) from a freshly packed map one primitive at a time,
+with compaction on and off, probing 100k lookups per direction before and
+after.
+
+| Delete bench, Liechtenstein | Compaction off | Compaction on |
+| --- | ---: | ---: |
+| ways: 38,074 of 42,305 removed | 34.2 ms (0.90 µs/delete) | 51.2 ms (1.34 µs/delete) |
+| ways leaves / capacity | 166 → 166 / 42,305 → 42,305 | **166 → 21 / 42,305 → 5,376** |
+| ways map (leaf storage) | 5.81 → 5.81 MiB | **5.81 → 0.74 MiB** |
+| ways lookup, hit / miss | 375.7 → 224.1 / 279.6 → 225.1 ns | 370.9 → 208.3 / 275.6 → 203.2 ns |
+| nodes: 321,738 of 357,487 removed | 275.1 ms (0.86 µs/delete) | 332.8 ms (1.03 µs/delete) |
+| nodes leaves / capacity | 1,397 → 1,397 / 357,487 → 357,487 | **1,397 → 175 / 357,487 → 44,800** |
+| nodes map (leaf storage) | 46.37 → 46.37 MiB | **46.37 → 5.81 MiB** |
+| nodes lookup, hit / miss | 554.2 → 282.6 / 298.6 → 237.1 ns | 516.2 → 288.8 / 294.3 → 242.0 ns |
+| explicit `compact()` afterwards | ways 4.1 ms → 17 leaves, 0.58 MiB; nodes 12.4 ms → 140 leaves, 4.64 MiB | |
+
+Two honest corrections to the premise: lookups do *not* get slower as leaves
+empty. A lookup is one index lookup plus a binary search in one leaf, and a
+sparse leaf has fewer entries to compare, so the fragmented map is if anything
+slightly faster to search. What fragmentation costs is memory, and that is
+what compaction gives back (8x on the node map above). The price is visible
+in the delete column: compaction-on pays about 0.2–0.4 µs per delete more
+than compaction-off, because the rebuilds are included; that is the
+amortised O(1) cost, and an explicit `compact()` of the final maps costs only
+4–12 ms.
+
+### 2. Validator residual
+
+`ROSM_VALIDATOR_TIMING=1` (now also printed per core check), `ROSM_MAPCSS_TIMING=1`
+and `ROSM_MAPCSS_RULES=1` were used on `--validate-dump`. Same sitting, before
+this round's changes vs after:
+
+| Validator part | Before | After |
+| --- | ---: | ---: |
+| core checks (`rosm-core`) | 9,481–10,029 ms | **7,927–8,318 ms** |
+| preset tag checker | 2,453–2,457 ms | 2,330–2,721 ms (unchanged code) |
+| MapCSS tag checker | 15,466–15,888 ms | **10,764–10,906 ms** |
+| plugins | <1 ms | <1 ms |
+| full validator | 27.8–28.4 s | **21.5–21.9 s** |
+
+The dump is byte-identical after every change: **4,446 findings**.
+
+Per MapCSS stylesheet (one timing run, milliseconds):
+
+| Stylesheet | Before | After |
+| --- | ---: | ---: |
+| geometry | 7,602.5 | **5,317.9** |
+| combinations | 2,023.2 | **1,157.9** |
+| deprecated | 1,378.5 | **962.5** |
+| unnecessary | 1,553.7 | **940.4** |
+| highway | 1,414.2 | **878.6** |
+| addresses | 580.5 | **311.5** |
+| numeric | 389.5 | **275.7** |
+| multiple | 395.9 | **274.8** |
+| territories | 254.1 | **199.9** |
+| relation | 182.8 | **131.7** |
+| wikipedia | 171.3 | **129.8** |
+| religion | 151.0 | **114.7** |
+
+Slowest individual rules (same runs):
+
+| Rule | Before | After |
+| --- | ---: | ---: |
+| geometry 17 (`area[building] ⧉ area[building]`) | 897.8 ms | 598.6 ms |
+| geometry 24 (huge-area `⧉` with `parent_tag`) | 722.7 ms | 689.0 ms |
+| geometry 19 (`⊆`, water areas) | 686.7 ms | 427.3 ms |
+| geometry 16 (`*[building] ∈ area[building]`) | 608.4 ms | 332.1 ms |
+| unnecessary 6 (`way[!barrier] >:sameTags node:tagged`) | 603.0 ms | 411.7 ms |
+| geometry 30 (`node:unconnected:in-downloaded-area…`) | 582.0 ms | 525.1 ms |
+| geometry 34 (`way >[index=1] node`) | 558.3 ms | 240.8 ms |
+| geometry 20 (`⊇`, water areas) | 535.9 ms | 408.8 ms |
+| unnecessary 2 (`way:closed[boundary] …`) | 315.0 ms | 200.0 ms |
+| deprecated 95 (`[regex key ^.$]`) | 304.9 ms | 223.4 ms |
+
+What the MapCSS trims were:
+
+- The data set indexes, the spatial grids, the parent masks and the ring cache
+  now use `IdHasher`/`IdMap`, a non-cryptographic multiply-xor hasher for
+  trusted integer ids: a short integer lookup costs about 12 ns instead of
+  SipHash's 36 ns, and the tag checker performs tens of millions of them per
+  run.
+- The inside/boundary point test scans each ring once instead of twice,
+  `area_contains_outer` gets the bounding-box precheck `area_contains` already
+  had, and the strictly-inside predicate no longer repeats the boundary scan.
+- The crossing selector answers its member skip from the member → relations
+  index instead of materialising the relation's member list per primitive,
+  and runs the tag conditions before the area/layer/member lookups.
+
+Per core check (two runs after, milliseconds):
+
+| Check | Before | After |
+| --- | ---: | ---: |
+| Crossing ways | 2,017.1 | 1,832.0–1,925.2 |
+| Power lines | 1,812.1 | **339.8–355.3** |
+| Unconnected ways | 1,443.5 | 1,359.1–1,405.9 |
+| Duplicated ways | 521.3 | 516.0–740.9 (unchanged code; run noise) |
+| Multipolygon | 497.1 | 459.7–467.9 |
+| Addresses | 474.0 | 458.1–479.3 |
+| Highways | 406.1 | 387.4–477.5 |
+| Duplicated nodes | 333.1 | 328.6–403.5 |
+| Long segments | 265.7 | 252.1–263.5 |
+| Overlapping ways | 251.9 | 228.7–232.2 |
+| Direction nodes | 247.6 | 240.1–246.7 |
+
+The two core trims: power lines projected every water segment again for every
+power-line segment (twice per pair, with a node lookup each) and now projects
+them once when the water area is visited, rejecting disjoint segments by
+bounding box; crossing ways rejects self-crossing segment pairs by bounding
+box before the line-intersection predicate and skips ways too short to cross.
+Unconnected ways keeps each candidate segment's endpoints instead of
+re-looking them up per end node and reuses its visited buffer.
+
+### Round-5 follow-up status
+
+| Round-5 follow-up | Round 6 |
+| --- | --- |
+| MapCSS, 17.5 s | **10.8 s**: integer-key hasher, spatial single-pass and bounds checks, no member-list walk |
+| Core checks, 8.6 s | **7.9–8.3 s**: power lines 1.8 → 0.35 s, crossing ways ~10% |
+| Leaf fragmentation | **done**: `PMap::compact` with an amortised automatic trigger |
+
+### What remains
+
+1. **MapCSS, 10.8 s.** Geometry is 5.3 s. The top rule (24) is 0.69 s over
+   3,050 calls: its huge-area queries fall back to scanning every object of
+   the requested kinds, and the candidate scan is repeated per call. Pushing
+   tag filters into the query, or caching the huge-query scan, is the next
+   step. Rule 17 is 0.6 s and the `way > node` rules still evaluate from the
+   child side.
+2. **Core checks, 7.9–8.3 s.** Crossing ways (1.8–1.9 s) and unconnected ways
+   (1.4 s) are the remaining pair. Duplicated ways, multipolygon and addresses
+   are 0.46–0.52 s each.
+3. **Preset tag checker, 2.3–2.7 s**, unchanged.
+4. **Render frame and peak RSS** are unchanged; they were round-2 targets.
+
+### Verification after round 6
+
+All checks were run from scratch with `CARGO_BUILD_JOBS=1`,
+`CARGO_PROFILE_DEV_DEBUG=0` and `TMPDIR=/home/jekader/code/tmp`.
+
+| Suite | Result |
+| --- | --- |
+| `rosm-core` `cargo test` | 414 passed (386 + 7 + 20 + 1) |
+| `rosm-core` `cargo test --features wasm` | 437 passed (405 + 7 + 20 + 4 + 1) |
+| `rosm-gui` `cargo test` | 714 passed, 1 ignored |
+| `rosm` `cargo test` | 201 passed (183 + 1 + 7 + 6 + 4) |
+| Recorded CLI replay | 397/397, fallback 0.0% |
+| `--validate-dump` parity | 4,446 findings byte-identical |
+
+### Fixes (one commit each)
+
+- `22e2f1920d` — `rosm-core`: compact `PMap` leaves after mass deletions;
+  `gui`: the `--bench-edit` delete bench.
+- `c31e9b4088` — `validation` + `mapcss`: trim the validator residual
+  (integer-key hasher, power-line crossings, self-crossing bounds, candidate
+  endpoints, spatial point test and bounds precheck, member index).
+

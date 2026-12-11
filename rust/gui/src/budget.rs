@@ -266,6 +266,11 @@ pub struct Charge<'a> {
     shared: &'a mut FrameBudget,
     pools: [PoolUse; Pool::COUNT],
     stats: VertexStats,
+    /// At full detail the whole scene was planned to fit, so a pool is a
+    /// planning target rather than a hard cap: a shape whose estimate was a
+    /// few vertices short may borrow from the shared frame budget. Degraded
+    /// plans keep the pools hard so their degradation order holds.
+    soft_pools: bool,
 }
 
 impl<'a> Charge<'a> {
@@ -284,13 +289,15 @@ impl<'a> Charge<'a> {
                 pool(plan.label_allowance),
             ],
             stats: VertexStats::default(),
+            soft_pools: plan.detail == Detail::Full,
         }
     }
 
     /// Charges `vertices` for a shape of `layer`; returns whether it fits.
     pub fn charge(&mut self, layer: Layer, vertices: usize) -> bool {
         let pool = &mut self.pools[layer.pool() as usize];
-        if pool.used + vertices > pool.limit || self.shared.remaining() < vertices {
+        let over_pool = pool.used + vertices > pool.limit;
+        if (over_pool && !self.soft_pools) || self.shared.remaining() < vertices {
             pool.dropped.add(1, vertices);
             return false;
         }
@@ -953,6 +960,29 @@ mod tests {
         drop(charge);
         assert_eq!(frame.used, 350);
         assert_eq!(frame.remaining(), 50);
+    }
+
+    #[test]
+    fn a_full_plan_lets_a_short_pool_borrow_from_the_frame() {
+        // At full detail the scene was planned to fit, so a pool estimate
+        // that was a few vertices short may borrow from the frame budget.
+        let scene = scene();
+        let mut frame = FrameBudget::new(100_000);
+        let plan = Plan::for_scene(&scene, 100_000);
+        assert_eq!(plan.detail, Detail::Full);
+        let mut charge = Charge::new(&plan, &mut frame);
+        assert!(charge.charge(Layer::WayLine, plan.way_allowance + 1));
+        assert_eq!(charge.dropped().shapes, 0);
+        // The frame stays the hard stop.
+        assert!(!charge.charge(Layer::WayLine, 100_000));
+        drop(charge);
+
+        // A degraded plan keeps its pools hard.
+        let mut frame = FrameBudget::new(2_900);
+        let plan = Plan::for_scene(&scene, 2_900);
+        assert_ne!(plan.detail, Detail::Full);
+        let mut charge = Charge::new(&plan, &mut frame);
+        assert!(!charge.charge(Layer::WayLine, plan.way_allowance + 1));
     }
 
     #[test]

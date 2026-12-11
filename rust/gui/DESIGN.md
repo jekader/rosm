@@ -256,6 +256,11 @@ country extract (Liechtenstein: 357k nodes, 42k ways) cost seconds per frame.
   dense viewport is rejected before projecting every node.
 - **Batched shapes.** Ways go to egui as one `Shape::line` each, in id order;
   consecutive way points closer than a pixel are merged when zoomed out.
+  Thick strokes of a recorded paint are pre-expanded into the equivalent
+  `egui::Mesh` (see [`src/waymesh.rs`](src/waymesh.rs)): miter joins, both
+  sides and the one-pixel anti-aliasing feather of egui's own tessellation.
+  The mesh is byte-identical to what egui would tessellate, so a replay only
+  copies vertices, and thin or dashed strokes keep the line shape.
 
 `--bench-frames N` renders N frames headlessly (same `RosmApp::show` code as
 the window) after a warm-up and prints average UI, tessellation and GPU times
@@ -300,7 +305,11 @@ bound a design property rather than luck:
   one average primitive is dropped whole.
 - **Hard stop.** `Charge` checks every shape against its pool and the shared
   frame budget before it reaches egui, so an optimistic estimate can only drop
-  shapes, never overflow the buffer. Selection and hover overlays charge the
+  shapes, never overflow the buffer. At `full` detail, where the whole scene
+  was planned to fit, a pool is a planning target rather than a hard cap: a
+  shape whose estimate was a few vertices short may borrow from the shared
+  frame budget, which stays the hard stop. Degraded plans keep their pools
+  hard so the degradation order holds. Selection and hover overlays charge the
   frame budget directly and survive an empty scene.
 - **Shared across layers.** All visible data layers of a frame draw from one
   `FrameBudget`; later layers get what earlier ones left.
@@ -326,7 +335,10 @@ the margin, a zoom or resize, an edit, a style change or a selection change
 rebuilds it. The recording is only kept when the expanded scene planned at
 `full` with nothing dropped, so a frame that would degrade today still takes
 today's path. The hovered-node highlight follows the pointer and is drawn live
-on top of the replay. `ROSM_NO_PAN_CACHE=1` disables the cache for a
+on top of the replay. Recorded thick way strokes are cached as meshes; a replay
+translates their vertices in one pass and appends consecutive meshes into one
+shape, so the tessellator's per-shape bookkeeping is paid once per run instead
+of once per way. `ROSM_NO_PAN_CACHE=1` disables the cache for a
 before/after measurement; `--bench-pan` pans 100 px per frame at two zoom
 levels and prints the average frame, cache builds and hits.
 
@@ -1128,6 +1140,7 @@ src/main.rs        CLI parsing, window/viewport setup
 src/app.rs         RosmApp: core Editor + map + shell state, commands, frame wiring
 src/map.rs         MapView: projection, pan/zoom/fit, painting, hit-testing
 src/mappaint.rs    MapCSS map paint cascade and style catalog
+src/waymesh.rs     thick-polyline meshes mirroring egui's line tessellation
 src/area.rs        even-odd/non-zero ring fills and partial-fill edge bands
 src/svg.rs         minimal SVG icon reader used by icons and repeat-image
 src/spatial.rs     MapCache: projected geometry, uniform-grid indices, viewport queries

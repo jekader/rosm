@@ -903,12 +903,7 @@ fn way_cost(
     oneway: i8,
     closed: bool,
 ) -> usize {
-    let mut cost = budget::line_cost(points.len());
-    if style.casing_width > 0.0 && style.casing_color.is_some() {
-        cost += budget::line_cost(points.len());
-    }
-    cost += dash_cost(points, style.line_dashes.as_deref());
-    cost += dash_cost(points, style.casing_dashes.as_deref());
+    let mut cost = styled_line_cost(points, style);
     if closed && style.fill_color.is_some() {
         cost += 4 * fill_scanlines(points);
     }
@@ -966,29 +961,80 @@ fn area_is_minor(bounds: Rect, style: &crate::mappaint::Style) -> bool {
     style.fill_color.is_none() && bounds.width() * bounds.height() < 256.0
 }
 
+/// One stroke a way style paints: its width, colour and dash pattern.
+struct StyledStroke<'a> {
+    width: f32,
+    color: Color32,
+    dashes: Option<&'a [f32]>,
+}
+
+/// The strokes a way style paints, casing first, in paint order.
+fn styled_strokes(style: &crate::mappaint::Style) -> [Option<StyledStroke<'_>>; 2] {
+    let casing = if style.casing_width > 0.0 {
+        style.casing_color.map(|color| StyledStroke {
+            width: (style.line_width.max(0.5) + 2.0 * style.casing_width).max(1.0),
+            color: with_opacity(color, style.opacity),
+            dashes: style.casing_dashes.as_deref(),
+        })
+    } else {
+        None
+    };
+    let line = style.line_color.map(|color| StyledStroke {
+        width: if style.line_width > 0.0 {
+            style.line_width
+        } else {
+            1.0
+        }
+        .max(0.5),
+        color: with_opacity(color, style.opacity),
+        dashes: style.line_dashes.as_deref(),
+    });
+    [casing, line]
+}
+
+/// A dash pattern that actually paints dashes.
+fn valid_dashes(dashes: Option<&[f32]>) -> Option<&[f32]> {
+    dashes.filter(|pattern| pattern.len() >= 2 && pattern.iter().any(|part| *part > 0.0))
+}
+
+/// Vertex estimate of one styled line: a conservative over-estimate for a
+/// dashed stroke (the old line-plus-dashes count) and the larger of the line
+/// estimate and the exact mesh count for a solid one.
+fn styled_line_cost(points: &[Pos2], style: &crate::mappaint::Style) -> usize {
+    let mut cost = 0;
+    for stroke in styled_strokes(style).into_iter().flatten() {
+        match valid_dashes(stroke.dashes) {
+            Some(pattern) => {
+                cost += budget::line_cost(points.len()) + dash_cost(points, Some(pattern));
+            }
+            None => {
+                cost += budget::line_cost(points.len())
+                    .max(crate::waymesh::stroke_cost(points, stroke.width, stroke.color));
+            }
+        }
+    }
+    if cost == 0 {
+        // The untagged fallback line.
+        budget::line_cost(points.len())
+    } else {
+        cost
+    }
+}
+
 /// Draws a MapCSS line: casing first, then the main stroke, honouring dashes.
 fn paint_styled_line(
     painter: &mut BudgetedPainter<'_, '_>,
     points: &[Pos2],
     style: &crate::mappaint::Style,
 ) {
-    if style.casing_width > 0.0
-        && let Some(color) = style.casing_color
-    {
-        let width = (style.line_width.max(0.5) + 2.0 * style.casing_width).max(1.0);
-        let stroke = Stroke::new(width, with_opacity(color, style.opacity));
-        paint_dashed_or_line(painter, points, stroke, style.casing_dashes.as_deref());
+    for stroke in styled_strokes(style).into_iter().flatten() {
+        paint_dashed_or_line(
+            painter,
+            points,
+            Stroke::new(stroke.width, stroke.color),
+            stroke.dashes,
+        );
     }
-    let Some(color) = style.line_color else {
-        return;
-    };
-    let width = if style.line_width > 0.0 {
-        style.line_width
-    } else {
-        1.0
-    };
-    let stroke = Stroke::new(width.max(0.5), with_opacity(color, style.opacity));
-    paint_dashed_or_line(painter, points, stroke, style.line_dashes.as_deref());
 }
 
 fn paint_dashed_or_line(
@@ -997,15 +1043,37 @@ fn paint_dashed_or_line(
     stroke: Stroke,
     dashes: Option<&[f32]>,
 ) {
-    match dashes {
-        Some(pattern) if pattern.len() >= 2 && pattern.iter().any(|part| *part > 0.0) => {
+    match valid_dashes(dashes) {
+        Some(pattern) => {
             for pair in points.windows(2) {
                 paint_dashed_segment(painter, pair[0], pair[1], stroke, pattern);
             }
         }
-        _ => {
+        None => {
             if points.len() >= 2 {
-                painter.add(egui::Shape::line(points.to_vec(), stroke));
+                if crate::waymesh::force_lines() || !painter.recording() {
+                    // The live path (a drag preview or a frame that cannot be
+                    // cached) keeps egui's line shapes: building a mesh there
+                    // would repeat the tessellation work without a replay to
+                    // reuse it.
+                    painter.add(egui::Shape::line(points.to_vec(), stroke));
+                } else if crate::waymesh::is_thick(stroke.width) {
+                    // A thin stroke tessellates to the same three vertices a
+                    // point as the mesh would hold, so only the thick miter
+                    // path is worth caching.
+                    let mut mesh = egui::Mesh::default();
+                    crate::waymesh::append_thick_polyline(
+                        &mut mesh,
+                        points,
+                        stroke.width,
+                        stroke.color,
+                    );
+                    if !mesh.is_empty() {
+                        painter.add(egui::Shape::mesh(mesh));
+                    }
+                } else {
+                    painter.add(egui::Shape::line(points.to_vec(), stroke));
+                }
             }
         }
     }
@@ -2717,6 +2785,16 @@ impl MapView {
             return false;
         }
         let mut charge = Charge::new(&plan, budget);
+        // Consecutive meshes are appended into one shape: the tessellator
+        // then pays its per-shape bookkeeping (bounds, reserve, upload) once
+        // instead of once per way. Triangle order is preserved, so the
+        // picture is unchanged.
+        let mut batch = egui::Mesh::default();
+        let flush = |batch: &mut egui::Mesh, painter: &Painter| {
+            if !batch.is_empty() {
+                painter.add(egui::Shape::mesh(std::mem::take(batch)));
+            }
+        };
         for recorded in &cache.ops {
             if !visible[recorded.group] {
                 continue;
@@ -2730,11 +2808,17 @@ impl MapView {
                 continue;
             }
             match &recorded.op {
-                PaintOp::Shape(shape) => {
-                    let mut shape = shape.clone();
-                    shape.translate(delta);
-                    painter.add(shape);
-                }
+                PaintOp::Shape(shape) => match shape {
+                    egui::Shape::Mesh(mesh) => {
+                        crate::waymesh::append_translated(&mut batch, mesh, delta);
+                    }
+                    _ => {
+                        flush(&mut batch, painter);
+                        let mut shape = shape.clone();
+                        shape.translate(delta);
+                        painter.add(shape);
+                    }
+                },
                 PaintOp::Text {
                     pos,
                     anchor,
@@ -2742,6 +2826,7 @@ impl MapView {
                     font,
                     color,
                 } => {
+                    flush(&mut batch, painter);
                     painter.text(*pos + delta, *anchor, text.clone(), font.clone(), *color);
                 }
                 PaintOp::Svg {
@@ -2750,16 +2835,20 @@ impl MapView {
                     width,
                     height,
                     opacity,
-                } => crate::svg::paint_sized(
-                    painter,
-                    shape,
-                    *center + delta,
-                    *width,
-                    *height,
-                    *opacity,
-                ),
+                } => {
+                    flush(&mut batch, painter);
+                    crate::svg::paint_sized(
+                        painter,
+                        shape,
+                        *center + delta,
+                        *width,
+                        *height,
+                        *opacity,
+                    );
+                }
             }
         }
+        flush(&mut batch, painter);
         // The hovered node's highlight follows the pointer, so it is drawn
         // here instead of being part of the recording.
         let mut hovered_drawn = 0;

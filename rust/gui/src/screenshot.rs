@@ -358,6 +358,39 @@ mod tests {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/styles.osm")
     }
 
+    /// FNV-1a over the rendered pixels.
+    fn image_hash(image: &image::RgbaImage) -> u64 {
+        let mut hash = 0xcbf2_9ce4_8422_2325u64;
+        for byte in image.as_raw() {
+            hash ^= u64::from(*byte);
+            hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+        }
+        hash
+    }
+
+    /// A fixed view painted twice: once with the cached way meshes and once
+    /// with the line shapes they replaced. Both renders use the same software
+    /// GPU in this process, so the comparison is exact.
+    #[test]
+    fn way_meshes_render_like_line_shapes() {
+        let view = || {
+            let mut app = RosmApp::open(&fixture()).expect("fixture parses");
+            app.set_view(52.90075, 8.4056, 19.0);
+            app
+        };
+        let mut mesh_app = view();
+        let mesh = render_and_check(&mut mesh_app, "way-mesh.png");
+        let lines = crate::waymesh::with_lines(|| {
+            let mut line_app = view();
+            render_and_check(&mut line_app, "way-lines.png")
+        });
+        assert_eq!(
+            image_hash(&mesh),
+            image_hash(&lines),
+            "the way mesh path changed the rendered pixels"
+        );
+    }
+
     fn render_and_check(app: &mut RosmApp, name: &str) -> image::RgbaImage {
         let _guard = RENDER_LOCK
             .lock()

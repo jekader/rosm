@@ -1,103 +1,122 @@
 # ROSM port status
 
-Snapshot: 2026-12-10, branch `rust-port`, item 41 checkpoint on `2046bab825`
-(remote-control server on top of durability), after validator-parity round 2
-and performance round 2. ROSM is the pure-Rust rewrite of JOSM: a headless
-editor core, the `rosm` CLI and the `rosm-gui` desktop editor. The Java
-checkout stays as reference only (ADR-015).
+Snapshot: 2026-12-10, branch `rust-port`, item 68 end-of-run verification on
+`e03ebc44bf`, 131 commits after the item-41 checkpoint `2046bab825`. ROSM is
+the pure-Rust rewrite of JOSM: a headless editor core, the `rosm` CLI and the
+`rosm-gui` desktop editor. The Java checkout stays as reference only
+(ADR-015).
 
 ## Milestones (MAP.md)
 
 | Milestone | Status | What ships |
 | --- | --- | --- |
-| **M1 open-edit-save** | **done** | `rosm-core` data model, OSM XML/PBF read+write, snapshot undo/redo, add/move/delete/draw/split/combine/reverse/merge/tag commands with relation handling and JOSM reverse-tag correction; 52 workflow oracle cases, byte-identical XML save, JOSM reads the written PBF |
+| **M1 open-edit-save** | **done** | `rosm-core` data model, OSM XML/PBF read+write, snapshot undo/redo, add/move/delete/draw/split/combine/reverse/merge/tag commands with relation handling and JOSM reverse-tag correction; 60 workflow oracle cases, byte-identical XML save, JOSM reads the written PBF |
 | **M2 download-upload** | **done** | OSM API 0.6 client in `rosm-core::api` (capabilities, bbox and object downloads, changeset create/close, diff upload, typed 409 conflicts, OAuth2 refresh); GUI OAuth authorization, download/upload dialogs, conflict resolution and changeset manager |
 | **M3 map GUI** | **done** | `eframe`/`egui`/wgpu shell: map viewport, data/imagery/GPX layers, selection and editing tools, tag inspector, docks, shortcuts, headless `--screenshot`/`--bench-frames`; feature inventory in `rust/gui/FEATURES.md` |
 | **M4 depth** | **done** | Relations editor/list, presets (JOSM XML engine), imagery, search/filters, MapCSS map paint (incl. SVG icons), the full validator suite, history browser, notes, changeset manager, remote control, sessions, photo/GPX mapping |
-| **M5 extensions** | **done** | `Plugin` trait + registry, two built-in plugins, Preferences → Plugins with reload, and a `wasmi` WASM guest host behind the opt-in `wasm` feature (ADR-031) |
+| **M5 extensions** | **done** | `Plugin` trait + registry, two built-in plugins, Preferences → Plugins with reload, and a `wasmi` WASM guest host behind the opt-in `wasm` feature (ADR-031), now with commands, settings and a log ring |
 
 All five MAP milestones are complete, including the WASM plugin host M5
 originally deferred.
 
-## Stages since the last status
+## Areas added since the item-41 status
 
-- **Performance round 1 (item 35).** The validator no longer times out: a full
-  Liechtenstein run is 98.9 s instead of stopping after 25 min (crossing ways,
-  highways, power lines, unconnected ways and the MapCSS checker were
-  quadratic). Country render is 1.4x and close render up to 2.9x faster.
-- **Performance round 2 (item 36).** PBF parse 0.91 s → 0.60–0.65 s
-  (`miniz_oxide` inflate), shared tag storage instead of per-primitive clone,
-  scanline polygon fill, indexed validator/MapCSS lookups. Numbers and the
-  remaining costs are in `PERFORMANCE.md`.
-- **Validator parity round 1 + 2 (item 37).** Preset-driven `TagChecker`,
-  MapCSS spatial selectors and regex-aware scanning, multipolygon/intersection
-  passes, unconnected-way connection walk and document order. On
-  `liechtenstein-latest.osm.pbf`: **74 errors / 1,742 warnings / 2,630 other**
-  vs JOSM **74 / 1,751 / 2,630**; 27 of the 29 producing test classes match
-  exactly. `rust/validator-parity/` reproduces it; differences are in
-  `VALIDATOR-PARITY.md`.
-- **Workflow-oracle coverage.** The JOSM oracle in `rust/workflow-cases` grew from 26 to
-  52 cases: relation member add/remove/move/role/type/sort, purge, detach from relations,
-  delete with references and detaching, multipolygon create/update, align in line/circle,
-  create circle, distribute nodes and along a way, join node to way, unglue shared and
-  self-crossing nodes, simplify, split at a segment, delete a way segment, mirror and close
-  way. Four port bugs were found and fixed: `delete_with_references` cascaded further than
-  JOSM, align-in-line and align-in-circle computed in lat/lon instead of JOSM's EastNorth
-  geometry (circle also redistributed angles instead of keeping them), and create-circle now
-  follows JOSM's exact arc distribution and orientation. Known differences are listed in
-  `rust/HANDOFF.md`.
-- **Editing-actions audit.** Non-branching way sequences, shared child
-  objects, Update multipolygon, select-by-internal-point double-click, Update
-  selection/modified, Download parent ways/relations, and relation-list
-  duplicate/delete/recent. Audited in `rust/gui/FEATURES.md`.
-- **Durability.** Automatic backups, crash detection/recovery and session
-  restore (layers, viewport, active layer), plus Preferences → Backup. Docs in
-  `rust/gui/DESIGN.md`, images under `rust/gui/docs/`.
-- **Remote control.** Loopback-only HTTP listener with the documented commands,
-  per-feature Allow once / Always / Deny, persistent `[remote]` decisions and
-  plain or gzip OSM XML/PBF imports.
-- **Plugins.** Trust allow-list (`[plugin_trust]`, path → SHA-256), richer hook
-  context (data summary, selection with tags, viewport bbox), text overlays and
-  a second example guest.
+- **Validator parity rounds.** Preset-driven `TagChecker`, MapCSS spatial
+  selectors, multipolygon/intersection passes, unconnected-way walk and
+  document order. On the Liechtenstein extract the dump is stable at
+  **4,446 findings** (74 errors / 1,742 warnings / 2,630 other) against JOSM's
+  4,455; 27 of the 29 producing classes match exactly. Repro and residual
+  analysis in `rust/validator-parity/` and `VALIDATOR-PARITY.md`.
+- **Performance rounds 1-6.** Validator **229.5 s → 21.5-21.9 s**, a tag edit
+  **138 ms → under 0.1 ms**, `split-way` 1.2 → **0.7 ms**, PBF parse
+  0.92 s → **0.67-0.71 s** (best 0.60-0.65 s), full-run peak RSS **574 MiB**
+  and a 4,500-command session **1,241.5 → 586.7 MiB**. Copy-on-write undo
+  snapshots, persistent `PMap` data sets with leaf compaction, indexed
+  validator/MapCSS lookups, an integer-key hasher and scanline area fills.
+  All measurements in `PERFORMANCE.md`.
+- **Workflow-oracle coverage.** 22 → **52** cases in the oracle round and
+  **60** today (the 8 orthogonalize cases came with the orthogonalize port):
+  relation members, purge, detach, reference-aware delete, multipolygon
+  create/update, align, create circle, distribute, join/unglue, simplify,
+  split/delete segment, mirror, close way. Four port bugs were found and
+  fixed; known differences are in `rust/HANDOFF.md`.
+- **Preset catalogue.** The full JOSM `defaultpresets.xml` (646 KB,
+  **914 presets**) is embedded and parsed, with nested groups, chunks,
+  fields, matching rules, search, relation roles and a GUI form.
+- **Relation editor and parity pass.** Member table with ordering variants,
+  JOSM filter syntax, parent list, hover/zoom, add by id, one-request member
+  download, drag reorder, preset roles and create-from-selection.
+- **Localization rounds 1-3.** A string catalog with **1,335 English
+  msgids**, six JOSM-derived catalogs, live language switching and localized
+  menus, docks, inspectors, dialogs, file selector, tool hints, help topics
+  and status messages.
+- **Imagery.** An offset model persisted in the session with dock controls
+  and Ctrl+drag, and slippy/WMS/template source kinds with an add-source
+  dialog, validation and per-tile WMS `GetMap` requests.
+- **Plugins.** The WASM ABI grew commands, `run_command` host actions,
+  per-plugin settings, a log ring and richer hook context (data summary,
+  selection with tags, viewport); the GUI has plugin menu entries, a log
+  panel and settings persistence.
+- **Conflict merge.** A three-way merge model for upload conflicts, with a
+  merge window for tags, geometry and membership conflicts.
+- **Search depth.** JOSM's search grammar (tokenizer, parser, evaluator), a
+  results panel with counts and actions, live parse errors with position and
+  a recent-expression history.
+- **Map-mode rework and painting budget.** One JOSM-style select/move mode
+  plus four editing modes; map painting is bounded by a vertex budget with an
+  LOD ladder, measured by `--bench-vertices`.
+- **UX passes and owner bug fixes.** Map context menu, dropped files,
+  searchable shortcut sheet, status-bar counts, scale bar, zoom-sized node
+  dots, compact dock tabs, file picker everywhere, right-drag pan,
+  selected-area fill and diagonal polygon edges; the style cache is keyed by
+  the exact zoom (the "same size while zooming" symptom) and building areas
+  fill fully so courtyards no longer look like nested squares.
+- **Durability and remote control (extended).** Backups, crash recovery and
+  session restore were already in; this run added atomic config/session
+  writes under a lock, headless script state isolation, gzip OSM XML/PBF
+  remote imports and more remote-control tests.
 
 ## What is fully ported
 
-- **`rosm-core`** — OSM model and id generator; OSM XML and PBF I/O (zlib and
+- **`rosm-core`** - OSM model and id generator; OSM XML and PBF I/O (zlib and
   gzip inflate, dense nodes, full metadata); exact undo/redo; every edit
-  command the GUI uses; geometry actions (orthogonalize, align, distribute,
-  join areas, update multipolygon); search expressions; preset XML engine;
-  validator; OSM API 0.6; plugin trait, registry and WASM host.
-- **`rosm` CLI** — `project` (all 14 JOSM `Proj` classes and the DMS parser),
+  command the GUI uses; geometry actions (orthogonalize with JOSM's full
+  algorithm, align, distribute, join areas, update multipolygon); search
+  expressions; preset XML engine; validator; OSM API 0.6; plugin trait,
+  registry and WASM host.
+- **`rosm` CLI** - `project` (all 14 JOSM `Proj` classes and the DMS parser),
   `validate` (the complete JOSM validator family, MapCSS tag checker subset,
   MapRoulette GeoJSON output), `edit` (workflow scripts, XML/PBF save,
-  download/upload), plus byte-compatible `--help` and `--version`. The recorded
-  CLI replay is 397/397 at 0.0% fallback.
-- **`rosm-gui`** — the complete desktop editor shell and the feature set in
+  download/upload), plus byte-compatible `--help` and `--version`. The
+  recorded CLI replay is 397/397 at 0.0% fallback.
+- **`rosm-gui`** - the complete desktop editor shell and the feature set in
   `FEATURES.md`: map modes and tools, tag/preset/relation editing, validator,
   layers, styles, search/filter, download/upload/conflict flow, history,
   changesets, notes, remote control, sessions, autosave/recovery, GPX/photo
-  mapping.
-- **Plugins** — one trait for built-in Rust modules and WASM guests; enable
+  mapping, imagery offsets and WMS sources.
+- **Plugins** - one trait for built-in Rust modules and WASM guests; enable
   state in `[plugins]`; Preferences lists, reloads and shows each module's
   SHA-256. A guest outside the user plugin directory is disabled until its
   exact hash is trusted in `[plugin_trust]`; a changed hash drops the entry.
-  Guests get read-only findings, map overlays (marker, line, arrow, text) and
-  a hook context with the data summary, the selection with tags and the
-  viewport box, JSON over linear memory with host-enforced size/fuel limits.
+  Guests get findings, map overlays (marker, line, arrow, text), menu commands,
+  per-plugin settings and a log ring, JSON over linear memory with
+  host-enforced size/fuel limits.
 
-## Deferred (with reasons)
+## Open and deferred (with reasons)
 
 | Area | Status and reason |
 | --- | --- |
+| **Nested-squares map artifact** | **Open, awaiting an owner reproducer.** A live window showed nested grey rectangles and a red "0". The exact-zoom `StyleCache` key bug was found and fixed, but the artifact was not reproduced headlessly; the remaining candidates are screen-sized icon markers and a clamped MapCSS label. Details in `rust/gui/SQUARES.md`. |
+| **MapCSS residual** | **Open.** The validator matches JOSM except 10 MapCSS warnings and one unconnected highway. The MapCSS tag checker is ~10.8 s of the 21.5 s run (core checks 7.9-8.3 s, preset checker 2.3-2.7 s): link rules still evaluate from the child side and huge-area queries re-scan candidates. `PERFORMANCE.md` and `VALIDATOR-PARITY.md`. |
+| **Unported search terms** | **Open.** `preset:` and MapCSS selector search are not in the grammar yet; every term documented in `FEATURES.md` works. |
 | **Audio playback** | Deferred: this build has no audio backend. Photos and audio files import, draw markers and carry time/duration; the media window says playback is deferred and asks for a system player. JOSM's `PlayHeadDragMode` and audio preferences are not ported. |
-| **Plugin publisher signatures** | Deferred: the SHA-256 allow-list and sandbox limits are in place, but there is no publisher identity, signature file or key distribution/trust-root model. Trust is content-addressed and local: a module outside the user plugin directory needs an explicit `[plugin_trust]` entry, and changed bytes drop it. JOSM's Java jar loader/plugin API is out of scope (ADR-017). |
-| **Language translations** | Deferred: `i18n-rs` provides `marktr`/`marktrc`/`escape`, but only the English shell strings ship. The Preferences language selector is stored, yet no translated catalogs were imported and CLI output deliberately stays byte-identical to JOSM's English wording. |
-| **WASM guest API breadth** | Deferred: guests can only add validator findings and map overlays. The hook context has data-summary counts, selected primitives with tags and the viewport bbox, and overlays include text, but there is no document editing, filesystem, network/WASI, settings or menu API, and `env.log` is the only host import; a capability model is future work (ADR-031). |
-| **Validator parity tail** | 27 of 29 producing classes match exactly. The remaining `Tag checker (MapCSS based)` differs by 10 warnings and `Unconnected highways` by one; the cause and reproducer are in `VALIDATOR-PARITY.md`. No core `TagChecker` port back into `rosm-core` is planned, since the GUI preset path is the product path. |
-| **Bridge backlog / obligations** | The M1–M5 product milestones are done, but `rust-anything obligations --check` still reports roughly 1.6k uncovered Java exports. Those need application state, Swing types, checked exceptions or platform hooks, so they remain reference-track backlog rather than editor features. |
+| **Plugin publisher signatures** | Deferred: the SHA-256 allow-list and sandbox limits are in place, but there is no publisher identity, signature file or key distribution/trust-root model. Trust is content-addressed and local. JOSM's Java jar loader/plugin API is out of scope (ADR-017). |
+| **Language translations** | Partial: six JOSM-derived catalogs ship (de/fr/es/nl/it/pt_BR, 10-11% coverage each) over the 1,335-msgid English source; a miss falls back to English. There is no complete translation, and CLI output stays byte-identical to JOSM's English. |
+| **WASM guest API breadth** | Partial: guests can add findings and overlays, expose commands, read/write capped per-plugin settings and write the log ring. `env.log`, `env.get_setting` and `env.set_setting` are the only imports; there is no document editing, filesystem, network/WASI or general menu API (ADR-031). |
+| **Bridge backlog / obligations** | The M1-M5 product milestones are done, but `rust-anything obligations --check` still reports roughly 1.6k uncovered Java exports. They need application state, Swing types, checked exceptions or platform hooks, so they remain reference-track backlog rather than editor features. |
 | **Swing parity, web help, online reachability** | Intentional: the GUI is a new egui design (ADR-016), the help browser is offline, and the internet-tag online reachability check is omitted because it is a live service. |
 
-## Verification (clean run, item 41)
+## Verification (clean run, item 68)
 
 The three target directories under `~/code` were removed before this run.
 Everything was built and tested from scratch with
@@ -106,22 +125,26 @@ Everything was built and tested from scratch with
 
 | Suite | Result |
 | --- | --- |
-| `rosm-core` — `cargo test` | **395 passed, 0 failed** (367 library + 7 `api_editor` + 20 `api_mock` + 1 `workflow_cases`; other bins and doc-tests have no cases) |
-| `rosm-core` — `cargo test --features wasm` | **411 passed, 0 failed** (380 library + 7 + 20 + 3 `wasm_plugin` + 1) |
-| `rosm` — `cargo test` | **201 passed, 0 failed** (183 library + 1 recorded-cases harness running all 397 trycmd cases + 7 `edit_api` + 6 `local_offline` + 4 `runjosm`) |
+| `rosm-core` - `cargo test` | **414 passed, 0 failed** (386 library + 7 `api_editor` + 20 `api_mock` + 1 `workflow_cases`; other bins and doc-tests have no cases) |
+| `rosm-core` - `cargo test --features wasm` | **437 passed, 0 failed** (405 library + 7 + 20 + 4 `wasm_plugin` + 1) |
+| `rosm` - `cargo test` | **201 passed, 0 failed** (183 library + 1 recorded-cases harness running all 397 trycmd cases + 7 `edit_api` + 6 `local_offline` + 4 `runjosm`) |
 | Recorded CLI replay | **397/397 passed, fallback rate 0.0%** (`rust-anything app replay` against `rust/app/target/debug/rosm`) |
-| `rosm-gui` — `cargo test` | **676 passed, 0 failed, 1 ignored** (the ignored test is the live OpenStreetMap tile fetch, marked `network`) |
+| `rosm-gui` - `cargo test` | **738 passed, 0 failed, 1 ignored** (the ignored test is the live OpenStreetMap tile fetch, marked `network`) |
+| `--validate-dump` on Liechtenstein | **4,446 findings, byte-identical to the stored baseline** (md5 `949798f8084634037dafbad0990eef66`), validator 22 s |
+| Workflow oracle | **60/60 cases match JOSM** (the `workflow_cases` test in both core runs) |
 
-No failure or flake was observed in the clean run. The two new `rosm-core`
-gzip tests and the GUI remote-import test are included in the counts above.
+No failure or flake was observed in the clean run, so no rerun was needed.
 
 ## Binaries
 
-Debug-profile binaries are copied to `/home/jekader/rosm-demo/`:
+Debug-profile binaries are installed in `/home/jekader/rosm-demo/` (copied to
+a temporary name and moved into place) and smoke-tested: `rosm --version`
+prints the JOSM-compatible version line and `rosm-gui --screenshot` renders
+headlessly.
 
-- `rosm` — the CLI (`--help`, `--version`, `project`, `validate`, `edit`)
-- `rosm-gui` — the desktop editor (`--help`, `--screenshot`, `--bench-frames`,
-  `--bench-perf`, `--validate-dump`)
+- `rosm` - the CLI (`--help`, `--version`, `project`, `validate`, `edit`)
+- `rosm-gui` - the desktop editor (`--help`, `--screenshot`, `--bench-frames`,
+  `--bench-perf`, `--bench-edit`, `--bench-vertices`, `--validate-dump`)
 
 ## How to run
 
@@ -143,11 +166,15 @@ cargo run -- file.osm
 cargo run -- --screenshot out.png file.osm   # headless render (needs a GPU adapter)
 cargo run -- --bench-frames 60 file.osm
 cargo run -- --bench-perf --repeat 3 --frames 10 --size 960x600 file.osm.pbf
+cargo run -- --validate-dump out.tsv file.osm.pbf
 
 # Tests (environment rules above)
 cd rust/rosm-core && cargo test && cargo test --features wasm
 cd rust/app       && cargo test
 cd rust/gui       && cargo test
+
+# Recorded CLI replay (from the repository root)
+rust-anything app replay --build rust/app/target/debug/rosm .
 ```
 
 Plugins are read from `ROSM_PLUGINS_DIR`, else

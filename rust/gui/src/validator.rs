@@ -92,6 +92,9 @@ pub struct ValidatorState {
     pub ignored: BTreeSet<String>,
     /// Whether the ValidatorListManagementDialog is open.
     pub management_open: bool,
+    /// The outcome of the last Fix action, shown in the validator window:
+    /// what was fixed and which fixes were skipped (and why).
+    pub last_fix_summary: Option<String>,
 }
 
 /// The stable key of one validator error on the ignore list.
@@ -321,18 +324,56 @@ impl RosmApp {
         let Some(fix) = error.fixes.first().cloned() else {
             return;
         };
-        match self.editor.apply_validation_fix(&fix) {
-            Ok(()) => {
-                self.invalidate_caches();
-                self.run_validator();
-                self.shell.set_status(self.shell.tf("Validator: {0}", &[&fix.label()]));
-            }
-            Err(error) => self.shell.set_status(self.shell.tf("Validator fix failed: {0}", &[&error])),
+        let label = fix.label();
+        let result = self.apply_fix_batch(vec![fix]);
+        self.invalidate_caches();
+        self.run_validator();
+        if result.applied == 1 {
+            let summary = format!("Fixed: {label}");
+            self.validator.last_fix_summary = Some(summary.clone());
+            self.shell.set_status(format!("Validator: {summary}"));
+        } else {
+            let reason = result
+                .skipped
+                .first()
+                .cloned()
+                .unwrap_or_else(|| "nothing to do".to_owned());
+            let summary = format!("Skipped: {reason}");
+            self.validator.last_fix_summary = Some(summary.clone());
+            self.shell.set_status(format!("Validator fix failed: {reason}"));
         }
     }
 
+    /// Applies every fix of one error class (the visible findings of `test`),
+    /// one undoable command each, then validates again.
+    pub fn fix_validation_class(&mut self, test: &str) {
+        let fixes: Vec<rosm_core::validation::Fix> = self
+            .validator
+            .errors
+            .iter()
+            .filter(|error| error.test == test)
+            .filter_map(|error| error.fixes.first().cloned())
+            .collect();
+        if fixes.is_empty() {
+            return;
+        }
+        let total = fixes.len();
+        let result = self.apply_fix_batch(fixes);
+        self.invalidate_caches();
+        self.run_validator();
+        let summary = format!(
+            "{test}: fixed {} of {} finding(s){}",
+            result.applied,
+            total,
+            skipped_suffix(&result)
+        );
+        self.validator.last_fix_summary = Some(summary.clone());
+        self.shell.set_status(format!("Validator: {summary}"));
+    }
+
     /// Applies every automatic fix, one undoable command each, and validates
-    /// again. Failing fixes (their primitive was already changed) are skipped.
+    /// again. Fixes that would touch a primitive an earlier fix changed, or
+    /// whose primitive is gone, are skipped with a message.
     pub fn fix_all_validation_errors(&mut self) {
         let fixes: Vec<rosm_core::validation::Fix> = self
             .validator
@@ -340,25 +381,64 @@ impl RosmApp {
             .iter()
             .filter_map(|error| error.fixes.first().cloned())
             .collect();
-        let mut applied = 0;
-        let mut failed = 0;
-        for fix in fixes {
-            match self.editor.apply_validation_fix(&fix) {
-                Ok(()) => applied += 1,
-                Err(_) => failed += 1,
-            }
-        }
+        let total = fixes.len();
+        let result = self.apply_fix_batch(fixes);
         self.invalidate_caches();
         self.run_validator();
-        let skipped = if failed > 0 {
-            self.shell.tf(", {0} skipped", &[&failed])
-        } else {
-            String::new()
-        };
-        self.shell.set_status(self.shell.tf(
-            "Validator: {0} fix(es) applied{1}",
-            &[&applied, &skipped],
-        ));
+        let summary = format!(
+            "Fixed {} of {} fix(es){}",
+            result.applied,
+            total,
+            skipped_suffix(&result)
+        );
+        self.validator.last_fix_summary = Some(summary.clone());
+        self.shell.set_status(format!("Validator: {summary}"));
+    }
+
+    /// Applies a batch of fixes in order. A fix is skipped when it targets a
+    /// primitive an earlier fix already changed (the two would conflict) or
+    /// when the editor rejects it because the primitive is missing.
+    fn apply_fix_batch(&mut self, fixes: Vec<rosm_core::validation::Fix>) -> FixBatchResult {
+        let mut result = FixBatchResult::default();
+        let mut touched: Vec<ValidationPrimitive> = Vec::new();
+        for fix in fixes {
+            let targets = fix.targets();
+            if let Some(target) = targets.iter().find(|target| touched.contains(target)) {
+                result.skipped.push(format!(
+                    "{}: {} was already changed by another fix",
+                    fix.label(),
+                    target.label()
+                ));
+                continue;
+            }
+            match self.editor.apply_validation_fix(&fix) {
+                Ok(()) => {
+                    result.applied += 1;
+                    touched.extend(targets);
+                }
+                Err(error) => result.skipped.push(format!("{}: {error}", fix.label())),
+            }
+        }
+        result
+    }
+}
+
+/// The applied/skipped counts of one Fix action.
+#[derive(Default)]
+struct FixBatchResult {
+    applied: usize,
+    skipped: Vec<String>,
+}
+
+fn skipped_suffix(result: &FixBatchResult) -> String {
+    if result.skipped.is_empty() {
+        String::new()
+    } else {
+        format!(
+            ", {} skipped ({})",
+            result.skipped.len(),
+            result.skipped.join("; ")
+        )
     }
 }
 
@@ -563,6 +643,285 @@ mod tests {
         assert_eq!(app.data().way(10).unwrap().nodes, vec![2, 1]);
         assert!(app.editor.undo());
         assert_eq!(app.data().way(10).unwrap().nodes, vec![1, 2]);
+    }
+
+    fn fix_app(osm: &str) -> RosmApp {
+        let mut app = RosmApp::new(rosm_core::xml::parse_str(osm));
+        app.open_validator();
+        app
+    }
+
+    fn fixable_index(app: &RosmApp, test: &str) -> usize {
+        app.validator
+            .errors
+            .iter()
+            .position(|error| error.test == test && !error.fixes.is_empty())
+            .unwrap_or_else(|| panic!("no fixable {test} finding: {:?}", app.validator.errors))
+    }
+
+    #[test]
+    fn fixing_duplicated_nodes_merges_them_and_undo_restores() {
+        let mut app = fix_app(
+            "<osm version='0.6'>\
+               <node id='1' lat='1' lon='1'><tag k='amenity' v='bench'/></node>\
+               <node id='2' lat='1' lon='1'><tag k='amenity' v='bench'/></node>\
+               <node id='3' lat='2' lon='2'/>\
+               <way id='10'><nd ref='1'/><nd ref='3'/><tag k='highway' v='service'/></way>\
+             </osm>",
+        );
+        let index = fixable_index(&app, "Duplicated nodes");
+        assert!(matches!(
+            app.validator.errors[index].fixes.as_slice(),
+            [rosm_core::validation::Fix::MergeNodes(_)]
+        ));
+        app.fix_validation_error(index);
+        assert!(app.data().node(2).unwrap().deleted);
+        assert!(
+            app.validator
+                .errors
+                .iter()
+                .all(|error| error.test != "Duplicated nodes"),
+            "a second run must not report it: {:?}",
+            app.validator.errors
+        );
+        assert!(app.editor.undo());
+        assert!(!app.data().node(2).unwrap().deleted);
+    }
+
+    #[test]
+    fn fixing_duplicated_ways_deletes_the_extra_and_undo_restores() {
+        let mut app = fix_app(
+            "<osm version='0.6'>\
+               <node id='1' lat='1' lon='1'/><node id='2' lat='1.001' lon='1.001'/>\
+               <way id='10'><nd ref='1'/><nd ref='2'/><tag k='highway' v='path'/></way>\
+               <way id='11'><nd ref='1'/><nd ref='2'/><tag k='highway' v='path'/></way>\
+             </osm>",
+        );
+        let index = fixable_index(&app, "Duplicated ways");
+        app.fix_validation_error(index);
+        assert!(app.data().way(11).unwrap().deleted);
+        assert!(
+            app.validator
+                .errors
+                .iter()
+                .all(|error| error.test != "Duplicated ways")
+        );
+        assert!(app.editor.undo());
+        assert!(!app.data().way(11).unwrap().deleted);
+    }
+
+    #[test]
+    fn fixing_an_unclosed_way_closes_it_and_undo_restores() {
+        let mut app = fix_app(
+            "<osm version='0.6'>\
+               <node id='1' lat='1' lon='1'/><node id='2' lat='1' lon='1.001'/>\
+               <node id='3' lat='1.001' lon='1.001'/>\
+               <way id='10'><nd ref='1'/><nd ref='2'/><nd ref='3'/>\
+                 <tag k='building' v='yes'/></way>\
+             </osm>",
+        );
+        let index = fixable_index(&app, "Unclosed Ways");
+        app.fix_validation_error(index);
+        assert!(app.data().way(10).unwrap().is_closed());
+        assert!(
+            app.validator
+                .errors
+                .iter()
+                .all(|error| error.test != "Unclosed Ways")
+        );
+        assert!(app.editor.undo());
+        assert!(!app.data().way(10).unwrap().is_closed());
+    }
+
+    #[test]
+    fn fixing_an_empty_way_deletes_it_and_undo_restores() {
+        let mut app = fix_app(
+            "<osm version='0.6'><way id='11'/></osm>",
+        );
+        let index = fixable_index(&app, "Untagged, empty and one node ways");
+        app.fix_validation_error(index);
+        assert!(app.data().way(11).unwrap().deleted);
+        assert!(
+            app.validator
+                .errors
+                .iter()
+                .all(|error| error.message != "Empty ways")
+        );
+        assert!(app.editor.undo());
+        assert!(!app.data().way(11).unwrap().deleted);
+    }
+
+    #[test]
+    fn fixing_a_contained_building_deletes_the_inner_outline_and_undo_restores() {
+        let mut app = fix_app(
+            "<osm version='0.6'>\
+               <node id='1' lat='0' lon='0'/><node id='2' lat='0' lon='0.002'/>\
+               <node id='3' lat='0.002' lon='0.002'/><node id='4' lat='0.002' lon='0'/>\
+               <way id='10'><nd ref='1'/><nd ref='2'/><nd ref='3'/><nd ref='4'/><nd ref='1'/>\
+                 <tag k='building' v='yes'/></way>\
+               <node id='5' lat='0.0005' lon='0.0005'/><node id='6' lat='0.0005' lon='0.0015'/>\
+               <node id='7' lat='0.0015' lon='0.0015'/><node id='8' lat='0.0015' lon='0.0005'/>\
+               <way id='11'><nd ref='5'/><nd ref='6'/><nd ref='7'/><nd ref='8'/><nd ref='5'/>\
+                 <tag k='building' v='yes'/></way>\
+             </osm>",
+        );
+        let index = app
+            .validator
+            .errors
+            .iter()
+            .position(|error| {
+                error.message == "Building inside building" && !error.fixes.is_empty()
+            })
+            .unwrap_or_else(|| panic!("no contained building fix: {:?}", app.validator.errors));
+        app.fix_validation_error(index);
+        assert!(app.data().way(11).unwrap().deleted);
+        assert!(
+            app.validator
+                .errors
+                .iter()
+                .all(|error| error.message != "Building inside building")
+        );
+        assert!(app.editor.undo());
+        assert!(!app.data().way(11).unwrap().deleted);
+    }
+
+    #[test]
+    fn a_fix_on_a_missing_primitive_is_a_no_op_with_a_message_for_every_fixer() {
+        let cases = [
+            (
+                "<osm version='0.6'>\
+                   <node id='1' lat='1' lon='1'><tag k='amenity' v='bench'/></node>\
+                   <node id='2' lat='1' lon='1'><tag k='amenity' v='bench'/></node>\
+                   <node id='3' lat='2' lon='2'/>\
+                   <way id='10'><nd ref='1'/><nd ref='3'/><tag k='highway' v='service'/></way>\
+                 </osm>",
+                "Duplicated nodes",
+            ),
+            (
+                "<osm version='0.6'>\
+                   <node id='1' lat='1' lon='1'/><node id='2' lat='1.001' lon='1.001'/>\
+                   <way id='10'><nd ref='1'/><nd ref='2'/><tag k='highway' v='path'/></way>\
+                   <way id='11'><nd ref='1'/><nd ref='2'/><tag k='highway' v='path'/></way>\
+                 </osm>",
+                "Duplicated ways",
+            ),
+            (
+                "<osm version='0.6'>\
+                   <node id='1' lat='1' lon='1'/><node id='2' lat='1' lon='1.001'/>\
+                   <node id='3' lat='1.001' lon='1.001'/>\
+                   <way id='10'><nd ref='1'/><nd ref='2'/><nd ref='3'/>\
+                     <tag k='building' v='yes'/></way>\
+                 </osm>",
+                "Unclosed Ways",
+            ),
+            (
+                "<osm version='0.6'><way id='11'/></osm>",
+                "Untagged, empty and one node ways",
+            ),
+            (
+                "<osm version='0.6'>\
+                   <node id='1' lat='0' lon='0'/><node id='2' lat='0' lon='0.002'/>\
+                   <node id='3' lat='0.002' lon='0.002'/><node id='4' lat='0.002' lon='0'/>\
+                   <way id='10'><nd ref='1'/><nd ref='2'/><nd ref='3'/><nd ref='4'/><nd ref='1'/>\
+                     <tag k='building' v='yes'/></way>\
+                   <node id='5' lat='0.0005' lon='0.0005'/><node id='6' lat='0.0005' lon='0.0015'/>\
+                   <node id='7' lat='0.0015' lon='0.0015'/><node id='8' lat='0.0015' lon='0.0005'/>\
+                   <way id='11'><nd ref='5'/><nd ref='6'/><nd ref='7'/><nd ref='8'/><nd ref='5'/>\
+                     <tag k='building' v='yes'/></way>\
+                 </osm>",
+                "Tag checker (MapCSS based)",
+            ),
+        ];
+        for (osm, test) in cases {
+            let mut app = fix_app(osm);
+            let index = fixable_index(&app, test);
+            let target = app.validator.errors[index].fixes[0].targets()[0];
+            let target = match target {
+                rosm_core::validation::Primitive::Node(id) => {
+                    rosm_core::editor::Primitive::Node(id)
+                }
+                rosm_core::validation::Primitive::Way(id) => {
+                    rosm_core::editor::Primitive::Way(id)
+                }
+                rosm_core::validation::Primitive::Relation(id) => {
+                    rosm_core::editor::Primitive::Relation(id)
+                }
+            };
+            app.editor.delete(target).unwrap();
+            let undo = app.editor.undo_len();
+            app.fix_validation_error(index);
+            assert_eq!(
+                app.editor.undo_len(),
+                undo,
+                "{test}: the failed fix adds no undo step"
+            );
+            assert!(
+                app.validator
+                    .last_fix_summary
+                    .as_deref()
+                    .is_some_and(|summary| summary.starts_with("Skipped:")),
+                "{test}: {:?}",
+                app.validator.last_fix_summary
+            );
+            assert!(
+                app.shell.status.contains("failed"),
+                "{test}: {}",
+                app.shell.status
+            );
+        }
+    }
+
+    #[test]
+    fn fix_all_skips_a_fix_that_conflicts_with_an_applied_one() {
+        let mut app = fix_app(
+            "<osm version='0.6'>\
+               <node id='1' lat='1' lon='1'/><node id='2' lat='1' lon='1'/>\
+             </osm>",
+        );
+        app.fix_all_validation_errors();
+        let summary = app.validator.last_fix_summary.as_deref().unwrap();
+        assert!(summary.contains("skipped"), "{summary}");
+        let live = app
+            .data()
+            .nodes
+            .values()
+            .filter(|node| !node.deleted)
+            .count();
+        assert_eq!(live, 1, "the merged duplicate is the only live node");
+    }
+
+    #[test]
+    fn fixing_a_class_applies_every_visible_fix_of_that_class() {
+        let mut app = fix_app(
+            "<osm version='0.6'>\
+               <node id='1' lat='1' lon='1'/><node id='2' lat='1' lon='1.001'/>\
+               <node id='3' lat='1.001' lon='1.001'/>\
+               <node id='4' lat='2' lon='2'/><node id='5' lat='2' lon='2.001'/>\
+               <node id='6' lat='2.001' lon='2.001'/>\
+               <way id='10'><nd ref='1'/><nd ref='2'/><nd ref='3'/>\
+                 <tag k='building' v='yes'/></way>\
+               <way id='11'><nd ref='4'/><nd ref='5'/><nd ref='6'/>\
+                 <tag k='building' v='yes'/></way>\
+             </osm>",
+        );
+        let count = app
+            .validator
+            .errors
+            .iter()
+            .filter(|error| error.test == "Unclosed Ways" && !error.fixes.is_empty())
+            .count();
+        assert_eq!(count, 2);
+        app.fix_validation_class("Unclosed Ways");
+        assert!(
+            app.validator
+                .errors
+                .iter()
+                .all(|error| error.test != "Unclosed Ways")
+        );
+        let summary = app.validator.last_fix_summary.as_deref().unwrap();
+        assert!(summary.starts_with("Unclosed Ways: fixed 2 of 2"), "{summary}");
+        assert!(app.data().way(10).unwrap().is_closed());
+        assert!(app.data().way(11).unwrap().is_closed());
     }
 
     #[test]

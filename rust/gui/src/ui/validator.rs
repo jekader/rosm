@@ -44,6 +44,7 @@ fn validator_window(app: &mut RosmApp, ui: &mut egui::Ui) {
             }
             let mut clicked = None;
             let mut fixed = None;
+            let mut fixed_class = None;
             let mut ignored = None;
             ScrollArea::vertical()
                 .max_height(340.0)
@@ -88,6 +89,33 @@ fn validator_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                             {
                                 fixed = Some(index);
                             }
+                            // One "Fix all of this class" per error class, on its
+                            // first fixable row, applying every visible fix of it.
+                            let class_fixable = app
+                                .validator
+                                .errors
+                                .iter()
+                                .filter(|other| {
+                                    other.test == error.test && !other.fixes.is_empty()
+                                })
+                                .count();
+                            let first_of_class = !app.validator.errors[..index]
+                                .iter()
+                                .any(|other| {
+                                    other.test == error.test && !other.fixes.is_empty()
+                                });
+                            if first_of_class
+                                && class_fixable > 1
+                                && ui
+                                    .small_button(tr.t("Fix all of this class"))
+                                    .on_hover_text(format!(
+                                        "{}: {} fixable finding(s)",
+                                        error.test, class_fixable
+                                    ))
+                                    .clicked()
+                            {
+                                fixed_class = Some(error.test.to_owned());
+                            }
                             if ui
                                 .small_button(tr.t("Ignore"))
                                 .on_hover_text(tr.t("Add this error to the ignore list"))
@@ -104,8 +132,14 @@ fn validator_window(app: &mut RosmApp, ui: &mut egui::Ui) {
             if let Some(index) = fixed {
                 app.fix_validation_error(index);
             }
+            if let Some(test) = fixed_class {
+                app.fix_validation_class(&test);
+            }
             if let Some(index) = ignored {
                 app.ignore_validation_error(index);
+            }
+            if let Some(summary) = &app.validator.last_fix_summary {
+                ui.label(RichText::new(summary).weak().size(11.5));
             }
             ui.separator();
             ui.horizontal(|ui| {

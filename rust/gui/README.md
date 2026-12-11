@@ -336,7 +336,13 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
   same guidance. "Download to new layer" opens the result as a fresh OSM data
   layer instead of merging into the active one. Either way the download is one
   undoable step (or the new layer's own), local primitives with unsaved edits
-  are kept, and the viewport is not moved or zoomed to fit the result.
+  are kept, and the viewport is not moved or zoomed to fit the result. The
+  dialog reopens on the last downloaded area (persisted in the config; a fresh
+  install uses the current view or the data bounds), and every downloaded area
+  is added to its layer's extent: the map hatches only the area outside the
+  union, so a second download does not re-hatch the first one. The extent list
+  is saved in the session, and it is recorded for every download path (dialog,
+  quick view, object, download along, update, referrers and remote control).
 - **Upload changes**: File → Upload changes… (or the toolbar up-arrow, enabled
   only with pending changes) asks for the changeset comment and (optional)
   source, then sends every created, modified and deleted primitive as one
@@ -794,6 +800,8 @@ cargo run -- --screenshot docs/simplify.png --script fixtures/simplify.script fi
 cargo run -- --screenshot docs/distribute.png --script fixtures/distribute.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/mirror.png --script fixtures/mirror.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/download.png --script fixtures/download.script fixtures/crossingWays.osm
+cargo run -- --screenshot docs/download-dialog-last-area.png --script fixtures/download-last-area.script fixtures/crossingWays.osm
+cargo run -- --screenshot docs/download-extent-union.png --script fixtures/download-extent.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/dock-collapsed.png --script fixtures/dock-collapsed.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/download-primitive.png --script fixtures/download-primitive.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/preferences.png --script fixtures/preferences.script fixtures/crossingWays.osm
@@ -887,7 +895,7 @@ detail (see [DESIGN.md](DESIGN.md#rendering-and-large-data-sets)).
 `docs/align-circle.png`, `docs/create-circle.png`, `docs/orthogonalize.png`,
 `docs/multipolygon.png`, `docs/join-areas.png`, `docs/history.png`,
 `docs/simplify.png`, `docs/distribute.png`, `docs/mirror.png`,
-`docs/download.png`, `docs/upload.png`, `docs/conflicts.png`,
+`docs/download.png`, `docs/download-dialog-last-area.png`, `docs/download-extent-union.png`, `docs/upload.png`, `docs/conflicts.png`,
 `docs/changeset-manager.png`, `docs/notes.png`, `docs/notes-dock.png`,
 `docs/note-detail.png`, `docs/layers.png`,
 `docs/multi-layer.png`, `docs/open-pbf.png`, `docs/notes-editing.png`,

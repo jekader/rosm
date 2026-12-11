@@ -1,0 +1,5 @@
+# Two downloaded areas on one layer: the hatch covers only the area outside
+# their union (the gap between them is hatched too).
+view 52.75 8.75 200
+layer-extent 52.0 8.0 52.5 8.5
+layer-extent 53.0 9.0 53.5 9.5

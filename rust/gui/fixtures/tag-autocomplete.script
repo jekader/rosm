@@ -1,0 +1,5 @@
+# Scripted state for docs/tag-autocomplete.png:
+# select a way and focus the value field of a new tag, so the ranked
+# completion list (data values for `highway`, presets, recents) is open.
+select way:-103749
+tag-focus value highway res

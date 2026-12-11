@@ -15,7 +15,7 @@
 
 use crate::app::RosmApp;
 use crate::osm::PrimitiveRef;
-use crate::tags::{MultiTagEdit, TagEdit, TagOp};
+use crate::tags::{MultiTagEdit, TagEdit, TagField, TagOp};
 use crate::ui::Tool;
 
 /// One executed script line and how long it took.
@@ -326,6 +326,27 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
                     value: value.to_owned(),
                 }],
             });
+        }
+        "tag-focus" => {
+            // tag-focus key TEXT | tag-focus value KEY TEXT
+            let (field, text) = rest
+                .split_once(char::is_whitespace)
+                .map(|(field, text)| (field, text.trim()))
+                .unwrap_or((rest, ""));
+            let rows = app.tags.rows.len();
+            match field {
+                "key" => {
+                    app.tags.new_key = text.to_owned();
+                    app.pending_tag_focus = Some((rows, TagField::Key));
+                }
+                "value" => {
+                    let (key, value) = text.split_once(char::is_whitespace).unwrap_or((text, ""));
+                    app.tags.new_key = key.to_owned();
+                    app.tags.new_value = value.trim().to_owned();
+                    app.pending_tag_focus = Some((rows, TagField::Value));
+                }
+                other => return Err(format!("tag-focus field {other:?} is not key or value")),
+            }
         }
         "multi-tag" => {
             let (key, value) = split_key_value(rest)?;

@@ -18,14 +18,21 @@
 //!   at most [`MAX_OUTPUT_BYTES`] from it.
 //! - `plugin_id()` and `plugin_name()` return metadata the same packed way;
 //!   `plugin_description()` is optional. They take no arguments.
-//! - The only host import is `env.log(level: i32, ptr: i32, len: i32)`; the
-//!   level is passed through as text and the message is capped.
+//! - `commands()` is optional and returns a packed JSON array of
+//!   `{id,title,shortcut?}`; `run_command(id_ptr, id_len, ctx_ptr, ctx_len)`
+//!   runs one and returns packed JSON with allow-listed host actions.
+//! - The host imports are `env.log(level: i32, ptr: i32, len: i32)`,
+//!   `env.get_setting(key_ptr, key_len) -> i64` and
+//!   `env.set_setting(key_ptr, key_len, val_ptr, val_len) -> i32`. The level is
+//!   passed through as text and the message is capped; the setting calls are
+//!   the guest's only way to its private per-plugin store.
 //!
 //! The input JSON has `bounds` (`null` or a `{min_lat,min_lon,max_lat,max_lon}`
 //! object), `viewport` (the same shape for the current map view, or `null`),
-//! `summary` (`{nodes,ways,relations}` counts), `selection` (an array of
-//! `{type,id,tags}` plus `lat`/`lon` for a node), `nodes`
-//! (`{id,lat,lon,tags,deleted}`), `ways` (`{id,nodes,tags,deleted}`) and
+//! `active_layer` (`null` or `{name,extent}`), `summary`
+//! (`{nodes,ways,relations}` counts), `selection_summary` (ids split by type),
+//! `selection` (an array of `{type,id,tags}` plus `lat`/`lon` for a node),
+//! `nodes` (`{id,lat,lon,tags,deleted}`), `ways` (`{id,nodes,tags,deleted}`) and
 //! `relations` (`{id,members:[{type,ref,role}],tags,deleted}`). Findings are an
 //! array of `{message,description?,severity?,primitives:[{type,id}]}` and
 //! overlays are an array of `{kind:"marker"|"line"|"arrow"|"text",...}`;
@@ -46,9 +53,12 @@
 //! bad module is skipped at load with a reason; a trap during a hook logs and
 //! yields no findings/overlays. Neither path panics.
 
+use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 use std::fmt;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use wasmi::{
     Caller, Config, Engine, Extern, ExternType, Instance, Linker, Memory, Module, Store,
@@ -57,8 +67,13 @@ use wasmi::{
 
 use crate::model::DataSet;
 use crate::plugin::trust::{ModuleTrust, TrustPolicy, sha256_hex};
-use crate::plugin::{MapOverlay, Plugin, PluginContext, TEXT_OVERLAY_MAX_CHARS};
+use crate::plugin::{
+    ActiveLayer, MapOverlay, Plugin, PluginAction, PluginCommand, PluginContext, PluginLogLine,
+    TEXT_OVERLAY_MAX_CHARS,
+};
 use crate::validation::{Primitive, Severity, ValidationError};
+
+use crate::editor::Primitive as EditorPrimitive;
 
 /// Environment variable that overrides the plugin directory.
 pub const PLUGINS_DIR_ENV: &str = "ROSM_PLUGINS_DIR";
@@ -83,6 +98,24 @@ pub const MAX_METADATA_BYTES: usize = 1024;
 pub const MAX_LOG_BYTES: usize = 4096;
 /// Most log lines kept per instantiation.
 pub const MAX_LOG_LINES: usize = 100;
+/// Most log lines kept in a plugin's panel ring buffer across calls.
+pub const MAX_LOG_LINES_KEPT: usize = 512;
+/// Longest setting key a guest may read or write.
+pub const MAX_SETTING_KEY_BYTES: usize = 128;
+/// Longest setting value a guest may read or write.
+pub const MAX_SETTING_VALUE_BYTES: usize = 4096;
+/// Most settings one plugin may store.
+pub const MAX_SETTINGS: usize = 64;
+/// Total bytes of keys and values one plugin may store.
+pub const MAX_SETTINGS_BYTES: usize = 64 * 1024;
+/// Most commands one plugin may export.
+pub const MAX_COMMANDS: usize = 32;
+/// Longest command id, in bytes.
+pub const MAX_COMMAND_ID_BYTES: usize = 64;
+/// Longest command title, in bytes.
+pub const MAX_COMMAND_TITLE_BYTES: usize = 160;
+/// Most host actions one command result may request.
+pub const MAX_COMMAND_ACTIONS: usize = 32;
 
 /// Host-enforced resource limits.
 #[derive(Clone, Debug)]
@@ -176,6 +209,10 @@ pub struct WasmPlugin {
     engine: Engine,
     module: Module,
     limits: Limits,
+    /// The guest's private setting map, shared with every instantiation.
+    settings: Arc<Mutex<BTreeMap<String, String>>>,
+    /// Log lines from `env.log`, kept newest-last in a bounded ring.
+    log_lines: Arc<Mutex<Vec<PluginLogLine>>>,
 }
 
 impl WasmPlugin {
@@ -209,6 +246,8 @@ impl WasmPlugin {
             engine,
             module,
             limits,
+            settings: Arc::new(Mutex::new(BTreeMap::new())),
+            log_lines: Arc::new(Mutex::new(Vec::new())),
         };
         let id = plugin
             .metadata("plugin_id")?
@@ -281,6 +320,9 @@ impl WasmPlugin {
             plugin: self.id.clone(),
             limits: store_limits,
             logs: Vec::new(),
+            settings: Arc::clone(&self.settings),
+            log_lines: Arc::clone(&self.log_lines),
+            scratch: 0,
         };
         let mut store = Store::new(&self.engine, state);
         store.limiter(|state| &mut state.limits);
@@ -291,6 +333,16 @@ impl WasmPlugin {
         linker
             .func_wrap("env", "log", host_log)
             .map_err(|error| WasmError::new(format!("could not define `env.log`: {error}")))?;
+        linker
+            .func_wrap("env", "get_setting", host_get_setting)
+            .map_err(|error| {
+                WasmError::new(format!("could not define `env.get_setting`: {error}"))
+            })?;
+        linker
+            .func_wrap("env", "set_setting", host_set_setting)
+            .map_err(|error| {
+                WasmError::new(format!("could not define `env.set_setting`: {error}"))
+            })?;
         let instance = linker
             .instantiate_and_start(&mut store, &self.module)
             .map_err(|error| {
@@ -343,21 +395,8 @@ impl WasmPlugin {
         store
             .set_fuel(self.limits.max_fuel)
             .map_err(|error| WasmError::new(format!("could not set the fuel budget: {error}")))?;
-        let alloc = instance
-            .get_typed_func::<i32, i32>(&store, "alloc")
-            .map_err(|_| WasmError::new("missing or mistyped export `alloc`"))?;
-        let length = i32::try_from(input.len())
-            .map_err(|_| WasmError::new("input does not fit in a WASM i32 length"))?;
-        let pointer = alloc
-            .call(&mut store, length)
-            .map_err(|error| WasmError::new(format!("`alloc` trapped: {error}")))?;
-        if pointer < 0 {
-            return Err(WasmError::new("`alloc` returned a negative pointer"));
-        }
-        let memory = memory(&store, &instance)?;
-        memory
-            .write(&mut store, pointer as usize, &input)
-            .map_err(|error| WasmError::new(format!("could not write the input: {error}")))?;
+        let (pointer, length) = write_guest_bytes(&mut store, &instance, &input)?;
+        reserve_scratch(&mut store, &instance)?;
         let function = instance
             .get_typed_func::<(i32, i32), i64>(&store, export)
             .map_err(|_| WasmError::new(format!("missing or mistyped export `{export}`")))?;
@@ -375,6 +414,74 @@ impl WasmPlugin {
             export,
             self.limits.max_output_bytes,
         )
+    }
+
+    /// Calls the optional `commands` export and parses its JSON array.
+    fn guest_commands(&self) -> Result<Vec<PluginCommand>, WasmError> {
+        let (mut store, instance) = self.instantiate()?;
+        store
+            .set_fuel(self.limits.max_fuel)
+            .map_err(|error| WasmError::new(format!("could not set the fuel budget: {error}")))?;
+        let Ok(function) = instance.get_typed_func::<(), i64>(&store, "commands") else {
+            return Ok(Vec::new());
+        };
+        reserve_scratch(&mut store, &instance)?;
+        let packed = function
+            .call(&mut store, ())
+            .map_err(|error| WasmError::new(format!("`commands` trapped: {error}")))?;
+        let bytes = read_packed(
+            &store,
+            &instance,
+            packed,
+            self.limits.max_output_bytes,
+            "commands",
+            self.limits.max_output_bytes,
+        )?;
+        self.parse_commands(&bytes)
+    }
+
+    /// Runs one guest command and returns the allow-listed host actions.
+    fn run_command_actions(
+        &self,
+        command: &str,
+        context: &PluginContext<'_>,
+    ) -> Result<Vec<PluginAction>, WasmError> {
+        if command.is_empty() || command.len() > MAX_COMMAND_ID_BYTES {
+            return Err(WasmError::new(format!(
+                "command id must be 1 to {MAX_COMMAND_ID_BYTES} bytes"
+            )));
+        }
+        let input = context_json(context, self.limits.max_input_bytes).ok_or_else(|| {
+            WasmError::new(format!(
+                "the document is larger than the {} byte input limit",
+                self.limits.max_input_bytes
+            ))
+        })?;
+        let (mut store, instance) = self.instantiate()?;
+        store
+            .set_fuel(self.limits.max_fuel)
+            .map_err(|error| WasmError::new(format!("could not set the fuel budget: {error}")))?;
+        let (id_pointer, id_length) = write_guest_bytes(&mut store, &instance, command.as_bytes())?;
+        let (context_pointer, context_length) = write_guest_bytes(&mut store, &instance, &input)?;
+        reserve_scratch(&mut store, &instance)?;
+        let function = instance
+            .get_typed_func::<(i32, i32, i32, i32), i64>(&store, "run_command")
+            .map_err(|_| WasmError::new("missing or mistyped export `run_command`"))?;
+        let packed = function
+            .call(
+                &mut store,
+                (id_pointer, id_length, context_pointer, context_length),
+            )
+            .map_err(|error| WasmError::new(format!("`run_command` trapped: {error}")))?;
+        let bytes = read_packed(
+            &store,
+            &instance,
+            packed,
+            self.limits.max_output_bytes,
+            "run_command",
+            self.limits.max_output_bytes,
+        )?;
+        parse_actions(&bytes)
     }
 
     fn parse_findings(&self, bytes: &[u8]) -> Result<Vec<ValidationError>, WasmError> {
@@ -428,6 +535,51 @@ impl WasmPlugin {
             .into_iter()
             .filter_map(GuestOverlay::into_overlay)
             .collect())
+    }
+
+    fn parse_commands(&self, bytes: &[u8]) -> Result<Vec<PluginCommand>, WasmError> {
+        if bytes.is_empty() {
+            return Ok(Vec::new());
+        }
+        let commands: Vec<GuestCommand> = serde_json::from_slice(bytes)
+            .map_err(|error| WasmError::new(format!("commands returned bad JSON: {error}")))?;
+        if commands.len() > MAX_COMMANDS {
+            return Err(WasmError::new(format!(
+                "commands returned {} entries, over the {MAX_COMMANDS} limit",
+                commands.len()
+            )));
+        }
+        let mut out = Vec::with_capacity(commands.len());
+        for command in commands {
+            let id = command.id.trim().to_owned();
+            if id.is_empty() || id.len() > MAX_COMMAND_ID_BYTES {
+                return Err(WasmError::new(format!(
+                    "a command id must be 1 to {MAX_COMMAND_ID_BYTES} bytes"
+                )));
+            }
+            if !id
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+            {
+                return Err(WasmError::new(
+                    "a command id may only contain ASCII letters, digits, `-`, `_` and `.`",
+                ));
+            }
+            let title = truncate(command.title.trim().to_owned(), MAX_COMMAND_TITLE_BYTES);
+            if title.is_empty() {
+                return Err(WasmError::new("a command title must not be empty"));
+            }
+            let shortcut = command
+                .shortcut
+                .map(|text| truncate(text.trim().to_owned(), 32))
+                .filter(|text| !text.is_empty());
+            out.push(PluginCommand {
+                id,
+                title,
+                shortcut,
+            });
+        }
+        Ok(out)
     }
 
     fn warn(&self, export: &str, error: &WasmError) {
@@ -502,6 +654,63 @@ impl Plugin for WasmPlugin {
                 Vec::new()
             }
         }
+    }
+
+    fn commands(&self) -> Vec<PluginCommand> {
+        match self.guest_commands() {
+            Ok(commands) => commands,
+            Err(error) => {
+                self.warn("commands", &error);
+                Vec::new()
+            }
+        }
+    }
+
+    fn run_command(&self, command: &str, context: &PluginContext<'_>) -> Vec<PluginAction> {
+        match self.run_command_actions(command, context) {
+            Ok(actions) => actions,
+            Err(error) => {
+                self.warn("run_command", &error);
+                Vec::new()
+            }
+        }
+    }
+
+    fn plugin_settings(&self) -> BTreeMap<String, String> {
+        self.settings
+            .lock()
+            .map(|settings| settings.clone())
+            .unwrap_or_default()
+    }
+
+    fn restore_plugin_settings(&self, settings: &BTreeMap<String, String>) {
+        if let Ok(mut store) = self.settings.lock() {
+            store.clear();
+            for (key, value) in settings {
+                if key.is_empty()
+                    || key.len() > MAX_SETTING_KEY_BYTES
+                    || value.len() > MAX_SETTING_VALUE_BYTES
+                    || store.len() >= MAX_SETTINGS
+                {
+                    continue;
+                }
+                let used: usize = store
+                    .iter()
+                    .map(|(key, value)| key.len() + value.len())
+                    .sum();
+                if used + key.len() + value.len() > MAX_SETTINGS_BYTES {
+                    continue;
+                }
+                store.insert(key.clone(), value.clone());
+            }
+        }
+    }
+
+    fn take_log(&self) -> Vec<PluginLogLine> {
+        self.log_lines
+            .lock()
+            .map(|mut lines| std::mem::take(&mut *lines))
+            .unwrap_or_default()
     }
 }
 
@@ -609,20 +818,39 @@ struct HostState {
     plugin: String,
     limits: StoreLimits,
     logs: Vec<String>,
+    /// The plugin's setting map; shared with the `WasmPlugin` handle.
+    settings: Arc<Mutex<BTreeMap<String, String>>>,
+    /// The plugin's log ring; shared with the `WasmPlugin` handle.
+    log_lines: Arc<Mutex<Vec<PluginLogLine>>>,
+    /// Guest buffer reserved for `get_setting` results, or `0` when the host
+    /// did not reserve one for this call.
+    scratch: u32,
+}
+
+/// Copies at most `maximum` bytes at `pointer` out of guest memory.
+fn read_guest(
+    caller: &Caller<'_, HostState>,
+    memory: &Memory,
+    pointer: i32,
+    length: i32,
+    maximum: usize,
+) -> Option<Vec<u8>> {
+    if pointer < 0 || length < 0 {
+        return None;
+    }
+    let length = (length as usize).min(maximum);
+    let mut bytes = vec![0u8; length];
+    memory.read(caller, pointer as usize, &mut bytes).ok()?;
+    Some(bytes)
 }
 
 fn host_log(mut caller: Caller<'_, HostState>, level: i32, pointer: i32, length: i32) {
-    if pointer < 0 || length < 0 {
-        return;
-    }
     let Some(Extern::Memory(memory)) = caller.get_export("memory") else {
         return;
     };
-    let length = (length as usize).min(MAX_LOG_BYTES);
-    let mut bytes = vec![0u8; length];
-    if memory.read(&caller, pointer as usize, &mut bytes).is_err() {
+    let Some(bytes) = read_guest(&caller, &memory, pointer, length, MAX_LOG_BYTES) else {
         return;
-    }
+    };
     let text = String::from_utf8_lossy(&bytes);
     let label = match level {
         0 => "debug",
@@ -631,11 +859,125 @@ fn host_log(mut caller: Caller<'_, HostState>, level: i32, pointer: i32, length:
         _ => "info",
     };
     let plugin = caller.data().plugin.clone();
+    let timestamp_millis = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_millis() as u64)
+        .unwrap_or(0);
     let state = caller.data_mut();
     if state.logs.len() < MAX_LOG_LINES {
         eprintln!("wasm plugin {plugin} [{label}]: {text}");
         state.logs.push(format!("[{label}] {text}"));
     }
+    if let Ok(mut ring) = state.log_lines.lock() {
+        if ring.len() >= MAX_LOG_LINES_KEPT {
+            ring.remove(0);
+        }
+        ring.push(PluginLogLine {
+            plugin_id: plugin,
+            level: label.to_owned(),
+            message: text.chars().take(MAX_LOG_BYTES).collect(),
+            timestamp_millis,
+        });
+    }
+}
+
+/// `env.get_setting(key_ptr, key_len) -> (ptr << 32) | len`.
+///
+/// The value is copied into the scratch buffer the host reserved with the
+/// guest's own `alloc` before the call, so the guest reads it back from its
+/// linear memory. An unknown key returns an empty string, and a call without a
+/// reserved buffer returns `0`.
+fn host_get_setting(mut caller: Caller<'_, HostState>, key_pointer: i32, key_length: i32) -> i64 {
+    let Some(Extern::Memory(memory)) = caller.get_export("memory") else {
+        return 0;
+    };
+    let Some(key) = read_guest(
+        &caller,
+        &memory,
+        key_pointer,
+        key_length,
+        MAX_SETTING_KEY_BYTES,
+    ) else {
+        return 0;
+    };
+    let Ok(key) = String::from_utf8(key) else {
+        return 0;
+    };
+    let scratch = caller.data().scratch;
+    if scratch == 0 {
+        return 0;
+    }
+    let value = caller
+        .data()
+        .settings
+        .lock()
+        .ok()
+        .and_then(|settings| settings.get(&key).cloned())
+        .unwrap_or_default();
+    let value = value.as_bytes();
+    if value.len() > MAX_SETTING_VALUE_BYTES {
+        return 0;
+    }
+    if memory.write(&mut caller, scratch as usize, value).is_err() {
+        return 0;
+    }
+    ((scratch as u64) << 32 | value.len() as u64) as i64
+}
+
+/// `env.set_setting(key_ptr, key_len, val_ptr, val_len) -> i32`.
+///
+/// Returns `0` when the value was stored and `1` when it was rejected (an
+/// empty or oversized key, a value over the caps, or the plugin's quota).
+fn host_set_setting(
+    caller: Caller<'_, HostState>,
+    key_pointer: i32,
+    key_length: i32,
+    value_pointer: i32,
+    value_length: i32,
+) -> i32 {
+    let Some(Extern::Memory(memory)) = caller.get_export("memory") else {
+        return 1;
+    };
+    let Some(key) = read_guest(
+        &caller,
+        &memory,
+        key_pointer,
+        key_length,
+        MAX_SETTING_KEY_BYTES,
+    ) else {
+        return 1;
+    };
+    let Some(value) = read_guest(
+        &caller,
+        &memory,
+        value_pointer,
+        value_length,
+        MAX_SETTING_VALUE_BYTES,
+    ) else {
+        return 1;
+    };
+    let (Ok(key), Ok(value)) = (String::from_utf8(key), String::from_utf8(value)) else {
+        return 1;
+    };
+    if key.is_empty() {
+        return 1;
+    }
+    let Ok(mut settings) = caller.data().settings.lock() else {
+        return 1;
+    };
+    if !settings.contains_key(&key) && settings.len() >= MAX_SETTINGS {
+        return 1;
+    }
+    let used: usize = settings
+        .iter()
+        .map(|(key, value)| key.len() + value.len())
+        .sum();
+    let replaced = settings.get(&key).map(|value| value.len()).unwrap_or(0);
+    if used - replaced + key.len() + value.len() > MAX_SETTINGS_BYTES {
+        return 1;
+    }
+    settings.insert(key, value);
+    0
 }
 
 fn memory(store: &Store<HostState>, instance: &Instance) -> Result<Memory, WasmError> {
@@ -643,6 +985,49 @@ fn memory(store: &Store<HostState>, instance: &Instance) -> Result<Memory, WasmE
         .get_export(store, "memory")
         .and_then(Extern::into_memory)
         .ok_or_else(|| WasmError::new("missing exported `memory`"))
+}
+
+/// Allocates `bytes.len()` in the guest and writes them there.
+fn write_guest_bytes(
+    store: &mut Store<HostState>,
+    instance: &Instance,
+    bytes: &[u8],
+) -> Result<(i32, i32), WasmError> {
+    let alloc = instance
+        .get_typed_func::<i32, i32>(&*store, "alloc")
+        .map_err(|_| WasmError::new("missing or mistyped export `alloc`"))?;
+    let length = i32::try_from(bytes.len())
+        .map_err(|_| WasmError::new("input does not fit in a WASM i32 length"))?;
+    let pointer = alloc
+        .call(&mut *store, length)
+        .map_err(|error| WasmError::new(format!("`alloc` trapped: {error}")))?;
+    if pointer < 0 {
+        return Err(WasmError::new("`alloc` returned a negative pointer"));
+    }
+    let memory = memory(store, instance)?;
+    memory
+        .write(store, pointer as usize, bytes)
+        .map_err(|error| WasmError::new(format!("could not write the input: {error}")))?;
+    Ok((pointer, length))
+}
+
+/// Reserves the guest buffer `get_setting` copies a value into.
+///
+/// The allocation goes through the guest's own `alloc`, so the buffer is
+/// inside the memory the store limiter already bounds. A guest without an
+/// `alloc` export could not be loaded anyway.
+fn reserve_scratch(store: &mut Store<HostState>, instance: &Instance) -> Result<(), WasmError> {
+    let alloc = instance
+        .get_typed_func::<i32, i32>(&*store, "alloc")
+        .map_err(|_| WasmError::new("missing or mistyped export `alloc`"))?;
+    let pointer = alloc
+        .call(&mut *store, MAX_SETTING_VALUE_BYTES as i32)
+        .map_err(|error| WasmError::new(format!("`alloc` trapped: {error}")))?;
+    if pointer < 0 {
+        return Err(WasmError::new("`alloc` returned a negative pointer"));
+    }
+    store.data_mut().scratch = pointer as u32;
+    Ok(())
 }
 
 /// Decodes the packed `(ptr << 32) | len` result and copies the bytes out.
@@ -685,13 +1070,24 @@ fn read_packed(
 fn check_imports(module: &Module) -> Result<(), WasmError> {
     for import in module.imports() {
         let allowed = import.module() == "env"
-            && import.name() == "log"
-            && import.ty().func().is_some_and(|ty| {
-                ty.params() == [ValType::I32, ValType::I32, ValType::I32] && ty.results().is_empty()
-            });
+            && match import.name() {
+                "log" => import.ty().func().is_some_and(|ty| {
+                    ty.params() == [ValType::I32, ValType::I32, ValType::I32]
+                        && ty.results().is_empty()
+                }),
+                "get_setting" => import.ty().func().is_some_and(|ty| {
+                    ty.params() == [ValType::I32, ValType::I32] && ty.results() == [ValType::I64]
+                }),
+                "set_setting" => import.ty().func().is_some_and(|ty| {
+                    ty.params() == [ValType::I32, ValType::I32, ValType::I32, ValType::I32]
+                        && ty.results() == [ValType::I32]
+                }),
+                _ => false,
+            };
         if !allowed {
             return Err(WasmError::new(format!(
-                "unsupported import `{}::{}` (the host only provides `env.log`)",
+                "unsupported import `{}::{}` (the host only provides `env.log`, \
+                 `env.get_setting` and `env.set_setting`)",
                 import.module(),
                 import.name()
             )));
@@ -724,6 +1120,12 @@ fn check_exports(module: &Module) -> Result<(), WasmError> {
             &[ValType::I32, ValType::I32][..],
             &[ValType::I64][..],
         ),
+        ("commands", &[][..], &[ValType::I64][..]),
+        (
+            "run_command",
+            &[ValType::I32, ValType::I32, ValType::I32, ValType::I32][..],
+            &[ValType::I64][..],
+        ),
         ("alloc", &[ValType::I32][..], &[ValType::I32][..]),
     ] {
         let function = match export(name) {
@@ -731,7 +1133,7 @@ fn check_exports(module: &Module) -> Result<(), WasmError> {
             Some(_) => {
                 return Err(WasmError::new(format!("export `{name}` is not a function")));
             }
-            None if name == "plugin_description" => continue,
+            None if matches!(name, "plugin_description" | "commands" | "run_command") => continue,
             None => {
                 return Err(WasmError::new(format!(
                     "missing exported function `{name}`"
@@ -775,6 +1177,102 @@ impl GuestPrimitive {
             _ => None,
         }
     }
+}
+
+#[derive(serde::Deserialize)]
+struct GuestCommand {
+    id: String,
+    #[serde(default)]
+    title: String,
+    #[serde(default)]
+    shortcut: Option<String>,
+}
+
+#[derive(serde::Deserialize)]
+struct GuestActionList {
+    #[serde(default)]
+    actions: Vec<GuestAction>,
+}
+
+/// The host-action allow-list. An unknown `action` fails to deserialize, so
+/// the whole result is rejected instead of silently doing something else.
+#[derive(serde::Deserialize)]
+#[serde(tag = "action", rename_all = "lowercase")]
+enum GuestAction {
+    Zoom { bbox: GuestBounds },
+    Select { ids: Vec<GuestId> },
+    Message { text: String },
+    Status { text: String },
+}
+
+#[derive(serde::Deserialize)]
+struct GuestBounds {
+    min_lat: f64,
+    min_lon: f64,
+    max_lat: f64,
+    max_lon: f64,
+}
+
+#[derive(serde::Deserialize)]
+struct GuestId {
+    #[serde(rename = "type")]
+    kind: String,
+    id: i64,
+}
+
+/// Parses the command result and keeps only the allow-listed host actions.
+fn parse_actions(bytes: &[u8]) -> Result<Vec<PluginAction>, WasmError> {
+    if bytes.is_empty() {
+        return Ok(Vec::new());
+    }
+    let list: GuestActionList = serde_json::from_slice(bytes)
+        .map_err(|error| WasmError::new(format!("run_command returned bad JSON: {error}")))?;
+    if list.actions.len() > MAX_COMMAND_ACTIONS {
+        return Err(WasmError::new(format!(
+            "run_command returned {} actions, over the {MAX_COMMAND_ACTIONS} limit",
+            list.actions.len()
+        )));
+    }
+    let mut out = Vec::with_capacity(list.actions.len());
+    for action in list.actions {
+        match action {
+            GuestAction::Zoom { bbox } => {
+                if !valid_lat_lon(bbox.min_lat, bbox.min_lon)
+                    || !valid_lat_lon(bbox.max_lat, bbox.max_lon)
+                    || bbox.min_lat > bbox.max_lat
+                    || bbox.min_lon > bbox.max_lon
+                {
+                    return Err(WasmError::new("zoom action has an invalid bounding box"));
+                }
+                out.push(PluginAction::ZoomToBounds(crate::model::Bounds {
+                    min_lat: bbox.min_lat,
+                    min_lon: bbox.min_lon,
+                    max_lat: bbox.max_lat,
+                    max_lon: bbox.max_lon,
+                }));
+            }
+            GuestAction::Select { ids } => {
+                let primitives: Vec<EditorPrimitive> = ids
+                    .into_iter()
+                    .filter_map(|id| match id.kind.to_ascii_lowercase().as_str() {
+                        "node" => Some(EditorPrimitive::Node(id.id)),
+                        "way" => Some(EditorPrimitive::Way(id.id)),
+                        "relation" => Some(EditorPrimitive::Relation(id.id)),
+                        _ => None,
+                    })
+                    .take(10_000)
+                    .collect();
+                out.push(PluginAction::Select(primitives));
+            }
+            GuestAction::Message { text } => {
+                out.push(PluginAction::Message(truncate(text, 512)));
+            }
+            GuestAction::Status { text } => {
+                out.push(PluginAction::Status(truncate(text, 1024)));
+            }
+        }
+    }
+    Ok(out)
 }
 
 #[derive(serde::Deserialize)]
@@ -936,8 +1434,19 @@ fn truncate(text: String, maximum: usize) -> String {
 /// True when the data set is small enough that serialising it cannot exceed
 /// `limit`. This runs before building the JSON so a country-sized document is
 /// skipped without a multi-megabyte temporary allocation.
-fn input_fits(data: &DataSet, limit: usize) -> bool {
-    let mut size = 96usize;
+fn input_fits(
+    data: &DataSet,
+    selection: &[crate::plugin::SelectedPrimitive],
+    active_layer: Option<&ActiveLayer>,
+    limit: usize,
+) -> bool {
+    let mut size = 160usize;
+    for selected in selection {
+        size = size.saturating_add(96 + tags_size(&selected.tags));
+    }
+    if let Some(layer) = active_layer {
+        size = size.saturating_add(64 + layer.name.len().saturating_mul(2));
+    }
     for node in data.nodes.values() {
         size = size.saturating_add(64 + tags_size(&node.tags));
         if size > limit {
@@ -976,7 +1485,12 @@ fn dataset_json(data: &DataSet, limit: usize) -> Option<Vec<u8>> {
 /// viewport box when the GUI has one.
 fn context_json(context: &PluginContext<'_>, limit: usize) -> Option<Vec<u8>> {
     let data = context.data;
-    if !input_fits(data, limit) {
+    if !input_fits(
+        data,
+        &context.selection,
+        context.active_layer.as_ref(),
+        limit,
+    ) {
         return None;
     }
     let nodes: Vec<serde_json::Value> = data
@@ -1068,13 +1582,42 @@ fn context_json(context: &PluginContext<'_>, limit: usize) -> Option<Vec<u8>> {
             "max_lon": bounds.max_lon,
         })
     });
+    // A compact id-only view of the selection: a guest that only needs "which
+    // objects" does not have to walk the tagged `selection` array.
+    let mut selection_nodes = Vec::new();
+    let mut selection_ways = Vec::new();
+    let mut selection_relations = Vec::new();
+    for selected in &context.selection {
+        match selected.primitive {
+            crate::editor::Primitive::Node(id) => selection_nodes.push(id),
+            crate::editor::Primitive::Way(id) => selection_ways.push(id),
+            crate::editor::Primitive::Relation(id) => selection_relations.push(id),
+        }
+    }
+    let active_layer = context.active_layer.as_ref().map(|layer| {
+        let extent = layer.extent.map(|bounds| {
+            serde_json::json!({
+                "min_lat": bounds.min_lat,
+                "min_lon": bounds.min_lon,
+                "max_lat": bounds.max_lat,
+                "max_lon": bounds.max_lon,
+            })
+        });
+        serde_json::json!({ "name": layer.name, "extent": extent })
+    });
     let body = serde_json::to_vec(&serde_json::json!({
         "bounds": bounds,
         "viewport": viewport,
+        "active_layer": active_layer,
         "summary": {
             "nodes": data.nodes.len(),
             "ways": data.ways.len(),
             "relations": data.relations.len(),
+        },
+        "selection_summary": {
+            "nodes": selection_nodes,
+            "ways": selection_ways,
+            "relations": selection_relations,
         },
         "selection": selection,
         "nodes": nodes,
@@ -1342,12 +1885,29 @@ mod tests {
                 max_lat: 53.0,
                 max_lon: 14.0,
             }),
+            active_layer: Some(ActiveLayer {
+                name: "survey.osm".to_owned(),
+                extent: Some(crate::model::Bounds {
+                    min_lat: 51.0,
+                    min_lon: 12.0,
+                    max_lat: 54.0,
+                    max_lon: 15.0,
+                }),
+            }),
         };
         let json = context_json(&context, MAX_INPUT_BYTES).unwrap();
         assert!(json.starts_with(b"{\"selection_active\":1,\"viewport_active\":1,"));
         let value: serde_json::Value = serde_json::from_slice(&json).unwrap();
         assert_eq!(value["selection_active"], 1);
         assert_eq!(value["viewport_active"], 1);
+        assert_eq!(value["active_layer"]["name"], "survey.osm");
+        assert_eq!(value["active_layer"]["extent"]["max_lat"], 54.0);
+        assert_eq!(value["selection_summary"]["nodes"], serde_json::json!([7]));
+        assert_eq!(value["selection_summary"]["ways"], serde_json::json!([8]));
+        assert_eq!(
+            value["selection_summary"]["relations"],
+            serde_json::json!([])
+        );
         assert_eq!(value["selection"][0]["type"], "node");
         assert_eq!(value["selection"][0]["id"], 7);
         assert_eq!(value["selection"][0]["tags"]["amenity"], "bench");
@@ -1507,5 +2067,234 @@ mod tests {
         let mut tags = Tags::new();
         tags.put("a", "b");
         assert_eq!(tags_json(&tags)["a"], "b");
+    }
+
+    /// Escapes text for a WAT data string.
+    fn escaped(text: &str) -> String {
+        text.replace('\\', "\\\\").replace('"', "\\\"")
+    }
+
+    /// A packed `i64` constant for `(pointer, length)`.
+    fn packed(pointer: u32, length: usize) -> String {
+        format!("(i64.const 0x{pointer:08X}{:08X})", length as u32)
+    }
+
+    /// A guest that exercises settings, commands and logging. Its validate
+    /// stores a default greeting only when the key is missing, logs one line,
+    /// and `run_command` stores `runs=1` and returns the given action JSON.
+    fn settings_guest(commands: &str, actions: &str, log: &str) -> String {
+        let (commands_len, actions_len, log_len) = (commands.len(), actions.len(), log.len());
+        let commands = escaped(commands);
+        let actions = escaped(actions);
+        let log = escaped(log);
+        format!(
+            r#"
+(module
+  (import "env" "log" (func $log (param i32 i32 i32)))
+  (import "env" "get_setting" (func $get (param i32 i32) (result i64)))
+  (import "env" "set_setting" (func $set (param i32 i32 i32 i32) (result i32)))
+  (memory (export "memory") 1 16)
+  (global $next (mut i32) (i32.const 16384))
+  (data (i32.const 1024) "settings-guest")
+  (data (i32.const 1038) "Settings guest")
+  (data (i32.const 2048) "{commands}")
+  (data (i32.const 4096) "{actions}")
+  (data (i32.const 8192) "{log}")
+  (data (i32.const 9000) "greeting")
+  (data (i32.const 9008) "default-greeting")
+  (data (i32.const 9024) "runs")
+  (data (i32.const 9028) "1")
+  (func (export "alloc") (param $len i32) (result i32)
+    (local $ptr i32)
+    (local.set $ptr (global.get $next))
+    (global.set $next (i32.add (global.get $next) (i32.add (local.get $len) (i32.const 16))))
+    (local.get $ptr))
+  (func (export "plugin_id") (result i64) (i64.const 0x04000000000E))
+  (func (export "plugin_name") (result i64) (i64.const 0x040E0000000E))
+  (func (export "validate") (param i32 i32) (result i64)
+    (local $value i64)
+    (local.set $value (call $get (i32.const 9000) (i32.const 8)))
+    (if (i64.eq (i64.and (local.get $value) (i64.const 0xFFFFFFFF)) (i64.const 0))
+      (then (drop (call $set (i32.const 9000) (i32.const 8)
+                              (i32.const 9008) (i32.const 16)))))
+    (call $log (i32.const 1) (i32.const 8192) (i32.const {log_len}))
+    (i64.const 0))
+  (func (export "map_overlays") (param i32 i32) (result i64) (i64.const 0))
+  (func (export "commands") (result i64) {commands_result})
+  (func (export "run_command")
+    (param $id i32) (param $len i32) (param $ctx i32) (param $ctx_len i32) (result i64)
+    (drop (call $set (i32.const 9024) (i32.const 4) (i32.const 9028) (i32.const 1)))
+    (call $log (i32.const 1) (i32.const 8192) (i32.const {log_len}))
+    {actions_result})
+)"#,
+            commands_result = packed(2048, commands_len),
+            actions_result = packed(4096, actions_len),
+            log_len = log_len,
+        )
+    }
+
+    fn settings_plugin(commands: &str, actions: &str, log: &str) -> WasmPlugin {
+        WasmPlugin::from_bytes(
+            settings_guest(commands, actions, log).as_bytes(),
+            Limits::default(),
+        )
+        .expect("loads")
+    }
+
+    #[test]
+    fn settings_round_trip_through_the_shared_store() {
+        let plugin = settings_plugin("[]", r#"{"actions":[]}"#, "tick");
+        let data = DataSet::default();
+        plugin.validate(&data);
+        assert_eq!(
+            plugin.plugin_settings().get("greeting").map(String::as_str),
+            Some("default-greeting")
+        );
+        // A second call reads the stored value and does not overwrite it.
+        plugin.validate(&data);
+        assert_eq!(
+            plugin.plugin_settings().get("greeting").map(String::as_str),
+            Some("default-greeting")
+        );
+
+        // Restored settings are visible to the next call ...
+        plugin.restore_plugin_settings(&BTreeMap::from([(
+            "greeting".to_owned(),
+            "restored".to_owned(),
+        )]));
+        assert_eq!(
+            plugin.plugin_settings().get("greeting").map(String::as_str),
+            Some("restored")
+        );
+        plugin.validate(&data);
+        assert_eq!(
+            plugin.plugin_settings().get("greeting").map(String::as_str),
+            Some("restored")
+        );
+
+        // ... and the store caps what a config file can inject.
+        let many: BTreeMap<_, _> = (0..100)
+            .map(|index| (format!("k{index}"), "v".to_owned()))
+            .collect();
+        plugin.restore_plugin_settings(&many);
+        assert_eq!(plugin.plugin_settings().len(), MAX_SETTINGS);
+        plugin.restore_plugin_settings(&BTreeMap::from([(
+            "big".to_owned(),
+            "x".repeat(MAX_SETTING_VALUE_BYTES + 1),
+        )]));
+        assert!(!plugin.plugin_settings().contains_key("big"));
+    }
+
+    #[test]
+    fn commands_dispatch_and_host_actions() {
+        let plugin = settings_plugin(
+            r#"[{"id":"hello","title":"Say hello","shortcut":"Ctrl+Alt+H"}]"#,
+            r#"{"actions":[{"action":"status","text":"Hello from settings"},{"action":"zoom","bbox":{"min_lat":1.0,"min_lon":2.0,"max_lat":3.0,"max_lon":4.0}}]}"#,
+            "command ran",
+        );
+        assert_eq!(
+            plugin.commands(),
+            vec![PluginCommand {
+                id: "hello".to_owned(),
+                title: "Say hello".to_owned(),
+                shortcut: Some("Ctrl+Alt+H".to_owned()),
+            }]
+        );
+        let data = DataSet::default();
+        let actions = plugin.run_command("hello", &PluginContext::new(&data));
+        assert_eq!(
+            actions,
+            vec![
+                PluginAction::Status("Hello from settings".to_owned()),
+                PluginAction::ZoomToBounds(crate::model::Bounds {
+                    min_lat: 1.0,
+                    min_lon: 2.0,
+                    max_lat: 3.0,
+                    max_lon: 4.0,
+                }),
+            ]
+        );
+        assert_eq!(
+            plugin.plugin_settings().get("runs").map(String::as_str),
+            Some("1")
+        );
+        // The command log line reached the ring buffer.
+        let log = plugin.take_log();
+        assert!(
+            log.iter().any(|line| line.message == "command ran"),
+            "{log:?}"
+        );
+    }
+
+    #[test]
+    fn unknown_host_actions_are_rejected() {
+        let plugin = settings_plugin(
+            r#"[{"id":"hello","title":"Say hello"}]"#,
+            r#"{"actions":[{"action":"delete","id":1}]}"#,
+            "tick",
+        );
+        let data = DataSet::default();
+        let error = plugin
+            .run_command_actions("hello", &PluginContext::new(&data))
+            .unwrap_err();
+        assert!(error.message().contains("bad JSON"), "{error}");
+        assert!(plugin
+            .run_command("hello", &PluginContext::new(&data))
+            .is_empty());
+    }
+
+    #[test]
+    fn command_metadata_is_bounded() {
+        let too_many = format!(
+            "[{}]",
+            (0..=MAX_COMMANDS)
+                .map(|index| format!(r#"{{"id":"c{index}","title":"C"}}"#))
+                .collect::<Vec<_>>()
+                .join(",")
+        );
+        let plugin = settings_plugin(&too_many, r#"{"actions":[]}"#, "tick");
+        assert!(plugin.guest_commands().is_err());
+        assert!(plugin.commands().is_empty());
+
+        let bad_id = settings_plugin(
+            r#"[{"id":"bad id","title":"Bad"}]"#,
+            r#"{"actions":[]}"#,
+            "tick",
+        );
+        assert!(bad_id.guest_commands().is_err());
+    }
+
+    #[test]
+    fn the_log_ring_keeps_the_newest_lines_and_is_capped() {
+        let plugin = settings_plugin("[]", r#"{"actions":[]}"#, "tick");
+        let data = DataSet::default();
+        for _ in 0..(MAX_LOG_LINES_KEPT + 40) {
+            plugin.validate(&data);
+        }
+        let lines = plugin.take_log();
+        assert_eq!(lines.len(), MAX_LOG_LINES_KEPT);
+        assert!(lines.iter().all(|line| {
+            line.plugin_id == "settings-guest"
+                && line.level == "info"
+                && line.message == "tick"
+                && line.timestamp_millis > 0
+        }));
+        assert!(plugin.take_log().is_empty());
+    }
+
+    #[test]
+    fn the_new_imports_must_have_the_documented_signatures() {
+        let wrong = r#"
+        (module
+          (import "env" "get_setting" (func (param i32) (result i32)))
+          (memory (export "memory") 1)
+          (func (export "alloc") (param i32) (result i32) (i32.const 1024))
+          (func (export "plugin_id") (result i64) (i64.const 0))
+          (func (export "plugin_name") (result i64) (i64.const 0))
+          (func (export "validate") (param i32 i32) (result i64) (i64.const 0))
+          (func (export "map_overlays") (param i32 i32) (result i64) (i64.const 0))
+        )"#;
+        let error = load_error(wrong, Limits::default());
+        assert!(error.message().contains("unsupported import"), "{error}");
     }
 }

@@ -8,10 +8,12 @@
 use rosm_core::model::{DataSet, Node};
 use rosm_core::plugin::Plugin;
 use rosm_core::plugin::wasm::{Limits, WasmPlugin, load_dir};
+use rosm_core::plugin::{PluginAction, PluginContext};
 use rosm_core::validation::{Primitive, Severity};
 
 const EXAMPLE: &str = include_str!("plugins/example.wat");
 const SELECTION_INFO: &str = include_str!("plugins/selection-info.wat");
+const SETTINGS_COMMANDS: &str = include_str!("plugins/settings-commands.wat");
 
 #[test]
 fn example_guest_returns_the_documented_warning_and_overlay() {
@@ -77,6 +79,7 @@ fn selection_info_guest_uses_the_selection_and_viewport_context() {
             max_lat: 53.0,
             max_lon: 14.0,
         }),
+        active_layer: None,
     };
     let overlays = plugin.map_overlays_with(&context);
     assert_eq!(
@@ -100,6 +103,7 @@ fn selection_info_guest_uses_the_selection_and_viewport_context() {
             max_lat: 53.0,
             max_lon: 14.0,
         }),
+        active_layer: None,
     };
     assert_eq!(
         plugin.map_overlays_with(&context),
@@ -110,6 +114,49 @@ fn selection_info_guest_uses_the_selection_and_viewport_context() {
             size: 12.0,
             color: [20, 140, 90, 255],
         }]
+    );
+}
+
+#[test]
+fn settings_commands_guest_round_trips() {
+    let plugin =
+        WasmPlugin::from_bytes(SETTINGS_COMMANDS.as_bytes(), Limits::default()).expect("loads");
+    assert_eq!(plugin.id(), "settings-commands");
+    assert_eq!(plugin.name(), "Settings commands");
+
+    let data = DataSet::default();
+    plugin.validate(&data);
+    assert_eq!(
+        plugin.plugin_settings().get("greeting").map(String::as_str),
+        Some("Hello from WAT")
+    );
+
+    let commands = plugin.commands();
+    assert_eq!(commands.len(), 1);
+    assert_eq!(commands[0].id, "greet");
+    assert_eq!(commands[0].title, "Greet");
+    assert_eq!(commands[0].shortcut.as_deref(), Some("Ctrl+Alt+G"));
+
+    let actions = plugin.run_command("greet", &PluginContext::new(&data));
+    assert_eq!(
+        actions,
+        vec![
+            PluginAction::Status("Greeted from WAT".to_owned()),
+            PluginAction::Message("Hello from the WAT guest".to_owned()),
+        ]
+    );
+    assert_eq!(
+        plugin
+            .plugin_settings()
+            .get("last-command")
+            .map(String::as_str),
+        Some("greet")
+    );
+    let log = plugin.take_log();
+    assert!(
+        log.iter()
+            .any(|line| line.plugin_id == "settings-commands" && line.message.contains("greet")),
+        "{log:?}"
     );
 }
 

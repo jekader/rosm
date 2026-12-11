@@ -75,6 +75,54 @@ pub enum MapOverlay {
 /// Longest label accepted from a guest overlay, in characters.
 pub const TEXT_OVERLAY_MAX_CHARS: usize = 160;
 
+/// One command a plugin offers in the GUI's Plugins menu.
+///
+/// A WASM guest exports a `commands` function returning these as JSON; the
+/// host validates and caps them before the menu shows them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PluginCommand {
+    pub id: String,
+    pub title: String,
+    /// Optional key gesture hint such as `Ctrl+Alt+H`. The GUI shows it as a
+    /// label; it does not register a global shortcut for a guest.
+    pub shortcut: Option<String>,
+}
+
+/// One host action a plugin command asked for.
+///
+/// The guest returns JSON; the host maps only these variants and rejects an
+/// unknown action, so a guest can never do more than the allow-list below.
+#[derive(Clone, Debug, PartialEq)]
+pub enum PluginAction {
+    /// Frame the map on a geographic box.
+    ZoomToBounds(Bounds),
+    /// Replace the selection with these primitives.
+    Select(Vec<Primitive>),
+    /// Show a short message in a dialog.
+    Message(String),
+    /// Put a short note in the status bar.
+    Status(String),
+}
+
+/// One line from a plugin's `env.log` call, kept in the per-plugin ring buffer.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PluginLogLine {
+    pub plugin_id: String,
+    /// `debug`, `info`, `warn` or `error`.
+    pub level: String,
+    pub message: String,
+    /// Milliseconds since the Unix epoch, formatted by the GUI.
+    pub timestamp_millis: u64,
+}
+
+/// The data layer a plugin hook or command runs against.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ActiveLayer {
+    pub name: String,
+    /// The layer's downloaded extent, when it is known.
+    pub extent: Option<Bounds>,
+}
+
 /// One selected primitive and its tags, handed to plugin hooks.
 ///
 /// A guest sees the same values in the input JSON (`selection`); a built-in
@@ -96,6 +144,8 @@ pub struct PluginContext<'a> {
     pub data: &'a DataSet,
     pub selection: Vec<SelectedPrimitive>,
     pub viewport: Option<Bounds>,
+    /// The active data layer's name and extent, when the GUI has one.
+    pub active_layer: Option<ActiveLayer>,
 }
 
 impl<'a> PluginContext<'a> {
@@ -105,6 +155,7 @@ impl<'a> PluginContext<'a> {
             data,
             selection: Vec::new(),
             viewport: None,
+            active_layer: None,
         }
     }
 }
@@ -165,6 +216,25 @@ pub trait Plugin {
     /// Map overlays with the full hook context, including the viewport.
     fn map_overlays_with(&self, context: &PluginContext<'_>) -> Vec<MapOverlay> {
         self.map_overlays(context.data)
+    }
+    /// Commands this plugin offers in the Plugins menu.
+    fn commands(&self) -> Vec<PluginCommand> {
+        Vec::new()
+    }
+    /// Runs one command; the returned actions are on the host allow-list.
+    fn run_command(&self, _command: &str, _context: &PluginContext<'_>) -> Vec<PluginAction> {
+        Vec::new()
+    }
+    /// The plugin's persisted setting map, for the `[plugins.settings.<id>]`
+    /// config table. Only the guest itself can read or write the values.
+    fn plugin_settings(&self) -> BTreeMap<String, String> {
+        BTreeMap::new()
+    }
+    /// Restores saved settings into the plugin's private store.
+    fn restore_plugin_settings(&self, _settings: &BTreeMap<String, String>) {}
+    /// Drains the plugin's log ring buffer.
+    fn take_log(&self) -> Vec<PluginLogLine> {
+        Vec::new()
     }
 }
 
@@ -320,6 +390,57 @@ impl Registry {
         self.enabled()
             .flat_map(|plugin| plugin.map_overlays_with(context))
             .collect()
+    }
+
+    /// Every command of every running plugin, tagged with its plugin id.
+    pub fn commands(&self) -> Vec<(String, PluginCommand)> {
+        self.enabled()
+            .flat_map(|plugin| {
+                let id = plugin.id().to_owned();
+                plugin
+                    .commands()
+                    .into_iter()
+                    .map(move |command| (id.clone(), command))
+            })
+            .collect()
+    }
+
+    /// Runs `command` on the running plugin `plugin_id` and returns the
+    /// allow-listed host actions. Unknown ids or commands yield nothing.
+    pub fn run_command(
+        &self,
+        plugin_id: &str,
+        command: &str,
+        context: &PluginContext<'_>,
+    ) -> Vec<PluginAction> {
+        self.enabled()
+            .find(|plugin| plugin.id() == plugin_id)
+            .map(|plugin| plugin.run_command(command, context))
+            .unwrap_or_default()
+    }
+
+    /// Every plugin's settings, keyed by plugin id, for the config file.
+    pub fn plugin_settings(&self) -> BTreeMap<String, BTreeMap<String, String>> {
+        self.all()
+            .map(|plugin| (plugin.id().to_owned(), plugin.plugin_settings()))
+            .filter(|(_, settings)| !settings.is_empty())
+            .collect()
+    }
+
+    /// Restores `[plugins.settings.*]` into the matching plugins. An id that
+    /// is no longer loaded is ignored, and a value beyond the host caps is
+    /// dropped by the plugin store itself.
+    pub fn restore_plugin_settings(&self, saved: &BTreeMap<String, BTreeMap<String, String>>) {
+        for plugin in self.all() {
+            if let Some(settings) = saved.get(plugin.id()) {
+                plugin.restore_plugin_settings(settings);
+            }
+        }
+    }
+
+    /// Drains every plugin's log ring buffer, newest last.
+    pub fn take_log(&self) -> Vec<PluginLogLine> {
+        self.all().flat_map(|plugin| plugin.take_log()).collect()
     }
 }
 
@@ -518,6 +639,7 @@ mod tests {
                 max_lat: 1.0,
                 max_lon: 1.0,
             }),
+            active_layer: None,
         };
         assert!(plugin.validate_with(&context).is_empty());
         assert!(plugin.map_overlays_with(&context).is_empty());

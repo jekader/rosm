@@ -594,10 +594,10 @@ session-restore and Backup-tab screenshots are headless renders.
   in `data_layers.rs`, swapped in on switch, so all the tools work unchanged.
   Every visible layer is painted (inactive ones from their own cached
   geometry, the active one last with the selection) and the shared viewport is
-  like JOSM's. Imagery is a `{z}/{x}/{y}` URL template or a WMS `GetMap`
-  template whose `{bbox}`, `{width}`, `{height}` and `{proj}` placeholders are
-  filled per tile (`src/imagery.rs` holds the service presets and the JOSM
-  imagery XML reader): tiles are chosen at the zoom where one tile is about
+  like JOSM's. An imagery layer's source is an `ImagerySource` (slippy tiles,
+  WMS or a generic template; see below), filled per tile by
+  `src/imagery.rs`, which also holds the service presets and the JOSM imagery
+  XML reader: tiles are chosen at the zoom where one tile is about
   256 px, fetched at most four per frame, decoded into textures and drawn
   between the map background and the OSM data. Each imagery layer has an
   alignment offset in metres east/north; the viewport converts it to its
@@ -663,6 +663,30 @@ Keyboard shortcuts (also shown in the menus and Help → Keyboard shortcuts):
 
 While a text field has focus only `Ctrl+Q` is handled, so typing a path or a tag
 value never triggers the other commands.
+
+### Imagery sources
+
+`ImagerySource` (`src/imagery.rs`) is what a layer fetches; the Add imagery
+dialog offers all three and the layer list shows the kind.
+
+- **Slippy** – `https://tile.openstreetmap.org/{z}/{x}/{y}.png`, with `{s}`
+  choosing an `a`/`b`/`c` host when present.
+- **WMS** – `WmsSource` keeps the base URL and `LAYERS`, `STYLES`, `FORMAT`,
+  `VERSION`, `CRS` and transparency. Each tile is a `GetMap` in `EPSG:3857`
+  (default) or `EPSG:4326`, 256x256 px, with the tile's bbox; 1.1.1 sends
+  `SRS=`, 1.3.0 sends `CRS=` (and latitude first for 4326). Example base
+  `https://server.test/geoserver/wms` + layer `ortho:photo`.
+- **Template** – `https://server.test/get?BBOX={bbox}&WIDTH={width}&HEIGHT={height}`
+  or `https://server.test/get?minx={minx}&miny={miny}&maxx={maxx}&maxy={maxy}`;
+  `{proj}`/`{srs}` fill `EPSG:3857`.
+
+Parsing is shared by the dialog, imagery XML and old sessions: an old
+`{z}/{x}/{y}` string is Slippy, a WMS URL with `LAYERS` is WMS, and any other
+coordinate template is Template. A URL without a coordinate placeholder, or
+with a non-http(s) scheme, is rejected; the paint path re-checks the scheme so
+a `file://` template is never fetched. A session writes the source's URL back
+(`WmsSource::to_url` for WMS), so every kind round-trips. Tile bodies are
+capped at 32 MiB and redirects are followed by the shared HTTP stack.
 
 ## What is real in this slice
 
@@ -1030,6 +1054,7 @@ cargo run -- --screenshot docs/ways.png --script fixtures/ways.script fixtures/c
 cargo run -- --screenshot docs/lasso.png --script fixtures/lasso.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/relations.png --script fixtures/relation.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/imagery-preferences.png --script fixtures/imagery-preferences.script fixtures/crossingWays.osm
+cargo run -- --screenshot docs/imagery-source-dialog.png --script fixtures/imagery-source.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/imagery-offset.png --script fixtures/imagery-offset.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/grid.png --script fixtures/grid.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/grid-engineering.png --script fixtures/grid-engineering.script fixtures/crossingWays.osm

@@ -436,6 +436,27 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
   authorization survives a restart. Tokens are never logged. Without a token
   the upload dialog says so instead of panicking.
 
+## Imagery sources
+
+`+ Imagery` (and the Add imagery dialog) offers three kinds, remembered with the
+layer and saved in a session:
+
+- **Slippy tiles** – `https://tile.openstreetmap.org/{z}/{x}/{y}.png`; `{s}`
+  picks an `a`/`b`/`c` host, e.g.
+  `https://{s}.tile.example/{z}/{x}/{y}.png`.
+- **WMS** – a base URL plus layers and optional styles, format, version and
+  CRS. The dialog builds the `GetMap` request for each tile, e.g. base
+  `https://server.test/geoserver/wms` with layer `ortho:photo` becomes
+  `https://server.test/geoserver/wms?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&LAYERS=ortho:photo&STYLES=&FORMAT=image/png&TRANSPARENT=TRUE&WIDTH=256&HEIGHT=256&SRS=EPSG:3857&BBOX=...`.
+  `EPSG:4326` is also accepted; version 1.3.0 sends `CRS=` instead of `SRS=`.
+- **Template** – `https://server.test/get?BBOX={bbox}&WIDTH={width}&HEIGHT={height}`
+  or `https://server.test/get?minx={minx}&miny={miny}&maxx={maxx}&maxy={maxy}`;
+  `{proj}` and `{srs}` fill `EPSG:3857`.
+
+Only `http(s)` URLs are accepted, and a template needs `{bbox}` or all four
+corner placeholders. Old saved URLs keep working: `{z}/{x}/{y}` becomes Slippy
+and any other coordinate template becomes Template.
+
 ## Remote control
 
 View → Remote control… (or Preferences → Remote control) starts a small HTTP
@@ -744,6 +765,7 @@ cargo run -- --screenshot docs/photo-viewer.png --script fixtures/photo-viewer.s
 cargo run -- --screenshot docs/advanced-settings.png --script fixtures/advanced-settings.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/presets-tab.png --script fixtures/presets-tab.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/imagery-preferences.png --script fixtures/imagery-preferences.script fixtures/crossingWays.osm
+cargo run -- --screenshot docs/imagery-source-dialog.png --script fixtures/imagery-source.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/shortcut-preferences.png --script fixtures/shortcuts.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/validator-preferences.png --script fixtures/validator-preferences.script fixtures/validation.osm
 ROSM_OSM_TOKEN=demo cargo run -- --screenshot docs/upload.png --script fixtures/upload.script fixtures/crossingWays.osm

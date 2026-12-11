@@ -132,12 +132,18 @@ against a mock HTTP server as well as canned transports.
   changeset by id or searches a user's open changesets, shows the tags and
   change count and calls `PUT /changeset/{id}/close`.
 - A **409** keeps the changeset open and carries the server's per-primitive
-  errors; the conflict window fetches each server primitive (`/node/1`,
-  `/way/1/full`) and shows both versions. Keep mine is an undoable command that
-  adopts the server version; keep theirs is one that replaces the primitive
-  with the server copy. Per-tag and per-geometry overrides resolve as one
-  merged command (`Editor::resolve_primitive`) at the server version. The
-  upload then retries in the same changeset.
+  errors; the merge window fetches each server primitive (`/node/1`,
+  `/way/1/full`) and holds three versions per conflict (`merge.rs`): mine, the
+  server's and the merged result. The merged default follows JOSM's rules: my
+  changed tags win, server-only tags are taken over, way nodes and relation
+  members merge as sequences, and a server deletion is a delete-vs-modify
+  conflict. Keep mine is an undoable command that adopts the server version;
+  keep theirs replaces the primitive with the server copy; use merged (and any
+  per-tag/per-geometry/per-member override) resolves as one merged command
+  (`Editor::resolve_primitive`) at the server version. Each applied decision
+  marks the entry resolved and is undone back to unresolved by the undo hook.
+  The upload is blocked while conflicts remain, then retries in the same
+  changeset; a second 409 rebuilds the window from the fresh state.
 - A missing token is a message inside the dialog; the client returns
   `ApiError::MissingToken` instead of panicking.
 
@@ -1042,6 +1048,7 @@ src/tools.rs       Selection, DrawState, MoveDrag (window-free tool state)
 src/tags.rs        TagEditor: draft rows -> committed TagEdits
 src/relations.rs   RelationEditor drafts plus the expandable relation tree
 src/services.rs    OSM API operations, settings and download/upload dialog state
+src/merge.rs       the three-way merge model of upload conflicts (mine/theirs/merged)
 src/settings.rs    persisted OAuth/UI settings and the local redirect listener
 src/layers.rs      imagery/GPX layers, provider/default/cache state, tile math
 src/data_layers.rs multiple OSM data layers: per-layer editors, switching

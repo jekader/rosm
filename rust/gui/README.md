@@ -336,14 +336,19 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
   osmChange diff. On success the server's `diffResult` is applied: new
   primitives get their server ids (way and relation references are remapped),
   versions are updated and deleted primitives are purged.
-- **Conflicts**: a 409 upload answer opens the conflict window, one entry per
-  primitive with the server version, its tags and the local version. Each tag
-  and the geometry (position, node list or member list) can keep mine or
-  theirs on its own, on top of a per-primitive default. A per-field resolution
-  is one merged undoable command at the server version (the union of the tags
-  with the chosen values, the chosen geometry, missing referenced primitives
-  copied in); an untouched keep mine/theirs keeps the simpler adopt/replace
-  commands. The upload then retries in the same changeset.
+- **Conflicts**: a 409 upload answer keeps the changeset open and opens the
+  merge window, one entry per primitive with three versions: mine, the
+  server's (fetched fresh) and the merged result. The merged default follows
+  JOSM's rules: a tag I changed keeps my value, a tag only the server has is
+  taken over, way nodes and relation members are merged, and a primitive the
+  server deleted is a delete-vs-modify conflict. Each entry can keep mine,
+  keep theirs or use the merged version (or override one tag, the geometry or a
+  relation member); a decision is applied immediately as one undoable command
+  and marks the entry resolved. "Apply to all identical cases" repeats it, the
+  unresolved-only filter and Next/Previous navigate the entries, and the
+  upload is blocked until every conflict is resolved. The retry sends the
+  resolved data in the same changeset; a second 409 reopens the window with the
+  fresh state.
 - **Layers**: the Layers section at the top of the right dock lists every OSM
   data layer plus any imagery and GPX layers, each with a visibility toggle and
   `×` to remove it. Click a data layer's name to make it active: it owns the

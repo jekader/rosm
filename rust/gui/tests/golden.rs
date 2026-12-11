@@ -13,11 +13,20 @@
 //! environment (`ROSM_GOLDEN_MAX_MEAN`, `ROSM_GOLDEN_MAX_FRACTION`,
 //! `ROSM_GOLDEN_PIXEL_THRESHOLD`). On a mismatch the actual frame and an
 //! amplified diff image are written under `target/golden/`.
+//!
+//! The slower `golden_renders_are_deterministic` check (every case rendered
+//! twice and compared byte for byte) is `#[ignore]`d; run it with
+//! `cargo test --test golden -- --ignored`.
 
 use std::path::Path;
 use std::process::Command;
+use std::sync::Mutex;
 
 use image::{Rgba, RgbaImage};
+
+/// The software GPU is shared by concurrent renders, so the two test
+/// functions (which both spawn render processes) take turns.
+static RENDER_LOCK: Mutex<()> = Mutex::new(());
 
 /// How far a frame may drift from its golden before the case fails.
 #[derive(Clone, Copy, Debug)]
@@ -185,6 +194,7 @@ impl Difference {
 
 #[test]
 fn golden_renders_match() {
+    let _guard = lock();
     let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
     let golden_dir = manifest.join("tests/golden");
     let work_dir = manifest.join("target/golden");
@@ -256,6 +266,59 @@ fn golden_renders_match() {
         "golden render regression(s):\n{}",
         failures.join("\n")
     );
+}
+
+/// Renders every case twice and requires the two PNGs to be byte-identical.
+/// This is the determinism proof for the suite; it is slow, so it is ignored
+/// by default. Run it with `cargo test --test golden -- --ignored`.
+#[test]
+#[ignore = "renders every golden case twice; run explicitly with --ignored"]
+fn golden_renders_are_deterministic() {
+    let _guard = lock();
+    let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let work_dir = manifest.join("target/golden/determinism");
+    std::fs::create_dir_all(&work_dir).expect("create the determinism directory");
+
+    let mut failures = Vec::new();
+    for case in cases() {
+        let first = work_dir.join(format!("{}-1.png", case.name));
+        let second = work_dir.join(format!("{}-2.png", case.name));
+        if let Err(error) = render(&case, manifest, &first) {
+            failures.push(format!("{}: first render failed: {error}", case.name));
+            continue;
+        }
+        if let Err(error) = render(&case, manifest, &second) {
+            failures.push(format!("{}: second render failed: {error}", case.name));
+            continue;
+        }
+        let (Ok(a), Ok(b)) = (image::open(&first), image::open(&second)) else {
+            failures.push(format!("{}: a render did not decode", case.name));
+            continue;
+        };
+        let (a, b) = (a.to_rgba8(), b.to_rgba8());
+        if a.as_raw() == b.as_raw() {
+            continue;
+        }
+        let difference = measure(&a, &b, 0);
+        failures.push(match difference {
+            Some(difference) => format!(
+                "{}: two renders differ, mean {:.3}, {:.3}% of pixels",
+                case.name,
+                difference.mean,
+                difference.fraction * 100.0
+            ),
+            None => format!("{}: two renders have different sizes", case.name),
+        });
+    }
+    assert!(
+        failures.is_empty(),
+        "non-deterministic render(s):\n{}",
+        failures.join("\n")
+    );
+}
+
+fn lock() -> std::sync::MutexGuard<'static, ()> {
+    RENDER_LOCK.lock().unwrap_or_else(|poison| poison.into_inner())
 }
 
 /// Runs the real screenshot CLI for one case into `out`.

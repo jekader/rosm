@@ -309,6 +309,27 @@ bound a design property rather than luck:
   `--bench-vertices [--zooms ...] [--vertex-budget N] [--synthetic NxM]` prints
   them per zoom level.
 
+### Pan shape cache
+
+A pan used to repeat the whole gather/project/style/emit pass for the same
+primitives, shifted by a few pixels. `MapView` now records the shapes of a
+full-detail paint as groups (one per painted area, way, selected way or node)
+together with each group's screen bounds and cost, and pre-renders a margin of
+`SHAPE_CACHE_MARGIN` (25% of the viewport width and height) around the view.
+While the viewport stays inside that margin, the recorded shapes are replayed
+translated by the pan delta: groups outside the viewport are filtered exactly
+like the gather would, a `Plan` is recomputed from the visible groups, and every
+replayed shape is charged against the frame budget before it reaches egui. The
+cache is keyed by viewport size and position, zoom, projection, data revision,
+style fingerprint, selection, filters, toggles and remaining budget; a pan past
+the margin, a zoom or resize, an edit, a style change or a selection change
+rebuilds it. The recording is only kept when the expanded scene planned at
+`full` with nothing dropped, so a frame that would degrade today still takes
+today's path. The hovered-node highlight follows the pointer and is drawn live
+on top of the replay. `ROSM_NO_PAN_CACHE=1` disables the cache for a
+before/after measurement; `--bench-pan` pans 100 px per frame at two zoom
+levels and prints the average frame, cache builds and hits.
+
 ## Map paint styles (MapCSS)
 
 The canvas colours now come from a MapCSS style rather than fixed constants.

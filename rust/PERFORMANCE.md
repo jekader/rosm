@@ -1193,3 +1193,68 @@ All checks were run from scratch with `CARGO_BUILD_JOBS=1`,
   (integer-key hasher, power-line crossings, self-crossing bounds, candidate
   endpoints, spatial point test and bounds precheck, member index).
 
+
+## Round 7 (item 71): pan shape cache
+
+Owner report: panning is much less smooth than JOSM on the same hardware,
+because ROSM re-projected and re-emitted every visible primitive on every pan
+frame. The map now records a full-detail paint as per-primitive shape groups
+(screen bounds, scene cost, label cost, budget charge and layer) and
+pre-renders a **25% margin** of the viewport width and height on each side.
+While the viewport stays inside that margin, replay translates the recorded
+shapes by the pan delta, filters groups outside the viewport with the same
+rules as the gather, replans from the visible groups and charges every shape
+against the frame budget. A pan past the margin, or any change of zoom,
+viewport size/position, data revision, style, selection, filters or remaining
+budget, rebuilds the recording. The recording is kept only when the expanded
+scene planned at `full` with nothing dropped, so a frame that would degrade
+still uses the old path. `ROSM_NO_PAN_CACHE=1` turns the cache off for a
+before/after run.
+
+`--bench-pan` pans 100 px per frame (reversing every two steps to stay inside
+the margin), at the fit-to-extract zoom and four levels closer, and prints the
+average frame time, cache builds and hits:
+
+```sh
+cd rust/gui
+TMPDIR=/home/jekader/code/tmp CARGO_BUILD_JOBS=1 CARGO_PROFILE_DEV_DEBUG=0 \
+  cargo build
+# before
+ROSM_NO_PAN_CACHE=1 TMPDIR=/home/jekader/code/tmp \
+  ./target/debug/rosm-gui --bench-pan --frames 16 --size 1280x800 \
+  /home/jekader/rosm-demo/liechtenstein-latest.osm.pbf
+# after
+TMPDIR=/home/jekader/code/tmp \
+  ./target/debug/rosm-gui --bench-pan --frames 16 --size 1280x800 \
+  /home/jekader/rosm-demo/liechtenstein-latest.osm.pbf
+```
+
+Median of three runs on the machine above (debug profile, software Vulkan):
+
+| View | Before (cache off) | After (cache on) | Speed-up |
+| --- | --- | --- | --- |
+| pan-country (z 9.94) | **367.6 ms/frame** (2.7 fps; ui 217.9, tess 53.3, gpu 96.4) | **228.1 ms/frame** (4.4 fps; ui 75.2, tess 53.2, gpu 101.5) | 1.61x frame, 2.9x ui |
+| pan-close (z 13.94) | **453.7 ms/frame** (2.2 fps; ui 279.1, tess 64.8, gpu 109.8) | **260.8 ms/frame** (3.8 fps; ui 84.4, tess 62.3, gpu 114.1) | 1.74x frame, 3.3x ui |
+
+A 16-frame ping-pong run rebuilds the recording 1–3 times (the initial warm-up
+passes plus the first measured frame); every other frame is a replay. What is
+left is egui tessellation and the software GPU, which the shape cache does not
+touch; the paint statistics of a replay count the shapes that intersect the
+current viewport, so they can be lower than the uncached gather's grid-cell
+over-inclusion without changing a pixel.
+
+Verification for this round:
+
+| Suite | Result |
+| --- | --- |
+| `rosm-gui` `cargo test` | **748 passed, 0 failed, 1 ignored** |
+| `rosm-core` `cargo test` | 414 passed |
+| `rosm-core` `cargo test --features wasm` | 437 passed |
+| `rosm` `cargo test` | 201 passed |
+| Recorded CLI replay | 397/397, fallback 0.0% |
+| `--validate-dump` on Liechtenstein | 4,451 findings, md5 `40d42cacdb1ee7897806ab6d221b15a8` unchanged |
+
+The two new tests count cache builds and hits across a pan inside and past the
+margin and a zoom change, and compare the tessellated vertices of a cached pan
+with a freshly painted view at the same position (worst vertex moved < 0.05 px,
+no colour changes).

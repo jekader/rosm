@@ -166,6 +166,24 @@ impl Fix {
             } => format!("Change {old_key} to {new_key} on {}", primitive.label()),
         }
     }
+
+    /// The primitives this fix reads or changes. The GUI uses it to skip a
+    /// second fix that would touch an already fixed primitive in one batch.
+    pub fn targets(&self) -> Vec<Primitive> {
+        match self {
+            Self::Delete(primitive)
+            | Self::SetTag { primitive, .. }
+            | Self::AddTag { primitive, .. }
+            | Self::RemoveTag { primitive, .. }
+            | Self::ChangeKey { primitive, .. } => vec![*primitive],
+            Self::DeleteAll(primitives) => primitives.clone(),
+            Self::CloseWay(way) | Self::ReverseWay(way) => vec![Primitive::Way(*way)],
+            Self::MergeNodes(nodes) => nodes.iter().copied().map(Primitive::Node).collect(),
+            Self::RemoveWayNode { way, .. } => vec![Primitive::Way(*way)],
+            Self::RemoveRepeatedRelationMembers { relation, .. }
+            | Self::RemoveRelationMembers { relation, .. } => vec![Primitive::Relation(*relation)],
+        }
+    }
 }
 
 /// One validator finding.
@@ -1053,13 +1071,26 @@ fn duplicate_ways(data: &DataSet) -> Vec<ValidationError> {
             }
         }
         if differs {
-            errors.push(ValidationError::new(
+            let mut error = ValidationError::new(
                 TEST,
                 "Ways with same position",
                 None,
                 Severity::Warning,
                 group.ways.iter().map(|id| Primitive::Way(*id)).collect(),
-            ));
+            );
+            // Ways with exactly the same nodes are the same geometry. When
+            // every tag of the removed way is already on the kept one, deleting
+            // it loses nothing.
+            let identical_nodes = group.ways.iter().all(|id| {
+                data.way(*id).map(|way| &way.nodes)
+                    == data.way(group.ways[0]).map(|way| &way.nodes)
+            });
+            if identical_nodes
+                && let Some(fix) = delete_redundant_identical_ways(data, &group.ways)
+            {
+                error = error.with_fix(fix);
+            }
+            errors.push(error);
         }
     }
     errors
@@ -1084,6 +1115,49 @@ fn delete_duplicate_ways(data: &DataSet, ways: &[i64]) -> Option<Fix> {
         return None;
     }
     let keep = referenced.first().copied().unwrap_or(ways[0]);
+    let extra: Vec<Primitive> = ways
+        .iter()
+        .filter(|id| **id != keep)
+        .map(|id| Primitive::Way(*id))
+        .collect();
+    (!extra.is_empty()).then_some(Fix::DeleteAll(extra))
+}
+
+/// Ways sharing the same node list: keep one and delete the rest only when
+/// every tag of each removed way already exists on the kept way. A relation
+/// member is preferred as the kept way, otherwise the way with the most tags.
+fn delete_redundant_identical_ways(data: &DataSet, ways: &[i64]) -> Option<Fix> {
+    let referenced: Vec<i64> = ways
+        .iter()
+        .copied()
+        .filter(|id| {
+            live_relations(data).any(|relation| {
+                relation
+                    .members
+                    .iter()
+                    .any(|member| member.kind == "way" && member.id == *id)
+            })
+        })
+        .collect();
+    if referenced.len() > 1 {
+        return None;
+    }
+    let keep = referenced.first().copied().unwrap_or_else(|| {
+        ways.iter()
+            .copied()
+            .max_by_key(|id| data.way(*id).map(|way| way.tags.len()).unwrap_or(0))
+            .unwrap_or(ways[0])
+    });
+    let keep_tags = &data.way(keep)?.tags;
+    for id in ways.iter().filter(|id| **id != keep) {
+        let tags = &data.way(*id)?.tags;
+        if !tags
+            .iter()
+            .all(|(key, value)| keep_tags.get(key) == Some(value))
+        {
+            return None;
+        }
+    }
     let extra: Vec<Primitive> = ways
         .iter()
         .filter(|id| **id != keep)
@@ -2985,40 +3059,53 @@ fn untagged_nodes(data: &DataSet) -> Vec<ValidationError> {
         if is_tagged(&node.tags) || referenced.contains(&node.id) {
             continue;
         }
-        let description = if node.tags.is_empty() {
-            Some("No tags".to_owned())
+        // `UntaggedNode.isFixable`: only a blank node and the created_by,
+        // watch and source keys are deleted automatically. A note, comment,
+        // description, fixme or unknown key may carry information, so those
+        // findings stay report-only.
+        let (description, fixable) = if node.tags.is_empty() {
+            (Some("No tags".to_owned()), true)
         } else {
-            node.tags.iter().find_map(|(key, value)| {
-                let key_lower = key.to_lowercase();
-                let value_lower = value.to_lowercase();
-                if key_lower.contains("fixme") || value_lower.contains("fixme") {
-                    Some("Has tag containing 'fixme'".to_owned())
-                } else if key.starts_with("note")
-                    || key.starts_with("comment")
-                    || key.starts_with("description")
-                {
-                    Some("Has key 'note' or 'comment' or 'description'".to_owned())
-                } else if key.starts_with("created_by") {
-                    Some("Has key 'created_by'".to_owned())
-                } else if key.starts_with("watch") {
-                    Some("Has key 'watch'".to_owned())
-                } else if key.starts_with("source") {
-                    Some("Has key 'source'".to_owned())
-                } else {
-                    None
-                }
-            })
+            node.tags
+                .iter()
+                .find_map(|(key, value)| {
+                    let key_lower = key.to_lowercase();
+                    let value_lower = value.to_lowercase();
+                    if key_lower.contains("fixme") || value_lower.contains("fixme") {
+                        Some(("Has tag containing 'fixme'".to_owned(), false))
+                    } else if key.starts_with("note")
+                        || key.starts_with("comment")
+                        || key.starts_with("description")
+                    {
+                        Some((
+                            "Has key 'note' or 'comment' or 'description'".to_owned(),
+                            false,
+                        ))
+                    } else if key.starts_with("created_by") {
+                        Some(("Has key 'created_by'".to_owned(), true))
+                    } else if key.starts_with("watch") {
+                        Some(("Has key 'watch'".to_owned(), true))
+                    } else if key.starts_with("source") {
+                        Some(("Has key 'source'".to_owned(), true))
+                    } else {
+                        None
+                    }
+                })
+                .map(|(description, fixable)| (Some(description), fixable))
+                .unwrap_or((None, false))
         };
-        errors.push(
-            ValidationError::new(
-                TEST,
-                "Unconnected nodes without physical tags",
-                description,
-                Severity::Warning,
-                vec![Primitive::Node(node.id)],
-            )
-            .with_fix(Fix::Delete(Primitive::Node(node.id))),
+        let error = ValidationError::new(
+            TEST,
+            "Unconnected nodes without physical tags",
+            description,
+            Severity::Warning,
+            vec![Primitive::Node(node.id)],
         );
+        errors.push(if fixable {
+            error.with_fix(Fix::Delete(Primitive::Node(node.id)))
+        } else {
+            error
+        });
     }
     errors
 }
@@ -3040,6 +3127,7 @@ fn untagged_ways(data: &DataSet) -> Vec<ValidationError> {
         "pedestrian",
     ];
     let mut used_in_relations = HashSet::new();
+    let mut referenced_ways = HashSet::new();
     for relation in data.relations.values().filter(|relation| !relation.deleted) {
         let multipolygon = matches!(
             relation.tags.get("type"),
@@ -3049,6 +3137,7 @@ fn untagged_ways(data: &DataSet) -> Vec<ValidationError> {
             if member.kind != "way" {
                 continue;
             }
+            referenced_ways.insert(member.id);
             if multipolygon
                 || ["outer", "inner", "perimeter", "edge", "outline"]
                     .contains(&member.role.as_str())
@@ -3107,39 +3196,45 @@ fn untagged_ways(data: &DataSet) -> Vec<ValidationError> {
             } else {
                 "Untagged ways (commented)"
             };
-            errors.push(
-                ValidationError::new(
-                    TEST,
-                    message,
-                    None,
-                    Severity::Warning,
-                    vec![Primitive::Way(way.id)],
-                )
-                .with_fix(Fix::Delete(Primitive::Way(way.id))),
-            );
+            // `UntaggedWay.isFixable` only covers empty and one-node ways; an
+            // untagged way with geometry may still be finished by hand.
+            errors.push(ValidationError::new(
+                TEST,
+                message,
+                None,
+                Severity::Warning,
+                vec![Primitive::Way(way.id)],
+            ));
         }
+        // Empty and one-node ways are deletable, but only when no relation
+        // references the way: deleting a member would silently change it.
+        let deletable = !referenced_ways.contains(&way.id);
         if way.nodes.is_empty() {
-            errors.push(
-                ValidationError::new(
-                    TEST,
-                    "Empty ways",
-                    None,
-                    Severity::Error,
-                    vec![Primitive::Way(way.id)],
-                )
-                .with_fix(Fix::Delete(Primitive::Way(way.id))),
+            let error = ValidationError::new(
+                TEST,
+                "Empty ways",
+                None,
+                Severity::Error,
+                vec![Primitive::Way(way.id)],
             );
+            errors.push(if deletable {
+                error.with_fix(Fix::Delete(Primitive::Way(way.id)))
+            } else {
+                error
+            });
         } else if way.nodes.len() == 1 {
-            errors.push(
-                ValidationError::new(
-                    TEST,
-                    "One node ways",
-                    None,
-                    Severity::Error,
-                    vec![Primitive::Way(way.id)],
-                )
-                .with_fix(Fix::Delete(Primitive::Way(way.id))),
+            let error = ValidationError::new(
+                TEST,
+                "One node ways",
+                None,
+                Severity::Error,
+                vec![Primitive::Way(way.id)],
             );
+            errors.push(if deletable {
+                error.with_fix(Fix::Delete(Primitive::Way(way.id)))
+            } else {
+                error
+            });
         }
     }
     errors
@@ -3502,6 +3597,76 @@ mod tests {
     }
 
     #[test]
+    fn untagged_node_fixes_match_what_josm_deletes() {
+        let data = parse(
+            "<osm><node id='1' lat='1' lon='1'/>\
+             <node id='2' lat='2' lon='2'><tag k='note' v='check me'/></node>\
+             <node id='3' lat='3' lon='3'><tag k='watch' v='me'/></node>\
+             <node id='4' lat='4' lon='4'><tag k='fixme' v='survey'/></node></osm>",
+        );
+        let errors = validate(&data);
+        let find = |description: &str| {
+            errors
+                .iter()
+                .find(|error| error.description.as_deref() == Some(description))
+                .unwrap_or_else(|| panic!("no {description:?} error: {errors:?}"))
+        };
+        assert_eq!(
+            find("No tags").fixes,
+            vec![Fix::Delete(Primitive::Node(1))]
+        );
+        assert!(
+            find("Has key 'note' or 'comment' or 'description'")
+                .fixes
+                .is_empty()
+        );
+        assert_eq!(
+            find("Has key 'watch'").fixes,
+            vec![Fix::Delete(Primitive::Node(3))]
+        );
+        assert!(find("Has tag containing 'fixme'").fixes.is_empty());
+    }
+
+    #[test]
+    fn untagged_way_fixes_only_cover_empty_and_one_node_ways() {
+        let data = parse(
+            "<osm><node id='1' lat='1' lon='1'/><node id='2' lat='2' lon='2'/>\
+             <way id='10'><nd ref='1'/><nd ref='2'/></way>\
+             <way id='11'/>\
+             <way id='12'><nd ref='1'/></way></osm>",
+        );
+        let errors = validate(&data);
+        let find = |message: &str| {
+            errors
+                .iter()
+                .find(|error| error.message == message)
+                .unwrap_or_else(|| panic!("no {message:?} error: {errors:?}"))
+        };
+        assert!(find("Untagged ways").fixes.is_empty());
+        assert_eq!(
+            find("Empty ways").fixes,
+            vec![Fix::Delete(Primitive::Way(11))]
+        );
+        assert_eq!(
+            find("One node ways").fixes,
+            vec![Fix::Delete(Primitive::Way(12))]
+        );
+    }
+
+    #[test]
+    fn a_referenced_empty_way_has_no_delete_fix() {
+        let data = parse(
+            "<osm><way id='11'/>\
+             <relation id='20'><member type='way' ref='11' role=''/></relation></osm>",
+        );
+        let error = validate(&data)
+            .into_iter()
+            .find(|error| error.message == "Empty ways")
+            .expect("empty way");
+        assert!(error.fixes.is_empty());
+    }
+
+    #[test]
     fn an_unclosed_building_is_reported() {
         let data = parse(
             "<osm><node id='1' lat='1' lon='1'/><node id='2' lat='2' lon='2'/>\
@@ -3694,6 +3859,32 @@ mod tests {
             })
             .expect("same position");
         assert_eq!(error.severity, Severity::Warning);
+        assert!(error.fixes.is_empty());
+    }
+
+    #[test]
+    fn ways_with_same_nodes_offer_deleting_the_tag_subset_one() {
+        let data = parse(
+            "<osm><node id='1' lat='1' lon='1'/><node id='2' lat='1.001' lon='1.001'/>\
+             <way id='10'><nd ref='1'/><nd ref='2'/><tag k='highway' v='path'/></way>\
+             <way id='11'><nd ref='1'/><nd ref='2'/><tag k='highway' v='path'/>\
+               <tag k='name' v='A'/></way></osm>",
+        );
+        let error = validate(&data)
+            .into_iter()
+            .find(|error| error.message == "Ways with same position")
+            .expect("same position");
+        assert_eq!(error.fixes, vec![Fix::DeleteAll(vec![Primitive::Way(10)])]);
+        // Conflicting tags: deleting either way would lose a value.
+        let data = parse(
+            "<osm><node id='1' lat='1' lon='1'/><node id='2' lat='1.001' lon='1.001'/>\
+             <way id='10'><nd ref='1'/><nd ref='2'/><tag k='surface' v='asphalt'/></way>\
+             <way id='11'><nd ref='1'/><nd ref='2'/><tag k='surface' v='grass'/></way></osm>",
+        );
+        let error = validate(&data)
+            .into_iter()
+            .find(|error| error.message == "Ways with same position")
+            .expect("same position");
         assert!(error.fixes.is_empty());
     }
 
@@ -3896,11 +4087,14 @@ mod tests {
              <way id='11'><nd ref='3'/><nd ref='4'/>\
                <tag k='highway' v='residential'/></way></osm>",
         );
-        assert!(
-            validate(&data)
-                .iter()
-                .any(|error| error.test == "Unconnected highways")
-        );
+        let error = validate(&data)
+            .into_iter()
+            .find(|error| error.test == "Unconnected highways")
+            .expect("unconnected highway");
+        assert_eq!(error.message, "Way end node near other highway");
+        // A way end node near another way has no safe mechanical repair:
+        // connecting it would change the network, so it stays report-only.
+        assert!(error.fixes.is_empty());
     }
 
     #[test]

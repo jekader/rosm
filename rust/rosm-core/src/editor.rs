@@ -524,14 +524,22 @@ impl Editor {
         self.redo.clear();
     }
 
-    /// Runs a mutation as one undoable command.
+    /// Runs a mutation as one undoable command. A mutation that fails is rolled
+    /// back to the snapshot, so a rejected validator fix changes nothing and
+    /// adds no undo step.
     fn apply<T>(
         &mut self,
         label: &str,
         mutate: impl FnOnce(&mut DataSet, &mut IdGenerator) -> Result<T, EditError>,
     ) -> Result<T, EditError> {
         let before = self.data.snapshot();
-        let result = mutate(&mut self.data, &mut self.ids)?;
+        let result = match mutate(&mut self.data, &mut self.ids) {
+            Ok(result) => result,
+            Err(error) => {
+                self.data = DataStore::from_snapshot(before);
+                return Err(error);
+            }
+        };
         self.undo.push(UndoEntry {
             label: label.to_string(),
             before,
@@ -2586,8 +2594,15 @@ impl Editor {
             let way_ids: Vec<i64> = input.iter().map(|way| way.id).collect();
             let way_tags: Vec<&Tags> = input.iter().map(|way| &way.tags).collect();
             let tags_resolved = !tags_conflict(&way_tags);
-            for (id, members) in
-                relation_updates(data, "way", &way_ids, target_id, false, tags_resolved)
+            for (id, members) in relation_updates(
+                data,
+                "way",
+                &way_ids,
+                target_id,
+                false,
+                tags_resolved,
+            )
+            .unwrap_or_default()
             {
                 if let Some(relation) = data.relation_mut(id) {
                     relation.members = members;
@@ -2661,6 +2676,22 @@ impl Editor {
     /// JOSM's `MergeNodesAction.mergeNodes(nodes, target, target)`: target keeps its
     /// location, sources are replaced in ways and deleted.
     pub fn merge_nodes(&mut self, target: i64, sources: &[i64]) -> Result<(), EditError> {
+        self.merge_nodes_inner(target, sources, false)
+    }
+
+    /// Like [`Self::merge_nodes`], but refuses when the nodes have conflicting
+    /// tag values or an undecided relation membership: JOSM's interactive
+    /// merge dialog would have asked, and a validator fix has nobody to ask.
+    pub fn merge_nodes_checked(&mut self, target: i64, sources: &[i64]) -> Result<(), EditError> {
+        self.merge_nodes_inner(target, sources, true)
+    }
+
+    fn merge_nodes_inner(
+        &mut self,
+        target: i64,
+        sources: &[i64],
+        strict: bool,
+    ) -> Result<(), EditError> {
         self.apply("Merge nodes", |data, _| {
             if data.node(target).is_none() {
                 return err(format!("node {target} does not exist"));
@@ -2679,6 +2710,16 @@ impl Editor {
                     Some(_) => return err(format!("node {id} is deleted")),
                     None => return err(format!("node {id} does not exist")),
                 }
+            }
+            let node_tags: Vec<&Tags> = nodes.iter().collect();
+            let tags_resolved = !tags_conflict(&node_tags);
+            if strict && !tags_resolved {
+                return err("the nodes have conflicting tags");
+            }
+            let relation_updates =
+                relation_updates(data, "node", &all, target, true, tags_resolved);
+            if strict && relation_updates.is_none() {
+                return err("the relation membership cannot be merged safely");
             }
             // Union of non-conflicting tags, in target order.
             for (key, value) in union_tags_generic(&nodes) {
@@ -2720,11 +2761,11 @@ impl Editor {
                     way.modified = true;
                 }
             }
-            // Relation membership is resolved before the source nodes are deleted. As with
-            // combine, a single undecided member conflict means no relation is changed.
-            let node_tags: Vec<&Tags> = nodes.iter().collect();
-            let tags_resolved = !tags_conflict(&node_tags);
-            for (id, members) in relation_updates(data, "node", &all, target, true, tags_resolved) {
+            // Relation membership was resolved above, before any mutation.
+            // The permissive workflow command keeps JOSM's no-command result
+            // when the model is unresolved; the checked validator fix has
+            // already returned an error in that case.
+            for (id, members) in relation_updates.unwrap_or_default() {
                 if let Some(relation) = data.relation_mut(id) {
                     relation.members = members;
                     relation.modified = true;
@@ -4047,7 +4088,8 @@ struct RelationDecisions {
 ///
 /// `node_special` covers its merge-specific shortcut: when only one of the merged nodes is
 /// referenced anywhere, every member is kept. A single undecided decision leaves the whole
-/// relation model unresolved, and headless JOSM then applies no relation command at all.
+/// relation model unresolved, and headless JOSM then applies no relation command at all:
+/// `None` says so, so a validator fix can be skipped instead of deleting a member.
 fn relation_updates(
     data: &DataSet,
     kind: &str,
@@ -4055,9 +4097,9 @@ fn relation_updates(
     target: i64,
     node_special: bool,
     tags_resolved: bool,
-) -> Vec<(i64, Vec<Member>)> {
+) -> Option<Vec<(i64, Vec<Member>)>> {
     if !tags_resolved {
-        return Vec::new();
+        return None;
     }
     let mut primitives: Vec<i64> = Vec::new();
     for id in primitive_ids {
@@ -4084,7 +4126,7 @@ fn relation_updates(
         }
     }
     if relations.is_empty() {
-        return Vec::new();
+        return Some(Vec::new());
     }
 
     let mut referenced: Vec<i64> = Vec::new();
@@ -4147,7 +4189,7 @@ fn relation_updates(
             .iter()
             .any(|d| d.3 == Decision::Undecided)
     }) {
-        return Vec::new();
+        return None;
     }
 
     let mut updates = Vec::new();
@@ -4183,7 +4225,7 @@ fn relation_updates(
             updates.push((relation.relation, members));
         }
     }
-    updates
+    Some(updates)
 }
 
 fn union_tags_generic(tags: &[Tags]) -> Vec<(&str, &str)> {
@@ -4677,7 +4719,9 @@ impl Editor {
         use crate::validation::Fix;
         match fix {
             Fix::Delete(primitive) => {
-                self.delete_detaching(&[to_editor_primitive(*primitive)], false)?;
+                // A way fix also removes its now-orphaned untagged nodes,
+                // like JOSM's DeleteCommand default.
+                self.delete_detaching(&[to_editor_primitive(*primitive)], true)?;
                 Ok(())
             }
             Fix::DeleteAll(primitives) => {
@@ -4685,13 +4729,13 @@ impl Editor {
                     .iter()
                     .map(|primitive| to_editor_primitive(*primitive))
                     .collect();
-                self.delete_detaching(&primitives, false)?;
+                self.delete_detaching(&primitives, true)?;
                 Ok(())
             }
             Fix::CloseWay(way) => self.close_way(*way),
             Fix::MergeNodes(nodes) => match nodes.split_first() {
                 Some((target, sources)) if !sources.is_empty() => {
-                    self.merge_nodes(*target, sources)
+                    self.merge_nodes_checked(*target, sources)
                 }
                 _ => Ok(()),
             },
@@ -5573,6 +5617,116 @@ mod tests {
             vec![nodes[0], nodes[2]]
         );
         assert!(editor.data.node(nodes[1]).unwrap().deleted);
+    }
+
+    #[test]
+    fn merge_nodes_unions_tags_and_keeps_relation_member_order() {
+        let mut editor = Editor::default();
+        let mut tags = Tags::new();
+        tags.put("name", "A");
+        let a = editor.add_node_with_tags(0.0, 0.0, &tags).unwrap();
+        let mut tags = Tags::new();
+        tags.put("amenity", "bench");
+        let b = editor.add_node_with_tags(0.0, 0.0, &tags).unwrap();
+        let c = editor.add_node(0.0, 1.0).unwrap();
+        let way = editor.add_way(&[a, b, c]).unwrap();
+        let relation = editor
+            .add_relation(
+                &[
+                    Member {
+                        kind: "node".to_string(),
+                        id: a,
+                        role: "outer".to_string(),
+                    },
+                    Member {
+                        kind: "node".to_string(),
+                        id: b,
+                        role: "outer".to_string(),
+                    },
+                    Member {
+                        kind: "way".to_string(),
+                        id: way,
+                        role: "outer".to_string(),
+                    },
+                ],
+                &Tags::new(),
+            )
+            .unwrap();
+        editor.merge_nodes(a, &[b]).unwrap();
+        let node = editor.data.node(a).unwrap();
+        assert_eq!(node.tags.get("name"), Some("A"));
+        assert_eq!(node.tags.get("amenity"), Some("bench"));
+        assert!(editor.data.node(b).unwrap().deleted);
+        let members: Vec<(String, i64)> = editor
+            .data
+            .relation(relation)
+            .unwrap()
+            .members
+            .iter()
+            .map(|member| (member.kind.clone(), member.id))
+            .collect();
+        assert_eq!(
+            members,
+            vec![("node".to_string(), a), ("way".to_string(), way)]
+        );
+    }
+
+    #[test]
+    fn merge_nodes_with_conflicting_tags_changes_nothing() {
+        let mut editor = Editor::default();
+        let mut tags = Tags::new();
+        tags.put("name", "A");
+        let a = editor.add_node_with_tags(0.0, 0.0, &tags).unwrap();
+        let mut tags = Tags::new();
+        tags.put("name", "B");
+        let b = editor.add_node_with_tags(0.0, 0.0, &tags).unwrap();
+        let undo = editor.undo_len();
+        assert!(editor.merge_nodes_checked(a, &[b]).is_err());
+        assert_eq!(editor.undo_len(), undo, "a failed merge adds no undo step");
+        assert_eq!(editor.data.node(a).unwrap().tags.get("name"), Some("A"));
+        assert!(!editor.data.node(b).unwrap().deleted);
+        // The workflow command keeps JOSM's recorded permissive behavior.
+        editor.merge_nodes(a, &[b]).unwrap();
+        assert!(editor.data.node(b).unwrap().deleted);
+    }
+
+    #[test]
+    fn merge_nodes_with_conflicting_relation_roles_changes_nothing() {
+        let mut editor = Editor::default();
+        let a = editor.add_node(0.0, 0.0).unwrap();
+        let b = editor.add_node(0.0, 0.0).unwrap();
+        let relation = editor
+            .add_relation(
+                &[
+                    Member {
+                        kind: "node".to_string(),
+                        id: a,
+                        role: "outer".to_string(),
+                    },
+                    Member {
+                        kind: "node".to_string(),
+                        id: b,
+                        role: "inner".to_string(),
+                    },
+                ],
+                &Tags::new(),
+            )
+            .unwrap();
+        assert!(editor.merge_nodes_checked(a, &[b]).is_err());
+        assert_eq!(editor.data.relation(relation).unwrap().members.len(), 2);
+        assert!(!editor.data.node(b).unwrap().deleted);
+    }
+
+    #[test]
+    fn a_failed_command_adds_no_undo_step() {
+        let mut editor = three_node_way();
+        let way = editor.data.way_ids().next().unwrap();
+        editor.close_way(way).unwrap();
+        let undo = editor.undo_len();
+        assert!(editor.close_way(way).is_err(), "already closed");
+        assert_eq!(editor.undo_len(), undo);
+        assert!(editor.undo());
+        assert_eq!(editor.data.way(way).unwrap().nodes.len(), 3);
     }
 
     #[test]

@@ -1423,3 +1423,26 @@ Zoom to layer data	Zoom to layer data
 Zoomed to {0}	Zoomed to {0}
 note(s)	note(s)
 {0} has unsaved changes. Delete it anyway?	{0} has unsaved changes. Delete it anyway?
+Box…	Box…
+The notes window: download and create notes	The notes window: download and create notes
+Drag a box on the map and download its notes	Drag a box on the map and download its notes
+search comment text or author	search comment text or author
+Open the note detail	Open the note detail
+Comments, resolve and reopen	Comments, resolve and reopen
+Details	Details
+Limit	Limit
+Closed days	Closed days
+The notes API returns at most 10,000	The notes API returns at most 10,000
+-1 includes every closed note, 0 only open ones	-1 includes every closed note, 0 only open ones
+Note {0}	Note {0}
+anonymous	anonymous
+Resolve	Resolve
+Close the note as resolved	Close the note as resolved
+Reopen	Reopen
+Reopen the closed note	Reopen the closed note
+Add the text as a comment	Add the text as a comment
+Commented by me	Commented by me
+Closed	Closed
+Centre the map on the note	Centre the map on the note
+New note at the map centre	New note at the map centre
+Drag a box on the map to download its notes	Drag a box on the map to download its notes

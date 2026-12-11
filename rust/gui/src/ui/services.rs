@@ -18,6 +18,7 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
     changeset_window(app, ui);
     close_changeset_window(app, ui);
     notes_window(app, ui);
+    note_detail_window(app, ui);
     geocode_window(app, ui);
     settings_window(app, ui);
 }
@@ -99,7 +100,7 @@ fn notes_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     egui::Window::new(tr.t("Notes"))
         .collapsible(false)
         .resizable(true)
-        .default_width(440.0)
+        .default_width(460.0)
         .open(&mut open)
         .show(ui.ctx(), |ui| {
             ui.horizontal(|ui| {
@@ -110,27 +111,36 @@ fn notes_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 {
                     app.download_notes();
                 }
+                if ui
+                    .button(tr.t("Box…"))
+                    .on_hover_text(tr.t("Drag a box on the map and download its notes"))
+                    .clicked()
+                {
+                    app.start_notes_box();
+                }
                 ui.checkbox(&mut app.services.notes.visible, tr.t("Show on map"));
-                ui.checkbox(&mut app.services.notes.hide_closed, tr.t("Hide closed"));
                 if ui.button(tr.t("Clear")).clicked() {
                     app.services.notes.notes.clear();
+                    app.services.notes.bounds = None;
                     app.services.notes.selected = None;
+                    app.services.notes.detail_open = false;
                 }
             });
             ui.horizontal(|ui| {
+                ui.label(tr.t("Limit"));
                 ui.add(
-                    TextEdit::singleline(&mut app.services.notes.filter)
-                        .desired_width(220.0)
-                        .hint_text(tr.t("filter notes and comments")),
-                );
-                let total = app.services.notes.notes.len();
-                let shown = app.services.notes.visible_notes().len();
-                ui.label(RichText::new(format!("{shown} of {total}")).weak());
+                    egui::DragValue::new(&mut app.services.notes.limit)
+                        .range(1..=rosm_core::api::gui::NOTES_MAX_LIMIT),
+                )
+                .on_hover_text(tr.t("The notes API returns at most 10,000"));
+                ui.label(tr.t("Closed days"));
+                ui.add(egui::DragValue::new(&mut app.services.notes.closed_days).range(-1..=3650))
+                    .on_hover_text(tr.t("-1 includes every closed note, 0 only open ones"));
             });
             ui.horizontal(|ui| {
                 let hint = match app.services.notes.new_position {
                     Some((lat, lon)) => format!("{} {lat:.5}, {lon:.5}", tr.t("New note at")),
-                    None => "New note at the map centre".to_owned(),
+                    None => tr.t("New note at the map centre").to_owned(),
                 };
                 let response = ui.add(
                     TextEdit::singleline(&mut app.services.notes.new_text)
@@ -152,108 +162,127 @@ fn notes_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 ui.label(RichText::new(tr.t("No notes loaded yet.")).weak());
                 return;
             }
-            let rows: Vec<(i64, String)> = app
-                .services
-                .notes
-                .visible_notes()
-                .into_iter()
-                .map(|note| {
-                    let state = tr.t(if note.is_open() { "open" } else { "closed" });
-                    let text = truncate(note.first_text(), 60);
-                    (
-                        note.id,
-                        tr.tf(
-                            "note {0} ({1}, {2} comment(s)): {3}",
-                            &[&note.id, &state, &note.comments.len(), &text],
-                        ),
-                    )
-                })
-                .collect();
-            let mut clicked = None;
-            if rows.is_empty() {
-                ui.label(RichText::new(tr.t("No notes match the filter.")).weak());
-            }
-            egui::ScrollArea::vertical()
-                .max_height(260.0)
-                .auto_shrink([false, true])
-                .show(ui, |ui| {
-                    for (id, label) in rows {
-                        if ui
-                            .selectable_label(
-                                app.services.notes.selected == Some(id),
-                                label,
-                            )
-                            .clicked()
-                        {
-                            clicked = Some(id);
-                        }
-                    }
-                });
-            if let Some(id) = clicked {
-                app.select_note(id);
-            }
-            if let Some(note) = app
-                .services
-                .notes
-                .notes
-                .iter()
-                .find(|note| Some(note.id) == app.services.notes.selected)
-                .cloned()
-            {
-                ui.separator();
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new(format!("{} {}", tr.t("Note"), note.id)).strong());
-                    if ui
-                        .small_button(tr.t("Reload"))
-                        .on_hover_text(tr.t("Fetch this note again, including new comments"))
-                        .clicked()
-                    {
-                        app.reload_selected_note();
-                    }
-                });
-                for comment in &note.comments {
-                    let who = comment.user.as_deref().unwrap_or("anonymous");
-                    let when = comment.timestamp.as_deref().unwrap_or("");
-                    ui.label(
-                        RichText::new(format!("{who} {when} [{}]: {}", comment.action, comment.text))
-                            .weak(),
-                    );
-                }
-                ui.horizontal(|ui| {
-                    ui.add(
-                        TextEdit::singleline(&mut app.services.notes.comment_text)
-                            .desired_width(240.0)
-                            .hint_text(tr.t("Comment or resolution text")),
-                    );
-                    if ui.button(tr.t("Comment")).clicked() {
-                        app.comment_selected_note();
-                    }
-                    if note.is_open() {
-                        if ui.button(tr.t("Close note")).clicked() {
-                            app.close_selected_note();
-                        }
-                    } else if ui.button(tr.t("Reopen note")).clicked() {
-                        app.reopen_selected_note();
-                    }
-                });
-                ui.label(
-                    RichText::new(
-tr.t(
-                        "Creating, commenting, closing and reopening need an OSM token \
-                         (ROSM_OSM_TOKEN or ROSM_OSM_TOKEN_FILE).",
-                ),
-                    )
-                    .weak()
-                    .size(11.5),
-                );
-            }
+            super::docks::notes_list(app, ui, 240.0);
         });
     if !open {
         app.services.notes.open = false;
     }
 }
 
-fn truncate(text: &str, max: usize) -> String {
+/// The note detail window: every comment with author and date, the status and
+/// id, and the comment/resolve/reopen actions.
+fn note_detail_window(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let tr = app.shell.language;
+    if !app.services.notes.detail_open {
+        return;
+    }
+    let Some(note) = app.services.notes.selected_note().cloned() else {
+        app.services.notes.detail_open = false;
+        return;
+    };
+    let age = app
+        .services
+        .notes
+        .age_label(&note, crate::services::now_secs());
+    let mut open = true;
+    egui::Window::new(tr.tf("Note {0}", &[&note.id]))
+        .collapsible(false)
+        .resizable(true)
+        .default_width(420.0)
+        .open(&mut open)
+        .show(ui.ctx(), |ui| {
+            ui.horizontal(|ui| {
+                let (color, state) = if note.is_open() {
+                    (crate::map::NOTE_OPEN_COLOR, tr.t("open"))
+                } else {
+                    (crate::map::NOTE_CLOSED_COLOR, tr.t("closed"))
+                };
+                ui.label(RichText::new(state).color(color).strong());
+                ui.label(
+                    RichText::new(format!(
+                        "#{} · {:.5}, {:.5} · {age}",
+                        note.id, note.lat, note.lon
+                    ))
+                    .weak(),
+                );
+            });
+            if ui
+                .small_button(tr.t("Reload"))
+                .on_hover_text(tr.t("Fetch this note again, including new comments"))
+                .clicked()
+            {
+                app.reload_selected_note();
+            }
+            ui.separator();
+            egui::ScrollArea::vertical()
+                .id_salt("note_detail_comments")
+                .max_height(260.0)
+                .auto_shrink([false, true])
+                .show(ui, |ui| {
+                    for (index, comment) in note.comments.iter().enumerate() {
+                        let who = comment
+                            .user
+                            .clone()
+                            .unwrap_or_else(|| tr.t("anonymous").to_owned());
+                        let when = comment.timestamp.as_deref().unwrap_or("");
+                        ui.label(RichText::new(format!("{who} · {when}")).strong().size(12.0));
+                        ui.label(
+                            RichText::new(format!("[{}]", comment.action))
+                                .weak()
+                                .size(11.0),
+                        );
+                        ui.label(&comment.text);
+                        if index + 1 < note.comments.len() {
+                            ui.separator();
+                        }
+                    }
+                });
+            ui.separator();
+            ui.add(
+                TextEdit::multiline(&mut app.services.notes.comment_text)
+                    .desired_width(f32::INFINITY)
+                    .desired_rows(2)
+                    .hint_text(tr.t("Comment or resolution text")),
+            );
+            ui.horizontal(|ui| {
+                if ui
+                    .button(tr.t("Comment"))
+                    .on_hover_text(tr.t("Add the text as a comment"))
+                    .clicked()
+                {
+                    app.comment_selected_note();
+                }
+                if note.is_open() {
+                    if ui
+                        .button(tr.t("Resolve"))
+                        .on_hover_text(tr.t("Close the note as resolved"))
+                        .clicked()
+                    {
+                        app.close_selected_note();
+                    }
+                } else if ui
+                    .button(tr.t("Reopen"))
+                    .on_hover_text(tr.t("Reopen the closed note"))
+                    .clicked()
+                {
+                    app.reopen_selected_note();
+                }
+            });
+            ui.label(
+                RichText::new(tr.t(
+                    "Creating, commenting, closing and reopening need an OSM token \
+                     (ROSM_OSM_TOKEN or ROSM_OSM_TOKEN_FILE).",
+                ))
+                .weak()
+                .size(11.5),
+            );
+        });
+    if !open {
+        app.services.notes.detail_open = false;
+    }
+}
+
+pub(crate) fn truncate(text: &str, max: usize) -> String {
     if text.chars().count() <= max {
         text.to_owned()
     } else {

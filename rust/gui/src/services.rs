@@ -846,10 +846,73 @@ pub fn parse_changeset_url(text: &str) -> Option<i64> {
     id.parse::<i64>().ok().filter(|id| *id > 0)
 }
 
+/// The status/author filters of the notes dock.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum NoteFilter {
+    #[default]
+    All,
+    Open,
+    Closed,
+    /// Notes opened by the configured user (`me`).
+    Mine,
+    /// Notes with a comment by the configured user (`me`).
+    CommentedByMe,
+}
+
+impl NoteFilter {
+    pub const ALL: [Self; 5] = [
+        Self::All,
+        Self::Open,
+        Self::Closed,
+        Self::Mine,
+        Self::CommentedByMe,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::All => "All",
+            Self::Open => "Open",
+            Self::Closed => "Closed",
+            Self::Mine => "Mine",
+            Self::CommentedByMe => "Commented by me",
+        }
+    }
+
+    /// The stable script/settings key.
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::All => "all",
+            Self::Open => "open",
+            Self::Closed => "closed",
+            Self::Mine => "mine",
+            Self::CommentedByMe => "commented",
+        }
+    }
+
+    pub fn from_key(text: &str) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|filter| filter.key() == text.trim().to_ascii_lowercase())
+    }
+
+    /// Whether `note` passes the filter. `me` is the OSM user name; the
+    /// author filters match nothing without one.
+    pub fn matches(self, note: &Note, me: Option<&str>) -> bool {
+        match self {
+            Self::All => true,
+            Self::Open => note.is_open(),
+            Self::Closed => !note.is_open(),
+            Self::Mine => me.is_some_and(|me| note.opened_by(me)),
+            Self::CommentedByMe => me.is_some_and(|me| note.commented_by(me)),
+        }
+    }
+}
+
 /// The notes list and the notes map layer.
-#[derive(Default)]
 pub struct NotesState {
     pub open: bool,
+    /// Whether the note detail window is open.
+    pub detail_open: bool,
     /// Whether note markers are drawn on the map.
     pub visible: bool,
     pub notes: Vec<Note>,
@@ -861,37 +924,158 @@ pub struct NotesState {
     pub new_position: Option<(f64, f64)>,
     /// Text of the comment/close/reopen action on the selected note.
     pub comment_text: String,
-    /// Leave closed notes out of the list and the map layer.
-    pub hide_closed: bool,
+    /// The status/author filter of the dock list.
+    pub mode: NoteFilter,
+    /// The OSM user name, for the Mine and Commented by me filters.
+    pub me: Option<String>,
     /// Case-insensitive text filter over the notes and their comments.
     pub filter: String,
+    /// Notes requested per download (the API caps this at 10,000).
+    pub limit: usize,
+    /// Days of closed notes to include (`closed=`, -1 all, 0 only open).
+    pub closed_days: i64,
+    /// The downloaded area, the notes layer's own bounds.
+    pub bounds: Option<Bounds>,
+    /// The last download hit the limit: the area may hold more notes.
+    pub truncated: bool,
+    /// The next map drag draws a box to download notes in.
+    pub drawing_box: bool,
     pub error: Option<String>,
 }
 
+impl Default for NotesState {
+    fn default() -> Self {
+        Self {
+            open: false,
+            detail_open: false,
+            visible: false,
+            notes: Vec::new(),
+            selected: None,
+            new_text: String::new(),
+            new_position: None,
+            comment_text: String::new(),
+            mode: NoteFilter::All,
+            me: None,
+            filter: String::new(),
+            // JOSM's defaults: 1000 notes and a week of closed ones.
+            limit: 1000,
+            closed_days: 7,
+            bounds: None,
+            truncated: false,
+            drawing_box: false,
+            error: None,
+        }
+    }
+}
+
 impl NotesState {
-    /// The notes the list and the map layer show: open notes only when
-    /// `hide_closed` is on, and only those matching `filter`.
+    /// The notes the list and the map layer show: those matching the status
+    /// filter and the text filter.
     pub fn visible_notes(&self) -> Vec<&Note> {
-        let filter = self.filter.trim().to_ascii_lowercase();
         self.notes
             .iter()
-            .filter(|note| !self.hide_closed || note.is_open())
-            .filter(|note| {
-                filter.is_empty()
-                    || note.id.to_string().contains(&filter)
-                    || note.status.to_ascii_lowercase().contains(&filter)
-                    || note
-                        .comments
-                        .iter()
-                        .any(|comment| {
-                            comment.text.to_ascii_lowercase().contains(&filter)
-                                || comment
-                                    .user
-                                    .as_deref()
-                                    .is_some_and(|user| user.to_ascii_lowercase().contains(&filter))
-                        })
-            })
+            .filter(|note| self.mode.matches(note, self.me.as_deref()))
+            .filter(|note| self.matches_text(note))
             .collect()
+    }
+
+    /// The case-insensitive text filter over a note's id, status, comments and
+    /// comment authors.
+    pub fn matches_text(&self, note: &Note) -> bool {
+        let filter = self.filter.trim().to_ascii_lowercase();
+        filter.is_empty()
+            || note.id.to_string().contains(&filter)
+            || note.status.to_ascii_lowercase().contains(&filter)
+            || note.comments.iter().any(|comment| {
+                comment.text.to_ascii_lowercase().contains(&filter)
+                    || comment
+                        .user
+                        .as_deref()
+                        .is_some_and(|user| user.to_ascii_lowercase().contains(&filter))
+            })
+    }
+
+    /// The selected note, if it is loaded.
+    pub fn selected_note(&self) -> Option<&Note> {
+        self.notes
+            .iter()
+            .find(|note| Some(note.id) == self.selected)
+    }
+
+    /// How old the note is (from its opening comment), e.g. `3 d`.
+    pub fn age_label(&self, note: &Note, now: i64) -> String {
+        note.opened_at()
+            .and_then(timestamp_secs)
+            .map(|then| duration_label(now - then))
+            .unwrap_or_else(|| "?".to_owned())
+    }
+}
+
+/// Seconds since the Unix epoch of an ISO-8601 UTC timestamp as the OSM API
+/// writes it (`2026-12-01`, `2026-12-01T10:30:00Z`). A trailing zone offset
+/// other than `Z` is ignored; the API only sends UTC.
+pub fn timestamp_secs(text: &str) -> Option<i64> {
+    let text = text.trim();
+    let (date, time) = match text.split_once(['T', ' ']) {
+        Some((date, time)) => (date, time),
+        None => (text, ""),
+    };
+    let mut date_parts = date.split('-');
+    let year: i64 = date_parts.next()?.parse().ok()?;
+    let month: i64 = date_parts.next()?.parse().ok()?;
+    let day: i64 = date_parts.next()?.parse().ok()?;
+    if date_parts.next().is_some() || !(1..=12).contains(&month) || !(1..=31).contains(&day) {
+        return None;
+    }
+    let time = time.trim_end_matches('Z');
+    let mut time_parts = time.split(':');
+    let hour: i64 = time_parts.next().unwrap_or("0").parse().unwrap_or(0);
+    let minute: i64 = time_parts.next().unwrap_or("0").parse().unwrap_or(0);
+    let second: i64 = time_parts
+        .next()
+        .unwrap_or("0")
+        .split('.')
+        .next()
+        .unwrap_or("0")
+        .parse()
+        .unwrap_or(0);
+    Some(days_from_civil(year, month, day) * 86_400 + hour * 3_600 + minute * 60 + second)
+}
+
+/// Days since 1970-01-01 of a proleptic Gregorian date (Howard Hinnant's
+/// `days_from_civil`).
+fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
+    let year = if month <= 2 { year - 1 } else { year };
+    let era = if year >= 0 { year } else { year - 399 } / 400;
+    let year_of_era = year - era * 400;
+    let month_prime = (month + 9) % 12;
+    let day_of_year = (153 * month_prime + 2) / 5 + day - 1;
+    let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
+    era * 146_097 + day_of_era - 719_468
+}
+
+/// The current time in seconds since the Unix epoch.
+pub fn now_secs() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_secs() as i64)
+        .unwrap_or(0)
+}
+
+/// A coarse age label for a duration in seconds, e.g. `3 d` or `2 mo`.
+pub fn duration_label(seconds: i64) -> String {
+    let seconds = seconds.max(0);
+    let days = seconds / 86_400;
+    if seconds < 3_600 {
+        format!("{} min", seconds / 60)
+    } else if days == 0 {
+        format!("{} h", seconds / 3_600)
+    } else if days < 30 {
+        format!("{days} d")
+    } else if days < 365 {
+        format!("{} mo", days / 30)
+    } else {
+        format!("{} y", days / 365)
     }
 }
 
@@ -1940,24 +2124,86 @@ impl RosmApp {
     pub fn open_notes_dialog(&mut self) {
         self.services.notes.open = true;
         self.services.notes.visible = true;
+        self.services.notes.me = Some(self.shell_user());
         self.shell.set_status(self.shell.t("Notes: download them for the current view"));
+    }
+
+    /// The OSM user name the note filters call "me": the settings user, or
+    /// `ROSM_OSM_USER` when the settings have none.
+    fn shell_user(&self) -> String {
+        let user = self.services.settings.auth_user.trim();
+        if !user.is_empty() {
+            return user.to_owned();
+        }
+        std::env::var("ROSM_OSM_USER").unwrap_or_default()
     }
 
     /// Downloads the notes of the current view (or of the loaded data).
     pub fn download_notes(&mut self) {
-        let Some(bounds) = self.view_bounds().or_else(|| self.data_bounds()) else {
+        self.download_notes_in(None);
+    }
+
+    /// Downloads the notes of `bounds` (or of the current view when `None`)
+    /// into the notes layer, paging a full area and keeping the download box
+    /// as the layer's own bounds.
+    pub fn download_notes_in(&mut self, bounds: Option<Bounds>) {
+        let Some(bounds) = bounds
+            .or_else(|| self.view_bounds())
+            .or_else(|| self.data_bounds())
+        else {
             self.services.notes.error = Some("The map view is not known yet".to_owned());
             return;
         };
-        match self.api.notes(bounds.padded(0.01)) {
-            Ok(notes) => {
-                let count = notes.len();
-                self.services.notes.notes = notes;
+        let bounds = bounds.padded(0.001);
+        let query = rosm_core::api::NotesQuery::new(
+            self.services.notes.limit.max(1),
+            self.services.notes.closed_days,
+        );
+        match self.api.notes_paged(bounds, query, 1) {
+            Ok(download) => {
+                let count = download.notes.len();
+                self.services.notes.notes = download.notes;
+                self.services.notes.bounds = Some(bounds);
+                self.services.notes.truncated = download.truncated;
                 self.services.notes.error = None;
                 self.services.notes.visible = true;
+                self.services.notes.me = Some(self.shell_user());
+                if download.truncated {
+                    self.services.notes.error = Some(format!(
+                        "Downloaded {count} note(s), the limit: the area may hold more. \
+                         Zoom in or raise the limit."
+                    ));
+                }
                 self.shell.set_status(self.shell.tf("Downloaded {0} note(s)", &[&count]));
             }
-            Err(error) => self.services.notes.error = Some(error.to_string()),
+            Err(error) => self.services.notes.error = Some(error.notes_message()),
+        }
+    }
+
+    /// Starts the map mode that downloads the notes of a drawn box.
+    pub fn start_notes_box(&mut self) {
+        self.services.notes.drawing_box = true;
+        self.services.notes.open = true;
+        self.shell
+            .set_status(self.shell.t("Drag a box on the map to download its notes"));
+    }
+
+    /// Finishes the drawn notes box: converts the screen rectangle to bounds
+    /// and downloads them.
+    pub fn finish_notes_box(&mut self, rect: egui::Rect, screen: egui::Rect) {
+        self.services.notes.drawing_box = false;
+        if screen.width() < 2.0 || screen.height() < 2.0 {
+            return;
+        }
+        let (min_lat, min_lon) =
+            self.map
+                .lat_lon_at(rect, egui::pos2(screen.min.x, screen.max.y));
+        let (max_lat, max_lon) =
+            self.map
+                .lat_lon_at(rect, egui::pos2(screen.max.x, screen.min.y));
+        let bounds = Bounds::new((min_lat, min_lon), (max_lat, max_lon));
+        if !bounds.is_empty() {
+            self.download_notes_in(Some(bounds));
         }
     }
 
@@ -1977,6 +2223,42 @@ impl RosmApp {
         self.map.center_lat = note.lat;
         self.map.center_lon = note.lon;
         self.shell.set_status(self.shell.tf("Note {0}: {1}", &[&id, &note.last_text()]));
+    }
+
+    /// Selects a note, centres the map on it and opens its detail window.
+    pub fn open_note_detail(&mut self, id: i64) {
+        if !self.services.notes.notes.iter().any(|note| note.id == id) {
+            return;
+        }
+        self.select_note(id);
+        self.services.notes.detail_open = true;
+    }
+
+    /// Sets the dock's status/author filter.
+    pub fn set_note_filter(&mut self, filter: NoteFilter) {
+        self.services.notes.mode = filter;
+        if matches!(filter, NoteFilter::Mine | NoteFilter::CommentedByMe) {
+            self.services.notes.me = Some(self.shell_user());
+        }
+    }
+
+    /// The note under a map click, if the notes layer is visible and the
+    /// click is within a marker's radius.
+    pub fn note_at_screen(&self, rect: egui::Rect, pos: egui::Pos2) -> Option<i64> {
+        if !self.services.notes.visible {
+            return None;
+        }
+        self.services
+            .notes
+            .visible_notes()
+            .into_iter()
+            .filter_map(|note| {
+                let at = self.map.screen_pos(rect, note.lat, note.lon);
+                let distance = at.distance(pos);
+                (distance <= 12.0).then_some((note.id, distance))
+            })
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(id, _)| id)
     }
 
     /// Replaces (or adds) one note from a server answer and selects it.
@@ -5870,41 +6152,179 @@ mod tests {
     }
 
     #[test]
-    fn notes_can_be_filtered_and_closed_ones_hidden() {
+    fn note_filters_match_status_and_author() {
         use rosm_core::api::{Note, NoteComment};
-        let note = |id: i64, status: &str, text: &str| Note {
+        let note = |id: i64, status: &str, users: &[&str]| Note {
             id,
             lat: 52.0,
             lon: 8.0,
             status: status.to_owned(),
-            comments: vec![NoteComment {
-                action: "opened".to_owned(),
-                text: text.to_owned(),
-                user: Some("alice".to_owned()),
-                timestamp: Some("2026-01-01".to_owned()),
-            }],
+            comments: users
+                .iter()
+                .map(|user| NoteComment {
+                    action: "opened".to_owned(),
+                    text: format!("comment by {user}"),
+                    user: Some((*user).to_owned()),
+                    timestamp: Some("2026-01-01".to_owned()),
+                })
+                .collect(),
         };
         let (mut app, _) = app_with(Vec::new());
         app.services.notes.notes = vec![
-            note(1, "open", "Broken sign"),
-            note(2, "closed", "Fixed the bench"),
+            note(1, "open", &["alice"]),
+            note(2, "closed", &["bob", "alice"]),
+            note(3, "open", &["bob"]),
         ];
-        assert_eq!(app.services.notes.visible_notes().len(), 2);
-        app.services.notes.hide_closed = true;
-        let visible = app.services.notes.visible_notes();
-        assert_eq!(visible.len(), 1);
-        assert_eq!(visible[0].id, 1);
-        app.services.notes.hide_closed = false;
-        app.services.notes.filter = "BENCH".to_owned();
-        let visible = app.services.notes.visible_notes();
-        assert_eq!(visible.len(), 1);
-        assert_eq!(visible[0].id, 2);
-        app.services.notes.filter = "alice".to_owned();
-        assert_eq!(app.services.notes.visible_notes().len(), 2);
+        app.services.notes.me = Some("alice".to_owned());
+        let ids = |app: &RosmApp| -> Vec<i64> {
+            app.services
+                .notes
+                .visible_notes()
+                .iter()
+                .map(|note| note.id)
+                .collect()
+        };
+        assert_eq!(ids(&app), vec![1, 2, 3]);
+        app.services.notes.mode = NoteFilter::Open;
+        assert_eq!(ids(&app), vec![1, 3]);
+        app.services.notes.mode = NoteFilter::Closed;
+        assert_eq!(ids(&app), vec![2]);
+        app.services.notes.mode = NoteFilter::Mine;
+        assert_eq!(ids(&app), vec![1]);
+        app.services.notes.mode = NoteFilter::CommentedByMe;
+        assert_eq!(ids(&app), vec![1, 2]);
+        // Without a user name the author filters match nothing.
+        app.services.notes.me = None;
+        assert!(ids(&app).is_empty());
+        app.services.notes.me = Some("alice".to_owned());
+        app.services.notes.mode = NoteFilter::All;
+        app.services.notes.filter = "BOB".to_owned();
+        assert_eq!(ids(&app), vec![2, 3]);
         app.services.notes.filter = "2".to_owned();
-        assert_eq!(app.services.notes.visible_notes()[0].id, 2);
+        assert_eq!(ids(&app), vec![2]);
         app.services.notes.filter = "nothing".to_owned();
-        assert!(app.services.notes.visible_notes().is_empty());
+        assert!(ids(&app).is_empty());
+    }
+
+    #[test]
+    fn notes_download_queries_the_bbox_and_pages_a_full_area() {
+        let note = |id: i64| {
+            format!(
+                "<osm><note id='{id}' lat='52.9' lon='8.4' status='open'>\
+                   <comment action='opened'><text>n{id}</text></comment></note></osm>"
+            )
+        };
+        let (mut app, transport) = app_with(vec![
+            HttpResponse::ok(format!("<osm>{}{}</osm>", note(1), note(2))),
+            HttpResponse::ok(note(1)),
+            HttpResponse::ok("<osm/>"),
+            HttpResponse::ok(note(2)),
+            HttpResponse::ok("<osm/>"),
+        ]);
+        app.services.notes.limit = 2;
+        app.services.notes.closed_days = -1;
+        app.download_notes();
+        assert_eq!(app.services.notes.error, None);
+        let ids: Vec<i64> = app.services.notes.notes.iter().map(|note| note.id).collect();
+        assert_eq!(ids, vec![1, 2]);
+        assert!(!app.services.notes.truncated);
+        assert!(app.services.notes.bounds.is_some());
+        let requests = transport.requests.borrow();
+        assert_eq!(requests.len(), 5);
+        assert!(requests[0].url.contains("notes?bbox="));
+        assert!(requests[0].url.contains("limit=2&closed=-1&format=json"));
+        assert!(requests[1].url.contains("notes?bbox="));
+    }
+
+    #[test]
+    fn a_drawn_box_downloads_its_notes() {
+        let (mut app, transport) = app_with(vec![HttpResponse::ok("<osm/>")]);
+        app.start_notes_box();
+        assert!(app.services.notes.drawing_box);
+        let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(800.0, 600.0));
+        let screen = egui::Rect::from_min_max(egui::pos2(100.0, 100.0), egui::pos2(300.0, 250.0));
+        app.finish_notes_box(rect, screen);
+        assert!(!app.services.notes.drawing_box);
+        assert!(app.services.notes.bounds.is_some());
+        assert_eq!(app.services.notes.error, None);
+        assert!(transport.requests.borrow()[0].url.contains("notes?bbox="));
+    }
+
+    #[test]
+    fn a_too_large_notes_area_shows_the_clear_message() {
+        let (mut app, _) = app_with(vec![HttpResponse::status(400, "The bbox is too large")]);
+        app.download_notes();
+        assert_eq!(
+            app.services.notes.error.as_deref(),
+            Some(rosm_core::api::gui::NOTES_AREA_HINT)
+        );
+    }
+
+    #[test]
+    fn a_note_marker_is_picked_by_a_map_click() {
+        let (mut app, _) = app_with(Vec::new());
+        app.services.notes.visible = true;
+        app.services.notes.notes = vec![rosm_core::api::Note {
+            id: 7,
+            lat: app.map.center_lat,
+            lon: app.map.center_lon,
+            status: "open".to_owned(),
+            comments: Vec::new(),
+        }];
+        let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(800.0, 600.0));
+        assert_eq!(app.note_at_screen(rect, rect.center()), Some(7));
+        assert_eq!(
+            app.note_at_screen(rect, rect.center() + egui::vec2(40.0, 0.0)),
+            None
+        );
+        app.services.notes.visible = false;
+        assert_eq!(app.note_at_screen(rect, rect.center()), None);
+    }
+
+    #[test]
+    fn opening_a_note_detail_selects_and_centres_it() {
+        let (mut app, _) = app_with(Vec::new());
+        app.services.notes.notes = vec![rosm_core::api::Note {
+            id: 9,
+            lat: 52.5,
+            lon: 8.2,
+            status: "open".to_owned(),
+            comments: Vec::new(),
+        }];
+        app.open_note_detail(9);
+        assert!(app.services.notes.detail_open);
+        assert_eq!(app.services.notes.selected, Some(9));
+        assert_eq!(app.map.center_lat, 52.5);
+        // An unknown id opens nothing.
+        app.services.notes.detail_open = false;
+        app.open_note_detail(10);
+        assert!(!app.services.notes.detail_open);
+    }
+
+    #[test]
+    fn note_ages_parse_timestamps_and_read_naturally() {
+        assert_eq!(timestamp_secs("1970-01-01T00:00:00Z"), Some(0));
+        assert_eq!(timestamp_secs("2026-12-01"), Some(1_796_083_200));
+        assert_eq!(timestamp_secs("2024-02-29T12:34:56Z"), Some(1_709_210_096));
+        assert_eq!(timestamp_secs("not a date"), None);
+        assert_eq!(duration_label(0), "0 min");
+        assert_eq!(duration_label(3 * 86_400), "3 d");
+        assert_eq!(duration_label(45 * 86_400), "1 mo");
+        assert_eq!(duration_label(400 * 86_400), "1 y");
+        let note = rosm_core::api::Note {
+            id: 7,
+            lat: 1.0,
+            lon: 2.0,
+            status: "open".to_owned(),
+            comments: vec![rosm_core::api::NoteComment {
+                action: "opened".to_owned(),
+                text: "Hello".to_owned(),
+                user: Some("alice".to_owned()),
+                timestamp: Some("2026-12-01T00:00:00Z".to_owned()),
+            }],
+        };
+        let state = NotesState::default();
+        assert_eq!(state.age_label(&note, 1_796_083_200 + 2 * 86_400), "2 d");
     }
 
     #[test]

@@ -44,6 +44,42 @@ pub const SNAP_COLOR: Color32 = Color32::from_rgb(235, 255, 240);
 pub const NOTE_OPEN_COLOR: Color32 = Color32::from_rgb(255, 210, 90);
 /// A resolved (closed) OSM note.
 pub const NOTE_CLOSED_COLOR: Color32 = Color32::from_rgb(150, 158, 170);
+
+/// The shape of a note marker: open notes are circles, closed ones squares.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NoteMarkerShape {
+    Circle,
+    Square,
+}
+
+/// How one note is drawn: status colour and shape, larger when selected.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct NoteMarker {
+    pub color: Color32,
+    pub shape: NoteMarkerShape,
+    pub radius: f32,
+    pub selected: bool,
+}
+
+/// The marker style of a note: open amber circles, closed grey squares, and
+/// the selected note drawn larger.
+pub fn note_marker(note: &rosm_core::api::Note, selected: Option<i64>) -> NoteMarker {
+    let selected = selected == Some(note.id);
+    NoteMarker {
+        color: if note.is_open() {
+            NOTE_OPEN_COLOR
+        } else {
+            NOTE_CLOSED_COLOR
+        },
+        shape: if note.is_open() {
+            NoteMarkerShape::Circle
+        } else {
+            NoteMarkerShape::Square
+        },
+        radius: if selected { 8.0 } else { 6.0 },
+        selected,
+    }
+}
 /// GPX tracks, routes and waypoints.
 pub const GPX_COLOR: Color32 = Color32::from_rgb(110, 235, 150);
 /// A geotagged photo marker.
@@ -3523,8 +3559,9 @@ impl MapView {
         self.stats.get()
     }
 
-    /// Draws OSM notes as markers, open notes amber and closed ones grey. The
-    /// selected note gets a ring and its newest comment.
+    /// Draws OSM notes as markers: open notes amber circles, closed ones grey
+    /// squares. The selected note is larger, gets a ring and its newest
+    /// comment.
     pub fn paint_notes(
         &self,
         painter: &Painter,
@@ -3537,15 +3574,25 @@ impl MapView {
             if !rect.contains(pos) {
                 continue;
             }
-            let color = if note.is_open() {
-                NOTE_OPEN_COLOR
-            } else {
-                NOTE_CLOSED_COLOR
-            };
-            painter.circle_filled(pos, 6.0, color);
-            painter.circle_stroke(pos, 6.0, Stroke::new(1.5, Color32::from_black_alpha(180)));
-            if selected == Some(note.id) {
-                painter.circle_stroke(pos, 10.0, Stroke::new(2.0, self.selection_color));
+            let marker = note_marker(note, selected);
+            let frame = Rect::from_center_size(pos, Vec2::splat(marker.radius * 2.0));
+            let outline = Stroke::new(1.5, Color32::from_black_alpha(180));
+            match marker.shape {
+                NoteMarkerShape::Circle => {
+                    painter.circle_filled(pos, marker.radius, marker.color);
+                    painter.circle_stroke(pos, marker.radius, outline);
+                }
+                NoteMarkerShape::Square => {
+                    painter.rect_filled(frame, 1.0, marker.color);
+                    painter.rect_stroke(frame, 1.0, outline, egui::StrokeKind::Inside);
+                }
+            }
+            if marker.selected {
+                painter.circle_stroke(
+                    pos,
+                    marker.radius + 4.0,
+                    Stroke::new(2.0, self.selection_color),
+                );
                 painter.text(
                     pos + Vec2::new(12.0, -10.0),
                     Align2::LEFT_BOTTOM,
@@ -3782,6 +3829,26 @@ mod tests {
     fn painter() -> Painter {
         let ctx = egui::Context::default();
         Painter::new(ctx, egui::LayerId::background(), rect())
+    }
+
+    #[test]
+    fn note_markers_differ_by_status_and_selection() {
+        let note = |id: i64, status: &str| rosm_core::api::Note {
+            id,
+            lat: 1.0,
+            lon: 2.0,
+            status: status.to_owned(),
+            comments: Vec::new(),
+        };
+        let open = note(1, "open");
+        let closed = note(2, "closed");
+        assert_eq!(note_marker(&open, None).color, NOTE_OPEN_COLOR);
+        assert_eq!(note_marker(&open, None).shape, NoteMarkerShape::Circle);
+        assert_eq!(note_marker(&closed, None).color, NOTE_CLOSED_COLOR);
+        assert_eq!(note_marker(&closed, None).shape, NoteMarkerShape::Square);
+        assert!(!note_marker(&open, Some(2)).selected);
+        assert!(note_marker(&open, Some(1)).selected);
+        assert!(note_marker(&open, Some(1)).radius > note_marker(&open, None).radius);
     }
 
     #[test]

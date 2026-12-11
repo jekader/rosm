@@ -79,7 +79,11 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
         // Select/move is a two-phase gesture: the target is captured on press
         // with the hover picking, and only a pointer beyond the threshold
         // commits to moving it or to a rubber-band box on empty space.
-        let select_dragging = if app.shell.tool == Tool::Select && !imagery_dragging {
+        let drawing_notes = app.services.notes.drawing_box;
+        let select_dragging = if app.shell.tool == Tool::Select
+            && !imagery_dragging
+            && !drawing_notes
+        {
             handle_select_pointer(app, rect, ui, &response)
         } else {
             false
@@ -87,13 +91,14 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
         if response.drag_started_by(egui::PointerButton::Primary)
             && app.shell.tool != Tool::Select
             && !imagery_dragging
+            && !drawing_notes
         {
             let (shift, ctrl, alt) = ui.input(|input| {
                 (input.modifiers.shift, input.modifiers.ctrl, input.modifiers.alt)
             });
             start_drag(app, rect, &response, shift, ctrl, alt);
         }
-        if !imagery_dragging && app.shell.tool == Tool::Lasso {
+        if !imagery_dragging && !drawing_notes && app.shell.tool == Tool::Lasso {
             if response.drag_started_by(egui::PointerButton::Primary) {
                 app.lasso.cancel();
                 if let Some(pos) = response.interact_pointer_pos() {
@@ -116,6 +121,9 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
             response.dragged_by(egui::PointerButton::Primary),
             response.dragged_by(egui::PointerButton::Secondary),
         );
+        if drawing_notes {
+            handle_notes_box(app, rect, ui, &response);
+        }
         if drag == DragIntent::Pan {
             // JOSM pans with the right button; the primary button belongs to
             // the tool (rubber band, move, draw).
@@ -134,7 +142,7 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
                     .drag_imagery_offset(&app.map, response.drag_delta());
             }
             ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
-        } else if drag == DragIntent::Tool {
+        } else if drag == DragIntent::Tool && !drawing_notes {
             if let Some(select_box) = &mut app.select_box {
                 if let Some(pos) = response.interact_pointer_pos() {
                     select_box.update(pos);
@@ -271,6 +279,7 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
             layers.paint_background(ui.ctx(), &painter, rect, map);
         }
         app.paint_downloaded_extents(&painter, rect);
+        paint_notes_box(app, &painter);
         app.map
             .set_hover_highlight(app.shell.relation_editor.hover_member);
         app.paint_data_layers(&painter, rect, preview.as_ref(), hovered);
@@ -633,6 +642,46 @@ fn paint_lasso(app: &RosmApp, painter: &egui::Painter, rect: Rect) {
     for point in points {
         painter.circle_filled(point, 2.0, crate::map::DRAFT_COLOR);
     }
+}
+
+/// Runs the notes box mode: a primary drag draws the box, its release
+/// downloads the notes inside it.
+fn handle_notes_box(app: &mut RosmApp, rect: Rect, ui: &mut egui::Ui, response: &egui::Response) {
+    if response.drag_started_by(egui::PointerButton::Primary)
+        && let Some(pos) = response.interact_pointer_pos()
+    {
+        app.notes_box = Some(crate::tools::SelectBox::new(pos, false, false));
+    }
+    if let Some(notes_box) = &mut app.notes_box {
+        if let Some(pos) = response.interact_pointer_pos() {
+            notes_box.update(pos);
+        }
+        ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
+    }
+    if response.drag_stopped_by(egui::PointerButton::Primary)
+        && let Some(notes_box) = app.notes_box.take()
+    {
+        app.finish_notes_box(rect, notes_box.rect());
+    }
+}
+
+/// Draws the notes download box while it is dragged.
+fn paint_notes_box(app: &RosmApp, painter: &egui::Painter) {
+    let Some(notes_box) = app.notes_box else {
+        return;
+    };
+    let rect = notes_box.rect();
+    painter.rect_filled(
+        rect,
+        2.0,
+        egui::Color32::from_rgba_unmultiplied(255, 210, 90, 28),
+    );
+    painter.rect_stroke(
+        rect,
+        2.0,
+        egui::Stroke::new(1.5, crate::map::NOTE_OPEN_COLOR),
+        egui::StrokeKind::Inside,
+    );
 }
 
 /// Draws the in-progress rubber-band selection box.

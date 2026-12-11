@@ -85,6 +85,8 @@ pub struct RosmApp {
     pub zoom_box: Option<ZoomBox>,
     /// The rubber-band box dragged on empty canvas in the select/move mode.
     pub select_box: Option<crate::tools::SelectBox>,
+    /// The box dragged to download notes, when the notes box mode is on.
+    pub notes_box: Option<crate::tools::SelectBox>,
     /// The select-mode press waiting for the drag threshold, if any.
     pub select_press: Option<crate::tools::SelectPress>,
     /// The node being dragged, if any.
@@ -200,6 +202,7 @@ impl RosmApp {
             lasso: Lasso::default(),
             zoom_box: None,
             select_box: None,
+            notes_box: None,
             select_press: None,
             drag: None,
             extrude: None,
@@ -4835,6 +4838,12 @@ impl RosmApp {
     ) {
         match self.shell.tool {
             crate::ui::Tool::Select => {
+                // A note marker sits above the data: clicking one selects it
+                // and opens its detail instead of selecting the primitive below.
+                if let Some(id) = self.note_at_screen(rect, pos) {
+                    self.open_note_detail(id);
+                    return;
+                }
                 if self.select_media_at(rect, pos) {
                     return;
                 }
@@ -5423,6 +5432,7 @@ impl RosmApp {
             &mut shell.search_dialog,
             &mut services.download.open,
             &mut services.upload.open,
+            &mut services.notes.detail_open,
             &mut services.notes.open,
             &mut services.changesets.open,
             &mut services.conflicts.open,

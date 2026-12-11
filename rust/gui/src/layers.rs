@@ -25,12 +25,18 @@ pub trait TileFetcher {
     fn fetch(&self, url: &str) -> Result<Vec<u8>, String>;
 }
 
+/// The largest tile body accepted from a tile server. A 256x256 image is a
+/// few hundred KiB at most; the bound stops a wrong URL from reading a huge
+/// file into memory. `ureq` follows the server's redirects (up to five), so a
+/// moved tile or WMS endpoint still works.
+pub const MAX_TILE_BYTES: usize = 32 * 1024 * 1024;
+
 /// Downloads tiles with the OSM API client's HTTP stack.
 pub struct HttpTileFetcher;
 
 impl TileFetcher for HttpTileFetcher {
     fn fetch(&self, url: &str) -> Result<Vec<u8>, String> {
-        rosm_core::api::http_get_bytes(url)
+        rosm_core::api::http_get_bytes_limited(url, MAX_TILE_BYTES)
     }
 }
 
@@ -1021,6 +1027,29 @@ pub(crate) mod test_support {
         let read = stream.read(&mut buffer).unwrap_or(0);
         let request = String::from_utf8_lossy(&buffer[..read]).into_owned();
         requests.lock().expect("requests lock").push(request.clone());
+        let path = request
+            .lines()
+            .next()
+            .and_then(|line| line.split_whitespace().nth(1))
+            .unwrap_or("/");
+        // A tile server that moved the resource: ureq must follow the 302.
+        if path.starts_with("/redirect") {
+            let response = b"HTTP/1.1 302 Found\r\nLocation: /real.png\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+            let _ = stream.write_all(response);
+            let _ = stream.flush();
+            return;
+        }
+        // A response that claims to be larger than the tile cap, without
+        // sending the body: the fetcher refuses it from the header alone.
+        if path.starts_with("/huge") {
+            let response = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                super::MAX_TILE_BYTES + 1
+            );
+            let _ = stream.write_all(response.as_bytes());
+            let _ = stream.flush();
+            return;
+        }
         let user_agent = request
             .lines()
             .find(|line| line.to_ascii_lowercase().starts_with("user-agent:"))
@@ -1510,6 +1539,141 @@ mod tests {
         assert!((parts[1] + 20_037_508.342_789_244).abs() < 1e-3, "{parts:?}");
         assert!((parts[2] - 20_037_508.342_789_244).abs() < 1e-3, "{parts:?}");
         assert!((parts[3] - 0.0).abs() < 1e-3, "{parts:?}");
+    }
+
+    fn wms_layer(mut wms: crate::imagery::WmsSource) -> ImageryLayer {
+        if wms.layers.is_empty() {
+            wms.layers = "ortho".to_owned();
+        }
+        ImageryLayer::with_source("wms", ImagerySource::Wms(wms), fake())
+    }
+
+    fn bbox_of(url: &str) -> Vec<f64> {
+        url.split("BBOX=")
+            .nth(1)
+            .unwrap()
+            .split('&')
+            .next()
+            .unwrap()
+            .split(',')
+            .map(|part| part.parse().unwrap())
+            .collect()
+    }
+
+    #[test]
+    fn a_wms_source_builds_a_getmap_url_in_epsg_3857() {
+        let layer = wms_layer(crate::imagery::WmsSource::new("https://wms.test/wms"));
+        let url = layer.tile_url(1, 1, 1);
+        assert!(url.starts_with("https://wms.test/wms?"), "{url}");
+        assert!(url.contains("SERVICE=WMS"), "{url}");
+        assert!(url.contains("REQUEST=GetMap"), "{url}");
+        assert!(url.contains("VERSION=1.1.1"), "{url}");
+        assert!(url.contains("LAYERS=ortho"), "{url}");
+        assert!(url.contains("STYLES=&"), "{url}");
+        assert!(url.contains("FORMAT=image%2Fpng") || url.contains("FORMAT=image/png"), "{url}");
+        assert!(url.contains("TRANSPARENT=TRUE"), "{url}");
+        assert!(url.contains("WIDTH=256&HEIGHT=256"), "{url}");
+        assert!(url.contains("SRS=EPSG:3857"), "{url}");
+        let bbox = bbox_of(&url);
+        assert!((bbox[0] - 0.0).abs() < 1e-3, "{bbox:?}");
+        assert!((bbox[1] + 20_037_508.342_789_244).abs() < 1e-3, "{bbox:?}");
+        assert!((bbox[2] - 20_037_508.342_789_244).abs() < 1e-3, "{bbox:?}");
+        assert!((bbox[3] - 0.0).abs() < 1e-3, "{bbox:?}");
+    }
+
+    #[test]
+    fn a_wms_source_builds_a_getmap_url_in_epsg_4326() {
+        let mut wms = crate::imagery::WmsSource::new("https://wms.test/wms");
+        wms.crs = "EPSG:4326".to_owned();
+        let layer = wms_layer(wms);
+        let url = layer.tile_url(1, 1, 1);
+        assert!(url.contains("SRS=EPSG:4326"), "{url}");
+        let bbox = bbox_of(&url);
+        assert!((bbox[0] - 0.0).abs() < 1e-6, "{bbox:?}");
+        assert!((bbox[1] + 85.051_128_779_806_59).abs() < 1e-5, "{bbox:?}");
+        assert!((bbox[2] - 180.0).abs() < 1e-6, "{bbox:?}");
+        assert!((bbox[3] - 0.0).abs() < 1e-6, "{bbox:?}");
+    }
+
+    #[test]
+    fn a_wms_source_honours_version_styles_format_and_transparency() {
+        let mut wms = crate::imagery::WmsSource::new("https://wms.test/wms");
+        wms.styles = "bright".to_owned();
+        wms.format = "image/jpeg".to_owned();
+        wms.version = "1.3.0".to_owned();
+        wms.crs = "EPSG:4326".to_owned();
+        wms.transparent = false;
+        let url = wms_layer(wms).tile_url(1, 1, 1);
+        assert!(url.contains("VERSION=1.3.0"), "{url}");
+        assert!(url.contains("STYLES=bright"), "{url}");
+        assert!(url.contains("FORMAT=image%2Fjpeg") || url.contains("FORMAT=image/jpeg"), "{url}");
+        assert!(url.contains("TRANSPARENT=FALSE"), "{url}");
+        assert!(url.contains("CRS=EPSG:4326"), "{url}");
+        assert!(!url.contains("SRS="), "{url}");
+        // WMS 1.3.0 puts latitude first for EPSG:4326.
+        let bbox = bbox_of(&url);
+        assert!((bbox[0] + 85.051_128_779_806_59).abs() < 1e-5, "{bbox:?}");
+        assert!((bbox[1] - 0.0).abs() < 1e-6, "{bbox:?}");
+        assert!((bbox[2] - 0.0).abs() < 1e-6, "{bbox:?}");
+        assert!((bbox[3] - 180.0).abs() < 1e-6, "{bbox:?}");
+    }
+
+    #[test]
+    fn a_wms_url_has_the_expected_bbox_for_a_known_tile() {
+        let layer = wms_layer(crate::imagery::WmsSource::new("https://wms.test/wms"));
+        let url = layer.tile_url(0, 0, 0);
+        let bbox = bbox_of(&url);
+        assert_eq!(bbox.len(), 4);
+        assert!((bbox[0] + 20_037_508.342_789_244).abs() < 1e-3, "{bbox:?}");
+        assert!((bbox[1] + 20_037_508.342_789_244).abs() < 1e-3, "{bbox:?}");
+        assert!((bbox[2] - 20_037_508.342_789_244).abs() < 1e-3, "{bbox:?}");
+        assert!((bbox[3] - 20_037_508.342_789_244).abs() < 1e-3, "{bbox:?}");
+    }
+
+    #[test]
+    fn the_tile_fetcher_follows_redirects_and_caps_the_body() {
+        let server = super::test_support::MockTileServer::start(super::test_support::solid_png(
+            256,
+            [0, 200, 0, 255],
+        ));
+        let ctx = egui::Context::default();
+        let map = MapView::default();
+        let rect = Rect::from_min_size(Pos2::ZERO, egui::vec2(640.0, 480.0));
+        let mut redirected = ImageryLayer::new(
+            "redirect",
+            server.url("/redirect/{z}/{x}/{y}.png"),
+            Rc::new(HttpTileFetcher),
+        );
+        let mut output = ctx.run_ui(Default::default(), |ui| {
+            redirected.paint(ui.ctx(), ui.painter(), rect, &map, 4);
+        });
+        output.textures_delta.clear();
+        assert_eq!(redirected.last_error, None);
+        assert!(redirected.cached_tiles() > 0, "the redirect was followed");
+
+        let mut huge = ImageryLayer::new(
+            "huge",
+            server.url("/huge/{z}/{x}/{y}.png"),
+            Rc::new(HttpTileFetcher),
+        );
+        let mut output = ctx.run_ui(Default::default(), |ui| {
+            huge.paint(ui.ctx(), ui.painter(), rect, &map, 4);
+        });
+        output.textures_delta.clear();
+        let error = huge.last_error.as_deref().expect("the oversized body is refused");
+        assert!(error.contains("larger than"), "{error}");
+    }
+
+    #[test]
+    fn wms_fields_are_validated() {
+        let mut wms = crate::imagery::WmsSource::new("file:///tmp/wms");
+        assert!(wms.validate().is_err());
+        wms.base_url = "https://wms.test/wms".to_owned();
+        assert!(wms.validate().is_err(), "layers are required");
+        wms.layers = "ortho".to_owned();
+        assert!(wms.validate().is_ok());
+        wms.crs = "EPSG:9999".to_owned();
+        assert!(wms.validate().is_err());
     }
 
     #[test]

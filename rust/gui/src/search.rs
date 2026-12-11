@@ -210,6 +210,11 @@ impl Tokenizer {
                 self.pos += 1;
             }
             let start = self.pos;
+            let had_space = start == 0 || self.chars[start - 1].is_whitespace();
+            let previous = tokens.last().map(|token: &Token| token.kind);
+            let previous_was_bracket = tokens
+                .last()
+                .is_some_and(|token| token.kind == TokenKind::Word && token.text.starts_with('['));
             let Some(c) = self.peek() else {
                 tokens.push(Token {
                     kind: TokenKind::Eof,
@@ -218,6 +223,17 @@ impl Tokenizer {
                 });
                 return Ok(tokens);
             };
+            if c == '[' && bracket_starts_selector(had_space, previous, previous_was_bracket) {
+                // A `[selector]` clause is read raw: its `=`, `:`, `~`, `!`
+                // and inner brackets belong to MapCSS, not to this grammar.
+                let text = self.read_bracket();
+                tokens.push(Token {
+                    kind: TokenKind::Word,
+                    text,
+                    start,
+                });
+                continue;
+            }
             let kind = match c {
                 '(' => self.single(TokenKind::LeftParen),
                 ')' => self.single(TokenKind::RightParen),
@@ -341,6 +357,71 @@ impl Tokenizer {
         text
     }
 
+    /// Reads a `[selector]` clause including its brackets, honouring quoted
+    /// strings, escapes and nested attribute conditions. An unterminated
+    /// clause runs to the end; the parser reports that as an error.
+    fn read_bracket(&mut self) -> String {
+        let mut text = String::new();
+        let mut depth = 0usize;
+        let mut quote: Option<char> = None;
+        let mut escaped = false;
+        while let Some(c) = self.bump() {
+            text.push(c);
+            if let Some(q) = quote {
+                if escaped {
+                    escaped = false;
+                } else if c == '\\' {
+                    escaped = true;
+                } else if c == q {
+                    quote = None;
+                }
+                continue;
+            }
+            match c {
+                '"' | '\'' => quote = Some(c),
+                '[' => depth += 1,
+                ']' => {
+                    depth = depth.saturating_sub(1);
+                    if depth == 0 {
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+        text
+    }
+}
+
+/// Whether a `[` starts a MapCSS clause rather than, say, a regex class after
+/// `~` or a literal tag value after `=`.
+fn bracket_starts_selector(
+    had_space: bool,
+    previous: Option<TokenKind>,
+    previous_was_bracket: bool,
+) -> bool {
+    if matches!(
+        previous,
+        Some(TokenKind::Tilde | TokenKind::NotTilde | TokenKind::Equals)
+    ) {
+        return false;
+    }
+    previous_was_bracket
+        || had_space
+        || previous.is_none()
+        || matches!(
+            previous,
+            Some(
+                TokenKind::Colon
+                    | TokenKind::LeftParen
+                    | TokenKind::RightParen
+                    | TokenKind::And
+                    | TokenKind::Or
+                    | TokenKind::Xor
+                    | TokenKind::Not
+                    | TokenKind::Comma
+            )
+        )
 }
 
 // ---------------------------------------------------------------------------------------
@@ -453,6 +534,8 @@ enum Term {
         item: &'static PresetItem,
         match_expression: Option<Box<Expr>>,
     },
+    /// A MapCSS selector, evaluated with the mappaint selector engine.
+    MapCss(mapcss::Selector),
     Selected,
     Modified,
     New,
@@ -732,6 +815,9 @@ impl Parser {
     }
 
     fn parse_bare(&mut self, key: String, position: usize) -> Result<Expr, ParseError> {
+        if key.starts_with('[') {
+            return self.parse_mapcss_clause(&key, position);
+        }
         let lower = key.to_ascii_lowercase();
         let term = match lower.as_str() {
             "all" => Expr::Always,
@@ -746,7 +832,8 @@ impl Parser {
             "indownloadedarea" => Expr::Term(Term::InDownloadedArea { all: false }),
             "allindownloadedarea" => Expr::Term(Term::InDownloadedArea { all: true }),
             "id" | "version" | "changeset" | "nodes" | "ways" | "relation" | "relations"
-            | "members" | "tags" | "type" | "user" | "uid" | "role" | "hasrole" | "preset" => {
+            | "members" | "tags" | "type" | "user" | "uid" | "role" | "hasrole" | "preset"
+            | "mapcss" => {
                 return Err(ParseError::new(
                     format!("':' expected after '{key}'"),
                     self.peek().start,
@@ -769,6 +856,7 @@ impl Parser {
             "members" => self.parse_range(RangeKind::Members),
             "tags" => self.parse_range(RangeKind::Tags),
             "preset" => self.parse_preset(key_position),
+            "mapcss" => self.parse_mapcss_term(key_position),
             "user" => {
                 let value = self.read_value();
                 let user = match value.as_str() {
@@ -913,6 +1001,28 @@ impl Parser {
         }))
     }
 
+    fn parse_mapcss_term(&mut self, key_position: usize) -> Result<Expr, ParseError> {
+        let (text, position) = self
+            .read_required_value("a MapCSS selector after 'mapcss:'")
+            .map_err(|(message, start)| ParseError::new(message, start.max(key_position)))?;
+        mapcss_term(&text, position)
+    }
+
+    /// A trailing `[selector]` clause. The brackets are part of the token, so
+    /// an unterminated clause is reported here instead of matching nothing.
+    fn parse_mapcss_clause(&self, text: &str, position: usize) -> Result<Expr, ParseError> {
+        let inner = text
+            .strip_prefix('[')
+            .and_then(|rest| rest.strip_suffix(']'))
+            .ok_or_else(|| {
+                ParseError::new(
+                    "unterminated MapCSS selector: ']' expected".to_owned(),
+                    position,
+                )
+            })?;
+        mapcss_term(inner, position)
+    }
+
     fn read_value(&mut self) -> String {
         if self.peek().kind == TokenKind::Word {
             self.next().text
@@ -995,6 +1105,35 @@ fn ambiguous_preset(query: &str, candidates: &[&PresetItem]) -> String {
         "the preset name '{query}' is ambiguous: {}",
         names.join(", ")
     )
+}
+
+/// Parses a MapCSS selector and turns it into a term, or explains why not.
+///
+/// A bare condition list (`amenity=bench`, `.class`, `:closed`) is accepted as
+/// shorthand for a selector on any primitive (`*[...]`), the same convenience
+/// the `[selector]` clause has.
+fn mapcss_term(text: &str, position: usize) -> Result<Expr, ParseError> {
+    let text = text.trim();
+    if text.is_empty() {
+        return Err(ParseError::new(
+            "a MapCSS selector is required".to_owned(),
+            position,
+        ));
+    }
+    let selector = mapcss::parse_selector(text).or_else(|| {
+        if text.starts_with('[') {
+            return None;
+        }
+        mapcss::parse_selector(&format!("*{text}"))
+            .or_else(|| mapcss::parse_selector(&format!("*[{text}]")))
+    });
+    let selector = selector.ok_or_else(|| {
+        ParseError::new(
+            format!("the MapCSS selector \"{text}\" is invalid"),
+            position,
+        )
+    })?;
+    Ok(Expr::Term(Term::MapCss(selector)))
 }
 
 fn parse_range_text(text: &str) -> Option<(i64, i64)> {
@@ -1198,6 +1337,7 @@ fn evaluate_term(
             }
             item.matches_tags(tags)
         }
+        Term::MapCss(selector) => mapcss.matches(data, selector, primitive),
         Term::Selected => context.selected.contains(&primitive),
         Term::Modified => is_modified(data, primitive),
         Term::New => primitive.id() <= 0,
@@ -1625,6 +1765,18 @@ mod tests {
             // presets
             ("preset:\"Bench\"", &["n2"]),
             ("preset:Bakery", &["n4"]),
+            // mapcss
+            ("[amenity=bench]", &["n2"]),
+            ("mapcss:\"node[amenity=bench]\"", &["n2"]),
+            ("[:closed]", &["w12", "r20", "r21"]),
+            ("[.not_set]", &[]),
+            (
+                "[!.not_set]",
+                &["n1", "n2", "n3", "n4", "w10", "w11", "w12", "r20", "r21"],
+            ),
+            ("type:way [building]", &["w12"]),
+            ("[way][highway]", &["w11"]),
+            ("mapcss:\"relation[type=multipolygon]\"", &["r20"]),
             // state
             ("untagged", &["n3", "w10"]),
             (
@@ -1712,6 +1864,25 @@ mod tests {
     }
 
     #[test]
+    fn mapcss_terms_reuse_the_selector_engine() {
+        // A base selector, an attribute, a pseudo-class and a combination.
+        expect("mapcss:\"way[building]\"", &["w12"]);
+        expect("[type=multipolygon]", &["r20"]);
+        expect("[*:closed]", &["w12", "r20", "r21"]);
+        expect("[way][highway][.unused]", &[]);
+        expect("[way][highway][!.unused]", &["w11"]);
+        // A zoom range is ignored in a search (zoom-independent).
+        expect("[way|z19][highway=residential]", &["w11"]);
+        // Parse errors are explicit instead of silently matching nothing.
+        for expression in ["[way", "[]", "mapcss:\"[\"", "mapcss:\"way>\""] {
+            assert!(
+                SearchQuery::parse(expression).is_err(),
+                "{expression:?} should not parse"
+            );
+        }
+    }
+
+    #[test]
     fn selection_and_modified_use_the_context_and_the_data() {
         let mut data = data();
         data.ways.get_mut(&11).unwrap().modified = true;
@@ -1754,6 +1925,9 @@ mod tests {
             "preset:",
             "preset:NoSuchPreset",
             "preset:Parking",
+            "mapcss:",
+            "mapcss:\"[\"",
+            "[way",
         ];
         for expression in cases {
             let error = match SearchQuery::parse(expression) {

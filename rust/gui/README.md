@@ -340,9 +340,14 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
 - **Upload changes**: File → Upload changes… (or the toolbar up-arrow, enabled
   only with pending changes) asks for the changeset comment and (optional)
   source, then sends every created, modified and deleted primitive as one
-  osmChange diff. On success the server's `diffResult` is applied: new
-  primitives get their server ids (way and relation references are remapped),
-  versions are updated and deleted primitives are purged.
+  osmChange diff. The dialog creates a new changeset from those tags, or sends
+  the diff into an existing open changeset of the user picked from the
+  changeset manager's open changesets (or typed by id): the existing changeset
+  stays open, keeps its tags, and every primitive in the osmChange carries its
+  id. The chosen target is remembered across dialog openings. On success the
+  server's `diffResult` is applied: new primitives get their server ids (way
+  and relation references are remapped), versions are updated and deleted
+  primitives are purged.
 - **Conflicts**: a 409 upload answer keeps the changeset open and opens the
   merge window, one entry per primitive with three versions: mine, the
   server's (fetched fresh) and the merged result. The merged default follows
@@ -435,12 +440,17 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
   refused). The primitive keeps its current version, so the revert uploads as a
   normal modification.
 - **Changeset manager**: File → Changeset manager… loads a changeset by id
-  (prefilled after an upload) and shows its tags, open state, discussion and
-  the primitives it contains; clicking one selects it, and a comment can be
-  posted to it. Search lists changesets by user, open state and the current
-  view, the loaded changeset's tags can be set or removed (PUT /changeset/{id}),
-  an open changeset can be closed, and its contents can be merged into the
-  edited data as one undoable step so they can be selected.
+  (prefilled after an upload) or from an osm.org URL and shows its full tags,
+  open state, bounds, created/closed times and discussion; its objects are
+  listed grouped by node/way/relation with their tags, and one that is in the
+  edited data can be clicked to select and zoom to it. Search lists changesets
+  by user, uid, open/closed state, inclusive created date range and the current
+  view's bbox, or "Mine" for the configured OSM user, newest first and paged;
+  each row shows id, state, user, created/closed, size, bounds and comment. The
+  loaded changeset's tags can be set or removed (PUT /changeset/{id}), a comment
+  posted, an open changeset closed after a confirmation showing its size, and
+  it can be opened on osm.org; its contents can be merged into the edited data
+  as one undoable step so they can be selected, or downloaded as a new layer.
 - **Authentication**: `ROSM_OSM_TOKEN` (an OAuth2 bearer token) or
   `ROSM_OSM_TOKEN_FILE` (a file containing it); `ROSM_OSM_API_URL` changes the
   server (default `https://api.openstreetmap.org/api/0.6`). The Settings window

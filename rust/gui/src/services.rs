@@ -2823,7 +2823,8 @@ impl RosmApp {
 
     /// Merges the loaded changeset's contents into the edited data as one
     /// undoable step, so its primitives can be selected and inspected.
-    pub fn merge_changeset_contents(&mut self) {        let Some(contents) = self.services.changesets.contents.clone() else {
+    pub fn merge_changeset_contents(&mut self) {
+        let Some(contents) = self.services.changesets.contents.clone() else {
             self.services.changesets.error =
                 Some("Load a changeset before merging its contents".to_owned());
             return;

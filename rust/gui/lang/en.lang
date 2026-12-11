@@ -1446,3 +1446,25 @@ Closed	Closed
 Centre the map on the note	Centre the map on the note
 New note at the map centre	New note at the map centre
 Drag a box on the map to download its notes	Drag a box on the map to download its notes
+Search the changesets of the configured OSM user	Search the changesets of the configured OSM user
+Previous page	Previous page
+Next page	Next page
+page {0} of {1} ({2}-{3} of {4})	page {0} of {1} ({2}-{3} of {4})
+Open in browser	Open in browser
+Open this changeset on osm.org	Open this changeset on osm.org
+Download into a layer	Download into a layer
+Add the changeset's objects as a new data layer	Add the changeset's objects as a new data layer
+Select and zoom to this object	Select and zoom to this object
+Not in the edited data: merge the changeset or download it into a layer first	Not in the edited data: merge the changeset or download it into a layer first
+Close changeset?	Close changeset?
+Close changeset {0} with {1} changed primitive(s)? This cannot be undone.	Close changeset {0} with {1} changed primitive(s)? This cannot be undone.
+Close changeset {0}? This cannot be undone.	Close changeset {0}? This cannot be undone.
+Upload into	Upload into
+New changeset	New changeset
+Existing open changeset	Existing open changeset
+pick one	pick one
+The existing changeset stays open and keeps its tags; the diff carries its id.	The existing changeset stays open and keeps its tags; the diff carries its id.
+Send the changes into the existing changeset	Send the changes into the existing changeset
+Opened changeset {0} in the browser	Opened changeset {0} in the browser
+Downloaded changeset {0} into a new layer ({1} primitive(s))	Downloaded changeset {0} into a new layer ({1} primitive(s))
+Uploaded {0} primitive(s) into changeset {1}	Uploaded {0} primitive(s) into changeset {1}

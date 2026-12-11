@@ -1215,8 +1215,26 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
                 user: Some("rosm".to_owned()),
                 created_at: Some("2026-12-06 10:00".to_owned()),
                 changes_count: Some(3),
-                comments_count: Some(0),
-                comments: Vec::new(), closed_at: None, bounds: None,
+                comments_count: Some(2),
+                bounds: Some(rosm_core::api::Bounds::new(
+                    (52.5142, 13.4531),
+                    (52.5179, 13.4612),
+                )),
+                comments: vec![
+                    rosm_core::api::ChangesetComment {
+                        date: Some("2026-12-06 10:12".to_owned()),
+                        user: Some("reviewer".to_owned()),
+                        uid: Some(7),
+                        text: "The building outline looks right, thanks.".to_owned(),
+                    },
+                    rosm_core::api::ChangesetComment {
+                        date: Some("2026-12-06 10:20".to_owned()),
+                        user: Some("rosm".to_owned()),
+                        uid: Some(42),
+                        text: "Added the missing address node.".to_owned(),
+                    },
+                ],
+                closed_at: None,
             });
             let mut contents = crate::osm::DataSet::default();
             if let Some(way) = app.data().ways.values().next().cloned() {
@@ -1249,7 +1267,12 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
                     created_at: Some("2026-12-06 10:00".to_owned()),
                     changes_count: Some(3),
                     comments_count: Some(0),
-                    comments: Vec::new(), closed_at: None, bounds: None,
+                    bounds: Some(rosm_core::api::Bounds::new(
+                        (52.5142, 13.4531),
+                        (52.5179, 13.4612),
+                    )),
+                    comments: Vec::new(),
+                    closed_at: None,
                 },
                 rosm_core::api::Changeset {
                     id: 1234568,
@@ -1259,9 +1282,27 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
                     created_at: Some("2026-12-06 11:30".to_owned()),
                     changes_count: Some(7),
                     comments_count: Some(0),
-                    comments: Vec::new(), closed_at: None, bounds: None,
+                    bounds: Some(rosm_core::api::Bounds::new(
+                        (52.5200, 13.4400),
+                        (52.5235, 13.4475),
+                    )),
+                    comments: Vec::new(),
+                    closed_at: None,
+                },
+                rosm_core::api::Changeset {
+                    id: 1234569,
+                    open: false,
+                    tags: vec![("comment".to_owned(), "Survey notes".to_owned())],
+                    user: Some("rosm".to_owned()),
+                    created_at: Some("2026-12-05 18:00".to_owned()),
+                    closed_at: Some("2026-12-05 18:40".to_owned()),
+                    changes_count: Some(11),
+                    comments_count: Some(1),
+                    comments: Vec::new(),
+                    bounds: None,
                 },
             ];
+            app.services.changesets.page_size = 2;
         }
         "conflict-add" => {
             // conflict-add PRIMITIVE SERVER_VERSION [KEY=VALUE ...]

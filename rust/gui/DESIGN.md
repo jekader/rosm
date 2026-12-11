@@ -182,12 +182,24 @@ against a mock HTTP server as well as canned transports.
   edits are kept, not overwritten.
 - **Upload** creates a changeset from the dialog's tags, sends the osmChange of
   creates/modifies/deletes (`POST /changeset/{id}/upload`) and closes it on
-  success. The diffResult is applied by `Editor::apply_upload`: placeholder ids
+  success; alternatively it sends the diff into an existing open changeset
+  (picked from the changeset manager or typed by id), which stays open and whose
+  id is stamped on every primitive by `build_osm_change_in`. The diffResult is
+  applied by `Editor::apply_upload`: placeholder ids
   are remapped (with way/relation references), versions updated, modified flags
   cleared and deleted primitives purged. The dialog can restrict the diff to
   the selection: `upload_subset` copies the selected primitives and everything
   they reference (way nodes, relation members recursively) into a small data
   set, so the same osmChange writer sends only those changes.
+- **Changeset manager** (`services::ChangesetManager`): search by user, uid,
+  open/closed state, created date range and view bbox (or "Mine"), sorted newest
+  first and paged; each result shows id, state, user, created/closed, size,
+  bounds and comment. A loaded changeset shows its tags, bounds, discussion and
+  its objects grouped by type with tags; clicking an object that is in the
+  edited data selects and zooms to it. It can comment (`POST
+  /changeset/{id}/comment`), edit tags (`PUT /changeset/{id}`), close (after a
+  confirmation with the size, `PUT /changeset/{id}/close`), open on osm.org,
+  merge the contents into the data or download them as a new layer.
 - **Close changeset** is its own window as well as a manager button: it loads a
   changeset by id or searches a user's open changesets, shows the tags and
   change count and calls `PUT /changeset/{id}/close`.

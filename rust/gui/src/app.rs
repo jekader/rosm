@@ -18,7 +18,7 @@ use crate::services::Services;
 use crate::session::SessionState;
 use crate::validator::ValidatorState;
 use crate::osm::{self, DataSet, PrimitiveRef};
-use crate::tags::{MultiTagEditor, MultiTagEdit, TagEdit, TagEditor, TagOp, TagSuggestions};
+use crate::tags::{MultiTagEditor, MultiTagEdit, TagEdit, TagEditor, TagField, TagOp, TagSuggestions};
 use crate::tools::{
     AccuracyDrag, DrawState, ExtrudeDrag, Lasso, MoveDrag, MovePreview, ParallelDrag,
     TransformDrag, TransformKind, ZoomBox,
@@ -75,6 +75,10 @@ pub struct RosmApp {
     pub tags: TagEditor,
     /// Recent tags and key/value completion for the inspector.
     pub tag_suggestions: TagSuggestions,
+    /// Bounded index of the active layer's tag keys and values.
+    pub tag_index: crate::tag_index::TagIndex,
+    /// A field the next tag-editor frame should focus (scripted screenshots).
+    pub pending_tag_focus: Option<(usize, TagField)>,
     /// Tag table for a multi-primitive selection.
     pub multi_tags: MultiTagEditor,
     /// The way being drawn.
@@ -197,6 +201,8 @@ impl RosmApp {
             shell: Shell::default(),
             tags: TagEditor::default(),
             tag_suggestions: TagSuggestions::default(),
+            tag_index: crate::tag_index::TagIndex::default(),
+            pending_tag_focus: None,
             multi_tags: MultiTagEditor::default(),
             draft: DrawState::default(),
             lasso: Lasso::default(),
@@ -1485,6 +1491,7 @@ impl RosmApp {
             for (key, value) in preset.tags {
                 self.tag_suggestions.record(key, value);
             }
+            self.remember_ui_settings();
         }
         match error {
             Some(error) => self.shell.set_status(error),
@@ -1582,6 +1589,7 @@ impl RosmApp {
                     }
                 }
             }
+            self.remember_ui_settings();
         }
         match error {
             Some(error) => self.shell.set_status(error),
@@ -2503,6 +2511,7 @@ impl RosmApp {
         if applied {
             self.dirty = true;
             self.tag_suggestions.record_edit(&edit);
+            self.remember_ui_settings();
         }
         self.reload_tags();
         match error {
@@ -2512,10 +2521,8 @@ impl RosmApp {
     }
 
     /// Applies one remembered tag to every selected primitive (a recent-tag
-    /// chip), as one undoable command each.
+    /// chip) as one undoable command.
     pub fn apply_recent_tag(&mut self, key: &str, value: &str) {
-        let mut tags = rosm_core::model::Tags::new();
-        tags.put(key, value);
         let items: Vec<rosm_core::Primitive> = self
             .shell
             .selection
@@ -2527,16 +2534,19 @@ impl RosmApp {
             self.shell.set_status(self.shell.t("Select the primitive(s) to tag first"));
             return;
         }
-        let mut applied = 0;
-        for primitive in items {
-            if self.editor.set_tags(primitive, &tags).is_ok() {
-                applied += 1;
+        let applied = items.len();
+        match self.editor.set_tag_many(&items, key, Some(value)) {
+            Ok(()) => {
+                self.dirty = true;
+                self.tag_suggestions.record(key, value);
+                self.remember_ui_settings();
+                self.reload_tags();
+                self.ensure_multi_tags();
             }
-        }
-        if applied > 0 {
-            self.dirty = true;
-            self.tag_suggestions.record(key, value);
-            self.reload_tags();
+            Err(error) => {
+                self.shell.set_status(error.to_string());
+                return;
+            }
         }
         self.shell.set_status(self.shell.tf("Tagged {0} primitive(s) with {1}={2}", &[&applied, &key, &value]));
     }
@@ -2544,6 +2554,7 @@ impl RosmApp {
     /// Forgets every remembered tag.
     pub fn clear_recent_tags(&mut self) {
         self.tag_suggestions.recent.clear();
+        self.remember_ui_settings();
         self.shell.set_status(self.shell.t("Cleared the recent tags"));
     }
 
@@ -2568,6 +2579,7 @@ impl RosmApp {
                 self.dirty = true;
                 if let Some(value) = &edit.value {
                     self.tag_suggestions.record(&edit.key, value);
+                    self.remember_ui_settings();
                 }
                 let count = primitives.len();
                 self.ensure_multi_tags();
@@ -6382,6 +6394,26 @@ mod tests {
         assert!(app.editor.can_undo());
         app.undo();
         assert_eq!(app.data().node(1).unwrap().tags.get("name"), Some("A"));
+    }
+
+    #[test]
+    fn applying_a_suggestion_to_a_multi_selection_is_one_undo_step() {
+        let mut app = app();
+        let selection = [PrimitiveRef::Node(1), PrimitiveRef::Node(2)];
+        app.shell.selection.set_many(selection);
+        app.ensure_multi_tags();
+        let before = app.editor.undo_len();
+        app.apply_multi_tag_edit(MultiTagEdit {
+            primitives: selection.to_vec(),
+            key: "amenity".to_owned(),
+            value: Some("bench".to_owned()),
+        });
+        assert_eq!(app.editor.undo_len(), before + 1, "one command");
+        assert_eq!(app.data().node(1).unwrap().tags.get("amenity"), Some("bench"));
+        assert_eq!(app.data().node(2).unwrap().tags.get("amenity"), Some("bench"));
+        app.undo();
+        assert_eq!(app.data().node(1).unwrap().tags.get("amenity"), None);
+        assert_eq!(app.data().node(2).unwrap().tags.get("amenity"), None);
     }
 
     #[test]

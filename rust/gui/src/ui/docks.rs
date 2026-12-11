@@ -1185,17 +1185,21 @@ pub(crate) fn tag_editor(app: &mut RosmApp, ui: &mut egui::Ui) {
 pub(crate) fn tag_editor_salted(app: &mut RosmApp, ui: &mut egui::Ui, salt: &'static str) {
     let tr = app.shell.language;
     ui.label(RichText::new(tr.t("Tags")).strong());
-    let data_keys = TagSuggestions::data_keys(app.data());
-    let data_pairs = crate::tags::data_tag_pairs(app.data());
+    if salt == "tags"
+        && let Some((row, field)) = app.pending_tag_focus.take()
+    {
+        let id = tag_cell_id(salt, row, app.tags.rows.len(), field);
+        ui.memory_mut(|memory| memory.request_focus(id));
+    }
+    refresh_tag_popup(app, ui, salt, false);
     let mut edit: Option<TagEdit> = None;
-    // Which text field is focused while the table is drawn.
-    let mut focus: Option<(usize, TagField, String, String)> = None;
     let (key_width, value_width) = tag_table_width(ui);
     if let Some(field) = tag_header(ui, key_width, value_width, app.tags.sort, tr) {
         app.tags.sort_by(field);
     }
     {
         let editor = &mut app.tags;
+        let rows = editor.rows.len();
         let stroke = tag_grid_stroke(ui);
         let stripe = ui.visuals().faint_bg_color;
         let total_width = key_width + value_width;
@@ -1218,7 +1222,7 @@ pub(crate) fn tag_editor_salted(app: &mut RosmApp, ui: &mut egui::Ui, salt: &'st
                 ui,
                 key_rect,
                 &mut row.key,
-                egui::Id::new((salt, "tag-key", index)),
+                tag_cell_id(salt, index, rows, TagField::Key),
                 "",
                 true,
             );
@@ -1226,7 +1230,7 @@ pub(crate) fn tag_editor_salted(app: &mut RosmApp, ui: &mut egui::Ui, salt: &'st
                 ui,
                 value_rect,
                 &mut row.value,
-                egui::Id::new((salt, "tag-value", index)),
+                tag_cell_id(salt, index, rows, TagField::Value),
                 "",
                 false,
             );
@@ -1234,12 +1238,6 @@ pub(crate) fn tag_editor_salted(app: &mut RosmApp, ui: &mut egui::Ui, salt: &'st
             ui.painter()
                 .vline(row_rect.min.x + key_width, row_rect.y_range(), stroke);
 
-            if key_response.has_focus() {
-                focus = Some((index, TagField::Key, String::new(), row.key.clone()));
-            }
-            if value_response.has_focus() {
-                focus = Some((index, TagField::Value, row.key.clone(), row.value.clone()));
-            }
             let enter = value_response.has_focus()
                 && ui.input(|input| input.key_pressed(egui::Key::Enter));
             if enter || value_response.lost_focus() {
@@ -1249,7 +1247,6 @@ pub(crate) fn tag_editor_salted(app: &mut RosmApp, ui: &mut egui::Ui, salt: &'st
             }
         }
 
-        let new_index = editor.rows.len();
         let (row_rect, _) =
             ui.allocate_exact_size(egui::vec2(total_width, TAG_ROW_HEIGHT), Sense::hover());
         let key_rect = Rect::from_min_max(
@@ -1264,7 +1261,7 @@ pub(crate) fn tag_editor_salted(app: &mut RosmApp, ui: &mut egui::Ui, salt: &'st
             ui,
             key_rect,
             &mut editor.new_key,
-            egui::Id::new((salt, "tag-new-key")),
+            tag_cell_id(salt, rows, rows, TagField::Key),
             "key",
             true,
         );
@@ -1272,7 +1269,7 @@ pub(crate) fn tag_editor_salted(app: &mut RosmApp, ui: &mut egui::Ui, salt: &'st
             ui,
             value_rect,
             &mut editor.new_value,
-            egui::Id::new((salt, "tag-new-value")),
+            tag_cell_id(salt, rows, rows, TagField::Value),
             "value",
             false,
         );
@@ -1283,22 +1280,6 @@ pub(crate) fn tag_editor_salted(app: &mut RosmApp, ui: &mut egui::Ui, salt: &'st
             value_response.has_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
         let enter_in_key =
             key_response.has_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
-        if key_response.has_focus() {
-            focus = Some((
-                new_index,
-                TagField::Key,
-                String::new(),
-                editor.new_key.clone(),
-            ));
-        }
-        if value_response.has_focus() {
-            focus = Some((
-                new_index,
-                TagField::Value,
-                editor.new_key.clone(),
-                editor.new_value.clone(),
-            ));
-        }
         if enter_in_key && !editor.new_key.trim().is_empty() {
             ui.memory_mut(|memory| memory.request_focus(egui::Id::new((salt, "tag-new-value"))));
         }
@@ -1320,41 +1301,7 @@ pub(crate) fn tag_editor_salted(app: &mut RosmApp, ui: &mut egui::Ui, salt: &'st
         }
     }
 
-    // Completion for the focused field: click a suggestion to fill it in.
-    if let Some((index, field, key, text)) = focus {
-        let suggestions = &app.tag_suggestions;
-        let candidates = match field {
-            TagField::Key => suggestions.key_candidates(&text, &data_keys),
-            TagField::Value => {
-                let values: Vec<String> = data_pairs
-                    .iter()
-                    .filter(|(pair_key, _)| *pair_key == key)
-                    .map(|(_, value)| value.clone())
-                    .collect();
-                suggestions.value_candidates(&key, &text, &values)
-            }
-        };
-        if !candidates.is_empty() {
-            ui.horizontal_wrapped(|ui| {
-                ui.label(RichText::new(tr.t("Suggest:")).weak().size(11.5));
-                for candidate in candidates {
-                    if ui.small_button(&candidate).clicked() {
-                        let row = if index < app.tags.rows.len() {
-                            Some(&mut app.tags.rows[index])
-                        } else {
-                            None
-                        };
-                        match (field, row) {
-                            (TagField::Key, Some(row)) => row.key = candidate,
-                            (TagField::Value, Some(row)) => row.value = candidate,
-                            (TagField::Key, None) => app.tags.new_key = candidate,
-                            (TagField::Value, None) => app.tags.new_value = candidate,
-                        }
-                    }
-                }
-            });
-        }
-    }
+    draw_tag_popup(app, ui);
 
     // Recent tags: click to apply one to the selection.
     let recent = app.tag_suggestions.recent.clone();
@@ -1378,6 +1325,212 @@ pub(crate) fn tag_editor_salted(app: &mut RosmApp, ui: &mut egui::Ui, salt: &'st
 
     if let Some(edit) = edit {
         app.apply_tag_edit(edit);
+    }
+}
+
+/// Stable id of one tag text cell. `row == rows` is the new-tag row.
+fn tag_cell_id(salt: &str, row: usize, rows: usize, field: TagField) -> egui::Id {
+    let key = matches!(field, TagField::Key);
+    if row == rows {
+        egui::Id::new((salt, if key { "tag-new-key" } else { "tag-new-value" }))
+    } else {
+        egui::Id::new((salt, if key { "tag-key" } else { "tag-value" }, row))
+    }
+}
+
+fn multi_cell_id(row: usize, rows: usize, field: TagField) -> egui::Id {
+    match (row < rows, field) {
+        (true, TagField::Key) => egui::Id::new(("multi-tag-key", row)),
+        (true, TagField::Value) => egui::Id::new(("multi-tag-value", row)),
+        (false, TagField::Key) => egui::Id::new("multi-tag-new-key"),
+        (false, TagField::Value) => egui::Id::new("multi-tag-new-value"),
+    }
+}
+
+fn focused_tag_field(ui: &egui::Ui, salt: &str, rows: usize) -> Option<(usize, TagField)> {
+    (0..=rows)
+        .flat_map(|row| [TagField::Key, TagField::Value].map(move |field| (row, field)))
+        .find(|(row, field)| ui.memory(|memory| memory.has_focus(tag_cell_id(salt, *row, rows, *field))))
+}
+
+fn focused_multi_field(ui: &egui::Ui, rows: usize) -> Option<(usize, TagField)> {
+    (0..=rows)
+        .flat_map(|row| [TagField::Key, TagField::Value].map(move |field| (row, field)))
+        .find(|(row, field)| {
+            if *row < rows && matches!(field, TagField::Key) {
+                return false;
+            }
+            ui.memory(|memory| memory.has_focus(multi_cell_id(*row, rows, *field)))
+        })
+}
+
+/// Recomputes the suggestion list of the focused tag field and handles the
+/// keyboard: Up/Down move, Enter/Tab accept, Esc closes. The keys are consumed
+/// before the text field draws, so typing itself is never blocked.
+fn refresh_tag_popup(app: &mut RosmApp, ui: &mut egui::Ui, salt: &str, multi: bool) {
+    let rows = if multi {
+        app.multi_tags.rows.len()
+    } else {
+        app.tags.rows.len()
+    };
+    let focus = if multi {
+        focused_multi_field(ui, rows)
+    } else {
+        focused_tag_field(ui, salt, rows)
+    };
+    let Some((row, field)) = focus else {
+        app.tag_suggestions.popup = None;
+        return;
+    };
+    if !app.tag_suggestions.enabled {
+        app.tag_suggestions.popup = None;
+        return;
+    }
+    let (key, text) = if multi {
+        app.multi_tags.field_text(row, field)
+    } else {
+        app.tags.field_text(row, field)
+    };
+    let target = format!(
+        "{salt}:{row}:{}",
+        if matches!(field, TagField::Key) {
+            "key"
+        } else {
+            "value"
+        }
+    );
+    if let Some((suppressed_target, suppressed_text)) = &app.tag_suggestions.suppressed {
+        if suppressed_target == &target && suppressed_text == &text {
+            app.tag_suggestions.popup = None;
+            return;
+        }
+    }
+    app.tag_suggestions.suppressed = None;
+    app.tag_index.ensure(
+        &app.editor.data,
+        app.editor.revision(),
+        app.data_layers.active,
+    );
+    app.tag_suggestions.ensure_presets(&app.presets);
+    let data = match field {
+        TagField::Key => app
+            .tag_index
+            .rank_keys(&text, TagSuggestions::MAX_CANDIDATES),
+        TagField::Value => app
+            .tag_index
+            .rank_values(&key, &text, TagSuggestions::MAX_CANDIDATES),
+    };
+    let candidates = match field {
+        TagField::Key => app.tag_suggestions.key_candidates(&text, &data),
+        TagField::Value => app.tag_suggestions.value_candidates(&key, &text, &data),
+    };
+    if candidates.is_empty() {
+        app.tag_suggestions.popup = None;
+        return;
+    }
+    let mut accept = false;
+    let mut tab = false;
+    let mut escape = false;
+    {
+        let popup = app
+            .tag_suggestions
+            .popup
+            .get_or_insert_with(|| crate::tags::TagPopup {
+                target: target.clone(),
+                field,
+                candidates: Vec::new(),
+                selected: 0,
+            });
+        if popup.target != target {
+            popup.target = target.clone();
+            popup.selected = 0;
+        }
+        popup.field = field;
+        popup.candidates = candidates;
+        if popup.selected >= popup.candidates.len() {
+            popup.selected = 0;
+        }
+        let len = popup.candidates.len();
+        if ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::ArrowDown)) {
+            popup.selected = (popup.selected + 1) % len;
+        }
+        if ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp)) {
+            popup.selected = (popup.selected + len - 1) % len;
+        }
+        escape = ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
+        if !escape {
+            tab = ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Tab));
+            accept = tab
+                || ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
+        }
+    }
+    if escape {
+        app.tag_suggestions.popup = None;
+        app.tag_suggestions.suppressed = Some((target, text));
+        return;
+    }
+    if accept {
+        let choice = app
+            .tag_suggestions
+            .popup
+            .as_ref()
+            .and_then(|popup| popup.selected_candidate().map(str::to_owned));
+        if let Some(choice) = choice {
+            if multi {
+                app.multi_tags.set_field(row, field, choice.clone());
+            } else {
+                app.tags.set_field(row, field, choice.clone());
+            }
+            app.tag_suggestions.popup = None;
+            app.tag_suggestions.suppressed = Some((target, choice));
+            if tab && !multi && matches!(field, TagField::Key) {
+                let id = tag_cell_id(salt, row, rows, TagField::Value);
+                ui.memory_mut(|memory| memory.request_focus(id));
+            }
+        }
+    }
+}
+
+/// Draws the open suggestion list and applies a clicked entry.
+fn draw_tag_popup(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let Some(popup) = app.tag_suggestions.popup.clone() else {
+        return;
+    };
+    if popup.candidates.is_empty() {
+        return;
+    }
+    let tr = app.shell.language;
+    let mut clicked: Option<String> = None;
+    ui.add_space(2.0);
+    egui::Frame::popup(ui.style()).show(ui, |ui| {
+        ui.set_min_width(ui.available_width().min(280.0));
+        ui.label(RichText::new(tr.t("Suggestions")).weak().size(11.5));
+        for (index, candidate) in popup.candidates.iter().enumerate() {
+            let selected = index == popup.selected;
+            let text = if selected {
+                RichText::new(format!("▸ {candidate}")).strong()
+            } else {
+                RichText::new(format!("  {candidate}"))
+            };
+            if ui.selectable_label(selected, text).clicked() {
+                clicked = Some(candidate.clone());
+            }
+        }
+    });
+    if let Some(choice) = clicked {
+        let mut parts = popup.target.split(':');
+        let salt = parts.next().unwrap_or_default();
+        let row = parts
+            .next()
+            .and_then(|part| part.parse::<usize>().ok())
+            .unwrap_or(0);
+        if salt == "multi" {
+            app.multi_tags.set_field(row, popup.field, choice.clone());
+        } else {
+            app.tags.set_field(row, popup.field, choice.clone());
+        }
+        app.tag_suggestions.popup = None;
+        app.tag_suggestions.suppressed = Some((popup.target, choice));
     }
 }
 
@@ -1419,6 +1572,7 @@ fn ensure_multi_tags(app: &mut RosmApp) {
 fn multi_tag_editor(app: &mut RosmApp, ui: &mut egui::Ui) {
     let tr = app.shell.language;
     ui.label(RichText::new(tr.t("Tags (all selected)")).strong());
+    refresh_tag_popup(app, ui, "multi", true);
     let mut edit: Option<crate::tags::MultiTagEdit> = None;
     let (key_width, value_width) = tag_table_width(ui);
     if let Some(field) = tag_header(ui, key_width, value_width, app.multi_tags.sort, tr) {
@@ -1527,6 +1681,7 @@ fn multi_tag_editor(app: &mut RosmApp, ui: &mut egui::Ui) {
             ui.label(RichText::new(tr.t("No tags on the selection.")).weak());
         }
     }
+    draw_tag_popup(app, ui);
     if let Some(edit) = edit {
         app.apply_multi_tag_edit(edit);
     }
@@ -1707,5 +1862,50 @@ mod tests {
             layer: LayerRef::Data(0),
         });
         run_dock_frame(&mut app);
+    }
+
+    #[test]
+    fn a_scripted_focus_opens_the_ranked_suggestion_popup() {
+        let mut app = RosmApp::new(rosm_core::xml::parse_str(
+            r#"<osm version='0.6'>
+              <node id='1' lat='52.90' lon='8.40'>
+                <tag k='highway' v='residential'/><tag k='name' v='A'/>
+              </node>
+              <node id='2' lat='52.91' lon='8.41'><tag k='amenity' v='bench'/></node>
+              <way id='10'><nd ref='1'/><nd ref='2'/>
+                <tag k='highway' v='service'/><tag k='surface' v='asphalt'/>
+              </way>
+            </osm>"#,
+        ));
+        app.shell.selection.set(crate::osm::PrimitiveRef::Way(10));
+        app.reload_tags();
+        let rows = app.tags.rows.len();
+        app.tags.new_key = "highway".to_owned();
+        app.tags.new_value = "res".to_owned();
+        app.pending_tag_focus = Some((rows, TagField::Value));
+
+        let ctx = egui::Context::default();
+        let mut input = egui::RawInput::default();
+        input.screen_rect = Some(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::vec2(420.0, 700.0),
+        ));
+        // Two passes: the first requests focus, the second sees it.
+        for _ in 0..2 {
+            let mut output = ctx.run_ui(input.clone(), |ui| {
+                tag_editor_salted(&mut app, ui, "tags")
+            });
+            output.textures_delta.clear();
+        }
+        let popup = app
+            .tag_suggestions
+            .popup
+            .as_ref()
+            .expect("the completion popup is open");
+        assert!(
+            popup.candidates.iter().any(|c| c == "residential"),
+            "{:?}",
+            popup.candidates
+        );
     }
 }

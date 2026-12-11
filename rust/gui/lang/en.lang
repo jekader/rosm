@@ -123,6 +123,7 @@ Authentication	Authentication
 Authorization code	Authorization code
 Authorize URL	Authorize URL
 Authorize in the browser, paste the code back and exchange it; the access token then replaces the current one for this session. The refresh token renews it later.	Authorize in the browser, paste the code back and exchange it; the access token then replaces the current one for this session. The refresh token renews it later.
+Autocomplete tag keys and values	Autocomplete tag keys and values
 Autosave	Autosave
 Autosave directory	Autosave directory
 Autosave failed: {0}	Autosave failed: {0}
@@ -1054,6 +1055,7 @@ Style settings…	Style settings…
 Styles are also discovered in ROSM_STYLES_DIR or $XDG_CONFIG_HOME/rosm/styles. @import is resolved relative to the loaded file.	Styles are also discovered in ROSM_STYLES_DIR or $XDG_CONFIG_HOME/rosm/styles. @import is resolved relative to the loaded file.
 Styles directory	Styles directory
 Suggest:	Suggest:
+Suggestions	Suggestions
 Switch checks off or override their severity; these are the same choices as Preferences → Validator.	Switch checks off or override their severity; these are the same choices as Preferences → Validator.
 Switched-off checks are left out of every validation run, like JOSM's Validator preferences. The severity column overrides a check's own error/warning level; Default keeps it.	Switched-off checks are left out of every validation run, like JOSM's Validator preferences. The severity column overrides a check's own error/warning level; Default keeps it.
 System	System
@@ -1065,6 +1067,8 @@ Tags	Tags
 Tags (all selected)	Tags (all selected)
 Tags updated	Tags updated
 Tags:	Tags:
+Suggest keys and values from the data, the presets and the recently used tags	Suggest keys and values from the data, the presets and the recently used tags
+Tag editing	Tag editing
 The Download button below fetches this box.	The Download button below fetches this box.
 The JOSM search syntax from Ctrl+F works here, including type:, key=value, key~text, selected, modified and parentheses. Ctrl+Alt+E then a row number toggles a filter, Ctrl+Alt+H its hide mode.	The JOSM search syntax from Ctrl+F works here, including type:, key=value, key~text, selected, modified and parentheses. Ctrl+Alt+E then a row number toggles a filter, Ctrl+Alt+H its hide mode.
 The MapCSS tag-checker stylesheets from JOSM's validator rules. Untick one to leave its rules out of every run.	The MapCSS tag-checker stylesheets from JOSM's validator rules. Untick one to leave its rules out of every run.

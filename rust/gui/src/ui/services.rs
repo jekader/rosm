@@ -5,7 +5,7 @@ use egui::{Button, RichText, TextEdit};
 use crate::app::RosmApp;
 use crate::services::{
     BBoxDragMode, ConflictChoice, DownloadSize, DownloadTab, TagDiff, UploadStrategy,
-    bbox_drag_mode, bbox_screen_rect, move_bounds, resize_bounds, tag_summary,
+    UploadTarget, bbox_drag_mode, bbox_screen_rect, move_bounds, resize_bounds, tag_summary,
 };
 use rosm_core::api::gui::PrimitiveKind;
 
@@ -1829,26 +1829,100 @@ fn upload_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 }
             });
             ui.add_space(4.0);
-            ui.label(tr.t("Changeset tags:"));
-            egui::Grid::new("upload_tags")
-                .num_columns(2)
-                .spacing([8.0, 4.0])
-                .show(ui, |ui| {
-                    ui.label(tr.t("Comment"));
+            ui.label(RichText::new(tr.t("Upload into")).strong());
+            ui.horizontal(|ui| {
+                ui.radio_value(
+                    &mut app.services.upload.target,
+                    UploadTarget::New,
+                    tr.t("New changeset"),
+                );
+                ui.radio_value(
+                    &mut app.services.upload.target,
+                    UploadTarget::Existing,
+                    tr.t("Existing open changeset"),
+                );
+            });
+            if app.services.upload.target.is_existing() {
+                ui.horizontal(|ui| {
+                    let candidates = app.services.upload.open_changesets.clone();
+                    if !candidates.is_empty() {
+                        let selected = candidates
+                            .iter()
+                            .find(|changeset| {
+                                changeset.id.to_string()
+                                    == app.services.upload.existing_id.trim()
+                            })
+                            .map(|changeset| {
+                                format!(
+                                    "#{} {}",
+                                    changeset.id,
+                                    changeset.tag("comment").unwrap_or("")
+                                )
+                            })
+                            .unwrap_or_else(|| tr.t("pick one").to_owned());
+                        egui::ComboBox::from_id_salt("upload_existing_changeset")
+                            .selected_text(selected)
+                            .width(240.0)
+                            .show_ui(ui, |ui| {
+                                for changeset in &candidates {
+                                    let label = format!(
+                                        "#{} {} {}",
+                                        changeset.id,
+                                        changeset.user.as_deref().unwrap_or(""),
+                                        changeset.tag("comment").unwrap_or("")
+                                    );
+                                    if ui
+                                        .selectable_label(
+                                            app.services.upload.existing_id.trim()
+                                                == changeset.id.to_string(),
+                                            label,
+                                        )
+                                        .clicked()
+                                    {
+                                        app.services.upload.existing_id =
+                                            changeset.id.to_string();
+                                    }
+                                }
+                            });
+                    }
+                    ui.label(tr.t("Changeset"));
                     ui.add(
-                        egui::TextEdit::singleline(&mut app.services.upload.comment)
-                            .desired_width(300.0)
-                            .hint_text(tr.t("What did you change?")),
+                        TextEdit::singleline(&mut app.services.upload.existing_id)
+                            .desired_width(90.0)
+                            .hint_text("id"),
                     );
-                    ui.end_row();
-                    ui.label(tr.t("Source"));
-                    ui.add(
-                        egui::TextEdit::singleline(&mut app.services.upload.source)
-                            .desired_width(300.0)
-                            .hint_text(tr.t("survey, Bing, ... (optional)")),
-                    );
-                    ui.end_row();
                 });
+                ui.label(
+                    RichText::new(tr.t(
+                        "The existing changeset stays open and keeps its tags; the diff carries its id.",
+                    ))
+                    .weak()
+                    .size(11.5),
+                );
+            }
+            ui.add_space(4.0);
+            if !app.services.upload.target.is_existing() {
+                ui.label(tr.t("Changeset tags:"));
+                egui::Grid::new("upload_tags")
+                    .num_columns(2)
+                    .spacing([8.0, 4.0])
+                    .show(ui, |ui| {
+                        ui.label(tr.t("Comment"));
+                        ui.add(
+                            egui::TextEdit::singleline(&mut app.services.upload.comment)
+                                .desired_width(300.0)
+                                .hint_text(tr.t("What did you change?")),
+                        );
+                        ui.end_row();
+                        ui.label(tr.t("Source"));
+                        ui.add(
+                            egui::TextEdit::singleline(&mut app.services.upload.source)
+                                .desired_width(300.0)
+                                .hint_text(tr.t("survey, Bing, ... (optional)")),
+                        );
+                        ui.end_row();
+                    });
+            }
             ui.add_space(4.0);
             ui.horizontal(|ui| {
                 let can_upload = if app.services.upload.selection_only {
@@ -1865,7 +1939,11 @@ fn upload_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                             "Upload"
                         }),
                     )
-                    .on_hover_text(tr.t("Create a changeset and send the changes"))
+                    .on_hover_text(if app.services.upload.target.is_existing() {
+                        tr.t("Send the changes into the existing changeset")
+                    } else {
+                        tr.t("Create a changeset and send the changes")
+                    })
                     .clicked()
                 {
                     app.upload_changes();

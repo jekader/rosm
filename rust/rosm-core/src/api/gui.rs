@@ -1655,6 +1655,13 @@ impl OsmApi {
 /// osmChange document, in the order the OSM API needs: creates nodes first,
 /// deletes relations first.
 pub fn build_osm_change(data: &DataSet) -> String {
+    build_osm_change_in(data, None)
+}
+
+/// Like [`build_osm_change`], but stamps `changeset` on every primitive when
+/// it is given. An upload into an existing changeset needs that attribute in
+/// the diff, not only in the request URL.
+pub fn build_osm_change_in(data: &DataSet, changeset: Option<i64>) -> String {
     let mut out = String::from("<osmChange version=\"0.6\" generator=\"ROSM\">\n");
 
     let created_nodes: Vec<&Node> = data
@@ -1675,13 +1682,13 @@ pub fn build_osm_change(data: &DataSet) -> String {
     if !(created_nodes.is_empty() && created_ways.is_empty() && created_relations.is_empty()) {
         out.push_str("  <create>\n");
         for node in created_nodes {
-            write_node(&mut out, node);
+            write_node(&mut out, node, changeset);
         }
         for way in created_ways {
-            write_way(&mut out, way);
+            write_way(&mut out, way, changeset);
         }
         for relation in created_relations {
-            write_relation(&mut out, relation);
+            write_relation(&mut out, relation, changeset);
         }
         out.push_str("  </create>\n");
     }
@@ -1704,13 +1711,13 @@ pub fn build_osm_change(data: &DataSet) -> String {
     if !(modified_nodes.is_empty() && modified_ways.is_empty() && modified_relations.is_empty()) {
         out.push_str("  <modify>\n");
         for node in modified_nodes {
-            write_node(&mut out, node);
+            write_node(&mut out, node, changeset);
         }
         for way in modified_ways {
-            write_way(&mut out, way);
+            write_way(&mut out, way, changeset);
         }
         for relation in modified_relations {
-            write_relation(&mut out, relation);
+            write_relation(&mut out, relation, changeset);
         }
         out.push_str("  </modify>\n");
     }
@@ -1726,13 +1733,13 @@ pub fn build_osm_change(data: &DataSet) -> String {
     if !(deleted_nodes.is_empty() && deleted_ways.is_empty() && deleted_relations.is_empty()) {
         out.push_str("  <delete>\n");
         for relation in deleted_relations {
-            write_relation(&mut out, relation);
+            write_relation(&mut out, relation, changeset);
         }
         for way in deleted_ways {
-            write_way(&mut out, way);
+            write_way(&mut out, way, changeset);
         }
         for node in deleted_nodes {
-            write_node(&mut out, node);
+            write_node(&mut out, node, changeset);
         }
         out.push_str("  </delete>\n");
     }
@@ -1761,8 +1768,8 @@ fn write_tags(out: &mut String, tags: &Tags, indent: &str) {
     }
 }
 
-fn write_node(out: &mut String, node: &Node) {
-    write_common(out, "node", node.id, node.meta.version, node.meta.changeset);
+fn write_node(out: &mut String, node: &Node, changeset: Option<i64>) {
+    write_common(out, "node", node.id, node.meta.version, changeset.or(node.meta.changeset));
     if node.deleted {
         out.push_str("/>\n");
         return;
@@ -1781,8 +1788,8 @@ fn write_node(out: &mut String, node: &Node) {
     out.push_str("    </node>\n");
 }
 
-fn write_way(out: &mut String, way: &Way) {
-    write_common(out, "way", way.id, way.meta.version, way.meta.changeset);
+fn write_way(out: &mut String, way: &Way, changeset: Option<i64>) {
+    write_common(out, "way", way.id, way.meta.version, changeset.or(way.meta.changeset));
     if way.deleted {
         out.push_str("/>\n");
         return;
@@ -1795,13 +1802,13 @@ fn write_way(out: &mut String, way: &Way) {
     out.push_str("    </way>\n");
 }
 
-fn write_relation(out: &mut String, relation: &Relation) {
+fn write_relation(out: &mut String, relation: &Relation, changeset: Option<i64>) {
     write_common(
         out,
         "relation",
         relation.id,
         relation.meta.version,
-        relation.meta.changeset,
+        changeset.or(relation.meta.changeset),
     );
     if relation.deleted {
         out.push_str("/>\n");
@@ -2738,8 +2745,36 @@ mod tests {
     }
 
     #[test]
-    fn deleted_relations_come_before_ways_and_nodes() {
+    fn an_existing_changeset_is_stamped_on_every_primitive() {
         let mut data = DataSet::default();
+        let mut node = Node::new(-1, 52.5, 8.5);
+        node.meta.changeset = Some(1); // the diff's changeset wins
+        data.insert_node(node);
+        let mut modified = Node::new(7, 52.6, 8.6);
+        modified.modified = true;
+        modified.meta.version = 3;
+        data.insert_node(modified);
+        let mut deleted = Way::new(9);
+        deleted.deleted = true;
+        deleted.meta.version = 2;
+        data.insert_way(deleted);
+
+        let change = build_osm_change_in(&data, Some(77));
+        assert!(change.contains("<node id='-1' changeset='77' lat='52.5' lon='8.5'/>"));
+        assert!(change.contains("<node id='7' version='3' changeset='77' lat='52.6' lon='8.6'/>"));
+        assert!(change.contains("<way id='9' version='2' changeset='77'/>"));
+        assert_eq!(
+            change.matches("changeset='77'").count(),
+            3,
+            "every primitive carries the target changeset"
+        );
+        // The plain writer keeps the primitive metadata.
+        let plain = build_osm_change(&data);
+        assert!(plain.contains("<node id='-1' changeset='1' lat='52.5' lon='8.5'/>"));
+    }
+
+    #[test]
+    fn deleted_relations_come_before_ways_and_nodes() {        let mut data = DataSet::default();
         let mut node = Node::new(1, 0.0, 0.0);
         node.deleted = true;
         let mut way = Way::new(2);

@@ -644,6 +644,22 @@ pub struct DownloadAlongDialog {
     pub error: Option<String>,
 }
 
+/// Where an upload goes: a freshly created changeset, or an existing open one.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum UploadTarget {
+    /// Create a changeset from the dialog's tags and close it afterwards.
+    #[default]
+    New,
+    /// Upload into an existing open changeset, which stays open.
+    Existing,
+}
+
+impl UploadTarget {
+    pub fn is_existing(self) -> bool {
+        matches!(self, Self::Existing)
+    }
+}
+
 /// The changeset-tags upload dialog.
 #[derive(Clone, Debug, Default)]
 pub struct UploadDialog {
@@ -657,6 +673,13 @@ pub struct UploadDialog {
     pub strategy: UploadStrategy,
     /// Maximum primitives per request for [`UploadStrategy::Chunked`].
     pub chunk_size: String,
+    /// Send the diff into a new changeset or an existing open one.
+    pub target: UploadTarget,
+    /// The id of the existing changeset target, as typed or picked.
+    pub existing_id: String,
+    /// The open changesets the dialog offers as targets, from the changeset
+    /// manager.
+    pub open_changesets: Vec<rosm_core::api::Changeset>,
     pub error: Option<String>,
 }
 
@@ -1903,10 +1926,55 @@ impl RosmApp {
         self.pending_upload_count() > 0
     }
 
+    /// Fills the existing-changeset choices from the changeset manager: its
+    /// loaded changeset and its last search results, open ones only, the
+    /// user's own when the user name is known. The last chosen target stays.
+    pub fn refresh_upload_targets(&mut self) {
+        let me = self.shell_user();
+        let mut seen = std::collections::HashSet::new();
+        let mut open = Vec::new();
+        for changeset in self
+            .services
+            .changesets
+            .info
+            .iter()
+            .chain(self.services.changesets.results.iter())
+        {
+            if !changeset.open || !seen.insert(changeset.id) {
+                continue;
+            }
+            if !me.is_empty()
+                && changeset
+                    .user
+                    .as_deref()
+                    .is_some_and(|user| user != me)
+            {
+                continue;
+            }
+            open.push(changeset.clone());
+        }
+        open.sort_by(|a, b| b.id.cmp(&a.id));
+        self.services.upload.open_changesets = open;
+    }
+
+    /// The changeset the upload goes into: `None` creates a new one, `Some`
+    /// uses an existing open changeset.
+    pub fn upload_target_changeset(&self) -> Result<Option<i64>, String> {
+        if !self.services.upload.target.is_existing() {
+            return Ok(None);
+        }
+        let text = self.services.upload.existing_id.trim();
+        match text.parse::<i64>() {
+            Ok(id) if id > 0 => Ok(Some(id)),
+            _ => Err("The existing changeset id must be a positive number".to_owned()),
+        }
+    }
+
     /// Opens the upload dialog for the whole layer. A missing token is shown
     /// in the dialog, not raised as a panic.
     pub fn open_upload_dialog(&mut self) {
         self.services.upload.selection_only = false;
+        self.refresh_upload_targets();
         if self.services.upload.chunk_size.trim().is_empty() {
             self.services.upload.chunk_size = "1000".to_owned();
         }
@@ -2110,11 +2178,22 @@ impl RosmApp {
             );
             return;
         }
-        let tags = match self.changeset_tags() {
-            Ok(tags) => tags,
+        let target = match self.upload_target_changeset() {
+            Ok(target) => target,
             Err(error) => {
                 self.services.upload.error = Some(error);
                 return;
+            }
+        };
+        let tags = if target.is_some() {
+            Vec::new()
+        } else {
+            match self.changeset_tags() {
+                Ok(tags) => tags,
+                Err(error) => {
+                    self.services.upload.error = Some(error);
+                    return;
+                }
             }
         };
         let data = self.upload_data_set();
@@ -2134,9 +2213,18 @@ impl RosmApp {
         }
         let strategy = self.services.upload.strategy;
         if strategy == UploadStrategy::SingleRequest {
-            match self.api.upload(&data, &tags) {
-                Ok(result) => self.finish_upload(result.changeset, &result.diff),
-                Err(error) => self.upload_failed(error),
+            match target {
+                Some(id) => {
+                    let change = rosm_core::api::build_osm_change_in(&data, Some(id));
+                    match self.api.upload_diff(id, &change) {
+                        Ok(diff) => self.finish_upload(id, &diff),
+                        Err(error) => self.upload_failed(error),
+                    }
+                }
+                None => match self.api.upload(&data, &tags) {
+                    Ok(result) => self.finish_upload(result.changeset, &result.diff),
+                    Err(error) => self.upload_failed(error),
+                },
             }
             return;
         }
@@ -2161,22 +2249,33 @@ impl RosmApp {
         let mut changesets = Vec::new();
         for index in 0..parts.len() {
             let part = parts[index].clone();
-            match self.api.upload(&part, &tags) {
-                Ok(result) => {
-                    match self.editor.apply_upload(&result.diff) {
+            let outcome = match target {
+                Some(id) => {
+                    let change = rosm_core::api::build_osm_change_in(&part, Some(id));
+                    self.api
+                        .upload_diff(id, &change)
+                        .map(|diff| (id, diff))
+                }
+                None => self
+                    .api
+                    .upload(&part, &tags)
+                    .map(|result| (result.changeset, result.diff)),
+            };
+            match outcome {
+                Ok((changeset, diff)) => {
+                    match self.editor.apply_upload(&diff) {
                         Ok(count) => uploaded += count,
                         Err(error) => {
                             self.services.upload.error = Some(format!(
-                                "Uploaded changeset {}, but applying it failed: {error}",
-                                result.changeset
+                                "Uploaded changeset {changeset}, but applying it failed: {error}"
                             ));
                             return;
                         }
                     }
                     // A created node/way gets a server id: rewrite the id in
                     // the not-yet-sent parts so their references stay valid.
-                    remap_pending(&mut parts[index + 1..], &result.diff.entries);
-                    changesets.push(result.changeset);
+                    remap_pending(&mut parts[index + 1..], &diff.entries);
+                    changesets.push(changeset);
                 }
                 Err(error) => {
                     self.upload_failed(error);
@@ -2190,7 +2289,14 @@ impl RosmApp {
         self.services.upload.error = None;
         if let Some(last) = changesets.last() {
             self.services.changesets.id_input = last.to_string();
-            self.shell.set_status(self.shell.tf("Uploaded {0} primitive(s) in {1} changeset(s); last {2}", &[&uploaded, &changesets.len(), &last]));
+            if let Some(id) = target {
+                self.shell.set_status(self.shell.tf(
+                    "Uploaded {0} primitive(s) into changeset {1}",
+                    &[&uploaded, &id],
+                ));
+            } else {
+                self.shell.set_status(self.shell.tf("Uploaded {0} primitive(s) in {1} changeset(s); last {2}", &[&uploaded, &changesets.len(), &last]));
+            }
         }
     }
 
@@ -3888,8 +3994,16 @@ impl RosmApp {
     /// with the fresh server state.
     fn retry_conflict_upload(&mut self) {
         let changeset = self.services.conflicts.changeset;
+        // An upload into the user's existing changeset leaves it open.
+        let existing_target = changeset.is_some_and(|changeset| {
+            self.services.upload.target.is_existing()
+                && self.services.upload.existing_id.trim().parse::<i64>().ok()
+                    == Some(changeset)
+        });
         if self.pending_upload_count() == 0 {
-            if let Some(changeset) = changeset {
+            if let Some(changeset) = changeset
+                && !existing_target
+            {
                 let _ = self.api.close_changeset(changeset);
             }
             self.services.conflicts = ConflictDialog::default();
@@ -3899,10 +4013,13 @@ impl RosmApp {
         }
         match changeset {
             Some(changeset) => {
-                let change = rosm_core::api::build_osm_change(&self.editor.data);
+                let change =
+                    rosm_core::api::build_osm_change_in(&self.editor.data, Some(changeset));
                 match self.api.upload_diff(changeset, &change) {
                     Ok(diff) => {
-                        let _ = self.api.close_changeset(changeset);
+                        if !existing_target {
+                            let _ = self.api.close_changeset(changeset);
+                        }
                         self.finish_upload(changeset, &diff);
                         self.services.conflicts = ConflictDialog::default();
                     }
@@ -6471,6 +6588,109 @@ mod tests {
                 .unwrap()
                 .contains("already closed")
         );
+    }
+
+    #[test]
+    fn upload_into_an_existing_changeset_carries_its_id_and_keeps_it_open() {
+        let (mut app, transport) = app_with(vec![HttpResponse::ok(
+            "<diffResult><node old_id='1' new_id='1' new_version='3'/></diffResult>",
+        )]);
+        app.editor.data.nodes.get_mut(&1).unwrap().modified = true;
+        app.services.upload.target = UploadTarget::Existing;
+        app.services.upload.existing_id = "77".to_owned();
+        app.upload_changes();
+        assert_eq!(app.services.upload.error, None);
+        {
+            let requests = transport.requests.borrow();
+            assert_eq!(requests.len(), 1, "no create and no close request");
+            assert_eq!(requests[0].method, "POST");
+            assert!(
+                requests[0].url.ends_with("/changeset/77/upload"),
+                "{}",
+                requests[0].url
+            );
+            let body = requests[0].body.as_deref().unwrap();
+            assert!(body.contains("changeset='77'"), "{body}");
+        }
+        assert_eq!(app.data().node(1).unwrap().meta.version, 3);
+        assert_eq!(app.services.changesets.id_input, "77");
+    }
+
+    #[test]
+    fn an_existing_upload_target_needs_a_positive_id() {
+        let (mut app, transport) = app_with(Vec::new());
+        app.editor.data.nodes.get_mut(&1).unwrap().modified = true;
+        app.services.upload.target = UploadTarget::Existing;
+        app.services.upload.existing_id = "nope".to_owned();
+        app.upload_changes();
+        assert!(
+            app.services
+                .upload
+                .error
+                .as_deref()
+                .unwrap()
+                .contains("positive")
+        );
+        assert!(transport.requests.borrow().is_empty());
+    }
+
+    #[test]
+    fn the_upload_target_choices_come_from_the_changeset_manager_and_stay() {
+        let (mut app, _) = app_with(Vec::new());
+        app.services.settings.auth_user = "me".to_owned();
+        app.services.changesets.info = Some(rosm_core::api::Changeset {
+            id: 5,
+            open: true,
+            user: Some("me".to_owned()),
+            ..Default::default()
+        });
+        app.services.changesets.results = vec![
+            rosm_core::api::Changeset {
+                id: 6,
+                open: true,
+                user: Some("other".to_owned()),
+                ..Default::default()
+            },
+            rosm_core::api::Changeset {
+                id: 7,
+                open: false,
+                user: Some("me".to_owned()),
+                ..Default::default()
+            },
+            rosm_core::api::Changeset {
+                id: 5,
+                open: true,
+                user: Some("me".to_owned()),
+                ..Default::default()
+            },
+        ];
+        app.refresh_upload_targets();
+        let ids: Vec<i64> = app
+            .services
+            .upload
+            .open_changesets
+            .iter()
+            .map(|changeset| changeset.id)
+            .collect();
+        assert_eq!(ids, [5], "open, the user's own, no duplicates");
+
+        app.services.settings.auth_user.clear();
+        app.refresh_upload_targets();
+        let ids: Vec<i64> = app
+            .services
+            .upload
+            .open_changesets
+            .iter()
+            .map(|changeset| changeset.id)
+            .collect();
+        assert_eq!(ids, [6, 5]);
+
+        // The chosen target survives reopening the dialog.
+        app.services.upload.target = UploadTarget::Existing;
+        app.services.upload.existing_id = "42".to_owned();
+        app.open_upload_dialog();
+        assert_eq!(app.services.upload.target, UploadTarget::Existing);
+        assert_eq!(app.services.upload.existing_id, "42");
     }
 
     #[test]

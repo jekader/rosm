@@ -381,6 +381,19 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
   opacity, brightness, contrast and gamma sliders per layer; a failed tile is
   listed in the dock with its error and a Retry button.
   `+ GPX` imports a GPX file drawn over the data.
+- **GPX tracks**: a GPX layer holds its tracks, each with segments and points
+  carrying latitude, longitude, elevation and time. Its Info window lists one
+  row per track with the point count, length, duration, moving time, average
+  and maximum speed, elevation gain/loss and elevation range, plus the layer's
+  total line length. Lines are drawn as one gradient mesh per segment, in a
+  single colour or coloured by speed, elevation or time gap with a legend;
+  long tracks are decimated so the frame vertex budget holds. An elevation
+  profile window shows elevation over distance for the selected track,
+  wheel-zooms around the pointer, reads out distance, elevation and speed
+  there and marks the hovered position on the map. Track edits - split at a
+  point, merge two tracks, reverse, delete a track or a point range, thin to a
+  minimum distance - each undo as one step in the GPX layer's own history,
+  never in the OSM data undo stack.
 - **Photos/audio**: File → Photos/audio… imports geotagged JPEG photos (GPS
   and time from EXIF), WAV files (duration and an optional date) and other
   audio, reading a timestamp from the file name or modification time when the
@@ -824,6 +837,7 @@ cargo run -- --screenshot docs/save-layers.png --script fixtures/save-layers.scr
 cargo run -- --screenshot docs/jump-to-position.png --script fixtures/jump-to-position.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/toolbar-preferences.png --script fixtures/toolbar-preferences.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/merge-gpx.png --script fixtures/merge-gpx.script fixtures/crossingWays.osm
+cargo run -- --screenshot docs/gpx-depth.png --script fixtures/gpx-depth.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/delete-from-relation.png --script fixtures/delete-from-relation.script fixtures/delete-from-relation.osm
 cargo run -- --screenshot docs/grid-preferences.png --script fixtures/grid-preferences.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/grid-engineering.png --script fixtures/grid-engineering.script fixtures/crossingWays.osm

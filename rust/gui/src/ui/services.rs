@@ -482,6 +482,13 @@ fn changeset_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 if ui.button(tr.t("Search")).clicked() {
                     app.find_changesets();
                 }
+                if ui
+                    .button(tr.t("Mine"))
+                    .on_hover_text(tr.t("Search the changesets of the configured OSM user"))
+                    .clicked()
+                {
+                    app.find_my_changesets();
+                }
             });
             ui.horizontal_wrapped(|ui| {
                 ui.label(RichText::new(tr.t("from")).weak());
@@ -511,31 +518,65 @@ fn changeset_window(app: &mut RosmApp, ui: &mut egui::Ui) {
             }
             if !app.services.changesets.results.is_empty() {
                 let mut load = None;
+                let page: Vec<rosm_core::api::Changeset> =
+                    app.services.changesets.page_slice().to_vec();
+                let current_page = app.services.changesets.current_page();
+                let page_count = app.services.changesets.page_count();
+                let total = app.services.changesets.results.len();
+                let per_page = app.services.changesets.per_page();
                 egui::CollapsingHeader::new(format!(
-                    "Search results ({})",
-                    app.services.changesets.results.len()
+                    "Search results ({total})"
                 ))
                 .default_open(true)
                 .show(ui, |ui| {
                     egui::ScrollArea::vertical()
                         .id_salt("changeset_results")
-                        .max_height(140.0)
+                        .max_height(180.0)
                         .auto_shrink([false, true])
                         .show(ui, |ui| {
-                            for changeset in &app.services.changesets.results {
-                                let comment = changeset.tag("comment").unwrap_or("");
-                                let label = format!(
-                                    "{} [{}] {} {}",
-                                    changeset.id,
-                                    if changeset.open { "open" } else { "closed" },
-                                    changeset.user.as_deref().unwrap_or("anonymous"),
-                                    truncate(comment, 40)
-                                );
-                                if ui.selectable_label(false, label).clicked() {
+                            for changeset in &page {
+                                if ui
+                                    .selectable_label(
+                                        false,
+                                        crate::services::changeset_label(changeset),
+                                    )
+                                    .clicked()
+                                {
                                     load = Some(changeset.id);
                                 }
                             }
                         });
+                    ui.horizontal(|ui| {
+                        if ui
+                            .add_enabled(current_page > 0, egui::Button::new("◀"))
+                            .on_hover_text(tr.t("Previous page"))
+                            .clicked()
+                        {
+                            app.services.changesets.previous_page();
+                        }
+                        let first = current_page * per_page + 1;
+                        let last = (first + page.len() - 1).min(total);
+                        ui.label(
+                            RichText::new(tr.tf(
+                                "page {0} of {1} ({2}-{3} of {4})",
+                                &[
+                                    &(current_page + 1),
+                                    &page_count,
+                                    &first,
+                                    &last,
+                                    &total,
+                                ],
+                            ))
+                            .weak(),
+                        );
+                        if ui
+                            .add_enabled(current_page + 1 < page_count, egui::Button::new("▶"))
+                            .on_hover_text(tr.t("Next page"))
+                            .clicked()
+                        {
+                            app.services.changesets.next_page();
+                        }
+                    });
                 });
                 if let Some(id) = load {
                     app.services.changesets.id_input = id.to_string();
@@ -555,6 +596,18 @@ fn changeset_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 });
                 if let Some(created) = &info.created_at {
                     ui.label(RichText::new(format!("{} {created}", tr.t("Created"))).weak());
+                }
+                if let Some(closed) = &info.closed_at {
+                    ui.label(RichText::new(format!("{} {closed}", tr.t("Closed"))).weak());
+                }
+                if let Some(bounds) = info.bounds {
+                    ui.label(
+                        RichText::new(format!(
+                            "{:.5}, {:.5} – {:.5}, {:.5}",
+                            bounds.min_lat, bounds.min_lon, bounds.max_lat, bounds.max_lon
+                        ))
+                        .weak(),
+                    );
                 }
                 if let Some(count) = info.changes_count {
                     ui.label(format!("{count} {}", tr.t("primitive(s) changed")));

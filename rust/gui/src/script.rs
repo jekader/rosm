@@ -1174,7 +1174,7 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
                 created_at: Some("2026-12-06 10:00".to_owned()),
                 changes_count: Some(3),
                 comments_count: Some(0),
-                comments: Vec::new(),
+                comments: Vec::new(), closed_at: None, bounds: None,
             });
             app.services.close_changeset.results = vec![
                 rosm_core::api::Changeset {
@@ -1185,7 +1185,7 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
                     created_at: Some("2026-12-06 10:00".to_owned()),
                     changes_count: Some(3),
                     comments_count: Some(0),
-                    comments: Vec::new(),
+                    comments: Vec::new(), closed_at: None, bounds: None,
                 },
                 rosm_core::api::Changeset {
                     id: 1234568,
@@ -1195,7 +1195,7 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
                     created_at: Some("2026-12-06 11:30".to_owned()),
                     changes_count: Some(7),
                     comments_count: Some(0),
-                    comments: Vec::new(),
+                    comments: Vec::new(), closed_at: None, bounds: None,
                 },
             ];
         }
@@ -1216,7 +1216,7 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
                 created_at: Some("2026-12-06 10:00".to_owned()),
                 changes_count: Some(3),
                 comments_count: Some(0),
-                comments: Vec::new(),
+                comments: Vec::new(), closed_at: None, bounds: None,
             });
             let mut contents = crate::osm::DataSet::default();
             if let Some(way) = app.data().ways.values().next().cloned() {
@@ -1249,7 +1249,7 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
                     created_at: Some("2026-12-06 10:00".to_owned()),
                     changes_count: Some(3),
                     comments_count: Some(0),
-                    comments: Vec::new(),
+                    comments: Vec::new(), closed_at: None, bounds: None,
                 },
                 rosm_core::api::Changeset {
                     id: 1234568,
@@ -1259,7 +1259,7 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
                     created_at: Some("2026-12-06 11:30".to_owned()),
                     changes_count: Some(7),
                     comments_count: Some(0),
-                    comments: Vec::new(),
+                    comments: Vec::new(), closed_at: None, bounds: None,
                 },
             ];
         }

@@ -805,11 +805,17 @@ pub struct ChangesetManager {
     pub search_url: String,
     /// Restrict the search to the current map view or loaded data.
     pub search_in_view: bool,
-    /// The last search's changesets.
+    /// The last search's changesets, newest first.
     pub results: Vec<Changeset>,
+    /// The result page shown, 0-based.
+    pub page: usize,
+    /// Results per page; 0 means the default of 20.
+    pub page_size: usize,
     /// Draft key and value for a tag edit on the loaded changeset.
     pub tag_key: String,
     pub tag_value: String,
+    /// The close button asked for a confirmation.
+    pub confirm_close: bool,
     pub error: Option<String>,
 }
 
@@ -821,6 +827,86 @@ impl ChangesetManager {
             .parse()
             .map_err(|_| "The changeset id is not a number".to_owned())
     }
+
+    /// Results per page, with the default when none was chosen.
+    pub fn per_page(&self) -> usize {
+        if self.page_size == 0 {
+            20
+        } else {
+            self.page_size
+        }
+    }
+
+    /// Number of result pages; one empty page when nothing was found.
+    pub fn page_count(&self) -> usize {
+        self.results.len().div_ceil(self.per_page()).max(1)
+    }
+
+    /// The current page, clamped to the available pages.
+    pub fn current_page(&self) -> usize {
+        self.page.min(self.page_count() - 1)
+    }
+
+    /// The changesets of the current page.
+    pub fn page_slice(&self) -> &[Changeset] {
+        let start = (self.current_page() * self.per_page()).min(self.results.len());
+        let end = (start + self.per_page()).min(self.results.len());
+        &self.results[start..end]
+    }
+
+    /// Moves to the next page; returns whether it moved.
+    pub fn next_page(&mut self) -> bool {
+        if self.current_page() + 1 < self.page_count() {
+            self.page = self.current_page() + 1;
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Moves to the previous page; returns whether it moved.
+    pub fn previous_page(&mut self) -> bool {
+        if self.current_page() > 0 {
+            self.page = self.current_page() - 1;
+            true
+        } else {
+            false
+        }
+    }
+}
+
+/// One search result as the manager lists it: id, state, user, created and
+/// closed times, size, bounds and the comment.
+pub fn changeset_label(changeset: &Changeset) -> String {
+    let mut line = format!(
+        "#{} {}",
+        changeset.id,
+        if changeset.open { "open" } else { "closed" }
+    );
+    if let Some(user) = &changeset.user {
+        line.push_str(&format!(" {user}"));
+    }
+    if let Some(created) = &changeset.created_at {
+        line.push_str(&format!("  created {created}"));
+    }
+    if let Some(closed) = &changeset.closed_at {
+        line.push_str(&format!("  closed {closed}"));
+    }
+    if let Some(count) = changeset.changes_count {
+        line.push_str(&format!("  {count} change(s)"));
+    }
+    if let Some(bounds) = changeset.bounds {
+        line.push_str(&format!(
+            "  {:.5},{:.5}–{:.5},{:.5}",
+            bounds.min_lat, bounds.min_lon, bounds.max_lat, bounds.max_lon
+        ));
+    }
+    if let Some(comment) = changeset.tag("comment") {
+        let short: String = comment.chars().take(80).collect();
+        let ellipsis = if comment.chars().count() > 80 { "…" } else { "" };
+        line.push_str(&format!("\n    {short}{ellipsis}"));
+    }
+    line
 }
 
 /// Extracts the numeric id from an osm.org changeset URL, a bare
@@ -2506,17 +2592,35 @@ impl RosmApp {
             date_to: self.services.changesets.search_date_to.clone(),
         };
         match self.api.search_changesets_query(&query) {
-            Ok(results) => {
+            Ok(mut results) => {
+                rosm_core::api::sort_changesets_newest_first(&mut results);
                 let count = results.len();
                 self.services.changesets.results = results;
+                self.services.changesets.page = 0;
                 self.services.changesets.error = None;
                 self.shell.set_status(self.shell.tf("Found {0} changeset(s)", &[&count]));
             }
             Err(error) => {
                 self.services.changesets.results.clear();
+                self.services.changesets.page = 0;
                 self.services.changesets.error = Some(error.to_string());
             }
         }
+    }
+
+    /// Searches the changesets of the authenticated user ("mine"): the
+    /// settings user name, or `ROSM_OSM_USER` when the settings have none.
+    pub fn find_my_changesets(&mut self) {
+        let me = self.shell_user();
+        if me.trim().is_empty() {
+            self.services.changesets.error = Some(
+                "Set the OSM user name in Settings → Server or ROSM_OSM_USER to search your changesets"
+                    .to_owned(),
+            );
+            return;
+        }
+        self.services.changesets.search_user = me;
+        self.find_changesets();
     }
 
     /// Loads the changeset named in the URL panel, e.g.
@@ -5949,13 +6053,101 @@ mod tests {
         app.find_changesets();
         assert_eq!(app.services.changesets.error, None);
         assert_eq!(app.services.changesets.results.len(), 2);
-        assert_eq!(app.services.changesets.results[0].id, 3);
+        // Newest first: without dates the higher id wins.
+        assert_eq!(app.services.changesets.results[0].id, 4);
+        assert_eq!(app.services.changesets.results[1].id, 3);
         assert_eq!(
-            app.services.changesets.results[0].tag("comment"),
+            app.services.changesets.results[1].tag("comment"),
             Some("First")
         );
         let request = &transport.requests.borrow()[0];
         assert!(request.url.contains("changesets?user=Ann%20Lee&open=true"));
+    }
+
+    #[test]
+    fn changeset_search_sorts_newest_first_and_pages() {
+        let (mut app, _) = app_with(vec![HttpResponse::ok(
+            "<osm>\
+               <changeset id='1' created_at='2026-01-01T00:00:00Z'/>\
+               <changeset id='3' created_at='2026-03-01T00:00:00Z'/>\
+               <changeset id='2' created_at='2026-02-01T00:00:00Z'/>\
+             </osm>",
+        )]);
+        app.services.changesets.page_size = 2;
+        app.find_changesets();
+        assert_eq!(app.services.changesets.error, None);
+        let ids: Vec<i64> = app
+            .services
+            .changesets
+            .results
+            .iter()
+            .map(|changeset| changeset.id)
+            .collect();
+        assert_eq!(ids, [3, 2, 1]);
+        assert_eq!(app.services.changesets.page_count(), 2);
+        assert_eq!(app.services.changesets.current_page(), 0);
+        assert_eq!(app.services.changesets.page_slice().len(), 2);
+        assert!(app.services.changesets.next_page());
+        assert_eq!(app.services.changesets.current_page(), 1);
+        assert_eq!(app.services.changesets.page_slice().len(), 1);
+        assert!(!app.services.changesets.next_page(), "last page");
+        assert!(app.services.changesets.previous_page());
+        assert_eq!(app.services.changesets.current_page(), 0);
+        // A new search starts on the first page again.
+        assert!(app.services.changesets.next_page());
+        app.services.changesets.page_size = 0;
+        app.find_changesets();
+        assert_eq!(app.services.changesets.current_page(), 0);
+        assert_eq!(app.services.changesets.per_page(), 20);
+    }
+
+    #[test]
+    fn changeset_search_uses_the_view_bbox_and_mine() {
+        let (mut app, transport) = app_with(vec![
+            HttpResponse::ok("<osm/>"),
+            HttpResponse::ok("<osm/>"),
+        ]);
+        app.editor.data.insert_node(crate::osm::Node::new(2, 52.5, 8.0));
+        app.services.changesets.search_in_view = true;
+        app.find_changesets();
+        assert_eq!(app.services.changesets.error, None);
+        {
+            let requests = transport.requests.borrow();
+            let url = &requests[0].url;
+            assert!(url.contains("bbox=8,52.5,8.4,52.9"), "{url}");
+        }
+
+        app.services.settings.auth_user = "mapper".to_owned();
+        app.services.changesets.search_in_view = false;
+        app.find_my_changesets();
+        assert_eq!(app.services.changesets.search_user, "mapper");
+        let requests = transport.requests.borrow();
+        assert_eq!(
+            requests[1].url,
+            "https://example.test/api/0.6/changesets?user=mapper"
+        );
+    }
+
+    #[test]
+    fn changeset_labels_show_state_user_dates_size_bounds_and_comment() {
+        let changeset = rosm_core::api::Changeset {
+            id: 9,
+            open: false,
+            user: Some("ann".to_owned()),
+            created_at: Some("2026-01-01T10:00:00Z".to_owned()),
+            closed_at: Some("2026-01-02T11:00:00Z".to_owned()),
+            changes_count: Some(3),
+            bounds: Some(rosm_core::api::Bounds::new((52.1, 8.1), (52.3, 8.4))),
+            tags: vec![("comment".to_owned(), "Fixed the roundabout".to_owned())],
+            ..Default::default()
+        };
+        let label = changeset_label(&changeset);
+        assert!(label.starts_with("#9 closed ann"), "{label}");
+        assert!(label.contains("created 2026-01-01T10:00:00Z"), "{label}");
+        assert!(label.contains("closed 2026-01-02T11:00:00Z"), "{label}");
+        assert!(label.contains("3 change(s)"), "{label}");
+        assert!(label.contains("52.10000,8.10000–52.30000,8.40000"), "{label}");
+        assert!(label.contains("Fixed the roundabout"), "{label}");
     }
 
     #[test]

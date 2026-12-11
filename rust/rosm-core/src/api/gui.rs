@@ -766,15 +766,19 @@ pub struct ChangesetComment {
 }
 
 /// A changeset as the API describes it.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Changeset {
     pub id: i64,
     pub open: bool,
     pub tags: Vec<(String, String)>,
     pub user: Option<String>,
     pub created_at: Option<String>,
+    /// When the changeset was closed, for closed ones.
+    pub closed_at: Option<String>,
     pub changes_count: Option<u64>,
     pub comments_count: Option<u64>,
+    /// The bounding box of the changed objects, when the API reports one.
+    pub bounds: Option<Bounds>,
     /// The discussion comments, when the read asked for them.
     pub comments: Vec<ChangesetComment>,
 }
@@ -786,6 +790,16 @@ impl Changeset {
             .find(|(tag_key, _)| tag_key == key)
             .map(|(_, value)| value.as_str())
     }
+}
+
+/// Sorts changesets newest first, JOSM's changeset list order: by creation
+/// time when both carry one, then by id.
+pub fn sort_changesets_newest_first(changesets: &mut [Changeset]) {
+    changesets.sort_by(|a, b| {
+        b.created_at
+            .cmp(&a.created_at)
+            .then_with(|| b.id.cmp(&a.id))
+    });
 }
 
 /// The token endpoint's answer to a refresh (`grant_type=refresh_token`).
@@ -1914,13 +1928,26 @@ pub fn parse_changesets(body: &str) -> Vec<Changeset> {
                 let Some(id) = element.attr("id").and_then(|id| id.parse().ok()) else {
                     continue;
                 };
+                let bounds = match (
+                    element.attr("min_lat").and_then(|v| v.parse::<f64>().ok()),
+                    element.attr("min_lon").and_then(|v| v.parse::<f64>().ok()),
+                    element.attr("max_lat").and_then(|v| v.parse::<f64>().ok()),
+                    element.attr("max_lon").and_then(|v| v.parse::<f64>().ok()),
+                ) {
+                    (Some(min_lat), Some(min_lon), Some(max_lat), Some(max_lon)) => {
+                        Some(Bounds::new((min_lat, min_lon), (max_lat, max_lon)))
+                    }
+                    _ => None,
+                };
                 changesets.push(Changeset {
                     id,
                     open: element.attr("open") == Some("true"),
                     user: element.attr("user").map(str::to_owned),
                     created_at: element.attr("created_at").map(str::to_owned),
+                    closed_at: element.attr("closed_at").map(str::to_owned),
                     changes_count: element.attr("changes_count").and_then(|v| v.parse().ok()),
                     comments_count: element.attr("comments_count").and_then(|v| v.parse().ok()),
+                    bounds,
                     tags: Vec::new(),
                     comments: Vec::new(),
                 });
@@ -2970,6 +2997,49 @@ mod tests {
         assert!(changeset.open);
         assert_eq!(changeset.tag("comment"), Some("Hello"));
         assert_eq!(changeset.changes_count, Some(3));
+        assert_eq!(changeset.closed_at, None);
+        assert_eq!(changeset.bounds, None);
+    }
+
+    #[test]
+    fn closed_changesets_carry_their_close_time_and_bounds() {
+        let body = "<osm><changeset id='11' open='false' user='ann' \
+                    created_at='2026-01-01T10:00:00Z' closed_at='2026-01-02T11:30:00Z' \
+                    min_lat='52.1' min_lon='8.1' max_lat='52.3' max_lon='8.4' \
+                    changes_count='7'/></osm>";
+        let changesets = parse_changesets(body);
+        assert_eq!(changesets.len(), 1);
+        let changeset = &changesets[0];
+        assert!(!changeset.open);
+        assert_eq!(
+            changeset.closed_at.as_deref(),
+            Some("2026-01-02T11:30:00Z")
+        );
+        let bounds = changeset.bounds.expect("bounds parse");
+        assert_eq!((bounds.min_lat, bounds.min_lon), (52.1, 8.1));
+        assert_eq!((bounds.max_lat, bounds.max_lon), (52.3, 8.4));
+        assert_eq!(changeset.changes_count, Some(7));
+
+        // A partial box is no box at all.
+        let partial = parse_changesets(
+            "<osm><changeset id='12' open='true' min_lat='1' min_lon='2' max_lat='3'/></osm>",
+        );
+        assert_eq!(partial[0].bounds, None);
+    }
+
+    #[test]
+    fn changesets_sort_newest_first_by_creation_then_id() {
+        let mut changesets = parse_changesets(
+            "<osm>\
+               <changeset id='1' created_at='2026-01-01T00:00:00Z'/>\
+               <changeset id='3' created_at='2026-02-01T00:00:00Z'/>\
+               <changeset id='2' created_at='2026-01-01T00:00:00Z'/>\
+               <changeset id='4'/>\
+             </osm>",
+        );
+        sort_changesets_newest_first(&mut changesets);
+        let ids: Vec<i64> = changesets.iter().map(|changeset| changeset.id).collect();
+        assert_eq!(ids, [3, 2, 1, 4], "newest first, undated last, ties by id");
     }
 
     #[test]

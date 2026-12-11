@@ -555,10 +555,12 @@ mod tests {
         let mut app = RosmApp::open(&fixture()).expect("fixture parses");
         app.shell.layers_section_open = false;
         app.shell.right_dock_open = false;
-        app.layers.add_imagery_with(
-            &server.url("/{z}/{x}/{y}.png"),
-            std::rc::Rc::new(crate::layers::HttpTileFetcher),
-        );
+        app.layers
+            .add_imagery_with(
+                &server.url("/{z}/{x}/{y}.png"),
+                std::rc::Rc::new(crate::layers::HttpTileFetcher),
+            )
+            .unwrap();
         let image = render_and_check(&mut app, "imagery.png");
 
         // The mock tiles are magenta; the map background is dark blue, so a

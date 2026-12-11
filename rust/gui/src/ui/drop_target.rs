@@ -98,7 +98,7 @@ pub fn open_dropped_file(app: &mut RosmApp, path: &Path) -> Result<(), String> {
 fn import_imagery_file(app: &mut RosmApp, path: &Path) -> Result<(), String> {
     let text = std::fs::read_to_string(path)
         .map_err(|error| format!("Could not read {}: {error}", path.display()))?;
-    let (presets, warnings) = crate::imagery::parse_imagery_xml(&text);
+    let (presets, mut warnings) = crate::imagery::parse_imagery_xml(&text);
     if presets.is_empty() {
         let detail = warnings
             .first()
@@ -106,9 +106,13 @@ fn import_imagery_file(app: &mut RosmApp, path: &Path) -> Result<(), String> {
             .unwrap_or_else(|| "no usable <map> entry".to_owned());
         return Err(format!("{}: {detail}", path.display()));
     }
-    let count = presets.len();
+    let mut count = 0;
     for preset in presets {
-        app.layers.add_imagery_named(&preset.name, &preset.url);
+        if let Err(error) = app.layers.add_imagery_named(&preset.name, &preset.url) {
+            warnings.push(format!("{}: {error}", preset.name));
+        } else {
+            count += 1;
+        }
     }
     app.shell.set_status(app.shell.tf("Added {0} imagery layer(s) from {1}", &[&count, &path.display()]));
     Ok(())

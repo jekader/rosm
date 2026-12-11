@@ -8,6 +8,403 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::map::unproject;
+
+/// The edge length of one imagery tile request, in pixels. 256 keeps a WMS
+/// `GetMap` small (a 256x256 PNG is a few tens of KiB) while still matching the
+/// slippy tile resolution the map draws at.
+pub const TILE_SIZE: u32 = 256;
+
+/// The default WMS image format.
+pub const WMS_DEFAULT_FORMAT: &str = "image/png";
+/// The default WMS protocol version (1.1.1 uses `SRS`, 1.3.0 uses `CRS`).
+pub const WMS_DEFAULT_VERSION: &str = "1.1.1";
+/// The default WMS coordinate reference system.
+pub const WMS_DEFAULT_CRS: &str = "EPSG:3857";
+
+/// Where one imagery layer's pixels come from.
+///
+/// Old sessions and settings stored a plain URL string; [`ImagerySource::from_url`]
+/// turns those into a slippy template when they carry `{z}/{x}/{y}`, a WMS
+/// request when they name `SERVICE=WMS` and a `LAYERS`, and a generic template
+/// when they carry a coordinate placeholder such as `{bbox}`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ImagerySource {
+    /// A `{z}/{x}/{y}` slippy tile template (optionally with `{s}` hosts).
+    Slippy { template: String },
+    /// A WMS `GetMap` service: a base URL plus its request parameters.
+    Wms(WmsSource),
+    /// An arbitrary HTTP template with `{bbox}` or `{minx}/{miny}/{maxx}/{maxy}`.
+    Template { template: String },
+}
+
+/// The parameters of a WMS `GetMap` request.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WmsSource {
+    /// The service endpoint, without the `GetMap` query.
+    pub base_url: String,
+    /// Comma-separated layer names (`LAYERS`).
+    pub layers: String,
+    /// Comma-separated style names (`STYLES`), empty for the server default.
+    pub styles: String,
+    /// The image format (`FORMAT`), normally `image/png`.
+    pub format: String,
+    /// The WMS version; 1.1.1 sends `SRS`, 1.3.0 sends `CRS`.
+    pub version: String,
+    /// The requested CRS, `EPSG:3857` (default) or `EPSG:4326`.
+    pub crs: String,
+    /// Whether to ask for a transparent background (`TRANSPARENT`).
+    pub transparent: bool,
+}
+
+impl WmsSource {
+    /// A WMS source for `base_url` with the usual defaults.
+    pub fn new(base_url: impl Into<String>) -> Self {
+        Self {
+            base_url: base_url.into(),
+            layers: String::new(),
+            styles: String::new(),
+            format: WMS_DEFAULT_FORMAT.to_owned(),
+            version: WMS_DEFAULT_VERSION.to_owned(),
+            crs: WMS_DEFAULT_CRS.to_owned(),
+            transparent: true,
+        }
+    }
+
+    /// Checks the fields the dialog edits; used before a layer is added.
+    pub fn validate(&self) -> Result<(), String> {
+        if !is_http_url(&self.base_url) {
+            return Err("The WMS base URL must start with http:// or https://".to_owned());
+        }
+        if self.layers.trim().is_empty() {
+            return Err("Enter at least one WMS layer name".to_owned());
+        }
+        if self.format.trim().is_empty() {
+            return Err("Enter a WMS image format such as image/png".to_owned());
+        }
+        if self.version.trim().is_empty() {
+            return Err("Enter a WMS version such as 1.1.1 or 1.3.0".to_owned());
+        }
+        if !matches!(normalize_crs(&self.crs).as_str(), "EPSG:3857" | "EPSG:4326") {
+            return Err("The WMS CRS must be EPSG:3857 or EPSG:4326".to_owned());
+        }
+        Ok(())
+    }
+
+    /// The `GetMap` URL template with `{bbox}`, `{width}` and `{height}` in
+    /// place of the per-tile values. This is also the session serialisation, so
+    /// parsing it back recovers every field.
+    pub fn to_url(&self) -> String {
+        let mut params: Vec<(&str, String)> = vec![
+            ("SERVICE", "WMS".to_owned()),
+            ("VERSION", self.version.clone()),
+            ("REQUEST", "GetMap".to_owned()),
+            ("LAYERS", self.layers.clone()),
+            ("STYLES", self.styles.clone()),
+            ("FORMAT", self.format.clone()),
+            (
+                "TRANSPARENT",
+                if self.transparent { "TRUE" } else { "FALSE" }.to_owned(),
+            ),
+            ("WIDTH", "{width}".to_owned()),
+            ("HEIGHT", "{height}".to_owned()),
+        ];
+        let crs_key = if self.version.trim() == "1.3.0" { "CRS" } else { "SRS" };
+        params.push((crs_key, normalize_crs(&self.crs)));
+        params.push(("BBOX", "{bbox}".to_owned()));
+        join_query(&self.base_url, &params)
+    }
+
+    /// The `GetMap` URL for one tile bbox and size.
+    fn getmap_url(&self, bbox: &str, width: u32, height: u32) -> String {
+        let mut params: Vec<(&str, String)> = vec![
+            ("SERVICE", "WMS".to_owned()),
+            ("VERSION", self.version.clone()),
+            ("REQUEST", "GetMap".to_owned()),
+            ("LAYERS", self.layers.clone()),
+            ("STYLES", self.styles.clone()),
+            ("FORMAT", self.format.clone()),
+            (
+                "TRANSPARENT",
+                if self.transparent { "TRUE" } else { "FALSE" }.to_owned(),
+            ),
+            ("WIDTH", width.to_string()),
+            ("HEIGHT", height.to_string()),
+        ];
+        let crs_key = if self.version.trim() == "1.3.0" { "CRS" } else { "SRS" };
+        params.push((crs_key, normalize_crs(&self.crs)));
+        params.push(("BBOX", bbox.to_owned()));
+        join_query(&self.base_url, &params)
+    }
+
+    /// Reads a `GetMap` URL back into its fields. Unknown parameters are
+    /// dropped; the ones this source regenerates are all that matter.
+    pub fn from_url(url: &str) -> Self {
+        let (base, query) = split_query(url);
+        let mut source = Self::new(base);
+        for (key, value) in query_pairs(query) {
+            let value = percent_decode(&value);
+            match key.to_ascii_uppercase().as_str() {
+                "LAYERS" | "LAYER" => source.layers = value,
+                "STYLES" => source.styles = value,
+                "FORMAT" => source.format = value,
+                "VERSION" => source.version = value,
+                "CRS" | "SRS" => source.crs = normalize_crs(&value),
+                "TRANSPARENT" => {
+                    source.transparent =
+                        matches!(value.to_ascii_lowercase().as_str(), "true" | "1" | "yes")
+                }
+                _ => {}
+            }
+        }
+        source
+    }
+}
+
+impl ImagerySource {
+    /// Classifies a stored URL. Old sessions only have this string, so the
+    /// order matters: a WMS request also carries `{bbox}`, and only a URL
+    /// without any coordinate placeholder is rejected.
+    pub fn from_url(url: &str) -> Result<Self, String> {
+        let url = url.trim();
+        if url.is_empty() {
+            return Err("Enter an imagery URL".to_owned());
+        }
+        if !is_http_url(url) {
+            return Err("Imagery URLs must start with http:// or https://".to_owned());
+        }
+        let lower = url.to_ascii_lowercase();
+        let names_wms = lower.contains("service=wms")
+            || (query_has_key(url, "layers") && lower.contains("request=getmap"));
+        if names_wms {
+            let wms = WmsSource::from_url(url);
+            if !wms.layers.trim().is_empty() {
+                return Ok(Self::Wms(wms));
+            }
+        }
+        if url.contains("{z}") && url.contains("{x}") && url.contains("{y}") {
+            return Ok(Self::Slippy {
+                template: url.to_owned(),
+            });
+        }
+        if has_coordinate_placeholder(url) {
+            return Ok(Self::Template {
+                template: url.to_owned(),
+            });
+        }
+        Err(
+            "The URL needs {z}, {x} and {y}, or a {bbox} or {minx}/{miny}/{maxx}/{maxy} \
+             placeholder"
+                .to_owned(),
+        )
+    }
+
+    /// A short label for the layer list.
+    pub fn kind_label(&self) -> &'static str {
+        match self {
+            Self::Slippy { .. } => "Slippy",
+            Self::Wms(_) => "WMS",
+            Self::Template { .. } => "Template",
+        }
+    }
+
+    /// The URL as stored in a session or setting. For WMS this is the
+    /// `GetMap` template, which parses back into the same source.
+    pub fn to_url(&self) -> String {
+        match self {
+            Self::Slippy { template } | Self::Template { template } => template.clone(),
+            Self::Wms(wms) => wms.to_url(),
+        }
+    }
+
+    /// The URL of one tile, with `{s}` picking from `subdomains`.
+    pub fn tile_url(&self, z: u32, x: u32, y: u32, subdomains: &[String]) -> String {
+        match self {
+            Self::Slippy { template } | Self::Template { template } => {
+                fill_placeholders(template, z, x, y, subdomains)
+            }
+            Self::Wms(wms) => {
+                let (bbox, _) = tile_bbox(z, x, y);
+                let bbox = if normalize_crs(&wms.crs) == "EPSG:4326" {
+                    let (min_lat, min_lon, max_lat, max_lon) = tile_bounds(x, y, z);
+                    if wms.version.trim() == "1.3.0" {
+                        // WMS 1.3.0 uses latitude first for EPSG:4326.
+                        format!("{min_lat:.6},{min_lon:.6},{max_lat:.6},{max_lon:.6}")
+                    } else {
+                        format!("{min_lon:.6},{min_lat:.6},{max_lon:.6},{max_lat:.6}")
+                    }
+                } else {
+                    let (min_x, min_y, max_x, max_y) = bbox;
+                    format!("{min_x:.6},{min_y:.6},{max_x:.6},{max_y:.6}")
+                };
+                wms.getmap_url(&bbox, TILE_SIZE, TILE_SIZE)
+            }
+        }
+    }
+}
+
+/// Whether `url` starts with an http or https scheme. Nothing else is ever
+/// fetched (a `file://` template would read the local disk).
+pub fn is_http_url(url: &str) -> bool {
+    let lower = url.trim().to_ascii_lowercase();
+    lower.starts_with("http://") || lower.starts_with("https://")
+}
+
+/// Whether a template has a coordinate placeholder: `{bbox}` or all four
+/// `{minx}`, `{miny}`, `{maxx}`, `{maxy}` corners.
+pub fn has_coordinate_placeholder(template: &str) -> bool {
+    template.contains("{bbox}")
+        || (template.contains("{minx}")
+            && template.contains("{miny}")
+            && template.contains("{maxx}")
+            && template.contains("{maxy}"))
+}
+
+/// Fills the documented placeholders of a generic template.
+fn fill_placeholders(template: &str, z: u32, x: u32, y: u32, subdomains: &[String]) -> String {
+    let mut url = template
+        .replace("{z}", &z.to_string())
+        .replace("{x}", &x.to_string())
+        .replace("{y}", &y.to_string());
+    if url.contains("{s}") {
+        let subdomain = if subdomains.is_empty() {
+            crate::layers::DEFAULT_SUBDOMAINS[0]
+        } else {
+            subdomains[(u64::from(x) + u64::from(y)) as usize % subdomains.len()].as_str()
+        };
+        url = url.replace("{s}", subdomain);
+    }
+    if url.contains("{bbox}") || url.contains("{minx}") {
+        let (min_x, min_y, max_x, max_y) = web_mercator_tile_bbox(z, x, y);
+        url = url
+            .replace("{bbox}", &format!("{min_x:.6},{min_y:.6},{max_x:.6},{max_y:.6}"))
+            .replace("{minx}", &format!("{min_x:.6}"))
+            .replace("{miny}", &format!("{min_y:.6}"))
+            .replace("{maxx}", &format!("{max_x:.6}"))
+            .replace("{maxy}", &format!("{max_y:.6}"));
+    }
+    url.replace("{width}", &TILE_SIZE.to_string())
+        .replace("{height}", &TILE_SIZE.to_string())
+        .replace("{proj}", "EPSG:3857")
+        .replace("{srs}", "EPSG:3857")
+}
+
+/// The Web Mercator (EPSG:3857) bounds of one tile:
+/// (min_x, min_y, max_x, max_y) in metres, north at the smaller `y`.
+pub fn web_mercator_tile_bbox(z: u32, x: u32, y: u32) -> (f64, f64, f64, f64) {
+    const HALF_WORLD: f64 = 20_037_508.342_789_244;
+    let size = 2.0 * HALF_WORLD / 2f64.powi(z as i32);
+    let min_x = -HALF_WORLD + x as f64 * size;
+    let max_x = min_x + size;
+    let max_y = HALF_WORLD - y as f64 * size;
+    let min_y = max_y - size;
+    (min_x, min_y, max_x, max_y)
+}
+
+/// The geographic bounds of one tile: (min_lat, min_lon, max_lat, max_lon).
+pub fn tile_bounds(x: u32, y: u32, z: u32) -> (f64, f64, f64, f64) {
+    let n = 2f64.powi(z as i32);
+    let min_lon = x as f64 / n * 360.0 - 180.0;
+    let max_lon = (x + 1) as f64 / n * 360.0 - 180.0;
+    let north = unproject(0.0, 180.0 - y as f64 / n * 360.0).0;
+    let south = unproject(0.0, 180.0 - (y + 1) as f64 / n * 360.0).0;
+    (south, min_lon, north, max_lon)
+}
+
+/// The EPSG:3857 bbox and the tile size for one tile, kept in one place so the
+/// WMS and generic paths agree.
+fn tile_bbox(z: u32, x: u32, y: u32) -> ((f64, f64, f64, f64), u32) {
+    (web_mercator_tile_bbox(z, x, y), TILE_SIZE)
+}
+
+fn normalize_crs(crs: &str) -> String {
+    let crs = crs.trim().to_ascii_uppercase();
+    if crs == "3857" {
+        "EPSG:3857".to_owned()
+    } else if crs == "4326" {
+        "EPSG:4326".to_owned()
+    } else {
+        crs
+    }
+}
+
+/// Splits a URL into its base and query (without the `?`).
+fn split_query(url: &str) -> (&str, &str) {
+    match url.split_once('?') {
+        Some((base, query)) => (base, query),
+        None => (url, ""),
+    }
+}
+
+fn query_pairs(query: &str) -> Vec<(String, String)> {
+    query
+        .split('&')
+        .filter(|pair| !pair.is_empty())
+        .map(|pair| match pair.split_once('=') {
+            Some((key, value)) => (key.to_owned(), value.to_owned()),
+            None => (pair.to_owned(), String::new()),
+        })
+        .collect()
+}
+
+fn query_has_key(url: &str, wanted: &str) -> bool {
+    let (_, query) = split_query(url);
+    query_pairs(query)
+        .iter()
+        .any(|(key, _)| key.eq_ignore_ascii_case(wanted))
+}
+
+/// Appends `params` to `base` with `&` or `?` as needed, percent-encoding the
+/// values that would otherwise break the query or the session line.
+fn join_query(base: &str, params: &[(&str, String)]) -> String {
+    let mut url = base.trim().trim_end_matches(['?', '&']).to_owned();
+    url.push(if url.contains('?') { '&' } else { '?' });
+    for (index, (key, value)) in params.iter().enumerate() {
+        if index > 0 {
+            url.push('&');
+        }
+        url.push_str(key);
+        url.push('=');
+        url.push_str(&percent_encode(value));
+    }
+    url
+}
+
+fn percent_encode(value: &str) -> String {
+    let mut out = String::with_capacity(value.len());
+    for ch in value.chars() {
+        match ch {
+            '%' => out.push_str("%25"),
+            ' ' => out.push_str("%20"),
+            '&' => out.push_str("%26"),
+            '#' => out.push_str("%23"),
+            '\n' => out.push_str("%0A"),
+            '\r' => out.push_str("%0D"),
+            _ => out.push(ch),
+        }
+    }
+    out
+}
+
+fn percent_decode(value: &str) -> String {
+    let bytes = value.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        if bytes[index] == b'%' && index + 2 < bytes.len() {
+            let hex = &value[index + 1..index + 3];
+            if let Ok(byte) = u8::from_str_radix(hex, 16) {
+                out.push(byte);
+                index += 3;
+                continue;
+            }
+        }
+        out.push(bytes[index]);
+        index += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
 /// One imagery service from the built-in list or an imagery XML file.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ImageryPreset {
@@ -20,12 +417,15 @@ pub struct ImageryPreset {
 }
 
 impl ImageryPreset {
-    /// Whether the template can be fetched as map tiles: either `{z}/{x}/{y}`
-    /// or a WMS `{bbox}` request.
+    /// Whether the URL parses into a fetchable source: a slippy template, a
+    /// WMS `GetMap` service or a generic template with coordinate placeholders.
     pub fn is_usable(&self) -> bool {
-        let url = &self.url;
-        (url.contains("{z}") && url.contains("{x}") && url.contains("{y}"))
-            || (url.contains("{bbox}") && url.contains("{width}") && url.contains("{height}"))
+        ImagerySource::from_url(&self.url).is_ok()
+    }
+
+    /// The parsed source, or why the URL is not usable.
+    pub fn source(&self) -> Result<ImagerySource, String> {
+        ImagerySource::from_url(&self.url)
     }
 
     pub fn label(&self) -> String {
@@ -303,6 +703,60 @@ mod tests {
         names.sort_unstable();
         names.dedup();
         assert_eq!(names.len(), presets.len());
+    }
+
+    #[test]
+    fn old_urls_become_slippy_template_or_wms_sources() {
+        assert!(matches!(
+            ImagerySource::from_url("https://tiles.test/{z}/{x}/{y}.png").unwrap(),
+            ImagerySource::Slippy { .. }
+        ));
+        assert!(matches!(
+            ImagerySource::from_url(
+                "https://wms.test/get?BBOX={bbox}&WIDTH={width}&HEIGHT={height}"
+            )
+            .unwrap(),
+            ImagerySource::Template { .. }
+        ));
+        assert!(matches!(
+            ImagerySource::from_url(
+                "https://wms.test/get?minx={minx}&miny={miny}&maxx={maxx}&maxy={maxy}"
+            )
+            .unwrap(),
+            ImagerySource::Template { .. }
+        ));
+        assert!(matches!(
+            ImagerySource::from_url("https://wms.test/wms?SERVICE=WMS&LAYERS=ortho").unwrap(),
+            ImagerySource::Wms(_)
+        ));
+    }
+
+    #[test]
+    fn a_url_without_a_coordinate_placeholder_is_rejected() {
+        let error = ImagerySource::from_url("https://tiles.test/plain.png").unwrap_err();
+        assert!(error.contains("{z}"), "{error}");
+        assert!(ImagerySource::from_url("").is_err());
+    }
+
+    #[test]
+    fn only_http_urls_are_accepted() {
+        assert!(ImagerySource::from_url("file:///etc/passwd/{z}/{x}/{y}").is_err());
+        assert!(ImagerySource::from_url("ftp://tiles.test/{z}/{x}/{y}").is_err());
+        assert!(ImagerySource::from_url("https://tiles.test/{z}/{x}/{y}").is_ok());
+    }
+
+    #[test]
+    fn a_wms_source_round_trips_through_its_url() {
+        let mut wms = WmsSource::new("https://wms.test/geoserver/wms");
+        wms.layers = "ortho:photo".to_owned();
+        wms.styles = "bright".to_owned();
+        wms.format = "image/jpeg".to_owned();
+        wms.version = "1.3.0".to_owned();
+        wms.crs = "EPSG:4326".to_owned();
+        wms.transparent = false;
+        let source = ImagerySource::Wms(wms.clone());
+        let parsed = ImagerySource::from_url(&source.to_url()).unwrap();
+        assert_eq!(parsed, source);
     }
 
     #[test]

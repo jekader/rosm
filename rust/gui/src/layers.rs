@@ -14,7 +14,10 @@ use std::rc::Rc;
 use egui::{Color32, Painter, Pos2, Rect, TextureHandle, TextureOptions};
 
 use crate::app::RosmApp;
-use crate::map::{MapView, project, unproject};
+use crate::imagery::ImagerySource;
+use crate::map::{MapView, project};
+
+pub use crate::imagery::tile_bounds;
 
 /// Fetches one tile's bytes (PNG/JPEG...). The real one does HTTP; tests
 /// return a canned image.
@@ -128,12 +131,11 @@ struct ImageryTile {
     adjustment: ImageryAdjustment,
 }
 
-/// One imagery background: a tile URL template and its texture cache.
+/// One imagery background: a tile source and its texture cache.
 pub struct ImageryLayer {
     pub name: String,
-    /// `{z}`, `{x}` and `{y}` placeholders, e.g.
-    /// `https://tile.openstreetmap.org/{z}/{x}/{y}.png`.
-    pub url_template: String,
+    /// The slippy, WMS or generic template this layer fetches.
+    pub source: ImagerySource,
     /// Hosts used for the `{s}` subdomain placeholder; the tile coordinates
     /// pick one deterministically so a tile keeps its host on every retry.
     pub subdomains: Vec<String>,
@@ -161,14 +163,28 @@ pub struct ImageryLayer {
 pub const DEFAULT_SUBDOMAINS: &[&str] = &["a", "b", "c"];
 
 impl ImageryLayer {
+    /// A layer from a URL string. An unparseable URL is kept as a generic
+    /// template so old callers still get a layer; the add paths validate first.
     pub fn new(
         name: impl Into<String>,
         url_template: impl Into<String>,
         fetcher: Rc<dyn TileFetcher>,
     ) -> Self {
+        let url_template = url_template.into();
+        let source = ImagerySource::from_url(&url_template)
+            .unwrap_or(ImagerySource::Template { template: url_template });
+        Self::with_source(name, source, fetcher)
+    }
+
+    /// A layer from an already parsed source.
+    pub fn with_source(
+        name: impl Into<String>,
+        source: ImagerySource,
+        fetcher: Rc<dyn TileFetcher>,
+    ) -> Self {
         Self {
             name: name.into(),
-            url_template: url_template.into(),
+            source,
             subdomains: DEFAULT_SUBDOMAINS
                 .iter()
                 .map(|subdomain| (*subdomain).to_owned())
@@ -185,38 +201,20 @@ impl ImageryLayer {
         }
     }
 
-    /// The URL of one tile. Besides the `{z}/{x}/{y}` XYZ template this also
-    /// fills the WMS `GetMap` placeholders `{bbox}`, `{width}`, `{height}`,
-    /// `{proj}`/`{srs}` (EPSG:3857), so a whole WMS layer is fetched through
-    /// the same tile grid. `{s}` picks one of [`Self::subdomains`].
+    /// The URL of one tile, built by the layer's source (slippy, WMS or a
+    /// generic template). `{s}` picks one of [`Self::subdomains`].
     pub fn tile_url(&self, z: u32, x: u32, y: u32) -> String {
-        let mut url = self
-            .url_template
-            .replace("{z}", &z.to_string())
-            .replace("{x}", &x.to_string())
-            .replace("{y}", &y.to_string());
-        if url.contains("{s}") {
-            let subdomain = if self.subdomains.is_empty() {
-                DEFAULT_SUBDOMAINS[0]
-            } else {
-                self.subdomains[(u64::from(x) + u64::from(y)) as usize % self.subdomains.len()]
-                    .as_str()
-            };
-            url = url.replace("{s}", subdomain);
-        }
-        if url.contains("{bbox}") {
-            let (min_x, min_y, max_x, max_y) = web_mercator_tile_bbox(z, x, y);
-            url = url.replace(
-                "{bbox}",
-                &format!("{min_x:.6},{min_y:.6},{max_x:.6},{max_y:.6}"),
-            );
-        }
-        url = url
-            .replace("{width}", "256")
-            .replace("{height}", "256")
-            .replace("{proj}", "EPSG:3857")
-            .replace("{srs}", "EPSG:3857");
-        url
+        self.source.tile_url(z, x, y, &self.subdomains)
+    }
+
+    /// The source URL as stored in a session or setting.
+    pub fn url_template(&self) -> String {
+        self.source.to_url()
+    }
+
+    /// A short source-kind label for the layer list.
+    pub fn kind_label(&self) -> &'static str {
+        self.source.kind_label()
     }
 
     /// How many tiles have been fetched (successfully or not), for tests.
@@ -560,7 +558,7 @@ impl Layer {
 
     pub fn kind_label(&self) -> &'static str {
         match self {
-            Self::Imagery(_) => "imagery",
+            Self::Imagery(imagery) => imagery.kind_label(),
             Self::Gpx(_) => "GPX",
         }
     }
@@ -572,10 +570,10 @@ impl Layer {
         }
     }
 
-    /// The tooltip detail: the tile template or the GPX file path.
+    /// The tooltip detail: the source URL template or the GPX file path.
     pub fn detail(&self) -> String {
         match self {
-            Self::Imagery(layer) => layer.url_template.clone(),
+            Self::Imagery(layer) => layer.url_template(),
             Self::Gpx(layer) => layer
                 .path
                 .as_ref()
@@ -687,7 +685,11 @@ impl Layers {
     /// Adds the configured default provider when it is not open yet.
     pub fn add_default_imagery(&mut self) -> Option<usize> {
         let url = self.default_imagery.clone()?;
-        if self.items.iter().any(|layer| matches!(layer, Layer::Imagery(imagery) if imagery.url_template == url)) {
+        if self
+            .items
+            .iter()
+            .any(|layer| matches!(layer, Layer::Imagery(imagery) if imagery.url_template() == url))
+        {
             return None;
         }
         let name = self
@@ -696,7 +698,7 @@ impl Layers {
             .find(|preset| preset.url == url)
             .map(|preset| preset.name.clone())
             .unwrap_or_else(|| url.clone());
-        Some(self.add_imagery_named(&name, &url))
+        self.add_imagery_named(&name, &url).ok()
     }
 
     /// Applies a new per-layer tile cache size to every imagery layer.
@@ -755,28 +757,36 @@ impl Layers {
         true
     }
 
-    /// Adds an imagery layer using the real HTTP fetcher.
-    pub fn add_imagery(&mut self, url: &str) -> usize {
+    /// Adds an imagery layer using the real HTTP fetcher. The URL is parsed
+    /// into a slippy, WMS or generic source first; an unusable one is an error.
+    pub fn add_imagery(&mut self, url: &str) -> Result<usize, String> {
         self.add_imagery_with(url, Rc::new(HttpTileFetcher))
     }
 
     /// Adds an imagery layer with a preset name and the real HTTP fetcher.
-    pub fn add_imagery_named(&mut self, name: &str, url: &str) -> usize {
-        self.add_imagery_named_with(name, url, Rc::new(HttpTileFetcher))
+    pub fn add_imagery_named(&mut self, name: &str, url: &str) -> Result<usize, String> {
+        let source = ImagerySource::from_url(url)?;
+        Ok(self.add_imagery_source(name, source, Rc::new(HttpTileFetcher)))
     }
 
     /// Adds an imagery layer with an injected fetcher (tests).
-    pub fn add_imagery_with(&mut self, url: &str, fetcher: Rc<dyn TileFetcher>) -> usize {
-        self.add_imagery_named_with(&imagery_name(url), url, fetcher)
-    }
-
-    fn add_imagery_named_with(
+    pub fn add_imagery_with(
         &mut self,
-        name: &str,
         url: &str,
         fetcher: Rc<dyn TileFetcher>,
+    ) -> Result<usize, String> {
+        let source = ImagerySource::from_url(url)?;
+        Ok(self.add_imagery_source(&imagery_name(url), source, fetcher))
+    }
+
+    /// Adds a layer from a source that has already been validated.
+    pub fn add_imagery_source(
+        &mut self,
+        name: &str,
+        source: ImagerySource,
+        fetcher: Rc<dyn TileFetcher>,
     ) -> usize {
-        let mut layer = ImageryLayer::new(name, url, fetcher);
+        let mut layer = ImageryLayer::with_source(name, source, fetcher);
         layer.max_tiles = self.imagery_cache_tiles.max(16);
         self.items.push(Layer::Imagery(layer));
         self.items.len() - 1
@@ -823,30 +833,24 @@ impl Layers {
 }
 
 impl RosmApp {
-    /// Adds the imagery URL typed in the dialog.
+    /// Adds the imagery source typed in the dialog.
     pub fn add_imagery_layer(&mut self) {
         let url = self.layers.imagery_url.trim().to_owned();
-        if url.is_empty() {
-            self.layers.error = Some("Enter a tile URL template".to_owned());
-            return;
-        }
-        let xyz = url.contains("{z}") && url.contains("{x}") && url.contains("{y}");
-        let wms = url.contains("{bbox}") && url.contains("{width}") && url.contains("{height}");
-        if !xyz && !wms {
-            self.layers.error = Some(
-                "The URL needs {z}, {x} and {y}, or the WMS {bbox}, {width} and {height} \
-                 placeholders"
-                    .to_owned(),
-            );
-            return;
-        }
+        let source = match ImagerySource::from_url(&url) {
+            Ok(source) => source,
+            Err(error) => {
+                self.layers.error = Some(error);
+                return;
+            }
+        };
         let preset_name = self.layers.imagery_name.trim().to_owned();
         let name = if preset_name.is_empty() {
             imagery_name(&url)
         } else {
             preset_name
         };
-        self.layers.add_imagery_named(&name, &url);
+        self.layers
+            .add_imagery_source(&name, source, Rc::new(HttpTileFetcher));
         self.layers.imagery_dialog = false;
         self.layers.imagery_name.clear();
         self.layers.error = None;
@@ -936,28 +940,6 @@ pub fn tile_coords(lat: f64, lon: f64, z: u32) -> (f64, f64) {
     let (_, mercator_y) = project(lat, lon);
     let y = (180.0 - mercator_y) / 360.0 * n;
     (x, y)
-}
-
-/// The Web Mercator (EPSG:3857) bounds of one tile:
-/// (min_x, min_y, max_x, max_y) in metres, north at the smaller `y`.
-pub fn web_mercator_tile_bbox(z: u32, x: u32, y: u32) -> (f64, f64, f64, f64) {
-    const HALF_WORLD: f64 = 20_037_508.342_789_244;
-    let size = 2.0 * HALF_WORLD / 2f64.powi(z as i32);
-    let min_x = -HALF_WORLD + x as f64 * size;
-    let max_x = min_x + size;
-    let max_y = HALF_WORLD - y as f64 * size;
-    let min_y = max_y - size;
-    (min_x, min_y, max_x, max_y)
-}
-
-/// The geographic bounds of one tile: (min_lat, min_lon, max_lat, max_lon).
-pub fn tile_bounds(x: u32, y: u32, z: u32) -> (f64, f64, f64, f64) {
-    let n = 2f64.powi(z as i32);
-    let min_lon = x as f64 / n * 360.0 - 180.0;
-    let max_lon = (x + 1) as f64 / n * 360.0 - 180.0;
-    let north = unproject(0.0, 180.0 - y as f64 / n * 360.0).0;
-    let south = unproject(0.0, 180.0 - (y + 1) as f64 / n * 360.0).0;
-    (south, min_lon, north, max_lon)
 }
 
 #[cfg(test)]
@@ -1423,13 +1405,15 @@ mod tests {
         app.map.center_lat = 52.9;
         app.map.center_lon = 8.4;
         app.map.zoom = 500.0;
-        app.layers.add_imagery_with(
-            "https://tiles.test/{z}/{x}/{y}.png",
-            Rc::new(FakeFetcher {
-                calls: RefCell::new(Vec::new()),
-                bytes: png(),
-            }),
-        );
+        app.layers
+            .add_imagery_with(
+                "https://tiles.test/{z}/{x}/{y}.png",
+                Rc::new(FakeFetcher {
+                    calls: RefCell::new(Vec::new()),
+                    bytes: png(),
+                }),
+            )
+            .unwrap();
         let rect = Rect::from_min_size(Pos2::ZERO, egui::vec2(640.0, 480.0));
         let (node_lat, node_lon) = {
             let node = app.data().node(1).unwrap();

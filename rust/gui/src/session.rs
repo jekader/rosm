@@ -116,7 +116,7 @@ impl Session {
                     }
                 }
                 Layer::Imagery(imagery) => {
-                    session.imagery.push(imagery.url_template.clone());
+                    session.imagery.push(imagery.url_template());
                     session
                         .imagery_offsets
                         .push((imagery.offset.east, imagery.offset.north));
@@ -364,11 +364,16 @@ impl RosmApp {
             }
         }
         for (index, imagery) in session.imagery.iter().enumerate() {
-            let layer_index = self.layers.add_imagery(imagery);
-            if let Some((east, north)) = session.imagery_offsets.get(index)
-                && let Some(Layer::Imagery(layer)) = self.layers.items.get_mut(layer_index)
-            {
-                layer.set_offset(*east, *north);
+            match self.layers.add_imagery(imagery) {
+                Ok(layer_index) => {
+                    if let Some((east, north)) = session.imagery_offsets.get(index)
+                        && let Some(Layer::Imagery(layer)) =
+                            self.layers.items.get_mut(layer_index)
+                    {
+                        layer.set_offset(*east, *north);
+                    }
+                }
+                Err(error) => problems.push(error),
             }
         }
         self.shell.set_status(self.shell.tf("Loaded session {0}", &[&path.display()]));
@@ -508,10 +513,12 @@ mod tests {
         app.map.zoom = 900.0;
         app.map.show_nodes = false;
         app.shell.theme = ThemeMode::Light;
-        app.layers.add_imagery_with(
-            "https://tiles.test/{z}/{x}/{y}.png",
-            std::rc::Rc::new(EmptyFetcher),
-        );
+        app.layers
+            .add_imagery_with(
+                "https://tiles.test/{z}/{x}/{y}.png",
+                std::rc::Rc::new(EmptyFetcher),
+            )
+            .unwrap();
         let path = std::env::temp_dir().join("rosm-gui-session-test.rosmsession");
         app.save_session(&path).unwrap();
 
@@ -530,10 +537,12 @@ mod tests {
     #[test]
     fn imagery_offsets_round_trip_through_the_session() {
         let mut app = fixture();
-        app.layers.add_imagery_with(
-            "https://tiles.test/{z}/{x}/{y}.png",
-            std::rc::Rc::new(EmptyFetcher),
-        );
+        app.layers
+            .add_imagery_with(
+                "https://tiles.test/{z}/{x}/{y}.png",
+                std::rc::Rc::new(EmptyFetcher),
+            )
+            .unwrap();
         app.layers.topmost_imagery_mut().unwrap().set_offset(8.5, -2.0);
         let path = std::env::temp_dir().join(format!(
             "rosm-gui-session-offset-{}.rosmsession",

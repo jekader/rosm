@@ -2108,14 +2108,14 @@ impl RosmApp {
                 }
                 Err(error) => self.shell.set_status(error.to_string()),
             },
-            RemoteCommand::Imagery { url } => {
-                if !url.contains("{z}") || !url.contains("{x}") || !url.contains("{y}") {
-                    self.shell.set_status(self.shell.t("Remote control: the imagery URL needs {z}, {x} and {y}"));
-                } else {
-                    self.layers.add_imagery(&url);
+            RemoteCommand::Imagery { url } => match self.layers.add_imagery(&url) {
+                Ok(_) => {
                     self.shell.set_status(self.shell.tf("Remote control: added imagery {0}", &[&url]));
                 }
-            }
+                Err(error) => {
+                    self.shell.set_status(self.shell.tf("Remote control: {0}", &[&error]));
+                }
+            },
             RemoteCommand::LoadObject {
                 objects,
                 relation_members,

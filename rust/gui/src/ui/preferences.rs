@@ -886,8 +886,13 @@ fn imagery_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
         }
     }
     if let Some((name, url)) = add_now {
-        app.layers.add_imagery_named(&name, &url);
-        app.shell.preferences.message = Some(format!("{} {name}", tr.t("Added imagery layer")));
+        match app.layers.add_imagery_named(&name, &url) {
+            Ok(_) => {
+                app.shell.preferences.message =
+                    Some(format!("{} {name}", tr.t("Added imagery layer")));
+            }
+            Err(error) => app.shell.preferences.error = Some(error),
+        }
     }
 
     ui.separator();

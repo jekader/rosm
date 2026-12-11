@@ -491,7 +491,7 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
         }
         "imagery" => {
             app.layers
-                .add_imagery_with(rest.trim(), std::rc::Rc::new(NoTileFetcher));
+                .add_imagery_with(rest.trim(), std::rc::Rc::new(NoTileFetcher))?;
         }
         "imagery-offset" => {
             // imagery-offset EAST NORTH (metres) on the topmost imagery layer.

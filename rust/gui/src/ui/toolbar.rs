@@ -222,7 +222,7 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
                 .inner_margin(Margin::symmetric(8, 4)),
         )
         .show(ui, |ui| {
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 let items: Vec<ToolbarItem> = app.shell.toolbar.visible().collect();
                 for (index, item) in items.iter().copied().enumerate() {
                     if index > 0 && item.starts_group() {

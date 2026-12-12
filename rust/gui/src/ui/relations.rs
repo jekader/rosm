@@ -189,8 +189,16 @@ fn list_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 .auto_shrink([false, true])
                 .show(ui, |ui| {
                     for (id, label, editing) in rows {
-                        ui.horizontal(|ui| {
-                            if ui.selectable_label(editing, label).clicked() {
+                        ui.horizontal_wrapped(|ui| {
+                            if ui
+                                .add(
+                                    egui::Button::new(label)
+                                        .selected(editing)
+                                        .frame(false)
+                                        .truncate(),
+                                )
+                                .clicked()
+                            {
                                 app.open_relation_editor(id);
                             }
                             if ui.small_button(tr.t("Edit")).clicked() {
@@ -275,7 +283,7 @@ fn editor_window(app: &mut RosmApp, ui: &mut egui::Ui) {
         egui::vec2(600.0, 520.0),
     )
     .open(&mut open)
-    .show(&ctx, |ui| {            ui.horizontal(|ui| {
+    .show(&ctx, |ui| {            ui.horizontal_wrapped(|ui| {
                 ui.label(
                     RichText::new(tr.tf(
                         "{0} members - tick rows to remove, edit roles, reorder with the arrows",
@@ -507,7 +515,7 @@ fn editor_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                                         }
                                     }
                                 }
-                                ui.horizontal(|ui| {
+                                ui.horizontal_wrapped(|ui| {
                                     if ui
                                         .add_enabled(index > 0, Button::new(tr.t("↑")))
                                         .on_hover_text(tr.t("Move up"))

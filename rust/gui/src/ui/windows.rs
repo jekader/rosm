@@ -141,6 +141,20 @@ fn cascade(kind: &str) -> Vec2 {
 }
 
 /// Where a kind of window prefers to open the first time.
+/// Fits a preferred window size into the available area.
+///
+/// The minimum is lowered when the area itself is smaller than a window's
+/// minimum (a tiny window with a wrapped status bar): a plain
+/// `clamp(60.0, area.height())` would panic on an inverted range.
+fn fit_window_size(size: Vec2, area: Rect) -> Vec2 {
+    let width = area.width().max(1.0);
+    let height = area.height().max(1.0);
+    Vec2::new(
+        size.x.clamp(160.0_f32.min(width), width),
+        size.y.clamp(60.0_f32.min(height), height),
+    )
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Placement {
     /// Below the toolbar, cascaded per kind.
@@ -211,10 +225,7 @@ pub fn window_with_placement<'a>(
     let size = remembered
         .map(|geometry| geometry.size)
         .unwrap_or(preferred_size);
-    let size = Vec2::new(
-        size.x.clamp(160.0, area.width()),
-        size.y.clamp(60.0, area.height()),
-    );
+    let size = fit_window_size(size, area);
     let pos = remembered
         .map(|geometry| geometry.pos)
         .unwrap_or_else(|| default_pos(kind, area, size, placement));
@@ -306,6 +317,22 @@ mod tests {
         let tiny = Rect::from_min_size(Pos2::new(0.0, 0.0), Vec2::new(200.0, 100.0));
         let pos = default_pos("layer_info", tiny, size, Placement::Cascade);
         assert!(tiny.contains(pos), "{pos:?}");
+        // A window fits an area even when it is smaller than the minimum
+        // size, instead of panicking on an inverted clamp range.
+        let too_small = Rect::from_min_size(Pos2::new(0.0, 0.0), Vec2::new(120.0, 50.0));
+        assert_eq!(
+            fit_window_size(Vec2::new(420.0, 320.0), too_small),
+            Vec2::new(120.0, 50.0)
+        );
+        let roomy = Rect::from_min_size(Pos2::ZERO, Vec2::new(600.0, 400.0));
+        assert_eq!(
+            fit_window_size(Vec2::new(420.0, 320.0), roomy),
+            Vec2::new(420.0, 320.0)
+        );
+        assert_eq!(
+            fit_window_size(Vec2::new(100.0, 20.0), roomy),
+            Vec2::new(160.0, 60.0)
+        );
     }
 
     #[test]

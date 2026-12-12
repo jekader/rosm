@@ -25,7 +25,7 @@ fn validator_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     )
     .open(&mut open)
     .show(ui.ctx(), |ui| {
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 if ui.button(tr.t("Run validation")).clicked() {
                     app.run_validator();
                 }
@@ -74,16 +74,25 @@ fn validator_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                             error.test,
                             error.summary()
                         );
-                        ui.horizontal(|ui| {
-                            if ui
-                                .selectable_label(
-                                    app.validator.selected == Some(index),
-                                    RichText::new(label).color(color),
-                                )
-                                .clicked()
-                            {
-                                clicked = Some(index);
-                            }
+                        // The finding truncates on its own row and the
+                        // actions wrap below it, so a long message never
+                        // pushes a button past the window edge.
+                        let selected = app.validator.selected == Some(index);
+                        let mut text = RichText::new(label).color(color);
+                        if selected {
+                            text = text.background_color(ui.visuals().selection.bg_fill);
+                        }
+                        if ui
+                            .add(
+                                egui::Label::new(text)
+                                    .truncate()
+                                    .sense(egui::Sense::click()),
+                            )
+                            .clicked()
+                        {
+                            clicked = Some(index);
+                        }
+                        ui.horizontal_wrapped(|ui| {
                             if let Some(fix) = error.fixes.first()
                                 && ui
                                     .small_button(tr.t("Fix"))
@@ -145,7 +154,7 @@ fn validator_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 ui.label(RichText::new(summary).weak().size(11.5));
             }
             ui.separator();
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 if ui
                     .add_enabled(
                         app.validator
@@ -244,7 +253,7 @@ fn management_window(app: &mut RosmApp, ui: &mut egui::Ui) {
             ui.label(
                 RichText::new(tr.t(
                     "Switch checks off or override their severity; these are the same \
-                     choices as Preferences → Validator.",
+                     choices as Preferences -> Validator.",
                 ))
                 .weak()
                 .size(11.5),

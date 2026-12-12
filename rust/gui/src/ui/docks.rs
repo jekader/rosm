@@ -152,7 +152,7 @@ fn notes_section(app: &mut RosmApp, ui: &mut egui::Ui) {
     {
         app.services.notes.visible = visible;
     }
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         if ui
             .button(tr.t("Download notes in view"))
             .on_hover_text(tr.t("Fetch the OSM notes of the visible map"))
@@ -245,20 +245,25 @@ pub(crate) fn notes_list(app: &mut RosmApp, ui: &mut egui::Ui, max_height: f32) 
                     ui.label(RichText::new("●").color(color));
                     let selected = app.services.notes.selected == Some(id);
                     if ui
-                        .selectable_label(selected, format!("#{id} {text}"))
+                        .add(
+                            egui::Button::new(format!("#{id} {text}"))
+                                .selected(selected)
+                                .frame(false)
+                                .truncate(),
+                        )
                         .on_hover_text(tr.t("Open the note detail"))
                         .clicked()
                     {
                         details = Some(id);
                     }
+                });
+                ui.horizontal_wrapped(|ui| {
                     let state = tr.t(if open { "open" } else { "closed" });
                     ui.label(
                         RichText::new(format!("{state} · {age} · {comments}"))
                             .weak()
                             .size(11.0),
                     );
-                });
-                ui.horizontal(|ui| {
                     if ui
                         .small_button(tr.t("Zoom"))
                         .on_hover_text(tr.t("Centre the map on the note"))
@@ -326,7 +331,7 @@ fn layer_list(app: &mut RosmApp, ui: &mut egui::Ui) {
 }
 
 /// Width the row's per-layer action buttons reserve on the right.
-const LAYER_ACTIONS_WIDTH: f32 = 76.0;
+const LAYER_ACTIONS_WIDTH: f32 = 88.0;
 
 /// One dock row: the visibility checkbox, a type icon chip, the left-aligned
 /// name and the per-layer actions on the right. Returns the name rectangle so
@@ -733,7 +738,7 @@ fn extra_layer_info(app: &mut RosmApp, ui: &mut egui::Ui, index: usize) {
         } else {
             1.0
         };
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             if ui
                 .small_button("←")
                 .on_hover_text(format!("{} ({step} m)", tr.t("Move imagery west")))
@@ -784,7 +789,7 @@ fn extra_layer_info(app: &mut RosmApp, ui: &mut egui::Ui, index: usize) {
     let has_bounds = layer_dock::layer_bounds(app, LayerRef::Extra(index)).is_some();
     let is_gpx = matches!(app.layers.items.get(index), Some(Layer::Gpx(_)));
     ui.separator();
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         if ui
             .add_enabled(has_bounds, egui::Button::new(tr.t("Zoom to layer data")))
             .clicked()

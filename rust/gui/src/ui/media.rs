@@ -42,7 +42,7 @@ fn media_window(app: &mut RosmApp, ctx: &egui::Context) {
     .open(&mut open)
     .show(ctx, |ui| {
             let media = &mut app.media;
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 ui.label(tr.t("File or folder:"));
                 ui.add(
                     egui::TextEdit::singleline(&mut media.path_input)

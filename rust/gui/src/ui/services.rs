@@ -109,7 +109,7 @@ fn notes_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     )
     .open(&mut open)
     .show(ui.ctx(), |ui| {
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 if ui
                     .button(tr.t("Download notes in view"))
                     .on_hover_text(tr.t("Fetch the OSM notes of the visible map"))
@@ -132,7 +132,7 @@ fn notes_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                     app.services.notes.detail_open = false;
                 }
             });
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 ui.label(tr.t("Limit"));
                 ui.add(
                     egui::DragValue::new(&mut app.services.notes.limit)
@@ -143,7 +143,7 @@ fn notes_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 ui.add(egui::DragValue::new(&mut app.services.notes.closed_days).range(-1..=3650))
                     .on_hover_text(tr.t("-1 includes every closed note, 0 only open ones"));
             });
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 let hint = match app.services.notes.new_position {
                     Some((lat, lon)) => format!("{} {lat:.5}, {lon:.5}", tr.t("New note at")),
                     None => tr.t("New note at the map centre").to_owned(),
@@ -250,7 +250,7 @@ fn note_detail_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                     .desired_rows(2)
                     .hint_text(tr.t("Comment or resolution text")),
             );
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 if ui
                     .button(tr.t("Comment"))
                     .on_hover_text(tr.t("Add the text as a comment"))
@@ -465,7 +465,7 @@ fn changeset_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     )
     .open(&mut open)
     .show(ui.ctx(), |ui| {
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 ui.label(tr.t("Changeset"));
                 let response = ui.add(
                     egui::TextEdit::singleline(&mut app.services.changesets.id_input)
@@ -559,7 +559,7 @@ fn changeset_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                                 }
                             }
                         });
-                    ui.horizontal(|ui| {
+                    ui.horizontal_wrapped(|ui| {
                         if ui
                             .add_enabled(current_page > 0, egui::Button::new("◀"))
                             .on_hover_text(tr.t("Previous page"))
@@ -647,7 +647,7 @@ fn changeset_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                             }
                         });
                 }
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     ui.add(
                         egui::TextEdit::singleline(&mut app.services.changesets.tag_key)
                             .desired_width(120.0)
@@ -688,7 +688,7 @@ fn changeset_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 ui.separator();
                 let total =
                     contents.nodes.len() + contents.ways.len() + contents.relations.len();
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     ui.label(format!("{total} {}", tr.t("primitive(s) in the changeset")));
                     if ui
                         .small_button(tr.t("Merge into data"))
@@ -817,7 +817,7 @@ fn changeset_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 });
             }
             ui.separator();
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 ui.add(
                     TextEdit::singleline(&mut app.services.changesets.comment)
                         .desired_width(260.0)
@@ -929,7 +929,7 @@ fn conflict_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     .show(ui.ctx(), |ui| {
             let total = app.services.conflicts.items.len();
             let unresolved = app.services.conflicts.unresolved();
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 ui.label(
                     RichText::new(format!(
                         "{total} {}, {unresolved} {}",
@@ -986,7 +986,7 @@ fn conflict_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 conflict_item_panel(app, ui, index, tr);
             }
             ui.separator();
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 let all_resolved = app.services.conflicts.all_resolved();
                 let retry = ui
                     .add_enabled(all_resolved, Button::new(tr.t("Retry upload")))

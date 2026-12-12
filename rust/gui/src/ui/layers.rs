@@ -119,7 +119,7 @@ fn save_layers_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                             } else {
                                 row.path.clone()
                             };
-                            ui.label(RichText::new(path).weak());
+                            ui.add(egui::Label::new(RichText::new(path).weak()).truncate());
                             if ui.button(tr.t("Browse…")).clicked() {
                                 browse = Some(index);
                             }

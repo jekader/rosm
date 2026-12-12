@@ -3423,6 +3423,8 @@ impl RosmApp {
         self.shell
             .toolbar
             .restore(&saved.toolbar_order, &saved.toolbar_hidden);
+        // The shortcuts above decide whether a plugin map mode may bind.
+        self.refresh_plugin_modes();
         self.windows.restore(&saved.window_geometry);
         self.layers.imagery_cache_tiles = saved.imagery_cache_tiles.max(16);
         self.layers.disabled_imagery = saved.disabled_imagery.iter().cloned().collect();

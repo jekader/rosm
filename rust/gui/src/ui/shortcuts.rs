@@ -1035,6 +1035,27 @@ pub fn handle(app: &mut RosmApp, ctx: &Context) {
         }
         return;
     }
+    // A plugin map mode owns Escape and its own shortcut while it is active,
+    // so the built-in Escape command does not also clear the selection.
+    if !typing
+        && app.plugin_mode.is_some()
+        && ctx.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Escape))
+    {
+        app.escape_plugin_map_mode();
+        return;
+    }
+    if !typing {
+        let modes = app.plugin_map_modes.clone();
+        for (plugin_id, mode) in modes {
+            let Some(binding) = mode.shortcut.as_deref().and_then(KeyBinding::parse) else {
+                continue;
+            };
+            if ctx.input_mut(|input| input.consume_shortcut(&binding.shortcut())) {
+                app.toggle_plugin_map_mode(&plugin_id, &mode.id);
+                return;
+            }
+        }
+    }
     for command in Command::ALL {
         if typing && command != Command::Quit {
             continue;

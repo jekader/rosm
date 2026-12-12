@@ -230,6 +230,36 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
                     }
                     toolbar_button(app, ui, item);
                 }
+                // Plugin map modes are dynamic, so they sit after the
+                // configurable buttons instead of in the ToolbarPrefs order.
+                if !app.plugin_map_modes.is_empty() {
+                    ui.separator();
+                    let modes = app.plugin_map_modes.clone();
+                    for (plugin_id, mode) in modes {
+                        let Some(icon) = icons::map_mode_icon(&mode.icon) else {
+                            continue;
+                        };
+                        let active = app.plugin_mode.as_ref().is_some_and(|active| {
+                            active.plugin_id == plugin_id && active.mode.id == mode.id
+                        });
+                        let shortcut = mode
+                            .shortcut
+                            .as_deref()
+                            .map(|text| format!(" ({text})"))
+                            .unwrap_or_default();
+                        let label = format!("{} map mode{shortcut}", mode.name);
+                        if icons::icon_button(
+                            ui,
+                            icon,
+                            active,
+                            true,
+                            egui::vec2(26.0, 22.0),
+                            &label,
+                        ) {
+                            app.toggle_plugin_map_mode(&plugin_id, &mode.id);
+                        }
+                    }
+                }
             });
         });
 }

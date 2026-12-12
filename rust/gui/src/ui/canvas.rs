@@ -72,7 +72,7 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
             Some(target) => target.resolve(&app.map, rect, app.data()),
             None => response.hover_pos(),
         };
-        let (shift, ctrl, _alt) = app.forced_modifiers.unwrap_or_else(|| {
+        let (shift, ctrl, alt) = app.forced_modifiers.unwrap_or_else(|| {
             ui.input(|input| {
                 (
                     input.modifiers.shift,
@@ -94,213 +94,233 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
         // in the same frame instead of waiting for the next input event.
         // Only the primary button runs the tool: a right-button drag always
         // pans and must never start a rubber band or move a node.
-        // Select/move is a two-phase gesture: the target is captured on press
-        // with the hover picking, and only a pointer beyond the threshold
-        // commits to moving it or to a rubber-band box on empty space.
+        // A plugin map mode owns the primary button; the built-in tool block
+        // below is skipped while one is active.
+        let plugin_mode_active = app.plugin_mode.is_some();
         let drawing_notes = app.services.notes.drawing_box;
-        // PlayHeadDragMode: a press captures the position, dragging follows the
-        // pointer along the track and Esc (in the command handler) restores it.
-        let playhead_dragging = app.shell.tool == Tool::PlayHead;
-        if playhead_dragging && response.drag_started_by(egui::PointerButton::Primary) {
-            app.playhead
-                .begin(&app.media, std::time::Instant::now());
+        if plugin_mode_active {
+            let modifiers = rosm_core::plugin::Modifiers::new(shift, ctrl, alt);
+            handle_plugin_mode_events(app, rect, ui, &response, hover_pos, modifiers);
         }
-        if playhead_dragging
-            && (response.dragged_by(egui::PointerButton::Primary)
-                || response.drag_started_by(egui::PointerButton::Primary))
-            && let Some(pos) = response.interact_pointer_pos()
-        {
-            let (lat, lon) = app.map.lat_lon_at(rect, pos);
-            app.move_playhead_to(lat, lon);
-            ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
-        }
-        if playhead_dragging && response.drag_stopped_by(egui::PointerButton::Primary) {
-            app.playhead.finish();
-        }
-        let select_dragging = if app.shell.tool == Tool::Select
-            && !imagery_dragging
-            && !drawing_notes
-        {
-            handle_select_pointer(app, rect, ui, &response)
-        } else {
-            false
-        };
-        if response.drag_started_by(egui::PointerButton::Primary)
-            && app.shell.tool != Tool::Select
-            && !imagery_dragging
-            && !drawing_notes
-        {
-            let (shift, ctrl, alt) = ui.input(|input| {
-                (input.modifiers.shift, input.modifiers.ctrl, input.modifiers.alt)
-            });
-            start_drag(app, rect, &response, shift, ctrl, alt);
-        }
-        if !imagery_dragging && !drawing_notes && app.shell.tool == Tool::Lasso {
-            if response.drag_started_by(egui::PointerButton::Primary) {
-                app.lasso.cancel();
-                if let Some(pos) = response.interact_pointer_pos() {
-                    let (lat, lon) = app.map.lat_lon_at(rect, pos);
-                    app.lasso_add(lat, lon);
+        if !plugin_mode_active {
+            // Select/move is a two-phase gesture: the target is captured on press
+            // with the hover picking, and only a pointer beyond the threshold
+            // commits to moving it or to a rubber-band box on empty space.
+            // PlayHeadDragMode: a press captures the position, dragging follows the
+            // pointer along the track and Esc (in the command handler) restores it.
+            let playhead_dragging = app.shell.tool == Tool::PlayHead;
+            if playhead_dragging && response.drag_started_by(egui::PointerButton::Primary) {
+                app.playhead
+                    .begin(&app.media, std::time::Instant::now());
+            }
+            if playhead_dragging
+                && (response.dragged_by(egui::PointerButton::Primary)
+                    || response.drag_started_by(egui::PointerButton::Primary))
+                && let Some(pos) = response.interact_pointer_pos()
+            {
+                let (lat, lon) = app.map.lat_lon_at(rect, pos);
+                app.move_playhead_to(lat, lon);
+                ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
+            }
+            if playhead_dragging && response.drag_stopped_by(egui::PointerButton::Primary) {
+                app.playhead.finish();
+            }
+            let select_dragging = if app.shell.tool == Tool::Select
+                && !imagery_dragging
+                && !drawing_notes
+            {
+                handle_select_pointer(app, rect, ui, &response)
+            } else {
+                false
+            };
+            if response.drag_started_by(egui::PointerButton::Primary)
+                && app.shell.tool != Tool::Select
+                && !imagery_dragging
+                && !drawing_notes
+            {
+                let (shift, ctrl, alt) = ui.input(|input| {
+                    (input.modifiers.shift, input.modifiers.ctrl, input.modifiers.alt)
+                });
+                start_drag(app, rect, &response, shift, ctrl, alt);
+            }
+            if !imagery_dragging && !drawing_notes && app.shell.tool == Tool::Lasso {
+                if response.drag_started_by(egui::PointerButton::Primary) {
+                    app.lasso.cancel();
+                    if let Some(pos) = response.interact_pointer_pos() {
+                        let (lat, lon) = app.map.lat_lon_at(rect, pos);
+                        app.lasso_add(lat, lon);
+                    }
+                }
+                if response.dragged_by(egui::PointerButton::Primary) {
+                    if let Some(pos) = response.interact_pointer_pos() {
+                        let (lat, lon) = app.map.lat_lon_at(rect, pos);
+                        app.lasso_add(lat, lon);
+                    }
+                }
+                if response.drag_stopped_by(egui::PointerButton::Primary) {
+                    let shift = ui.input(|input| input.modifiers.shift);
+                    app.lasso_finish(shift);
                 }
             }
-            if response.dragged_by(egui::PointerButton::Primary) {
-                if let Some(pos) = response.interact_pointer_pos() {
-                    let (lat, lon) = app.map.lat_lon_at(rect, pos);
-                    app.lasso_add(lat, lon);
+            let drag = drag_intent(
+                response.dragged_by(egui::PointerButton::Primary),
+                response.dragged_by(egui::PointerButton::Secondary),
+            );
+            if drawing_notes {
+                handle_notes_box(app, rect, ui, &response);
+            }
+            if drag == DragIntent::Pan {
+                // JOSM pans with the right button; the primary button belongs to
+                // the tool (rubber band, move, draw).
+                app.remember_pan_zoom();
+                app.map.pan(response.drag_delta());
+                ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+            }
+            if response.drag_stopped_by(egui::PointerButton::Secondary) {
+                app.finish_pan();
+            }
+            if drag == DragIntent::Pan {
+                // Handled above; a Ctrl+drag or the tool never also pans.
+            } else if imagery_dragging {
+                if response.dragged_by(egui::PointerButton::Primary) {
+                    app.layers
+                        .drag_imagery_offset(&app.map, response.drag_delta());
                 }
+                ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+            } else if drag == DragIntent::Tool && !drawing_notes {
+                if let Some(select_box) = &mut app.select_box {
+                    if let Some(pos) = response.interact_pointer_pos() {
+                        select_box.update(pos);
+                    }
+                    ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
+                } else if let Some(zoom) = &mut app.zoom_box {
+                    if let Some(pos) = response.interact_pointer_pos() {
+                        zoom.update(pos);
+                    }
+                    ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
+                } else if let Some(parallel) = &mut app.parallel {
+                    if let Some(pos) = response.interact_pointer_pos() {
+                        parallel.update(pos);
+                    }
+                    ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+                } else if let Some(accuracy) = &mut app.accuracy {
+                    if let Some(pos) = response.interact_pointer_pos() {
+                        accuracy.update(pos);
+                    }
+                    ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+                } else if let Some(extrude) = &mut app.extrude {
+                    if let Some(pos) = response.interact_pointer_pos() {
+                        extrude.angle_lock = ui.input(|input| input.modifiers.shift);
+                        extrude.update(pos);
+                    }
+                    ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+                } else if let Some(transform) = &mut app.transform {
+                    if let Some(pos) = response.interact_pointer_pos() {
+                        transform.update(pos);
+                    }
+                    ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+                } else {
+                    match &mut app.drag {
+                        Some(drag) => {
+                            if let Some(pos) = response.interact_pointer_pos() {
+                                drag.update(pos);
+                            }
+                            ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+                        }
+                        None => {
+                            // The lasso owns the left drag; the play head drag
+                            // does too; every other tool pans when the drag
+                            // started on nothing.
+                            if app.shell.tool != Tool::Lasso && app.shell.tool != Tool::PlayHead {
+                                app.remember_pan_zoom();
+                                app.map.pan(response.drag_delta());
+                            }
+                        }
+                    }
+                }
+            }
+            // A 3 px gesture is below egui's own click threshold, so the release
+            // can arrive without a drag_stopped event: commit the gesture started
+            // by the press handler here as well.
+            if !imagery_dragging
+                && app.shell.tool == Tool::Select
+                && ui.input(|input| input.pointer.button_released(egui::PointerButton::Primary))
+            {
+                app.finish_select_box(rect);
+                app.commit_drag(rect);
             }
             if response.drag_stopped_by(egui::PointerButton::Primary) {
-                let shift = ui.input(|input| input.modifiers.shift);
-                app.lasso_finish(shift);
+                if app.layers.imagery_drag {
+                    // The Ctrl+drag only moved the imagery; nothing else to commit.
+                    app.layers.imagery_drag = false;
+                } else {
+                    app.finish_select_box(rect);
+                    app.finish_pan();
+                    app.commit_drag(rect);
+                    let angle_lock = ui.input(|input| input.modifiers.shift);
+                    app.commit_extrude(rect, angle_lock);
+                    app.commit_accuracy(rect);
+                    app.commit_parallel(rect);
+                    app.commit_transform();
+                    app.commit_zoom(rect);
+                }
             }
-        }
-        let drag = drag_intent(
-            response.dragged_by(egui::PointerButton::Primary),
-            response.dragged_by(egui::PointerButton::Secondary),
-        );
-        if drawing_notes {
-            handle_notes_box(app, rect, ui, &response);
-        }
-        if drag == DragIntent::Pan {
-            // JOSM pans with the right button; the primary button belongs to
-            // the tool (rubber band, move, draw).
-            app.remember_pan_zoom();
-            app.map.pan(response.drag_delta());
-            ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
-        }
-        if response.drag_stopped_by(egui::PointerButton::Secondary) {
-            app.finish_pan();
-        }
-        if drag == DragIntent::Pan {
-            // Handled above; a Ctrl+drag or the tool never also pans.
-        } else if imagery_dragging {
-            if response.dragged_by(egui::PointerButton::Primary) {
-                app.layers
-                    .drag_imagery_offset(&app.map, response.drag_delta());
-            }
-            ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
-        } else if drag == DragIntent::Tool && !drawing_notes {
-            if let Some(select_box) = &mut app.select_box {
-                if let Some(pos) = response.interact_pointer_pos() {
-                    select_box.update(pos);
+
+            if let Some(pos) = hover_pos {
+                app.cursor = Some(app.map.lat_lon_at(rect, pos));
+                let scroll = ui.input(|input| input.smooth_scroll_delta.y);
+                if scroll != 0.0 {
+                    let now = ui.input(|input| input.time);
+                    app.wheel_zoom(rect, pos, scroll, now);
                 }
-                ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
-            } else if let Some(zoom) = &mut app.zoom_box {
-                if let Some(pos) = response.interact_pointer_pos() {
-                    zoom.update(pos);
-                }
-                ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
-            } else if let Some(parallel) = &mut app.parallel {
-                if let Some(pos) = response.interact_pointer_pos() {
-                    parallel.update(pos);
-                }
-                ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
-            } else if let Some(accuracy) = &mut app.accuracy {
-                if let Some(pos) = response.interact_pointer_pos() {
-                    accuracy.update(pos);
-                }
-                ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
-            } else if let Some(extrude) = &mut app.extrude {
-                if let Some(pos) = response.interact_pointer_pos() {
-                    extrude.angle_lock = ui.input(|input| input.modifiers.shift);
-                    extrude.update(pos);
-                }
-                ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
-            } else if let Some(transform) = &mut app.transform {
-                if let Some(pos) = response.interact_pointer_pos() {
-                    transform.update(pos);
-                }
-                ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
             } else {
-                match &mut app.drag {
-                    Some(drag) => {
-                        if let Some(pos) = response.interact_pointer_pos() {
-                            drag.update(pos);
-                        }
-                        ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
-                    }
-                    None => {
-                        // The lasso owns the left drag; the play head drag
-                        // does too; every other tool pans when the drag
-                        // started on nothing.
-                        if app.shell.tool != Tool::Lasso && app.shell.tool != Tool::PlayHead {
-                            app.remember_pan_zoom();
-                            app.map.pan(response.drag_delta());
-                        }
+                app.cursor = None;
+            }
+
+            if response.secondary_clicked()
+                && let Some(pos) = response.interact_pointer_pos().or(hover_pos)
+            {
+                context_menu::open_at(app, rect, pos);
+            }
+            if response.middle_clicked()
+                && let Some(pos) = response.interact_pointer_pos().or(hover_pos)
+            {
+                app.open_properties_at(rect, pos);
+            }
+
+            if response.double_clicked() {
+                // A double-click is its own gesture: it never continues a cycle.
+                app.click_cycle.reset();
+                if app.shell.tool == Tool::Add {
+                    app.finish_way();
+                } else if app.shell.tool == Tool::Select {
+                    if let Some(pos) = response.interact_pointer_pos() {
+                        let (shift, ctrl) =
+                            ui.input(|input| (input.modifiers.shift, input.modifiers.ctrl));
+                        app.select_by_internal_point_at(rect, pos, shift, ctrl);
                     }
                 }
+                ui.ctx().request_repaint();
+            } else if response.clicked() && !select_dragging {
+                if let Some(pos) = response.interact_pointer_pos() {
+                    let (shift, ctrl) = ui.input(|input| (input.modifiers.shift, input.modifiers.ctrl));
+                    app.canvas_click(rect, pos, shift, ctrl);
+                }
+                // The click edited the document after the previous frame painted
+                // it; ask for one more frame so the new node appears at once.
+                ui.ctx().request_repaint();
             }
         }
-        // A 3 px gesture is below egui's own click threshold, so the release
-        // can arrive without a drag_stopped event: commit the gesture started
-        // by the press handler here as well.
-        if !imagery_dragging
-            && app.shell.tool == Tool::Select
-            && ui.input(|input| input.pointer.button_released(egui::PointerButton::Primary))
-        {
-            app.finish_select_box(rect);
-            app.commit_drag(rect);
-        }
-        if response.drag_stopped_by(egui::PointerButton::Primary) {
-            if app.layers.imagery_drag {
-                // The Ctrl+drag only moved the imagery; nothing else to commit.
-                app.layers.imagery_drag = false;
-            } else {
-                app.finish_select_box(rect);
+        if plugin_mode_active {
+            // The right button keeps meaning "pan" in a plugin map mode.
+            if response.dragged_by(egui::PointerButton::Secondary) {
+                app.remember_pan_zoom();
+                app.map.pan(response.drag_delta());
+                ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+            }
+            if response.drag_stopped_by(egui::PointerButton::Secondary) {
                 app.finish_pan();
-                app.commit_drag(rect);
-                let angle_lock = ui.input(|input| input.modifiers.shift);
-                app.commit_extrude(rect, angle_lock);
-                app.commit_accuracy(rect);
-                app.commit_parallel(rect);
-                app.commit_transform();
-                app.commit_zoom(rect);
             }
-        }
-
-        if let Some(pos) = hover_pos {
-            app.cursor = Some(app.map.lat_lon_at(rect, pos));
-            let scroll = ui.input(|input| input.smooth_scroll_delta.y);
-            if scroll != 0.0 {
-                let now = ui.input(|input| input.time);
-                app.wheel_zoom(rect, pos, scroll, now);
-            }
-        } else {
-            app.cursor = None;
-        }
-
-        if response.secondary_clicked()
-            && let Some(pos) = response.interact_pointer_pos().or(hover_pos)
-        {
-            context_menu::open_at(app, rect, pos);
-        }
-        if response.middle_clicked()
-            && let Some(pos) = response.interact_pointer_pos().or(hover_pos)
-        {
-            app.open_properties_at(rect, pos);
-        }
-
-        if response.double_clicked() {
-            // A double-click is its own gesture: it never continues a cycle.
-            app.click_cycle.reset();
-            if app.shell.tool == Tool::Add {
-                app.finish_way();
-            } else if app.shell.tool == Tool::Select {
-                if let Some(pos) = response.interact_pointer_pos() {
-                    let (shift, ctrl) =
-                        ui.input(|input| (input.modifiers.shift, input.modifiers.ctrl));
-                    app.select_by_internal_point_at(rect, pos, shift, ctrl);
-                }
-            }
-            ui.ctx().request_repaint();
-        } else if response.clicked() && !select_dragging {
-            if let Some(pos) = response.interact_pointer_pos() {
-                let (shift, ctrl) = ui.input(|input| (input.modifiers.shift, input.modifiers.ctrl));
-                app.canvas_click(rect, pos, shift, ctrl);
-            }
-            // The click edited the document after the previous frame painted
-            // it; ask for one more frame so the new node appears at once.
-            ui.ctx().request_repaint();
         }
 
         let preview = if let Some(drag) = &app.drag {
@@ -393,7 +413,7 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
         let imagery_dragging_now =
             app.layers.imagery_drag && response.dragged_by(egui::PointerButton::Primary);
         let primary_down = ui.input(|input| input.pointer.button_down(egui::PointerButton::Primary));
-        let map_cursor = if drawing_notes {
+        let map_cursor = if drawing_notes || app.plugin_mode.is_some() {
             None
         } else {
             map_cursor(
@@ -683,6 +703,11 @@ fn set_cursor(
     if !pointer.is_some_and(|pos| rect.contains(pos)) {
         // Over the docks, the menus or the map's floating controls the normal
         // system cursor returns.
+        return;
+    }
+    // A plugin map mode chooses its own cursor; the tool cursor stays out.
+    if let Some(active) = &app.plugin_mode {
+        ctx.set_cursor_icon(plugin_cursor_icon(&active.mode.cursor));
         return;
     }
     if painted {
@@ -1170,6 +1195,87 @@ fn improve_controls(app: &mut RosmApp, ctx: &Context, rect: Rect) {
                     }
                 });
         });
+}
+
+/// Sends pointer events to the active plugin map mode.
+fn handle_plugin_mode_events(
+    app: &mut RosmApp,
+    rect: Rect,
+    ui: &mut egui::Ui,
+    response: &egui::Response,
+    hover_pos: Option<egui::Pos2>,
+    modifiers: rosm_core::plugin::Modifiers,
+) {
+    use rosm_core::plugin::MapModeEventKind as Kind;
+    let pointer = response.interact_pointer_pos().or(hover_pos);
+    if response.double_clicked() {
+        if let Some(pos) = response.interact_pointer_pos() {
+            app.dispatch_plugin_map_mode_event(
+                Kind::DoubleClick,
+                Some((pos.x, pos.y)),
+                rect,
+                1,
+                modifiers,
+            );
+        }
+        return;
+    }
+    if ui.input(|input| input.pointer.button_pressed(egui::PointerButton::Primary))
+        && let Some(pos) = pointer.filter(|pos| rect.contains(*pos))
+    {
+        app.dispatch_plugin_map_mode_event(
+            Kind::Press,
+            Some((pos.x, pos.y)),
+            rect,
+            1,
+            modifiers,
+        );
+    }
+    if response.dragged_by(egui::PointerButton::Primary)
+        && let Some(pos) = pointer
+    {
+        app.dispatch_plugin_map_mode_event(
+            Kind::Drag,
+            Some((pos.x, pos.y)),
+            rect,
+            1,
+            modifiers,
+        );
+    }
+    if ui.input(|input| input.pointer.button_released(egui::PointerButton::Primary))
+        && let Some(pos) = pointer.filter(|pos| rect.contains(*pos))
+    {
+        app.dispatch_plugin_map_mode_event(
+            Kind::Release,
+            Some((pos.x, pos.y)),
+            rect,
+            0,
+            modifiers,
+        );
+    } else if !response.dragged_by(egui::PointerButton::Primary)
+        && !ui.input(|input| input.pointer.button_down(egui::PointerButton::Primary))
+        && let Some(pos) = hover_pos
+    {
+        app.dispatch_plugin_map_mode_event(
+            Kind::Move,
+            Some((pos.x, pos.y)),
+            rect,
+            0,
+            modifiers,
+        );
+    }
+}
+
+/// The egui cursor a plugin map mode asks for.
+fn plugin_cursor_icon(name: &str) -> egui::CursorIcon {
+    match name {
+        "default" => egui::CursorIcon::Default,
+        "grab" => egui::CursorIcon::Grab,
+        "grabbing" => egui::CursorIcon::Grabbing,
+        "move" => egui::CursorIcon::Move,
+        "pointer" => egui::CursorIcon::PointingHand,
+        _ => egui::CursorIcon::Crosshair,
+    }
 }
 
 #[cfg(test)]

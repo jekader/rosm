@@ -53,6 +53,16 @@ pub enum FileDialogTarget {
     ExportSearch,
 }
 
+/// One plugin map mode the user toggled on (ADR-032).
+#[derive(Clone, Debug, PartialEq)]
+pub struct ActivePluginMode {
+    pub plugin_id: String,
+    pub mode: rosm_core::plugin::MapMode,
+    /// Last screen point handed to the guest, so a motion event is not
+    /// repeated for every idle frame.
+    pub last_screen: Option<(f32, f32)>,
+}
+
 /// One viewport state on the AutoScale zoom undo/redo stacks.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct ZoomSnapshot {
@@ -152,6 +162,15 @@ pub struct RosmApp {
     plugin_overlays: std::cell::RefCell<(u64, u64, String, Vec<rosm_core::plugin::MapOverlay>)>,
     /// Log lines collected from the plugins' ring buffers, newest last.
     pub plugin_log: std::cell::RefCell<Vec<rosm_core::plugin::PluginLogLine>>,
+    /// Map modes accepted from running plugins, keyed by plugin id, after the
+    /// icon and shortcut checks. Rebuilt by [`Self::refresh_plugin_modes`].
+    pub plugin_map_modes: Vec<(String, rosm_core::plugin::MapMode)>,
+    /// Map modes refused for an unknown icon or a conflicting shortcut.
+    pub plugin_mode_errors: Vec<String>,
+    /// The plugin map mode owning the canvas, when one is toggled on.
+    pub plugin_mode: Option<ActivePluginMode>,
+    /// Plugin ids already reported as disabled, so the status line is set once.
+    reported_disabled_plugins: std::collections::BTreeSet<String>,
     /// The object history browser and reverter.
     pub history: HistoryBrowser,
     /// Photos and audio markers correlated with the GPX track.
@@ -264,6 +283,10 @@ impl RosmApp {
                 Vec::new(),
             )),
             plugin_log: std::cell::RefCell::new(Vec::new()),
+            plugin_map_modes: Vec::new(),
+            plugin_mode_errors: Vec::new(),
+            plugin_mode: None,
+            reported_disabled_plugins: std::collections::BTreeSet::new(),
             history: HistoryBrowser::default(),
             media: Media::default(),
             playhead: crate::media::PlayHeadDrag::default(),
@@ -333,9 +356,21 @@ impl RosmApp {
         // store is authoritative and the next config save writes the removal.
         self.plugin_trust = policy.into_store();
         self.plugin_dir = Some(dir.to_path_buf());
-        self.plugin_errors = report.errors.iter().map(ToString::to_string).collect();
         self.plugins = rosm_core::plugin::Registry::with_builtins_and(report.plugins);
+        self.plugin_errors = report
+            .errors
+            .iter()
+            .map(ToString::to_string)
+            .chain(
+                self.plugins
+                    .plugin_problems()
+                    .into_iter()
+                    .map(|(id, problem)| format!("{id}: {problem}")),
+            )
+            .collect();
+        self.plugin_mode = None;
         *self.plugin_overlays.borrow_mut() = (u64::MAX, u64::MAX, String::new(), Vec::new());
+        self.refresh_plugin_modes();
     }
 
     /// Re-applies the saved `[plugins]` choices after the WASM modules are
@@ -349,6 +384,7 @@ impl RosmApp {
             self.plugins.restore_plugin_settings(&saved.plugin_settings);
             self.plugins.apply_saved(&saved.plugins);
         }
+        self.refresh_plugin_modes();
     }
 
     /// Records `path` with exactly `hash` as trusted and rescans the plugin
@@ -396,6 +432,7 @@ impl RosmApp {
             "Reloaded plugins: {0} registered, {1} running",
             &[&total, &active],
         );
+        self.refresh_plugin_modes();
     }
 
     /// Drops cached views of the document after it changed outside a normal
@@ -2063,19 +2100,25 @@ impl RosmApp {
         std::cell::Ref::map(self.plugin_overlays.borrow(), |cache| &cache.3)
     }
 
-    /// Moves log lines from the plugins' ring buffers into the panel buffer.
-    pub fn collect_plugin_log(&self) {
+    /// Moves log lines from the plugins' ring buffers into the panel buffer,
+    /// and reports a guest the host disabled once in the status bar.
+    pub fn collect_plugin_log(&mut self) {
         let lines = self.plugins.take_log();
-        if lines.is_empty() {
-            return;
+        if !lines.is_empty() {
+            let mut log = self.plugin_log.borrow_mut();
+            log.extend(lines);
+            let excess = log
+                .len()
+                .saturating_sub(rosm_core::plugin::wasm::MAX_LOG_LINES_KEPT);
+            if excess > 0 {
+                log.drain(..excess);
+            }
         }
-        let mut log = self.plugin_log.borrow_mut();
-        log.extend(lines);
-        let excess = log
-            .len()
-            .saturating_sub(rosm_core::plugin::wasm::MAX_LOG_LINES_KEPT);
-        if excess > 0 {
-            log.drain(..excess);
+        for (id, reason) in self.plugins.disabled_plugins() {
+            if self.reported_disabled_plugins.insert(id.clone()) {
+                self.shell
+                    .set_status(format!("Plugin {id} was disabled: {reason}"));
+            }
         }
     }
 
@@ -2118,6 +2161,283 @@ impl RosmApp {
                 PluginAction::Message(text) => self.shell.plugin_message = Some(text),
                 PluginAction::Status(text) => self.shell.set_status(text),
             }
+        }
+    }
+
+    /// Rebuilds the accepted plugin map modes from the running plugins.
+    ///
+    /// Called after plugins load or reload and after a shortcut changes. A
+    /// mode is dropped with a problem message when its icon is unknown, its
+    /// shortcut does not parse, or the shortcut collides with a built-in
+    /// command or an earlier mode. Never panics on guest metadata.
+    pub fn refresh_plugin_modes(&mut self) {
+        let offers = self.plugins.map_modes();
+        let mut accepted: Vec<(String, rosm_core::plugin::MapMode)> = Vec::new();
+        let mut errors = Vec::new();
+        for (plugin_id, mode) in offers {
+            if crate::ui::icons::map_mode_icon(&mode.icon).is_none() {
+                errors.push(format!(
+                    "{plugin_id}: map mode `{}` names unknown icon `{}`",
+                    mode.id, mode.icon
+                ));
+                continue;
+            }
+            if let Some(text) = &mode.shortcut {
+                let Some(binding) = KeyBinding::parse(text) else {
+                    errors.push(format!(
+                        "{plugin_id}: map mode `{}` has an invalid shortcut `{text}`",
+                        mode.id
+                    ));
+                    continue;
+                };
+                if let Some(command) = Command::ALL
+                    .into_iter()
+                    .find(|command| self.shell.shortcuts.binding(*command) == binding)
+                {
+                    errors.push(format!(
+                        "{plugin_id}: map mode `{}` shortcut {} is already used by {}",
+                        mode.id,
+                        binding.label(),
+                        command.title()
+                    ));
+                    continue;
+                }
+                if let Some((other_plugin, other)) = accepted.iter().find(|(_, other)| {
+                    other
+                        .shortcut
+                        .as_deref()
+                        .and_then(KeyBinding::parse)
+                        .is_some_and(|other_binding| other_binding == binding)
+                }) {
+                    errors.push(format!(
+                        "{plugin_id}: map mode `{}` shortcut {} is already used by {other_plugin}'s `{}`",
+                        mode.id,
+                        binding.label(),
+                        other.id
+                    ));
+                    continue;
+                }
+            }
+            accepted.push((plugin_id, mode));
+        }
+        // An active mode that is no longer offered (plugin disabled, reloaded
+        // or its shortcut rebound) is turned off.
+        if let Some(active) = &self.plugin_mode
+            && !accepted.iter().any(|(plugin_id, mode)| {
+                *plugin_id == active.plugin_id && mode.id == active.mode.id
+            })
+        {
+            self.plugin_mode = None;
+            self.shell
+                .set_status(self.shell.t("Plugin map mode closed"));
+        }
+        self.plugin_map_modes = accepted;
+        self.plugin_mode_errors = errors;
+        if let Some(problem) = self.plugin_mode_errors.first().cloned() {
+            self.shell
+                .set_status(format!("Plugin map mode problem: {problem}"));
+        }
+    }
+
+    /// Toggles one plugin map mode: turns it on, or off when it is already on.
+    pub fn toggle_plugin_map_mode(&mut self, plugin_id: &str, mode_id: &str) {
+        if self
+            .plugin_mode
+            .as_ref()
+            .is_some_and(|active| active.plugin_id == plugin_id && active.mode.id == mode_id)
+        {
+            self.deactivate_plugin_map_mode();
+            return;
+        }
+        let Some((plugin_id, mode)) = self
+            .plugin_map_modes
+            .iter()
+            .find(|(id, mode)| id == plugin_id && mode.id == mode_id)
+            .cloned()
+        else {
+            return;
+        };
+        // A half-finished built-in gesture must not survive the mode switch.
+        self.draft = DrawState::default();
+        self.drag = None;
+        self.select_box = None;
+        self.zoom_box = None;
+        self.lasso.cancel();
+        let shortcut = mode
+            .shortcut
+            .as_deref()
+            .map(|text| format!(" ({text})"))
+            .unwrap_or_default();
+        self.shell.set_status(format!(
+            "{} map mode{shortcut}: click the map, Esc leaves",
+            mode.name
+        ));
+        self.plugin_mode = Some(ActivePluginMode {
+            plugin_id,
+            mode,
+            last_screen: None,
+        });
+    }
+
+    /// Leaves the active plugin map mode without sending an event.
+    pub fn deactivate_plugin_map_mode(&mut self) {
+        if let Some(active) = self.plugin_mode.take() {
+            self.shell
+                .set_status(format!("{} map mode closed", active.mode.name));
+        }
+    }
+
+    /// Escape in a plugin map mode: the guest sees one `escape` event with a
+    /// chance to edit, then the mode is left.
+    pub fn escape_plugin_map_mode(&mut self) {
+        let Some(rect) = self.last_map_rect else {
+            self.deactivate_plugin_map_mode();
+            return;
+        };
+        self.dispatch_plugin_map_mode_event(
+            rosm_core::plugin::MapModeEventKind::Escape,
+            None,
+            rect,
+            0,
+            rosm_core::plugin::Modifiers::default(),
+        );
+        self.deactivate_plugin_map_mode();
+    }
+
+    /// The plugin map mode shortcut matching a key, if one is bound.
+    pub fn plugin_map_mode_shortcut(
+        &self,
+        key: egui::Key,
+        modifiers: egui::Modifiers,
+    ) -> Option<(String, String)> {
+        let binding = KeyBinding::new(modifiers.ctrl, modifiers.alt, modifiers.shift, key);
+        self.plugin_map_modes
+            .iter()
+            .find(|(_, mode)| {
+                mode.shortcut
+                    .as_deref()
+                    .and_then(KeyBinding::parse)
+                    .is_some_and(|mode_binding| mode_binding == binding)
+            })
+            .map(|(plugin_id, mode)| (plugin_id.clone(), mode.id.clone()))
+    }
+
+    /// Delivers one pointer event to the active map mode and applies its ops.
+    pub fn dispatch_plugin_map_mode_event(
+        &mut self,
+        kind: rosm_core::plugin::MapModeEventKind,
+        screen: Option<(f32, f32)>,
+        rect: egui::Rect,
+        buttons: u8,
+        modifiers: rosm_core::plugin::Modifiers,
+    ) {
+        use rosm_core::plugin::MapModeEventKind;
+        let Some(active) = self.plugin_mode.clone() else {
+            return;
+        };
+        // Motion arrives every frame; the guest only needs a new position.
+        if kind == MapModeEventKind::Move
+            && let (Some(previous), Some(current)) = (active.last_screen, screen)
+            && (previous.0 - current.0).abs() < 1.0
+            && (previous.1 - current.1).abs() < 1.0
+        {
+            return;
+        }
+        if let Some(active) = &mut self.plugin_mode {
+            active.last_screen = screen;
+        }
+        let position = screen.map(|(x, y)| self.map.lat_lon_at(rect, egui::pos2(x, y)));
+        let event = rosm_core::plugin::MapModeEvent {
+            mode: active.mode.id.clone(),
+            kind,
+            screen: screen.unwrap_or((0.0, 0.0)),
+            position,
+            buttons,
+            modifiers,
+            size: (rect.width(), rect.height()),
+        };
+        let result = {
+            let context = self.plugin_context();
+            self.plugins.run_map_mode(
+                &active.plugin_id,
+                &active.mode.id,
+                &event,
+                &context,
+            )
+        };
+        match result {
+            Some(result) => self.apply_plugin_map_mode_result(result),
+            None => {
+                self.plugin_mode = None;
+                self.shell
+                    .set_status(self.shell.t("Plugin map mode is no longer available"));
+            }
+        }
+        self.collect_plugin_log();
+        if let Some(reason) = self
+            .plugins
+            .plugin(&active.plugin_id)
+            .and_then(|plugin| plugin.disabled_reason())
+        {
+            self.plugin_mode = None;
+            self.shell.set_status(format!(
+                "Plugin {} was disabled: {reason}",
+                active.plugin_id
+            ));
+        }
+    }
+
+    /// Applies the ops and status of one map-mode answer through the editor
+    /// command path, then mirrors its selection and messages into the UI.
+    fn apply_plugin_map_mode_result(&mut self, result: rosm_core::plugin::MapModeResult) {
+        if !result.ops.is_empty() {
+            match self.editor.apply_map_mode_ops(&result.ops) {
+                Ok(report) => {
+                    if !(report.nodes_added.is_empty()
+                        && report.ways_added.is_empty()
+                        && report.tags_changed.is_empty())
+                    {
+                        self.dirty = true;
+                        self.invalidate_caches();
+                    }
+                    let selection_changed = !report.selection.is_empty();
+                    for selection in report.selection {
+                        match selection {
+                            rosm_core::editor::MapModeSelectionOp::Select(primitive) => {
+                                let primitive = match primitive {
+                                    rosm_core::Primitive::Node(id) => PrimitiveRef::Node(id),
+                                    rosm_core::Primitive::Way(id) => PrimitiveRef::Way(id),
+                                    rosm_core::Primitive::Relation(id) => {
+                                        PrimitiveRef::Relation(id)
+                                    }
+                                };
+                                let mut items = self.shell.selection.items().to_vec();
+                                if !items.contains(&primitive) {
+                                    items.push(primitive);
+                                }
+                                self.shell.selection.set_many(items);
+                            }
+                            rosm_core::editor::MapModeSelectionOp::Clear => {
+                                self.shell.selection.clear();
+                            }
+                        }
+                    }
+                    if selection_changed {
+                        self.ensure_tags();
+                    }
+                    self.shell.selection.retain_existing(&self.editor.data);
+                    self.reload_tags();
+                    if let Some(message) = report.messages.last() {
+                        self.shell.plugin_message = Some(message.clone());
+                    }
+                }
+                Err(error) => self
+                    .shell
+                    .set_status(format!("Plugin map mode refused the edit: {error}")),
+            }
+        }
+        if let Some(status) = result.status {
+            self.shell.set_status(status);
         }
     }
 
@@ -5503,6 +5823,8 @@ impl RosmApp {
         if let Err(error) = self.persist_settings() {
             self.shell.preferences.error = Some(error);
         }
+        // A rebound key can collide with (or free) a plugin map-mode shortcut.
+        self.refresh_plugin_modes();
     }
 
     pub fn run_command(&mut self, command: Command, ctx: &egui::Context) {
@@ -6152,6 +6474,214 @@ mod tests {
         app.shell.status.clear();
         app.run_plugin_command("settings-commands", "missing");
         assert!(app.shell.status.is_empty());
+    }
+
+    /// Registers one WAT guest, enables it, and refreshes the map modes.
+    fn app_with_guest(guest: &str) -> (RosmApp, String) {
+        let mut app = app();
+        let plugin =
+            rosm_core::plugin::wasm::WasmPlugin::from_bytes(guest.as_bytes(), Default::default())
+                .expect("loads");
+        app.plugins = rosm_core::plugin::Registry::with_builtins_and(vec![Box::new(plugin)]);
+        let id = app.plugins.all().last().unwrap().id().to_owned();
+        assert!(app.plugins.set_preference(&id, true));
+        app.plugins.apply_preferences();
+        app.refresh_plugin_modes();
+        (app, id)
+    }
+
+    /// A v2 guest with the given `map_modes` JSON and `map_mode_event` answer.
+    fn v2_guest(modes: &str, answer: &str) -> String {
+        let (modes_len, answer_len) = (modes.len(), answer.len());
+        let escape = |text: &str| text.replace('\\', "\\\\").replace('"', "\\\"");
+        format!(
+            r#"
+(module
+  (memory (export "memory") 1)
+  (data (i32.const 1024) "probe")
+  (data (i32.const 1032) "Probe plugin")
+  (data (i32.const 2048) "{modes}")
+  (data (i32.const 4096) "{answer}")
+  (func (export "alloc") (param i32) (result i32) (i32.const 512))
+  (func (export "plugin_id") (result i64) (i64.const 0x040000000005))
+  (func (export "plugin_name") (result i64) (i64.const 0x04080000000C))
+  (func (export "abi_version") (result i32) (i32.const 2))
+  (func (export "validate") (param i32 i32) (result i64) (i64.const 0))
+  (func (export "map_overlays") (param i32 i32) (result i64) (i64.const 0))
+  (func (export "map_modes") (result i64) (i64.const 0x00000800{modes_len:08X}))
+  (func (export "map_mode_event") (param i32 i32) (result i64) (i64.const 0x00001000{answer_len:08X}))
+)"#,
+            modes = escape(modes),
+            answer = escape(answer),
+        )
+    }
+
+    #[test]
+    fn a_plugin_map_mode_toggles_from_its_shortcut_and_escape_leaves_it() {
+        let guest = include_str!("../../rosm-core/tests/plugins/example.wat");
+        let (mut app, id) = app_with_guest(guest);
+        assert_eq!(id, "example");
+        assert_eq!(app.plugin_map_modes.len(), 1);
+        assert_eq!(app.plugin_map_modes[0].1.name, "Buildings");
+        assert_eq!(app.plugin_map_modes[0].1.shortcut.as_deref(), Some("B"));
+
+        // B selects the mode.
+        let ctx = egui::Context::default();
+        let mut input = egui::RawInput::default();
+        input.events.push(egui::Event::Key {
+            key: egui::Key::B,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        });
+        let mut output =
+            ctx.run_ui(input, |ui| crate::ui::shortcuts::handle(&mut app, ui.ctx()));
+        output.textures_delta.clear();
+        assert_eq!(
+            app.plugin_mode.as_ref().map(|active| active.mode.id.as_str()),
+            Some("buildings")
+        );
+        // The status line names the mode while it is active.
+        assert!(app.shell.status.contains("Buildings"), "{}", app.shell.status);
+
+        // Escape leaves it.
+        let mut input = egui::RawInput::default();
+        input.events.push(egui::Event::Key {
+            key: egui::Key::Escape,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        });
+        let mut output =
+            ctx.run_ui(input, |ui| crate::ui::shortcuts::handle(&mut app, ui.ctx()));
+        output.textures_delta.clear();
+        assert!(app.plugin_mode.is_none());
+    }
+
+    #[test]
+    fn a_plugin_map_mode_edit_is_one_undo_step_with_tags_and_geometry() {
+        let guest = include_str!("../../rosm-core/tests/plugins/example.wat");
+        let (mut app, _) = app_with_guest(guest);
+        app.toggle_plugin_map_mode("example", "buildings");
+        assert!(app.plugin_mode.is_some());
+        let rect = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(800.0, 600.0));
+        app.last_map_rect = Some(rect);
+        let undo_before = app.editor.undo_len();
+
+        app.dispatch_plugin_map_mode_event(
+            rosm_core::plugin::MapModeEventKind::Press,
+            Some((400.0, 300.0)),
+            rect,
+            1,
+            rosm_core::plugin::Modifiers::default(),
+        );
+        assert_eq!(app.editor.undo_len(), undo_before + 1, "one undo step");
+        assert!(app.dirty, "the active layer is dirty");
+        assert_eq!(app.shell.status, "added a WAT shed");
+        let way_id = app
+            .editor
+            .data
+            .ways
+            .values()
+            .find(|way| way.tags.get("building") == Some("yes"))
+            .map(|way| way.id)
+            .expect("the guest's way");
+        let way = app.editor.data.way(way_id).unwrap().clone();
+        assert_eq!(way.tags.get("name"), Some("WAT shed"));
+        assert_eq!(way.nodes.len(), 3);
+        assert_eq!(way.nodes[0], way.nodes[2], "the way is closed");
+        let first = app.editor.data.node(way.nodes[0]).unwrap();
+        let second = app.editor.data.node(way.nodes[1]).unwrap();
+        assert!((first.lat - 52.5).abs() < 1e-9 && (first.lon - 13.4).abs() < 1e-9);
+        assert!((second.lat - 52.51).abs() < 1e-9 && (second.lon - 13.41).abs() < 1e-9);
+
+        // Undo removes the way and the nodes it created.
+        app.editor.undo();
+        assert!(app.editor.data.way(way_id).is_none());
+        assert!(app.editor.data.node(way.nodes[0]).is_none());
+    }
+
+    #[test]
+    fn unknown_icons_and_conflicting_shortcuts_are_reported_not_fatal() {
+        let modes = r#"[{"id":"bad-icon","name":"Bad icon","icon":"nope"},{"id":"conflict","name":"Conflict","icon":"buildings","shortcut":"S"}]"#;
+        let (app, _) = app_with_guest(&v2_guest(modes, r#"{"ops":[],"consumed":true}"#));
+        assert!(app.plugin_map_modes.is_empty());
+        // The unknown icon is dropped by the core host and reported as a
+        // plugin problem; the shortcut conflict is a GUI-level problem.
+        assert!(
+            app.plugins
+                .plugin_problems()
+                .iter()
+                .any(|(_, problem)| problem.contains("unknown icon")),
+            "{:?}",
+            app.plugins.plugin_problems()
+        );
+        assert!(
+            app.plugin_mode_errors
+                .iter()
+                .any(|error| error.contains("already used by")),
+            "{:?}",
+            app.plugin_mode_errors
+        );
+        // The app still runs normally with no mode registered.
+        assert!(app.plugin_mode.is_none());
+    }
+
+    #[test]
+    fn a_refused_plugin_edit_leaves_no_partial_change() {
+        let modes = r#"[{"id":"m","name":"M","icon":"buildings"}]"#;
+        let answer = r#"{"ops":[{"op":"add_node","lat":1,"lon":2},{"op":"set_tags","type":"way","id":999,"tags":{}}],"consumed":true}"#;
+        let (mut app, _) = app_with_guest(&v2_guest(modes, answer));
+        app.toggle_plugin_map_mode("probe", "m");
+        let rect = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(800.0, 600.0));
+        let (nodes, undo) = (app.editor.data.nodes.len(), app.editor.undo_len());
+        app.dispatch_plugin_map_mode_event(
+            rosm_core::plugin::MapModeEventKind::Press,
+            Some((10.0, 10.0)),
+            rect,
+            1,
+            rosm_core::plugin::Modifiers::default(),
+        );
+        assert_eq!(app.editor.data.nodes.len(), nodes, "no partial edit");
+        assert_eq!(app.editor.undo_len(), undo, "no undo entry");
+        assert!(
+            app.shell.status.contains("refused"),
+            "{}",
+            app.shell.status
+        );
+    }
+
+    #[test]
+    fn garbage_from_a_plugin_map_mode_disables_the_guest() {
+        let modes = r#"[{"id":"m","name":"M","icon":"buildings"}]"#;
+        let (mut app, _) = app_with_guest(&v2_guest(modes, "not json"));
+        app.toggle_plugin_map_mode("probe", "m");
+        let rect = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(800.0, 600.0));
+        app.dispatch_plugin_map_mode_event(
+            rosm_core::plugin::MapModeEventKind::Press,
+            Some((10.0, 10.0)),
+            rect,
+            1,
+            rosm_core::plugin::Modifiers::default(),
+        );
+        assert!(app.plugin_mode.is_none(), "the mode closes");
+        assert!(
+            app.shell.status.contains("disabled"),
+            "{}",
+            app.shell.status
+        );
+        let plugin = app.plugins.plugin("probe").unwrap();
+        assert!(plugin.disabled_reason().is_some());
+        // The app keeps running: another event is a no-op, not a panic.
+        app.dispatch_plugin_map_mode_event(
+            rosm_core::plugin::MapModeEventKind::Press,
+            Some((10.0, 10.0)),
+            rect,
+            1,
+            rosm_core::plugin::Modifiers::default(),
+        );
     }
 
     #[test]

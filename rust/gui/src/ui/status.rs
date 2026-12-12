@@ -113,11 +113,22 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
                     }
                 }
                 ui.separator();
-                ui.label(RichText::new(format!(
-                    "{} · {}",
-                    app.shell.tool.label(tr),
-                    app.shell.tool.short_hint(tr)
-                )));
+                match &app.plugin_mode {
+                    Some(active) => {
+                        ui.label(RichText::new(format!(
+                            "{} · {}",
+                            active.mode.name,
+                            tr.t("plugin map mode")
+                        )));
+                    }
+                    None => {
+                        ui.label(RichText::new(format!(
+                            "{} · {}",
+                            app.shell.tool.label(tr),
+                            app.shell.tool.short_hint(tr)
+                        )));
+                    }
+                }
                 ui.separator();
                 if app.dirty {
                     ui.label(RichText::new("*").strong())

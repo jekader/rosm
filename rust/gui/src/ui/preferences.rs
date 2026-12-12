@@ -1622,6 +1622,26 @@ fn plugins_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
         }
     }
 
+    if !app.plugin_mode_errors.is_empty() {
+        ui.separator();
+        ui.label(RichText::new(tr.t("Plugin map mode problems")).strong());
+        for error in &app.plugin_mode_errors {
+            ui.label(RichText::new(error).weak().size(10.5));
+        }
+    }
+
+    if !app.plugins.disabled_plugins().is_empty() {
+        ui.separator();
+        ui.label(RichText::new(tr.t("Disabled this session")).strong());
+        for (id, reason) in app.plugins.disabled_plugins() {
+            ui.label(
+                RichText::new(format!("{id}: {reason}"))
+                    .weak()
+                    .size(10.5),
+            );
+        }
+    }
+
     ui.separator();
     ui.label(
         RichText::new(

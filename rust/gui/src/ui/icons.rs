@@ -57,6 +57,9 @@ fn source(name: &str) -> Option<&'static str> {
         "mapmode/playheaddrag" => {
             include_str!("../../../../resources/images/mapmode/playheaddrag.svg")
         }
+        "presets/landmark/building" => {
+            include_str!("../../../../resources/images/presets/landmark/building.svg")
+        }
         "layer/osmdata_small" => {
             include_str!("../../../../resources/images/layer/osmdata_small.svg")
         }
@@ -69,6 +72,18 @@ fn source(name: &str) -> Option<&'static str> {
         }
         _ => return None,
     })
+}
+
+/// The inlined icon a plugin map mode names, when the host knows it.
+///
+/// The names are the ones `rosm_core::plugin::MAP_MODE_ICONS` allows; an
+/// unknown name is a plugin problem and the mode is dropped before it gets
+/// here.
+pub fn map_mode_icon(name: &str) -> Option<&'static str> {
+    match name {
+        "buildings" => Some("presets/landmark/building"),
+        _ => None,
+    }
 }
 
 /// Loads and caches an inlined icon. A failed parse is cached too.

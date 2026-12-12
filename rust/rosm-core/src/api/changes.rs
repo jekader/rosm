@@ -281,6 +281,11 @@ enum Mode {
 /// positive ids are deletes. Untouched primitives are skipped. Every element carries
 /// the changeset id, as the OSM API requires (`OsmWriter.setChangeset` in JOSM).
 pub fn osm_change(data: &DataSet, changeset_id: i64) -> Result<String, ApiError> {
+    if changeset_id <= 0 {
+        return Err(ApiError::InvalidArgument(format!(
+            "changeset id must be positive, got {changeset_id}"
+        )));
+    }
     let mut create_nodes = Vec::new();
     let mut create_ways = Vec::new();
     let mut create_relations = Vec::new();
@@ -397,6 +402,21 @@ fn require_version(kind: &str, id: i64, version: u32) -> Result<(), ApiError> {
     Ok(())
 }
 
+/// A position written into the upload must be a real WGS84 coordinate: a
+/// NaN or infinite value would produce XML the server cannot read.
+fn require_position(kind: &str, id: i64, lat: f64, lon: f64) -> Result<(), ApiError> {
+    if !lat.is_finite()
+        || !lon.is_finite()
+        || !(-90.0..=90.0).contains(&lat)
+        || !(-180.0..=180.0).contains(&lon)
+    {
+        return Err(ApiError::InvalidArgument(format!(
+            "{kind} {id} has an invalid position ({lat}, {lon})"
+        )));
+    }
+    Ok(())
+}
+
 fn write_common(
     out: &mut String,
     indent: &str,
@@ -441,6 +461,9 @@ fn write_node(
 ) -> Result<(), ApiError> {
     if mode != Mode::Create {
         require_version("node", node.id, node.meta.version)?;
+    }
+    if mode != Mode::Delete {
+        require_position("node", node.id, node.lat, node.lon)?;
     }
     write_common(
         out,
@@ -592,6 +615,123 @@ mod tests {
         data.insert_node(node);
         let error = osm_change(&data, 12345).unwrap_err();
         assert!(matches!(error, ApiError::InvalidArgument(_)));
+    }
+
+    #[test]
+    fn refuses_non_finite_and_out_of_range_positions() {
+        for (lat, lon) in [
+            (f64::NAN, 2.0),
+            (1.0, f64::INFINITY),
+            (f64::NEG_INFINITY, 0.0),
+            (91.0, 2.0),
+            (1.0, 181.0),
+        ] {
+            let mut data = DataSet::default();
+            data.insert_node(Node::new(-1, lat, lon));
+            let error = osm_change(&data, 1).unwrap_err();
+            assert!(
+                matches!(error, ApiError::InvalidArgument(_)),
+                "{lat},{lon}: {error:?}"
+            );
+        }
+        // A deleted primitive writes no position, so its placeholder values
+        // are not inspected.
+        let mut data = DataSet::default();
+        let mut node = versioned_node(9, 2);
+        node.deleted = true;
+        node.lat = f64::NAN;
+        data.insert_node(node);
+        assert!(osm_change(&data, 1).is_ok());
+    }
+
+    #[test]
+    fn refuses_a_missing_changeset_id() {
+        for changeset in [0, -1] {
+            let error = osm_change(&DataSet::default(), changeset).unwrap_err();
+            assert!(matches!(error, ApiError::InvalidArgument(_)));
+        }
+        let xml = osm_change(&DataSet::default(), 5).unwrap();
+        assert!(xml.starts_with("<osmChange"));
+        assert!(xml.ends_with("</osmChange>\n"));
+        assert!(!xml.contains("<create>"));
+    }
+
+    #[test]
+    fn malformed_control_characters_in_tags_do_not_panic_the_writer() {
+        let mut data = DataSet::default();
+        let mut node = Node::new(-1, 1.0, 2.0);
+        node.tags.put("name", "a\u{0}b\u{1}c");
+        node.tags.put("quote", "'\"<>&");
+        data.insert_node(node);
+        let xml = osm_change(&data, 1).unwrap();
+        // The XML metacharacters are escaped; the document still round-trips
+        // through our own reader.
+        assert!(xml.contains("&apos;&quot;&lt;&gt;&amp;"));
+        let reparsed = crate::xml::parse_str(&xml.replace("<osmChange", "<osm"));
+        assert_eq!(reparsed.node(-1).unwrap().tags.get("quote"), Some("'\"<>&"));
+    }
+
+    #[test]
+    fn malformed_diff_results_are_rejected_without_panicking() {
+        for xml in [
+            "",
+            "<diffResult",
+            "<diffResult>",
+            "<osm/>",
+            "<diffResult><node/></diffResult>",
+            "<diffResult><node old_id='x'/></diffResult>",
+            "<diffResult><node old_id='1' new_id='x' new_version='y'/></diffResult>",
+            "<diffResult><node old_id='999999999999999999999'/></diffResult>",
+            "<diffResult><node old_id='-1' new_id='-2'/></diffResult>",
+            "<diffResult><frobnicator old_id='1'/></diffResult>",
+            "<diffResult><node old_id='1'><error>boom</error></node></diffResult>",
+            "<diffResult><node old_id='1' old_id='2'/></diffResult>",
+        ] {
+            let _ = DiffResult::parse(xml);
+            let _ = DiffResult::parse_lenient(xml);
+        }
+        // A lenient parse of junk is empty, never a panic.
+        assert_eq!(DiffResult::parse_lenient("plain text 409").entries, []);
+        let deep = format!(
+            "<diffResult>{}{}</diffResult>",
+            "<a>".repeat(100_000),
+            "</a>".repeat(100_000)
+        );
+        assert!(DiffResult::parse(&deep).is_ok());
+    }
+
+    #[test]
+    fn applying_odd_diff_entries_never_panics() {
+        let diff = DiffResult {
+            version: None,
+            generator: None,
+            entries: vec![
+                DiffEntry {
+                    kind: PrimitiveKind::Node,
+                    old_id: 404,
+                    new_id: Some(1),
+                    new_version: Some(1),
+                },
+                DiffEntry {
+                    kind: PrimitiveKind::Way,
+                    old_id: 1,
+                    new_id: Some(-5),
+                    new_version: Some(u32::MAX),
+                },
+                DiffEntry {
+                    kind: PrimitiveKind::Relation,
+                    old_id: 2,
+                    new_id: None,
+                    new_version: None,
+                },
+            ],
+        };
+        let mut data = DataSet::default();
+        data.insert_way(Way::new(1));
+        data.insert_relation(Relation::new(2));
+        diff.apply(&mut data);
+        assert!(data.way(-5).is_some());
+        assert!(data.relation(2).is_some());
     }
 
     #[test]

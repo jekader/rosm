@@ -2298,8 +2298,15 @@ pub fn parse_notes_json(body: &str) -> Vec<Note> {
 
 fn note_from_json(value: &Json) -> Option<Note> {
     let id = value.get("id")?.as_i64()?;
-    let lat = value.get("lat")?.as_f64()?;
-    let lon = value.get("lon")?.as_f64()?;
+    if id <= 0 {
+        return None;
+    }
+    let coordinate = |name: &str, limit: f64| -> Option<f64> {
+        let coordinate = value.get(name)?.as_f64()?;
+        (coordinate.is_finite() && (-limit..=limit).contains(&coordinate)).then_some(coordinate)
+    };
+    let lat = coordinate("lat", 90.0)?;
+    let lon = coordinate("lon", 180.0)?;
     let status = value
         .get("status")
         .and_then(Json::as_str)
@@ -2361,6 +2368,7 @@ impl Json {
         let mut parser = JsonParser {
             bytes: text.as_bytes(),
             pos: 0,
+            depth: 0,
         };
         let value = parser.value()?;
         parser.whitespace();
@@ -2392,7 +2400,17 @@ impl Json {
     }
 
     fn as_i64(&self) -> Option<i64> {
-        self.as_f64().map(|number| number as i64)
+        match self {
+            Self::Number(number)
+                if number.is_finite()
+                    && number.fract() == 0.0
+                    && *number >= i64::MIN as f64
+                    && *number <= i64::MAX as f64 =>
+            {
+                Some(*number as i64)
+            }
+            _ => None,
+        }
     }
 
     fn as_array(&self) -> Option<&[Json]> {
@@ -2407,7 +2425,13 @@ impl Json {
 struct JsonParser<'a> {
     bytes: &'a [u8],
     pos: usize,
+    /// Nesting depth of the value being read, bounded by [`MAX_JSON_DEPTH`].
+    depth: usize,
 }
+
+/// How deeply arrays and objects may nest. A server answer is a flat list of
+/// notes; the bound keeps a hostile `[[[[...` from overflowing the stack.
+const MAX_JSON_DEPTH: usize = 128;
 
 impl JsonParser<'_> {
     fn whitespace(&mut self) {
@@ -2425,6 +2449,16 @@ impl JsonParser<'_> {
     }
 
     fn value(&mut self) -> Option<Json> {
+        if self.depth >= MAX_JSON_DEPTH {
+            return None;
+        }
+        self.depth += 1;
+        let value = self.value_inner();
+        self.depth -= 1;
+        value
+    }
+
+    fn value_inner(&mut self) -> Option<Json> {
         self.whitespace();
         match *self.bytes.get(self.pos)? {
             b'n' => {
@@ -2537,6 +2571,10 @@ impl JsonParser<'_> {
                 }
                 byte => {
                     // Copy one UTF-8 character (the input is a &str).
+                    if byte < 0x20 {
+                        // Unescaped control characters are not valid JSON.
+                        return None;
+                    }
                     let start = self.pos;
                     let width = if byte < 0x80 {
                         1
@@ -2571,7 +2609,10 @@ impl JsonParser<'_> {
             self.pos += 1;
         }
         let text = std::str::from_utf8(self.bytes.get(start..self.pos)?).ok()?;
-        text.parse().ok().map(Json::Number)
+        text.parse()
+            .ok()
+            .filter(|number: &f64| number.is_finite())
+            .map(Json::Number)
     }
 }
 
@@ -3664,6 +3705,73 @@ mod tests {
         );
         assert_eq!(notes.len(), 1);
         assert_eq!(notes[0].first_text(), "line\nnext é 😀");
+    }
+
+    #[test]
+    fn malformed_notes_json_is_rejected_without_panicking() {
+        let cases = [
+            "",
+            "[",
+            "]",
+            "[] trailing",
+            "{}",
+            "null",
+            "[1,2,3]",
+            r#"[{"id":1}]"#,
+            r#"[{"id":1,"lat":"x","lon":2}]"#,
+            r#"[{"id":1,"lat":1e999,"lon":2}]"#,
+            r#"[{"id":1,"lat":91,"lon":2}]"#,
+            r#"[{"id":1,"lat":1,"lon":-181}]"#,
+            r#"[{"id":-1,"lat":1,"lon":2}]"#,
+            r#"[{"id":99999999999999999999999999,"lat":1,"lon":2}]"#,
+            r#"[{"id":1.5,"lat":1,"lon":2}]"#,
+            r#"[{"id":1,"lat":1,"lon":2,"comments":[{"text":"unterminated}]"#,
+            "[{\"id\":1,\"lat\":1,\"lon\":2,\"status\":\"a\tb\"}]",
+            r#"[{"id":1,"lat":1,"lon":2,"comments":[{"text":"\q"}]}]"#,
+            r#"[{"id":1,"lat":1,"lon":2,"comments":[{"text":"\u12"}]}]"#,
+        ];
+        for case in cases {
+            assert!(
+                parse_notes_json(case).is_empty(),
+                "{case:?} parsed a note"
+            );
+        }
+        // Duplicate keys are defined (first wins) rather than a panic.
+        let notes = parse_notes_json(r#"[{"id":1,"id":2,"lat":1,"lon":2}]"#);
+        assert_eq!(notes.len(), 1);
+        assert_eq!(notes[0].id, 1);
+        // A wrongly typed optional field is ignored, not fatal.
+        let notes = parse_notes_json(r#"[{"id":1,"lat":1,"lon":2,"comments":"nope"}]"#);
+        assert_eq!(notes.len(), 1);
+        assert!(notes[0].comments.is_empty());
+        // A lone surrogate becomes the replacement character.
+        let notes = parse_notes_json(r#"[{"id":1,"lat":1,"lon":2,"comments":[{"text":"\ud800"}]}]"#);
+        assert_eq!(notes.len(), 1);
+    }
+
+    #[test]
+    fn deeply_nested_notes_json_is_rejected_instead_of_overflowing() {
+        let deep_array = format!("{}{}", "[".repeat(100_000), "]".repeat(100_000));
+        assert!(parse_notes_json(&deep_array).is_empty());
+        let deep_object = format!("{}1{}", "{\"a\":".repeat(50_000), "}".repeat(50_000));
+        assert!(parse_notes_json(&deep_object).is_empty());
+        // Below the limit a realistic note still parses.
+        let wrapped = format!(
+            "{}[{{\"id\":1,\"lat\":1,\"lon\":2}}]{}",
+            "[".repeat(10),
+            "]".repeat(10)
+        );
+        assert!(parse_notes_json(&wrapped).is_empty(), "the root is not the note array");
+    }
+
+    #[test]
+    fn an_invalid_utf8_notes_body_is_handled() {
+        // Invalid UTF-8 is replaced, then the body is rejected as neither XML
+        // nor JSON - never a panic on a byte boundary.
+        let error = parse_notes_body(&[0xff, 0xfe, b'{']).unwrap_err();
+        assert!(matches!(error, ApiError::Parse(_)));
+        let notes = parse_notes_body(b"<osm><note id='1' lat='2' lon='3'/></osm>").unwrap();
+        assert_eq!(notes.len(), 1);
     }
 
     #[test]

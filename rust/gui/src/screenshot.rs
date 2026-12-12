@@ -556,6 +556,15 @@ mod tests {
     }
 
     fn render_and_check(app: &mut RosmApp, name: &str) -> image::RgbaImage {
+        render_and_check_sized(app, name, 640, 480)
+    }
+
+    fn render_and_check_sized(
+        app: &mut RosmApp,
+        name: &str,
+        width: u32,
+        height: u32,
+    ) -> image::RgbaImage {
         let _guard = RENDER_LOCK
             .lock()
             .unwrap_or_else(|poison| poison.into_inner());
@@ -563,10 +572,10 @@ mod tests {
         std::fs::create_dir_all(&dir).expect("temp dir");
         let path = dir.join(name);
 
-        render_frame(app, 640, 480, &path).expect("headless render");
+        render_frame(app, width, height, &path).expect("headless render");
 
         let image = image::open(&path).expect("png decodes").to_rgba8();
-        assert_eq!(image.dimensions(), (640, 480));
+        assert_eq!(image.dimensions(), (width, height));
 
         let colours: HashSet<[u8; 4]> = image.pixels().map(|pixel| pixel.0).collect();
         assert!(
@@ -922,6 +931,54 @@ mod tests {
                 .is_some()
         );
         render_and_check(&mut app, "audio-window.png");
+    }
+
+    #[test]
+    fn renders_the_audio_play_head_mid_playback() {
+        let mut app = RosmApp::open(&fixture()).expect("fixture parses");
+        crate::script::run_script(
+            &mut app,
+            include_str!("../fixtures/audio-playhead.script"),
+        )
+        .expect("audio play-head script runs");
+        // Stack the two windows on the left so the play head on the track
+        // stays visible on the right of the frame.
+        app.windows.remember(
+            "photos_and_audio",
+            egui::Rect::from_min_size(egui::pos2(60.0, 80.0), egui::vec2(420.0, 320.0)),
+        );
+        app.windows.remember(
+            "audio_player",
+            egui::Rect::from_min_size(egui::pos2(60.0, 430.0), egui::vec2(420.0, 200.0)),
+        );
+        assert!(app.media.audio_window);
+        assert_eq!(app.shell.tool, crate::ui::Tool::PlayHead);
+        assert_eq!(app.media.playing, Some(2));
+        let now = std::time::Instant::now();
+        assert!((app.media.position_at(now) - 8.0).abs() < 1e-9);
+        let gpx = app.layers.items.iter().find_map(|layer| match layer {
+            crate::layers::Layer::Gpx(gpx) => Some(&gpx.gpx),
+            _ => None,
+        });
+        let head = app
+            .media
+            .playhead_position(gpx, now)
+            .expect("the play head is on the track");
+        // Eight seconds in, between the second and third track point.
+        assert!(head.0 > 52.9010 && head.0 < 52.9015, "{head:?}");
+        let image = render_and_check_sized(&mut app, "audio-playhead.png", 1280, 800);
+        // The play head is actually painted (not hidden under the windows).
+        let playhead = crate::map::PLAYHEAD_COLOR;
+        let painted = image
+            .pixels()
+            .filter(|pixel| {
+                let [r, g, b, _] = pixel.0;
+                (i32::from(r) - i32::from(playhead.r())).abs() < 40
+                    && (i32::from(g) - i32::from(playhead.g())).abs() < 40
+                    && (i32::from(b) - i32::from(playhead.b())).abs() < 40
+            })
+            .count();
+        assert!(painted > 20, "the play head is painted ({painted} pixels)");
     }
 
     #[test]

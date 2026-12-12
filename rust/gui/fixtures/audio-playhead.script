@@ -1,0 +1,10 @@
+# Audio mid-playback: the window clock at 8 s, the play head advanced along
+# the GPX track and the Play head tool active. No player is started.
+view 52.9008 8.4056 18
+gpx fixtures/audio-track.gpx
+media-demo
+media-select 2
+media-correlate
+audio-select 2
+tool playhead
+audio-position 2 8.0

@@ -513,8 +513,8 @@ impl Media {
         } else {
             0.0
         };
-        let track_time = (time as f64 + position + entry.sync_offset).round() as i64;
-        interpolate(&points, track_time).map(|(position, _)| position)
+        let track_time = time as f64 + position + entry.sync_offset;
+        interpolate_at(&points, track_time).map(|(position, _)| position)
     }
 
     /// The audio entry the play head belongs to: the playing one, else the
@@ -1073,40 +1073,39 @@ pub fn timed_points(gpx: &Gpx) -> Vec<TimedPoint> {
 /// interpolation between the two bracketing points, or the nearest end point
 /// outside the track (with the time difference as offset).
 pub fn interpolate(points: &[TimedPoint], time: i64) -> Option<((f64, f64), f64)> {
-    if points.is_empty() {
+    interpolate_at(points, time as f64)
+}
+
+/// [`interpolate`] with a fractional time, so a play head driven by the
+/// playback clock moves smoothly instead of jumping once per second.
+pub fn interpolate_at(points: &[TimedPoint], time: f64) -> Option<((f64, f64), f64)> {
+    let first = *points.first()?;
+    if !time.is_finite() {
         return None;
     }
-    match points.binary_search_by_key(&time, |point| point.time) {
-        Ok(index) => Some((
-            (points[index].lat, points[index].lon),
-            0.0,
-        )),
-        Err(0) => {
-            let first = points[0];
-            Some(((first.lat, first.lon), (time - first.time) as f64))
-        }
-        Err(index) if index >= points.len() => {
-            let last = points[points.len() - 1];
-            Some(((last.lat, last.lon), (time - last.time) as f64))
-        }
-        Err(index) => {
-            let a = points[index - 1];
-            let b = points[index];
-            let span = (b.time - a.time) as f64;
-            let fraction = if span > 0.0 {
-                (time - a.time) as f64 / span
-            } else {
-                0.0
-            };
-            Some((
-                (
-                    a.lat + (b.lat - a.lat) * fraction,
-                    a.lon + (b.lon - a.lon) * fraction,
-                ),
-                0.0,
-            ))
-        }
+    if time <= first.time as f64 {
+        return Some(((first.lat, first.lon), time - first.time as f64));
     }
+    let last = points[points.len() - 1];
+    if time >= last.time as f64 {
+        return Some(((last.lat, last.lon), time - last.time as f64));
+    }
+    let index = points.partition_point(|point| (point.time as f64) <= time);
+    let a = points[index - 1];
+    let b = points[index];
+    let span = (b.time - a.time) as f64;
+    let fraction = if span > 0.0 {
+        (time - a.time as f64) / span
+    } else {
+        0.0
+    };
+    Some((
+        (
+            a.lat + (b.lat - a.lat) * fraction,
+            a.lon + (b.lon - a.lon) * fraction,
+        ),
+        0.0,
+    ))
 }
 
 /// The track time of the point on the `points` polyline nearest to
@@ -2151,6 +2150,85 @@ mod tests {
         assert!(drag.begin(&empty, now));
         drag.finish();
         assert!(!drag.is_active());
+    }
+
+    /// A spawner for clock tests: no process, the child never exits.
+    struct IdleSpawner;
+
+    impl Spawner for IdleSpawner {
+        fn spawn(
+            &self,
+            _player: &PlayerBin,
+            _path: &Path,
+            _start: f64,
+        ) -> Result<Box<dyn crate::audio::ChildProcess>, String> {
+            struct Idle;
+            impl crate::audio::ChildProcess for Idle {
+                fn kill(&mut self) -> std::io::Result<()> {
+                    Ok(())
+                }
+                fn try_wait(&mut self) -> std::io::Result<Option<i32>> {
+                    Ok(None)
+                }
+            }
+            Ok(Box::new(Idle))
+        }
+    }
+
+    fn aplay() -> PlayerBin {
+        PlayerBin {
+            kind: crate::audio::PlayerKind::Aplay,
+            path: PathBuf::from("/usr/bin/aplay"),
+        }
+    }
+
+    #[test]
+    fn interpolation_between_points_is_fractional() {
+        let points = timed_points(&ten_second_gpx());
+        let ((lat, _), _) = interpolate_at(&points, points[0].time as f64 + 2.5).unwrap();
+        assert!((lat - 0.0025).abs() < 1e-9, "{lat}");
+        // The integer entry point keeps working.
+        assert_eq!(
+            interpolate(&points, points[0].time).unwrap().0,
+            (points[0].lat, points[0].lon)
+        );
+    }
+
+    #[test]
+    fn playback_advances_the_play_head_by_track_time_and_the_offset() {
+        let gpx = ten_second_gpx();
+        let now = Instant::now();
+        let mut media = Media::default();
+        media.entries.push(audio_entry(
+            "rec.wav",
+            rosm_core::gpx::parse_time("2026-12-07T10:00:00Z"),
+            Some(10.0),
+        ));
+        media.correlate(&gpx);
+        media
+            .play_audio_with(0, &[aplay()], &IdleSpawner, now)
+            .unwrap();
+        let at = |media: &Media, seconds: f64| {
+            media
+                .playhead_position(Some(&gpx), now + std::time::Duration::from_secs_f64(seconds))
+                .unwrap()
+        };
+        let start = at(&media, 0.0);
+        let half = at(&media, 0.5);
+        // The track moves 0.01° over 10 s: 0.5 s of track time is 0.0005°.
+        assert!((half.0 - start.0 - 0.0005).abs() < 1e-6, "{start:?} {half:?}");
+        // The sync offset shifts the marker by the same track time.
+        media.set_sync_offset(0, 2.0);
+        let shifted = at(&media, 0.5);
+        assert!((shifted.0 - half.0 - 0.002).abs() < 1e-6, "{shifted:?} {half:?}");
+        // Pausing freezes the play head where the clock stopped.
+        media.pause_audio(now + std::time::Duration::from_secs_f64(0.5));
+        let frozen = at(&media, 0.5);
+        assert_eq!(frozen, at(&media, 5.0));
+        // Stopping rewinds it to the entry position.
+        media.set_sync_offset(0, 0.0);
+        media.stop_audio();
+        assert_eq!(at(&media, 5.0), start);
     }
 
     #[test]

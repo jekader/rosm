@@ -3501,6 +3501,7 @@ impl RosmApp {
         if !self.shell.performance.adaptive {
             self.perf.set_level(crate::adaptive::Level::Full);
         }
+        self.map.set_adaptive_level(self.perf.level());
         self.tag_suggestions.enabled = saved.tag_autocomplete;
         self.tag_suggestions.recent = saved
             .recent_tags

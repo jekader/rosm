@@ -667,6 +667,20 @@ impl Plan {
     pub fn allowance_total(&self) -> usize {
         self.area_allowance + self.way_allowance + self.node_allowance + self.label_allowance
     }
+
+    /// Tightens this plan to the adaptive detail level. The level can only
+    /// remove allowance, never add it, so the vertex budget stays the hard
+    /// cap; the paint path also skips the corresponding shapes.
+    pub fn apply_adaptive(&mut self, level: crate::adaptive::Level) {
+        if level.hides_labels() {
+            self.label_allowance = 0;
+        }
+        if level.hides_node_dots() {
+            self.node_allowance = 0;
+            self.node_cap = 0;
+            self.draw_nodes = false;
+        }
+    }
 }
 
 /// Douglas-Peucker simplification of a screen-space polyline: keeps the
@@ -857,6 +871,38 @@ mod tests {
         // Nothing left but the caps, then whole categories.
         assert_eq!(Plan::for_scene(&scene, 2_000).detail, Detail::Capped);
         assert_eq!(Plan::for_scene(&scene, 0).detail, Detail::Nothing);
+    }
+
+    #[test]
+    fn adaptive_levels_tighten_the_plan_but_never_widen_it() {
+        let scene = scene();
+        let full = Plan::for_scene(&scene, 1_000_000);
+        assert_eq!(full.detail, Detail::Full);
+        for level in [
+            crate::adaptive::Level::NoLabels,
+            crate::adaptive::Level::NoNodeDots,
+            crate::adaptive::Level::NoMinor,
+        ] {
+            let mut plan = full;
+            plan.apply_adaptive(level);
+            assert!(plan.allowance_total() <= full.allowance_total());
+            assert!(plan.area_allowance <= full.area_allowance);
+            assert!(plan.way_allowance <= full.way_allowance);
+            assert!(plan.node_allowance <= full.node_allowance);
+            assert!(plan.label_allowance <= full.label_allowance);
+        }
+        let mut labels = full;
+        labels.apply_adaptive(crate::adaptive::Level::NoLabels);
+        assert_eq!(labels.label_allowance, 0);
+        assert_eq!(labels.node_allowance, full.node_allowance);
+        let mut nodes = full;
+        nodes.apply_adaptive(crate::adaptive::Level::NoNodeDots);
+        assert_eq!(nodes.node_allowance, 0);
+        assert_eq!(nodes.node_cap, 0);
+        assert!(!nodes.draw_nodes);
+        // The budget plan itself is unchanged by the adaptive level: the
+        // hard cap still comes from the vertex budget.
+        assert_eq!(nodes.detail, full.detail);
     }
 
     #[test]

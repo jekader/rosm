@@ -5641,6 +5641,7 @@ impl eframe::App for RosmApp {
             // the new level even if the user has stopped moving.
             ui.ctx().request_repaint();
         }
+        self.map.set_adaptive_level(self.perf.level());
         self.show(ui);
         self.perf
             .finish(start.elapsed(), self.map.last_stats().estimated_vertices());
@@ -6374,6 +6375,11 @@ mod tests {
         assert_eq!(app.shell.performance.drop_frames, 12);
         assert_eq!(app.shell.performance.recover_ms, 18.5);
         assert_eq!(app.shell.performance.recover_frames, 70);
+        assert_eq!(
+            app.map.adaptive_level(),
+            crate::adaptive::Level::Full,
+            "Off keeps the map at full level"
+        );
 
         // The defaults are not written back, so a later default change is not
         // overridden by a stale value.

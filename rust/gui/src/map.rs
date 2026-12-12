@@ -275,6 +275,9 @@ pub struct PaintStats {
     pub dropped: Dropped,
     /// The degradation stage this frame painted at.
     pub detail: Detail,
+    /// The adaptive detail level this frame painted at (labels, node dots,
+    /// minor primitives). It is separate from the vertex-budget `detail`.
+    pub adaptive: crate::adaptive::Level,
 }
 
 impl PaintStats {
@@ -1810,6 +1813,9 @@ pub struct MapView {
     /// A primitive highlighted on top of the selection (the hovered relation
     /// editor row). Set by the UI before painting.
     hover_highlight: Cell<Option<PrimitiveRef>>,
+    /// The adaptive level the frame paints at. It can only remove work; the
+    /// vertex budget stays the hard cap.
+    adaptive_level: Cell<crate::adaptive::Level>,
 }
 
 impl Default for MapView {
@@ -1831,6 +1837,7 @@ impl Default for MapView {
             shape_cache: RefCell::new(ShapeCache::default()),
             vertex_budget: Cell::new(FRAME_VERTEX_BUDGET),
             hover_highlight: Cell::new(None),
+            adaptive_level: Cell::new(crate::adaptive::Level::Full),
         }
     }
 }
@@ -1870,6 +1877,17 @@ impl MapView {
     /// (the hovered relation editor row), or clears it.
     pub fn set_hover_highlight(&self, primitive: Option<PrimitiveRef>) {
         self.hover_highlight.set(primitive);
+    }
+
+    /// The adaptive detail level this view paints at.
+    pub fn adaptive_level(&self) -> crate::adaptive::Level {
+        self.adaptive_level.get()
+    }
+
+    /// Sets the adaptive level for the next paint. It is part of the pan-cache
+    /// key, so a change rebuilds the recorded scene exactly once.
+    pub fn set_adaptive_level(&self, level: crate::adaptive::Level) {
+        self.adaptive_level.set(level);
     }
 
     /// The primitive currently highlighted on hover.
@@ -2807,6 +2825,9 @@ impl MapView {
         // `hovered` is transient and only paints a two-circle highlight, so
         // it is excluded from the recording and drawn live on replay.
         self.hover_highlight.get().hash(&mut hasher);
+        // A level change removes shapes from the recording, so a cached scene
+        // is only valid for the level it was recorded at.
+        self.adaptive_level().hash(&mut hasher);
         budget.remaining().hash(&mut hasher);
         hasher.finish()
     }
@@ -2882,7 +2903,8 @@ impl MapView {
                 GroupKind::SelectedWay | GroupKind::HighlightedNode => {}
             }
         }
-        let plan = Plan::for_scene(&scene, budget.remaining());
+        let mut plan = Plan::for_scene(&scene, budget.remaining());
+        plan.apply_adaptive(self.adaptive_level());
         if plan.detail != Detail::Full {
             return false;
         }
@@ -3014,6 +3036,7 @@ impl MapView {
         stats.dropped = charge.dropped();
         stats.vertex_budget = charge.limit();
         stats.detail = plan.detail;
+        stats.adaptive = self.adaptive_level();
         stats.scene_vertices = scene.total();
         stats.plan_vertices = plan.allowance_total();
         self.stats.set(stats);
@@ -3212,15 +3235,21 @@ impl MapView {
         }
 
         // ---- gather: nodes ----
+        let level = self.adaptive_level();
         let mut nodes: Vec<PaintedNode> = Vec::new();
         let mut node_lod = false;
         if self.show_nodes {
             stats.nodes = cache.node_count();
             // Cell counts are an upper bound; only pay for exact positions when
-            // the viewport could plausibly be under the cap.
+            // the viewport could plausibly be under the cap. The adaptive level
+            // can hide the regular dots entirely, which also skips the style
+            // work of gathering them.
             let approximate = cache.count_nodes_in(&world);
             node_lod = approximate > NODE_DRAW_CAP * 2;
-            if node_lod {
+            if level.hides_node_dots() {
+                // Nothing regular to draw; selected and hovered nodes are
+                // still painted from the cache below.
+            } else if node_lod {
                 stats.nodes_visible = approximate;
             } else {
                 let mut candidates = Vec::new();
@@ -3338,7 +3367,8 @@ impl MapView {
                 scene.node_labels += label_cost(&node.style, label);
             }
         }
-        let plan = Plan::for_scene(&scene, budget.remaining());
+        let mut plan = Plan::for_scene(&scene, budget.remaining());
+        plan.apply_adaptive(level);
         let mut charge = Charge::new(&plan, budget);
         let mut paint = BudgetedPainter::new(target, &mut charge, Layer::WayFill);
         stats.scene_vertices = scene.total();
@@ -3350,7 +3380,7 @@ impl MapView {
             if !plan.draw_areas || drawn_areas >= plan.area_cap {
                 break;
             }
-            if area.minor && !plan.detail.draws_minor() {
+            if area.minor && (!plan.detail.draws_minor() || level.hides_minor()) {
                 continue;
             }
             drawn_areas += 1;
@@ -3389,6 +3419,7 @@ impl MapView {
                 paint_styled_line(&mut paint, &closed, &area.style);
             }
             if plan.detail.draws_labels()
+                && !level.hides_labels()
                 && let Some(label) = &area.label
             {
                 paint.set_layer(Layer::AreaLabel);
@@ -3414,7 +3445,7 @@ impl MapView {
             if !plan.draw_ways || kept.len() >= plan.way_cap {
                 break;
             }
-            if way.minor && !plan.detail.draws_minor() {
+            if way.minor && (!plan.detail.draws_minor() || level.hides_minor()) {
                 continue;
             }
             let points = if tolerance > 0.0 {
@@ -3445,7 +3476,7 @@ impl MapView {
             paint_way(&mut paint, way, points, &mut stats);
         }
         // Labels sit above the lines they name, and only at full detail.
-        if plan.detail.draws_labels() {
+        if plan.detail.draws_labels() && !level.hides_labels() {
             for (way, points, group) in &kept {
                 paint.set_group(*group);
                 if let Some(label) = &way.label {
@@ -3491,7 +3522,7 @@ impl MapView {
         let ways_done = started.elapsed();
         // ---- paint: nodes ----
         if self.show_nodes {
-            let labels = plan.detail.draws_labels();
+            let labels = plan.detail.draws_labels() && !level.hides_labels();
             let empty_tags = rosm_core::model::Tags::new();
             let mut drawn = 0;
             for node in &nodes {
@@ -3572,7 +3603,7 @@ impl MapView {
             // dots; otherwise it is already drawn. It follows the pointer, so
             // the recording leaves it out and the replay draws it live.
             if !paint.recording()
-                && node_lod
+                && (node_lod || level.hides_node_dots())
                 && let Some(id) = hovered
                 && !selection.contains(PrimitiveRef::Node(id))
                 && !self.filtered_out(PrimitiveRef::Node(id))
@@ -3602,6 +3633,7 @@ impl MapView {
         stats.dropped = paint.charge.dropped();
         stats.vertex_budget = paint.charge.limit();
         stats.detail = plan.detail;
+        stats.adaptive = level;
         let cacheable = plan.detail == Detail::Full && paint.charge.dropped().is_empty();
         if timing {
             let total = started.elapsed();
@@ -4379,6 +4411,105 @@ mod tests {
         view.paint(&painter, rect(), &data, &selection, None, None);
         assert_eq!(view.shape_cache_builds(), builds + 2);
         assert_eq!(view.shape_cache_hits(), hits + 3);
+    }
+
+    #[test]
+    fn an_adaptive_level_change_rebuilds_the_pan_cache_exactly_once() {
+        let data = crate::bench::synthetic_dataset(800, 80);
+        let (min_lat, min_lon, max_lat, max_lon) = data_bounds(&data).unwrap();
+        let mut view = MapView::default();
+        view.fit_bounds(rect(), min_lat, min_lon, max_lat, max_lon);
+        let painter = painter();
+        let selection = Selection::default();
+        view.paint(&painter, rect(), &data, &selection, None, None);
+        let builds = view.shape_cache_builds();
+        assert!(builds >= 1);
+        view.paint(&painter, rect(), &data, &selection, None, None);
+        assert_eq!(view.shape_cache_builds(), builds, "an unchanged view replays");
+
+        view.set_adaptive_level(crate::adaptive::Level::NoLabels);
+        view.paint(&painter, rect(), &data, &selection, None, None);
+        assert_eq!(
+            view.shape_cache_builds(),
+            builds + 1,
+            "a level change rebuilds once"
+        );
+        view.paint(&painter, rect(), &data, &selection, None, None);
+        assert_eq!(
+            view.shape_cache_builds(),
+            builds + 1,
+            "the next frame replays the rebuilt scene"
+        );
+
+        view.set_adaptive_level(crate::adaptive::Level::NoNodeDots);
+        view.paint(&painter, rect(), &data, &selection, None, None);
+        assert_eq!(view.shape_cache_builds(), builds + 2);
+        view.paint(&painter, rect(), &data, &selection, None, None);
+        assert_eq!(view.shape_cache_builds(), builds + 2);
+    }
+
+    #[test]
+    fn the_adaptive_level_removes_work_without_raising_the_budget() {
+        // A tiny extent framed in the viewport lands above the node-dot zoom,
+        // so the regular node symbols are painted at full level.
+        let data = parse_str(
+            "<osm version='0.6'>
+               <node id='1' lat='52.90000' lon='8.40000'/>
+               <node id='2' lat='52.90005' lon='8.40005'/>
+               <node id='3' lat='52.90010' lon='8.40000'/>
+               <node id='4' lat='52.90015' lon='8.40005'/>
+               <way id='10'><nd ref='1'/><nd ref='2'/><nd ref='3'/></way>
+             </osm>",
+        );
+        let mut view = MapView::default();
+        view.fit_bounds(rect(), 52.8999, 8.3999, 52.9002, 8.4002);
+        assert!(view.zoom_level() >= NODE_DOT_FULL_ZOOM);
+        let painter = painter();
+        let selection = Selection::default();
+        view.set_adaptive_level(crate::adaptive::Level::Full);
+        view.paint(&painter, rect(), &data, &selection, None, None);
+        let full = view.last_stats();
+        assert_eq!(full.adaptive, crate::adaptive::Level::Full);
+        assert!(full.vertices.get(Layer::NodeSymbol).shapes > 0);
+
+        view.set_adaptive_level(crate::adaptive::Level::NoNodeDots);
+        view.paint(&painter, rect(), &data, &selection, None, None);
+        let no_nodes = view.last_stats();
+        assert_eq!(no_nodes.adaptive, crate::adaptive::Level::NoNodeDots);
+        assert_eq!(no_nodes.vertices.get(Layer::NodeSymbol).shapes, 0);
+        assert!(no_nodes.estimated_vertices() <= full.estimated_vertices());
+        assert!(no_nodes.estimated_vertices() <= no_nodes.vertex_budget);
+
+        // The vertex budget stays the hard cap at the lowest level.
+        view.set_vertex_budget(500);
+        view.set_adaptive_level(crate::adaptive::Level::NoMinor);
+        view.paint(&painter, rect(), &data, &selection, None, None);
+        let lowest = view.last_stats();
+        assert_eq!(lowest.adaptive, crate::adaptive::Level::NoMinor);
+        assert!(lowest.estimated_vertices() <= 500);
+    }
+
+    #[test]
+    fn stepping_the_adaptive_level_back_restores_the_same_render() {
+        let data = crate::bench::synthetic_dataset(40, 8);
+        let (min_lat, min_lon, max_lat, max_lon) = data_bounds(&data).unwrap();
+        let mut view = MapView::default();
+        view.fit_bounds(rect(), min_lat, min_lon, max_lat, max_lon);
+        let selection = Selection::default();
+        let full = painted_vertices(&view, &data, &selection, rect());
+        for level in [
+            crate::adaptive::Level::NoLabels,
+            crate::adaptive::Level::NoNodeDots,
+            crate::adaptive::Level::NoMinor,
+            crate::adaptive::Level::Full,
+        ] {
+            view.set_adaptive_level(level);
+            painted_vertices(&view, &data, &selection, rect());
+        }
+        // With adaptation back at Full (the Off policy's level) the picture is
+        // the one from before any level change.
+        let restored = painted_vertices(&view, &data, &selection, rect());
+        assert_vertices_match(&full, &restored);
     }
 
     #[test]

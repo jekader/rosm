@@ -744,6 +744,12 @@ fn rendering_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
         // The recovery threshold is clamped below the drop threshold and the
         // recovery count at least to the drop count (the hysteresis).
         app.shell.performance = settings.sanitized();
+        let level = if app.shell.performance.adaptive {
+            app.perf.level()
+        } else {
+            crate::adaptive::Level::Full
+        };
+        app.map.set_adaptive_level(level);
         app.remember_ui_settings();
     }
 }

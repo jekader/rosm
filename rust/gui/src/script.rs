@@ -854,6 +854,7 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
             if !app.shell.performance.adaptive {
                 app.perf.set_level(crate::adaptive::Level::Full);
             }
+            app.map.set_adaptive_level(app.perf.level());
         }
         "hud-level" => {
             // Pins the level the HUD shows; the policy is not run in a
@@ -866,6 +867,7 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
                 other => return Err(format!("unknown adaptive level {other:?}")),
             };
             app.perf.set_level(level);
+            app.map.set_adaptive_level(level);
         }
         "grid-spacing" => {
             let spacing: f64 = rest

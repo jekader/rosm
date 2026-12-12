@@ -469,7 +469,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             average.gpu.as_secs_f64() * 1000.0,
         );
         println!(
-            "paint: ways {} total / {} visible / {} drawn ({} points); nodes {} total / {} visible / {} drawn; node LOD {}; detail {}; {} egui shapes",
+            "paint: ways {} total / {} visible / {} drawn ({} points); nodes {} total / {} visible / {} drawn; node LOD {}; detail {} adaptive {}; {} egui shapes",
             stats.ways,
             stats.ways_visible,
             stats.ways_drawn,
@@ -479,6 +479,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             stats.nodes_drawn,
             stats.node_lod,
             stats.detail.label(),
+            stats.adaptive.label(),
             report.shapes,
         );
         let policy = app.shell.performance.policy();

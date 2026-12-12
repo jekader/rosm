@@ -821,7 +821,7 @@ pub fn run_pan(
         println!(
             "pan-{name}: z {:.2}, {} frames, avg {:.1} ms ({:.1} fps): ui {:.1} ms, \
              tessellate {:.1} ms, gpu {:.1} ms; cache builds {}, hits {}; ways {} drawn / \
-             {} points, nodes {} drawn, detail {}",
+             {} points, nodes {} drawn, detail {}, adaptive {}",
             app.map.zoom_level(),
             report.frames.len(),
             millis(average.total()),
@@ -835,6 +835,7 @@ pub fn run_pan(
             stats.way_points,
             stats.nodes_drawn,
             stats.detail.label(),
+            stats.adaptive.label(),
         );
     }
     println!("peak rss {}", rss_label());

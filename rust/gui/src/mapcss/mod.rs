@@ -1421,7 +1421,7 @@ fn find_open_brace(text: &str, from: usize) -> Option<usize> {
 
 pub(crate) fn matching_brace(text: &str, open: usize) -> Option<usize> {
     let bytes = text.as_bytes();
-    let mut depth = 0;
+    let mut depth = 0usize;
     let mut index = open;
     let mut quote: Option<u8> = None;
     let mut in_regex = false;
@@ -1450,7 +1450,7 @@ pub(crate) fn matching_brace(text: &str, open: usize) -> Option<usize> {
                 b'/' if regex_can_start(bytes, index) => in_regex = true,
                 b'{' => depth += 1,
                 b'}' => {
-                    depth -= 1;
+                    depth = depth.saturating_sub(1);
                     if depth == 0 {
                         return Some(index);
                     }
@@ -1521,15 +1521,26 @@ fn regex_can_start(bytes: &[u8], index: usize) -> bool {
 }
 
 pub(crate) fn parse_selector(text: &str) -> Option<Selector> {
+    parse_selector_depth(text, 0)
+}
+
+/// How deeply child/parent links may nest. Each `>` recurses into the left
+/// selector, so a hostile chain must be cut off before it overflows the stack.
+const MAX_SELECTOR_DEPTH: usize = 64;
+
+fn parse_selector_depth(text: &str, depth: usize) -> Option<Selector> {
+    if depth >= MAX_SELECTOR_DEPTH {
+        return None;
+    }
     let text = text.trim();
     match split_chain(text) {
         Some(Chain::Single(text)) => parse_general(text).map(Selector::General),
         Some(Chain::Link { left, op, right }) => {
             // Split at the last top-level operator so chains are left
             // associative: `A > B > C` matches C whose parent matches `A > B`.
-            let left = parse_selector(left)?;
+            let left = parse_selector_depth(left, depth + 1)?;
             let (link, right_text) = parse_link_prefix(right)?;
-            let right = parse_selector(right_text)?;
+            let right = parse_selector_depth(right_text, depth + 1)?;
             Some(Selector::Link(LinkSelector {
                 left: Box::new(left),
                 link,
@@ -1581,11 +1592,15 @@ fn split_chain(text: &str) -> Option<Chain<'_>> {
                 in_regex = false;
             }
         } else {
-            let ch = text[index..].chars().next().unwrap();
-            if depth == 0 && matches!(ch, '∈' | '⊆' | '⊇' | '⧉') {
-                link = Some((index, ch));
-                index += ch.len_utf8();
-                continue;
+            // Only a boundary can be turned into a char; a byte inside a
+            // multi-byte character is skipped like any other ordinary byte.
+            if let Some(rest) = text.get(index..) {
+                let ch = rest.chars().next().expect("a non-empty rest has a char");
+                if depth == 0 && matches!(ch, '∈' | '⊆' | '⊇' | '⧉') {
+                    link = Some((index, ch));
+                    index += ch.len_utf8();
+                    continue;
+                }
             }
             match c {
                 b'"' | b'\'' => quote = Some(c),
@@ -1810,12 +1825,12 @@ fn parse_zoom_range(spec: &str) -> Option<ZoomRange> {
 }
 
 fn matching_paren(text: &str) -> Option<usize> {
-    let mut depth = 0;
+    let mut depth = 0usize;
     for (index, c) in text.char_indices() {
         match c {
             '(' => depth += 1,
             ')' => {
-                depth -= 1;
+                depth = depth.saturating_sub(1);
                 if depth == 0 {
                     return Some(index);
                 }
@@ -2166,7 +2181,7 @@ fn split_args(text: &str) -> Vec<String> {
     let mut result = Vec::new();
     let mut current = String::new();
     let mut quote: Option<char> = None;
-    let mut depth = 0;
+    let mut depth = 0usize;
     for c in text.chars() {
         match quote {
             Some(q) => {
@@ -2185,7 +2200,7 @@ fn split_args(text: &str) -> Vec<String> {
                     current.push(c);
                 }
                 ')' => {
-                    depth -= 1;
+                    depth = depth.saturating_sub(1);
                     current.push(c);
                 }
                 ',' if depth == 0 => result.push(std::mem::take(&mut current)),
@@ -2201,7 +2216,7 @@ pub(crate) fn split_statements(block: &str) -> Vec<String> {
     let mut result = Vec::new();
     let mut current = String::new();
     let mut quote: Option<char> = None;
-    let mut depth = 0;
+    let mut depth = 0usize;
     for c in block.chars() {
         match quote {
             Some(q) => {
@@ -2220,7 +2235,7 @@ pub(crate) fn split_statements(block: &str) -> Vec<String> {
                     current.push(c);
                 }
                 ')' => {
-                    depth -= 1;
+                    depth = depth.saturating_sub(1);
                     current.push(c);
                 }
                 ';' if depth == 0 => {
@@ -2846,5 +2861,56 @@ mod spatial_selector_tests {
         let crossing = parse_selector("area[building] ⧉ area[building]").unwrap();
         let state = matches(&crossing, &ds, Prim::Way(11));
         assert!(state.children.contains(&Prim::Way(12)), "{state:?}");
+    }
+
+    #[test]
+    fn non_ascii_selector_text_does_not_panic() {
+        // Splitting a selector walks bytes; a multi-byte character must not
+        // be sliced in the middle.
+        for text in [
+            "node[name=Straße]",
+            "node[ä]",
+            "node[ä] > way[ö]",
+            "*[name=\"Straße\"]",
+            "node[!name=日本]",
+        ] {
+            let _ = parse_selector(text);
+            let _ = parse_stylesheet(&format!("{text} {{ throwWarning: tr(\"x\"); }}"));
+        }
+    }
+
+    #[test]
+    fn malformed_stylesheets_do_not_panic() {
+        let documents = [
+            "",
+            "{",
+            "}",
+            "node {",
+            "node { throwWarning: }",
+            "node { throwWarning: \"unterminated; }",
+            "node { throwWarning: tr(\"a\")); }",
+            "node { throwWarning: \"x\"); }",
+            "node[name=] { throwWarning: \"x\"; }",
+            "node[ { throwWarning: \"x\"; }",
+            "node] { throwWarning: \"x\"; }",
+            ">[index] { throwWarning: \"x\"; }",
+            "node > > way { throwWarning: \"x\"; }",
+            "node { set .a=1 }",
+            "node { set = }",
+            "node { fixChangeKey: \"a\"; }",
+            "node { throwWarning: tr(\"a\", \"b\", \"c\"); }",
+        ];
+        for document in documents {
+            let _ = parse_stylesheet(document);
+        }
+    }
+
+    #[test]
+    fn deeply_nested_selectors_are_rejected_instead_of_overflowing() {
+        let chain = format!("node{}", " > node".repeat(100_000));
+        assert!(parse_selector(&chain).is_none());
+        assert!(parse_selector("node[name='unterminated]").is_none());
+        // A realistic chain still parses.
+        assert!(parse_selector("node > way > relation").is_some());
     }
 }

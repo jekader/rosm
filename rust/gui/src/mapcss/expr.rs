@@ -345,6 +345,7 @@ pub fn parse(text: &str) -> Option<Expr> {
     let mut parser = Parser {
         chars: text.chars().collect(),
         pos: 0,
+        depth: 0,
     };
     let expr = parser.expression()?;
     parser.skip_ws();
@@ -358,7 +359,14 @@ pub fn parse(text: &str) -> Option<Expr> {
 struct Parser {
     chars: Vec<char>,
     pos: usize,
+    /// Nesting depth, bounded by [`MAX_EXPR_DEPTH`] so a hostile expression
+    /// cannot overflow the stack (and the parsed tree stays shallow enough
+    /// for the recursive evaluator and drop).
+    depth: usize,
 }
+
+/// How deeply parentheses, function calls and unary operators may nest.
+const MAX_EXPR_DEPTH: usize = 64;
 
 impl Parser {
     fn peek(&self) -> Option<char> {
@@ -486,6 +494,16 @@ impl Parser {
     }
 
     fn unary(&mut self) -> Option<Expr> {
+        if self.depth >= MAX_EXPR_DEPTH {
+            return None;
+        }
+        self.depth += 1;
+        let result = self.unary_inner();
+        self.depth -= 1;
+        result
+    }
+
+    fn unary_inner(&mut self) -> Option<Expr> {
         self.skip_ws();
         match self.peek() {
             Some('!') => {
@@ -1295,13 +1313,14 @@ fn url_decode(text: &str) -> String {
                 if index + 2 >= bytes.len() {
                     return text.to_owned();
                 }
-                let hex = &text[index + 1..index + 3];
-                match u8::from_str_radix(hex, 16) {
-                    Ok(byte) => {
+                // `get` refuses a range that splits a multi-byte character.
+                let hex = text.get(index + 1..index + 3);
+                match hex.and_then(|hex| u8::from_str_radix(hex, 16).ok()) {
+                    Some(byte) => {
                         out.push(byte);
                         index += 3;
                     }
-                    Err(_) => return text.to_owned(),
+                    None => return text.to_owned(),
                 }
             }
             byte => {
@@ -1639,6 +1658,60 @@ mod tests {
         assert!(parse("tag(").is_none());
         assert!(parse("1 +").is_none());
         assert!(matches!(parse("(1)").as_ref(), Some(Expr::Literal(Value::Num(n))) if *n == 1.0));
+    }
+
+    #[test]
+    fn malformed_expressions_never_panic() {
+        let ds = dataset();
+        let environment = env(&ds, Prim::Way(10));
+        for text in [
+            "",
+            "(",
+            ")",
+            "()",
+            "1 +",
+            "+ 1",
+            "tag(",
+            "tag(\"a\"",
+            "tag(\"a\",)",
+            "1 ? 2",
+            "1 ? 2 :",
+            "\"unterminated",
+            "\\",
+            "get(list(1), 999)",
+            "get(list(1), -1)",
+            "substring(\"abc\", 2, 1)",
+            "tag(\"\u{0}\")",
+            "1/0",
+            "mod(1, 0)",
+        ] {
+            if let Some(expr) = parse(text) {
+                let _ = eval(&expr, &environment);
+            }
+        }
+    }
+
+    #[test]
+    fn deeply_nested_expressions_are_rejected_instead_of_overflowing() {
+        let deep_parens = format!("{}1{}", "(".repeat(100_000), ")".repeat(100_000));
+        assert!(parse(&deep_parens).is_none());
+        let deep_calls = format!("{}1{}", "tag(".repeat(100_000), ")".repeat(100_000));
+        assert!(parse(&deep_calls).is_none());
+        let deep_not = format!("{}1", "!".repeat(100_000));
+        assert!(parse(&deep_not).is_none());
+        let deep_negation = format!("{}1", "-".repeat(100_000));
+        assert!(parse(&deep_negation).is_none());
+        assert!(parse("((1 + 2) * 3)").is_some());
+    }
+
+    #[test]
+    fn url_decode_leaves_malformed_non_ascii_escapes_alone() {
+        assert_eq!(url_decode("%"), "%");
+        assert_eq!(url_decode("%2"), "%2");
+        assert_eq!(url_decode("%zz"), "%zz");
+        assert_eq!(url_decode("%\u{20ac}"), "%\u{20ac}");
+        assert_eq!(url_decode("a%20b"), "a b");
+        assert_eq!(url_decode("%C3%A9"), "é");
     }
 
     #[test]

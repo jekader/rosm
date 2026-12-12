@@ -5,7 +5,6 @@
 //! a guess. The file-open path is the same one the File menu and the file
 //! selector use.
 
-use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use egui::{Align2, Frame, Id, Margin, Order, RichText, Stroke};
@@ -21,25 +20,22 @@ pub enum DroppedKind {
     Imagery,
 }
 
-/// Classifies a path by extension. `.xml` is OSM XML unless its head names an
-/// imagery service (`<maps>` / `<map ...>`), which is how JOSM ships imagery.
+/// Classifies a path by its content: the compression from the magic bytes and
+/// the payload (OSM XML, GPX, PBF) from the decompressed head. An XML head
+/// that is neither is OSM XML unless it names an imagery service
+/// (`<maps>` / `<map ...>`), which is how JOSM ships imagery.
 pub fn kind_for_path(path: &Path) -> Option<DroppedKind> {
-    let extension = path
-        .extension()
-        .and_then(|extension| extension.to_str())?
-        .to_ascii_lowercase();
-    match extension.as_str() {
-        "pbf" | "osm" => Some(DroppedKind::Osm),
-        "gpx" => Some(DroppedKind::Gpx),
-        "xml" => {
-            // Probe only the head: an .xml file may still be a large OSM
-            // document, and the root element decides the layer type.
-            let mut file = std::fs::File::open(path).ok()?;
-            let mut head = Vec::new();
-            (&mut file).take(8192).read_to_end(&mut head).ok()?;
-            Some(classify_xml(&String::from_utf8_lossy(&head)))
+    let head = rosm_core::formats::read_head(path, 8192).ok()?;
+    match rosm_core::formats::payload(&head) {
+        Some(rosm_core::formats::Payload::OsmXml | rosm_core::formats::Payload::Pbf) => {
+            Some(DroppedKind::Osm)
         }
-        _ => None,
+        Some(rosm_core::formats::Payload::Gpx) => Some(DroppedKind::Gpx),
+        None => {
+            let text = String::from_utf8_lossy(&head);
+            let looks_xml = text.trim_start_matches('\u{feff}').trim_start().starts_with('<');
+            looks_xml.then(|| classify_xml(&text))
+        }
     }
 }
 
@@ -208,12 +204,33 @@ mod tests {
     }
 
     #[test]
-    fn extensions_choose_the_layer_kind() {
-        assert_eq!(kind_for_path(Path::new("map.osm")), Some(DroppedKind::Osm));
-        assert_eq!(kind_for_path(Path::new("map.osm.pbf")), Some(DroppedKind::Osm));
-        assert_eq!(kind_for_path(Path::new("track.gpx")), Some(DroppedKind::Gpx));
+    fn content_chooses_the_layer_kind() {
+        assert_eq!(
+            kind_for_path(&fixture("crossingWays.osm")),
+            Some(DroppedKind::Osm)
+        );
+        assert_eq!(kind_for_path(&fixture("track.gpx")), Some(DroppedKind::Gpx));
+        // The extension does not decide: a GPX named .osm and an OSM file
+        // named .gpx still land on their content.
+        let dir = std::env::temp_dir().join("rosm-drop-sniff");
+        std::fs::create_dir_all(&dir).unwrap();
+        let gpx_as_osm = dir.join("track.osm");
+        std::fs::copy(fixture("track.gpx"), &gpx_as_osm).unwrap();
+        assert_eq!(kind_for_path(&gpx_as_osm), Some(DroppedKind::Gpx));
+        let osm_as_gpx = dir.join("map.gpx");
+        std::fs::copy(fixture("crossingWays.osm"), &osm_as_gpx).unwrap();
+        assert_eq!(kind_for_path(&osm_as_gpx), Some(DroppedKind::Osm));
+        // A gzipped OSM file is detected through its magic bytes.
+        let gz = dir.join("map.osm.gz");
+        let compressed =
+            rosm_core::inflate::gzip_compress(&std::fs::read(fixture("crossingWays.osm")).unwrap());
+        std::fs::write(&gz, compressed).unwrap();
+        assert_eq!(kind_for_path(&gz), Some(DroppedKind::Osm));
+        let text = dir.join("notes.txt");
+        std::fs::write(&text, "just notes").unwrap();
+        assert_eq!(kind_for_path(&text), None);
         assert_eq!(kind_for_path(Path::new("photo.png")), None);
-        assert_eq!(kind_for_path(Path::new("README")), None);
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

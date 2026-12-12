@@ -141,7 +141,8 @@ pub fn menu_entries(row: &LayerRow) -> Vec<(LayerAction, bool)> {
         .map(|action| {
             let enabled = match action {
                 LayerAction::Rename => !notes,
-                LayerAction::Duplicate | LayerAction::SaveToFile => data,
+                LayerAction::Duplicate => data,
+                LayerAction::SaveToFile => data || row.kind == LayerKind::Gpx,
                 LayerAction::ToggleVisibility | LayerAction::Info => true,
                 LayerAction::ZoomToData => row.has_bounds,
                 LayerAction::Delete => !notes,
@@ -514,8 +515,17 @@ pub fn duplicate(app: &mut RosmApp, layer: LayerRef) -> Result<usize, String> {
 
 /// Opens the save-file selector for a data layer.
 pub fn save_to_file(app: &mut RosmApp, layer: LayerRef) {
-    if let LayerRef::Data(index) = layer {
-        app.pick_save_data_layer_file(index);
+    match layer {
+        LayerRef::Data(index) => app.pick_save_data_layer_file(index),
+        LayerRef::Extra(index) => {
+            if matches!(
+                app.layers.items.get(index),
+                Some(crate::layers::Layer::Gpx(_))
+            ) {
+                app.pick_save_gpx_file(index);
+            }
+        }
+        LayerRef::Notes => {}
     }
 }
 
@@ -640,11 +650,12 @@ mod tests {
         assert!(!enabled(LayerKind::Imagery, false, LayerAction::Duplicate));
         assert!(!enabled(LayerKind::Imagery, false, LayerAction::SaveToFile));
         assert!(!enabled(LayerKind::Imagery, false, LayerAction::ZoomToData));
-        // GPX is also not a data layer, but zoom follows its points.
+        // GPX is also not a data layer, but zoom follows its points and it can
+        // be saved back to .gpx/.gpx.gz.
         assert!(enabled(LayerKind::Gpx, true, LayerAction::ZoomToData));
         assert!(!enabled(LayerKind::Gpx, false, LayerAction::ZoomToData));
         assert!(!enabled(LayerKind::Gpx, true, LayerAction::Duplicate));
-        assert!(!enabled(LayerKind::Gpx, true, LayerAction::SaveToFile));
+        assert!(enabled(LayerKind::Gpx, true, LayerAction::SaveToFile));
         // The notes overlay only toggles and shows info.
         assert!(enabled(LayerKind::Notes, true, LayerAction::ToggleVisibility));
         assert!(enabled(LayerKind::Notes, true, LayerAction::Info));

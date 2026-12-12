@@ -1857,23 +1857,37 @@ impl RosmApp {
     pub(crate) fn remote_import_url(&mut self, url: &str) -> Result<usize, String> {
         let bytes = rosm_core::api::http_get_bytes_limited(url, MAX_IMPORT_BYTES)
             .map_err(|error| format!("could not fetch {url}: {error}"))?;
-        let data = decode_import_bytes(&bytes)
+        let imported = decode_import_bytes(&bytes)
             .map_err(|error| format!("could not read {url}: {error}"))?;
-        let count = data.nodes.len() + data.ways.len() + data.relations.len();
-        if count == 0 {
-            return Err("the URL contained no OSM primitives".to_owned());
-        }
-        let extent = data.bounds;
         let name = url
             .split(['/', '?', '#'])
             .next_back()
             .filter(|name| !name.is_empty())
             .unwrap_or("remote import")
             .to_owned();
-        let index = self.add_data_layer_from_data(name, data);
-        self.data_layers.items[index].extent =
-            crate::data_layers::DownloadExtent::from_bounds(extent);
-        Ok(count)
+        match imported {
+            ImportedData::Osm(data) => {
+                let count = data.nodes.len() + data.ways.len() + data.relations.len();
+                if count == 0 {
+                    return Err("the URL contained no OSM primitives".to_owned());
+                }
+                let extent = data.bounds;
+                let index = self.add_data_layer_from_data(name, data);
+                self.data_layers.items[index].extent =
+                    crate::data_layers::DownloadExtent::from_bounds(extent);
+                Ok(count)
+            }
+            ImportedData::Gpx(gpx) => {
+                let count = gpx.point_count();
+                if count == 0 {
+                    return Err("the URL contained no GPX points".to_owned());
+                }
+                self.layers.items.push(crate::layers::Layer::Gpx(
+                    crate::layers::GpxLayer::from_gpx(name, gpx),
+                ));
+                Ok(count)
+            }
+        }
     }
 
     /// Merges one downloaded area into the active layer, or opens it as a new
@@ -4149,24 +4163,29 @@ fn primitive_version(data: &DataSet, primitive: PrimitiveRef) -> Option<u32> {
     }
 }
 
-/// Decodes a fetched remote-control import body: an optional gzip wrapper,
-/// then OSM XML (leading `<`) or PBF. Used by `/import`.
-fn decode_import_bytes(bytes: &[u8]) -> Result<DataSet, String> {
-    let decoded;
-    let bytes = if bytes.starts_with(&[0x1f, 0x8b]) {
-        decoded = rosm_core::inflate::gzip_decompress(bytes)?;
-        &decoded[..]
-    } else {
-        bytes
-    };
-    let looks_like_xml = bytes
-        .iter()
-        .find(|byte| !byte.is_ascii_whitespace())
-        .is_some_and(|byte| *byte == b'<');
-    if looks_like_xml {
-        Ok(rosm_core::xml::parse_bytes(bytes))
-    } else {
-        rosm_core::pbf::read_bytes(bytes)
+/// What a remote-control `/import` body carried.
+enum ImportedData {
+    Osm(DataSet),
+    Gpx(rosm_core::gpx::Gpx),
+}
+
+/// Decodes a fetched remote-control import body: an optional gzip/bzip2
+/// wrapper (magic bytes, not the URL's extension), then OSM XML, GPX or PBF by
+/// content. Used by `/import`.
+fn decode_import_bytes(bytes: &[u8]) -> Result<ImportedData, String> {
+    let bytes = rosm_core::formats::decompress(bytes)?;
+    match rosm_core::formats::payload(&bytes) {
+        Some(rosm_core::formats::Payload::Gpx) => {
+            let text = String::from_utf8(bytes)
+                .map_err(|error| format!("the GPX data is not UTF-8: {error}"))?;
+            Ok(ImportedData::Gpx(rosm_core::gpx::parse(&text)))
+        }
+        Some(rosm_core::formats::Payload::Pbf) => {
+            rosm_core::pbf::read_bytes(&bytes).map(ImportedData::Osm)
+        }
+        Some(rosm_core::formats::Payload::OsmXml) | None => {
+            Ok(ImportedData::Osm(rosm_core::xml::parse_bytes(&bytes)))
+        }
     }
 }
 
@@ -7333,9 +7352,20 @@ mod tests {
             .step_by(2)
             .map(|index| u8::from_str_radix(&HEX[index..index + 2], 16).unwrap())
             .collect();
-        let data = decode_import_bytes(&bytes).unwrap();
+        let ImportedData::Osm(data) = decode_import_bytes(&bytes).unwrap() else {
+            panic!("expected OSM data");
+        };
         assert_eq!(data.nodes.len(), 1);
         assert_eq!(data.nodes[&1].lat, 52.9);
         assert!(decode_import_bytes(&bytes[..20]).is_err());
+    }
+
+    #[test]
+    fn remote_import_detects_gpx_by_content() {
+        let gpx = b"<gpx version='1.1'><trk><trkseg><trkpt lat='52.9' lon='8.4'/></trkseg></trk></gpx>";
+        let ImportedData::Gpx(parsed) = decode_import_bytes(gpx).unwrap() else {
+            panic!("expected GPX data");
+        };
+        assert_eq!(parsed.point_count(), 1);
     }
 }

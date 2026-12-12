@@ -342,7 +342,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     let parse_start = std::time::Instant::now();
     let mut app = match file.as_ref() {
-        Some(file) => app::RosmApp::open(file)?,
+        Some(file) => app::RosmApp::open_any(file)?,
         // A session restore (or simply an empty editor) is the JOSM-like
         // start when no file is named on the command line.
         None => app::RosmApp::new(osm::DataSet::default()),

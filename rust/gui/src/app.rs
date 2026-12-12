@@ -49,6 +49,7 @@ pub enum FileDialogTarget {
     MediaFile,
     SaveLayer(usize),
     SaveDataLayer(usize),
+    SaveGpxLayer(usize),
     ExportSearch,
 }
 
@@ -398,6 +399,21 @@ impl RosmApp {
         Ok(app)
     }
 
+    /// The startup path: a GPX file (plain, gzip or bzip2) becomes a GPX
+    /// layer, everything else opens as OSM data.
+    pub fn open_any(path: &Path) -> io::Result<Self> {
+        if rosm_core::formats::payload_of_file(path).ok().flatten()
+            == Some(rosm_core::formats::Payload::Gpx)
+        {
+            let mut app = Self::new(DataSet::default());
+            app.layers
+                .import_gpx(path)
+                .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
+            return Ok(app);
+        }
+        Self::open(path)
+    }
+
     pub(crate) fn set_source(&mut self, path: &Path) {
         self.source = Some(path.to_path_buf());
         self.sync_path_inputs();
@@ -417,6 +433,21 @@ impl RosmApp {
             .unwrap_or_default();
         self.shell.path_input = source.clone();
         self.shell.save_path_input = source;
+    }
+
+    /// Opens a file chosen from Open or Open recent: GPX by content becomes a
+    /// GPX layer, OSM XML/PBF (any supported compression) a data layer.
+    pub fn open_any_file(&mut self, path: &Path) -> Result<(), String> {
+        match rosm_core::formats::payload_of_file(path) {
+            Ok(Some(rosm_core::formats::Payload::Gpx)) => {
+                self.layers.import_gpx(path).map(|_| ())
+            }
+            Ok(_) => self
+                .open_data_layer(path)
+                .map(|_| ())
+                .map_err(|error| error.to_string()),
+            Err(error) => Err(error.to_string()),
+        }
     }
 
     /// Replaces the current document with another OSM file. The current
@@ -500,6 +531,12 @@ impl RosmApp {
         self.file_dialog.save_file();
     }
 
+    /// Opens the save selector for a GPX layer's "Save to file" menu entry.
+    pub fn pick_save_gpx_file(&mut self, index: usize) {
+        self.prepare_file_dialog(FileDialogTarget::SaveGpxLayer(index));
+        self.file_dialog.save_file();
+    }
+
     fn prepare_file_dialog(&mut self, target: FileDialogTarget) {
         self.apply_file_dialog_labels();
         self.file_dialog_target = Some(target);
@@ -509,6 +546,16 @@ impl RosmApp {
                 .items
                 .get(index)
                 .and_then(|layer| layer.source.as_ref())
+                .and_then(|path| path.parent())
+                .map(Path::to_path_buf),
+            FileDialogTarget::SaveGpxLayer(index) => self
+                .layers
+                .items
+                .get(index)
+                .and_then(|layer| match layer {
+                    crate::layers::Layer::Gpx(gpx) => gpx.path.as_ref(),
+                    _ => None,
+                })
                 .and_then(|path| path.parent())
                 .map(Path::to_path_buf),
             _ => None,
@@ -548,6 +595,22 @@ impl RosmApp {
                         .unwrap_or_else(|| format!("{}.osm", save_file_stem(&layer.name)))
                 })
                 .unwrap_or_else(|| "layer.osm".to_owned()),
+            FileDialogTarget::SaveGpxLayer(index) => self
+                .layers
+                .items
+                .get(index)
+                .map(|layer| match layer {
+                    crate::layers::Layer::Gpx(gpx) => gpx
+                        .path
+                        .as_ref()
+                        .and_then(|path| path.file_name())
+                        .map(|name| name.to_string_lossy().into_owned())
+                        .unwrap_or_else(|| {
+                            format!("{}.gpx", save_file_stem(&gpx.name))
+                        }),
+                    _ => "track.gpx".to_owned(),
+                })
+                .unwrap_or_else(|| "track.gpx".to_owned()),
             FileDialogTarget::ExportSearch => "search-results.tsv".to_owned(),
             FileDialogTarget::OpenOsm => String::new(),
         };
@@ -617,7 +680,7 @@ impl RosmApp {
         match self.file_dialog_target.take() {
             Some(FileDialogTarget::OpenOsm) => {
                 self.shell.path_input = path.display().to_string();
-                match self.open_data_layer(&path) {
+                match self.open_any_file(&path) {
                     Ok(_) => self.shell.open_dialog = false,
                     Err(error) => self.shell.set_status(self.shell.tf("Could not open {0}: {1}", &[&path.display(), &error])),
                 }
@@ -657,6 +720,14 @@ impl RosmApp {
             Some(FileDialogTarget::SaveDataLayer(index)) => {
                 if let Err(error) = self.save_data_layer_to(index, &path) {
                     self.shell.set_status(error);
+                }
+            }
+            Some(FileDialogTarget::SaveGpxLayer(index)) => {
+                match self.layers.save_gpx_layer_to(index, &path) {
+                    Ok(()) => self
+                        .shell
+                        .set_status(self.shell.tf("Saved {0}", &[&path.display()])),
+                    Err(error) => self.shell.set_status(error),
                 }
             }
             Some(FileDialogTarget::ExportSearch) => {
@@ -5591,20 +5662,10 @@ fn save_file_stem(name: &str) -> String {
     }
 }
 
-/// True when `path` names an OSM PBF file (case-insensitive extension).
-pub fn is_pbf_path(path: &Path) -> bool {    path.extension()
-        .and_then(|extension| extension.to_str())
-        .is_some_and(|extension| extension.eq_ignore_ascii_case("pbf"))
-}
-
-/// Reads an OSM file, dispatching on the extension: `.pbf` goes through the
-/// core's PBF reader, everything else through the OSM XML reader.
+/// Reads an OSM file: the compression comes from the magic bytes and the
+/// payload (OSM XML or PBF) from the content, so a wrong extension is fine.
 pub fn read_osm_file(path: &Path) -> io::Result<DataSet> {
-    if is_pbf_path(path) {
-        rosm_core::pbf::read_file(path)
-    } else {
-        rosm_core::xml::read_file(path)
-    }
+    rosm_core::formats::read_osm_file(path)
 }
 
 /// JOSM's `###0.0######` decimal-degrees format: seven decimals at most and
@@ -5665,14 +5726,10 @@ fn format_decimal_degrees(value: f64) -> String {
     text
 }
 
-/// Writes an OSM file, choosing the format from the extension like
-/// [`read_osm_file`], so saving an opened `.pbf` keeps it a PBF.
+/// Writes an OSM file: PBF for a `.pbf` name, OSM XML otherwise, and
+/// gzip-compressed when the chosen name ends in `.gz` (`map.osm.gz`).
 pub fn write_osm_file(path: &Path, data: &DataSet) -> io::Result<()> {
-    if is_pbf_path(path) {
-        rosm_core::pbf::write_file(path, data)
-    } else {
-        rosm_core::xml::write_file(path, data)
-    }
+    rosm_core::formats::write_osm_file(path, data)
 }
 
 /// Whether a relation's tags make it a route (or route master/superroute),
@@ -7094,15 +7151,6 @@ mod tests {
     }
 
     #[test]
-    fn pbf_paths_are_recognised_case_insensitively() {
-        assert!(is_pbf_path(Path::new("berlin.osm.pbf")));
-        assert!(is_pbf_path(Path::new("BERLIN.PBF")));
-        assert!(!is_pbf_path(Path::new("berlin.osm")));
-        assert!(!is_pbf_path(Path::new("berlin.pbf.osm")));
-        assert!(!is_pbf_path(Path::new("pbf")));
-    }
-
-    #[test]
     fn opens_and_saves_pbf_files() {
         let dir = std::env::temp_dir().join("rosm-gui-pbf-test");
         std::fs::create_dir_all(&dir).unwrap();
@@ -7110,7 +7158,8 @@ mod tests {
         let original = app();
         rosm_core::pbf::write_file(&path, original.data()).unwrap();
 
-        // The startup path and the open dialog both dispatch on the extension.
+        // The startup path and the open dialog both detect the format by
+        // content now, so the .pbf extension is not what makes this work.
         let opened = RosmApp::open(&path).unwrap();
         assert_eq!(opened.data().node(1).unwrap().tags.get("name"), Some("A"));
         assert_eq!(opened.source.as_deref(), Some(path.as_path()));
@@ -7125,6 +7174,82 @@ mod tests {
         app.save_as(&path).unwrap();
         let reread = rosm_core::pbf::read_file(&path).unwrap();
         assert_eq!(reread.node(1).unwrap().lat, 52.5);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn opens_compressed_and_mislabelled_files_by_content() {
+        let dir = std::env::temp_dir().join("rosm-gui-format-test");
+        std::fs::create_dir_all(&dir).unwrap();
+        let original = app();
+        let xml = rosm_core::xml::write_string(original.data());
+
+        // Gzipped OSM XML with no .gz in the name.
+        let gz_named_osm = dir.join("zipped.osm");
+        std::fs::write(&gz_named_osm, rosm_core::inflate::gzip_compress(xml.as_bytes())).unwrap();
+        let opened = RosmApp::open(&gz_named_osm).unwrap();
+        assert_eq!(opened.data().node(1).unwrap().tags.get("name"), Some("A"));
+
+        // A PBF named like OSM XML.
+        let pbf_named_osm = dir.join("extract.osm");
+        rosm_core::pbf::write_file(&pbf_named_osm, original.data()).unwrap();
+        let opened = RosmApp::open(&pbf_named_osm).unwrap();
+        assert_eq!(opened.data().way(10).unwrap().nodes, vec![1, 2]);
+
+        // Saving under a .gz name round-trips to the same data as the plain save.
+        let mut app = app();
+        app.move_node_to(1, 52.5, 8.5);
+        let plain = dir.join("saved.osm");
+        let gzipped = dir.join("saved.osm.gz");
+        app.save_as(&plain).unwrap();
+        app.save_as(&gzipped).unwrap();
+        let plain_data = read_osm_file(&plain).unwrap();
+        let gz_data = read_osm_file(&gzipped).unwrap();
+        assert_eq!(
+            rosm_core::xml::write_string(&plain_data),
+            rosm_core::xml::write_string(&gz_data)
+        );
+        assert_eq!(gz_data.node(1).unwrap().lat, 52.5);
+        assert_eq!(
+            rosm_core::formats::compression(&std::fs::read(&gzipped).unwrap()),
+            rosm_core::formats::Compression::Gzip
+        );
+
+        // A truncated gzip file is a clear error, not a panic.
+        let truncated = dir.join("truncated.osm.gz");
+        let bytes = std::fs::read(&gzipped).unwrap();
+        std::fs::write(&truncated, &bytes[..bytes.len() / 2]).unwrap();
+        let error = read_osm_file(&truncated).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::InvalidData);
+        assert!(error.to_string().contains("truncated.osm.gz"), "{error}");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn open_any_routes_gpx_to_a_gpx_layer_and_osm_to_data() {
+        let dir = std::env::temp_dir().join("rosm-gui-open-any");
+        std::fs::create_dir_all(&dir).unwrap();
+        let gpx = dir.join("track.gpx");
+        std::fs::write(
+            &gpx,
+            "<gpx><trk><trkseg><trkpt lat='1' lon='2'/></trkseg></trk></gpx>",
+        )
+        .unwrap();
+        let app = RosmApp::open_any(&gpx).unwrap();
+        assert!(
+            app.layers
+                .items
+                .iter()
+                .any(|layer| matches!(layer, crate::layers::Layer::Gpx(_)))
+        );
+        let osm = dir.join("map.osm");
+        std::fs::write(
+            &osm,
+            "<osm version='0.6'><node id='1' lat='1' lon='2'/></osm>",
+        )
+        .unwrap();
+        let app = RosmApp::open_any(&osm).unwrap();
+        assert_eq!(app.data().node(1).unwrap().lat, 1.0);
         let _ = std::fs::remove_dir_all(dir);
     }
 

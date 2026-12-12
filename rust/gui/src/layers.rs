@@ -955,6 +955,19 @@ impl Layers {
         Ok(self.items.len() - 1)
     }
 
+    /// Writes one GPX layer to `path` (gzip-compressed when it ends in `.gz`).
+    pub fn save_gpx_layer_to(&mut self, index: usize, path: &Path) -> Result<(), String> {
+        let Some(Layer::Gpx(layer)) = self.items.get(index) else {
+            return Err("No such GPX layer".to_owned());
+        };
+        rosm_core::gpx::write_file(path, &layer.gpx)
+            .map_err(|error| format!("Could not save {}: {error}", path.display()))?;
+        if let Some(Layer::Gpx(layer)) = self.items.get_mut(index) {
+            layer.path = Some(path.to_path_buf());
+        }
+        Ok(())
+    }
+
     pub fn remove(&mut self, index: usize) {
         if index < self.items.len() {
             self.items.remove(index);
@@ -1696,6 +1709,36 @@ mod tests {
             .import_gpx(Path::new("/definitely/not/here.gpx"))
             .unwrap_err();
         assert!(error.contains("Could not read"));
+    }
+
+    #[test]
+    fn saving_a_gpx_layer_writes_plain_and_gzipped_files() {
+        let dir = std::env::temp_dir().join("rosm-gui-gpx-save");
+        std::fs::create_dir_all(&dir).unwrap();
+        let source = dir.join("track.gpx");
+        std::fs::write(
+            &source,
+            "<gpx><trk><name>T</name><trkseg><trkpt lat='1' lon='2'><ele>3</ele></trkpt></trkseg></trk></gpx>",
+        )
+        .unwrap();
+        let mut layers = Layers::default();
+        let index = layers.import_gpx(&source).unwrap();
+        for name in ["saved.gpx", "saved.gpx.gz"] {
+            let path = dir.join(name);
+            layers.save_gpx_layer_to(index, &path).unwrap();
+            let reloaded = rosm_core::gpx::read_file(&path).unwrap();
+            let Some(crate::layers::Layer::Gpx(original)) = layers.items.get(index) else {
+                panic!("expected a GPX layer");
+            };
+            assert_eq!(reloaded, original.gpx, "{name}");
+        }
+        let gz = std::fs::read(dir.join("saved.gpx.gz")).unwrap();
+        assert_eq!(
+            rosm_core::formats::compression(&gz),
+            rosm_core::formats::Compression::Gzip
+        );
+        assert!(layers.save_gpx_layer_to(9, &source).is_err());
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

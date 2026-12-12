@@ -16,6 +16,13 @@ use crate::svg::{self, IconShape};
 /// The inline source for an icon name (`download_in_view`, `mapmode/move/move`).
 fn source(name: &str) -> Option<&'static str> {
     Some(match name {
+        "open" => include_str!("../../../../resources/images/open.svg"),
+        "save" => include_str!("../../../../resources/images/save.svg"),
+        "download" => include_str!("../../../../resources/images/download.svg"),
+        "combineway" => include_str!("../../../../resources/images/combineway.svg"),
+        "closedway" => include_str!("../../../../resources/images/data/closedway.svg"),
+        "wayflip" => include_str!("../../../../resources/images/wayflip.svg"),
+        "mirror" => include_str!("../../../../resources/images/mirror.svg"),
         "download_in_view" => include_str!("../../../../resources/images/download_in_view.svg"),
         "upload" => include_str!("../../../../resources/images/upload.svg"),
         "undo" => include_str!("../../../../resources/images/undo.svg"),
@@ -89,6 +96,31 @@ pub fn icon_button(
     size: Vec2,
     tooltip: &str,
 ) -> bool {
+    icon_button_ex(ui, name, selected, enabled, size, tooltip, false)
+}
+
+/// [`icon_button`] with a small accent dot in the corner, for a button whose
+/// state has an unsaved change (the Save button of a dirty document).
+pub fn icon_button_with_badge(
+    ui: &mut egui::Ui,
+    name: &str,
+    selected: bool,
+    enabled: bool,
+    size: Vec2,
+    tooltip: &str,
+) -> bool {
+    icon_button_ex(ui, name, selected, enabled, size, tooltip, true)
+}
+
+fn icon_button_ex(
+    ui: &mut egui::Ui,
+    name: &str,
+    selected: bool,
+    enabled: bool,
+    size: Vec2,
+    tooltip: &str,
+    badge: bool,
+) -> bool {
     let sense = if enabled {
         Sense::click()
     } else {
@@ -117,6 +149,13 @@ pub fn icon_button(
             );
         }
     }
+    if badge {
+        ui.painter().circle_filled(
+            rect.right_top() + egui::vec2(-4.0, 4.0),
+            3.0,
+            crate::ui::theme::ACCENT,
+        );
+    }
     let response = response.on_hover_text(tooltip);
     if enabled && response.clicked() {
         return true;
@@ -131,6 +170,13 @@ mod tests {
     #[test]
     fn every_inlined_icon_parses() {
         for name in [
+            "open",
+            "save",
+            "download",
+            "combineway",
+            "closedway",
+            "wayflip",
+            "mirror",
             "download_in_view",
             "upload",
             "undo",
@@ -148,6 +194,20 @@ mod tests {
             "mapmode/delete",
             "mapmode/addnote",
         ] {
+            let shape = load(name).unwrap_or_else(|| panic!("{name} parses"));
+            assert!(!shape.is_empty(), "{name} draws something");
+        }
+    }
+
+    #[test]
+    fn every_layer_kind_has_a_drawable_icon() {
+        for kind in [
+            crate::layer_dock::LayerKind::Data,
+            crate::layer_dock::LayerKind::Imagery,
+            crate::layer_dock::LayerKind::Gpx,
+            crate::layer_dock::LayerKind::Notes,
+        ] {
+            let name = kind.icon();
             let shape = load(name).unwrap_or_else(|| panic!("{name} parses"));
             assert!(!shape.is_empty(), "{name} draws something");
         }

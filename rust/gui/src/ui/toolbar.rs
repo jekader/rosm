@@ -99,6 +99,23 @@ impl ToolbarItem {
         }
     }
 
+    /// The inlined JOSM icon drawn by the toolbar button.
+    pub fn icon(self) -> &'static str {
+        match self {
+            Self::Open => "open",
+            Self::Save => "save",
+            Self::Download => "download",
+            Self::Upload => "upload",
+            Self::Undo => "undo",
+            Self::Redo => "redo",
+            Self::Split => "mapmode/splitway",
+            Self::Combine => "combineway",
+            Self::Close => "closedway",
+            Self::Reverse => "wayflip",
+            Self::Mirror => "mirror",
+        }
+    }
+
     /// Whether moving from this item to the previous one should insert a
     /// separator in the default order.
     fn starts_group(self) -> bool {
@@ -220,129 +237,65 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
 fn toolbar_button(app: &mut RosmApp, ui: &mut egui::Ui, item: ToolbarItem) {
     let tr = app.shell.language;
     let icon_size = egui::vec2(26.0, 22.0);
-    match item {
-        ToolbarItem::Open => {
-            if action(ui, tr.t("Open"), tr.t("Open an OSM file (Ctrl+O)")) {
-                app.run_command(Command::Open, ui.ctx());
-            }
-        }
-        ToolbarItem::Save => {
-            let label = if app.dirty { format!("{} •", tr.t("Save")) } else { tr.t("Save").to_owned() };
-            if action(ui, &label, tr.t("Save the OSM file (Ctrl+S)")) {
-                app.run_command(Command::Save, ui.ctx());
-            }
-        }
-        ToolbarItem::Download => {
-            if icons::icon_button(
-                ui,
-                "download_in_view",
-                false,
-                true,
-                icon_size,
-                tr.t("Download from OSM…"),
-            ) {
-                app.open_download_dialog();
-            }
-        }
+    let enabled = match item {
+        ToolbarItem::Open
+        | ToolbarItem::Save
+        | ToolbarItem::Download
+        | ToolbarItem::Undo
+        | ToolbarItem::Redo => true,
+        ToolbarItem::Upload => app.can_upload(),
+        ToolbarItem::Split => app.can_split_way(),
+        ToolbarItem::Combine => app.can_combine_ways(),
+        ToolbarItem::Close => app.can_close_way(),
+        ToolbarItem::Reverse => app.can_reverse_ways(),
+        ToolbarItem::Mirror => app.can_mirror_selection(),
+    };
+    // Undo and redo name what they would undo, the rest keep their action name.
+    let label = match item {
+        ToolbarItem::Open => format!("{} (Ctrl+O)", tr.t("Open")),
+        ToolbarItem::Save => format!("{} (Ctrl+S)", tr.t("Save")),
+        ToolbarItem::Download => tr.t("Download from OSM…").to_owned(),
         ToolbarItem::Upload => {
-            let enabled = app.can_upload();
-            if icons::icon_button(
-                ui,
-                "upload",
-                false,
-                enabled,
-                icon_size,
-                if enabled {
-                    tr.t("Upload the pending changes to OSM")
-                } else {
-                    tr.t("Upload changes (no changes yet)")
-                },
-            ) {
-                app.open_upload_dialog();
+            if enabled {
+                tr.t("Upload the pending changes to OSM").to_owned()
+            } else {
+                tr.t("Upload changes (no changes yet)").to_owned()
             }
         }
-        ToolbarItem::Undo => {
-            let label = match app.editor.undo_label() {
-                Some(label) => format!("{} {label}", tr.t("Undo")),
-                None => tr.t("Undo").to_owned(),
-            };
-            if icons::icon_button(
-                ui,
-                "undo",
-                false,
-                app.editor.can_undo(),
-                icon_size,
-                &format!("{label} (Ctrl+Z)"),
-            ) {
-                app.run_command(Command::Undo, ui.ctx());
-            }
-        }
-        ToolbarItem::Redo => {
-            let label = match app.editor.redo_label() {
-                Some(label) => format!("{} {label}", tr.t("Redo")),
-                None => tr.t("Redo").to_owned(),
-            };
-            if icons::icon_button(
-                ui,
-                "redo",
-                false,
-                app.editor.can_redo(),
-                icon_size,
-                &format!("{label} (Ctrl+Y)"),
-            ) {
-                app.run_command(Command::Redo, ui.ctx());
-            }
-        }
-        ToolbarItem::Split => {
-            if action_enabled(
-                ui,
-                tr.t("Split"),
-                app.can_split_way(),
-                tr.t("Split the selected way at the selected nodes (P)"),
-            ) {
-                app.run_command(Command::SplitWay, ui.ctx());
-            }
-        }
-        ToolbarItem::Combine => {
-            if action_enabled(
-                ui,
-                tr.t("Combine"),
-                app.can_combine_ways(),
-                tr.t("Combine the selected ways (C)"),
-            ) {
-                app.run_command(Command::CombineWays, ui.ctx());
-            }
-        }
-        ToolbarItem::Close => {
-            if action_enabled(
-                ui,
-                tr.t("Close"),
-                app.can_close_way(),
-                tr.t("Close the selected open way (Shift+C)"),
-            ) {
-                app.run_command(Command::CloseWay, ui.ctx());
-            }
-        }
-        ToolbarItem::Reverse => {
-            if action_enabled(
-                ui,
-                tr.t("Reverse"),
-                app.can_reverse_ways(),
-                tr.t("Reverse the selected ways (R)"),
-            ) {
-                app.run_command(Command::ReverseWay, ui.ctx());
-            }
-        }
-        ToolbarItem::Mirror => {
-            if action_enabled(
-                ui,
-                tr.t("Mirror"),
-                app.can_mirror_selection(),
-                tr.t("Mirror the selection east-west (Shift+M)"),
-            ) {
-                app.run_command(Command::Mirror, ui.ctx());
-            }
-        }
+        ToolbarItem::Undo => match app.editor.undo_label() {
+            Some(last) => format!("{} {last} (Ctrl+Z)", tr.t("Undo")),
+            None => format!("{} (Ctrl+Z)", tr.t("Undo")),
+        },
+        ToolbarItem::Redo => match app.editor.redo_label() {
+            Some(last) => format!("{} {last} (Ctrl+Y)", tr.t("Redo")),
+            None => format!("{} (Ctrl+Y)", tr.t("Redo")),
+        },
+        ToolbarItem::Split => format!("{} (P)", tr.t("Split the selected way at the selected nodes")),
+        ToolbarItem::Combine => format!("{} (C)", tr.t("Combine the selected ways")),
+        ToolbarItem::Close => format!("{} (Shift+C)", tr.t("Close the selected open way")),
+        ToolbarItem::Reverse => format!("{} (R)", tr.t("Reverse the selected ways")),
+        ToolbarItem::Mirror => format!("{} (Shift+M)", tr.t("Mirror the selection east-west")),
+    };
+    let clicked = if item == ToolbarItem::Save && app.dirty {
+        icons::icon_button_with_badge(ui, item.icon(), false, enabled, icon_size, &label)
+    } else {
+        icons::icon_button(ui, item.icon(), false, enabled, icon_size, &label)
+    };
+    if !clicked {
+        return;
+    }
+    match item {
+        ToolbarItem::Download => app.open_download_dialog(),
+        ToolbarItem::Upload => app.open_upload_dialog(),
+        ToolbarItem::Open => app.run_command(Command::Open, ui.ctx()),
+        ToolbarItem::Save => app.run_command(Command::Save, ui.ctx()),
+        ToolbarItem::Undo => app.run_command(Command::Undo, ui.ctx()),
+        ToolbarItem::Redo => app.run_command(Command::Redo, ui.ctx()),
+        ToolbarItem::Split => app.run_command(Command::SplitWay, ui.ctx()),
+        ToolbarItem::Combine => app.run_command(Command::CombineWays, ui.ctx()),
+        ToolbarItem::Close => app.run_command(Command::CloseWay, ui.ctx()),
+        ToolbarItem::Reverse => app.run_command(Command::ReverseWay, ui.ctx()),
+        ToolbarItem::Mirror => app.run_command(Command::Mirror, ui.ctx()),
     }
 }
 
@@ -435,24 +388,20 @@ pub fn preferences_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     }
 }
 
-fn action(ui: &mut egui::Ui, label: &str, tooltip: &str) -> bool {
-    action_enabled(ui, label, true, tooltip)
-}
-
-fn action_enabled(ui: &mut egui::Ui, label: &str, enabled: bool, tooltip: &str) -> bool {
-    ui.add_enabled(
-        enabled,
-        Button::new(RichText::new(label).size(13.0))
-            .min_size(egui::vec2(0.0, 22.0))
-            .frame(false),
-    )
-    .on_hover_text(tooltip)
-    .clicked()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_toolbar_item_has_a_drawable_icon_and_label() {
+        for item in ToolbarItem::ALL {
+            assert!(!item.label().is_empty(), "{item:?} has a label");
+            assert!(!item.description().is_empty(), "{item:?} has a description");
+            let shape = icons::load(item.icon())
+                .unwrap_or_else(|| panic!("{item:?}: {} parses", item.icon()));
+            assert!(!shape.is_empty(), "{item:?}: {} draws", item.icon());
+        }
+    }
 
     #[test]
     fn the_default_toolbar_lists_every_button_in_order() {

@@ -17,7 +17,7 @@ the editing core is complete, **P4** long term.
 
 | Feature | JOSM source | Status | Priority | Note |
 | --- | --- | --- | --- | --- |
-| Open OSM file | `actions/OpenFileAction.java` | ported | - | OSM XML via `rosm_core::xml`, PBF via `rosm_core::pbf`, chosen by extension in the open dialog; saving keeps the format of the path. |
+| Open OSM file | `actions/OpenFileAction.java` | ported | - | OSM XML, GPX and PBF via `rosm_core::formats`, detected from the content (OSM XML/GPX/PBF after transparent gzip/bzip2 decompression), so a wrong extension never matters; Open/Recent route GPX to a GPX layer. Saving chooses OSM XML or PBF from the name and gzip-compresses a name ending in `.gz`. |
 | Save OSM file | `actions/SaveAction.java`, `SaveAsAction.java` | ported | - | Writes JOSM-compatible OSM XML through the core writer. |
 | Undo / redo | `actions/UndoAction.java`, `RedoAction.java`, `gui/CommandStackDialog` | ported | - | Snapshot history in `rosm_core::Editor`; the command list is the History dialog (Alt+Shift+O). |
 | Render large data sets | `gui/MapView.java`, `gui/layer/OsmDataLayer.java` | ported | - | Projected-geometry cache, uniform-grid index, viewport culling, node level of detail and a pan shape cache that replays a full-detail recording while the view stays inside a pre-rendered 25% margin; `--bench-frames` and `--bench-pan` measure it. |

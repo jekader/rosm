@@ -150,10 +150,12 @@ The OSM model, the OSM XML reader/writer and the undoable edit commands live in
   (selection) and read-only helpers.
 - `RosmApp` owns a `rosm_core::Editor`. Every edit (draw, move, tag, delete) is
   an `Editor` command; undo/redo restores exact snapshots from the core.
-- Opening and saving dispatch on the extension through `app::read_osm_file` /
-  `app::write_osm_file`: `.pbf` goes to `rosm_core::pbf`, everything else to
-  `rosm_core::xml`, so the GUI reads and writes the same formats as the
-  headless tools.
+- Opening and saving go through `rosm_core::formats` (`app::read_osm_file` /
+  `app::write_osm_file`): the compression comes from the magic bytes (gzip,
+  bzip2 or none) and the payload from the content (OSM XML, GPX or PBF), so a
+  wrong extension never matters. Saving picks PBF for a `.pbf` name and OSM
+  XML otherwise, gzip-compressing a name that ends in `.gz`. The GUI reads and
+  writes the same formats as the headless tools.
 - The GUI crate stays its own Cargo workspace (`[workspace]` in its
   `Cargo.toml`); the path dependency does not pull in the other Rust crates.
 - `Editor` carries a monotonic revision bumped by every edit, undo and redo.
@@ -1249,10 +1251,11 @@ result - never a panic, a hang or unbounded allocation.
 | WASM guest ABI (`plugin::wasm`) | malformed/truncated/deeply nested findings, overlay, command and action JSON, wrong types, duplicate keys, huge numbers, invalid UTF-8, and direct packed-`(pointer, length)` cases (negative, over-limit, out of bounds) | none new: the host already bounds every buffer and `serde_json` rejects the rest; the tests pin that behavior. |
 | Remote-control queries (`remote_control`) | truncated escapes, non-ASCII `%` sequences, NaN/overflowing numbers, empty and duplicate parameters, `node0`/negative/huge ids, over-long URLs | the query decoder was already byte-based; the request target itself is now capped at the request size limit. |
 | osmChange for upload (`api::changes`) | NaN/infinite/out-of-range positions, zero and negative changeset ids, control characters in tags, malformed diffResults | the writer emitted `lat='NaN'` and accepted changeset 0; it now refuses both and only writes real WGS84 positions. |
+| Compressed file input (`rosm-core/src/formats.rs`) | truncated gzip header and body, a bad gzip CRC, bzip2 with a bad magic and a truncated bzip2 stream, empty input, XML with no known root | none new: both decoders return errors and every message names the file and the reason. Gzip and bzip2 are detected from the magic bytes and the payload is then OSM XML, GPX or PBF, so a wrong extension cannot pick the wrong parser. |
 
-After the fixes: `rosm-core` 466 tests default / 486 with `--features wasm`,
-`rosm-gui` 839 + 1 ignored, `rust/app` 201, the recorded CLI replay 397/397 at
-0.0% fallback, all 11 goldens matching, and `--validate-dump` on Liechtenstein
+After the fixes: `rosm-core` 475 tests default / 500 with `--features wasm`,
+`rosm-gui` 844 + 1 ignored, `rust/app` 202, the recorded CLI replay 397/397 at
+0.0% fallback, all 13 goldens matching, and `--validate-dump` on Liechtenstein
 unchanged at 4,451 findings (md5 `40d42cacdb1ee7897806ab6d221b15a8`). Clippy on
 both crates reports no new correctness or suspicious lints in the touched
 code.

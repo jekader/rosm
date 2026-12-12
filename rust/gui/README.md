@@ -20,12 +20,35 @@ From `rust/gui`:
 cargo run -- fixtures/crossingWays.osm
 ```
 
-Or open any OSM XML or PBF file:
+Or open any OSM XML, PBF or GPX file, plain or compressed:
 
 ```sh
 cargo run -- /path/to/file.osm
 cargo run -- /path/to/file.osm.pbf
+cargo run -- /path/to/file.osm.gz
+cargo run -- /path/to/track.gpx
+cargo run -- /path/to/track.gpx.bz2
 ```
+
+### Supported file formats
+
+The format is detected from the content, never from the extension: the magic
+bytes choose the compression, then the payload is sniffed as OSM XML, GPX or
+PBF. A gzipped GPX file named `.osm` opens as GPX, and a `.pbf` file that is
+really OSM XML opens as XML.
+
+| Format | Read | Write |
+| --- | --- | --- |
+| OSM XML (`.osm`, `.xml`) | yes | yes |
+| OSM PBF (`.pbf`) | yes | yes |
+| GPX (`.gpx`) | yes (GPX layer) | yes (`Save to file` on a GPX layer) |
+| gzip (`.gz`, `.osm.gz`, `.gpx.gz`, ...) | yes | yes (when the chosen name ends in `.gz`) |
+| bzip2 (`.bz2`, `.osm.bz2`, `.gpx.bz2`, ...) | yes | no |
+
+Saving keeps the format of the chosen name: `.osm` writes OSM XML, `.pbf`
+writes PBF, and a name ending in `.gz` wraps either (or GPX) in a gzip member.
+A truncated or corrupt compressed file is reported with its name and the
+reason, never a crash.
 
 You can preselect a primitive on startup:
 

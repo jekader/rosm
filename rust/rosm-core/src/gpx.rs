@@ -430,9 +430,13 @@ pub fn parse(text: &str) -> Gpx {
 }
 
 fn point(element: &xml::Element<'_>) -> Option<GpxPoint> {
+    let coordinate = |name: &str, limit: f64| -> Option<f64> {
+        let value: f64 = element.attr(name)?.parse().ok()?;
+        (value.is_finite() && (-limit..=limit).contains(&value)).then_some(value)
+    };
     Some(GpxPoint {
-        lat: element.attr("lat")?.parse().ok()?,
-        lon: element.attr("lon")?.parse().ok()?,
+        lat: coordinate("lat", 90.0)?,
+        lon: coordinate("lon", 180.0)?,
         elevation: None,
         time: None,
     })
@@ -481,8 +485,13 @@ pub fn parse_time(text: &str) -> Option<i64> {
     if let Some(zone) = zone {
         let zone_bytes = zone.as_bytes();
         if zone_bytes.len() >= 6 && zone_bytes[3] == b':' {
-            let hours: i64 = zone[1..3].parse().ok()?;
-            let minutes: i64 = zone[4..6].parse().ok()?;
+            // `get` refuses a range that splits a multi-byte character, so a
+            // malformed zone with non-ASCII digits is ignored, not a panic.
+            let hours: i64 = zone.get(1..3)?.parse().ok()?;
+            let minutes: i64 = zone.get(4..6)?.parse().ok()?;
+            if !(0..24).contains(&hours) || !(0..60).contains(&minutes) {
+                return None;
+            }
             let offset = hours * 3_600 + minutes * 60;
             if zone.starts_with('-') {
                 seconds += offset;
@@ -573,6 +582,64 @@ mod tests {
     fn points_without_coordinates_are_skipped() {
         let gpx = parse("<gpx><trk><trkseg><trkpt lat='1'/><trkpt lon='2'/></trkseg></trk></gpx>");
         assert!(gpx.is_empty());
+    }
+
+    #[test]
+    fn malformed_points_are_skipped_not_stored() {
+        // Wrong types, overflowing numbers, NaN and out-of-range coordinates
+        // must never reach a layer as a non-finite or impossible position.
+        for (lat, lon) in [
+            ("abc", "def"),
+            ("1e999", "2"),
+            ("1", "-1e999"),
+            ("NaN", "2"),
+            ("1", "inf"),
+            ("91", "0"),
+            ("0", "-181"),
+        ] {
+            let gpx = parse(&format!(
+                "<gpx><trk><trkseg><trkpt lat='{lat}' lon='{lon}'/></trkseg></trk></gpx>"
+            ));
+            assert!(gpx.is_empty(), "lat={lat} lon={lon} was kept");
+        }
+        let gpx = parse("<gpx><wpt lat='52.5' lon='13.4'/></gpx>");
+        assert_eq!(gpx.waypoints.len(), 1);
+    }
+
+    #[test]
+    fn malformed_times_never_panic() {
+        let cases = [
+            "",
+            "not a time",
+            "2026-12-07T10:00:00+00:",
+            "2026-12-07T10:00:00+00:\u{20ac}",
+            "2026-12-07T10:00:00-\u{20ac}:00",
+            "2026-12-07T10:00:00+99:99",
+            "9999-99-99T99:99:99",
+        ];
+        for case in cases {
+            let _ = parse_time(case);
+            let gpx = parse(&format!(
+                "<gpx><trk><trkseg><trkpt lat='1' lon='2'><time>{case}</time></trkpt></trkseg></trk></gpx>"
+            ));
+            assert_eq!(gpx.point_count(), 1, "{case:?}");
+        }
+    }
+
+    #[test]
+    fn deeply_nested_and_truncated_documents_stay_bounded() {
+        let deep = format!("<gpx>{}{}", "<a>".repeat(50_000), "</a>".repeat(50_000));
+        assert!(parse(&deep).is_empty());
+        for text in [
+            "",
+            "<gpx",
+            "<gpx><trk><trkseg><trkpt lat=",
+            "<gpx><trkpt lat='1' lon='2'",
+            "</trk></gpx>",
+            "<gpx>\u{0}\u{1}\u{2}</gpx>",
+        ] {
+            let _ = parse(text);
+        }
     }
 
     #[test]

@@ -36,6 +36,22 @@ pub fn zlib_decompress(input: &[u8]) -> Result<Vec<u8>, String> {
 /// FEXTRA/FNAME/FCOMMENT/FHCRC fields, then a raw DEFLATE body. The CRC-32 and
 /// ISIZE trailer are verified. Trailing bytes after the member are ignored.
 pub fn gzip_decompress(input: &[u8]) -> Result<Vec<u8>, String> {
+    let (body, trailer) = gzip_parts(input)?;
+    let out = raw_inflate(body)?;
+    let expected_crc = u32::from_le_bytes([trailer[0], trailer[1], trailer[2], trailer[3]]);
+    let expected_size = u32::from_le_bytes([trailer[4], trailer[5], trailer[6], trailer[7]]);
+    if crc32(&out) != expected_crc {
+        return Err("gzip CRC-32 mismatch".to_string());
+    }
+    if out.len() as u32 != expected_size {
+        return Err("gzip size mismatch".to_string());
+    }
+    Ok(out)
+}
+
+/// Splits one gzip member into its raw DEFLATE body and 8-byte trailer,
+/// validating the fixed and optional header fields.
+fn gzip_parts(input: &[u8]) -> Result<(&[u8], &[u8]), String> {
     if input.len() < 18 {
         return Err("gzip stream too short".to_string());
     }
@@ -70,18 +86,54 @@ pub fn gzip_decompress(input: &[u8]) -> Result<Vec<u8>, String> {
     if pos + 8 > input.len() {
         return Err("gzip header is truncated".to_string());
     }
-    let body = &input[pos..input.len() - 8];
-    let out = raw_inflate(body)?;
-    let trailer = &input[input.len() - 8..];
-    let expected_crc = u32::from_le_bytes([trailer[0], trailer[1], trailer[2], trailer[3]]);
-    let expected_size = u32::from_le_bytes([trailer[4], trailer[5], trailer[6], trailer[7]]);
-    if crc32(&out) != expected_crc {
-        return Err("gzip CRC-32 mismatch".to_string());
+    Ok((&input[pos..input.len() - 8], &input[input.len() - 8..]))
+}
+
+/// Decompresses at most `limit` bytes from the start of one gzip member.
+///
+/// Used to sniff the payload of a file without inflating all of it. The CRC
+/// and size trailer are not reached for a partial stream, so they are not
+/// verified; a corrupt DEFLATE body still reports an error.
+pub fn gzip_prefix(input: &[u8], limit: usize) -> Result<Vec<u8>, String> {
+    let (body, _trailer) = gzip_parts(input)?;
+    let mut out = vec![0u8; limit.max(1)];
+    let mut state =
+        miniz_oxide::inflate::stream::InflateState::new(miniz_oxide::DataFormat::Raw);
+    let mut consumed = 0usize;
+    let mut written = 0usize;
+    while written < out.len() && consumed < body.len() {
+        let result = miniz_oxide::inflate::stream::inflate(
+            &mut state,
+            &body[consumed..],
+            &mut out[written..],
+            miniz_oxide::MZFlush::None,
+        );
+        consumed += result.bytes_consumed;
+        written += result.bytes_written;
+        match result.status {
+            Ok(miniz_oxide::MZStatus::StreamEnd) => break,
+            Ok(miniz_oxide::MZStatus::Ok) => {}
+            Ok(miniz_oxide::MZStatus::NeedDict) => {
+                return Err("gzip body needs a preset dictionary".to_string());
+            }
+            Err(error) => return Err(format!("gzip body is corrupt: {error:?}")),
+        }
+        if result.bytes_consumed == 0 && result.bytes_written == 0 {
+            break;
+        }
     }
-    if out.len() as u32 != expected_size {
-        return Err("gzip size mismatch".to_string());
-    }
+    out.truncate(written);
     Ok(out)
+}
+
+/// Compresses `input` into one gzip member (raw DEFLATE body, no file name,
+/// mtime zero so the output is deterministic).
+pub fn gzip_compress(input: &[u8]) -> Vec<u8> {
+    let mut out = vec![0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 0xff];
+    out.extend_from_slice(&miniz_oxide::deflate::compress_to_vec(input, 6));
+    out.extend_from_slice(&crc32(input).to_le_bytes());
+    out.extend_from_slice(&(input.len() as u32).to_le_bytes());
+    out
 }
 
 fn skip_zero_terminated(input: &[u8], mut pos: usize, field: &str) -> Result<usize, String> {
@@ -242,5 +294,17 @@ mod tests {
         let last = compressed.len() - 1;
         compressed[last] ^= 0xff;
         assert!(zlib_decompress(&compressed).is_err());
+    }
+
+    #[test]
+    fn gzip_compress_round_trips_and_prefixes_stop_at_the_limit() {
+        let data = b"<osm version='0.6'/> ".repeat(1000);
+        let compressed = gzip_compress(&data);
+        assert_eq!(gzip_decompress(&compressed).unwrap(), data);
+        assert_eq!(gzip_prefix(&compressed, 32).unwrap(), data[..32]);
+        assert_eq!(gzip_prefix(&compressed, data.len()).unwrap(), data);
+        // A truncated body yields the prefix decoded so far, not a panic.
+        let truncated = &compressed[..compressed.len() / 3];
+        assert!(gzip_prefix(truncated, data.len()).unwrap().len() < data.len());
     }
 }

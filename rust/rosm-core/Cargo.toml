@@ -26,6 +26,9 @@ osm-utils-rs = { path = "../osm-utils-rs" }
 # dependency tree through `flate2`/`ureq`; the hand-rolled bit-at-a-time reader
 # was the slowest part of opening an extract.
 miniz_oxide = "0.9"
+# Bzip2 decompression for `.osm.bz2`/`.gpx.bz2` inputs. The default backend is
+# the pure-Rust `libbz2-rs-sys`, so no C toolchain or system libbz2 is needed.
+bzip2 = "0.6"
 # Persistent ordered map for the data set. Cloning one is O(1) (a root
 # refcount bump), so an undo snapshot only copies the path to the one
 # primitive a command changed instead of the whole country extract.

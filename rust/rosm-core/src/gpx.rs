@@ -269,10 +269,127 @@ impl Gpx {
     }
 }
 
-/// Reads and parses a GPX file.
+/// Reads and parses a GPX file, transparently decompressing `.gz`/`.bz2`
+/// wrappers regardless of the extension. An OSM XML or PBF payload is named as
+/// such instead of being silently imported as an empty GPX layer.
 pub fn read_file(path: &Path) -> io::Result<Gpx> {
-    let text = std::fs::read_to_string(path)?;
+    let bytes = crate::formats::read_file(path)?;
+    match crate::formats::payload(&bytes) {
+        Some(crate::formats::Payload::OsmXml) => {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                format!("{}: not a GPX file (OSM XML)", path.display()),
+            ));
+        }
+        Some(crate::formats::Payload::Pbf) => {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                format!("{}: not a GPX file (PBF)", path.display()),
+            ));
+        }
+        Some(crate::formats::Payload::Gpx) | None => {}
+    }
+    let text = String::from_utf8(bytes)
+        .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
     Ok(parse(&text))
+}
+
+/// Writes a GPX document, gzip-compressed when `path` ends in `.gz`.
+pub fn write_file(path: &Path, gpx: &Gpx) -> io::Result<()> {
+    crate::formats::write_file(path, write_string(gpx).as_bytes())
+}
+
+/// The GPX 1.1 XML for `gpx`: tracks with their segments, routes and
+/// waypoints, including elevation and time.
+pub fn write_string(gpx: &Gpx) -> String {
+    use std::fmt::Write as _;
+    let mut out = String::new();
+    out.push_str("<?xml version='1.0' encoding='UTF-8'?>\n");
+    out.push_str("<gpx version='1.1' creator='ROSM' xmlns='http://www.topografix.com/GPX/1/1'>\n");
+    let write_point = |out: &mut String, element: &str, point: &GpxPoint| {
+        let _ = write!(out, "    <{element} lat='{:.7}' lon='{:.7}'", point.lat, point.lon);
+        if point.elevation.is_none() && point.time.is_none() {
+            out.push_str(" />\n");
+        } else {
+            out.push_str(">\n");
+            if let Some(elevation) = point.elevation {
+                let _ = writeln!(out, "      <ele>{elevation}</ele>");
+            }
+            if let Some(time) = point.time {
+                let _ = writeln!(out, "      <time>{}</time>", format_time(time));
+            }
+            let _ = writeln!(out, "    </{element}>");
+        }
+    };
+    for waypoint in &gpx.waypoints {
+        let _ = write!(
+            out,
+            "  <wpt lat='{:.7}' lon='{:.7}'",
+            waypoint.lat, waypoint.lon
+        );
+        match &waypoint.name {
+            Some(name) => {
+                let _ = writeln!(out, ">\n    <name>{}</name>\n  </wpt>", xml::escape(name));
+            }
+            None => out.push_str(" />\n"),
+        }
+    }
+    for track in &gpx.tracks {
+        out.push_str("  <trk>\n");
+        if let Some(name) = &track.name {
+            let _ = writeln!(out, "    <name>{}</name>", xml::escape(name));
+        }
+        for segment in &track.segments {
+            out.push_str("    <trkseg>\n");
+            for point in segment {
+                write_point(&mut out, "trkpt", point);
+            }
+            out.push_str("    </trkseg>\n");
+        }
+        out.push_str("  </trk>\n");
+    }
+    for route in &gpx.routes {
+        out.push_str("  <rte>\n");
+        if let Some(name) = &route.name {
+            let _ = writeln!(out, "    <name>{}</name>", xml::escape(name));
+        }
+        for point in &route.points {
+            write_point(&mut out, "rtept", point);
+        }
+        out.push_str("  </rte>\n");
+    }
+    out.push_str("</gpx>\n");
+    out
+}
+
+/// An ISO 8601 UTC timestamp (`YYYY-MM-DDTHH:MM:SSZ`) for seconds since the
+/// Unix epoch, the inverse of [`parse_time`].
+pub fn format_time(seconds: i64) -> String {
+    let days = seconds.div_euclid(86_400);
+    let rest = seconds.rem_euclid(86_400);
+    let (year, month, day) = civil_from_days(days);
+    format!(
+        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}Z",
+        rest / 3_600,
+        rest % 3_600 / 60,
+        rest % 60
+    )
+}
+
+/// The proleptic Gregorian date for days since 1970-01-01 (Howard Hinnant's
+/// `civil_from_days`).
+fn civil_from_days(days: i64) -> (i64, u32, u32) {
+    let days = days + 719_468;
+    let era = if days >= 0 { days } else { days - 146_096 } / 146_097;
+    let day_of_era = days - era * 146_097;
+    let year_of_era =
+        (day_of_era - day_of_era / 1_460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
+    let year = year_of_era + era * 400;
+    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let month_prime = (5 * day_of_year + 2) / 153;
+    let day = (day_of_year - (153 * month_prime + 2) / 5 + 1) as u32;
+    let month = if month_prime < 10 { month_prime + 3 } else { month_prime - 9 } as u32;
+    (year + i64::from(month <= 2), month, day)
 }
 
 /// Parses a GPX document. Malformed points are skipped; an element soup that
@@ -798,5 +915,54 @@ mod tests {
         assert_eq!(track.segments[0][1].lon, 0.002);
         assert_eq!(track.segments[0][2].lon, 0.003);
         assert_eq!(track.thin(0.0), 0);
+    }
+
+    #[test]
+    fn writes_plain_and_gzipped_gpx_that_round_trips() {
+        let gpx = parse(
+            r#"<gpx version="1.1">
+              <wpt lat="52.1" lon="8.1"><name>Start &amp; end</name></wpt>
+              <trk><name>Morning</name><trkseg>
+                <trkpt lat="52.2" lon="8.2"><ele>10.5</ele><time>2026-12-07T10:00:05Z</time></trkpt>
+                <trkpt lat="52.3" lon="8.3"/>
+              </trkseg></trk>
+              <rte><name>Route</name><rtept lat="52.4" lon="8.4"/></rte>
+            </gpx>"#,
+        );
+        let dir = std::env::temp_dir().join("rosm-gpx-write");
+        std::fs::create_dir_all(&dir).unwrap();
+        for name in ["track.gpx", "track.gpx.gz"] {
+            let path = dir.join(name);
+            write_file(&path, &gpx).unwrap();
+            assert_eq!(read_file(&path).unwrap(), gpx, "{name}");
+        }
+        // The gzipped file really is compressed and still sniffed as GPX.
+        let gz = std::fs::read(dir.join("track.gpx.gz")).unwrap();
+        assert_eq!(crate::formats::compression(&gz), crate::formats::Compression::Gzip);
+        assert_eq!(
+            crate::formats::payload(&crate::formats::decompress(&gz).unwrap()),
+            Some(crate::formats::Payload::Gpx)
+        );
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn reading_an_osm_file_as_gpx_names_the_problem() {
+        let dir = std::env::temp_dir().join("rosm-gpx-wrong-payload");
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("map.gpx");
+        std::fs::write(&path, "<osm version='0.6'><node id='1' lat='1' lon='2'/></osm>").unwrap();
+        let error = read_file(&path).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::InvalidData);
+        assert!(error.to_string().contains("not a GPX file"), "{error}");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn formatted_times_parse_back() {
+        for seconds in [0, 1_700_000_000, 1_767_225_600, -86_400] {
+            assert_eq!(parse_time(&format_time(seconds)), Some(seconds), "{seconds}");
+        }
+        assert_eq!(format_time(0), "1970-01-01T00:00:00Z");
     }
 }

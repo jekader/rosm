@@ -619,9 +619,10 @@ pub fn run_script(data: crate::model::DataSet, script: &str) -> Result<Editor, W
     Ok(runner.editor)
 }
 
-/// Runs a workflow script file over an OSM XML file.
+/// Runs a workflow script file over an OSM file (any supported compression,
+/// OSM XML or PBF by content).
 pub fn run_file(input: &Path, script: &Path) -> Result<Editor, Box<dyn std::error::Error>> {
-    let data = xml::read_file(input)?;
+    let data = crate::formats::read_osm_file(input)?;
     let text = std::fs::read_to_string(script)?;
     Ok(run_script(data, &text)?)
 }

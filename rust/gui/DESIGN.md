@@ -1229,6 +1229,34 @@ reports no correctness or suspicious findings in `rosm-core` or the app; the
 GUI's remaining warnings are style-only (collapsible `if`, deprecated egui ids,
 dead code).
 
+### Robustness round 2
+
+The parsers and protocol handlers added or extended in the last rounds got a
+malformed-input table each: truncated documents, wrong root element, wrong
+types, huge and non-finite numbers, negative sizes, invalid UTF-8 where the
+input is bytes, deep nesting, empty input, duplicate keys and control
+characters. Each test stays small and asserts an error or a bounded empty
+result - never a panic, a hang or unbounded allocation.
+
+| Parser | Malformed cases added | Real bugs found and fixed |
+| --- | --- | --- |
+| GPX import (`rosm-core/src/gpx.rs`) | truncated tags, wrong coordinate types, `1e999`/`NaN`/`inf` and out-of-range positions, malformed ISO times (including a non-ASCII zone), control characters, 50k-deep nesting | `parse_time` sliced the zone at byte offsets and **panicked inside a multi-byte character** (`...+00:€`); coordinates were stored unchecked, so `1e999` became an infinite position. The zone is read with `str::get` and range-checked, and a point now needs a finite in-range latitude/longitude. |
+| Notes JSON (`api::gui::JsonParser`) | truncated/wrong-root/wrong-type documents, huge numbers, negative and fractional ids, raw control characters, bad escapes, lone surrogates, duplicate keys, 100k-deep nesting | the hand-written parser **recursed without a limit**, so `[[[[...` could overflow the stack. Nesting is capped at 128, non-finite numbers and raw control characters are rejected, and note ids and positions are validated. |
+| Changeset XML (`parse_changesets`) | truncated tags, missing/non-numeric/negative ids, non-finite or out-of-range bounds, negative counts, duplicate attributes, 100k-deep nesting | changeset ids must be positive and a box with a non-finite coordinate is dropped instead of poisoning the viewport. |
+| Preset catalogue XML (`preset_xml::XmlParser`) | truncated tags, unterminated attributes, unbalanced doctype subsets, CDATA, control characters, huge/negative role counts, 100k-deep nesting | the recursive tree builder had **no depth limit**; a malformed doctype subset underflowed its bracket counter (a panic with overflow checks); a self-referencing chunk graph expanded exponentially; the role-regex matcher was exponential (`.*.*.*...x`). Fixed with a 128-level depth cap, `saturating_sub`, a chunk expansion budget and an iterative wildcard matcher. |
+| Search grammar (`rosm-core/src/search.rs`) | unbalanced parentheses and quotes, empty `type:`/`id:` values, a million-dash negation token, 100k-deep parentheses and negations | the recursive-descent parser had **no depth limit**; nesting is now capped at 64 and leading `-`s are stripped iteratively. |
+| MapCSS selectors and expressions (`rust/gui/src/mapcss`) | non-ASCII selector text, unterminated quotes/brackets, stray `)`, malformed `tr(...)`, 100k-deep selector chains and expressions | the chain splitter **panicked slicing inside a multi-byte character**; `URL_decode` did the same on `%€`; stray `)` underflowed the statement/argument splitters; the selector and expression parsers recursed without a limit. Fixed with boundary-safe slicing, saturating counters and 64-level parse limits. |
+| WASM guest ABI (`plugin::wasm`) | malformed/truncated/deeply nested findings, overlay, command and action JSON, wrong types, duplicate keys, huge numbers, invalid UTF-8, and direct packed-`(pointer, length)` cases (negative, over-limit, out of bounds) | none new: the host already bounds every buffer and `serde_json` rejects the rest; the tests pin that behavior. |
+| Remote-control queries (`remote_control`) | truncated escapes, non-ASCII `%` sequences, NaN/overflowing numbers, empty and duplicate parameters, `node0`/negative/huge ids, over-long URLs | the query decoder was already byte-based; the request target itself is now capped at the request size limit. |
+| osmChange for upload (`api::changes`) | NaN/infinite/out-of-range positions, zero and negative changeset ids, control characters in tags, malformed diffResults | the writer emitted `lat='NaN'` and accepted changeset 0; it now refuses both and only writes real WGS84 positions. |
+
+After the fixes: `rosm-core` 466 tests default / 486 with `--features wasm`,
+`rosm-gui` 839 + 1 ignored, `rust/app` 201, the recorded CLI replay 397/397 at
+0.0% fallback, all 11 goldens matching, and `--validate-dump` on Liechtenstein
+unchanged at 4,451 findings (md5 `40d42cacdb1ee7897806ab6d221b15a8`). Clippy on
+both crates reports no new correctness or suspicious lints in the touched
+code.
+
 ## Screenshots
 
 All are generated headlessly through the same `RosmApp::show` code the window

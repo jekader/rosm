@@ -467,6 +467,8 @@ impl RosmApp {
         if was_active {
             self.stash_active_layer();
         }
+        self.layer_order
+            .remove(crate::layer_dock::LayerRef::Data(index));
         self.data_layers.items.remove(index);
         if index < self.data_layers.active {
             self.data_layers.active -= 1;
@@ -596,6 +598,8 @@ impl RosmApp {
         copy.visible = visible;
         let copy_index = index + 1;
         self.data_layers.items.insert(copy_index, copy);
+        self.layer_order
+            .insert(crate::layer_dock::LayerRef::Data(copy_index));
         self.load_active_layer(copy_index, false);
         self.shell.set_status(self.shell.tf("Duplicated layer as {0}", &[&name]));
         Ok(copy_index)
@@ -638,9 +642,10 @@ impl RosmApp {
         Ok(())
     }
 
-    /// Paints every visible OSM data layer. The inactive layers use their own
-    /// cached geometry and no selection; the active layer is drawn last with
-    /// the selection, the drag preview and the hovered node.
+    /// Paints every visible OSM data layer in dock order, bottom row first so
+    /// the top row draws on top. The inactive layers use their own cached
+    /// geometry and no selection; the active layer paints with the selection,
+    /// the drag preview and the hovered node at its own place in the stack.
     pub fn paint_data_layers(
         &mut self,
         painter: &egui::Painter,
@@ -648,51 +653,111 @@ impl RosmApp {
         preview: Option<&crate::tools::MovePreview>,
         hovered: Option<i64>,
     ) {
+        let order = crate::layer_dock::order(self);
+        let paint_order: Vec<usize> = order
+            .iter()
+            .rev()
+            .filter_map(|layer| match layer {
+                crate::layer_dock::LayerRef::Data(index) => Some(*index),
+                _ => None,
+            })
+            .collect();
         // One vertex budget for the whole frame: later layers paint with
         // whatever the earlier ones left.
         let mut budget = crate::budget::FrameBudget::default();
-        let count = self.data_layers.items.len();
         let active = self.data_layers.active;
-        for index in 0..count {
-            if index == active {
+        let RosmApp {
+            map,
+            data_layers,
+            editor,
+            shell,
+            ..
+        } = self;
+        for index in paint_order {
+            let Some(layer) = data_layers.items.get_mut(index) else {
                 continue;
-            }
-            let layer = &mut self.data_layers.items[index];
+            };
             if !layer.visible {
                 continue;
             }
-            let Some(editor) = layer.editor.as_ref() else {
+            if index == active {
+                map.sync_revision(editor.revision());
+                map.paint_data_with_budget(
+                    painter,
+                    rect,
+                    &editor.data,
+                    &shell.selection,
+                    preview,
+                    hovered,
+                    &mut budget,
+                );
+                continue;
+            }
+            let Some(layer_editor) = layer.editor.as_ref() else {
                 continue;
             };
             let render = &mut layer.render;
-            render.center_lat = self.map.center_lat;
-            render.center_lon = self.map.center_lon;
-            render.zoom = self.map.zoom;
-            render.show_nodes = self.map.show_nodes;
-            render.show_ways = self.map.show_ways;
-            render.sync_revision(editor.revision());
+            render.center_lat = map.center_lat;
+            render.center_lon = map.center_lon;
+            render.zoom = map.zoom;
+            render.show_nodes = map.show_nodes;
+            render.show_ways = map.show_ways;
+            render.sync_revision(layer_editor.revision());
             render.paint_data_with_budget(
                 painter,
                 rect,
-                &editor.data,
+                &layer_editor.data,
                 &Selection::default(),
                 None,
                 None,
                 &mut budget,
             );
         }
-        if self.active_layer_visible() {
-            self.map.sync_revision(self.editor.revision());
-            self.map.paint_data_with_budget(
-                painter,
-                rect,
-                &self.editor.data,
-                &self.shell.selection,
-                preview,
-                hovered,
-                &mut budget,
-            );
+    }
+
+    /// The data under a screen position in the topmost visible data layer of
+    /// the dock, with the layer index. `None` when no data layer has a hit.
+    pub fn topmost_data_hit(
+        &self,
+        rect: egui::Rect,
+        pos: egui::Pos2,
+    ) -> Option<(usize, crate::osm::PrimitiveRef)> {
+        self.topmost_data_candidates(rect, pos)
+            .and_then(|(index, candidates)| candidates.first().map(|hit| (index, hit.primitive())))
+    }
+
+    /// The cycle candidates of the topmost visible data layer under a point.
+    /// The dock's top row is tested first, so its objects win over the same
+    /// position in a lower layer.
+    pub fn topmost_data_candidates(
+        &self,
+        rect: egui::Rect,
+        pos: egui::Pos2,
+    ) -> Option<(usize, Vec<crate::tools::SelectCandidate>)> {
+        for layer in crate::layer_dock::order(self) {
+            let crate::layer_dock::LayerRef::Data(index) = layer else {
+                continue;
+            };
+            let Some(entry) = self.data_layers.items.get(index) else {
+                continue;
+            };
+            if !entry.visible {
+                continue;
+            }
+            let data = if index == self.data_layers.active {
+                &self.editor.data
+            } else {
+                match entry.editor() {
+                    Some(editor) => &editor.data,
+                    None => continue,
+                }
+            };
+            let hits = self.map.hit_candidates(rect, pos, data);
+            if !hits.is_empty() {
+                return Some((index, crate::tools::order_hits(hits)));
+            }
         }
+        None
     }
 
     /// Shades the canvas outside every visible layer's downloaded extent,
@@ -1001,6 +1066,56 @@ mod tests {
             "expected hatch lines only, got {:?}",
             shapes.iter().map(std::mem::discriminant).collect::<Vec<_>>()
         );
+    }
+
+    #[test]
+    fn a_click_picks_the_topmost_data_layer() {
+        let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(800.0, 600.0));
+        let mut app = fixture_app();
+        app.fit_if_needed(rect);
+        let pos = app.map.screen_pos(rect, 52.90, 8.40);
+        assert_eq!(
+            app.topmost_data_hit(rect, pos).map(|(_, primitive)| primitive),
+            Some(PrimitiveRef::Node(1))
+        );
+
+        // The same node position in a second layer; its node id is different.
+        app.add_data_layer_from_data(
+            "Second".to_owned(),
+            rosm_core::xml::parse_str(
+                "<osm version='0.6'><node id='99' lat='52.90' lon='8.40'/></osm>",
+            ),
+        );
+        app.sync_layer_order();
+        assert_eq!(
+            app.topmost_data_hit(rect, pos).map(|(_, primitive)| primitive),
+            Some(PrimitiveRef::Node(99)),
+            "the new layer is on top"
+        );
+        app.canvas_click(rect, pos, false, false);
+        assert_eq!(app.shell.selection.single(), Some(PrimitiveRef::Node(99)));
+        assert_eq!(app.data_layers.active, 1);
+
+        // Put the first layer back on top: the click now picks its node and
+        // makes it active.
+        assert!(crate::layer_dock::move_layer(
+            &mut app,
+            crate::layer_dock::LayerRef::Data(1),
+            1
+        ));
+        assert_eq!(
+            crate::layer_dock::order(&app)[0],
+            crate::layer_dock::LayerRef::Data(0),
+            "the first layer is back on top"
+        );
+        assert_eq!(app.data_layers.active, 1, "moving keeps the layer active");
+        assert_eq!(
+            app.topmost_data_hit(rect, pos).map(|(_, primitive)| primitive),
+            Some(PrimitiveRef::Node(1))
+        );
+        app.canvas_click(rect, pos, false, false);
+        assert_eq!(app.data_layers.active, 0);
+        assert_eq!(app.shell.selection.single(), Some(PrimitiveRef::Node(1)));
     }
 
     #[test]

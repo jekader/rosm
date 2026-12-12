@@ -974,30 +974,31 @@ impl Layers {
         }
     }
 
-    /// Draws the imagery backgrounds (under the OSM data).
+    /// Draws the imagery backgrounds in `order` (bottom layer first, so the
+    /// last one composites on top). `order` holds indexes into [`Self::items`];
+    /// entries that are not imagery are skipped. Returns the imagery indexes
+    /// actually painted, in paint order, so a test can prove the dock order
+    /// reaches the compositor.
     pub fn paint_background(
         &mut self,
         ctx: &egui::Context,
         painter: &Painter,
         rect: Rect,
         map: &MapView,
-    ) {
-        for layer in &mut self.items {
-            if let Layer::Imagery(imagery) = layer {
-                imagery.paint(ctx, painter, rect, map, 4);
+        order: &[usize],
+    ) -> Vec<usize> {
+        let mut painted = Vec::new();
+        for &index in order {
+            let Some(Layer::Imagery(imagery)) = self.items.get_mut(index) else {
+                continue;
+            };
+            if !imagery.visible {
+                continue;
             }
+            painted.push(index);
+            imagery.paint(ctx, painter, rect, map, 4);
         }
-    }
-
-    /// Draws the GPX layers (over the OSM data).
-    pub fn paint_foreground(&self, painter: &Painter, rect: Rect, map: &MapView) {
-        for layer in &self.items {
-            if let Layer::Gpx(gpx) = layer
-                && gpx.visible
-            {
-                map.paint_gpx(painter, rect, gpx);
-            }
-        }
+        painted
     }
 }
 
@@ -1057,6 +1058,8 @@ impl RosmApp {
             .merge_layer(&source)
             .map_err(|error| error.to_string())?;
         self.dirty = true;
+        self.layer_order
+            .remove(crate::layer_dock::LayerRef::Extra(index));
         self.layers.items.remove(index);
         self.layers.gpx_merge_dialog = false;
         self.layers.gpx_merge_index = None;
@@ -1489,6 +1492,31 @@ mod tests {
         let (rgba, size) = decode_tile(&bytes).expect("the tile is a PNG");
         assert_eq!(size, [256, 256]);
         assert_eq!(rgba.len(), 256 * 256 * 4);
+    }
+
+    #[test]
+    fn imagery_paints_in_the_given_dock_order() {
+        let mut layers = Layers::default();
+        for _ in 0..3 {
+            layers
+                .add_imagery_with(
+                    "https://tiles.test/{z}/{x}/{y}.png",
+                    fake() as Rc<dyn TileFetcher>,
+                )
+                .unwrap();
+        }
+        let ctx = egui::Context::default();
+        let map = MapView::default();
+        let rect = Rect::from_min_size(Pos2::ZERO, egui::vec2(800.0, 600.0));
+        let mut painted = Vec::new();
+        let mut output = ctx.run_pass(Default::default(), |ctx| {
+            let painter = ctx.layer_painter(egui::LayerId::background());
+            // Bottom first: the dock's [extra:2, extra:0, extra:1] top-to-bottom
+            // reaches the compositor reversed.
+            painted = layers.paint_background(ctx, &painter, rect, &map, &[2, 0, 1]);
+        });
+        output.textures_delta.clear();
+        assert_eq!(painted, vec![2, 0, 1]);
     }
 
     #[test]

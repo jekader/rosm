@@ -617,6 +617,8 @@ Move to the bottom	Move to the bottom
 Move to the top	Move to the top
 Move up	Move up
 Moved member {0} to position {1}	Moved member {0} to position {1}
+Moved {0} in the layer list	Moved {0} in the layer list
+Moved {0} {1}	Moved {0} {1}
 Moved node {0}	Moved node {0}
 Moved {0} node(s)	Moved {0} node(s)
 Multikey number for Ctrl+Alt+E / Ctrl+Alt+H	Multikey number for Ctrl+Alt+E / Ctrl+Alt+H

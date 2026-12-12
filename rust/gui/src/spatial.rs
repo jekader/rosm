@@ -329,6 +329,9 @@ fn assemble_rings(
 pub struct MapCache {
     revision: u64,
     built: bool,
+    /// Identity of the data set the cache was built from. Several OSM data
+    /// layers share one viewport, and their geometry must not be mixed up.
+    data_id: usize,
     /// The projection the cached coordinates were built in.
     projection: Projection,
     nodes: Vec<CachedNode>,
@@ -379,10 +382,12 @@ impl MapCache {
     /// Builds the cache in `projection`; changing the projection drops the
     /// cached coordinates so the next frame reprojects them.
     pub fn ensure_with(&mut self, data: &DataSet, projection: Projection) {
-        if self.built && self.projection != projection {
+        let data_id = data as *const DataSet as usize;
+        if self.built && (self.projection != projection || self.data_id != data_id) {
             self.reset(self.revision);
         }
         self.projection = projection;
+        self.data_id = data_id;
         if !self.built {
             self.build(data);
         }

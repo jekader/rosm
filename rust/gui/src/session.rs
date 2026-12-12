@@ -53,6 +53,9 @@ pub struct Session {
     pub data_layer_extents: Vec<Vec<(f64, f64, f64, f64)>>,
     /// Index of the active data layer.
     pub active_layer: usize,
+    /// The dock's layer stack, top row first, as `data:N`/`extra:N`/`notes`
+    /// keys. Empty in sessions written before the stack was saved.
+    pub dock_order: Vec<String>,
     /// Audio-layer recording files, in import order.
     pub audio: Vec<String>,
     /// Sync offsets (seconds) of the audio recordings, parallel to `audio`.
@@ -79,6 +82,7 @@ impl Default for Session {
             data_layer_names: Vec::new(),
             data_layer_extents: Vec::new(),
             active_layer: 0,
+            dock_order: Vec::new(),
             audio: Vec::new(),
             audio_offsets: Vec::new(),
         }
@@ -105,9 +109,16 @@ impl Session {
             data_layer_names: Vec::new(),
             data_layer_extents: Vec::new(),
             active_layer: 0,
+            dock_order: Vec::new(),
             audio: Vec::new(),
             audio_offsets: Vec::new(),
         };
+        // Where each live layer lands in the saved per-kind lists, so the dock
+        // stack can be written as stable keys even when a layer has no source
+        // and is not restored.
+        let mut data_saved = vec![None; app.data_layers.items.len()];
+        let mut gpx_saved = vec![None; app.layers.items.len()];
+        let mut imagery_saved = vec![None; app.layers.items.len()];
         for entry in &app.media.entries {
             if entry.kind == crate::media::MediaKind::Audio {
                 session.audio.push(entry.path.display().to_string());
@@ -126,6 +137,7 @@ impl Session {
                 if index == app.data_layers.active {
                     session.active_layer = session.data_layers.len();
                 }
+                data_saved[index] = Some(session.data_layers.len());
                 session.data_layers.push(path.display().to_string());
                 session.data_layer_names.push(layer.name.clone());
                 session.data_layer_extents.push(layer.extent.to_pairs());
@@ -133,15 +145,18 @@ impl Session {
         }
         if session.data_layers.is_empty() {
             session.active_layer = 0;
-        }        for layer in &app.layers.items {
+        }
+        for (index, layer) in app.layers.items.iter().enumerate() {
             match layer {
                 Layer::Gpx(gpx) => {
                     if let Some(path) = &gpx.path {
+                        gpx_saved[index] = Some(session.gpx.len());
                         session.gpx.push(path.display().to_string());
                         session.gpx_names.push(gpx.name.clone());
                     }
                 }
                 Layer::Imagery(imagery) => {
+                    imagery_saved[index] = Some(session.imagery.len());
                     session.imagery.push(imagery.url_template());
                     session.imagery_names.push(imagery.name.clone());
                     session
@@ -150,6 +165,27 @@ impl Session {
                 }
             }
         }
+        session.dock_order = crate::layer_dock::rows(app)
+            .into_iter()
+            .filter_map(|row| match row.layer {
+                crate::layer_dock::LayerRef::Data(index) => {
+                    data_saved.get(index).copied().flatten().map(|n| format!("data:{n}"))
+                }
+                crate::layer_dock::LayerRef::Extra(index) => gpx_saved
+                    .get(index)
+                    .copied()
+                    .flatten()
+                    .map(|n| format!("gpx:{n}"))
+                    .or_else(|| {
+                        imagery_saved
+                            .get(index)
+                            .copied()
+                            .flatten()
+                            .map(|n| format!("imagery:{n}"))
+                    }),
+                crate::layer_dock::LayerRef::Notes => Some("notes".to_owned()),
+            })
+            .collect();
         session
     }
 
@@ -197,6 +233,9 @@ impl Session {
         }
         if self.active_layer != 0 {
             out.push_str(&format!("active {}\n", self.active_layer));
+        }
+        for key in &self.dock_order {
+            out.push_str(&format!("dock-order {key}\n"));
         }
         for (index, audio) in self.audio.iter().enumerate() {
             out.push_str(&format!("audio {audio}\n"));
@@ -308,6 +347,7 @@ impl Session {
                     }
                 }
                 "active" => session.active_layer = rest.parse().unwrap_or(0),
+                "dock-order" if !rest.is_empty() => session.dock_order.push(rest.to_owned()),
                 "audio" if !rest.is_empty() => session.audio.push(rest.to_owned()),
                 "audio-offset" => session
                     .audio_offsets
@@ -457,6 +497,67 @@ impl RosmApp {
             }
             self.media.visible = true;
         }
+        // Restore the dock stack. Keys name the saved per-kind lists, so the
+        // order survives the gpx-before-imagery import order.
+        let gpx_indices: Vec<usize> = self
+            .layers
+            .items
+            .iter()
+            .enumerate()
+            .filter_map(|(index, layer)| matches!(layer, Layer::Gpx(_)).then_some(index))
+            .collect();
+        let imagery_indices: Vec<usize> = self
+            .layers
+            .items
+            .iter()
+            .enumerate()
+            .filter_map(|(index, layer)| matches!(layer, Layer::Imagery(_)).then_some(index))
+            .collect();
+        let mut restored_order = Vec::new();
+        for key in &session.dock_order {
+            let (kind, number) = match key.split_once(':') {
+                Some((kind, number)) => (kind, number.parse::<usize>().ok()),
+                None => (key.as_str(), None),
+            };
+            match kind {
+                "data" => {
+                    if let Some(index) = number
+                        && index < self.data_layers.len()
+                    {
+                        restored_order.push(crate::layer_dock::LayerRef::Data(index));
+                    }
+                }
+                "gpx" => {
+                    if let Some(index) = number.and_then(|number| gpx_indices.get(number))
+                    {
+                        restored_order.push(crate::layer_dock::LayerRef::Extra(*index));
+                    }
+                }
+                "imagery" => {
+                    if let Some(index) = number.and_then(|number| imagery_indices.get(number))
+                    {
+                        restored_order.push(crate::layer_dock::LayerRef::Extra(*index));
+                    }
+                }
+                "notes" if crate::layer_dock::notes_present(self) => {
+                    restored_order.push(crate::layer_dock::LayerRef::Notes);
+                }
+                _ => {}
+            }
+        }
+        self.layer_order = crate::layer_dock::LayerOrder::default();
+        if restored_order.is_empty() {
+            // An old session has no stack: keep the historic list order.
+            let natural = crate::layer_dock::LayerOrder::natural(
+                self.data_layers.len(),
+                self.layers.items.len(),
+                crate::layer_dock::notes_present(self),
+            );
+            self.layer_order.set(natural);
+        } else {
+            self.layer_order.set(restored_order);
+        }
+        self.sync_layer_order();
         self.shell.set_status(self.shell.tf("Loaded session {0}", &[&path.display()]));
         if problems.is_empty() {
             Ok(())
@@ -525,6 +626,11 @@ mod tests {
                 ],
             ],
             active_layer: 1,
+            dock_order: vec![
+                "extra:0".to_owned(),
+                "data:1".to_owned(),
+                "data:0".to_owned(),
+            ],
             audio: vec!["/data/rec_20261207_143000.wav".to_owned()],
             audio_offsets: vec![1.5],
         };
@@ -595,6 +701,52 @@ mod tests {
         );
         let _ = std::fs::remove_file(first);
         let _ = std::fs::remove_file(second);
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn the_dock_order_round_trips_through_a_session() {
+        let base = std::env::temp_dir();
+        let mut files = Vec::new();
+        let mut app = fixture();
+        app.remove_data_layer(0);
+        for name in ["dock-a", "dock-b", "dock-c"] {
+            let path = base.join(format!("rosm-gui-{name}-{}.osm", std::process::id()));
+            std::fs::write(
+                &path,
+                "<osm version='0.6'><node id='7' lat='1' lon='2'/></osm>",
+            )
+            .unwrap();
+            app.open_data_layer(&path).unwrap();
+            files.push(path);
+        }
+        app.layers
+            .add_imagery_with(
+                "https://tiles.test/{z}/{x}/{y}.png",
+                std::rc::Rc::new(EmptyFetcher),
+            )
+            .unwrap();
+        app.sync_layer_order();
+        let before = crate::layer_dock::order(&app);
+        assert_eq!(before.len(), 4);
+        // Take the imagery row from the top to the third place.
+        assert!(crate::layer_dock::move_layer(&mut app, before[0], 2));
+        let expected = crate::layer_dock::order(&app);
+        assert_ne!(expected, before);
+        let active = app.data_layers.active;
+
+        let path = base.join(format!("rosm-gui-dock-order-{}.rosmsession", std::process::id()));
+        app.save_session(&path).unwrap();
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(text.contains("dock-order imagery:0"), "{text}");
+
+        let mut loaded = fixture();
+        loaded.load_session(&path).unwrap();
+        assert_eq!(crate::layer_dock::order(&loaded), expected);
+        assert_eq!(loaded.data_layers.active, active);
+        for file in files {
+            let _ = std::fs::remove_file(file);
+        }
         let _ = std::fs::remove_file(path);
     }
 

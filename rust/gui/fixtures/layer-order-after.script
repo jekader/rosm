@@ -1,0 +1,5 @@
+# The same two layers after moving "Buildings" below "Survey".
+layer-open fixtures/areas.osm
+layer-rename data:0 Survey
+layer-rename data:1 Buildings
+layer-move data:1 down

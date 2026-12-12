@@ -310,10 +310,19 @@ fn validator_section(app: &mut RosmApp, ui: &mut egui::Ui) {
 
 fn layer_list(app: &mut RosmApp, ui: &mut egui::Ui) {
     let rows = layer_dock::rows(app);
+    let dragged = app.layer_dock.drag.as_ref().map(|drag| drag.layer);
     let mut row_rects: Vec<(LayerRef, Rect)> = Vec::new();
+    let mut blocked: Vec<Rect> = Vec::new();
     for row in &rows {
-        row_rects.push((row.layer, layer_row(app, ui, row)));
+        let layout = layer_row(app, ui, row, dragged == Some(row.layer));
+        row_rects.push((row.layer, layout.rect));
+        blocked.extend(layout.blocked);
     }
+    app.layer_dock.row_rects = row_rects.clone();
+    app.layer_dock.row_blocked = blocked;
+    update_layer_drag(app, ui, &row_rects);
+    layer_move_shortcuts(app, ui, &row_rects);
+    paint_layer_drag(app, ui, &rows, &row_rects);
     // A scripted menu opens before the dock has row rectangles; place it now.
     if let Some(menu) = app.layer_dock.menu.as_mut()
         && menu.pos.is_none()
@@ -330,15 +339,157 @@ fn layer_list(app: &mut RosmApp, ui: &mut egui::Ui) {
     confirm_delete_window(app, ui);
 }
 
+struct LayerRowLayout {
+    rect: Rect,
+    /// Widgets on the row that keep their own press (checkbox, buttons).
+    blocked: Vec<Rect>,
+}
+
+/// Starts, tracks and finishes a row drag. The row rectangles are the ones
+/// just drawn, so a release lands on the row under the pointer.
+fn update_layer_drag(app: &mut RosmApp, ui: &mut egui::Ui, row_rects: &[(LayerRef, Rect)]) {
+    let (pointer, pressed, released, down) = ui.input(|input| {
+        (
+            input.pointer.interact_pos(),
+            input.pointer.primary_pressed(),
+            input.pointer.primary_released(),
+            input.pointer.primary_down(),
+        )
+    });
+    if let Some(drag) = app.layer_dock.drag.as_mut() {
+        if drag.scripted {
+            return;
+        }
+        drag.pointer = pointer;
+        drag.target = pointer.and_then(|pos| layer_dock::drop_target(row_rects, pos, drag.layer));
+    }
+    if released || !down {
+        if let Some(drag) = app.layer_dock.drag.take()
+            && let Some(target) = drag.target
+        {
+            layer_dock::move_layer_next_to(app, drag.layer, target.layer, target.above);
+        }
+    }
+    if pressed && app.layer_dock.drag.is_none() {
+        let Some(pos) = pointer else {
+            return;
+        };
+        if app
+            .layer_dock
+            .row_blocked
+            .iter()
+            .any(|rect| rect.contains(pos))
+        {
+            return;
+        }
+        if let Some((layer, _)) = row_rects.iter().find(|(_, rect)| rect.contains(pos)) {
+            app.layer_dock.drag = Some(layer_dock::LayerDrag {
+                layer: *layer,
+                pointer: Some(pos),
+                target: None,
+                scripted: false,
+            });
+            ui.ctx().request_repaint();
+        }
+    }
+}
+
+/// Ctrl+Shift+Up/Down moves the focused row while the pointer is over the
+/// layer list (the dock's keyboard focus follows the click there).
+fn layer_move_shortcuts(app: &mut RosmApp, ui: &mut egui::Ui, row_rects: &[(LayerRef, Rect)]) {
+    let hovered = ui
+        .input(|input| input.pointer.hover_pos())
+        .is_some_and(|pos| row_rects.iter().any(|(_, rect)| rect.contains(pos)));
+    if !hovered || ui.ctx().egui_wants_keyboard_input() {
+        return;
+    }
+    let shortcut = egui::Modifiers {
+        ctrl: true,
+        shift: true,
+        ..Default::default()
+    };
+    let layer = app
+        .layer_dock
+        .keyboard_focus
+        .or_else(|| app.layer_dock.menu.map(|menu| menu.layer));
+    let Some(layer) = layer else {
+        return;
+    };
+    if ui.input_mut(|input| input.consume_key(shortcut, egui::Key::ArrowUp)) {
+        layer_dock::move_layer(app, layer, -1);
+    } else if ui.input_mut(|input| input.consume_key(shortcut, egui::Key::ArrowDown)) {
+        layer_dock::move_layer(app, layer, 1);
+    }
+}
+
+/// The drop line and the row ghost following the pointer.
+fn paint_layer_drag(
+    app: &RosmApp,
+    ui: &egui::Ui,
+    rows: &[LayerRow],
+    row_rects: &[(LayerRef, Rect)],
+) {
+    let Some(drag) = &app.layer_dock.drag else {
+        return;
+    };
+    let target = drag.target;
+    if let Some(drop) = target
+        && let Some((_, rect)) = row_rects.iter().find(|(layer, _)| *layer == drop.layer)
+    {
+        let y = if drop.above { rect.top() } else { rect.bottom() };
+        let line = Rect::from_min_max(
+            egui::pos2(rect.left(), y - 1.0),
+            egui::pos2(rect.right(), y + 1.0),
+        );
+        ui.painter().rect_filled(line, 1.0, theme::ACCENT);
+        ui.painter()
+            .circle_filled(egui::pos2(rect.left() + 5.0, y), 3.0, theme::ACCENT);
+    }
+    let name = rows
+        .iter()
+        .find(|row| row.layer == drag.layer)
+        .map(|row| row.name.clone())
+        .unwrap_or_default();
+    let anchor = drag.pointer.or_else(|| {
+        target
+            .and_then(|drop| {
+                row_rects
+                    .iter()
+                    .find(|(layer, _)| *layer == drop.layer)
+                    .map(|(_, rect)| rect.center())
+            })
+    });
+    let Some(anchor) = anchor else {
+        return;
+    };
+    let screen = ui.ctx().content_rect();
+    egui::Area::new(egui::Id::unique("layer_drag_ghost"))
+        .order(egui::Order::Tooltip)
+        .fixed_pos(egui::pos2(
+            (anchor.x + 14.0).min(screen.max.x - 160.0),
+            (anchor.y + 10.0).min(screen.max.y - 24.0),
+        ))
+        .show(ui.ctx(), |ui| {
+            egui::Frame::menu(ui.style()).show(ui, |ui| {
+                ui.set_min_width(140.0);
+                ui.label(RichText::new(name).strong());
+            });
+        });
+}
+
 /// Width the row's per-layer action buttons reserve on the right.
 const LAYER_ACTIONS_WIDTH: f32 = 88.0;
 
 /// One dock row: the visibility checkbox, a type icon chip, the left-aligned
-/// name and the per-layer actions on the right. Returns the name rectangle so
-/// a scripted menu can be anchored to it.
-fn layer_row(app: &mut RosmApp, ui: &mut egui::Ui, row: &LayerRow) -> egui::Rect {
+/// name and the per-layer actions on the right.
+fn layer_row(
+    app: &mut RosmApp,
+    ui: &mut egui::Ui,
+    row: &LayerRow,
+    dragged: bool,
+) -> LayerRowLayout {
     let tr = app.shell.language;
-    let mut name_rect = Rect::NOTHING;
+    let mut blocked = Vec::new();
     let frame = if row.active {
         egui::Frame::new()
             .fill(ui.visuals().selection.bg_fill.gamma_multiply(0.35))
@@ -347,14 +498,21 @@ fn layer_row(app: &mut RosmApp, ui: &mut egui::Ui, row: &LayerRow) -> egui::Rect
     } else {
         egui::Frame::NONE
     };
-    frame.show(ui, |ui| {
+    let inner = frame.show(ui, |ui| {
+        if dragged {
+            ui.set_opacity(0.35);
+        }
         ui.horizontal(|ui| {
             let mut visible = row.visible;
             let checkbox = ui
                 .checkbox(&mut visible, "")
                 .on_hover_text(tr.t("Show or hide this layer on the map"));
+            blocked.push(checkbox.rect);
             if checkbox.changed() {
                 layer_dock::set_visibility(app, row.layer, visible);
+            }
+            if checkbox.clicked() || checkbox.secondary_clicked() {
+                app.layer_dock.keyboard_focus = Some(row.layer);
             }
             if checkbox.secondary_clicked() {
                 app.layer_dock.menu = Some(layer_dock::LayerMenu {
@@ -411,11 +569,12 @@ fn layer_row(app: &mut RosmApp, ui: &mut egui::Ui, row: &LayerRow) -> egui::Rect
                     egui::Label::new(text).sense(Sense::click()).truncate(),
                 )
                 .on_hover_text(hint);
-            name_rect = label.rect;
             if label.clicked() {
+                app.layer_dock.keyboard_focus = Some(row.layer);
                 layer_dock::activate(app, row.layer);
             }
             if label.secondary_clicked() {
+                app.layer_dock.keyboard_focus = Some(row.layer);
                 app.layer_dock.menu = Some(layer_dock::LayerMenu {
                     layer: row.layer,
                     pos: Some(label.rect.left_bottom()),
@@ -431,33 +590,40 @@ fn layer_row(app: &mut RosmApp, ui: &mut egui::Ui, row: &LayerRow) -> egui::Rect
                 let menu_button = ui
                     .small_button("...")
                     .on_hover_text(tr.t("Layer actions"));
+                blocked.push(menu_button.rect);
                 if menu_button.clicked() {
+                    app.layer_dock.keyboard_focus = Some(row.layer);
                     app.layer_dock.menu = Some(layer_dock::LayerMenu {
                         layer: row.layer,
                         pos: Some(menu_button.rect.left_bottom()),
                     });
                 }
-                if ui
+                let zoom = ui
                     .add_enabled(
                         enabled(layer_dock::LayerAction::ZoomToData),
                         egui::Button::new("[]").small(),
                     )
-                    .on_hover_text(tr.t("Zoom to layer data"))
-                    .clicked()
-                {
+                    .on_hover_text(tr.t("Zoom to layer data"));
+                blocked.push(zoom.rect);
+                if zoom.clicked() {
+                    app.layer_dock.keyboard_focus = Some(row.layer);
                     layer_dock::zoom_to_data(app, row.layer);
                 }
-                if ui
+                let info = ui
                     .small_button("i")
-                    .on_hover_text(tr.t("Layer info"))
-                    .clicked()
-                {
+                    .on_hover_text(tr.t("Layer info"));
+                blocked.push(info.rect);
+                if info.clicked() {
+                    app.layer_dock.keyboard_focus = Some(row.layer);
                     app.layer_dock.info = Some(row.layer);
                 }
             });
         });
     });
-    name_rect
+    LayerRowLayout {
+        rect: inner.response.rect,
+        blocked,
+    }
 }
 
 fn add_layer_buttons(app: &mut RosmApp, ui: &mut egui::Ui) {

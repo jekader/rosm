@@ -296,12 +296,29 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
                 .map(|transform| app.transform_preview(transform, rect))
         };
         {
+            // The dock lists the top row first; the compositor paints bottom
+            // first so the top row ends up on top.
+            let order = crate::layer_dock::order(app);
+            let extra_bottom_to_top: Vec<usize> = order
+                .iter()
+                .rev()
+                .filter_map(|layer| match layer {
+                    crate::layer_dock::LayerRef::Extra(index) => Some(*index),
+                    _ => None,
+                })
+                .collect();
             let RosmApp {
                 map,
                 layers,
                 ..
             } = app;
-            layers.paint_background(ui.ctx(), &painter, rect, map);
+            layers.paint_background(
+                ui.ctx(),
+                &painter,
+                rect,
+                map,
+                &extra_bottom_to_top,
+            );
         }
         app.paint_downloaded_extents(&painter, rect);
         paint_notes_box(app, &painter);
@@ -312,7 +329,31 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
         app.paint_grid(&painter, rect);
         app.paint_plugin_overlays(&painter, rect);
         paint_extrude_hover(app, &painter, rect, extrude_hover);
-        app.layers.paint_foreground(&painter, rect, &app.map);
+        // GPX and notes share the foreground pass and paint in dock order,
+        // bottom row first, so a note can sit under or over a track.
+        for layer in crate::layer_dock::order(app).into_iter().rev() {
+            match layer {
+                crate::layer_dock::LayerRef::Extra(index) => {
+                    if let Some(crate::layers::Layer::Gpx(gpx)) = app.layers.items.get(index)
+                        && gpx.visible
+                    {
+                        app.map.paint_gpx(&painter, rect, gpx);
+                    }
+                }
+                crate::layer_dock::LayerRef::Notes if app.services.notes.visible => {
+                    let notes: Vec<_> = app
+                        .services
+                        .notes
+                        .visible_notes()
+                        .into_iter()
+                        .cloned()
+                        .collect();
+                    app.map
+                        .paint_notes(&painter, rect, &notes, app.services.notes.selected);
+                }
+                _ => {}
+            }
+        }
         if app.media.visible {
             let gpx = app.layers.items.iter().find_map(|layer| match layer {
                 crate::layers::Layer::Gpx(gpx) if gpx.visible => Some(&gpx.gpx),
@@ -330,18 +371,6 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
                 playhead,
             );
         }
-        if app.services.notes.visible {
-            let notes: Vec<_> = app
-                .services
-                .notes
-                .visible_notes()
-                .into_iter()
-                .cloned()
-                .collect();
-            app.map
-                .paint_notes(&painter, rect, &notes, app.services.notes.selected);
-        }
-
         paint_extrude(app, &painter, rect);
         paint_accuracy(app, &painter, rect);
         paint_parallel(app, &painter, rect);

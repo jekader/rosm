@@ -169,6 +169,8 @@ pub struct RosmApp {
     pub preset_form: Option<crate::ui::presets::PresetForm>,
     /// The OSM data layers and which one the tools edit.
     pub data_layers: DataLayers,
+    /// The dock's layer stack, top row first; it decides the draw order.
+    pub layer_order: crate::layer_dock::LayerOrder,
     /// The Layers dock's menu, info window and dialogs.
     pub layer_dock: crate::layer_dock::LayerDockState,
     /// The remembered position and size of every floating window kind.
@@ -263,6 +265,7 @@ impl RosmApp {
             presets_full: false,
             preset_form: None,
             data_layers: DataLayers::default(),
+            layer_order: crate::layer_dock::LayerOrder::default(),
             layer_dock: crate::layer_dock::LayerDockState::default(),
             windows: crate::ui::windows::WindowMemory::default(),
             remote_control: crate::remote_control::RemoteControl::default(),
@@ -4965,11 +4968,18 @@ impl RosmApp {
                     self.click_cycle.reset();
                     return;
                 }
-                // Shift keeps its meaning (add/remove) and never cycles.
+                // Shift keeps its meaning (add/remove) and never cycles. The
+                // topmost data layer under the pointer wins; selecting from
+                // another layer makes it active first.
                 if shift {
                     self.click_cycle.reset();
-                    let hit = self.map.hit_test(rect, pos, &self.editor.data);
-                    self.shell.selection.click(hit, true);
+                    let hit = self.topmost_data_hit(rect, pos);
+                    if let Some((index, _)) = hit
+                        && index != self.data_layers.active
+                    {
+                        self.switch_data_layer(index);
+                    }
+                    self.shell.selection.click(hit.map(|(_, primitive)| primitive), true);
                     self.ensure_tags();
                     let status = match self.shell.selection.items() {
                         [] => "Selection cleared".to_owned(),
@@ -4979,14 +4989,15 @@ impl RosmApp {
                     self.shell.set_status(status);
                     return;
                 }
-                let candidates = if self.active_layer_visible() {
-                    crate::tools::order_hits(
-                        self.map.hit_candidates(rect, pos, &self.editor.data),
-                    )
-                } else {
-                    Vec::new()
-                };
-                self.cycle_select_click(pos, candidates);
+                match self.topmost_data_candidates(rect, pos) {
+                    Some((index, candidates)) => {
+                        if index != self.data_layers.active {
+                            self.switch_data_layer(index);
+                        }
+                        self.cycle_select_click(pos, candidates);
+                    }
+                    None => self.cycle_select_click(pos, Vec::new()),
+                }
             }
             crate::ui::Tool::Zoom => {
                 // A click without a dragged box does nothing, like a tiny

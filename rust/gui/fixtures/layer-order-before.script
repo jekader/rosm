@@ -1,0 +1,4 @@
+# Two overlapping data layers, newest on top.
+layer-open fixtures/areas.osm
+layer-rename data:0 Survey
+layer-rename data:1 Buildings

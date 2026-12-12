@@ -1,0 +1,8 @@
+# Three named layers with the bottom row being dragged above the top row:
+# the drop line sits at the top of the first row and the dragged row follows.
+layer-rename data:0 Survey
+layer-add
+layer-rename data:1 Buildings
+layer-add
+layer-rename data:2 Coastline notes
+layer-drag data:0 above data:2

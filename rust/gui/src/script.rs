@@ -746,6 +746,49 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
                 .ok_or_else(|| "layer-info needs data:N, extra:N or notes".to_owned())?;
             app.layer_dock.info = Some(layer);
         }
+        "layer-move" => {
+            // layer-move data:0 up|down
+            let (layer, direction) = rest
+                .trim()
+                .split_once(char::is_whitespace)
+                .ok_or_else(|| "layer-move needs a layer and up or down".to_owned())?;
+            let layer = crate::layer_dock::LayerRef::parse(layer)
+                .ok_or_else(|| "layer-move needs data:N, extra:N or notes".to_owned())?;
+            let delta = match direction.trim() {
+                "up" => -1,
+                "down" => 1,
+                other => return Err(format!("layer-move direction {other:?} is not up or down")),
+            };
+            if !crate::layer_dock::move_layer(app, layer, delta) {
+                return Err("the layer is already at that end".to_owned());
+            }
+        }
+        "layer-drag" => {
+            // layer-drag data:2 above data:0   (a scripted drag for screenshots)
+            let mut parts = rest.split_whitespace();
+            let layer = parts
+                .next()
+                .and_then(crate::layer_dock::LayerRef::parse)
+                .ok_or_else(|| "layer-drag needs a dragged layer".to_owned())?;
+            let above = match parts.next() {
+                Some("above") => true,
+                Some("below") => false,
+                _ => return Err("layer-drag needs above or below".to_owned()),
+            };
+            let target = parts
+                .next()
+                .and_then(crate::layer_dock::LayerRef::parse)
+                .ok_or_else(|| "layer-drag needs a target layer".to_owned())?;
+            app.layer_dock.drag = Some(crate::layer_dock::LayerDrag {
+                layer,
+                pointer: None,
+                target: Some(crate::layer_dock::LayerDrop {
+                    layer: target,
+                    above,
+                }),
+                scripted: true,
+            });
+        }
         "layer-rename" => {
             // layer-rename data:0 New name…
             let (layer, name) = rest
@@ -838,6 +881,8 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
             if index >= app.layers.items.len() {
                 return Err(format!("no overlay layer at index {index}"));
             }
+            app.layer_order
+                .remove(crate::layer_dock::LayerRef::Extra(index));
             app.layers.remove(index);
         }
         "notes-layer" => {
@@ -2210,6 +2255,31 @@ mod tests {
         assert_eq!(app.services.notes.mode, crate::services::NoteFilter::Open);
         assert!(!app.services.notes.detail_open);
         assert!(run_script(&mut app, "dock-section bogus\n").is_err());
+    }
+
+    #[test]
+    fn layer_move_and_drag_commands_reorder_the_dock() {
+        use crate::layer_dock::{LayerDrop, LayerRef, order};
+        let mut app = app();
+        run_script(&mut app, "layer-add\nlayer-add\n").unwrap();
+        app.sync_layer_order();
+        let before = order(&app);
+        assert_eq!(before.len(), 3);
+        run_script(&mut app, &format!("layer-move {} down\n", before[0].key())).unwrap();
+        assert_eq!(order(&app)[0], before[1]);
+        assert_eq!(order(&app)[1], before[0]);
+
+        run_script(&mut app, "layer-drag data:0 above data:1\n").unwrap();
+        let drag = app.layer_dock.drag.clone().unwrap();
+        assert!(drag.scripted);
+        assert_eq!(
+            drag.target,
+            Some(LayerDrop {
+                layer: LayerRef::Data(1),
+                above: true
+            })
+        );
+        assert!(run_script(&mut app, "layer-move data:9 up\n").is_err());
     }
 
     #[test]

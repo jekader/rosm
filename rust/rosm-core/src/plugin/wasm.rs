@@ -77,7 +77,8 @@ use crate::model::{DataSet, Tags};
 use crate::plugin::trust::{ModuleTrust, TrustPolicy, sha256_hex};
 use crate::plugin::{
     ActiveLayer, MAP_MODE_CURSORS, MAP_MODE_ICONS, MAX_MAP_MODE_MESSAGE_CHARS,
-    MAX_MAP_MODE_OPS, MAX_MAP_MODE_STATUS_CHARS, MAX_MAP_MODE_WAY_NODES, MAX_MAP_MODES,
+    MAX_MAP_MODE_OPS, MAX_MAP_MODE_SELECTION_NODES, MAX_MAP_MODE_STATUS_CHARS,
+    MAX_MAP_MODE_WAY_NODES, MAX_MAP_MODES,
     MAX_PLUGIN_TAG_BYTES, MAX_PLUGIN_TAGS, MapMode, MapModeEvent, MapModeOp, MapModeResult,
     MapModeWayNode, MapOverlay, Plugin, PluginAction, PluginCommand, PluginContext, PluginLogLine,
     TEXT_OVERLAY_MAX_CHARS, valid_wgs84,
@@ -247,6 +248,11 @@ pub struct WasmPlugin {
     disabled: Mutex<Option<String>>,
     /// The guest's private setting map, shared with every instantiation.
     settings: Arc<Mutex<BTreeMap<String, String>>>,
+    /// One live instantiation kept only while a map mode is active, so the
+    /// guest can hold half-drawn state between pointer events (ADR-032). It is
+    /// dropped when the mode is entered or left; every other hook still gets a
+    /// fresh store, and the fuel budget is reset for each event.
+    map_mode_session: Mutex<Option<(Store<HostState>, Instance)>>,
     /// Log lines from `env.log`, kept newest-last in a bounded ring.
     log_lines: Arc<Mutex<Vec<PluginLogLine>>>,
 }
@@ -287,6 +293,7 @@ impl WasmPlugin {
             problems: Vec::new(),
             disabled: Mutex::new(None),
             settings: Arc::new(Mutex::new(BTreeMap::new())),
+            map_mode_session: Mutex::new(None),
             log_lines: Arc::new(Mutex::new(Vec::new())),
         };
         let id = plugin
@@ -346,6 +353,11 @@ impl WasmPlugin {
     /// SHA-256 of the module bytes.
     pub fn hash(&self) -> &str {
         &self.hash
+    }
+
+    /// The ABI version the module declared (1 when it has no export).
+    pub fn abi_version(&self) -> u32 {
+        self.abi_version
     }
 
     /// Applies a trust decision from [`TrustPolicy::evaluate`].
@@ -638,8 +650,59 @@ impl WasmPlugin {
     ) -> Result<MapModeResult, WasmError> {
         let input = map_mode_event_json(event, context, self.limits.max_input_bytes)
             .ok_or_else(|| WasmError::new("the map-mode event is over the input limit"))?;
-        let bytes = self.call_guest("map_mode_event", &input)?;
+        let bytes = self.call_map_mode_guest(&input)?;
         parse_map_mode_result(&bytes)
+    }
+
+    /// Calls `map_mode_event` on the live map-mode instance.
+    ///
+    /// Unlike the other hooks this keeps one store between events, so a guest
+    /// can remember the first corner of a half-drawn building. The session is
+    /// created on the first event after activation and dropped by
+    /// [`Plugin::reset_map_mode`]; fuel is replenished for every event, and a
+    /// trapped store is dropped instead of being reused.
+    fn call_map_mode_guest(&self, input: &[u8]) -> Result<Vec<u8>, WasmError> {
+        let mut session = self
+            .map_mode_session
+            .lock()
+            .map_err(|_| WasmError::new("the map-mode session lock is poisoned"))?;
+        if session.is_none() {
+            let (store, instance) = self.instantiate()?;
+            *session = Some((store, instance));
+        }
+        let result = (|| {
+            let (store, instance) = session
+                .as_mut()
+                .ok_or_else(|| WasmError::new("the map-mode session is missing"))?;
+            store
+                .set_fuel(self.limits.max_fuel)
+                .map_err(|error| WasmError::new(format!("could not set the fuel budget: {error}")))?;
+            let (pointer, length) = write_guest_bytes(store, instance, input)
+                .map_err(|error| WasmError::fatal(error.message))?;
+            reserve_scratch(store, instance).map_err(|error| WasmError::fatal(error.message))?;
+            let function = instance
+                .get_typed_func::<(i32, i32), i64>(&*store, "map_mode_event")
+                .map_err(|_| WasmError::new("missing or mistyped export `map_mode_event`"))?;
+            let packed = function
+                .call(&mut *store, (pointer, length))
+                .map_err(|error| WasmError::fatal(format!("`map_mode_event` trapped: {error}")))?;
+            if packed == 0 {
+                return Ok(Vec::new());
+            }
+            read_packed(
+                &*store,
+                instance,
+                packed,
+                self.limits.max_output_bytes,
+                "map_mode_event",
+                self.limits.max_output_bytes,
+            )
+            .map_err(|error| WasmError::fatal(error.message))
+        })();
+        if result.is_err() {
+            *session = None;
+        }
+        result
     }
 
     /// Calls the optional `commands` export and parses its JSON array.
@@ -992,6 +1055,12 @@ impl Plugin for WasmPlugin {
         }
     }
 
+    fn reset_map_mode(&self) {
+        if let Ok(mut session) = self.map_mode_session.lock() {
+            *session = None;
+        }
+    }
+
     fn plugin_problems(&self) -> Vec<String> {
         self.problems.clone()
     }
@@ -1028,6 +1097,29 @@ impl Plugin for WasmPlugin {
                 store.insert(key.clone(), value.clone());
             }
         }
+    }
+
+    fn set_plugin_setting(&self, key: &str, value: &str) -> bool {
+        if key.is_empty() || key.len() > MAX_SETTING_KEY_BYTES || value.len() > MAX_SETTING_VALUE_BYTES
+        {
+            return false;
+        }
+        let Ok(mut store) = self.settings.lock() else {
+            return false;
+        };
+        if !store.contains_key(key) && store.len() >= MAX_SETTINGS {
+            return false;
+        }
+        let used: usize = store
+            .iter()
+            .map(|(key, value)| key.len() + value.len())
+            .sum();
+        let replaced = store.get(key).map(String::len).unwrap_or(0);
+        if used - replaced + key.len() + value.len() > MAX_SETTINGS_BYTES {
+            return false;
+        }
+        store.insert(key.to_owned(), value.to_owned());
+        true
     }
 
     fn take_log(&self) -> Vec<PluginLogLine> {
@@ -1567,6 +1659,9 @@ enum GuestMapModeOp {
         nodes: Vec<GuestWayNode>,
         #[serde(default)]
         tags: BTreeMap<String, String>,
+        /// ABI v2.1: select the way the host creates (its id is unknown here).
+        #[serde(default)]
+        select: bool,
     },
     SetTags {
         #[serde(rename = "type")]
@@ -1681,6 +1776,79 @@ fn parse_actions(bytes: &[u8]) -> Result<Vec<PluginAction>, WasmError> {
     Ok(out)
 }
 
+/// Serialises the geometry of the selected primitives for a map-mode event.
+///
+/// The `selection` ids alone are not enough to align an edit to a selected way,
+/// so this adds `{"nodes":[{id,lat,lon}],"ways":[{id,nodes:[...]}]}`. The cap
+/// counts node entries across selected nodes and the nodes of selected ways:
+/// the first [`MAX_MAP_MODE_SELECTION_NODES`] are sent and `truncated` is set
+/// when anything did not fit. A way whose node list is cut still reports its
+/// id with the prefix that fit, so a guest can see what it got.
+fn selection_geometry_json(context: &PluginContext<'_>) -> String {
+    let number = |value: f64| {
+        serde_json::Number::from_f64(value)
+            .map(|number| number.to_string())
+            .unwrap_or_else(|| "null".to_owned())
+    };
+    let mut entries = 0usize;
+    let mut truncated = false;
+    let mut nodes = Vec::new();
+    let mut ways = Vec::new();
+    for selected in &context.selection {
+        match selected.primitive {
+            crate::editor::Primitive::Node(id) => {
+                let Some(node) = context.data.nodes.get(&id) else {
+                    continue;
+                };
+                if entries >= MAX_MAP_MODE_SELECTION_NODES {
+                    truncated = true;
+                    continue;
+                }
+                nodes.push(format!(
+                    "{{\"id\":{id},\"lat\":{},\"lon\":{}}}",
+                    number(node.lat),
+                    number(node.lon)
+                ));
+                entries += 1;
+            }
+            crate::editor::Primitive::Way(id) => {
+                let Some(way) = context.data.ways.get(&id) else {
+                    continue;
+                };
+                let mut way_nodes = Vec::new();
+                for node_id in &way.nodes {
+                    if entries >= MAX_MAP_MODE_SELECTION_NODES {
+                        truncated = true;
+                        break;
+                    }
+                    let Some(node) = context.data.nodes.get(node_id) else {
+                        continue;
+                    };
+                    way_nodes.push(format!(
+                        "{{\"id\":{node_id},\"lat\":{},\"lon\":{}}}",
+                        number(node.lat),
+                        number(node.lon)
+                    ));
+                    entries += 1;
+                }
+                if !way_nodes.is_empty() {
+                    ways.push(format!(
+                        "{{\"id\":{id},\"nodes\":[{}]}}",
+                        way_nodes.join(",")
+                    ));
+                }
+            }
+            crate::editor::Primitive::Relation(_) => {}
+        }
+    }
+    format!(
+        "\"selection_geometry\":{{\"nodes\":[{}],\"ways\":[{}]{}}}",
+        nodes.join(","),
+        ways.join(","),
+        if truncated { ",\"truncated\":true" } else { "" },
+    )
+}
+
 /// Serialises one map-mode event for the guest.
 ///
 /// The field order is fixed (`kind` first) so a small WAT guest can branch on
@@ -1720,13 +1888,15 @@ fn map_mode_event_json(
             crate::editor::Primitive::Relation(id) => relations.push(id.to_string()),
         }
     }
+    let geometry = selection_geometry_json(context);
     let json = format!(
         "{{\"kind\":\"{kind}\",\"mode\":{mode},\"screen\":[{screen_x},{screen_y}],\
          \"lat\":{lat},\"lon\":{lon},\"buttons\":{buttons},\
          \"modifiers\":{{\"shift\":{shift},\"ctrl\":{ctrl},\"alt\":{alt}}},\
          \"size\":[{size_w},{size_h}],\
          \"data\":{{\"nodes\":{nodes_count},\"ways\":{ways_count},\"relations\":{relations_count}}},\
-         \"selection\":{{\"nodes\":[{nodes}],\"ways\":[{ways}],\"relations\":[{relations}]}}}}",
+         \"selection\":{{\"nodes\":[{nodes}],\"ways\":[{ways}],\"relations\":[{relations}]}},\
+         {geometry}}}",
         kind = event.kind.as_str(),
         buttons = event.buttons,
         shift = event.modifiers.shift,
@@ -1773,7 +1943,11 @@ fn parse_map_mode_result(bytes: &[u8]) -> Result<MapModeResult, WasmError> {
                     tags: guest_tags(tags)?,
                 }
             }
-            GuestMapModeOp::AddWay { nodes, tags } => {
+            GuestMapModeOp::AddWay {
+                nodes,
+                tags,
+                select,
+            } => {
                 if nodes.is_empty() || nodes.len() > MAX_MAP_MODE_WAY_NODES {
                     return Err(WasmError::new(format!(
                         "add_way needs 1 to {MAX_MAP_MODE_WAY_NODES} nodes, got {}",
@@ -1797,6 +1971,7 @@ fn parse_map_mode_result(bytes: &[u8]) -> Result<MapModeResult, WasmError> {
                 MapModeOp::AddWay {
                     nodes: converted,
                     tags: guest_tags(tags)?,
+                    select,
                 }
             }
             GuestMapModeOp::SetTags { kind, id, tags } => MapModeOp::SetTags {
@@ -2909,6 +3084,28 @@ mod tests {
     }
 
     #[test]
+    fn the_settings_ui_writes_through_the_same_caps() {
+        let plugin = settings_plugin("[]", r#"{"actions":[]}"#, "tick");
+        assert!(plugin.set_plugin_setting("greeting", "hi"));
+        assert_eq!(
+            plugin.plugin_settings().get("greeting").map(String::as_str),
+            Some("hi")
+        );
+        assert!(!plugin.set_plugin_setting("", "x"));
+        assert!(!plugin.set_plugin_setting(&"k".repeat(MAX_SETTING_KEY_BYTES + 1), "x"));
+        assert!(!plugin.set_plugin_setting("big", &"x".repeat(MAX_SETTING_VALUE_BYTES + 1)));
+
+        // The registry routes a write by plugin id and refuses an unknown one.
+        let registry = crate::plugin::Registry::new(vec![Box::new(settings_plugin(
+            "[]",
+            r#"{"actions":[]}"#,
+            "tick",
+        ))]);
+        assert!(registry.set_plugin_setting("settings-guest", "greeting", "hello"));
+        assert!(!registry.set_plugin_setting("missing", "greeting", "hello"));
+    }
+
+    #[test]
     fn commands_dispatch_and_host_actions() {
         let plugin = settings_plugin(
             r#"[{"id":"hello","title":"Say hello","shortcut":"Ctrl+Alt+H"}]"#,
@@ -3023,6 +3220,8 @@ mod tests {
 
     use crate::plugin::{MapModeEventKind, Modifiers};
 
+
+
     fn mode_event(kind: MapModeEventKind) -> MapModeEvent {
         MapModeEvent {
             mode: "buildings".to_owned(),
@@ -3104,7 +3303,7 @@ mod tests {
 
     #[test]
     fn v2_map_mode_event_returns_ops_status_and_consumed() {
-        let press = r#"{"ops":[{"op":"add_way","nodes":[{"lat":52.5,"lon":13.4},{"lat":52.51,"lon":13.41},{"lat":52.5,"lon":13.4}],"tags":{"building":"yes"}}],"status":"added a shed","consumed":true}"#;
+        let press = r#"{"ops":[{"op":"add_way","nodes":[{"lat":52.5,"lon":13.4},{"lat":52.51,"lon":13.41},{"lat":52.5,"lon":13.4}],"tags":{"building":"yes"},"select":true}],"status":"added a shed","consumed":true}"#;
         let plugin = plugin(&v2_guest(V2_MODES, press));
         let data = DataSet::default();
         let context = PluginContext::new(&data);
@@ -3113,9 +3312,12 @@ mod tests {
         assert_eq!(result.status.as_deref(), Some("added a shed"));
         assert_eq!(result.ops.len(), 1);
         match &result.ops[0] {
-            MapModeOp::AddWay { nodes, tags } => {
+            MapModeOp::AddWay {
+                nodes, tags, select,
+            } => {
                 assert_eq!(nodes.len(), 3);
                 assert_eq!(tags.get("building"), Some("yes"));
+                assert!(*select, "the v2.1 select flag is parsed");
             }
             other => panic!("unexpected op {other:?}"),
         }
@@ -3123,6 +3325,155 @@ mod tests {
         let drag = plugin.map_mode_event(&mode_event(MapModeEventKind::Drag), &context);
         assert!(drag.ops.is_empty() && drag.consumed);
         assert!(plugin.disabled_reason().is_none());
+    }
+
+    fn geometry_context(
+        data: &DataSet,
+        selection: Vec<crate::editor::Primitive>,
+    ) -> PluginContext<'_> {
+        PluginContext {
+            data,
+            selection: selection
+                .into_iter()
+                .map(|primitive| crate::plugin::SelectedPrimitive {
+                    primitive,
+                    tags: Tags::new(),
+                })
+                .collect(),
+            viewport: None,
+            active_layer: None,
+        }
+    }
+
+    #[test]
+    fn map_mode_event_carries_the_selection_geometry() {
+        let mut data = DataSet::default();
+        data.insert_node(Node::new(1, 52.5, 13.4));
+        data.insert_node(Node::new(3, 52.51, 13.41));
+        let mut way = Way::new(2);
+        way.nodes = vec![1, 3];
+        data.insert_way(way);
+        let context = geometry_context(
+            &data,
+            vec![
+                crate::editor::Primitive::Node(1),
+                crate::editor::Primitive::Way(2),
+            ],
+        );
+        let json =
+            map_mode_event_json(&mode_event(MapModeEventKind::Press), &context, MAX_INPUT_BYTES)
+                .unwrap();
+        let value: serde_json::Value = serde_json::from_slice(&json).unwrap();
+        let geometry = &value["selection_geometry"];
+        assert_eq!(geometry["nodes"][0]["id"], 1);
+        assert_eq!(geometry["nodes"][0]["lat"], 52.5);
+        assert_eq!(geometry["nodes"][0]["lon"], 13.4);
+        assert_eq!(geometry["ways"][0]["id"], 2);
+        assert_eq!(geometry["ways"][0]["nodes"][0]["id"], 1);
+        assert_eq!(geometry["ways"][0]["nodes"][1]["id"], 3);
+        assert_eq!(geometry["ways"][0]["nodes"][1]["lat"], 52.51);
+        assert!(geometry.get("truncated").is_none());
+        // The id-only selection stays for guests that do not read geometry.
+        assert_eq!(value["selection"]["ways"][0], 2);
+    }
+
+    #[test]
+    fn selection_geometry_is_capped_at_5000_nodes_and_flags_truncation() {
+        let mut data = DataSet::default();
+        let mut way = Way::new(2);
+        for id in 1..=MAX_MAP_MODE_SELECTION_NODES as i64 + 2 {
+            data.insert_node(Node::new(id, 52.0 + id as f64 / 10_000.0, 13.0));
+            way.nodes.push(id);
+        }
+        data.insert_way(way);
+        let context = geometry_context(&data, vec![crate::editor::Primitive::Way(2)]);
+        let json =
+            map_mode_event_json(&mode_event(MapModeEventKind::Press), &context, MAX_INPUT_BYTES)
+                .unwrap();
+        let value: serde_json::Value = serde_json::from_slice(&json).unwrap();
+        let geometry = &value["selection_geometry"];
+        assert_eq!(
+            geometry["ways"][0]["nodes"].as_array().unwrap().len(),
+            MAX_MAP_MODE_SELECTION_NODES
+        );
+        assert_eq!(geometry["truncated"], true);
+
+        // An empty selection sends empty lists and no truncation flag.
+        let small = DataSet::default();
+        let context = geometry_context(&small, Vec::new());
+        let json =
+            map_mode_event_json(&mode_event(MapModeEventKind::Move), &context, MAX_INPUT_BYTES)
+                .unwrap();
+        let value: serde_json::Value = serde_json::from_slice(&json).unwrap();
+        assert_eq!(value["selection_geometry"]["nodes"], serde_json::json!([]));
+        assert_eq!(value["selection_geometry"]["ways"], serde_json::json!([]));
+        assert!(value["selection_geometry"].get("truncated").is_none());
+    }
+
+
+
+    #[test]
+    fn an_active_map_mode_keeps_guest_state_between_events() {
+        let modes = V2_MODES;
+        let first = r#"{"ops":[],"status":"first","consumed":true}"#;
+        let again = r#"{"ops":[],"status":"again","consumed":true}"#;
+        let source = format!(
+            r#"
+(module
+  (memory (export "memory") 1)
+  (global $count (mut i32) (i32.const 0))
+  (data (i32.const 1024) "counter")
+  (data (i32.const 1032) "Counter plugin")
+  (data (i32.const 2048) "{modes}")
+  (data (i32.const 4096) "{first}")
+  (data (i32.const 8192) "{again}")
+  (func (export "alloc") (param i32) (result i32) (i32.const 512))
+  (func (export "plugin_id") (result i64) (i64.const 0x040000000007))
+  (func (export "plugin_name") (result i64) (i64.const 0x04080000000C))
+  (func (export "abi_version") (result i32) (i32.const 2))
+  (func (export "validate") (param i32 i32) (result i64) (i64.const 0))
+  (func (export "map_overlays") (param i32 i32) (result i64) (i64.const 0))
+  (func (export "map_modes") (result i64) {modes_packed})
+  (func (export "map_mode_event") (param i32 i32) (result i64)
+    (global.set $count (i32.add (global.get $count) (i32.const 1)))
+    (if (result i64) (i32.eq (global.get $count) (i32.const 1))
+      (then {first_packed})
+      (else {again_packed}))))
+"#,
+            modes = escaped(modes),
+            first = escaped(first),
+            again = escaped(again),
+            modes_packed = packed(2048, modes.len()),
+            first_packed = packed(4096, first.len()),
+            again_packed = packed(8192, again.len()),
+        );
+        let plugin = plugin(&source);
+        let data = DataSet::default();
+        let context = PluginContext::new(&data);
+        // The same instance answers both events, so the global survives ...
+        assert_eq!(
+            plugin
+                .map_mode_event(&mode_event(MapModeEventKind::Press), &context)
+                .status
+                .as_deref(),
+            Some("first")
+        );
+        assert_eq!(
+            plugin
+                .map_mode_event(&mode_event(MapModeEventKind::Drag), &context)
+                .status
+                .as_deref(),
+            Some("again")
+        );
+        // ... and leaving the mode drops it, so the next gesture starts over.
+        plugin.reset_map_mode();
+        assert_eq!(
+            plugin
+                .map_mode_event(&mode_event(MapModeEventKind::Press), &context)
+                .status
+                .as_deref(),
+            Some("first")
+        );
     }
 
     #[test]

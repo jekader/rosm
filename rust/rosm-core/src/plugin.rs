@@ -120,6 +120,11 @@ pub const MAX_PLUGIN_TAGS: usize = 255;
 pub const MAX_MAP_MODES: usize = 32;
 /// Longest map-mode status line, in characters.
 pub const MAX_MAP_MODE_STATUS_CHARS: usize = 1024;
+/// Most node entries in the `selection_geometry` field of a map-mode event.
+///
+/// A selected way contributes one entry per node, so the cap bounds the whole
+/// event payload; the host sends the first entries and sets `truncated`.
+pub const MAX_MAP_MODE_SELECTION_NODES: usize = 5000;
 /// Longest `message` op text, in characters.
 pub const MAX_MAP_MODE_MESSAGE_CHARS: usize = 2048;
 /// Icons a map mode may name. The GUI maps each to an inlined JOSM icon;
@@ -231,6 +236,9 @@ pub enum MapModeOp {
     AddWay {
         nodes: Vec<MapModeWayNode>,
         tags: Tags,
+        /// Select the created way (ABI v2.1), so a guest can auto-select a
+        /// building whose host-assigned id it cannot know in advance.
+        select: bool,
     },
     SetTags {
         primitive: Primitive,
@@ -434,6 +442,11 @@ pub trait Plugin {
     ) -> MapModeResult {
         MapModeResult::default()
     }
+    /// Drops any half-drawn state a map mode kept between events.
+    ///
+    /// The GUI calls this when a mode is entered or left, so a guest never
+    /// resumes a stale gesture. A stateless plugin ignores it.
+    fn reset_map_mode(&self) {}
     /// Problems found while reading the plugin's own metadata (an unknown
     /// map-mode icon, a duplicate shortcut). Shown in Preferences, never
     /// panics.
@@ -452,6 +465,12 @@ pub trait Plugin {
     }
     /// Restores saved settings into the plugin's private store.
     fn restore_plugin_settings(&self, _settings: &BTreeMap<String, String>) {}
+    /// Writes one setting into the plugin's private store, as the settings UI
+    /// does. Returns `false` when the plugin has no store or the host caps
+    /// reject the key or value.
+    fn set_plugin_setting(&self, _key: &str, _value: &str) -> bool {
+        false
+    }
     /// Drains the plugin's log ring buffer.
     fn take_log(&self) -> Vec<PluginLogLine> {
         Vec::new()
@@ -673,6 +692,13 @@ impl Registry {
         Some(plugin.map_mode_event(event, context))
     }
 
+    /// Drops every running plugin's half-drawn map-mode state.
+    pub fn reset_map_modes(&self) {
+        for plugin in self.enabled() {
+            plugin.reset_map_mode();
+        }
+    }
+
     /// Problems reported by running plugins, keyed by plugin id.
     pub fn plugin_problems(&self) -> Vec<(String, String)> {
         self.enabled()
@@ -703,6 +729,16 @@ impl Registry {
             .map(|plugin| (plugin.id().to_owned(), plugin.plugin_settings()))
             .filter(|(_, settings)| !settings.is_empty())
             .collect()
+    }
+
+    /// Writes one setting into the registered plugin `plugin_id`'s store.
+    ///
+    /// Works while the plugin is disabled too: the settings UI edits the
+    /// options of a plugin the user is about to enable. Returns `false` for an
+    /// unknown plugin or a key/value beyond the host caps.
+    pub fn set_plugin_setting(&self, plugin_id: &str, key: &str, value: &str) -> bool {
+        self.plugin(plugin_id)
+            .is_some_and(|plugin| plugin.set_plugin_setting(key, value))
     }
 
     /// Restores `[plugins.settings.*]` into the matching plugins. An id that

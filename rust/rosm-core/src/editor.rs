@@ -691,7 +691,11 @@ impl Editor {
                             data.insert_node(node);
                             report.nodes_added.push(id);
                         }
-                        MapModeOp::AddWay { nodes, tags } => {
+                        MapModeOp::AddWay {
+                            nodes,
+                            tags,
+                            select,
+                        } => {
                             if nodes.is_empty() {
                                 return err("an added way needs at least one node");
                             }
@@ -747,6 +751,11 @@ impl Editor {
                             way.modified = true;
                             data.insert_way(way);
                             report.ways_added.push(id);
+                            if *select {
+                                report
+                                    .selection
+                                    .push(MapModeSelectionOp::Select(Primitive::Way(id)));
+                            }
                         }
                         MapModeOp::SetTags { primitive, tags } => {
                             validate_guest_tags(tags).map_err(EditError)?;
@@ -7761,12 +7770,19 @@ mod tests {
                     },
                 ],
                 tags: plugin_tags(&[("building", "yes"), ("name", "WAT shed")]),
+                select: true,
             },
         ];
         let report = editor.apply_map_mode_ops(&ops).unwrap();
         assert_eq!(editor.undo_len(), before_undo + 1, "exactly one undo step");
         assert_eq!(report.nodes_added.len(), 3);
         assert_eq!(report.ways_added.len(), 1);
+        assert_eq!(
+            report.selection,
+            vec![MapModeSelectionOp::Select(Primitive::Way(
+                report.ways_added[0]
+            ))]
+        );
         let way = editor.data.way(report.ways_added[0]).unwrap();
         assert_eq!(way.tags.get("building"), Some("yes"));
         assert_eq!(way.tags.get("name"), Some("WAT shed"));
@@ -7866,6 +7882,7 @@ mod tests {
         let missing_node = [MapModeOp::AddWay {
             nodes: vec![MapModeWayNode::Id(404)],
             tags: Tags::new(),
+            select: false,
         }];
         assert!(editor.apply_map_mode_ops(&missing_node).is_err());
         assert!(editor.data.nodes.is_empty() && editor.data.ways.is_empty());

@@ -39,6 +39,11 @@ wasmi = { version = "2", optional = true, default-features = false, features = [
     "std",
     "validate",
     "wat",
+    # The portable backend runs the interpreter as a loop. The tail-call
+    # backend relies on the optimiser turning its dispatch into real tail
+    # calls; without that, every executed instruction adds a host stack frame
+    # and a moderately long guest run overflows the thread stack (ADR-032).
+    "portable-dispatch",
 ] }
 # JSON is the plugin ABI (ADR-031), so both sides share one documented format.
 serde = { version = "1", optional = true, features = ["derive"] }

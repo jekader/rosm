@@ -305,25 +305,9 @@ fn validator_section(app: &mut RosmApp, ui: &mut egui::Ui) {
 
 fn layer_list(app: &mut RosmApp, ui: &mut egui::Ui) {
     let rows = layer_dock::rows(app);
-    let mut toggle = None;
-    let mut activate = None;
-    let mut open_menu = None;
     let mut row_rects: Vec<(LayerRef, Rect)> = Vec::new();
     for row in &rows {
-        let response = layer_row(app, ui, row, &mut toggle, &mut open_menu);
-        row_rects.push((row.layer, response.rect));
-        if response.clicked() {
-            activate = Some(row.layer);
-        }
-    }
-    if let Some((layer, visible)) = toggle {
-        layer_dock::set_visibility(app, layer, visible);
-    }
-    if let Some(layer) = activate {
-        layer_dock::activate(app, layer);
-    }
-    if let Some((layer, pos)) = open_menu {
-        app.layer_dock.menu = Some(layer_dock::LayerMenu { layer, pos });
+        row_rects.push((row.layer, layer_row(app, ui, row)));
     }
     // A scripted menu opens before the dock has row rectangles; place it now.
     if let Some(menu) = app.layer_dock.menu.as_mut()
@@ -341,72 +325,134 @@ fn layer_list(app: &mut RosmApp, ui: &mut egui::Ui) {
     confirm_delete_window(app, ui);
 }
 
-/// One dock row: the visibility checkbox, the type icon, the name and the
-/// active-layer highlight. Its response carries the click and right-click.
-fn layer_row(
-    app: &RosmApp,
-    ui: &mut egui::Ui,
-    row: &LayerRow,
-    toggle: &mut Option<(LayerRef, bool)>,
-    open_menu: &mut Option<(LayerRef, Option<egui::Pos2>)>,
-) -> egui::Response {
+/// Width the row's per-layer action buttons reserve on the right.
+const LAYER_ACTIONS_WIDTH: f32 = 76.0;
+
+/// One dock row: the visibility checkbox, a type icon chip, the left-aligned
+/// name and the per-layer actions on the right. Returns the name rectangle so
+/// a scripted menu can be anchored to it.
+fn layer_row(app: &mut RosmApp, ui: &mut egui::Ui, row: &LayerRow) -> egui::Rect {
     let tr = app.shell.language;
-    let mut response = None;
-    ui.horizontal(|ui| {
-        let mut visible = row.visible;
-        let checkbox = ui
-            .checkbox(&mut visible, "")
-            .on_hover_text(tr.t("Show or hide this layer on the map"));
-        if checkbox.changed() {
-            *toggle = Some((row.layer, visible));
-        }
-        if checkbox.secondary_clicked() {
-            *open_menu = Some((row.layer, Some(checkbox.rect.left_bottom())));
-        }
-        let (icon_rect, _) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), Sense::hover());
-        match icons::load(row.kind.icon()) {
-            Some(shape) => crate::svg::paint(ui.painter(), &shape, icon_rect.center(), 14.0, 1.0),
-            None => {
-                ui.painter().text(
-                    icon_rect.center(),
-                    egui::Align2::CENTER_CENTER,
-                    "?",
-                    egui::FontId::proportional(11.0),
-                    ui.visuals().text_color(),
-                );
+    let mut name_rect = Rect::NOTHING;
+    let frame = if row.active {
+        egui::Frame::new()
+            .fill(ui.visuals().selection.bg_fill.gamma_multiply(0.35))
+            .corner_radius(4.0)
+            .inner_margin(Margin::symmetric(2, 1))
+    } else {
+        egui::Frame::NONE
+    };
+    frame.show(ui, |ui| {
+        ui.horizontal(|ui| {
+            let mut visible = row.visible;
+            let checkbox = ui
+                .checkbox(&mut visible, "")
+                .on_hover_text(tr.t("Show or hide this layer on the map"));
+            if checkbox.changed() {
+                layer_dock::set_visibility(app, row.layer, visible);
             }
-        }
-        let title = if row.dirty {
-            format!("{} •", row.name)
-        } else {
-            row.name.clone()
-        };
-        let text = if row.active {
-            RichText::new(title).strong()
-        } else {
-            RichText::new(title)
-        };
-        let hint = if row.kind == LayerKind::Data {
-            format!(
-                "{}\n{}",
-                row.detail,
-                tr.t("Click to make this the active layer")
-            )
-        } else {
-            format!("{}\n{}", row.detail, tr.t("Right-click for the layer menu"))
-        };
-        let label = ui
-            .add_sized(
-                [ui.available_width(), 20.0],
-                egui::Button::new(text).selected(row.active).frame(false),
-            )
-            .on_hover_text(hint);
-        if label.secondary_clicked() {
-            *open_menu = Some((row.layer, Some(label.rect.left_bottom())));
-        }
-        response = Some(label);
+            if checkbox.secondary_clicked() {
+                app.layer_dock.menu = Some(layer_dock::LayerMenu {
+                    layer: row.layer,
+                    pos: Some(checkbox.rect.left_bottom()),
+                });
+            }
+            // A small chip behind the icon keeps light-filled JOSM icons (the
+            // data layer's white object boxes) readable in both themes.
+            let (icon_rect, _) =
+                ui.allocate_exact_size(egui::vec2(18.0, 18.0), Sense::hover());
+            ui.painter().rect_filled(
+                icon_rect,
+                4.0,
+                ui.visuals().faint_bg_color,
+            );
+            match icons::load(row.kind.icon()) {
+                Some(shape) => {
+                    crate::svg::paint(ui.painter(), &shape, icon_rect.center(), 14.0, 1.0)
+                }
+                None => {
+                    ui.painter().text(
+                        icon_rect.center(),
+                        egui::Align2::CENTER_CENTER,
+                        "?",
+                        egui::FontId::proportional(11.0),
+                        ui.visuals().text_color(),
+                    );
+                }
+            }
+            let title = if row.dirty {
+                format!("{} •", row.name)
+            } else {
+                row.name.clone()
+            };
+            let text = if row.active {
+                RichText::new(title).strong()
+            } else {
+                RichText::new(title)
+            };
+            let hint = if row.kind == LayerKind::Data {
+                format!(
+                    "{}\n{}",
+                    row.detail,
+                    tr.t("Click to make this the active layer")
+                )
+            } else {
+                format!("{}\n{}", row.detail, tr.t("Right-click for the layer menu"))
+            };
+            let name_width = (ui.available_width() - LAYER_ACTIONS_WIDTH).max(40.0);
+            let label = ui
+                .add_sized(
+                    [name_width, 20.0],
+                    egui::Label::new(text).sense(Sense::click()).truncate(),
+                )
+                .on_hover_text(hint);
+            name_rect = label.rect;
+            if label.clicked() {
+                layer_dock::activate(app, row.layer);
+            }
+            if label.secondary_clicked() {
+                app.layer_dock.menu = Some(layer_dock::LayerMenu {
+                    layer: row.layer,
+                    pos: Some(label.rect.left_bottom()),
+                });
+            }
+            let entries = layer_dock::menu_entries(row);
+            let enabled = |action: layer_dock::LayerAction| {
+                entries
+                    .iter()
+                    .any(|(entry, enabled)| *entry == action && *enabled)
+            };
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let menu_button = ui
+                    .small_button("⋮")
+                    .on_hover_text(tr.t("Layer actions"));
+                if menu_button.clicked() {
+                    app.layer_dock.menu = Some(layer_dock::LayerMenu {
+                        layer: row.layer,
+                        pos: Some(menu_button.rect.left_bottom()),
+                    });
+                }
+                if ui
+                    .add_enabled(
+                        enabled(layer_dock::LayerAction::ZoomToData),
+                        egui::Button::new("⤢").small(),
+                    )
+                    .on_hover_text(tr.t("Zoom to layer data"))
+                    .clicked()
+                {
+                    layer_dock::zoom_to_data(app, row.layer);
+                }
+                if ui
+                    .small_button("i")
+                    .on_hover_text(tr.t("Layer info"))
+                    .clicked()
+                {
+                    app.layer_dock.info = Some(row.layer);
+                }
+            });
+        });
     });
-    response.unwrap_or_else(|| ui.allocate_response(egui::Vec2::ZERO, Sense::hover()))
+    name_rect
 }
 
 fn add_layer_buttons(app: &mut RosmApp, ui: &mut egui::Ui) {
@@ -1784,6 +1830,17 @@ mod tests {
             !texts.is_empty(),
             "the layer list rendered nothing: {texts:?}"
         );
+        // The row reads icon, name, then its actions on the right.
+        assert!(
+            texts.iter().any(|text| text == "OSM data"),
+            "the layer name is missing: {texts:?}"
+        );
+        for action in ["i", "⤢", "⋮"] {
+            assert!(
+                texts.iter().any(|text| text == action),
+                "the {action} row action is missing: {texts:?}"
+            );
+        }
     }
 
     #[test]

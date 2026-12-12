@@ -1,19 +1,25 @@
-//! Geotagged photos and audio markers correlated to a GPX track.
+//! Geotagged photos and the audio layer, correlated to a GPX track.
 //!
 //! JOSM's geoimage layer (`gui/layer/geoimage`) reads GPS position and time
 //! from photo EXIF data, places markers on the map and correlates them with a
-//! GPX track by time (`data/gpx/GpxImageCorrelation`). This is a deliberately
-//! small port: a JPEG EXIF reader (GPS latitude/longitude and date/time), a WAV
-//! header reader, timestamps from file names or modification times, linear
-//! interpolation along the track, photo thumbnails on the map and in the
-//! window, and a photo viewer. Audio playback needs an audio backend and is
-//! deferred; audio entries still show their position, time and duration.
+//! GPX track by time (`data/gpx/GpxImageCorrelation`); its marker layer plays
+//! audio recordings (`gui/layer/markerlayer/AudioMarker`). This port has a
+//! JPEG EXIF reader (GPS latitude/longitude and date/time), WAV and FLAC header
+//! readers, the JOSM `YYYY-MM-DD_HH-MM-SS` file-name convention, linear
+//! interpolation along the track, photo thumbnails, and an audio layer that
+//! plays WAV/FLAC/OGG through `paplay`/`aplay` (see [`crate::audio`]).
+//!
+//! The audio layer is the collection of [`MediaEntry`] audio items in this
+//! window: each recording carries its own sync offset (like JOSM's
+//! `AudioMarker.syncOffset`), and both the files and their offsets are saved
+//! in the session.
 
 use std::path::{Path, PathBuf};
-use std::time::UNIX_EPOCH;
+use std::time::{Instant, UNIX_EPOCH};
 
 use rosm_core::gpx::Gpx;
 
+use crate::audio::{self, AudioFormat, Playback, PlaybackState, PlayerBin, Spawner};
 use crate::map::MapView;
 
 /// Longest side of a map/window thumbnail, in pixels.
@@ -54,6 +60,9 @@ pub struct MediaEntry {
     pub offset: Option<f64>,
     /// Audio length in seconds.
     pub duration: Option<f64>,
+    /// Seconds the recording is shifted against the track clock (JOSM's
+    /// `AudioMarker.syncOffset`). Positive means the audio is ahead.
+    pub sync_offset: f64,
 }
 
 impl MediaEntry {
@@ -96,6 +105,14 @@ pub struct Media {
     pub viewer: Option<usize>,
     /// The decoded viewer image and the entry index it belongs to.
     pub viewer_texture: Option<(usize, egui::TextureHandle)>,
+    /// The audio player of the layer (one recording at a time).
+    pub playback: Playback,
+    /// The entry index the playback belongs to.
+    pub playing: Option<usize>,
+    /// Whether the small audio window is open.
+    pub audio_window: bool,
+    /// The last player/decoder message, shown in the window.
+    pub status: Option<String>,
 }
 
 impl Media {
@@ -232,7 +249,9 @@ impl Media {
             if let Some((position, offset)) = interpolate(&points, time) {
                 entry.track_position = Some(position);
                 entry.offset = Some(offset);
-                if entry.position.is_none() {
+                // Audio files have no position of their own: a centre
+                // fallback from an earlier placement yields to the track.
+                if entry.position.is_none() || entry.kind == MediaKind::Audio {
                     entry.position = Some(position);
                 }
                 matched += 1;
@@ -244,6 +263,14 @@ impl Media {
 
     pub fn remove(&mut self, index: usize) {
         if index < self.entries.len() {
+            if self.playing == Some(index) {
+                self.playback.close();
+                self.playing = None;
+            } else if let Some(playing) = self.playing
+                && playing > index
+            {
+                self.playing = Some(playing - 1);
+            }
             self.entries.remove(index);
             if index < self.thumbnails.len() {
                 self.thumbnails.remove(index);
@@ -288,6 +315,232 @@ impl Media {
             .min_by(|a, b| a.1.distance(pos).total_cmp(&b.1.distance(pos)))
             .map(|(index, _)| index)
     }
+
+    /// The entry indices of the audio layer, in import order.
+    pub fn audio_indices(&self) -> Vec<usize> {
+        self.entries
+            .iter()
+            .enumerate()
+            .filter(|(_, entry)| entry.kind == MediaKind::Audio)
+            .map(|(index, _)| index)
+            .collect()
+    }
+
+    /// Selects an audio entry and opens the audio window; a different
+    /// recording stops the current one.
+    pub fn select_audio(&mut self, index: usize) -> bool {
+        match self.entries.get(index) {
+            Some(entry) if entry.kind == MediaKind::Audio => {}
+            _ => return false,
+        }
+        self.selected = Some(index);
+        self.audio_window = true;
+        if self.playing.is_some_and(|playing| playing != index) {
+            self.stop_audio();
+        }
+        true
+    }
+
+    /// Jumps to the next/previous audio waypoint (wrapping around). Returns
+    /// the newly selected index.
+    pub fn next_audio(&mut self, forward: bool) -> Option<usize> {
+        let indices = self.audio_indices();
+        if indices.is_empty() {
+            return None;
+        }
+        let current = self
+            .selected
+            .filter(|selected| indices.contains(selected))
+            .or(self.playing)
+            .and_then(|current| indices.iter().position(|index| *index == current));
+        let next = match (current, forward) {
+            (Some(position), true) => (position + 1) % indices.len(),
+            (Some(position), false) => (position + indices.len() - 1) % indices.len(),
+            (None, true) => 0,
+            (None, false) => indices.len() - 1,
+        };
+        let index = indices[next];
+        self.select_audio(index);
+        Some(index)
+    }
+
+    /// The audio format of one entry, by extension.
+    pub fn audio_format(&self, index: usize) -> Option<AudioFormat> {
+        let entry = self.entries.get(index)?;
+        (entry.kind == MediaKind::Audio)
+            .then(|| AudioFormat::from_path(&entry.path))
+            .flatten()
+    }
+
+    /// Plays one audio entry with the players installed on this machine.
+    pub fn play_audio(&mut self, index: usize, now: Instant) -> Result<(), String> {
+        let players = audio::available_players();
+        self.play_audio_with(index, &players, &audio::CommandSpawner, now)
+    }
+
+    /// Plays one audio entry with injected players and spawner, for tests.
+    pub fn play_audio_with(
+        &mut self,
+        index: usize,
+        players: &[PlayerBin],
+        spawner: &dyn Spawner,
+        now: Instant,
+    ) -> Result<(), String> {
+        let Some(entry) = self.entries.get(index) else {
+            let error = "No such audio entry".to_owned();
+            self.status = Some(error.clone());
+            return Err(error);
+        };
+        if entry.kind != MediaKind::Audio {
+            let error = format!("{} is not an audio file", entry.name());
+            self.status = Some(error.clone());
+            return Err(error);
+        }
+        let Some(format) = AudioFormat::from_path(&entry.path) else {
+            let error = format!(
+                "Cannot play {}: no decoder for this audio format \
+                 (the system players handle WAV, FLAC and OGG)",
+                entry.name()
+            );
+            self.status = Some(error.clone());
+            return Err(error);
+        };
+        self.selected = Some(index);
+        self.audio_window = true;
+        if self.playing.is_some_and(|playing| playing != index) {
+            self.playback.close();
+            self.playing = None;
+        }
+        self.playback.set_duration(entry.duration);
+        let path = entry.path.clone();
+        let name = entry.name();
+        let player = match audio::choose_player(players, format) {
+            Ok(player) => player,
+            Err(error) => {
+                self.status = Some(error.clone());
+                return Err(error);
+            }
+        };
+        match self.playback.play(spawner, player, &path, now) {
+            Ok(()) => {
+                self.playing = Some(index);
+                self.status = Some(format!("Playing {name}"));
+                Ok(())
+            }
+            Err(error) => {
+                self.status = Some(error.clone());
+                Err(error)
+            }
+        }
+    }
+
+    /// Pauses the current recording (position frozen, player killed).
+    pub fn pause_audio(&mut self, now: Instant) {
+        self.playback.pause(now);
+        if let Some(index) = self.playing
+            && let Some(entry) = self.entries.get(index)
+        {
+            self.status = Some(format!("Paused {}", entry.name()));
+        }
+    }
+
+    /// Stops the current recording and rewinds it.
+    pub fn stop_audio(&mut self) {
+        self.playback.stop();
+        if let Some(index) = self.playing
+            && let Some(entry) = self.entries.get(index)
+        {
+            self.status = Some(format!("Stopped {}", entry.name()));
+        }
+    }
+
+    /// Seeks the tracked position (clamped to the duration).
+    pub fn seek_audio(&mut self, target: f64, now: Instant) {
+        self.playback.seek(target, now);
+    }
+
+    /// Advances the playback clock; call once per frame.
+    pub fn tick_audio(&mut self, now: Instant) {
+        let was_playing = self.playback.is_playing();
+        self.playback.tick(now);
+        if was_playing
+            && self.playback.state() != PlaybackState::Playing
+            && let Some(index) = self.playing
+            && let Some(entry) = self.entries.get(index)
+        {
+            self.status = Some(format!("Finished {}", entry.name()));
+        }
+    }
+
+    /// The tracked playback position at `now`.
+    pub fn position_at(&self, now: Instant) -> f64 {
+        self.playback.position_at(now)
+    }
+
+    /// Positions the play head of an entry without starting sound, as after a
+    /// pause or a progress-bar click. `playing` then names the entry the
+    /// playback clock belongs to (not necessarily producing sound).
+    pub fn preview_audio_position(&mut self, index: usize, seconds: f64, now: Instant) {
+        let Some(entry) = self.entries.get(index) else {
+            return;
+        };
+        if entry.kind != MediaKind::Audio {
+            return;
+        }
+        let duration = entry.duration;
+        self.selected = Some(index);
+        self.playing = Some(index);
+        self.playback.set_duration(duration);
+        self.playback.seek(seconds, now);
+    }
+
+    /// The map position of the play head: the GPX point at the recording
+    /// start plus the tracked position plus the sync offset, interpolated
+    /// along the track. Only entries placed by a GPX track have one.
+    pub fn playhead_position(&self, gpx: Option<&Gpx>, now: Instant) -> Option<(f64, f64)> {
+        let index = self.playing.or(self.selected)?;
+        let entry = self.entries.get(index)?;
+        if entry.kind != MediaKind::Audio || entry.track_position.is_none() {
+            return None;
+        }
+        let time = entry.time?;
+        let points = timed_points(gpx?);
+        if points.is_empty() {
+            return None;
+        }
+        let position = if self.playing == Some(index) {
+            self.playback.position_at(now)
+        } else {
+            0.0
+        };
+        let track_time = (time as f64 + position + entry.sync_offset).round() as i64;
+        interpolate(&points, track_time).map(|(position, _)| position)
+    }
+
+    /// Places every audio entry: on the track when one is given, otherwise at
+    /// the map centre.
+    pub fn place_entries(&mut self, gpx: Option<&Gpx>, center: (f64, f64)) -> usize {
+        if let Some(gpx) = gpx
+            && !timed_points(gpx).is_empty()
+        {
+            return self.correlate(gpx);
+        }
+        let mut placed = 0;
+        for entry in &mut self.entries {
+            if entry.marker().is_none() {
+                entry.position = Some(center);
+                placed += 1;
+            }
+        }
+        placed
+    }
+
+    /// Changes the sync offset of one entry.
+    pub fn set_sync_offset(&mut self, index: usize, offset: f64) {
+        if let Some(entry) = self.entries.get_mut(index) {
+            entry.sync_offset = if offset.is_finite() { offset } else { 0.0 };
+        }
+    }
 }
 
 /// Inverse of the day count used by the time parser (Howard Hinnant's
@@ -330,7 +583,7 @@ pub fn format_time(seconds: i64) -> String {
 fn is_media_file(path: &Path) -> bool {
     matches!(
         extension(path).as_deref(),
-        Some("jpg" | "jpeg" | "wav" | "mp3" | "ogg" | "m4a" | "flac")
+        Some("jpg" | "jpeg" | "wav" | "flac" | "ogg" | "oga" | "mp3" | "m4a" | "opus")
     )
 }
 
@@ -341,6 +594,12 @@ fn extension(path: &Path) -> Option<String> {
 
 /// Reads one photo or audio file into an entry.
 pub fn entry_from_file(path: &Path) -> Result<MediaEntry, String> {
+    entry_from_file_at(path, now_seconds())
+}
+
+/// Reads one photo or audio file into an entry, using `now` as the last
+/// timestamp fallback (seconds since the Unix epoch).
+pub fn entry_from_file_at(path: &Path, now: i64) -> Result<MediaEntry, String> {
     let extension = extension(path);
     let mut entry = MediaEntry {
         path: path.to_path_buf(),
@@ -350,6 +609,7 @@ pub fn entry_from_file(path: &Path) -> Result<MediaEntry, String> {
         track_position: None,
         offset: None,
         duration: None,
+        sync_offset: 0.0,
     };
     match extension.as_deref() {
         Some("jpg" | "jpeg") => {
@@ -367,8 +627,23 @@ pub fn entry_from_file(path: &Path) -> Result<MediaEntry, String> {
             entry.duration = wav.duration;
             entry.time = wav.date.as_deref().and_then(rosm_core::gpx::parse_time);
         }
-        Some("mp3" | "ogg" | "m4a" | "flac") => {
+        Some("flac") => {
             entry.kind = MediaKind::Audio;
+            let bytes = std::fs::read(path)
+                .map_err(|error| format!("Could not read {}: {error}", path.display()))?;
+            let flac = read_flac(&bytes);
+            entry.duration = flac.duration;
+            entry.time = flac.date.as_deref().and_then(rosm_core::gpx::parse_time);
+        }
+        Some("ogg" | "oga") => {
+            entry.kind = MediaKind::Audio;
+        }
+        Some(other) if matches!(other, "mp3" | "m4a" | "opus" | "aac") => {
+            return Err(format!(
+                "{}: no decoder for {} audio (the system players handle WAV, FLAC and OGG)",
+                path.display(),
+                other.to_ascii_uppercase()
+            ));
         }
         _ => {
             return Err(format!(
@@ -382,9 +657,25 @@ pub fn entry_from_file(path: &Path) -> Result<MediaEntry, String> {
             .file_name()
             .map(|name| name.to_string_lossy())
             .unwrap_or_default();
-        entry.time = time_from_filename(&name).or_else(|| modified_time(path));
+        entry.time = recording_time(&name, path, now);
     }
     Ok(entry)
+}
+
+/// Seconds since the Unix epoch now.
+pub fn now_seconds() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_secs() as i64)
+        .unwrap_or(0)
+}
+
+/// The recording start time: the file-name timestamp, then the modification
+/// time, then `now`.
+pub fn recording_time(name: &str, path: &Path, now: i64) -> Option<i64> {
+    time_from_filename(name)
+        .or_else(|| modified_time(path))
+        .or(Some(now))
 }
 
 fn modified_time(path: &Path) -> Option<i64> {
@@ -588,6 +879,90 @@ pub fn read_wav(bytes: &[u8]) -> WavInfo {
         info.duration = Some(data_size as f64 / f64::from(byte_rate));
     }
     info
+}
+
+/// What the FLAC reader keeps.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct FlacInfo {
+    pub duration: Option<f64>,
+    /// A date string from the Vorbis comment, when present.
+    pub date: Option<String>,
+}
+
+/// Reads the duration from the FLAC STREAMINFO block and an optional date from
+/// the Vorbis comment. A truncated or foreign file gives the default.
+pub fn read_flac(bytes: &[u8]) -> FlacInfo {
+    let mut info = FlacInfo::default();
+    if bytes.len() < 8 || &bytes[0..4] != b"fLaC" {
+        return info;
+    }
+    let mut pos = 4;
+    loop {
+        if pos + 4 > bytes.len() {
+            break;
+        }
+        let header = bytes[pos];
+        let last = header & 0x80 != 0;
+        let block_type = header & 0x7F;
+        let length =
+            (usize::from(bytes[pos + 1]) << 16)
+                | (usize::from(bytes[pos + 2]) << 8)
+                | usize::from(bytes[pos + 3]);
+        let start = pos + 4;
+        let end = start.saturating_add(length).min(bytes.len());
+        let data = &bytes[start..end];
+        match block_type {
+            0 if data.len() >= 18 => {
+                // STREAMINFO: 20 bits sample rate, 3 channels, 5 bits per
+                // sample, 36 bits total samples, packed big-endian.
+                let packed = u64::from_be_bytes([
+                    data[10], data[11], data[12], data[13], data[14], data[15],
+                    data[16], data[17],
+                ]);
+                let sample_rate = packed >> 44;
+                let total_samples = packed & 0x0000_000F_FFFF_FFFF;
+                if sample_rate > 0 && total_samples > 0 {
+                    info.duration = Some(total_samples as f64 / sample_rate as f64);
+                }
+            }
+            4 => {
+                if let Some(date) = vorbis_date(data) {
+                    info.date = Some(date);
+                }
+            }
+            _ => {}
+        }
+        if last {
+            break;
+        }
+        pos = start + length;
+    }
+    info
+}
+
+/// The `DATE=` field of a Vorbis comment block.
+fn vorbis_date(data: &[u8]) -> Option<String> {
+    let read_u32 = |at: usize| -> Option<usize> {
+        let bytes = data.get(at..at + 4)?;
+        Some(u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]) as usize)
+    };
+    let vendor = read_u32(0)?;
+    let mut pos = 4 + vendor;
+    let count = read_u32(pos)?;
+    pos += 4;
+    for _ in 0..count {
+        let length = read_u32(pos)?;
+        pos += 4;
+        let comment = data.get(pos..pos + length)?;
+        pos += length;
+        if let Some(value) = comment.strip_prefix(b"DATE=") {
+            let text = String::from_utf8_lossy(value).trim().to_owned();
+            if !text.is_empty() {
+                return Some(text);
+            }
+        }
+    }
+    None
 }
 
 /// One timed point of a track segment or route.
@@ -919,24 +1294,36 @@ impl crate::app::RosmApp {
         match self.media.import_path(&path) {
             Ok(count) => {
                 self.media.error = None;
+                // Place new markers right away: on the track when a GPX
+                // layer is visible, otherwise at the map centre.
+                let gpx = self.visible_gpx();
+                let center = (self.map.center_lat, self.map.center_lon);
+                self.media.place_entries(gpx.as_ref(), center);
                 self.shell.set_status(self.shell.tf("Imported {0} photo/audio file(s)", &[&count]));
             }
             Err(error) => self.media.error = Some(error),
         }
     }
 
-    /// Correlates every timed entry with the first visible GPX track.
-    pub fn correlate_media(&mut self) {
-        let gpx = self.layers.items.iter().find_map(|layer| match layer {
+    /// The first visible GPX layer's track, when there is one.
+    fn visible_gpx(&self) -> Option<rosm_core::gpx::Gpx> {
+        self.layers.items.iter().find_map(|layer| match layer {
             crate::layers::Layer::Gpx(gpx) if gpx.visible => Some(gpx.gpx.clone()),
             _ => None,
-        });
-        let Some(gpx) = gpx else {
-            self.media.error = Some("Import a GPX track first".to_owned());
-            return;
-        };
-        let matched = self.media.correlate(&gpx);
-        self.shell.set_status(self.shell.tf("Correlated {0} photo/audio marker(s) with the GPX track", &[&matched]));
+        })
+    }
+
+    /// Correlates every timed entry with the first visible GPX track, or
+    /// places the markers at the map centre when there is no track.
+    pub fn correlate_media(&mut self) {
+        let gpx = self.visible_gpx();
+        let center = (self.map.center_lat, self.map.center_lon);
+        let placed = self.media.place_entries(gpx.as_ref(), center);
+        if gpx.is_some() {
+            self.shell.set_status(self.shell.tf("Correlated {0} photo/audio marker(s) with the GPX track", &[&placed]));
+        } else {
+            self.shell.set_status(self.shell.tf("Placed {0} marker(s) at the map centre (no GPX track)", &[&placed]));
+        }
     }
 
     /// Selects the media marker under the pointer; returns whether one was hit.
@@ -956,7 +1343,8 @@ impl crate::app::RosmApp {
             self.media.open_viewer(index);
             self.shell.set_status(self.shell.tf("Photo {0} ({1})", &[&name, &time]));
         } else {
-            self.shell.set_status(self.shell.tf("Audio {0} ({1}); audio playback is deferred in this build", &[&name, &time]));
+            self.media.select_audio(index);
+            self.shell.set_status(self.shell.tf("Audio {0} ({1}); use the audio window to play it", &[&name, &time]));
         }
         true
     }
@@ -1072,6 +1460,7 @@ mod tests {
             track_position: None,
             offset: None,
             duration: Some(1.0),
+            sync_offset: 0.0,
         });
         assert_eq!(media.correlate(&gpx), 1);
         let entry = &media.entries[0];
@@ -1259,6 +1648,7 @@ mod tests {
                 track_position: None,
                 offset: None,
                 duration: None,
+                sync_offset: 0.0,
             });
         }
         media.thumbnails = vec![Thumbnail::Failed, Thumbnail::Failed];
@@ -1286,6 +1676,7 @@ mod tests {
             track_position: None,
             offset: None,
             duration: None,
+            sync_offset: 0.0,
         });
         let marker = map.screen_pos(rect, 52.91, 8.41);
         assert_eq!(media.hit_test(&map, rect, marker), Some(0));
@@ -1328,5 +1719,201 @@ mod tests {
         media.remove(0);
         assert!(media.entries.is_empty());
         let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn recording_times_use_the_name_then_the_mtime_then_now() {
+        // The JOSM convention is timezone-less: it is read as UTC so the
+        // result does not depend on the machine's zone.
+        let expected = rosm_core::gpx::parse_time("2026-12-07T14:30:00Z").unwrap();
+        assert_eq!(
+            time_from_filename("2026-12-07_14-30-00.wav"),
+            Some(expected)
+        );
+        assert_eq!(time_from_filename("not-a-recording.wav"), None);
+        assert_eq!(time_from_filename("2026-13-40_14-30-00.wav"), None);
+        assert_eq!(
+            recording_time("2026-12-07_14-30-00.wav", Path::new("/missing"), 7),
+            Some(expected)
+        );
+
+        let path = std::env::temp_dir().join(format!(
+            "rosm-media-mtime-{}-{:?}.wav",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        std::fs::write(&path, b"RIFF").unwrap();
+        let mtime = recording_time("no time here.wav", &path, 7).unwrap();
+        assert_ne!(mtime, 7, "the modification time wins over now");
+        let _ = std::fs::remove_file(&path);
+
+        // A missing file with no timestamp falls back to now.
+        assert_eq!(
+            recording_time("no time here.wav", Path::new("/missing"), 7),
+            Some(7)
+        );
+    }
+
+    #[test]
+    fn flac_streaminfo_gives_the_duration_and_the_comment_a_date() {
+        let mut flac = b"fLaC".to_vec();
+        // STREAMINFO: 44_100 Hz, 88_200 samples (2 s).
+        flac.push(0x00); // not last, type 0
+        flac.extend([0, 0, 34]);
+        let mut streaminfo = vec![0u8; 34];
+        let packed = ((44_100u64) << 44) | 88_200;
+        streaminfo[10..18].copy_from_slice(&packed.to_be_bytes());
+        flac.extend(&streaminfo);
+        // Vorbis comment with one DATE field.
+        let date = b"DATE=2026-12-07T14:30:00Z";
+        let vendor = b"rosm";
+        let mut comment = Vec::new();
+        comment.extend((vendor.len() as u32).to_le_bytes());
+        comment.extend(vendor);
+        comment.extend(1u32.to_le_bytes());
+        comment.extend((date.len() as u32).to_le_bytes());
+        comment.extend(date);
+        flac.push(0x84); // last, type 4
+        let length = comment.len() as u32;
+        flac.extend([(length >> 16) as u8, (length >> 8) as u8, length as u8]);
+        flac.extend(&comment);
+
+        let info = read_flac(&flac);
+        assert_eq!(info.duration, Some(2.0));
+        assert_eq!(info.date.as_deref(), Some("2026-12-07T14:30:00Z"));
+        assert_eq!(read_flac(b"not flac"), FlacInfo::default());
+        assert_eq!(read_flac(b"fLaC"), FlacInfo::default());
+    }
+
+    /// A spawner that fails the test if a player is started.
+    struct PanicSpawner;
+
+    impl Spawner for PanicSpawner {
+        fn spawn(
+            &self,
+            _player: &PlayerBin,
+            _path: &Path,
+        ) -> Result<Box<dyn crate::audio::ChildProcess>, String> {
+            panic!("a player must not spawn when no decoder is installed")
+        }
+    }
+
+    fn audio_entry(path: &str, time: Option<i64>, duration: Option<f64>) -> MediaEntry {
+        MediaEntry {
+            path: PathBuf::from(path),
+            kind: MediaKind::Audio,
+            time,
+            position: None,
+            track_position: None,
+            offset: None,
+            duration,
+            sync_offset: 0.0,
+        }
+    }
+
+    #[test]
+    fn a_missing_player_reports_a_status_instead_of_panicking() {
+        let now = Instant::now();
+        let mut media = Media::default();
+        media.entries.push(audio_entry("rec.wav", None, Some(2.0)));
+        let error = media
+            .play_audio_with(0, &[], &PanicSpawner, now)
+            .unwrap_err();
+        assert!(error.contains("Cannot play WAV"), "{error}");
+        assert!(media.status.as_deref().unwrap_or("").contains("paplay"));
+        assert!(!media.playback.is_playing());
+
+        // aplay is installed but cannot decode FLAC.
+        let only_aplay = vec![PlayerBin {
+            kind: crate::audio::PlayerKind::Aplay,
+            path: PathBuf::from("/usr/bin/aplay"),
+        }];
+        media
+            .entries
+            .push(audio_entry("rec.flac", None, Some(3.0)));
+        let error = media
+            .play_audio_with(1, &only_aplay, &PanicSpawner, now)
+            .unwrap_err();
+        assert!(error.contains("FLAC"), "{error}");
+        assert!(error.contains("paplay"), "{error}");
+    }
+
+    #[test]
+    fn audio_is_placed_on_the_track_or_the_map_centre() {
+        let gpx = rosm_core::gpx::parse(
+            r#"<gpx><trk><trkseg>
+              <trkpt lat="0" lon="0"><time>2026-12-07T10:00:00Z</time></trkpt>
+              <trkpt lat="0.002" lon="0.002"><time>2026-12-07T10:00:10Z</time></trkpt>
+            </trkseg></trk></gpx>"#,
+        );
+        let mut media = Media::default();
+        media.entries.push(audio_entry(
+            "rec.wav",
+            rosm_core::gpx::parse_time("2026-12-07T10:00:05Z"),
+            Some(5.0),
+        ));
+        assert_eq!(media.place_entries(None, (52.0, 8.0)), 1);
+        assert_eq!(media.entries[0].position, Some((52.0, 8.0)));
+        // Correlating later replaces the centre fallback with the track point.
+        assert_eq!(media.place_entries(Some(&gpx), (52.0, 8.0)), 1);
+        let (lat, lon) = media.entries[0].position.unwrap();
+        assert!((lat - 0.001).abs() < 1e-9);
+        assert!((lon - 0.001).abs() < 1e-9);
+        assert!(media.entries[0].track_position.is_some());
+    }
+
+    #[test]
+    fn the_play_head_follows_the_track_by_position_and_sync_offset() {
+        let gpx = rosm_core::gpx::parse(
+            r#"<gpx><trk><trkseg>
+              <trkpt lat="0" lon="0"><time>2026-12-07T10:00:00Z</time></trkpt>
+              <trkpt lat="0.002" lon="0.002"><time>2026-12-07T10:00:10Z</time></trkpt>
+            </trkseg></trk></gpx>"#,
+        );
+        let now = Instant::now();
+        let mut media = Media::default();
+        media.entries.push(audio_entry(
+            "rec.wav",
+            rosm_core::gpx::parse_time("2026-12-07T10:00:05Z"),
+            Some(10.0),
+        ));
+        media.correlate(&gpx);
+        // The exact track point at the recording start.
+        media.preview_audio_position(0, 0.0, now);
+        assert_eq!(media.playhead_position(Some(&gpx), now), Some((0.001, 0.001)));
+        // Interpolated five seconds later.
+        media.preview_audio_position(0, 5.0, now);
+        let (lat, lon) = media.playhead_position(Some(&gpx), now).unwrap();
+        assert!((lat - 0.002).abs() < 1e-9, "{lat}");
+        assert!((lon - 0.002).abs() < 1e-9, "{lon}");
+        // A sync offset shifts the play head against the track.
+        media.set_sync_offset(0, -4.0);
+        let (lat, _) = media.playhead_position(Some(&gpx), now).unwrap();
+        assert!((lat - 0.0012).abs() < 1e-9, "{lat}");
+        // Without a track there is no play head.
+        assert_eq!(media.playhead_position(None, now), None);
+    }
+
+    #[test]
+    fn jumping_between_audio_waypoints_wraps_around() {
+        let mut media = Media::default();
+        media.entries.push(MediaEntry {
+            path: PathBuf::from("photo.jpg"),
+            kind: MediaKind::Photo,
+            time: None,
+            position: None,
+            track_position: None,
+            offset: None,
+            duration: None,
+            sync_offset: 0.0,
+        });
+        media.entries.push(audio_entry("a.wav", None, None));
+        media.entries.push(audio_entry("b.flac", None, None));
+        assert_eq!(media.audio_indices(), vec![1, 2]);
+        assert_eq!(media.next_audio(true), Some(1));
+        assert_eq!(media.next_audio(true), Some(2));
+        assert_eq!(media.next_audio(true), Some(1));
+        assert_eq!(media.next_audio(false), Some(2));
+        assert!(media.audio_window);
     }
 }

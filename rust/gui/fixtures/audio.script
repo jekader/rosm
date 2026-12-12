@@ -1,0 +1,9 @@
+# The audio layer with its window, the speaker marker and the play head on a
+# GPX track. The position is set without starting a player.
+view 52.9008 8.4056 18
+gpx fixtures/audio-track.gpx
+media-demo
+media-select 2
+media-correlate
+audio-select 2
+audio-position 2 0.8

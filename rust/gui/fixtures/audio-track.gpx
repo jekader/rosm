@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="rosm" xmlns="http://www.topografix.com/GPX/1/1">
+  <trk>
+    <name>Audio walk</name>
+    <trkseg>
+      <trkpt lat="52.9000" lon="8.4050"><time>2026-12-07T14:29:55Z</time></trkpt>
+      <trkpt lat="52.9010" lon="8.4060"><time>2026-12-07T14:30:05Z</time></trkpt>
+      <trkpt lat="52.9015" lon="8.4065"><time>2026-12-07T14:30:15Z</time></trkpt>
+    </trkseg>
+  </trk>
+</gpx>

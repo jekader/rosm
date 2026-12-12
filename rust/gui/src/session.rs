@@ -53,6 +53,11 @@ pub struct Session {
     pub data_layer_extents: Vec<Vec<(f64, f64, f64, f64)>>,
     /// Index of the active data layer.
     pub active_layer: usize,
+    /// Audio-layer recording files, in import order.
+    pub audio: Vec<String>,
+    /// Sync offsets (seconds) of the audio recordings, parallel to `audio`.
+    /// Shorter than `audio` in older sessions.
+    pub audio_offsets: Vec<f64>,
 }
 
 impl Default for Session {
@@ -74,6 +79,8 @@ impl Default for Session {
             data_layer_names: Vec::new(),
             data_layer_extents: Vec::new(),
             active_layer: 0,
+            audio: Vec::new(),
+            audio_offsets: Vec::new(),
         }
     }
 }
@@ -98,7 +105,15 @@ impl Session {
             data_layer_names: Vec::new(),
             data_layer_extents: Vec::new(),
             active_layer: 0,
+            audio: Vec::new(),
+            audio_offsets: Vec::new(),
         };
+        for entry in &app.media.entries {
+            if entry.kind == crate::media::MediaKind::Audio {
+                session.audio.push(entry.path.display().to_string());
+                session.audio_offsets.push(entry.sync_offset);
+            }
+        }
         for (index, layer) in app.data_layers.items.iter().enumerate() {
             // The active layer's source lives in `app.source`, the inactive
             // ones keep theirs in the layer slot.
@@ -183,6 +198,12 @@ impl Session {
         if self.active_layer != 0 {
             out.push_str(&format!("active {}\n", self.active_layer));
         }
+        for (index, audio) in self.audio.iter().enumerate() {
+            out.push_str(&format!("audio {audio}\n"));
+            if let Some(offset) = self.audio_offsets.get(index) {
+                out.push_str(&format!("audio-offset {offset}\n"));
+            }
+        }
         out
     }
 
@@ -192,6 +213,7 @@ impl Session {
             || !self.data_layers.is_empty()
             || !self.gpx.is_empty()
             || !self.imagery.is_empty()
+            || !self.audio.is_empty()
     }
 
     /// The data layer names shown in the restore prompt; falls back to the
@@ -286,6 +308,10 @@ impl Session {
                     }
                 }
                 "active" => session.active_layer = rest.parse().unwrap_or(0),
+                "audio" if !rest.is_empty() => session.audio.push(rest.to_owned()),
+                "audio-offset" => session
+                    .audio_offsets
+                    .push(rest.parse().ok().filter(|value: &f64| value.is_finite()).unwrap_or(0.0)),
                 _ => {}
             }
         }
@@ -409,6 +435,28 @@ impl RosmApp {
                 Err(error) => problems.push(error),
             }
         }
+        // The audio layer is restored with each recording's sync offset, like
+        // the imagery offsets above. A recording that no longer exists is
+        // reported but does not abort the load.
+        if !session.audio.is_empty() {
+            self.media.playback.close();
+            self.media.playing = None;
+            self.media
+                .entries
+                .retain(|entry| entry.kind != crate::media::MediaKind::Audio);
+            for (index, file) in session.audio.iter().enumerate() {
+                match crate::media::entry_from_file(Path::new(file)) {
+                    Ok(mut entry) => {
+                        if let Some(offset) = session.audio_offsets.get(index) {
+                            entry.sync_offset = *offset;
+                        }
+                        self.media.entries.push(entry);
+                    }
+                    Err(error) => problems.push(error),
+                }
+            }
+            self.media.visible = true;
+        }
         self.shell.set_status(self.shell.tf("Loaded session {0}", &[&path.display()]));
         if problems.is_empty() {
             Ok(())
@@ -477,6 +525,8 @@ mod tests {
                 ],
             ],
             active_layer: 1,
+            audio: vec!["/data/rec_20261207_143000.wav".to_owned()],
+            audio_offsets: vec![1.5],
         };
         let parsed = Session::parse(&session.to_text()).unwrap();
         assert_eq!(parsed, session);
@@ -651,6 +701,31 @@ mod tests {
         loaded.load_session(&path).unwrap();
         let offset = loaded.layers.topmost_imagery_mut().unwrap().offset;
         assert_eq!(offset, crate::layers::ImageryOffset { east: 8.5, north: -2.0 });
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn audio_recordings_and_their_sync_offsets_round_trip() {
+        let wav = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/rec_20261207_143000.wav");
+        let mut app = fixture();
+        app.media
+            .entries
+            .push(crate::media::entry_from_file(&wav).unwrap());
+        app.media.set_sync_offset(0, 2.5);
+        let path = std::env::temp_dir().join(format!(
+            "rosm-gui-session-audio-{}.rosmsession",
+            std::process::id()
+        ));
+        app.save_session(&path).unwrap();
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(text.contains("audio-offset 2.5"), "{text}");
+
+        let mut loaded = fixture();
+        loaded.load_session(&path).unwrap();
+        assert_eq!(loaded.media.entries.len(), 1);
+        assert_eq!(loaded.media.entries[0].kind, crate::media::MediaKind::Audio);
+        assert_eq!(loaded.media.entries[0].sync_offset, 2.5);
+        assert!(loaded.media.visible);
         let _ = std::fs::remove_file(path);
     }
 

@@ -117,6 +117,7 @@ Areas around places	Areas around places
 Ask	Ask
 At least one style must stay enabled	At least one style must stay enabled
 Audio	Audio
+Audio {0} ({1}); use the audio window to play it	Audio {0} ({1}); use the audio window to play it
 Audio playback is deferred: this build has no audio backend, so the marker only shows the position, time and duration. Open the file in your system player instead.	Audio playback is deferred: this build has no audio backend, so the marker only shows the position, time and duration. Open the file in your system player instead.
 Audio {0} ({1}); audio playback is deferred in this build	Audio {0} ({1}); audio playback is deferred in this build
 Authentication	Authentication
@@ -759,6 +760,7 @@ Pinned	Pinned
 Place search uses Nominatim; set ROSM_NOMINATIM_URL to use a mirror.	Place search uses Nominatim; set ROSM_NOMINATIM_URL to use a mirror.
 Place selected: {0}	Place selected: {0}
 Placed node {0} on {1}	Placed node {0} on {1}
+Placed {0} marker(s) at the map centre (no GPX track)	Placed {0} marker(s) at the map centre (no GPX track)
 Places	Places
 Plugins	Plugins
 Plugins outside the user plugin directory	Plugins outside the user plugin directory

@@ -1,25 +1,36 @@
 //! The photos/audio window: import, list, correlate with the GPX track, show
-//! thumbnails and open the photo viewer.
+//! thumbnails, open the photo viewer and play the audio layer.
+
+use std::time::Instant;
 
 use egui::RichText;
 
 use crate::app::RosmApp;
-use crate::media::{format_time, MediaKind};
+use crate::audio::format_clock;
+use crate::media::{format_time, Media, MediaKind};
 
-/// Loads the photo thumbnails before the canvas paints them.
+/// Advances the audio clock and loads the photo thumbnails before the canvas
+/// paints them.
 pub fn prepare(app: &mut RosmApp, ctx: &egui::Context) {
-    let tr = app.shell.language;
+    app.media.tick_audio(Instant::now());
+    if app.media.playback.is_playing() {
+        // The position is wall-clock based, so keep frames coming while the
+        // play head has to move.
+        ctx.request_repaint();
+    }
     app.media.ensure_thumbnails(ctx);
 }
 
 pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
-    let tr = app.shell.language;
     let ctx = ui.ctx().clone();
     if app.media.open {
         media_window(app, &ctx);
     }
     if app.media.viewer.is_some() {
         viewer_window(app, &ctx);
+    }
+    if app.media.audio_window {
+        audio_window(app, &ctx);
     }
 }
 
@@ -32,6 +43,7 @@ fn media_window(app: &mut RosmApp, ctx: &egui::Context) {
     let mut remove = None;
     let mut select = None;
     let mut open_viewer = None;
+    let mut open_audio = None;
     crate::ui::windows::window(
         app,
         ctx,
@@ -112,8 +124,9 @@ fn media_window(app: &mut RosmApp, ctx: &egui::Context) {
                                 .clicked()
                             {
                                 select = Some(index);
-                                if entry.kind == MediaKind::Photo {
-                                    open_viewer = Some(index);
+                                match entry.kind {
+                                    MediaKind::Photo => open_viewer = Some(index),
+                                    MediaKind::Audio => open_audio = Some(index),
                                 }
                             }
                             if entry.kind == MediaKind::Photo && ui.small_button(tr.t("Show")).clicked()
@@ -126,53 +139,53 @@ fn media_window(app: &mut RosmApp, ctx: &egui::Context) {
                         });
                     }
                 });
-            if let Some(index) = media.selected
-                && let Some(entry) = media.entries.get(index)
-            {
-                ui.separator();
-                let title = match entry.kind {
-                    MediaKind::Photo => tr.t("Photo"),
-                    MediaKind::Audio => tr.t("Audio"),
-                };
-                ui.label(RichText::new(format!("{title}: {}", entry.name())).strong());
-                ui.label(format!("{}: {}", tr.t("Path"), entry.path.display()));
-                ui.label(format!(
-                    "{}: {}",
-                    tr.t("Time"),
-                    entry
-                        .time
-                        .map(format_time)
-                        .unwrap_or_else(|| tr.t("unknown").to_owned())
-                ));
-                let position = |value: Option<(f64, f64)>| match value {
-                    Some((lat, lon)) => format!("{lat:.7}, {lon:.7}"),
-                    None => "-".to_owned(),
-                };
-                ui.label(format!("{}: {}", tr.t("Position"), position(entry.position)));
-                ui.label(format!("{}: {}", tr.t("Track position"), position(entry.track_position)));
-                if let Some(offset) = entry.offset {
-                    ui.label(format!("{}: {offset:.0} s", tr.t("Offset to the nearest track point")));
-                }
-                if let Some(duration) = entry.duration {
-                    ui.label(format!("{}: {duration:.1} s", tr.t("Duration")));
-                }
-                match entry.kind {
-                    MediaKind::Photo => {
-                        if ui.button(tr.t("Open photo")).clicked() {
-                            open_viewer = Some(index);
-                        }
+            if let Some(index) = media.selected {
+                let details = media.entries.get(index).map(|entry| {
+                    (
+                        entry.kind,
+                        entry.name(),
+                        entry.path.display().to_string(),
+                        entry
+                            .time
+                            .map(format_time)
+                            .unwrap_or_else(|| tr.t("unknown").to_owned()),
+                        entry.position,
+                        entry.track_position,
+                        entry.offset,
+                        entry.duration,
+                    )
+                });
+                if let Some((kind, name, path, time, position, track, offset, duration)) = details {
+                    ui.separator();
+                    let title = match kind {
+                        MediaKind::Photo => tr.t("Photo"),
+                        MediaKind::Audio => tr.t("Audio"),
+                    };
+                    ui.label(RichText::new(format!("{title}: {name}")).strong());
+                    ui.label(format!("{}: {path}", tr.t("Path")));
+                    ui.label(format!("{}: {time}", tr.t("Time")));
+                    let show = |value: Option<(f64, f64)>| match value {
+                        Some((lat, lon)) => format!("{lat:.7}, {lon:.7}"),
+                        None => "-".to_owned(),
+                    };
+                    ui.label(format!("{}: {}", tr.t("Position"), show(position)));
+                    ui.label(format!("{}: {}", tr.t("Track position"), show(track)));
+                    if let Some(offset) = offset {
+                        ui.label(format!("{}: {offset:.0} s", tr.t("Offset to the nearest track point")));
                     }
-                    MediaKind::Audio => {
-                        ui.add_space(2.0);
-                        ui.label(
-                            RichText::new(tr.t(
-                                "Audio playback is deferred: this build has no audio \
-                                 backend, so the marker only shows the position, time and \
-                                 duration. Open the file in your system player instead.",
-                            ))
-                            .weak()
-                            .size(11.5),
-                        );
+                    if let Some(duration) = duration {
+                        ui.label(format!("{}: {duration:.1} s", tr.t("Duration")));
+                    }
+                    match kind {
+                        MediaKind::Photo => {
+                            if ui.button(tr.t("Open photo")).clicked() {
+                                open_viewer = Some(index);
+                            }
+                        }
+                        MediaKind::Audio => {
+                            ui.add_space(2.0);
+                            audio_controls(ui, media, index);
+                        }
                     }
                 }
             }
@@ -205,8 +218,180 @@ fn media_window(app: &mut RosmApp, ctx: &egui::Context) {
     if let Some(index) = open_viewer {
         app.media.open_viewer(index);
     }
+    if let Some(index) = open_audio {
+        app.media.select_audio(index);
+    }
     if !open {
         app.media.open = false;
+    }
+}
+
+/// Draws a clickable progress bar; returns the seek target in seconds when
+/// the bar was clicked and the duration is known.
+fn progress_bar(ui: &mut egui::Ui, position: f64, duration: Option<f64>) -> Option<f64> {
+    let width = ui.available_width().max(120.0);
+    let (rect, response) =
+        ui.allocate_exact_size(egui::vec2(width, 18.0), egui::Sense::click());
+    let visuals = ui.visuals();
+    let painter = ui.painter();
+    painter.rect_filled(rect, 3.0, visuals.extreme_bg_color);
+    if let Some(duration) = duration
+        && duration > 0.0
+    {
+        let fraction = (position / duration).clamp(0.0, 1.0) as f32;
+        let filled = egui::Rect::from_min_size(
+            rect.min,
+            egui::vec2(rect.width() * fraction, rect.height()),
+        );
+        painter.rect_filled(filled, 3.0, visuals.selection.bg_fill);
+    }
+    let text = format!(
+        "{} / {}",
+        format_clock(position),
+        duration.map(format_clock).unwrap_or_else(|| "--:--".to_owned())
+    );
+    painter.text(
+        rect.center(),
+        egui::Align2::CENTER_CENTER,
+        text,
+        egui::FontId::proportional(11.0),
+        visuals.text_color(),
+    );
+    let duration = duration?;
+    if response.clicked() {
+        response
+            .interact_pointer_pos()
+            .map(|pos| (((pos.x - rect.left()) / rect.width()).clamp(0.0, 1.0) as f64) * duration)
+    } else {
+        None
+    }
+}
+
+/// Play/pause/stop, jump, seek and sync-offset controls for one audio entry.
+fn audio_controls(ui: &mut egui::Ui, media: &mut Media, index: usize) {
+    let now = Instant::now();
+    let position = if media.playing == Some(index) {
+        media.position_at(now)
+    } else {
+        0.0
+    };
+    let duration = media.entries.get(index).and_then(|entry| entry.duration);
+    let playing = media.playing == Some(index) && media.playback.is_playing();
+    ui.horizontal_wrapped(|ui| {
+        if ui
+            .button(if playing { "Pause" } else { "Play" })
+            .clicked()
+        {
+            if playing {
+                media.pause_audio(now);
+            } else if let Err(error) = media.play_audio(index, now) {
+                media.status = Some(error);
+            }
+        }
+        if ui.button("Stop").clicked() {
+            media.stop_audio();
+        }
+        if ui
+            .button("Prev")
+            .on_hover_text("Previous audio waypoint")
+            .clicked()
+        {
+            media.next_audio(false);
+        }
+        if ui
+            .button("Next")
+            .on_hover_text("Next audio waypoint")
+            .clicked()
+        {
+            media.next_audio(true);
+        }
+    });
+    if let Some(target) = progress_bar(ui, position, duration) {
+        media.seek_audio(target, now);
+    }
+    ui.horizontal(|ui| {
+        ui.label("Sync offset:");
+        let mut offset = media
+            .entries
+            .get(index)
+            .map(|entry| entry.sync_offset)
+            .unwrap_or(0.0);
+        if ui
+            .add(
+                egui::DragValue::new(&mut offset)
+                    .speed(0.1)
+                    .range(-3600.0..=3600.0)
+                    .suffix(" s"),
+            )
+            .changed()
+        {
+            media.set_sync_offset(index, offset);
+        }
+        if ui.button("Reset").clicked() {
+            media.set_sync_offset(index, 0.0);
+        }
+        if let Some(player) = media.playback.player() {
+            ui.label(RichText::new(player.kind.label()).weak().size(10.5));
+        }
+    });
+    if let Some(status) = &media.status {
+        ui.label(RichText::new(status).weak().size(11.0));
+    }
+}
+
+/// The small audio player window for the selected (or playing) recording.
+fn audio_window(app: &mut RosmApp, ctx: &egui::Context) {
+    let tr = app.shell.language;
+    let index = app
+        .media
+        .selected
+        .filter(|index| {
+            app.media
+                .entries
+                .get(*index)
+                .is_some_and(|entry| entry.kind == MediaKind::Audio)
+        })
+        .or(app.media.playing)
+        .or_else(|| app.media.audio_indices().first().copied());
+    let Some(index) = index else {
+        app.media.audio_window = false;
+        return;
+    };
+    let mut open = true;
+    let Some(entry) = app.media.entries.get(index) else {
+        app.media.audio_window = false;
+        return;
+    };
+    let title = entry.name();
+    let path = entry.path.display().to_string();
+    let time = entry
+        .time
+        .map(format_time)
+        .unwrap_or_else(|| tr.t("unknown").to_owned());
+    let position = entry
+        .marker()
+        .map(|(lat, lon)| format!("{lat:.7}, {lon:.7}"))
+        .unwrap_or_else(|| "-".to_owned());
+    crate::ui::windows::window(
+        app,
+        ctx,
+        "audio_player",
+        tr.t("Audio"),
+        egui::vec2(380.0, 190.0),
+    )
+    .open(&mut open)
+    .show(ctx, |ui| {
+        ui.label(RichText::new(title.clone()).strong());
+        ui.label(
+            RichText::new(format!("{time} · {position} · {path}"))
+                .weak()
+                .size(11.0),
+        );
+        ui.separator();
+        audio_controls(ui, &mut app.media, index);
+    });
+    if !open {
+        app.media.audio_window = false;
     }
 }
 

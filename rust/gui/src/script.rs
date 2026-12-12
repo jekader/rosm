@@ -947,6 +947,36 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
             app.media.selected = Some(index);
         }
         "media" => app.media.open = true,
+        "media-correlate" => app.correlate_media(),
+        "audio-select" => {
+            let index = parse_index(
+                rest.split_whitespace().next(),
+                "audio-select needs an entry index",
+            )?;
+            app.media.select_audio(index);
+        }
+        "audio-window" => app.media.audio_window = true,
+        "audio-position" => {
+            // audio-position INDEX SECONDS
+            let mut parts = rest.split_whitespace();
+            let index = parse_index(parts.next(), "audio-position needs INDEX SECONDS")?;
+            let seconds = parse_f64(parts.next(), "audio-position seconds")?;
+            app.media
+                .preview_audio_position(index, seconds, std::time::Instant::now());
+        }
+        "audio-offset" => {
+            // audio-offset INDEX SECONDS
+            let mut parts = rest.split_whitespace();
+            let index = parse_index(parts.next(), "audio-offset needs INDEX SECONDS")?;
+            let offset = parse_f64(parts.next(), "audio-offset seconds")?;
+            app.media.set_sync_offset(index, offset);
+        }
+        "audio-next" => {
+            app.media.next_audio(true);
+        }
+        "audio-prev" => {
+            app.media.next_audio(false);
+        }
         "zoom-in" => app.zoom_in(),
         "zoom-out" => app.zoom_out(),
         "zoom" => {

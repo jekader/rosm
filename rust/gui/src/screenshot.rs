@@ -872,6 +872,27 @@ mod tests {
     }
 
     #[test]
+    fn renders_the_audio_window_with_marker_and_play_head() {
+        let mut app = RosmApp::open(&fixture()).expect("fixture parses");
+        crate::script::run_script(&mut app, include_str!("../fixtures/audio.script"))
+            .expect("audio script runs");
+        assert!(app.media.audio_window);
+        assert_eq!(app.media.playing, Some(2));
+        // The play head is on the track because the recording was placed by
+        // the GPX layer.
+        let gpx = app.layers.items.iter().find_map(|layer| match layer {
+            crate::layers::Layer::Gpx(gpx) => Some(&gpx.gpx),
+            _ => None,
+        });
+        assert!(
+            app.media
+                .playhead_position(gpx, std::time::Instant::now())
+                .is_some()
+        );
+        render_and_check(&mut app, "audio-window.png");
+    }
+
+    #[test]
     fn renders_the_rotated_engineering_grid() {
         let mut app = RosmApp::open(&fixture()).expect("fixture parses");
         crate::script::run_script(

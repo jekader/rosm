@@ -289,12 +289,20 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
         paint_extrude_hover(app, &painter, rect, extrude_hover);
         app.layers.paint_foreground(&painter, rect, &app.map);
         if app.media.visible {
+            let gpx = app.layers.items.iter().find_map(|layer| match layer {
+                crate::layers::Layer::Gpx(gpx) if gpx.visible => Some(&gpx.gpx),
+                _ => None,
+            });
+            let playhead = app
+                .media
+                .playhead_position(gpx, std::time::Instant::now());
             app.map.paint_media(
                 &painter,
                 rect,
                 &app.media.entries,
                 app.media.selected,
                 &app.media.thumbnails,
+                playhead,
             );
         }
         if app.services.notes.visible {

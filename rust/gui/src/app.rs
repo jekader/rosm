@@ -6721,6 +6721,7 @@ mod tests {
             track_position: None,
             offset: None,
             duration: None,
+            sync_offset: 0.0,
         });
         let pos = app.map.screen_pos(rect, 52.90, 8.40);
         app.canvas_click(rect, pos, false, false);

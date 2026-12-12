@@ -9,6 +9,7 @@
 mod adaptive;
 mod app;
 mod area;
+mod audio;
 mod autosave;
 mod bench;
 mod budget;

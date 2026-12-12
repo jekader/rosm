@@ -86,6 +86,8 @@ pub const GPX_COLOR: Color32 = Color32::from_rgb(110, 235, 150);
 pub const PHOTO_COLOR: Color32 = Color32::from_rgb(90, 200, 240);
 /// An audio marker.
 pub const AUDIO_COLOR: Color32 = Color32::from_rgb(230, 120, 220);
+/// The audio play head on the track.
+pub const PLAYHEAD_COLOR: Color32 = Color32::from_rgb(255, 90, 90);
 /// Click radius (in points) for picking a node.
 pub const NODE_HIT_RADIUS: f32 = 8.0;
 /// Click radius (in points) for picking a way.
@@ -3818,6 +3820,7 @@ impl MapView {
         entries: &[crate::media::MediaEntry],
         selected: Option<usize>,
         thumbnails: &[crate::media::Thumbnail],
+        playhead: Option<(f64, f64)>,
     ) {
         for (index, entry) in entries.iter().enumerate() {
             let Some((lat, lon)) = entry.marker() else {
@@ -3855,6 +3858,9 @@ impl MapView {
             }
             painter.circle_filled(pos, 4.5, color);
             painter.circle_stroke(pos, 6.5, Stroke::new(1.0, Color32::from_black_alpha(160)));
+            if entry.kind == crate::media::MediaKind::Audio {
+                paint_speaker(painter, pos, Color32::from_black_alpha(220));
+            }
             if selected == Some(index) {
                 painter.circle_stroke(pos, 10.0, Stroke::new(2.0, self.selection_color));
                 painter.text(
@@ -3863,6 +3869,24 @@ impl MapView {
                     entry.name(),
                     FontId::proportional(12.0),
                     Color32::WHITE,
+                );
+            }
+        }
+        if let Some((lat, lon)) = playhead {
+            let pos = self.screen_pos(rect, lat, lon);
+            if rect.contains(pos) {
+                painter.circle_stroke(pos, 9.0, Stroke::new(2.0, PLAYHEAD_COLOR));
+                painter.circle_filled(pos, 2.5, PLAYHEAD_COLOR);
+                painter.line_segment(
+                    [pos - Vec2::new(0.0, 16.0), pos - Vec2::new(0.0, 8.0)],
+                    Stroke::new(1.5, PLAYHEAD_COLOR),
+                );
+                painter.text(
+                    pos + Vec2::new(0.0, 16.0),
+                    Align2::CENTER_TOP,
+                    "play head",
+                    FontId::proportional(10.0),
+                    PLAYHEAD_COLOR,
                 );
             }
         }
@@ -3918,6 +3942,36 @@ fn node_pos(
     match preview {
         Some(preview) => pos + preview.offset(node.id),
         _ => pos,
+    }
+}
+
+/// Draws a tiny speaker glyph (body, cone and two sound arcs).
+fn paint_speaker(painter: &Painter, center: Pos2, color: Color32) {
+    painter.rect_filled(
+        Rect::from_center_size(center + Vec2::new(-2.6, 0.0), Vec2::new(2.2, 3.6)),
+        0.5,
+        color,
+    );
+    painter.add(egui::Shape::convex_polygon(
+        vec![
+            center + Vec2::new(-1.4, -1.8),
+            center + Vec2::new(1.6, -4.6),
+            center + Vec2::new(1.6, 4.6),
+            center + Vec2::new(-1.4, 1.8),
+        ],
+        color,
+        Stroke::NONE,
+    ));
+    for radius in [3.6_f32, 6.4] {
+        let arc: Vec<Pos2> = (0..=6)
+            .map(|step| {
+                let angle = -0.6 + 1.2 * (step as f32 / 6.0);
+                center
+                    + Vec2::new(1.6, 0.0)
+                    + Vec2::new(angle.cos() * radius, angle.sin() * radius)
+            })
+            .collect();
+        painter.add(egui::Shape::line(arc, Stroke::new(1.0, color)));
     }
 }
 

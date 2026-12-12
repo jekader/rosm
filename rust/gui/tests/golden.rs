@@ -154,6 +154,24 @@ fn cases() -> Vec<Case> {
             style: None,
             tolerance: strict,
         },
+        // The same merge window at the two desktop widths the layout must
+        // survive: the action row wraps instead of clipping its buttons.
+        Case {
+            name: "conflict-window-1280",
+            fixture: "fixtures/crossingWays.osm",
+            script: "conflict-window",
+            size: (1280, 800),
+            style: None,
+            tolerance: strict,
+        },
+        Case {
+            name: "conflict-window-1024",
+            fixture: "fixtures/crossingWays.osm",
+            script: "conflict-window",
+            size: (1024, 700),
+            style: None,
+            tolerance: strict,
+        },
         // A GPX layer coloured by speed, its legend, layer info and profile.
         Case {
             name: "gpx-speed-profile",

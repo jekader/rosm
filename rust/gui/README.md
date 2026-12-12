@@ -781,6 +781,13 @@ Rendering is also available without a window: `--screenshot` runs one frame of
 the same UI through `egui-wgpu` into an offscreen texture and writes a PNG of
 the whole shell.
 
+`--check-layout` inspects the frame before it is written: text drawn past its
+clip rectangle sideways and characters the bundled font has no glyph for are
+reported as `layout:` lines and make the command fail. The window sweep
+(`python3 tools/sweep-windows.py`) renders every documented window fixture at
+1280x800 and 1024x700 with that check and saves the frames under
+`target/sweep/`.
+
 ```sh
 cargo run -- --screenshot docs/map.png fixtures/crossingWays.osm
 cargo run -- --screenshot docs/selection.png --select way:-103749 fixtures/crossingWays.osm

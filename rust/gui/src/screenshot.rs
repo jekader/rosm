@@ -133,8 +133,12 @@ impl HeadlessRenderer {
         })
     }
 
-    /// Runs both UI passes, tessellates and draws one frame.
-    fn render(&mut self, app: &mut RosmApp) -> Result<(FrameTiming, usize), Box<dyn std::error::Error>> {
+    /// Runs both UI passes, tessellates and draws one frame, reporting text
+    /// that is clipped sideways or uses a glyph the font lacks.
+    fn render(
+        &mut self,
+        app: &mut RosmApp,
+    ) -> Result<(FrameTiming, usize, Vec<String>), Box<dyn std::error::Error>> {
         let ui_start = Instant::now();
         // Two passes: the first lays the panels out, the second draws with the
         // cursor position the first pass discovered.
@@ -155,6 +159,7 @@ impl HeadlessRenderer {
             }
         }
         let ui = ui_start.elapsed();
+        let layout_problems = self.layout_problems(app, &output.shapes);
 
         let tessellate_start = Instant::now();
         let paint_jobs = self.context.tessellate(output.shapes, output.pixels_per_point);
@@ -221,7 +226,120 @@ impl HeadlessRenderer {
                 gpu,
             },
             shapes,
+            layout_problems,
         ))
+    }
+
+    /// Walks the frame's text shapes and reports the two layout faults a
+    /// screenshot can prove: text drawn past its clip rectangle sideways (a
+    /// button or label running out of its row) and characters the selected
+    /// font has no glyph for (tofu boxes).
+    ///
+    /// Map labels are skipped for the clipping check: a label that runs off
+    /// the edge of the map is clipped on purpose. Text inside a floating
+    /// window, a menu, the docks or the toolbar is checked, because the map
+    /// rectangle does not bound it.
+    fn layout_problems(&mut self, app: &RosmApp, shapes: &[egui::epaint::ClippedShape]) -> Vec<String> {
+        let screen = egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::vec2(self.width as f32, self.height as f32),
+        );
+        let map = app.last_map_rect;
+        let mut problems = Vec::new();
+        let mut checked: Vec<(egui::Rect, String, egui::Rect)> = Vec::new();
+        // FontId carries an f32 size, so key the cache by family, size bits
+        // and character instead.
+        let mut glyphs: std::collections::HashSet<(egui::FontFamily, u32, char)> =
+            std::collections::HashSet::new();
+        let mut texts = Vec::new();
+        collect_text_shapes(shapes, &mut texts);
+        for (clip, text) in texts {
+            // The galley rect can be as wide as the wrap width; the mesh
+            // bounds are the tight box around the glyphs actually drawn.
+            let rect = text.galley.mesh_bounds.translate(text.pos.to_vec2());
+            // Map labels are clipped at the map edge by design.
+            let is_map_label = map.is_some_and(|map| clip.contains_rect(map));
+            if !is_map_label && text.angle == 0.0 {
+                let slack = 2.0;
+                // A single-line text edit scrolls its content: the text starts
+                // at the field's left edge and is wider than the field. That
+                // is an input, not a clipped button.
+                let is_input_text = rect.left() - clip.left() < 4.0 && rect.height() <= 22.0;
+                let vertically_clipped =
+                    rect.bottom() > clip.bottom() + slack || rect.top() < clip.top() - slack;
+                if !is_input_text {
+                    if rect.left() < clip.left() - slack || rect.right() > clip.right() + slack {
+                        problems.push(format!(
+                            "clipped text {:?}: x {:.1}..{:.1} outside clip {:.1}..{:.1}",
+                            text.galley.text(),
+                            rect.left(),
+                            rect.right(),
+                            clip.left(),
+                            clip.right()
+                        ));
+                    }
+                    if rect.right() > screen.right() + slack || rect.left() < screen.left() - slack
+                    {
+                        problems.push(format!(
+                            "text {:?} outside the screen: x {:.1}..{:.1}",
+                            text.galley.text(),
+                            rect.left(),
+                            rect.right()
+                        ));
+                    }
+                }
+                let label = text.galley.text().to_owned();
+                if !vertically_clipped && !label.trim().is_empty() {
+                    for (other, other_label, other_clip) in &checked {
+                        if *other_clip != clip {
+                            continue;
+                        }
+                        let overlap = rect.intersect(*other);
+                        if overlap.width() > 1.0
+                            && overlap.height() > 1.0
+                            && label != *other_label
+                        {
+                            problems.push(format!(
+                                "overlapping text {label:?} and {other_label:?} at {:?}",
+                                overlap
+                            ));
+                        }
+                    }
+                    checked.push((rect, label, clip));
+                }
+            }
+            for section in &text.galley.job.sections {
+                let font = section.format.font_id.clone();
+                let bytes = text.galley.job.text.as_bytes();
+                let range = section.byte_range.clone();
+                let Some(chunk) = bytes.get(range.start.0..range.end.0) else {
+                    continue;
+                };
+                let chunk = String::from_utf8_lossy(chunk);
+                for c in chunk.chars() {
+                    if c.is_ascii() || c.is_control() {
+                        continue;
+                    }
+                    let key = (font.family.clone(), font.size.to_bits(), c);
+                    if glyphs.contains(&key) {
+                        continue;
+                    }
+                    let has = self.context.fonts_mut(|fonts| fonts.has_glyph(&font, c));
+                    glyphs.insert(key);
+                    if !has {
+                        problems.push(format!(
+                            "missing glyph U+{:04X} {c:?} in {:?} (font {:?})",
+                            c as u32,
+                            text.galley.text(),
+                            font.family
+                        ));
+                    }
+                }
+            }
+        }
+        problems.sort();
+        problems.dedup();
+        problems
     }
 
     /// Reads the last rendered frame back as tightly packed RGBA rows.
@@ -291,8 +409,19 @@ pub fn render_frame(
     height: u32,
     path: &Path,
 ) -> Result<(), Box<dyn std::error::Error>> {
+    render_frame_report(app, width, height, path).map(|_| ())
+}
+
+/// [`render_frame`], returning the layout problems the frame shows: text
+/// clipped sideways and characters the font cannot render.
+pub fn render_frame_report(
+    app: &mut RosmApp,
+    width: u32,
+    height: u32,
+    path: &Path,
+) -> Result<Vec<String>, Box<dyn std::error::Error>> {
     let mut renderer = HeadlessRenderer::new(width, height)?;
-    renderer.render(app)?;
+    let (_, _, problems) = renderer.render(app)?;
     let pixels = renderer.read_rgba()?;
 
     if let Some(parent) = path.parent() {
@@ -305,7 +434,32 @@ pub fn render_frame(
         renderer.height,
         image::ColorType::Rgba8,
     )?;
-    Ok(())
+    Ok(problems)
+}
+
+/// Flattens nested shapes into `(clip rect, text shape)` pairs.
+fn collect_text_shapes<'a>(
+    shapes: &'a [egui::epaint::ClippedShape],
+    out: &mut Vec<(egui::Rect, &'a egui::epaint::TextShape)>,
+) {
+    fn walk<'a>(
+        shape: &'a egui::Shape,
+        clip: egui::Rect,
+        out: &mut Vec<(egui::Rect, &'a egui::epaint::TextShape)>,
+    ) {
+        match shape {
+            egui::Shape::Text(text) => out.push((clip, text)),
+            egui::Shape::Vec(shapes) => {
+                for shape in shapes {
+                    walk(shape, clip, out);
+                }
+            }
+            _ => {}
+        }
+    }
+    for clipped in shapes {
+        walk(&clipped.shape, clipped.clip_rect, out);
+    }
 }
 
 /// Renders `frames` frames after one warm-up frame and reports their timings.
@@ -332,7 +486,7 @@ pub fn bench_frames_with(
     let mut report = BenchReport::default();
     for _ in 0..frames.max(1) {
         before_frame(app);
-        let (timing, shapes) = renderer.render(app)?;
+        let (timing, shapes, _) = renderer.render(app)?;
         report.frames.push(timing);
         report.shapes = shapes;
         report.stats = app.map.last_stats();

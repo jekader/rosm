@@ -84,6 +84,8 @@ OPTIONS:
     --select <KIND:ID>      Preselect a primitive, e.g. way:-103749.
     --script <FILE>         Run a scripted edit state before the window/screenshot.
     --script-times          Print one timing per script command (profiling).
+    --check-layout          After a screenshot, report text clipped sideways or
+                            drawn with a glyph the font lacks, and fail on any.
     -h, --help              Print this help.";
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -92,6 +94,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut bench: Option<usize> = None;
     let mut script: Option<PathBuf> = None;
     let mut script_times = false;
+    let mut check_layout = false;
     let mut style: Option<String> = None;
     let mut size = (1280u32, 800u32);
     let mut selection: Option<PrimitiveRef> = None;
@@ -221,6 +224,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     })?,
                 );
             }
+            "--check-layout" => check_layout = true,
             "--select" => {
                 let value = args.next().ok_or_else(|| {
                     io::Error::new(io::ErrorKind::InvalidInput, "--select needs KIND:ID")
@@ -434,8 +438,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     if let Some(out) = screenshot {
-        screenshot::render_frame(&mut app, size.0, size.1, &out)?;
+        let problems = screenshot::render_frame_report(&mut app, size.0, size.1, &out)?;
         println!("wrote {}", out.display());
+        if check_layout && !problems.is_empty() {
+            for problem in &problems {
+                eprintln!("layout: {problem}");
+            }
+            return Err(format!("{} layout problem(s) in {}", problems.len(), out.display()).into());
+        }
         return Ok(());
     }
 

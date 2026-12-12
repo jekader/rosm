@@ -45,4 +45,33 @@
     (i64.const 0x080000000069))
 
   (func (export "map_overlays") (param $ptr i32) (param $len i32) (result i64)
-    (i64.const 0x10000000004C)))
+    (i64.const 0x10000000004C))
+
+  ;; ABI v2 (ADR-032): one Buildings map mode and its event answers.
+  ;; map_modes result (12288, 94 bytes)
+  (data (i32.const 12288) "[{\"id\":\"buildings\",\"name\":\"Buildings\",\"icon\":\"buildings\",\"shortcut\":\"B\",\"cursor\":\"crosshair\"}]")
+  ;; press result: one closed way with tags (16384, 198 bytes)
+  (data (i32.const 16384) "{\"ops\":[{\"op\":\"add_way\",\"nodes\":[{\"lat\":52.5,\"lon\":13.4},{\"lat\":52.51,\"lon\":13.41},{\"lat\":52.5,\"lon\":13.4}],\"tags\":{\"building\":\"yes\",\"name\":\"WAT shed\"}}],\"status\":\"added a WAT shed\",\"consumed\":true}")
+  ;; every other kind: no ops (20480, 26 bytes)
+  (data (i32.const 20480) "{\"ops\":[],\"consumed\":true}")
+  ;; escape result (24576, 61 bytes)
+  (data (i32.const 24576) "{\"ops\":[],\"status\":\"left the Buildings mode\",\"consumed\":true}")
+
+  (func (export "abi_version") (result i32)
+    (i32.const 2))
+
+  (func (export "map_modes") (result i64)
+    (i64.const 0x30000000005E))
+
+  (func (export "map_mode_event") (param $ptr i32) (param $len i32) (result i64)
+    (local $kind i32)
+    (local.set $kind (i32.load8_u (i32.add (local.get $ptr) (i32.const 9))))
+    (if (result i64)
+      (i32.eq (local.get $kind) (i32.const 112)) ;; 'p' = press
+      (then (i64.const 0x4000000000C6))
+      (else
+        (if (result i64)
+          (i32.eq (local.get $kind) (i32.const 101)) ;; 'e' = escape
+          (then (i64.const 0x60000000003D))
+          (else (i64.const 0x50000000001A))))))
+)

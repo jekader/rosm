@@ -8,7 +8,7 @@
 use rosm_core::model::{DataSet, Node};
 use rosm_core::plugin::Plugin;
 use rosm_core::plugin::wasm::{Limits, WasmPlugin, load_dir};
-use rosm_core::plugin::{PluginAction, PluginContext};
+use rosm_core::plugin::{MapModeEvent, MapModeEventKind, MapModeOp, Modifiers, PluginAction, PluginContext};
 use rosm_core::validation::{Primitive, Severity};
 
 const EXAMPLE: &str = include_str!("plugins/example.wat");
@@ -46,6 +46,49 @@ fn example_guest_returns_the_documented_warning_and_overlay() {
             color: [232, 72, 64, 220],
         }]
     );
+}
+
+#[test]
+fn example_guest_offers_a_buildings_map_mode_and_edits_on_press() {
+    let plugin = WasmPlugin::from_bytes(EXAMPLE.as_bytes(), Limits::default()).expect("loads");
+    let modes = plugin.map_modes();
+    assert_eq!(modes.len(), 1);
+    assert_eq!(modes[0].id, "buildings");
+    assert_eq!(modes[0].name, "Buildings");
+    assert_eq!(modes[0].icon, "buildings");
+    assert_eq!(modes[0].shortcut.as_deref(), Some("B"));
+    assert_eq!(modes[0].cursor, "crosshair");
+
+    let data = DataSet::default();
+    let context = PluginContext::new(&data);
+    let event = |kind| MapModeEvent {
+        mode: "buildings".to_owned(),
+        kind,
+        screen: (100.0, 50.0),
+        position: Some((52.5, 13.4)),
+        buttons: 1,
+        modifiers: Modifiers::default(),
+        size: (800.0, 600.0),
+    };
+    let result = plugin.map_mode_event(&event(MapModeEventKind::Press), &context);
+    assert!(result.consumed);
+    assert_eq!(result.status.as_deref(), Some("added a WAT shed"));
+    assert!(matches!(result.ops.as_slice(), [MapModeOp::AddWay { .. }]));
+
+    // The host applies the ops through the editor as one undoable command.
+    let mut editor = rosm_core::Editor::from_data(DataSet::default());
+    let report = editor.apply_map_mode_ops(&result.ops).unwrap();
+    assert_eq!(report.ways_added.len(), 1);
+    let way = editor.data.way(report.ways_added[0]).unwrap();
+    assert_eq!(way.tags.get("building"), Some("yes"));
+    assert_eq!(way.nodes.len(), 3);
+    assert_eq!(way.nodes[0], way.nodes[2], "closed");
+
+    // Other kinds get the empty answer and Escape its own status.
+    let drag = plugin.map_mode_event(&event(MapModeEventKind::Drag), &context);
+    assert!(drag.ops.is_empty() && drag.consumed);
+    let escape = plugin.map_mode_event(&event(MapModeEventKind::Escape), &context);
+    assert_eq!(escape.status.as_deref(), Some("left the Buildings mode"));
 }
 
 #[test]

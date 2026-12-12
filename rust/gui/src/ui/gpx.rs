@@ -108,7 +108,7 @@ pub fn layer_info(app: &mut RosmApp, ui: &mut egui::Ui, index: usize) {
         };
         ui.label(
             RichText::new(format!(
-                "{} {duration} · {} {} · {} {} / {} {} · ↑ {:.0} m ↓ {:.0} m · {}",
+                "{} {duration} · {} {} · {} {} / {} {} · +{:.0} m -{:.0} m · {}",
                 tr.t("Time"),
                 tr.t("Moving"),
                 format_duration(stats.moving_time),

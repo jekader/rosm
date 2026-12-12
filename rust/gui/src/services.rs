@@ -2797,7 +2797,7 @@ impl RosmApp {
         let me = self.shell_user();
         if me.trim().is_empty() {
             self.services.changesets.error = Some(
-                "Set the OSM user name in Settings → Server or ROSM_OSM_USER to search your changesets"
+                "Set the OSM user name in Settings -> Server or ROSM_OSM_USER to search your changesets"
                     .to_owned(),
             );
             return;

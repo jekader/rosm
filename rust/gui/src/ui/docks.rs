@@ -38,7 +38,7 @@ pub fn show_right(app: &mut RosmApp, ui: &mut egui::Ui) {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui
                         .small_button(tr.t(">>"))
-                        .on_hover_text(tr.t("Minimize the dock (View → Panels → Right dock)"))
+                        .on_hover_text(tr.t("Minimize the dock (View -> Panels -> Right dock)"))
                         .clicked()
                     {
                         app.shell.right_dock_open = false;
@@ -242,7 +242,7 @@ pub(crate) fn notes_list(app: &mut RosmApp, ui: &mut egui::Ui, max_height: f32) 
                     } else {
                         crate::map::NOTE_CLOSED_COLOR
                     };
-                    ui.label(RichText::new("●").color(color));
+                    ui.label(RichText::new("*").color(color));
                     let selected = app.services.notes.selected == Some(id);
                     if ui
                         .add(
@@ -429,7 +429,7 @@ fn layer_row(app: &mut RosmApp, ui: &mut egui::Ui, row: &LayerRow) -> egui::Rect
             };
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let menu_button = ui
-                    .small_button("⋮")
+                    .small_button("...")
                     .on_hover_text(tr.t("Layer actions"));
                 if menu_button.clicked() {
                     app.layer_dock.menu = Some(layer_dock::LayerMenu {
@@ -440,7 +440,7 @@ fn layer_row(app: &mut RosmApp, ui: &mut egui::Ui, row: &LayerRow) -> egui::Rect
                 if ui
                     .add_enabled(
                         enabled(layer_dock::LayerAction::ZoomToData),
-                        egui::Button::new("⤢").small(),
+                        egui::Button::new("[]").small(),
                     )
                     .on_hover_text(tr.t("Zoom to layer data"))
                     .clicked()
@@ -740,28 +740,28 @@ fn extra_layer_info(app: &mut RosmApp, ui: &mut egui::Ui, index: usize) {
         };
         ui.horizontal_wrapped(|ui| {
             if ui
-                .small_button("←")
+                .small_button("W")
                 .on_hover_text(format!("{} ({step} m)", tr.t("Move imagery west")))
                 .clicked()
             {
                 imagery.nudge_offset(-step, 0.0);
             }
             if ui
-                .small_button("↑")
+                .small_button("N")
                 .on_hover_text(format!("{} ({step} m)", tr.t("Move imagery north")))
                 .clicked()
             {
                 imagery.nudge_offset(0.0, step);
             }
             if ui
-                .small_button("↓")
+                .small_button("S")
                 .on_hover_text(format!("{} ({step} m)", tr.t("Move imagery south")))
                 .clicked()
             {
                 imagery.nudge_offset(0.0, -step);
             }
             if ui
-                .small_button("→")
+                .small_button("E")
                 .on_hover_text(format!("{} ({step} m)", tr.t("Move imagery east")))
                 .clicked()
             {
@@ -1568,7 +1568,7 @@ fn draw_tag_popup(app: &mut RosmApp, ui: &mut egui::Ui) {
         for (index, candidate) in popup.candidates.iter().enumerate() {
             let selected = index == popup.selected;
             let text = if selected {
-                RichText::new(format!("▸ {candidate}")).strong()
+                RichText::new(format!("> {candidate}")).strong()
             } else {
                 RichText::new(format!("  {candidate}"))
             };
@@ -1849,7 +1849,7 @@ mod tests {
             texts.iter().any(|text| text == "OSM data"),
             "the layer name is missing: {texts:?}"
         );
-        for action in ["i", "⤢", "⋮"] {
+        for action in ["i", "[]", "..."] {
             assert!(
                 texts.iter().any(|text| text == action),
                 "the {action} row action is missing: {texts:?}"

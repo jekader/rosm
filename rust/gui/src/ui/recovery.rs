@@ -63,7 +63,7 @@ fn session_window(app: &mut RosmApp, ui: &mut egui::Ui) {
             ui.add_space(6.0);
             ui.label(
                 RichText::new(tr.t(
-                    "Preferences → Backup controls whether this is asked, \
+                    "Preferences -> Backup controls whether this is asked, \
                      always restored or never restored.",
                 ))
                 .weak()

@@ -430,7 +430,7 @@ fn editor_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                                         egui::Id::new(("relation_member_drag", id, index)),
                                         index,
                                         |ui| {
-                                            ui.label(RichText::new("⠿").weak())
+                                            ui.label(RichText::new("::").weak())
                                                 .on_hover_text(tr.t("Drag to reorder"));
                                         },
                                     );
@@ -517,7 +517,7 @@ fn editor_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                                 }
                                 ui.horizontal_wrapped(|ui| {
                                     if ui
-                                        .add_enabled(index > 0, Button::new(tr.t("↑")))
+                                        .add_enabled(index > 0, Button::new(tr.t("Up")))
                                         .on_hover_text(tr.t("Move up"))
                                         .clicked()
                                     {
@@ -526,7 +526,7 @@ fn editor_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                                     if ui
                                         .add_enabled(
                                             index + 1 < relation.members.len(),
-                                            Button::new(tr.t("↓")),
+                                            Button::new(tr.t("Down")),
                                         )
                                         .on_hover_text(tr.t("Move down"))
                                         .clicked()
@@ -534,7 +534,7 @@ fn editor_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                                         move_member = Some((index, index + 1));
                                     }
                                     if ui
-                                        .add_enabled(index > 0, Button::new(tr.t("⤒")))
+                                        .add_enabled(index > 0, Button::new(tr.t("Top")))
                                         .on_hover_text(tr.t("Move to the top"))
                                         .clicked()
                                     {
@@ -543,7 +543,7 @@ fn editor_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                                     if ui
                                         .add_enabled(
                                             index + 1 < relation.members.len(),
-                                            Button::new(tr.t("⤓")),
+                                            Button::new(tr.t("Bottom")),
                                         )
                                         .on_hover_text(tr.t("Move to the bottom"))
                                         .clicked()

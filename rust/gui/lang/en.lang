@@ -210,7 +210,7 @@ Close without saving the edits	Close without saving the edits
 Closed changeset {0}	Closed changeset {0}
 Closed note {0}	Closed note {0}
 Closed way {0}	Closed way {0}
-Closing a changeset needs a token: set ROSM_OSM_TOKEN or use the OAuth flow in Preferences → Server.	Closing a changeset needs a token: set ROSM_OSM_TOKEN or use the OAuth flow in Preferences → Server.
+Closing a changeset needs a token: set ROSM_OSM_TOKEN or use the OAuth flow in Preferences -> Server.	Closing a changeset needs a token: set ROSM_OSM_TOKEN or use the OAuth flow in Preferences -> Server.
 Colour	Colour
 Combine	Combine
 Combine selected ways	Combine selected ways
@@ -390,7 +390,7 @@ Enable/disable a filter by its number	Enable/disable a filter by its number
 Engineering grid	Engineering grid
 Engineering grid (east/north, metres)	Engineering grid (east/north, metres)
 Engineering grid on	Engineering grid on
-Enter runs the highlighted item; ↑/↓ move the highlight.	Enter runs the highlighted item; ↑/↓ move the highlight.
+Enter runs the highlighted item; up/down move the highlight.	Enter runs the highlighted item; up/down move the highlight.
 Enter the coordinates of the first selected node	Enter the coordinates of the first selected node
 Enter the maximum error in meters and simplify	Enter the maximum error in meters and simplify
 Error	Error
@@ -461,7 +461,7 @@ Grid spacing, origin, rotation and colour updated	Grid spacing, origin, rotation
 Help	Help
 Hide closed	Hide closed
 Hide matching objects, or disable them (shown in grey and not selectable). Inverse keeps the matches and filters the rest.	Hide matching objects, or disable them (shown in grey and not selectable). Inverse keeps the matches and filters the rest.
-Hide the dock (View → Panels → Right dock)	Hide the dock (View → Panels → Right dock)
+Hide the dock (View -> Panels -> Right dock)	Hide the dock (View -> Panels -> Right dock)
 History (web)	History (web)
 History of {0}: {1} version(s)	History of {0}: {1} version(s)
 History: {0} command(s) applied	History: {0} command(s) applied
@@ -599,7 +599,7 @@ Min lon	Min lon
 Mine	Mine
 Minimal	Minimal
 Minimap	Minimap
-Minimize the dock (View → Panels → Right dock)	Minimize the dock (View → Panels → Right dock)
+Minimize the dock (View -> Panels -> Right dock)	Minimize the dock (View -> Panels -> Right dock)
 Mirror	Mirror
 Mirror the selection east-west	Mirror the selection east-west
 Mirror the selection east-west (Shift+M)	Mirror the selection east-west (Shift+M)
@@ -656,7 +656,7 @@ No tags on this primitive.	No tags on this primitive.
 No token: set ROSM_OSM_TOKEN or ROSM_OSM_TOKEN_FILE (ROSM_OSM_API_URL changes the server).	No token: set ROSM_OSM_TOKEN or ROSM_OSM_TOKEN_FILE (ROSM_OSM_API_URL changes the server).
 No topic matches the search.	No topic matches the search.
 No user matches the filter.	No user matches the filter.
-No versions loaded. Select one primitive and open Edit → Object history… (Ctrl+H).	No versions loaded. Select one primitive and open Edit → Object history… (Ctrl+H).
+No versions loaded. Select one primitive and open Edit -> Object history… (Ctrl+H).	No versions loaded. Select one primitive and open Edit -> Object history… (Ctrl+H).
 No way segment near the node (select the way to restrict)	No way segment near the node (select the way to restrict)
 No way segment under the cursor	No way segment under the cursor
 Node	Node
@@ -769,7 +769,7 @@ Show log	Show log
 Port	Port
 Position	Position
 Preferences	Preferences
-Preferences → Backup controls whether this is asked, always restored or never restored.	Preferences → Backup controls whether this is asked, always restored or never restored.
+Preferences -> Backup controls whether this is asked, always restored or never restored.	Preferences -> Backup controls whether this is asked, always restored or never restored.
 Preferences…	Preferences…
 Preselected from the current view; drag outside the box to draw a new one, drag the box to move it, its edge to resize it, Alt-drag to pan.	Preselected from the current view; drag outside the box to draw a new one, drag the box to move it, its edge to resize it, Alt-drag to pan.
 Preset	Preset
@@ -1056,7 +1056,7 @@ Styles are also discovered in ROSM_STYLES_DIR or $XDG_CONFIG_HOME/rosm/styles. @
 Styles directory	Styles directory
 Suggest:	Suggest:
 Suggestions	Suggestions
-Switch checks off or override their severity; these are the same choices as Preferences → Validator.	Switch checks off or override their severity; these are the same choices as Preferences → Validator.
+Switch checks off or override their severity; these are the same choices as Preferences -> Validator.	Switch checks off or override their severity; these are the same choices as Preferences -> Validator.
 Switched-off checks are left out of every validation run, like JOSM's Validator preferences. The severity column overrides a check's own error/warning level; Default keeps it.	Switched-off checks are left out of every validation run, like JOSM's Validator preferences. The severity column overrides a check's own error/warning level; Default keeps it.
 System	System
 Tag	Tag
@@ -1072,7 +1072,7 @@ Tag editing	Tag editing
 The Download button below fetches this box.	The Download button below fetches this box.
 The JOSM search syntax from Ctrl+F works here, including type:, key=value, key~text, selected, modified and parentheses. Ctrl+Alt+E then a row number toggles a filter, Ctrl+Alt+H its hide mode.	The JOSM search syntax from Ctrl+F works here, including type:, key=value, key~text, selected, modified and parentheses. Ctrl+Alt+E then a row number toggles a filter, Ctrl+Alt+H its hide mode.
 The MapCSS tag-checker stylesheets from JOSM's validator rules. Untick one to leave its rules out of every run.	The MapCSS tag-checker stylesheets from JOSM's validator rules. Untick one to leave its rules out of every run.
-The active stylesheet, its setting::* toggles and loaded .mapcss files are the same catalog as View → Style → Map style…	The active stylesheet, its setting::* toggles and loaded .mapcss files are the same catalog as View → Style → Map style…
+The active stylesheet, its setting::* toggles and loaded .mapcss files are the same catalog as View -> Style -> Map style…	The active stylesheet, its setting::* toggles and loaded .mapcss files are the same catalog as View -> Style -> Map style…
 The clipboard has no tags to paste	The clipboard has no tags to paste
 The data set has unsaved changes.	The data set has unsaved changes.
 The draft must end on the first or last node of the way to follow	The draft must end on the first or last node of the way to follow
@@ -1498,3 +1498,7 @@ Send the changes into the existing changeset	Send the changes into the existing 
 Opened changeset {0} in the browser	Opened changeset {0} in the browser
 Downloaded changeset {0} into a new layer ({1} primitive(s))	Downloaded changeset {0} into a new layer ({1} primitive(s))
 Uploaded {0} primitive(s) into changeset {1}	Uploaded {0} primitive(s) into changeset {1}
+Up	Up
+Down	Down
+Top	Top
+Bottom	Bottom

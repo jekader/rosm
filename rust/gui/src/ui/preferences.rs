@@ -689,7 +689,7 @@ fn map_style_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
     ui.label(
         RichText::new(tr.t(
             "The active stylesheet, its setting::* toggles and loaded .mapcss \
-             files are the same catalog as View → Style → Map style…",
+             files are the same catalog as View -> Style -> Map style…",
         ))
         .weak()
         .size(11.5),

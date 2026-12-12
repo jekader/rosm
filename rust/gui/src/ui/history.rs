@@ -38,7 +38,7 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
             if app.history.versions.is_empty() {
                 ui.label(
                     RichText::new(tr.t(
-                        "No versions loaded. Select one primitive and open Edit → Object \
+                        "No versions loaded. Select one primitive and open Edit -> Object \
                          history… (Ctrl+H).",
                     ))
                     .weak(),

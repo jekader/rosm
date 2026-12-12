@@ -428,7 +428,7 @@ tr.t(
                     RichText::new(
 tr.t(
                         "Closing a changeset needs a token: set ROSM_OSM_TOKEN or \
-                         use the OAuth flow in Preferences → Server.",
+                         use the OAuth flow in Preferences -> Server.",
                 ),
                     )
                     .weak()
@@ -561,7 +561,7 @@ fn changeset_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                         });
                     ui.horizontal_wrapped(|ui| {
                         if ui
-                            .add_enabled(current_page > 0, egui::Button::new("◀"))
+                            .add_enabled(current_page > 0, egui::Button::new("<"))
                             .on_hover_text(tr.t("Previous page"))
                             .clicked()
                         {
@@ -583,7 +583,7 @@ fn changeset_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                             .weak(),
                         );
                         if ui
-                            .add_enabled(current_page + 1 < page_count, egui::Button::new("▶"))
+                            .add_enabled(current_page + 1 < page_count, egui::Button::new(">"))
                             .on_hover_text(tr.t("Next page"))
                             .clicked()
                         {
@@ -946,10 +946,10 @@ fn conflict_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                     app.services.conflicts.show_unresolved_only = only_unresolved;
                 }
                 ui.separator();
-                if ui.button(format!("◀ {}", tr.t("Previous"))).clicked() {
+                if ui.button(format!("< {}", tr.t("Previous"))).clicked() {
                     app.previous_conflict();
                 }
-                if ui.button(format!("{} ▶", tr.t("Next"))).clicked() {
+                if ui.button(format!("{} >", tr.t("Next"))).clicked() {
                     app.next_conflict();
                 }
                 ui.separator();
@@ -1051,7 +1051,7 @@ fn conflict_item_panel(
             ui.label(RichText::new(item.primitive.label()).strong());
             ui.label(RichText::new(item.kind.label()).weak());
             if item.resolved {
-                ui.label(RichText::new(format!("✔ {}", tr.t("resolved"))).color(MINE_COLOR));
+                ui.label(RichText::new(format!("OK {}", tr.t("resolved"))).color(MINE_COLOR));
             }
             ui.label(
                 RichText::new(format!(
@@ -1148,7 +1148,7 @@ fn conflict_item_panel(
                 };
                 ui.label(RichText::new(format!("{label}:")).weak());
                 ui.label(mine);
-                ui.label(RichText::new("→").weak());
+                ui.label(RichText::new("->").weak());
                 ui.label(theirs);
                 for option in [ConflictChoice::KeepMine, ConflictChoice::KeepTheirs] {
                     if ui

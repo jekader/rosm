@@ -120,7 +120,7 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
                 )));
                 ui.separator();
                 if app.dirty {
-                    ui.label(RichText::new("●").strong())
+                    ui.label(RichText::new("*").strong())
                         .on_hover_text(tr.t("Unsaved changes"));
                 }
                 let status = if app.shell.status.is_empty() {

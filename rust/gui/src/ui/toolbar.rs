@@ -350,14 +350,14 @@ pub fn preferences_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                                     if ui
                                         .add_enabled(
                                             index + 1 < app.shell.toolbar.order.len(),
-                                            Button::new(tr.t("↓")),
+                                            Button::new(tr.t("Down")),
                                         )
                                         .clicked()
                                     {
                                         move_item = Some((index, 1));
                                     }
                                     if ui
-                                        .add_enabled(index > 0, Button::new(tr.t("↑")))
+                                        .add_enabled(index > 0, Button::new(tr.t("Up")))
                                         .clicked()
                                     {
                                         move_item = Some((index, -1));

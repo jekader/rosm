@@ -321,7 +321,7 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
                 close = true;
             }
             ui.label(
-                RichText::new(tr.t("Enter runs the highlighted item; ↑/↓ move the highlight."))
+                RichText::new(tr.t("Enter runs the highlighted item; up/down move the highlight."))
                     .weak()
                     .size(11.0),
             );

@@ -635,10 +635,12 @@ impl MembershipSummary {
             .collect()
     }
 
-    /// One line for the merge window, e.g. `2 → 3 → 3 (+1: node 3)`.
+    /// One line for the merge window, e.g. `2 -> 3 -> 3 (+1: node 3)`.
+    /// Plain ASCII on purpose: the bundled proportional font has no arrow
+    /// glyph, so `→` would render as a tofu box.
     pub fn summary(&self) -> String {
         let mut text = format!(
-            "{} → {} → {}",
+            "{} -> {} -> {}",
             self.mine.len(),
             self.theirs.len(),
             self.merged.len()
@@ -993,6 +995,12 @@ mod tests {
         assert_eq!(membership.merged, ["node 1", "node 2", "node 3"]);
         assert_eq!(membership.added(), ["node 3"]);
         assert!(membership.summary().contains("+1"));
+        // The bundled font has no arrow glyph, so the summary stays ASCII.
+        assert!(
+            membership.summary().is_ascii(),
+            "{}",
+            membership.summary()
+        );
 
         let merged = item.merged_data().unwrap().unwrap();
         assert_eq!(merged.way(10).unwrap().nodes, [1, 2, 3]);

@@ -981,7 +981,13 @@ impl Plugin for WasmPlugin {
             Ok(result) => result,
             Err(error) => {
                 self.warn("map_mode_event", &error);
-                MapModeResult::default()
+                // The host refuses the whole event; the status line says why
+                // and the guest stays loaded unless the error was fatal.
+                MapModeResult {
+                    ops: Vec::new(),
+                    status: Some(format!("Plugin map mode refused the event: {error}")),
+                    consumed: true,
+                }
             }
         }
     }
@@ -3037,11 +3043,11 @@ mod tests {
         format!(
             r#"
 (module
-  (memory (export "memory") 1 4)
+  (memory (export "memory") 4 64)
   (data (i32.const 1024) "example")
   (data (i32.const 1031) "Example plugin")
   (data (i32.const 2048) "{modes}")
-  (data (i32.const 4096) "{press}")
+  (data (i32.const 65536) "{press}")
   (data (i32.const 8192) "{empty}")
   (func (export "alloc") (param i32) (result i32) (i32.const 512))
   (func (export "plugin_id") (result i64) (i64.const 0x040000000007))
@@ -3060,7 +3066,7 @@ mod tests {
             press = escaped(press),
             empty = escaped(empty),
             modes_result = packed(2048, modes.len()),
-            press_result = packed(4096, press.len()),
+            press_result = packed(65536, press.len()),
             empty_result = packed(8192, empty.len()),
         )
     }
@@ -3308,6 +3314,28 @@ mod tests {
         let reason = plugin.disabled_reason().expect("disabled");
         assert!(reason.contains("trapped") || reason.contains("unreachable"), "{reason}");
         assert!(plugin.validate(&data).is_empty());
+    }
+
+    #[test]
+    fn a_too_many_ops_event_is_refused_with_a_status() {
+        let answer = format!(
+            r#"{{"ops":[{}],"consumed":true}}"#,
+            (0..=MAX_MAP_MODE_OPS)
+                .map(|_| r#"{"op":"clear_selection"}"#)
+                .collect::<Vec<_>>()
+                .join(",")
+        );
+        let plugin = plugin(&v2_guest(V2_MODES, &answer));
+        let data = DataSet::default();
+        let context = PluginContext::new(&data);
+        let result = plugin.map_mode_event(&mode_event(MapModeEventKind::Press), &context);
+        assert!(result.ops.is_empty(), "no op is applied");
+        let status = result.status.expect("a status explains the refusal");
+        assert!(status.contains("over the 4096"), "{status}");
+        assert!(
+            plugin.disabled_reason().is_none(),
+            "a limit refusal leaves the guest running"
+        );
     }
 
     #[test]

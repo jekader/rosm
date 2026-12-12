@@ -672,9 +672,9 @@ Two built-in examples ship with the app and are off by default:
 Drop a `.wasm` file (or a `.wat` text module) into `~/.config/rosm/plugins/`,
 or point `ROSM_PLUGINS_DIR` at another directory, then restart ROSM. The GUI
 scans the directory, adds every valid module to the registry, and lists a bad
-module in Preferences with the path and the reason it was skipped. A plugin
-never edits the document: it can only return validator findings and map
-overlays.
+module in Preferences with the path and the reason it was skipped. A plugin's
+findings and overlays are read-only; a v2 guest can also offer map modes whose
+edit ops the host applies to the active layer (see below).
 
 A module inside the user plugin directory runs normally. A module anywhere
 else — `ROSM_PLUGINS_DIR` pointing at a download folder, or a file copied out
@@ -691,6 +691,9 @@ A guest exports `memory`, `alloc(len) -> ptr`, `plugin_id() -> i64`,
 `plugin_name() -> i64`, optional `plugin_description() -> i64`,
 `validate(ptr, len) -> i64`, `map_overlays(ptr, len) -> i64`, and optionally
 `commands() -> i64` and `run_command(id_ptr, id_len, ctx_ptr, ctx_len) -> i64`.
+A v2 guest also exports `abi_version() -> i32` returning `2` (absent means
+ABI 1, which keeps working unchanged), optional `map_modes() -> i64` and
+`map_mode_event(ptr, len) -> i64`.
 It may import only `env.log(level, ptr, len)`,
 `env.get_setting(key_ptr, key_len) -> i64` and
 `env.set_setting(key_ptr, key_len, val_ptr, val_len) -> i32`. The input is a
@@ -700,13 +703,26 @@ the current `selection` with tags, the map `viewport`, and the active layer's
 line, arrow or text label). The `i64` return packs an output buffer as
 `(ptr << 32) | len`.
 
+`map_modes` returns toolbar toggles such as
+`[{"id":"buildings","name":"Buildings","icon":"buildings","shortcut":"B","cursor":"crosshair"}]`.
+While one is active the guest receives press/drag/release/move/double-click/
+escape events and answers `{"ops":[...],"status":"...","consumed":true}`. The
+ops are `add_node`, `add_way` (existing ids and/or coordinates), `set_tags`,
+`select`, `clear_selection` and `message`; the host validates all of them and
+applies the list as ONE undoable edit on the active layer, so undo/redo and the
+dirty flag behave as if you drew it. A bad op refuses the whole event with a
+status message and no partial edit. An unknown mode icon or a shortcut that
+collides with a built-in command is reported as a plugin problem, never a
+panic.
+
 `commands` lists entries in the **Plugins** menu; running one calls the guest
 and may request only four host actions: zoom to a bbox, select ids, show a
 message, or write a status-bar note. Anything else is rejected. Settings are
 kept per plugin in `[plugins.settings.<plugin-id>]` in the config file, and
 `env.log` lines appear in **Plugins → Show log**.
 
-`rust/rosm-core/tests/plugins/example.wat` returns one warning and one marker,
+`rust/rosm-core/tests/plugins/example.wat` is a v2 guest: one warning and one
+marker plus a Buildings map mode that adds a closed tagged way on a press;
 `selection-info.wat` demonstrates the selection and viewport fields with a
 text overlay, and `settings-commands.wat` demonstrates a setting, a command and
 a log line.
@@ -714,10 +730,13 @@ a log line.
 The host limits a module to 512 KiB, linear memory to 4 MiB, JSON in and out
 to 1 MiB each, and a hook call to 50 million fuel units. A plugin may keep 64
 settings of up to 128-byte keys and 4 KiB values (64 KiB total), 32 commands,
-and a 512-line log ring. A text overlay is capped at 160 characters, and every
-coordinate must be a finite WGS84 value. There is no WASI, no filesystem and no
-network import. A trap, exhausted fuel or malformed JSON is logged and treated
-as an empty result, never a panic.
+32 map modes, and a 512-line log ring. One map-mode event may carry 4,096 ops,
+an `add_way` 2,000 nodes, and an op 255 tags whose keys and values are at most
+255 bytes; coordinates must be finite WGS84 values. A text overlay is capped
+at 160 characters. There is no WASI, no filesystem and no network import. A
+trap, exhausted fuel or malformed JSON disables that guest for the session with
+a status message (the app keeps running); a semantic limit refusal only drops
+the event. Neither is a panic.
 
 To build a real guest with Rust, compile for the WebAssembly target and
 implement the exports above (for example with `wasm-bindgen`-free
@@ -856,6 +875,13 @@ cargo run -- --screenshot docs/language-de-dock.png --script fixtures/language-d
 cargo run -- --screenshot docs/language-de-download.png --script fixtures/language-de-download.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/plugins.png --script fixtures/plugins.script fixtures/plugins.osm
 cargo run -- --screenshot docs/plugin-preferences.png --script fixtures/plugin-preferences.script fixtures/plugins.osm
+# example.wat is copied into a throwaway user plugin directory so it is trusted;
+# the script enables it, enters its Buildings map mode and sends one press.
+mkdir -p /tmp/rosm-config/rosm/plugins
+cp ../rosm-core/tests/plugins/example.wat /tmp/rosm-config/rosm/plugins/
+XDG_CONFIG_HOME=/tmp/rosm-config \
+  cargo run -- --screenshot docs/plugin-map-mode.png \
+  --script fixtures/plugin-map-mode.script fixtures/plugins.osm
 ROSM_PLUGINS_DIR=../rosm-core/tests/plugins cargo run -- --screenshot docs/wasm-plugin-preferences.png --script fixtures/plugin-preferences.script fixtures/plugins.osm
 # selection-info.wat is trusted through a throwaway ROSM_SETTINGS_FILE, then
 # the script enables it and selects node 1.

@@ -1,0 +1,6 @@
+# Scripted state for docs/plugin-map-mode.png: the v2 example guest's
+# Buildings mode active, after one press that added a tagged closed way.
+plugin-enable example
+plugin-mode example:buildings
+plugin-event press
+view 52.5050 13.4050 16.8

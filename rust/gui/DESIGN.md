@@ -859,10 +859,11 @@ slices are:
 ## Plugins
 
 The extension mechanism has two front doors behind one trait (ADR-017,
-ADR-031): a built-in Rust module linked into the binary, and a WebAssembly
-guest loaded from disk. Neither is a Swing plugin or a jar. Both are listed in
-the same Preferences tab, stored in the same `[plugins]` table, and run the
-same read-only hooks.
+ADR-031, ADR-032): a built-in Rust module linked into the binary, and a
+WebAssembly guest loaded from disk. Neither is a Swing plugin or a jar. Both
+are listed in the same Preferences tab, stored in the same `[plugins]` table,
+and run the same hooks: read-only validator findings and overlays, plus an
+allow-listed map-mode edit path.
 
 **Where it lives.** The trait, registry and built-in examples are in
 `rosm-core/src/plugin.rs` and `rosm-core/src/plugin/builtin.rs`; the WASM host
@@ -891,12 +892,17 @@ pub trait Plugin {
     fn map_overlays_with(&self, context: &PluginContext<'_>) -> Vec<MapOverlay> {
         self.map_overlays(context.data)
     }
+    fn map_modes(&self) -> Vec<MapMode> { Vec::new() }
+    fn map_mode_event(&self, event: &MapModeEvent, context: &PluginContext<'_>) -> MapModeResult {
+        MapModeResult::default() // ops, status, consumed
+    }
 }
 
 pub struct PluginContext<'a> {
     pub data: &'a DataSet,
     pub selection: Vec<SelectedPrimitive>, // primitive + tags, in click order
     pub viewport: Option<Bounds>,          // geographic map-canvas box
+    pub active_layer: Option<ActiveLayer>, // name + extent of the edited layer
 }
 
 pub enum MapOverlay {
@@ -924,10 +930,12 @@ and can take a severity override. `map_overlays` returns geographic markers,
 polylines, arrows and text labels; the GUI draws them after the data layers
 and grid, and the arrow head is sized in screen points. The `*_with` variants
 receive a `PluginContext` with the data set, the selected primitives and their
-tags, and the current viewport bounding box; the older methods default to the
-data-only context, so a built-in stays small while a WASM guest gets the extra
-fields. Both hooks are read-only: a plugin cannot edit the document, which
-keeps the undo stack and upload path untouched.
+tags, the current viewport bounding box and the active layer; the older
+methods default to the data-only context, so a built-in stays small while a
+WASM guest gets the extra fields. Findings and overlays are read-only:
+`map_modes` and `map_mode_event` are the only hooks that can change the
+document, and they return an op list the host applies through the editor
+(see [Map modes and edit ops](#map-modes-and-edit-ops)).
 
 **Built-in examples.** `fixme-checker` reports `fixme` tags on nodes, ways and
 relations and marks them red on the map. `oneway-arrows` draws a direction
@@ -946,8 +954,11 @@ read before it joins the registry. A missing directory is normal. A module
 with a bad import, missing export, wrong signature, oversized body, memory
 over the limit, invalid id or duplicate id is skipped; the path and reason
 appear under "Skipped WASM plugins" in Preferences and on stderr. Runtime
-problems (trap, fuel exhaustion, malformed JSON, out-of-bounds result) are
-logged and produce an empty hook result. Neither path panics.
+garbage (a trap, fuel exhaustion, malformed JSON, an out-of-bounds result)
+disables that guest for the rest of the session with a status line, a log entry
+and a Preferences entry; later calls are no-ops. A semantic refusal (too many
+ops, a bad coordinate, a long tag) only refuses that event. Neither path
+panics.
 
 **Trust.** A module inside the user plugin directory
 (`$XDG_CONFIG_HOME/rosm/plugins`, else `~/.config/rosm/plugins`) runs normally.
@@ -999,12 +1010,17 @@ memory size before reading.
 | export | `map_overlays` | `(i32, i32) -> i64` | Input `(ptr, len)`; packed JSON array of overlays. |
 | export | `commands` | `() -> i64` | Optional packed JSON array of `{id, title, shortcut?}` command entries. |
 | export | `run_command` | `(i32, i32, i32, i32) -> i64` | `(id_ptr, id_len, context_ptr, context_len)`; packed JSON host-action request. |
+| export | `abi_version` | `() -> i32` | Optional ABI version; absent = 1, the host accepts 1 and 2. |
+| export | `map_modes` | `() -> i64` | Optional v2 packed JSON array of map modes. |
+| export | `map_mode_event` | `(i32, i32) -> i64` | v2 `(event_ptr, event_len)`; packed JSON `{ops, status?, consumed?}`. |
 | import | `env.log` | `(i32, i32, i32)` | `(level, ptr, len)`; level 0 debug, 1 info, 2 error, 3 warn. |
 | import | `env.get_setting` | `(i32, i32) -> i64` | `(key_ptr, key_len)`; packed pointer/length of the value in the host-reserved scratch buffer, `0` when unset. |
 | import | `env.set_setting` | `(i32, i32, i32, i32) -> i32` | `(key_ptr, key_len, value_ptr, value_len)`; `0` stored, `1` rejected by a cap. |
 
 `commands` and `run_command` are optional, like `plugin_description`. The host
 validates their signatures when they are present and ignores them otherwise.
+`abi_version`, `map_modes` and `map_mode_event` are optional too; a guest
+without `abi_version` is ABI 1 and its v2 exports are ignored.
 
 Settings live in the ROSM config under a table per plugin, capped at 64
 entries, 128-byte keys, 4 KiB values and 64 KiB total per plugin:
@@ -1102,12 +1118,64 @@ through a command either.
 shown by **Plugins → Show log** with the plugin id and a UTC timestamp. The
 ring drops the oldest line first, and one message is capped at 4096 bytes.
 
+### Map modes and edit ops
+
+A v2 guest (`abi_version() == 2`) may export `map_modes` and
+`map_mode_event`. Each entry of `map_modes` becomes a toolbar toggle:
+`{"id":"buildings","name":"Buildings","icon":"buildings","shortcut":"B","cursor":"crosshair"}`.
+`icon` must be a host icon name (currently `buildings`), `shortcut` is wired as
+a key binding when it does not collide with a built-in command or another
+mode, and `cursor` picks the canvas cursor. An unknown icon or cursor or a
+conflicting shortcut is reported as a plugin problem; the mode is skipped and
+the app keeps running.
+
+While a mode is active (toolbar toggle or its shortcut), the canvas sends it
+one JSON event per pointer action:
+
+```json
+{"kind":"press","mode":"buildings","screen":[400.0,300.0],"lat":52.5,"lon":13.4,
+ "buttons":1,"modifiers":{"shift":false,"ctrl":false,"alt":false},
+ "size":[800.0,600.0],"data":{"nodes":10,"ways":2,"relations":0},
+ "selection":{"nodes":[7],"ways":[],"relations":[]}}
+```
+
+`kind` is `press`, `drag`, `release`, `move`, `doubleclick` or `escape`;
+`buttons` is a bitmask (1 primary, 2 secondary, 4 middle); `lat`/`lon` are
+`null` when there is no position (Escape). Escape gives the guest one event and
+then leaves the mode. The mode owns primary pointer events while active; the
+right button still pans and the wheel still zooms.
+
+The answer is `{"ops":[...],"status":"...","consumed":true}`. Every op is
+validated first and the whole list is applied as ONE undoable `Editor` command
+on the active data layer, so undo/redo, the dirty flag, marker bits and the
+active layer behave exactly as a user edit. A bad op rolls the list back: no
+partial edit, no undo entry.
+
+```json
+{"ops":[
+  {"op":"add_node","lat":52.5,"lon":13.4,"tags":{"amenity":"bench"}},
+  {"op":"add_way","nodes":[1,{"lat":52.5,"lon":13.4},{"lat":52.51,"lon":13.41},{"lat":52.5,"lon":13.4}],"tags":{"building":"yes"}},
+  {"op":"set_tags","type":"way","id":2,"tags":{"building":"garage"}},
+  {"op":"select","type":"node","id":7},
+  {"op":"clear_selection"},
+  {"op":"message","text":"Two nodes added"}],
+ "status":"done","consumed":true}
+```
+
+`set_tags` merges the given keys into the primitive's tags and marks it
+modified. Within one `add_way`, repeated coordinates reuse one created node, so
+the ring above is closed. A `select` op adds to the GUI selection in order and
+`clear_selection` empties it; those and `message` do not create an undo step.
+The guest never receives the editor: it can only name these ops, and only for
+the active layer.
+
 **Deliberately not exposed.** A guest gets no WASI, filesystem, network,
-socket, process, clock or random import; no editor mutation, clipboard, undo or
-upload call; no way to register a global shortcut (a command's `shortcut` is
-only a label in the menu); and no access to another plugin's settings or log.
-`env.log` is write-only, and the settings imports only see the calling
-plugin's own table.
+socket, process, clock or random import; no direct editor, clipboard, undo or
+upload handle (only the map-mode op allow-list above); no way to register a
+global shortcut (a command's `shortcut` is only a label in the menu, while a
+map mode's shortcut is wired by the host); and no access to another plugin's
+settings or log. `env.log` is write-only, and the settings imports only see the
+calling plugin's own table.
 
 ### Limits
 
@@ -1124,6 +1192,10 @@ plugin's own table.
 | One `env.log` message | 4,096 bytes, 100 lines per call, 512 kept per plugin |
 | One setting | 128-byte key, 4 KiB value, 64 entries / 64 KiB per plugin |
 | Commands | 32 per plugin, 64-byte id, 160-byte title, 32 host actions per run |
+| Map modes | 32 per plugin, 64-byte id, 160-character name, 1024-character status per event |
+| Map-mode ops | 4,096 per event, 2,000 nodes per `add_way`, 255 tags per op |
+| One guest tag | 255-byte key and value, non-empty key, no control characters |
+| Guest coordinates | finite WGS84 values: lat ±90, lon ±180 |
 | One text overlay | 160 characters; coordinates must be finite WGS84 values |
 | Imports | only `env.log`, `env.get_setting` and `env.set_setting`; no WASI, filesystem or network |
 
@@ -1133,7 +1205,8 @@ JSON is built, so a country extract does not allocate a huge temporary buffer.
 ### Building and testing a guest
 
 The host compiles WAT in-process, so the committed examples
-`rosm-core/tests/plugins/example.wat` (one warning and one marker),
+`rosm-core/tests/plugins/example.wat` (a v2 guest: one warning, one marker,
+one Buildings map mode that adds a closed tagged way on a press),
 `rosm-core/tests/plugins/selection-info.wat` (a text label driven by the
 selection/viewport prologue) and `rosm-core/tests/plugins/settings-commands.wat`
 (a setting, a command and a log line) need no extra target and are exercised by

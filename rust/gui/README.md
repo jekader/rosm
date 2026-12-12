@@ -360,9 +360,10 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
   layer instead of merging into the active one. Either way the download is one
   undoable step (or the new layer's own), local primitives with unsaved edits
   are kept, and the viewport is not moved or zoomed to fit the result. The
-  dialog reopens on the last downloaded area (persisted in the config; a fresh
-  install uses the current view or the data bounds), and every downloaded area
-  is added to its layer's extent: the map hatches only the area outside the
+  dialog preselects the current view when the active layer has data, and
+  otherwise reopens on the last downloaded area (persisted in the config; a
+  fresh install uses the data bounds or the current view), and every downloaded
+  area is added to its layer's extent: the map hatches only the area outside the
   union, so a second download does not re-hatch the first one. The extent list
   is saved in the session, and it is recorded for every download path (dialog,
   quick view, object, download along, update, referrers and remote control).

@@ -256,7 +256,8 @@ pub struct DownloadDialog {
     /// node id, for the coordinates tab.
     pub object_id: String,
     /// The last successfully downloaded area. The dialog opens centred on it
-    /// and it is persisted in the configuration.
+    /// when the active layer is empty, and it is persisted in the
+    /// configuration.
     pub last_bounds: Option<Bounds>,
 }
 
@@ -1366,13 +1367,22 @@ impl RosmApp {
     /// Opens the download modal prefilled with the current view (or the
     /// loaded data). It never downloads by itself.
     pub fn open_download_dialog(&mut self) {
-        // Reopen on the last downloaded area; a fresh install falls back to
-        // the current view (or the data bounds when the view is unknown).
-        let bounds = self.services.download.last_bounds.or_else(|| {
-            self.view_bounds()
-                .or_else(|| self.data_bounds())
-                .map(|bounds| bounds.padded(0.01))
-        });
+        // With data on the active layer, preselect the current view. An empty
+        // layer reopens on the last downloaded area instead, falling back to
+        // the data bounds and then the view.
+        let data = &self.editor.data;
+        let has_data =
+            !data.nodes.is_empty() || !data.ways.is_empty() || !data.relations.is_empty();
+        let view = self.view_bounds();
+        let bounds = if has_data && view.is_some() {
+            view
+        } else {
+            self.services.download.last_bounds.or_else(|| {
+                self.data_bounds()
+                    .or(view)
+                    .map(|bounds| bounds.padded(0.01))
+            })
+        };
         if let Some(bounds) = bounds {
             self.services.download.set_bounds(bounds);
         }
@@ -4759,20 +4769,51 @@ mod tests {
     }
 
     #[test]
-    fn the_download_dialog_reopens_on_the_last_area_and_falls_back_to_the_view() {
+    fn a_layer_with_data_preselects_the_view_over_the_last_area() {
         let (mut app, _) = app_with(Vec::new());
+        app.set_view(52.9, 8.4, 12.0);
+        app.last_map_rect = Some(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::vec2(800.0, 600.0),
+        ));
+        app.services.download.last_bounds = Some(bbox(10.0, 20.0, 10.2, 20.2));
+        app.open_download_dialog();
+        let bounds = app.services.download.bounds().unwrap();
+        let view = app.view_bounds().expect("the view is known");
+        assert!((bounds.min_lat - view.min_lat).abs() < 1e-6);
+        assert!((bounds.min_lon - view.min_lon).abs() < 1e-6);
+        assert!((bounds.max_lat - view.max_lat).abs() < 1e-6);
+        assert!((bounds.max_lon - view.max_lon).abs() < 1e-6);
+    }
+
+    #[test]
+    fn an_empty_layer_reopens_the_download_dialog_on_the_last_area() {
+        let mut app = RosmApp::new(DataSet::default());
         app.set_view(52.9, 8.4, 12.0);
         app.services.download.last_bounds = Some(bbox(10.0, 20.0, 10.2, 20.2));
         app.open_download_dialog();
         let bounds = app.services.download.bounds().unwrap();
         assert!((bounds.min_lat - 10.0).abs() < 1e-6);
+        assert!((bounds.min_lon - 20.0).abs() < 1e-6);
+        assert!((bounds.max_lat - 10.2).abs() < 1e-6);
         assert!((bounds.max_lon - 20.2).abs() < 1e-6);
-        // A fresh install (no remembered area) falls back to the current view.
-        app.services.download.last_bounds = None;
+    }
+
+    #[test]
+    fn an_empty_layer_without_a_last_area_falls_back_to_the_padded_view() {
+        let mut app = RosmApp::new(DataSet::default());
+        app.set_view(52.9, 8.4, 12.0);
+        app.last_map_rect = Some(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::vec2(800.0, 600.0),
+        ));
         app.open_download_dialog();
         let bounds = app.services.download.bounds().unwrap();
-        assert!(bounds.min_lat < 52.9 && bounds.max_lat > 52.9);
-        assert!(bounds.min_lon < 8.4 && bounds.max_lon > 8.4);
+        let expected = app.view_bounds().expect("the view is known").padded(0.01);
+        assert!((bounds.min_lat - expected.min_lat).abs() < 1e-6);
+        assert!((bounds.min_lon - expected.min_lon).abs() < 1e-6);
+        assert!((bounds.max_lat - expected.max_lat).abs() < 1e-6);
+        assert!((bounds.max_lon - expected.max_lon).abs() < 1e-6);
     }
 
     #[test]

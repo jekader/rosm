@@ -93,7 +93,8 @@ pub struct SavedSettings {
     /// Recently opened OSM files, newest first.
     pub recent_files: Vec<String>,
     /// The last downloaded area as `min_lat min_lon max_lat max_lon`; empty
-    /// when nothing was downloaded yet. The download dialog reopens on it.
+    /// when nothing was downloaded yet. The download dialog reopens on it
+    /// when the active layer has no data.
     pub last_download_area: String,
     /// Validator test names switched off in Preferences → Validator.
     pub disabled_validator_tests: Vec<String>,

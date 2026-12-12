@@ -1352,6 +1352,14 @@ fn download_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     if !app.services.download.open {
         return;
     }
+    // The active layer's downloaded extent masks the overview map: everything
+    // outside it is shaded, the downloaded areas stay clear.
+    let active_extent: Vec<rosm_core::model::Bounds> = app
+        .data_layers
+        .items
+        .get(app.data_layers.active)
+        .map(|layer| layer.extent.areas().to_vec())
+        .unwrap_or_default();
     let mut actions = DownloadActions::default();
     let id = egui::Id::new("download_from_osm");
     let area = egui::Modal::default_area(id).fade_in(false);
@@ -1382,7 +1390,7 @@ fn download_window(app: &mut RosmApp, ui: &mut egui::Ui) {
         ui.separator();
 
         match dialog.tab {
-            DownloadTab::SlippyMap => slippy_map_tab(dialog, ui, tr),
+            DownloadTab::SlippyMap => slippy_map_tab(dialog, ui, tr, &active_extent),
             DownloadTab::Places => places_tab(dialog, ui, tr, &mut actions),
             DownloadTab::Coordinates => coordinates_tab(dialog, ui, tr, &mut actions),
         }
@@ -1470,11 +1478,18 @@ tr.t(
     }
 }
 
+/// The parts of the download overview map that the extent mask shades:
+/// everything outside the union of the active layer's downloaded areas.
+fn extent_mask_bands(rect: egui::Rect, areas: &[egui::Rect]) -> Vec<egui::Rect> {
+    crate::map::outside_union_bands(rect, areas)
+}
+
 /// Tab (a): the OSM tile map with the draggable/resizable bbox.
 fn slippy_map_tab(
     dialog: &mut crate::services::DownloadDialog,
     ui: &mut egui::Ui,
     tr: crate::i18n::Language,
+    active_extent: &[rosm_core::model::Bounds],
 ) {
     let map_height = (ui.ctx().content_rect().height() * 0.45).clamp(220.0, 320.0);
     let map_size = egui::vec2(560.0, map_height);
@@ -1496,6 +1511,22 @@ fn slippy_map_tab(
     if let Some(background) = &mut dialog.background {
         // Reuse the imagery layer's tile cache and fetching.
         background.paint(ui.ctx(), &painter, rect, &dialog.map, 8);
+    }
+    // Shade what lies outside the active layer's downloaded extent, leaving
+    // the union of its areas fully transparent so the map shows through.
+    if !active_extent.is_empty() {
+        let areas: Vec<egui::Rect> = active_extent
+            .iter()
+            .map(|bounds| {
+                let first = dialog.map.screen_pos(rect, bounds.min_lat, bounds.min_lon);
+                let second = dialog.map.screen_pos(rect, bounds.max_lat, bounds.max_lon);
+                egui::Rect::from_two_pos(first, second)
+            })
+            .collect();
+        let shade = egui::Color32::from_black_alpha(120);
+        for band in extent_mask_bands(rect, &areas) {
+            painter.rect_filled(band, 0.0, shade);
+        }
     }
 
     // The wheel zooms around the pointer.
@@ -2295,6 +2326,25 @@ tr.t(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_extent_mask_shades_only_outside_the_downloaded_union() {
+        let canvas = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(560.0, 300.0));
+        let a = egui::Rect::from_min_max(egui::pos2(100.0, 80.0), egui::pos2(220.0, 180.0));
+        let b = egui::Rect::from_min_max(egui::pos2(200.0, 140.0), egui::pos2(320.0, 240.0));
+        let bands = super::extent_mask_bands(canvas, &[a, b]);
+        let shaded = |point: egui::Pos2| bands.iter().any(|band| band.contains(point));
+        // Inside either downloaded rectangle, or in their overlap: clear.
+        assert!(!shaded(a.center()));
+        assert!(!shaded(b.center()));
+        assert!(!shaded(egui::pos2(210.0, 160.0)));
+        // Outside the union: shaded.
+        assert!(shaded(egui::pos2(10.0, 10.0)));
+        assert!(shaded(egui::pos2(550.0, 290.0)));
+        assert!(shaded(egui::pos2(150.0, 250.0)));
+        // A single area covering the canvas shades nothing.
+        assert!(super::extent_mask_bands(canvas, &[canvas]).is_empty());
+    }
+
     #[test]
     fn dialog_strings_follow_the_catalog() {
         let de = crate::i18n::Language::from_code("de").unwrap();

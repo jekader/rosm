@@ -812,19 +812,51 @@ mod tests {
             server.url("/{z}/{x}/{y}.png"),
             std::rc::Rc::new(crate::layers::HttpTileFetcher),
         ));
-        let image = render_and_check(&mut app, "download.png");
+        let clear = render_and_check(&mut app, "download.png");
 
         // The mock tiles are magenta; the window's overview map proves the
         // download dialog reuses the imagery tile fetching.
-        let magenta = image
-            .pixels()
-            .filter(|pixel| pixel.0[0] > 200 && pixel.0[1] < 70 && pixel.0[2] > 200)
-            .count();
+        let magenta = |image: &image::RgbaImage| {
+            image
+                .pixels()
+                .filter(|pixel| pixel.0[0] > 200 && pixel.0[1] < 70 && pixel.0[2] > 200)
+                .count()
+        };
         assert!(
-            magenta > 20_000,
-            "expected magenta OSM tiles in the download dialog, got {magenta} pixels"
+            magenta(&clear) > 20_000,
+            "expected magenta OSM tiles in the download dialog, got {} pixels",
+            magenta(&clear)
         );
         assert!(!server.request_headers().is_empty(), "tiles were requested");
+
+        // With an extent on the active layer, the overview map shades
+        // everything outside it: some pixels darken, the extent itself stays
+        // as bright as without the mask.
+        let selection = app.services.download.selection;
+        app.data_layers.items[0]
+            .extent
+            .add(rosm_core::model::Bounds {
+                min_lat: selection.min_lat,
+                min_lon: selection.min_lon,
+                max_lat: (selection.min_lat + selection.max_lat) / 2.0,
+                max_lon: (selection.min_lon + selection.max_lon) / 2.0,
+            });
+        let masked = render_and_check(&mut app, "download-extent-mask.png");
+        let mut darker = 0;
+        let mut same = 0;
+        for (before, after) in clear.pixels().zip(masked.pixels()) {
+            if before == after {
+                same += 1;
+            } else if after.0[..3]
+                .iter()
+                .zip(before.0[..3].iter())
+                .all(|(after, before)| after < before)
+            {
+                darker += 1;
+            }
+        }
+        assert!(darker > 1_000, "the mask shaded only {darker} pixels");
+        assert!(same > 1_000, "the mask covered everything");
     }
 
     #[test]

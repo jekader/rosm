@@ -892,6 +892,9 @@ cargo run -- --screenshot docs/notes-dock.png --script fixtures/notes-dock.scrip
 cargo run -- --screenshot docs/note-detail.png --script fixtures/note-detail.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/add-note.png --script fixtures/add-note.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/layers.png --script fixtures/layers.script fixtures/crossingWays.osm
+cargo run -- --screenshot docs/layer-dock-drag.png --script fixtures/layer-dock-drag.script fixtures/crossingWays.osm
+cargo run -- --screenshot docs/layer-order-before.png --script fixtures/layer-order-before.script fixtures/areas.osm
+cargo run -- --screenshot docs/layer-order-after.png --script fixtures/layer-order-after.script fixtures/areas.osm
 cargo run -- --screenshot docs/session.png --script fixtures/session.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/recovery.png --script fixtures/recovery.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/session-restore.png --script fixtures/session-restore.script fixtures/crossingWays.osm
@@ -945,6 +948,8 @@ detail (see [DESIGN.md](DESIGN.md#rendering-and-large-data-sets)).
 `docs/download.png`, `docs/download-dialog-last-area.png`, `docs/download-extent-union.png`, `docs/upload.png`, `docs/conflicts.png`,
 `docs/changeset-manager.png`, `docs/notes.png`, `docs/notes-dock.png`,
 `docs/note-detail.png`, `docs/layers.png`,
+`docs/layer-dock-drag.png`, `docs/layer-order-before.png`,
+`docs/layer-order-after.png`,
 `docs/multi-layer.png`, `docs/open-pbf.png`, `docs/notes-editing.png`,
 `docs/session.png`, `docs/recovery.png`, `docs/session-restore.png`,
 `docs/backup-preferences.png`, `docs/validator.png`, `docs/validator-fix.png`, `docs/advanced-info.png`,

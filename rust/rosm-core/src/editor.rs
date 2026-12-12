@@ -12,6 +12,7 @@ use std::ops::{Deref, DerefMut};
 use std::sync::Arc;
 
 use crate::model::{DataSet, IdGenerator, Member, Node, Relation, Tags, Way};
+use crate::plugin::MapModeOp;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EditError(pub String);
@@ -201,6 +202,30 @@ pub struct JoinAreasReport {
     /// The outer and inner ways of the result.
     pub ways: Vec<i64>,
 }
+
+/// One selection change a plugin map-mode event asked for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum MapModeSelectionOp {
+    /// Add one primitive to the selection.
+    Select(Primitive),
+    /// Empty the selection.
+    Clear,
+}
+
+/// What applying a plugin map-mode event's ops changed.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct MapModeEditReport {
+    /// Nodes created by `add_node` and by new coordinates in `add_way`.
+    pub nodes_added: Vec<i64>,
+    pub ways_added: Vec<i64>,
+    /// Primitives whose tags were changed.
+    pub tags_changed: Vec<Primitive>,
+    /// Selection changes in the order the guest asked for them.
+    pub selection: Vec<MapModeSelectionOp>,
+    /// Texts of the `message` ops.
+    pub messages: Vec<String>,
+}
+
 
 fn member_primitive(member: &Member) -> Primitive {
     match member.kind.as_str() {
@@ -618,6 +643,159 @@ impl Editor {
             relation.modified = true;
             data.insert_relation(relation);
             Ok(id)
+        })
+    }
+
+    /// Applies a plugin map-mode event's ops as ONE undoable command on this
+    /// (the active) data layer (ADR-032).
+    ///
+    /// Every op is checked inside the same command, so a bad one rolls the
+    /// whole list back: no partial edit and no undo entry. Ops that only
+    /// change the selection or show a message are not edits; an event with
+    /// nothing else returns without adding an undo step. `add_way` entries
+    /// that name the same new coordinate reuse one created node, so a guest
+    /// can describe a closed ring.
+    pub fn apply_map_mode_ops(
+        &mut self,
+        ops: &[MapModeOp],
+    ) -> Result<MapModeEditReport, EditError> {
+        use crate::plugin::{
+            MAX_MAP_MODE_OPS, MAX_MAP_MODE_WAY_NODES, MapModeWayNode, valid_wgs84,
+            validate_guest_tags,
+        };
+        if ops.len() > MAX_MAP_MODE_OPS {
+            return err(format!(
+                "{} ops, over the {MAX_MAP_MODE_OPS} op limit",
+                ops.len()
+            ));
+        }
+        let edits = ops.iter().any(|op| {
+            matches!(
+                op,
+                MapModeOp::AddNode { .. } | MapModeOp::AddWay { .. } | MapModeOp::SetTags { .. }
+            )
+        });
+        let apply_all =
+            |data: &mut DataSet, ids: &mut IdGenerator, report: &mut MapModeEditReport| {
+                for op in ops {
+                    match op {
+                        MapModeOp::AddNode { lat, lon, tags } => {
+                            if !valid_wgs84(*lat, *lon) {
+                                return err(format!("invalid node coordinate {lat},{lon}"));
+                            }
+                            validate_guest_tags(tags).map_err(EditError)?;
+                            let id = ids.new_node();
+                            let mut node = Node::new(id, *lat, *lon);
+                            node.tags = tags.clone();
+                            node.modified = true;
+                            data.insert_node(node);
+                            report.nodes_added.push(id);
+                        }
+                        MapModeOp::AddWay { nodes, tags } => {
+                            if nodes.is_empty() {
+                                return err("an added way needs at least one node");
+                            }
+                            if nodes.len() > MAX_MAP_MODE_WAY_NODES {
+                                return err(format!(
+                                    "a way has {} nodes, over the {MAX_MAP_MODE_WAY_NODES} limit",
+                                    nodes.len()
+                                ));
+                            }
+                            validate_guest_tags(tags).map_err(EditError)?;
+                            let mut references = Vec::with_capacity(nodes.len());
+                            // New coordinate entries at the same position
+                            // reuse one node, so [a, b, c, a] is a closed way.
+                            let mut created: Vec<(f64, f64, i64)> = Vec::new();
+                            for entry in nodes {
+                                let id = match entry {
+                                    MapModeWayNode::Id(id) => {
+                                        if data.node(*id).is_none() {
+                                            return err(format!("node {id} does not exist"));
+                                        }
+                                        *id
+                                    }
+                                    MapModeWayNode::New { lat, lon } => {
+                                        if !valid_wgs84(*lat, *lon) {
+                                            return err(format!(
+                                                "invalid way node coordinate {lat},{lon}"
+                                            ));
+                                        }
+                                        if let Some((_, _, id)) = created
+                                            .iter()
+                                            .find(|(entry_lat, entry_lon, _)| {
+                                                entry_lat == lat && entry_lon == lon
+                                            })
+                                        {
+                                            *id
+                                        } else {
+                                            let id = ids.new_node();
+                                            let mut node = Node::new(id, *lat, *lon);
+                                            node.modified = true;
+                                            data.insert_node(node);
+                                            created.push((*lat, *lon, id));
+                                            report.nodes_added.push(id);
+                                            id
+                                        }
+                                    }
+                                };
+                                references.push(id);
+                            }
+                            let id = ids.new_way();
+                            let mut way = Way::new(id);
+                            way.nodes = references;
+                            way.tags = tags.clone();
+                            way.modified = true;
+                            data.insert_way(way);
+                            report.ways_added.push(id);
+                        }
+                        MapModeOp::SetTags { primitive, tags } => {
+                            validate_guest_tags(tags).map_err(EditError)?;
+                            let target = match primitive {
+                                Primitive::Node(id) => data
+                                    .node_mut(*id)
+                                    .filter(|node| !node.deleted)
+                                    .map(|node| (&mut node.tags, &mut node.modified)),
+                                Primitive::Way(id) => data
+                                    .way_mut(*id)
+                                    .filter(|way| !way.deleted)
+                                    .map(|way| (&mut way.tags, &mut way.modified)),
+                                Primitive::Relation(id) => data
+                                    .relation_mut(*id)
+                                    .filter(|relation| !relation.deleted)
+                                    .map(|relation| (&mut relation.tags, &mut relation.modified)),
+                            };
+                            let Some((target_tags, modified)) = target else {
+                                return err(format!(
+                                    "primitive {} does not exist or is deleted",
+                                    primitive.id()
+                                ));
+                            };
+                            for (key, value) in tags.iter() {
+                                target_tags.put(key, value);
+                            }
+                            *modified = true;
+                            report.tags_changed.push(*primitive);
+                        }
+                        MapModeOp::Select { primitive } => {
+                            report.selection.push(MapModeSelectionOp::Select(*primitive));
+                        }
+                        MapModeOp::ClearSelection => {
+                            report.selection.push(MapModeSelectionOp::Clear);
+                        }
+                        MapModeOp::Message { text } => report.messages.push(text.clone()),
+                    }
+                }
+                Ok(())
+            };
+        if !edits {
+            let mut report = MapModeEditReport::default();
+            apply_all(&mut self.data, &mut self.ids, &mut report)?;
+            return Ok(report);
+        }
+        self.apply("Plugin map mode", |data, ids| {
+            let mut report = MapModeEditReport::default();
+            apply_all(data, ids, &mut report)?;
+            Ok(report)
         })
     }
 
@@ -5387,6 +5565,7 @@ fn merge_data(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::plugin::MapModeWayNode;
 
     fn three_node_way() -> Editor {
         let mut editor = Editor::from_data(DataSet::default());
@@ -7544,5 +7723,152 @@ mod tests {
         assert_eq!(relation.members[0].id, 3);
         editor.undo();
         assert_eq!(editor.data.relation(20).unwrap().members.len(), 2);
+    }
+
+    fn plugin_tags(entries: &[(&str, &str)]) -> Tags {
+        let mut tags = Tags::new();
+        for (key, value) in entries {
+            tags.put(*key, *value);
+        }
+        tags
+    }
+
+    #[test]
+    fn map_mode_ops_are_one_undo_step_with_tags_and_closed_geometry() {
+        let mut editor = Editor::from_data(DataSet::default());
+        let before_undo = editor.undo_len();
+        let ops = vec![
+            MapModeOp::AddNode {
+                lat: 52.0,
+                lon: 13.0,
+                tags: plugin_tags(&[("amenity", "bench")]),
+            },
+            MapModeOp::AddWay {
+                // [a, b, a]: the repeated coordinate is one node, so the way
+                // is really closed instead of merely ending at the same place.
+                nodes: vec![
+                    MapModeWayNode::New {
+                        lat: 52.5,
+                        lon: 13.4,
+                    },
+                    MapModeWayNode::New {
+                        lat: 52.51,
+                        lon: 13.41,
+                    },
+                    MapModeWayNode::New {
+                        lat: 52.5,
+                        lon: 13.4,
+                    },
+                ],
+                tags: plugin_tags(&[("building", "yes"), ("name", "WAT shed")]),
+            },
+        ];
+        let report = editor.apply_map_mode_ops(&ops).unwrap();
+        assert_eq!(editor.undo_len(), before_undo + 1, "exactly one undo step");
+        assert_eq!(report.nodes_added.len(), 3);
+        assert_eq!(report.ways_added.len(), 1);
+        let way = editor.data.way(report.ways_added[0]).unwrap();
+        assert_eq!(way.tags.get("building"), Some("yes"));
+        assert_eq!(way.tags.get("name"), Some("WAT shed"));
+        assert_eq!(way.nodes.len(), 3);
+        assert_eq!(way.nodes[0], way.nodes[2], "the ring is closed");
+        let first = editor.data.node(way.nodes[0]).unwrap();
+        let second = editor.data.node(way.nodes[1]).unwrap();
+        assert_eq!((first.lat, first.lon), (52.5, 13.4));
+        assert_eq!((second.lat, second.lon), (52.51, 13.41));
+        assert!(first.modified && second.modified);
+
+        assert!(editor.undo());
+        assert!(
+            editor.data.ways.is_empty() && editor.data.nodes.is_empty(),
+            "undo removes the way and its new nodes"
+        );
+    }
+
+    #[test]
+    fn a_bad_map_mode_op_rolls_back_the_whole_event() {
+        let mut editor = three_node_way();
+        let node = editor.data.node_ids().next().unwrap();
+        let undo_len = editor.undo_len();
+        let revision = editor.revision();
+        let ops = vec![
+            MapModeOp::AddNode {
+                lat: 1.0,
+                lon: 2.0,
+                tags: Tags::new(),
+            },
+            MapModeOp::SetTags {
+                primitive: Primitive::Node(node),
+                tags: plugin_tags(&[("name", "changed")]),
+            },
+            // The last op fails: the way does not exist.
+            MapModeOp::SetTags {
+                primitive: Primitive::Way(999),
+                tags: plugin_tags(&[("name", "missing")]),
+            },
+        ];
+        assert!(editor.apply_map_mode_ops(&ops).is_err());
+        assert_eq!(editor.undo_len(), undo_len, "no undo entry for a failed event");
+        assert_eq!(editor.revision(), revision);
+        assert_eq!(editor.data.nodes.len(), 3, "the added node was rolled back");
+        assert_eq!(editor.data.node(node).unwrap().tags.get("name"), None);
+    }
+
+    #[test]
+    fn selection_and_message_ops_add_no_undo_step() {
+        let mut editor = three_node_way();
+        let node = editor.data.node_ids().next().unwrap();
+        let undo_len = editor.undo_len();
+        let report = editor
+            .apply_map_mode_ops(&[
+                MapModeOp::Select {
+                    primitive: Primitive::Node(node),
+                },
+                MapModeOp::ClearSelection,
+                MapModeOp::Message {
+                    text: "hello".to_owned(),
+                },
+            ])
+            .unwrap();
+        assert_eq!(editor.undo_len(), undo_len);
+        assert_eq!(
+            report.selection,
+            vec![
+                MapModeSelectionOp::Select(Primitive::Node(node)),
+                MapModeSelectionOp::Clear
+            ]
+        );
+        assert_eq!(report.messages, vec!["hello".to_owned()]);
+    }
+
+    #[test]
+    fn map_mode_op_limits_and_bad_values_are_refused() {
+        let mut editor = Editor::from_data(DataSet::default());
+        let too_many: Vec<MapModeOp> = (0..=crate::plugin::MAX_MAP_MODE_OPS)
+            .map(|_| MapModeOp::ClearSelection)
+            .collect();
+        assert!(editor.apply_map_mode_ops(&too_many).is_err());
+
+        let bad_coordinate = [MapModeOp::AddNode {
+            lat: 91.0,
+            lon: 0.0,
+            tags: Tags::new(),
+        }];
+        assert!(editor.apply_map_mode_ops(&bad_coordinate).is_err());
+
+        let long_tag = [MapModeOp::AddNode {
+            lat: 1.0,
+            lon: 2.0,
+            tags: plugin_tags(&[("k", &"x".repeat(256))]),
+        }];
+        assert!(editor.apply_map_mode_ops(&long_tag).is_err());
+
+        let missing_node = [MapModeOp::AddWay {
+            nodes: vec![MapModeWayNode::Id(404)],
+            tags: Tags::new(),
+        }];
+        assert!(editor.apply_map_mode_ops(&missing_node).is_err());
+        assert!(editor.data.nodes.is_empty() && editor.data.ways.is_empty());
+        assert_eq!(editor.undo_len(), 0);
     }
 }

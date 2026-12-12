@@ -1,16 +1,20 @@
 //! Extension points: built-in trait modules now, WASM guests behind the same
-//! trait (ADR-017, ADR-031).
+//! trait (ADR-017, ADR-031, ADR-032).
 //!
-//! A plugin can add validator findings and map overlays; the GUI paints the
-//! overlays after the normal data layers. A built-in plugin is a plain Rust
-//! value registered in [`Registry`] at compile time. With the `wasm` feature,
-//! [`wasm::WasmPlugin`] loads a WebAssembly module from disk and implements
-//! the same trait, so the registry, Preferences list and hooks are shared.
+//! A plugin can add validator findings, map overlays and map modes. The GUI
+//! paints the overlays after the normal data layers. A map mode gets pointer
+//! events and returns edit ops the host applies to the active data layer as
+//! one undoable command, so a plugin never holds the editor itself. A built-in
+//! plugin is a plain Rust value registered in [`Registry`] at compile time.
+//! With the `wasm` feature, [`wasm::WasmPlugin`] loads a WebAssembly module
+//! from disk and implements the same trait, so the registry, Preferences list
+//! and hooks are shared.
 //!
 //! The trait lives in `rosm-core` because both halves of the app use it: the
 //! core runs a plugin's validator checks over [`DataSet`], and the GUI turns
-//! its [`MapOverlay`] values into screen shapes. Both guards are read-only, so
-//! a plugin cannot edit the document.
+//! its [`MapOverlay`] values into screen shapes and its map modes into toolbar
+//! toggles. The findings and overlays are read-only; edit access exists only
+//! through the map-mode op allow-list.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -102,6 +106,193 @@ pub enum PluginAction {
     Message(String),
     /// Put a short note in the status bar.
     Status(String),
+}
+
+/// Most edit ops one map-mode event may return (ADR-032).
+pub const MAX_MAP_MODE_OPS: usize = 4096;
+/// Most node entries one `add_way` op may carry.
+pub const MAX_MAP_MODE_WAY_NODES: usize = 2000;
+/// Longest tag key or value a guest edit op may set, in bytes.
+pub const MAX_PLUGIN_TAG_BYTES: usize = 255;
+/// Most tags one guest edit op may set.
+pub const MAX_PLUGIN_TAGS: usize = 255;
+/// Most map modes one plugin may offer.
+pub const MAX_MAP_MODES: usize = 32;
+/// Longest map-mode status line, in characters.
+pub const MAX_MAP_MODE_STATUS_CHARS: usize = 1024;
+/// Longest `message` op text, in characters.
+pub const MAX_MAP_MODE_MESSAGE_CHARS: usize = 2048;
+/// Icons a map mode may name. The GUI maps each to an inlined JOSM icon;
+/// anything else is a plugin problem, never a panic.
+pub const MAP_MODE_ICONS: &[&str] = &["buildings"];
+/// Cursors a map mode may name; unknown values fall back to `crosshair`.
+pub const MAP_MODE_CURSORS: &[&str] = &[
+    "crosshair",
+    "default",
+    "grab",
+    "grabbing",
+    "move",
+    "pointer",
+];
+
+/// One map mode a plugin offers (ADR-032).
+///
+/// The GUI shows a toolbar toggle per mode, binds `shortcut` and keeps the
+/// mode active until the user toggles it off or presses Escape.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MapMode {
+    pub id: String,
+    pub name: String,
+    /// A name from [`MAP_MODE_ICONS`].
+    pub icon: String,
+    /// Optional key gesture such as `B` or `Ctrl+B`.
+    pub shortcut: Option<String>,
+    /// A name from [`MAP_MODE_CURSORS`].
+    pub cursor: String,
+}
+
+/// Keyboard modifiers carried by a map-mode event.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Modifiers {
+    pub shift: bool,
+    pub ctrl: bool,
+    pub alt: bool,
+}
+
+impl Modifiers {
+    pub fn new(shift: bool, ctrl: bool, alt: bool) -> Self {
+        Self { shift, ctrl, alt }
+    }
+}
+
+/// What a map-mode event is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MapModeEventKind {
+    Press,
+    Drag,
+    Release,
+    Move,
+    DoubleClick,
+    Escape,
+}
+
+impl MapModeEventKind {
+    /// The lower-case name the guest JSON uses.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Press => "press",
+            Self::Drag => "drag",
+            Self::Release => "release",
+            Self::Move => "move",
+            Self::DoubleClick => "doubleclick",
+            Self::Escape => "escape",
+        }
+    }
+}
+
+/// One pointer event handed to an active map mode.
+///
+/// The host adds the document counts and the selection ids to the guest JSON;
+/// `position` is the geographic point under the pointer, when the event has
+/// one (an Escape has none).
+#[derive(Clone, Debug, PartialEq)]
+pub struct MapModeEvent {
+    pub mode: String,
+    pub kind: MapModeEventKind,
+    /// Pointer position in screen points relative to the map canvas.
+    pub screen: (f32, f32),
+    /// Geographic position under the pointer: `(lat, lon)`.
+    pub position: Option<(f64, f64)>,
+    /// Pointer button bitmask: 1 primary, 2 secondary, 4 middle.
+    pub buttons: u8,
+    pub modifiers: Modifiers,
+    /// Map canvas size in screen points.
+    pub size: (f32, f32),
+}
+
+/// One node entry of an `add_way` op: an existing id or a new position.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum MapModeWayNode {
+    Id(i64),
+    New { lat: f64, lon: f64 },
+}
+
+/// One edit a map mode asked the host to perform.
+///
+/// The host validates every op before touching the document and applies the
+/// whole list as one undoable command (ADR-032).
+#[derive(Clone, Debug, PartialEq)]
+pub enum MapModeOp {
+    AddNode {
+        lat: f64,
+        lon: f64,
+        tags: Tags,
+    },
+    AddWay {
+        nodes: Vec<MapModeWayNode>,
+        tags: Tags,
+    },
+    SetTags {
+        primitive: Primitive,
+        tags: Tags,
+    },
+    Select {
+        primitive: Primitive,
+    },
+    ClearSelection,
+    Message {
+        text: String,
+    },
+}
+
+/// The guest's answer to one map-mode event.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct MapModeResult {
+    pub ops: Vec<MapModeOp>,
+    /// Short line for the status bar, if the guest set one.
+    pub status: Option<String>,
+    /// Whether the mode handled the event and the normal tool must not see it.
+    pub consumed: bool,
+}
+
+/// Whether `lat`/`lon` are finite WGS84 coordinates.
+pub fn valid_wgs84(lat: f64, lon: f64) -> bool {
+    lat.is_finite()
+        && lon.is_finite()
+        && (-90.0..=90.0).contains(&lat)
+        && (-180.0..=180.0).contains(&lon)
+}
+
+/// Checks the tag limits a guest edit op must respect.
+///
+/// A key must be non-empty and, like every key and value, at most
+/// [`MAX_PLUGIN_TAG_BYTES`] bytes with no control characters. This is the same
+/// rule the host applies while parsing the guest JSON, repeated here so a
+/// caller of the editor API cannot bypass it.
+pub fn validate_guest_tags(tags: &Tags) -> Result<(), String> {
+    if tags.len() > MAX_PLUGIN_TAGS {
+        return Err(format!(
+            "{} tags, over the {MAX_PLUGIN_TAGS} tag limit",
+            tags.len()
+        ));
+    }
+    for (key, value) in tags.iter() {
+        if key.is_empty() {
+            return Err("a tag key must not be empty".to_owned());
+        }
+        for (what, text) in [("key", key), ("value", value)] {
+            if text.len() > MAX_PLUGIN_TAG_BYTES {
+                return Err(format!(
+                    "a tag {what} is {} bytes, over the {MAX_PLUGIN_TAG_BYTES} byte limit",
+                    text.len()
+                ));
+            }
+            if text.chars().any(char::is_control) {
+                return Err(format!("a tag {what} contains a control character"));
+            }
+        }
+    }
+    Ok(())
 }
 
 /// One line from a plugin's `env.log` call, kept in the per-plugin ring buffer.
@@ -224,6 +415,35 @@ pub trait Plugin {
     /// Runs one command; the returned actions are on the host allow-list.
     fn run_command(&self, _command: &str, _context: &PluginContext<'_>) -> Vec<PluginAction> {
         Vec::new()
+    }
+    /// Map modes this plugin offers, shown as toolbar toggles (ADR-032).
+    ///
+    /// A v1 plugin offers none; the WASM host reads them from the guest's
+    /// optional `map_modes` export.
+    fn map_modes(&self) -> Vec<MapMode> {
+        Vec::new()
+    }
+    /// Runs one pointer event of a map mode the plugin offered.
+    ///
+    /// The returned ops are applied by the host as one undoable edit on the
+    /// active data layer; a plugin never gets the editor itself.
+    fn map_mode_event(
+        &self,
+        _event: &MapModeEvent,
+        _context: &PluginContext<'_>,
+    ) -> MapModeResult {
+        MapModeResult::default()
+    }
+    /// Problems found while reading the plugin's own metadata (an unknown
+    /// map-mode icon, a duplicate shortcut). Shown in Preferences, never
+    /// panics.
+    fn plugin_problems(&self) -> Vec<String> {
+        Vec::new()
+    }
+    /// Why the host disabled this plugin for the rest of the session, if a
+    /// guest trapped, looped or returned garbage.
+    fn disabled_reason(&self) -> Option<String> {
+        None
     }
     /// The plugin's persisted setting map, for the `[plugins.settings.<id>]`
     /// config table. Only the guest itself can read or write the values.
@@ -417,6 +637,64 @@ impl Registry {
             .find(|plugin| plugin.id() == plugin_id)
             .map(|plugin| plugin.run_command(command, context))
             .unwrap_or_default()
+    }
+
+    /// Every map mode of every running plugin, tagged with its plugin id.
+    pub fn map_modes(&self) -> Vec<(String, MapMode)> {
+        self.enabled()
+            .flat_map(|plugin| {
+                let id = plugin.id().to_owned();
+                plugin
+                    .map_modes()
+                    .into_iter()
+                    .map(move |mode| (id.clone(), mode))
+            })
+            .collect()
+    }
+
+    /// Runs one map-mode event on the running plugin `plugin_id`.
+    ///
+    /// Returns `None` when the plugin is not running or does not offer the
+    /// mode, so the caller can keep the mode as a problem instead of silently
+    /// dropping the event.
+    pub fn run_map_mode(
+        &self,
+        plugin_id: &str,
+        mode: &str,
+        event: &MapModeEvent,
+        context: &PluginContext<'_>,
+    ) -> Option<MapModeResult> {
+        let plugin = self
+            .enabled()
+            .find(|plugin| plugin.id() == plugin_id)?;
+        if !plugin.map_modes().iter().any(|offer| offer.id == mode) {
+            return None;
+        }
+        Some(plugin.map_mode_event(event, context))
+    }
+
+    /// Problems reported by running plugins, keyed by plugin id.
+    pub fn plugin_problems(&self) -> Vec<(String, String)> {
+        self.enabled()
+            .flat_map(|plugin| {
+                let id = plugin.id().to_owned();
+                plugin
+                    .plugin_problems()
+                    .into_iter()
+                    .map(move |problem| (id.clone(), problem))
+            })
+            .collect()
+    }
+
+    /// Plugins the host disabled this session, keyed by plugin id.
+    pub fn disabled_plugins(&self) -> Vec<(String, String)> {
+        self.all()
+            .filter_map(|plugin| {
+                plugin
+                    .disabled_reason()
+                    .map(|reason| (plugin.id().to_owned(), reason))
+            })
+            .collect()
     }
 
     /// Every plugin's settings, keyed by plugin id, for the config file.

@@ -1,9 +1,9 @@
-//! The WASM plugin host (ADR-031).
+//! The WASM plugin host (ADR-031, ADR-032).
 //!
 //! A guest is one WebAssembly module. The host compiles it once, checks that
-//! it imports nothing but `env.log`, reads its metadata, and then instantiates
-//! a fresh store for every hook call, so guest memory and globals never leak
-//! from one call into the next.
+//! it imports nothing but `env.log` (and the optional settings imports), reads
+//! its metadata, and then instantiates a fresh store for every hook call, so
+//! guest memory and globals never leak from one call into the next.
 //!
 //! # ABI
 //!
@@ -21,6 +21,13 @@
 //! - `commands()` is optional and returns a packed JSON array of
 //!   `{id,title,shortcut?}`; `run_command(id_ptr, id_len, ctx_ptr, ctx_len)`
 //!   runs one and returns packed JSON with allow-listed host actions.
+//! - `abi_version() -> i32` is optional: absent means ABI 1, `2` adds map
+//!   modes. A v1 guest keeps working unchanged.
+//! - `map_modes() -> i64` (v2) returns packed JSON
+//!   `[{id,name,icon,shortcut?,cursor?}]`; `map_mode_event(ptr, len) -> i64`
+//!   receives one event JSON and returns `{ops,status?,consumed}`. The host
+//!   validates every op and applies the list as one undoable edit on the
+//!   active data layer through the editor command path.
 //! - The host imports are `env.log(level: i32, ptr: i32, len: i32)`,
 //!   `env.get_setting(key_ptr, key_len) -> i64` and
 //!   `env.set_setting(key_ptr, key_len, val_ptr, val_len) -> i32`. The level is
@@ -50,8 +57,9 @@
 //!
 //! The host enforces every limit in [`Limits`]: module size, linear memory,
 //! input/output size, fuel per call, and the number of findings/overlays. Any
-//! bad module is skipped at load with a reason; a trap during a hook logs and
-//! yields no findings/overlays. Neither path panics.
+//! bad module is skipped at load with a reason; a guest that traps, loops or
+//! returns garbage during a hook is disabled for the session with a status
+//! line, and yields no findings/overlays. Neither path panics.
 
 use std::collections::BTreeMap;
 use std::collections::BTreeSet;
@@ -65,11 +73,14 @@ use wasmi::{
     StoreLimits, StoreLimitsBuilder, ValType,
 };
 
-use crate::model::DataSet;
+use crate::model::{DataSet, Tags};
 use crate::plugin::trust::{ModuleTrust, TrustPolicy, sha256_hex};
 use crate::plugin::{
-    ActiveLayer, MapOverlay, Plugin, PluginAction, PluginCommand, PluginContext, PluginLogLine,
-    TEXT_OVERLAY_MAX_CHARS,
+    ActiveLayer, MAP_MODE_CURSORS, MAP_MODE_ICONS, MAX_MAP_MODE_MESSAGE_CHARS,
+    MAX_MAP_MODE_OPS, MAX_MAP_MODE_STATUS_CHARS, MAX_MAP_MODE_WAY_NODES, MAX_MAP_MODES,
+    MAX_PLUGIN_TAG_BYTES, MAX_PLUGIN_TAGS, MapMode, MapModeEvent, MapModeOp, MapModeResult,
+    MapModeWayNode, MapOverlay, Plugin, PluginAction, PluginCommand, PluginContext, PluginLogLine,
+    TEXT_OVERLAY_MAX_CHARS, valid_wgs84,
 };
 use crate::validation::{Primitive, Severity, ValidationError};
 
@@ -147,18 +158,34 @@ impl Default for Limits {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct WasmError {
     message: String,
+    /// True when the guest itself misbehaved (trap, fuel, garbage output) and
+    /// the host disables it for the session.
+    fatal: bool,
 }
 
 impl WasmError {
     fn new(message: impl Into<String>) -> Self {
         Self {
             message: message.into(),
+            fatal: false,
+        }
+    }
+
+    fn fatal(message: impl Into<String>) -> Self {
+        Self {
+            message: message.into(),
+            fatal: true,
         }
     }
 
     /// Human-readable reason shown in Preferences and the log.
     pub fn message(&self) -> &str {
         &self.message
+    }
+
+    /// Whether this error disables the guest for the session.
+    pub fn is_fatal(&self) -> bool {
+        self.fatal
     }
 }
 
@@ -209,6 +236,15 @@ pub struct WasmPlugin {
     engine: Engine,
     module: Module,
     limits: Limits,
+    /// The guest's declared ABI version: `abi_version` export, or 1 when absent.
+    abi_version: u32,
+    /// Map modes read from the optional `map_modes` export at load.
+    modes: Vec<MapMode>,
+    /// Metadata problems (unknown icon, duplicate shortcut) shown in Preferences.
+    problems: Vec<String>,
+    /// Set once when the guest trapped, looped or returned garbage; every
+    /// later call is a no-op for the rest of the session.
+    disabled: Mutex<Option<String>>,
     /// The guest's private setting map, shared with every instantiation.
     settings: Arc<Mutex<BTreeMap<String, String>>>,
     /// Log lines from `env.log`, kept newest-last in a bounded ring.
@@ -246,6 +282,10 @@ impl WasmPlugin {
             engine,
             module,
             limits,
+            abi_version: 1,
+            modes: Vec::new(),
+            problems: Vec::new(),
+            disabled: Mutex::new(None),
             settings: Arc::new(Mutex::new(BTreeMap::new())),
             log_lines: Arc::new(Mutex::new(Vec::new())),
         };
@@ -270,6 +310,18 @@ impl WasmPlugin {
             return Err(WasmError::new("`plugin_name` must not be empty"));
         }
         let description = plugin.metadata("plugin_description")?.unwrap_or_default();
+        let abi_version = plugin.call_noarg_i32("abi_version")?.unwrap_or(1);
+        if !matches!(abi_version, 1 | 2) {
+            return Err(WasmError::new(format!(
+                "unsupported ABI version {abi_version} (the host speaks 1 and 2)"
+            )));
+        }
+        plugin.abi_version = abi_version as u32;
+        if plugin.abi_version >= 2 {
+            let (modes, problems) = plugin.guest_map_modes()?;
+            plugin.modes = modes;
+            plugin.problems = problems;
+        }
         plugin.test_name = Box::leak(format!("WASM plugin: {name}").into_boxed_str());
         plugin.id = id;
         plugin.name = name;
@@ -379,6 +431,158 @@ impl WasmPlugin {
         Ok(Some(text))
     }
 
+    /// Calls an optional no-argument export returning an `i32`.
+    fn call_noarg_i32(&self, export: &'static str) -> Result<Option<i32>, WasmError> {
+        let (mut store, instance) = self.instantiate()?;
+        store
+            .set_fuel(self.limits.max_fuel)
+            .map_err(|error| WasmError::new(format!("could not set the fuel budget: {error}")))?;
+        let Ok(function) = instance.get_typed_func::<(), i32>(&store, export) else {
+            return Ok(None);
+        };
+        let value = function
+            .call(&mut store, ())
+            .map_err(|error| WasmError::new(format!("`{export}` trapped: {error}")))?;
+        Ok(Some(value))
+    }
+
+    /// Whether the module exports a function (checked again because a v2 guest
+    /// may offer modes without an event hook).
+    fn has_function_export(&self, export: &str) -> bool {
+        self.module
+            .exports()
+            .any(|entry| entry.name() == export && entry.ty().func().is_some())
+    }
+
+    /// Reads the v2 `map_modes` metadata export.
+    ///
+    /// Structural JSON errors fail the load; one bad entry (unknown icon,
+    /// duplicate id or shortcut) becomes a problem and is skipped, so a typo
+    /// in one mode does not hide the others or panic.
+    fn guest_map_modes(&self) -> Result<(Vec<MapMode>, Vec<String>), WasmError> {
+        let mut problems = Vec::new();
+        let (mut store, instance) = self.instantiate()?;
+        store
+            .set_fuel(self.limits.max_fuel)
+            .map_err(|error| WasmError::new(format!("could not set the fuel budget: {error}")))?;
+        let Ok(function) = instance.get_typed_func::<(), i64>(&store, "map_modes") else {
+            return Ok((Vec::new(), problems));
+        };
+        let packed = function
+            .call(&mut store, ())
+            .map_err(|error| WasmError::new(format!("`map_modes` trapped: {error}")))?;
+        let bytes = read_packed(
+            &store,
+            &instance,
+            packed,
+            self.limits.max_output_bytes,
+            "map_modes",
+            self.limits.max_output_bytes,
+        )?;
+        if bytes.is_empty() {
+            return Ok((Vec::new(), problems));
+        }
+        let entries: Vec<GuestMapMode> = serde_json::from_slice(&bytes)
+            .map_err(|error| WasmError::new(format!("map_modes returned bad JSON: {error}")))?;
+        if entries.len() > MAX_MAP_MODES {
+            problems.push(format!(
+                "map_modes returned {} modes, over the {MAX_MAP_MODES} limit; the rest were ignored",
+                entries.len()
+            ));
+        }
+        let mut modes: Vec<MapMode> = Vec::new();
+        for entry in entries.into_iter().take(MAX_MAP_MODES) {
+            match self.mode_from_guest(entry, &modes) {
+                Ok(mode) => modes.push(mode),
+                Err(problem) => problems.push(problem),
+            }
+        }
+        if !modes.is_empty() && !self.has_function_export("map_mode_event") {
+            problems.push(
+                "map_modes offered modes but the module has no `map_mode_event` export".to_owned(),
+            );
+            modes.clear();
+        }
+        Ok((modes, problems))
+    }
+
+    /// Validates one guest mode entry against the host allow-lists.
+    fn mode_from_guest(
+        &self,
+        entry: GuestMapMode,
+        accepted: &[MapMode],
+    ) -> Result<MapMode, String> {
+        let id = entry.id.trim().to_owned();
+        if id.is_empty() || id.len() > 64 {
+            return Err("a map mode id must be 1 to 64 bytes".to_owned());
+        }
+        if !id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+        {
+            return Err(format!(
+                "map mode id `{id}` may only contain ASCII letters, digits, `-`, `_` and `.`"
+            ));
+        }
+        if accepted.iter().any(|mode| mode.id == id) {
+            return Err(format!("duplicate map mode id `{id}`"));
+        }
+        let name = entry.name.trim();
+        if name.is_empty() {
+            return Err(format!("map mode `{id}` has an empty name"));
+        }
+        let icon = entry.icon.trim().to_owned();
+        if !MAP_MODE_ICONS.contains(&icon.as_str()) {
+            return Err(format!(
+                "map mode `{id}` names unknown icon `{icon}` (known: {})",
+                MAP_MODE_ICONS.join(", ")
+            ));
+        }
+        let shortcut = match entry.shortcut.map(|text| text.trim().to_owned()) {
+            Some(text) if text.is_empty() => None,
+            Some(text) => {
+                if text.len() > 32
+                    || !text
+                        .chars()
+                        .all(|c| c.is_ascii_alphanumeric() || c == '+')
+                {
+                    return Err(format!(
+                        "map mode `{id}` has an invalid shortcut `{text}`"
+                    ));
+                }
+                if accepted.iter().any(|mode| {
+                    mode.shortcut
+                        .as_deref()
+                        .is_some_and(|other| other.eq_ignore_ascii_case(&text))
+                }) {
+                    return Err(format!(
+                        "map mode `{id}` reuses the shortcut `{text}` of another mode"
+                    ));
+                }
+                Some(text)
+            }
+            None => None,
+        };
+        let cursor = entry
+            .cursor
+            .map(|text| text.trim().to_ascii_lowercase())
+            .filter(|text| !text.is_empty())
+            .unwrap_or_else(|| "crosshair".to_owned());
+        if !MAP_MODE_CURSORS.contains(&cursor.as_str()) {
+            return Err(format!(
+                "map mode `{id}` names unknown cursor `{cursor}` (known: {})",
+                MAP_MODE_CURSORS.join(", ")
+            ));
+        }
+        Ok(MapMode {
+            id,
+            name: name.chars().take(160).collect(),
+            icon,
+            shortcut,
+            cursor,
+        })
+    }
+
     /// Serialises the hook context, instantiates the guest, and runs one hook.
     fn run_hook(
         &self,
@@ -391,18 +595,27 @@ impl WasmPlugin {
                 self.limits.max_input_bytes
             ))
         })?;
-        let (mut store, instance) = self.instantiate()?;
+        self.call_guest(export, &input)
+    }
+
+    /// Calls a `(ptr, len) -> packed` guest export with `input` as its argument.
+    fn call_guest(&self, export: &'static str, input: &[u8]) -> Result<Vec<u8>, WasmError> {
+        let (mut store, instance) = self
+            .instantiate()
+            .map_err(|error| WasmError::fatal(error.message))?;
         store
             .set_fuel(self.limits.max_fuel)
             .map_err(|error| WasmError::new(format!("could not set the fuel budget: {error}")))?;
-        let (pointer, length) = write_guest_bytes(&mut store, &instance, &input)?;
-        reserve_scratch(&mut store, &instance)?;
+        let (pointer, length) = write_guest_bytes(&mut store, &instance, input)
+            .map_err(|error| WasmError::fatal(error.message))?;
+        reserve_scratch(&mut store, &instance)
+            .map_err(|error| WasmError::fatal(error.message))?;
         let function = instance
             .get_typed_func::<(i32, i32), i64>(&store, export)
             .map_err(|_| WasmError::new(format!("missing or mistyped export `{export}`")))?;
         let packed = function
             .call(&mut store, (pointer, length))
-            .map_err(|error| WasmError::new(format!("`{export}` trapped: {error}")))?;
+            .map_err(|error| WasmError::fatal(format!("`{export}` trapped: {error}")))?;
         if packed == 0 {
             return Ok(Vec::new());
         }
@@ -414,6 +627,19 @@ impl WasmPlugin {
             export,
             self.limits.max_output_bytes,
         )
+        .map_err(|error| WasmError::fatal(error.message))
+    }
+
+    /// Runs one map-mode event through the v2 guest and parses its answer.
+    fn run_map_mode(
+        &self,
+        event: &MapModeEvent,
+        context: &PluginContext<'_>,
+    ) -> Result<MapModeResult, WasmError> {
+        let input = map_mode_event_json(event, context, self.limits.max_input_bytes)
+            .ok_or_else(|| WasmError::new("the map-mode event is over the input limit"))?;
+        let bytes = self.call_guest("map_mode_event", &input)?;
+        parse_map_mode_result(&bytes)
     }
 
     /// Calls the optional `commands` export and parses its JSON array.
@@ -489,7 +715,7 @@ impl WasmPlugin {
             return Ok(Vec::new());
         }
         let findings: Vec<GuestFinding> = serde_json::from_slice(bytes)
-            .map_err(|error| WasmError::new(format!("validate returned bad JSON: {error}")))?;
+            .map_err(|error| WasmError::fatal(format!("validate returned bad JSON: {error}")))?;
         if findings.len() > self.limits.max_findings {
             return Err(WasmError::new(format!(
                 "validate returned {} findings, over the {} limit",
@@ -523,7 +749,7 @@ impl WasmPlugin {
             return Ok(Vec::new());
         }
         let overlays: Vec<GuestOverlay> = serde_json::from_slice(bytes)
-            .map_err(|error| WasmError::new(format!("map_overlays returned bad JSON: {error}")))?;
+            .map_err(|error| WasmError::fatal(format!("map_overlays returned bad JSON: {error}")))?;
         if overlays.len() > self.limits.max_overlays {
             return Err(WasmError::new(format!(
                 "map_overlays returned {} overlays, over the {} limit",
@@ -542,7 +768,7 @@ impl WasmPlugin {
             return Ok(Vec::new());
         }
         let commands: Vec<GuestCommand> = serde_json::from_slice(bytes)
-            .map_err(|error| WasmError::new(format!("commands returned bad JSON: {error}")))?;
+            .map_err(|error| WasmError::fatal(format!("commands returned bad JSON: {error}")))?;
         if commands.len() > MAX_COMMANDS {
             return Err(WasmError::new(format!(
                 "commands returned {} entries, over the {MAX_COMMANDS} limit",
@@ -584,6 +810,54 @@ impl WasmPlugin {
 
     fn warn(&self, export: &str, error: &WasmError) {
         eprintln!("warning: WASM plugin {} `{export}`: {error}", self.id);
+        if error.is_fatal() {
+            self.disable(&format!("`{export}`: {error}"));
+        }
+    }
+
+    /// Disables the guest for the rest of the session, keeping the first
+    /// reason. The reason is also written to the plugin log ring so the GUI
+    /// can show it in the status bar and the log panel.
+    fn disable(&self, reason: &str) {
+        let first = match self.disabled.lock() {
+            Ok(mut slot) => {
+                if slot.is_some() {
+                    false
+                } else {
+                    *slot = Some(reason.to_owned());
+                    true
+                }
+            }
+            Err(_) => false,
+        };
+        if !first {
+            return;
+        }
+        let message = format!("disabled for this session: {reason}");
+        eprintln!("warning: WASM plugin {} {message}", self.id);
+        let timestamp_millis = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|duration| duration.as_millis() as u64)
+            .unwrap_or(0);
+        if let Ok(mut ring) = self.log_lines.lock() {
+            if ring.len() >= MAX_LOG_LINES_KEPT {
+                ring.remove(0);
+            }
+            ring.push(PluginLogLine {
+                plugin_id: self.id.clone(),
+                level: "error".to_owned(),
+                message,
+                timestamp_millis,
+            });
+        }
+    }
+
+    /// A disabled guest runs no export any more.
+    fn is_disabled(&self) -> bool {
+        self.disabled
+            .lock()
+            .map(|slot| slot.is_some())
+            .unwrap_or(true)
     }
 }
 
@@ -621,6 +895,9 @@ impl Plugin for WasmPlugin {
     }
 
     fn validate_with(&self, context: &PluginContext<'_>) -> Vec<ValidationError> {
+        if self.is_disabled() {
+            return Vec::new();
+        }
         match self.run_hook("validate", context) {
             Ok(bytes) => match self.parse_findings(&bytes) {
                 Ok(findings) => findings,
@@ -641,6 +918,9 @@ impl Plugin for WasmPlugin {
     }
 
     fn map_overlays_with(&self, context: &PluginContext<'_>) -> Vec<MapOverlay> {
+        if self.is_disabled() {
+            return Vec::new();
+        }
         match self.run_hook("map_overlays", context) {
             Ok(bytes) => match self.parse_overlays(&bytes) {
                 Ok(overlays) => overlays,
@@ -657,6 +937,9 @@ impl Plugin for WasmPlugin {
     }
 
     fn commands(&self) -> Vec<PluginCommand> {
+        if self.is_disabled() {
+            return Vec::new();
+        }
         match self.guest_commands() {
             Ok(commands) => commands,
             Err(error) => {
@@ -667,6 +950,9 @@ impl Plugin for WasmPlugin {
     }
 
     fn run_command(&self, command: &str, context: &PluginContext<'_>) -> Vec<PluginAction> {
+        if self.is_disabled() {
+            return Vec::new();
+        }
         match self.run_command_actions(command, context) {
             Ok(actions) => actions,
             Err(error) => {
@@ -674,6 +960,38 @@ impl Plugin for WasmPlugin {
                 Vec::new()
             }
         }
+    }
+
+    fn map_modes(&self) -> Vec<MapMode> {
+        if self.is_disabled() {
+            return Vec::new();
+        }
+        self.modes.clone()
+    }
+
+    fn map_mode_event(
+        &self,
+        event: &MapModeEvent,
+        context: &PluginContext<'_>,
+    ) -> MapModeResult {
+        if self.is_disabled() {
+            return MapModeResult::default();
+        }
+        match self.run_map_mode(event, context) {
+            Ok(result) => result,
+            Err(error) => {
+                self.warn("map_mode_event", &error);
+                MapModeResult::default()
+            }
+        }
+    }
+
+    fn plugin_problems(&self) -> Vec<String> {
+        self.problems.clone()
+    }
+
+    fn disabled_reason(&self) -> Option<String> {
+        self.disabled.lock().ok().and_then(|slot| slot.clone())
     }
 
     fn plugin_settings(&self) -> BTreeMap<String, String> {
@@ -1126,6 +1444,13 @@ fn check_exports(module: &Module) -> Result<(), WasmError> {
             &[ValType::I32, ValType::I32, ValType::I32, ValType::I32][..],
             &[ValType::I64][..],
         ),
+        ("abi_version", &[][..], &[ValType::I32][..]),
+        ("map_modes", &[][..], &[ValType::I64][..]),
+        (
+            "map_mode_event",
+            &[ValType::I32, ValType::I32][..],
+            &[ValType::I64][..],
+        ),
         ("alloc", &[ValType::I32][..], &[ValType::I32][..]),
     ] {
         let function = match export(name) {
@@ -1133,7 +1458,15 @@ fn check_exports(module: &Module) -> Result<(), WasmError> {
             Some(_) => {
                 return Err(WasmError::new(format!("export `{name}` is not a function")));
             }
-            None if matches!(name, "plugin_description" | "commands" | "run_command") => continue,
+            None if matches!(
+                name,
+                "plugin_description"
+                    | "commands"
+                    | "run_command"
+                    | "abi_version"
+                    | "map_modes"
+                    | "map_mode_event"
+            ) => continue,
             None => {
                 return Err(WasmError::new(format!(
                     "missing exported function `{name}`"
@@ -1188,6 +1521,73 @@ struct GuestCommand {
     shortcut: Option<String>,
 }
 
+/// One entry of the v2 `map_modes` JSON array.
+#[derive(serde::Deserialize)]
+struct GuestMapMode {
+    id: String,
+    #[serde(default)]
+    name: String,
+    #[serde(default)]
+    icon: String,
+    #[serde(default)]
+    shortcut: Option<String>,
+    #[serde(default)]
+    cursor: Option<String>,
+}
+
+/// The v2 `map_mode_event` answer.
+#[derive(serde::Deserialize)]
+struct GuestMapModeResult {
+    #[serde(default)]
+    ops: Vec<GuestMapModeOp>,
+    #[serde(default)]
+    status: Option<String>,
+    #[serde(default)]
+    consumed: bool,
+}
+
+/// One edit op. An unknown `op` fails to deserialize, so a garbage answer is
+/// rejected as a whole instead of half-applied.
+#[derive(serde::Deserialize)]
+#[serde(tag = "op", rename_all = "snake_case")]
+enum GuestMapModeOp {
+    AddNode {
+        lat: f64,
+        lon: f64,
+        #[serde(default)]
+        tags: BTreeMap<String, String>,
+    },
+    AddWay {
+        nodes: Vec<GuestWayNode>,
+        #[serde(default)]
+        tags: BTreeMap<String, String>,
+    },
+    SetTags {
+        #[serde(rename = "type")]
+        kind: String,
+        id: i64,
+        #[serde(default)]
+        tags: BTreeMap<String, String>,
+    },
+    Select {
+        #[serde(rename = "type")]
+        kind: String,
+        id: i64,
+    },
+    ClearSelection,
+    Message {
+        #[serde(default)]
+        text: String,
+    },
+}
+
+#[derive(serde::Deserialize)]
+#[serde(untagged)]
+enum GuestWayNode {
+    Id(i64),
+    New { lat: f64, lon: f64 },
+}
+
 #[derive(serde::Deserialize)]
 struct GuestActionList {
     #[serde(default)]
@@ -1226,7 +1626,7 @@ fn parse_actions(bytes: &[u8]) -> Result<Vec<PluginAction>, WasmError> {
         return Ok(Vec::new());
     }
     let list: GuestActionList = serde_json::from_slice(bytes)
-        .map_err(|error| WasmError::new(format!("run_command returned bad JSON: {error}")))?;
+        .map_err(|error| WasmError::fatal(format!("run_command returned bad JSON: {error}")))?;
     if list.actions.len() > MAX_COMMAND_ACTIONS {
         return Err(WasmError::new(format!(
             "run_command returned {} actions, over the {MAX_COMMAND_ACTIONS} limit",
@@ -1273,6 +1673,206 @@ fn parse_actions(bytes: &[u8]) -> Result<Vec<PluginAction>, WasmError> {
         }
     }
     Ok(out)
+}
+
+/// Serialises one map-mode event for the guest.
+///
+/// The field order is fixed (`kind` first) so a small WAT guest can branch on
+/// the kind byte without a JSON parser, the same trick the hook prologue uses.
+/// The document counts and the selection ids come from `context`, the active
+/// layer the event runs against.
+fn map_mode_event_json(
+    event: &MapModeEvent,
+    context: &PluginContext<'_>,
+    limit: usize,
+) -> Option<Vec<u8>> {
+    let number = |value: f64| {
+        if value.is_finite() {
+            serde_json::Number::from_f64(value)
+                .map(|number| number.to_string())
+                .unwrap_or_else(|| "null".to_owned())
+        } else {
+            "null".to_owned()
+        }
+    };
+    let (lat, lon) = match event.position {
+        Some((lat, lon)) => (number(lat), number(lon)),
+        None => ("null".to_owned(), "null".to_owned()),
+    };
+    let screen_x = number(event.screen.0 as f64);
+    let screen_y = number(event.screen.1 as f64);
+    let size_w = number(event.size.0.max(0.0) as f64);
+    let size_h = number(event.size.1.max(0.0) as f64);
+    let mode = serde_json::to_string(&event.mode).ok()?;
+    let mut nodes = Vec::new();
+    let mut ways = Vec::new();
+    let mut relations = Vec::new();
+    for selected in &context.selection {
+        match selected.primitive {
+            crate::editor::Primitive::Node(id) => nodes.push(id.to_string()),
+            crate::editor::Primitive::Way(id) => ways.push(id.to_string()),
+            crate::editor::Primitive::Relation(id) => relations.push(id.to_string()),
+        }
+    }
+    let json = format!(
+        "{{\"kind\":\"{kind}\",\"mode\":{mode},\"screen\":[{screen_x},{screen_y}],\
+         \"lat\":{lat},\"lon\":{lon},\"buttons\":{buttons},\
+         \"modifiers\":{{\"shift\":{shift},\"ctrl\":{ctrl},\"alt\":{alt}}},\
+         \"size\":[{size_w},{size_h}],\
+         \"data\":{{\"nodes\":{nodes_count},\"ways\":{ways_count},\"relations\":{relations_count}}},\
+         \"selection\":{{\"nodes\":[{nodes}],\"ways\":[{ways}],\"relations\":[{relations}]}}}}",
+        kind = event.kind.as_str(),
+        buttons = event.buttons,
+        shift = event.modifiers.shift,
+        ctrl = event.modifiers.ctrl,
+        alt = event.modifiers.alt,
+        nodes_count = context.data.nodes.len(),
+        ways_count = context.data.ways.len(),
+        relations_count = context.data.relations.len(),
+        nodes = nodes.join(","),
+        ways = ways.join(","),
+        relations = relations.join(","),
+    );
+    (json.len() <= limit).then(|| json.into_bytes())
+}
+
+/// Parses the v2 `map_mode_event` answer.
+///
+/// Malformed JSON is fatal (the guest is garbage), while an op over a limit is
+/// refused without disabling the guest: nothing is edited in either case.
+fn parse_map_mode_result(bytes: &[u8]) -> Result<MapModeResult, WasmError> {
+    if bytes.is_empty() {
+        return Ok(MapModeResult::default());
+    }
+    let guest: GuestMapModeResult = serde_json::from_slice(bytes)
+        .map_err(|error| WasmError::fatal(format!("map_mode_event returned bad JSON: {error}")))?;
+    if guest.ops.len() > MAX_MAP_MODE_OPS {
+        return Err(WasmError::new(format!(
+            "map_mode_event returned {} ops, over the {MAX_MAP_MODE_OPS} limit",
+            guest.ops.len()
+        )));
+    }
+    let mut ops = Vec::with_capacity(guest.ops.len());
+    for op in guest.ops {
+        ops.push(match op {
+            GuestMapModeOp::AddNode { lat, lon, tags } => {
+                if !valid_wgs84(lat, lon) {
+                    return Err(WasmError::new(format!(
+                        "add_node has an invalid coordinate {lat},{lon}"
+                    )));
+                }
+                MapModeOp::AddNode {
+                    lat,
+                    lon,
+                    tags: guest_tags(tags)?,
+                }
+            }
+            GuestMapModeOp::AddWay { nodes, tags } => {
+                if nodes.is_empty() || nodes.len() > MAX_MAP_MODE_WAY_NODES {
+                    return Err(WasmError::new(format!(
+                        "add_way needs 1 to {MAX_MAP_MODE_WAY_NODES} nodes, got {}",
+                        nodes.len()
+                    )));
+                }
+                let mut converted = Vec::with_capacity(nodes.len());
+                for node in nodes {
+                    converted.push(match node {
+                        GuestWayNode::Id(id) => MapModeWayNode::Id(id),
+                        GuestWayNode::New { lat, lon } => {
+                            if !valid_wgs84(lat, lon) {
+                                return Err(WasmError::new(format!(
+                                    "add_way has an invalid node coordinate {lat},{lon}"
+                                )));
+                            }
+                            MapModeWayNode::New { lat, lon }
+                        }
+                    });
+                }
+                MapModeOp::AddWay {
+                    nodes: converted,
+                    tags: guest_tags(tags)?,
+                }
+            }
+            GuestMapModeOp::SetTags { kind, id, tags } => MapModeOp::SetTags {
+                primitive: guest_primitive(&kind, id)?,
+                tags: guest_tags(tags)?,
+            },
+            GuestMapModeOp::Select { kind, id } => MapModeOp::Select {
+                primitive: guest_primitive(&kind, id)?,
+            },
+            GuestMapModeOp::ClearSelection => MapModeOp::ClearSelection,
+            GuestMapModeOp::Message { text } => {
+                let text = plugin_text(&text, MAX_MAP_MODE_MESSAGE_CHARS);
+                if text.is_empty() {
+                    continue;
+                }
+                MapModeOp::Message { text }
+            }
+        });
+    }
+    let status = guest
+        .status
+        .map(|text| plugin_text(&text, MAX_MAP_MODE_STATUS_CHARS))
+        .filter(|text| !text.is_empty());
+    Ok(MapModeResult {
+        ops,
+        status,
+        consumed: guest.consumed,
+    })
+}
+
+/// Validates and converts a guest tag map.
+fn guest_tags(tags: BTreeMap<String, String>) -> Result<Tags, WasmError> {
+    if tags.len() > MAX_PLUGIN_TAGS {
+        return Err(WasmError::new(format!(
+            "{} tags, over the {MAX_PLUGIN_TAGS} tag limit",
+            tags.len()
+        )));
+    }
+    let mut out = Tags::new();
+    for (key, value) in tags {
+        if key.is_empty() {
+            return Err(WasmError::new("a tag key must not be empty"));
+        }
+        for (what, text) in [("key", key.as_str()), ("value", value.as_str())] {
+            if text.len() > MAX_PLUGIN_TAG_BYTES {
+                return Err(WasmError::new(format!(
+                    "a tag {what} is {} bytes, over the {MAX_PLUGIN_TAG_BYTES} byte limit",
+                    text.len()
+                )));
+            }
+            if text.chars().any(char::is_control) {
+                return Err(WasmError::new(format!(
+                    "a tag {what} contains a control character"
+                )));
+            }
+        }
+        out.put(key, value);
+    }
+    Ok(out)
+}
+
+/// Maps the guest's primitive type name onto the editor's type.
+fn guest_primitive(kind: &str, id: i64) -> Result<EditorPrimitive, WasmError> {
+    if id == 0 {
+        return Err(WasmError::new("a primitive id must not be 0"));
+    }
+    match kind.to_ascii_lowercase().as_str() {
+        "node" => Ok(EditorPrimitive::Node(id)),
+        "way" => Ok(EditorPrimitive::Way(id)),
+        "relation" => Ok(EditorPrimitive::Relation(id)),
+        _ => Err(WasmError::new(format!("unknown primitive type `{kind}`"))),
+    }
+}
+
+/// One line of guest text with control characters dropped and a hard cap.
+fn plugin_text(text: &str, maximum: usize) -> String {
+    text.chars()
+        .filter(|character| !character.is_control())
+        .take(maximum)
+        .collect::<String>()
+        .trim()
+        .to_owned()
 }
 
 #[derive(serde::Deserialize)]
@@ -2413,5 +3013,341 @@ mod tests {
         )"#;
         let error = load_error(wrong, Limits::default());
         assert!(error.message().contains("unsupported import"), "{error}");
+    }
+
+    use crate::plugin::{MapModeEventKind, Modifiers};
+
+    fn mode_event(kind: MapModeEventKind) -> MapModeEvent {
+        MapModeEvent {
+            mode: "buildings".to_owned(),
+            kind,
+            screen: (10.0, 20.0),
+            position: Some((52.5, 13.4)),
+            buttons: 1,
+            modifiers: Modifiers::new(true, false, true),
+            size: (800.0, 600.0),
+        }
+    }
+
+    /// A v2 guest whose `map_mode_event` answers the press with `press` and
+    /// every other kind with an empty result. The kind byte is at offset 9 of
+    /// the event JSON (`{"kind":"...`), so the WAT needs no JSON parser.
+    fn v2_guest(modes: &str, press: &str) -> String {
+        let empty = r#"{"ops":[],"consumed":true}"#;
+        format!(
+            r#"
+(module
+  (memory (export "memory") 1 4)
+  (data (i32.const 1024) "example")
+  (data (i32.const 1031) "Example plugin")
+  (data (i32.const 2048) "{modes}")
+  (data (i32.const 4096) "{press}")
+  (data (i32.const 8192) "{empty}")
+  (func (export "alloc") (param i32) (result i32) (i32.const 512))
+  (func (export "plugin_id") (result i64) (i64.const 0x040000000007))
+  (func (export "plugin_name") (result i64) (i64.const 0x04070000000E))
+  (func (export "abi_version") (result i32) (i32.const 2))
+  (func (export "validate") (param i32 i32) (result i64) (i64.const 0))
+  (func (export "map_overlays") (param i32 i32) (result i64) (i64.const 0))
+  (func (export "map_modes") (result i64) {modes_result})
+  (func (export "map_mode_event") (param $ptr i32) (param $len i32) (result i64)
+    (if (result i64)
+      (i32.eq (i32.load8_u (i32.add (local.get $ptr) (i32.const 9))) (i32.const 112))
+      (then {press_result})
+      (else {empty_result})))
+)"#,
+            modes = escaped(modes),
+            press = escaped(press),
+            empty = escaped(empty),
+            modes_result = packed(2048, modes.len()),
+            press_result = packed(4096, press.len()),
+            empty_result = packed(8192, empty.len()),
+        )
+    }
+
+    const V2_MODES: &str = r#"[{"id":"buildings","name":"Buildings","icon":"buildings","shortcut":"B","cursor":"crosshair"}]"#;
+
+    #[test]
+    fn v2_map_modes_are_offered_and_bad_entries_become_problems() {
+        let modes = r#"[{"id":"buildings","name":"Buildings","icon":"buildings","shortcut":"B","cursor":"crosshair"},{"id":"bad-icon","name":"Bad icon","icon":"no-such-icon"},{"id":"dup-shortcut","name":"Duplicate","icon":"buildings","shortcut":"b"},{"id":"bad-cursor","name":"Bad cursor","icon":"buildings","cursor":"laser"}]"#;
+        let plugin = plugin(&v2_guest(modes, "{}"));
+        let offered = plugin.map_modes();
+        assert_eq!(offered.len(), 1);
+        assert_eq!(offered[0].id, "buildings");
+        assert_eq!(offered[0].name, "Buildings");
+        assert_eq!(offered[0].shortcut.as_deref(), Some("B"));
+        assert_eq!(offered[0].cursor, "crosshair");
+        let problems = plugin.plugin_problems();
+        assert!(
+            problems.iter().any(|problem| problem.contains("unknown icon")),
+            "{problems:?}"
+        );
+        assert!(
+            problems
+                .iter()
+                .any(|problem| problem.contains("reuses the shortcut")),
+            "{problems:?}"
+        );
+        assert!(
+            problems
+                .iter()
+                .any(|problem| problem.contains("unknown cursor")),
+            "{problems:?}"
+        );
+    }
+
+    #[test]
+    fn v2_map_mode_event_returns_ops_status_and_consumed() {
+        let press = r#"{"ops":[{"op":"add_way","nodes":[{"lat":52.5,"lon":13.4},{"lat":52.51,"lon":13.41},{"lat":52.5,"lon":13.4}],"tags":{"building":"yes"}}],"status":"added a shed","consumed":true}"#;
+        let plugin = plugin(&v2_guest(V2_MODES, press));
+        let data = DataSet::default();
+        let context = PluginContext::new(&data);
+        let result = plugin.map_mode_event(&mode_event(MapModeEventKind::Press), &context);
+        assert!(result.consumed);
+        assert_eq!(result.status.as_deref(), Some("added a shed"));
+        assert_eq!(result.ops.len(), 1);
+        match &result.ops[0] {
+            MapModeOp::AddWay { nodes, tags } => {
+                assert_eq!(nodes.len(), 3);
+                assert_eq!(tags.get("building"), Some("yes"));
+            }
+            other => panic!("unexpected op {other:?}"),
+        }
+        // A drag gets the empty answer and the guest is still healthy.
+        let drag = plugin.map_mode_event(&mode_event(MapModeEventKind::Drag), &context);
+        assert!(drag.ops.is_empty() && drag.consumed);
+        assert!(plugin.disabled_reason().is_none());
+    }
+
+    #[test]
+    fn a_v1_guest_still_loads_and_validates() {
+        // No `abi_version` export at all: the module is a v1 guest.
+        let v1 = plugin(BASIC);
+        assert_eq!(v1.abi_version, 1);
+        assert!(v1.map_modes().is_empty());
+        assert!(v1.plugin_problems().is_empty());
+        let mut data = DataSet::default();
+        data.insert_node(Node::new(7, 52.5, 13.4));
+        assert_eq!(v1.validate(&data).len(), 1);
+
+        // An explicit `abi_version` of 1 is the same.
+        let explicit = BASIC.replace(
+            "(func (export \"plugin_id\")",
+            "(func (export \"abi_version\") (result i32) (i32.const 1))\n  (func (export \"plugin_id\")",
+        );
+        let explicit_plugin = plugin(&explicit);
+        assert_eq!(explicit_plugin.abi_version, 1);
+        assert_eq!(explicit_plugin.validate(&data).len(), 1);
+    }
+
+    #[test]
+    fn an_unsupported_abi_version_is_rejected() {
+        let source = BASIC.replace(
+            "(func (export \"plugin_id\")",
+            "(func (export \"abi_version\") (result i32) (i32.const 3))\n  (func (export \"plugin_id\")",
+        );
+        let error = load_error(&source, Limits::default());
+        assert!(error.message().contains("unsupported ABI version 3"), "{error}");
+    }
+
+    #[test]
+    fn map_mode_limits_refuse_the_whole_answer() {
+        let too_many = format!(
+            r#"{{"ops":[{}]}}"#,
+            (0..=MAX_MAP_MODE_OPS)
+                .map(|_| r#"{"op":"clear_selection"}"#)
+                .collect::<Vec<_>>()
+                .join(",")
+        );
+        let error = parse_map_mode_result(too_many.as_bytes()).unwrap_err();
+        assert!(!error.is_fatal());
+        assert!(error.message().contains("over the 4096"), "{error}");
+
+        let bad_coordinate = r#"{"ops":[{"op":"add_node","lat":91,"lon":0}]}"#;
+        let error = parse_map_mode_result(bad_coordinate.as_bytes()).unwrap_err();
+        assert!(!error.is_fatal());
+        assert!(error.message().contains("invalid coordinate"), "{error}");
+
+        let long_tag = format!(
+            r#"{{"ops":[{{"op":"add_node","lat":1,"lon":2,"tags":{{"k":"{}"}}}}]}}"#,
+            "x".repeat(MAX_PLUGIN_TAG_BYTES + 1)
+        );
+        let error = parse_map_mode_result(long_tag.as_bytes()).unwrap_err();
+        assert!(!error.is_fatal());
+        assert!(error.message().contains("over the"), "{error}");
+
+        let unknown_type =
+            r#"{"ops":[{"op":"set_tags","type":"bogus","id":1,"tags":{}}]}"#;
+        let error = parse_map_mode_result(unknown_type.as_bytes()).unwrap_err();
+        assert!(!error.is_fatal());
+        assert!(error.message().contains("unknown primitive type"), "{error}");
+
+        // The good shape still parses after all those refusals.
+        let ok = parse_map_mode_result(
+            br#"{"ops":[{"op":"clear_selection"}],"status":"ok","consumed":true}"#,
+        )
+        .unwrap();
+        assert_eq!(ok.ops, vec![MapModeOp::ClearSelection]);
+        assert_eq!(ok.status.as_deref(), Some("ok"));
+        assert!(ok.consumed);
+    }
+
+    #[test]
+    fn invalid_map_mode_json_disables_the_guest_for_the_session() {
+        let plugin = plugin(&v2_guest(V2_MODES, "not json"));
+        let data = DataSet::default();
+        let context = PluginContext::new(&data);
+        assert!(
+            plugin
+                .map_mode_event(&mode_event(MapModeEventKind::Press), &context)
+                .ops
+                .is_empty()
+        );
+        let reason = plugin.disabled_reason().expect("disabled");
+        assert!(reason.contains("bad JSON"), "{reason}");
+        assert!(plugin.map_modes().is_empty(), "a disabled guest offers nothing");
+        let log = plugin.take_log();
+        assert!(
+            log.iter()
+                .any(|line| line.level == "error" && line.message.contains("disabled")),
+            "{log:?}"
+        );
+        // Later calls are no-ops, never another instantiation or panic.
+        assert!(
+            plugin
+                .map_mode_event(&mode_event(MapModeEventKind::Press), &context)
+                .ops
+                .is_empty()
+        );
+        assert!(plugin.validate(&data).is_empty());
+    }
+
+    #[test]
+    fn a_looping_map_mode_guest_is_disabled_and_the_host_keeps_running() {
+        let source = format!(
+            r#"
+(module
+  (memory (export "memory") 1 2)
+  (data (i32.const 1024) "loop")
+  (data (i32.const 1032) "Loop plugin")
+  (data (i32.const 2048) "{modes}")
+  (func (export "alloc") (param i32) (result i32) (i32.const 512))
+  (func (export "plugin_id") (result i64) (i64.const 0x040000000004))
+  (func (export "plugin_name") (result i64) (i64.const 0x04080000000B))
+  (func (export "abi_version") (result i32) (i32.const 2))
+  (func (export "validate") (param i32 i32) (result i64) (i64.const 0))
+  (func (export "map_overlays") (param i32 i32) (result i64) (i64.const 0))
+  (func (export "map_modes") (result i64) {modes_result})
+  (func (export "map_mode_event") (param i32 i32) (result i64)
+    (local $i i32)
+    (block $done
+      (loop $again
+        (br_if $done (i32.ge_u (local.get $i) (i32.const 1000000000)))
+        (local.set $i (i32.add (local.get $i) (i32.const 1)))
+        (br $again)))
+    (i64.const 0))
+)"#,
+            modes = escaped(V2_MODES),
+            modes_result = packed(2048, V2_MODES.len()),
+        );
+        let plugin = WasmPlugin::from_bytes(
+            source.as_bytes(),
+            Limits {
+                max_fuel: 10_000,
+                ..Limits::default()
+            },
+        )
+        .expect("loads");
+        let data = DataSet::default();
+        let context = PluginContext::new(&data);
+        assert!(
+            plugin
+                .map_mode_event(&mode_event(MapModeEventKind::Press), &context)
+                .ops
+                .is_empty()
+        );
+        let reason = plugin.disabled_reason().expect("disabled");
+        assert!(reason.contains("fuel"), "{reason}");
+        // The app keeps running: other hooks return empty answers, no panic.
+        assert!(plugin.validate(&data).is_empty());
+        assert!(plugin.map_overlays(&data).is_empty());
+    }
+
+    #[test]
+    fn a_v2_guest_without_the_event_export_reports_a_problem() {
+        let modes = r#"[{"id":"m","name":"M","icon":"buildings"}]"#;
+        let source = format!(
+            r#"
+        (module
+          (memory (export "memory") 1)
+          (data (i32.const 1024) "example")
+          (data (i32.const 1031) "Example plugin")
+          (data (i32.const 2048) "{modes}")
+          (func (export "alloc") (param i32) (result i32) (i32.const 512))
+          (func (export "plugin_id") (result i64) (i64.const 0x040000000007))
+          (func (export "plugin_name") (result i64) (i64.const 0x04070000000E))
+          (func (export "abi_version") (result i32) (i32.const 2))
+          (func (export "validate") (param i32 i32) (result i64) (i64.const 0))
+          (func (export "map_overlays") (param i32 i32) (result i64) (i64.const 0))
+          (func (export "map_modes") (result i64) {modes_result})
+        )"#,
+            modes = escaped(modes),
+            modes_result = packed(2048, modes.len()),
+        );
+        let plugin = plugin(&source);
+        assert!(plugin.map_modes().is_empty());
+        assert!(
+            plugin
+                .plugin_problems()
+                .iter()
+                .any(|problem| problem.contains("map_mode_event")),
+            "{:?}",
+            plugin.plugin_problems()
+        );
+    }
+
+    #[test]
+    fn map_mode_event_json_has_the_documented_fields() {
+        let mut data = DataSet::default();
+        data.insert_node(Node::new(7, 52.5, 13.4));
+        let context = PluginContext {
+            data: &data,
+            selection: vec![crate::plugin::SelectedPrimitive {
+                primitive: crate::editor::Primitive::Node(7),
+                tags: Tags::new(),
+            }],
+            viewport: None,
+            active_layer: None,
+        };
+        let event = mode_event(MapModeEventKind::Press);
+        let json = map_mode_event_json(&event, &context, MAX_INPUT_BYTES).unwrap();
+        assert_eq!(&json[..9], b"{\"kind\":\"", "kind is first for small guests");
+        let value: serde_json::Value = serde_json::from_slice(&json).unwrap();
+        assert_eq!(value["kind"], "press");
+        assert_eq!(value["mode"], "buildings");
+        assert_eq!(value["screen"], serde_json::json!([10.0, 20.0]));
+        assert_eq!(value["lat"], 52.5);
+        assert_eq!(value["lon"], 13.4);
+        assert_eq!(value["buttons"], 1);
+        assert_eq!(value["modifiers"]["shift"], true);
+        assert_eq!(value["modifiers"]["ctrl"], false);
+        assert_eq!(value["modifiers"]["alt"], true);
+        assert_eq!(value["size"], serde_json::json!([800.0, 600.0]));
+        assert_eq!(value["data"]["nodes"], 1);
+        assert_eq!(value["selection"]["nodes"], serde_json::json!([7]));
+
+        let escape = MapModeEvent {
+            kind: MapModeEventKind::Escape,
+            position: None,
+            ..event
+        };
+        let json = map_mode_event_json(&escape, &context, MAX_INPUT_BYTES).unwrap();
+        let value: serde_json::Value = serde_json::from_slice(&json).unwrap();
+        assert_eq!(value["kind"], "escape");
+        assert_eq!(value["lat"], serde_json::Value::Null);
+        assert_eq!(value["lon"], serde_json::Value::Null);
+
+        // A tiny limit refuses instead of returning a cut JSON document.
+        assert!(map_mode_event_json(&escape, &context, 4).is_none());
     }
 }

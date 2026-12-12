@@ -76,6 +76,108 @@ fn edit_script_mode_and_save_run_without_a_token_or_network() {
 }
 
 #[test]
+fn compressed_inputs_open_by_content_and_gz_output_round_trips() {
+    let dir = temp_dir("compressed");
+    // The same OSM document as gzip and bzip2 members, written with the
+    // wrong extensions on purpose: the magic bytes, not the name, decide.
+    const GZ_HEX: &str = "1f8b0800000000000203b3c92fce55284b2d2acecccfb35537d03353b7b3c9cb4f4955c84cb155375457c8492c81d0206923757d3b1b7da00e3b008765e47e37000000";
+    const BZ_HEX: &str = "425a683931415926535981460e4b00000b19804081f10726279d00200054500188d34d1a0954f486ca794d34647a96a1da8d00ef58407e74f2ff52f5b631969cca086c750adac7b2a307c5dc914e142420518392c0";
+    let write_hex = |name: &str, hex: &str| {
+        let bytes: Vec<u8> = (0..hex.len())
+            .step_by(2)
+            .map(|index| u8::from_str_radix(&hex[index..index + 2], 16).unwrap())
+            .collect();
+        let path = dir.join(name);
+        std::fs::write(&path, bytes).unwrap();
+        path
+    };
+    let gz = write_hex("gzipped.osm", GZ_HEX);
+    let bz = write_hex("bzipped.osm", BZ_HEX);
+    let script = dir.join("script.txt");
+    std::fs::write(&script, "").unwrap();
+
+    for input in [&gz, &bz] {
+        let output = dir.join(format!(
+            "{}.out.osm",
+            input.file_stem().unwrap().to_string_lossy()
+        ));
+        let result = rosm(&[
+            "edit",
+            "-i",
+            input.to_str().unwrap(),
+            "-s",
+            script.to_str().unwrap(),
+            "-o",
+            output.to_str().unwrap(),
+        ]);
+        assert!(result.status.success(), "stderr: {}", stderr(&result));
+        let text = std::fs::read_to_string(&output).unwrap();
+        assert!(text.contains("node id='1'"), "{text}");
+        assert!(text.contains("lat='1.0' lon='2.0'"), "{text}");
+    }
+
+    // `validate` takes the same compressed input through the same reader.
+    let geojson = dir.join("out.geojson");
+    let result = rosm(&[
+        "validate",
+        "-i",
+        gz.to_str().unwrap(),
+        "-o",
+        geojson.to_str().unwrap(),
+    ]);
+    assert!(result.status.success(), "stderr: {}", stderr(&result));
+    assert!(
+        std::fs::read_to_string(&geojson)
+            .unwrap()
+            .contains("FeatureCollection")
+    );
+
+    // Saving under a .gz name writes a gzip member that the same command
+    // reads back to the identical plain document.
+    let plain = dir.join("plain.osm");
+    std::fs::write(&plain, "<osm version='0.6'><node id='7' lat='3' lon='4'/></osm>").unwrap();
+    let packed = dir.join("packed.osm.gz");
+    let packed_out = dir.join("packed.out.osm");
+    let plain_out = dir.join("plain.out.osm");
+    for (input, output) in [(&plain, &plain_out), (&plain, &packed), (&packed, &packed_out)] {
+        let result = rosm(&[
+            "edit",
+            "-i",
+            input.to_str().unwrap(),
+            "-s",
+            script.to_str().unwrap(),
+            "-o",
+            output.to_str().unwrap(),
+        ]);
+        assert!(result.status.success(), "stderr: {}", stderr(&result));
+    }
+    assert_eq!(
+        std::fs::read_to_string(&packed_out).unwrap(),
+        std::fs::read_to_string(&plain_out).unwrap()
+    );
+    assert_eq!(std::fs::read(&packed).unwrap()[..2], [0x1f, 0x8b]);
+
+    // A truncated gzip file is a clear error naming the file, never a panic.
+    let broken = dir.join("broken.osm.gz");
+    let bytes = std::fs::read(&packed).unwrap();
+    std::fs::write(&broken, &bytes[..bytes.len() / 2]).unwrap();
+    let result = rosm(&[
+        "edit",
+        "-i",
+        broken.to_str().unwrap(),
+        "-s",
+        script.to_str().unwrap(),
+        "-o",
+        dir.join("bad.osm").to_str().unwrap(),
+    ]);
+    assert!(!result.status.success());
+    let text = stderr(&result);
+    assert!(text.contains("broken.osm.gz"), "{text}");
+    assert!(!text.to_lowercase().contains("panic"), "{text}");
+    std::fs::remove_dir_all(dir).ok();
+}
+
+#[test]
 fn validate_runs_without_a_token_or_network() {
     let dir = temp_dir("validate");
     let input = dir.join("in.osm");

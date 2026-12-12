@@ -109,7 +109,7 @@ fn run_download(matches: &ArgMatches, bbox: Option<&String>, url: Option<&String
     };
     // Put the download into the editor core (empty undo history) and save it.
     let editor = Editor::from_data(data);
-    if let Err(error) = rosm_core::xml::write_file(&output, &editor.data) {
+    if let Err(error) = rosm_core::formats::write_osm_file(&output, &editor.data) {
         eprintln!("edit error: could not write {}: {error}", output.display());
         return ExitCode::from(FAILED);
     }
@@ -144,7 +144,7 @@ fn run_upload(matches: &ArgMatches) -> ExitCode {
     if !api.config().has_auth() {
         return missing_upload_token();
     }
-    let data = match rosm_core::xml::read_file(&input) {
+    let data = match rosm_core::formats::read_osm_file(&input) {
         Ok(data) => data,
         Err(error) => {
             eprintln!("edit error: could not read {}: {error}", input.display());
@@ -161,7 +161,7 @@ fn run_upload(matches: &ArgMatches) -> ExitCode {
                 );
             }
             if let Some(output) = path(matches, "output")
-                && let Err(error) = rosm_core::xml::write_file(&output, &editor.data)
+                && let Err(error) = rosm_core::formats::write_osm_file(&output, &editor.data)
             {
                 eprintln!("edit error: could not write {}: {error}", output.display());
                 return ExitCode::from(FAILED);
@@ -205,7 +205,7 @@ fn run_script(matches: &ArgMatches) -> ExitCode {
             return ExitCode::from(FAILED);
         }
     };
-    if let Err(error) = rosm_core::xml::write_file(&output, &editor.data) {
+    if let Err(error) = rosm_core::formats::write_osm_file(&output, &editor.data) {
         eprintln!("edit error: could not write {}: {error}", output.display());
         return ExitCode::from(FAILED);
     }

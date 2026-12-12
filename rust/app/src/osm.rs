@@ -262,15 +262,24 @@ impl Way {
     }
 }
 
-/// Opens an OSM XML file through the `rosm-core` reader (`rosm_core::xml`), keeping the
-/// document order of primitives because the validator visits them in file order. The
-/// `<bounds>` element is read here: the core model does not carry data source bounds.
+/// Opens an OSM file through the `rosm-core` format reader (`rosm_core::formats`):
+/// transparent gzip/bzip2 and OSM XML or PBF by content, keeping the document
+/// order of primitives because the validator visits them in file order. The
+/// `<bounds>` element is read here too: the core model carries the source
+/// bounds, but the validator wants them even from a partially parsed document.
 pub fn open_file(path: &Path) -> io::Result<DataSet> {
-    let (data, order) = rosm_core::xml::read_file_ordered(path)?;
+    let bytes = rosm_core::formats::read_file(path)?;
+    let (data, order) = rosm_core::formats::parse_osm_ordered(&bytes)
+        .map_err(|reason| io::Error::new(io::ErrorKind::InvalidData, reason))?;
     let mut out = from_core(&data, &order);
-    out.bounds = std::fs::read(path)
-        .ok()
-        .and_then(|bytes| parse_bounds(&String::from_utf8_lossy(&bytes)));
+    out.bounds = parse_bounds(&String::from_utf8_lossy(&bytes)).or_else(|| {
+        data.bounds.map(|bounds| Bounds {
+            min_lat: bounds.min_lat,
+            min_lon: bounds.min_lon,
+            max_lat: bounds.max_lat,
+            max_lon: bounds.max_lon,
+        })
+    });
     Ok(out)
 }
 

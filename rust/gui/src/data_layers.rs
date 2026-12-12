@@ -701,10 +701,6 @@ impl RosmApp {
             1.0,
             egui::Color32::from_rgba_unmultiplied(190, 190, 190, 40),
         );
-        let outline = egui::Stroke::new(
-            1.0,
-            egui::Color32::from_rgba_unmultiplied(190, 190, 190, 90),
-        );
         for layer in &self.data_layers.items {
             if !layer.visible || layer.extent.is_empty() {
                 continue;
@@ -719,11 +715,10 @@ impl RosmApp {
                     egui::Rect::from_two_pos(first, second)
                 })
                 .collect();
+            // Only the hatch outside the union: JOSM draws no rectangle
+            // outlines around the downloaded areas.
             for band in crate::map::outside_union_bands(rect, &areas) {
                 crate::map::paint_hatch(painter, band, 8.0, hatch);
-            }
-            for area in areas {
-                painter.rect_stroke(area, 0.0, outline, egui::StrokeKind::Inside);
             }
         }
     }
@@ -976,12 +971,15 @@ mod tests {
                 app.paint_downloaded_extents(&painter, rect);
             });
             output.textures_delta.clear();
-            output.shapes.len()
+            output
+                .shapes
+                .into_iter()
+                .map(|clipped| clipped.shape)
+                .collect::<Vec<_>>()
         };
         // No extent (a plain file without a source): nothing is shaded.
         assert!(app.data_layers.items[0].extent.is_empty());
-        let without = paint(&mut app);
-        assert_eq!(without, 0);
+        assert!(paint(&mut app).is_empty());
         app.data_layers.items[0]
             .extent
             .add(rosm_core::model::Bounds {
@@ -990,7 +988,16 @@ mod tests {
                 max_lat: 53.0,
                 max_lon: 8.5,
             });
-        assert!(paint(&mut app) > 0, "the outside bands are hatched");
+        let shapes = paint(&mut app);
+        assert!(!shapes.is_empty(), "the outside bands are hatched");
+        // Only hatch lines: the extent rectangles have no visible outline.
+        assert!(
+            shapes
+                .iter()
+                .all(|shape| matches!(shape, egui::Shape::LineSegment { .. })),
+            "expected hatch lines only, got {:?}",
+            shapes.iter().map(std::mem::discriminant).collect::<Vec<_>>()
+        );
     }
 
     #[test]

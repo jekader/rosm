@@ -114,8 +114,8 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
 - **Photos and audio**: File → Photos/audio… imports geotagged JPEGs and audio,
   draws photo thumbnails and markers on the map, and opens a photo viewer with
   time, position and Previous/Next when a photo is clicked. Audio markers show
-  their position, time and duration; playback is deferred because this build
-  has no audio backend (the window says so).
+  their position, time and duration and play through `paplay`/`aplay` from the
+  audio window, with seek, sync offset and a play head on the GPX track.
 - **Zoom modes**: besides F (data) and 3 (selection), View offers JOSM's
   AutoScale modes: 2 fits the active layer, 4 the first upload conflict, 5
   steps back through the downloaded areas, 6 the selected validator problem,

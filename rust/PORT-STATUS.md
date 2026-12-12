@@ -129,7 +129,7 @@ originally deferred.
 - **`rosm-gui`** - the complete desktop editor shell and the feature set in
   `FEATURES.md`: map modes and tools, tag/preset/relation editing, validator,
   layers, styles, search/filter, download/upload/conflict flow, history,
-  changesets, notes, remote control, sessions, autosave/recovery, GPX/photo
+  changesets, notes, remote control, sessions, autosave/recovery, GPX/photo/audio
   mapping, imagery offsets and WMS sources.
 - **Plugins** - one trait for built-in Rust modules and WASM guests; enable
   state in `[plugins]`; Preferences lists, reloads and shows each module's
@@ -145,7 +145,7 @@ originally deferred.
 | --- | --- |
 | **Nested-squares map artifact** | **Open, awaiting an owner reproducer.** A live window showed nested grey rectangles and a red "0". The exact-zoom `StyleCache` key bug was found and fixed, but the artifact was not reproduced headlessly; the remaining candidates are screen-sized icon markers and a clamped MapCSS label. Details in `rust/gui/SQUARES.md`. |
 | **MapCSS residual** | **Open.** The validator matches JOSM except 5 MapCSS warnings and one unconnected highway. The MapCSS tag checker is ~10.8 s of the 21.5 s run (core checks 7.9-8.3 s, preset checker 2.3-2.7 s): link rules still evaluate from the child side and huge-area queries re-scan candidates. `PERFORMANCE.md` and `VALIDATOR-PARITY.md`. |
-| **Audio playback** | Deferred, but no longer blocked by "no audio backend": `paplay` (PulseAudio) and `aplay` (ALSA) both exist on the owner's machine, so JOSM-style playback can spawn an external player. Photos and audio files already import, draw markers and carry time/duration; the media window currently says playback is deferred and asks for a system player. JOSM's `PlayHeadDragMode` and audio preferences are not ported yet. |
+| **Audio playback** | Partial: `paplay` (PulseAudio) and `aplay` (ALSA) are spawned for playback (WAV/FLAC/OGG through paplay, WAV through aplay), the audio window has Play/Pause/Stop, seek, Prev/Next, a sync offset and a clock, `PlayHeadDragMode` moves the play head along the GPX track from the map, and Preferences → Audio chooses the player, the default sync offset and the play-head colour. Remaining: the external players cannot start mid-file, so a seek moves the clock and marker but not the sound; MP3/M4A/Opus need a decoder the players do not have; there is no waveform display, volume mixer or recording. |
 | **Plugin publisher signatures** | Deferred: the SHA-256 allow-list and sandbox limits are in place, but there is no publisher identity, signature file or key distribution/trust-root model. Trust is content-addressed and local. JOSM's Java jar loader/plugin API is out of scope (ADR-017). |
 | **Language translations** | Partial: six JOSM-derived catalogs ship (de/fr/es/nl/it/pt_BR, 10-11% coverage each) over the 1,335-msgid English source; a miss falls back to English. There is no complete translation, and CLI output stays byte-identical to JOSM's English. |
 | **WASM guest API breadth** | Partial: guests can add findings and overlays, expose commands, read/write capped per-plugin settings and write the log ring. `env.log`, `env.get_setting` and `env.set_setting` are the only imports; there is no document editing, filesystem, network/WASI or general menu API (ADR-031). |

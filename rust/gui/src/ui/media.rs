@@ -81,7 +81,7 @@ fn media_window(app: &mut RosmApp, ctx: &egui::Context) {
             if media.entries.is_empty() {
                 ui.label(
                     RichText::new(tr.t(
-                        "Import geotagged JPEG photos or WAV/MP3 audio files. Photos get \
+                        "Import geotagged JPEG photos or WAV/FLAC/OGG audio files. Photos get \
                          their position from EXIF; every timed file is placed on a GPX \
                          track by time when you correlate.",
                     ))

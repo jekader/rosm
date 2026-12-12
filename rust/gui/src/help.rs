@@ -144,8 +144,11 @@ and import GPX tracks from File -> Import GPX….
 File -> Photos/audio… imports geotagged JPEG photos and audio recordings. Photo
 positions come from EXIF; a file without a position can be placed on a GPX
 track by time with Correlate with GPX. Photo markers show a thumbnail and open
-the photo on click. Audio playback is not part of this build: audio files show
-their position, duration and time, and can be opened externally.
+the photo on click. Audio files play through the system player (paplay for
+WAV, FLAC and OGG; aplay for WAV only) from the audio window, which also has a
+sync offset and a play head that follows the GPX track. MP3 and other formats
+the external players cannot decode are rejected with a message; there is no
+waveform display and no recording.
 ",
     },
     HelpTopic {

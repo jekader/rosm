@@ -592,7 +592,8 @@ session-restore and Backup-tab screenshots are headless renders.
 - **Photos**: File → Photos/audio… decodes JPEG thumbnails for the list and the
   map. Clicking a photo marker or Show opens the viewer with the full image,
   time, position and Previous/Next. Audio entries keep their marker, time and
-  WAV duration; playback is deferred because there is no audio backend.
+  WAV duration and play through `paplay`/`aplay`; the audio window also seeks,
+  shifts the sync offset and draws a play head that follows the GPX track.
 - **Lasso**: pick the Lasso tool and drag a polygon around the primitives.
   Nodes inside the polygon and ways whose nodes are all inside are selected;
   Shift adds the result to the current selection.

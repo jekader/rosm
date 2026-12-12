@@ -49,6 +49,11 @@ cancel a draft, then again to clear the selection.
    selection, dragging an object moves it, dragging empty space selects
    everything fully inside the box, right-drag pans and middle-click shows
    the properties. Clicking the same spot again cycles through the overlapping objects there (after the last one it wraps); moving the pointer, panning, zooming, pressing Esc, changing the selection elsewhere or changing a layer's visibility or the filter restarts the cycle. S/A/W/T switch between the four editing modes.
+   The pointer is JOSM's own cursor: a dashed box over empty space, a node
+   or way marker over an object (Shift shows the add variant; Ctrl adds an
+   unselected object and removes a selected one), a move hand while dragging
+   and a rope while lassoing. In Add mode a crosshair gains the join glyph
+   over a node or way.
 4. Edit tags in the Tags panel on the right. F3 searches the tagging presets.
 5. Press Ctrl+S to save, or File -> Upload changes… to send a changeset.
 

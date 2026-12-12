@@ -1,0 +1,3 @@
+# Draw mode over a node: crosshair plus the join-node glyph.
+cursor-mode draw
+cursor-at node:-128338

@@ -1,0 +1,3 @@
+# Select mode over empty map space: JOSM's dashed selection rectangle.
+cursor-mode select
+cursor-at 500 402

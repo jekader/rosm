@@ -1,0 +1,3 @@
+# Draw mode over a way: crosshair plus the join-way glyph.
+cursor-mode draw
+cursor-at way:-103749

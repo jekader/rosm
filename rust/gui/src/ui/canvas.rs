@@ -674,6 +674,9 @@ fn set_cursor(
     if app.headless && app.forced_pointer.is_none() {
         return;
     }
+    if app.forced_pointer.is_none() && !response.ctx.input(|input| input.focused) {
+        return;
+    }
     if !response.hovered() && app.forced_pointer.is_none() {
         return;
     }

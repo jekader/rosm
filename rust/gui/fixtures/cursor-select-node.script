@@ -1,0 +1,3 @@
+# Select mode hovering a node: the node marker in the southeast corner.
+cursor-mode select
+cursor-at node:-128338

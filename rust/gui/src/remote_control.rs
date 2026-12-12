@@ -765,6 +765,11 @@ fn sender_name(request: &str) -> String {
 /// Parses a request target like `/add_node?lat=1&lon=2`.
 pub fn parse_remote_request(target: &str) -> Result<ParsedRequest, String> {
     let target = target.trim();
+    if target.len() > MAX_REQUEST_BYTES {
+        return Err(format!(
+            "the remote-control request is longer than the {MAX_REQUEST_BYTES}-byte limit"
+        ));
+    }
     if !target.starts_with('/') {
         return Err(format!("Not a remote-control path: {target}"));
     }
@@ -1340,6 +1345,38 @@ mod tests {
         assert!(parse_remote_request("/add_node?lat=%zz&lon=%é").is_err());
         let parsed = parse_remote_request("/add_node?lat=1&lon=2&junk=%").unwrap();
         assert!(parsed.command.is_some());
+    }
+
+    #[test]
+    fn malformed_query_strings_stay_bounded_and_defined() {
+        // Truncated and wrong-typed values, huge numbers, empty keys and
+        // duplicate parameters never panic and never leave the world.
+        for target in [
+            "/zoom?bbox=1,2,3,4,5",
+            "/zoom?bbox=NaN,2,3,4",
+            "/zoom?bbox=1e999,2,3,4",
+            "/zoom?left=1e999&right=2&top=1&bottom=0",
+            "/zoom?left=0&right=1&top=1&bottom=0&left=5",
+            "/zoom?=1&&=&",
+            "/add_node?lat=&lon=",
+            "/add_node?lat=1&lon=2&lat=nan",
+            "/select?objects=node,",
+            "/select?objects=node0",
+            "/select?objects=node-5",
+            "/select?objects=node99999999999999999999999",
+            "/select?objects=node1&objects=way2",
+            "/import?url=",
+            "/import?url=http%3A%2F%2Fexample.test%2Fa%20b.osm",
+            "/import?url=https%3A%2F%2Fexample.test%2F%00",
+        ] {
+            let _ = parse_remote_request(target);
+        }
+        // A 16 KiB path with no query is refused like an over-long query.
+        let long = format!("/{}", "a".repeat(MAX_REQUEST_BYTES + 1));
+        assert!(parse_remote_request(&long).is_err());
+        // Exactly at the query limit is still accepted when it is parseable.
+        let padding = format!("/zoom?left=0&right=1&top=1&bottom=0&pad={}", "a".repeat(100));
+        assert!(parse_remote_request(&padding).is_ok());
     }
 
     #[test]

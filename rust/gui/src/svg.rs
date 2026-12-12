@@ -29,6 +29,8 @@ pub struct IconStroke {
     pub closed: bool,
     pub color: Color32,
     pub width: f32,
+    /// `stroke-dasharray`, in the icon's 32 unit canvas. `None` is a solid line.
+    pub dash: Option<Vec<f32>>,
 }
 
 /// One `<text>`/`<tspan>` run, kept separate because egui renders fonts itself.
@@ -120,7 +122,7 @@ impl Transform {
 }
 
 /// Inherited paint state of a group or element.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 struct Paint {
     fill: Option<Color32>,
     stroke: Option<Color32>,
@@ -129,6 +131,8 @@ struct Paint {
     opacity: f32,
     fill_opacity: f32,
     stroke_opacity: f32,
+    /// `stroke-dasharray` lengths, already normalised (an odd list repeated).
+    dash: Option<Vec<f32>>,
 }
 
 impl Default for Paint {
@@ -141,12 +145,13 @@ impl Default for Paint {
             opacity: 1.0,
             fill_opacity: 1.0,
             stroke_opacity: 1.0,
+            dash: None,
         }
     }
 }
 
 impl Paint {
-    fn fill_color(self) -> Option<Color32> {
+    fn fill_color(&self) -> Option<Color32> {
         self.fill.map(|color| {
             with_alpha(
                 color,
@@ -155,7 +160,7 @@ impl Paint {
         })
     }
 
-    fn stroke_color(self) -> Option<Color32> {
+    fn stroke_color(&self) -> Option<Color32> {
         self.stroke.map(|color| {
             with_alpha(
                 color,
@@ -274,7 +279,20 @@ pub fn paint_sized(
             (stroke.width * scale_x.min(scale_y)).max(0.5),
             with_alpha(stroke.color, opacity),
         );
-        if stroke.closed {
+        if let Some(pattern) = &stroke.dash {
+            // A dashed outline is painted as separate open runs: a dash may
+            // start or end in the middle of a segment, so `closed_line` no
+            // longer describes it.
+            let mut path = points.clone();
+            if stroke.closed {
+                path.push(points[0]);
+            }
+            let scale = scale_x.min(scale_y);
+            let pattern: Vec<f32> = pattern.iter().map(|length| length * scale).collect();
+            for run in dash_runs(&path, &pattern) {
+                painter.add(Shape::line(run, stroke_style));
+            }
+        } else if stroke.closed {
             painter.add(Shape::closed_line(points, stroke_style));
         } else {
             painter.add(Shape::line(points, stroke_style));
@@ -732,11 +750,11 @@ fn render_element_inner(
     match name {
         "g" | "svg" | "a" | "switch" => {
             for child in &element.children {
-                render_element(child, transform, paint, ctx, out, clip, depth + 1);
+                render_element(child, transform, paint.clone(), ctx, out, clip, depth + 1);
             }
         }
-        "use" => render_use(element, transform, paint, ctx, out, clip, depth),
-        "text" => render_text(element, transform, paint, ctx, out, depth),
+        "use" => render_use(element, transform, paint.clone(), ctx, out, clip, depth),
+        "text" => render_text(element, transform, paint.clone(), ctx, out, depth),
         _ => render_shape(element, transform, paint, out, clip),
     }
 }
@@ -772,7 +790,7 @@ fn render_use(
             }
         }
         for child in &target.children {
-            render_element(child, transform, paint, ctx, out, clip, depth + 1);
+            render_element(child, transform, paint.clone(), ctx, out, clip, depth + 1);
         }
     } else {
         render_element(target, transform, paint, ctx, out, clip, depth + 1);
@@ -854,12 +872,12 @@ fn render_text(
             anchor: Align2::LEFT_BOTTOM,
         },
     );
-    text_run(element, transform, paint, state, out);
+    text_run(element, transform, paint.clone(), state, out);
     for child in &element.children {
         if local_name(&child.tag.name) != "tspan" {
             continue;
         }
-        render_tspan(child, transform, paint, state, ctx, out, depth + 1);
+        render_tspan(child, transform, paint.clone(), state, ctx, out, depth + 1);
     }
 }
 
@@ -882,10 +900,10 @@ fn render_tspan(
     let mut paint = parent_paint;
     apply_paint(&mut paint, &element.tag, ctx.gradients);
     let state = text_state(&element.tag, parent_state);
-    text_run(element, transform, paint, state, out);
+    text_run(element, transform, paint.clone(), state, out);
     for child in &element.children {
         if local_name(&child.tag.name) == "tspan" {
-            render_tspan(child, transform, paint, state, ctx, out, depth + 1);
+            render_tspan(child, transform, paint.clone(), state, ctx, out, depth + 1);
         }
     }
 }
@@ -961,6 +979,7 @@ fn render_shape(
                     closed: subpath.closed,
                     color,
                     width: paint.stroke_width * stroke_scale,
+                    dash: paint.dash.clone(),
                 });
             }
         }
@@ -1005,6 +1024,7 @@ fn merge_shifted(out: &mut IconShape, shape: &IconShape, offset: Vec2, weight: f
             closed: stroke.closed,
             color: with_alpha(stroke.color, weight),
             width: stroke.width,
+            dash: stroke.dash.clone(),
         });
     }
     for text in &shape.texts {
@@ -1129,6 +1149,7 @@ fn apply_paint(paint: &mut Paint, tag: &Tag, gradients: &HashMap<String, Color32
         "stroke-opacity" => {
             paint.stroke_opacity = parse_float(value).unwrap_or(paint.stroke_opacity)
         }
+        "stroke-dasharray" => paint.dash = parse_dasharray(value),
         "display" => {
             if value.trim() == "none" {
                 paint.fill = None;
@@ -1145,6 +1166,7 @@ fn apply_paint(paint: &mut Paint, tag: &Tag, gradients: &HashMap<String, Color32
         "opacity",
         "fill-opacity",
         "stroke-opacity",
+        "stroke-dasharray",
         "display",
     ] {
         if let Some(value) = tag.attr(key) {
@@ -1878,6 +1900,78 @@ fn parse_float(value: &str) -> Option<f32> {
     value.trim().parse().ok()
 }
 
+/// Parses `stroke-dasharray`: comma and/or space separated lengths. `none`,
+/// an empty list and an all-zero list mean a solid line; an odd list is
+/// repeated, as the SVG specification requires.
+fn parse_dasharray(value: &str) -> Option<Vec<f32>> {
+    let value = value.trim();
+    if value.is_empty() || value.eq_ignore_ascii_case("none") {
+        return None;
+    }
+    let mut lengths: Vec<f32> = value
+        .split(|character: char| character == ',' || character.is_whitespace())
+        .filter(|part| !part.is_empty())
+        .filter_map(|part| part.parse().ok())
+        .filter(|length| *length >= 0.0)
+        .collect();
+    if lengths.is_empty() || lengths.iter().all(|length| *length == 0.0) {
+        return None;
+    }
+    if lengths.len() % 2 == 1 {
+        let repeated = lengths.clone();
+        lengths.extend(repeated);
+    }
+    Some(lengths)
+}
+
+/// Splits a polyline into the "on" runs of a dash pattern (already scaled to
+/// the polyline's units). Zero-length entries are skipped, and an open run is
+/// only returned when it has at least two points.
+fn dash_runs(points: &[Pos2], pattern: &[f32]) -> Vec<Vec<Pos2>> {
+    if pattern.is_empty()
+        || pattern.iter().all(|length| *length <= 1e-6)
+        || points.len() < 2
+    {
+        return vec![points.to_vec()];
+    }
+    let mut runs = Vec::new();
+    let mut index = 0usize;
+    let mut remaining = pattern[0];
+    let mut on = true;
+    let mut current = vec![points[0]];
+    for window in points.windows(2) {
+        let (mut from, to) = (window[0], window[1]);
+        let mut length = from.distance(to);
+        while length > 1e-6 {
+            if remaining <= 1e-6 {
+                index = (index + 1) % pattern.len();
+                remaining = pattern[index];
+                on = !on;
+                if on {
+                    current.push(from);
+                } else if current.len() >= 2 {
+                    runs.push(std::mem::take(&mut current));
+                } else {
+                    current.clear();
+                }
+                continue;
+            }
+            let step = remaining.min(length);
+            let next = from + (to - from) * (step / length);
+            if on {
+                current.push(next);
+            }
+            from = next;
+            length -= step;
+            remaining -= step;
+        }
+    }
+    if on && current.len() >= 2 {
+        runs.push(current);
+    }
+    runs
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1919,6 +2013,35 @@ mod tests {
         let point = transform.apply(Pos2::new(1.0, 1.0));
         assert!((point.x - 4.0).abs() < 1e-5);
         assert!((point.y - 5.0).abs() < 1e-5);
+    }
+
+    #[test]
+    fn dasharray_is_kept_on_the_stroke() {
+        let shape = parse(
+            r##"<svg width="32" height="32">
+                 <path d="M0 10 L32 10" fill="none" stroke="#000" stroke-dasharray="4,2"/>
+               </svg>"##,
+        )
+        .expect("parses");
+        assert_eq!(shape.strokes.len(), 1);
+        assert_eq!(shape.strokes[0].dash, Some(vec![4.0, 2.0]));
+
+        // `none` and an all-zero list stay solid; an odd list is repeated.
+        assert_eq!(parse_dasharray("none"), None);
+        assert_eq!(parse_dasharray("0, 0"), None);
+        assert_eq!(parse_dasharray("4"), Some(vec![4.0, 4.0]));
+    }
+
+    #[test]
+    fn dash_runs_split_a_line_into_on_segments() {
+        let line = [Pos2::new(0.0, 0.0), Pos2::new(10.0, 0.0)];
+        let runs = dash_runs(&line, &[4.0, 2.0]);
+        assert_eq!(runs.len(), 2);
+        assert_eq!(runs[0], [Pos2::new(0.0, 0.0), Pos2::new(4.0, 0.0)]);
+        assert_eq!(runs[1], [Pos2::new(6.0, 0.0), Pos2::new(10.0, 0.0)]);
+        // A zero-length first entry means the line starts with a gap.
+        let runs = dash_runs(&line, &[0.0, 1.0, 4.0, 1.0]);
+        assert_eq!(runs[0][0], Pos2::new(1.0, 0.0));
     }
 
     #[test]

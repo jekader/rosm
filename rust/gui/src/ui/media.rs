@@ -389,6 +389,19 @@ fn audio_window(app: &mut RosmApp, ctx: &egui::Context) {
         );
         ui.separator();
         audio_controls(ui, &mut app.media, index);
+        ui.separator();
+        if ui
+            .selectable_label(
+                app.shell.tool == crate::ui::Tool::PlayHead,
+                tr.t("Set position on map"),
+            )
+            .on_hover_text(tr.t(
+                "Click or drag on the GPX track to move the play head; Esc restores",
+            ))
+            .clicked()
+        {
+            app.activate_tool(crate::ui::Tool::PlayHead);
+        }
     });
     if !open {
         app.media.audio_window = false;

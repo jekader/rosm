@@ -54,6 +54,9 @@ fn source(name: &str) -> Option<&'static str> {
         "mapmode/delete" => include_str!("../../../../resources/images/mapmode/delete.svg"),
         "mapmode/zoom" => include_str!("../../../../resources/images/mapmode/zoom.svg"),
         "mapmode/addnote" => include_str!("../../../../resources/images/mapmode/addnote.svg"),
+        "mapmode/playheaddrag" => {
+            include_str!("../../../../resources/images/mapmode/playheaddrag.svg")
+        }
         "layer/osmdata_small" => {
             include_str!("../../../../resources/images/layer/osmdata_small.svg")
         }
@@ -193,6 +196,7 @@ mod tests {
             "mapmode/move/move",
             "mapmode/delete",
             "mapmode/addnote",
+            "mapmode/playheaddrag",
         ] {
             let shape = load(name).unwrap_or_else(|| panic!("{name} parses"));
             assert!(!shape.is_empty(), "{name} draws something");

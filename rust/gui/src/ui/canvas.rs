@@ -80,6 +80,25 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
         // with the hover picking, and only a pointer beyond the threshold
         // commits to moving it or to a rubber-band box on empty space.
         let drawing_notes = app.services.notes.drawing_box;
+        // PlayHeadDragMode: a press captures the position, dragging follows the
+        // pointer along the track and Esc (in the command handler) restores it.
+        let playhead_dragging = app.shell.tool == Tool::PlayHead;
+        if playhead_dragging && response.drag_started_by(egui::PointerButton::Primary) {
+            app.playhead
+                .begin(&app.media, std::time::Instant::now());
+        }
+        if playhead_dragging
+            && (response.dragged_by(egui::PointerButton::Primary)
+                || response.drag_started_by(egui::PointerButton::Primary))
+            && let Some(pos) = response.interact_pointer_pos()
+        {
+            let (lat, lon) = app.map.lat_lon_at(rect, pos);
+            app.move_playhead_to(lat, lon);
+            ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
+        }
+        if playhead_dragging && response.drag_stopped_by(egui::PointerButton::Primary) {
+            app.playhead.finish();
+        }
         let select_dragging = if app.shell.tool == Tool::Select
             && !imagery_dragging
             && !drawing_notes
@@ -183,9 +202,10 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
                         ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
                     }
                     None => {
-                        // The lasso owns the left drag; every other tool pans
-                        // when the drag started on nothing.
-                        if app.shell.tool != Tool::Lasso {
+                        // The lasso owns the left drag; the play head drag
+                        // does too; every other tool pans when the drag
+                        // started on nothing.
+                        if app.shell.tool != Tool::Lasso && app.shell.tool != Tool::PlayHead {
                             app.remember_pan_zoom();
                             app.map.pan(response.drag_delta());
                         }
@@ -517,6 +537,7 @@ fn set_cursor(app: &RosmApp, ctx: &Context, response: &egui::Response) {
         | Tool::Extrude
         | Tool::Parallel
         | Tool::AddNote
+        | Tool::PlayHead
         | Tool::Zoom => egui::CursorIcon::Crosshair,
     };
     ctx.set_cursor_icon(icon);

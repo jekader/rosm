@@ -976,6 +976,13 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
         "audio-prev" => {
             app.media.next_audio(false);
         }
+        "audio-map" => {
+            // audio-map LAT LON: the PlayHeadDragMode click.
+            let mut parts = rest.split_whitespace();
+            let lat = parse_f64(parts.next(), "audio-map needs LAT LON")?;
+            let lon = parse_f64(parts.next(), "audio-map LAT LON")?;
+            app.move_playhead_to(lat, lon);
+        }
         "zoom-in" => app.zoom_in(),
         "zoom-out" => app.zoom_out(),
         "zoom" => {
@@ -1885,6 +1892,7 @@ fn parse_tool(text: &str) -> Result<Tool, String> {
         "extrude" => Ok(Tool::Extrude),
         "parallel" => Ok(Tool::Parallel),
         "delete" => Ok(Tool::Delete),
+        "playhead" | "play-head" => Ok(Tool::PlayHead),
         other => Err(format!("unknown tool {other}")),
     }
 }

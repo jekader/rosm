@@ -128,11 +128,13 @@ pub enum Tool {
     Lasso,
     AddNote,
     Delete,
+    /// Move the audio play head along the GPX track by clicking or dragging.
+    PlayHead,
 }
 
 impl Tool {
     /// The order of the vertical tool strip, the four JOSM-style modes first.
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 12] = [
         Self::Select,
         Self::Add,
         Self::Improve,
@@ -144,6 +146,7 @@ impl Tool {
         Self::Lasso,
         Self::AddNote,
         Self::Delete,
+        Self::PlayHead,
     ];
 
     pub fn label(self, tr: crate::i18n::Language) -> &'static str {
@@ -159,6 +162,7 @@ impl Tool {
             Self::Lasso => "Lasso",
             Self::AddNote => "Note",
             Self::Delete => "Delete",
+            Self::PlayHead => "Play head",
         })
     }
 
@@ -177,6 +181,7 @@ impl Tool {
             Self::Lasso => "cursor/modifier/rope",
             Self::AddNote => "mapmode/addnote",
             Self::Delete => "mapmode/delete",
+            Self::PlayHead => "mapmode/playheaddrag",
         }
     }
 
@@ -194,6 +199,7 @@ impl Tool {
             Self::Lasso => "Drag around primitives to select",
             Self::AddNote => "Click to add an OSM note",
             Self::Delete => "Click to delete · Shift deletes a segment",
+            Self::PlayHead => "Click or drag on the track to move the play head · Esc restores",
         })
     }
 
@@ -213,6 +219,9 @@ impl Tool {
             Self::AddNote => "Click the map to place a new OSM note there",
             Self::Delete => {
                 "Click a primitive to delete it; Shift-click a segment, Ctrl-click deletes referrers"
+            }
+            Self::PlayHead => {
+                "Move the audio play head: click or drag on the GPX track, Esc restores the previous position; it follows the playback clock while playing"
             }
         })
     }
@@ -739,12 +748,12 @@ mod tests {
 
     #[test]
     fn the_tool_strip_covers_every_tool_in_order() {
-        assert_eq!(Tool::ALL.len(), 11);
+        assert_eq!(Tool::ALL.len(), 12);
         assert_eq!(Tool::ALL[0], Tool::Select);
         assert_eq!(Tool::ALL[1], Tool::Add);
         assert_eq!(Tool::ALL[2], Tool::Improve);
         assert_eq!(Tool::ALL[3], Tool::Split);
-        assert_eq!(*Tool::ALL.last().unwrap(), Tool::Delete);
+        assert_eq!(*Tool::ALL.last().unwrap(), Tool::PlayHead);
         for tool in Tool::ALL {
             assert!(!tool.icon().is_empty(), "{tool:?} has an icon");
         }

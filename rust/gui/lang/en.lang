@@ -1519,3 +1519,11 @@ frames	frames
 Restore a level when it stays below	Restore a level when it stays below
 Rendering	Rendering
 for	for
+Play head	Play head
+Play head at {0}	Play head at {0}
+Play head position restored	Play head position restored
+Click or drag on the track to move the play head · Esc restores	Click or drag on the track to move the play head · Esc restores
+Move the audio play head: click or drag on the GPX track, Esc restores the previous position; it follows the playback clock while playing	Move the audio play head: click or drag on the GPX track, Esc restores the previous position; it follows the playback clock while playing
+Select an audio recording and load a timed GPX track first	Select an audio recording and load a timed GPX track first
+Set position on map	Set position on map
+Click or drag on the GPX track to move the play head; Esc restores	Click or drag on the GPX track to move the play head; Esc restores

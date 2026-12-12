@@ -151,6 +151,8 @@ pub struct RosmApp {
     pub history: HistoryBrowser,
     /// Photos and audio markers correlated with the GPX track.
     pub media: Media,
+    /// The PlayHeadDragMode gesture state.
+    pub playhead: crate::media::PlayHeadDrag,
     /// Imagery and GPX layers shown over the OSM data.
     pub layers: Layers,
     /// The JOSM-XML preset catalog (the full vendored catalogue once loaded,
@@ -246,6 +248,7 @@ impl RosmApp {
             plugin_log: std::cell::RefCell::new(Vec::new()),
             history: HistoryBrowser::default(),
             media: Media::default(),
+            playhead: crate::media::PlayHeadDrag::default(),
             layers: Layers::default(),
             presets: rosm_core::preset::PresetCatalog::parse(
                 rosm_core::preset::xml::BUILTIN_PRESETS_XML,
@@ -5027,6 +5030,13 @@ impl RosmApp {
                     None => self.shell.set_status(self.shell.t("Nothing under the cursor")),
                 }
             }
+            crate::ui::Tool::PlayHead => {
+                let (lat, lon) = self.map.lat_lon_at(rect, pos);
+                let now = std::time::Instant::now();
+                self.playhead.begin(&self.media, now);
+                self.move_playhead_to(lat, lon);
+                self.playhead.finish();
+            }
         }
     }
 
@@ -5473,7 +5483,9 @@ impl RosmApp {
             Command::ToolSplit => self.activate_tool(crate::ui::Tool::Split),
             Command::Escape => {
                 if !self.close_dialog() {
-                    if self.lasso.is_active() {
+                    if self.playhead.cancel(&mut self.media, std::time::Instant::now()) {
+                        self.shell.set_status(self.shell.t("Play head position restored"));
+                    } else if self.lasso.is_active() {
                         self.lasso_cancel();
                     } else if self.shell.tool == crate::ui::Tool::Add {
                         self.end_draw_gracefully();
@@ -6725,6 +6737,54 @@ mod tests {
         assert_eq!(app.media.selected, Some(0));
         assert!(app.shell.selection.is_empty(), "the marker wins over the node");
         assert!(app.shell.status.contains("photo.jpg"), "{}", app.shell.status);
+    }
+
+    #[test]
+    fn the_play_head_tool_moves_the_clock_and_esc_restores_it() {
+        use crate::media::{MediaEntry, MediaKind};
+        let mut app = app();
+        let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(800.0, 600.0));
+        app.fit_if_needed(rect);
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("fixtures/audio-track.gpx");
+        app.layers.import_gpx(&path).unwrap();
+        let gpx = app
+            .layers
+            .items
+            .iter()
+            .find_map(|layer| match layer {
+                crate::layers::Layer::Gpx(gpx) => Some(gpx.gpx.clone()),
+                _ => None,
+            })
+            .expect("the fixture GPX imported");
+        app.media.entries.push(MediaEntry {
+            path: std::path::PathBuf::from("rec.wav"),
+            kind: MediaKind::Audio,
+            time: rosm_core::gpx::parse_time("2026-12-07T14:29:55Z"),
+            position: None,
+            track_position: None,
+            offset: None,
+            duration: Some(20.0),
+            sync_offset: 0.0,
+        });
+        app.media.correlate(&gpx);
+        app.media.select_audio(0);
+        app.shell.tool = crate::ui::Tool::PlayHead;
+        // Click halfway along the track: the play head seeks there.
+        let pos = app.map.screen_pos(rect, 52.9005, 8.4055);
+        app.canvas_click(rect, pos, false, false);
+        let now = std::time::Instant::now();
+        let moved = app.media.position_at(now);
+        assert!(moved > 4.0 && moved < 6.0, "{moved}");
+        assert!(app.shell.status.contains("Play head"), "{}", app.shell.status);
+
+        // A drag captures the position; Esc puts it back.
+        app.playhead.begin(&app.media, now);
+        app.move_playhead_to(52.9015, 8.4065);
+        assert!(app.media.position_at(now) > moved);
+        app.run_command(Command::Escape, &egui::Context::default());
+        assert!((app.media.position_at(now) - moved).abs() < 1e-9);
+        assert!(!app.playhead.is_active());
     }
 
     #[test]

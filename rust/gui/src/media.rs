@@ -19,7 +19,7 @@ use std::time::{Instant, UNIX_EPOCH};
 
 use rosm_core::gpx::Gpx;
 
-use crate::audio::{self, AudioFormat, Playback, PlaybackState, PlayerBin, Spawner};
+use crate::audio::{self, AudioFormat, Playback, PlaybackState, PlayerBin, Spawner, clamp_position};
 use crate::map::MapView;
 
 /// Longest side of a map/window thumbnail, in pixels.
@@ -517,6 +517,35 @@ impl Media {
         interpolate(&points, track_time).map(|(position, _)| position)
     }
 
+    /// The audio entry the play head belongs to: the playing one, else the
+    /// selected one, when it is an audio entry.
+    pub fn playhead_entry(&self) -> Option<usize> {
+        let index = self.playing.or(self.selected)?;
+        (self.entries.get(index)?.kind == MediaKind::Audio).then_some(index)
+    }
+
+    /// Moves the play head to the nearest point of `gpx` under a map position
+    /// and returns the new position in seconds. Without an audio entry or a
+    /// timed track nothing moves: the play head stays at the entry position.
+    pub fn seek_to_map_position(
+        &mut self,
+        gpx: Option<&Gpx>,
+        lat: f64,
+        lon: f64,
+        now: Instant,
+    ) -> Option<f64> {
+        let index = self.playhead_entry()?;
+        let entry = self.entries.get(index)?;
+        let time = entry.time?;
+        let points = timed_points(gpx?);
+        let track_time = nearest_track_time(&points, lat, lon)?;
+        let seconds = playhead_offset(time, entry.sync_offset, track_time, entry.duration);
+        self.playback.set_duration(entry.duration);
+        self.playback.seek(seconds, now);
+        self.playing = Some(index);
+        Some(seconds)
+    }
+
     /// Places every audio entry: on the track when one is given, otherwise at
     /// the map centre.
     pub fn place_entries(&mut self, gpx: Option<&Gpx>, center: (f64, f64)) -> usize {
@@ -540,6 +569,52 @@ impl Media {
         if let Some(entry) = self.entries.get_mut(index) {
             entry.sync_offset = if offset.is_finite() { offset } else { 0.0 };
         }
+    }
+}
+
+/// The PlayHeadDragMode gesture: a press captures the position so Esc can put
+/// it back. The play position is ephemeral, so this never touches the edit
+/// history.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct PlayHeadDrag {
+    previous: Option<f64>,
+    active: bool,
+}
+
+impl PlayHeadDrag {
+    pub fn is_active(&self) -> bool {
+        self.active
+    }
+
+    /// Captures the position at the start of a press. Returns false when there
+    /// is no audio entry to move.
+    pub fn begin(&mut self, media: &Media, now: Instant) -> bool {
+        if media.playhead_entry().is_none() {
+            return false;
+        }
+        if !self.active {
+            self.previous = Some(media.position_at(now));
+            self.active = true;
+        }
+        true
+    }
+
+    /// Esc: puts the captured position back and ends the gesture.
+    pub fn cancel(&mut self, media: &mut Media, now: Instant) -> bool {
+        if !self.active {
+            return false;
+        }
+        if let Some(previous) = self.previous.take() {
+            media.seek_audio(previous, now);
+        }
+        self.active = false;
+        true
+    }
+
+    /// The pointer was released: keep the new position.
+    pub fn finish(&mut self) {
+        self.active = false;
+        self.previous = None;
     }
 }
 
@@ -1034,6 +1109,58 @@ pub fn interpolate(points: &[TimedPoint], time: i64) -> Option<((f64, f64), f64)
     }
 }
 
+/// The track time of the point on the `points` polyline nearest to
+/// `(lat, lon)`, interpolated along the segment. A click far from the track
+/// still maps to its nearest point; an empty track has none.
+pub fn nearest_track_time(points: &[TimedPoint], lat: f64, lon: f64) -> Option<i64> {
+    let first = points.first()?;
+    if points.len() == 1 {
+        return Some(first.time);
+    }
+    // A local equirectangular plane in metres around the click is enough for
+    // nearest-point distances at track scale.
+    let metres_per_degree_lat = 111_320.0;
+    let metres_per_degree_lon = 111_320.0 * lat.to_radians().cos().max(0.01);
+    let xy = |point: TimedPoint| {
+        (
+            (point.lon - lon) * metres_per_degree_lon,
+            (point.lat - lat) * metres_per_degree_lat,
+        )
+    };
+    let mut best: Option<(f64, f64)> = None;
+    for pair in points.windows(2) {
+        let (ax, ay) = xy(pair[0]);
+        let (bx, by) = xy(pair[1]);
+        let (dx, dy) = (bx - ax, by - ay);
+        let length_squared = dx * dx + dy * dy;
+        let fraction = if length_squared > 0.0 {
+            (-(ax * dx + ay * dy) / length_squared).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let (px, py) = (ax + dx * fraction, ay + dy * fraction);
+        let distance_squared = px * px + py * py;
+        if best.is_none_or(|(best, _)| distance_squared < best) {
+            let time = pair[0].time as f64
+                + (pair[1].time - pair[0].time) as f64 * fraction;
+            best = Some((distance_squared, time));
+        }
+    }
+    best.map(|(_, time)| time.round() as i64)
+}
+
+/// The playback position in seconds for a track time:
+/// `track_time - entry_time - sync_offset`, clamped to `[0, duration]`.
+/// This is the inverse of the play-head mapping in [`Media::playhead_position`].
+pub fn playhead_offset(
+    entry_time: i64,
+    sync_offset: f64,
+    track_time: i64,
+    duration: Option<f64>,
+) -> f64 {
+    clamp_position((track_time - entry_time) as f64 - sync_offset, duration)
+}
+
 // ---------------------------------------------------------------------------
 // EXIF/TIFF
 // ---------------------------------------------------------------------------
@@ -1347,6 +1474,28 @@ impl crate::app::RosmApp {
             self.shell.set_status(self.shell.tf("Audio {0} ({1}); use the audio window to play it", &[&name, &time]));
         }
         true
+    }
+
+    /// Moves the play head to the nearest track point under a map position
+    /// (the PlayHeadDragMode gesture) and reports it in the status bar.
+    pub fn move_playhead_to(&mut self, lat: f64, lon: f64) -> bool {
+        let now = Instant::now();
+        let gpx = self.visible_gpx();
+        match self.media.seek_to_map_position(gpx.as_ref(), lat, lon, now) {
+            Some(seconds) => {
+                let text = crate::audio::format_clock(seconds);
+                self.shell
+                    .set_status(self.shell.tf("Play head at {0}", &[&text]));
+                true
+            }
+            None => {
+                self.shell.set_status(
+                    self.shell
+                        .t("Select an audio recording and load a timed GPX track first"),
+                );
+                false
+            }
+        }
     }
 }
 
@@ -1893,6 +2042,115 @@ mod tests {
         assert!((lat - 0.0012).abs() < 1e-9, "{lat}");
         // Without a track there is no play head.
         assert_eq!(media.playhead_position(None, now), None);
+    }
+
+    /// A GPX track that walks 0.001° north per second for ten seconds.
+    fn ten_second_gpx() -> rosm_core::gpx::Gpx {
+        rosm_core::gpx::parse(
+            r#"<gpx><trk><trkseg>
+              <trkpt lat="0" lon="0"><time>2026-12-07T10:00:00Z</time></trkpt>
+              <trkpt lat="0.01" lon="0.01"><time>2026-12-07T10:00:10Z</time></trkpt>
+            </trkseg></trk></gpx>"#,
+        )
+    }
+
+    #[test]
+    fn nearest_track_time_projects_onto_the_polyline() {
+        let points = timed_points(&ten_second_gpx());
+        // Halfway along the segment: five seconds after the first point.
+        let middle = nearest_track_time(&points, 0.005, 0.005).unwrap();
+        assert!((middle - (points[0].time + 5)).abs() <= 1, "{middle}");
+        // Monotonic along the track.
+        let mut previous = i64::MIN;
+        for step in 0..=10 {
+            let fraction = step as f64 / 10.0;
+            let time =
+                nearest_track_time(&points, 0.01 * fraction, 0.01 * fraction).unwrap();
+            assert!(time >= previous, "{time} < {previous}");
+            previous = time;
+        }
+        // A click far from the track still maps to the nearest track point.
+        let near_start = nearest_track_time(&points, -5.0, -5.0).unwrap();
+        assert_eq!(near_start, points[0].time);
+        let near_end = nearest_track_time(&points, 5.0, 5.0).unwrap();
+        assert_eq!(near_end, points[1].time);
+        // One point is its own nearest point; an empty track has none.
+        assert_eq!(nearest_track_time(&points[..1], 1.0, 1.0), Some(points[0].time));
+        assert_eq!(nearest_track_time(&[], 0.0, 0.0), None);
+    }
+
+    #[test]
+    fn playhead_offset_inverts_the_marker_mapping_and_clamps() {
+        // The marker maps track_time = entry_time + position + sync_offset.
+        let entry_time = 1_000;
+        assert_eq!(playhead_offset(entry_time, 0.0, 1_005, None), 5.0);
+        assert_eq!(playhead_offset(entry_time, 2.0, 1_005, None), 3.0);
+        // Clamped to [0, duration].
+        assert_eq!(playhead_offset(entry_time, 0.0, 900, None), 0.0);
+        assert_eq!(playhead_offset(entry_time, 0.0, 1_030, Some(10.0)), 10.0);
+    }
+
+    #[test]
+    fn a_map_click_seeks_the_selected_audio_entry() {
+        let gpx = ten_second_gpx();
+        let now = Instant::now();
+        let mut media = Media::default();
+        media.entries.push(audio_entry(
+            "rec.wav",
+            rosm_core::gpx::parse_time("2026-12-07T10:00:00Z"),
+            Some(10.0),
+        ));
+        media.correlate(&gpx);
+        media.select_audio(0);
+        // A click halfway along the track seeks to five seconds.
+        let seconds = media
+            .seek_to_map_position(Some(&gpx), 0.005, 0.005, now)
+            .expect("the click maps onto the track");
+        assert!((seconds - 5.0).abs() < 0.2, "{seconds}");
+        assert_eq!(media.playing, Some(0));
+        let (lat, _) = media.playhead_position(Some(&gpx), now).unwrap();
+        assert!((lat - 0.005).abs() < 1e-6, "{lat}");
+        // A far click still seeks to the nearest track point.
+        let seconds = media
+            .seek_to_map_position(Some(&gpx), 10.0, 10.0, now)
+            .expect("far clicks still map");
+        assert_eq!(seconds, 10.0);
+        // Without a GPX the play head stays where it was: no seek.
+        assert_eq!(media.seek_to_map_position(None, 0.0, 0.0, now), None);
+        assert_eq!(media.position_at(now), 10.0);
+        // Without an audio entry there is nothing to move either.
+        let mut empty = Media::default();
+        assert_eq!(
+            empty.seek_to_map_position(Some(&gpx), 0.005, 0.005, now),
+            None
+        );
+    }
+
+    #[test]
+    fn the_play_head_drag_captures_and_restores_the_position() {
+        let now = Instant::now();
+        let mut media = Media::default();
+        media.entries.push(audio_entry("rec.wav", None, Some(10.0)));
+        media.preview_audio_position(0, 2.0, now);
+        let mut drag = PlayHeadDrag::default();
+        assert!(drag.begin(&media, now));
+        assert!(drag.is_active());
+        media.seek_audio(7.0, now);
+        assert_eq!(media.position_at(now), 7.0);
+        assert!(drag.cancel(&mut media, now));
+        assert_eq!(media.position_at(now), 2.0);
+        assert!(!drag.is_active());
+        // Nothing to restore after the gesture was committed.
+        assert!(!drag.cancel(&mut media, now));
+        // No audio entry: the gesture does not start.
+        let mut empty = Media::default();
+        assert!(!PlayHeadDrag::default().begin(&empty, now));
+        empty.entries.push(audio_entry("rec.wav", None, None));
+        empty.select_audio(0);
+        let mut drag = PlayHeadDrag::default();
+        assert!(drag.begin(&empty, now));
+        drag.finish();
+        assert!(!drag.is_active());
     }
 
     #[test]

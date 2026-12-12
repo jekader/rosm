@@ -45,6 +45,9 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
         app.last_map_rect = Some(rect);
         app.map.sync_revision(app.editor.revision());
         app.sync_filters();
+        // Scripted clicks wait for the real canvas rectangle, so they hit the
+        // same point a pointer would.
+        app.run_pending_canvas_clicks(rect);
 
         let response = ui.allocate_rect(rect, egui::Sense::click_and_drag());
         // Ctrl+drag moves the imagery under the data instead of panning or
@@ -263,6 +266,8 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
         }
 
         if response.double_clicked() {
+            // A double-click is its own gesture: it never continues a cycle.
+            app.click_cycle.reset();
             if app.shell.tool == Tool::Add {
                 app.finish_way();
             } else if app.shell.tool == Tool::Select {
@@ -461,10 +466,12 @@ fn handle_select_pointer(
     app.select_press = None;
     match commit {
         SelectCommit::Move(candidate) => {
+            app.click_cycle.reset();
             begin_select_move(app, rect, candidate, press);
             true
         }
         SelectCommit::Box => {
+            app.click_cycle.reset();
             app.select_box =
                 Some(crate::tools::SelectBox::new(press.start, press.shift, press.ctrl));
             true

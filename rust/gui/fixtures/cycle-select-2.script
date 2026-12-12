@@ -1,0 +1,3 @@
+# docs/cycle-select-2.png: click 2 at the overlapping node/crossing point.
+tool select
+click 10.0000 20.0000 2

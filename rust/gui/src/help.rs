@@ -48,7 +48,7 @@ cancel a draft, then again to clear the selection.
 3. In the Select/move mode click a way or node. Shift-click adds to the
    selection, dragging an object moves it, dragging empty space selects
    everything fully inside the box, right-drag pans and middle-click shows
-   the properties. S/A/W/T switch between the four editing modes.
+   the properties. Clicking the same spot again cycles through the overlapping objects there (after the last one it wraps); moving the pointer, panning, zooming, pressing Esc, changing the selection elsewhere or changing a layer's visibility or the filter restarts the cycle. S/A/W/T switch between the four editing modes.
 4. Edit tags in the Tags panel on the right. F3 searches the tagging presets.
 5. Press Ctrl+S to save, or File -> Upload changes… to send a changeset.
 

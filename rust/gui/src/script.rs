@@ -103,6 +103,22 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
             app.set_view(lat, lon, zoom);
         }
         "clear" => app.clear_selection(),
+        "click" => {
+            // click LAT LON [TIMES]: queue canvas clicks at a point; they run
+            // on the first painted frame, when the map rectangle is known.
+            let mut parts = rest.split_whitespace();
+            let lat = parse_f64(parts.next(), "latitude")?;
+            let lon = parse_f64(parts.next(), "longitude")?;
+            let times = match parts.next() {
+                Some(text) => text
+                    .parse::<usize>()
+                    .map_err(|_| "click TIMES is not a number".to_owned())?,
+                None => 1,
+            };
+            for _ in 0..times {
+                app.queue_canvas_click(lat, lon);
+            }
+        }
         "purge" => app.purge_deleted(),
         "paste-source" => app.paste_clipboard_at_source(),
         "jump-dialog" => {
@@ -1912,6 +1928,19 @@ mod tests {
 
     fn app() -> RosmApp {
         RosmApp::new(rosm_core::xml::parse_str(&fixture()))
+    }
+
+    #[test]
+    fn click_script_command_queues_canvas_clicks() {
+        use crate::osm::PrimitiveRef;
+        let mut app = app();
+        let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(800.0, 600.0));
+        app.fit_if_needed(rect);
+        run_script(&mut app, "click 52.90 8.40 2\n").unwrap();
+        assert_eq!(app.pending_canvas_clicks.len(), 2);
+        app.run_pending_canvas_clicks(rect);
+        assert!(app.pending_canvas_clicks.is_empty());
+        assert_eq!(app.shell.selection.single(), Some(PrimitiveRef::Way(10)));
     }
 
     #[test]

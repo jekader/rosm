@@ -508,19 +508,122 @@ pub enum SelectCandidate {
 }
 
 impl SelectCandidate {
-    /// The one picking both the hover highlight and a select press use: a
-    /// node first, then the closest way segment.
+    /// The one picking both the hover highlight and a select press use: the
+    /// nearest candidate under the pointer, in the same order repeated clicks
+    /// cycle through (see [`order_hits`]).
     pub fn pick(
         map: &crate::map::MapView,
         rect: Rect,
         pos: Pos2,
         data: &DataSet,
     ) -> Option<Self> {
-        if let Some(node) = map.hit_test_node(rect, pos, data) {
-            return Some(Self::Node(node));
+        order_hits(map.hit_candidates(rect, pos, data))
+            .into_iter()
+            .next()
+    }
+
+    /// The primitive this candidate points at, without the segment.
+    pub fn primitive(self) -> PrimitiveRef {
+        match self {
+            Self::Node(id) => PrimitiveRef::Node(id),
+            Self::Way(id, _) => PrimitiveRef::Way(id),
         }
-        map.hit_test_segment(rect, pos, data)
-            .map(|(way, segment)| Self::Way(way, segment))
+    }
+
+    /// Sort rank of the primitive kind: nodes before ways when distances tie.
+    fn kind_rank(self) -> u8 {
+        match self {
+            Self::Node(_) => 0,
+            Self::Way(_, _) => 1,
+        }
+    }
+
+    fn id(self) -> i64 {
+        match self {
+            Self::Node(id) | Self::Way(id, _) => id,
+        }
+    }
+}
+
+/// One primitive under the pointer with its screen distance, as returned by
+/// [`crate::map::MapView::hit_candidates`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SelectHit {
+    pub candidate: SelectCandidate,
+    pub distance: f32,
+}
+
+/// The repeated-click order: nearest first by screen distance, ties broken by
+/// primitive kind (node before way) and then by id. A way appears once, at its
+/// closest segment, so every overlapping primitive is one candidate. The
+/// order is deterministic and independent of the data set's iteration order.
+pub fn order_hits(hits: Vec<SelectHit>) -> Vec<SelectCandidate> {
+    let mut hits = hits;
+    hits.sort_by(|a, b| {
+        a.distance
+            .total_cmp(&b.distance)
+            .then_with(|| a.candidate.kind_rank().cmp(&b.candidate.kind_rank()))
+            .then_with(|| a.candidate.id().cmp(&b.candidate.id()))
+    });
+    hits.into_iter().map(|hit| hit.candidate).collect()
+}
+
+/// The next index of a cycle, wrapping after the last candidate.
+pub fn next_candidate(index: usize, len: usize) -> Option<usize> {
+    (len > 0).then(|| (index + 1) % len)
+}
+
+/// The repeated-click cycle: a click within [`Self::SAME_SPOT`] of the last one
+/// on the same candidate set advances to the next candidate, wrapping at the
+/// end. Anywhere else starts over at the nearest candidate.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ClickCycle {
+    anchor: Option<Pos2>,
+    candidates: Vec<SelectCandidate>,
+    index: usize,
+}
+
+impl ClickCycle {
+    /// How far the pointer may move and still count as the same spot, in
+    /// screen points.
+    pub const SAME_SPOT: f32 = 4.0;
+
+    pub fn reset(&mut self) {
+        self.anchor = None;
+        self.candidates.clear();
+        self.index = 0;
+    }
+
+    pub fn selected(&self) -> Option<SelectCandidate> {
+        self.candidates.get(self.index).copied()
+    }
+
+    /// 1-based progress through the cycle, when one is active.
+    pub fn progress(&self) -> Option<(usize, usize)> {
+        (!self.candidates.is_empty()).then_some((self.index + 1, self.candidates.len()))
+    }
+
+    /// Registers one click at `pos` with the candidates found under it and
+    /// returns the candidate it selects. An empty candidate list clears the
+    /// cycle; a click away from the anchor or on a different candidate set
+    /// restarts it at the nearest candidate.
+    pub fn click(&mut self, pos: Pos2, candidates: Vec<SelectCandidate>) -> Option<SelectCandidate> {
+        if candidates.is_empty() {
+            self.reset();
+            return None;
+        }
+        let same_spot = self
+            .anchor
+            .is_some_and(|anchor| anchor.distance(pos) <= Self::SAME_SPOT);
+        let same_candidates = self.candidates == candidates;
+        self.index = if same_spot && same_candidates {
+            next_candidate(self.index, candidates.len()).unwrap_or(0)
+        } else {
+            0
+        };
+        self.anchor = Some(pos);
+        self.candidates = candidates;
+        self.selected()
     }
 }
 
@@ -884,6 +987,96 @@ mod tests {
 
         selection.set_many([PrimitiveRef::Node(1), PrimitiveRef::Node(1), PrimitiveRef::Way(2)]);
         assert_eq!(selection.items(), &[PrimitiveRef::Node(1), PrimitiveRef::Way(2)]);
+    }
+
+    #[test]
+    fn repeated_click_candidates_are_nearest_first_with_a_stable_tie_break() {
+        let hits = vec![
+            SelectHit {
+                candidate: SelectCandidate::Way(12, 0),
+                distance: 5.0,
+            },
+            SelectHit {
+                candidate: SelectCandidate::Node(9),
+                distance: 5.0,
+            },
+            SelectHit {
+                candidate: SelectCandidate::Way(10, 0),
+                distance: 5.0,
+            },
+            SelectHit {
+                candidate: SelectCandidate::Node(3),
+                distance: 1.0,
+            },
+        ];
+        assert_eq!(
+            order_hits(hits),
+            vec![
+                SelectCandidate::Node(3),
+                SelectCandidate::Node(9),
+                SelectCandidate::Way(10, 0),
+                SelectCandidate::Way(12, 0),
+            ],
+            "nearest first, then node before way, then id"
+        );
+    }
+
+    #[test]
+    fn next_candidate_wraps_and_handles_an_empty_cycle() {
+        assert_eq!(next_candidate(0, 3), Some(1));
+        assert_eq!(next_candidate(2, 3), Some(0));
+        assert_eq!(next_candidate(0, 1), Some(0));
+        assert_eq!(next_candidate(0, 0), None);
+    }
+
+    #[test]
+    fn the_click_cycle_advances_wraps_and_restarts_away_from_the_spot() {
+        let pos = Pos2::new(100.0, 100.0);
+        let candidates = vec![
+            SelectCandidate::Node(1),
+            SelectCandidate::Way(10, 0),
+            SelectCandidate::Way(11, 0),
+        ];
+        let mut cycle = ClickCycle::default();
+        assert_eq!(cycle.click(pos, candidates.clone()), Some(SelectCandidate::Node(1)));
+        assert_eq!(cycle.progress(), Some((1, 3)));
+        assert_eq!(
+            cycle.click(pos, candidates.clone()),
+            Some(SelectCandidate::Way(10, 0))
+        );
+        assert_eq!(cycle.progress(), Some((2, 3)));
+        assert_eq!(
+            cycle.click(pos, candidates.clone()),
+            Some(SelectCandidate::Way(11, 0))
+        );
+        assert_eq!(cycle.progress(), Some((3, 3)));
+        assert_eq!(
+            cycle.click(pos, candidates.clone()),
+            Some(SelectCandidate::Node(1)),
+            "after the last candidate the cycle wraps"
+        );
+        // Up to 4 px is still the same spot.
+        assert_eq!(
+            cycle.click(pos + Vec2::new(4.0, 0.0), candidates.clone()),
+            Some(SelectCandidate::Way(10, 0))
+        );
+        // 6 px from the previous click (at pos + 4) restarts at the nearest
+        // candidate.
+        assert_eq!(
+            cycle.click(pos + Vec2::new(10.0, 0.0), candidates.clone()),
+            Some(SelectCandidate::Node(1))
+        );
+        assert_eq!(cycle.progress(), Some((1, 3)));
+        // A different candidate set restarts as well.
+        assert_eq!(
+            cycle.click(pos + Vec2::new(10.0, 0.0), vec![SelectCandidate::Way(10, 0)]),
+            Some(SelectCandidate::Way(10, 0))
+        );
+        assert_eq!(cycle.progress(), Some((1, 1)));
+        // Empty space ends the cycle.
+        assert_eq!(cycle.click(pos, Vec::new()), None);
+        assert_eq!(cycle.progress(), None);
+        assert_eq!(cycle.selected(), None);
     }
 
     #[test]

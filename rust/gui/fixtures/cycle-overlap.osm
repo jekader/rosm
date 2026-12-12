@@ -1,0 +1,8 @@
+<osm version='0.6'>
+  <node id='1' lat='10.0000' lon='20.0000'><tag k='name' v='Crossing'/></node>
+  <node id='2' lat='10.0020' lon='20.0000'/>
+  <node id='3' lat='9.9990' lon='19.9980'/>
+  <node id='4' lat='10.0010' lon='20.0020'/>
+  <way id='10'><nd ref='1'/><nd ref='2'/><tag k='highway' v='residential'/></way>
+  <way id='11'><nd ref='3'/><nd ref='4'/><tag k='highway' v='service'/></way>
+</osm>

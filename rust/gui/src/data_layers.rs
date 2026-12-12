@@ -345,6 +345,8 @@ impl RosmApp {
         if let Some(layer) = self.data_layers.items.get_mut(index) {
             layer.visible = visible;
         }
+        // A layer shown or hidden changes what is under the pointer.
+        self.click_cycle.reset();
     }
 
     /// Writes the active layer's metadata back into its slot and parks its
@@ -381,6 +383,7 @@ impl RosmApp {
         self.sync_path_inputs();
         self.invalidate_caches();
         self.shell.selection.clear();
+        self.click_cycle.reset();
         self.draft.cancel();
         self.drag = None;
         self.extrude = None;

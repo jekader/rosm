@@ -94,6 +94,11 @@ pub struct RosmApp {
     pub notes_box: Option<crate::tools::SelectBox>,
     /// The select-mode press waiting for the drag threshold, if any.
     pub select_press: Option<crate::tools::SelectPress>,
+    /// The repeated-click cycle through overlapping objects.
+    pub click_cycle: crate::tools::ClickCycle,
+    /// Canvas clicks queued by a script, applied once the map rectangle is
+    /// known (scripted screenshots have no pointer events of their own).
+    pub pending_canvas_clicks: Vec<(f64, f64)>,
     /// The node being dragged, if any.
     pub drag: Option<MoveDrag>,
     /// The way segment being extruded, if any.
@@ -217,6 +222,8 @@ impl RosmApp {
             select_box: None,
             notes_box: None,
             select_press: None,
+            click_cycle: crate::tools::ClickCycle::default(),
+            pending_canvas_clicks: Vec::new(),
             drag: None,
             extrude: None,
             accuracy: None,
@@ -789,6 +796,7 @@ impl RosmApp {
         if !osm::is_live(&self.editor.data, primitive) {
             return false;
         }
+        self.click_cycle.reset();
         self.shell.selection.set(primitive);
         self.ensure_tags();
         self.shell.set_status(self.shell.tf("Selected {0}", &[&primitive.label()]));
@@ -800,6 +808,7 @@ impl RosmApp {
         if !osm::is_live(&self.editor.data, primitive) {
             return false;
         }
+        self.click_cycle.reset();
         self.shell.selection.click(Some(primitive), true);
         self.ensure_tags();
         self.shell.set_status(self.shell.tf("Toggled {0}", &[&primitive.label()]));
@@ -807,6 +816,7 @@ impl RosmApp {
     }
 
     pub fn clear_selection(&mut self) {
+        self.click_cycle.reset();
         self.shell.selection.clear();
         self.reload_tags();
         self.shell.set_status(self.shell.t("Selection cleared"));
@@ -814,6 +824,7 @@ impl RosmApp {
 
     /// Selects every live primitive (JOSM `SelectAllAction`, Ctrl+A).
     pub fn select_all(&mut self) {
+        self.click_cycle.reset();
         self.shell.selection.select_all(&self.editor.data);
         self.ensure_tags();
         let count = self.shell.selection.len();
@@ -823,6 +834,7 @@ impl RosmApp {
     /// Selects exactly the live primitives that were not selected (JOSM
     /// `InvertSelectionAction`).
     pub fn invert_selection(&mut self) {
+        self.click_cycle.reset();
         self.shell.selection.invert(&self.editor.data);
         self.ensure_tags();
         let count = self.shell.selection.len();
@@ -832,6 +844,7 @@ impl RosmApp {
     /// Selects the way nodes and relation members shared by the whole
     /// selection (JOSM `SelectSharedChildObjectsAction`).
     pub fn select_shared_child_objects(&mut self) {
+        self.click_cycle.reset();
         let before = self.shell.selection.len();
         self.shell
             .selection
@@ -855,6 +868,7 @@ impl RosmApp {
         add: bool,
         remove: bool,
     ) {
+        self.click_cycle.reset();
         let surrounding = self
             .map
             .surrounding_objects(&self.editor.data, lat, lon);
@@ -1694,6 +1708,9 @@ impl RosmApp {
 
     /// Pushes the viewport before a zoom action, JOSM's zoom undo history.
     fn remember_zoom(&mut self) {
+        // A view change moves the objects under the pointer: the next click
+        // starts a fresh cycle.
+        self.click_cycle.reset();
         self.zoom_undo.push(self.zoom_snapshot());
         if self.zoom_undo.len() > 64 {
             self.zoom_undo.remove(0);
@@ -1930,6 +1947,7 @@ impl RosmApp {
 
     /// Sets the view immediately (used by the screenshot/script path).
     pub fn set_view(&mut self, lat: f64, lon: f64, zoom_level: f64) {
+        self.click_cycle.reset();
         self.map.center_lat = lat;
         self.map.center_lon = lon;
         self.map.zoom = 2f64.powf(zoom_level) * 256.0 / 360.0;
@@ -1943,6 +1961,7 @@ impl RosmApp {
             self.shell.set_status(self.shell.t("Zoom level is not a finite number"));
             return;
         }
+        self.click_cycle.reset();
         self.map.zoom = (2f64.powf(zoom_level) * 256.0 / 360.0)
             .clamp(crate::map::MapView::MIN_ZOOM, crate::map::MapView::MAX_ZOOM);
         self.needs_fit = false;
@@ -4938,21 +4957,36 @@ impl RosmApp {
                 // A note marker sits above the data: clicking one selects it
                 // and opens its detail instead of selecting the primitive below.
                 if let Some(id) = self.note_at_screen(rect, pos) {
+                    self.click_cycle.reset();
                     self.open_note_detail(id);
                     return;
                 }
                 if self.select_media_at(rect, pos) {
+                    self.click_cycle.reset();
                     return;
                 }
-                let hit = self.map.hit_test(rect, pos, &self.editor.data);
-                self.shell.selection.click(hit, shift);
-                self.ensure_tags();
-                let status = match self.shell.selection.items() {
-                    [] => "Selection cleared".to_owned(),
-                    [primitive] => format!("Selected {}", primitive.label()),
-                    items => format!("{} primitives selected", items.len()),
+                // Shift keeps its meaning (add/remove) and never cycles.
+                if shift {
+                    self.click_cycle.reset();
+                    let hit = self.map.hit_test(rect, pos, &self.editor.data);
+                    self.shell.selection.click(hit, true);
+                    self.ensure_tags();
+                    let status = match self.shell.selection.items() {
+                        [] => "Selection cleared".to_owned(),
+                        [primitive] => format!("Selected {}", primitive.label()),
+                        items => format!("{} primitives selected", items.len()),
+                    };
+                    self.shell.set_status(status);
+                    return;
+                }
+                let candidates = if self.active_layer_visible() {
+                    crate::tools::order_hits(
+                        self.map.hit_candidates(rect, pos, &self.editor.data),
+                    )
+                } else {
+                    Vec::new()
                 };
-                self.shell.set_status(status);
+                self.cycle_select_click(pos, candidates);
             }
             crate::ui::Tool::Zoom => {
                 // A click without a dragged box does nothing, like a tiny
@@ -5040,12 +5074,63 @@ impl RosmApp {
         }
     }
 
+    /// Queues a canvas click at a geographic point for the next painted frame.
+    /// Scripts use it to reach a real click state without a pointer device.
+    pub fn queue_canvas_click(&mut self, lat: f64, lon: f64) {
+        self.pending_canvas_clicks.push((lat, lon));
+    }
+
+    /// Applies the clicks queued by a script at the current canvas rectangle.
+    pub fn run_pending_canvas_clicks(&mut self, rect: egui::Rect) {
+        let pending = std::mem::take(&mut self.pending_canvas_clicks);
+        for (lat, lon) in pending {
+            let pos = self.map.screen_pos(rect, lat, lon);
+            self.canvas_click(rect, pos, false, false);
+        }
+    }
+
+    /// Applies one plain select click through the repeated-click cycle: a
+    /// click at the same spot advances to the next overlapping primitive and
+    /// wraps at the end. A selection changed elsewhere ends the cycle first.
+    fn cycle_select_click(
+        &mut self,
+        pos: egui::Pos2,
+        candidates: Vec<crate::tools::SelectCandidate>,
+    ) {
+        if let Some(selected) = self.click_cycle.selected()
+            && self.shell.selection.single() != Some(selected.primitive())
+        {
+            self.click_cycle.reset();
+        }
+        let Some(candidate) = self.click_cycle.click(pos, candidates) else {
+            self.shell.selection.click(None, false);
+            self.ensure_tags();
+            self.shell.set_status(self.shell.t("Selection cleared"));
+            return;
+        };
+        self.shell.selection.set(candidate.primitive());
+        self.ensure_tags();
+        match self.click_cycle.progress() {
+            Some((index, count)) if count > 1 => {
+                self.shell.set_status(self.shell.tf(
+                    "Selected {0} of {1} at this point - click again to cycle",
+                    &[&index, &count],
+                ));
+            }
+            _ => {
+                let label = candidate.primitive().label();
+                self.shell.set_status(self.shell.tf("Selected {0}", &[&label]));
+            }
+        }
+    }
+
     // ------------------------------------------------------------------
     // Commands
     // ------------------------------------------------------------------
 
     /// Selects a map tool from the strip, the toolbar or a script.
     pub fn activate_tool(&mut self, tool: crate::ui::Tool) {
+        self.click_cycle.reset();
         self.shell.tool = tool;
         self.shell.set_status(self.shell.tf("{0} tool active", &[&tool.label(self.shell.language)]));
     }
@@ -5117,6 +5202,8 @@ impl RosmApp {
         if !self.filters.refresh(&self.editor.data, revision) {
             return;
         }
+        // The hide/disable marks changed: what is under the pointer changed.
+        self.click_cycle.reset();
         let marks = self.filters.marks().clone();
         self.map.set_filter_marks(
             marks.hidden.clone(),
@@ -5483,6 +5570,9 @@ impl RosmApp {
             Command::ToolImprove => self.activate_tool(crate::ui::Tool::Improve),
             Command::ToolSplit => self.activate_tool(crate::ui::Tool::Split),
             Command::Escape => {
+                // Esc ends any repeated-click cycle, even when it also closes
+                // a dialog or clears the selection below.
+                self.click_cycle.reset();
                 if !self.close_dialog() {
                     if self.playhead.cancel(&mut self.media, std::time::Instant::now()) {
                         self.shell.set_status(self.shell.t("Play head position restored"));
@@ -7373,6 +7463,194 @@ mod tests {
         assert_eq!(app.shell.selection.single(), Some(PrimitiveRef::Node(1)));
         app.canvas_click(rect, egui::Pos2::new(1.0, 1.0), false, false);
         assert!(app.shell.selection.is_empty());
+    }
+
+    /// A node at the crossing of two ways: three overlapping candidates at
+    /// one point (node 1, way 10, way 11).
+    fn overlap_app() -> RosmApp {
+        RosmApp::new(rosm_core::xml::parse_str(
+            r#"<osm version='0.6'>
+              <node id='1' lat='10.0000' lon='20.0000'/>
+              <node id='2' lat='10.0020' lon='20.0000'/>
+              <node id='3' lat='9.9990' lon='19.9980'/>
+              <node id='4' lat='10.0010' lon='20.0020'/>
+              <way id='10'><nd ref='1'/><nd ref='2'/></way>
+              <way id='11'><nd ref='3'/><nd ref='4'/></way>
+            </osm>"#,
+        ))
+    }
+
+    fn overlap_rect() -> egui::Rect {
+        egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(800.0, 600.0))
+    }
+
+    fn overlap_pos(app: &RosmApp, rect: egui::Rect) -> egui::Pos2 {
+        app.map.screen_pos(rect, 10.0, 20.0)
+    }
+
+    #[test]
+    fn repeated_clicks_cycle_through_overlapping_objects_and_wrap() {
+        let mut app = overlap_app();
+        let rect = overlap_rect();
+        app.fit_if_needed(rect);
+        let pos = overlap_pos(&app, rect);
+        let undo = app.editor.undo_len();
+        for expected in [
+            PrimitiveRef::Node(1),
+            PrimitiveRef::Way(10),
+            PrimitiveRef::Way(11),
+            PrimitiveRef::Node(1),
+        ] {
+            app.canvas_click(rect, pos, false, false);
+            assert_eq!(app.shell.selection.single(), Some(expected));
+            assert_eq!(app.tags.target, Some(expected), "the Tags panel follows");
+        }
+        assert_eq!(app.editor.undo_len(), undo, "cycling creates no undo step");
+        assert!(
+            app.shell.status.contains("1 of 3"),
+            "the status shows the wrapped progress: {}",
+            app.shell.status
+        );
+    }
+
+    #[test]
+    fn moving_the_pointer_six_pixels_restarts_the_cycle() {
+        let mut app = overlap_app();
+        let rect = overlap_rect();
+        app.fit_if_needed(rect);
+        let pos = overlap_pos(&app, rect);
+        app.canvas_click(rect, pos, false, false);
+        assert_eq!(app.shell.selection.single(), Some(PrimitiveRef::Node(1)));
+        // The next click 6 px away is a new spot: it selects the nearest
+        // candidate again instead of advancing to the next one in the cycle.
+        let moved = pos + egui::vec2(6.0, 0.0);
+        let nearest = crate::tools::SelectCandidate::pick(&app.map, rect, moved, app.data())
+            .expect("a candidate under the moved pointer")
+            .primitive();
+        assert_ne!(nearest, PrimitiveRef::Way(10), "the continued candidate");
+        app.canvas_click(rect, moved, false, false);
+        assert_eq!(app.shell.selection.single(), Some(nearest));
+        assert!(app.shell.status.contains("1 of 3"), "{}", app.shell.status);
+    }
+
+    #[test]
+    fn panning_and_zooming_restart_the_cycle() {
+        let mut app = overlap_app();
+        let rect = overlap_rect();
+        app.fit_if_needed(rect);
+        let pos = overlap_pos(&app, rect);
+        app.canvas_click(rect, pos, false, false);
+        assert_eq!(app.shell.selection.single(), Some(PrimitiveRef::Node(1)));
+
+        app.remember_pan_zoom();
+        app.map.pan(egui::vec2(2.0, 0.0));
+        app.finish_pan();
+        let nearest = crate::tools::SelectCandidate::pick(&app.map, rect, pos, app.data())
+            .expect("a candidate after the pan")
+            .primitive();
+        app.canvas_click(rect, pos, false, false);
+        assert_eq!(
+            app.shell.selection.single(),
+            Some(nearest),
+            "a pan restarts the cycle"
+        );
+        assert_eq!(
+            app.click_cycle.progress().map(|(index, _)| index),
+            Some(1),
+            "the pan restarted the cycle at its first candidate"
+        );
+
+        // Advance the cycle, then zoom: the next click starts over.
+        app.canvas_click(rect, pos, false, false);
+        assert_eq!(
+            app.click_cycle.progress().map(|(index, _)| index),
+            Some(2)
+        );
+        app.last_map_rect = Some(rect);
+        app.zoom_in();
+        let pos = overlap_pos(&app, rect);
+        let nearest = crate::tools::SelectCandidate::pick(&app.map, rect, pos, app.data())
+            .expect("a candidate after the zoom")
+            .primitive();
+        app.canvas_click(rect, pos, false, false);
+        assert_eq!(
+            app.shell.selection.single(),
+            Some(nearest),
+            "a zoom restarts the cycle"
+        );
+        assert_eq!(
+            app.click_cycle.progress().map(|(index, _)| index),
+            Some(1),
+            "the zoom restarted the cycle at its first candidate"
+        );
+    }
+
+    #[test]
+    fn shift_click_removes_and_never_cycles() {
+        let mut app = overlap_app();
+        let rect = overlap_rect();
+        app.fit_if_needed(rect);
+        let pos = overlap_pos(&app, rect);
+        app.canvas_click(rect, pos, false, false);
+        assert_eq!(app.shell.selection.single(), Some(PrimitiveRef::Node(1)));
+        app.canvas_click(rect, pos, true, false);
+        assert!(
+            app.shell.selection.is_empty(),
+            "shift-click on the selected node removes it"
+        );
+        // The next plain click starts at the nearest candidate again.
+        app.canvas_click(rect, pos, false, false);
+        assert_eq!(app.shell.selection.single(), Some(PrimitiveRef::Node(1)));
+    }
+
+    #[test]
+    fn hidden_layers_and_filters_remove_cycle_candidates() {
+        let mut app = overlap_app();
+        let rect = overlap_rect();
+        app.fit_if_needed(rect);
+        let pos = overlap_pos(&app, rect);
+        app.canvas_click(rect, pos, false, false);
+        assert_eq!(app.shell.selection.single(), Some(PrimitiveRef::Node(1)));
+
+        app.set_data_layer_visible(0, false);
+        app.canvas_click(rect, pos, false, false);
+        assert!(
+            app.shell.selection.is_empty(),
+            "a primitive in a hidden layer is not a candidate"
+        );
+
+        app.set_data_layer_visible(0, true);
+        app.filters.entries.push(crate::filter::FilterEntry::new(
+            "type:node",
+            crate::filter::FilterMode::Hide,
+        ));
+        app.sync_filters();
+        for expected in [PrimitiveRef::Way(10), PrimitiveRef::Way(11), PrimitiveRef::Way(10)] {
+            app.canvas_click(rect, pos, false, false);
+            assert_eq!(app.shell.selection.single(), Some(expected));
+        }
+    }
+
+    #[test]
+    fn double_click_internal_point_selection_is_not_swallowed_by_cycling() {
+        let mut app = RosmApp::new(rosm_core::xml::parse_str(
+            r#"<osm version='0.6'>
+              <node id='1' lat='10.0000' lon='20.0000'/>
+              <node id='2' lat='10.0000' lon='20.0020'/>
+              <node id='3' lat='10.0020' lon='20.0020'/>
+              <node id='4' lat='10.0020' lon='20.0000'/>
+              <way id='20'><nd ref='1'/><nd ref='2'/><nd ref='3'/><nd ref='4'/><nd ref='1'/></way>
+            </osm>"#,
+        ));
+        let rect = overlap_rect();
+        app.fit_if_needed(rect);
+        // One cycle click at the corner, then the double-click path.
+        let corner = app.map.screen_pos(rect, 10.0, 20.0);
+        app.canvas_click(rect, corner, false, false);
+        let inside = app.map.screen_pos(rect, 10.0005, 20.0005);
+        app.select_by_internal_point_at(rect, inside, false, false);
+        assert_eq!(app.shell.selection.single(), Some(PrimitiveRef::Way(20)));
+        assert_eq!(app.click_cycle.progress(), None, "the double-click ends the cycle");
     }
 
     #[test]

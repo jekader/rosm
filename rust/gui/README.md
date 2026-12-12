@@ -814,6 +814,9 @@ reported as `layout:` lines and make the command fail. The window sweep
 ```sh
 cargo run -- --screenshot docs/map.png fixtures/crossingWays.osm
 cargo run -- --screenshot docs/selection.png --select way:-103749 fixtures/crossingWays.osm
+cargo run -- --screenshot docs/cycle-select-1.png --script fixtures/cycle-select-1.script fixtures/cycle-overlap.osm
+cargo run -- --screenshot docs/cycle-select-2.png --script fixtures/cycle-select-2.script fixtures/cycle-overlap.osm
+cargo run -- --screenshot docs/cycle-select-3.png --script fixtures/cycle-select-3.script fixtures/cycle-overlap.osm
 cargo run -- --screenshot docs/selection-list.png --script fixtures/selection-list.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/editing.png --script fixtures/editing.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/ways.png --script fixtures/ways.script fixtures/crossingWays.osm

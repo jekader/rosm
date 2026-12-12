@@ -21,7 +21,7 @@ use crate::spatial::CachedPoint;
 use crate::spatial::{
     CachedWay, MapCache, NODE_DRAW_CAP, WAY_MIN_SCREEN_SIZE, WAY_POINT_MIN_DISTANCE, WorldBounds,
 };
-use crate::tools::{DrawState, MovePreview, Selection};
+use crate::tools::{DrawState, MovePreview, SelectCandidate, SelectHit, Selection};
 
 /// The map background.
 pub const MAP_BACKGROUND: Color32 = Color32::BLACK;
@@ -2218,6 +2218,71 @@ impl MapView {
             }
         }
         best.map(|(_, way, segment)| (way, segment))
+    }
+
+    /// Every primitive whose hit area contains `pos`, with its screen distance.
+    /// Nodes and ways come together; each way appears once at its closest
+    /// segment. Hidden/disabled primitives and switched-off geometry kinds are
+    /// left out, exactly like [`Self::hit_test`]. The caller decides the order
+    /// (see [`crate::tools::order_hits`]).
+    pub fn hit_candidates(&self, rect: Rect, pos: Pos2, data: &DataSet) -> Vec<SelectHit> {
+        let mut hits = Vec::new();
+        let mut cache = self.cache.borrow_mut();
+        cache.ensure_with(data, self.projection);
+        let center = self.center_projection();
+        if self.show_nodes {
+            let radius = self.node_hit_radius();
+            let area = self.world_around(rect, pos, radius);
+            let mut candidates = Vec::new();
+            cache.query_nodes(&area, &mut candidates);
+            for index in candidates {
+                let node = cache.node(index);
+                if self.filtered_out(PrimitiveRef::Node(node.id)) {
+                    continue;
+                }
+                let distance = self
+                    .screen_from_world(rect, center, node.x, node.y)
+                    .distance(pos);
+                if distance <= radius {
+                    hits.push(SelectHit {
+                        candidate: SelectCandidate::Node(node.id),
+                        distance,
+                    });
+                }
+            }
+        }
+        if self.show_ways {
+            let area = self.world_around(rect, pos, WAY_HIT_RADIUS);
+            let mut candidates = Vec::new();
+            cache.query_ways(&area, &mut candidates);
+            for index in candidates {
+                let way = cache.way(index);
+                if self.filtered_out(PrimitiveRef::Way(way.id)) {
+                    continue;
+                }
+                let points: Vec<Pos2> = way
+                    .points
+                    .iter()
+                    .map(|point| self.screen_from_world(rect, center, point.x, point.y))
+                    .collect();
+                let mut best: Option<(f32, usize)> = None;
+                for (segment, pair) in points.windows(2).enumerate() {
+                    let distance = dist_point_segment(pos, pair[0], pair[1]);
+                    if best.is_none_or(|(closest, _)| distance < closest) {
+                        best = Some((distance, segment));
+                    }
+                }
+                if let Some((distance, segment)) = best
+                    && distance <= WAY_HIT_RADIUS
+                {
+                    hits.push(SelectHit {
+                        candidate: SelectCandidate::Way(way.id, segment),
+                        distance,
+                    });
+                }
+            }
+        }
+        hits
     }
 
     /// The way segment closest to a geographic point, with the closest point on

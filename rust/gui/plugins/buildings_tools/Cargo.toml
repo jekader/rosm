@@ -1,0 +1,25 @@
+[package]
+name = "buildings-tools"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "JOSM Buildings tools as a ROSM WASM plugin (ABI v2)"
+
+[lib]
+# `cdylib` is the WASM module; `rlib` keeps `cargo test` working on the host.
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# The module must stay well under the host's 512 KiB limit (ADR-032).
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true
+panic = "abort"
+codegen-units = 1
+
+# Its own workspace: the GUI workspace excludes plugins/.
+[workspace]

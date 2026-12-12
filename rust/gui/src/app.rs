@@ -5523,12 +5523,13 @@ impl RosmApp {
         self.collect_plugin_log();
         menu::show(self, ui);
         toolbar::show(self, ui);
-        toolbar::preferences_window(self, ui);
         status::show(self, ui);
         tool_strip::show(self, ui);
         docks::show_right(self, ui);
         crate::ui::media::prepare(self, ui.ctx());
         canvas::show(self, ui);
+        // After the canvas, so a floating window already knows the map area.
+        toolbar::preferences_window(self, ui);
         menu::windows(self, ui);
         crate::ui::plugin_log::windows(self, ui);
         preferences::windows(self, ui);

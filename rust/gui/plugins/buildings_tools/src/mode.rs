@@ -150,6 +150,12 @@ impl Mode {
 
     /// Handles one event and returns the answer for the host.
     pub fn handle(&mut self, event: &Event, host: &impl Host) -> Answer {
+        // Escape always cancels, even when the configured shape is not
+        // available: the user must never be stuck in a half-drawn gesture.
+        if matches!(event.kind(), EventKind::Escape | EventKind::DoubleClick) {
+            self.reset();
+            return Answer::status("Building cancelled");
+        }
         let settings = Settings::load(host);
         if settings.shape != "rectangle" {
             return Answer::status(format!(
@@ -159,14 +165,7 @@ impl Mode {
         }
         let position = event.position();
         match event.kind() {
-            EventKind::Escape => {
-                self.reset();
-                Answer::status("Building cancelled")
-            }
-            EventKind::DoubleClick => {
-                self.reset();
-                Answer::status("Building cancelled")
-            }
+            EventKind::Escape | EventKind::DoubleClick => Answer::status("Building cancelled"),
             EventKind::Press => self.press(position, &settings, &event.selection_geometry),
             EventKind::Drag => self.drag(position, &settings),
             EventKind::Release => self.release(),
@@ -642,6 +641,19 @@ mod tests {
         let next = mode.handle(&event("press", Some((52.5001, 13.4005))), &host);
         assert!(next.ops.is_empty());
         assert!(matches!(mode.phase, Phase::Pressed { .. }));
+    }
+
+    #[test]
+    fn an_unavailable_shape_says_so_but_escape_still_cancels() {
+        let host = MemoryHost::with(&[(SHAPE, "circle")]);
+        let mut mode = Mode::new();
+        let press = mode.handle(&event("press", Some(A)), &host);
+        assert!(
+            press.status.unwrap().contains("not available yet"),
+            "circle mode is item 95"
+        );
+        let escape = mode.handle(&event("escape", None), &host);
+        assert_eq!(escape.status.as_deref(), Some("Building cancelled"));
     }
 
     #[test]

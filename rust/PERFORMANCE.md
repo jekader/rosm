@@ -1424,3 +1424,33 @@ level it painted at next to the frame report.
 - The HUD text is compact and uses only glyphs the bundled font has; the
   overlay draws nothing while disabled and the two lines with values when
   enabled.
+
+## Round 10 (item 88, bug 1): node dots are never adaptive
+
+The owner saw no node dots at zoom 16 on a slow machine and large yellow
+squares at 17. The zoom table was not the problem: the item-86 ladder had
+"no node dots" as its second step, and on a GPU that misses 33 ms the
+controller reached it within a second. Node dots are the editing primitives,
+so losing them silently is unacceptable even on a slow GPU.
+
+What changed:
+
+- The adaptive ladder is now **full → no labels → major only**. The
+  `NoNodeDots` level is gone, and `Plan::apply_adaptive` only zeroes the label
+  allowance; node allowance, node cap and `draw_nodes` are never touched.
+- The zoom table is the only thing that sizes node dots: hidden below z16,
+  a medium dot at z16, the style's full size from z17. It does not read frame
+  time.
+- The medium dot is **2 px wide instead of 1 px**. A 1 px antialiased dot on
+  the black background peaks at one pixel of RGB (109, 82, 41); the 2 px dot
+  peaks at (194, 144, 64) and is readable. Measured on a single-node fixture
+  rendered at z16.
+- The frame HUD now shows whenever an adaptive level is active, even with the
+  HUD preference off, so reduced detail is never silent. It still shows on
+  request at `full`.
+
+Verification: with a synthetic 100 ms frame time the controller reaches
+`major only`, and at both z16 and z17 the node layer still draws dots
+(`slow_frames_never_hide_node_dots_at_medium_or_full_zoom`). On `bug.osm` at
+900x600 the lowest level draws 4558 nodes at z16 (the headless node count);
+the previous ladder's node-hiding level drew none.

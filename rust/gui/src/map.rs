@@ -1332,12 +1332,14 @@ pub const NODE_DOT_HIDDEN_ZOOM: f64 = 16.0;
 /// At and above this z-level node dots use the zoom-17 size; the size does not
 /// grow further when zooming in.
 pub const NODE_DOT_FULL_ZOOM: f64 = 17.0;
-/// Half the width of a node dot below the full zoom: 1 px wide.
-pub const NODE_DOT_MEDIUM_RADIUS: f32 = 0.5;
+/// Half the width of a node dot below the full zoom: 2 px wide. A 1 px dot
+/// antialiases to one dim pixel on the black background and is not reliably
+/// visible, so the medium level keeps a readable 2 px dot.
+pub const NODE_DOT_MEDIUM_RADIUS: f32 = 1.0;
 
 /// Radius of a node dot at `zoom_level` (a slippy-map z-level), or `None` when
 /// dots are hidden. The result is monotonic in the zoom: hidden up to z15, then
-/// a 1 px dot up to z16.9, then the style's normal radius from z17 on.
+/// a 2 px dot up to z16.9, then the style's normal radius from z17 on.
 pub fn node_dot_radius(zoom_level: f64, normal: f32) -> Option<f32> {
     if !zoom_level.is_finite() || zoom_level < NODE_DOT_HIDDEN_ZOOM {
         return None;
@@ -3244,14 +3246,10 @@ impl MapView {
             stats.nodes = cache.node_count();
             // Cell counts are an upper bound; only pay for exact positions when
             // the viewport could plausibly be under the cap. The adaptive level
-            // can hide the regular dots entirely, which also skips the style
-            // work of gathering them.
+            // never hides node dots: they are the editing primitives.
             let approximate = cache.count_nodes_in(&world);
             node_lod = approximate > NODE_DRAW_CAP * 2;
-            if level.hides_node_dots() {
-                // Nothing regular to draw; selected and hovered nodes are
-                // still painted from the cache below.
-            } else if node_lod {
+            if node_lod {
                 stats.nodes_visible = approximate;
             } else {
                 let mut candidates = Vec::new();
@@ -3605,7 +3603,7 @@ impl MapView {
             // dots; otherwise it is already drawn. It follows the pointer, so
             // the recording leaves it out and the replay draws it live.
             if !paint.recording()
-                && (node_lod || level.hides_node_dots())
+                && node_lod
                 && let Some(id) = hovered
                 && !selection.contains(PrimitiveRef::Node(id))
                 && !self.filtered_out(PrimitiveRef::Node(id))
@@ -4495,7 +4493,7 @@ mod tests {
             "the next frame replays the rebuilt scene"
         );
 
-        view.set_adaptive_level(crate::adaptive::Level::NoNodeDots);
+        view.set_adaptive_level(crate::adaptive::Level::NoMinor);
         view.paint(&painter, rect(), &data, &selection, None, None);
         assert_eq!(view.shape_cache_builds(), builds + 2);
         view.paint(&painter, rect(), &data, &selection, None, None);
@@ -4526,21 +4524,67 @@ mod tests {
         assert_eq!(full.adaptive, crate::adaptive::Level::Full);
         assert!(full.vertices.get(Layer::NodeSymbol).shapes > 0);
 
-        view.set_adaptive_level(crate::adaptive::Level::NoNodeDots);
-        view.paint(&painter, rect(), &data, &selection, None, None);
-        let no_nodes = view.last_stats();
-        assert_eq!(no_nodes.adaptive, crate::adaptive::Level::NoNodeDots);
-        assert_eq!(no_nodes.vertices.get(Layer::NodeSymbol).shapes, 0);
-        assert!(no_nodes.estimated_vertices() <= full.estimated_vertices());
-        assert!(no_nodes.estimated_vertices() <= no_nodes.vertex_budget);
-
-        // The vertex budget stays the hard cap at the lowest level.
-        view.set_vertex_budget(500);
         view.set_adaptive_level(crate::adaptive::Level::NoMinor);
         view.paint(&painter, rect(), &data, &selection, None, None);
         let lowest = view.last_stats();
         assert_eq!(lowest.adaptive, crate::adaptive::Level::NoMinor);
-        assert!(lowest.estimated_vertices() <= 500);
+        // The lowest adaptive level drops minor ways and labels but keeps the
+        // node dots: they are editing primitives.
+        assert_eq!(
+            lowest.vertices.get(Layer::NodeSymbol).shapes,
+            full.vertices.get(Layer::NodeSymbol).shapes
+        );
+        assert!(lowest.estimated_vertices() <= full.estimated_vertices());
+        assert!(lowest.estimated_vertices() <= lowest.vertex_budget);
+
+        // The vertex budget stays the hard cap at the lowest level.
+        view.set_vertex_budget(500);
+        view.paint(&painter, rect(), &data, &selection, None, None);
+        let capped = view.last_stats();
+        assert_eq!(capped.adaptive, crate::adaptive::Level::NoMinor);
+        assert!(capped.estimated_vertices() <= 500);
+    }
+
+    #[test]
+    fn slow_frames_never_hide_node_dots_at_medium_or_full_zoom() {
+        // The adaptive controller at 100 ms per frame reaches its lowest
+        // level; the node layer must still draw at the zoom table's sizes.
+        let policy = crate::adaptive::Policy::default();
+        let mut state = crate::adaptive::FrameState::default();
+        for _ in 0..120 {
+            state.sample(100.0, &policy);
+        }
+        assert_eq!(state.level(), crate::adaptive::Level::NoMinor);
+
+        let data = parse_str(
+            "<osm version='0.6'>
+               <node id='1' lat='52.9000' lon='8.4000'/>
+               <node id='2' lat='52.9002' lon='8.4002'/>
+               <node id='3' lat='52.9004' lon='8.4000'/>
+               <way id='10'><nd ref='1'/><nd ref='2'/><nd ref='3'/></way>
+             </osm>",
+        );
+        let painter = painter();
+        let selection = Selection::default();
+        let mut view = MapView::default();
+        view.center_lat = 52.9002;
+        view.center_lon = 8.4001;
+        for zoom in [16.0, 17.0] {
+            view.zoom = 2f64.powf(zoom) * 256.0 / 360.0;
+            view.set_adaptive_level(state.level());
+            view.paint(&painter, rect(), &data, &selection, None, None);
+            let stats = view.last_stats();
+            assert_eq!(
+                stats.adaptive,
+                crate::adaptive::Level::NoMinor,
+                "zoom {zoom}"
+            );
+            assert!(
+                stats.vertices.get(Layer::NodeSymbol).shapes > 0,
+                "node dots vanished at zoom {zoom} under a slow frame time"
+            );
+            assert!(stats.nodes_drawn > 0, "zoom {zoom}");
+        }
     }
 
     #[test]
@@ -4553,7 +4597,6 @@ mod tests {
         let full = painted_vertices(&view, &data, &selection, rect());
         for level in [
             crate::adaptive::Level::NoLabels,
-            crate::adaptive::Level::NoNodeDots,
             crate::adaptive::Level::NoMinor,
             crate::adaptive::Level::Full,
         ] {
@@ -4710,8 +4753,8 @@ mod tests {
         let table = [
             (14.0, 0.0, false),
             (15.0, 0.0, false),
-            (16.0, 1.0, true),
-            (16.9, 1.0, true),
+            (16.0, 2.0, true),
+            (16.9, 2.0, true),
             (17.0, 8.0, true),
             (18.0, 8.0, true),
             (19.0, 8.0, true),

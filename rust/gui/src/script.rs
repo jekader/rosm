@@ -862,7 +862,6 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
             let level = match rest.trim() {
                 "full" => crate::adaptive::Level::Full,
                 "no-labels" | "labels" => crate::adaptive::Level::NoLabels,
-                "no-node-dots" | "nodes" => crate::adaptive::Level::NoNodeDots,
                 "major" | "no-minor" => crate::adaptive::Level::NoMinor,
                 other => return Err(format!("unknown adaptive level {other:?}")),
             };

@@ -670,15 +670,11 @@ impl Plan {
 
     /// Tightens this plan to the adaptive detail level. The level can only
     /// remove allowance, never add it, so the vertex budget stays the hard
-    /// cap; the paint path also skips the corresponding shapes.
+    /// cap; the paint path also skips the corresponding shapes. Node dots are
+    /// never removed: they are the editing primitives.
     pub fn apply_adaptive(&mut self, level: crate::adaptive::Level) {
         if level.hides_labels() {
             self.label_allowance = 0;
-        }
-        if level.hides_node_dots() {
-            self.node_allowance = 0;
-            self.node_cap = 0;
-            self.draw_nodes = false;
         }
     }
 }
@@ -880,7 +876,6 @@ mod tests {
         assert_eq!(full.detail, Detail::Full);
         for level in [
             crate::adaptive::Level::NoLabels,
-            crate::adaptive::Level::NoNodeDots,
             crate::adaptive::Level::NoMinor,
         ] {
             let mut plan = full;
@@ -890,19 +885,20 @@ mod tests {
             assert!(plan.way_allowance <= full.way_allowance);
             assert!(plan.node_allowance <= full.node_allowance);
             assert!(plan.label_allowance <= full.label_allowance);
+            // Node dots are editing primitives: no level removes them.
+            assert_eq!(plan.node_allowance, full.node_allowance);
+            assert_eq!(plan.node_cap, full.node_cap);
+            assert!(plan.draw_nodes);
         }
         let mut labels = full;
         labels.apply_adaptive(crate::adaptive::Level::NoLabels);
         assert_eq!(labels.label_allowance, 0);
         assert_eq!(labels.node_allowance, full.node_allowance);
-        let mut nodes = full;
-        nodes.apply_adaptive(crate::adaptive::Level::NoNodeDots);
-        assert_eq!(nodes.node_allowance, 0);
-        assert_eq!(nodes.node_cap, 0);
-        assert!(!nodes.draw_nodes);
         // The budget plan itself is unchanged by the adaptive level: the
         // hard cap still comes from the vertex budget.
-        assert_eq!(nodes.detail, full.detail);
+        let mut lowest = full;
+        lowest.apply_adaptive(crate::adaptive::Level::NoMinor);
+        assert_eq!(lowest.detail, full.detail);
     }
 
     #[test]

@@ -7,8 +7,11 @@
 //! cannot keep up:
 //!
 //! 1. labels are the first to go,
-//! 2. then the regular node dots,
-//! 3. then minor ways and areas.
+//! 2. then minor ways and areas.
+//!
+//! Node dots are never part of the ladder. They are the editing primitives,
+//! so a slow GPU must not silently remove them; their size is governed only by
+//! the zoom table in [`crate::map::node_dot_radius`].
 //!
 //! Recovery is deliberately slower and needs a lower frame time than the
 //! drop, so a level cannot oscillate on a frame time that sits between the
@@ -26,6 +29,10 @@ pub const WINDOW: usize = 30;
 pub const MAX_SAMPLE_MS: f32 = 250.0;
 
 /// How much map detail the adaptive controller allows.
+///
+/// The ladder only ever touches labels and minor ways/areas: node dots are
+/// editing primitives and stay drawn at the zoom table's size whatever the
+/// frame time.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Level {
     /// Everything the vertex budget allows.
@@ -33,8 +40,6 @@ pub enum Level {
     Full,
     /// Node and way labels dropped.
     NoLabels,
-    /// Regular node dots dropped as well.
-    NoNodeDots,
     /// Minor ways and areas dropped as well.
     NoMinor,
 }
@@ -44,17 +49,12 @@ impl Level {
         match self {
             Self::Full => "full",
             Self::NoLabels => "no labels",
-            Self::NoNodeDots => "no node dots",
             Self::NoMinor => "major only",
         }
     }
 
     pub fn hides_labels(self) -> bool {
         self >= Self::NoLabels
-    }
-
-    pub fn hides_node_dots(self) -> bool {
-        self >= Self::NoNodeDots
     }
 
     pub fn hides_minor(self) -> bool {
@@ -65,8 +65,7 @@ impl Level {
     pub fn down(self) -> Self {
         match self {
             Self::Full => Self::NoLabels,
-            Self::NoLabels => Self::NoNodeDots,
-            Self::NoNodeDots | Self::NoMinor => Self::NoMinor,
+            Self::NoLabels | Self::NoMinor => Self::NoMinor,
         }
     }
 
@@ -74,8 +73,7 @@ impl Level {
     pub fn up(self) -> Self {
         match self {
             Self::Full | Self::NoLabels => Self::Full,
-            Self::NoNodeDots => Self::NoLabels,
-            Self::NoMinor => Self::NoNodeDots,
+            Self::NoMinor => Self::NoLabels,
         }
     }
 }
@@ -417,12 +415,10 @@ mod tests {
         // The 30th slow frame drops labels.
         assert!(controller.update(40.0, &policy));
         assert_eq!(controller.level(), Level::NoLabels);
-        // Another full run drops node dots, then minor ways.
-        run(&mut controller, &policy, &[40.0; 30]);
-        assert_eq!(controller.level(), Level::NoNodeDots);
+        // Another full run drops minor ways and areas, and that is the bottom:
+        // node dots are never removed.
         run(&mut controller, &policy, &[40.0; 30]);
         assert_eq!(controller.level(), Level::NoMinor);
-        // It stays at the bottom.
         run(&mut controller, &policy, &[40.0; 120]);
         assert_eq!(controller.level(), Level::NoMinor);
     }
@@ -436,8 +432,6 @@ mod tests {
         run(&mut controller, &policy, &[15.0; 89]);
         assert_eq!(controller.level(), Level::NoMinor);
         assert!(controller.update(15.0, &policy));
-        assert_eq!(controller.level(), Level::NoNodeDots);
-        run(&mut controller, &policy, &[15.0; 90]);
         assert_eq!(controller.level(), Level::NoLabels);
         run(&mut controller, &policy, &[15.0; 90]);
         assert_eq!(controller.level(), Level::Full);
@@ -468,16 +462,11 @@ mod tests {
         }
         let levels = run(&mut controller, &policy, &sequence);
         assert!(
-            levels.windows(2).all(|pair| pair[0] == pair[1]
-                || match (pair[0], pair[1]) {
-                    (Level::Full, Level::NoLabels) => true,
-                    (Level::NoLabels, Level::NoNodeDots) => true,
-                    (Level::NoNodeDots, Level::NoMinor) => true,
-                    (Level::NoMinor, Level::NoNodeDots) => true,
-                    (Level::NoNodeDots, Level::NoLabels) => true,
-                    (Level::NoLabels, Level::Full) => true,
-                    _ => false,
-                }),
+            levels
+                .windows(2)
+                .all(|pair| pair[0] == pair[1]
+                    || pair[1] == pair[0].up()
+                    || pair[1] == pair[0].down()),
             "a level jumped more than one step"
         );
         // The short slow run never reaches the drop count because the fast

@@ -900,9 +900,10 @@ fn overlay(app: &mut RosmApp, ctx: &Context, rect: Rect) {
 
 /// Frame-time HUD at the bottom-left of the map: smoothed frame time and fps,
 /// the UI build time, the vertices handed to egui and the adaptive level. Off
-/// by default (View → Frame HUD or Preferences → Rendering).
+/// by default (View → Frame HUD or Preferences → Rendering), but always shown
+/// while an adaptive level is active so reduced detail is never silent.
 fn frame_hud(app: &RosmApp, ctx: &Context, rect: Rect) {
-    if !app.shell.performance.hud {
+    if !app.shell.performance.hud && app.perf.level() == crate::adaptive::Level::Full {
         return;
     }
     let painter = ctx.layer_painter(egui::LayerId::new(
@@ -1007,9 +1008,9 @@ mod tests {
             std::time::Duration::from_millis(4),
             12_345,
         );
-        app.perf.set_level(crate::adaptive::Level::NoLabels);
         let rect = select_rect();
-        let mut texts = |hud: bool| {
+        let mut texts = |hud: bool, level: crate::adaptive::Level| {
+            app.perf.set_level(level);
             app.shell.performance.hud = hud;
             let ctx = egui::Context::default();
             ctx.begin_pass(egui::RawInput {
@@ -1036,8 +1037,18 @@ mod tests {
             }
             out
         };
-        assert!(texts(false).is_empty(), "the HUD is off by default");
-        let shown = texts(true);
+        assert!(
+            texts(false, crate::adaptive::Level::Full).is_empty(),
+            "the HUD is off by default"
+        );
+        // An active adaptive level forces the HUD on: reduced detail is never
+        // silent, even with the preference off.
+        let active = texts(false, crate::adaptive::Level::NoLabels);
+        assert!(
+            active.iter().any(|text| text.contains("LOD no labels")),
+            "{active:?}"
+        );
+        let shown = texts(true, crate::adaptive::Level::NoLabels);
         assert!(
             shown
                 .iter()

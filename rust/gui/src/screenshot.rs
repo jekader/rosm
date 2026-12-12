@@ -422,7 +422,7 @@ pub fn render_frame_report(
 ) -> Result<Vec<String>, Box<dyn std::error::Error>> {
     let mut renderer = HeadlessRenderer::new(width, height)?;
     let (timing, _, mut problems) = renderer.render(app)?;
-    if app.shell.performance.hud {
+    if app.shell.performance.hud || app.perf.level() != crate::adaptive::Level::Full {
         // The HUD shows the previous frame's numbers: record this frame, then
         // render the frame that is saved and checked.
         app.perf

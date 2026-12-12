@@ -452,12 +452,6 @@ impl MoveDrag {
         }
     }
 
-    /// The anchor node: the first dragged node, used to turn the pointer
-    /// movement into a geographic delta.
-    pub fn anchor(&self) -> Option<i64> {
-        self.nodes.first().copied()
-    }
-
     pub fn update(&mut self, pos: Pos2) {
         self.current = pos;
     }

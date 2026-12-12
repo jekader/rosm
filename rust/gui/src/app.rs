@@ -3217,6 +3217,11 @@ impl RosmApp {
 
     /// One undoable move command for a finished node drag. Every selected node
     /// follows the dragged one by the same geographic delta (JOSM `MoveAction`).
+    ///
+    /// The delta is the pointer's movement since the press, converted to
+    /// geography - the same delta the preview drew in screen space. It must
+    /// not be measured from the anchor node: pressing a way segment away from
+    /// its nodes would then snap the first node onto the pointer.
     pub fn commit_drag(&mut self, rect: egui::Rect) {
         let Some(drag) = self.drag.take() else {
             return;
@@ -3225,14 +3230,9 @@ impl RosmApp {
             self.shell.set_status(self.shell.t("Drag a selected object to move it"));
             return;
         }
+        let (start_lat, start_lon) = self.map.lat_lon_at(rect, drag.start);
         let (lat, lon) = self.map.lat_lon_at(rect, drag.current);
-        let Some(anchor) = drag.anchor() else {
-            return;
-        };
-        let Some(dragged) = self.editor.data.node(anchor) else {
-            return;
-        };
-        let (dlat, dlon) = (lat - dragged.lat, lon - dragged.lon);
+        let (dlat, dlon) = (lat - start_lat, lon - start_lon);
         // The drag target moves first, then every selected node and every
         // node of a selected way.
         let mut ids: Vec<i64> = drag.nodes.clone();
@@ -3254,9 +3254,6 @@ impl RosmApp {
             if let Some(node) = self.editor.data.node(id) {
                 moves.push((id, node.lat + dlat, node.lon + dlon));
             }
-        }
-        if moves.is_empty() {
-            moves.push((anchor, lat, lon));
         }
         self.move_nodes_to(&moves);
     }

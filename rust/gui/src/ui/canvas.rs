@@ -1162,6 +1162,21 @@ mod tests {
             assert!((moved.0 - original.0 - delta.0).abs() < 1e-12);
             assert!((moved.1 - original.1 - delta.1).abs() < 1e-12);
         }
+        // The delta is the pointer's own movement since the press, applied to
+        // every node: the first node does not jump onto the cursor.
+        let press_geo = app.map.lat_lon_at(rect, mid);
+        let cursor_geo = app.map.lat_lon_at(rect, mid + egui::vec2(24.0, 0.0));
+        let pointer_delta = (cursor_geo.0 - press_geo.0, cursor_geo.1 - press_geo.1);
+        for (moved, original) in after.iter().zip(&before) {
+            assert!((moved.0 - original.0 - pointer_delta.0).abs() < 1e-9);
+            assert!((moved.1 - original.1 - pointer_delta.1).abs() < 1e-9);
+        }
+        let first = app.data().node(1).unwrap();
+        let jump = ((first.lat - cursor_geo.0).powi(2) + (first.lon - cursor_geo.1).powi(2)).sqrt();
+        assert!(
+            jump > 1e-5,
+            "the first node snapped onto the cursor instead of following the pointer delta"
+        );
         assert!(app.editor.undo());
         let restored: Vec<(f64, f64)> = app
             .data()

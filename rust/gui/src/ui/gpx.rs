@@ -304,32 +304,36 @@ fn legend(ui: &mut egui::Ui, mode: GpxColorMode, range: Option<ValueRange>) {
     let Some(range) = range else {
         return;
     };
+    // The strip plus a text row: the labels are painted under the strip, so
+    // the allocation has to cover them or they overlap the next widget.
+    let label_height = 13.0;
     let (rect, _) = ui.allocate_exact_size(
-        egui::vec2(ui.available_width().min(240.0), 12.0),
+        egui::vec2(ui.available_width().min(240.0), 12.0 + label_height),
         Sense::hover(),
     );
+    let strip = Rect::from_min_size(rect.min, egui::vec2(rect.width(), 12.0));
     let painter = ui.painter();
     let steps = 32;
     for step in 0..steps {
         let t0 = step as f32 / steps as f32;
         let t1 = (step + 1) as f32 / steps as f32;
-        let x0 = rect.left() + rect.width() * t0;
-        let x1 = rect.left() + rect.width() * t1;
+        let x0 = strip.left() + strip.width() * t0;
+        let x1 = strip.left() + strip.width() * t1;
         painter.rect_filled(
-            Rect::from_min_max(Pos2::new(x0, rect.top()), Pos2::new(x1, rect.bottom())),
+            Rect::from_min_max(Pos2::new(x0, strip.top()), Pos2::new(x1, strip.bottom())),
             0.0,
             crate::gpx::gradient((t0 + t1) * 0.5),
         );
     }
     painter.text(
-        Pos2::new(rect.left(), rect.bottom() + 2.0),
+        Pos2::new(strip.left(), strip.bottom() + 2.0),
         Align2::LEFT_TOP,
         format_value(mode, range.min),
         FontId::proportional(10.0),
         ui.visuals().text_color(),
     );
     painter.text(
-        Pos2::new(rect.right(), rect.bottom() + 2.0),
+        Pos2::new(strip.right(), strip.bottom() + 2.0),
         Align2::RIGHT_TOP,
         format_value(mode, range.max),
         FontId::proportional(10.0),

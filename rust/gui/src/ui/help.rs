@@ -133,44 +133,27 @@ fn render_block(ui: &mut egui::Ui, block: &Block) {
                 2 => 16.0,
                 _ => 14.0,
             };
-            ui.horizontal_wrapped(|ui| {
-                for span in spans {
-                    let mut text = RichText::new(span_text(span)).strong().size(size);
-                    if matches!(span, Span::Code(_)) {
-                        text = text.monospace();
-                    }
-                    ui.label(text);
-                }
-            });
+            wrapped_label(ui, spans_job(ui, spans, size, true));
             ui.add_space(3.0);
         }
         Block::Paragraph(spans) => {
-            ui.horizontal_wrapped(|ui| {
-                for span in spans {
-                    render_span(ui, span);
-                }
-            });
+            let size = egui::TextStyle::Body.resolve(ui.style()).size;
+            wrapped_label(ui, spans_job(ui, spans, size, false));
             ui.add_space(4.0);
         }
         Block::Bullet(spans) => {
             ui.horizontal_top(|ui| {
                 ui.label(RichText::new("•").strong());
-                ui.horizontal_wrapped(|ui| {
-                    for span in spans {
-                        render_span(ui, span);
-                    }
-                });
+                let size = egui::TextStyle::Body.resolve(ui.style()).size;
+                wrapped_label(ui, spans_job(ui, spans, size, false));
             });
             ui.add_space(2.0);
         }
         Block::Numbered(number, spans) => {
             ui.horizontal_top(|ui| {
                 ui.label(RichText::new(format!("{number}.")).strong());
-                ui.horizontal_wrapped(|ui| {
-                    for span in spans {
-                        render_span(ui, span);
-                    }
-                });
+                let size = egui::TextStyle::Body.resolve(ui.style()).size;
+                wrapped_label(ui, spans_job(ui, spans, size, false));
             });
             ui.add_space(2.0);
         }
@@ -189,24 +172,56 @@ fn render_block(ui: &mut egui::Ui, block: &Block) {
     }
 }
 
+/// Lays out and paints one job wrapped to the visible width, then advances
+/// the cursor by its size.
+///
+/// A `Label` overrides the job's wrap width with the layout's available width,
+/// which inside a non-wrapping horizontal row is infinite; the scroll area's
+/// clip rect is the width the reader can actually see.
+fn wrapped_label(ui: &mut egui::Ui, mut job: egui::text::LayoutJob) {
+    let width = (ui.clip_rect().right() - ui.cursor().left())
+        .min(ui.available_width())
+        .max(1.0);
+    job.wrap.max_width = width;
+    let galley = ui.fonts_mut(|fonts| fonts.layout_job(job));
+    let (rect, _) = ui.allocate_exact_size(galley.size(), egui::Sense::hover());
+    ui.painter()
+        .galley(rect.min, galley, ui.visuals().text_color());
+}
+
+/// One markdown block as a single wrapped galley with a format per span.
+///
+/// Rendering each span as its own `Label` inside `horizontal_wrapped` let a
+/// wrapped line overlap the next span by a pixel or two; one galley has no
+/// per-widget layout to get wrong.
+fn spans_job(ui: &egui::Ui, spans: &[Span], size: f32, heading: bool) -> egui::text::LayoutJob {
+    let visuals = ui.visuals();
+    let mut job = egui::text::LayoutJob::default();
+    for span in spans {
+        let mut format = egui::text::TextFormat {
+            font_id: egui::FontId::proportional(size),
+            color: visuals.text_color(),
+            ..Default::default()
+        };
+        match span {
+            Span::Text(_) => {
+                if heading {
+                    format.color = visuals.strong_text_color();
+                }
+            }
+            Span::Bold(_) => format.color = visuals.strong_text_color(),
+            Span::Code(_) => {
+                format.font_id = egui::FontId::monospace((size - 1.5).max(8.0));
+                format.background = visuals.extreme_bg_color;
+            }
+        }
+        job.append(span_text(span), 0.0, format);
+    }
+    job
+}
+
 fn span_text(span: &Span) -> &str {
     match span {
         Span::Text(text) | Span::Bold(text) | Span::Code(text) => text,
-    }
-}
-
-fn render_span(ui: &mut egui::Ui, span: &Span) {
-    match span {
-        Span::Text(text) => {
-            ui.label(RichText::new(text));
-        }
-        Span::Bold(text) => {
-            ui.label(RichText::new(text).strong());
-        }
-        Span::Code(text) => {
-            ui.label(RichText::new(text).monospace().background_color(
-                ui.visuals().extreme_bg_color,
-            ));
-        }
     }
 }

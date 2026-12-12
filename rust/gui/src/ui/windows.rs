@@ -168,6 +168,18 @@ pub enum Placement {
 /// The top-left corner a new window gets: just below the toolbar inside the map
 /// area, cascaded per kind and kept fully inside `area`.
 fn default_pos(kind: &str, area: Rect, size: Vec2, placement: Placement) -> Pos2 {
+    default_geometry(kind, area, size, placement).0
+}
+
+/// [`default_pos`] plus the size after avoiding the map controls: a window too
+/// large to move above or left of them is shortened instead, so the zoom/F
+/// buttons never cover it on a small screen.
+fn default_geometry(
+    kind: &str,
+    area: Rect,
+    size: Vec2,
+    placement: Placement,
+) -> (Pos2, Vec2) {
     let size = Vec2::new(size.x.min(area.width()), size.y.min(area.height()));
     let desired = match placement {
         Placement::Cascade => area.left_top() + Vec2::new(12.0, 10.0) + cascade(kind),
@@ -183,19 +195,25 @@ fn default_pos(kind: &str, area: Rect, size: Vec2, placement: Placement) -> Pos2
 }
 
 /// Moves a window that would open under the zoom controls or the scale ruler:
-/// above them first, then left of them.
-fn avoid_map_controls(area: Rect, size: Vec2, mut pos: Pos2) -> Pos2 {
+/// above them first, then left of them, and finally shortens it when it is too
+/// large for either (a window covering the whole map area).
+fn avoid_map_controls(area: Rect, mut size: Vec2, mut pos: Pos2) -> (Pos2, Vec2) {
     let reserved = crate::ui::canvas::overlay_reserved_rect(area);
     if !Rect::from_min_size(pos, size).intersects(reserved) {
-        return pos;
+        return (pos, size);
     }
     let above = reserved.top() - 8.0 - size.y;
     if above >= area.top() {
         pos.y = above;
+    } else if reserved.left() - 8.0 - size.x >= area.left() {
+        pos.x = reserved.left() - 8.0 - size.x;
     } else {
-        pos.x = (reserved.left() - 8.0 - size.x).max(area.left());
+        let height = reserved.top() - 8.0 - pos.y;
+        if height >= 120.0 {
+            size.y = height;
+        }
     }
-    pos
+    (pos, size)
 }
 
 /// One floating window with the shared chrome: anchored in the map area,
@@ -222,13 +240,15 @@ pub fn window_with_placement<'a>(
     app.windows.register(kind);
     let area = window_area(app, ctx);
     let remembered = app.windows.geometry(kind);
-    let size = remembered
-        .map(|geometry| geometry.size)
-        .unwrap_or(preferred_size);
-    let size = fit_window_size(size, area);
-    let pos = remembered
-        .map(|geometry| geometry.pos)
-        .unwrap_or_else(|| default_pos(kind, area, size, placement));
+    let (pos, size) = match remembered {
+        Some(geometry) => (geometry.pos, fit_window_size(geometry.size, area)),
+        None => default_geometry(
+            kind,
+            area,
+            fit_window_size(preferred_size, area),
+            placement,
+        ),
+    };
     egui::Window::new(title)
         .id(window_id(kind))
         .collapsible(false)
@@ -348,6 +368,22 @@ mod tests {
         let profile = Rect::from_min_size(pos, size);
         assert!(!profile.intersects(controls), "{profile:?} vs {controls:?}");
         assert!(area.contains_rect(profile), "{profile:?} not in {area:?}");
+    }
+
+    #[test]
+    fn a_window_too_large_to_move_is_shortened_above_the_controls() {
+        // The map area of a 1024x700 window: the help window wants to be big.
+        let area = Rect::from_min_size(Pos2::new(40.0, 145.0), Vec2::new(684.0, 515.0));
+        let size = fit_window_size(Vec2::new(900.0, 640.0), area);
+        let (pos, size) = default_geometry("help", area, size, Placement::Cascade);
+        let window = Rect::from_min_size(pos, size);
+        let controls = crate::ui::canvas::overlay_reserved_rect(area);
+        assert!(!window.intersects(controls), "{window:?} vs {controls:?}");
+        assert!(area.contains_rect(window), "{window:?} not in {area:?}");
+        // A roomy area keeps the preferred size.
+        let roomy = Rect::from_min_size(Pos2::ZERO, Vec2::new(1400.0, 900.0));
+        let (_, size) = default_geometry("help", roomy, Vec2::new(900.0, 640.0), Placement::Cascade);
+        assert_eq!(size, Vec2::new(900.0, 640.0));
     }
 
     #[test]

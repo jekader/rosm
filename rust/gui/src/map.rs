@@ -890,16 +890,24 @@ fn dash_cost(points: &[Pos2], pattern: Option<&[f32]>) -> usize {
         return 0;
     };
     let period: f32 = pattern.iter().filter(|part| **part > 0.0).sum();
-    if period <= 0.0 {
+    if !(period > 0.0) {
         return 0;
     }
     // The dash phase restarts at every segment, so each one paints at least
-    // one dash however short it is.
-    let dashes: usize = points
+    // one dash however short it is. A degenerate period can make one segment
+    // astronomically costly, so the estimate is capped: a million dashes is
+    // already far over any frame budget, and the cap keeps the scene totals
+    // from overflowing.
+    const MAX_DASHES: f64 = 1_000_000.0;
+    let dashes: f64 = points
         .windows(2)
-        .map(|pair| ((pair[0].distance(pair[1]) / period).ceil() as usize).max(1))
+        .map(|pair| {
+            let dashes = f64::from(pair[0].distance(pair[1])) / f64::from(period);
+            dashes.ceil().max(1.0)
+        })
         .sum();
-    dashes * budget::line_cost(2)
+    let dashes = dashes.min(MAX_DASHES) as usize;
+    dashes.saturating_mul(budget::line_cost(2))
 }
 
 /// Scanlines a scanline fill of these points would touch.
@@ -1037,15 +1045,19 @@ fn valid_dashes(dashes: Option<&[f32]>) -> Option<&[f32]> {
 /// dashed stroke (the old line-plus-dashes count) and the larger of the line
 /// estimate and the exact mesh count for a solid one.
 fn styled_line_cost(points: &[Pos2], style: &crate::mappaint::Style) -> usize {
-    let mut cost = 0;
+    let mut cost: usize = 0;
     for stroke in styled_strokes(style).into_iter().flatten() {
         match valid_dashes(stroke.dashes) {
             Some(pattern) => {
-                cost += budget::line_cost(points.len()) + dash_cost(points, Some(pattern));
+                cost = cost
+                    .saturating_add(budget::line_cost(points.len()))
+                    .saturating_add(dash_cost(points, Some(pattern)));
             }
             None => {
-                cost += budget::line_cost(points.len())
-                    .max(crate::waymesh::stroke_cost(points, stroke.width, stroke.color));
+                cost = cost.saturating_add(
+                    budget::line_cost(points.len())
+                        .max(crate::waymesh::stroke_cost(points, stroke.width, stroke.color)),
+                );
             }
         }
     }
@@ -3966,6 +3978,20 @@ mod tests {
         assert!(!note_marker(&open, Some(2)).selected);
         assert!(note_marker(&open, Some(1)).selected);
         assert!(note_marker(&open, Some(1)).radius > note_marker(&open, None).radius);
+    }
+
+    #[test]
+    fn dash_cost_saturates_instead_of_overflowing() {
+        let points = [
+            Pos2::new(0.0, 0.0),
+            Pos2::new(f32::MAX, 0.0),
+            Pos2::new(0.0, 0.0),
+        ];
+        // A degenerate period makes one segment's dash count saturate the
+        // usize cast; the total must not overflow.
+        let cost = dash_cost(&points, Some(&[1e-30, 1e-30]));
+        assert!(cost > 0);
+        assert!(cost < usize::MAX);
     }
 
     #[test]

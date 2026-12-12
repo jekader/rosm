@@ -2,8 +2,9 @@
 //!
 //! JOSM's Preferences is a large tree of tabs; this is the reduced ROSM shell
 //! with the tabs that map onto settings the app really has: Display, Map
-//! style, Presets, Imagery, Projection, Server (the OAuth2 account), Remote
-//! control, Shortcuts, Validator, Plugins and Advanced.
+//! style, Rendering, Presets, Imagery, Projection, Server (the OAuth2
+//! account), Remote control, Shortcuts, Validator, Plugins, Backup and
+//! Advanced.
 //! Every change applies immediately and is persisted through the same config
 //! file as the rest of the UI state, like the existing View toggles.
 //!
@@ -25,6 +26,7 @@ pub enum PreferencesTab {
     #[default]
     Display,
     MapStyle,
+    Rendering,
     Presets,
     Imagery,
     Projection,
@@ -38,9 +40,10 @@ pub enum PreferencesTab {
 }
 
 impl PreferencesTab {
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 13] = [
         Self::Display,
         Self::MapStyle,
+        Self::Rendering,
         Self::Presets,
         Self::Imagery,
         Self::Projection,
@@ -57,6 +60,7 @@ impl PreferencesTab {
         match self {
             Self::Display => "Display",
             Self::MapStyle => "Map style",
+            Self::Rendering => "Rendering",
             Self::Presets => "Presets",
             Self::Imagery => "Imagery",
             Self::Projection => "Projection",
@@ -75,6 +79,10 @@ impl PreferencesTab {
         match self {
             Self::Display => "appearance theme dark light colours colors nodes ways dock panel layout",
             Self::MapStyle => "mapcss map paint style stylesheet rendering",
+            Self::Rendering => {
+                "rendering frame hud fps adaptive detail lod level performance smooth \
+                 threshold hysteresis vertices"
+            }
             Self::Presets => "preset tagging tags xml sources manage groups",
             Self::Imagery => "imagery tiles providers cache wms tms background layers default",
             Self::Projection => "projection mercator wgs84 epsg 3857 4326 coordinates map view",
@@ -110,6 +118,10 @@ impl PreferencesTab {
                 || match (tab, key.as_str()) {
                     (Self::Display, "ui" | "appearance" | "theme") => true,
                     (Self::MapStyle, "map" | "style" | "styles" | "mapcss") => true,
+                    (
+                        Self::Rendering,
+                        "performance" | "hud" | "fps" | "adaptive" | "lod" | "detail",
+                    ) => true,
                     (Self::Presets, "preset" | "presets" | "tagging" | "tags") => true,
                     (Self::Imagery, "imagery" | "tiles" | "provider" | "cache" | "background") => true,
                     (Self::Projection, "projection" | "mercator" | "wgs84" | "epsg") => true,
@@ -261,6 +273,7 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
                     .show(ui, |ui| match app.shell.preferences.tab {
                         PreferencesTab::Display => display_tab(app, ui),
                         PreferencesTab::MapStyle => map_style_tab(app, ui),
+                        PreferencesTab::Rendering => rendering_tab(app, ui),
                         PreferencesTab::Presets => presets_tab(app, ui),
                         PreferencesTab::Imagery => imagery_tab(app, ui),
                         PreferencesTab::Projection => projection_tab(app, ui),
@@ -639,6 +652,100 @@ fn display_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
             }
         }
     });
+}
+
+/// Preferences → Rendering: the frame HUD and the adaptive-detail policy.
+fn rendering_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let tr = app.shell.language;
+    let mut settings = app.shell.performance;
+    let mut dirty = false;
+
+    ui.label(RichText::new(tr.t("Frame statistics")).strong());
+    if ui
+        .checkbox(&mut settings.hud, tr.t("Show the frame HUD"))
+        .on_hover_text(tr.t(
+            "Overlay the smoothed frame time, fps, UI build time, drawn vertices \
+             and adaptive level at the bottom-left of the map",
+        ))
+        .changed()
+    {
+        dirty = true;
+    }
+
+    ui.separator();
+    ui.label(RichText::new(tr.t("Adaptive detail")).strong());
+    ui.label(
+        RichText::new(tr.t(
+            "When frames stay slow, drop labels first, then node dots, then minor \
+             ways and areas; restore them when frames stay fast. The vertex \
+             budget remains the hard cap.",
+        ))
+        .weak()
+        .size(11.5),
+    );
+    ui.horizontal(|ui| {
+        ui.label(tr.t("Policy"));
+        for (enabled, label) in [(false, "Off"), (true, "Auto")] {
+            if ui
+                .selectable_value(&mut settings.adaptive, enabled, tr.t(label))
+                .changed()
+            {
+                dirty = true;
+            }
+        }
+    });
+    ui.add_enabled_ui(settings.adaptive, |ui| {
+        ui.horizontal(|ui| {
+            ui.label(tr.t("Drop a level when the smoothed frame time is above"));
+            if ui
+                .add(
+                    egui::DragValue::new(&mut settings.drop_ms)
+                        .range(5.0..=1000.0)
+                        .speed(0.5)
+                        .suffix(" ms"),
+                )
+                .changed()
+            {
+                dirty = true;
+            }
+            ui.label(tr.t("for"));
+            if ui
+                .add(egui::DragValue::new(&mut settings.drop_frames).range(1..=600))
+                .changed()
+            {
+                dirty = true;
+            }
+            ui.label(tr.t("frames"));
+        });
+        ui.horizontal(|ui| {
+            ui.label(tr.t("Restore a level when it stays below"));
+            if ui
+                .add(
+                    egui::DragValue::new(&mut settings.recover_ms)
+                        .range(0.0..=1000.0)
+                        .speed(0.5)
+                        .suffix(" ms"),
+                )
+                .changed()
+            {
+                dirty = true;
+            }
+            ui.label(tr.t("for"));
+            if ui
+                .add(egui::DragValue::new(&mut settings.recover_frames).range(1..=3600))
+                .changed()
+            {
+                dirty = true;
+            }
+            ui.label(tr.t("frames"));
+        });
+    });
+    if dirty {
+        // The recovery threshold is clamped below the drop threshold and the
+        // recovery count at least to the drop count (the hysteresis).
+        app.shell.performance = settings.sanitized();
+        app.remember_ui_settings();
+    }
 }
 
 fn map_style_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
@@ -1665,6 +1772,8 @@ mod tests {
         assert!(PreferencesTab::RemoteControl.matches("port"));
         assert!(PreferencesTab::Shortcuts.matches("keyboard"));
         assert!(PreferencesTab::MapStyle.matches("mapcss"));
+        assert!(PreferencesTab::Rendering.matches("hud"));
+        assert!(PreferencesTab::Rendering.matches("adaptive"));
         assert!(PreferencesTab::Presets.matches("tagging"));
         assert!(PreferencesTab::Presets.matches("preset"));
         assert!(PreferencesTab::Projection.matches("mercator"));
@@ -1739,6 +1848,14 @@ mod tests {
             Some(PreferencesTab::Advanced)
         );
         assert_eq!(PreferencesTab::from_key("no such tab"), None);
+        assert_eq!(
+            PreferencesTab::from_key("performance"),
+            Some(PreferencesTab::Rendering)
+        );
+        assert_eq!(
+            PreferencesTab::from_key("hud"),
+            Some(PreferencesTab::Rendering)
+        );
     }
 
     #[test]

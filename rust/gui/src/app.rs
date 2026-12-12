@@ -192,6 +192,8 @@ pub struct RosmApp {
     applied_theme: Option<ThemeMode>,
     applied_font_size: Option<f32>,
     applied_title: Option<String>,
+    /// Smoothed frame timing, the adaptive level and the HUD values.
+    pub perf: crate::adaptive::FrameState,
 }
 
 impl RosmApp {
@@ -268,6 +270,7 @@ impl RosmApp {
             applied_theme: None,
             applied_font_size: None,
             applied_title: None,
+            perf: crate::adaptive::FrameState::default(),
         };
         app.layers.load_installed_imagery();
         app
@@ -5631,7 +5634,16 @@ impl RosmApp {
 
 impl eframe::App for RosmApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        let start = std::time::Instant::now();
+        let policy = self.shell.performance.policy();
+        if self.perf.tick(start, &policy) {
+            // A level change invalidates the pan cache; draw the next frame at
+            // the new level even if the user has stopped moving.
+            ui.ctx().request_repaint();
+        }
         self.show(ui);
+        self.perf
+            .finish(start.elapsed(), self.map.last_stats().estimated_vertices());
     }
 
     fn on_exit(&mut self) {
@@ -6338,6 +6350,38 @@ mod tests {
 
         let saved = std::fs::read_to_string(&path).expect("config written");
         assert!(saved.contains("map_background = \"#ff0000\""), "{saved}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_rendering_settings_round_trip_through_the_config() {
+        let dir = std::env::temp_dir().join("rosm-rendering-settings-test");
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let path = dir.join("config.toml");
+        std::fs::write(
+            &path,
+            "[display]\nframe_hud = true\nadaptive_detail = false\n\
+             adaptive_drop_ms = 40\nadaptive_drop_frames = 12\n\
+             adaptive_recover_ms = 18.5\nadaptive_recover_frames = 70\n",
+        )
+        .expect("initial config");
+
+        let mut app = app();
+        app.load_settings_from(&path).expect("settings load");
+        assert!(app.shell.performance.hud);
+        assert!(!app.shell.performance.adaptive);
+        assert_eq!(app.shell.performance.drop_ms, 40.0);
+        assert_eq!(app.shell.performance.drop_frames, 12);
+        assert_eq!(app.shell.performance.recover_ms, 18.5);
+        assert_eq!(app.shell.performance.recover_frames, 70);
+
+        // The defaults are not written back, so a later default change is not
+        // overridden by a stale value.
+        app.shell.performance = crate::adaptive::Settings::default();
+        app.remember_ui_settings();
+        let saved = std::fs::read_to_string(&path).expect("config written");
+        assert!(!saved.contains("frame_hud"), "{saved}");
+        assert!(!saved.contains("adaptive_"), "{saved}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

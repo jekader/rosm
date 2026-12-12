@@ -175,6 +175,14 @@ pub struct SavedSettings {
     pub data_browser_open: bool,
     pub show_nodes: bool,
     pub show_ways: bool,
+    /// The frame HUD overlay (Preferences → Rendering).
+    pub frame_hud: bool,
+    /// Adaptive detail `Auto` (`true`) or `Off` (`false`).
+    pub adaptive_detail: bool,
+    pub adaptive_drop_ms: f32,
+    pub adaptive_drop_frames: u32,
+    pub adaptive_recover_ms: f32,
+    pub adaptive_recover_frames: u32,
     /// Tag key/value autocompletion in the inspector.
     pub tag_autocomplete: bool,
     /// Recently used tags as `key=value`, newest first (bounded).
@@ -253,6 +261,12 @@ impl Default for SavedSettings {
             data_browser_open: false,
             show_nodes: true,
             show_ways: true,
+            frame_hud: false,
+            adaptive_detail: true,
+            adaptive_drop_ms: 33.0,
+            adaptive_drop_frames: 30,
+            adaptive_recover_ms: 20.0,
+            adaptive_recover_frames: 90,
             tag_autocomplete: true,
             recent_tags: Vec::new(),
         }
@@ -631,6 +645,12 @@ impl SavedSettings {
             || self.ui_scale != 1.0
             || self.font_size != 14.5
             || self.language != crate::i18n::SYSTEM_SETTING
+            || self.frame_hud
+            || !self.adaptive_detail
+            || self.adaptive_drop_ms != 33.0
+            || self.adaptive_drop_frames != 30
+            || self.adaptive_recover_ms != 20.0
+            || self.adaptive_recover_frames != 90
         {
             out.push_str("\n[display]\n");
             if !self.map_background.is_empty() {
@@ -671,6 +691,33 @@ impl SavedSettings {
             out.push_str(&format!("ui_scale = {}\n", self.ui_scale));
             out.push_str(&format!("font_size = {}\n", self.font_size));
             out.push_str(&format!("language = \"{}\"\n", toml_escape(&self.language)));
+            if self.frame_hud {
+                out.push_str("frame_hud = true\n");
+            }
+            if !self.adaptive_detail {
+                out.push_str("adaptive_detail = false\n");
+            }
+            if self.adaptive_drop_ms != 33.0 {
+                out.push_str(&format!("adaptive_drop_ms = {}\n", self.adaptive_drop_ms));
+            }
+            if self.adaptive_drop_frames != 30 {
+                out.push_str(&format!(
+                    "adaptive_drop_frames = {}\n",
+                    self.adaptive_drop_frames
+                ));
+            }
+            if self.adaptive_recover_ms != 20.0 {
+                out.push_str(&format!(
+                    "adaptive_recover_ms = {}\n",
+                    self.adaptive_recover_ms
+                ));
+            }
+            if self.adaptive_recover_frames != 90 {
+                out.push_str(&format!(
+                    "adaptive_recover_frames = {}\n",
+                    self.adaptive_recover_frames
+                ));
+            }
         }
         if !self.tag_autocomplete || !self.recent_tags.is_empty() {
             out.push_str("\n[tagging]\n");
@@ -1236,6 +1283,36 @@ impl SavedSettings {
                     "language" => {
                         if let Some(value) = toml_string(value) {
                             settings.language = value;
+                        }
+                    }
+                    "frame_hud" => {
+                        if let Some(value) = toml_bool(value) {
+                            settings.frame_hud = value;
+                        }
+                    }
+                    "adaptive_detail" => {
+                        if let Some(value) = toml_bool(value) {
+                            settings.adaptive_detail = value;
+                        }
+                    }
+                    "adaptive_drop_ms" => {
+                        if let Some(value) = value.trim().parse::<f32>().ok() {
+                            settings.adaptive_drop_ms = value;
+                        }
+                    }
+                    "adaptive_drop_frames" => {
+                        if let Some(value) = value.trim().parse::<u32>().ok() {
+                            settings.adaptive_drop_frames = value;
+                        }
+                    }
+                    "adaptive_recover_ms" => {
+                        if let Some(value) = value.trim().parse::<f32>().ok() {
+                            settings.adaptive_recover_ms = value;
+                        }
+                    }
+                    "adaptive_recover_frames" => {
+                        if let Some(value) = value.trim().parse::<u32>().ok() {
+                            settings.adaptive_recover_frames = value;
                         }
                     }
                     _ => {}
@@ -1817,6 +1894,12 @@ mod tests {
             data_browser_open: true,
             show_nodes: false,
             show_ways: true,
+            frame_hud: true,
+            adaptive_detail: false,
+            adaptive_drop_ms: 40.0,
+            adaptive_drop_frames: 12,
+            adaptive_recover_ms: 18.5,
+            adaptive_recover_frames: 70,
             tag_autocomplete: false,
             recent_tags: vec![
                 "highway=residential".to_owned(),
@@ -1918,6 +2001,12 @@ mod tests {
         assert!(text.contains("grid_spacing_m = 25"), "{text}");
         assert!(text.contains("grid_rotation = 12.5"), "{text}");
         assert!(text.contains("font_size = 16"), "{text}");
+        assert!(text.contains("frame_hud = true"), "{text}");
+        assert!(text.contains("adaptive_detail = false"), "{text}");
+        assert!(text.contains("adaptive_drop_ms = 40"), "{text}");
+        assert!(text.contains("adaptive_drop_frames = 12"), "{text}");
+        assert!(text.contains("adaptive_recover_ms = 18.5"), "{text}");
+        assert!(text.contains("adaptive_recover_frames = 70"), "{text}");
         assert!(text.contains("[remote]"), "{text}");
         assert!(text.contains("port = 8112"), "{text}");
         assert!(text.contains("allow = \"load,viewport\""), "{text}");
@@ -1928,6 +2017,22 @@ mod tests {
         assert!(text.contains("autocomplete = false"), "{text}");
         assert!(text.contains("\"recent_0\" = \"highway=residential\""), "{text}");
         assert_eq!(SavedSettings::parse(&text).unwrap(), settings);
+    }
+
+    #[test]
+    fn rendering_defaults_stay_out_of_the_config_and_bad_values_are_ignored() {
+        let text = SavedSettings::default().to_text();
+        assert!(!text.contains("frame_hud"), "{text}");
+        assert!(!text.contains("adaptive_"), "{text}");
+        let parsed = SavedSettings::parse(
+            "[display]\nframe_hud = maybe\nadaptive_detail = false\n\
+             adaptive_drop_ms = wide\nadaptive_drop_frames = -3\n",
+        )
+        .unwrap();
+        assert!(!parsed.frame_hud, "a bad boolean keeps the default");
+        assert!(!parsed.adaptive_detail);
+        assert_eq!(parsed.adaptive_drop_ms, 33.0);
+        assert_eq!(parsed.adaptive_drop_frames, 30);
     }
 
     #[test]

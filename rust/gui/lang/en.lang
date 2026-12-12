@@ -1502,3 +1502,18 @@ Up	Up
 Down	Down
 Top	Top
 Bottom	Bottom
+Frame HUD	Frame HUD
+Frame statistics	Frame statistics
+Frame time, fps, UI build time, drawn vertices and the adaptive level	Frame time, fps, UI build time, drawn vertices and the adaptive level
+Show the frame HUD	Show the frame HUD
+Overlay the smoothed frame time, fps, UI build time, drawn vertices and adaptive level at the bottom-left of the map	Overlay the smoothed frame time, fps, UI build time, drawn vertices and adaptive level at the bottom-left of the map
+Adaptive detail	Adaptive detail
+When frames stay slow, drop labels first, then node dots, then minor ways and areas; restore them when frames stay fast. The vertex budget remains the hard cap.	When frames stay slow, drop labels first, then node dots, then minor ways and areas; restore them when frames stay fast. The vertex budget remains the hard cap.
+Policy	Policy
+Off	Off
+Auto	Auto
+Drop a level when the smoothed frame time is above	Drop a level when the smoothed frame time is above
+frames	frames
+Restore a level when it stays below	Restore a level when it stays below
+Rendering	Rendering
+for	for

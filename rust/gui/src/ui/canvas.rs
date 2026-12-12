@@ -886,7 +886,49 @@ fn overlay(app: &mut RosmApp, ctx: &Context, rect: Rect) {
         .show(ctx, |ui| {
             scale_overlay(ui, metres);
         });
+    frame_hud(app, ctx, rect);
     improve_controls(app, ctx, rect);
+}
+
+/// Frame-time HUD at the bottom-left of the map: smoothed frame time and fps,
+/// the UI build time, the vertices handed to egui and the adaptive level. Off
+/// by default (View → Frame HUD or Preferences → Rendering).
+fn frame_hud(app: &RosmApp, ctx: &Context, rect: Rect) {
+    if !app.shell.performance.hud {
+        return;
+    }
+    let painter = ctx.layer_painter(egui::LayerId::new(
+        egui::Order::Foreground,
+        egui::Id::unique("frame_hud"),
+    ));
+    let colour = ctx.style_of(ctx.theme()).visuals.text_color();
+    let font = egui::FontId::monospace(11.0);
+    let galleys: Vec<_> = app
+        .perf
+        .hud_lines()
+        .into_iter()
+        .map(|line| painter.layout_no_wrap(line, font.clone(), colour))
+        .collect();
+    let width = galleys
+        .iter()
+        .map(|galley| galley.size().x)
+        .fold(0.0, f32::max);
+    let height: f32 = galleys.iter().map(|galley| galley.size().y).sum();
+    let origin = egui::pos2(
+        rect.left() + OVERLAY_MARGIN,
+        rect.bottom() - OVERLAY_MARGIN - height - 4.0,
+    );
+    painter.rect_filled(
+        Rect::from_min_size(origin - egui::vec2(7.0, 4.0), egui::vec2(width + 14.0, height + 8.0)),
+        6.0,
+        theme::section_bg(true),
+    );
+    let mut y = origin.y;
+    for galley in galleys {
+        let size = galley.size();
+        painter.galley(egui::pos2(origin.x, y), galley, colour);
+        y += size.y;
+    }
 }
 
 /// The improve-geometry actions offered while the Improve tool is active, in
@@ -947,6 +989,59 @@ mod tests {
         );
         assert!(scale.x < controls.x, "the scale ruler is left of the buttons");
         assert!((scale.y + SCALE_HEIGHT + OVERLAY_MARGIN - rect.bottom()).abs() < 0.01);
+    }
+
+    #[test]
+    fn the_frame_hud_shows_its_values_only_when_enabled() {
+        let mut app = select_app();
+        app.perf.record_frame(
+            std::time::Duration::from_millis(20),
+            std::time::Duration::from_millis(4),
+            12_345,
+        );
+        app.perf.set_level(crate::adaptive::Level::NoLabels);
+        let rect = select_rect();
+        let mut texts = |hud: bool| {
+            app.shell.performance.hud = hud;
+            let ctx = egui::Context::default();
+            ctx.begin_pass(egui::RawInput {
+                screen_rect: Some(rect),
+                ..Default::default()
+            });
+            frame_hud(&app, &ctx, rect);
+            let mut output = ctx.end_pass();
+            output.textures_delta.clear();
+            fn walk(shape: &egui::Shape, out: &mut Vec<String>) {
+                match shape {
+                    egui::Shape::Text(text) => out.push(text.galley.text().to_owned()),
+                    egui::Shape::Vec(shapes) => {
+                        for shape in shapes {
+                            walk(shape, out);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            let mut out = Vec::new();
+            for clipped in &output.shapes {
+                walk(&clipped.shape, &mut out);
+            }
+            out
+        };
+        assert!(texts(false).is_empty(), "the HUD is off by default");
+        let shown = texts(true);
+        assert!(
+            shown
+                .iter()
+                .any(|text| text.contains("20.0 ms") && text.contains("50 fps")),
+            "{shown:?}"
+        );
+        assert!(
+            shown.iter().any(|text| text.contains("ui 4.0 ms")
+                && text.contains("12k vtx")
+                && text.contains("LOD no labels")),
+            "{shown:?}"
+        );
     }
 
     #[test]

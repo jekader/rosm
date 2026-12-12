@@ -843,6 +843,30 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
             let visible = !matches!(rest.trim(), "off" | "false" | "0");
             app.set_grid_visible(visible);
         }
+        "hud" => {
+            // Screenshot hook for the frame HUD (View → Frame HUD).
+            app.shell.performance.hud = !matches!(rest.trim(), "off" | "false" | "0");
+        }
+        "adaptive" => {
+            // Screenshot hook for the adaptive-detail policy.
+            app.shell.performance.adaptive = !matches!(rest.trim(), "off" | "false" | "0");
+            app.shell.performance = app.shell.performance.sanitized();
+            if !app.shell.performance.adaptive {
+                app.perf.set_level(crate::adaptive::Level::Full);
+            }
+        }
+        "hud-level" => {
+            // Pins the level the HUD shows; the policy is not run in a
+            // headless screenshot, so this is how a level is demonstrated.
+            let level = match rest.trim() {
+                "full" => crate::adaptive::Level::Full,
+                "no-labels" | "labels" => crate::adaptive::Level::NoLabels,
+                "no-node-dots" | "nodes" => crate::adaptive::Level::NoNodeDots,
+                "major" | "no-minor" => crate::adaptive::Level::NoMinor,
+                other => return Err(format!("unknown adaptive level {other:?}")),
+            };
+            app.perf.set_level(level);
+        }
         "grid-spacing" => {
             let spacing: f64 = rest
                 .trim()

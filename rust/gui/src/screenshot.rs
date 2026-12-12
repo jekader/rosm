@@ -421,7 +421,15 @@ pub fn render_frame_report(
     path: &Path,
 ) -> Result<Vec<String>, Box<dyn std::error::Error>> {
     let mut renderer = HeadlessRenderer::new(width, height)?;
-    let (_, _, problems) = renderer.render(app)?;
+    let (timing, _, mut problems) = renderer.render(app)?;
+    if app.shell.performance.hud {
+        // The HUD shows the previous frame's numbers: record this frame, then
+        // render the frame that is saved and checked.
+        app.perf
+            .record_frame(timing.total(), timing.ui, app.map.last_stats().estimated_vertices());
+        let (_, _, second) = renderer.render(app)?;
+        problems = second;
+    }
     let pixels = renderer.read_rgba()?;
 
     if let Some(parent) = path.parent() {
@@ -487,6 +495,8 @@ pub fn bench_frames_with(
     for _ in 0..frames.max(1) {
         before_frame(app);
         let (timing, shapes, _) = renderer.render(app)?;
+        app.perf
+            .record_frame(timing.total(), timing.ui, app.map.last_stats().estimated_vertices());
         report.frames.push(timing);
         report.shapes = shapes;
         report.stats = app.map.last_stats();

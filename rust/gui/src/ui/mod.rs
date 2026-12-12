@@ -446,6 +446,8 @@ pub struct Shell {
     pub ui_scale: f32,
     /// Base body font size in points (Preferences → Display).
     pub font_size: f32,
+    /// Frame HUD and adaptive-detail policy (Preferences → Rendering).
+    pub performance: crate::adaptive::Settings,
 }
 
 impl Default for Shell {
@@ -531,6 +533,7 @@ impl Default for Shell {
             plugin_message: None,
             ui_scale: 1.0,
             font_size: 14.5,
+            performance: crate::adaptive::Settings::default(),
         }
     }
 }

@@ -6,6 +6,7 @@
 //!   rosm-gui --bench-frames N [--size WxH] <file.osm>
 //!   rosm-gui --bench-perf [--frames N] [--repeat N] [--size WxH] <file.osm>
 
+mod adaptive;
 mod app;
 mod area;
 mod autosave;
@@ -468,7 +469,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             average.gpu.as_secs_f64() * 1000.0,
         );
         println!(
-            "paint: ways {} total / {} visible / {} drawn ({} points); nodes {} total / {} visible / {} drawn; node LOD {}; {} egui shapes",
+            "paint: ways {} total / {} visible / {} drawn ({} points); nodes {} total / {} visible / {} drawn; node LOD {}; detail {}; {} egui shapes",
             stats.ways,
             stats.ways_visible,
             stats.ways_drawn,
@@ -477,7 +478,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             stats.nodes_visible,
             stats.nodes_drawn,
             stats.node_lod,
+            stats.detail.label(),
             report.shapes,
+        );
+        let policy = app.shell.performance.policy();
+        println!(
+            "adaptive: {} (drop above {:.1} ms for {} frames, restore below {:.1} ms for {} frames), level {}",
+            if policy.enabled { "Auto" } else { "Off" },
+            policy.drop_ms,
+            policy.drop_frames,
+            policy.recover_ms,
+            policy.recover_frames,
+            app.perf.level().label(),
         );
         return Ok(());
     }

@@ -504,6 +504,18 @@ fn view_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
         ui.menu_button(tr.t("Style"), |ui| view_style_menu(app, ui));
         ui.menu_button(tr.t("Navigate"), |ui| view_navigate_menu(app, ui));
         ui.separator();
+        let mut hud = app.shell.performance.hud;
+        if ui
+            .checkbox(&mut hud, tr.t("Frame HUD"))
+            .on_hover_text(tr.t(
+                "Frame time, fps, UI build time, drawn vertices and the adaptive level",
+            ))
+            .changed()
+        {
+            app.shell.performance.hud = hud;
+            app.remember_ui_settings();
+        }
+        ui.separator();
         if ui.button(tr.t("Remote control…")).clicked() {
             app.remote_control.dialog = true;
             ui.close();

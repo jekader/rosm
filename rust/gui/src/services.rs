@@ -3489,6 +3489,18 @@ impl RosmApp {
         self.shell.data_browser_section_open = saved.data_browser_open;
         self.map.show_nodes = saved.show_nodes;
         self.map.show_ways = saved.show_ways;
+        self.shell.performance = crate::adaptive::Settings {
+            hud: saved.frame_hud,
+            adaptive: saved.adaptive_detail,
+            drop_ms: saved.adaptive_drop_ms,
+            drop_frames: saved.adaptive_drop_frames,
+            recover_ms: saved.adaptive_recover_ms,
+            recover_frames: saved.adaptive_recover_frames,
+        }
+        .sanitized();
+        if !self.shell.performance.adaptive {
+            self.perf.set_level(crate::adaptive::Level::Full);
+        }
         self.tag_suggestions.enabled = saved.tag_autocomplete;
         self.tag_suggestions.recent = saved
             .recent_tags
@@ -3650,6 +3662,13 @@ impl RosmApp {
         saved.data_browser_open = self.shell.data_browser_open;
         saved.show_nodes = self.map.show_nodes;
         saved.show_ways = self.map.show_ways;
+        let performance = self.shell.performance.sanitized();
+        saved.frame_hud = performance.hud;
+        saved.adaptive_detail = performance.adaptive;
+        saved.adaptive_drop_ms = performance.drop_ms;
+        saved.adaptive_drop_frames = performance.drop_frames;
+        saved.adaptive_recover_ms = performance.recover_ms;
+        saved.adaptive_recover_frames = performance.recover_frames;
         saved.tag_autocomplete = self.tag_suggestions.enabled;
         saved.recent_tags = self
             .tag_suggestions

@@ -36,11 +36,16 @@ fn jump_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     }
     let mut open = true;
     let mut jump = false;
-    egui::Window::new(tr.t("Jump to position"))
-        .collapsible(false)
-        .resizable(false)
-        .open(&mut open)
-        .show(ui.ctx(), |ui| {
+    crate::ui::windows::window(
+        app,
+        ui.ctx(),
+        "jump_to_position",
+        tr.t("Jump to position"),
+        egui::vec2(360.0, 220.0),
+    )
+    .resizable(false)
+    .open(&mut open)
+    .show(ui.ctx(), |ui| {
             ui.label(tr.t("Centre the map on a latitude/longitude without moving the zoom."));
             egui::Grid::new("jump_position_grid")
                 .num_columns(2)

@@ -13,16 +13,15 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
     }
     let ctx = ui.ctx().clone();
     let mut open = true;
-    egui::Window::new(tr.t("Help"))
-        .collapsible(false)
-        .resizable(true)
-        .default_rect(egui::Rect::from_min_size(
-            egui::pos2(120.0, 60.0),
-            egui::vec2(900.0, 640.0),
-        ))
-        .open(&mut open)
-        .fade_in(false)
-        .show(&ctx, |ui| {
+    crate::ui::windows::window(
+        app,
+        &ctx,
+        "help",
+        tr.t("Help"),
+        egui::vec2(900.0, 640.0),
+    )
+    .open(&mut open)
+    .show(&ctx, |ui| {
             ui.horizontal(|ui| {
                 ui.label(tr.t("Search"));
                 let response = ui.add(
@@ -65,7 +64,9 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
             }
             ui.horizontal_top(|ui| {
                 ui.allocate_ui_with_layout(
-                    egui::vec2(190.0, ui.available_height()),
+                    // The help body scrolls; a scroll area reports an unbounded
+                    // height, so cap the topic list instead of asking for it.
+                    egui::vec2(190.0, ui.available_height().min(520.0)),
                     egui::Layout::top_down(egui::Align::Min),
                     |ui| {
                         egui::ScrollArea::vertical()

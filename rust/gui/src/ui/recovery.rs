@@ -39,11 +39,15 @@ fn session_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     };
     let layers: Vec<String> = session.layers_for_display();
     let mut action = None;
-    egui::Window::new(tr.t("Restore previous session"))
-        .collapsible(false)
-        .resizable(false)
-        .default_width(440.0)
-        .show(ui.ctx(), |ui| {
+    crate::ui::windows::window(
+        app,
+        ui.ctx(),
+        "restore_session",
+        tr.t("Restore previous session"),
+        egui::vec2(440.0, 300.0),
+    )
+    .resizable(false)
+    .show(ui.ctx(), |ui| {
             ui.label(tr.t(
                 "ROSM remembered these data layers and their viewport from the last \
                  session. Reopen them?",
@@ -101,11 +105,14 @@ fn recovery_window(app: &mut RosmApp, ui: &mut egui::Ui) {
         .or_else(|| app.autosave_dir())
         .map(|path| path.display().to_string())
         .unwrap_or_default();
-    egui::Window::new(tr.t("Recover unsaved work"))
-        .collapsible(false)
-        .resizable(true)
-        .default_width(560.0)
-        .show(ui.ctx(), |ui| {
+    crate::ui::windows::window(
+        app,
+        ui.ctx(),
+        "recover_unsaved",
+        tr.t("Recover unsaved work"),
+        egui::vec2(560.0, 420.0),
+    )
+    .show(ui.ctx(), |ui| {
             ui.label(tr.t(
                 "ROSM did not close normally. These modified layers were snapshotted \
                  automatically; recovering them loads them as normal data layers.",

@@ -24,10 +24,15 @@ pub fn format_timestamp(millis: u64) -> String {
 pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
     let mut open = app.shell.plugin_log_open;
     let lines = app.plugin_log.borrow().clone();
-    egui::Window::new("Plugin log")
-        .open(&mut open)
-        .default_size([560.0, 240.0])
-        .show(ui.ctx(), |ui| {
+    crate::ui::windows::window(
+        app,
+        ui.ctx(),
+        "plugin_log",
+        "Plugin log",
+        egui::vec2(560.0, 240.0),
+    )
+    .open(&mut open)
+    .show(ui.ctx(), |ui| {
             if lines.is_empty() {
                 ui.label(RichText::new("No plugin log lines yet.").weak());
             } else {
@@ -49,15 +54,20 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
 
     if let Some(message) = app.shell.plugin_message.clone() {
         let mut close = false;
-        egui::Window::new("Plugin message")
-            .collapsible(false)
-            .resizable(false)
-            .show(ui.ctx(), |ui| {
-                ui.label(message);
-                if ui.button("OK").clicked() {
-                    close = true;
-                }
-            });
+        crate::ui::windows::window(
+            app,
+            ui.ctx(),
+            "plugin_message",
+            "Plugin message",
+            egui::vec2(360.0, 140.0),
+        )
+        .resizable(false)
+        .show(ui.ctx(), |ui| {
+            ui.label(message);
+            if ui.button("OK").clicked() {
+                close = true;
+            }
+        });
         if close {
             app.shell.plugin_message = None;
         }

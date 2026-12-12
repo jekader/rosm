@@ -38,6 +38,7 @@ pub mod toolbar;
 pub mod tool_strip;
 pub mod users;
 pub mod validator;
+pub mod windows;
 
 use std::path::PathBuf;
 

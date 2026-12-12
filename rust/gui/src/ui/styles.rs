@@ -21,14 +21,15 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
     let mut reorder: Option<(String, i32)> = None;
     let mut load_path: Option<PathBuf> = None;
     let current = app.map.style.source_id.clone();
-    egui::Window::new(tr.t("Map style"))
-        .collapsible(false)
-        .resizable(true)
-        .default_width(430.0)
-        .default_pos(egui::pos2(410.0, 150.0))
-        .fade_in(false)
-        .open(&mut open)
-        .show(ui.ctx(), |ui| {
+    crate::ui::windows::window(
+        app,
+        ui.ctx(),
+        "map_style",
+        tr.t("Map style"),
+        egui::vec2(430.0, 420.0),
+    )
+    .open(&mut open)
+    .show(ui.ctx(), |ui| {
             ui.label(
                 RichText::new(tr.t(
                     "MapCSS stylesheets painted onto the map canvas, bottom first; \
@@ -203,12 +204,15 @@ fn settings_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     let style_name = app.map.style.name.clone();
     let mut changed: Option<(String, bool)> = None;
     let mut reset = false;
-    egui::Window::new(tr.t("Map style settings"))
-        .collapsible(false)
-        .resizable(true)
-        .default_width(420.0)
-        .open(&mut open)
-        .show(ui.ctx(), |ui| {
+    crate::ui::windows::window(
+        app,
+        ui.ctx(),
+        "map_style_settings",
+        tr.t("Map style settings"),
+        egui::vec2(420.0, 360.0),
+    )
+    .open(&mut open)
+    .show(ui.ctx(), |ui| {
             ui.label(
                 RichText::new(app.shell.tf(
                     "Settings declared by the {0} style.",

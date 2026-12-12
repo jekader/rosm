@@ -252,8 +252,8 @@ fn toolbar_button(app: &mut RosmApp, ui: &mut egui::Ui, item: ToolbarItem) {
     };
     // Undo and redo name what they would undo, the rest keep their action name.
     let label = match item {
-        ToolbarItem::Open => format!("{} (Ctrl+O)", tr.t("Open")),
-        ToolbarItem::Save => format!("{} (Ctrl+S)", tr.t("Save")),
+        ToolbarItem::Open => tr.t("Open an OSM file (Ctrl+O)").to_owned(),
+        ToolbarItem::Save => tr.t("Save the OSM file (Ctrl+S)").to_owned(),
         ToolbarItem::Download => tr.t("Download from OSM…").to_owned(),
         ToolbarItem::Upload => {
             if enabled {
@@ -270,11 +270,13 @@ fn toolbar_button(app: &mut RosmApp, ui: &mut egui::Ui, item: ToolbarItem) {
             Some(last) => format!("{} {last} (Ctrl+Y)", tr.t("Redo")),
             None => format!("{} (Ctrl+Y)", tr.t("Redo")),
         },
-        ToolbarItem::Split => format!("{} (P)", tr.t("Split the selected way at the selected nodes")),
-        ToolbarItem::Combine => format!("{} (C)", tr.t("Combine the selected ways")),
-        ToolbarItem::Close => format!("{} (Shift+C)", tr.t("Close the selected open way")),
-        ToolbarItem::Reverse => format!("{} (R)", tr.t("Reverse the selected ways")),
-        ToolbarItem::Mirror => format!("{} (Shift+M)", tr.t("Mirror the selection east-west")),
+        ToolbarItem::Split => tr
+            .t("Split the selected way at the selected nodes (P)")
+            .to_owned(),
+        ToolbarItem::Combine => tr.t("Combine the selected ways (C)").to_owned(),
+        ToolbarItem::Close => tr.t("Close the selected open way (Shift+C)").to_owned(),
+        ToolbarItem::Reverse => tr.t("Reverse the selected ways (R)").to_owned(),
+        ToolbarItem::Mirror => tr.t("Mirror the selection east-west (Shift+M)").to_owned(),
     };
     let clicked = if item == ToolbarItem::Save && app.dirty {
         icons::icon_button_with_badge(ui, item.icon(), false, enabled, icon_size, &label)
@@ -309,12 +311,16 @@ pub fn preferences_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     let mut move_item: Option<(usize, isize)> = None;
     let mut visibility: Option<(ToolbarItem, bool)> = None;
     let mut reset = false;
-    egui::Window::new(tr.t("Toolbar"))
-        .collapsible(false)
-        .resizable(false)
-        .default_width(460.0)
-        .open(&mut open)
-        .show(ui.ctx(), |ui| {
+    crate::ui::windows::window(
+        app,
+        ui.ctx(),
+        "toolbar_preferences",
+        tr.t("Toolbar"),
+        egui::vec2(460.0, 420.0),
+    )
+    .resizable(false)
+    .open(&mut open)
+    .show(ui.ctx(), |ui| {
             ui.label(
                 RichText::new(tr.t(
                     "Tick the buttons the toolbar shows and move them up or down. \

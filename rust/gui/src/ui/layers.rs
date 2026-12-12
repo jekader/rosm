@@ -27,11 +27,16 @@ fn gpx_merge_window(app: &mut RosmApp, ui: &mut egui::Ui) {
         .and_then(|index| app.layers.items.get(index))
         .map(|layer| layer.name().to_owned())
         .unwrap_or_else(|| "GPX".to_owned());
-    egui::Window::new(tr.t("Merge GPX layer"))
-        .collapsible(false)
-        .resizable(false)
-        .open(&mut open)
-        .show(ui.ctx(), |ui| {
+    crate::ui::windows::window(
+        app,
+        ui.ctx(),
+        "merge_gpx",
+        tr.t("Merge GPX layer"),
+        egui::vec2(430.0, 240.0),
+    )
+    .resizable(false)
+    .open(&mut open)
+    .show(ui.ctx(), |ui| {
             ui.label(format!("{} {source} {}", tr.t("Convert"), tr.t("into the active data layer.")));
             ui.checkbox(&mut app.layers.gpx_merge.tracks, tr.t("Track segments to ways"));
             ui.checkbox(&mut app.layers.gpx_merge.routes, tr.t("Routes to ways"));
@@ -76,12 +81,15 @@ fn save_layers_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     let mut open = true;
     let mut save = false;
     let mut browse: Option<usize> = None;
-    egui::Window::new(tr.t("Save layers"))
-        .collapsible(false)
-        .resizable(true)
-        .default_width(560.0)
-        .open(&mut open)
-        .show(ui.ctx(), |ui| {
+    crate::ui::windows::window(
+        app,
+        ui.ctx(),
+        "save_layers",
+        tr.t("Save layers"),
+        egui::vec2(560.0, 360.0),
+    )
+    .open(&mut open)
+    .show(ui.ctx(), |ui| {
             ui.label(
                 RichText::new(tr.t(
                     "Choose which data layers to write and where. An existing source \
@@ -161,11 +169,16 @@ fn imagery_window(app: &mut RosmApp, ui: &mut egui::Ui) {
         .into_iter()
         .cloned()
         .collect();
-    egui::Window::new(tr.t("Add imagery layer"))
-        .collapsible(false)
-        .resizable(false)
-        .open(&mut open)
-        .show(ui.ctx(), |ui| {
+    crate::ui::windows::window(
+        app,
+        ui.ctx(),
+        "add_imagery",
+        tr.t("Add imagery layer"),
+        egui::vec2(440.0, 420.0),
+    )
+    .resizable(false)
+    .open(&mut open)
+    .show(ui.ctx(), |ui| {
             ui.label(tr.t("Service presets:"));
             egui::ScrollArea::vertical()
                 .id_salt("imagery_presets")
@@ -346,11 +359,16 @@ fn gpx_window(app: &mut RosmApp, ui: &mut egui::Ui) {
         return;
     }
     let mut open = true;
-    egui::Window::new(tr.t("Import GPX"))
-        .collapsible(false)
-        .resizable(false)
-        .open(&mut open)
-        .show(ui.ctx(), |ui| {
+    crate::ui::windows::window(
+        app,
+        ui.ctx(),
+        "import_gpx",
+        tr.t("Import GPX"),
+        egui::vec2(420.0, 180.0),
+    )
+    .resizable(false)
+    .open(&mut open)
+    .show(ui.ctx(), |ui| {
             ui.label(tr.t("Path to a GPX file:"));
             let path = if app.layers.gpx_path.is_empty() {
                 tr.t("/path/to/track.gpx").to_owned()

@@ -29,11 +29,16 @@ fn delete_confirmation_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     let mut open = true;
     let mut delete = false;
     let mut detach = false;
-    egui::Window::new(tr.t("Delete from relations"))
-        .collapsible(false)
-        .resizable(false)
-        .open(&mut open)
-        .show(ui.ctx(), |ui| {
+    crate::ui::windows::window(
+        app,
+        ui.ctx(),
+        "delete_from_relations",
+        tr.t("Delete from relations"),
+        egui::vec2(480.0, 320.0),
+    )
+    .resizable(false)
+    .open(&mut open)
+    .show(ui.ctx(), |ui| {
             ui.label(tr.tf(
                 "{0} selected object(s) are still members of these relations:",
                 &[&confirm.pending.len()],
@@ -93,11 +98,15 @@ fn list_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     }
     let ctx = ui.ctx().clone();
     let mut open = true;
-    egui::Window::new(tr.t("Relations"))
-        .open(&mut open)
-        .default_width(360.0)
-        .resizable(true)
-        .show(&ctx, |ui| {
+    crate::ui::windows::window(
+        app,
+        &ctx,
+        "relations",
+        tr.t("Relations"),
+        egui::vec2(380.0, 460.0),
+    )
+    .open(&mut open)
+    .show(&ctx, |ui| {
             ui.horizontal(|ui| {
                 if ui
                     .button(tr.t("New relation from selection"))
@@ -258,11 +267,15 @@ fn editor_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     // flickering; a row overwrites it and leaving the window clears it.
     let mut hover_member: Option<PrimitiveRef> = app.shell.relation_editor.hover_member;
 
-    let window = egui::Window::new(format!("Relation {id}"))
-        .open(&mut open)
-        .default_width(600.0)
-        .resizable(true)
-        .show(&ctx, |ui| {            ui.horizontal(|ui| {
+    let window = crate::ui::windows::window(
+        app,
+        &ctx,
+        &format!("relation_editor_{id}"),
+        format!("Relation {id}"),
+        egui::vec2(600.0, 520.0),
+    )
+    .open(&mut open)
+    .show(&ctx, |ui| {            ui.horizontal(|ui| {
                 ui.label(
                     RichText::new(tr.tf(
                         "{0} members - tick rows to remove, edit roles, reorder with the arrows",

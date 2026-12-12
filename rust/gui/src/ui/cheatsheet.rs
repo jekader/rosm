@@ -97,14 +97,15 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
     let ctx = ui.ctx().clone();
     let rows = rows(&app.shell.shortcuts, tr, &app.shell.shortcut_filter);
     let mut open = true;
-    egui::Window::new(tr.t("Keyboard shortcuts"))
-        .collapsible(false)
-        .resizable(true)
-        .fade_in(false)
-        .default_width(760.0)
-        .default_height(520.0)
-        .open(&mut open)
-        .show(&ctx, |ui| {
+    crate::ui::windows::window(
+        app,
+        &ctx,
+        "keyboard_shortcuts",
+        tr.t("Keyboard shortcuts"),
+        egui::vec2(760.0, 520.0),
+    )
+    .open(&mut open)
+    .show(&ctx, |ui| {
             ui.horizontal(|ui| {
                 ui.label(RichText::new(tr.t("Filter")).weak());
                 ui.add(

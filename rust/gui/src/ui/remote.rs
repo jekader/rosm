@@ -17,11 +17,15 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
     }
     let ctx = ui.ctx().clone();
     let mut open = true;
-    egui::Window::new(tr.t("Remote control"))
-        .open(&mut open)
-        .default_width(380.0)
-        .resizable(true)
-        .show(&ctx, |ui| remote_body(app, ui));
+    crate::ui::windows::window(
+        app,
+        &ctx,
+        "remote_control",
+        tr.t("Remote control"),
+        egui::vec2(380.0, 360.0),
+    )
+    .open(&mut open)
+    .show(&ctx, |ui| remote_body(app, ui));
     if !open {
         app.remote_control.dialog = false;
     }

@@ -790,6 +790,16 @@ fn overlay_positions(rect: Rect, scale_width: f32) -> (egui::Pos2, egui::Pos2) {
     (controls, scale)
 }
 
+/// The bottom-right corner the zoom controls and the scale ruler occupy. A
+/// floating window placed at the bottom of the map stays clear of it.
+pub fn overlay_reserved_rect(rect: Rect) -> Rect {
+    let size = egui::vec2(
+        260.0,
+        ZOOM_CONTROLS_HEIGHT + 2.0 * OVERLAY_MARGIN + SCALE_HEIGHT,
+    );
+    Rect::from_min_max(rect.right_bottom() - size, rect.right_bottom())
+}
+
 /// The scale ruler over the map: a line with end ticks and the round distance
 /// only (no pixel length, no background).
 fn scale_overlay(ui: &mut egui::Ui, metres_per_pixel: f64) {

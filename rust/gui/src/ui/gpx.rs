@@ -356,15 +356,23 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
 
 fn profile_window(app: &mut RosmApp, ui: &mut egui::Ui, index: usize) {
     let tr = app.shell.language;
+    let (name, mut open) = match app.layers.items.get(index) {
+        Some(Layer::Gpx(layer)) => (layer.name.clone(), layer.profile_open),
+        _ => return,
+    };
+    let window = crate::ui::windows::window_with_placement(
+        app,
+        ui.ctx(),
+        &format!("gpx_profile_{index}"),
+        format!("{}: {}", tr.t("Elevation profile"), name),
+        egui::vec2(560.0, 230.0),
+        crate::ui::windows::Placement::BottomLeft,
+    );
     let Some(Layer::Gpx(layer)) = app.layers.items.get_mut(index) else {
         return;
     };
-    let mut open = layer.profile_open;
-    egui::Window::new(format!("{}: {}", tr.t("Elevation profile"), layer.name))
+    window
         .open(&mut open)
-        .fade_in(false)
-        .default_pos(egui::pos2(640.0, 430.0))
-        .default_size([560.0, 230.0])
         .show(ui.ctx(), |ui| {
             if layer.profile.points.is_empty() {
                 ui.label(RichText::new(tr.t("This track has no points")).weak());

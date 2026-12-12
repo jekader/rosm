@@ -12,11 +12,16 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
         return;
     }
     let mut open = true;
-    egui::Window::new(tr.t("Session"))
-        .collapsible(false)
-        .resizable(false)
-        .open(&mut open)
-        .show(ui.ctx(), |ui| {
+    crate::ui::windows::window(
+        app,
+        ui.ctx(),
+        "session",
+        tr.t("Session"),
+        egui::vec2(420.0, 260.0),
+    )
+    .resizable(false)
+    .open(&mut open)
+    .show(ui.ctx(), |ui| {
             ui.label(tr.t("Session file (open file, viewport and layers):"));
             let path = if app.session.path_input.is_empty() {
                 tr.t("/path/to/editor.rosmsession").to_owned()

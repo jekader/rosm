@@ -30,12 +30,15 @@ fn geocode_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     }
     let mut open = true;
     let mut go_to: Option<usize> = None;
-    egui::Window::new(tr.t("Go to place"))
-        .collapsible(false)
-        .resizable(true)
-        .default_width(420.0)
-        .open(&mut open)
-        .show(ui.ctx(), |ui| {
+    crate::ui::windows::window(
+        app,
+        ui.ctx(),
+        "go_to_place",
+        tr.t("Go to place"),
+        egui::vec2(420.0, 300.0),
+    )
+    .open(&mut open)
+    .show(ui.ctx(), |ui| {
             ui.horizontal(|ui| {
                 let response = ui.add(
                     TextEdit::singleline(&mut app.services.geocode.query)
@@ -97,12 +100,15 @@ fn notes_window(app: &mut RosmApp, ui: &mut egui::Ui) {
         return;
     }
     let mut open = true;
-    egui::Window::new(tr.t("Notes"))
-        .collapsible(false)
-        .resizable(true)
-        .default_width(460.0)
-        .open(&mut open)
-        .show(ui.ctx(), |ui| {
+    crate::ui::windows::window(
+        app,
+        ui.ctx(),
+        "notes",
+        tr.t("Notes"),
+        egui::vec2(460.0, 420.0),
+    )
+    .open(&mut open)
+    .show(ui.ctx(), |ui| {
             ui.horizontal(|ui| {
                 if ui
                     .button(tr.t("Download notes in view"))
@@ -185,12 +191,15 @@ fn note_detail_window(app: &mut RosmApp, ui: &mut egui::Ui) {
         .notes
         .age_label(&note, crate::services::now_secs());
     let mut open = true;
-    egui::Window::new(tr.tf("Note {0}", &[&note.id]))
-        .collapsible(false)
-        .resizable(true)
-        .default_width(420.0)
-        .open(&mut open)
-        .show(ui.ctx(), |ui| {
+    crate::ui::windows::window(
+        app,
+        ui.ctx(),
+        "note_detail",
+        tr.tf("Note {0}", &[&note.id]),
+        egui::vec2(420.0, 380.0),
+    )
+    .open(&mut open)
+    .show(ui.ctx(), |ui| {
             ui.horizontal(|ui| {
                 let (color, state) = if note.is_open() {
                     (crate::map::NOTE_OPEN_COLOR, tr.t("open"))
@@ -297,12 +306,15 @@ fn close_changeset_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     }
     let mut open = true;
     let mut close = false;
-    egui::Window::new(tr.t("Close changeset"))
-        .collapsible(false)
-        .resizable(true)
-        .default_width(420.0)
-        .open(&mut open)
-        .show(ui.ctx(), |ui| {
+    crate::ui::windows::window(
+        app,
+        ui.ctx(),
+        "close_changeset",
+        tr.t("Close changeset"),
+        egui::vec2(420.0, 300.0),
+    )
+    .open(&mut open)
+    .show(ui.ctx(), |ui| {
             ui.label(
                 RichText::new(
 tr.t(
@@ -447,13 +459,15 @@ fn changeset_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     let mut open_browser = false;
     let mut download_layer = false;
     let mut merge_contents = false;
-    egui::Window::new(tr.t("Changeset manager"))
-        .collapsible(false)
-        .resizable(true)
-        .default_width(520.0)
-        .fade_in(false)
-        .open(&mut open)
-        .show(ui.ctx(), |ui| {
+    crate::ui::windows::window(
+        app,
+        ui.ctx(),
+        "changeset_manager",
+        tr.t("Changeset manager"),
+        egui::vec2(520.0, 460.0),
+    )
+    .open(&mut open)
+    .show(ui.ctx(), |ui| {
             ui.horizontal(|ui| {
                 ui.label(tr.t("Changeset"));
                 let response = ui.add(
@@ -863,11 +877,15 @@ fn close_changeset_confirmation(app: &mut RosmApp, ui: &mut egui::Ui) {
         });
     let mut confirm = false;
     let mut cancel = false;
-    egui::Window::new(tr.t("Close changeset?"))
-        .collapsible(false)
-        .resizable(false)
-        .fade_in(false)
-        .show(ui.ctx(), |ui| {
+    crate::ui::windows::window(
+        app,
+        ui.ctx(),
+        "close_changeset_confirm",
+        tr.t("Close changeset?"),
+        egui::vec2(400.0, 200.0),
+    )
+    .resizable(false)
+    .show(ui.ctx(), |ui| {
             let id = info.as_ref().map(|info| info.id).unwrap_or_default();
             let message = match size {
                 Some(size) => tr.tf(
@@ -903,12 +921,15 @@ fn conflict_window(app: &mut RosmApp, ui: &mut egui::Ui) {
         return;
     }
     let mut open = true;
-    egui::Window::new(tr.t("Resolve upload conflicts"))
-        .collapsible(false)
-        .resizable(true)
-        .default_width(780.0)
-        .open(&mut open)
-        .show(ui.ctx(), |ui| {
+    crate::ui::windows::window(
+        app,
+        ui.ctx(),
+        "resolve_conflicts",
+        tr.t("Resolve upload conflicts"),
+        egui::vec2(780.0, 520.0),
+    )
+    .open(&mut open)
+    .show(ui.ctx(), |ui| {
             let total = app.services.conflicts.items.len();
             let unresolved = app.services.conflicts.unresolved();
             ui.horizontal(|ui| {
@@ -1273,11 +1294,16 @@ fn download_along_window(app: &mut RosmApp, ui: &mut egui::Ui) {
         return;
     }
     let mut open = true;
-    egui::Window::new(tr.t("Download along way"))
-        .collapsible(false)
-        .resizable(false)
-        .open(&mut open)
-        .show(ui.ctx(), |ui| {
+    crate::ui::windows::window(
+        app,
+        ui.ctx(),
+        "download_along_way",
+        tr.t("Download along way"),
+        egui::vec2(420.0, 240.0),
+    )
+    .resizable(false)
+    .open(&mut open)
+    .show(ui.ctx(), |ui| {
             ui.label(
                 RichText::new(
 tr.t(
@@ -1732,11 +1758,16 @@ fn upload_window(app: &mut RosmApp, ui: &mut egui::Ui) {
         return;
     }
     let mut open = true;
-    egui::Window::new(tr.t("Upload changes"))
-        .collapsible(false)
-        .resizable(false)
-        .open(&mut open)
-        .show(ui.ctx(), |ui| {
+    crate::ui::windows::window(
+        app,
+        ui.ctx(),
+        "upload_changes",
+        tr.t("Upload changes"),
+        egui::vec2(460.0, 360.0),
+    )
+    .resizable(false)
+    .open(&mut open)
+    .show(ui.ctx(), |ui| {
             let pending = app.pending_upload_count();
             let selected_changes = app.selection_upload_count();
             let summary = app.upload_summary();
@@ -1991,12 +2022,16 @@ fn settings_window(app: &mut RosmApp, ui: &mut egui::Ui) {
         return;
     }
     let mut open = true;
-    egui::Window::new(tr.t("OSM account"))
-        .collapsible(false)
-        .resizable(false)
-        .default_width(460.0)
-        .open(&mut open)
-        .show(ui.ctx(), |ui| oauth_body(app, ui));
+    crate::ui::windows::window(
+        app,
+        ui.ctx(),
+        "osm_account",
+        tr.t("OSM account"),
+        egui::vec2(460.0, 360.0),
+    )
+    .resizable(false)
+    .open(&mut open)
+    .show(ui.ctx(), |ui| oauth_body(app, ui));
     if !open {
         app.services.settings.open = false;
     }

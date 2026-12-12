@@ -51,11 +51,15 @@ fn search_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     // The preset to apply right away, or the one whose form to open.
     let mut apply: Option<PresetItem> = None;
     let mut configure: Option<PresetItem> = None;
-    egui::Window::new(tr.t("Presets"))
-        .open(&mut open)
-        .default_width(380.0)
-        .resizable(true)
-        .show(&ctx, |ui| {
+    crate::ui::windows::window(
+        app,
+        &ctx,
+        "presets",
+        tr.t("Presets"),
+        egui::vec2(380.0, 420.0),
+    )
+    .open(&mut open)
+    .show(&ctx, |ui| {
             let response = ui.add(
                 TextEdit::singleline(&mut app.shell.preset_query)
                     .desired_width(350.0)
@@ -201,11 +205,15 @@ fn form_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     let mut cancel = false;
     let mut jump: Option<String> = None;
     let title = format!("{}: {}", tr.t("Preset"), form.item.name);
-    egui::Window::new(title)
-        .open(&mut open)
-        .default_width(380.0)
-        .resizable(true)
-        .show(&ctx, |ui| {
+    crate::ui::windows::window(
+        app,
+        &ctx,
+        "preset_form",
+        title,
+        egui::vec2(380.0, 420.0),
+    )
+    .open(&mut open)
+    .show(&ctx, |ui| {
             let Some(form) = app.preset_form.as_mut() else {
                 return;
             };

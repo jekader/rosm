@@ -15,13 +15,15 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
     }
     let ctx = ui.ctx().clone();
     let mut open = true;
-    egui::Window::new(tr.t("Object history"))
-        .collapsible(false)
-        .resizable(true)
-        .default_width(560.0)
-        .max_height(620.0)
-        .open(&mut open)
-        .show(&ctx, |ui| {
+    crate::ui::windows::window(
+        app,
+        &ctx,
+        "object_history",
+        tr.t("Object history"),
+        egui::vec2(560.0, 520.0),
+    )
+    .open(&mut open)
+    .show(&ctx, |ui| {
             let title = app
                 .history
                 .primitive

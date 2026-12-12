@@ -163,6 +163,8 @@ pub struct RosmApp {
     pub data_layers: DataLayers,
     /// The Layers dock's menu, info window and dialogs.
     pub layer_dock: crate::layer_dock::LayerDockState,
+    /// The remembered position and size of every floating window kind.
+    pub windows: crate::ui::windows::WindowMemory,
     /// The JOSM-style remote-control HTTP endpoint.
     pub remote_control: crate::remote_control::RemoteControl,
     /// A bounding box from remote control or a download, framed on the next
@@ -249,6 +251,7 @@ impl RosmApp {
             preset_form: None,
             data_layers: DataLayers::default(),
             layer_dock: crate::layer_dock::LayerDockState::default(),
+            windows: crate::ui::windows::WindowMemory::default(),
             remote_control: crate::remote_control::RemoteControl::default(),
             pending_view_bounds: None,
             zoom_undo: Vec::new(),
@@ -5549,6 +5552,7 @@ impl RosmApp {
         remote::windows(self, ui);
         cheatsheet::windows(self, ui);
         drop_target::show_hint(self, ui);
+        crate::ui::windows::collect(self, ui.ctx());
         self.poll_file_dialog(ui.ctx());
     }
 }
@@ -5560,6 +5564,9 @@ impl eframe::App for RosmApp {
 
     fn on_exit(&mut self) {
         self.finish_session();
+        if let Err(error) = self.persist_settings() {
+            eprintln!("warning: could not save the window geometry: {error}");
+        }
     }
 }
 

@@ -561,17 +561,19 @@ fn layer_info_window(app: &mut RosmApp, ui: &mut egui::Ui) {
         return;
     };
     let mut open = true;
-    egui::Window::new(format!("{}: {}", tr.t("Layer info"), row.name))
-        .collapsible(false)
-        .resizable(true)
-        .default_width(360.0)
-        .fade_in(false)
-        .open(&mut open)
-        .show(ui.ctx(), |ui| match layer {
-            LayerRef::Data(index) => data_layer_info(app, ui, index),
-            LayerRef::Extra(index) => extra_layer_info(app, ui, index),
-            LayerRef::Notes => notes_layer_info(app, ui),
-        });
+    crate::ui::windows::window(
+        app,
+        ui.ctx(),
+        "layer_info",
+        format!("{}: {}", tr.t("Layer info"), row.name),
+        egui::vec2(360.0, 360.0),
+    )
+    .open(&mut open)
+    .show(ui.ctx(), |ui| match layer {
+        LayerRef::Data(index) => data_layer_info(app, ui, index),
+        LayerRef::Extra(index) => extra_layer_info(app, ui, index),
+        LayerRef::Notes => notes_layer_info(app, ui),
+    });
     if !open {
         app.layer_dock.info = None;
     }
@@ -836,9 +838,14 @@ fn rename_layer_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     let mut open = true;
     let mut apply = false;
     let mut cancel = false;
-    egui::Window::new(tr.t("Rename layer"))
-        .collapsible(false)
-        .resizable(false)
+    crate::ui::windows::window(
+        app,
+        ui.ctx(),
+        "rename_layer",
+        tr.t("Rename layer"),
+        egui::vec2(320.0, 150.0),
+    )
+    .resizable(false)
         .open(&mut open)
         .show(ui.ctx(), |ui| {
             let response = ui.add(
@@ -877,9 +884,14 @@ fn confirm_delete_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     let mut open = true;
     let mut delete = false;
     let mut cancel = false;
-    egui::Window::new(tr.t("Delete layer"))
-        .collapsible(false)
-        .resizable(false)
+    crate::ui::windows::window(
+        app,
+        ui.ctx(),
+        "delete_layer",
+        tr.t("Delete layer"),
+        egui::vec2(360.0, 160.0),
+    )
+    .resizable(false)
         .open(&mut open)
         .show(ui.ctx(), |ui| {
             ui.label(tr.tf(

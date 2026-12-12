@@ -98,16 +98,20 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
     }
     let mut open = true;
     let mut move_to: Option<(f64, f64)> = None;
-    egui::Window::new(tr.t("Minimap"))
-        .collapsible(false)
-        .resizable(true)
-        .default_size(Vec2::new(280.0, 230.0))
-        .open(&mut open)
-        .show(ui.ctx(), |ui| {
-            let size = Vec2::new(
-                ui.available_width().max(160.0),
-                (ui.available_height() - 18.0).max(120.0),
-            );
+    crate::ui::windows::window(
+        app,
+        ui.ctx(),
+        "minimap",
+        tr.t("Minimap"),
+        Vec2::new(280.0, 230.0),
+    )
+    .open(&mut open)
+    .show(ui.ctx(), |ui| {
+        let size = Vec2::new(
+            ui.available_width().max(160.0),
+            // A scroll area reports an unbounded height; keep the map bounded.
+            (ui.available_height().min(400.0) - 18.0).max(120.0),
+        );
             let (rect, response) = ui.allocate_exact_size(size, Sense::click_and_drag());
             if !ui.is_rect_visible(rect) {
                 return;

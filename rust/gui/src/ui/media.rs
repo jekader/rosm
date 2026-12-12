@@ -32,17 +32,15 @@ fn media_window(app: &mut RosmApp, ctx: &egui::Context) {
     let mut remove = None;
     let mut select = None;
     let mut open_viewer = None;
-    egui::Window::new(tr.t("Photos and audio"))
-        .collapsible(false)
-        .resizable(true)
-        .default_rect(egui::Rect::from_min_size(
-            egui::pos2(20.0, 60.0),
-            egui::vec2(560.0, 560.0),
-        ))
-        .max_height(640.0)
-        .open(&mut open)
-        .fade_in(false)
-        .show(ctx, |ui| {
+    crate::ui::windows::window(
+        app,
+        ctx,
+        "photos_and_audio",
+        tr.t("Photos and audio"),
+        egui::vec2(560.0, 560.0),
+    )
+    .open(&mut open)
+    .show(ctx, |ui| {
             let media = &mut app.media;
             ui.horizontal(|ui| {
                 ui.label(tr.t("File or folder:"));
@@ -236,16 +234,15 @@ fn viewer_window(app: &mut RosmApp, ctx: &egui::Context) {
     let count = app.media.entries.len();
     let texture = app.media.viewer_image(ctx, index);
     let mut close = false;
-    egui::Window::new(tr.t("Photo"))
-        .collapsible(false)
-        .resizable(true)
-        .default_rect(egui::Rect::from_min_size(
-            egui::pos2(600.0, 70.0),
-            egui::vec2(640.0, 600.0),
-        ))
-        .open(&mut open)
-        .fade_in(false)
-        .show(ctx, |ui| {
+    crate::ui::windows::window(
+        app,
+        ctx,
+        "photo_viewer",
+        tr.t("Photo"),
+        egui::vec2(640.0, 600.0),
+    )
+    .open(&mut open)
+    .show(ctx, |ui| {
             ui.label(RichText::new(title.clone()).strong());
             ui.label(
                 RichText::new(format!("{time} · {position} · {}", path.display()))

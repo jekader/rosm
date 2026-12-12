@@ -923,11 +923,16 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
 
     if app.shell.move_dialog {
         let mut open = true;
-        egui::Window::new(tr.t("Move selection"))
-            .collapsible(false)
-            .resizable(false)
-            .open(&mut open)
-            .show(&ctx, |ui| {
+        crate::ui::windows::window(
+            app,
+            &ctx,
+            "move_selection",
+            tr.t("Move selection"),
+            egui::vec2(340.0, 190.0),
+        )
+        .resizable(false)
+        .open(&mut open)
+        .show(&ctx, |ui| {
                 ui.label(tr.t("Latitude and longitude of the first selected node:"));
                 ui.horizontal(|ui| {
                     ui.label(tr.t("Lat"));
@@ -966,11 +971,16 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
 
     if app.shell.simplify_dialog {
         let mut open = true;
-        egui::Window::new(tr.t("Simplify way"))
-            .collapsible(false)
-            .resizable(false)
-            .open(&mut open)
-            .show(&ctx, |ui| {
+        crate::ui::windows::window(
+            app,
+            &ctx,
+            "simplify_way",
+            tr.t("Simplify way"),
+            egui::vec2(400.0, 190.0),
+        )
+        .resizable(false)
+        .open(&mut open)
+        .show(&ctx, |ui| {
                 ui.label(tr.t("Maximum error in meters (larger removes more nodes):"));
                 ui.horizontal(|ui| {
                     ui.add(
@@ -1004,12 +1014,15 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
 
     if app.shell.search_dialog {
         let mut open = true;
-        egui::Window::new(tr.t("Search"))
-            .collapsible(false)
-            .resizable(true)
-            .default_width(460.0)
-            .open(&mut open)
-            .show(&ctx, |ui| {
+        crate::ui::windows::window(
+            app,
+            &ctx,
+            "search",
+            tr.t("Search"),
+            egui::vec2(460.0, 420.0),
+        )
+        .open(&mut open)
+        .show(&ctx, |ui| {
                 let error_position = app.shell.search_error_position;
                 let mut layouter =
                     |ui: &egui::Ui, text: &dyn egui::TextBuffer, wrap_width: f32| {
@@ -1145,12 +1158,15 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
 
     if app.shell.history_dialog {
         let mut open = true;
-        egui::Window::new(tr.t("Command history"))
-            .collapsible(false)
-            .resizable(true)
-            .default_width(380.0)
-            .open(&mut open)
-            .show(&ctx, |ui| {
+        crate::ui::windows::window(
+            app,
+            &ctx,
+            "command_history",
+            tr.t("Command history"),
+            egui::vec2(380.0, 420.0),
+        )
+        .open(&mut open)
+        .show(&ctx, |ui| {
                 let history = app.editor.history();
                 let position = app.editor.history_position();
                 ui.label(
@@ -1199,11 +1215,16 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
     if app.shell.confirm_close {
         let mut open = true;
         let mut outcome = None;
-        egui::Window::new(tr.t("Unsaved changes"))
-            .collapsible(false)
-            .resizable(false)
-            .open(&mut open)
-            .show(&ctx, |ui| {
+        crate::ui::windows::window(
+            app,
+            &ctx,
+            "unsaved_changes",
+            tr.t("Unsaved changes"),
+            egui::vec2(420.0, 190.0),
+        )
+        .resizable(false)
+        .open(&mut open)
+        .show(&ctx, |ui| {
                 ui.label(tr.t("The data set has unsaved changes."));
                 ui.label(tr.t("Save them before closing?"));
                 ui.add_space(6.0);
@@ -1237,11 +1258,16 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
 
     if app.shell.about_dialog {
         let mut open = true;
-        egui::Window::new(tr.t("About ROSM"))
-            .collapsible(false)
-            .resizable(false)
-            .open(&mut open)
-            .show(&ctx, |ui| {
+        crate::ui::windows::window(
+            app,
+            &ctx,
+            "about",
+            tr.t("About ROSM"),
+            egui::vec2(380.0, 220.0),
+        )
+        .resizable(false)
+        .open(&mut open)
+        .show(&ctx, |ui| {
                 ui.heading(tr.t("ROSM"));
                 ui.label(tr.t("A pure-Rust OpenStreetMap editor and validator."));
                 ui.label(format!("rosm-gui {}", env!("CARGO_PKG_VERSION")));
@@ -1265,11 +1291,16 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
             .map(|(index, layer)| (index, layer.name.clone()))
             .collect();
         let mut chosen = None;
-        egui::Window::new(tr.t("Merge selection"))
-            .collapsible(false)
-            .resizable(false)
-            .open(&mut open)
-            .show(&ctx, |ui| {
+        crate::ui::windows::window(
+            app,
+            &ctx,
+            "merge_selection",
+            tr.t("Merge selection"),
+            egui::vec2(420.0, 260.0),
+        )
+        .resizable(false)
+        .open(&mut open)
+        .show(&ctx, |ui| {
                 ui.label(format!(
                     "Merge {} selected object(s) into:",
                     app.shell.selection.len()

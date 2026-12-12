@@ -16,12 +16,15 @@ fn validator_window(app: &mut RosmApp, ui: &mut egui::Ui) {
         return;
     }
     let mut open = true;
-    egui::Window::new(tr.t("Validator"))
-        .collapsible(false)
-        .resizable(true)
-        .default_width(560.0)
-        .open(&mut open)
-        .show(ui.ctx(), |ui| {
+    crate::ui::windows::window(
+        app,
+        ui.ctx(),
+        "validator",
+        tr.t("Validator"),
+        egui::vec2(560.0, 420.0),
+    )
+    .open(&mut open)
+    .show(ui.ctx(), |ui| {
             ui.horizontal(|ui| {
                 if ui.button(tr.t("Run validation")).clicked() {
                     app.run_validator();
@@ -190,12 +193,15 @@ fn management_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     let mut style_change: Option<(String, bool)> = None;
     let mut open = true;
 
-    egui::Window::new(tr.t("Validator list management"))
-        .collapsible(false)
-        .resizable(true)
-        .default_width(560.0)
-        .open(&mut open)
-        .show(ui.ctx(), |ui| {
+    crate::ui::windows::window(
+        app,
+        ui.ctx(),
+        "validator_management",
+        tr.t("Validator list management"),
+        egui::vec2(560.0, 420.0),
+    )
+    .open(&mut open)
+    .show(ui.ctx(), |ui| {
             ui.label(RichText::new(tr.t("Ignored errors")).strong());
             ui.label(
                 RichText::new(tr.t(

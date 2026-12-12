@@ -118,6 +118,8 @@ pub struct SavedSettings {
     pub toolbar_order: Vec<String>,
     /// Toolbar buttons hidden by the user.
     pub toolbar_hidden: Vec<String>,
+    /// Floating window geometry as `kind=x,y,w,h`.
+    pub window_geometry: Vec<String>,
     /// Provider URL added automatically as an imagery layer at startup.
     pub imagery_default: String,
     /// Tile cache entries per imagery layer.
@@ -219,6 +221,7 @@ impl Default for SavedSettings {
             shortcut_overrides: Vec::new(),
             toolbar_order: Vec::new(),
             toolbar_hidden: Vec::new(),
+            window_geometry: Vec::new(),
             imagery_default: String::new(),
             imagery_cache_tiles: 1024,
             disabled_imagery: Vec::new(),
@@ -278,6 +281,7 @@ enum Section {
     Upload,
     Shortcuts,
     Toolbar,
+    Windows,
     Imagery,
     Display,
     Remote,
@@ -584,6 +588,15 @@ impl SavedSettings {
                 ));
             }
         }
+        if !self.window_geometry.is_empty() {
+            out.push_str("\n[windows]\n");
+            for (index, geometry) in self.window_geometry.iter().enumerate() {
+                out.push_str(&format!(
+                    "\"geometry_{index}\" = \"{}\"\n",
+                    toml_escape(geometry)
+                ));
+            }
+        }
         if !self.imagery_default.is_empty()
             || self.imagery_cache_tiles != 1024
             || !self.disabled_imagery.is_empty()
@@ -805,6 +818,8 @@ impl SavedSettings {
                     Section::Shortcuts
                 } else if header == "toolbar" {
                     Section::Toolbar
+                } else if header == "windows" {
+                    Section::Windows
                 } else if header == "imagery" {
                     Section::Imagery
                 } else if header == "display" {
@@ -1129,6 +1144,13 @@ impl SavedSettings {
                         && let Some(value) = toml_string(value)
                     {
                         settings.toolbar_hidden.push(value);
+                    }
+                }
+                Section::Windows => {
+                    if key.starts_with("geometry_")
+                        && let Some(value) = toml_string(value)
+                    {
+                        settings.window_geometry.push(value);
                     }
                 }
                 Section::Imagery => match key.as_str() {
@@ -1831,6 +1853,7 @@ mod tests {
             shortcut_overrides: vec!["open=Ctrl+Alt+J".to_owned()],
             toolbar_order: vec!["open".to_owned(), "save".to_owned(), "undo".to_owned()],
             toolbar_hidden: vec!["mirror".to_owned()],
+            window_geometry: vec!["layer_info=10.0,20.0,360.0,320.0".to_owned()],
             imagery_default: "https://tile.example/{z}/{x}/{y}.png".to_owned(),
             imagery_cache_tiles: 512,
             disabled_imagery: vec!["CyclOSM".to_owned()],

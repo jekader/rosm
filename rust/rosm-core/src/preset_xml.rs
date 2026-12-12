@@ -47,7 +47,18 @@ struct XmlParser<'a> {
     text: &'a str,
     bytes: &'a [u8],
     pos: usize,
+    /// Element nesting depth, bounded by [`MAX_XML_DEPTH`].
+    depth: usize,
 }
+
+/// How deeply elements may nest. The scanner builds a tree recursively, so a
+/// hostile `<<<<...` document must be cut off before it overflows the stack.
+const MAX_XML_DEPTH: usize = 128;
+
+/// Most XML parts one preset item may expand through chunk references. A
+/// cyclic or fan-out-heavy chunk graph would otherwise expand exponentially
+/// even with the depth cap.
+const MAX_PRESET_PARTS: usize = 10_000;
 
 impl<'a> XmlParser<'a> {
     fn new(text: &'a str) -> Self {
@@ -55,6 +66,7 @@ impl<'a> XmlParser<'a> {
             text,
             bytes: text.as_bytes(),
             pos: 0,
+            depth: 0,
         }
     }
 
@@ -87,12 +99,15 @@ impl<'a> XmlParser<'a> {
                 }
             } else if rest.starts_with("<!") {
                 // A doctype may contain an internal subset in brackets.
-                let mut depth = 0;
+                let mut depth = 0i64;
                 let mut index = self.pos;
                 while index < self.bytes.len() {
                     match self.bytes[index] {
                         b'[' => depth += 1,
-                        b']' => depth -= 1,
+                        // A malformed subset may close more than it opens; a
+                        // saturating depth keeps the scan going instead of
+                        // wrapping (or panicking with overflow checks).
+                        b']' => depth = depth.saturating_sub(1),
                         b'>' if depth == 0 => {
                             index += 1;
                             break;
@@ -122,6 +137,16 @@ impl<'a> XmlParser<'a> {
     }
 
     fn parse_element(&mut self) -> Option<XmlNode> {
+        if self.depth >= MAX_XML_DEPTH {
+            return None;
+        }
+        self.depth += 1;
+        let node = self.parse_element_inner();
+        self.depth -= 1;
+        node
+    }
+
+    fn parse_element_inner(&mut self) -> Option<XmlNode> {
         self.skip_misc();
         if self.bytes.get(self.pos) != Some(&b'<') {
             return None;
@@ -137,7 +162,10 @@ impl<'a> XmlParser<'a> {
             self.skip_ws();
             match self.bytes.get(self.pos) {
                 Some(b'/') => {
-                    self.pos += 2; // "/>"
+                    if self.bytes.get(self.pos + 1) != Some(&b'>') {
+                        return None;
+                    }
+                    self.pos += 2;
                     return Some(node);
                 }
                 Some(b'>') => {
@@ -163,7 +191,9 @@ impl<'a> XmlParser<'a> {
                         self.pos += 1;
                     }
                     let raw = &self.text[start..self.pos];
-                    self.pos += 1;
+                    if self.pos < self.bytes.len() {
+                        self.pos += 1;
+                    }
                     node.attrs.push((key, unescape_xml(raw)));
                 }
             }
@@ -935,7 +965,8 @@ impl PresetCatalog {
                 }
             }
         }
-        self.parse_parts(&node.children, chunks, &mut item, depth);
+        let mut budget = MAX_PRESET_PARTS;
+        self.parse_parts(&node.children, chunks, &mut item, depth, &mut budget);
         Some(item)
     }
 
@@ -946,11 +977,18 @@ impl PresetCatalog {
         chunks: &HashMap<String, XmlNode>,
         item: &mut PresetItem,
         depth: usize,
+        budget: &mut usize,
     ) {
         if depth > 16 {
             return;
         }
         for part in parts {
+            if *budget == 0 {
+                self.warnings
+                    .push("preset chunk expansion is too large".to_owned());
+                return;
+            }
+            *budget -= 1;
             match part.name.as_str() {
                 "key" => {
                     let Some(key) = part.attr("key") else {
@@ -1002,8 +1040,13 @@ impl PresetCatalog {
                     };
                     match chunks.get(reference) {
                         Some(chunk) => {
-                            let children = chunk.children.clone();
-                            self.parse_parts(&children, chunks, item, depth + 1);
+                            self.parse_parts(
+                                &chunk.children,
+                                chunks,
+                                item,
+                                depth + 1,
+                                budget,
+                            );
                         }
                         None => self
                             .warnings
@@ -1046,7 +1089,7 @@ impl PresetCatalog {
                 // These wrappers only group other form elements: recurse so
                 // their keys and values reach the tag checker like JOSM.
                 "optional" | "checkgroup" => {
-                    self.parse_parts(&part.children, chunks, item, depth + 1);
+                    self.parse_parts(&part.children, chunks, item, depth + 1, budget);
                 }
                 other => self.skip(other),
             }
@@ -1087,30 +1130,68 @@ fn parse_role(node: &XmlNode) -> Option<PresetRole> {
 /// expressions applied with `String.matches`, so the whole value must match.
 /// The preset files only need literals, `.` and `.*`, so no regex dependency
 /// is pulled in.
+///
+/// The match is iterative with backtracking only at `.*`: a recursive
+/// matcher explores every split of `.*` and a pattern like `.*.*.*...x`
+/// against a long value takes exponential time.
 fn simple_regex_matches(pattern: &str, text: &str) -> bool {
+    #[derive(Clone, Copy, PartialEq)]
+    enum Token {
+        Literal(char),
+        Any,
+        Star,
+    }
     let pattern: Vec<char> = pattern
         .trim_start_matches('^')
         .trim_end_matches('$')
         .chars()
         .collect();
-    let text: Vec<char> = text.chars().collect();
-    fn match_here(pattern: &[char], text: &[char]) -> bool {
-        let Some(&first) = pattern.first() else {
-            return text.is_empty();
-        };
-        if first == '.' && pattern.get(1) == Some(&'*') {
-            return (0..=text.len()).any(|used| match_here(&pattern[2..], &text[used..]));
-        }
-        let Some(&next) = text.first() else {
-            return false;
-        };
-        if first == '.' || first == next {
-            match_here(&pattern[1..], &text[1..])
+    let mut tokens = Vec::with_capacity(pattern.len());
+    let mut index = 0;
+    while index < pattern.len() {
+        if pattern[index] == '.' && pattern.get(index + 1) == Some(&'*') {
+            tokens.push(Token::Star);
+            index += 2;
+        } else if pattern[index] == '.' {
+            tokens.push(Token::Any);
+            index += 1;
         } else {
-            false
+            tokens.push(Token::Literal(pattern[index]));
+            index += 1;
         }
     }
-    match_here(&pattern, &text)
+    let text: Vec<char> = text.chars().collect();
+    let (mut pattern_pos, mut text_pos) = (0usize, 0usize);
+    // Where the last `.*` was and how much text it has consumed so far.
+    let mut star: Option<(usize, usize)> = None;
+    while text_pos < text.len() {
+        match tokens.get(pattern_pos) {
+            Some(Token::Star) => {
+                star = Some((pattern_pos, text_pos));
+                pattern_pos += 1;
+            }
+            Some(Token::Any) => {
+                pattern_pos += 1;
+                text_pos += 1;
+            }
+            Some(Token::Literal(expected)) if *expected == text[text_pos] => {
+                pattern_pos += 1;
+                text_pos += 1;
+            }
+            _ => match star {
+                Some((star_pos, star_text)) => {
+                    pattern_pos = star_pos + 1;
+                    text_pos = star_text + 1;
+                    star = Some((star_pos, star_text + 1));
+                }
+                None => return false,
+            },
+        }
+    }
+    while tokens.get(pattern_pos) == Some(&Token::Star) {
+        pattern_pos += 1;
+    }
+    pattern_pos == tokens.len()
 }
 
 fn split_regions(text: Option<&str>) -> Vec<String> {
@@ -1647,6 +1728,58 @@ mod tests {
     }
 
     #[test]
+    fn deeply_nested_preset_xml_is_cut_off_at_a_depth_limit() {
+        let deep = format!(
+            "<presets><group name='G'>{}{}</group><item name='X'/></presets>",
+            "<group name='n'>".repeat(100_000),
+            "</group>".repeat(100_000)
+        );
+        let catalog = PresetCatalog::parse(&deep);
+        // The depth limit stops the descent without overflowing the stack;
+        // whatever is complete at the cut-off is all that is read.
+        assert!(catalog.items.len() <= 1, "{:?}", catalog.warnings);
+        assert!(!catalog.warnings.is_empty());
+    }
+
+    #[test]
+    fn a_chunk_reference_bomb_is_bounded() {
+        // A chunk that references itself many times would expand
+        // exponentially: 50^16 parts without the budget.
+        let mut xml = String::from("<presets><chunk id='a'>");
+        for _ in 0..50 {
+            xml.push_str("<reference ref='a'/>");
+        }
+        xml.push_str("</chunk><item name='X'><reference ref='a'/></item></presets>");
+        let catalog = PresetCatalog::parse(&xml);
+        assert_eq!(catalog.items.len(), 1);
+        assert!(
+            catalog
+                .warnings
+                .iter()
+                .any(|warning| warning.contains("expansion is too large")),
+            "{:?}",
+            catalog.warnings
+        );
+    }
+
+    #[test]
+    fn role_regex_matching_is_not_exponential() {
+        // A recursive matcher explores every split of every `.*`; this
+        // pattern and text would take practically forever.
+        let pattern = format!("{}x", ".*".repeat(64));
+        let text = "a".repeat(4096);
+        assert!(!simple_regex_matches(&pattern, &text));
+        assert!(simple_regex_matches(
+            &format!("{}x", ".*".repeat(8)),
+            &format!("{}x", "a".repeat(100))
+        ));
+        // Consecutive stars and a trailing star still follow String.matches.
+        assert!(simple_regex_matches(".*.*", "anything"));
+        assert!(!simple_regex_matches("a.*", "ba"));
+        assert!(simple_regex_matches("a.*", "a"));
+    }
+
+    #[test]
     fn a_malformed_document_is_a_warning() {
         let catalog = PresetCatalog::parse("not xml");
         assert!(catalog.is_empty());
@@ -1655,6 +1788,49 @@ mod tests {
             "<presets><item name='X' type='node'><key key='a' value='b'/></item>",
         );
         assert_eq!(catalog.items.len(), 1);
+    }
+
+    #[test]
+    fn malformed_xml_is_forgiven_without_panicking() {
+        // Truncated tags, unterminated attributes, stray closers, a doctype
+        // with an unbalanced subset and control characters all stay harmless.
+        let documents = [
+            "",
+            "<",
+            "<presets",
+            "<presets>",
+            "<presets><item name='X'",
+            "<presets><item name='X' type='node'><key key='a",
+            "<presets><item name='X' type='node'><key key='a' value='b'",
+            "<presets><item name='X' type='node'/",
+            "<presets></presets></presets>",
+            "<!]>",
+            "<!DOCTYPE presets [ <!ENTITY x 'y'> ]><presets/>",
+            "<!DOCTYPE presets [ ] ]><presets/>",
+            "<presets><![CDATA[unterminated</presets>",
+            "<presets><item name='X' type='node'><key key='\u{0}\u{1}' value='\u{2}'/></item></presets>",
+            "<presets><item name='X' type='unknown,node'><role key='a' count='-1'/><role count='2'/></item></presets>",
+            "<presets><item name='X'><combo key='a' values='1,2' display_values='only-one'/></item></presets>",
+            "<presets><item name='X'><check key='a' default='maybe'/></item></presets>",
+        ];
+        for document in documents {
+            let _ = PresetCatalog::parse(document);
+        }
+        // Wrong root element: nothing is read, and the warning says why.
+        for document in ["<osm><item name='X'/></osm>", "<presetsx/>"] {
+            let catalog = PresetCatalog::parse(document);
+            assert!(catalog.is_empty(), "{document}");
+            assert!(!catalog.warnings.is_empty(), "{document}");
+        }
+        // A huge or negative count is just an absent count.
+        let catalog = PresetCatalog::parse(
+            "<presets><item name='X'><roles><role key='a' count='999999999999'/><role key='b' count='-2'/></roles></item></presets>",
+        );
+        assert_eq!(catalog.items[0].roles[0].count, None);
+        assert_eq!(catalog.items[0].roles[1].count, None);
+        // Duplicate attributes keep the first value.
+        let catalog = PresetCatalog::parse("<presets><item name='first' name='second'/></presets>");
+        assert_eq!(catalog.items[0].name, "first");
     }
 
     #[test]

@@ -1,7 +1,8 @@
 # ROSM port status
 
-Snapshot: 2026-12-10, branch `rust-port`, item 69 verification on
-`ad2601b30a` (the item-41 checkpoint is `2046bab825`). ROSM is
+Snapshot: 2026-12-11, branch `rust-port`, item 80 verification on
+`be2d20222f` (the item-41 checkpoint is `2046bab825`, the previous full
+verification `ad2601b30a`). ROSM is
 the pure-Rust rewrite of JOSM: a headless editor core, the `rosm` CLI and the
 `rosm-gui` desktop editor. The Java checkout stays as reference only
 (ADR-015).
@@ -76,6 +77,42 @@ originally deferred.
   writes under a lock, headless script state isolation, gzip OSM XML/PBF
   remote imports and more remote-control tests.
 
+## Areas added since the item-69 verification
+
+- **Notes depth (item 74).** `rosm-core` downloads notes with a limit, paging,
+  gzip/JSON decoding and area errors. The GUI has a notes dock list with
+  filters, ages and per-note actions, a note detail window, layer bounds,
+  markers coloured by status, map picking and a drawn notes box, plus script
+  commands for the dock and the detail.
+- **Changeset manager depth (item 75).** Search by view, user and mine with
+  paging; contents grouped by type with tags and selectable objects; close
+  confirmation, a browser link and download into a layer; upload into a new or
+  an existing open changeset. Mock-API tests cover queries, discussion,
+  comments, close and uploads to an existing target.
+- **Validator autofix (item 76).** Safe fixes for duplicate nodes and ways and
+  for a building outline fully contained in another, per-class Fix actions and
+  a fix summary in the validator, with report-only classes left untouched.
+- **Download extent unions and the remembered area (item 77).** Several
+  extents combine into one union, the last download area is remembered, and
+  select-drag uses the exact hit target.
+- **GPX depth (item 78).** Core GPX elevation, track statistics and track
+  edits; GUI track panel, gradient colouring, elevation profile and per-point
+  colours in the way stroke mesh.
+- **Way meshes (item 73).** A thick-polyline mesh builder that matches egui's
+  tessellation exactly, cached in the pan recording; the tessellation share
+  fell at every view (numbers in `PERFORMANCE.md`).
+- **Pan shape cache (item 71).** A full-detail paint is recorded as shape
+  groups and replayed while the view stays inside a 25% pre-rendered margin:
+  pan-country **367.6 → 228.1 ms/frame**, pan-close **453.7 → 260.8 ms/frame**.
+- **Layers dock rework (item 72).** One row per layer with a context menu.
+- **Preset and MapCSS search terms (item 70).** Search over the preset
+  catalogue and MapCSS selector search terms.
+- **Golden render suite (item 79).** 11 committed golden frames (map zooms,
+  docks, dialogs, GPX, themes) rendered through the real `--screenshot` path
+  and compared with mean/fraction budgets; the byte-identical determinism run
+  is `#[ignore]`d, and `ROSM_GOLDEN_UPDATE=1` regenerates the goldens after a
+  deliberate visual change.
+
 ## What is fully ported
 
 - **`rosm-core`** - OSM model and id generator; OSM XML and PBF I/O (zlib and
@@ -115,25 +152,29 @@ originally deferred.
 | **Bridge backlog / obligations** | The M1-M5 product milestones are done, but `rust-anything obligations --check` still reports roughly 1.6k uncovered Java exports. They need application state, Swing types, checked exceptions or platform hooks, so they remain reference-track backlog rather than editor features. |
 | **Swing parity, web help, online reachability** | Intentional: the GUI is a new egui design (ADR-016), the help browser is offline, and the internet-tag online reachability check is omitted because it is a live service. |
 
-## Verification (item 69)
+## Verification (item 80)
 
-Built and tested with `CARGO_BUILD_JOBS=1 CARGO_PROFILE_DEV_DEBUG=0` and
-`TMPDIR=/home/jekader/code/tmp`; the parity run used one JVM at a time with
-`-Xmx2g`.
+Clean run: the project target directories were removed first, then everything
+was built and tested with `CARGO_BUILD_JOBS=1 CARGO_PROFILE_DEV_DEBUG=0` and
+`TMPDIR=/home/jekader/code/tmp` (`RUST_MIN_STACK=8388608` for the wasm fuel
+test). No failure or flake occurred.
 
 | Suite | Result |
 | --- | --- |
-| `rosm-core` - `cargo test` | **414 passed, 0 failed** (386 library + 7 `api_editor` + 20 `api_mock` + 1 `workflow_cases`; other bins and doc-tests have no cases) |
-| `rosm-core` - `cargo test --features wasm` | **437 passed, 0 failed** (405 library + 7 + 20 + 4 `wasm_plugin` + 1) |
+| `rosm-core` - `cargo test` | **443 passed, 0 failed** (411 library + 7 `api_editor` + 24 `api_mock` + 1 `workflow_cases`; other bins and doc-tests have no cases) |
+| `rosm-core` - `cargo test --features wasm` | **466 passed, 0 failed** (430 library + 7 + 24 + 4 `wasm_plugin` + 1) |
 | `rosm` - `cargo test` | **201 passed, 0 failed** (183 library + 1 recorded-cases harness running all 397 trycmd cases + 7 `edit_api` + 6 `local_offline` + 4 `runjosm`) |
-| Recorded CLI replay | **397/397 passed, fallback rate 0.0%** (the recorded-cases harness in `rust/app`) |
-| `rosm-gui` - `cargo test` | **742 passed, 0 failed, 1 ignored** (the ignored test is the live OpenStreetMap tile fetch, marked `network`; the four new tests are the Java HashMap referrer order and the hole-aware crossing) |
-| `--validate-dump` on Liechtenstein | **4,451 findings** (74/1,747/2,630), re-baselined from the 4,446 dump (md5 `949798f8084634037dafbad0990eef66`) to md5 `40d42cacdb1ee7897806ab6d221b15a8`; against JOSM's 4,455 five MapCSS rows and one unconnected-highway row remain, itemized in `VALIDATOR-PARITY.md` |
+| Recorded CLI replay | **397/397 passed, fallback rate 0.0%** (`rust-anything app replay --build rust/app/target/debug/rosm .`) |
+| `rosm-gui` - `cargo test` | **814 passed, 0 failed, 2 ignored** (813 library + 1 golden; the ignored tests are the live OpenStreetMap tile fetch, marked `network`, and the golden determinism run) |
+| Golden determinism | **1 passed** (`cargo test --test golden -- --ignored`: every case rendered twice, byte-identical) |
+| `--validate-dump` on Liechtenstein | **4,451 findings** (74 errors / 1,747 warnings / 2,630 other), md5 `40d42cacdb1ee7897806ab6d221b15a8` unchanged; against JOSM's 4,455 five MapCSS rows and one unconnected-highway row remain, itemized in `VALIDATOR-PARITY.md` |
 | Workflow oracle | **60/60 cases match JOSM** (the `workflow_cases` test in both core runs) |
 
-The JOSM dump itself is not byte-stable between runs: only the
-`Unconnected highways` parent-way choice changes (HashMap/identity order), and
-the MapCSS rows are stable. No test failure was observed.
+The golden suite has 11 cases and every one matched its committed golden; no
+golden was regenerated, because none of the intentional changes from the last
+rounds drifted the rendered frames. The JOSM dump itself is not byte-stable
+between runs: only the `Unconnected highways` parent-way choice changes
+(HashMap/identity order), and the MapCSS rows are stable.
 
 ## Binaries
 

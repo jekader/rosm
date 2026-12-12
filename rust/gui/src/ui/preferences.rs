@@ -27,6 +27,7 @@ pub enum PreferencesTab {
     Display,
     MapStyle,
     Rendering,
+    Audio,
     Presets,
     Imagery,
     Projection,
@@ -40,10 +41,11 @@ pub enum PreferencesTab {
 }
 
 impl PreferencesTab {
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 14] = [
         Self::Display,
         Self::MapStyle,
         Self::Rendering,
+        Self::Audio,
         Self::Presets,
         Self::Imagery,
         Self::Projection,
@@ -61,6 +63,7 @@ impl PreferencesTab {
             Self::Display => "Display",
             Self::MapStyle => "Map style",
             Self::Rendering => "Rendering",
+            Self::Audio => "Audio",
             Self::Presets => "Presets",
             Self::Imagery => "Imagery",
             Self::Projection => "Projection",
@@ -82,6 +85,9 @@ impl PreferencesTab {
             Self::Rendering => {
                 "rendering frame hud fps adaptive detail lod level performance smooth \
                  threshold hysteresis vertices"
+            }
+            Self::Audio => {
+                "audio sound player playback paplay aplay sync offset play head playhead colour color"
             }
             Self::Presets => "preset tagging tags xml sources manage groups",
             Self::Imagery => "imagery tiles providers cache wms tms background layers default",
@@ -121,6 +127,11 @@ impl PreferencesTab {
                     (
                         Self::Rendering,
                         "performance" | "hud" | "fps" | "adaptive" | "lod" | "detail",
+                    ) => true,
+                    (
+                        Self::Audio,
+                        "audio" | "sound" | "player" | "paplay" | "aplay" | "playhead"
+                        | "sync",
                     ) => true,
                     (Self::Presets, "preset" | "presets" | "tagging" | "tags") => true,
                     (Self::Imagery, "imagery" | "tiles" | "provider" | "cache" | "background") => true,
@@ -162,6 +173,7 @@ pub struct PreferencesState {
     /// Display tab drafts: colour hex values, grid spacing and UI scale.
     pub background_hex: String,
     pub selection_hex: String,
+    pub playhead_hex: String,
     pub grid_spacing: String,
     pub grid_color_hex: String,
     pub grid_origin_lat: String,
@@ -192,6 +204,7 @@ impl Default for PreferencesState {
             imagery_cache: "1024".to_owned(),
             background_hex: String::new(),
             selection_hex: String::new(),
+            playhead_hex: String::new(),
             grid_spacing: String::new(),
             grid_color_hex: String::new(),
             grid_origin_lat: String::new(),
@@ -274,6 +287,7 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
                         PreferencesTab::Display => display_tab(app, ui),
                         PreferencesTab::MapStyle => map_style_tab(app, ui),
                         PreferencesTab::Rendering => rendering_tab(app, ui),
+                        PreferencesTab::Audio => audio_tab(app, ui),
                         PreferencesTab::Presets => presets_tab(app, ui),
                         PreferencesTab::Imagery => imagery_tab(app, ui),
                         PreferencesTab::Projection => projection_tab(app, ui),
@@ -752,6 +766,105 @@ fn rendering_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
         app.map.set_adaptive_level(level);
         app.remember_ui_settings();
     }
+}
+
+fn audio_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let tr = app.shell.language;
+    ui.label(RichText::new(tr.t("Detected players")).strong());
+    let players = crate::audio::available_players();
+    if players.is_empty() {
+        ui.label(
+            RichText::new(tr.t(
+                "No audio player found: install paplay (PulseAudio) or aplay (ALSA)",
+            ))
+            .color(egui::Color32::from_rgb(240, 120, 120)),
+        );
+    } else {
+        ui.horizontal_wrapped(|ui| {
+            let selected = app.media.preferred_player.clone();
+            if ui
+                .selectable_label(selected.is_none(), tr.t("Automatic (first installed)"))
+                .clicked()
+            {
+                app.media.preferred_player = None;
+                app.remember_ui_settings();
+            }
+            for player in &players {
+                let name = player.kind.binary();
+                let label = format!("{} ({})", name, player.path.display());
+                if ui
+                    .selectable_label(selected.as_deref() == Some(name), label)
+                    .clicked()
+                {
+                    app.media.preferred_player = Some(name.to_owned());
+                    app.remember_ui_settings();
+                }
+            }
+        });
+        ui.label(
+            RichText::new(tr.t(
+                "paplay decodes WAV, FLAC and OGG; aplay decodes WAV only. A format the \
+                 chosen player cannot decode falls back to another installed player.",
+            ))
+            .weak()
+            .size(11.0),
+        );
+    }
+
+    ui.separator();
+    ui.label(RichText::new(tr.t("Default sync offset")).strong());
+    let mut offset = app.media.default_sync_offset;
+    if ui
+        .add(
+            egui::DragValue::new(&mut offset)
+                .speed(0.1)
+                .range(-3600.0..=3600.0)
+                .suffix(" s"),
+        )
+        .changed()
+    {
+        app.media.default_sync_offset = offset;
+        app.remember_ui_settings();
+    }
+    ui.label(
+        RichText::new(tr.t(
+            "New recordings start with this offset against the GPX clock; each \
+             recording's offset can still be changed in the audio window.",
+        ))
+        .weak()
+        .size(11.0),
+    );
+
+    ui.separator();
+    ui.label(RichText::new(tr.t("Play-head colour")).strong());
+    ui.horizontal(|ui| {
+        ui.add(
+            egui::TextEdit::singleline(&mut app.shell.preferences.playhead_hex)
+                .desired_width(90.0)
+                .hint_text("#ff5a5a"),
+        );
+        if ui.button(tr.t("Apply")).clicked() {
+            match parse_hex_color(&app.shell.preferences.playhead_hex) {
+                Some(color) => {
+                    app.map.playhead_color = color;
+                    app.remember_ui_settings();
+                    app.shell.preferences.error = None;
+                    app.shell.preferences.message =
+                        Some(tr.t("Play-head colour updated").to_owned());
+                }
+                None => {
+                    app.shell.preferences.error =
+                        Some(tr.t("Use #rrggbb colour values").to_owned());
+                }
+            }
+        }
+        if ui.button(tr.t("Reset")).clicked() {
+            app.map.playhead_color = crate::map::PLAYHEAD_COLOR;
+            app.shell.preferences.playhead_hex =
+                color_hex(crate::map::PLAYHEAD_COLOR);
+            app.remember_ui_settings();
+        }
+    });
 }
 
 fn map_style_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
@@ -1780,6 +1893,9 @@ mod tests {
         assert!(PreferencesTab::MapStyle.matches("mapcss"));
         assert!(PreferencesTab::Rendering.matches("hud"));
         assert!(PreferencesTab::Rendering.matches("adaptive"));
+        assert!(PreferencesTab::Audio.matches("paplay"));
+        assert!(PreferencesTab::Audio.matches("sync"));
+        assert!(PreferencesTab::Audio.matches("play head"));
         assert!(PreferencesTab::Presets.matches("tagging"));
         assert!(PreferencesTab::Presets.matches("preset"));
         assert!(PreferencesTab::Projection.matches("mercator"));
@@ -1861,6 +1977,14 @@ mod tests {
         assert_eq!(
             PreferencesTab::from_key("hud"),
             Some(PreferencesTab::Rendering)
+        );
+        assert_eq!(
+            PreferencesTab::from_key("audio"),
+            Some(PreferencesTab::Audio)
+        );
+        assert_eq!(
+            PreferencesTab::from_key("aplay"),
+            Some(PreferencesTab::Audio)
         );
     }
 

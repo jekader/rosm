@@ -130,6 +130,13 @@ pub struct SavedSettings {
     pub map_background: String,
     /// Selection highlight as `#rrggbb`.
     pub selection_color: String,
+    /// Chosen audio player binary (`paplay`/`aplay`); empty picks the first
+    /// installed one.
+    pub audio_player: String,
+    /// Sync offset new audio recordings start with, in seconds.
+    pub audio_sync_offset: f64,
+    /// Audio play-head colour as `#rrggbb`; empty keeps the default.
+    pub playhead_color: String,
     /// Grid overlay on/off.
     pub grid_visible: bool,
     /// Grid spacing in degrees.
@@ -235,6 +242,9 @@ impl Default for SavedSettings {
             disabled_imagery: Vec::new(),
             map_background: String::new(),
             selection_color: String::new(),
+            audio_player: String::new(),
+            audio_sync_offset: 0.0,
+            playhead_color: String::new(),
             grid_visible: false,
             grid_spacing: 0.01,
             grid_color: String::new(),
@@ -298,6 +308,7 @@ enum Section {
     Windows,
     Imagery,
     Display,
+    Audio,
     Remote,
     PluginTrust,
     Backup,
@@ -719,6 +730,27 @@ impl SavedSettings {
                 ));
             }
         }
+        if !self.audio_player.is_empty()
+            || self.audio_sync_offset != 0.0
+            || !self.playhead_color.is_empty()
+        {
+            out.push_str("\n[audio]\n");
+            if !self.audio_player.is_empty() {
+                out.push_str(&format!(
+                    "player = \"{}\"\n",
+                    toml_escape(&self.audio_player)
+                ));
+            }
+            if self.audio_sync_offset != 0.0 {
+                out.push_str(&format!("sync_offset = {}\n", self.audio_sync_offset));
+            }
+            if !self.playhead_color.is_empty() {
+                out.push_str(&format!(
+                    "playhead_color = \"{}\"\n",
+                    toml_escape(&self.playhead_color)
+                ));
+            }
+        }
         if !self.tag_autocomplete || !self.recent_tags.is_empty() {
             out.push_str("\n[tagging]\n");
             if !self.tag_autocomplete {
@@ -871,6 +903,8 @@ impl SavedSettings {
                     Section::Imagery
                 } else if header == "display" {
                     Section::Display
+                } else if header == "audio" {
+                    Section::Audio
                 } else if header == "remote" {
                     Section::Remote
                 } else if header == "plugin_trust" {
@@ -1218,6 +1252,26 @@ impl SavedSettings {
                             settings.disabled_imagery.push(value);
                         }
                     }
+                },
+                Section::Audio => match key.as_str() {
+                    "player" => {
+                        if let Some(value) = toml_string(value) {
+                            settings.audio_player = value;
+                        }
+                    }
+                    "sync_offset" => {
+                        if let Ok(value) = value.trim().parse::<f64>()
+                            && value.is_finite()
+                        {
+                            settings.audio_sync_offset = value;
+                        }
+                    }
+                    "playhead_color" => {
+                        if let Some(value) = toml_string(value) {
+                            settings.playhead_color = value;
+                        }
+                    }
+                    _ => {}
                 },
                 Section::Display => match key.as_str() {
                     "map_background" => {
@@ -1942,6 +1996,9 @@ mod tests {
             disabled_imagery: vec!["CyclOSM".to_owned()],
             map_background: "#102030".to_owned(),
             selection_color: "#ff8800".to_owned(),
+            audio_player: "paplay".to_owned(),
+            audio_sync_offset: 1.5,
+            playhead_color: "#ff0055".to_owned(),
             grid_visible: true,
             grid_spacing: 0.02,
             grid_color: "#ffcc00".to_owned(),
@@ -1974,6 +2031,10 @@ mod tests {
         assert!(text.contains("[filters]"), "{text}");
         assert!(text.contains("[recent]"), "{text}");
         assert!(text.contains("[validator]"), "{text}");
+        assert!(text.contains("[audio]"), "{text}");
+        assert!(text.contains("player = \"paplay\""), "{text}");
+        assert!(text.contains("sync_offset = 1.5"), "{text}");
+        assert!(text.contains("playhead_color = \"#ff0055\""), "{text}");
         assert!(text.contains("\"severity_0\" = \"Crossing ways=warning\""), "{text}");
         assert!(text.contains("\"checker_disabled_0\" = \"religion\""), "{text}");
         assert!(text.contains("[plugins]"), "{text}");

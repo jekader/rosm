@@ -3437,6 +3437,12 @@ impl RosmApp {
         if let Some(color) = crate::ui::preferences::parse_hex_color(&saved.selection_color) {
             self.map.selection_color = color;
         }
+        if let Some(color) = crate::ui::preferences::parse_hex_color(&saved.playhead_color) {
+            self.map.playhead_color = color;
+        }
+        self.media.preferred_player =
+            (!saved.audio_player.is_empty()).then(|| saved.audio_player.clone());
+        self.media.default_sync_offset = saved.audio_sync_offset;
         self.shell.grid.visible = saved.grid_visible;
         self.shell.grid.set_spacing(saved.grid_spacing);
         let origin_ok = |lat: f64, lon: f64| {
@@ -3625,6 +3631,9 @@ impl RosmApp {
             crate::ui::preferences::color_hex(self.map.background)
         };
         saved.selection_color = crate::ui::preferences::color_hex(self.map.selection_color);
+        saved.playhead_color = crate::ui::preferences::color_hex(self.map.playhead_color);
+        saved.audio_player = self.media.preferred_player.clone().unwrap_or_default();
+        saved.audio_sync_offset = self.media.default_sync_offset;
         saved.grid_visible = self.shell.grid.visible;
         saved.grid_spacing = self.shell.grid.spacing_deg;
         saved.grid_color = crate::ui::preferences::color_hex(self.shell.grid.color);
@@ -6049,6 +6058,30 @@ mod tests {
                 ("highway".to_owned(), "residential".to_owned()),
             ]
         );
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn audio_settings_round_trip_through_the_config() {
+        let (mut app, _) = app_with(Vec::new());
+        app.media.preferred_player = Some("aplay".to_owned());
+        app.media.default_sync_offset = 2.5;
+        app.map.playhead_color = egui::Color32::from_rgb(1, 2, 3);
+        let path = std::env::temp_dir().join(format!(
+            "rosm-gui-audio-settings-{}-{}.toml",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        app.settings_path = Some(path.clone());
+        app.remember_ui_settings();
+        let (mut loaded, _) = app_with(Vec::new());
+        loaded.load_settings_from(&path).unwrap();
+        assert_eq!(loaded.media.preferred_player.as_deref(), Some("aplay"));
+        assert_eq!(loaded.media.default_sync_offset, 2.5);
+        assert_eq!(loaded.map.playhead_color, egui::Color32::from_rgb(1, 2, 3));
         let _ = std::fs::remove_file(&path);
     }
 

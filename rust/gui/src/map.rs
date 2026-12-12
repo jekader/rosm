@@ -1799,6 +1799,8 @@ pub struct MapView {
     pub background: Color32,
     /// Selection highlight override (Display → colours).
     pub selection_color: Color32,
+    /// Audio play-head colour (Preferences → Audio).
+    pub playhead_color: Color32,
     /// The active MapCSS map paint style.
     pub style: MapStyle,
     /// Filter-dialog primitives removed from the map.
@@ -1833,6 +1835,7 @@ impl Default for MapView {
             projection: Projection::Mercator,
             background: MAP_BACKGROUND,
             selection_color: SELECTION_COLOR,
+            playhead_color: PLAYHEAD_COLOR,
             style: MapStyle::default(),
             hidden: HashSet::new(),
             disabled: HashSet::new(),
@@ -3871,20 +3874,21 @@ impl MapView {
             }
         }
         if let Some((lat, lon)) = playhead {
+            let color = self.playhead_color;
             let pos = self.screen_pos(rect, lat, lon);
             if rect.contains(pos) {
-                painter.circle_stroke(pos, 9.0, Stroke::new(2.0, PLAYHEAD_COLOR));
-                painter.circle_filled(pos, 2.5, PLAYHEAD_COLOR);
+                painter.circle_stroke(pos, 9.0, Stroke::new(2.0, color));
+                painter.circle_filled(pos, 2.5, color);
                 painter.line_segment(
                     [pos - Vec2::new(0.0, 16.0), pos - Vec2::new(0.0, 8.0)],
-                    Stroke::new(1.5, PLAYHEAD_COLOR),
+                    Stroke::new(1.5, color),
                 );
                 painter.text(
                     pos + Vec2::new(0.0, 16.0),
                     Align2::CENTER_TOP,
                     "play head",
                     FontId::proportional(10.0),
-                    PLAYHEAD_COLOR,
+                    color,
                 );
             }
         }

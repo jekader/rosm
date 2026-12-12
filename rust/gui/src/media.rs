@@ -113,6 +113,11 @@ pub struct Media {
     pub audio_window: bool,
     /// The last player/decoder message, shown in the window.
     pub status: Option<String>,
+    /// Preferred player binary (`paplay`/`aplay`); `None` follows the
+    /// installed order (paplay first).
+    pub preferred_player: Option<String>,
+    /// Sync offset new recordings start with, in seconds.
+    pub default_sync_offset: f64,
 }
 
 impl Media {
@@ -215,7 +220,8 @@ impl Media {
         let mut failures: Vec<String> = Vec::new();
         for file in files {
             match entry_from_file(&file) {
-                Ok(entry) => {
+                Ok(mut entry) => {
+                    entry.sync_offset = self.default_sync_offset;
                     self.entries.push(entry);
                     imported += 1;
                 }
@@ -414,7 +420,13 @@ impl Media {
         self.playback.set_duration(entry.duration);
         let path = entry.path.clone();
         let name = entry.name();
-        let player = match audio::choose_player(players, format) {
+        // The preferred player wins, but a player that cannot decode the
+        // format still falls through to the next installed one.
+        let mut ordered = players.to_vec();
+        if let Some(preferred) = &self.preferred_player {
+            ordered.sort_by_key(|player| u8::from(player.kind.binary() != preferred));
+        }
+        let player = match audio::choose_player(&ordered, format) {
             Ok(player) => player,
             Err(error) => {
                 self.status = Some(error.clone());
@@ -1856,10 +1868,13 @@ mod tests {
         wav.extend(vec![0u8; 16000]);
         std::fs::write(&path, &wav).unwrap();
         let mut media = Media::default();
+        media.default_sync_offset = 2.5;
         assert_eq!(media.import_path(&path).unwrap(), 1);
         assert_eq!(media.entries.len(), 1);
         assert_eq!(media.entries[0].kind, MediaKind::Audio);
         assert_eq!(media.entries[0].duration, Some(1.0));
+        // A new recording starts with the configured default offset.
+        assert_eq!(media.entries[0].sync_offset, 2.5);
         assert_eq!(
             media.entries[0].time,
             rosm_core::gpx::parse_time("2026-12-07T14:30:00Z")
@@ -2180,6 +2195,35 @@ mod tests {
             kind: crate::audio::PlayerKind::Aplay,
             path: PathBuf::from("/usr/bin/aplay"),
         }
+    }
+
+    #[test]
+    fn the_preferred_player_wins_and_falls_back_for_its_format() {
+        use crate::audio::PlayerKind;
+        let now = Instant::now();
+        let both = [
+            PlayerBin {
+                kind: PlayerKind::Paplay,
+                path: PathBuf::from("/usr/bin/paplay"),
+            },
+            PlayerBin {
+                kind: PlayerKind::Aplay,
+                path: PathBuf::from("/usr/bin/aplay"),
+            },
+        ];
+        let mut media = Media::default();
+        media.preferred_player = Some("aplay".to_owned());
+        media.entries.push(audio_entry("rec.wav", None, Some(2.0)));
+        media
+            .play_audio_with(0, &both, &IdleSpawner, now)
+            .unwrap();
+        assert_eq!(media.playback.player().unwrap().kind, PlayerKind::Aplay);
+        // aplay cannot decode FLAC, so the next installed player is used.
+        media.entries.push(audio_entry("rec.flac", None, Some(3.0)));
+        media
+            .play_audio_with(1, &both, &IdleSpawner, now)
+            .unwrap();
+        assert_eq!(media.playback.player().unwrap().kind, PlayerKind::Paplay);
     }
 
     #[test]

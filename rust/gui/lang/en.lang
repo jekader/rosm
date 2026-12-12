@@ -1527,3 +1527,12 @@ Move the audio play head: click or drag on the GPX track, Esc restores the previ
 Select an audio recording and load a timed GPX track first	Select an audio recording and load a timed GPX track first
 Set position on map	Set position on map
 Click or drag on the GPX track to move the play head; Esc restores	Click or drag on the GPX track to move the play head; Esc restores
+Detected players	Detected players
+No audio player found: install paplay (PulseAudio) or aplay (ALSA)	No audio player found: install paplay (PulseAudio) or aplay (ALSA)
+Automatic (first installed)	Automatic (first installed)
+paplay decodes WAV, FLAC and OGG; aplay decodes WAV only. A format the chosen player cannot decode falls back to another installed player.	paplay decodes WAV, FLAC and OGG; aplay decodes WAV only. A format the chosen player cannot decode falls back to another installed player.
+Default sync offset	Default sync offset
+New recordings start with this offset against the GPX clock; each recording's offset can still be changed in the audio window.	New recordings start with this offset against the GPX clock; each recording's offset can still be changed in the audio window.
+Play-head colour	Play-head colour
+Play-head colour updated	Play-head colour updated
+Use #rrggbb colour values	Use #rrggbb colour values

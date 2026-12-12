@@ -5277,6 +5277,7 @@ impl RosmApp {
         self.shell.preferences.imagery_cache = self.layers.imagery_cache_tiles.to_string();
         self.shell.preferences.background_hex = crate::ui::preferences::color_hex(self.map.background);
         self.shell.preferences.selection_hex = crate::ui::preferences::color_hex(self.map.selection_color);
+        self.shell.preferences.playhead_hex = crate::ui::preferences::color_hex(self.map.playhead_color);
         self.shell.preferences.grid_spacing = format!("{}", self.shell.grid.spacing_deg);
         self.shell.preferences.grid_color_hex = crate::ui::preferences::color_hex(self.shell.grid.color);
         self.shell.preferences.grid_origin_lat = format!("{}", self.shell.grid.origin_lat);

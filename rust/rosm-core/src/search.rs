@@ -56,7 +56,11 @@ impl SearchQuery {
         if tokens.is_empty() {
             return Err("enter a search expression".to_owned());
         }
-        let mut parser = Parser { tokens, pos: 0 };
+        let mut parser = Parser {
+            tokens,
+            pos: 0,
+            depth: 0,
+        };
         let expr = parser.parse_or()?;
         if parser.pos != parser.tokens.len() {
             return Err(format!("unexpected '{}'", parser.tokens[parser.pos]));
@@ -250,7 +254,13 @@ fn tokenize(text: &str) -> Result<Vec<String>, String> {
 struct Parser {
     tokens: Vec<String>,
     pos: usize,
+    /// Nesting depth of the expression being parsed, bounded by
+    /// [`MAX_SEARCH_DEPTH`] so a hostile query cannot overflow the stack.
+    depth: usize,
 }
+
+/// How deeply parentheses and negations may nest in a search expression.
+const MAX_SEARCH_DEPTH: usize = 64;
 
 impl Parser {
     fn peek(&self) -> Option<&str> {
@@ -298,6 +308,16 @@ impl Parser {
     }
 
     fn parse_unary(&mut self) -> Result<Expr, String> {
+        if self.depth >= MAX_SEARCH_DEPTH {
+            return Err("the search expression is nested too deeply".to_owned());
+        }
+        self.depth += 1;
+        let result = self.parse_unary_inner();
+        self.depth -= 1;
+        result
+    }
+
+    fn parse_unary_inner(&mut self) -> Result<Expr, String> {
         match self.peek() {
             Some("-") | Some("!") => {
                 self.pos += 1;
@@ -321,11 +341,24 @@ impl Parser {
 
     fn parse_term(&mut self, token: &str) -> Result<Expr, String> {
         // A leading '-' inside a tag expression is a negation, e.g. `-highway`.
-        if let Some(rest) = token.strip_prefix('-')
-            && !rest.is_empty()
-        {
-            return Ok(Expr::Not(Box::new(self.parse_term(rest)?)));
+        // Strip them iteratively: a token of a million dashes must not recurse.
+        let mut rest = token;
+        let mut negations = 0usize;
+        while let Some(stripped) = rest.strip_prefix('-') {
+            if stripped.is_empty() {
+                break;
+            }
+            negations += 1;
+            rest = stripped;
+            if negations > MAX_SEARCH_DEPTH {
+                return Err("the search expression is nested too deeply".to_owned());
+            }
         }
+        let expr = self.parse_term_positive(rest)?;
+        Ok((0..negations).fold(expr, |expr, _| Expr::Not(Box::new(expr))))
+    }
+
+    fn parse_term_positive(&mut self, token: &str) -> Result<Expr, String> {
         if token == "all" {
             return Ok(Expr::Term(Term::All));
         }
@@ -490,6 +523,46 @@ mod tests {
         assert!(SearchQuery::parse("type:area").is_err());
         assert!(SearchQuery::parse("id:x").is_err());
         assert!(SearchQuery::parse(")").is_err());
+    }
+
+    #[test]
+    fn more_malformed_queries_are_errors_not_panics() {
+        for query in [
+            "",
+            "(",
+            ")",
+            "()",
+            "((all)",
+            "all)",
+            "type:",
+            "type:node,",
+            "id:",
+            "uid:",
+            "name=\"unterminated",
+            "type:node and",
+            "- ",
+            "!",
+            "id:999999999999999999999999",
+        ] {
+            assert!(SearchQuery::parse(query).is_err(), "{query:?}");
+        }
+        // Control characters and a huge single token are handled linearly.
+        assert!(SearchQuery::parse("name=\u{0}\u{1}").is_ok());
+        let long = format!("name={}", "a".repeat(1_000_000));
+        let query = SearchQuery::parse(&long).expect("a long token parses");
+        assert!(query.select(&data(), &[]).is_empty());
+    }
+
+    #[test]
+    fn deeply_nested_queries_are_rejected_instead_of_overflowing() {
+        let parens = format!("{}all{}", "(".repeat(100_000), ")".repeat(100_000));
+        assert!(SearchQuery::parse(&parens).is_err());
+        let spaced = format!("{}all", "- ".repeat(100_000));
+        assert!(SearchQuery::parse(&spaced).is_err());
+        let dashes = format!("{}all", "-".repeat(100_000));
+        assert!(SearchQuery::parse(&dashes).is_err());
+        // What a person writes still parses.
+        assert!(SearchQuery::parse("((type:node and highway) or -amenity)").is_ok());
     }
 
     #[test]

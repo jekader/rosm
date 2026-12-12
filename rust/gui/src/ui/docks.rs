@@ -600,10 +600,9 @@ fn data_layer_info(app: &mut RosmApp, ui: &mut egui::Ui, index: usize) {
         return;
     }
     let active = index == app.data_layers.active;
-    let (name, visible, extent, extent_areas, source) = {
+    let (visible, extent, extent_areas, source) = {
         let layer = &app.data_layers.items[index];
         (
-            layer.name.clone(),
             layer.visible,
             layer.extent.overall(),
             layer.extent.areas().len(),
@@ -615,7 +614,6 @@ fn data_layer_info(app: &mut RosmApp, ui: &mut egui::Ui, index: usize) {
         )
     };
     let (nodes, ways, relations) = layer_dock::info_counts(app, index);
-    ui.label(format!("{}: {name}", tr.t("Name")));
     ui.label(format!(
         "{}: {}",
         tr.t("Source"),
@@ -679,8 +677,7 @@ fn extra_layer_info(app: &mut RosmApp, ui: &mut egui::Ui, index: usize) {
         Layer::Imagery(_) => LayerKind::Imagery,
         Layer::Gpx(_) => LayerKind::Gpx,
     };
-    let (name, detail, visible) = (layer.name().to_owned(), layer.detail(), layer.visible());
-    ui.label(format!("{}: {name}", tr.t("Name")));
+    let (detail, visible) = (layer.detail(), layer.visible());
     ui.label(format!("{}: {}", tr.t("Type"), kind.label(tr)));
     ui.label(format!("{}: {detail}", tr.t("Source")));
     ui.label(format!("{}: {visible}", tr.t("Visible")));

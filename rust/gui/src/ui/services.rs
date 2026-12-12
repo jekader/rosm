@@ -208,11 +208,8 @@ fn note_detail_window(app: &mut RosmApp, ui: &mut egui::Ui) {
                 };
                 ui.label(RichText::new(state).color(color).strong());
                 ui.label(
-                    RichText::new(format!(
-                        "#{} · {:.5}, {:.5} · {age}",
-                        note.id, note.lat, note.lon
-                    ))
-                    .weak(),
+                    RichText::new(format!("{:.5}, {:.5} · {age}", note.lat, note.lon))
+                        .weak(),
                 );
             });
             if ui

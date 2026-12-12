@@ -205,6 +205,9 @@ fn form_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     let mut cancel = false;
     let mut jump: Option<String> = None;
     let title = format!("{}: {}", tr.t("Preset"), form.item.name);
+    // The title already names the preset; only add the group when it differs.
+    let heading = form.item.label();
+    let show_heading = heading != form.item.name;
     crate::ui::windows::window(
         app,
         &ctx,
@@ -217,8 +220,10 @@ fn form_window(app: &mut RosmApp, ui: &mut egui::Ui) {
             let Some(form) = app.preset_form.as_mut() else {
                 return;
             };
-            ui.label(RichText::new(form.item.label()).strong());
-            ui.separator();
+            if show_heading {
+                ui.label(RichText::new(&heading).strong());
+                ui.separator();
+            }
             for field in &form.item.fields {
                 match &field.kind {
                     FieldKind::Space => {

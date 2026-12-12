@@ -1268,7 +1268,6 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
         .resizable(false)
         .open(&mut open)
         .show(&ctx, |ui| {
-                ui.heading(tr.t("ROSM"));
                 ui.label(tr.t("A pure-Rust OpenStreetMap editor and validator."));
                 ui.label(format!("rosm-gui {}", env!("CARGO_PKG_VERSION")));
                 ui.add_space(6.0);

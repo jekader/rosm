@@ -1642,6 +1642,8 @@ fn plugins_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
         }
     }
 
+    buildings_tools_settings(app, ui);
+
     ui.separator();
     ui.label(
         RichText::new(
@@ -1653,6 +1655,187 @@ fn plugins_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
         .weak()
         .size(11.0),
     );
+}
+
+/// The Buildings tools options, shown when the bundled guest is registered.
+///
+/// The values go into the guest's own setting store, which the map mode reads
+/// on every event, so a change applies to the next building without a reload.
+fn buildings_tools_settings(app: &mut RosmApp, ui: &mut egui::Ui) {
+    const ID: &str = "buildings-tools";
+    let Some(plugin) = app.plugins.plugin(ID) else {
+        return;
+    };
+    let settings = plugin.plugin_settings();
+    let enabled = app.plugins.preference(ID).unwrap_or(false);
+    ui.separator();
+    ui.horizontal(|ui| {
+        ui.label(RichText::new("Buildings tools options").strong());
+        ui.label(
+            RichText::new(if enabled { "enabled" } else { "disabled" })
+                .weak()
+                .size(10.5),
+        );
+    });
+    ui.label(
+        RichText::new(
+            "The plugin's own settings; the Buildings map mode reads them on every event.",
+        )
+        .weak()
+        .size(11.0),
+    );
+
+    let mut writes: Vec<(&'static str, String)> = Vec::new();
+
+    ui.label(
+        RichText::new("Tags applied to every new building")
+            .strong()
+            .size(11.5),
+    );
+    let mut tags: std::collections::BTreeMap<String, String> = match settings.get("tags") {
+        Some(text) => serde_json::from_str(text).unwrap_or_default(),
+        // No stored value: show the default the guest would use.
+        None => std::collections::BTreeMap::from([(
+            "building".to_owned(),
+            "yes".to_owned(),
+        )]),
+    };
+    let mut tags_changed = false;
+    let mut remove: Option<String> = None;
+    egui::Grid::new("buildings_tools_tags")
+        .num_columns(3)
+        .spacing([8.0, 3.0])
+        .show(ui, |ui| {
+            for (key, value) in tags.iter_mut() {
+                ui.label(RichText::new(key.as_str()).monospace());
+                if ui
+                    .add(egui::TextEdit::singleline(value).desired_width(180.0))
+                    .changed()
+                {
+                    tags_changed = true;
+                }
+                if ui.small_button("x").on_hover_text("Remove this tag").clicked() {
+                    remove = Some(key.clone());
+                }
+                ui.end_row();
+            }
+        });
+    if let Some(key) = remove {
+        tags.remove(&key);
+        tags_changed = true;
+    }
+    let key_id = ui.id().with("buildings-tools-new-tag-key");
+    let value_id = ui.id().with("buildings-tools-new-tag-value");
+    let mut new_key: String = ui.data(|data| data.get_temp(key_id).unwrap_or_default());
+    let mut new_value: String = ui.data(|data| data.get_temp(value_id).unwrap_or_default());
+    ui.horizontal(|ui| {
+        ui.add(egui::TextEdit::singleline(&mut new_key).hint_text("key").desired_width(120.0));
+        ui.add(
+            egui::TextEdit::singleline(&mut new_value)
+                .hint_text("value")
+                .desired_width(180.0),
+        );
+        if ui.button("Add tag").clicked() && !new_key.trim().is_empty() {
+            tags.insert(new_key.trim().to_owned(), new_value.clone());
+            tags_changed = true;
+            new_key.clear();
+            new_value.clear();
+        }
+    });
+    ui.data_mut(|data| {
+        data.insert_temp(key_id, new_key);
+        data.insert_temp(value_id, new_value);
+    });
+    if tags_changed && let Ok(text) = serde_json::to_string(&tags) {
+        writes.push(("tags", text));
+    }
+
+    let mut width: f64 = settings
+        .get("width")
+        .and_then(|text| text.parse().ok())
+        .unwrap_or(0.0);
+    ui.horizontal(|ui| {
+        ui.label("Width");
+        if ui
+            .add(
+                egui::DragValue::new(&mut width)
+                    .speed(0.5)
+                    .range(-10_000.0..=10_000.0)
+                    .suffix(" m"),
+            )
+            .changed()
+        {
+            writes.push(("width", width.to_string()));
+        }
+        ui.label(
+            RichText::new("0 uses the drag gestures; a negative width flips the side")
+                .weak()
+                .size(10.5),
+        );
+    });
+
+    let mut step: f64 = settings
+        .get("length_step")
+        .and_then(|text| text.parse().ok())
+        .unwrap_or(0.0);
+    ui.horizontal(|ui| {
+        ui.label("Length step");
+        if ui
+            .add(
+                egui::DragValue::new(&mut step)
+                    .speed(0.5)
+                    .range(0.0..=10_000.0)
+                    .suffix(" m"),
+            )
+            .changed()
+        {
+            writes.push(("length_step", step.to_string()));
+        }
+        ui.label(RichText::new("0 disables the snap").weak().size(10.5));
+    });
+
+    let mut auto_select = settings
+        .get("auto_select")
+        .map(|text| text == "true")
+        .unwrap_or(true);
+    if ui
+        .checkbox(&mut auto_select, "Select newly drawn building")
+        .changed()
+    {
+        writes.push(("auto_select", auto_select.to_string()));
+    }
+    let mut replace = settings
+        .get("auto_select_replace")
+        .map(|text| text == "true")
+        .unwrap_or(false);
+    if ui
+        .checkbox(&mut replace, "The selection replaces the existing one")
+        .changed()
+    {
+        writes.push(("auto_select_replace", replace.to_string()));
+    }
+    ui.label(
+        RichText::new("Shape: Rectangle (circle mode comes with the next slice)")
+            .weak()
+            .size(10.5),
+    );
+
+    let changed = !writes.is_empty();
+    let mut refused = false;
+    for (key, value) in writes {
+        if !app.plugins.set_plugin_setting(ID, key, &value) {
+            refused = true;
+        }
+    }
+    if changed {
+        app.remember_ui_settings();
+    }
+    if refused {
+        ui.colored_label(
+            egui::Color32::from_rgb(230, 160, 40),
+            "The plugin refused one setting: it is over the host limit",
+        );
+    }
 }
 
 fn backup_tab(app: &mut RosmApp, ui: &mut egui::Ui) {

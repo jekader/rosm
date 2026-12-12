@@ -334,7 +334,16 @@ impl RosmApp {
     /// tests call [`Self::load_wasm_plugins_from`].
     pub fn load_wasm_plugins(&mut self) {
         if let Some(dir) = rosm_core::plugin::wasm::default_plugins_dir() {
+            // The bundled plugins ship in the binary; first run copies them
+            // into the (trusted) plugin directory so enabling needs no download.
+            let installed = crate::bundled_plugins::install_into(&dir);
             self.load_wasm_plugins_from(&dir);
+            if let Err(error) = installed {
+                self.plugin_errors.push(format!(
+                    "could not install the bundled plugins in {}: {error}",
+                    dir.display()
+                ));
+            }
         }
     }
 
@@ -2228,6 +2237,7 @@ impl RosmApp {
             })
         {
             self.plugin_mode = None;
+            self.plugins.reset_map_modes();
             self.shell
                 .set_status(self.shell.t("Plugin map mode closed"));
         }
@@ -2272,6 +2282,9 @@ impl RosmApp {
             "{} map mode{shortcut}: click the map, Esc leaves",
             mode.name
         ));
+        // Every entry starts a fresh gesture, never a half-drawn one from an
+        // earlier activation.
+        self.plugins.reset_map_modes();
         self.plugin_mode = Some(ActivePluginMode {
             plugin_id,
             mode,
@@ -2294,6 +2307,7 @@ impl RosmApp {
     /// Leaves the active plugin map mode without sending an event.
     pub fn deactivate_plugin_map_mode(&mut self) {
         if let Some(active) = self.plugin_mode.take() {
+            self.plugins.reset_map_modes();
             self.shell
                 .set_status(format!("{} map mode closed", active.mode.name));
         }
@@ -6627,6 +6641,170 @@ mod tests {
         app.editor.undo();
         assert!(app.editor.data.way(way_id).is_none());
         assert!(app.editor.data.node(way.nodes[0]).is_none());
+    }
+
+    fn app_with_bundled_buildings_tools() -> RosmApp {
+        let mut app = app();
+        let bytes = crate::bundled_plugins::BUNDLED
+            .iter()
+            .find(|(name, _)| name.starts_with("buildings_tools"))
+            .map(|(_, bytes)| *bytes)
+            .expect("the bundled buildings tools module");
+        let plugin = rosm_core::plugin::wasm::WasmPlugin::from_bytes(bytes, Default::default())
+            .expect("the bundled guest loads");
+        app.plugins = rosm_core::plugin::Registry::with_builtins_and(vec![Box::new(plugin)]);
+        assert!(app.plugins.set_preference("buildings-tools", true));
+        app.plugins.apply_preferences();
+        app.refresh_plugin_modes();
+        app
+    }
+
+    #[test]
+    fn the_bundled_buildings_tools_draws_a_selected_building_in_one_undo_step() {
+        use rosm_core::plugin::{MapModeEventKind, Modifiers};
+
+        let mut app = app_with_bundled_buildings_tools();
+        assert_eq!(app.plugin_map_modes.len(), 1, "{:?}", app.plugin_mode_errors);
+        assert_eq!(app.plugin_map_modes[0].0, "buildings-tools");
+        assert_eq!(app.plugin_map_modes[0].1.shortcut.as_deref(), Some("B"));
+        app.toggle_plugin_map_mode("buildings-tools", "buildings");
+        assert!(app.plugin_mode.is_some());
+        let rect = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(800.0, 600.0));
+        app.last_map_rect = Some(rect);
+        let (undo_before, ways_before) = (app.editor.undo_len(), app.editor.data.ways.len());
+        let existing: std::collections::BTreeSet<i64> =
+            app.editor.data.ways.keys().copied().collect();
+
+        // Drag one wall, release, then click on the opposite side.
+        for (kind, position, buttons) in [
+            (MapModeEventKind::Press, (400.0, 300.0), 1),
+            (MapModeEventKind::Drag, (480.0, 300.0), 1),
+            (MapModeEventKind::Release, (480.0, 300.0), 0),
+            (MapModeEventKind::Press, (440.0, 340.0), 1),
+        ] {
+            app.dispatch_plugin_map_mode_event(
+                kind,
+                Some(position),
+                rect,
+                buttons,
+                Modifiers::default(),
+            );
+        }
+        assert_eq!(app.editor.data.ways.len(), ways_before + 1);
+        assert_eq!(app.editor.undo_len(), undo_before + 1, "one undo step");
+        assert!(app.dirty);
+        let way = app
+            .editor
+            .data
+            .ways
+            .values()
+            .find(|way| !existing.contains(&way.id))
+            .expect("the new way")
+            .clone();
+        assert_eq!(way.tags.get("building"), Some("yes"));
+        assert_eq!(way.nodes.len(), 5);
+        assert_eq!(way.nodes[0], way.nodes[4], "the ring is closed");
+        assert!(
+            app.shell
+                .selection
+                .items()
+                .contains(&PrimitiveRef::Way(way.id)),
+            "auto-select returns the new building"
+        );
+        assert!(app.shell.status.starts_with("Building added: "), "{}", app.shell.status);
+
+        // Undo removes the way and the four nodes it created.
+        let nodes: Vec<i64> = way.nodes.clone();
+        app.editor.undo();
+        assert!(app.editor.data.way(way.id).is_none());
+        assert!(nodes.iter().all(|id| app.editor.data.node(*id).is_none()));
+    }
+
+    #[test]
+    fn escaping_a_half_drawn_building_leaves_no_edit_and_starts_over() {
+        use rosm_core::plugin::{MapModeEventKind, Modifiers};
+
+        let mut app = app_with_bundled_buildings_tools();
+        app.toggle_plugin_map_mode("buildings-tools", "buildings");
+        let rect = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(800.0, 600.0));
+        app.last_map_rect = Some(rect);
+        let (undo_before, ways_before) = (app.editor.undo_len(), app.editor.data.ways.len());
+        for (kind, position, buttons) in [
+            (MapModeEventKind::Press, (400.0, 300.0), 1),
+            (MapModeEventKind::Drag, (480.0, 300.0), 1),
+        ] {
+            app.dispatch_plugin_map_mode_event(
+                kind,
+                Some(position),
+                rect,
+                buttons,
+                Modifiers::default(),
+            );
+        }
+        app.escape_plugin_map_mode();
+        assert!(app.plugin_mode.is_none(), "Escape leaves the mode");
+        assert_eq!(app.editor.undo_len(), undo_before);
+        assert_eq!(app.editor.data.ways.len(), ways_before);
+
+        // A later activation starts a fresh gesture: one click draws nothing.
+        app.toggle_plugin_map_mode("buildings-tools", "buildings");
+        app.dispatch_plugin_map_mode_event(
+            MapModeEventKind::Press,
+            Some((440.0, 340.0)),
+            rect,
+            1,
+            Modifiers::default(),
+        );
+        assert_eq!(app.editor.data.ways.len(), ways_before);
+    }
+
+    #[test]
+    fn the_buildings_tools_settings_change_the_next_building() {
+        use rosm_core::plugin::{MapModeEventKind, Modifiers};
+
+        let mut app = app_with_bundled_buildings_tools();
+        assert!(app.plugins.set_plugin_setting(
+            "buildings-tools",
+            "tags",
+            r#"{"building":"garage","garage":"yes"}"#
+        ));
+        assert!(app
+            .plugins
+            .set_plugin_setting("buildings-tools", "auto_select", "false"));
+        app.toggle_plugin_map_mode("buildings-tools", "buildings");
+        let rect = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(800.0, 600.0));
+        app.last_map_rect = Some(rect);
+        let ways_before = app.editor.data.ways.len();
+        let existing: std::collections::BTreeSet<i64> =
+            app.editor.data.ways.keys().copied().collect();
+        for (kind, position, buttons) in [
+            (MapModeEventKind::Press, (400.0, 300.0), 1),
+            (MapModeEventKind::Drag, (480.0, 300.0), 1),
+            (MapModeEventKind::Release, (480.0, 300.0), 0),
+            (MapModeEventKind::Press, (440.0, 340.0), 1),
+        ] {
+            app.dispatch_plugin_map_mode_event(
+                kind,
+                Some(position),
+                rect,
+                buttons,
+                Modifiers::default(),
+            );
+        }
+        assert_eq!(app.editor.data.ways.len(), ways_before + 1);
+        let way = app
+            .editor
+            .data
+            .ways
+            .values()
+            .find(|way| !existing.contains(&way.id))
+            .unwrap();
+        assert_eq!(way.tags.get("building"), Some("garage"));
+        assert_eq!(way.tags.get("garage"), Some("yes"));
+        assert!(
+            !app.shell.selection.items().contains(&PrimitiveRef::Way(way.id)),
+            "auto-select is off"
+        );
     }
 
     #[test]

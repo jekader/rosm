@@ -1,0 +1,4 @@
+# Settings → Plugins with the bundled Buildings tools enabled.
+plugin-enable buildings-tools
+plugin-apply
+preferences-tab plugins

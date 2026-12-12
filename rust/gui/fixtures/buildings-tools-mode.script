@@ -1,0 +1,5 @@
+# The Buildings toolbar toggle active with its status hint.
+view 52.5020 13.4070 18
+plugin-enable buildings-tools
+plugin-apply
+plugin-mode buildings-tools:buildings

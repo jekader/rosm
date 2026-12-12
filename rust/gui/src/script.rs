@@ -1301,14 +1301,18 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
             }
         }
         "plugin-event" => {
+            // plugin-event KIND [LAT LON]: without coordinates the event lands
+            // at the map centre, as before; with them a script can draw a real
+            // building for a screenshot.
             use rosm_core::plugin::{MapModeEventKind, Modifiers};
-            let kind = match rest.trim() {
-                "press" => MapModeEventKind::Press,
-                "drag" => MapModeEventKind::Drag,
-                "release" => MapModeEventKind::Release,
-                "move" => MapModeEventKind::Move,
-                "doubleclick" => MapModeEventKind::DoubleClick,
-                "escape" => MapModeEventKind::Escape,
+            let mut parts = rest.split_whitespace();
+            let kind = match parts.next() {
+                Some("press") => MapModeEventKind::Press,
+                Some("drag") => MapModeEventKind::Drag,
+                Some("release") => MapModeEventKind::Release,
+                Some("move") => MapModeEventKind::Move,
+                Some("doubleclick") => MapModeEventKind::DoubleClick,
+                Some("escape") => MapModeEventKind::Escape,
                 other => {
                     return Err(format!(
                         "unknown plugin event {other:?} (press, drag, release, move, doubleclick, escape)"
@@ -1318,6 +1322,15 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
             let rect = app.last_map_rect.unwrap_or_else(|| {
                 egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(800.0, 600.0))
             });
+            let screen = match (parts.next(), parts.next()) {
+                (Some(lat), Some(lon)) => {
+                    let lat = parse_f64(Some(lat), "latitude")?;
+                    let lon = parse_f64(Some(lon), "longitude")?;
+                    let point = app.map.screen_pos(rect, lat, lon);
+                    Some((point.x, point.y))
+                }
+                _ => Some((rect.center().x, rect.center().y)),
+            };
             let buttons = if matches!(
                 kind,
                 MapModeEventKind::Press | MapModeEventKind::Drag | MapModeEventKind::DoubleClick
@@ -1326,13 +1339,7 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
             } else {
                 0
             };
-            app.dispatch_plugin_map_mode_event(
-                kind,
-                Some((rect.center().x, rect.center().y)),
-                rect,
-                buttons,
-                Modifiers::default(),
-            );
+            app.dispatch_plugin_map_mode_event(kind, screen, rect, buttons, Modifiers::default());
         }
         "validator-management" => app.open_validator_management(),
         "user-list" => {

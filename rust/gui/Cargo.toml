@@ -20,6 +20,8 @@ pollster = "1"
 fancy-regex = "0.14"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
 egui-file-dialog = { version = "0.17", default-features = false }
+# The Buildings tools settings store its tag map as one JSON setting.
+serde_json = "1"
 
 # Keep the first slice cheap to build: no debug info for dependencies and a
 # smaller self footprint means the wgpu/naga stack links in modest memory.
@@ -47,3 +49,5 @@ opt-level = 1
 opt-level = 1
 
 [workspace]
+# The Buildings tools guest is its own workspace (it builds for wasm32).
+exclude = ["plugins"]

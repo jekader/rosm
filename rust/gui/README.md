@@ -753,6 +753,49 @@ the host limits. To write a built-in plugin instead, implement
 `rosm_core::plugin::Plugin` under `rosm-core/src/plugin/`, add it to
 `builtin::all`, and cover it with a unit test.
 
+### Buildings tools
+
+**Buildings tools** is a real WASM guest that ships with ROSM (JOSM's
+[Buildings tools](https://wiki.openstreetmap.org/wiki/JOSM/Plugins/BuildingsTools)).
+The module is bundled in the binary and copied into the plugin directory on
+first run, so there is nothing to download.
+
+To enable it:
+
+1. Open **Settings → Plugins**.
+2. Tick **Buildings tools**.
+3. Press **Reload plugins** (no restart of ROSM is needed).
+
+Then press **B** or click the **Buildings** toggle in the toolbar. **Esc**
+leaves the mode. Its options are in the same **Settings → Plugins** tab under
+"Buildings tools options": the tag list applied to every new building
+(default `building=yes`), width, length step, "Select newly drawn building"
+and "The selection replaces the existing one".
+
+Rectangle mode draws a building in one of three ways:
+
+- **Drag a wall**: press at corner A, drag along one wall to B, release, then
+  click C on the opposite side. The depth is C's perpendicular distance from
+  the wall, on C's side.
+- **Two clicks**: press and release at A, then click the opposite corner C.
+  With a way selected the rectangle is aligned to its first segment (angle
+  snapping); otherwise to screen axes.
+- **Fixed width**: with a width set, the first click is a corner and the
+  moving pointer sets direction and length; the second click places the
+  building. A negative width flips it to the other side of the wall.
+
+Every edit is one undoable command. The status bar names the step ("Drag a
+wall, then click the opposite side", "Click the opposite side", ...), and a
+length step snaps the traced wall to its multiples.
+
+![Settings → Plugins with Buildings tools enabled](docs/plugin-buildings-tools-settings.png)
+![The Buildings map mode active with its status hint](docs/plugin-buildings-tools-mode.png)
+![A drawn building selected, with building=yes in the Tags dock](docs/plugin-buildings-tools-draw.png)
+
+The guest's source is `plugins/buildings_tools/` (its own workspace); its
+README has the command that rebuilds the committed
+`plugins/buildings_tools.wasm`.
+
 ## Languages
 
 The shell strings are written in English in the source and looked up through

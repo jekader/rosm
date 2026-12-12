@@ -896,6 +896,9 @@ pub trait Plugin {
     fn map_mode_event(&self, event: &MapModeEvent, context: &PluginContext<'_>) -> MapModeResult {
         MapModeResult::default() // ops, status, consumed
     }
+    fn reset_map_mode(&self) {} // drop half-drawn state on mode entry/exit
+    fn plugin_settings(&self) -> BTreeMap<String, String> { BTreeMap::new() }
+    fn set_plugin_setting(&self, _key: &str, _value: &str) -> bool { false }
 }
 
 pub struct PluginContext<'a> {
@@ -1136,14 +1139,22 @@ one JSON event per pointer action:
 {"kind":"press","mode":"buildings","screen":[400.0,300.0],"lat":52.5,"lon":13.4,
  "buttons":1,"modifiers":{"shift":false,"ctrl":false,"alt":false},
  "size":[800.0,600.0],"data":{"nodes":10,"ways":2,"relations":0},
- "selection":{"nodes":[7],"ways":[],"relations":[]}}
+ "selection":{"nodes":[7],"ways":[],"relations":[]},
+ "selection_geometry":{"nodes":[{"id":7,"lat":52.5,"lon":13.4}],
+   "ways":[{"id":2,"nodes":[{"id":3,"lat":52.5,"lon":13.4},{"id":4,"lat":52.51,"lon":13.41}]}]}}
 ```
 
 `kind` is `press`, `drag`, `release`, `move`, `doubleclick` or `escape`;
 `buttons` is a bitmask (1 primary, 2 secondary, 4 middle); `lat`/`lon` are
-`null` when there is no position (Escape). Escape gives the guest one event and
-then leaves the mode. The mode owns primary pointer events while active; the
-right button still pans and the wheel still zooms.
+`null` when there is no position (Escape). `selection_geometry` (ABI v2.1,
+additive and ignored by older guests) carries the coordinates of the selected
+primitives so a guest can align to a selected way; it is capped at 5000 node
+entries across selected nodes and the nodes of selected ways, with
+`"truncated":true` when something did not fit. Escape gives the guest one
+event and then leaves the mode. The mode owns primary pointer events while
+active; the right button still pans and the wheel still zooms. An active mode
+keeps one guest instance between events so a half-drawn gesture survives;
+entering or leaving the mode drops it, and fuel is replenished per event.
 
 The answer is `{"ops":[...],"status":"...","consumed":true}`. Every op is
 validated first and the whole list is applied as ONE undoable `Editor` command
@@ -1166,8 +1177,9 @@ partial edit, no undo entry.
 modified. Within one `add_way`, repeated coordinates reuse one created node, so
 the ring above is closed. A `select` op adds to the GUI selection in order and
 `clear_selection` empties it; those and `message` do not create an undo step.
-The guest never receives the editor: it can only name these ops, and only for
-the active layer.
+`add_way` also accepts `"select":true` (ABI v2.1): the host selects the created
+way, whose id the guest cannot know in advance. The guest never receives the
+editor: it can only name these ops, and only for the active layer.
 
 **Deliberately not exposed.** A guest gets no WASI, filesystem, network,
 socket, process, clock or random import; no direct editor, clipboard, undo or

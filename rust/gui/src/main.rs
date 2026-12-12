@@ -13,6 +13,7 @@ mod audio;
 mod autosave;
 mod bench;
 mod budget;
+mod bundled_plugins;
 mod cursor;
 mod data_layers;
 mod filter;

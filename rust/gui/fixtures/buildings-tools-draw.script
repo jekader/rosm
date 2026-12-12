@@ -1,0 +1,9 @@
+# A rectangle drawn by the plugin, auto-selected, with its tags in the dock.
+view 52.5020 13.4070 18
+plugin-enable buildings-tools
+plugin-apply
+plugin-mode buildings-tools:buildings
+plugin-event press 52.5020 13.4075
+plugin-event drag 52.5020 13.4080
+plugin-event release 52.5020 13.4080
+plugin-event press 52.5018 13.4078

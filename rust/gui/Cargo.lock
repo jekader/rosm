@@ -2257,6 +2257,7 @@ dependencies = [
  "image",
  "pollster",
  "rosm-core",
+ "serde_json",
  "wgpu",
 ]
 

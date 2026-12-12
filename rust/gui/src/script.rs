@@ -186,6 +186,18 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
             app.reload_tags();
         }
         "tool" => app.shell.tool = parse_tool(rest)?,
+        // Place the pointer for a headless screenshot and pick the tool whose
+        // cursor it should show. Without `cursor-at` no map cursor is drawn.
+        "cursor-at" => app.forced_pointer = Some(parse_forced_pointer(rest)?),
+        "cursor-off" => app.forced_pointer = None,
+        "cursor-mode" => {
+            app.shell.tool = match rest.trim() {
+                "select" => Tool::Select,
+                "draw" => Tool::Add,
+                other => return Err(format!("cursor-mode needs select or draw, got {other:?}")),
+            };
+        }
+        "cursor-modifiers" => app.forced_modifiers = parse_forced_modifiers(rest)?,
         "draw-begin" => {
             app.draft.cancel();
         }
@@ -1958,6 +1970,49 @@ fn parse_tool(text: &str) -> Result<Tool, String> {
     }
 }
 
+/// `cursor-at X Y` in screen points, or `cursor-at node:ID|way:ID` to place
+/// the pointer on a primitive once the map is laid out.
+fn parse_forced_pointer(text: &str) -> Result<crate::cursor::ForcedPointer, String> {
+    let mut parts = text.split_whitespace();
+    let first = parts
+        .next()
+        .ok_or_else(|| "cursor-at needs X Y or node:ID/way:ID".to_owned())?;
+    if first.contains(':') {
+        return Ok(crate::cursor::ForcedPointer::Primitive(
+            parse_primitive(first)?,
+        ));
+    }
+    let x: f32 = first
+        .parse()
+        .map_err(|_| format!("cursor-at X is not a number: {first:?}"))?;
+    let y: f32 = parts
+        .next()
+        .ok_or_else(|| "cursor-at needs X and Y".to_owned())?
+        .parse()
+        .map_err(|_| "cursor-at Y is not a number".to_owned())?;
+    Ok(crate::cursor::ForcedPointer::Screen(egui::pos2(x, y)))
+}
+
+/// `cursor-modifiers [shift] [ctrl] [alt]`, or `none`/empty to read the real
+/// modifiers again.
+fn parse_forced_modifiers(text: &str) -> Result<Option<(bool, bool, bool)>, String> {
+    let mut shift = false;
+    let mut ctrl = false;
+    let mut alt = false;
+    let mut any = false;
+    for part in text.split_whitespace() {
+        match part {
+            "none" => return Ok(None),
+            "shift" => shift = true,
+            "ctrl" | "control" => ctrl = true,
+            "alt" => alt = true,
+            other => return Err(format!("unknown cursor modifier {other:?}")),
+        }
+        any = true;
+    }
+    Ok(any.then_some((shift, ctrl, alt)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1986,6 +2041,41 @@ mod tests {
         app.run_pending_canvas_clicks(rect);
         assert!(app.pending_canvas_clicks.is_empty());
         assert_eq!(app.shell.selection.single(), Some(PrimitiveRef::Way(10)));
+    }
+
+    #[test]
+    fn cursor_script_commands_place_the_pointer_and_modifiers() {
+        use crate::cursor::ForcedPointer;
+        let mut app = app();
+        run_script(
+            &mut app,
+            "cursor-mode select\ncursor-at 12 34\ncursor-modifiers shift ctrl\n",
+        )
+        .unwrap();
+        assert_eq!(app.shell.tool, Tool::Select);
+        assert_eq!(
+            app.forced_pointer,
+            Some(ForcedPointer::Screen(egui::pos2(12.0, 34.0)))
+        );
+        assert_eq!(app.forced_modifiers, Some((true, true, false)));
+
+        run_script(
+            &mut app,
+            "cursor-mode draw\ncursor-at way:10\ncursor-modifiers none\ncursor-off\n",
+        )
+        .unwrap();
+        assert_eq!(app.shell.tool, Tool::Add);
+        assert_eq!(app.forced_modifiers, None);
+        assert_eq!(app.forced_pointer, None);
+
+        // A primitive target is kept until the map rectangle is known.
+        run_script(&mut app, "cursor-at node:1\n").unwrap();
+        assert_eq!(
+            app.forced_pointer,
+            Some(ForcedPointer::Primitive(PrimitiveRef::Node(1)))
+        );
+        assert!(run_script(&mut app, "cursor-mode bogus\n").is_err());
+        assert!(run_script(&mut app, "cursor-modifiers hyper\n").is_err());
     }
 
     #[test]

@@ -68,6 +68,8 @@ struct HeadlessRenderer {
     raw_input: egui::RawInput,
     width: u32,
     height: u32,
+    /// The cursor icon the last frame asked the platform for.
+    last_cursor_icon: egui::CursorIcon,
 }
 
 impl HeadlessRenderer {
@@ -130,6 +132,7 @@ impl HeadlessRenderer {
             raw_input,
             width,
             height,
+            last_cursor_icon: egui::CursorIcon::Default,
         })
     }
 
@@ -139,6 +142,9 @@ impl HeadlessRenderer {
         &mut self,
         app: &mut RosmApp,
     ) -> Result<(FrameTiming, usize, Vec<String>), Box<dyn std::error::Error>> {
+        // A headless frame has no pointer of its own: the map cursor is only
+        // painted when a script placed one with `cursor-at`.
+        app.headless = true;
         let ui_start = Instant::now();
         // Two passes: the first lays the panels out, the second draws with the
         // cursor position the first pass discovered.
@@ -153,6 +159,7 @@ impl HeadlessRenderer {
 
         let output = self.context.run_ui(self.raw_input.clone(), |ui| app.show(ui));
         let mut textures_delta = output.textures_delta;
+        self.last_cursor_icon = output.platform_output.cursor_icon;
         for (id, deltas) in &textures_delta.set {
             for delta in deltas {
                 self.renderer.update_texture(&self.device, &self.queue, *id, delta);
@@ -507,6 +514,9 @@ pub fn bench_frames_with(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::cursor::{Base, ForcedPointer, MapCursor, Overlay};
+    use crate::osm::PrimitiveRef;
+    use crate::tools::SelectCandidate;
     use std::collections::HashSet;
     use std::sync::Mutex;
 
@@ -1046,5 +1056,293 @@ mod tests {
         assert!(report.stats.ways > 0);
         assert!(report.stats.nodes > 0);
         assert!(report.shapes > 0);
+    }
+
+    /// Renders one 640x480 frame headlessly and returns the image plus the
+    /// cursor icon the frame asked the platform for.
+    fn render_cursor_frame(app: &mut RosmApp) -> (image::RgbaImage, egui::CursorIcon) {
+        let mut renderer = HeadlessRenderer::new(640, 480).expect("headless renderer");
+        renderer.render(app).expect("headless render");
+        let icon = renderer.last_cursor_icon;
+        let pixels = renderer.read_rgba().expect("readback");
+        let image = image::RgbaImage::from_raw(640, 480, pixels).expect("frame size");
+        (image, icon)
+    }
+
+    /// Where a case puts the pointer.
+    enum PointerChoice {
+        Fixed(ForcedPointer),
+        /// Somewhere on the map with no node or way under it.
+        EmptySpace,
+    }
+
+    /// One expected map-cursor state, checked against the pixels it paints.
+    struct CursorCase {
+        tool: crate::ui::Tool,
+        pointer: PointerChoice,
+        selected: Option<PrimitiveRef>,
+        modifiers: Option<(bool, bool, bool)>,
+        base: Base,
+        overlay: Option<Overlay>,
+        /// The overlay artwork contains JOSM's red marker.
+        red_overlay: bool,
+    }
+
+    /// The first point of a coarse map grid with nothing to select under it.
+    fn empty_map_point(app: &RosmApp) -> egui::Pos2 {
+        let rect = app.last_map_rect.expect("the map was laid out");
+        let mut y = rect.top() + 10.0;
+        while y < rect.bottom() - 10.0 {
+            let mut x = rect.left() + 10.0;
+            while x < rect.right() - 10.0 {
+                let pos = egui::pos2(x, y);
+                if SelectCandidate::pick(&app.map, rect, pos, app.data()).is_none() {
+                    return pos;
+                }
+                x += 16.0;
+            }
+            y += 16.0;
+        }
+        panic!("no empty point on the map");
+    }
+
+    /// Renders the state and a cursor-less baseline, then checks the sprite
+    /// around the expected hot spot and the overlay in the southeast corner.
+    fn check_cursor_case(case: CursorCase) {
+        let _guard = RENDER_LOCK
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner());
+        let mut app = RosmApp::open(&fixture()).expect("fixture parses");
+        app.shell.right_dock_open = false;
+        app.shell.tool = case.tool;
+        if let Some(selected) = case.selected {
+            app.shell.selection.set(selected);
+        }
+        app.forced_modifiers = case.modifiers;
+
+        // The baseline places the pointer outside the map: the same frame
+        // without any cursor (or hover highlight).
+        app.forced_pointer = Some(ForcedPointer::Screen(egui::pos2(-10.0, -10.0)));
+        let (baseline, _) = render_cursor_frame(&mut app);
+        let target = match case.pointer {
+            PointerChoice::Fixed(pointer) => pointer,
+            PointerChoice::EmptySpace => ForcedPointer::Screen(empty_map_point(&app)),
+        };
+        app.forced_pointer = Some(target);
+        let (image, icon) = render_cursor_frame(&mut app);
+
+        assert_eq!(
+            icon,
+            egui::CursorIcon::None,
+            "a painted cursor hides the system cursor"
+        );
+        let rect = app.last_map_rect.expect("the map was laid out");
+        let pointer = target
+            .resolve(&app.map, rect, app.data())
+            .expect("the scripted pointer resolves");
+        let layout = MapCursor::new(case.base, case.overlay).layout(pointer);
+        assert_eq!(layout.hotspot_pos(), pointer, "the hot spot sits on the pointer");
+
+        let width = image.width();
+        let height = image.height();
+        let x0 = layout.base.left().max(0.0) as u32;
+        let x1 = layout.base.right().min(width as f32) as u32;
+        let y0 = layout.base.top().max(0.0) as u32;
+        let y1 = layout.base.bottom().min(height as f32) as u32;
+        let mut changed = 0;
+        let mut near_hotspot = 0;
+        let mut overlay_changed = 0;
+        let mut red = 0;
+        for y in y0..y1 {
+            for x in x0..x1 {
+                let before = baseline.get_pixel(x, y).0;
+                let after = image.get_pixel(x, y).0;
+                let difference = (0..4)
+                    .map(|channel| before[channel].abs_diff(after[channel]))
+                    .max()
+                    .unwrap_or(0);
+                if difference <= 8 {
+                    continue;
+                }
+                changed += 1;
+                let pos = egui::pos2(x as f32 + 0.5, y as f32 + 0.5);
+                if pos.distance(layout.hotspot_pos()) <= 10.0 {
+                    near_hotspot += 1;
+                }
+                if layout.overlay.is_some_and(|overlay| overlay.contains(pos)) {
+                    overlay_changed += 1;
+                    if after[0] > 150 && after[1] < 120 && after[2] < 120 {
+                        red += 1;
+                    }
+                }
+            }
+        }
+        assert!(
+            changed > 20,
+            "only {changed} pixels of the cursor were painted"
+        );
+        assert!(
+            near_hotspot > 0,
+            "the cursor is not anchored at the hot spot"
+        );
+        if case.overlay.is_some() {
+            assert!(
+                overlay_changed > 5,
+                "only {overlay_changed} overlay pixels were painted"
+            );
+        }
+        if case.red_overlay {
+            assert!(red > 0, "the overlay's red marker is missing");
+        }
+    }
+
+    #[test]
+    fn cursor_select_empty_space_paints_the_selection_rectangle() {
+        check_cursor_case(CursorCase {
+            tool: crate::ui::Tool::Select,
+            pointer: PointerChoice::EmptySpace,
+            selected: None,
+            modifiers: None,
+            base: Base::Normal,
+            overlay: Some(Overlay::Selection),
+            red_overlay: false,
+        });
+    }
+
+    #[test]
+    fn cursor_select_node_paints_the_node_marker() {
+        check_cursor_case(CursorCase {
+            tool: crate::ui::Tool::Select,
+            pointer: PointerChoice::Fixed(ForcedPointer::Primitive(PrimitiveRef::Node(-128338))),
+            selected: None,
+            modifiers: None,
+            base: Base::Normal,
+            overlay: Some(Overlay::SelectNode),
+            red_overlay: true,
+        });
+    }
+
+    #[test]
+    fn cursor_select_way_paints_the_way_marker() {
+        check_cursor_case(CursorCase {
+            tool: crate::ui::Tool::Select,
+            pointer: PointerChoice::Fixed(ForcedPointer::Primitive(PrimitiveRef::Way(-103749))),
+            selected: None,
+            modifiers: None,
+            base: Base::Normal,
+            overlay: Some(Overlay::SelectWay),
+            red_overlay: true,
+        });
+    }
+
+    #[test]
+    fn cursor_select_node_with_shift_paints_the_add_marker() {
+        check_cursor_case(CursorCase {
+            tool: crate::ui::Tool::Select,
+            pointer: PointerChoice::Fixed(ForcedPointer::Primitive(PrimitiveRef::Node(-128338))),
+            selected: None,
+            modifiers: Some((true, false, false)),
+            base: Base::Normal,
+            overlay: Some(Overlay::SelectNodeAdd),
+            red_overlay: true,
+        });
+    }
+
+    #[test]
+    fn cursor_select_selected_way_with_ctrl_paints_the_remove_marker() {
+        check_cursor_case(CursorCase {
+            tool: crate::ui::Tool::Select,
+            pointer: PointerChoice::Fixed(ForcedPointer::Primitive(PrimitiveRef::Way(-103749))),
+            selected: Some(PrimitiveRef::Way(-103749)),
+            modifiers: Some((false, true, false)),
+            base: Base::Normal,
+            overlay: Some(Overlay::SelectWayRemove),
+            red_overlay: true,
+        });
+    }
+
+    #[test]
+    fn cursor_draw_empty_space_paints_the_crosshair() {
+        check_cursor_case(CursorCase {
+            tool: crate::ui::Tool::Add,
+            pointer: PointerChoice::EmptySpace,
+            selected: None,
+            modifiers: None,
+            base: Base::Crosshair,
+            overlay: None,
+            red_overlay: false,
+        });
+    }
+
+    #[test]
+    fn cursor_draw_over_node_paints_the_join_node_glyph() {
+        check_cursor_case(CursorCase {
+            tool: crate::ui::Tool::Add,
+            pointer: PointerChoice::Fixed(ForcedPointer::Primitive(PrimitiveRef::Node(-128338))),
+            selected: None,
+            modifiers: None,
+            base: Base::Crosshair,
+            overlay: Some(Overlay::JoinNode),
+            red_overlay: true,
+        });
+    }
+
+    #[test]
+    fn cursor_draw_over_way_paints_the_join_way_glyph() {
+        check_cursor_case(CursorCase {
+            tool: crate::ui::Tool::Add,
+            pointer: PointerChoice::Fixed(ForcedPointer::Primitive(PrimitiveRef::Way(-103749))),
+            selected: None,
+            modifiers: None,
+            base: Base::Crosshair,
+            overlay: Some(Overlay::JoinWay),
+            red_overlay: true,
+        });
+    }
+
+    #[test]
+    fn headless_screenshots_paint_no_cursor_without_a_scripted_pointer() {
+        let _guard = RENDER_LOCK
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner());
+        let mut app = RosmApp::open(&fixture()).expect("fixture parses");
+        app.shell.right_dock_open = false;
+        let (plain, icon) = render_cursor_frame(&mut app);
+        assert_eq!(icon, egui::CursorIcon::Default);
+        // Placing the pointer where the real headless pointer already is must
+        // change the frame: otherwise the plain frame already had a cursor.
+        app.forced_pointer = Some(ForcedPointer::Screen(egui::pos2(320.0, 240.0)));
+        let (with_cursor, icon) = render_cursor_frame(&mut app);
+        assert_eq!(icon, egui::CursorIcon::None);
+        let changed = plain
+            .pixels()
+            .zip(with_cursor.pixels())
+            .filter(|(before, after)| {
+                (0..4)
+                    .map(|channel| before.0[channel].abs_diff(after.0[channel]))
+                    .max()
+                    .unwrap_or(0)
+                    > 8
+            })
+            .count();
+        assert!(changed > 20, "the plain frame already showed a cursor");
+    }
+
+    #[test]
+    fn a_pointer_outside_the_map_keeps_the_system_cursor() {
+        let _guard = RENDER_LOCK
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner());
+        let mut app = RosmApp::open(&fixture()).expect("fixture parses");
+        app.shell.right_dock_open = false;
+        app.shell.tool = crate::ui::Tool::Select;
+        // The right dock starts at the map's right edge.
+        app.forced_pointer = Some(ForcedPointer::Screen(egui::pos2(639.0, 10.0)));
+        let (_, icon) = render_cursor_frame(&mut app);
+        assert_eq!(
+            icon,
+            egui::CursorIcon::Default,
+            "outside the map the normal system cursor returns"
+        );
     }
 }

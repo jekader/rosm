@@ -6,6 +6,7 @@ use egui::{Button, Context, CornerRadius, Frame, Margin, Rect};
 use super::shortcuts::Command;
 use super::{Tool, context_menu, menu, theme};
 use crate::app::RosmApp;
+use crate::cursor::{Base, MapCursor, Overlay};
 use crate::osm::PrimitiveRef;
 use crate::tools::{
     AccuracyDrag, ExtrudeDrag, MoveDrag, ParallelDrag, SelectCandidate, SelectCommit, SelectPress,
@@ -65,7 +66,21 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
         // and the OSM data layers over the imagery. The data layers must not
         // fill the background themselves or they would hide the tiles.
         painter.rect_filled(rect, 0.0, app.map.background);
-        let hover_pos = response.hover_pos();
+        // A scripted screenshot has no real pointer, so a script can place one
+        // (and the modifiers) instead; interactive frames use the real input.
+        let hover_pos = match app.forced_pointer {
+            Some(target) => target.resolve(&app.map, rect, app.data()),
+            None => response.hover_pos(),
+        };
+        let (shift, ctrl, _alt) = app.forced_modifiers.unwrap_or_else(|| {
+            ui.input(|input| {
+                (
+                    input.modifiers.shift,
+                    input.modifiers.ctrl,
+                    input.modifiers.alt,
+                )
+            })
+        });
         // The node under the pointer: the draw tool snaps to it, and it stays
         // visible when the node level of detail hides the rest.
         let hovered = hover_pos.and_then(|pos| app.map.hit_test_node(rect, pos, app.data()));
@@ -374,7 +389,33 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
         paint_extrude(app, &painter, rect);
         paint_accuracy(app, &painter, rect);
         paint_parallel(app, &painter, rect);
-        set_cursor(app, ui.ctx(), &response);
+        let panning = response.dragged_by(egui::PointerButton::Secondary);
+        let imagery_dragging_now =
+            app.layers.imagery_drag && response.dragged_by(egui::PointerButton::Primary);
+        let primary_down = ui.input(|input| input.pointer.button_down(egui::PointerButton::Primary));
+        let map_cursor = if drawing_notes {
+            None
+        } else {
+            map_cursor(
+                app,
+                &response,
+                rect,
+                hover_pos,
+                shift,
+                ctrl,
+                primary_down,
+                panning,
+                imagery_dragging_now,
+            )
+        };
+        set_cursor(
+            app,
+            ui.ctx(),
+            &response,
+            hover_pos,
+            rect,
+            map_cursor.is_some(),
+        );
         if extrude_hover.is_some() && app.extrude.is_none() {
             ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
         }
@@ -391,6 +432,12 @@ pub fn show(app: &mut RosmApp, ui: &mut egui::Ui) {
         paint_lasso(app, &painter, rect);
         paint_select_box(app, &painter);
         paint_zoom_box(app, &painter);
+        // The cursor is the last map layer: it stays on top of the data, the
+        // draft, the lasso and the rubber bands, but under the floating
+        // controls painted by `overlay`.
+        if let (Some(cursor), Some(pointer)) = (map_cursor, hover_pos) {
+            crate::cursor::paint(&painter, cursor, pointer);
+        }
 
         let ctx = ui.ctx().clone();
         overlay(app, &ctx, rect);
@@ -552,8 +599,91 @@ fn begin_select_move(
     }
 }
 
-fn set_cursor(app: &RosmApp, ctx: &Context, response: &egui::Response) {
-    if !response.hovered() {
+/// The JOSM-style cursor for the current tool and pointer, when one is
+/// painted. `None` leaves the system cursor alone (other tools, panning, a
+/// pointer over the docks or a window that lost focus).
+#[allow(clippy::too_many_arguments)]
+fn map_cursor(
+    app: &RosmApp,
+    response: &egui::Response,
+    rect: Rect,
+    pointer: Option<egui::Pos2>,
+    shift: bool,
+    ctrl: bool,
+    primary_down: bool,
+    panning: bool,
+    imagery_dragging: bool,
+) -> Option<MapCursor> {
+    // Headless frames have no pointer of their own; only a scripted one draws.
+    if app.headless && app.forced_pointer.is_none() {
+        return None;
+    }
+    if !response.hovered() && app.forced_pointer.is_none() {
+        return None;
+    }
+    // A hidden or unfocused window must not keep a cursor on screen.
+    if app.forced_pointer.is_none() && !response.ctx.input(|input| input.focused) {
+        return None;
+    }
+    let pointer = pointer?;
+    if !rect.contains(pointer) {
+        return None;
+    }
+    if panning || imagery_dragging {
+        return None;
+    }
+    match app.shell.tool {
+        Tool::Select => {
+            if app.drag.is_some() {
+                return Some(MapCursor::new(Base::Normal, Some(Overlay::Move)));
+            }
+            if let Some(transform) = &app.transform {
+                let base = match transform.kind {
+                    crate::tools::TransformKind::Rotate => Base::Rotate,
+                    crate::tools::TransformKind::Scale => Base::Scale,
+                };
+                return Some(MapCursor::new(base, None));
+            }
+            if app.select_box.is_some() {
+                return Some(MapCursor::new(Base::Normal, Some(Overlay::Selection)));
+            }
+            let target = SelectCandidate::pick(&app.map, rect, pointer, app.data());
+            let selected = target
+                .is_some_and(|candidate| app.shell.selection.contains(candidate.primitive()));
+            Some(crate::cursor::select_cursor(target, selected, shift, ctrl))
+        }
+        Tool::Add => {
+            let target = SelectCandidate::pick(&app.map, rect, pointer, app.data());
+            Some(crate::cursor::draw_cursor(target))
+        }
+        Tool::Lasso if primary_down => {
+            Some(MapCursor::new(Base::Normal, Some(Overlay::Rope)))
+        }
+        _ => None,
+    }
+}
+
+fn set_cursor(
+    app: &RosmApp,
+    ctx: &Context,
+    response: &egui::Response,
+    pointer: Option<egui::Pos2>,
+    rect: Rect,
+    painted: bool,
+) {
+    if app.headless && app.forced_pointer.is_none() {
+        return;
+    }
+    if !response.hovered() && app.forced_pointer.is_none() {
+        return;
+    }
+    if !pointer.is_some_and(|pos| rect.contains(pos)) {
+        // Over the docks, the menus or the map's floating controls the normal
+        // system cursor returns.
+        return;
+    }
+    if painted {
+        ctx.set_cursor_icon(egui::CursorIcon::None);
         return;
     }
     let icon = match app.shell.tool {

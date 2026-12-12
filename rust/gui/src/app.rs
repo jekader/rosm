@@ -193,6 +193,15 @@ pub struct RosmApp {
     download_source: usize,
     /// The map canvas rectangle of the last frame, for "download the current view".
     pub last_map_rect: Option<egui::Rect>,
+    /// A pointer position forced by a script instead of the real pointer, so a
+    /// headless screenshot can show the map cursor (and its hover state).
+    pub forced_pointer: Option<crate::cursor::ForcedPointer>,
+    /// Modifiers forced by a script for the same reason; `None` reads them
+    /// from the real input.
+    pub forced_modifiers: Option<(bool, bool, bool)>,
+    /// True while running without a window (`--screenshot`, benches): the map
+    /// cursor is only painted when a script placed the pointer.
+    pub headless: bool,
     /// True when there are edits that have not been saved.
     pub dirty: bool,
     needs_fit: bool,
@@ -277,6 +286,9 @@ impl RosmApp {
             download_sources: Vec::new(),
             download_source: usize::MAX,
             last_map_rect: None,
+            forced_pointer: None,
+            forced_modifiers: None,
+            headless: false,
             dirty: false,
             needs_fit: true,
             counts: Cell::new((u64::MAX, 0, 0, 0)),

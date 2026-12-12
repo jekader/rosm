@@ -1817,6 +1817,123 @@ mod tests {
     }
 
     #[test]
+    fn the_packed_buffer_abi_rejects_impossible_pointers_and_lengths() {
+        let plugin = plugin(BASIC);
+        let (store, instance) = plugin.instantiate().expect("instantiates");
+        let pack = |pointer: u32, length: u32| ((u64::from(pointer) << 32) | u64::from(length)) as i64;
+        // A negative packed value and a zero length mean "nothing".
+        assert!(read_packed(&store, &instance, -1, 1024, "test", 1024).is_err());
+        assert_eq!(
+            read_packed(&store, &instance, 0, 1024, "test", 1024).unwrap(),
+            Vec::<u8>::new()
+        );
+        // A length over the caller's limit is refused before touching memory.
+        assert!(read_packed(&store, &instance, pack(0, 2048), 1024, "test", 1024).is_err());
+        // The memory is one 64 KiB page: a pointer past the end, or a length
+        // running past it, must be refused without an overflow.
+        assert!(read_packed(&store, &instance, pack(0x2_0000, 1), 16, "test", 16).is_err());
+        assert!(
+            read_packed(&store, &instance, pack(0xFFFF, 0xFFFF), 0xFFFF, "test", 0xFFFF).is_err()
+        );
+        // A real in-bounds buffer still reads.
+        assert_eq!(
+            read_packed(&store, &instance, pack(0, 4), 4, "test", 4).unwrap(),
+            vec![0, 0, 0, 0]
+        );
+    }
+
+    #[test]
+    fn malformed_guest_json_is_rejected_without_panicking() {
+        let plugin = plugin(BASIC);
+        for text in [
+            "[",
+            "]",
+            "null",
+            "{}",
+            "[1]",
+            "[null]",
+            "[{\"message\":1}]",
+            "[{\"message\":\"ok\",\"primitives\":\"nope\"}]",
+            "[{\"message\":\"ok\",\"primitives\":[{\"type\":\"node\",\"id\":\"x\"}]}]",
+            "[{\"message\":\"ok\"},]",
+            "[] extra",
+            "[{\"message\":\"first\",\"message\":\"second\"}]",
+            "[{\"message\":\"a\u{0}b\"}]",
+            "[{\"message\":\"\\ud800\"}]",
+        ] {
+            assert!(plugin.parse_findings(text.as_bytes()).is_err(), "{text:?}");
+        }
+        assert!(plugin.parse_findings(b"").is_ok());
+        // Deep nesting hits the JSON recursion limit instead of the stack.
+        let deep = format!("{}1{}", "[".repeat(100_000), "]".repeat(100_000));
+        assert!(plugin.parse_findings(deep.as_bytes()).is_err());
+        assert!(plugin.parse_overlays(deep.as_bytes()).is_err());
+        assert!(parse_actions(deep.as_bytes()).is_err());
+
+        // Huge numbers and wrong types in the overlay ABI never produce a
+        // non-finite overlay.
+        for text in [
+            r#"[{"kind":"marker","lat":1e999,"lon":2}]"#,
+            r#"[{"kind":"marker","lat":1,"lon":2,"radius":1e999}]"#,
+            r#"[{"kind":"marker","lat":91,"lon":2}]"#,
+            r#"[{"kind":"line","points":[[1,2]]}]"#,
+            r#"[{"kind":"line","points":[[1,2],[3]]}]"#,
+            r#"[{"kind":"arrow","from":[1,2],"to":[3,4],"width":-1}]"#,
+            r#"[{"kind":"text","lat":1,"lon":2,"text":"a\u0000b","size":1e999}]"#,
+            r#"[{"kind":"unknown"}]"#,
+            r#"[{"kind":5}]"#,
+        ] {
+            let overlays = plugin.parse_overlays(text.as_bytes()).unwrap_or_default();
+            for overlay in overlays {
+                match overlay {
+                    MapOverlay::Marker {
+                        lat, lon, radius, ..
+                    } => {
+                        assert!(valid_lat_lon(lat, lon));
+                        assert!(radius.is_finite());
+                    }
+                    MapOverlay::Line { width, .. } | MapOverlay::Arrow { width, .. } => {
+                        assert!(width.is_finite());
+                    }
+                    MapOverlay::Text {
+                        lat, lon, size, ..
+                    } => {
+                        assert!(valid_lat_lon(lat, lon));
+                        assert!(size.is_finite());
+                    }
+                }
+            }
+        }
+
+        // Commands and actions stay inside their caps for odd JSON too.
+        for text in [
+            "{}",
+            "[{\"id\":\"\"}]",
+            "[{\"id\":\"a b\"}]",
+            "[{\"id\":\"ok\"}]",
+            "[{\"id\":1}]",
+            "[{\"id\":\"ok\",\"title\":\"x\",\"title\":\"y\"}]",
+        ] {
+            let _ = plugin.parse_commands(text.as_bytes());
+        }
+        for text in [
+            "{}",
+            "[]",
+            r#"{"actions":[{"action":"zoom","bbox":{"min_lat":1,"min_lon":2,"max_lat":3,"max_lon":4}}]}"#,
+            r#"{"actions":[{"action":"zoom","bbox":{"min_lat":1e999,"min_lon":2,"max_lat":3,"max_lon":4}}]}"#,
+            r#"{"actions":[{"action":"select","ids":[{"type":"node","id":1},{"type":"bogus","id":2}]}]}"#,
+            r#"{"actions":[{"action":"message","text":"hi"}]}"#,
+            r#"{"actions":[{"action":"unknown"}]}"#,
+            r#"{"actions":"nope"}"#,
+        ] {
+            let _ = parse_actions(text.as_bytes());
+        }
+        // Invalid UTF-8 is a JSON error, not a panic.
+        assert!(plugin.parse_findings(&[0xff, 0xfe]).is_err());
+        assert!(parse_actions(&[0x7b, 0xff]).is_err());
+    }
+
+    #[test]
     fn serialisation_covers_tags_ways_relations_and_bounds() {
         let mut data = DataSet {
             bounds: Some(crate::model::Bounds {

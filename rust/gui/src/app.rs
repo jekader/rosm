@@ -2279,6 +2279,18 @@ impl RosmApp {
         });
     }
 
+    /// Makes one plugin map mode active, without toggling it off when it is
+    /// already active. Used by scripts and the toolbar's selected state.
+    pub fn activate_plugin_map_mode(&mut self, plugin_id: &str, mode_id: &str) {
+        let already = self
+            .plugin_mode
+            .as_ref()
+            .is_some_and(|active| active.plugin_id == plugin_id && active.mode.id == mode_id);
+        if !already {
+            self.toggle_plugin_map_mode(plugin_id, mode_id);
+        }
+    }
+
     /// Leaves the active plugin map mode without sending an event.
     pub fn deactivate_plugin_map_mode(&mut self) {
         if let Some(active) = self.plugin_mode.take() {
@@ -6575,6 +6587,20 @@ mod tests {
             Some((400.0, 300.0)),
             rect,
             1,
+            rosm_core::plugin::Modifiers::default(),
+        );
+        app.dispatch_plugin_map_mode_event(
+            rosm_core::plugin::MapModeEventKind::Drag,
+            Some((410.0, 310.0)),
+            rect,
+            1,
+            rosm_core::plugin::Modifiers::default(),
+        );
+        app.dispatch_plugin_map_mode_event(
+            rosm_core::plugin::MapModeEventKind::Release,
+            Some((410.0, 310.0)),
+            rect,
+            0,
             rosm_core::plugin::Modifiers::default(),
         );
         assert_eq!(app.editor.undo_len(), undo_before + 1, "one undo step");

@@ -1280,8 +1280,60 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
             // The script path is also how the screenshots enable a plugin;
             // the Preferences checkbox deliberately waits for the next start.
             app.plugins.apply_preferences();
+            app.refresh_plugin_modes();
         }
-        "plugin-apply" => app.plugins.apply_preferences(),
+        "plugin-apply" => {
+            app.plugins.apply_preferences();
+            app.refresh_plugin_modes();
+        }
+        "plugin-mode" => {
+            let spec = rest.trim();
+            let Some((plugin_id, mode_id)) = spec.split_once(':') else {
+                return Err("plugin-mode needs <plugin-id>:<mode-id>".to_owned());
+            };
+            app.refresh_plugin_modes();
+            app.activate_plugin_map_mode(plugin_id, mode_id);
+            let active = app.plugin_mode.as_ref().is_some_and(|active| {
+                active.plugin_id == plugin_id && active.mode.id == mode_id
+            });
+            if !active {
+                return Err(format!("unknown plugin map mode {spec:?}"));
+            }
+        }
+        "plugin-event" => {
+            use rosm_core::plugin::{MapModeEventKind, Modifiers};
+            let kind = match rest.trim() {
+                "press" => MapModeEventKind::Press,
+                "drag" => MapModeEventKind::Drag,
+                "release" => MapModeEventKind::Release,
+                "move" => MapModeEventKind::Move,
+                "doubleclick" => MapModeEventKind::DoubleClick,
+                "escape" => MapModeEventKind::Escape,
+                other => {
+                    return Err(format!(
+                        "unknown plugin event {other:?} (press, drag, release, move, doubleclick, escape)"
+                    ));
+                }
+            };
+            let rect = app.last_map_rect.unwrap_or_else(|| {
+                egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(800.0, 600.0))
+            });
+            let buttons = if matches!(
+                kind,
+                MapModeEventKind::Press | MapModeEventKind::Drag | MapModeEventKind::DoubleClick
+            ) {
+                1
+            } else {
+                0
+            };
+            app.dispatch_plugin_map_mode_event(
+                kind,
+                Some((rect.center().x, rect.center().y)),
+                rect,
+                buttons,
+                Modifiers::default(),
+            );
+        }
         "validator-management" => app.open_validator_management(),
         "user-list" => {
             app.open_user_list();
@@ -2101,6 +2153,34 @@ mod tests {
 
         let error = run_script(&mut app, "plugin-enable no-such-plugin\n").unwrap_err();
         assert!(error.contains("unknown plugin"), "{error}");
+    }
+
+    #[test]
+    fn plugin_map_mode_script_commands_toggle_and_edit() {
+        let mut app = app();
+        let guest = include_str!("../../rosm-core/tests/plugins/example.wat");
+        let plugin =
+            rosm_core::plugin::wasm::WasmPlugin::from_bytes(guest.as_bytes(), Default::default())
+                .expect("loads");
+        app.plugins = rosm_core::plugin::Registry::with_builtins_and(vec![Box::new(plugin)]);
+        run_script(
+            &mut app,
+            "plugin-enable example\nplugin-mode example:buildings\nplugin-event press\n",
+        )
+        .unwrap();
+        assert_eq!(
+            app.plugin_mode.as_ref().map(|active| active.mode.id.as_str()),
+            Some("buildings")
+        );
+        assert!(
+            app.data()
+                .ways
+                .values()
+                .any(|way| way.tags.get("building") == Some("yes"))
+        );
+
+        let error = run_script(&mut app, "plugin-mode example:missing\n").unwrap_err();
+        assert!(error.contains("unknown plugin map mode"), "{error}");
     }
 
     #[test]

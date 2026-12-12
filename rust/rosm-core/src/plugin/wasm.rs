@@ -3274,6 +3274,43 @@ mod tests {
     }
 
     #[test]
+    fn a_trapping_map_mode_guest_is_disabled() {
+        let source = format!(
+            r#"
+(module
+  (memory (export "memory") 1 2)
+  (data (i32.const 1024) "trap")
+  (data (i32.const 1032) "Trap plugin")
+  (data (i32.const 2048) "{modes}")
+  (func (export "alloc") (param i32) (result i32) (i32.const 512))
+  (func (export "plugin_id") (result i64) (i64.const 0x040000000004))
+  (func (export "plugin_name") (result i64) (i64.const 0x04080000000B))
+  (func (export "abi_version") (result i32) (i32.const 2))
+  (func (export "validate") (param i32 i32) (result i64) (i64.const 0))
+  (func (export "map_overlays") (param i32 i32) (result i64) (i64.const 0))
+  (func (export "map_modes") (result i64) {modes_result})
+  (func (export "map_mode_event") (param i32 i32) (result i64)
+    (unreachable))
+)"#,
+            modes = escaped(V2_MODES),
+            modes_result = packed(2048, V2_MODES.len()),
+        );
+        let plugin =
+            WasmPlugin::from_bytes(source.as_bytes(), Limits::default()).expect("loads");
+        let data = DataSet::default();
+        let context = PluginContext::new(&data);
+        assert!(
+            plugin
+                .map_mode_event(&mode_event(MapModeEventKind::Press), &context)
+                .ops
+                .is_empty()
+        );
+        let reason = plugin.disabled_reason().expect("disabled");
+        assert!(reason.contains("trapped") || reason.contains("unreachable"), "{reason}");
+        assert!(plugin.validate(&data).is_empty());
+    }
+
+    #[test]
     fn a_v2_guest_without_the_event_export_reports_a_problem() {
         let modes = r#"[{"id":"m","name":"M","icon":"buildings"}]"#;
         let source = format!(

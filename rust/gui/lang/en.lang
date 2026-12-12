@@ -39,7 +39,7 @@ A 409 answer opens the conflict window; the changeset stays open until every con
 A closed way cannot be followed	A closed way cannot be followed
 A directory with the name already exists	A directory with the name already exists
 A file with the name already exists	A file with the name already exists
-A plugin can add validator checks and map overlays. See DESIGN.md, section Plugins, for the trait, the WASM ABI and how to build a guest.	A plugin can add validator checks and map overlays. See DESIGN.md, section Plugins, for the trait, the WASM ABI and how to build a guest.
+A plugin can add validator checks, map overlays and map modes. See DESIGN.md, section Plugins, for the trait, the WASM ABI and how to build a guest.	A plugin can add validator checks, map overlays and map modes. See DESIGN.md, section Plugins, for the trait, the WASM ABI and how to build a guest.
 A pure-Rust OpenStreetMap editor and validator.	A pure-Rust OpenStreetMap editor and validator.
 A relation cannot contain itself	A relation cannot contain itself
 A token is required to download from OSM.	A token is required to download from OSM.

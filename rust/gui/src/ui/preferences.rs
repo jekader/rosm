@@ -1646,7 +1646,7 @@ fn plugins_tab(app: &mut RosmApp, ui: &mut egui::Ui) {
     ui.label(
         RichText::new(
             tr.t(
-                "A plugin can add validator checks and map overlays. See DESIGN.md, \
+                "A plugin can add validator checks, map overlays and map modes. See DESIGN.md, \
                  section Plugins, for the trait, the WASM ABI and how to build a guest.",
             ),
         )

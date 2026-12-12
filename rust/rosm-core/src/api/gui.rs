@@ -1932,14 +1932,22 @@ pub fn parse_changesets(body: &str) -> Vec<Changeset> {
         }
         match element.name {
             "changeset" => {
-                let Some(id) = element.attr("id").and_then(|id| id.parse().ok()) else {
+                let Some(id) = element
+                    .attr("id")
+                    .and_then(|id| id.parse().ok())
+                    .filter(|id: &i64| *id > 0)
+                else {
                     continue;
                 };
+                let coordinate = |name: &str, limit: f64| -> Option<f64> {
+                    let value: f64 = element.attr(name)?.parse().ok()?;
+                    (value.is_finite() && (-limit..=limit).contains(&value)).then_some(value)
+                };
                 let bounds = match (
-                    element.attr("min_lat").and_then(|v| v.parse::<f64>().ok()),
-                    element.attr("min_lon").and_then(|v| v.parse::<f64>().ok()),
-                    element.attr("max_lat").and_then(|v| v.parse::<f64>().ok()),
-                    element.attr("max_lon").and_then(|v| v.parse::<f64>().ok()),
+                    coordinate("min_lat", 90.0),
+                    coordinate("min_lon", 180.0),
+                    coordinate("max_lat", 90.0),
+                    coordinate("max_lon", 180.0),
                 ) {
                     (Some(min_lat), Some(min_lon), Some(max_lat), Some(max_lon)) => {
                         Some(Bounds::new((min_lat, min_lon), (max_lat, max_lon)))
@@ -3101,6 +3109,63 @@ mod tests {
             "<osm><changeset id='12' open='true' min_lat='1' min_lon='2' max_lat='3'/></osm>",
         );
         assert_eq!(partial[0].bounds, None);
+    }
+
+    #[test]
+    fn malformed_changeset_xml_is_ignored_without_panicking() {
+        let bodies = [
+            "",
+            "<osm><changeset",
+            "<changeset id='1'",
+            "<foo/>",
+            "<osm></osm>",
+            "<osm><changeset id='abc'/></osm>",
+            "<osm><changeset id='1e999'/></osm>",
+            "<osm><changeset/></osm>",
+            "<osm><changeset id='1' changes_count='-5' comments_count='x'/></osm>",
+            "<osm><changeset id='1'><discussion><comment><text>no closing",
+            "<osm><changeset id='1'><tag k='a'/></changeset></osm>",
+            "<osm><changeset id='1' user='\u{0}\u{1}'/></osm>",
+        ];
+        for body in bodies {
+            let _ = parse_changesets(body);
+        }
+
+        // Only real, positive changeset ids become entries.
+        let changesets = parse_changesets(
+            "<osm><changeset id='0'/><changeset id='-3'/><changeset id='5'/></osm>",
+        );
+        assert_eq!(changesets.len(), 1);
+        assert_eq!(changesets[0].id, 5);
+
+        // A non-finite or out-of-range box is dropped instead of poisoning
+        // the viewport.
+        for attributes in [
+            "min_lat='NaN' min_lon='2' max_lat='3' max_lon='4'",
+            "min_lat='1' min_lon='2' max_lat='1e999' max_lon='4'",
+            "min_lat='1' min_lon='2' max_lat='3' max_lon='inf'",
+            "min_lat='91' min_lon='2' max_lat='92' max_lon='4'",
+        ] {
+            let changesets = parse_changesets(&format!(
+                "<osm><changeset id='1' {attributes}/></osm>"
+            ));
+            assert_eq!(changesets[0].bounds, None, "{attributes}");
+        }
+
+        // Duplicate attributes keep the first value, like the OSM reader.
+        let changesets = parse_changesets("<osm><changeset id='1' id='2'/></osm>");
+        assert_eq!(changesets[0].id, 1);
+    }
+
+    #[test]
+    fn deeply_nested_changeset_xml_is_scanned_iteratively() {
+        let deep = format!(
+            "<osm><changeset id='1'>{}{}</changeset></osm>",
+            "<a>".repeat(100_000),
+            "</a>".repeat(100_000)
+        );
+        let changesets = parse_changesets(&deep);
+        assert_eq!(changesets.len(), 1);
     }
 
     #[test]

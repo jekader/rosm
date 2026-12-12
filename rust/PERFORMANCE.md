@@ -1317,3 +1317,110 @@ Verification for this round:
 | `rosm` `cargo test` | 201 passed |
 | Recorded CLI replay | 397/397, fallback 0.0% |
 | `--validate-dump` on Liechtenstein | 4,451 findings, md5 `40d42cacdb1ee7897806ab6d221b15a8` unchanged |
+
+## Round 9 (item 86): frame HUD and adaptive detail
+
+The owner still perceives panning as less smooth than JOSM, but the headless
+benchmarks run on the software adapter (lavapipe/llvmpipe), so their frame
+times do not describe his GPU. Two pieces answer that: a HUD with real numbers
+on his machine, and a policy that degrades gracefully when a frame is slow.
+
+### The frame HUD
+
+`View → Frame HUD` (or Preferences → Rendering) draws a compact overlay at the
+bottom-left of the map. It is off by default and persisted as
+`[display] frame_hud = true`:
+
+```
+20.0 ms · 50 fps
+ui 4.0 ms · 12k vtx · LOD no labels
+```
+
+- **First line** - the total frame time, averaged over the last 30 frames, and
+  the fps it implies (`1000 / ms`). In the interactive shell this is wall-clock
+  time between frames, so it includes presentation and vsync; in
+  `--bench-frames`/`--screenshot` the same line is fed from the harness's
+  existing `FrameTiming` (`ui + tessellate + gpu`), not from new
+  instrumentation.
+- **Second line** - the UI build time of the last frame (time inside
+  `RosmApp::show`, excluding egui tessellation and the GPU), the estimated
+  vertices handed to egui (`PaintStats::estimated_vertices`), and the current
+  adaptive level.
+
+One idle gap is clamped to 250 ms before it enters the average, so a window
+left alone for minutes does not look like thirty slow frames. The HUD costs
+two text galleys and one background rectangle; nothing is timed per shape.
+
+### Adaptive detail
+
+Preferences → Rendering exposes the policy: **Off / Auto** (Auto is the
+default) and the four thresholds. The ladder only ever removes work:
+
+| Level | What it hides |
+| --- | --- |
+| `full` | nothing beyond the vertex plan |
+| `no labels` | node, way and area labels |
+| `no node dots` | the regular node symbols (selected/hovered nodes stay) |
+| `major only` | minor ways and areas |
+
+The controller reads the same 30-frame average as the HUD:
+
+- **drop** one level when the smoothed frame time stays **above 33 ms** for
+  **30 consecutive frames** (the defaults);
+- **restore** one level when it stays **below 20 ms** for **90 consecutive
+  frames** - a lower threshold for longer, the hysteresis;
+- a frame between the two thresholds resets both runs, so a frame time that
+  hovers in the band cannot climb down and back up;
+- every change resets the runs and moves exactly one level, so reaching
+  `major only` takes three sustained intervals and recovering takes three
+  longer ones.
+
+The thresholds are clamped to a sane order on load and on edit: recovery must
+be strictly below the drop threshold and its frame count at least the drop's.
+The policy is persistent (`adaptive_detail`, `adaptive_drop_ms`,
+`adaptive_drop_frames`, `adaptive_recover_ms`, `adaptive_recover_frames`).
+
+### Interaction with the vertex budget and the pan cache
+
+The vertex budget remains the hard cap. The adaptive level is applied *after*
+`Plan::for_scene` by zeroing label or node allowance (and it only ever skips
+minor shapes), so it can tighten a plan but never widen it; `Charge` still
+refuses anything past the budget at any level.
+
+The level is part of the pan-cache key. A level change invalidates the
+recorded scene, the next paint rebuilds it once and replays it, and following
+frames replay the rebuilt scene until the level changes again (tested with the
+build counter).
+
+### Measured behaviour
+
+`--bench-frames 10 --size 1280x800` on Liechtenstein (software adapter, this
+box) after the change:
+
+| Run | Frame | ui | tessellate | gpu |
+| --- | --- | --- | --- | --- |
+| bench-frames avg | 193.2 ms | 66.4 ms | 42.7 ms | 84.0 ms |
+
+That is ~5 fps on the software adapter, so Auto would step down once per
+sustained 30-frame interval (about 2 s each here) until `major only`. On a
+60 fps display the same policy reacts after half a second of misses and
+recovers after 1.5 s of comfortably fast frames. The HUD is the way to read the
+real numbers on the owner's GPU; a headless run states the policy and the
+level it painted at next to the frame report.
+
+### Tests
+
+- Ladder decisions on synthetic frame-time sequences: a drop at exactly the
+  frame count, one-level restores, the hysteresis band holding a level,
+  alternating slow/fast frames not oscillating, and a band frame resetting
+  both runs.
+- The moving average keeps exactly the last 30 frames, ignores non-finite
+  samples and clamps idle gaps.
+- The pan cache rebuilds exactly once per adaptive-level change.
+- The adaptive level can only lower the painted vertex count and never
+  exceeds the vertex budget; stepping through every level and back to `full`
+  restores the identical tessellated vertices (the golden suite renders with
+  adaptation off, i.e. `full`, and is byte-identical).
+- The HUD text is compact and uses only glyphs the bundled font has; the
+  overlay draws nothing while disabled and the two lines with values when
+  enabled.

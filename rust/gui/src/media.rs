@@ -375,7 +375,7 @@ impl Media {
     /// Plays one audio entry with the players installed on this machine.
     pub fn play_audio(&mut self, index: usize, now: Instant) -> Result<(), String> {
         let players = audio::available_players();
-        self.play_audio_with(index, &players, &audio::CommandSpawner, now)
+        self.play_audio_with(index, &players, &audio::CommandSpawner::default(), now)
     }
 
     /// Plays one audio entry with injected players and spawner, for tests.
@@ -1793,6 +1793,7 @@ mod tests {
             &self,
             _player: &PlayerBin,
             _path: &Path,
+            _start: f64,
         ) -> Result<Box<dyn crate::audio::ChildProcess>, String> {
             panic!("a player must not spawn when no decoder is installed")
         }

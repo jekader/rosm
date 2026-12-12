@@ -6,12 +6,21 @@
 //! libsndfile) or `aplay` (ALSA, WAV only). The player is resolved from `PATH`
 //! and never from a shell, and the recording path is passed as one argument.
 //!
+//! Neither player can start in the middle of a file: `paplay` has no start
+//! position option and `aplay` has none either (its `-d` is a duration, not an
+//! offset). [`Spawner::spawn`] still takes the requested start offset so a
+//! future player can use it, but [`player_args`] only puts it in the argument
+//! vector when [`PlayerKind::start_position_flag`] names an option, and both
+//! players return `None`. A seek therefore moves the clock and the play head,
+//! not the sound.
+//!
 //! The playback position is tracked in the UI from the wall clock: the child
 //! process gives no position feedback, so the position is the position at the
 //! last transition plus the time elapsed since the child started, plus the seek
 //! offset of a progress-bar click. `Instant` is passed in by the caller, which
 //! makes the maths testable with a fake clock, and the child process is behind
-//! [`Spawner`]/[`ChildProcess`] so tests never start a real player.
+//! [`Spawner`]/[`ChildProcess`] so unit tests never start a real player. The
+//! one opt-in smoke test (`ROSM_AUDIO_SMOKE=1`) does start a real player.
 //!
 //! Every transition that stops the sound (pause, stop, seek to the end, layer
 //! close, app exit) kills the child, and [`Playback::drop`] kills it as a last
@@ -92,6 +101,17 @@ impl PlayerKind {
         match self {
             Self::Paplay => true,
             Self::Aplay => format == AudioFormat::Wav,
+        }
+    }
+
+    /// The option that starts playback at a position, when the player has
+    /// one. Neither system player can start mid-file: `paplay` has no start
+    /// position option and `aplay`'s `-d` is a duration. The start offset is
+    /// therefore never put in the argument vector, and a seek only moves the
+    /// UI clock (see [`crate::audio`]).
+    pub fn start_position_flag(self) -> Option<&'static str> {
+        match self {
+            Self::Paplay | Self::Aplay => None,
         }
     }
 }
@@ -200,25 +220,69 @@ impl ChildProcess for Child {
 
 /// Starts a player for a recording.
 pub trait Spawner {
+    /// Starts `player` on `path`. `start` is the position in seconds the
+    /// sound should begin at; players without a start position option ignore
+    /// it (see [`PlayerKind::start_position_flag`]).
     fn spawn(
         &self,
         player: &PlayerBin,
         path: &Path,
+        start: f64,
     ) -> Result<Box<dyn ChildProcess>, String>;
+}
+
+/// The argument vector of a player: options first, the recording last.
+///
+/// `volume` is only passed to `paplay` (`--volume`, 0..=65536); `aplay` has no
+/// volume option and a silent file is already quiet. The start offset is only
+/// added when the player names an option for it, which neither does today.
+pub fn player_args(
+    player: PlayerKind,
+    path: &Path,
+    start: f64,
+    volume: Option<u16>,
+) -> Vec<OsString> {
+    let mut args: Vec<OsString> = Vec::new();
+    if player == PlayerKind::Paplay
+        && let Some(volume) = volume
+    {
+        args.push(format!("--volume={}", volume).into());
+    }
+    if start.is_finite()
+        && start > 0.0
+        && let Some(flag) = player.start_position_flag()
+    {
+        args.push(flag.into());
+        args.push(format!("{start:.3}").into());
+    }
+    args.push(path.as_os_str().to_owned());
+    args
 }
 
 /// The real spawner: an argument vector, no shell, the path as one argument.
 #[derive(Clone, Copy, Debug, Default)]
-pub struct CommandSpawner;
+pub struct CommandSpawner {
+    /// `--volume` for `paplay`; `None` keeps the player's own volume. The
+    /// opt-in smoke test uses `Some(1)` so it is barely audible.
+    pub volume: Option<u16>,
+}
+
+impl CommandSpawner {
+    /// A spawner that asks `paplay` for the quietest non-zero volume.
+    pub fn quiet() -> Self {
+        Self { volume: Some(1) }
+    }
+}
 
 impl Spawner for CommandSpawner {
     fn spawn(
         &self,
         player: &PlayerBin,
         path: &Path,
+        start: f64,
     ) -> Result<Box<dyn ChildProcess>, String> {
         let child = Command::new(&player.path)
-            .arg(path)
+            .args(player_args(player.kind, path, start, self.volume))
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
@@ -315,7 +379,7 @@ impl Playback {
         {
             position = 0.0;
         }
-        let child = spawner.spawn(&player, path)?;
+        let child = spawner.spawn(&player, path, 0.0)?;
         self.child = Some(child);
         self.player = Some(player);
         self.path = Some(path.to_path_buf());
@@ -467,7 +531,7 @@ mod tests {
 
     #[derive(Default)]
     struct FakeSpawner {
-        spawned: RefCell<Vec<(PlayerBin, PathBuf)>>,
+        spawned: RefCell<Vec<(PlayerBin, PathBuf, f64)>>,
         killed: Rc<Cell<bool>>,
         exited: Rc<Cell<bool>>,
         fail: bool,
@@ -478,13 +542,14 @@ mod tests {
             &self,
             player: &PlayerBin,
             path: &Path,
+            start: f64,
         ) -> Result<Box<dyn ChildProcess>, String> {
             if self.fail {
                 return Err("boom".to_owned());
             }
             self.spawned
                 .borrow_mut()
-                .push((player.clone(), path.to_path_buf()));
+                .push((player.clone(), path.to_path_buf(), start));
             Ok(Box::new(FakeChild {
                 killed: self.killed.clone(),
                 exited: self.exited.clone(),
@@ -566,6 +631,166 @@ mod tests {
         let players = available_players_with(&mut which);
         assert_eq!(players.len(), 1);
         assert_eq!(players[0].kind, PlayerKind::Paplay);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn player_arguments_put_options_before_the_recording() {
+        let path = Path::new("/tmp/rec.wav");
+        // Neither player has a start position option, so the offset is never
+        // passed: a seek cannot restart the sound mid-file.
+        for kind in PlayerKind::ALL {
+            assert_eq!(kind.start_position_flag(), None);
+            assert_eq!(player_args(kind, path, 0.0, None), vec![path.as_os_str()]);
+            assert_eq!(
+                player_args(kind, path, 12.5, None),
+                vec![path.as_os_str()]
+            );
+        }
+        // paplay takes a volume; aplay has no such option.
+        assert_eq!(
+            player_args(PlayerKind::Paplay, path, 0.0, Some(1)),
+            vec![OsString::from("--volume=1"), path.as_os_str().to_owned()]
+        );
+        assert_eq!(
+            player_args(PlayerKind::Aplay, path, 0.0, Some(1)),
+            vec![path.as_os_str()]
+        );
+        // A non-finite or negative offset is not an option value either.
+        assert_eq!(
+            player_args(PlayerKind::Paplay, path, f64::NAN, None),
+            vec![path.as_os_str()]
+        );
+    }
+
+    /// A player script that records its argv and then waits to be killed.
+    #[cfg(unix)]
+    fn stub_player(dir: &Path) -> (PlayerBin, PathBuf) {
+        use std::os::unix::fs::PermissionsExt;
+        let log = dir.join("argv.log");
+        let script = dir.join("paplay");
+        std::fs::write(
+            &script,
+            format!(
+                "#!/bin/sh\nprintf '%s\\n' \"$@\" > '{}'\nsleep 30\n",
+                log.display()
+            ),
+        )
+        .unwrap();
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+        (
+            PlayerBin {
+                kind: PlayerKind::Paplay,
+                path: script,
+            },
+            log,
+        )
+    }
+
+    #[cfg(unix)]
+    fn wait_for_log(path: &Path) -> Vec<String> {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            if let Ok(text) = std::fs::read_to_string(path) {
+                return text.lines().map(str::to_owned).collect();
+            }
+            assert!(Instant::now() < deadline, "the stub player wrote no argv");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_stub_player_records_the_binary_argument_and_is_killed() {
+        let dir = std::env::temp_dir().join(format!(
+            "rosm-audio-stub-{}-{:?}",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (player, log) = stub_player(&dir);
+        let wav = dir.join("rec.wav");
+        std::fs::write(&wav, b"RIFF").unwrap();
+
+        let mut child = CommandSpawner::default()
+            .spawn(&player, &wav, 0.0)
+            .expect("the stub spawns");
+        assert_eq!(wait_for_log(&log), vec![wav.display().to_string()]);
+        child.kill().unwrap();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while child.try_wait().unwrap().is_none() {
+            assert!(Instant::now() < deadline, "kill ends the child");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+
+        // The volume option comes before the recording.
+        std::fs::remove_file(&log).unwrap();
+        let mut quiet = CommandSpawner::quiet()
+            .spawn(&player, &wav, 0.0)
+            .expect("the stub spawns");
+        assert_eq!(
+            wait_for_log(&log),
+            vec!["--volume=1".to_owned(), wav.display().to_string()]
+        );
+        quiet.kill().unwrap();
+        let _ = quiet.try_wait();
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// A 0.2 s silent 8 kHz mono 16-bit WAV.
+    fn silent_wav() -> Vec<u8> {
+        let samples = 1_600u32; // 0.2 s at 8000 Hz
+        let data = samples * 2;
+        let mut wav = Vec::new();
+        wav.extend(b"RIFF");
+        wav.extend((36 + data).to_le_bytes());
+        wav.extend(b"WAVE");
+        wav.extend(b"fmt ");
+        wav.extend(16u32.to_le_bytes());
+        wav.extend(1u16.to_le_bytes()); // PCM
+        wav.extend(1u16.to_le_bytes()); // mono
+        wav.extend(8_000u32.to_le_bytes());
+        wav.extend(16_000u32.to_le_bytes());
+        wav.extend(2u16.to_le_bytes());
+        wav.extend(16u16.to_le_bytes());
+        wav.extend(b"data");
+        wav.extend(data.to_le_bytes());
+        wav.extend(vec![0u8; data as usize]);
+        wav
+    }
+
+    /// Opt-in real playback: needs a sound sink, so CI and headless runs skip
+    /// it. Run with `ROSM_AUDIO_SMOKE=1 cargo test audio_smoke -- --ignored`.
+    #[test]
+    #[ignore = "starts a real player; needs an audio sink (ROSM_AUDIO_SMOKE=1)"]
+    fn audio_smoke_plays_a_silent_wav() {
+        if std::env::var("ROSM_AUDIO_SMOKE").as_deref() != Ok("1") {
+            eprintln!("ROSM_AUDIO_SMOKE is not 1; skipping the real playback test");
+            return;
+        }
+        let dir = std::env::temp_dir().join(format!("rosm-audio-smoke-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let wav = dir.join("silence.wav");
+        std::fs::write(&wav, silent_wav()).unwrap();
+        let players = available_players();
+        let player = choose_player(&players, AudioFormat::Wav).expect("a player is installed");
+        let mut child = CommandSpawner::quiet()
+            .spawn(&player, &wav, 0.0)
+            .expect("the player starts");
+        let deadline = Instant::now() + Duration::from_secs(10);
+        let status = loop {
+            match child.try_wait().unwrap() {
+                Some(status) => break status,
+                None if Instant::now() < deadline => {
+                    std::thread::sleep(Duration::from_millis(20));
+                }
+                None => {
+                    let _ = child.kill();
+                    panic!("{} did not finish playing", player.path.display());
+                }
+            }
+        };
+        assert_eq!(status, 0, "{} failed", player.path.display());
         let _ = std::fs::remove_dir_all(dir);
     }
 

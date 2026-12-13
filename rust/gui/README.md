@@ -670,6 +670,10 @@ Plugins with the same name, description and enable checkbox. The choice is
 written to the `[plugins]` table of the configuration file and applies at the
 next start.
 
+See [plugins/README.md](plugins/README.md) for the contributor guide: a minimal
+guest, the versioned ABI reference, limits and debugging, plus two buildable
+examples under `plugins/examples/`.
+
 Two built-in examples ship with the app and are off by default:
 
 - **FIXME checker** adds every `fixme` tag on a node, way or relation to the

@@ -869,6 +869,11 @@ are listed in the same Preferences tab, stored in the same `[plugins]` table,
 and run the same hooks: read-only validator findings and overlays, plus an
 allow-listed map-mode edit path.
 
+**Contributor guide.** [plugins/README.md](plugins/README.md) is the single
+page for writing a guest: a minimal crate and WAT module, every ABI version
+from v1 to v2.4 as tables, the exact limits, the trust model and debugging.
+Two buildable examples live under `plugins/examples/`.
+
 **Where it lives.** The trait, registry and built-in examples are in
 `rosm-core/src/plugin.rs` and `rosm-core/src/plugin/builtin.rs`; the WASM host
 and ABI are in `rosm-core/src/plugin/wasm.rs`, behind the off-by-default

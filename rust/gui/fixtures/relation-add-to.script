@@ -1,0 +1,7 @@
+# Scripted state for docs/relation-add-to.png: the add-to-relation picker
+# with the relation list filtered and the role typed.
+select node:2
+relations-add-open
+relations-add-filter Park
+relations-add-target relation:20
+relations-add-role platform

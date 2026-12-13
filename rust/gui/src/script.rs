@@ -511,6 +511,7 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
             };
             app.open_relation_editor(id);
         }
+        "relation-close" => app.shell.relation_editor.close(),
         "preset" => {
             app.shell.preset_query = rest.to_owned();
             app.open_presets();
@@ -1093,7 +1094,7 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
             app.shell.right_dock_open = open;
         }
         "dock-section" => {
-            // dock-section layers|tags|data-browser|changesets|notes|validator on|off
+            // dock-section layers|tags|relations|data-browser|changesets|notes|validator on|off
             let mut parts = rest.split_whitespace();
             let section = parts
                 .next()
@@ -1105,6 +1106,7 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
             match section {
                 "layers" => app.shell.layers_section_open = open,
                 "tags" => app.shell.tags_section_open = open,
+                "relations" => app.shell.relations_section_open = open,
                 "data-browser" | "data" => app.shell.data_browser_section_open = open,
                 "changesets" => app.shell.changesets_section_open = open,
                 "notes" => app.shell.notes_section_open = open,
@@ -1815,6 +1817,35 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
         "relation-filter" => {
             app.shell.relation_editor.member_filter = rest.trim().to_owned();
         }
+        "relations-target" => {
+            let primitive = parse_primitive(rest)?;
+            let PrimitiveRef::Relation(id) = primitive else {
+                return Err(format!("{} is not a relation", primitive.label()));
+            };
+            app.relations_panel.target = Some(id);
+        }
+        "relations-filter" => {
+            app.relations_panel.member_filter = rest.trim().to_owned();
+        }
+        "relations-add-open" => app.relations_panel.add_open = true,
+        "relations-add-filter" => {
+            app.relations_panel.add_filter = rest.trim().to_owned();
+        }
+        "relations-add-target" => {
+            let primitive = parse_primitive(rest)?;
+            let PrimitiveRef::Relation(id) = primitive else {
+                return Err(format!("{} is not a relation", primitive.label()));
+            };
+            app.relations_panel.add_target = Some(id);
+        }
+        "relations-add-role" => {
+            app.relations_panel.add_role = rest.trim().to_owned();
+        }
+        "relations-new-open" => app.relations_panel.new_open = true,
+        "relations-new-role" => {
+            app.relations_panel.new_role = rest.trim().to_owned();
+        }
+        "relations-remove-open" => app.relations_panel.remove_open = true,
         "relation-remove" => {
             let indices: Result<Vec<usize>, String> = rest
                 .split_whitespace()
@@ -2417,7 +2448,7 @@ mod tests {
         let mut app = app();
         run_script(
             &mut app,
-            "help\ndock-section tags off\ndock off\n\
+            "help\ndock-section tags off\ndock-section relations off\ndock off\n\
              gpx fixtures/track.gpx\ngpx-remove 0\n\
              notes-demo\nnote-filter open\nnote-detail 102\nnote-detail-close\n\
              notes-layer off\nclose-dialog\n",
@@ -2425,6 +2456,7 @@ mod tests {
         .unwrap();
         assert!(!app.shell.help.open);
         assert!(!app.shell.tags_section_open);
+        assert!(!app.shell.relations_section_open);
         assert!(!app.shell.right_dock_open);
         assert!(app.layers.items.is_empty());
         assert!(!app.services.notes.visible);

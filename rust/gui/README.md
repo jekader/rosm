@@ -192,13 +192,22 @@ The fixture is a copy of `test/data/crossingWays.osm` from the JOSM test data.
 - **Right dock**: one scrollable stack of collapsible sections in JOSM order:
   Layers first (data, imagery and GPX layers with visibility, merge and remove,
   node/way toggles, Fit to data), then Tags (the inspector for the selected
-  primitive), then the optional Data browser, Changesets, Notes and Validator
-  sections. Every section is toggled in View → Dock sections and the choice is
-  persisted; the data browser stays hidden by default because its full
-  primitive tree is slow at real data volumes.
+  primitive), then Relations (parent relations of the selection and the members
+  of the opened relation, with add/remove/new actions), then the optional Data
+  browser, Changesets, Notes and Validator sections. Every section is toggled in
+  View → Dock sections and the choice is persisted; the data browser stays
+  hidden by default because its full primitive tree is slow at real data
+  volumes.
 - **Tags**: full-width spreadsheet-style key/value table (thin grid lines,
   `Tag`/`Value` headers that sort, empty a value to remove it) committing
-  through the core.
+  through the core. Below it, Memberships lists the parent relations of the
+  selection with the member role (grouped by relation for a multi-selection),
+  and adds the selection to an existing relation or a new one.
+- **Relations**: the dock section lists the parent relations of the selection
+  (click one to open the relation editor), the members of the relation opened
+  there with a filter box, "Select in map", and the add/remove/new relation
+  actions. A member row selects that primitive and keeps the relation open;
+  only memberships change, never the primitives, and every action is undoable.
 - **Map canvas**: ways and nodes with drag-to-pan, wheel zoom at the cursor,
   fit, click-to-select (shift-click adds/toggles), drag-to-move selected nodes,
   and the draw-way tool with node snapping and a rubber-band preview.
@@ -903,6 +912,9 @@ cargo run -- --screenshot docs/search.png --script fixtures/search.script fixtur
 cargo run -- --screenshot docs/advanced-info.png --script fixtures/inspect.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/filter.png --script fixtures/filter.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/relations.png --script fixtures/relation.script fixtures/crossingWays.osm
+cargo run -- --screenshot docs/relation-memberships.png --script fixtures/relation-memberships.script fixtures/relation-memberships.osm
+cargo run -- --screenshot docs/relations-panel.png --script fixtures/relations-panel.script fixtures/relation-memberships.osm
+cargo run -- --screenshot docs/relation-add-to.png --script fixtures/relation-add-to.script fixtures/relation-memberships.osm
 cargo run -- --screenshot docs/relation-list.png --script fixtures/relation-list.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/merge-selection.png --script fixtures/merge-selection.script fixtures/crossingWays.osm
 cargo run -- --screenshot docs/download-along.png --script fixtures/download-along.script fixtures/crossingWays.osm
@@ -1029,6 +1041,8 @@ detail (see [DESIGN.md](DESIGN.md#rendering-and-large-data-sets)).
 `docs/map.png`,
 `docs/selection.png`, `docs/editing.png`, `docs/ways.png`, `docs/lasso.png`,
 `docs/search.png`, `docs/relations.png`, `docs/relation-list.png`,
+`docs/relation-memberships.png`, `docs/relations-panel.png`,
+`docs/relation-add-to.png`,
 `docs/presets.png`, `docs/tags.png`, `docs/multi-tags.png`, `docs/extrude.png`,
 `docs/accuracy.png`, `docs/parallel.png`, `docs/follow.png`,
 `docs/align-circle.png`, `docs/create-circle.png`, `docs/orthogonalize.png`,

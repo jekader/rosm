@@ -8,7 +8,8 @@ use super::theme;
 use crate::app::RosmApp;
 use crate::layer_dock::{self, LayerKind, LayerRef, LayerRow};
 use crate::layers::Layer;
-use crate::osm::{Node, PrimitiveRef, Relation, Tags, Way};
+use crate::osm::{Member, Node, PrimitiveRef, Relation, Tags, Way};
+use crate::relations::{ParentGroup, RelationSummary, member_matches};
 use crate::tags::{TagEdit, TagField, TagSuggestions};
 use crate::tools::Selection;
 
@@ -50,7 +51,11 @@ pub fn show_right(app: &mut RosmApp, ui: &mut egui::Ui) {
                 .auto_shrink([false, false])
                 .show(ui, |ui| {
                     for section in sections {
-                        CollapsingHeader::new(RichText::new(tr.t(section.label())).strong())
+                        let label = match section {
+                            DockSection::Relations => relations_header_label(app, tr),
+                            _ => tr.t(section.label()).to_owned(),
+                        };
+                        CollapsingHeader::new(RichText::new(label).strong())
                             .id_salt(("dock-section", section.label()))
                             .default_open(true)
                             .show(ui, |ui| section_contents(app, ui, section));
@@ -108,6 +113,7 @@ fn section_contents(app: &mut RosmApp, ui: &mut egui::Ui, section: DockSection) 
     match section {
         DockSection::Layers => layer_list(app, ui),
         DockSection::Tags => tags_contents(app, ui),
+        DockSection::Relations => relations_section(app, ui),
         DockSection::DataBrowser => data_tree(app, ui),
         DockSection::Changesets => changesets_section(app, ui),
         DockSection::Notes => notes_section(app, ui),
@@ -1273,6 +1279,7 @@ fn show_primitive(app: &mut RosmApp, ui: &mut egui::Ui, primitive: PrimitiveRef)
     }
     ui.add_space(4.0);
     tag_editor(app, ui);
+    memberships_section(app, ui, &[primitive]);
 }
 
 const TAG_ROW_HEIGHT: f32 = 24.0;
@@ -1780,6 +1787,8 @@ fn multi_inspector(app: &mut RosmApp, ui: &mut egui::Ui) {
 
     ensure_multi_tags(app);
     multi_tag_editor(app, ui);
+    let selection = app.shell.selection.items().to_vec();
+    memberships_section(app, ui, &selection);
     ui.add_space(8.0);
     ui.label(
         RichText::new(tr.t(
@@ -1911,6 +1920,323 @@ fn multi_tag_editor(app: &mut RosmApp, ui: &mut egui::Ui) {
     if let Some(edit) = edit {
         app.apply_multi_tag_edit(edit);
     }
+}
+
+// ---------------------------------------------------------------------------
+// Relation memberships and the Relations dock panel
+// ---------------------------------------------------------------------------
+
+/// The "Memberships" block under the tag table: the parent relations of the
+/// selection with this member's role, plus the add/new actions.
+fn memberships_section(app: &mut RosmApp, ui: &mut egui::Ui, primitives: &[PrimitiveRef]) {
+    if primitives.is_empty() {
+        return;
+    }
+    let tr = app.shell.language;
+    ui.add_space(8.0);
+    ui.separator();
+    ui.label(RichText::new(tr.t("Memberships")).strong());
+    let groups = app.parent_groups(primitives);
+    if groups.is_empty() {
+        ui.label(
+            RichText::new(tr.t("Not a member of any relation"))
+                .weak()
+                .size(11.5),
+        );
+    } else {
+        for group in &groups {
+            parent_group_row(app, ui, group, false);
+        }
+    }
+    ui.horizontal_wrapped(|ui| {
+        if ui
+            .small_button(tr.t("Add to relation…"))
+            .on_hover_text(tr.t("Append the selection to an existing relation"))
+            .clicked()
+        {
+            app.relations_panel.add_open = true;
+        }
+        if ui
+            .small_button(tr.t("New relation…"))
+            .on_hover_text(tr.t("Create a relation from the selection"))
+            .clicked()
+        {
+            app.create_relation_from_selection();
+        }
+    });
+}
+
+/// One parent-relation row shared by the memberships block and the panel.
+/// The panel includes the relation's member count, the tags block does not.
+fn parent_group_row(
+    app: &mut RosmApp,
+    ui: &mut egui::Ui,
+    group: &ParentGroup,
+    with_count: bool,
+) {
+    let tr = app.shell.language;
+    let summary = app.relation_summary(group.relation);
+    let label = relation_row_label(group.relation, summary.as_ref(), tr, with_count);
+    let roles = group.roles();
+    let role_text = role_summary(&roles, group.selected_count(), tr);
+    let hover = group
+        .members
+        .iter()
+        .map(|(primitive, role)| format!("{}: {}", primitive.label(), role_label(role, tr)))
+        .collect::<Vec<_>>()
+        .join("\n");
+    ui.horizontal_wrapped(|ui| {
+        let active = app.shell.relation_editor.target == Some(group.relation);
+        if ui
+            .selectable_label(active, label)
+            .on_hover_text(tr.t("Open this relation in the editor"))
+            .clicked()
+        {
+            app.open_relation_editor(group.relation);
+        }
+        if !role_text.is_empty() {
+            ui.label(RichText::new(role_text).weak().size(11.5))
+                .on_hover_text(hover);
+        }
+    });
+}
+
+/// `Relation 20: Park [multipolygon]`, with the member count when asked.
+pub(crate) fn relation_row_label(
+    id: i64,
+    summary: Option<&RelationSummary>,
+    tr: crate::i18n::Language,
+    with_count: bool,
+) -> String {
+    let name = summary.and_then(|summary| summary.name.clone());
+    let kind = summary.and_then(|summary| summary.kind.clone());
+    let mut title = name
+        .clone()
+        .or_else(|| kind.clone())
+        .unwrap_or_else(|| tr.t("unnamed relation").to_owned());
+    if name.is_some()
+        && let Some(kind) = kind
+    {
+        title.push_str(&format!(" [{kind}]"));
+    }
+    if with_count {
+        let count = summary.map(|summary| summary.members).unwrap_or(0);
+        tr.tf(
+            "Relation {0}: {1} ({2} members)",
+            &[&id, &title, &count],
+        )
+    } else {
+        format!("{} {}: {title}", tr.t("Relation"), id)
+    }
+}
+
+fn role_label(role: &str, tr: crate::i18n::Language) -> String {
+    if role.is_empty() {
+        tr.t("no role").to_owned()
+    } else {
+        role.to_owned()
+    }
+}
+
+/// The role column of a parent row: the role for one member, the count and
+/// distinct roles for several.
+fn role_summary(roles: &[String], count: usize, tr: crate::i18n::Language) -> String {
+    if roles.is_empty() {
+        return String::new();
+    }
+    if count <= 1 {
+        return role_label(&roles[0], tr);
+    }
+    let joined = roles
+        .iter()
+        .map(|role| role_label(role, tr))
+        .collect::<Vec<_>>()
+        .join(", ");
+    tr.tf("{0} members: {1}", &[&count, &joined])
+}
+
+/// The section header counts: parent relations of the selection and members
+/// of the relation opened in the panel.
+fn relations_header_label(app: &RosmApp, tr: crate::i18n::Language) -> String {
+    let parents = app.parent_groups(app.shell.selection.items()).len();
+    let members = app
+        .relations_panel
+        .target
+        .and_then(|id| app.editor.data.relation(id))
+        .filter(|relation| !relation.deleted)
+        .map(|relation| relation.members.len())
+        .unwrap_or(0);
+    tr.tf(
+        "Relations ({0} parent(s), {1} member(s))",
+        &[&parents, &members],
+    )
+}
+
+fn relations_section(app: &mut RosmApp, ui: &mut egui::Ui) {
+    let tr = app.shell.language;
+    if let Some(id) = app.relations_panel.target
+        && !app
+            .editor
+            .data
+            .relation(id)
+            .is_some_and(|relation| !relation.deleted)
+    {
+        app.relations_panel.target = None;
+    }
+    ui.horizontal_wrapped(|ui| {
+        if ui
+            .button(tr.t("New relation"))
+            .on_hover_text(tr.t(
+                "Create an empty relation, or one from the selection with a role",
+            ))
+            .clicked()
+        {
+            if app.shell.selection.is_empty() {
+                app.create_empty_relation();
+            } else {
+                app.relations_panel.new_open = true;
+            }
+        }
+        let has_selection = !app.shell.selection.is_empty();
+        if ui
+            .add_enabled(
+                has_selection,
+                egui::Button::new(tr.t("Add selection to relation…")),
+            )
+            .on_hover_text(tr.t("Append the selection to an existing relation"))
+            .clicked()
+        {
+            app.relations_panel.add_open = true;
+        }
+        if ui
+            .add_enabled(
+                has_selection,
+                egui::Button::new(tr.t("Remove selection from relation…")),
+            )
+            .on_hover_text(tr.t("Drop the memberships but keep the objects"))
+            .clicked()
+        {
+            app.relations_panel.remove_open = true;
+        }
+    });
+    ui.add_space(4.0);
+    ui.label(RichText::new(tr.t("Parent relations of the selection")).strong());
+    let selection = app.shell.selection.items().to_vec();
+    if selection.is_empty() {
+        ui.label(RichText::new(tr.t("Nothing selected")).weak().size(11.5));
+    } else {
+        let groups = app.parent_groups(&selection);
+        if groups.is_empty() {
+            ui.label(
+                RichText::new(tr.t("Not a member of any relation"))
+                    .weak()
+                    .size(11.5),
+            );
+        }
+        for group in &groups {
+            parent_group_row(app, ui, group, true);
+        }
+    }
+    let Some(id) = app.relations_panel.target else {
+        return;
+    };
+    ui.add_space(4.0);
+    ui.separator();
+    relation_members_panel(app, ui, id);
+}
+
+/// The member list of the relation opened in the panel, with the editor's
+/// filter grammar and a "Select in map" action.
+fn relation_members_panel(app: &mut RosmApp, ui: &mut egui::Ui, id: i64) {
+    let tr = app.shell.language;
+    let Some(summary) = app.relation_summary(id) else {
+        return;
+    };
+    ui.horizontal_wrapped(|ui| {
+        ui.label(RichText::new(format!("{} {}", tr.t("Relation"), id)).strong());
+        let title = summary
+            .name
+            .clone()
+            .or_else(|| summary.kind.clone())
+            .unwrap_or_else(|| tr.t("unnamed relation").to_owned());
+        ui.label(RichText::new(title).weak());
+        if ui
+            .small_button(tr.t("Select in map"))
+            .on_hover_text(tr.t("Select every downloaded member"))
+            .clicked()
+        {
+            app.select_members_of(id);
+        }
+        if ui
+            .small_button(tr.t("Edit relation…"))
+            .on_hover_text(tr.t("Open the member table"))
+            .clicked()
+        {
+            app.open_relation_editor(id);
+        }
+    });
+    ui.horizontal(|ui| {
+        ui.label(RichText::new(tr.t("Filter members")).weak());
+        ui.add(
+            egui::TextEdit::singleline(&mut app.relations_panel.member_filter)
+                .desired_width(f32::INFINITY)
+                .hint_text(tr.t("type:way role:outer n123")),
+        );
+    });
+    let filter = app.relations_panel.member_filter.clone();
+    let rows: Vec<(PrimitiveRef, String, bool)> = app
+        .editor
+        .members_of(id)
+        .into_iter()
+        .filter_map(|member| {
+            let model = Member {
+                kind: member.kind().to_owned(),
+                id: member.id(),
+                role: member.role.clone(),
+            };
+            if !member_matches(&model, &filter) {
+                return None;
+            }
+            let primitive = PrimitiveRef::from(member.primitive);
+            let present = crate::osm::is_live(&app.editor.data, primitive);
+            Some((primitive, member.role, present))
+        })
+        .collect();
+    if rows.is_empty() {
+        ui.label(
+            RichText::new(if filter.trim().is_empty() {
+                tr.t("The relation has no members.")
+            } else {
+                tr.t("No member matches the filter.")
+            })
+            .weak()
+            .size(11.5),
+        );
+        return;
+    }
+    egui::ScrollArea::vertical()
+        .max_height(220.0)
+        .auto_shrink([false, true])
+        .show(ui, |ui| {
+            for (primitive, role, present) in rows {
+                let mut text = format!("{} ({})", primitive.label(), role_label(&role, tr));
+                if !present {
+                    text.push_str(&format!(" ({})", tr.t("missing")));
+                }
+                let rich = if present {
+                    RichText::new(text).monospace()
+                } else {
+                    RichText::new(text).monospace().weak().italics()
+                };
+                if ui
+                    .selectable_label(app.shell.selection.contains(primitive), rich)
+                    .on_hover_text(tr.t("Select this member in the map"))
+                    .clicked()
+                {
+                    app.select_primitive(primitive);
+                }
+            }
+        });
 }
 
 fn empty_inspector(ui: &mut egui::Ui, tr: crate::i18n::Language) {
@@ -2099,6 +2425,126 @@ mod tests {
             layer: LayerRef::Data(0),
         });
         run_dock_frame(&mut app);
+    }
+
+    #[test]
+    fn the_memberships_section_lists_each_parent_relation_and_its_role() {
+        let mut app = RosmApp::new(rosm_core::xml::parse_str(
+            "<osm version='0.6'>\
+               <node id='1' lat='1' lon='1'/>\
+               <node id='2' lat='2' lon='2'/>\
+               <relation id='20'><member type='node' ref='1' role='label'/>\
+                 <tag k='name' v='Park'/></relation>\
+               <relation id='30'><member type='node' ref='1' role='stop'/></relation>\
+             </osm>",
+        ));
+        app.shell.selection.set(PrimitiveRef::Node(1));
+        app.reload_tags();
+        let texts = render_memberships(&mut app, PrimitiveRef::Node(1));
+        assert!(texts.iter().any(|text| text == "Memberships"), "{texts:?}");
+        assert!(
+            texts
+                .iter()
+                .any(|text| text.contains("Relation 20") && text.contains("Park")),
+            "{texts:?}"
+        );
+        assert!(texts.iter().any(|text| text == "label"), "{texts:?}");
+        assert!(
+            texts.iter().any(|text| text.contains("Relation 30")),
+            "{texts:?}"
+        );
+        assert!(texts.iter().any(|text| text == "stop"), "{texts:?}");
+
+        // A primitive outside every relation says so.
+        let texts = render_memberships(&mut app, PrimitiveRef::Node(2));
+        assert!(
+            texts.iter().any(|text| text == "Not a member of any relation"),
+            "{texts:?}"
+        );
+    }
+
+    fn render_memberships(app: &mut RosmApp, primitive: PrimitiveRef) -> Vec<String> {
+        let ctx = egui::Context::default();
+        let mut input = egui::RawInput::default();
+        input.screen_rect = Some(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::vec2(420.0, 700.0),
+        ));
+        let mut output = ctx.run_ui(input, |ui| {
+            egui::ScrollArea::vertical().show(ui, |ui| {
+                memberships_section(app, ui, &[primitive]);
+            });
+        });
+        output.textures_delta.clear();
+        let mut texts = Vec::new();
+        for clipped in &output.shapes {
+            collect_text(&clipped.shape, &mut texts);
+        }
+        texts
+    }
+
+    #[test]
+    fn the_relations_section_lists_parents_and_the_opened_relation_members() {
+        let mut app = RosmApp::new(rosm_core::xml::parse_str(
+            "<osm version='0.6'>\
+               <node id='1' lat='1' lon='1'/>\
+               <way id='10'><nd ref='1'/></way>\
+               <relation id='20'>\
+                 <member type='node' ref='1' role='label'/>\
+                 <member type='way' ref='10' role='outer'/>\
+                 <tag k='name' v='Park'/>\
+               </relation>\
+               <relation id='30'><member type='node' ref='1' role='stop'/></relation>\
+             </osm>",
+        ));
+        app.shell.selection.set(PrimitiveRef::Node(1));
+        app.relations_panel.target = Some(20);
+        let header = relations_header_label(&app, crate::i18n::Language::english());
+        assert!(header.contains("2 parent"), "{header}");
+        assert!(header.contains("2 member"), "{header}");
+
+        let texts = render_relations_section(&mut app);
+        for expected in [
+            "Parent relations of the selection",
+            "Relation 20",
+            "label",
+            "Relation 30",
+            "stop",
+            "Node 1",
+            "Way 10",
+            "outer",
+        ] {
+            assert!(
+                texts.iter().any(|text| text.contains(expected)),
+                "{expected:?} missing: {texts:?}"
+            );
+        }
+
+        // The member filter uses the relation editor's grammar.
+        app.relations_panel.member_filter = "type:way".to_owned();
+        let texts = render_relations_section(&mut app);
+        assert!(texts.iter().any(|text| text.contains("Way 10")), "{texts:?}");
+        assert!(!texts.iter().any(|text| text.contains("Node 1")), "{texts:?}");
+    }
+
+    fn render_relations_section(app: &mut RosmApp) -> Vec<String> {
+        let ctx = egui::Context::default();
+        let mut input = egui::RawInput::default();
+        input.screen_rect = Some(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::vec2(420.0, 700.0),
+        ));
+        let mut output = ctx.run_ui(input, |ui| {
+            egui::ScrollArea::vertical().show(ui, |ui| {
+                section_contents(app, ui, DockSection::Relations);
+            });
+        });
+        output.textures_delta.clear();
+        let mut texts = Vec::new();
+        for clipped in &output.shapes {
+            collect_text(&clipped.shape, &mut texts);
+        }
+        texts
     }
 
     #[test]

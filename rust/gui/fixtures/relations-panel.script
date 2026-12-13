@@ -1,0 +1,7 @@
+# Scripted state for docs/relations-panel.png: the Relations dock panel on
+# relation 20, listing its members with roles. The editor window is closed so
+# the dock itself is visible.
+dock-section layers off
+dock-section tags off
+relation-edit relation:20
+relation-close

@@ -43,11 +43,11 @@ possible:
   space rubber-bands a fully-inside selection, right-drag pans, middle-click
   shows properties).
 - The right dock is one scrollable stack of collapsible sections in JOSM's
-  top-to-bottom order: **Layers**, **Tags**, then **Data browser**,
-  **Changesets**, **Notes** and **Validator**. Every section is toggled in
-  View → Dock sections and the choice is persisted; the data browser is hidden
-  by default because its primitive list is slow at real data volumes. Layers
-  and Tags are shown by default, and the dock itself is toggled from the
+  top-to-bottom order: **Layers**, **Tags**, **Relations**, then **Data
+  browser**, **Changesets**, **Notes** and **Validator**. Every section is
+  toggled in View → Dock sections and the choice is persisted; the data browser
+  is hidden by default because its primitive list is slow at real data volumes.
+  Layers and Tags are shown by default, and the dock itself is toggled from the
   toolbar or View → Right dock.
 - The map canvas is the central panel and owns the `MapView` projection, pan,
   zoom and fit behaviour.
@@ -160,6 +160,10 @@ The OSM model, the OSM XML reader/writer and the undoable edit commands live in
   `Cargo.toml`); the path dependency does not pull in the other Rust crates.
 - `Editor` carries a monotonic revision bumped by every edit, undo and redo.
   Views cache derived geometry against it instead of re-reading the document.
+- `Editor::parents_of` / `members_of` answer relation membership from a
+  parent-relation index (`rosm-core/src/relation_index.rs`) built once per
+  revision and invalidated by that same counter. The tags inspector and the
+  Relations dock panel ask it per row; no lookup scans the relation set.
 
 ## OSM services
 
@@ -1301,7 +1305,7 @@ src/ui/services.rs download/upload/conflict/changeset/notes/account windows
 src/ui/toolbar.rs  toolbar row, its order/hidden preferences, edit actions and dock toggle
 src/ui/tool_strip.rs vertical icon tool strip and its fit button
 src/ui/icons.rs    inlined JOSM SVG icons for the tool strip and toolbar
-src/ui/docks.rs    right dock: layers, tags, data browser, changesets, notes, validator
+src/ui/docks.rs    right dock: layers, tags, relations, data browser, changesets, notes, validator
 src/ui/status.rs   status bar
 src/ui/canvas.rs   central canvas interaction and zoom overlay
 src/ui/shortcuts.rs command enum and keyboard mapping

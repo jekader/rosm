@@ -2205,6 +2205,11 @@ impl RosmApp {
         let Some(id) = self.shell.relation_editor.target else {
             return;
         };
+        self.select_members_of(id);
+    }
+
+    /// Selects every downloaded member of relation `id` in the map.
+    pub fn select_members_of(&mut self, id: i64) {
         let Some(relation) = self.editor.data.relation(id) else {
             return;
         };
@@ -3500,6 +3505,7 @@ impl RosmApp {
         self.shell.layers_section_open = saved.left_dock_open;
         self.shell.right_dock_open = saved.right_dock_open;
         self.shell.tags_section_open = saved.tags_section_open;
+        self.shell.relations_section_open = saved.relations_section_open;
         self.shell.changesets_section_open = saved.changesets_section_open;
         self.shell.notes_section_open = saved.notes_section_open;
         self.shell.validator_section_open = saved.validator_section_open;
@@ -3678,6 +3684,7 @@ impl RosmApp {
         saved.left_dock_open = self.shell.layers_section_open;
         saved.right_dock_open = self.shell.right_dock_open;
         saved.tags_section_open = self.shell.tags_section_open;
+        saved.relations_section_open = self.shell.relations_section_open;
         saved.changesets_section_open = self.shell.changesets_section_open;
         saved.notes_section_open = self.shell.notes_section_open;
         saved.validator_section_open = self.shell.validator_section_open;
@@ -6101,6 +6108,28 @@ mod tests {
                 ("highway".to_owned(), "residential".to_owned()),
             ]
         );
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn the_relations_dock_section_round_trips_through_the_config() {
+        let (mut app, _) = app_with(Vec::new());
+        assert!(app.shell.relations_section_open);
+        app.shell.relations_section_open = false;
+        let path = std::env::temp_dir().join(format!(
+            "rosm-gui-relations-settings-{}-{}.toml",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        app.settings_path = Some(path.clone());
+        app.remember_ui_settings();
+
+        let (mut loaded, _) = app_with(Vec::new());
+        loaded.load_settings_from(&path).unwrap();
+        assert!(!loaded.shell.relations_section_open);
         let _ = std::fs::remove_file(&path);
     }
 

@@ -1544,3 +1544,36 @@ Plugin map mode is no longer available	Plugin map mode is no longer available
 plugin map mode	plugin map mode
 Plugin map mode problems	Plugin map mode problems
 Disabled this session	Disabled this session
+Memberships	Memberships
+Not a member of any relation	Not a member of any relation
+Add to relation…	Add to relation…
+Append the selection to an existing relation	Append the selection to an existing relation
+New relation…	New relation…
+Create a relation from the selection	Create a relation from the selection
+Open this relation in the editor	Open this relation in the editor
+unnamed relation	unnamed relation
+Relation {0}: {1} ({2} members)	Relation {0}: {1} ({2} members)
+no role	no role
+{0} members: {1}	{0} members: {1}
+Relations ({0} parent(s), {1} member(s))	Relations ({0} parent(s), {1} member(s))
+New relation	New relation
+Create an empty relation, or one from the selection with a role	Create an empty relation, or one from the selection with a role
+Add selection to relation…	Add selection to relation…
+Remove selection from relation…	Remove selection from relation…
+Drop the memberships but keep the objects	Drop the memberships but keep the objects
+Parent relations of the selection	Parent relations of the selection
+Select in map	Select in map
+Select every downloaded member	Select every downloaded member
+No member matches the filter.	No member matches the filter.
+Add to relation	Add to relation
+{0} selected object(s) will be added.	{0} selected object(s) will be added.
+name or id	name or id
+{0} selected object(s) become the members of the new relation.	{0} selected object(s) become the members of the new relation.
+Create	Create
+Remove selection from relation	Remove selection from relation
+Only the memberships are removed; the selected objects stay in the data.	Only the memberships are removed; the selected objects stay in the data.
+The selection is not a member of any relation.	The selection is not a member of any relation.
+Remove these memberships	Remove these memberships
+The selection is not a member of relation {0}	The selection is not a member of relation {0}
+Removed {0} membership(s) from relation {1}; the objects stay	Removed {0} membership(s) from relation {1}; the objects stay
+Created empty relation {0}	Created empty relation {0}

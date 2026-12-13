@@ -338,6 +338,7 @@ pub struct Shell {
     /// Right-dock sections, in JOSM order: layers, tags, then the rest.
     pub layers_section_open: bool,
     pub tags_section_open: bool,
+    pub relations_section_open: bool,
     pub data_browser_section_open: bool,
     pub changesets_section_open: bool,
     pub notes_section_open: bool,
@@ -469,6 +470,7 @@ impl Default for Shell {
             right_dock_open: true,
             layers_section_open: true,
             tags_section_open: true,
+            relations_section_open: true,
             data_browser_section_open: false,
             changesets_section_open: false,
             notes_section_open: false,
@@ -614,6 +616,7 @@ impl Shell {
 pub enum DockSection {
     Layers,
     Tags,
+    Relations,
     DataBrowser,
     Changesets,
     Notes,
@@ -621,9 +624,10 @@ pub enum DockSection {
 }
 
 impl DockSection {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Layers,
         Self::Tags,
+        Self::Relations,
         Self::DataBrowser,
         Self::Changesets,
         Self::Notes,
@@ -634,6 +638,7 @@ impl DockSection {
         match self {
             Self::Layers => "Layers",
             Self::Tags => "Tags",
+            Self::Relations => "Relations",
             Self::DataBrowser => "Data browser",
             Self::Changesets => "Changesets",
             Self::Notes => "Notes",
@@ -647,6 +652,7 @@ impl DockSection {
         match self {
             Self::Layers => shell.layers_section_open,
             Self::Tags => shell.tags_section_open,
+            Self::Relations => shell.relations_section_open,
             Self::DataBrowser => shell.data_browser_section_open && shell.data_browser_open,
             Self::Changesets => shell.changesets_section_open,
             Self::Notes => shell.notes_section_open,
@@ -658,6 +664,7 @@ impl DockSection {
         match self {
             Self::Layers => shell.layers_section_open = open,
             Self::Tags => shell.tags_section_open = open,
+            Self::Relations => shell.relations_section_open = open,
             Self::DataBrowser => {
                 shell.data_browser_section_open = open;
                 shell.data_browser_open = open;
@@ -680,6 +687,7 @@ mod tests {
         assert!(shell.right_dock_open);
         assert!(shell.layers_section_open);
         assert!(shell.tags_section_open);
+        assert!(shell.relations_section_open);
         assert!(!shell.data_browser_section_open, "hidden until asked for");
         assert!(!shell.data_browser_open, "hidden until asked for");
         assert_eq!(shell.tool, Tool::Select);
@@ -719,6 +727,7 @@ mod tests {
             [
                 DockSection::Layers,
                 DockSection::Tags,
+                DockSection::Relations,
                 DockSection::DataBrowser,
                 DockSection::Changesets,
                 DockSection::Notes,

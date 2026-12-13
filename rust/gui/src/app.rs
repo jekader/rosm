@@ -19,6 +19,7 @@ use crate::session::SessionState;
 use crate::validator::ValidatorState;
 use crate::osm::{self, DataSet, PrimitiveRef};
 use crate::tags::{MultiTagEditor, MultiTagEdit, TagEdit, TagEditor, TagField, TagOp, TagSuggestions};
+use crate::relations::{Membership, ParentGroup, RelationSummary, RelationsPanelState};
 use crate::tools::{
     AccuracyDrag, DrawState, ExtrudeDrag, Lasso, MoveDrag, MovePreview, ParallelDrag,
     TransformDrag, TransformKind, ZoomBox,
@@ -102,6 +103,8 @@ pub struct RosmApp {
     pub pending_tag_focus: Option<(usize, TagField)>,
     /// Tag table for a multi-primitive selection.
     pub multi_tags: MultiTagEditor,
+    /// The Relations dock panel and its add/new/remove dialogs.
+    pub relations_panel: RelationsPanelState,
     /// The way being drawn.
     pub draft: DrawState,
     /// The selection polygon being drawn.
@@ -262,6 +265,7 @@ impl RosmApp {
             tag_index: crate::tag_index::TagIndex::default(),
             pending_tag_focus: None,
             multi_tags: MultiTagEditor::default(),
+            relations_panel: RelationsPanelState::default(),
             draft: DrawState::default(),
             lasso: Lasso::default(),
             zoom_box: None,
@@ -1213,6 +1217,7 @@ impl RosmApp {
         };
         self.shell.selection.set(PrimitiveRef::Relation(id));
         self.shell.relation_editor.open(id, &relation);
+        self.relations_panel.target = Some(id);
         self.remember_recent_relation(id);
         self.reload_tags();
         self.shell.set_status(self.shell.tf("Editing relation {0}", &[&id]));
@@ -1291,12 +1296,24 @@ impl RosmApp {
     /// anything else a collection. Member roles come from the matching
     /// relation preset, with multipolygon rings starting as outer.
     pub fn create_relation_from_selection(&mut self) {
+        self.create_relation_with_selection("");
+    }
+
+    /// Creates a relation from the selection, giving every member `role` when
+    /// it is not empty (the role draft of the panel's new-relation dialog),
+    /// and opens the editor on it.
+    pub fn create_relation_with_selection(&mut self, role: &str) {
         let selection = self.shell.selection.items().to_vec();
         if selection.is_empty() {
             self.shell.set_status(self.shell.t("Select the primitives to put in the relation first"));
             return;
         }
-        let members = self.suggest_relation_members(&selection);
+        let mut members = self.suggest_relation_members(&selection);
+        if !role.is_empty() {
+            for member in &mut members {
+                member.role = role.to_owned();
+            }
+        }
         let mut tags = rosm_core::model::Tags::new();
         tags.put("type", suggested_relation_type(&self.editor.data, &selection));
         match self.editor.add_relation(&members, &tags) {
@@ -1310,9 +1327,33 @@ impl RosmApp {
                     .expect("the relation was just added");
                 self.shell.selection.set(PrimitiveRef::Relation(id));
                 self.shell.relation_editor.open(id, &relation);
+                self.relations_panel.target = Some(id);
                 self.remember_recent_relation(id);
                 self.reload_tags();
                 self.shell.set_status(self.shell.tf("Created relation {0} ({1}) with {2} member(s)", &[&id, &relation.tags.get("type").unwrap_or("collection"), &members.len()]));
+            }
+            Err(error) => self.shell.set_status(error.to_string()),
+        }
+    }
+
+    /// Creates an empty relation and opens the editor (the panel's "New
+    /// relation" without a selection).
+    pub fn create_empty_relation(&mut self) {
+        match self.editor.add_relation(&[], &rosm_core::model::Tags::new()) {
+            Ok(id) => {
+                self.dirty = true;
+                let relation = self
+                    .editor
+                    .data
+                    .relation(id)
+                    .cloned()
+                    .expect("the relation was just added");
+                self.shell.selection.set(PrimitiveRef::Relation(id));
+                self.shell.relation_editor.open(id, &relation);
+                self.relations_panel.target = Some(id);
+                self.remember_recent_relation(id);
+                self.reload_tags();
+                self.shell.set_status(self.shell.tf("Created empty relation {0}", &[&id]));
             }
             Err(error) => self.shell.set_status(error.to_string()),
         }
@@ -1362,19 +1403,31 @@ impl RosmApp {
             return;
         };
         let typed_role = self.shell.relation_editor.new_role.clone();
-        let relation_tags = self
+        self.add_selection_to_relation_id(id, &typed_role);
+    }
+
+    /// Adds the selection to `id`, with `typed_role` on every member when it
+    /// is not empty and the preset-suggested role otherwise. One undo step.
+    pub fn add_selection_to_relation_id(&mut self, id: i64, typed_role: &str) -> bool {
+        let relation_tags = match self
             .editor
             .data
             .relation(id)
-            .map(|relation| relation.tags.clone())
-            .unwrap_or_default();
+            .filter(|relation| !relation.deleted)
+        {
+            Some(relation) => relation.tags.clone(),
+            None => {
+                self.shell.set_status(self.shell.tf("Relation {0} is not in the data", &[&id]));
+                return false;
+            }
+        };
         let mut members = Vec::new();
         for primitive in self.shell.selection.items().to_vec() {
             // A relation must not contain itself.
             if primitive == PrimitiveRef::Relation(id) {
                 continue;
             }
-            let mut role = typed_role.clone();
+            let mut role = typed_role.to_owned();
             if role.is_empty()
                 && let Some(suggested) = self.suggest_member_role(&relation_tags, primitive)
             {
@@ -1388,7 +1441,7 @@ impl RosmApp {
         }
         if members.is_empty() {
             self.shell.set_status(self.shell.t("Select primitives (other than the relation) to add"));
-            return;
+            return false;
         }
         // Number repeated roles of suggested route members; a role the user
         // typed is used verbatim for every member.
@@ -1406,22 +1459,92 @@ impl RosmApp {
         match self.editor.add_relation_members(id, &members, None) {
             Ok(()) => {
                 self.dirty = true;
-                let total = self
-                    .editor
-                    .data
-                    .relation(id)
-                    .map(|relation| relation.members.len())
-                    .unwrap_or(count);
-                self.shell
-                    .relation_editor
-                    .after_add_many(total - count, &roles);
-                if let Some(relation) = self.editor.data.relation(id) {
-                    self.shell.relation_editor.sync(relation);
+                if self.shell.relation_editor.target == Some(id) {
+                    let total = self
+                        .editor
+                        .data
+                        .relation(id)
+                        .map(|relation| relation.members.len())
+                        .unwrap_or(count);
+                    self.shell.relation_editor.after_add_many(total - count, &roles);
+                    if let Some(relation) = self.editor.data.relation(id) {
+                        self.shell.relation_editor.sync(relation);
+                    }
                 }
                 self.reload_tags();
                 self.shell.set_status(self.shell.tf("Added {0} member(s) to relation {1}", &[&count, &id]));
+                true
             }
-            Err(error) => self.shell.set_status(error.to_string()),
+            Err(error) => {
+                self.shell.set_status(error.to_string());
+                false
+            }
+        }
+    }
+
+    /// Removes every membership of the selected primitives from relation
+    /// `id`, as one undo step. Only the relation members change; the selected
+    /// primitives stay in the data set. Returns the removed count.
+    pub fn remove_selection_from_relation(&mut self, id: i64) -> usize {
+        self.remove_selection_memberships(id, None)
+    }
+
+    /// Removes the selected primitives' memberships from relation `id`,
+    /// restricted to `role` when given (the panel's role-aware remove), as one
+    /// undo step. Returns the removed count.
+    pub fn remove_selection_memberships(&mut self, id: i64, role: Option<&str>) -> usize {
+        let selection = self.shell.selection.items().to_vec();
+        let Some(relation) = self
+            .editor
+            .data
+            .relation(id)
+            .filter(|relation| !relation.deleted)
+        else {
+            self.shell.set_status(self.shell.tf("Relation {0} is not in the data", &[&id]));
+            return 0;
+        };
+        let indices: Vec<usize> = relation
+            .members
+            .iter()
+            .enumerate()
+            .filter(|(_, member)| {
+                let primitive = match member.kind.as_str() {
+                    "way" => PrimitiveRef::Way(member.id),
+                    "relation" => PrimitiveRef::Relation(member.id),
+                    _ => PrimitiveRef::Node(member.id),
+                };
+                selection.contains(&primitive)
+                    && role.is_none_or(|role| member.role == role)
+            })
+            .map(|(index, _)| index)
+            .collect();
+        if indices.is_empty() {
+            self.shell.set_status(self.shell.tf(
+                "The selection is not a member of relation {0}",
+                &[&id],
+            ));
+            return 0;
+        }
+        match self.editor.remove_relation_members(id, &indices) {
+            Ok(()) => {
+                self.dirty = true;
+                if self.shell.relation_editor.target == Some(id) {
+                    self.shell.relation_editor.after_remove(&indices);
+                    if let Some(relation) = self.editor.data.relation(id) {
+                        self.shell.relation_editor.sync(relation);
+                    }
+                }
+                self.reload_tags();
+                self.shell.set_status(self.shell.tf(
+                    "Removed {0} membership(s) from relation {1}; the objects stay",
+                    &[&indices.len(), &id],
+                ));
+                indices.len()
+            }
+            Err(error) => {
+                self.shell.set_status(error.to_string());
+                0
+            }
         }
     }
 
@@ -3331,32 +3454,55 @@ impl RosmApp {
         self.perform_delete(selected, with_references);
     }
 
-    /// The relations that still contain any of `primitives`.
+    /// The relations that still contain any of `primitives`, with the name
+    /// shown by the delete confirmation.
     pub fn parent_relations(&self, primitives: &[PrimitiveRef]) -> Vec<(i64, String)> {
-        self.editor
-            .data
-            .relation_ids()
-            .filter_map(|id| self.editor.data.relation(id))
-            .filter(|relation| !relation.deleted)
-            .filter(|relation| {
-                relation.members.iter().any(|member| {
-                    let primitive = match member.kind.as_str() {
-                        "way" => PrimitiveRef::Way(member.id),
-                        "relation" => PrimitiveRef::Relation(member.id),
-                        _ => PrimitiveRef::Node(member.id),
-                    };
-                    primitives.contains(&primitive)
-                })
-            })
-            .map(|relation| {
+        self.parent_groups(primitives)
+            .into_iter()
+            .filter_map(|group| {
+                let relation = self
+                    .editor
+                    .data
+                    .relation(group.relation)
+                    .filter(|relation| !relation.deleted)?;
                 let name = relation
                     .tags
                     .get("name")
-                    .unwrap_or("unnamed relation")
-                    .to_owned();
-                (relation.id, name)
+                    .map(str::to_owned)
+                    .unwrap_or_else(|| self.shell.t("unnamed relation").to_owned());
+                Some((group.relation, name))
             })
             .collect()
+    }
+
+    /// The parent relations of `primitives`, grouped by relation and ordered
+    /// by relation id. One row per relation, with each selected member's role.
+    pub fn parent_groups(&self, primitives: &[PrimitiveRef]) -> Vec<ParentGroup> {
+        let mut memberships = Vec::new();
+        for primitive in primitives {
+            for parent in self.editor.parents_of((*primitive).into()) {
+                memberships.push(Membership {
+                    primitive: *primitive,
+                    relation: parent.relation,
+                    role: parent.role,
+                });
+            }
+        }
+        ParentGroup::group(memberships)
+    }
+
+    /// Display data of one live relation.
+    pub fn relation_summary(&self, id: i64) -> Option<RelationSummary> {
+        let relation = self.editor.data.relation(id)?;
+        if relation.deleted {
+            return None;
+        }
+        Some(RelationSummary {
+            id,
+            name: relation.tags.get("name").map(str::to_owned),
+            kind: relation.tags.get("type").map(str::to_owned),
+            members: relation.members.len(),
+        })
     }
 
     /// Confirms the pending delete from the relation warning.
@@ -9401,6 +9547,124 @@ mod tests {
         app.open_relation_editor(30);
         assert_eq!(app.shell.relation_editor.target, Some(30));
         assert_eq!(app.shell.selection.single(), Some(PrimitiveRef::Relation(30)));
+    }
+
+    #[test]
+    fn memberships_group_the_selection_by_parent_relation_and_role() {
+        let mut app = RosmApp::new(rosm_core::xml::parse_str(
+            "<osm version='0.6'>\
+               <node id='1' lat='1' lon='1'/>\
+               <node id='2' lat='2' lon='2'/>\
+               <way id='10'><nd ref='1'/><nd ref='2'/></way>\
+               <relation id='20'>\
+                 <member type='node' ref='1' role='label'/>\
+                 <member type='way' ref='10' role='outer'/>\
+               </relation>\
+               <relation id='30'><member type='node' ref='1' role='stop'/></relation>\
+             </osm>",
+        ));
+        // One node in two relations: one row each, with its own role.
+        let groups = app.parent_groups(&[PrimitiveRef::Node(1)]);
+        assert_eq!(groups.len(), 2);
+        assert_eq!(groups[0].relation, 20);
+        assert_eq!(groups[0].roles(), ["label"]);
+        assert_eq!(groups[1].relation, 30);
+        assert_eq!(groups[1].roles(), ["stop"]);
+
+        // Several selected primitives in one relation group into one row.
+        let groups =
+            app.parent_groups(&[PrimitiveRef::Node(1), PrimitiveRef::Way(10)]);
+        assert_eq!(groups.len(), 2);
+        assert_eq!(groups[0].relation, 20);
+        assert_eq!(groups[0].selected_count(), 2);
+        assert_eq!(groups[0].roles(), ["label", "outer"]);
+        assert_eq!(groups[1].relation, 30);
+        assert_eq!(groups[1].selected_count(), 1);
+
+        // And the selection summary the delete confirmation uses stays unique.
+        assert_eq!(app.parent_relations(&[PrimitiveRef::Node(1), PrimitiveRef::Way(10)]).len(), 2);
+    }
+
+    #[test]
+    fn a_membership_row_opens_the_editor_on_that_relation() {
+        let mut app = RosmApp::new(rosm_core::xml::parse_str(
+            "<osm version='0.6'>\
+               <node id='1' lat='1' lon='1'/>\
+               <relation id='20'><member type='node' ref='1' role='label'/></relation>\
+               <relation id='30'><member type='node' ref='1' role='stop'/>\
+                 <tag k='name' v='Route'/></relation>\
+             </osm>",
+        ));
+        let group = app.parent_groups(&[PrimitiveRef::Node(1)])[1].clone();
+        // The row action is the editor's own open path.
+        app.open_relation_editor(group.relation);
+        assert_eq!(app.shell.relation_editor.target, Some(30));
+        assert_eq!(app.relations_panel.target, Some(30));
+        assert_eq!(
+            app.shell.selection.single(),
+            Some(PrimitiveRef::Relation(30))
+        );
+        assert_eq!(
+            app.relation_summary(30).unwrap().name.as_deref(),
+            Some("Route")
+        );
+    }
+
+    #[test]
+    fn the_panel_adds_and_removes_only_memberships_and_undo_restores() {
+        let mut app = RosmApp::new(rosm_core::xml::parse_str(
+            "<osm version='0.6'>\
+               <node id='1' lat='1' lon='1'/>\
+               <node id='2' lat='2' lon='2'/>\
+               <relation id='20'><member type='node' ref='1' role='label'/></relation>\
+             </osm>",
+        ));
+        app.shell.selection.set(PrimitiveRef::Node(2));
+        assert!(app
+            .editor
+            .parents_of(rosm_core::Primitive::Node(2))
+            .is_empty());
+        assert!(app.add_selection_to_relation_id(20, "stop"));
+        let parents = app.editor.parents_of(rosm_core::Primitive::Node(2));
+        assert_eq!(parents.len(), 1);
+        assert_eq!(parents[0].relation, 20);
+        assert_eq!(parents[0].role, "stop");
+        assert!(app.editor.data.node(2).is_some(), "the primitive stays");
+        assert_eq!(app.editor.data.relation(20).unwrap().members.len(), 2);
+        app.undo();
+        assert_eq!(app.editor.data.relation(20).unwrap().members.len(), 1);
+        assert!(app
+            .editor
+            .parents_of(rosm_core::Primitive::Node(2))
+            .is_empty());
+
+        app.shell.selection.set(PrimitiveRef::Node(1));
+        assert_eq!(app.remove_selection_from_relation(20), 1);
+        assert!(app.editor.data.relation(20).unwrap().members.is_empty());
+        assert!(app.editor.data.node(1).is_some(), "the primitive stays");
+        app.undo();
+        assert_eq!(app.editor.data.relation(20).unwrap().members.len(), 1);
+
+        // A role-aware remove takes only that membership.
+        app.editor
+            .add_relation_members(
+                20,
+                &[rosm_core::model::Member {
+                    kind: "node".into(),
+                    id: 1,
+                    role: "stop".into(),
+                }],
+                None,
+            )
+            .unwrap();
+        assert_eq!(
+            app.remove_selection_memberships(20, Some("stop")),
+            1
+        );
+        let members = &app.editor.data.relation(20).unwrap().members;
+        assert_eq!(members.len(), 1);
+        assert_eq!(members[0].role, "label");
+        assert!(app.editor.data.node(1).is_some());
     }
 
     #[test]

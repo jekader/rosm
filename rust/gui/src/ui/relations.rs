@@ -10,6 +10,7 @@ use egui::{Button, RichText, ScrollArea, TextEdit};
 use crate::app::RosmApp;
 use crate::osm::{Member, PrimitiveRef, Relation, Tags};
 use crate::relations::{MemberNode, MemberOrder, relation_tree};
+use crate::ui::docks::relation_row_label;
 
 /// Draws both relation windows; call from the shell after the docks.
 pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
@@ -17,6 +18,9 @@ pub fn windows(app: &mut RosmApp, ui: &mut egui::Ui) {
     editor_window(app, ui);
     list_window(app, ui);
     delete_confirmation_window(app, ui);
+    add_to_relation_window(app, ui, tr);
+    new_relation_window(app, ui, tr);
+    remove_from_relation_window(app, ui, tr);
 }
 
 /// JOSM's `DeleteFromRelationConfirmationDialog`: the selected objects are
@@ -707,6 +711,251 @@ fn editor_window(app: &mut RosmApp, ui: &mut egui::Ui) {
     }
     if let Some(parent) = switch_relation {
         app.open_relation_editor(parent);
+    }
+}
+
+/// The add-to-relation picker shared by the tags memberships block and the
+/// Relations dock panel.
+fn add_to_relation_window(
+    app: &mut RosmApp,
+    ui: &mut egui::Ui,
+    tr: crate::i18n::Language,
+) {
+    if !app.relations_panel.add_open {
+        return;
+    }
+    let ctx = ui.ctx().clone();
+    let mut open = true;
+    let mut add = false;
+    let mut cancel = false;
+    crate::ui::windows::window(
+        app,
+        &ctx,
+        "add_to_relation",
+        tr.t("Add to relation"),
+        egui::vec2(420.0, 440.0),
+    )
+    .open(&mut open)
+    .show(&ctx, |ui| {
+        ui.label(tr.tf(
+            "{0} selected object(s) will be added.",
+            &[&app.shell.selection.len()],
+        ));
+        ui.horizontal(|ui| {
+            ui.label(tr.t("Filter"));
+            ui.add(
+                TextEdit::singleline(&mut app.relations_panel.add_filter)
+                    .desired_width(f32::INFINITY)
+                    .hint_text(tr.t("name or id")),
+            );
+        });
+        let filter = app.relations_panel.add_filter.trim().to_ascii_lowercase();
+        let rows: Vec<(i64, String)> = app
+            .data()
+            .relations
+            .values()
+            .filter(|relation| !relation.deleted)
+            .map(|relation| (relation.id, relation_label(relation, tr)))
+            .filter(|(id, label)| {
+                filter.is_empty()
+                    || label.to_ascii_lowercase().contains(&filter)
+                    || id.to_string().contains(&filter)
+            })
+            .collect();
+        if rows.is_empty() {
+            ui.label(
+                RichText::new(tr.t("No matching relations in the data."))
+                    .weak()
+                    .size(11.5),
+            );
+        }
+        ScrollArea::vertical()
+            .max_height(220.0)
+            .auto_shrink([false, true])
+            .show(ui, |ui| {
+                for (id, label) in rows {
+                    if ui
+                        .selectable_label(
+                            app.relations_panel.add_target == Some(id),
+                            label,
+                        )
+                        .clicked()
+                    {
+                        app.relations_panel.add_target = Some(id);
+                    }
+                }
+            });
+        ui.horizontal(|ui| {
+            ui.label(tr.t("Role"));
+            ui.add(
+                TextEdit::singleline(&mut app.relations_panel.add_role)
+                    .desired_width(140.0)
+                    .hint_text(tr.t("outer")),
+            );
+        });
+        ui.horizontal(|ui| {
+            if ui
+                .add_enabled(
+                    app.relations_panel.add_target.is_some(),
+                    Button::new(tr.t("Add")),
+                )
+                .clicked()
+            {
+                add = true;
+            }
+            if ui.button(tr.t("Cancel")).clicked() {
+                cancel = true;
+            }
+        });
+    });
+    if add {
+        if let Some(id) = app.relations_panel.add_target {
+            let role = app.relations_panel.add_role.clone();
+            if app.add_selection_to_relation_id(id, &role) {
+                app.relations_panel.close_add();
+                app.relations_panel.target = Some(id);
+            }
+        }
+    } else if cancel || !open {
+        app.relations_panel.close_add();
+    }
+}
+
+/// The "new relation" dialog of the panel: with a selection it asks for the
+/// members' role; the tags block creates one directly.
+fn new_relation_window(
+    app: &mut RosmApp,
+    ui: &mut egui::Ui,
+    tr: crate::i18n::Language,
+) {
+    if !app.relations_panel.new_open {
+        return;
+    }
+    let ctx = ui.ctx().clone();
+    let mut open = true;
+    let mut create = false;
+    let mut cancel = false;
+    crate::ui::windows::window(
+        app,
+        &ctx,
+        "new_relation",
+        tr.t("New relation"),
+        egui::vec2(380.0, 180.0),
+    )
+    .open(&mut open)
+    .show(&ctx, |ui| {
+        ui.label(tr.tf(
+            "{0} selected object(s) become the members of the new relation.",
+            &[&app.shell.selection.len()],
+        ));
+        ui.horizontal(|ui| {
+            ui.label(tr.t("Role"));
+            ui.add(
+                TextEdit::singleline(&mut app.relations_panel.new_role)
+                    .desired_width(140.0)
+                    .hint_text(tr.t("outer")),
+            );
+        });
+        ui.horizontal(|ui| {
+            if ui.button(tr.t("Create")).clicked() {
+                create = true;
+            }
+            if ui.button(tr.t("Cancel")).clicked() {
+                cancel = true;
+            }
+        });
+    });
+    if create {
+        let role = app.relations_panel.new_role.clone();
+        app.create_relation_with_selection(&role);
+        app.relations_panel.close_new();
+    } else if cancel || !open {
+        app.relations_panel.close_new();
+    }
+}
+
+/// Chooses the relation whose membership of the selection is removed.
+fn remove_from_relation_window(
+    app: &mut RosmApp,
+    ui: &mut egui::Ui,
+    tr: crate::i18n::Language,
+) {
+    if !app.relations_panel.remove_open {
+        return;
+    }
+    let selection = app.shell.selection.items().to_vec();
+    let mut candidates: Vec<(i64, String)> = Vec::new();
+    for group in app.parent_groups(&selection) {
+        for role in group.roles() {
+            candidates.push((group.relation, role));
+        }
+    }
+    if let Some(target) = app.relations_panel.target
+        && let Some(relation) = app.editor.data.relation(target)
+    {
+        for member in &relation.members {
+            let primitive = member_primitive(member);
+            let row = (target, member.role.clone());
+            if selection.contains(&primitive) && !candidates.contains(&row) {
+                candidates.push(row);
+            }
+        }
+    }
+    candidates.sort();
+    candidates.dedup();
+    let ctx = ui.ctx().clone();
+    let mut open = true;
+    let mut remove: Option<(i64, String)> = None;
+    let mut cancel = false;
+    crate::ui::windows::window(
+        app,
+        &ctx,
+        "remove_from_relation",
+        tr.t("Remove selection from relation"),
+        egui::vec2(420.0, 340.0),
+    )
+    .open(&mut open)
+    .show(&ctx, |ui| {
+        ui.label(tr.t(
+            "Only the memberships are removed; the selected objects stay in the data.",
+        ));
+        if candidates.is_empty() {
+            ui.label(
+                RichText::new(tr.t("The selection is not a member of any relation."))
+                    .weak()
+                    .size(11.5),
+            );
+        }
+        ScrollArea::vertical()
+            .max_height(240.0)
+            .auto_shrink([false, true])
+            .show(ui, |ui| {
+                for (id, role) in &candidates {
+                    let summary = app.relation_summary(*id);
+                    let label = relation_row_label(*id, summary.as_ref(), tr, true);
+                    let role_text = if role.is_empty() {
+                        tr.t("no role").to_owned()
+                    } else {
+                        role.clone()
+                    };
+                    if ui
+                        .selectable_label(false, format!("{label} ({role_text})"))
+                        .on_hover_text(tr.t("Remove these memberships"))
+                        .clicked()
+                    {
+                        remove = Some((*id, role.clone()));
+                    }
+                }
+            });
+        if ui.button(tr.t("Cancel")).clicked() {
+            cancel = true;
+        }
+    });
+    if let Some((id, role)) = remove {
+        app.remove_selection_memberships(id, Some(&role));
+        app.relations_panel.remove_open = false;
+    } else if cancel || !open {
+        app.relations_panel.remove_open = false;
     }
 }
 

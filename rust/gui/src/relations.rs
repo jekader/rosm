@@ -165,7 +165,7 @@ pub fn parse_member_reference(input: &str) -> Result<(String, i64), String> {
     Ok((kind.to_owned(), id))
 }
 
-/// One token of the member filter; see [`RelationEditor::member_visible`].
+/// One token of the member filter; see [`member_matches`].
 fn member_matches_token(member: &Member, token: &str) -> bool {
     if let Some(rest) = token.strip_prefix('-') {
         return !rest.is_empty() && !member_matches_token(member, rest);
@@ -198,6 +198,17 @@ fn member_matches_token(member: &Member, token: &str) -> bool {
     kind.contains(token) || id.contains(token) || role.contains(token)
 }
 
+/// Whether a member matches a filter string, the grammar of the relation
+/// editor's member table: whitespace-separated tokens that must all match.
+pub fn member_matches(member: &Member, filter: &str) -> bool {
+    let filter = filter.trim().to_lowercase();
+    if filter.is_empty() {
+        return true;
+    }
+    filter
+        .split_whitespace()
+        .all(|token| member_matches_token(member, token))
+}
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct RelationEditor {
@@ -239,13 +250,7 @@ impl RelationEditor {
     /// `type:way`, `role:outer` and `id:10` match one field; `n10`, `w10` and
     /// `r10` match one primitive; a leading `-` negates a token.
     pub fn member_visible(&self, member: &Member) -> bool {
-        let filter = self.member_filter.trim().to_lowercase();
-        if filter.is_empty() {
-            return true;
-        }
-        filter
-            .split_whitespace()
-            .all(|token| member_matches_token(member, token))
+        member_matches(member, &self.member_filter)
     }
 
     pub fn close(&mut self) {
@@ -408,6 +413,127 @@ pub fn member_order(members: &[Member], order: MemberOrder) -> Vec<usize> {
 /// Member indices sorted by type, id and role.
 pub fn sorted_member_order(members: &[Member]) -> Vec<usize> {
     member_order(members, MemberOrder::TypeIdRole)
+}
+
+/// One parent-relation membership of a selected primitive.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Membership {
+    pub primitive: PrimitiveRef,
+    pub relation: i64,
+    pub role: String,
+}
+
+/// The selected memberships grouped by parent relation, for the memberships
+/// section under the tags and for the Relations dock panel rows.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ParentGroup {
+    pub relation: i64,
+    /// One entry per selected member: the primitive and its role there.
+    pub members: Vec<(PrimitiveRef, String)>,
+}
+
+impl ParentGroup {
+    /// Groups memberships by relation: relations ordered by id, members by
+    /// primitive kind, id and role.
+    pub fn group(memberships: impl IntoIterator<Item = Membership>) -> Vec<Self> {
+        let mut groups: Vec<ParentGroup> = Vec::new();
+        for membership in memberships {
+            if let Some(group) = groups
+                .iter_mut()
+                .find(|group| group.relation == membership.relation)
+            {
+                group.members.push((membership.primitive, membership.role));
+            } else {
+                groups.push(ParentGroup {
+                    relation: membership.relation,
+                    members: vec![(membership.primitive, membership.role)],
+                });
+            }
+        }
+        groups.sort_by_key(|group| group.relation);
+        for group in &mut groups {
+            group.members.sort_by(|left, right| {
+                primitive_rank(left.0)
+                    .cmp(&primitive_rank(right.0))
+                    .then(left.0.id().cmp(&right.0.id()))
+                    .then(left.1.cmp(&right.1))
+            });
+        }
+        groups
+    }
+
+    /// The distinct roles the selected members have here, sorted; an empty
+    /// role is kept as an empty string.
+    pub fn roles(&self) -> Vec<String> {
+        let mut roles: Vec<String> = self
+            .members
+            .iter()
+            .map(|(_, role)| role.clone())
+            .collect();
+        roles.sort();
+        roles.dedup();
+        roles
+    }
+
+    /// How many selected primitives are members here.
+    pub fn selected_count(&self) -> usize {
+        self.members.len()
+    }
+}
+
+fn primitive_rank(primitive: PrimitiveRef) -> u8 {
+    match primitive {
+        PrimitiveRef::Node(_) => 0,
+        PrimitiveRef::Way(_) => 1,
+        PrimitiveRef::Relation(_) => 2,
+    }
+}
+
+/// Display data of one relation, shared by the panel and the memberships
+/// section.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RelationSummary {
+    pub id: i64,
+    pub name: Option<String>,
+    /// The `type` tag (`multipolygon`, `route`, ...).
+    pub kind: Option<String>,
+    pub members: usize,
+}
+
+/// State of the Relations dock panel and of the dialogs it opens.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct RelationsPanelState {
+    /// The relation whose members the panel lists. Kept when a member row
+    /// selects that member in the map (JOSM keeps the relation open).
+    pub target: Option<i64>,
+    /// Filter of the member list, same grammar as the relation editor.
+    pub member_filter: String,
+    /// The "add selection to relation" picker.
+    pub add_open: bool,
+    pub add_filter: String,
+    pub add_target: Option<i64>,
+    pub add_role: String,
+    /// The "new relation" dialog opened from the panel or the tags section.
+    pub new_open: bool,
+    pub new_role: String,
+    /// The "remove selection from relation" chooser.
+    pub remove_open: bool,
+}
+
+impl RelationsPanelState {
+    /// Closes the add flow and clears its drafts.
+    pub fn close_add(&mut self) {
+        self.add_open = false;
+        self.add_filter.clear();
+        self.add_target = None;
+        self.add_role.clear();
+    }
+
+    /// Closes the new-relation dialog.
+    pub fn close_new(&mut self) {
+        self.new_open = false;
+        self.new_role.clear();
+    }
 }
 
 #[cfg(test)]
@@ -722,5 +848,63 @@ mod tests {
         editor.selected = vec![0, 5];
         editor.sync(&relation());
         assert_eq!(editor.selected, vec![0]);
+    }
+
+    #[test]
+    fn memberships_group_by_relation_and_keep_every_role() {
+        let groups = ParentGroup::group([
+            Membership {
+                primitive: PrimitiveRef::Way(10),
+                relation: 20,
+                role: "outer".into(),
+            },
+            Membership {
+                primitive: PrimitiveRef::Node(2),
+                relation: 20,
+                role: "label".into(),
+            },
+            Membership {
+                primitive: PrimitiveRef::Node(2),
+                relation: 5,
+                role: "stop".into(),
+            },
+            Membership {
+                primitive: PrimitiveRef::Way(10),
+                relation: 20,
+                role: "inner".into(),
+            },
+        ]);
+        assert_eq!(groups.len(), 2);
+        assert_eq!(groups[0].relation, 5, "relations ordered by id");
+        assert_eq!(groups[0].roles(), ["stop"]);
+        assert_eq!(groups[1].relation, 20);
+        assert_eq!(groups[1].selected_count(), 3);
+        // Members ordered by kind and id, roles kept per membership.
+        assert_eq!(
+            groups[1].members,
+            [
+                (PrimitiveRef::Node(2), "label".to_owned()),
+                (PrimitiveRef::Way(10), "inner".to_owned()),
+                (PrimitiveRef::Way(10), "outer".to_owned()),
+            ]
+        );
+        assert_eq!(groups[1].roles(), ["inner", "label", "outer"]);
+        assert!(ParentGroup::group([]).is_empty());
+    }
+
+    #[test]
+    fn the_panel_add_flow_clears_its_drafts() {
+        let mut panel = RelationsPanelState {
+            add_open: true,
+            add_filter: "park".into(),
+            add_target: Some(20),
+            add_role: "outer".into(),
+            ..RelationsPanelState::default()
+        };
+        panel.close_add();
+        assert!(!panel.add_open);
+        assert!(panel.add_filter.is_empty());
+        assert_eq!(panel.add_target, None);
+        assert!(panel.add_role.is_empty());
     }
 }

@@ -1,0 +1,4 @@
+# Scripted state for docs/relation-memberships.png: the tags panel of a node
+# that is a member of two relations, with its role in each.
+dock-section relations off
+select node:1

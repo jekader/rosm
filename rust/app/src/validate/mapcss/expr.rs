@@ -309,48 +309,28 @@ pub fn is_right_hand_traffic(ds: &DataSet, prim: Prim) -> bool {
 /// Primitives referring to `prim`: ways that contain a node, relations that contain the
 /// node/way/relation, in dataset order (ways before relations, as `getReferrers()` visits).
 pub fn referrers(ds: &DataSet, prim: Prim) -> Vec<Prim> {
-    let mut out = Vec::new();
+    let index = ds.referrers();
+    let ways = |ids: Option<&Vec<i64>>| {
+        ids.into_iter()
+            .flatten()
+            .map(|id| Prim::Way(*id))
+            .collect::<Vec<_>>()
+    };
+    let relations = |ids: Option<&Vec<i64>>| {
+        ids.into_iter()
+            .flatten()
+            .map(|id| Prim::Relation(*id))
+            .collect::<Vec<_>>()
+    };
     match prim {
         Prim::Node(id) => {
-            for way in &ds.ways {
-                if way.nodes.contains(&id) {
-                    out.push(Prim::Way(way.id));
-                }
-            }
-            for relation in &ds.relations {
-                if relation
-                    .members
-                    .iter()
-                    .any(|(kind, member, _)| kind == "node" && *member == id)
-                {
-                    out.push(Prim::Relation(relation.id));
-                }
-            }
+            let mut out = ways(index.node_ways.get(&id));
+            out.extend(relations(index.node_relations.get(&id)));
+            out
         }
-        Prim::Way(id) => {
-            for relation in &ds.relations {
-                if relation
-                    .members
-                    .iter()
-                    .any(|(kind, member, _)| kind == "way" && *member == id)
-                {
-                    out.push(Prim::Relation(relation.id));
-                }
-            }
-        }
-        Prim::Relation(id) => {
-            for relation in &ds.relations {
-                if relation
-                    .members
-                    .iter()
-                    .any(|(kind, member, _)| kind == "relation" && *member == id)
-                {
-                    out.push(Prim::Relation(relation.id));
-                }
-            }
-        }
+        Prim::Way(id) => relations(index.way_relations.get(&id)),
+        Prim::Relation(id) => relations(index.relation_relations.get(&id)),
     }
-    out
 }
 
 /// A parsed expression.
@@ -722,7 +702,7 @@ fn call(name: &str, args: &[Expr], env: &EvalEnv) -> Value {
                         None => false,
                         Some(value) => match &key_value {
                             None => true,
-                            Some(pattern) => fancy_regex::Regex::new(pattern)
+                            Some(pattern) => super::regex(pattern)
                                 .map(|regex| regex.is_match(value).unwrap_or(false))
                                 .unwrap_or(false),
                         },
@@ -772,7 +752,7 @@ fn call(name: &str, args: &[Expr], env: &EvalEnv) -> Value {
             } else {
                 format!("(?{inline}){pattern}")
             };
-            let Ok(regex) = fancy_regex::Regex::new(&pattern) else {
+            let Some(regex) = super::regex(&pattern) else {
                 return Value::Null;
             };
             Value::List(
@@ -1101,7 +1081,7 @@ fn call(name: &str, args: &[Expr], env: &EvalEnv) -> Value {
             _ => Value::Null,
         },
         "regexp_test" => match (string_arg(args, 0, env), string_arg(args, 1, env)) {
-            (Some(pattern), Some(text)) => fancy_regex::Regex::new(&pattern)
+            (Some(pattern), Some(text)) => super::regex(&pattern)
                 .map(|regex| Value::Bool(regex.is_match(&text).unwrap_or(false)))
                 .unwrap_or(Value::Null),
             _ => Value::Null,
@@ -1112,7 +1092,7 @@ fn call(name: &str, args: &[Expr], env: &EvalEnv) -> Value {
                 string_arg(args, 1, env),
                 string_arg(args, 2, env),
             ) {
-                (Some(pattern), Some(text), Some(replacement)) => fancy_regex::Regex::new(&pattern)
+                (Some(pattern), Some(text), Some(replacement)) => super::regex(&pattern)
                     .map(|regex| {
                         Value::Str(regex.replace(&text, replacement.as_str()).into_owned())
                     })

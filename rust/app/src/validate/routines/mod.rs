@@ -12,6 +12,8 @@
 
 mod tlds;
 
+use std::sync::OnceLock;
+
 use fancy_regex::Regex;
 
 /// Compiles a Java pattern for `Matcher.matches()` (the whole input must match).
@@ -78,12 +80,13 @@ pub struct InetAddressValidator {
 }
 
 impl InetAddressValidator {
-    pub fn instance() -> InetAddressValidator {
-        InetAddressValidator {
+    pub fn instance() -> &'static InetAddressValidator {
+        static INSTANCE: OnceLock<InetAddressValidator> = OnceLock::new();
+        INSTANCE.get_or_init(|| InetAddressValidator {
             ipv4: Some(RegexValidator::new(&[
                 r"^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$",
             ])),
-        }
+        })
     }
 
     pub fn is_valid(&self, value: &str) -> bool {
@@ -499,8 +502,9 @@ impl UrlValidator {
     }
 
     /// The singleton used by `InternetTags`: default schemes, `ALLOW_2_SLASHES`.
-    pub fn instance() -> UrlValidator {
-        UrlValidator::new(ALLOW_2_SLASHES)
+    pub fn instance() -> &'static UrlValidator {
+        static INSTANCE: OnceLock<UrlValidator> = OnceLock::new();
+        INSTANCE.get_or_init(|| UrlValidator::new(ALLOW_2_SLASHES))
     }
 
     pub fn with_schemes(
@@ -749,8 +753,9 @@ impl EmailValidator {
     }
 
     /// The singleton used by `InternetTags`.
-    pub fn instance() -> EmailValidator {
-        EmailValidator::new(false, false)
+    pub fn instance() -> &'static EmailValidator {
+        static INSTANCE: OnceLock<EmailValidator> = OnceLock::new();
+        INSTANCE.get_or_init(|| EmailValidator::new(false, false))
     }
 
     /// `EmailValidator.isValid`; on failure the message is the Java `getErrorMessage()`.

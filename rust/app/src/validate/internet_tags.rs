@@ -32,8 +32,8 @@ pub struct TagValidator {
 }
 
 enum ValidatorKind {
-    Url(UrlValidator),
-    Email(EmailValidator),
+    Url(&'static UrlValidator),
+    Email(&'static EmailValidator),
 }
 
 impl TagValidator {

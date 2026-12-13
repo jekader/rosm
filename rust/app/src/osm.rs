@@ -126,19 +126,94 @@ pub struct DataSet {
     pub relations: Vec<Relation>,
     /// The data source bounds (`<bounds>`); `None` when the file has none.
     pub bounds: Option<Bounds>,
+    /// id → position indexes, filled by [`DataSet::rebuild_indexes`] after loading.
+    /// Hand-built sets leave them empty and the lookups fall back to a scan.
+    pub node_ids: std::collections::HashMap<i64, usize>,
+    pub way_ids: std::collections::HashMap<i64, usize>,
+    pub relation_ids: std::collections::HashMap<i64, usize>,
+    /// Reverse member indexes, built on first use by [`DataSet::referrers`].
+    pub referrers: std::sync::OnceLock<Referrers>,
+}
+
+/// Which primitives reference each primitive, in dataset order.
+#[derive(Clone, Debug, Default)]
+pub struct Referrers {
+    pub node_ways: std::collections::HashMap<i64, Vec<i64>>,
+    pub node_relations: std::collections::HashMap<i64, Vec<i64>>,
+    pub way_relations: std::collections::HashMap<i64, Vec<i64>>,
+    pub relation_relations: std::collections::HashMap<i64, Vec<i64>>,
 }
 
 impl DataSet {
+    /// Builds the id indexes. The validator looks primitives up in nested loops, and a
+    /// linear scan per lookup turns those loops quadratic (hours on a country extract).
+    pub fn rebuild_indexes(&mut self) {
+        self.node_ids = self
+            .nodes
+            .iter()
+            .enumerate()
+            .map(|(index, node)| (node.id, index))
+            .collect();
+        self.way_ids = self
+            .ways
+            .iter()
+            .enumerate()
+            .map(|(index, way)| (way.id, index))
+            .collect();
+        self.relation_ids = self
+            .relations
+            .iter()
+            .enumerate()
+            .map(|(index, relation)| (relation.id, index))
+            .collect();
+    }
+
     pub fn node(&self, id: i64) -> Option<&Node> {
-        self.nodes.iter().find(|n| n.id == id)
+        if self.node_ids.is_empty() {
+            return self.nodes.iter().find(|n| n.id == id);
+        }
+        self.node_ids.get(&id).map(|index| &self.nodes[*index])
     }
 
     pub fn way(&self, id: i64) -> Option<&Way> {
-        self.ways.iter().find(|w| w.id == id)
+        if self.way_ids.is_empty() {
+            return self.ways.iter().find(|w| w.id == id);
+        }
+        self.way_ids.get(&id).map(|index| &self.ways[*index])
     }
 
     pub fn relation(&self, id: i64) -> Option<&Relation> {
-        self.relations.iter().find(|r| r.id == id)
+        if self.relation_ids.is_empty() {
+            return self.relations.iter().find(|r| r.id == id);
+        }
+        self.relation_ids
+            .get(&id)
+            .map(|index| &self.relations[*index])
+    }
+
+    /// The reverse member indexes. The MapCSS validator asks for a primitive's referrers
+    /// once per rule and primitive; scanning the whole dataset each time is quadratic.
+    pub fn referrers(&self) -> &Referrers {
+        self.referrers.get_or_init(|| {
+            let mut referrers = Referrers::default();
+            for way in &self.ways {
+                for node in &way.nodes {
+                    referrers.node_ways.entry(*node).or_default().push(way.id);
+                }
+            }
+            for relation in &self.relations {
+                for (kind, id, _) in &relation.members {
+                    let map = match kind.as_str() {
+                        "node" => &mut referrers.node_relations,
+                        "way" => &mut referrers.way_relations,
+                        "relation" => &mut referrers.relation_relations,
+                        _ => continue,
+                    };
+                    map.entry(*id).or_default().push(relation.id);
+                }
+            }
+            referrers
+        })
     }
 }
 
@@ -272,6 +347,7 @@ pub fn open_file(path: &Path) -> io::Result<DataSet> {
     let (data, order) = rosm_core::formats::parse_osm_ordered(&bytes)
         .map_err(|reason| io::Error::new(io::ErrorKind::InvalidData, reason))?;
     let mut out = from_core(&data, &order);
+    out.rebuild_indexes();
     out.bounds = parse_bounds(&String::from_utf8_lossy(&bytes)).or_else(|| {
         data.bounds.map(|bounds| Bounds {
             min_lat: bounds.min_lat,

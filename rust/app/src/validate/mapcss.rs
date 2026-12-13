@@ -19,12 +19,31 @@
 
 pub mod expr;
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use crate::osm::{DataSet, Tags};
 use crate::validate::{Prim, Severity, is_tagged};
 
 use self::expr::{EvalEnv, Expr};
+
+/// Compiles a MapCSS regex once and reuses it. Selectors are evaluated once per primitive
+/// and rule, so compiling the same pattern on every evaluation dominated validation: the
+/// unnecessary stylesheet alone took 46 s on an 8k-node extract. The patterns come from the
+/// bundled stylesheets (and user MapCSS), so the cache is bounded in practice.
+fn regex(pattern: &str) -> Option<Arc<fancy_regex::Regex>> {
+    static CACHE: OnceLock<Mutex<HashMap<String, Option<Arc<fancy_regex::Regex>>>>> = OnceLock::new();
+    let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    let mut cache = cache
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    if let Some(entry) = cache.get(pattern) {
+        return entry.clone();
+    }
+    let compiled = fancy_regex::Regex::new(pattern).ok().map(Arc::new);
+    cache.insert(pattern.to_string(), compiled.clone());
+    compiled
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Base {
@@ -84,7 +103,7 @@ impl Op {
                     }
                 }
                 Op::Regex | Op::NRegex => {
-                    let matches = fancy_regex::Regex::new(prototype)
+                    let matches = regex(prototype)
                         .map(|regex| regex.is_match(test).unwrap_or(false))
                         .unwrap_or(false);
                     if self == Op::Regex { matches } else { !matches }
@@ -129,7 +148,7 @@ impl TagCond {
                 .iter()
                 .map(|(key, _)| key)
                 .find(|key| {
-                    fancy_regex::Regex::new(pattern)
+                    regex(pattern)
                         .map(|regex| regex.is_match(key).unwrap_or(false))
                         .unwrap_or(false)
                 })
@@ -157,7 +176,7 @@ impl TagCond {
                         KeyMatch::False => tags.get(key).is_some_and(is_false),
                     },
                     KeyPattern::Regex(pattern) => {
-                        let regex = fancy_regex::Regex::new(pattern).ok();
+                        let regex = regex(pattern);
                         let found = regex.is_some_and(|regex| {
                             tags.iter()
                                 .any(|(key, _)| regex.is_match(key).unwrap_or(false))
@@ -186,7 +205,7 @@ impl TagCond {
                     op.eval(test, prototype)
                 }
                 KeyPattern::Regex(pattern) => {
-                    let regex = fancy_regex::Regex::new(pattern).ok();
+                    let regex = regex(pattern);
                     regex.is_some_and(|regex| {
                         tags.iter().any(|(key, tag_value)| {
                             regex.is_match(key).unwrap_or(false) && op.eval(Some(tag_value), value)
@@ -282,11 +301,21 @@ fn pseudo_applies(env: &Env, osm: Prim, state: &MatchState, name: &str) -> bool 
             Prim::Node(_) => false,
         },
         "unconnected" => match osm {
-            Prim::Node(id) => !ds.ways.iter().any(|way| way.nodes.contains(&id)),
+            Prim::Node(id) => ds
+                .referrers()
+                .node_ways
+                .get(&id)
+                .is_none_or(|ways| ways.is_empty()),
             _ => false,
         },
         "connection" => match osm {
-            Prim::Node(id) => ds.ways.iter().filter(|way| way.nodes.contains(&id)).count() >= 2,
+            Prim::Node(id) => {
+                ds.referrers()
+                    .node_ways
+                    .get(&id)
+                    .map_or(0, Vec::len)
+                    >= 2
+            }
             _ => false,
         },
         "completelydownloaded" => completely_downloaded(ds, osm),
@@ -656,9 +685,39 @@ fn point_in_rings(rings: &[Vec<(f64, f64)>], x: f64, y: f64) -> bool {
 }
 
 /// All coordinates of `prim` lie inside the area.
+/// Axis-aligned bounds `(min_x, min_y, max_x, max_y)` of a set of rings.
+type RingBounds = (f64, f64, f64, f64);
+
+fn rings_bounds(rings: &[Vec<(f64, f64)>]) -> Option<RingBounds> {
+    let mut bounds: Option<RingBounds> = None;
+    for ring in rings {
+        for &(x, y) in ring {
+            bounds = Some(match bounds {
+                None => (x, y, x, y),
+                Some((min_x, min_y, max_x, max_y)) => {
+                    (min_x.min(x), min_y.min(y), max_x.max(x), max_y.max(y))
+                }
+            });
+        }
+    }
+    bounds
+}
+
+fn inside_bounds(bounds: RingBounds, x: f64, y: f64) -> bool {
+    let (min_x, min_y, max_x, max_y) = bounds;
+    x >= min_x && x <= max_x && y >= min_y && y <= max_y
+}
+
 fn primitive_inside_rings(ds: &DataSet, prim: Prim, rings: &[Vec<(f64, f64)>]) -> bool {
+    let Some(bounds) = rings_bounds(rings) else {
+        return false;
+    };
     let coords = primitive_coords(ds, prim);
-    !coords.is_empty() && coords.iter().all(|(x, y)| point_in_rings(rings, *x, *y))
+    // The cheap bounds check rejects almost every candidate before the O(ring) test.
+    !coords.is_empty()
+        && coords
+            .iter()
+            .all(|(x, y)| inside_bounds(bounds, *x, *y) && point_in_rings(rings, *x, *y))
 }
 
 fn cross(p: (f64, f64), q: (f64, f64), r: (f64, f64)) -> f64 {
@@ -679,6 +738,16 @@ fn segments_cross(a: (f64, f64), b: (f64, f64), c: (f64, f64), d: (f64, f64)) ->
 /// contained in the other have no crossing edge, matching JOSM's `PolygonIntersection`
 /// classification (which only reports `CROSSING` when neither area contains the other).
 fn areas_cross(a: &[Vec<(f64, f64)>], b: &[Vec<(f64, f64)>]) -> bool {
+    let (Some(a_bounds), Some(b_bounds)) = (rings_bounds(a), rings_bounds(b)) else {
+        return false;
+    };
+    if a_bounds.2 < b_bounds.0
+        || b_bounds.2 < a_bounds.0
+        || a_bounds.3 < b_bounds.1
+        || b_bounds.3 < a_bounds.1
+    {
+        return false;
+    }
     for ring_a in a {
         for pair_a in ring_a.windows(2) {
             for ring_b in b {

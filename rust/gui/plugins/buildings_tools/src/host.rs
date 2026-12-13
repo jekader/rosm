@@ -20,6 +20,8 @@ pub enum Level {
 pub trait Host {
     /// One persisted setting, or `None` when the host has no such key.
     fn setting(&self, key: &str) -> Option<String>;
+    /// Stores one setting; `false` when the host refused it (over a cap).
+    fn set_setting(&self, key: &str, value: &str) -> bool;
     /// Appends one line to the plugin log.
     fn log(&self, level: Level, message: &str);
 }
@@ -46,6 +48,13 @@ impl MemoryHost {
 impl Host for MemoryHost {
     fn setting(&self, key: &str) -> Option<String> {
         self.settings.borrow().get(key).cloned()
+    }
+
+    fn set_setting(&self, key: &str, value: &str) -> bool {
+        self.settings
+            .borrow_mut()
+            .insert(key.to_owned(), value.to_owned());
+        true
     }
 
     fn log(&self, level: Level, message: &str) {

@@ -37,6 +37,16 @@ pub const SHAPE: &str = "shape";
 /// Setting key: Shift on the second click uses the wall as the building's
 /// diagonal instead of asking for a depth.
 pub const BIG_BUILDINGS: &str = "big_buildings";
+/// Setting key: tag every new building with the address below.
+pub const USE_ADDRESS: &str = "use_address";
+/// Setting key: the `addr:street` value.
+pub const STREET: &str = "street";
+/// Setting key: the `addr:housenumber` value; it advances after each building.
+pub const NEXT_HOUSE_NUMBER: &str = "next_house_number";
+/// Setting key: how much the house number advances, an integer (default 2).
+pub const STEP: &str = "step";
+/// Setting key: merge an address node under the new building into it.
+pub const USE_ADDRESS_NODES: &str = "use_address_nodes";
 
 /// How far the pointer must move between press and release to count as a drag
 /// rather than a click, in screen points.
@@ -52,6 +62,14 @@ pub struct Settings {
     pub auto_select_replace: bool,
     pub shape: String,
     pub big_buildings: bool,
+    /// Address options: write street and house number on every building.
+    pub use_address: bool,
+    pub street: String,
+    pub next_house_number: String,
+    /// Integer step, may be negative.
+    pub step: i64,
+    /// Merge an address node inside the new building into it.
+    pub use_address_nodes: bool,
 }
 
 impl Default for Settings {
@@ -64,6 +82,11 @@ impl Default for Settings {
             auto_select_replace: false,
             shape: "rectangle".to_owned(),
             big_buildings: false,
+            use_address: false,
+            street: String::new(),
+            next_house_number: String::new(),
+            step: 2,
+            use_address_nodes: false,
         }
     }
 }
@@ -85,6 +108,12 @@ impl Settings {
         settings.auto_select_replace =
             boolean(host, AUTO_SELECT_REPLACE, settings.auto_select_replace);
         settings.big_buildings = boolean(host, BIG_BUILDINGS, settings.big_buildings);
+        settings.use_address = boolean(host, USE_ADDRESS, settings.use_address);
+        settings.use_address_nodes =
+            boolean(host, USE_ADDRESS_NODES, settings.use_address_nodes);
+        settings.street = host.setting(STREET).unwrap_or_default();
+        settings.next_house_number = host.setting(NEXT_HOUSE_NUMBER).unwrap_or_default();
+        settings.step = integer(host, STEP, settings.step);
         if let Some(shape) = host.setting(SHAPE).filter(|text| !text.trim().is_empty()) {
             settings.shape = shape.trim().to_ascii_lowercase();
         }
@@ -146,6 +175,100 @@ fn boolean(host: &impl Host, key: &str, default: bool) -> bool {
             }
         },
         None => default,
+    }
+}
+
+/// A signed integer setting; a malformed value is logged and the default kept.
+fn integer(host: &impl Host, key: &str, default: i64) -> i64 {
+    match host.setting(key).filter(|text| !text.trim().is_empty()) {
+        Some(text) => match text.trim().parse::<i64>() {
+            Ok(value) => value,
+            _ => {
+                host.log(
+                    Level::Warn,
+                    &format!("ignoring malformed setting {key}={text:?}"),
+                );
+                default
+            }
+        },
+        None => default,
+    }
+}
+
+/// Splits a house number into its leading integer and the letter suffix after
+/// it: `"12a"` -> `(12, "a")`, `"12"` -> `(12, "")`. `None` when there are no
+/// leading digits or the suffix is not letters.
+fn parse_house_number(text: &str) -> Option<(i64, &str)> {
+    let text = text.trim();
+    let digits = text
+        .find(|character: char| !character.is_ascii_digit())
+        .unwrap_or(text.len());
+    if digits == 0 {
+        return None;
+    }
+    let number = text[..digits].parse().ok()?;
+    let suffix = text[digits..].trim();
+    if !suffix.chars().all(|character| character.is_ascii_alphabetic()) {
+        return None;
+    }
+    Some((number, suffix))
+}
+
+/// The next house number after `text` by `step`, keeping a letter suffix
+/// (`12a` + 2 -> `14a`, `12a` - 2 -> `10a`).
+///
+/// An empty value stays empty (`Ok(None)`). An unparsable value is an error so
+/// the caller shows it and leaves the setting unchanged instead of writing a
+/// wrong number.
+fn advance_house_number(text: &str, step: i64) -> Result<Option<String>, String> {
+    if text.trim().is_empty() {
+        return Ok(None);
+    }
+    let Some((number, suffix)) = parse_house_number(text) else {
+        return Err(format!(
+            "Next house number {text:?} is not a number; kept unchanged"
+        ));
+    };
+    let Some(next) = number.checked_add(step) else {
+        return Err(format!(
+            "Next house number {text:?} overflows; kept unchanged"
+        ));
+    };
+    if next < 0 {
+        return Err(format!(
+            "Next house number {text:?} would become negative; kept unchanged"
+        ));
+    }
+    Ok(Some(format!("{next}{suffix}")))
+}
+
+/// Writes the Address tags onto a new building and advances the next house
+/// number. Returns a status message when the number could not be advanced.
+fn address_tags(
+    host: &impl Host,
+    settings: &Settings,
+    tags: &mut BTreeMap<String, String>,
+) -> Option<String> {
+    if !settings.use_address {
+        return None;
+    }
+    let street = settings.street.trim();
+    if !street.is_empty() {
+        tags.insert("addr:street".to_owned(), street.to_owned());
+    }
+    let number = settings.next_house_number.trim();
+    if !number.is_empty() {
+        tags.insert("addr:housenumber".to_owned(), number.to_owned());
+    }
+    match advance_house_number(number, settings.step) {
+        Ok(Some(next)) => {
+            if !host.set_setting(NEXT_HOUSE_NUMBER, &next) {
+                host.log(Level::Warn, "the host refused the next house number");
+            }
+            None
+        }
+        Ok(None) => None,
+        Err(message) => Some(message),
     }
 }
 
@@ -300,18 +423,18 @@ impl Mode {
         }
         let answer = match shape {
             Shape::Rectangle => match event.kind() {
-                EventKind::Press => self.press(event, &settings),
+                EventKind::Press => self.press(event, &settings, host),
                 EventKind::Drag => self.move_event(event, &settings),
-                EventKind::Release => self.release(event, &settings),
+                EventKind::Release => self.release(event, &settings, host),
                 EventKind::Move => self.move_event(event, &settings),
                 EventKind::Escape | EventKind::DoubleClick => unreachable!("handled above"),
                 EventKind::Key => unreachable!("handled above"),
                 EventKind::Unknown => Answer::consumed(),
             },
             Shape::Circle => match event.kind() {
-                EventKind::Press => self.press_circle(event, &settings),
+                EventKind::Press => self.press_circle(event, &settings, host),
                 EventKind::Drag => self.move_circle(event, &settings),
-                EventKind::Release => self.release_circle(event, &settings),
+                EventKind::Release => self.release_circle(event, &settings, host),
                 EventKind::Move => self.move_circle(event, &settings),
                 EventKind::Escape | EventKind::DoubleClick => unreachable!("handled above"),
                 EventKind::Key => unreachable!("handled above"),
@@ -374,7 +497,7 @@ impl Mode {
         Answer::consumed()
     }
 
-    fn press(&mut self, event: &Event, settings: &Settings) -> Answer {
+    fn press(&mut self, event: &Event, settings: &Settings, host: &impl Host) -> Answer {
         match self.phase.clone() {
             Phase::Idle => {
                 let Some(corner) = self.corner_at(event) else {
@@ -388,7 +511,7 @@ impl Mode {
             }
             Phase::Wall { corner, .. } => {
                 if settings.big_buildings && event.shift() {
-                    return self.build_diagonal(event, &corner, settings);
+                    return self.build_diagonal(event, &corner, settings, host);
                 }
                 let Some(wall_end) = self.wall_end(event, &corner, settings) else {
                     return Answer::consumed();
@@ -397,13 +520,13 @@ impl Mode {
                 Answer::status("Move to set the depth, click to place")
             }
             Phase::Depth { corner, wall_end } => {
-                self.build(event.position(), &corner, &wall_end, settings)
+                self.build(event.position(), &corner, &wall_end, settings, host)
             }
             Phase::Circle { .. } => Answer::consumed(),
         }
     }
 
-    fn release(&mut self, event: &Event, settings: &Settings) -> Answer {
+    fn release(&mut self, event: &Event, settings: &Settings, host: &impl Host) -> Answer {
         let Phase::Wall {
             corner,
             press_screen,
@@ -419,7 +542,7 @@ impl Mode {
             return Answer::status("Click to set the second corner");
         }
         if settings.big_buildings && event.shift() {
-            return self.build_diagonal(event, &corner, settings);
+            return self.build_diagonal(event, &corner, settings, host);
         }
         let Some(wall_end) = self.wall_end(event, &corner, settings) else {
             return Answer::consumed();
@@ -487,7 +610,13 @@ impl Mode {
 
     /// Big-buildings mode: the second click is the opposite corner and the
     /// building is finished at once (no depth click).
-    fn build_diagonal(&mut self, event: &Event, corner: &Corner, settings: &Settings) -> Answer {
+    fn build_diagonal(
+        &mut self,
+        event: &Event,
+        corner: &Corner,
+        settings: &Settings,
+        host: &impl Host,
+    ) -> Answer {
         if let Some(position) = event.position() {
             self.last_pointer = Some(position);
         }
@@ -524,9 +653,11 @@ impl Mode {
             point(&projection, corners[3]),
             corner.way_node(),
         ];
+        let mut tags = settings.tags.clone();
+        let address_status = address_tags(host, settings, &mut tags);
         ops.push(Op::AddWay {
             nodes,
-            tags: settings.tags.clone(),
+            tags,
             select: settings.auto_select,
         });
         let side = corners[1].sub(corners[0]).length();
@@ -534,16 +665,19 @@ impl Mode {
         self.cancel_gesture();
         Answer::with_ops(
             ops,
-            Some(format!(
-                "Building added: {} x {} m",
-                format_length(side),
-                format_length(other)
+            Some(with_address_status(
+                format!(
+                    "Building added: {} x {} m",
+                    format_length(side),
+                    format_length(other)
+                ),
+                address_status,
             )),
             None,
         )
     }
 
-    fn press_circle(&mut self, event: &Event, settings: &Settings) -> Answer {
+    fn press_circle(&mut self, event: &Event, settings: &Settings, host: &impl Host) -> Answer {
         match self.phase.clone() {
             Phase::Idle => {
                 let Some(center) = event.position() else {
@@ -552,7 +686,7 @@ impl Mode {
                 // A configured width is the diameter: one click makes the
                 // circle, as in JOSM.
                 if settings.width != 0.0 {
-                    return self.build_circle(center, settings.width.abs() / 2.0, settings);
+                    return self.build_circle(center, settings.width.abs() / 2.0, settings, host);
                 }
                 self.phase = Phase::Circle {
                     center,
@@ -564,13 +698,13 @@ impl Mode {
                 let Some(radius) = self.circle_radius(center, settings) else {
                     return Answer::status("The circle is too small; move further from the centre");
                 };
-                self.build_circle(center, radius, settings)
+                self.build_circle(center, radius, settings, host)
             }
             _ => Answer::consumed(),
         }
     }
 
-    fn release_circle(&mut self, event: &Event, settings: &Settings) -> Answer {
+    fn release_circle(&mut self, event: &Event, settings: &Settings, host: &impl Host) -> Answer {
         let Phase::Circle {
             center,
             press_screen,
@@ -588,7 +722,7 @@ impl Mode {
         let Some(radius) = self.circle_radius(center, settings) else {
             return Answer::status("The circle is too small; move further from the centre");
         };
-        self.build_circle(center, radius, settings)
+        self.build_circle(center, radius, settings, host)
     }
 
     fn move_circle(&mut self, _event: &Event, settings: &Settings) -> Answer {
@@ -632,7 +766,13 @@ impl Mode {
         (diameter >= MIN_SIDE * 2.0).then_some(diameter / 2.0)
     }
 
-    fn build_circle(&mut self, center: (f64, f64), radius: f64, settings: &Settings) -> Answer {
+    fn build_circle(
+        &mut self,
+        center: (f64, f64),
+        radius: f64,
+        settings: &Settings,
+        host: &impl Host,
+    ) -> Answer {
         if radius < MIN_SIDE {
             return Answer::status("The circle is too small; move further from the centre");
         }
@@ -656,17 +796,22 @@ impl Mode {
         if settings.auto_select && settings.auto_select_replace {
             ops.push(Op::ClearSelection);
         }
+        let mut tags = settings.tags.clone();
+        let address_status = address_tags(host, settings, &mut tags);
         ops.push(Op::AddWay {
             nodes,
-            tags: settings.tags.clone(),
+            tags,
             select: settings.auto_select,
         });
         self.cancel_gesture();
         Answer::with_ops(
             ops,
-            Some(format!(
-                "Circle added: diameter {} m",
-                format_length(radius * 2.0)
+            Some(with_address_status(
+                format!(
+                    "Circle added: diameter {} m",
+                    format_length(radius * 2.0)
+                ),
+                address_status,
             )),
             None,
         )
@@ -851,6 +996,7 @@ impl Mode {
         corner: &Corner,
         wall_end: &Corner,
         settings: &Settings,
+        host: &impl Host,
     ) -> Answer {
         if pointer.is_some() {
             self.last_pointer = pointer;
@@ -888,9 +1034,11 @@ impl Mode {
             nodes.push(WayNode::Point(PointJson { lat, lon }));
         }
         nodes.push(corner.way_node());
+        let mut tags = settings.tags.clone();
+        let address_status = address_tags(host, settings, &mut tags);
         ops.push(Op::AddWay {
             nodes,
-            tags: settings.tags.clone(),
+            tags,
             select: settings.auto_select,
         });
         let length = wall.length();
@@ -898,10 +1046,13 @@ impl Mode {
         self.cancel_gesture();
         Answer::with_ops(
             ops,
-            Some(format!(
-                "Building added: {} x {} m",
-                format_length(length),
-                format_length(depth)
+            Some(with_address_status(
+                format!(
+                    "Building added: {} x {} m",
+                    format_length(length),
+                    format_length(depth)
+                ),
+                address_status,
             )),
             None,
         )
@@ -927,6 +1078,14 @@ fn format_length(metres: f64) -> String {
         format!("{:.0}", metres)
     } else {
         format!("{metres:.1}")
+    }
+}
+
+/// Joins a building status line with an Address problem, if there is one.
+fn with_address_status(base: String, extra: Option<String>) -> String {
+    match extra {
+        Some(extra) => format!("{base}; {extra}"),
+        None => base,
     }
 }
 
@@ -1490,5 +1649,152 @@ mod tests {
         let cancelled = mode.handle(&event("escape", None), &host);
         assert!(cancelled.ops.is_empty());
         assert_eq!(mode.phase, Phase::Idle);
+    }
+
+    #[test]
+    fn house_numbers_step_with_a_kept_letter_suffix() {
+        assert_eq!(
+            advance_house_number("12a", 2).unwrap().as_deref(),
+            Some("14a")
+        );
+        assert_eq!(advance_house_number("12", 2).unwrap().as_deref(), Some("14"));
+        assert_eq!(
+            advance_house_number("12a", -2).unwrap().as_deref(),
+            Some("10a"),
+            "a negative step goes back and keeps the suffix"
+        );
+        assert_eq!(advance_house_number("12", -2).unwrap().as_deref(), Some("10"));
+        assert_eq!(
+            advance_house_number(" 12 b ", 4).unwrap().as_deref(),
+            Some("16b"),
+            "surrounding spaces are not part of the number"
+        );
+        assert_eq!(advance_house_number("", 2).unwrap(), None);
+        assert_eq!(advance_house_number("   ", 2).unwrap(), None);
+
+        for bad in ["abc", "a12", "12x?", "12-14", "-12"] {
+            let error = advance_house_number(bad, 2).unwrap_err();
+            assert!(error.contains("not a number"), "{bad}: {error}");
+        }
+        assert!(
+            advance_house_number("12a", i64::MAX).is_err(),
+            "an overflow is an error, not a wrapped number"
+        );
+        assert!(
+            advance_house_number("1", -2).is_err(),
+            "a negative house number is refused"
+        );
+    }
+
+    #[test]
+    fn use_address_tags_the_building_and_persists_the_next_number() {
+        let host = MemoryHost::with(&[
+            (USE_ADDRESS, "true"),
+            (STREET, "Main Street"),
+            (NEXT_HOUSE_NUMBER, "12a"),
+        ]);
+        let mut mode = Mode::new();
+        mode.handle(&event_at("press", A, [10.0, 10.0]), &host);
+        mode.handle(&event_at("press", B, [30.0, 10.0]), &host);
+        let answer = mode.handle(&event_at("press", C, [30.0, 20.0]), &host);
+        let (_, tags, _) = add_way(&answer);
+        assert_eq!(
+            tags.get("addr:street").map(String::as_str),
+            Some("Main Street")
+        );
+        assert_eq!(
+            tags.get("addr:housenumber").map(String::as_str),
+            Some("12a")
+        );
+        assert_eq!(
+            host.setting(NEXT_HOUSE_NUMBER).as_deref(),
+            Some("14a"),
+            "the next number is stored in the plugin settings"
+        );
+
+        // The next building reads the advanced number and steps again.
+        mode.handle(&event_at("press", A, [10.0, 10.0]), &host);
+        mode.handle(&event_at("press", B, [30.0, 10.0]), &host);
+        let answer = mode.handle(&event_at("press", C, [30.0, 20.0]), &host);
+        let (_, tags, _) = add_way(&answer);
+        assert_eq!(
+            tags.get("addr:housenumber").map(String::as_str),
+            Some("14a")
+        );
+        assert_eq!(host.setting(NEXT_HOUSE_NUMBER).as_deref(), Some("16a"));
+    }
+
+    #[test]
+    fn a_negative_step_setting_moves_the_number_back() {
+        let host = MemoryHost::with(&[
+            (USE_ADDRESS, "true"),
+            (NEXT_HOUSE_NUMBER, "12a"),
+            (STEP, "-2"),
+        ]);
+        let mut mode = Mode::new();
+        mode.handle(&event_at("press", A, [10.0, 10.0]), &host);
+        mode.handle(&event_at("press", B, [30.0, 10.0]), &host);
+        let answer = mode.handle(&event_at("press", C, [30.0, 20.0]), &host);
+        let (_, tags, _) = add_way(&answer);
+        assert_eq!(
+            tags.get("addr:housenumber").map(String::as_str),
+            Some("12a")
+        );
+        assert_eq!(host.setting(NEXT_HOUSE_NUMBER).as_deref(), Some("10a"));
+    }
+
+    #[test]
+    fn an_unparsable_house_number_is_kept_and_reported() {
+        let host = MemoryHost::with(&[
+            (USE_ADDRESS, "true"),
+            (STREET, "Main"),
+            (NEXT_HOUSE_NUMBER, "12x?"),
+        ]);
+        let mut mode = Mode::new();
+        mode.handle(&event_at("press", A, [10.0, 10.0]), &host);
+        mode.handle(&event_at("press", B, [30.0, 10.0]), &host);
+        let answer = mode.handle(&event_at("press", C, [30.0, 20.0]), &host);
+        let (_, tags, _) = add_way(&answer);
+        assert_eq!(
+            tags.get("addr:housenumber").map(String::as_str),
+            Some("12x?"),
+            "the configured value is written, never a wrong stepped one"
+        );
+        assert_eq!(
+            host.setting(NEXT_HOUSE_NUMBER).as_deref(),
+            Some("12x?"),
+            "the value is unchanged"
+        );
+        let status = answer.status.unwrap();
+        assert!(status.contains("not a number"), "{status}");
+    }
+
+    #[test]
+    fn use_address_off_writes_no_address_and_keeps_the_number() {
+        let host = MemoryHost::with(&[
+            (USE_ADDRESS, "false"),
+            (STREET, "Main"),
+            (NEXT_HOUSE_NUMBER, "12"),
+        ]);
+        let mut mode = Mode::new();
+        mode.handle(&event_at("press", A, [10.0, 10.0]), &host);
+        mode.handle(&event_at("press", B, [30.0, 10.0]), &host);
+        let answer = mode.handle(&event_at("press", C, [30.0, 20.0]), &host);
+        let (_, tags, _) = add_way(&answer);
+        assert!(!tags.contains_key("addr:street") && !tags.contains_key("addr:housenumber"));
+        assert_eq!(host.setting(NEXT_HOUSE_NUMBER).as_deref(), Some("12"));
+    }
+
+    #[test]
+    fn the_step_setting_defaults_to_two_and_a_bad_value_is_logged() {
+        let host = MemoryHost::with(&[(STEP, "not a number")]);
+        let settings = Settings::load(&host);
+        assert_eq!(settings.step, 2);
+        assert!(
+            host.logs
+                .borrow()
+                .iter()
+                .any(|(level, text)| *level == Level::Warn && text.contains("step"))
+        );
     }
 }

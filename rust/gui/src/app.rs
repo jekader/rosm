@@ -2639,6 +2639,10 @@ impl RosmApp {
             key,
             repeat,
         };
+        let settings_before = self
+            .plugins
+            .plugin(&active.plugin_id)
+            .map(|plugin| plugin.plugin_settings());
         let result = {
             let context = self.plugin_context();
             self.plugins.run_map_mode(
@@ -2657,6 +2661,16 @@ impl RosmApp {
                 self.shell
                     .set_status(self.shell.t("Plugin map mode is no longer available"));
             }
+        }
+        // A guest may write settings during the event (the Buildings tools
+        // next house number), so persist them when they changed.
+        if self
+            .plugins
+            .plugin(&active.plugin_id)
+            .map(|plugin| plugin.plugin_settings())
+            != settings_before
+        {
+            self.remember_ui_settings();
         }
         self.collect_plugin_log();
         if let Some(reason) = self
@@ -7433,6 +7447,62 @@ mod tests {
         assert!(
             !app.shell.selection.items().contains(&PrimitiveRef::Way(way.id)),
             "auto-select is off"
+        );
+    }
+
+    #[test]
+    fn the_buildings_tools_address_settings_tag_and_step_the_next_building() {
+        use rosm_core::plugin::{MapModeEventKind, Modifiers};
+
+        let mut app = app_with_bundled_buildings_tools();
+        // The next house number is written back by the guest; keep the test
+        // from saving it into the real config file.
+        app.persist_ui_settings = false;
+        for (key, value) in [
+            ("use_address", "true"),
+            ("street", "Main Street"),
+            ("next_house_number", "12a"),
+        ] {
+            assert!(app.plugins.set_plugin_setting("buildings-tools", key, value));
+        }
+        app.toggle_plugin_map_mode("buildings-tools", "buildings");
+        let rect = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(800.0, 600.0));
+        app.last_map_rect = Some(rect);
+        let existing: std::collections::BTreeSet<i64> =
+            app.editor.data.ways.keys().copied().collect();
+        for (kind, position, buttons) in [
+            (MapModeEventKind::Press, (400.0, 300.0), 1),
+            (MapModeEventKind::Drag, (480.0, 300.0), 1),
+            (MapModeEventKind::Release, (480.0, 300.0), 0),
+            (MapModeEventKind::Press, (440.0, 340.0), 1),
+        ] {
+            app.dispatch_plugin_map_mode_event(
+                kind,
+                Some(position),
+                rect,
+                buttons,
+                Modifiers::default(),
+            );
+        }
+        let way = app
+            .editor
+            .data
+            .ways
+            .values()
+            .find(|way| !existing.contains(&way.id))
+            .expect("the new building")
+            .clone();
+        assert_eq!(way.tags.get("addr:street"), Some("Main Street"));
+        assert_eq!(way.tags.get("addr:housenumber"), Some("12a"));
+        // The guest stepped the number and the host kept it in the store.
+        let settings = app
+            .plugins
+            .plugin("buildings-tools")
+            .expect("the guest")
+            .plugin_settings();
+        assert_eq!(
+            settings.get("next_house_number").map(String::as_str),
+            Some("14a")
         );
     }
 

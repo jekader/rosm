@@ -21,6 +21,7 @@ const MODES: &str = r#"[{"id":"buildings","name":"Buildings","icon":"buildings",
 #[link(wasm_import_module = "env")]
 unsafe extern "C" {
     fn get_setting(key_ptr: i32, key_len: i32) -> i64;
+    fn set_setting(key_ptr: i32, key_len: i32, value_ptr: i32, value_len: i32) -> i32;
     fn log(level: i32, pointer: i32, length: i32);
 }
 
@@ -40,6 +41,18 @@ impl Host for WasmHost {
         // reserved for this call, so it is inside our linear memory.
         let bytes = unsafe { std::slice::from_raw_parts(pointer as *const u8, length) };
         Some(String::from_utf8_lossy(bytes).into_owned())
+    }
+
+    fn set_setting(&self, key: &str, value: &str) -> bool {
+        // 0 means stored; 1 is a refusal (over a cap or the plugin quota).
+        unsafe {
+            set_setting(
+                key.as_ptr() as i32,
+                key.len() as i32,
+                value.as_ptr() as i32,
+                value.len() as i32,
+            ) == 0
+        }
     }
 
     fn log(&self, level: Level, message: &str) {

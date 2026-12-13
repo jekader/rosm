@@ -1838,6 +1838,85 @@ fn buildings_tools_settings(app: &mut RosmApp, ui: &mut egui::Ui) {
     {
         writes.push(("big_buildings", big.to_string()));
     }
+
+    ui.add_space(4.0);
+    ui.label(RichText::new("Address").strong().size(11.5));
+    let mut use_address = settings
+        .get("use_address")
+        .map(|text| text == "true")
+        .unwrap_or(false);
+    if ui
+        .checkbox(&mut use_address, "Use address")
+        .on_hover_text("Write the street and house number on every new building")
+        .changed()
+    {
+        writes.push(("use_address", use_address.to_string()));
+    }
+    let mut street = settings.get("street").cloned().unwrap_or_default();
+    ui.horizontal(|ui| {
+        ui.label("Street");
+        if ui
+            .add(
+                egui::TextEdit::singleline(&mut street)
+                    .hint_text("addr:street")
+                    .desired_width(180.0),
+            )
+            .changed()
+        {
+            writes.push(("street", street.clone()));
+        }
+    });
+    let mut number = settings
+        .get("next_house_number")
+        .cloned()
+        .unwrap_or_default();
+    let mut step: i64 = settings
+        .get("step")
+        .and_then(|text| text.parse().ok())
+        .unwrap_or(2);
+    ui.horizontal(|ui| {
+        ui.label("Next house number");
+        if ui
+            .add(
+                egui::TextEdit::singleline(&mut number)
+                    .hint_text("12a")
+                    .desired_width(80.0),
+            )
+            .changed()
+        {
+            writes.push(("next_house_number", number.clone()));
+        }
+        ui.label("Step");
+        if ui
+            .add(
+                egui::DragValue::new(&mut step)
+                    .speed(1.0)
+                    .range(-1000..=1000),
+            )
+            .changed()
+        {
+            writes.push(("step", step.to_string()));
+        }
+    });
+    ui.label(
+        RichText::new("The number advances by Step after each building; a letter suffix is kept.")
+            .weak()
+            .size(10.5),
+    );
+    let mut use_nodes = settings
+        .get("use_address_nodes")
+        .map(|text| text == "true")
+        .unwrap_or(false);
+    if ui
+        .checkbox(&mut use_nodes, "Use address nodes under buildings")
+        .on_hover_text(
+            "Merge a tagged address node inside the new building: copy its address \
+             tags, move its relation memberships and delete it",
+        )
+        .changed()
+    {
+        writes.push(("use_address_nodes", use_nodes.to_string()));
+    }
     ui.label(
         RichText::new(
             "While the mode is active, Alt+Z switches to Circle and Alt+R back to Rectangle.",

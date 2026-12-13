@@ -35,6 +35,21 @@ change applies to the next building without a reload. The option keys are:
 - `auto_select` - select the newly drawn building, default `true`.
 - `auto_select_replace` - the new selection replaces the old one, default
   `false`.
+- `use_address` - write the address below on every new building, default
+  `false`.
+- `street` - the `addr:street` value.
+- `next_house_number` - the `addr:housenumber` value; after each building it
+  advances by `step`, keeping a letter suffix (`12a` + 2 -> `14a`,
+  `12a` - 2 -> `10a`).
+- `step` - the integer house-number step, default 2, may be negative.
+- `use_address_nodes` - merge an address node inside the new building into it
+  (see below), default `false`.
+
+JOSM opens a modal address dialog for every building. The WASM ABI has no
+modal dialog, so here the **Address** group of the plugin options holds the
+same values: street, next house number and step. A house number that cannot
+be parsed (for example `12x?`) is used as written but not advanced, and the
+status bar says so instead of silently writing a wrong number.
 
 While the mode is active, **Alt+Z** switches to circle mode and **Alt+R** back
 to rectangle mode; the status hint names the shape after the switch.

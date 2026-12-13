@@ -22,6 +22,7 @@ const INNER: &str = "inner";
 const FOUND_INSIDE: u8 = 1;
 const FOUND_OUTSIDE: u8 = 2;
 
+
 pub fn run(ds: &DataSet) -> Vec<TestError> {
     let mut errors = Vec::new();
     for relation in &ds.relations {
@@ -112,6 +113,10 @@ struct PolyData {
     nodes: Vec<i64>,
     coords: Vec<(f64, f64)>,
     inner: bool,
+    /// The edge buckets, built on first use. Clones share them: a run clones rings
+    /// while it nests them, and rebuilding the buckets for every clone is the cost
+    /// this cache exists to remove.
+    rows: std::sync::Arc<std::sync::OnceLock<RingRows>>,
 }
 
 impl PolyData {
@@ -131,17 +136,13 @@ impl PolyData {
         (min.0, min.1, max.0, max.1)
     }
 
+    fn rows(&self) -> &RingRows {
+        self.rows.get_or_init(|| RingRows::new(&self.coords))
+    }
+
     /// `Path2D.contains` with the even-odd winding rule.
     fn contains_point(&self, x: f64, y: f64) -> bool {
-        let mut inside = false;
-        for pair in self.coords.windows(2) {
-            let (x1, y1) = pair[0];
-            let (x2, y2) = pair[1];
-            if (y1 > y) != (y2 > y) && x < (x2 - x1) * (y - y1) / (y2 - y1) + x1 {
-                inside = !inside;
-            }
-        }
-        inside
+        self.rows().contains(&self.coords, x, y)
     }
 }
 
@@ -166,6 +167,7 @@ fn poly_from_nodes(
         nodes,
         coords,
         inner,
+        rows: Default::default(),
     }
 }
 
@@ -293,7 +295,7 @@ fn join_ways(ways: &[&Way]) -> Vec<(Vec<i64>, Vec<i64>)> {
 
 fn check_geometry_and_roles(ds: &DataSet, relation: &Relation, errors: &mut Vec<TestError>) {
     let old_errors = errors.len();
-    let projection = crate::proj::build_projection("+init=epsg:3857").expect("EPSG:3857");
+    let projection = crate::proj::web_mercator();
 
     let mut way_map: HashMap<i64, String> = HashMap::new();
     for (kind, id, role) in &relation.members {
@@ -320,7 +322,7 @@ fn check_geometry_and_roles(ds: &DataSet, relation: &Relation, errors: &mut Vec<
     let mut inner_polygons = Vec::new();
     create_polygons(
         ds,
-        &projection,
+        projection,
         &inner_ways,
         true,
         &mut inner_polygons,
@@ -329,7 +331,7 @@ fn check_geometry_and_roles(ds: &DataSet, relation: &Relation, errors: &mut Vec<
     let mut outer_polygons = Vec::new();
     create_polygons(
         ds,
-        &projection,
+        projection,
         &outer_ways,
         false,
         &mut outer_polygons,
@@ -478,7 +480,7 @@ fn check_ring_segments(
     use crate::validate::SegmentRef;
     use crate::validate::crossing_ways;
 
-    let projection = crossing_ways::projection();
+    let projection = crate::proj::web_mercator();
     let ring_of = |way: i64| rings.iter().position(|ring| ring.way_ids.contains(&way));
     // Segments are projected once on insert; the old inner loop re-projected both
     // segments for every pair, which is quadratic on a large multipolygon.
@@ -494,7 +496,7 @@ fn check_ring_segments(
             continue;
         };
         for segment in crossing_ways::segments(way) {
-            let Some(points) = crossing_ways::projected(ds, &projection, &segment) else {
+            let Some(points) = crossing_ways::projected(ds, projection, &segment) else {
                 continue;
             };
             for (other, other_points) in &processed {
@@ -734,8 +736,7 @@ fn check_if_node_inside_polygon(ds: &DataSet, node: i64, polygon: &PolyData) -> 
     let Some(node) = ds.node(node) else {
         return false;
     };
-    let projection = crate::proj::build_projection("+init=epsg:3857").expect("EPSG:3857");
-    let (x, y) = projection.latlon2east_north(node.lat, node.lon);
+    let (x, y) = crate::proj::web_mercator().latlon2east_north(node.lat, node.lon);
     polygon.contains_point(x, y)
 }
 
@@ -916,19 +917,111 @@ fn check_or_set_roles(
     }
 }
 
+/// The edges of a ring bucketed by latitude. A point can only be inside or on an edge
+/// whose y range spans the point's y, and two segments can only cross when their y
+/// ranges overlap, so a query only visits that bucket instead of every edge. This keeps
+/// point-in-ring tests linear on the boundary relations with thousands of nodes.
+struct RingRows {
+    rows: Vec<Vec<u32>>,
+    min_y: f64,
+    cell: f64,
+}
+
+impl RingRows {
+    fn new(coords: &[(f64, f64)]) -> Self {
+        let mut min_y = f64::INFINITY;
+        let mut max_y = f64::NEG_INFINITY;
+        for (_, y) in coords {
+            min_y = min_y.min(*y);
+            max_y = max_y.max(*y);
+        }
+        let edges = coords.len().saturating_sub(1);
+        let row_count = (edges / 8).clamp(1, 4096);
+        let cell = ((max_y - min_y) / row_count as f64).max(1e-12);
+        let mut rows = vec![Vec::new(); row_count];
+        for (index, pair) in coords.windows(2).enumerate() {
+            let low = pair[0].1.min(pair[1].1);
+            let high = pair[0].1.max(pair[1].1);
+            let first = (((low - min_y) / cell).floor().max(0.0) as usize).min(row_count - 1);
+            let last = (((high - min_y) / cell).floor() as usize).min(row_count - 1);
+            for row in first..=last {
+                rows[row].push(index as u32);
+            }
+        }
+        Self {
+            rows,
+            min_y,
+            cell,
+        }
+    }
+
+    fn row(&self, y: f64) -> &[u32] {
+        let row = (((y - self.min_y) / self.cell).floor().max(0.0) as usize)
+            .min(self.rows.len() - 1);
+        &self.rows[row]
+    }
+
+    /// `Path2D.contains` with the even-odd winding rule, over the bucket of `y`.
+    fn contains(&self, coords: &[(f64, f64)], x: f64, y: f64) -> bool {
+        let mut inside = false;
+        for &index in self.row(y) {
+            let (x1, y1) = coords[index as usize];
+            let (x2, y2) = coords[index as usize + 1];
+            if (y1 > y) != (y2 > y) && x < (x2 - x1) * (y - y1) / (y2 - y1) + x1 {
+                inside = !inside;
+            }
+        }
+        inside
+    }
+
+    fn on_edge(&self, coords: &[(f64, f64)], x: f64, y: f64) -> bool {
+        self.row(y).iter().any(|&index| {
+            let (a, b) = (coords[index as usize], coords[index as usize + 1]);
+            let cross = orientation(a, b, (x, y));
+            if cross.abs() > 1e-6 {
+                return false;
+            }
+            let within_x = x >= a.0.min(b.0) - 1e-9 && x <= a.0.max(b.0) + 1e-9;
+            let within_y = y >= a.1.min(b.1) - 1e-9 && y <= a.1.max(b.1) + 1e-9;
+            within_x && within_y
+        })
+    }
+
+    /// The edges whose y range overlaps `[low, high]`, in ring order.
+    fn edges_between(&self, low: f64, high: f64) -> Vec<u32> {
+        let first = (((low - self.min_y) / self.cell).floor().max(0.0) as usize)
+            .min(self.rows.len() - 1);
+        let last = (((high - self.min_y) / self.cell).floor().max(0.0) as usize)
+            .min(self.rows.len() - 1);
+        let mut edges = Vec::new();
+        for row in first..=last {
+            edges.extend_from_slice(&self.rows[row]);
+        }
+        edges.sort_unstable();
+        edges.dedup();
+        edges
+    }
+}
+
 /// `Geometry.polygonIntersection` for two rings, approximated with segment crossings and
 /// vertex containment (the original intersects the even-odd `Area`s).
 fn classify_containment(a: &PolyData, b: &PolyData) -> ExtPolygonIntersection {
+    let rows_a = a.rows();
+    let rows_b = b.rows();
     let mut a_inside = true;
     let mut b_inside = true;
     for point in &a.coords {
-        if !point_in_or_on(*point, b) {
+        if !rows_b.contains(&b.coords, point.0, point.1)
+            && !rows_b.on_edge(&b.coords, point.0, point.1)
+        {
             a_inside = false;
             break;
         }
     }
     for point in &b.coords {
-        if !point_in_or_on(*point, a) {
+        if !rows_a.contains(&a.coords, point.0, point.1)
+            && !rows_a.on_edge(&a.coords, point.0, point.1)
+        {
             b_inside = false;
             break;
         }
@@ -949,9 +1042,13 @@ fn classify_containment(a: &PolyData, b: &PolyData) -> ExtPolygonIntersection {
 }
 
 fn rings_properly_cross(a: &PolyData, b: &PolyData) -> bool {
+    let rows_b = b.rows();
     for pair_a in a.coords.windows(2) {
-        for pair_b in b.coords.windows(2) {
-            if segments_cross(pair_a[0], pair_a[1], pair_b[0], pair_b[1]) {
+        let low = pair_a[0].1.min(pair_a[1].1);
+        let high = pair_a[0].1.max(pair_a[1].1);
+        for index in rows_b.edges_between(low, high) {
+            let pair_b = (b.coords[index as usize], b.coords[index as usize + 1]);
+            if segments_cross(pair_a[0], pair_a[1], pair_b.0, pair_b.1) {
                 return true;
             }
         }
@@ -970,24 +1067,6 @@ fn segments_cross(p1: (f64, f64), p2: (f64, f64), q1: (f64, f64), q2: (f64, f64)
     let d4 = orientation(p1, p2, q2);
     ((d1 > 0.0 && d2 < 0.0) || (d1 < 0.0 && d2 > 0.0))
         && ((d3 > 0.0 && d4 < 0.0) || (d3 < 0.0 && d4 > 0.0))
-}
-
-fn point_in_or_on(point: (f64, f64), polygon: &PolyData) -> bool {
-    if polygon.contains_point(point.0, point.1) {
-        return true;
-    }
-    polygon.coords.windows(2).any(|pair| {
-        let (a, b) = (pair[0], pair[1]);
-        let cross = orientation(a, b, point);
-        if cross.abs() > 1e-6 {
-            return false;
-        }
-        let dot = (point.0 - a.0) * (point.1 - b.1) - (point.1 - a.1) * (point.0 - b.0);
-        let _ = dot;
-        let within_x = point.0 >= a.0.min(b.0) - 1e-9 && point.0 <= a.0.max(b.0) + 1e-9;
-        let within_y = point.1 >= a.1.min(b.1) - 1e-9 && point.1 <= a.1.max(b.1) + 1e-9;
-        within_x && within_y
-    })
 }
 
 // ---------------------------------------------------------------------------------------
@@ -1245,6 +1324,147 @@ mod tests {
         );
     }
 
+    fn contains_point_scan(coords: &[(f64, f64)], x: f64, y: f64) -> bool {
+        let mut inside = false;
+        for pair in coords.windows(2) {
+            let (x1, y1) = pair[0];
+            let (x2, y2) = pair[1];
+            if (y1 > y) != (y2 > y) && x < (x2 - x1) * (y - y1) / (y2 - y1) + x1 {
+                inside = !inside;
+            }
+        }
+        inside
+    }
+
+    fn on_edge_scan(coords: &[(f64, f64)], x: f64, y: f64) -> bool {
+        coords.windows(2).any(|pair| {
+            let (a, b) = (pair[0], pair[1]);
+            if orientation(a, b, (x, y)).abs() > 1e-6 {
+                return false;
+            }
+            x >= a.0.min(b.0) - 1e-9
+                && x <= a.0.max(b.0) + 1e-9
+                && y >= a.1.min(b.1) - 1e-9
+                && y <= a.1.max(b.1) + 1e-9
+        })
+    }
+
+    fn point_in_or_on_scan(point: (f64, f64), polygon: &PolyData) -> bool {
+        contains_point_scan(&polygon.coords, point.0, point.1)
+            || on_edge_scan(&polygon.coords, point.0, point.1)
+    }
+
+    fn rings_properly_cross_scan(a: &PolyData, b: &PolyData) -> bool {
+        for pair_a in a.coords.windows(2) {
+            for pair_b in b.coords.windows(2) {
+                if segments_cross(pair_a[0], pair_a[1], pair_b[0], pair_b[1]) {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
+    fn classify_containment_scan(a: &PolyData, b: &PolyData) -> ExtPolygonIntersection {
+        let a_inside = a.coords.iter().all(|point| point_in_or_on_scan(*point, b));
+        let b_inside = b.coords.iter().all(|point| point_in_or_on_scan(*point, a));
+        if a_inside && b_inside {
+            return ExtPolygonIntersection::Equal;
+        }
+        if a_inside {
+            return ExtPolygonIntersection::FirstInsideSecond;
+        }
+        if b_inside {
+            return ExtPolygonIntersection::SecondInsideFirst;
+        }
+        if rings_properly_cross_scan(a, b) {
+            return ExtPolygonIntersection::Crossing;
+        }
+        ExtPolygonIntersection::Outside
+    }
+
+    fn polygons_of(ds: &DataSet) -> Vec<PolyData> {
+        let projection = crate::proj::web_mercator();
+        let ways: Vec<&Way> = ds.ways.iter().collect();
+        let mut polygons = Vec::new();
+        let mut open = Vec::new();
+        create_polygons(ds, projection, &ways, false, &mut polygons, &mut open);
+        polygons
+    }
+
+    /// Query points that hit the interesting places of a ring: its vertices, edge
+    /// midpoints, the average and points just inside and outside the bounds.
+    fn sample_points(polygon: &PolyData) -> Vec<(f64, f64)> {
+        let mut points = Vec::new();
+        for pair in polygon.coords.windows(2) {
+            points.push(pair[0]);
+            points.push((
+                (pair[0].0 + pair[1].0) / 2.0,
+                (pair[0].1 + pair[1].1) / 2.0,
+            ));
+        }
+        if !polygon.coords.is_empty() {
+            let (sum_x, sum_y) = polygon
+                .coords
+                .iter()
+                .fold((0.0, 0.0), |(sx, sy), (x, y)| (sx + x, sy + y));
+            let count = polygon.coords.len() as f64;
+            let (cx, cy) = (sum_x / count, sum_y / count);
+            points.push((cx, cy));
+            let (min_x, min_y, max_x, max_y) = polygon.bounds();
+            let delta = (max_x - min_x).max(max_y - min_y) * 0.01 + 1e-6;
+            points.push((min_x - delta, min_y - delta));
+            points.push((max_x + delta, max_y + delta));
+        }
+        points
+    }
+
+    fn assert_ring_queries_match(polygons: &[PolyData]) {
+        for a in polygons {
+            for b in polygons {
+                for point in sample_points(a) {
+                    assert_eq!(
+                        b.contains_point(point.0, point.1),
+                        contains_point_scan(&b.coords, point.0, point.1),
+                        "contains_point at {point:?}"
+                    );
+                    assert_eq!(
+                        b.rows().on_edge(&b.coords, point.0, point.1),
+                        on_edge_scan(&b.coords, point.0, point.1),
+                        "on_edge at {point:?}"
+                    );
+                }
+                assert_eq!(
+                    classify_containment(a, b),
+                    classify_containment_scan(a, b),
+                    "classify {:?} vs {:?}",
+                    a.way_ids,
+                    b.way_ids
+                );
+            }
+        }
+    }
+
+    /// The latitude buckets must answer exactly what the exhaustive scan answers, on a
+    /// multipolygon with an outer and two inners and on touching rings, where vertices
+    /// lie on edges and rings share nodes and segments.
+    #[test]
+    fn ring_index_matches_the_exhaustive_scan() {
+        let nested = polygons_of(&load("multipolygon.osm"));
+        assert!(nested.len() >= 3, "outer and two inners: {}", nested.len());
+        assert!(
+            nested
+                .iter()
+                .any(|a| nested.iter().any(|b| classify_containment(a, b)
+                    == ExtPolygonIntersection::FirstInsideSecond))
+        );
+        assert_ring_queries_match(&nested);
+
+        let touching = polygons_of(&load("regress/17768/touching-inner.osm"));
+        assert!(!touching.is_empty());
+        assert_ring_queries_match(&touching);
+    }
+
     #[test]
     fn nested_rings_get_their_levels() {
         let ds = load("multipolygon.osm");
@@ -1253,7 +1473,7 @@ mod tests {
             .iter()
             .find(|relation| is_multipolygon(relation))
             .expect("relation");
-        let projection = crate::proj::build_projection("+init=epsg:3857").expect("EPSG:3857");
+        let projection = crate::proj::web_mercator();
         let ways: Vec<&Way> = relation
             .members
             .iter()
@@ -1261,7 +1481,7 @@ mod tests {
             .collect();
         let mut polygons = Vec::new();
         let mut open = Vec::new();
-        create_polygons(&ds, &projection, &ways, false, &mut polygons, &mut open);
+        create_polygons(&ds, projection, &ways, false, &mut polygons, &mut open);
         assert!(open.is_empty());
         let levels = find_outer_ways(&ds, &polygons, &HashSet::new());
         // Every ring gets a level; the outer ring is level 0, the inner ring level 1 and

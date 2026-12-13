@@ -1746,6 +1746,14 @@ fn parse_coordinate(angle_str: &str) -> Result<f64, ()> {
     conversion_rs::port::parse_coordinate(angle_str.to_string()).map_err(|_| ())
 }
 
+/// The Web Mercator projection the validator keeps reusing. Building one parses the
+/// parameter list and resolves the EPSG definition, which is milliseconds; a validation
+/// run asks for it thousands of times, so keep the first one.
+pub fn web_mercator() -> &'static Projection {
+    static PROJECTION: OnceLock<Projection> = OnceLock::new();
+    PROJECTION.get_or_init(|| build_projection("+init=epsg:3857").expect("EPSG:3857 projection"))
+}
+
 /// Builds a `Projection` from a `+proj=…` string (CustomProjection.update).
 pub fn build_projection(pref: &str) -> Result<Projection, String> {
     let parameters = parse_parameter_list(pref, false)?;

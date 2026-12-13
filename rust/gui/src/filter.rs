@@ -170,6 +170,9 @@ pub struct FilterState {
     marks: FilterMarks,
     signature: u64,
     revision: u64,
+    /// Identity of the data set the marks were computed from: two layers can
+    /// both sit at revision 0, so the revision alone is not a cache key.
+    identity: usize,
     computed: bool,
 }
 
@@ -286,16 +289,23 @@ impl FilterState {
         hasher.finish()
     }
 
-    /// Recomputes the marks when the data revision or the filter list changed.
-    /// Returns whether the marks changed and the selection must be pruned.
+    /// Recomputes the marks when the data set, its revision or the filter
+    /// list changed. Returns whether the marks changed and the selection must
+    /// be pruned.
     pub fn refresh(&mut self, data: &DataSet, revision: u64) -> bool {
         let signature = self.signature();
-        if self.computed && self.revision == revision && self.signature == signature {
+        let identity = data as *const DataSet as usize;
+        if self.computed
+            && self.revision == revision
+            && self.identity == identity
+            && self.signature == signature
+        {
             return false;
         }
         self.marks = compute_marks(data, &self.entries);
         self.computed = true;
         self.revision = revision;
+        self.identity = identity;
         self.signature = signature;
         true
     }
@@ -820,5 +830,28 @@ mod tests {
         assert_eq!(multikey_label(10), Some('A'));
         assert_eq!(multikey_label(35), Some('Z'));
         assert_eq!(multikey_label(36), None);
+    }
+
+    #[test]
+    fn a_layer_switch_with_the_same_revision_recomputes_the_marks() {
+        let a = rosm_core::xml::parse_str(
+            "<osm version='0.6'><node id='1' lat='0' lon='0'/>\
+             <way id='10'><nd ref='1'/><tag k='building' v='yes'/></way></osm>",
+        );
+        let b = rosm_core::xml::parse_str(
+            "<osm version='0.6'><node id='2' lat='0' lon='0'/>\
+             <way id='20'><nd ref='2'/><tag k='highway' v='primary'/></way></osm>",
+        );
+        let mut state = FilterState::default();
+        state.entries = vec![FilterEntry::new("building", FilterMode::Hide)];
+        assert!(state.refresh(&a, 0));
+        assert!(!state.refresh(&a, 0), "the same data set is cached");
+        // Another layer's editor is also at revision 0; its marks must not be
+        // served from the first layer's cache.
+        assert!(state.refresh(&b, 0), "a different data set recomputes");
+        assert!(
+            state.marks().hidden.is_empty(),
+            "the second layer has no building to hide"
+        );
     }
 }

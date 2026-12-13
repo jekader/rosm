@@ -2028,11 +2028,15 @@ fn parent_group_row(
         {
             app.open_relation_editor(group.relation);
         }
-        if !role_text.is_empty() {
+    });
+    if !role_text.is_empty() {
+        // A role summary next to the relation name wraps into it in the narrow
+        // dock, so it gets its own indented line.
+        ui.indent(("relation-role", group.relation), |ui| {
             ui.label(RichText::new(role_text).weak().size(11.5))
                 .on_hover_text(hover);
-        }
-    });
+        });
+    }
 }
 
 /// `Relation 20: Park [multipolygon]`, with the member count when asked.
@@ -2495,6 +2499,81 @@ mod tests {
             texts.iter().any(|text| text == "Not a member of any relation"),
             "{texts:?}"
         );
+    }
+
+    /// Renders the memberships block at a width and returns each drawn text
+    /// with the rectangle its glyphs occupy.
+    fn render_memberships_rects(
+        app: &mut RosmApp,
+        primitives: &[PrimitiveRef],
+        width: f32,
+    ) -> Vec<(String, egui::Rect)> {
+        let ctx = egui::Context::default();
+        let mut input = egui::RawInput::default();
+        input.screen_rect = Some(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::vec2(width, 700.0),
+        ));
+        let mut output = ctx.run_ui(input, |ui| {
+            egui::ScrollArea::vertical().show(ui, |ui| {
+                memberships_section(app, ui, primitives);
+            });
+        });
+        output.textures_delta.clear();
+        let mut texts = Vec::new();
+        for clipped in &output.shapes {
+            collect_text_rects(&clipped.shape, &mut texts);
+        }
+        texts
+    }
+
+    fn collect_text_rects(shape: &egui::Shape, out: &mut Vec<(String, egui::Rect)>) {
+        match shape {
+            egui::Shape::Text(text) => out.push((
+                text.galley.text().to_owned(),
+                text.galley.mesh_bounds.translate(text.pos.to_vec2()),
+            )),
+            egui::Shape::Vec(shapes) => {
+                for shape in shapes {
+                    collect_text_rects(shape, out);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    #[test]
+    fn the_memberships_rows_do_not_overlap_at_dock_width() {
+        let mut app = RosmApp::new(rosm_core::xml::parse_str(
+            "<osm version='0.6'>\
+               <node id='1' lat='1' lon='1'/>\
+               <node id='2' lat='2' lon='2'/>\
+               <relation id='20'>\
+                 <member type='node' ref='1' role='platform'/>\
+                 <member type='node' ref='2'/>\
+                 <tag k='name' v='Bus 100'/>\
+                 <tag k='type' v='route'/>\
+               </relation>\
+             </osm>",
+        ));
+        app.shell
+            .selection
+            .set_many([PrimitiveRef::Node(1), PrimitiveRef::Node(2)]);
+        app.reload_tags();
+        let texts = render_memberships_rects(
+            &mut app,
+            &[PrimitiveRef::Node(1), PrimitiveRef::Node(2)],
+            260.0,
+        );
+        for (index, (label, rect)) in texts.iter().enumerate() {
+            for (other, other_rect) in &texts[index + 1..] {
+                let overlap = rect.intersect(*other_rect);
+                assert!(
+                    overlap.width() <= 1.0 || overlap.height() <= 1.0,
+                    "{label:?} {rect:?} overlaps {other:?} {other_rect:?}"
+                );
+            }
+        }
     }
 
     fn render_memberships(app: &mut RosmApp, primitive: PrimitiveRef) -> Vec<String> {

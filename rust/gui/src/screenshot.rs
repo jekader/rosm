@@ -1345,4 +1345,267 @@ mod tests {
             "outside the map the normal system cursor returns"
         );
     }
+
+    // ---- interleaved layer stack -------------------------------------------------
+
+    const INTERLEAVE_LAT: f64 = 52.9000;
+    const INTERLEAVE_LON: f64 = 8.4000;
+    const INTERLEAVE_OUTSIDE_LON: f64 = 8.3985;
+
+    fn interleave_fixture() -> std::path::PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/interleave.osm")
+    }
+
+    fn interleave_gpx() -> std::path::PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/interleave.gpx")
+    }
+
+    /// The interleave fixture at a fixed view, without the right dock so the
+    /// map keeps most of the frame. Node symbols are off: the fixture's centre
+    /// node would otherwise sit exactly on the sampled point.
+    fn interleave_app() -> RosmApp {
+        let mut app = RosmApp::open(&interleave_fixture()).expect("fixture parses");
+        app.shell.right_dock_open = false;
+        app.set_view(INTERLEAVE_LAT, INTERLEAVE_LON, 18.0);
+        app.map.show_nodes = false;
+        app
+    }
+
+    /// Adds the GPX track crossing the building. A new dock row goes on top.
+    fn add_interleave_gpx(app: &mut RosmApp) -> crate::layer_dock::LayerRef {
+        let layer = crate::layers::GpxLayer::from_file(&interleave_gpx()).expect("gpx parses");
+        app.layers.items.push(crate::layers::Layer::Gpx(layer));
+        app.sync_layer_order();
+        crate::layer_dock::LayerRef::Extra(app.layers.items.len() - 1)
+    }
+
+    /// The map pixel at a geographic position, after a render laid the map out.
+    fn map_pixel(app: &RosmApp, lat: f64, lon: f64) -> egui::Pos2 {
+        let rect = app.last_map_rect.expect("the map was laid out");
+        app.map.screen_pos(rect, lat, lon)
+    }
+
+    /// The smallest per-channel distance to `colour` in a 5x5 square around
+    /// `pos`, so a one-pixel line is found even when it sits between rows.
+    fn colour_distance(image: &image::RgbaImage, pos: egui::Pos2, colour: egui::Color32) -> i32 {
+        let mut best = i32::MAX;
+        for dy in -2i32..=2 {
+            for dx in -2i32..=2 {
+                let (x, y) = (pos.x as i32 + dx, pos.y as i32 + dy);
+                if x < 0 || y < 0 || x >= image.width() as i32 || y >= image.height() as i32 {
+                    continue;
+                }
+                let pixel = image.get_pixel(x as u32, y as u32).0;
+                let distance = [pixel[0], pixel[1], pixel[2]]
+                    .iter()
+                    .zip([colour.r(), colour.g(), colour.b()].iter())
+                    .map(|(actual, expected)| (*actual as i32 - *expected as i32).abs())
+                    .max()
+                    .unwrap_or(0);
+                best = best.min(distance);
+            }
+        }
+        best
+    }
+
+    #[test]
+    fn the_dock_order_decides_whether_gpx_or_data_wins() {
+        let mut app = interleave_app();
+        let gpx = add_interleave_gpx(&mut app);
+        let gpx_above = render_and_check(&mut app, "interleave-gpx-above.png");
+        let pos = map_pixel(&app, INTERLEAVE_LAT, INTERLEAVE_LON);
+        assert!(
+            colour_distance(&gpx_above, pos, crate::map::GPX_COLOR) < 40,
+            "with GPX above data the track wins, pixel {:?}",
+            gpx_above.get_pixel(pos.x as u32, pos.y as u32).0
+        );
+
+        assert!(crate::layer_dock::move_layer(&mut app, gpx, 1));
+        let data_above = render_and_check(&mut app, "interleave-data-above.png");
+        assert!(
+            colour_distance(&data_above, pos, crate::map::GPX_COLOR) > 60,
+            "with data above GPX the building hides the track, pixel {:?}",
+            data_above.get_pixel(pos.x as u32, pos.y as u32).0
+        );
+        // The track is still painted where the building does not cover it.
+        let outside = map_pixel(&app, INTERLEAVE_LAT, INTERLEAVE_OUTSIDE_LON);
+        assert!(
+            colour_distance(&data_above, outside, crate::map::GPX_COLOR) < 40,
+            "the track is drawn below the data, not dropped"
+        );
+    }
+
+    #[test]
+    fn imagery_over_data_hides_it_and_data_over_imagery_shows_it() {
+        let server = crate::layers::test_support::MockTileServer::start(
+            crate::layers::test_support::solid_png(256, [240, 0, 240, 255]),
+        );
+        let mut app = interleave_app();
+        app.layers
+            .add_imagery_with(
+                &server.url("/{z}/{x}/{y}.png"),
+                std::rc::Rc::new(crate::layers::HttpTileFetcher),
+            )
+            .unwrap();
+        app.sync_layer_order();
+        let magenta = egui::Color32::from_rgb(240, 0, 240);
+        let imagery_above = render_and_check(&mut app, "interleave-imagery-above.png");
+        let pos = map_pixel(&app, INTERLEAVE_LAT, INTERLEAVE_LON);
+        assert!(
+            colour_distance(&imagery_above, pos, magenta) < 30,
+            "imagery above data covers it, pixel {:?}",
+            imagery_above.get_pixel(pos.x as u32, pos.y as u32).0
+        );
+
+        assert!(crate::layer_dock::move_layer(
+            &mut app,
+            crate::layer_dock::LayerRef::Extra(0),
+            1
+        ));
+        let data_above = render_and_check(&mut app, "interleave-data-over-imagery.png");
+        assert!(
+            colour_distance(&data_above, pos, magenta) > 60,
+            "data above imagery shows the building, pixel {:?}",
+            data_above.get_pixel(pos.x as u32, pos.y as u32).0
+        );
+    }
+
+    #[test]
+    fn notes_interleave_above_and_below_data() {
+        let mut app = interleave_app();
+        app.services.notes.notes.push(rosm_core::api::Note {
+            id: 7,
+            lat: INTERLEAVE_LAT,
+            lon: INTERLEAVE_LON,
+            status: "open".to_owned(),
+            comments: Vec::new(),
+        });
+        app.services.notes.visible = true;
+        app.sync_layer_order();
+        let notes_above = render_and_check(&mut app, "interleave-notes-above.png");
+        let pos = map_pixel(&app, INTERLEAVE_LAT, INTERLEAVE_LON);
+        assert!(
+            colour_distance(&notes_above, pos, crate::map::NOTE_OPEN_COLOR) < 30,
+            "notes above data draw their marker, pixel {:?}",
+            notes_above.get_pixel(pos.x as u32, pos.y as u32).0
+        );
+
+        assert!(crate::layer_dock::move_layer(
+            &mut app,
+            crate::layer_dock::LayerRef::Notes,
+            1
+        ));
+        let data_above = render_and_check(&mut app, "interleave-data-over-notes.png");
+        assert!(
+            colour_distance(&data_above, pos, crate::map::NOTE_OPEN_COLOR) > 45,
+            "data above notes hides the marker, pixel {:?}",
+            data_above.get_pixel(pos.x as u32, pos.y as u32).0
+        );
+    }
+
+    #[test]
+    fn a_click_through_gpx_still_selects_the_data_object() {
+        let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(800.0, 600.0));
+        // Nodes stay visible here: the pick target is the centre node.
+        let mut app = RosmApp::open(&interleave_fixture()).expect("fixture parses");
+        app.set_view(INTERLEAVE_LAT, INTERLEAVE_LON, 18.0);
+        add_interleave_gpx(&mut app);
+        assert_eq!(
+            crate::layer_dock::order(&app)[0],
+            crate::layer_dock::LayerRef::Extra(0),
+            "the GPX layer is on top"
+        );
+        let pos = app.map.screen_pos(rect, INTERLEAVE_LAT, INTERLEAVE_LON);
+        app.canvas_click(rect, pos, false, false);
+        assert_eq!(
+            app.shell.selection.single(),
+            Some(PrimitiveRef::Node(100)),
+            "GPX is not pickable, so the data node below it is selected"
+        );
+    }
+
+    #[test]
+    fn the_cursor_paints_above_every_layer() {
+        let _guard = RENDER_LOCK
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner());
+        let server = crate::layers::test_support::MockTileServer::start(
+            crate::layers::test_support::solid_png(256, [240, 0, 240, 255]),
+        );
+        let mut app = interleave_app();
+        add_interleave_gpx(&mut app);
+        app.layers
+            .add_imagery_with(
+                &server.url("/{z}/{x}/{y}.png"),
+                std::rc::Rc::new(crate::layers::HttpTileFetcher),
+            )
+            .unwrap();
+        app.sync_layer_order();
+        app.shell.tool = crate::ui::Tool::Select;
+        app.forced_pointer = Some(ForcedPointer::Screen(egui::pos2(-10.0, -10.0)));
+        let (baseline, _) = render_cursor_frame(&mut app);
+        let target = app.last_map_rect.expect("the map was laid out").center();
+        app.forced_pointer = Some(ForcedPointer::Screen(target));
+        let (with_cursor, _) = render_cursor_frame(&mut app);
+        let changed = baseline
+            .pixels()
+            .zip(with_cursor.pixels())
+            .enumerate()
+            .filter(|(index, (before, after))| {
+                let (x, y) = (
+                    (*index as u32 % baseline.width()) as f32,
+                    (*index as u32 / baseline.width()) as f32,
+                );
+                egui::pos2(x, y).distance(target) <= 24.0
+                    && (0..4)
+                        .map(|channel| before.0[channel].abs_diff(after.0[channel]))
+                        .max()
+                        .unwrap_or(0)
+                        > 8
+            })
+            .count();
+        assert!(
+            changed > 20,
+            "only {changed} cursor pixels painted over the layers"
+        );
+    }
+
+    #[test]
+    fn the_plugin_preview_paints_above_every_layer() {
+        let server = crate::layers::test_support::MockTileServer::start(
+            crate::layers::test_support::solid_png(256, [240, 0, 240, 255]),
+        );
+        let mut app = interleave_app();
+        add_interleave_gpx(&mut app);
+        app.layers
+            .add_imagery_with(
+                &server.url("/{z}/{x}/{y}.png"),
+                std::rc::Rc::new(crate::layers::HttpTileFetcher),
+            )
+            .unwrap();
+        app.sync_layer_order();
+        let circle = rosm_core::plugin::PreviewCircle {
+            center: (INTERLEAVE_LAT, INTERLEAVE_LON),
+            radius_m: 50.0,
+        };
+        app.plugin_preview = Some(rosm_core::plugin::MapModePreview {
+            circle: Some(circle),
+            ..Default::default()
+        });
+        let image = render_and_check(&mut app, "interleave-plugin-preview.png");
+        let rect = app.last_map_rect.expect("the map was laid out");
+        let (center, radius) = app.plugin_circle_screen(rect, &circle);
+        let mut hits = 0;
+        for step in 0..72 {
+            let angle = step as f32 / 72.0 * std::f32::consts::TAU;
+            let expected = center + egui::vec2(angle.cos(), angle.sin()) * radius;
+            if colour_distance(&image, expected, crate::ui::theme::ACCENT) < 60 {
+                hits += 1;
+            }
+        }
+        assert!(
+            hits > 30,
+            "only {hits} of 72 plugin preview circle samples were painted"
+        );
+    }
 }

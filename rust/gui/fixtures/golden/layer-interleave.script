@@ -1,0 +1,4 @@
+# The interleaved stack: the GPX track sits above the data layer in the dock,
+# so it draws over the building instead of in a separate foreground pass.
+view 52.9000 8.4000 18
+gpx fixtures/interleave.gpx

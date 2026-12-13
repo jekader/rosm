@@ -974,31 +974,25 @@ impl Layers {
         }
     }
 
-    /// Draws the imagery backgrounds in `order` (bottom layer first, so the
-    /// last one composites on top). `order` holds indexes into [`Self::items`];
-    /// entries that are not imagery are skipped. Returns the imagery indexes
-    /// actually painted, in paint order, so a test can prove the dock order
-    /// reaches the compositor.
-    pub fn paint_background(
+    /// Draws one imagery layer's visible tiles, fetching at most
+    /// `max_fetches` new ones. Returns whether the layer was imagery and
+    /// visible, so a test can prove the dock order reaches the compositor.
+    pub fn paint_imagery(
         &mut self,
         ctx: &egui::Context,
         painter: &Painter,
         rect: Rect,
         map: &MapView,
-        order: &[usize],
-    ) -> Vec<usize> {
-        let mut painted = Vec::new();
-        for &index in order {
-            let Some(Layer::Imagery(imagery)) = self.items.get_mut(index) else {
-                continue;
-            };
-            if !imagery.visible {
-                continue;
-            }
-            painted.push(index);
-            imagery.paint(ctx, painter, rect, map, 4);
+        index: usize,
+    ) -> bool {
+        let Some(Layer::Imagery(imagery)) = self.items.get_mut(index) else {
+            return false;
+        };
+        if !imagery.visible {
+            return false;
         }
-        painted
+        imagery.paint(ctx, painter, rect, map, 4);
+        true
     }
 }
 
@@ -1513,7 +1507,11 @@ mod tests {
             let painter = ctx.layer_painter(egui::LayerId::background());
             // Bottom first: the dock's [extra:2, extra:0, extra:1] top-to-bottom
             // reaches the compositor reversed.
-            painted = layers.paint_background(ctx, &painter, rect, &map, &[2, 0, 1]);
+            for index in [2, 0, 1] {
+                if layers.paint_imagery(ctx, &painter, rect, &map, index) {
+                    painted.push(index);
+                }
+            }
         });
         output.textures_delta.clear();
         assert_eq!(painted, vec![2, 0, 1]);

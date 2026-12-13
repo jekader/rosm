@@ -644,29 +644,50 @@ impl RosmApp {
         Ok(())
     }
 
-    /// Paints every visible OSM data layer in dock order, bottom row first so
-    /// the top row draws on top. The inactive layers use their own cached
-    /// geometry and no selection; the active layer paints with the selection,
-    /// the drag preview and the hovered node at its own place in the stack.
-    pub fn paint_data_layers(
+    /// Paints every visible dock layer in one interleaved pass, bottom row
+    /// first so the top row draws on top. The dock is one stack across data,
+    /// imagery, GPX and notes: moving GPX above a data layer draws the track
+    /// over the ways and imagery above data hides it.
+    ///
+    /// One vertex budget is shared by the whole frame: each data layer spends
+    /// what the layers below it left, wherever it sits in the stack (imagery,
+    /// GPX and notes do not spend OSM vertices).
+    pub fn paint_map_layers(
         &mut self,
+        ctx: &egui::Context,
         painter: &egui::Painter,
         rect: egui::Rect,
         preview: Option<&crate::tools::MovePreview>,
         hovered: Option<i64>,
     ) {
         let order = crate::layer_dock::order(self);
-        let paint_order: Vec<usize> = order
-            .iter()
-            .rev()
-            .filter_map(|layer| match layer {
-                crate::layer_dock::LayerRef::Data(index) => Some(*index),
-                _ => None,
-            })
-            .collect();
-        // One vertex budget for the whole frame: later layers paint with
-        // whatever the earlier ones left.
         let mut budget = crate::budget::FrameBudget::default();
+        for layer in order.into_iter().rev() {
+            match layer {
+                crate::layer_dock::LayerRef::Data(index) => {
+                    self.paint_data_layer(painter, rect, index, preview, hovered, &mut budget);
+                }
+                crate::layer_dock::LayerRef::Extra(index) => {
+                    self.paint_extra_layer(ctx, painter, rect, index);
+                }
+                crate::layer_dock::LayerRef::Notes => self.paint_notes_layer(painter, rect),
+            }
+        }
+    }
+
+    /// Paints one data layer with the frame's shared vertex budget. The
+    /// inactive layers use their own cached geometry and no selection; the
+    /// active layer paints with the selection, the drag preview and the
+    /// hovered node at its own place in the stack.
+    fn paint_data_layer(
+        &mut self,
+        painter: &egui::Painter,
+        rect: egui::Rect,
+        index: usize,
+        preview: Option<&crate::tools::MovePreview>,
+        hovered: Option<i64>,
+        budget: &mut crate::budget::FrameBudget,
+    ) {
         let active = self.data_layers.active;
         let RosmApp {
             map,
@@ -675,46 +696,92 @@ impl RosmApp {
             shell,
             ..
         } = self;
-        for index in paint_order {
-            let Some(layer) = data_layers.items.get_mut(index) else {
-                continue;
-            };
-            if !layer.visible {
-                continue;
-            }
-            if index == active {
-                map.sync_revision(editor.revision());
-                map.paint_data_with_budget(
-                    painter,
-                    rect,
-                    &editor.data,
-                    &shell.selection,
-                    preview,
-                    hovered,
-                    &mut budget,
-                );
-                continue;
-            }
-            let Some(layer_editor) = layer.editor.as_ref() else {
-                continue;
-            };
-            let render = &mut layer.render;
-            render.center_lat = map.center_lat;
-            render.center_lon = map.center_lon;
-            render.zoom = map.zoom;
-            render.show_nodes = map.show_nodes;
-            render.show_ways = map.show_ways;
-            render.sync_revision(layer_editor.revision());
-            render.paint_data_with_budget(
+        let Some(layer) = data_layers.items.get_mut(index) else {
+            return;
+        };
+        if !layer.visible {
+            return;
+        }
+        if index == active {
+            map.sync_revision(editor.revision());
+            map.paint_data_with_budget(
                 painter,
                 rect,
-                &layer_editor.data,
-                &Selection::default(),
-                None,
-                None,
-                &mut budget,
+                &editor.data,
+                &shell.selection,
+                preview,
+                hovered,
+                budget,
             );
+            return;
         }
+        let Some(layer_editor) = layer.editor.as_ref() else {
+            return;
+        };
+        let render = &mut layer.render;
+        render.center_lat = map.center_lat;
+        render.center_lon = map.center_lon;
+        render.zoom = map.zoom;
+        render.show_nodes = map.show_nodes;
+        render.show_ways = map.show_ways;
+        render.sync_revision(layer_editor.revision());
+        render.paint_data_with_budget(
+            painter,
+            rect,
+            &layer_editor.data,
+            &Selection::default(),
+            None,
+            None,
+            budget,
+        );
+    }
+
+    /// Paints one imagery or GPX layer. Imagery draws its tiles with the
+    /// layer's adjustment and opacity, GPX its track, points and markers.
+    fn paint_extra_layer(
+        &mut self,
+        ctx: &egui::Context,
+        painter: &egui::Painter,
+        rect: egui::Rect,
+        index: usize,
+    ) {
+        enum Kind {
+            Imagery,
+            Gpx,
+        }
+        let kind = match self.layers.items.get(index) {
+            Some(crate::layers::Layer::Imagery(_)) => Kind::Imagery,
+            Some(crate::layers::Layer::Gpx(_)) => Kind::Gpx,
+            None => return,
+        };
+        match kind {
+            Kind::Imagery => {
+                self.layers.paint_imagery(ctx, painter, rect, &self.map, index);
+            }
+            Kind::Gpx => {
+                if let Some(crate::layers::Layer::Gpx(gpx)) = self.layers.items.get(index)
+                    && gpx.visible
+                {
+                    self.map.paint_gpx(painter, rect, gpx);
+                }
+            }
+        }
+    }
+
+    /// Paints the notes markers when the notes overlay is visible.
+    fn paint_notes_layer(&mut self, painter: &egui::Painter, rect: egui::Rect) {
+        if !self.services.notes.visible {
+            return;
+        }
+        let notes: Vec<_> = self
+            .services
+            .notes
+            .visible_notes()
+            .into_iter()
+            .cloned()
+            .collect();
+        self.map
+            .paint_notes(painter, rect, &notes, self.services.notes.selected);
     }
 
     /// The data under a screen position in the topmost visible data layer of

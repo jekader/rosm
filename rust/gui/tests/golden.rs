@@ -198,6 +198,15 @@ fn cases() -> Vec<Case> {
             style: None,
             tolerance: strict,
         },
+        // The interleaved stack: a GPX track above a data layer draws over it.
+        Case {
+            name: "layer-interleave",
+            fixture: "fixtures/interleave.osm",
+            script: "layer-interleave",
+            size: (800, 600),
+            style: None,
+            tolerance: strict,
+        },
     ]
 }
 

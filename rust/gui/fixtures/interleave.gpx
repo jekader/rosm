@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="ROSM fixture" xmlns="http://www.topografix.com/GPX/1/1">
+  <trk>
+    <name>Interleave track</name>
+    <trkseg>
+      <trkpt lat="52.90000" lon="8.39800"><ele>100</ele></trkpt>
+      <trkpt lat="52.90000" lon="8.40200"><ele>100</ele></trkpt>
+    </trkseg>
+  </trk>
+</gpx>

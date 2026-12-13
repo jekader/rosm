@@ -339,6 +339,23 @@ fn audio_controls(ui: &mut egui::Ui, media: &mut Media, index: usize) {
     }
 }
 
+/// The audio window's caption line: the recording time and the marker
+/// position. The file path gets its own truncated row so a long path cannot
+/// push the controls down.
+fn audio_caption(
+    time: Option<i64>,
+    marker: Option<(f64, f64)>,
+    tr: crate::i18n::Language,
+) -> String {
+    let time = time
+        .map(format_time)
+        .unwrap_or_else(|| tr.t("unknown").to_owned());
+    let position = marker
+        .map(|(lat, lon)| format!("{lat:.7}, {lon:.7}"))
+        .unwrap_or_else(|| "-".to_owned());
+    format!("{time} · {position}")
+}
+
 /// The small audio player window for the selected (or playing) recording.
 fn audio_window(app: &mut RosmApp, ctx: &egui::Context) {
     let tr = app.shell.language;
@@ -364,14 +381,7 @@ fn audio_window(app: &mut RosmApp, ctx: &egui::Context) {
     };
     let title = entry.name();
     let path = entry.path.display().to_string();
-    let time = entry
-        .time
-        .map(format_time)
-        .unwrap_or_else(|| tr.t("unknown").to_owned());
-    let position = entry
-        .marker()
-        .map(|(lat, lon)| format!("{lat:.7}, {lon:.7}"))
-        .unwrap_or_else(|| "-".to_owned());
+    let caption = audio_caption(entry.time, entry.marker(), tr);
     crate::ui::windows::window(
         app,
         ctx,
@@ -382,11 +392,9 @@ fn audio_window(app: &mut RosmApp, ctx: &egui::Context) {
     .open(&mut open)
     .show(ctx, |ui| {
         ui.label(RichText::new(title.clone()).strong());
-        ui.label(
-            RichText::new(format!("{time} · {position} · {path}"))
-                .weak()
-                .size(11.0),
-        );
+        ui.label(RichText::new(caption).weak().size(11.0));
+        ui.add(egui::Label::new(RichText::new(path.clone()).weak().size(11.0)).truncate())
+            .on_hover_text(path);
         ui.separator();
         audio_controls(ui, &mut app.media, index);
         ui.separator();
@@ -496,5 +504,23 @@ fn viewer_window(app: &mut RosmApp, ctx: &egui::Context) {
     if !open || close {
         app.media.viewer = None;
         app.media.viewer_texture = None;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::audio_caption;
+    use crate::i18n::Language;
+
+    #[test]
+    fn the_audio_caption_keeps_the_path_out_of_the_first_line() {
+        let caption = audio_caption(Some(0), Some((52.9, 8.4)), Language::english());
+        assert!(caption.contains("1970-01-01T00:00:00Z"), "{caption}");
+        assert!(caption.contains("52.9000000, 8.4000000"), "{caption}");
+        assert!(!caption.contains('/'), "{caption}");
+        assert_eq!(
+            audio_caption(None, None, Language::english()),
+            "unknown · -"
+        );
     }
 }

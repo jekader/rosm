@@ -450,6 +450,8 @@ pub struct Shell {
     pub grid: GridSettings,
     /// View → Follow the pointer: pan toward a pointer held in the edge margin.
     pub viewport_follow: bool,
+    /// Screenshot hook: open the View menu on the next frame.
+    pub open_view_menu: bool,
     /// The plugin log panel (Plugins → Show log).
     pub plugin_log_open: bool,
     /// A message a plugin command asked the host to show.
@@ -543,6 +545,7 @@ impl Default for Shell {
             fullscreen: false,
             grid: GridSettings::default(),
             viewport_follow: false,
+            open_view_menu: false,
             plugin_log_open: false,
             plugin_message: None,
             ui_scale: 1.0,

@@ -1,0 +1,5 @@
+# Evidence for View → Follow the pointer: the pointer is forced into the right
+# edge margin, so this frame pans the view east before it is painted.
+view 52.9008 8.4056 17
+viewport-follow on
+cursor-at 970 400

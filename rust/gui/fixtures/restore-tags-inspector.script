@@ -1,0 +1,8 @@
+# Evidence for RestorePropertyAction: the history window is closed after
+# ticking rows, so the tags inspector's enabled Restore selected tags action
+# is visible.
+select node:-128338
+object-history-demo
+history-tick name
+history-tick amenity
+history-close

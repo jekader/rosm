@@ -1,0 +1,6 @@
+# Evidence for RestorePropertyAction: a two-version object history is loaded
+# for the selected node and two rows of the older version are ticked.
+select node:-128338
+object-history-demo
+history-tick name
+history-tick amenity

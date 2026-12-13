@@ -1,0 +1,5 @@
+# Evidence for View → Downloaded data boundaries (on): the hatch outside the
+# active layer's downloaded extent.
+view 52.9008 8.4056 17
+layer-extent 52.9000 8.4040 52.9012 8.4068
+downloaded-boundaries on

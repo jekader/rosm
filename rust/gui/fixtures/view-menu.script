@@ -1,0 +1,6 @@
+# Evidence for the two View toggles: the View menu open with Follow the
+# pointer on and Downloaded data boundaries off.
+view 52.9008 8.4056 17
+viewport-follow on
+downloaded-boundaries off
+view-menu

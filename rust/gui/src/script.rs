@@ -917,6 +917,65 @@ fn run_command(app: &mut RosmApp, command: &str, rest: &str) -> Result<(), Strin
             let visible = !matches!(rest.trim(), "off" | "false" | "0");
             app.set_grid_visible(visible);
         }
+        "viewport-follow" => {
+            // Screenshot hook for View → Follow the pointer.
+            app.shell.viewport_follow = !matches!(rest.trim(), "off" | "false" | "0");
+        }
+        "view-menu" => {
+            // Screenshot hook: opens the View menu on the rendered frame.
+            app.shell.open_view_menu = true;
+        }
+        "downloaded-boundaries" => {
+            // Screenshot hook for View → Downloaded data boundaries.
+            app.map.show_downloaded_boundaries =
+                !matches!(rest.trim(), "off" | "false" | "0");
+        }
+        "object-history-demo" => {
+            // Screenshot hook: loads a two-version history for one selected
+            // node without touching the network, so the history window and
+            // the tag-restore action can be shown.
+            use rosm_core::api::gui::{HistoryGeometry, HistoryVersion, PrimitiveKind};
+            let primitive = app
+                .shell
+                .selection
+                .single()
+                .ok_or_else(|| "object-history-demo needs one selected primitive".to_owned())?;
+            let PrimitiveRef::Node(id) = primitive else {
+                return Err("object-history-demo supports a node".to_owned());
+            };
+            let node = app
+                .data()
+                .node(id)
+                .ok_or_else(|| format!("node {id} is not in the data"))?;
+            let (lat, lon) = (node.lat, node.lon);
+            let current = node.tags.clone();
+            let mut older = current.clone();
+            older.put("name", "Old name");
+            older.put("amenity", "cafe");
+            let version = |number, tags| HistoryVersion {
+                kind: PrimitiveKind::Node,
+                id,
+                version: number,
+                visible: true,
+                timestamp: None,
+                user: None,
+                uid: None,
+                changeset: None,
+                tags,
+                geometry: HistoryGeometry::Node { lat, lon },
+            };
+            app.history.open_for(primitive);
+            app.history
+                .set_versions(vec![version(1, older), version(2, current)]);
+            app.history.selected = Some(0);
+            app.history.reference = Some(1);
+        }
+        "history-tick" => {
+            for key in rest.split_whitespace() {
+                app.history.restore_selected.insert(key.to_owned());
+            }
+        }
+        "history-close" => app.history.close(),
         "hud" => {
             // Screenshot hook for the frame HUD (View → Frame HUD).
             app.shell.performance.hud = !matches!(rest.trim(), "off" | "false" | "0");

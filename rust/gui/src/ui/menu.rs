@@ -496,7 +496,7 @@ fn edit_tools_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
 
 fn view_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
     let tr = app.shell.language;
-    ui.menu_button(tr.t("View"), |ui| {
+    let response = ui.menu_button(tr.t("View"), |ui| {
         ui.menu_button(tr.t("Zoom"), |ui| view_zoom_menu(app, ui));
         ui.menu_button(tr.t("Panels"), |ui| view_panels_menu(app, ui));
         ui.menu_button(tr.t("Data"), |ui| view_data_menu(app, ui));
@@ -543,6 +543,11 @@ fn view_menu(app: &mut RosmApp, ui: &mut egui::Ui) {
             ui.close();
         }
     });
+    // Screenshot hook: the first pass opens the menu, the second paints it.
+    if std::mem::take(&mut app.shell.open_view_menu) {
+        let popup = egui::Popup::menu(&response.response);
+        egui::Popup::open_id(ui.ctx(), popup.get_id());
+    }
 }
 
 /// View → Zoom.

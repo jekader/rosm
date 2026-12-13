@@ -30,6 +30,7 @@ pub fn run(ds: &DataSet) -> Vec<TestError> {
                 .map(|relation| Prim::Relation(relation.id)),
         )
         .collect();
+    let rings = mapcss::RingsCache::default();
     // JOSM visits one stylesheet at a time (`MapCSSTagChecker.visit` loops the sources
     // outside the primitives), so classes set by one stylesheet never leak into another.
     for rules in all_rules() {
@@ -45,7 +46,7 @@ pub fn run(ds: &DataSet) -> Vec<TestError> {
             let mut classes = HashSet::new();
             for (rule_index, rule) in rules.iter().enumerate() {
                 let rule_started = std::time::Instant::now();
-                let mut rule_found = rule.evaluate_all(ds, *prim, &mut classes);
+                let mut rule_found = rule.evaluate_all_with(ds, *prim, &mut classes, &rings);
                 if traced {
                     rule_times[rule_index] += rule_started.elapsed();
                 }

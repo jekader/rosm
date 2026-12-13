@@ -76,7 +76,7 @@ impl Severity {
 }
 
 /// A reference to a primitive by type and local id.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Prim {
     Node(i64),
     Way(i64),

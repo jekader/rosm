@@ -517,6 +517,38 @@ pub struct MatchState {
 pub struct Env<'a> {
     pub ds: &'a DataSet,
     pub classes: &'a HashSet<String>,
+    pub rings: &'a RingsCache,
+}
+
+/// One area's rings and their bounds, computed once and reused.
+pub struct AreaGeometry {
+    pub rings: Vec<Vec<(f64, f64)>>,
+    pub bounds: Option<RingBounds>,
+}
+
+impl AreaGeometry {
+    fn new(rings: Vec<Vec<(f64, f64)>>) -> AreaGeometry {
+        let bounds = rings_bounds(&rings);
+        AreaGeometry { rings, bounds }
+    }
+}
+
+/// `area_rings` memoized for one validator run: the spatial link selectors ask for the
+/// same candidate's rings once per primitive on the other side, which is quadratic.
+#[derive(Default)]
+pub struct RingsCache {
+    areas: std::cell::RefCell<std::collections::HashMap<Prim, std::rc::Rc<AreaGeometry>>>,
+}
+
+impl RingsCache {
+    fn area(&self, ds: &DataSet, prim: Prim) -> std::rc::Rc<AreaGeometry> {
+        if let Some(area) = self.areas.borrow().get(&prim) {
+            return area.clone();
+        }
+        let area = std::rc::Rc::new(AreaGeometry::new(area_rings(ds, prim)));
+        self.areas.borrow_mut().insert(prim, area.clone());
+        area
+    }
 }
 
 impl Selector {
@@ -708,16 +740,16 @@ fn inside_bounds(bounds: RingBounds, x: f64, y: f64) -> bool {
     x >= min_x && x <= max_x && y >= min_y && y <= max_y
 }
 
-fn primitive_inside_rings(ds: &DataSet, prim: Prim, rings: &[Vec<(f64, f64)>]) -> bool {
-    let Some(bounds) = rings_bounds(rings) else {
+fn primitive_inside_rings(ds: &DataSet, prim: Prim, area: &AreaGeometry) -> bool {
+    let Some(bounds) = area.bounds else {
         return false;
     };
     let coords = primitive_coords(ds, prim);
     // The cheap bounds check rejects almost every candidate before the O(ring) test.
     !coords.is_empty()
-        && coords
-            .iter()
-            .all(|(x, y)| inside_bounds(bounds, *x, *y) && point_in_rings(rings, *x, *y))
+        && coords.iter().all(|(x, y)| {
+            inside_bounds(bounds, *x, *y) && point_in_rings(&area.rings, *x, *y)
+        })
 }
 
 fn cross(p: (f64, f64), q: (f64, f64), r: (f64, f64)) -> f64 {
@@ -737,8 +769,8 @@ fn segments_cross(a: (f64, f64), b: (f64, f64), c: (f64, f64), d: (f64, f64)) ->
 /// Two areas cross when their outlines properly intersect. Identical areas and one
 /// contained in the other have no crossing edge, matching JOSM's `PolygonIntersection`
 /// classification (which only reports `CROSSING` when neither area contains the other).
-fn areas_cross(a: &[Vec<(f64, f64)>], b: &[Vec<(f64, f64)>]) -> bool {
-    let (Some(a_bounds), Some(b_bounds)) = (rings_bounds(a), rings_bounds(b)) else {
+fn areas_cross(a: &AreaGeometry, b: &AreaGeometry) -> bool {
+    let (Some(a_bounds), Some(b_bounds)) = (a.bounds, b.bounds) else {
         return false;
     };
     if a_bounds.2 < b_bounds.0
@@ -748,9 +780,9 @@ fn areas_cross(a: &[Vec<(f64, f64)>], b: &[Vec<(f64, f64)>]) -> bool {
     {
         return false;
     }
-    for ring_a in a {
+    for ring_a in &a.rings {
         for pair_a in ring_a.windows(2) {
-            for ring_b in b {
+            for ring_b in &b.rings {
                 for pair_b in ring_b.windows(2) {
                     if segments_cross(pair_a[0], pair_a[1], pair_b[0], pair_b[1]) {
                         return true;
@@ -877,7 +909,7 @@ impl LinkSelector {
                     // Only areas can contain elements.
                     return !subset;
                 }
-                let rings = area_rings(env.ds, osm);
+                let area = env.rings.area(env.ds, osm);
                 let mut children = Vec::new();
                 for candidate in all_primitives(env.ds) {
                     if candidate == osm {
@@ -890,7 +922,7 @@ impl LinkSelector {
                     if !self.left.matches(env, candidate, &mut left_state) {
                         continue;
                     }
-                    if primitive_inside_rings(env.ds, candidate, &rings) {
+                    if primitive_inside_rings(env.ds, candidate, &area) {
                         children.push(candidate);
                     }
                 }
@@ -922,8 +954,8 @@ impl LinkSelector {
                     if !self.left.matches(env, candidate, &mut left_state) {
                         continue;
                     }
-                    let rings = area_rings(env.ds, candidate);
-                    if primitive_inside_rings(env.ds, osm, &rings) {
+                    let area = env.rings.area(env.ds, candidate);
+                    if primitive_inside_rings(env.ds, osm, &area) {
                         children.push(candidate);
                     }
                 }
@@ -934,7 +966,7 @@ impl LinkSelector {
             LinkKind::Crossing => {
                 state.parent = Some(osm);
                 if is_area_prim(env.ds, osm) {
-                    let rings = area_rings(env.ds, osm);
+                    let area = env.rings.area(env.ds, osm);
                     let mut children = Vec::new();
                     for candidate in all_primitives(env.ds) {
                         if candidate == osm || !is_area_prim(env.ds, candidate) {
@@ -947,8 +979,8 @@ impl LinkSelector {
                         if !self.left.matches(env, candidate, &mut left_state) {
                             continue;
                         }
-                        let other = area_rings(env.ds, candidate);
-                        if areas_cross(&rings, &other) {
+                        let other = env.rings.area(env.ds, candidate);
+                        if areas_cross(&area, &other) {
                             children.push(candidate);
                         }
                     }
@@ -1029,12 +1061,24 @@ impl Rule {
         osm: Prim,
         classes: &mut HashSet<String>,
     ) -> Vec<Match> {
+        self.evaluate_all_with(ds, osm, classes, &RingsCache::default())
+    }
+
+    /// [`Rule::evaluate_all`] with an area cache shared across primitives and rules.
+    pub fn evaluate_all_with(
+        &self,
+        ds: &DataSet,
+        osm: Prim,
+        classes: &mut HashSet<String>,
+        rings: &RingsCache,
+    ) -> Vec<Match> {
         let mut matches = Vec::new();
         for selector in &self.selectors {
             let state = {
                 let env = Env {
                     ds,
                     classes: &*classes,
+                    rings,
                 };
                 let mut state = MatchState::default();
                 if !selector.matches(&env, osm, &mut state) {
@@ -1051,6 +1095,7 @@ impl Rule {
             let env = Env {
                 ds,
                 classes: &*classes,
+                rings,
             };
             let resolved =
                 message_format_quotes(&resolve_placeholders(selector, template, &env, osm));
